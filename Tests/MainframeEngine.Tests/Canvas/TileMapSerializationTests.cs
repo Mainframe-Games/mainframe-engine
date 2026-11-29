@@ -155,7 +155,7 @@ public sealed class TileMapSerializationTests : IDisposable
         data.YSortOrigin = 5;
         var uid = ResourceSaver.Save(set, "Assets/Tiles/tiles.mfres");
         var text = File.ReadAllText(Path.Combine(_project, "Assets", "Tiles", "tiles.mfres"));
-        Assert.Single(JsonDocument.Parse(text).RootElement.GetProperty("resources").EnumerateObject(), r => r.Value.TryGetProperty("type", out var t) && t.GetString() == "TileData");
+        Assert.Single(JsonElement.Parse(text).GetProperty("resources").EnumerateObject(), r => r.Value.TryGetProperty("type", out var t) && t.GetString() == "TileData");
         texture.Release();
         ResourceLoader.ClearCache();
 

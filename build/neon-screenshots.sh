@@ -14,7 +14,7 @@ out="${NEON_SHOTS_OUT:-$repo/docs/images/neon}"
 mkdir -p "$out"
 # The project, not Neon.slnx: a solution build leaves projects outside it (the engine) in Debug.
 dotnet build "$repo/Examples/Neon/Neon.Desktop" -c Release -v q -nologo
-bin="$repo/Examples/Neon/Neon.Desktop/bin/Release/net10.0"
+bin="$repo/Examples/Neon/Neon.Desktop/bin/Release/net11.0"
 # name | feet x,y,z,yaw,pitch | extra game flags
 shots=(
   "n1-loft|-2.0,3,4.8,-46,-14|--tv 2"

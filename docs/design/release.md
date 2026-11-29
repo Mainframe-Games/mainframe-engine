@@ -102,7 +102,7 @@ flowchart LR
   `MainframeEngine.Editor --validate-demo-zip <zip> --build` on it (validates, points it at the checkout like Download
   Demo and builds `Demo.slnx` out of tree), so a Demo zip that is broken or only builds inside the repo fails before a release.
 - **Requirements on the user's machine.** Creating and playing game projects runs `dotnet build`, so the
-  .NET 10 SDK must be installed even though the editor itself is self-contained. New projects restore the
+  .NET 11 SDK must be installed even though the editor itself is self-contained. New projects restore the
   `MainframeEngine` package of the editor's version from nuget.org (no engine checkout); the editor ships the `mfgame`
   template (`Templates/mfgame` next to the executable) for it.
 
@@ -144,12 +144,12 @@ bundle the executable runs from, once, when the process registers with LaunchSer
 | | Release | Development (`just editor`, `dotnet run`) |
 |---|---|---|
 | Built by | [`build/package-editor.sh`](../../build/package-editor.sh) | [`build/macos/DevAppBundle.targets`](../../build/macos/DevAppBundle.targets) (after every macOS build of the editor; the editor's csproj sets `MacAppDisplayName`, `MacAppBundleId`, `MacAppIcon`) |
-| Bundle | `Mainframe Editor.app` in the archive | `MainframeEngine.Editor/bin/<cfg>/net10.0/Mainframe Editor.app` |
+| Bundle | `Mainframe Editor.app` in the archive | `MainframeEngine.Editor/bin/<cfg>/net11.0/Mainframe Editor.app` |
 | `Contents/MacOS/MainframeEngine.Editor` | the apphost (and `mfplughost`); the rest of the publish in `Contents/MonoBundle` ([layout](#macos-bundle-layout)) | a symlink to `../../../MainframeEngine.Editor` (the apphost) |
 | Identifier / version | `com.mainframegames.editor`, `X.Y.Z` | `com.mainframegames.editor.dev`, `$(Version)` (`0.0.0-dev`) |
 
 In development the build output stays where it is: the .NET apphost resolves its own path with `realpath`, so the app
-base directory (assemblies, `Assets/`) is still `bin/<cfg>/net10.0/`, while CoreFoundation picks the main bundle from
+base directory (assemblies, `Assets/`) is still `bin/<cfg>/net11.0/`, while CoreFoundation picks the main bundle from
 the unresolved exec path. The `.dev` identifier keeps development builds apart from an installed release (LaunchServices,
 preferences, permissions). `dotnet run` starts the bundle path directly (not via `open`), so console output, exit codes
 and Ctrl+C are unchanged. RID-specific builds/publishes skip the dev bundle; `-p:MacDevAppBundle=false` turns it off.
@@ -165,7 +165,7 @@ by every game project) reads `project.mfproj` and imports the targets:
 
 | MSBuild property | Default (game) | Use |
 |---|---|---|
-| `MacAppDisplayName` | `"name"` (`MainframeAppName`) | `bin/<cfg>/net10.0/<name>.app`, `CFBundleName`/`CFBundleDisplayName` |
+| `MacAppDisplayName` | `"name"` (`MainframeAppName`) | `bin/<cfg>/net11.0/<name>.app`, `CFBundleName`/`CFBundleDisplayName` |
 | `MacAppBundleId` | `com.mainframegames.<name, letters/digits/hyphens, lower case>` | `CFBundleIdentifier` (+ `MacAppBundleIdSuffix`, default `.dev`) |
 | `MacAppIcon` | `"window.icon"` (a PNG, converted by [`build/macos/png-to-icns.sh`](../../build/macos/png-to-icns.sh) into `obj/`, once per change) | an `.icns` is copied as is: set it for an icon on Apple's grid |
 | `MacAppVersion` | `"version"`, else `$(Version)` | `CFBundleShortVersionString`/`CFBundleVersion` |

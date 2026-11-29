@@ -13,7 +13,7 @@ out="${FOREST_SHOTS_OUT:-$repo/docs/images/forest}"
 mkdir -p "$out"
 # The project, not Forest.slnx: a solution build leaves projects outside it (the engine) in Debug.
 dotnet build "$repo/Examples/Forest/Forest.Desktop" -c Release -v q -nologo
-bin="$repo/Examples/Forest/Forest.Desktop/bin/Release/net10.0"
+bin="$repo/Examples/Forest/Forest.Desktop/bin/Release/net11.0"
 names=(r1-glade r2-fall r3-bridge r4-vista r5-floor r6-pines r7-fall-close r8-woodland r9-cabin)
 for n in ${FOREST_SHOTS:-1 2 3 4 5 6 7 8 9}; do
   name="${names[$((n - 1))]}"

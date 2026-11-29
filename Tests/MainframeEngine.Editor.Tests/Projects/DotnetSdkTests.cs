@@ -16,32 +16,32 @@ public sealed class DotnetSdkParsingTests
     [Fact]
     public void OnlyOlderSdksAreUnsupported()
     {
-        var info = DotnetSdk.FromListSdksOutput("dotnet", ["6.0.428 [/usr/share/dotnet/sdk]", "8.0.404 [/usr/share/dotnet/sdk]"]);
+        var info = DotnetSdk.FromListSdksOutput("dotnet", ["6.0.428 [/usr/share/dotnet/sdk]", "10.0.401 [/usr/share/dotnet/sdk]"]);
         Assert.False(info.IsSupported);
-        Assert.Equal(["6.0.428", "8.0.404"], info.Versions);
-        Assert.Equal("8.0.404", info.BestVersion);
-        Assert.StartsWith("The .NET 10 SDK is required to create and build game projects", info.Error, StringComparison.Ordinal);
-        Assert.Contains("8.0.404", info.Error, StringComparison.Ordinal);
+        Assert.Equal(["6.0.428", "10.0.401"], info.Versions);
+        Assert.Equal("10.0.401", info.BestVersion);
+        Assert.StartsWith("The .NET 11 SDK is required to create and build game projects", info.Error, StringComparison.Ordinal);
+        Assert.Contains("10.0.401", info.Error, StringComparison.Ordinal);
         Assert.Contains(DotnetSdk.DownloadUrl, info.Error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Net10IsSupported()
+    public void Net11IsSupported()
     {
-        var info = DotnetSdk.FromListSdksOutput("dotnet", ["8.0.404 [/usr/local/share/dotnet/sdk]", "10.0.401 [/usr/local/share/dotnet/sdk]", "10.0.100 [/usr/local/share/dotnet/sdk]"]);
+        var info = DotnetSdk.FromListSdksOutput("dotnet", ["8.0.404 [/usr/local/share/dotnet/sdk]", "11.0.401 [/usr/local/share/dotnet/sdk]", "11.0.100 [/usr/local/share/dotnet/sdk]"]);
         Assert.True(info.IsSupported);
         Assert.Null(info.Error);
-        Assert.Equal("10.0.401", info.BestVersion);
+        Assert.Equal("11.0.401", info.BestVersion);
         Assert.Equal(3, info.Versions.Count);
         Assert.Equal("dotnet", info.DotnetPath);
     }
 
     [Theory]
-    [InlineData("10.0.100-rc.2.25502.107", "10.0.100-rc.2.25502.107")]
-    [InlineData("10.0.100-preview.7.25380.108|10.0.100-rc.1.25451.107", "10.0.100-rc.1.25451.107")]
-    [InlineData("10.0.100-rc.2.25502.107|10.0.100", "10.0.100")]
-    [InlineData("10.0.100-rc.10.1|10.0.100-rc.9.1", "10.0.100-rc.10.1")]
-    [InlineData("11.0.100-preview.1.1|10.0.401", "11.0.100-preview.1.1")]
+    [InlineData("11.0.100-rc.2.25502.107", "11.0.100-rc.2.25502.107")]
+    [InlineData("11.0.100-preview.7.25380.108|11.0.100-rc.1.25451.107", "11.0.100-rc.1.25451.107")]
+    [InlineData("11.0.100-rc.2.25502.107|11.0.100", "11.0.100")]
+    [InlineData("11.0.100-rc.10.1|11.0.100-rc.9.1", "11.0.100-rc.10.1")]
+    [InlineData("12.0.100-preview.1.1|11.0.401", "12.0.100-preview.1.1")]
     public void PrereleasesCountAndSortBelowTheirRelease(string versions, string best)
     {
         var info = DotnetSdk.FromListSdksOutput(null, versions.Split('|').Select(v => $"{v} [C:\\Program Files\\dotnet\\sdk]"));
@@ -57,16 +57,16 @@ public sealed class DotnetSdkParsingTests
             "",
             "Welcome to .NET!",
             "warning: something [odd]",
-            "10.0 [missing patch is fine]",
+            "11.0 [missing patch is fine]",
             "abc.def.ghi [/x]",
-            "10.0.401-",
-            "   10.0.401 [/usr/local/share/dotnet/sdk]   ",
-            "10.0.401 [/usr/local/share/dotnet/sdk]", // duplicate
+            "11.0.401-",
+            "   11.0.401 [/usr/local/share/dotnet/sdk]   ",
+            "11.0.401 [/usr/local/share/dotnet/sdk]", // duplicate
             "1.2.3.4 [/too/many/parts]",
         ];
         var info = DotnetSdk.FromListSdksOutput("dotnet", output);
-        Assert.Equal(["10.0", "10.0.401"], info.Versions);
-        Assert.Equal("10.0.401", info.BestVersion);
+        Assert.Equal(["11.0", "11.0.401"], info.Versions);
+        Assert.Equal("11.0.401", info.BestVersion);
         Assert.True(info.IsSupported);
     }
 
@@ -151,6 +151,6 @@ public sealed class DotnetSdkDiscoveryTests : IDisposable
         var info = await DotnetSdk.DetectAsync(ct: TestContext.Current.CancellationToken);
         Assert.NotNull(info.DotnetPath);
         Assert.NotEmpty(info.Versions);
-        Assert.True(info.IsSupported, info.Error); // these tests target net10.0, so a .NET 10 SDK built them
+        Assert.True(info.IsSupported, info.Error); // these tests target net11.0, so a .NET 11 SDK built them
     }
 }

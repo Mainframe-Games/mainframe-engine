@@ -201,7 +201,7 @@ public sealed class DesktopExportOptions : IExportPlatformOptions
         set => field = value?.Trim() ?? "";
     } = "";
 
-    /// <summary>Ship the .NET runtime (default); false makes players install .NET 10 (servers that already have it).</summary>
+    /// <summary>Ship the .NET runtime (default); false makes players install .NET 11 (servers that already have it).</summary>
     public bool SelfContained { get; set; } = true;
 
     /// <summary><c>-p:PublishReadyToRun</c>: faster start-up, larger output (default on).</summary>

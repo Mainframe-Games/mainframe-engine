@@ -30,7 +30,7 @@ public sealed class PlayMsBuildOutputParserTests
             new BuildDiagnostic(BuildDiagnosticSeverity.Warning, "CS8618", "Non-nullable field 'x' must contain a non-null value.", "/abs/Player.cs", 40, 13, "/abs/MyGame.csproj")
         },
         {
-            @"C:\src\My Game\Foo.cs(7,21,7,30): error CS0103: The name 'y' does not exist in the current context [C:\src\My Game\MyGame.csproj::TargetFramework=net10.0]",
+            @"C:\src\My Game\Foo.cs(7,21,7,30): error CS0103: The name 'y' does not exist in the current context [C:\src\My Game\MyGame.csproj::TargetFramework=net11.0]",
             new BuildDiagnostic(BuildDiagnosticSeverity.Error, "CS0103", "The name 'y' does not exist in the current context", @"C:\src\My Game\Foo.cs", 7, 21,
                 @"C:\src\My Game\MyGame.csproj")
         },
@@ -69,7 +69,7 @@ public sealed class PlayMsBuildOutputParserTests
     [InlineData("    0 Warning(s)")]
     [InlineData("    1 Error(s)")]
     [InlineData("Time Elapsed 00:00:01.23")]
-    [InlineData("  MyGame -> /abs/bin/Debug/net10.0/MyGame.dll")]
+    [InlineData("  MyGame -> /abs/bin/Debug/net11.0/MyGame.dll")]
     [InlineData("  Determining projects to restore...")]
     [InlineData("info : Restoring packages for /abs/MyGame.csproj...")]
     [InlineData("Program output: error happened: badly")]

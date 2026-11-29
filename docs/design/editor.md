@@ -19,7 +19,7 @@ just editor Examples/Demo/Assets/Scenes/basic_3d.mfscene   # open one scene (its
 ```
 
 On macOS the app is called **Mainframe Editor** (Dock tooltip, bold app menu, Cmd+Tab) in development runs as well as in
-the release `.app`: the build assembles `bin/<cfg>/net10.0/Mainframe Editor.app` and `dotnet run` starts the editor from
+the release `.app`: the build assembles `bin/<cfg>/net11.0/Mainframe Editor.app` and `dotnet run` starts the editor from
 inside it ([release: macOS app name](release.md#macos-app-name)). Launching the bare `bin/…/MainframeEngine.Editor`
 still works but shows the executable name.
 
@@ -733,7 +733,7 @@ with `project.mfproj` and the `mfgame` template's C# projects ([Project & game h
   project closed. See [File extensions](asset-pipeline.md#file-extensions).
 - **Project Manager** (`project_manager.rml`, UI layer 40): the recent projects (`~/.mainframe/recent_projects.json`,
   newest first; a missing folder is flagged and can be removed from the list); icon buttons with tooltips on the right of the header for New Project, Open Project (also File › Open Project: a file picker that lists and accepts only `.mfproj` files, never a folder, and opens the project of a `project.mfproj`) and Download Example (a menu: Mainframe Demo, Forest Demo); and a side panel with Open, Remove from List and the
-  **.NET SDK check** (`DotnetSdk`: a .NET 10 or newer SDK is required; without one, a link to the download page).
+  **.NET SDK check** (`DotnetSdk`: a .NET 11 or newer SDK is required; without one, a link to the download page).
   File › Project Manager returns to it. Each row shows the project's **icon**, `window.icon` of its `project.mfproj`
   (Godot's `application/config/icon`): `ProjectIconResolver` resolves it to an absolute PNG inside the project folder
   (anything else, a missing file or a malformed project means no icon, and the row keeps the folder glyph), caching by

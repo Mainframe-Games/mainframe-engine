@@ -49,7 +49,7 @@ public sealed class ExportPresetsModel
         new("encrypt", "General", "Encrypt Pack", ExportOptionKind.Bool, "AES-256 with the project's pack key (packKey in project.mfproj), compiled into the game; nothing in the pack is readable."),
         new("exe", "Build", "Executable Name", ExportOptionKind.Text, "The player-facing executable. Empty: the project name without spaces."),
         new("nativeAot", "Build", "Native AOT", ExportOptionKind.Bool, "One native executable: no .NET assemblies ship, so the code and the pack key are machine code. Needs this OS's toolchain; overrides the options below."),
-        new("selfContained", "Build", "Self-Contained", ExportOptionKind.Bool, "Ship the .NET runtime; off makes players install .NET 10 (servers that have it)."),
+        new("selfContained", "Build", "Self-Contained", ExportOptionKind.Bool, "Ship the .NET runtime; off makes players install .NET 11 (servers that have it)."),
         new("readyToRun", "Build", "ReadyToRun", ExportOptionKind.Bool, "Precompiled code: faster start-up, larger output."),
         new("singleFile", "Build", "Single File", ExportOptionKind.Bool, "One executable (natives extracted on first start); Assets/ stays beside it. Experimental.",
             [ExportPlatform.Windows, ExportPlatform.Linux]),

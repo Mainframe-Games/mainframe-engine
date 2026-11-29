@@ -30,7 +30,7 @@ args() { echo --scene "Assets/Scenes/$1.mfscene" --fixed-fps 60 --max-frames "$f
 
 # The loose build.
 dotnet build "$repo/Examples/Demo/Demo.Desktop" -c Release -v q -nologo
-bin="$repo/Examples/Demo/Demo.Desktop/bin/Release/net10.0"
+bin="$repo/Examples/Demo/Demo.Desktop/bin/Release/net11.0"
 for scene in "${scenes[@]}"; do
   # shellcheck disable=SC2046 # args is a word list
   dotnet "$bin/Demo.Desktop.dll" $(args "$scene") --screenshot "$work/loose/$scene.png" > "$work/logs/loose-$scene.log" 2>&1

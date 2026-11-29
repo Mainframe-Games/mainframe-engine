@@ -838,7 +838,7 @@ public sealed class PlayServiceTests
     }
 }
 
-/// <summary>A temporary <c>MyGame.Desktop.csproj</c> with a fake <c>bin/Debug/net10.0</c> build output.</summary>
+/// <summary>A temporary <c>MyGame.Desktop.csproj</c> with a fake <c>bin/Debug/net11.0</c> build output.</summary>
 public sealed class DesktopProject : IDisposable
 {
     public DesktopProject()
@@ -846,7 +846,7 @@ public sealed class DesktopProject : IDisposable
         Directory = System.IO.Directory.CreateTempSubdirectory("mf-play-desktop").FullName;
         ProjectFile = Path.Combine(Directory, "MyGame.Desktop.csproj");
         File.WriteAllText(ProjectFile, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>");
-        var bin = System.IO.Directory.CreateDirectory(Path.Combine(Directory, "bin", "Debug", "net10.0")).FullName;
+        var bin = System.IO.Directory.CreateDirectory(Path.Combine(Directory, "bin", "Debug", "net11.0")).FullName;
         Dll = Path.Combine(bin, "MyGame.Desktop.dll");
         AppHost = Path.Combine(bin, OperatingSystem.IsWindows() ? "MyGame.Desktop.exe" : "MyGame.Desktop");
         File.WriteAllText(Dll, "");

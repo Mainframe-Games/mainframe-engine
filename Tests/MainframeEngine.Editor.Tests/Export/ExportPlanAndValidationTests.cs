@@ -137,7 +137,7 @@ public sealed class ExportPlanAndValidationTests : IDisposable
         var noSdk = new ExportEnvironment
         {
             DotnetPath = null,
-            Sdk = new DotnetSdkInfo(null, [], null, false, "The .NET 10 SDK is required … https://dotnet.microsoft.com/download/dotnet/10.0"),
+            Sdk = new DotnetSdkInfo(null, [], null, false, "The .NET 11 SDK is required … https://dotnet.microsoft.com/download/dotnet/11.0"),
             Host = ExportHost.Linux,
             HostRid = "linux-x64",
         };

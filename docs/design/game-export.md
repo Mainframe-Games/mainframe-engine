@@ -57,7 +57,7 @@ written, like every other section.
 | `version` | all | `""` = project `version`, else `0.0.0` | Names the archive and fills `CFBundleShortVersionString`. Mobile maps it to `versionName`. |
 | `icon` | all | `""` = `window.icon` | A PNG; becomes `.ico` (Windows) and `.icns` (macOS). An explicit preset icon also wins over the desktop project's own `ApplicationIcon`/`MacAppIcon`. |
 | `exe` | desktop | the project name without spaces | The player-facing executable. |
-| `selfContained` | desktop | `true` | `false` makes players install .NET 10 (servers that have it). |
+| `selfContained` | desktop | `true` | `false` makes players install .NET 11 (servers that have it). |
 | `readyToRun` | desktop | `true` | `-p:PublishReadyToRun`: faster start-up, larger output. |
 | `singleFile` | desktop | `false` | `-p:PublishSingleFile` + `IncludeNativeLibrariesForSelfExtract`; `Assets.mfpak` (or, with `pack: false`, `Assets/` and `project.mfproj`) stays beside the exe. Windows and Linux only. |
 | `trim` | desktop | `false` | `-p:PublishTrimmed` for a JIT build. The engine is trim-clean (G19 phase 4); still a warning, since a game's own reflection may break. |
@@ -363,7 +363,7 @@ drains its queues on the main thread and allocates only when there is something 
   `Update` allocates 0 bytes, an export waits for a running build and cancels; the presets model with undo; the Add
   menu; File › Export with its shortcut and enablement; the dialog edits, saves and exports; Play and Build & Reload wait;
   Output lines and diagnostics with their source.
-- **Integration** (`ExportIntegrationTests`, `Slow`, skipped without the .NET 10 SDK): a game from the template (temp
+- **Integration** (`ExportIntegrationTests`, `Slow`, skipped without the .NET 11 SDK): a game from the template (temp
   folder), exported for this machine's RID to a folder, its layout checked and run with `--headless`; a demo export
   whose assembly carries `MainframeDemo=true` and whose runtimeconfig disables the profiler.
 - **Packs** (G19 phase 2): `PackTests` and the mounted-content theories (engine tests, see

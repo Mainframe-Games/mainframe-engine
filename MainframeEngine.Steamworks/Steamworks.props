@@ -9,7 +9,7 @@
     The project takes no engine reference: its API is internal (InternalsVisibleTo the engine) with primitive types only.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>MainframeEngine.Steamworks</AssemblyName>
     <RootNamespace>MainframeEngine.Steamworks</RootNamespace>
     <!-- LibraryImport source generation (the steam_api flat calls Facepunch keeps internal, libc setenv). -->

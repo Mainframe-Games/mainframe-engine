@@ -28,7 +28,7 @@ public sealed class GameAssemblyLoader : IDisposable
     private GameLoadContext? _context;
     private WeakReference? _lastContext;
 
-    /// <param name="assemblyPath">The game assembly (<c>bin/Debug/net10.0/MyGame.dll</c>).</param>
+    /// <param name="assemblyPath">The game assembly (<c>bin/Debug/net11.0/MyGame.dll</c>).</param>
     public GameAssemblyLoader(string assemblyPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
@@ -186,7 +186,7 @@ public sealed class GameAssemblyLoader : IDisposable
         var newestTime = DateTime.MinValue;
         foreach (var candidate in Directory.EnumerateFiles(bin, assemblyName + ".dll", SearchOption.AllDirectories))
         {
-            // bin/Debug/net10.0/MyGame.dll or bin/Debug/net10.0/<rid>/MyGame.dll; never ref/ or publish/ copies.
+            // bin/Debug/net11.0/MyGame.dll or bin/Debug/net11.0/<rid>/MyGame.dll; never ref/ or publish/ copies.
             var relative = Path.GetRelativePath(bin, candidate).Replace('\\', '/');
             if (relative.Contains("/ref/", StringComparison.Ordinal) || relative.Contains("/publish/", StringComparison.Ordinal))
                 continue;

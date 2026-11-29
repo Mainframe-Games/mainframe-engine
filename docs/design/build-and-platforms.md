@@ -36,14 +36,14 @@ its `mfgame` content, which CI's `template` job instantiates and builds (`just t
 
 | File | Role |
 |---|---|
-| [`global.json`](../../global.json) | Pins the .NET SDK to 10.0.403 (`rollForward: latestFeature`; at least 10.0.403 since G19 phase 4: the ILCompiler of 10.0.401 has a high-severity advisory, which fails a NativeAOT export) |
+| [`global.json`](../../global.json) | Pins the .NET SDK to 11.0.100 (`rollForward: latestFeature`; .NET 11 since [ADR 0284](../../memory/decisions/0284-dotnet-11.md), for the M12 mobile runtimes) |
 | [`Directory.Build.props`](../../Directory.Build.props) | `LangVersion latest`, nullable, implicit usings, `TreatWarningsAsErrors`, `AnalysisLevel latest-recommended`, deterministic builds (`ContinuousIntegrationBuild` on CI), `Version 0.0.0-dev` (publish overrides with `-p:Version`), authors/company "Mainframe Games". Analyzer suppressions are listed here with their reason. |
 | [`Directory.Build.targets`](../../Directory.Build.targets) | Exempts the vendored `spine-csharp` (submodule) from warnings-as-errors, analyzers and nullable warnings |
 | [`Directory.Packages.props`](../../Directory.Packages.props) | Central package management: every version lives here; project files have no `Version` |
 | [`.editorconfig`](../../.editorconfig) | Formatting (`dotnet format`) and analyzer options; keeps column-aligned declarations |
 | [`Tests/Directory.Build.props`](../../Tests/Directory.Build.props) | Test-project defaults (chains to the root props); `DeterministicSourcePaths=false`, so CI builds keep real `[CallerFilePath]` paths that tests check against files on disk |
 
-Every project targets `net10.0` (the vendored Spine runtime keeps `net8.0`). `AllowUnsafeBlocks` is set
+Every project targets `net11.0` (the vendored Spine runtime keeps `net8.0`). `AllowUnsafeBlocks` is set
 in each project that needs it and must stay. The build has **0 warnings** in Debug and Release.
 
 ### Packages

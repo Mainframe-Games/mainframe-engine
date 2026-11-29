@@ -101,7 +101,7 @@ public sealed class ModelLodImportTests : IDisposable
         var parsed = ModelImportSettings.FromMeta(new AssetMeta
         {
             Uid = "mdl_aaaaaaaaaaac",
-            Settings = new Dictionary<string, JsonElement> { ["lodErrors"] = JsonDocument.Parse("[0.03]").RootElement },
+            Settings = new Dictionary<string, JsonElement> { ["lodErrors"] = JsonElement.Parse("[0.03]") },
         });
         Assert.Equal([0.03f], parsed.LodErrors);
     }

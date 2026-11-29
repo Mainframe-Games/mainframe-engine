@@ -123,14 +123,14 @@ public sealed class ModelPbrImportTests : IDisposable
         {
             Format = AssetMeta.CurrentFormat,
             Uid = "mdl_aaaaaaaaaaae",
-            Settings = new Dictionary<string, JsonElement> { ["shading"] = JsonDocument.Parse("\"blinnPhong\"").RootElement },
+            Settings = new Dictionary<string, JsonElement> { ["shading"] = JsonElement.Parse("\"blinnPhong\"") },
         };
         Assert.Equal(ModelShading.BlinnPhong, ModelImportSettings.FromMeta(blinn).Shading);
         var bad = new AssetMeta
         {
             Format = AssetMeta.CurrentFormat,
             Uid = "mdl_aaaaaaaaaaaf",
-            Settings = new Dictionary<string, JsonElement> { ["shading"] = JsonDocument.Parse("\"toon\"").RootElement },
+            Settings = new Dictionary<string, JsonElement> { ["shading"] = JsonElement.Parse("\"toon\"") },
         };
         Assert.Equal(ModelShading.Pbr, ModelImportSettings.FromMeta(bad).Shading); // warned, default kept
     }
@@ -143,13 +143,13 @@ public sealed class ModelPbrImportTests : IDisposable
         var legacyWithSettings = new AssetMeta
         {
             Uid = "mdl_aaaaaaaaaab1",
-            Settings = new Dictionary<string, JsonElement> { ["scale"] = JsonDocument.Parse("1").RootElement },
+            Settings = new Dictionary<string, JsonElement> { ["scale"] = JsonElement.Parse("1") },
         };
         Assert.Equal(ModelShading.BlinnPhong, ModelImportSettings.FromMeta(legacyWithSettings).Shading);
         var legacyPbr = new AssetMeta
         {
             Uid = "mdl_aaaaaaaaaab2",
-            Settings = new Dictionary<string, JsonElement> { ["shading"] = JsonDocument.Parse("\"pbr\"").RootElement },
+            Settings = new Dictionary<string, JsonElement> { ["shading"] = JsonElement.Parse("\"pbr\"") },
         };
         Assert.Equal(ModelShading.Pbr, ModelImportSettings.FromMeta(legacyPbr).Shading);
 

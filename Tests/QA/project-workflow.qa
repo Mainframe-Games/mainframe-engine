@@ -1,5 +1,5 @@
 # E4 workflow QA (just qa-projects): create a game from the editor, edit and save a scene, play it, change its C# and
-# reload. Needs the .NET 10 SDK; creates the game under artifacts/qa-projects (QA_PROJECTS is that folder).
+# reload. Needs the .NET 11 SDK; creates the game under artifacts/qa-projects (QA_PROJECTS is that folder).
 wait 30
 timing start
 capture 01-project-manager

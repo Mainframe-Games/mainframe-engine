@@ -284,7 +284,7 @@ jobs:
       # can be unlisted, never deleted). The .snupkg next to the engine package is pushed to the symbol server too.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
 
       # Trusted Publishing: a short-lived (1 hour) API key for this run, requested right before the push.
       - name: nuget.org login (OIDC)

@@ -6,7 +6,7 @@ namespace MainframeEngine.Editor.Tests.Projects;
 /// <summary>
 /// The whole New Project path with the real <c>dotnet</c>: create a game from this checkout's template (private hive),
 /// build it warnings-as-errors, find the game library's build output, and open its main scene in an editor session.
-/// Slow (a cold engine build when nothing is built yet); skipped without a .NET 10 SDK.
+/// Slow (a cold engine build when nothing is built yet); skipped without a .NET 11 SDK.
 /// </summary>
 [Trait("Category", "Slow")]
 [Collection(nameof(SerialEditor))]
@@ -39,7 +39,7 @@ public sealed class ProjectCreationIntegrationTests(ITestOutputHelper output) : 
         var ct = TestContext.Current.CancellationToken;
         var sdk = await DotnetSdk.DetectAsync(ct: ct);
         if (!sdk.IsSupported)
-            Assert.Skip(sdk.Error ?? "No .NET 10 SDK.");
+            Assert.Skip(sdk.Error ?? "No .NET 11 SDK.");
         var checkout = TemplateLocator.FindEngineCheckout();
         Assert.NotNull(checkout);
         var template = TemplateLocator.FindTemplate(checkout);

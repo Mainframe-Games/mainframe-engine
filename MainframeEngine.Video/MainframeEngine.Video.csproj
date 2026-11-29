@@ -6,7 +6,7 @@
     or UI types. See docs/design/video-editor.md.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>MainframeEngine.Video</RootNamespace>
   </PropertyGroup>
 

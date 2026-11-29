@@ -8,7 +8,7 @@
     editor builds games with (ProcessRunner, DotnetSdk, GameProjectLayout, MsBuildOutputParser).
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>MainframeEngine.Export</RootNamespace>
     <!-- CA1515: public on purpose, the editor and its tests use it. -->
     <NoWarn>$(NoWarn);CA1515</NoWarn>

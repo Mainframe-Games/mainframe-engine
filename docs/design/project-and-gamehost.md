@@ -180,7 +180,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   an unbundled run — a bundled one keeps its `.icns`, see [Release → Game executables](release.md#game-executables-adr-0182)).
 - **Build time.** [`build/MainframeGame.props`](../../build/MainframeGame.props) reads `name`, `window.icon` and
   `version` (the first such strings in the file; JSON escapes are not decoded) into `MainframeAppName`,
-  `MacAppDisplayName`, `MacAppIcon` and `MacAppVersion`: the macOS development bundle `bin/<cfg>/net10.0/<name>.app`,
+  `MacAppDisplayName`, `MacAppIcon` and `MacAppVersion`: the macOS development bundle `bin/<cfg>/net11.0/<name>.app`,
   `Product` and the executable's `AssemblyTitle` (Windows file description). Desktop projects override them (an `.icns`
   on Apple's icon grid in `MacAppIcon`, an `.ico` in `ApplicationIcon`).
 - **Exports.** [Game export](game-export.md) names the `.app` and the executable from `name` and takes the icon from

@@ -26,9 +26,9 @@ internal sealed class TestProject : IDisposable
             { "format": 1, "uid": "scn_00000000a002", "root": { "type": "Node3D", "name": "Level" } }
             """);
         var desktop = Abs($"{name}.Desktop");
-        Directory.CreateDirectory(Path.Combine(desktop, "bin", "Debug", "net10.0"));
+        Directory.CreateDirectory(Path.Combine(desktop, "bin", "Debug", "net11.0"));
         File.WriteAllText(Path.Combine(desktop, $"{name}.Desktop.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n");
-        File.WriteAllText(Path.Combine(desktop, "bin", "Debug", "net10.0", $"{name}.Desktop.dll"), "fake");
+        File.WriteAllText(Path.Combine(desktop, "bin", "Debug", "net11.0", $"{name}.Desktop.dll"), "fake");
     }
 
     public string Name { get; }

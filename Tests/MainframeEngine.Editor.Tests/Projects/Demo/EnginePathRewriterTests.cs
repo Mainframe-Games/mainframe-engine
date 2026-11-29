@@ -15,7 +15,7 @@ public sealed class EnginePathRewriterTests : IDisposable
 
         var text = File.ReadAllText(props);
         Assert.Contains("<MainframeEnginePath>/Users/me/My Engine</MainframeEnginePath>", text);
-        Assert.Contains("<TargetFramework>net10.0</TargetFramework>", text);
+        Assert.Contains("<TargetFramework>net11.0</TargetFramework>", text);
         Assert.Contains("<!-- The engine checkout this game builds against. -->", text);
     }
 

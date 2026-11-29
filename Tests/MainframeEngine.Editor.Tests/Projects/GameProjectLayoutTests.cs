@@ -28,7 +28,7 @@ public sealed class GameProjectLayoutTests : IDisposable
         var solution = Touch("MyGame.slnx");
         var library = Touch("MyGame", "MyGame.csproj");
         var desktop = Touch("MyGame.Desktop", "MyGame.Desktop.csproj");
-        Touch("MyGame", "bin", "Debug", "net10.0", "Other.csproj"); // not one level down
+        Touch("MyGame", "bin", "Debug", "net11.0", "Other.csproj"); // not one level down
 
         Assert.Equal(Path.Combine(_directory, "project.mfproj"), GameProjectLayout.ProjectFileOf(_directory));
         Assert.Equal(solution, GameProjectLayout.SolutionOf(_directory));
