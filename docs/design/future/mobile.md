@@ -158,6 +158,7 @@ platform-specific assemblies and registered by the head before the engine starts
   | MoltenVK | — (system `libvulkan.so`) | **decided:** Silk.NET.MoltenVK.Native 2.23 static lib (MoltenVK 1.4.1); fallback: ours (vendored 1.4.x xcframework built in `natives.yml`) — see [Decisions](#decisions) |
   | `mfrmlui` (RmlUi + FreeType) | `.so` | static `.a` in `mfrmlui.xcframework` |
   | `enet` | `.so` | static `.a` in `enet.xcframework` |
+  | `mfsvg` (ThorVG; UI SVG images and `.svg` textures at run time) | `.so` | static `.a` in `mfsvg.xcframework` |
   | miniaudio (SoundFlow's native) | SoundFlow package (already 16 KB aligned) | SoundFlow's `miniaudio.framework` on device; **ours** for the simulator (none shipped) |
   | `mfplatform` (M13 shim) | `.so` (JNI bridge) + `.aar` | static xcframework |
   | Assimp | **not shipped**: models are cooked at export ([Asset pipeline](#asset-pipeline)) | not shipped |
@@ -169,11 +170,17 @@ platform-specific assemblies and registered by the head before the engine starts
     ([build items](https://learn.microsoft.com/en-us/dotnet/ios/building-apps/build-items)).
   - **Lock and ABI checks.** `Native/natives.lock` covers the new binaries, and `verify-lock` checks them. CI asserts
     16 KB alignment with `llvm-readelf -l` (every `LOAD` segment `Align 0x4000`) and fails on XA0141.
-  - **P/Invoke on iOS.** Static libraries have no file to `dlopen`:
-    - NativeAOT: `<DirectPInvoke Include="mfrmlui;enet;SDL2;MoltenVK" />` + `<NativeLibrary Include="…a" />`.
-    - Mono: a `NativeLibrary.SetDllImportResolver` on the engine assembly maps those names to
-      `NativeLibrary.GetMainProgramHandle()`. Silk resolves through its own `IPathResolver`, which gets the same mapping.
-    - Spike S5 confirms both.
+  - **P/Invoke on iOS.** Static libraries have no file to `dlopen`. S5 ran both paths in the simulator
+    ([ADR 0286](../../../memory/decisions/0286-s5-natives-per-rid.md)):
+    - NativeAOT: `<DirectPInvoke Include="mfrmlui;enet;mfsvg;SDL2;MoltenVK" />` + the static libraries.
+    - The default runtime (CoreCLR in .NET 11, not Mono): a `NativeLibrary.SetDllImportResolver` on the engine
+      assembly maps those names to `NativeLibrary.GetMainProgramHandle()`, **and** every function needs a
+      `<ReferenceNativeSymbol Include="…" SymbolType="Function" />`: .NET for iOS exports P/Invoke targets from the app
+      only for `"__Internal"`. `MainframeEngine.iOS` generates the items from the shims' export lists. Silk resolves
+      through its own `IPathResolver`, which gets the same mapping.
+  - **Building.** The existing `Native/` CMake builds for Android unchanged (NDK toolchain, `ANDROID_STL=c++_static`;
+    NDK r28 aligns to 16 KB). iOS needs `MF_NATIVES_STATIC` and a `libtool -static` merge of each shim with its
+    dependencies before `xcodebuild -create-xcframework` (S5).
 - **Steam on mobile.** `ProjectSettings.SteamAppId` is ignored with an info log. The `MainframeEngine.Steamworks`
   shim stays a compile-time reference of core but is loaded only at run time from `steamworks/` (never on mobile), and
   the trimmer removes the adapter. If the analyzer flags it, it
