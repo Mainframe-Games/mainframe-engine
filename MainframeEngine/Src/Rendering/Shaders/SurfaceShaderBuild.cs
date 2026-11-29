@@ -24,7 +24,7 @@ public static partial class SurfaceShaderBuild
     /// Revision of how the engine builds surface shaders, for changes the lock would not otherwise see (slangc's flags,
     /// the layout format): bump it to make every lock stale. The generated entries and the engine includes are hashed already.
     /// </summary>
-    public const int Revision = 1;
+    public const int Revision = 2; // 2: SPIR-V 1.3 (ADR 0285)
 
     /// <summary>A dependency line's prefix for a file in the engine's include directory.</summary>
     private const string IncludePrefix = "include:";
@@ -328,7 +328,7 @@ public static partial class SurfaceShaderBuild
     internal static string[] SlangcArguments(string source, string stage, string includeDirectory, string shaderDirectory, string output, bool obfuscate = true) =>
     [
         // -warnings-disable 41012: as build/Shaders.targets (the shadow kernels' Texture2DArray.Gather needs no extra capability).
-        source, .. (obfuscate ? (string[])["-obfuscate"] : []), "-warnings-disable", "41012", "-target", "spirv", "-capability", "spirv_1_5",
+        source, .. (obfuscate ? (string[])["-obfuscate"] : []), "-warnings-disable", "41012", "-target", "spirv", "-profile", "spirv_1_3",
         "-matrix-layout-row-major", "-entry", "main", "-stage", stage, "-I", includeDirectory, "-I", shaderDirectory, "-o", output,
     ];
 

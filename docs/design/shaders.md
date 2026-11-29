@@ -14,7 +14,7 @@ Shaders compile as part of `dotnet build` ([ADR 0007](../../memory/decisions/000
 ```mermaid
 flowchart LR
     J["limits.json"] -->|GenerateShaderLimits| L["include/limits.slang<br/>Src/Rendering/Generated/ShaderLimits.g.cs"]
-    A["*.vk.vert.slang / *.vk.frag.slang<br/>+ include/*.slang"] -->|"CompileShaders (incremental)<br/>slangc -target spirv -capability spirv_1_5<br/>-matrix-layout-row-major -I include"| S["obj/&lt;config&gt;/Shaders/**.spv"]
+    A["*.vk.vert.slang / *.vk.frag.slang<br/>+ include/*.slang"] -->|"CompileShaders (incremental)<br/>slangc -target spirv -profile spirv_1_3<br/>-matrix-layout-row-major -I include"| S["obj/&lt;config&gt;/Shaders/**.spv"]
     L --> S
     S -->|copied| O["bin/…/Assets/Shaders/**.spv"]
     C["committed *.spv<br/>(just shaders)"] -.->|"no slangc: warning MFSHADER001"| O
@@ -25,6 +25,10 @@ flowchart LR
   (`[shader("vertex")]` etc.), compiled to `X.vk.vert.spv` and so on — the names C# loads. The stage comes from the
   file name. The targets live in [`build/Shaders.targets`](../../build/Shaders.targets), imported by
   `MainframeEngine.csproj`.
+- The SPIR-V is **1.3 (Vulkan 1.1)** on every platform, the Android baseline ([ADR 0285](../../memory/decisions/0285-s6-vulkan-1-1-baseline.md)):
+  `-profile spirv_1_3`, and `build/shaders.sh` validates with `spirv-val --target-env vulkan1.1`. It is `-profile`, not
+  `-capability`: a capability only adds to slangc's default, which emits SPIR-V 1.5. A shader feature that needs a
+  newer SPIR-V needs a capability check and a fallback.
 - `slangc` is `$(Slangc)`, else `$(VULKAN_SDK)/bin/slangc` (the LunarG Vulkan SDK ships it next to the validation
   layers), else `slangc` on `PATH`. Without it the build warns and copies the committed `.spv` files;
   `-p:CompileShaders=false` forces that (CI does: its build runners have no slangc and build with `-warnaserror`).
@@ -308,7 +312,7 @@ The SPIR-V is built ahead of time (no runtime compiler) and committed next to th
    compares and relativises them against real paths too (`SurfaceShaderBuild.RealPath`); its own temp entry files never
    reach the lock.
 
-The flags are the engine's (`-matrix-layout-row-major`, `spirv_1_5`) plus `-obfuscate`, which drops every name from the
+The flags are the engine's (`-matrix-layout-row-major`, `-profile spirv_1_3`) plus `-obfuscate`, which drops every name from the
 SPIR-V (MoltenVK's SPIRV-Cross would carry a name like the Metal keyword `vertex` into the Metal source); the probe is not
 obfuscated. Errors name the shader's file and line, since slangc compiles it as a module: `ground.slang(11): error 30015:
 undefined identifier 'x'`. No `#line` directives are generated, so slangc 2026.1's Linux crash under `-obfuscate`, which

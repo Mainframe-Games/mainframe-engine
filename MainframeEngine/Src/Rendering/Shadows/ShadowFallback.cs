@@ -53,9 +53,7 @@ internal sealed unsafe class ShadowFallback : IShadowDescriptors, IDisposable
         };
         ctx.Vk.AllocateDescriptorSets(ctx.Device, in allocInfo, out _set).Check("vkAllocateDescriptorSets (shadow fallback)");
 
-        Span<ImageView> cubes = stackalloc ImageView[ShadowSystem.MaxShadowPoint];
-        cubes.Fill(_maps.Cube);
-        ShadowSystem.WriteMainSet(ctx, _set, _uniforms.Handle, _maps.Array, _maps.Map2D, cubes);
+        ShadowSystem.WriteMainSet(ctx, _set, _uniforms.Handle, _maps.Array, _maps.Map2D, _maps.Cube);
     }
 
     /// <summary>Called by the renderer while the device is idle (or through the deletion queue).</summary>

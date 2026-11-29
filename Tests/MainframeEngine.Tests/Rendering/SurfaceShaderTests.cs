@@ -494,8 +494,8 @@ public sealed class SurfaceShaderTests
         Assert.Equal(76, (int)Marshal.OffsetOf<MeshInstanceData>(nameof(MeshInstanceData.InstanceIndex)));
         var data = new MeshInstanceData(Matrix4x4.Identity, 7, new Vector4(0.5f, 1f, -2f, 3f), 42);
         Assert.Equal(((Half)0.5f, (Half)(-2f), 42u), (data.CustomX, data.CustomZ, data.InstanceIndex));
-        var custom = VertexLayouts.SpatialAttributes.Single(a => a.Location == 16);
+        var custom = VertexLayouts.SpatialAttributes.Single(a => a.Location == 14);
         Assert.Equal((1u, Format.R16G16B16A16Sfloat, 68u), (custom.Binding, custom.Format, custom.Offset));
-        Assert.Equal([0, 3, 17], VertexLayouts.Select(VertexLayouts.SpatialAttributes, new HashSet<int> { 0, 3, 17 }).Select(a => (int)a.Location));
+        Assert.Equal([0, 3, 15], VertexLayouts.Select(VertexLayouts.SpatialAttributes, new HashSet<int> { 0, 3, 15 }).Select(a => (int)a.Location));
     }
 }

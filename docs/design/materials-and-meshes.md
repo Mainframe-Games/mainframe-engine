@@ -263,7 +263,7 @@ the vertex colour, `Impostor.vk.vert` passes it flat to the fragment, so a tree'
 ### Binding budget (ADR 0172, 0175)
 
 Foliage, impostors and their prepasses and casters bind nothing new: the colour pipelines use the mesh pipeline layout
-(set 0's six images, set 1's six, set 2's four: 16 sampled images and 13 samplers in the fragment stage), the wind stream
+(set 0's seven images, set 1's three, set 2's four: 14 sampled images and 11 samplers in the fragment stage, ADR 0285), the wind stream
 is a vertex buffer, the thickness and impostor detail maps use the emission slot, and moss and detail normals reuse the
 normal map. The limit that binds on MoltenVK is the **sampler** count (`maxPerStageDescriptorSamplers` 16; sampled
 images are 256 per stage on Apple GPUs, `vulkaninfo`): ADR 0175's terrain macro texture (set 0 binding 7) is a sampled

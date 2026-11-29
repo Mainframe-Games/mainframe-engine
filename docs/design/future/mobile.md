@@ -292,19 +292,23 @@ stateDiagram-v2
 **Vulkan baseline.** The renderer moves from "Vulkan 1.2" to "**Vulkan 1.1 + feature checks**" on every platform:
 
 - Instance `apiVersion` stays 1.2. Version 1.1 implementations accept it; only device features matter.
-- The engine uses no 1.2 device features today. The only version reference is `ApiVersion = Vk.Version12` in
-  [VulkanRenderer.cs](../../../MainframeEngine/Src/Rendering/Vulkan/VulkanRenderer.cs).
-- **Shaders compile with `--target-env=vulkan1.1` (SPIR-V 1.3).** SPIR-V 1.5 from the current `vulkan1.2` target is
-  rejected by 1.1 drivers. One `.spv` set for all platforms; `shaders.lock` changes once.
-- The device picker requires the **VP_ANDROID_baseline_2022** limits and features the engine uses:
-  - ≤ 4 bound descriptor sets (the engine uses 3);
-  - `shaderSampledImageArrayDynamicIndexing` (already checked);
-  - ASTC LDR or ETC2;
-  - ≤ 16 samplers per stage (the shadow set uses 6).
+- The engine uses no 1.2 device features or commands (checked by S6).
+- **Done in S6 ([ADR 0285](../../../memory/decisions/0285-s6-vulkan-1-1-baseline.md)): shaders compile to SPIR-V 1.3**
+  (`slangc -profile spirv_1_3`, `spirv-val --target-env vulkan1.1`), one `.spv` set for all platforms, and the render
+  suite runs under the Profiles layer emulating **VP_ANDROID_baseline_2022** with no validation error. S6 found and
+  fixed three limits:
+  - the scene depth falls back to `X8_D24` and `D16` (ABP 2022 guarantees only D16);
+  - the lit fragment stage bound 17–18 sampled images of 16: the point shadows are one cube array now (14 images,
+    11 samplers; `imageCubeArray`, in ABP 2022, is required);
+  - spatial shaders read `INSTANCE_CUSTOM`/`INSTANCE_ID` at locations 14/15 (ABP 2022 allows 16 vertex attributes).
+- Formats are checked by hand, not by the layer's format simulation (the profile JSON omits core Vulkan's "one of"
+  guarantees): everything the engine renders to or samples is in ABP 2022 with the features it uses, except
+  `B10G11R11_UFLOAT` as a render target, which stays a capability.
 - Optional features (descriptor indexing, timeline semaphores, dynamic rendering, float16, `VK_GOOGLE_display_timing`)
   become `RenderCapabilities` flags that tiers can use, never requirements.
 - CI runs the render tests under the Khronos **Profiles layer** emulating `VP_ANDROID_baseline_2022` on lavapipe
-  ([Testing](#testing-strategy)), so a violation fails before it reaches a phone.
+  ([Testing](#testing-strategy)), so a violation fails before it reaches a phone. It simulates the API version,
+  features and properties, not formats, and ignores the loader's `VK_INSTANCE_LAYERS` notice (ADR 0285).
 
 **iOS loader.** MoltenVK is linked statically and there is no Vulkan loader on iOS.
 
@@ -593,7 +597,7 @@ flowchart LR
   `platforms` block.
 - **Shaders** ship the committed SPIR-V 1.3 set. **Scenes, RML/RCSS, `.mo`, fonts** are copied as they are.
 - **Packs (`.mfpak`).**
-  - [Protected exports](protected-exports.md) (G19) proposes building the seam and this format for desktop first, with
+  - [Protected exports](../protected-exports.md) (G19) proposes building the seam and this format for desktop first, with
     Brotli instead of LZ4/zstd unless a benchmark says otherwise, and optional encryption.
   - The format:
     - a header + sorted path index (UIDs and paths);

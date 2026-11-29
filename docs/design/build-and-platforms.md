@@ -83,7 +83,7 @@ Shaders are Slang in `MainframeEngine/Assets/Shaders/**` (`*.vk.<stage>.slang`, 
 | Target | What it does |
 |---|---|
 | `GenerateShaderLimits` | `Assets/Shaders/limits.json` → `Src/Rendering/Generated/ShaderLimits.g.cs` + `include/limits.slang` (rewritten only when the content changes; both committed) |
-| `CompileShaders` | Incremental (sources, includes, `limits.json`): `slangc -target spirv -capability spirv_1_5 -matrix-layout-row-major -entry main -stage <stage> -I Assets/Shaders/include` → `obj/<config>/Shaders/**.spv`; slangc errors are build errors. slangc = `$(Slangc)`, `$(VULKAN_SDK)/bin/slangc` or `PATH`. |
+| `CompileShaders` | Incremental (sources, includes, `limits.json`): `slangc -target spirv -profile spirv_1_3 -matrix-layout-row-major -entry main -stage <stage> -I Assets/Shaders/include` → `obj/<config>/Shaders/**.spv`; slangc errors are build errors. slangc = `$(Slangc)`, `$(VULKAN_SDK)/bin/slangc` or `PATH`. |
 | `IncludeShadersInOutput` | Copies the compiled `.spv` (or, without slangc, the committed ones after warning `MFSHADER001`) to `Assets/Shaders/` in every output |
 
 `-p:CompileShaders=false` uses the committed `.spv` files (CI does: no slangc on the build runners, and the

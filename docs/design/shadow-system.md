@@ -8,7 +8,7 @@ descriptor set (set 1 of every lit scene pipeline: meshes, Spine) that the main 
 - **Cascaded shadow maps** for the primary directional light: up to 4 cascades fitted to the camera, texel-snapped so
   they never shimmer, blended at their seams and faded out at the shadow distance.
 - **One shadow atlas** for spot lights and the other directional lights, with a tile per light.
-- **Cube maps** for point lights.
+- **One cube array** for point lights (a cube per light).
 - **PCF** everywhere (hard, 3×3 or Poisson 16; a 20-tap disc for cubes), with receiver depth and normal-offset bias.
 - **Per-light settings** (`CastsShadows`, `ShadowResolution`, biases, cascade settings), exported on the light nodes.
 - **Per-pass caster culling**; passes nothing casts into are skipped. Cutout materials cast alpha-tested shadows; spatial
@@ -54,7 +54,7 @@ the same order as the lights UBO, up to its limits.
 | First directional light with `CastsShadows` (the *primary*) | Cascades: layers of a 2D array (`CascadeCount` of 4) | `ShadowResolution` (default 2048) per layer, 128–4096 |
 | Other shadowed directional lights (up to 3) | One atlas tile each, covering the whole shadow distance | `ShadowResolution / 2` (a 2048 sun costs a 1024 tile) |
 | Shadowed spot lights (all 8) | One atlas tile each | `ShadowResolution` (default 1024) |
-| First 4 shadowed point lights | A cube map each (six faces) | `ShadowResolution` (default 512) per face, 64–2048 |
+| First 4 shadowed point lights | A cube each, in one cube array (six faces per cube) | The largest `ShadowResolution` among them (default 512) per face, 64–2048 |
 
 Resolutions are rounded to the nearest power of two (`Light.ShadowResolutionPow2`). Shadowed point lights past the
 fourth light without shadows.
@@ -240,8 +240,13 @@ layer of the cascade array, so it also renders in its own render pass, which kee
 ## Point lights
 
 Each shadowed point light renders a cube: six 90° faces with near 0.05 and far `Range`. `ShadowPoint.vk.frag` writes
-`length(p − light) / range` as depth, so the raster depth bias is 0 in point passes. Cubes are created at the light's
-resolution and re-created when it changes. Unused slots bind a 1×1 placeholder.
+`length(p − light) / range` as depth, so the raster depth bias is 0 in point passes. All cubes are layers of one cube
+array (cube c is layers 6c to 6c + 5), so one binding samples them all (ADR 0285: the Android baseline's 16 sampled
+images per stage). A cube array has one size, so every point shadow takes the largest resolution among the shadowed
+point lights: a 256 light next to a 1024 one renders and samples at 1024. The array grows when more cubes are in use,
+is re-created when the resolution changes, keeps its layers when fewer render, and is released after it goes unused.
+Without one the binding holds a 1×1 placeholder cube array. The device must support `imageCubeArray` (every desktop
+GPU, MoltenVK and ABP 2022 do).
 
 ## `RenderShadows`
 
@@ -344,16 +349,15 @@ Rasterisation details:
 | 0 | UniformBuffer | `ShadowUBO` (`ShadowUniforms`, std140, 1840 B; one buffer per frame slot) |
 | 1 | SampledImage | cascade array (`Texture2DArray<float>`: the cascades, then the far shadow) |
 | 2 | CombinedImageSampler, immutable comparison sampler | atlas (`sampler2DShadow`) |
-| 3 | CombinedImageSampler × 4, immutable comparison sampler | point cubes (`samplerCubeShadow`) |
+| 3 | CombinedImageSampler, immutable comparison sampler | the point cube array (`SamplerCubeArrayShadow`; cube c is array index c) |
 | 4 | Sampler, immutable comparison sampler | the cascade array's comparison taps |
 | 5 | Sampler, immutable nearest sampler | the cascade array's raw depth (PCSS's blocker search) |
 
-**Six images, seven samplers.** The cascade array is a separate image since ADR 0167, so PCSS's point sampler costs a
-sampler, not an image. The `MaxShadowSpot = 7` hack (M4) is long gone, and every spot light casts. The fragment stage of
-the lit pipelines declares 15 sampled images and 13 samplers (terrain splat: 16 and 14) of MoltenVK's 16: set 0 five
-(sky radiance, irradiance, BRDF LUT, SSAO, contact shadows), set 1 six, the material four (terrain five).
-`ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget` pins it. The next set-0 image (G8e.1's probes) needs
-the irradiance cube moved to SH L2 in the lights UBO, or the contact shadows folded into the AO target. The comparison sampler is linear, so each tap is a
+**Three images, four samplers.** The cascade array is a separate image since ADR 0167, so PCSS's point sampler costs a
+sampler, not an image, and the point cubes are one cube array since ADR 0285. Every spot light casts. The lit fragment
+stage declares 14 sampled images and 11 samplers of the 16 that MoltenVK and the Android baseline allow (terrain splat:
+14 and 12); [rendering features → binding budget](rendering-features.md#binding-budget) has the table, and
+`ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget` pins it. The comparison sampler is linear, so each tap is a
 2×2 hardware PCF where the depth format filters, with `CompareOp.Less` and clamp-to-edge. It is baked into the
 layout because MoltenVK reports `mutableComparisonSamplers = false`.
 
@@ -533,7 +537,7 @@ shadows turn on pays for PCSS). Every cascade every frame: 15 ms; 2048² stagger
 |---|---|
 | Cascades (4 × 2048², D32) | 64 MiB |
 | Atlas (2048²) | 16 MiB |
-| One 512 cube | 6 MiB |
+| One 512 cube (array layers 0–5) | 6 MiB |
 
 Before M4, 116 MiB was allocated whatever the lights.
 
