@@ -16,8 +16,8 @@ public static class SpineScene
     {
         var root = new Node3D { Name = "spine" };
         var camera3d = Add(root, root, new Camera3D { Name = "Camera3D", Current = true, Position = new Vector3(0, 1.5f, 7) });
-        camera3d.LookAt(new Vector3(0, 1.3f, 0));
-        camera3d.RotationDegrees = camera3d.RotationDegrees; // pin the Euler angles the saver writes
+        // Looking at (0, 1.3f, 0), as literal angles: LookAt's float result differs between x64 and arm64.
+        camera3d.RotationDegrees = new Vector3(-1.6365775f, 0, 0);
         Add(root, root, new Camera2D { Name = "Camera2D", Current = false, Enabled = false });
         Add(root, root, new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
         Add(root, root, new DirectionalLight3D { Name = "Sun", Energy = 1.2f, CastsShadows = true, RotationDegrees = SpinePanel.SunRotation3D });

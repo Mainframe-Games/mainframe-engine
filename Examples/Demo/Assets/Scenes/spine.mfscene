@@ -45,7 +45,7 @@
       "type": "Camera3D",
       "props": {
         "Position": [0, 1.5, 7],
-        "RotationDegrees": [-1.6365776, 0, 0],
+        "RotationDegrees": [-1.6365775, 0, 0],
         "Current": true
       }
     },
