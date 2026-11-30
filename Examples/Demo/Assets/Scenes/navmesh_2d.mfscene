@@ -520,7 +520,7 @@
       "type": "StaticBody2D",
       "props": {
         "Position": [-60, 110],
-        "RotationDegrees": -14.323944
+        "RotationDegrees": -14.323945
       }
     },
     {
