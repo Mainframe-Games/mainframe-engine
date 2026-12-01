@@ -44,7 +44,7 @@ versions — never put `Version` on a `PackageReference`); the SDK is pinned in 
 
 Shaders are **Slang** (ADR 0144; rules in `docs/design/shaders.md#writing-shaders`: `mul(v, M)` with the C#
 matrices, `SV_VulkanVertexID`, `glsl_mod`). They compile during `dotnet build` (`build/Shaders.targets`: `slangc
--target spirv -capability spirv_1_5 -matrix-layout-row-major -I Assets/Shaders/include`, incremental; without slangc
+-target spirv -profile spirv_1_3 -matrix-layout-row-major -I Assets/Shaders/include`, incremental; without slangc
 the build warns and ships the committed `.spv`). The committed `.spv` files are that fallback, so after any shader or
 `include/*.slang` change also refresh them and commit them with `MainframeEngine/Assets/Shaders/shaders.lock` (CI
 fails on stale `.spv`). A vertex shader writes only what its fragment shader reads (Slang drops unread fragment inputs,
@@ -400,7 +400,7 @@ RmlUi debugger; Debug builds hot-reload `.rml`/`.rcss` from the project's `Asset
 
 ### Shadow Pass
 
-`ShadowSystem` (M4): cascades for the first shadowed directional light, one atlas for spot and other directional lights, cubes for point lights; per-light `CastsShadows`/`ShadowResolution` on the light nodes. `RenderShadows(lights, camera, casterBounds, state, cull, draw)` plans the passes on the CPU (`ShadowPlanner`), calls `cull` for every pass (return false to skip it), then `draw` per rendered pass; the render server does this for the tree. Call it at most once per frame; each sub-pass gets its own light matrix from a per-frame-slot dynamic-offset ring. Use static lambdas with explicit state (no closure allocations). Tree-less code can use the `draw2D`/`drawPoint` overloads (no culling).
+`ShadowSystem` (M4): cascades for the first shadowed directional light, one atlas for spot and other directional lights, one cube array for point lights (one resolution, ADR 0285); per-light `CastsShadows`/`ShadowResolution` on the light nodes. `RenderShadows(lights, camera, casterBounds, state, cull, draw)` plans the passes on the CPU (`ShadowPlanner`), calls `cull` for every pass (return false to skip it), then `draw` per rendered pass; the render server does this for the tree. Call it at most once per frame; each sub-pass gets its own light matrix from a per-frame-slot dynamic-offset ring. Use static lambdas with explicit state (no closure allocations). Tree-less code can use the `draw2D`/`drawPoint` overloads (no culling).
 
 ### SpineNode
 

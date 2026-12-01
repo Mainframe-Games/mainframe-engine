@@ -235,8 +235,8 @@ Recreated through the deletion queue when the target's size or images change; re
 
 **Bindings.** Refracting water draws with `ShaderSetId.MeshWaterScene` and a pipeline layout of its own: sets 0–2 are
 the mesh layout's (frame, shadows, the material's usual set 2; the caustic pattern in the emission slot) and **set 3**
-is the copy (one combined image sampler, trilinear clamp). The fragment stage: frame 5 + shadows 6 + material 4 + copy 1
-= 16 sampled images, 14 samplers (MoltenVK's 16 each; G8e.1's set 0 changes must keep set 0 at 5 images or fewer). The
+is the copy (one combined image sampler, trilinear clamp). The fragment stage: frame 7 + shadows 3 (one point cube array
+since ADR 0285) + material 4 + copy 1 = 15 sampled images, 12 samplers (MoltenVK's and the Android baseline's 16 each). The
 material's extra parameters and the view's quality ride in a 64-byte push block (`MeshRenderer.WaterScenePush`,
 `include/water_scene.slang`), pushed per material run. Set 3 is bound again with every such material (binding set 2
 with the mesh layout disturbs it). Without a copy (the object-ID pass, a view that did not split) the same material

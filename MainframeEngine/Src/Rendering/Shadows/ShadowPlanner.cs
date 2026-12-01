@@ -254,13 +254,25 @@ internal sealed class ShadowPlanner
 
         var points = lights.PointLights;
         var numPoint = Math.Min(points.Count, ShaderLimits.MaxPointLights);
+
+        // One cube array holds every point shadow (ADR 0285: the Android baseline's 16 sampled images per stage), so
+        // they all take the largest resolution among them.
+        var resolution = 0;
+        for (int i = 0, n = 0; i < numPoint && n < ShaderLimits.MaxShadowPoint; i++)
+        {
+            var light = points[i];
+            if (!light.CastsShadows || light.Range <= 0f)
+                continue;
+            resolution = Math.Max(resolution, Math.Clamp(Math.Min(light.ShadowResolutionPow2, ResolutionLimit), MinCubeResolution, MaxCubeResolution));
+            n++;
+        }
+
         var cube = 0;
         for (var i = 0; i < numPoint && cube < ShaderLimits.MaxShadowPoint; i++)
         {
             var light = points[i];
             if (!light.CastsShadows || light.Range <= 0f)
                 continue;
-            var resolution = Math.Clamp(Math.Min(light.ShadowResolutionPow2, ResolutionLimit), MinCubeResolution, MaxCubeResolution);
             CubeResolutions[cube] = resolution;
             _cubeLightIndex[cube] = i;
             Uniforms.PointCodes[i] = cube + 1;

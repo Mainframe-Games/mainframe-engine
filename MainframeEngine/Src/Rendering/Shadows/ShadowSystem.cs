@@ -56,12 +56,13 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
 
     /// <summary>
     /// Samplers the shadow set adds to the fragment stage: the cascade array's comparison and point samplers, the atlas,
-    /// the cubes (ADR 0167: the cascade array is a separate image, so PCSS's point sampler costs no image binding).
+    /// the cube array (ADR 0167: the cascade array is a separate image, so PCSS's point sampler costs no image binding).
     /// </summary>
-    public const int SamplerCount = 3 + MaxShadowPoint;
+    public const int SamplerCount = 4;
 
-    /// <summary>Images the shadow set adds to the fragment stage: cascade array, atlas, cubes.</summary>
-    public const int ImageCount = 2 + MaxShadowPoint;
+    /// <summary>Images the shadow set adds to the fragment stage: cascade array, atlas, cube array (ADR 0285: one array
+    /// for every point shadow keeps lit stages within the Android baseline's 16 sampled images).</summary>
+    public const int ImageCount = 3;
 
     // Layers of the cascade array at most: the cascades and the far shadow.
     private const int MaxCascadeLayers = MaxCascades + 1;
@@ -107,7 +108,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     private GpuImage? _atlas;
     private Framebuffer _atlasFramebuffer;
     private bool _atlasNeedsInit;
-    private readonly GpuImage?[] _cubes = new GpuImage?[MaxShadowPoint];
+    private GpuImage? _cubes; // one cube array: cube c is layers 6c to 6c + 5 (ADR 0285)
     private readonly Framebuffer[] _cubeFramebuffers = new Framebuffer[MaxShadowPoint * 6];
     private readonly bool[] _cubeNeedsInit = new bool[MaxShadowPoint];
     private readonly ShadowPlaceholderMaps _placeholders;
@@ -129,7 +130,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     // Maps no light needed for this many frames are released (toggling a light does not re-create them each time).
     private const int ReleaseAfterUnusedFrames = 120;
     private int _cascadesUnused, _atlasUnused;
-    private readonly int[] _cubesUnused = new int[MaxShadowPoint];
+    private int _cubesUnused;
 
     private readonly Dictionary<int, Pipeline> _instancedPipelines = [];
     private DescriptorSetLayout _materialLayout;
@@ -313,8 +314,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
             long texels = 0;
             if (_cascades is not null) texels += (long)_cascades.Width * _cascades.Height * _cascades.ArrayLayers;
             if (_atlas is not null) texels += (long)_atlas.Width * _atlas.Height;
-            foreach (var cube in _cubes)
-                if (cube is not null) texels += (long)cube.Width * cube.Height * 6;
+            if (_cubes is not null) texels += (long)_cubes.Width * _cubes.Height * _cubes.ArrayLayers;
             return texels * FormatInfo.BytesPerPixel(_depthFormat);
         }
     }
@@ -440,7 +440,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
 
         Span<bool> renderCube = stackalloc bool[MaxShadowPoint];
         for (var c = 0; c < MaxShadowPoint; c++)
-            renderCube[c] = _planner.CubeRenders(c) && _cubes[c] is not null;
+            renderCube[c] = _planner.CubeRenders(c) && _cubes is not null && c < _cubes.ArrayLayers / 6;
 
         TransitionMaps(cb, renderCascades, renderAtlas, renderCube, toWrite: true);
 
@@ -619,29 +619,33 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
             _mapsVersion++;
         }
 
-        for (var c = 0; c < MaxShadowPoint; c++)
+        // The planner gives every cube the same resolution, and slots fill from 0.
+        var cubeCount = 0;
+        while (cubeCount < MaxShadowPoint && _planner.CubeResolutions[cubeCount] > 0)
+            cubeCount++;
+        var cubeSize = cubeCount == 0 ? 0 : Math.Min(_planner.CubeResolutions[0], MaxImageSize);
+        if (ReleaseWhenUnused(cubeCount == 0 && _cubes is not null, ref _cubesUnused))
         {
-            var size = Math.Min(_planner.CubeResolutions[c], MaxImageSize);
-            if (ReleaseWhenUnused(size == 0 && _cubes[c] is not null, ref _cubesUnused[c]))
-            {
-                DestroyCube(c);
-                _mapsVersion++;
-            }
+            DestroyCubes();
+            _mapsVersion++;
+        }
 
-            if (size == 0 || (_cubes[c] is { } existing && existing.Width == size))
-                continue;
-            DestroyCube(c);
-            var cube = GpuImage.Create(_ctx, new GpuImageDesc((uint)size, (uint)size, _depthFormat,
+        // Grows to the cubes in use and keeps its layers when fewer render (they sample as cleared cubes until reused).
+        if (cubeCount > 0 && (_cubes is null || _cubes.Width != cubeSize || _cubes.ArrayLayers < 6 * cubeCount))
+        {
+            DestroyCubes();
+            var cubes = GpuImage.Create(_ctx, new GpuImageDesc((uint)cubeSize, (uint)cubeSize, _depthFormat,
                 ImageUsageFlags.DepthStencilAttachmentBit | ImageUsageFlags.SampledBit)
             {
-                ArrayLayers = 6,
+                ArrayLayers = (uint)(6 * cubeCount),
                 Flags = ImageCreateFlags.CreateCubeCompatibleBit,
-                ViewType = ImageViewType.TypeCube,
+                ViewType = ImageViewType.TypeCubeArray,
             });
-            for (var face = 0; face < 6; face++)
-                _cubeFramebuffers[c * 6 + face] = CreateDepthFramebuffer(cube.CreateView(ImageViewType.Type2D, (uint)face, 1), (uint)size);
-            _cubes[c] = cube;
-            _cubeNeedsInit[c] = true;
+            for (var layer = 0; layer < 6 * cubeCount; layer++)
+                _cubeFramebuffers[layer] = CreateDepthFramebuffer(cubes.CreateView(ImageViewType.Type2D, (uint)layer, 1), (uint)cubeSize);
+            _cubes = cubes;
+            for (var c = 0; c < cubeCount; c++)
+                _cubeNeedsInit[c] = true;
             _mapsVersion++;
         }
     }
@@ -711,9 +715,16 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         }
         if (_atlas is not null)
             Add(barriers, ref count, _atlas.Handle, 1, atlas, ref _atlasNeedsInit, toWrite, aspect);
-        for (var c = 0; c < MaxShadowPoint; c++)
-            if (_cubes[c] is { } cube)
-                Add(barriers, ref count, cube.Handle, 6, cubes[c], ref _cubeNeedsInit[c], toWrite, aspect);
+        if (_cubes is not null)
+        {
+            for (var c = 0; c < (int)_cubes.ArrayLayers / 6; c++)
+            {
+                var first = count;
+                Add(barriers, ref count, _cubes.Handle, 6, cubes[c], ref _cubeNeedsInit[c], toWrite, aspect);
+                if (count > first)
+                    barriers[first].SubresourceRange.BaseArrayLayer = (uint)(6 * c);
+            }
+        }
 
         if (count == 0)
             return;
@@ -776,19 +787,19 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         _atlasNeedsInit = false;
     }
 
-    private void DestroyCube(int c)
+    private void DestroyCubes()
     {
-        if (_cubes[c] is not { } cube)
+        if (_cubes is null)
             return;
-        for (var face = 0; face < 6; face++)
+        for (var layer = 0; layer < (int)_cubes.ArrayLayers; layer++)
         {
-            _ctx.Deletions.Enqueue(GpuDeletion.Of(_cubeFramebuffers[c * 6 + face]));
-            _cubeFramebuffers[c * 6 + face] = default;
+            _ctx.Deletions.Enqueue(GpuDeletion.Of(_cubeFramebuffers[layer]));
+            _cubeFramebuffers[layer] = default;
         }
 
-        cube.Dispose();
-        _cubes[c] = null;
-        _cubeNeedsInit[c] = false;
+        _cubes.Dispose();
+        _cubes = null;
+        Array.Clear(_cubeNeedsInit);
     }
 
     private Framebuffer CreateDepthFramebuffer(ImageView view, uint size)
@@ -880,24 +891,22 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
 
     /// <summary>
     /// The shadow set layout (<c>include/shadows.slang</c>): b0 uniforms, b1 the cascade array (a sampled image), b2 atlas,
-    /// b3 point cubes, b4 the cascade array's comparison sampler, b5 its point sampler (PCSS, ADR 0167). The comparison
+    /// b3 the point cube array (ADR 0285), b4 the cascade array's comparison sampler, b5 its point sampler (PCSS, ADR 0167). The comparison
     /// sampler is baked in as an immutable sampler (b2, b3, b4): Metal via MoltenVK reports mutableComparisonSamplers =
     /// false, which forbids writing compare-enabled samplers through vkUpdateDescriptorSets; b5 is immutable too.
     /// </summary>
     internal static DescriptorSetLayout CreateMainSetLayout(IVulkanContext ctx, VkSampler comparisonSampler, VkSampler pointSampler)
     {
-        var samplers = stackalloc VkSampler[MaxShadowPoint];
-        for (var i = 0; i < MaxShadowPoint; i++)
-            samplers[i] = comparisonSampler;
+        var samplers = comparisonSampler;
         var point = pointSampler;
 
         var bindings = stackalloc DescriptorSetLayoutBinding[]
         {
             new() { Binding = 0, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = 1, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
-            new() { Binding = 2, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit, PImmutableSamplers = samplers },
-            new() { Binding = 3, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = MaxShadowPoint, StageFlags = ShaderStageFlags.FragmentBit, PImmutableSamplers = samplers },
-            new() { Binding = 4, DescriptorType = DescriptorType.Sampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit, PImmutableSamplers = samplers },
+            new() { Binding = 2, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit, PImmutableSamplers = &samplers },
+            new() { Binding = 3, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit, PImmutableSamplers = &samplers },
+            new() { Binding = 4, DescriptorType = DescriptorType.Sampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit, PImmutableSamplers = &samplers },
             new() { Binding = 5, DescriptorType = DescriptorType.Sampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit, PImmutableSamplers = &point },
         };
         var info = new DescriptorSetLayoutCreateInfo
@@ -910,23 +919,22 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         return layout;
     }
 
-    /// <summary>Writes the shadow set's uniforms, cascade array view, atlas view and cube views (the samplers are immutable).</summary>
+    /// <summary>Writes the shadow set's uniforms, cascade array view, atlas view and cube array view (the samplers are immutable).</summary>
     internal static void WriteMainSet(IVulkanContext ctx, DescriptorSet set, Silk.NET.Vulkan.Buffer uniforms,
-        ImageView cascades, ImageView atlas, ReadOnlySpan<ImageView> cubes)
+        ImageView cascades, ImageView atlas, ImageView cubes)
     {
         var bufferInfo = new DescriptorBufferInfo { Buffer = uniforms, Offset = 0, Range = (ulong)ShadowUniforms.Size };
         // Samplers stay null: every map binding uses the layout's immutable comparison sampler.
-        var images = stackalloc DescriptorImageInfo[2 + MaxShadowPoint];
+        var images = stackalloc DescriptorImageInfo[3];
         images[0] = new DescriptorImageInfo { ImageView = cascades, ImageLayout = ImageLayout.DepthStencilReadOnlyOptimal };
         images[1] = new DescriptorImageInfo { ImageView = atlas, ImageLayout = ImageLayout.DepthStencilReadOnlyOptimal };
-        for (var i = 0; i < MaxShadowPoint; i++)
-            images[2 + i] = new DescriptorImageInfo { ImageView = cubes[i], ImageLayout = ImageLayout.DepthStencilReadOnlyOptimal };
+        images[2] = new DescriptorImageInfo { ImageView = cubes, ImageLayout = ImageLayout.DepthStencilReadOnlyOptimal };
 
         var writes = stackalloc WriteDescriptorSet[4];
         writes[0] = new() { SType = StructureType.WriteDescriptorSet, DstSet = set, DstBinding = 0, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, PBufferInfo = &bufferInfo };
         writes[1] = new() { SType = StructureType.WriteDescriptorSet, DstSet = set, DstBinding = 1, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, PImageInfo = images };
         writes[2] = new() { SType = StructureType.WriteDescriptorSet, DstSet = set, DstBinding = 2, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, PImageInfo = images + 1 };
-        writes[3] = new() { SType = StructureType.WriteDescriptorSet, DstSet = set, DstBinding = 3, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = MaxShadowPoint, PImageInfo = images + 2 };
+        writes[3] = new() { SType = StructureType.WriteDescriptorSet, DstSet = set, DstBinding = 3, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, PImageInfo = images + 2 };
         ctx.Vk.UpdateDescriptorSets(ctx.Device, 4, writes, 0, null);
     }
 
@@ -936,7 +944,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         var poolSizes = stackalloc DescriptorPoolSize[]
         {
             new() { Type = DescriptorType.UniformBuffer, DescriptorCount = setCount },
-            new() { Type = DescriptorType.CombinedImageSampler, DescriptorCount = (1 + MaxShadowPoint) * setCount },
+            new() { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 2 * setCount },
             new() { Type = DescriptorType.SampledImage, DescriptorCount = setCount },
             new() { Type = DescriptorType.Sampler, DescriptorCount = 2 * setCount },
         };
@@ -953,11 +961,8 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
 
     private void WriteSlotSet(int slot)
     {
-        Span<ImageView> cubes = stackalloc ImageView[MaxShadowPoint];
-        for (var c = 0; c < MaxShadowPoint; c++)
-            cubes[c] = _cubes[c]?.View ?? _placeholders.Cube;
         WriteMainSet(_ctx, _mainSets[slot], _uniformBuffers[slot].Handle,
-            _cascades?.View ?? _placeholders.Array, _atlas?.View ?? _placeholders.Map2D, cubes);
+            _cascades?.View ?? _placeholders.Array, _atlas?.View ?? _placeholders.Map2D, _cubes?.View ?? _placeholders.Cube);
         _setVersion[slot] = _mapsVersion;
     }
 
@@ -1384,8 +1389,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         var deletions = _ctx.Deletions;
         DestroyCascades();
         DestroyAtlas();
-        for (var c = 0; c < MaxShadowPoint; c++)
-            DestroyCube(c);
+        DestroyCubes();
         _placeholders.Dispose();
 
         // Descriptor resources (before the sampler baked into the layout)
@@ -1429,7 +1433,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     }
 }
 
-/// <summary>1×1 shadow maps cleared to far depth (cascade array, 2D, cube) for set bindings without a real map.</summary>
+/// <summary>1×1 shadow maps cleared to far depth (cascade array, 2D, a one-cube cube array) for set bindings without a real map.</summary>
 internal sealed class ShadowPlaceholderMaps : IDisposable
 {
     private readonly GpuImage _array, _map2D, _cube;
@@ -1445,7 +1449,7 @@ internal sealed class ShadowPlaceholderMaps : IDisposable
         {
             ArrayLayers = 6,
             Flags = ImageCreateFlags.CreateCubeCompatibleBit,
-            ViewType = ImageViewType.TypeCube,
+            ViewType = ImageViewType.TypeCubeArray,
         });
 
         // Cleared to far depth (and left read-only) by the upload queue at the start of the next frame.

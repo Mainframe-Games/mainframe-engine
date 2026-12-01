@@ -70,8 +70,8 @@ The engine runs on Windows, Linux and macOS only. Everything that makes a phone 
 | Area | Fact | Source |
 |---|---|---|
 | .NET 10 mobile | Plain `net10.0-android`/`net10.0-ios` apps (no MAUI) are supported. A `net10.0` class library is referenced unchanged. iOS needs Xcode 26+ on macOS 15.6+. Android needs only the Android SDK + JDK 21, on any OS. | [frameworks](https://learn.microsoft.com/en-us/dotnet/standard/frameworks), [macios .NET 10 notes](https://github.com/dotnet/macios/wiki/.NET-10-release-notes), [Android deps](https://learn.microsoft.com/en-us/dotnet/android/getting-started/installation/dependencies) |
-| iOS AOT | NativeAOT on iOS is fully supported since .NET 9 (`PublishAot=true`, publish only; `dotnet build` still runs Mono). Mono (the default) AOT-compiles everything and has an optional interpreter. Neither can load assemblies at run time. | [Native AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/), [MAUI NativeAOT](https://learn.microsoft.com/en-us/dotnet/maui/deployment/nativeaot), [interpreter](https://learn.microsoft.com/en-us/dotnet/maui/macios/interpreter) |
-| Android AOT | Release defaults: Mono profiled AOT (`RunAOTCompilation`, `AndroidEnableProfiledAot`), `AndroidLinkMode=SdkOnly`, outputs `aab;apk`. In .NET 10, CoreCLR and NativeAOT on Android are experimental (XA1040, NDK r27+). | [build properties](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties), [XA1040](https://learn.microsoft.com/en-us/dotnet/android/messages/xa1040) |
+| iOS AOT | NativeAOT on iOS is fully supported since .NET 9 (`PublishAot=true`, publish only). In .NET 11 the default runtime is CoreCLR (ReadyToRun + interpreter on devices; Mono is removed, NETSDK1242). Neither can load assemblies at run time. | [Native AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/), [MAUI NativeAOT](https://learn.microsoft.com/en-us/dotnet/maui/deployment/nativeaot), [interpreter](https://learn.microsoft.com/en-us/dotnet/maui/macios/interpreter) |
+| Android AOT | Release defaults: Mono profiled AOT (`RunAOTCompilation`, `AndroidEnableProfiledAot`), `AndroidLinkMode=SdkOnly`, outputs `aab;apk`. In .NET 10, CoreCLR and NativeAOT on Android are experimental (XA1040, NDK r27+); in .NET 11 CoreCLR is the default and NativeAOT is still a preview (XA1040, now a message). | [build properties](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties), [XA1040](https://learn.microsoft.com/en-us/dotnet/android/messages/xa1040) |
 | ⚠ .NET 11 | Mobile defaults move to CoreCLR. On Android, `UseMonoRuntime=true` is rejected (NETSDK1242) and there is no interpreter. .NET 11 ships around M12's start. | [build properties](https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-properties) |
 | Silk.NET | 2.22 was the "mobile update": `SilkActivity` (Android) and production-ready iOS through `SilkMobile.RunApp`. 2.23.0 (Jan 2026) bundles SDL 2.32.10 and MoltenVK 1.4.1. Silk 3.0 is unreleased, and its mobile input is "not started". | [releases](https://github.com/dotnet/Silk.NET/releases), [#209](https://github.com/dotnet/Silk.NET/issues/209) |
 | ⚠ Silk Android SDL | The `libSDL2.so`/`libmain.so` that Silk's `.aar` ships are **4 KB aligned** (in both 2.22 and 2.23): they fail the 16 KB rule. The issue is open with no reply. | [#2493](https://github.com/dotnet/Silk.NET/issues/2493) (ELF headers checked) |
@@ -158,6 +158,7 @@ platform-specific assemblies and registered by the head before the engine starts
   | MoltenVK | — (system `libvulkan.so`) | **decided:** Silk.NET.MoltenVK.Native 2.23 static lib (MoltenVK 1.4.1); fallback: ours (vendored 1.4.x xcframework built in `natives.yml`) — see [Decisions](#decisions) |
   | `mfrmlui` (RmlUi + FreeType) | `.so` | static `.a` in `mfrmlui.xcframework` |
   | `enet` | `.so` | static `.a` in `enet.xcframework` |
+  | `mfsvg` (ThorVG; UI SVG images and `.svg` textures at run time) | `.so` | static `.a` in `mfsvg.xcframework` |
   | miniaudio (SoundFlow's native) | SoundFlow package (already 16 KB aligned) | SoundFlow's `miniaudio.framework` on device; **ours** for the simulator (none shipped) |
   | `mfplatform` (M13 shim) | `.so` (JNI bridge) + `.aar` | static xcframework |
   | Assimp | **not shipped**: models are cooked at export ([Asset pipeline](#asset-pipeline)) | not shipped |
@@ -169,11 +170,17 @@ platform-specific assemblies and registered by the head before the engine starts
     ([build items](https://learn.microsoft.com/en-us/dotnet/ios/building-apps/build-items)).
   - **Lock and ABI checks.** `Native/natives.lock` covers the new binaries, and `verify-lock` checks them. CI asserts
     16 KB alignment with `llvm-readelf -l` (every `LOAD` segment `Align 0x4000`) and fails on XA0141.
-  - **P/Invoke on iOS.** Static libraries have no file to `dlopen`:
-    - NativeAOT: `<DirectPInvoke Include="mfrmlui;enet;SDL2;MoltenVK" />` + `<NativeLibrary Include="…a" />`.
-    - Mono: a `NativeLibrary.SetDllImportResolver` on the engine assembly maps those names to
-      `NativeLibrary.GetMainProgramHandle()`. Silk resolves through its own `IPathResolver`, which gets the same mapping.
-    - Spike S5 confirms both.
+  - **P/Invoke on iOS.** Static libraries have no file to `dlopen`. S5 ran both paths in the simulator
+    ([ADR 0286](../../../memory/decisions/0286-s5-natives-per-rid.md)):
+    - NativeAOT: `<DirectPInvoke Include="mfrmlui;enet;mfsvg;SDL2;MoltenVK" />` + the static libraries.
+    - The default runtime (CoreCLR in .NET 11, not Mono): a `NativeLibrary.SetDllImportResolver` on the engine
+      assembly maps those names to `NativeLibrary.GetMainProgramHandle()`, **and** every function needs a
+      `<ReferenceNativeSymbol Include="…" SymbolType="Function" />`: .NET for iOS exports P/Invoke targets from the app
+      only for `"__Internal"`. `MainframeEngine.iOS` generates the items from the shims' export lists. Silk resolves
+      through its own `IPathResolver`, which gets the same mapping.
+  - **Building.** The existing `Native/` CMake builds for Android unchanged (NDK toolchain, `ANDROID_STL=c++_static`;
+    NDK r28 aligns to 16 KB). iOS needs `MF_NATIVES_STATIC` and a `libtool -static` merge of each shim with its
+    dependencies before `xcodebuild -create-xcframework` (S5).
 - **Steam on mobile.** `ProjectSettings.SteamAppId` is ignored with an info log. The `MainframeEngine.Steamworks`
   shim stays a compile-time reference of core but is loaded only at run time from `steamworks/` (never on mobile), and
   the trimmer removes the adapter. If the analyzer flags it, it
@@ -292,19 +299,23 @@ stateDiagram-v2
 **Vulkan baseline.** The renderer moves from "Vulkan 1.2" to "**Vulkan 1.1 + feature checks**" on every platform:
 
 - Instance `apiVersion` stays 1.2. Version 1.1 implementations accept it; only device features matter.
-- The engine uses no 1.2 device features today. The only version reference is `ApiVersion = Vk.Version12` in
-  [VulkanRenderer.cs](../../../MainframeEngine/Src/Rendering/Vulkan/VulkanRenderer.cs).
-- **Shaders compile with `--target-env=vulkan1.1` (SPIR-V 1.3).** SPIR-V 1.5 from the current `vulkan1.2` target is
-  rejected by 1.1 drivers. One `.spv` set for all platforms; `shaders.lock` changes once.
-- The device picker requires the **VP_ANDROID_baseline_2022** limits and features the engine uses:
-  - ≤ 4 bound descriptor sets (the engine uses 3);
-  - `shaderSampledImageArrayDynamicIndexing` (already checked);
-  - ASTC LDR or ETC2;
-  - ≤ 16 samplers per stage (the shadow set uses 6).
+- The engine uses no 1.2 device features or commands (checked by S6).
+- **Done in S6 ([ADR 0285](../../../memory/decisions/0285-s6-vulkan-1-1-baseline.md)): shaders compile to SPIR-V 1.3**
+  (`slangc -profile spirv_1_3`, `spirv-val --target-env vulkan1.1`), one `.spv` set for all platforms, and the render
+  suite runs under the Profiles layer emulating **VP_ANDROID_baseline_2022** with no validation error. S6 found and
+  fixed three limits:
+  - the scene depth falls back to `X8_D24` and `D16` (ABP 2022 guarantees only D16);
+  - the lit fragment stage bound 17–18 sampled images of 16: the point shadows are one cube array now (14 images,
+    11 samplers; `imageCubeArray`, in ABP 2022, is required);
+  - spatial shaders read `INSTANCE_CUSTOM`/`INSTANCE_ID` at locations 14/15 (ABP 2022 allows 16 vertex attributes).
+- Formats are checked by hand, not by the layer's format simulation (the profile JSON omits core Vulkan's "one of"
+  guarantees): everything the engine renders to or samples is in ABP 2022 with the features it uses, except
+  `B10G11R11_UFLOAT` as a render target, which stays a capability.
 - Optional features (descriptor indexing, timeline semaphores, dynamic rendering, float16, `VK_GOOGLE_display_timing`)
   become `RenderCapabilities` flags that tiers can use, never requirements.
 - CI runs the render tests under the Khronos **Profiles layer** emulating `VP_ANDROID_baseline_2022` on lavapipe
-  ([Testing](#testing-strategy)), so a violation fails before it reaches a phone.
+  ([Testing](#testing-strategy)), so a violation fails before it reaches a phone. It simulates the API version,
+  features and properties, not formats, and ignores the loader's `VK_INSTANCE_LAYERS` notice (ADR 0285).
 
 **iOS loader.** MoltenVK is linked statically and there is no Vulkan loader on iOS.
 
@@ -512,8 +523,9 @@ flowchart LR
 - **Physics.** Jitter2 and Box2D.NET are pure C# (no natives).
   - Mobile defaults: `MultiThreaded = false` (big.LITTLE cores make Jitter2's worker pool erratic, and the Low tier
     ticks at 30 Hz).
-  - AOT: both have no AOT metadata, so the trim/AOT analyzers run over them in spike S2 (the `Activator.CreateInstance<T>()`
-    uses are the AOT-safe generic form, to confirm).
+  - AOT: neither has AOT metadata, but in spike S2 neither reports a trim or AOT warning under NativeAOT, and both ran
+    under NativeAOT on the iOS simulator and the Android emulator
+    ([ADR 0287](../../../memory/decisions/0287-s2-mobile-runtimes.md)).
 - **Networking.**
   - ENet is built per mobile RID ([Platform layer](#platform-layer-and-project-structure)).
   - iOS App Review requires working on IPv6-only (NAT64) networks. ENet-CSharp's IPv6 support is tested against a
@@ -525,7 +537,7 @@ flowchart LR
   - `.mo` catalogs are read through `IContentFileSystem`.
   - The OS language comes from `IAppPlatform.PreferredLanguages` (`NSLocale.preferredLanguages`, `LocaleList`)
     rather than `CultureInfo`, which on mobile may be invariant or hybrid.
-  - GetText.NET (netstandard2.0, no AOT metadata) gets an AOT analyzer pass in S2.
+  - GetText.NET (netstandard2.0, no AOT metadata) reports no trim or AOT warning under NativeAOT (spike S2).
   - Per-app language preference (Android 13 `LocaleManager`, iOS per-app language) maps to `--locale`.
 - **UI.**
   - RmlUi + FreeType are built static per mobile RID.
@@ -593,7 +605,7 @@ flowchart LR
   `platforms` block.
 - **Shaders** ship the committed SPIR-V 1.3 set. **Scenes, RML/RCSS, `.mo`, fonts** are copied as they are.
 - **Packs (`.mfpak`).**
-  - [Protected exports](protected-exports.md) (G19) proposes building the seam and this format for desktop first, with
+  - [Protected exports](../protected-exports.md) (G19) proposes building the seam and this format for desktop first, with
     Brotli instead of LZ4/zstd unless a benchmark says otherwise, and optional encryption.
   - The format:
     - a header + sorted path index (UIDs and paths);
@@ -629,15 +641,20 @@ flowchart LR
 
 ### AOT, app size and startup
 
-**Decided:** the .NET version and runtime are chosen at M12 start by spike S2 on the then-current SDK (likely .NET 11 /
-CoreCLR). Until then the design is runtime-agnostic: the engine only has to stay trim- and AOT-safe, which every
-candidate below requires. The table lists the candidates, not a choice.
+**Decided** (spike S2, [ADR 0287](../../../memory/decisions/0287-s2-mobile-runtimes.md), .NET 11): Mono is gone
+(NETSDK1242), so each platform chooses between CoreCLR (the SDK default) and NativeAOT.
 
 | | iOS | Android |
 |---|---|---|
-| Release candidates | **NativeAOT** (`PublishAot=true`, iOS head only, conditioned on the TFM; supported since .NET 9, smaller and faster to start) · the SDK's default runtime (.NET 10: Mono full AOT; .NET 11: CoreCLR) | the SDK's production default (.NET 10: Mono profiled AOT, `RunAOTCompilation` + `AndroidEnableProfiledAot`, startup profile from the template game; .NET 11: CoreCLR + R2R) · NativeAOT once supported (XA1040 today) |
-| Debug / editor deploy | what `dotnet build` produces on that SDK (.NET 10: Mono AOT, optional `UseInterpreter=true`) | JIT + fast deployment |
-| Trimming | full (NativeAOT implies it) | `SdkOnly` first, then `full` once the engine and dependencies are warning-free |
+| Release | **NativeAOT** (`PublishAot=true`, set in the iOS head only: as a global property it reaches the `net11.0` libraries, NETSDK1203) | **CoreCLR** (the SDK default: ReadyToRun + trimming). NativeAOT is an opt-in through the export preset's `nativeAot` while the SDK calls it a preview (XA1040) |
+| Debug / editor deploy | what `dotnet build` produces: CoreCLR (JIT in the simulator; ReadyToRun + interpreter on a device, not yet measured) | CoreCLR JIT + fast deployment |
+| Trimming | full (NativeAOT implies it) | `TrimMode=full` from the start: the only warnings are Silk.NET's and the engine's IL2045 (below) |
+
+S2's headless bench (the template scene plus a 400-body pile, CPU only):
+- **iOS:** NativeAOT's device `.app` is 59 MB against CoreCLR's 83 MB (31 MB of either is content).
+- **Android emulator:** NativeAOT's APK is 27 MB against 35 MB for CoreCLR, and it reaches `OnCreate` in 34–119 ms
+  against 146–341 ms.
+- **Update time:** the same within noise everywhere it ran. No phone has run it yet.
 
 - **What this rules out at run time:** `Reflection.Emit`, dynamic code, `Assembly.Load` of a file, and collectible
   `AssemblyLoadContext`s.
@@ -655,8 +672,13 @@ candidate below requires. The table lists the candidates, not a choice.
   - `MainframeEngine.csproj` sets `IsAotCompatible=true` (trim, AOT and single-file analyzers) with 0 warnings.
   - CI publishes a NativeAOT **desktop** smoke of the template game (fast to run, same analyzer set) and the
     iOS-simulator NativeAOT build.
-  - Third-party warnings (Jitter2, Box2D.NET, GetText.NET, SoundFlow, NVorbis, StbImageSharp, spine-csharp) are fixed
-    upstream or suppressed with a documented justification in `Directory.Build.props`, never globally.
+  - Third-party warnings are fixed upstream or suppressed with a documented justification, never globally. S2 found
+    only Silk.NET's (IL2104 for `Windowing.Common`/`Input.Common`, plus `Maths`/`Windowing.Sdl` on Android; IL3000/IL3002
+    for its path resolver), the desktop NativeAOT set. Jitter2, Box2D.NET, GetText.NET, SoundFlow, NVorbis,
+    StbImageSharp and spine-csharp report none.
+  - The engine's IL2045 on trimmed CoreCLR builds is fixed in M12.1. iOS device builds strip every
+    `AssemblyMetadataAttribute` and `DebuggableAttribute` (`MobileAggressiveAttributeTrimming`), and Android's full trim
+    strips `DebuggableAttribute`. So the demo flag and the development-run check (`GameHost`) stop depending on them.
 - **Startup budget**, from the cold-start tap to the first presented frame of the template game: **≤ 1.5 s** on an
   iPhone 12 and **≤ 2.0 s** on the Android reference device.
   - Measured with `EngineStartup` markers in the log: process start, runtime ready, window, device, first scene loaded,
@@ -983,11 +1005,11 @@ independent and desktop-testable.
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Silk.NET mobile windowing is little-used, and Silk 2.x maintenance is "ad-hoc" (Android SDL not 16 KB aligned, issue unanswered) | host may misbehave on lifecycle/touch; blocked Play updates from Feb 2027 | try Silk 2.23 first (S1); if it still fails, vendor + build SDL2/MoltenVK in `natives.yml` (S5); keep the host behind `IAppPlatform`; fallback hosts (GameActivity / UIKit + `CAMetalLayer`) designed in |
-| .NET 11 changes mobile runtimes (CoreCLR default, Mono removed on Android) as M12 starts | rework of the AOT/size work | decided: the runtime is picked at M12 start (S2) on the then-current SDK; until then engine code only has to stay trim/AOT-safe, which holds for every candidate |
+| .NET 11 changes mobile runtimes (CoreCLR default, Mono removed on Android) as M12 starts | rework of the AOT/size work | decided by S2 ([ADR 0287](../../../memory/decisions/0287-s2-mobile-runtimes.md)): NativeAOT for iOS releases, CoreCLR for Android releases (NativeAOT opt-in while it is a preview) |
 | MoltenVK is not conformant, and the merged pass may not map to one Metal encoder | lost TBDR win on iOS | S3 decides; the `Separate` path + memoryless + direct UI still removes most traffic; native Metal remains the M11 escape hatch |
 | 62 % of Android devices are Vulkan 1.1-only; driver bugs on low-end Mali/Adreno | crashes or corruption on popular phones | ABP 2022 profile gate in CI, conservative feature use, `<uses-feature android.hardware.vulkan.version 0x401000>` (1.1), a device denylist in the export preset, and Play pre-launch reports |
 | Size: NativeAOT engine + game executable near Apple's 80 MB `__TEXT` limit; app download size | rejected uploads, lower installs | size report in CI with budgets; trimming; `IlcOptimizationPreference=Size` if needed; content in packs |
-| Dependencies without AOT metadata (Jitter2, Box2D.NET, GetText.NET, SoundFlow) | runtime failures only under AOT | S2 analyzer pass + device smoke tests under AOT in CI (simulator NativeAOT job) |
+| Dependencies without AOT metadata (Jitter2, Box2D.NET, GetText.NET, SoundFlow) | runtime failures only under AOT | S2's analyzer pass is clean for all of them; device smoke tests under AOT in CI (simulator NativeAOT job) |
 | Store policy drift (target API yearly, Xcode SDK yearly, 16 KB date moved once) | blocked releases | yearly "store requirements" task in the milestones; CI checks targetSdk / Xcode version against a table |
 | No accounts yet | signing and upload untestable | everything up to signing runs in CI without secrets; the release workflow is exercised with dummy credentials until real ones exist |
 
@@ -1004,11 +1026,9 @@ Decided by the user on 2026-10-05 and recorded in [ADR 0100](../../../memory/dec
    - Pre-check from this research: the 2.23 `.aar` inspected on 2026-10-05 was still 4 KB aligned
      ([#2493](https://github.com/dotnet/Silk.NET/issues/2493)), so the fallback is likely for Android. S1 confirms it
      against the then-current release.
-2. **.NET version and mobile runtime: decided at M12 start.**
-   - The design stays runtime-agnostic. Engine code is kept trim- and AOT-safe from now on, which is what every
-     candidate needs: Mono AOT, NativeAOT, CoreCLR + R2R.
-   - Spike S2 runs on the then-current .NET (likely .NET 11 / CoreCLR) and picks the runtime per platform. The
-     [AOT table](#aot-app-size-and-startup) lists the candidates.
+2. **.NET version and mobile runtime: .NET 11; NativeAOT for iOS releases, CoreCLR for Android releases.**
+   - Picked by spike S2 ([ADR 0287](../../../memory/decisions/0287-s2-mobile-runtimes.md)); see the
+     [AOT table](#aot-app-size-and-startup). Engine code stays trim- and AOT-safe, which both runtimes need.
 3. **Approved for mobile exports:**
    - **Cooked binary meshes/scenes in exports.** ADR 0100 amends
      [ADR 0011](../../../memory/decisions/0011-json-scenes-no-binary-bake.md): sources and editor data stay JSON;

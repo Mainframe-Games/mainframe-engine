@@ -268,8 +268,8 @@ internal static class VertexLayouts
 
     /// <summary>
     /// Spatial shader pipelines (ADR 0205): every attribute their template can read, at the template's locations (0–2
-    /// the vertex, 3–7 the instance, 8–9 the second stream, 10–13 the previous instance in the prepass, 16 INSTANCE_CUSTOM,
-    /// 17 INSTANCE_ID). Each pipeline keeps the ones its compiled vertex stage reads (<see cref="SpirvInputs"/>).
+    /// the vertex, 3–7 the instance, 8–9 the second stream, 10–13 the previous instance in the prepass, 14 INSTANCE_CUSTOM,
+    /// 15 INSTANCE_ID; every location stays under the Android baseline's 16, ADR 0285). Each pipeline keeps the ones its compiled vertex stage reads (<see cref="SpirvInputs"/>).
     /// </summary>
     public static readonly VertexInputAttributeDescription[] SpatialAttributes =
     [
@@ -277,8 +277,8 @@ internal static class VertexLayouts
         ColorAttribute,
         Custom0Attribute,
         .. PreviousModelAttributes,
-        new() { Location = 16, Binding = 1, Format = Format.R16G16B16A16Sfloat, Offset = 68 },
-        new() { Location = 17, Binding = 1, Format = Format.R32Uint, Offset = 76 },
+        new() { Location = 14, Binding = 1, Format = Format.R16G16B16A16Sfloat, Offset = 68 },
+        new() { Location = 15, Binding = 1, Format = Format.R32Uint, Offset = 76 },
     ];
 
     /// <summary>The attributes of <see cref="SpatialAttributes"/> a compiled vertex stage reads (its input locations).</summary>

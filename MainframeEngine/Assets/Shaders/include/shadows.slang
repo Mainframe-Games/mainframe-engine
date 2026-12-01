@@ -52,7 +52,7 @@ struct ShadowUBO
 
 [[vk::binding(1, SHADOW_SET)]] Texture2DArray<float> cascadeShadowTexture;
 [[vk::binding(2, SHADOW_SET)]] Sampler2DShadow      atlasShadowMap;
-[[vk::binding(3, SHADOW_SET)]] SamplerCubeShadow    pointShadowMaps[MAX_SHADOW_POINT];
+[[vk::binding(3, SHADOW_SET)]] SamplerCubeArrayShadow pointShadowMaps; // cube c = layer c (ADR 0285: one binding, not MAX_SHADOW_POINT)
 [[vk::binding(4, SHADOW_SET)]] SamplerComparisonState cascadeCompareSampler;
 [[vk::binding(5, SHADOW_SET)]] SamplerState         cascadePointSampler;
 
@@ -372,13 +372,13 @@ float pointShadow(int i, float3 worldPos, float3 N, float3 lightPos, float range
         return 1.0;
 
     if (int(shadow.filterParams.x) == kShadowFilterHard)
-        return pointShadowMaps[c].SampleCmp(dir, ref);
+        return pointShadowMaps.SampleCmp(float4(dir, float(c)), ref);
 
     // Disc radius: the filter radius in texels at this distance (texel world size = 2·dist / size).
     float radius = texel * shadow.filterParams.y;
     float sum = 0.0;
     for (int t = 0; t < 20; t++)
-        sum += pointShadowMaps[c].SampleCmp(dir + normalize(kPointDisc20[t]) * radius, ref);
+        sum += pointShadowMaps.SampleCmp(float4(dir + normalize(kPointDisc20[t]) * radius, float(c)), ref);
     return sum / 20.0;
 }
 

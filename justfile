@@ -49,7 +49,7 @@ test-all: test test-render
 golden-update $UPDATE_GOLDENS="1":
     dotnet test Tests/MainframeEngine.RenderTests
 
-# Compile every shader to SPIR-V (Vulkan 1.2), spirv-val it, and refresh shaders.lock
+# Compile every shader to SPIR-V 1.3 (Vulkan 1.1), spirv-val it, and refresh shaders.lock
 shaders:
     sh build/shaders.sh compile
     sh build/shaders.sh lock

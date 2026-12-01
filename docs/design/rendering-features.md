@@ -24,10 +24,15 @@ and ≤ 4 descriptor sets (MoltenVK and the Android baseline profile, [mobile.md
 
 | Fragment stage | Images | Samplers |
 |---|---|---|
-| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas (combined); terrain macro (sampled image, no sampler) | 6 (+1) | 6 |
-| Set 1 (shadows): cascade array, atlas, 4 point cubes | 6 | 7 |
+| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas (combined); terrain macro (sampled image, no sampler) | 7 | 6 |
+| Set 1 (shadows): cascade array, atlas, the point cube array (ADR 0285) | 3 | 4 |
 | Set 2 (`StandardMaterial3D`): albedo, normal, emission, ORM | 4 | 1 |
-| **Total** | **16** | **14** |
+| **Total** | **14** | **11** |
+
+The render tests under the Khronos Profiles layer emulating `VP_ANDROID_baseline_2022` found 17 images before ADR 0285
+(the terrain macro texture counts as an image); the four point-shadow cubes became one cube array. Spatial shaders'
+vertex inputs stay below location 16 (ABP 2022's `maxVertexInputAttributes`): `INSTANCE_CUSTOM` and `INSTANCE_ID` are
+at 14 and 15.
 
 The terrain splat set (2 samplers, 4 images) gives 16 images and 15 samplers. Set 3 stays free. New per-view textures go
 into set 0, never a new set.

@@ -953,8 +953,12 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         _vk!.GetPhysicalDeviceFeatures(_physicalDevice, out var supported);
         if (!supported.ShaderSampledImageArrayDynamicIndexing)
             Log.Warning("[Vulkan] shaderSampledImageArrayDynamicIndexing is not supported; shadow sampling is undefined on this device.");
+        // Point shadows are one cube array (ADR 0285; in core-feature terms every desktop GPU, MoltenVK and ABP 2022).
+        if (!supported.ImageCubeArray)
+            throw new VulkanException("[Vulkan] imageCubeArray is not supported; point-light shadows need it.");
         var features = new PhysicalDeviceFeatures
         {
+            ImageCubeArray = true,
             ShaderSampledImageArrayDynamicIndexing = supported.ShaderSampledImageArrayDynamicIndexing,
             SamplerAnisotropy = supported.SamplerAnisotropy, // material textures (M3); optional
         };
@@ -1177,13 +1181,26 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
 
     private Format FindDepthFormat()
     {
-        var candidates = new[] { Format.D32Sfloat, Format.D32SfloatS8Uint, Format.D24UnormS8Uint };
-        foreach (var format in candidates)
+        return ChooseSceneDepthFormat(format =>
         {
             _vk!.GetPhysicalDeviceFormatProperties(_physicalDevice, format, out var props);
-            if ((props.OptimalTilingFeatures & FormatFeatureFlags.DepthStencilAttachmentBit) != 0)
+            return props.OptimalTilingFeatures;
+        });
+    }
+
+    /// <summary>The scene depth candidates, best first. Core Vulkan guarantees <c>X8_D24</c> or <c>D32_SFLOAT</c>, and
+    /// the Android baseline profile (ABP 2022) guarantees only <c>D16_UNORM</c>, so D16 comes last (ADR 0285).</summary>
+    internal static readonly Format[] SceneDepthCandidates =
+        [Format.D32Sfloat, Format.D32SfloatS8Uint, Format.D24UnormS8Uint, Format.X8D24UnormPack32, Format.D16Unorm];
+
+    /// <summary>The first <see cref="SceneDepthCandidates"/> format that is a depth attachment and can be sampled (the
+    /// post effects and SSAO read the scene depth).</summary>
+    internal static Format ChooseSceneDepthFormat(Func<Format, FormatFeatureFlags> optimalTilingFeatures)
+    {
+        const FormatFeatureFlags required = FormatFeatureFlags.DepthStencilAttachmentBit | FormatFeatureFlags.SampledImageBit;
+        foreach (var format in SceneDepthCandidates)
+            if ((optimalTilingFeatures(format) & required) == required)
                 return format;
-        }
         throw new VulkanException("[Vulkan] Failed to find supported depth format!");
     }
 

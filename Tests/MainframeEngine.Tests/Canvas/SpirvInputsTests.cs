@@ -82,7 +82,7 @@ public sealed class SpirvInputsTests
         // (spatial shaders include shadows.slang, ADR 0205), as build/Shaders.targets. The engine includes come before the
         // shader's folder (its module and the modules it imports). The reflection probe keeps its names.
         Assert.Equal(
-            ["in.slang", "-obfuscate", "-warnings-disable", "41012", "-target", "spirv", "-capability", "spirv_1_5", "-matrix-layout-row-major",
+            ["in.slang", "-obfuscate", "-warnings-disable", "41012", "-target", "spirv", "-profile", "spirv_1_3", "-matrix-layout-row-major",
              "-entry", "main", "-stage", "fragment", "-I", "include", "-I", "shaders", "-o", "out.spv"],
             SurfaceShaderBuild.SlangcArguments("in.slang", "fragment", "include", "shaders", "out.spv"));
         Assert.DoesNotContain("-obfuscate", SurfaceShaderBuild.SlangcArguments("in.slang", "fragment", "include", "shaders", "out.spv", obfuscate: false));

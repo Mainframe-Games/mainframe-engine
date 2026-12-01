@@ -1,7 +1,7 @@
 #!/bin/sh
 # Shader tooling shared by the justfile and CI. POSIX sh; needs slangc + spirv-val for compile (ADR 0144).
 #
-#   build/shaders.sh compile [OUT_DIR]   compile every shader to SPIR-V (Vulkan 1.2) and spirv-val it;
+#   build/shaders.sh compile [OUT_DIR]   compile every shader to SPIR-V 1.3 (Vulkan 1.1) and spirv-val it;
 #                                        writes X.vk.<stage>.spv next to X.vk.<stage>.slang, or mirrors the tree
 #                                        under OUT_DIR
 #   build/shaders.sh lock                rewrite the lock file from the current sources and .spv files
@@ -10,7 +10,7 @@
 #   build/shaders.sh list                print the shader sources considered
 #
 # Shaders: MainframeEngine/Assets/Shaders/**/*.vk.{vert,frag,comp}.slang (engine, compiled with the flags of the
-# MSBuild CompileShaders target in build/Shaders.targets: -target spirv -capability spirv_1_5 -matrix-layout-row-major
+# MSBuild CompileShaders target in build/Shaders.targets: -target spirv -profile spirv_1_3 -matrix-layout-row-major
 # -entry main -stage <stage> -I MainframeEngine/Assets/Shaders/include). The engine's shared includes
 # (include/*.slang, incl. the generated limits.slang) are locked too: editing one makes every engine .spv stale until
 # recompiled.
@@ -18,7 +18,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 LOCK="MainframeEngine/Assets/Shaders/shaders.lock"
-TARGET_ENV="vulkan1.2"
+TARGET_ENV="vulkan1.1"
 ENGINE_SHADERS="MainframeEngine/Assets/Shaders"
 INCLUDE_DIR="$ENGINE_SHADERS/include"
 
@@ -93,7 +93,7 @@ compile() {
             spv=$(spv_of "$src")
         fi
         # -warnings-disable 41012: see build/Shaders.targets (Texture2DArray.Gather needs no extra capability).
-        slangc "$src" -target spirv -capability spirv_1_5 -matrix-layout-row-major -warnings-disable 41012 \
+        slangc "$src" -target spirv -profile spirv_1_3 -matrix-layout-row-major -warnings-disable 41012 \
             -entry main -stage "$(stage_of "$src")" -I "$INCLUDE_DIR" -o "$spv"
         spirv-val --target-env "$TARGET_ENV" "$spv"
         count=$((count + 1))

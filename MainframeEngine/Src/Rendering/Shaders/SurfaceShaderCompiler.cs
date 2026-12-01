@@ -202,8 +202,8 @@ public static class SurfaceShaderCompiler
                 [[vk::location(11)]] float4 inPrevModel1;
                 [[vk::location(12)]] float4 inPrevModel2;
                 [[vk::location(13)]] float4 inPrevModel3;
-                [[vk::location(16)]] float4 inInstanceCustom;
-                [[vk::location(17)]] uint inInstanceIndex;
+                [[vk::location(14)]] float4 inInstanceCustom; // 14–15: under the Android baseline's 16 attributes (ADR 0285)
+                [[vk::location(15)]] uint inInstanceIndex;
             };
 
             // The built-ins before vertex(): vertex and normal in model space (world space with [worldVertexCoords]).
