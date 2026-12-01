@@ -95,7 +95,8 @@ public sealed class EditorSession : IDisposable
 
     /// <summary>
     /// Opens the project in <paramref name="directory"/> (the folder holding <c>project.mfproj</c>): loads its settings
-    /// and points the asset database (scanned, creating missing <c>.mfmeta</c> sidecars) and content resolution at it.
+    /// and points the asset database (scanned) and content resolution at it. Opening writes nothing to the project (#222): no
+    /// <c>.mfmeta</c> sidecars, and an older <c>project.mfproj</c> is migrated in memory only.
     /// Scenes stay open only when they belong to it; the caller closes the others first. Throws when the folder has no
     /// project file or the file cannot be read.
     /// </summary>
@@ -112,31 +113,14 @@ public sealed class EditorSession : IDisposable
         if (ProjectRoot is not null && !PathsEqual(ProjectRoot, root) && _tabs.Any(t => t.Mode.UsesProject()))
             throw new InvalidOperationException($"Close the scenes of {ProjectRoot} before opening another project.");
         var settings = ProjectSettings.Load(file);
-        if (settings.PackKeyUnsaved)
-            SavePackKey(settings, file);
         ProjectRoot = root;
         Project = settings;
         var database = new AssetDatabase(root);
-        database.Refresh(createMissingMeta: true);
+        database.Scan();
         AssetDatabase.Current = database;
         ContentPaths.ProjectDirectory = root;
         Log.Info($"[Editor] Project '{settings.Name}': {displayPath ?? root}");
         ProjectChanged?.Invoke();
-    }
-
-    // Format 6 generated a pack key while loading an older file (G19 phase 3, ADR 0240): save it now, so the next load and
-    // every export use the same key (the editor never saves a project file just for a migration otherwise).
-    private static void SavePackKey(ProjectSettings settings, string file)
-    {
-        try
-        {
-            settings.Save(file);
-            Log.Info($"[Editor] Saved a new pack key in {file} (exports encrypt Assets.mfpak with it; commit it).");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Warning($"[Editor] Could not save the project's new pack key: {e.Message} Encrypted exports need it (mf-export --init-pack-key).");
-        }
     }
 
     /// <summary>Replaces the project's settings (after the Project Settings dialog saved them).</summary>

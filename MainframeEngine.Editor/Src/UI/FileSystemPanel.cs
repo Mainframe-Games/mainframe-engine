@@ -248,11 +248,9 @@ public sealed class FileSystemPanel : EditorDocument
     {
         if (_fs is null)
             return;
+        // New files are indexed, not given a .mfmeta sidecar: the editor writes nothing just because a file appeared (#222).
         if (_fs.PumpChanges())
-        {
-            // New files get their .mfmeta sidecar (UID) like on project open.
-            AssetDatabase.Current.Scan(createMissingMeta: true);
-        }
+            AssetDatabase.Current.Scan();
 
         // G1.18: resource files and model sidecars written outside the editor (mfe, a person, a script).
         if (_fs.TakeChangedFiles() is { Count: > 0 } changed)

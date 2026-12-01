@@ -317,8 +317,8 @@ public sealed class SongBakeTests : IDisposable
     [Fact]
     public void ARescanDuringTheBakeGivesItsTemporaryFilesNoMeta()
     {
-        // The editor rescans Assets/ (creating missing .mfmeta files) whenever its file watcher fires, which a bake's own
-        // writes trigger: here at the worst moment, while the encoder reads the temporary float WAV.
+        // A scan that creates missing .mfmeta files (tools; the editor before #222) can run while a bake writes: here at the
+        // worst moment, while the encoder reads the temporary float WAV.
         using var host = new FakePluginHost
         {
             EncodeHandler = (wav, ogg, _) =>

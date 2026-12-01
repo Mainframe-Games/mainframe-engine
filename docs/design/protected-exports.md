@@ -339,9 +339,10 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
 - **Module initializers** do not run on `typeof(X).Assembly`, so `GameHost.Run` runs the game assemblies' (and the entry
   assembly's) with `RuntimeHelpers.RunModuleConstructor` before mounting. Only `MainframeGame.props` makes
   `MainframePackKey` compiler-visible, so a checkout build never compiles the key into the engine.
-- **The editor saves the key** when it opens a project whose file has none (answering the open question: it did not save
-  after migrations). `mf-export --init-pack-key` never replaces a saved key. The template stays format 5 without a key;
-  each new game gets its own when the editor opens it (or `--init-pack-key`; the template smoke runs it).
+- **The editor saves the key** on the first encrypted export from File › Export (#222: until then it saved it when it
+  opened a project whose file had none, which wrote to projects just by opening them). `mf-export --init-pack-key` never
+  replaces a saved key. The template stays format 5 without a key; each new game gets its own on its first encrypted
+  editor export (or `--init-pack-key`; the template smoke runs it).
 - **Tests:** `WrongKeyFailsAtMountWithAClearError` checks `PackReader`; `GameHost` reports a `PackKeyException` like any
   failed start (exit 1) through its existing catch, not a test of its own. `BuildsWithoutAPackKeyReadLooseFiles` is
   covered by the loose demo export of `ExportsATemplateGameForThisMachineAndRunsIt` and every Play/editor run, which

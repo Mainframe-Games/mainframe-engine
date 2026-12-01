@@ -374,7 +374,9 @@ through an internal `IDurableFileOps` shim, which the tests use to simulate a cr
   digits are accepted. 48 bits keeps accidental collisions across branches negligible (the original sketch
   used 32).
 - Scene and resource files carry their own `uid`. Other assets get a **`<file>.mfmeta`** sidecar
-  (`AssetMeta`: `uid`, `importer`, `settings`), created by the editor (`Scan(createMissingMeta: true)`). Files being
+  (`AssetMeta`: `uid`, `importer`, `settings`), written only when something needs one: import settings, a tool or a bake (`WriteMeta`, `ReadOrCreateMeta`,
+  `Scan(createMissingMeta: true)`). The editor never writes one just because it opened a project or saw a new file
+  (#222): an asset without one has no UID, and scenes refer to it by `path` alone. Files being
   written (`*.tmp`: saves, bake stages; anything inside a `*.partial/` folder: a recording's streams while it records
   into `Assets/Video/Recordings`) are never assets and get none; that scan also deletes a `*.tmp.mfmeta` whose temporary
   file is gone.
