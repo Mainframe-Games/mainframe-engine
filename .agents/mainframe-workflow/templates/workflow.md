@@ -5,6 +5,7 @@ proposals: docs/proposals
 plans: docs/plans
 logs: docs/logs
 state: docs/state.md
+milestones: docs/milestones.md
 state_max_lines: 100
 ---
 
@@ -12,7 +13,7 @@ state_max_lines: 100
 
 This project's settings for the [workflow](mainframe-workflow/workflow/README.md). They win over the workflow pages.
 
-In the block above, paths are relative to the repo root and a blank value means unused. `decision_naming` is `numbered`, `dated` or `slug`.
+In the block above, paths are relative to the repo root and a blank value means unused. `decision_naming` is `numbered`, `dated` or `slug`. Only a [state sync](mainframe-workflow/workflow/state-sync.md) edits `state` and `milestones`.
 
 ## Gates
 
@@ -33,7 +34,7 @@ TODO: commit message style, and whether commits happen as work lands or at ship 
 
 ## Git
 
-TODO: branch naming, how PRs merge, and when to push.
+TODO: branch naming, whether PRs squash or rebase, and when to push.
 
 ## Human checks
 

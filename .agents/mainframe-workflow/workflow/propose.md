@@ -3,7 +3,7 @@
 For large work: a new system, or behaviour other work relies on.
 
 1. Check it is not already done. Search the code and the existing proposals.
-2. Ask the owner design-changing questions, one at a time.
+2. Ask the owner design-changing questions, one at a time, beyond those already asked at [Start](start.md#questions).
 3. Copy `.agents/mainframe-workflow/templates/proposal.md` into the proposals folder and fill it in.
 4. Stop for owner review before any code.
 

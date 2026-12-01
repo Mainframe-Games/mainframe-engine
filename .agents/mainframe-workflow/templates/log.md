@@ -27,6 +27,10 @@ Branch `name`. Plan: [title](../plans/YYYY-MM-DD-slug.md).
 
 - What was not checked.
 
+## State changes
+
+- Each change to the state file or milestones, said exactly. `None.` if there are none.
+
 ## Next
 
 - What comes after this.

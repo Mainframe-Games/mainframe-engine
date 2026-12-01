@@ -459,7 +459,7 @@ Do not add NuGet packages without discussing the dependency first. Versions are 
 ## Workflow
 
 Work follows the [Mainframe workflow](https://github.com/Mainframe-Games/workflow), shared with the games: skills
-`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`. This project's paths and gates are in
+`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`, `mf-state-sync`. This project's paths and gates are in
 `.agents/workflow.md`. `.agents/mainframe-workflow/` and the `mf-*` skills are a pinned copy: never edit them here, change
 the workflow repo and re-run its `sync.sh`. ADR 0233 records why.
 

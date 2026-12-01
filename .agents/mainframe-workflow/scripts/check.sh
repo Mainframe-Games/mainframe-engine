@@ -27,11 +27,17 @@ warning() {
   echo "warning: $*"
 }
 
+usage="usage: check.sh [--base <ref>] [--pending]"
 base=
+pending=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --pending)
+      pending=1
+      shift
+      ;;
     --base)
-      [ $# -ge 2 ] || die "usage: check.sh [--base <ref>]"
+      [ $# -ge 2 ] || die "$usage"
       base=$2
       shift 2
       ;;
@@ -39,7 +45,7 @@ while [ $# -gt 0 ]; do
       base=${1#--base=}
       shift
       ;;
-    *) die "usage: check.sh [--base <ref>]" ;;
+    *) die "$usage" ;;
   esac
 done
 
@@ -86,6 +92,13 @@ body() {
   '
 }
 
+is_skipped() { # <file>
+  case "${1##*/}" in
+    README.md | index.md | TEMPLATE.md) return 0 ;;
+  esac
+  return 1
+}
+
 config_value() { # <key>
   tr -d '\r' < "$config" | awk -v key="$1:" '
     NR == 1 { if ($0 !~ /^---[ \t]*$/) exit; next }
@@ -110,6 +123,7 @@ proposals=
 plans=
 logs=
 state=
+milestones=
 state_max_lines=
 
 if [ ! -f "$config" ]; then
@@ -123,6 +137,7 @@ else
   plans=$(config_value plans)
   logs=$(config_value logs)
   state=$(config_value state)
+  milestones=$(config_value milestones)
   state_max_lines=$(config_value state_max_lines)
 fi
 
@@ -130,6 +145,54 @@ case "$decision_naming" in
   '' | numbered | dated | slug) ;;
   *) error "$config: bad decision_naming: $decision_naming" ;;
 esac
+
+# Warn when a newer workflow release exists. The repo is public, so private
+# projects' CI can read its tags. No network or an empty override skips it.
+remote=${MAINFRAME_WORKFLOW_REMOTE-https://github.com/Mainframe-Games/workflow.git}
+semver_re='^[0-9]+\.[0-9]+\.[0-9]+$'
+current=
+[ -f "$vendor/VERSION" ] && current=$(tr -d '\r \n' < "$vendor/VERSION")
+if [ -n "$remote" ] && [[ $current =~ $semver_re ]]; then
+  latest=$(git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=10 \
+    ls-remote --tags --refs "$remote" 'v*' 2>/dev/null |
+    sed -n 's#.*refs/tags/v##p' | grep -E "$semver_re" |
+    sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+  if [ -n "$latest" ] && [ "$latest" != "$current" ] &&
+    [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$latest" ]; then
+    warning "workflow $current is behind v$latest; update: https://github.com/Mainframe-Games/workflow#update-a-project"
+  fi
+fi
+
+# The State changes of every log added since the last state sync: the newest
+# commit whose subject starts "State: sync", or else the install.
+if [ "$pending" -eq 1 ]; then
+  [ -n "$logs" ] || die "no logs folder in $config"
+  since=$(git log -1 --format=%H -E --grep='^State: sync' HEAD)
+  [ -n "$since" ] || since=$(git log --diff-filter=A --format=%H -- "$vendor/VERSION" | tail -n 1)
+  [ -n "$since" ] || die "no state sync or install commit yet"
+  added_logs=$( {
+    git -c core.quotePath=false diff --name-only --diff-filter=A "$since" -- "$logs"
+    git -c core.quotePath=false ls-files --others --exclude-standard -- "$logs"
+  } | grep -E '\.md$' | sort -u)
+  echo "Since $(git log -1 --format='%h %s' "$since"):"
+  [ -n "$added_logs" ] || echo "nothing pending"
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    is_skipped "$file" && continue
+    echo
+    echo "== $file"
+    section=$(body "$file" | awk '
+      /^## / { inside = ($0 ~ /^## State changes[ \t]*$/); next }
+      inside { print }
+    ' | sed '/./,$!d')
+    if [ -n "$section" ]; then
+      printf '%s\n' "$section"
+    else
+      echo "(no State changes section)"
+    fi
+  done <<< "$added_logs"
+  exit 0
+fi
 
 if [ ! -f "$lock" ]; then
   error "$lock missing"
@@ -167,6 +230,7 @@ log_name="^$date_re(-[^/]*)?\.md\$"
 decision_heading='^## (The d|D)ecision[[:space:]]*$'
 problem_heading='^## Problem[[:space:]]*$'
 steps_heading='^## Steps[[:space:]]*$'
+state_changes_heading='^## State changes[[:space:]]*$'
 
 has_status() { # <text>
   grep -qF '**Status:**' <<< "$1"
@@ -245,9 +309,33 @@ check_plan() { # <file>
 }
 
 check_log() { # <file>
-  local file=$1 name=${1##*/}
+  local file=$1 name=${1##*/} text
   [[ $name =~ $log_name ]] || error "$file: bad log name, want a YYYY-MM-DD date first"
-  has_summary "$(body "$file")" || error "$file: log missing frontmatter summary:"
+  text=$(body "$file")
+  has_summary "$text" || error "$file: log missing frontmatter summary:"
+  if [ -n "$state$milestones" ]; then
+    grep -qE "$state_changes_heading" <<< "$text" ||
+      error "$file: log missing ## State changes (write None. if there are none)"
+  fi
+}
+
+# The text with every Markdown link target emptied.
+without_targets() {
+  tr -d '\r' | sed -E 's/\]\([^)]*\)/]()/g'
+}
+
+# Only a state sync edits the state file and the milestones. Repointing links
+# is allowed, so moving a doc leaves no dead link until the sync.
+check_shared() { # <file>
+  local file=$1
+  case "$branch" in
+    *state-sync*) return ;;
+  esac
+  if git cat-file -e "$merge_base:$file" 2>/dev/null &&
+    [ "$(git show "$merge_base:$file" | without_targets)" = "$(without_targets < "$file")" ]; then
+    return
+  fi
+  error "$file: edited outside a state sync; put the change in the log's ## State changes"
 }
 
 check_links() { # <file>
@@ -278,13 +366,6 @@ in_folder() { # <folder> <file>
   [ -n "$1" ] || return 1
   case "$2" in
     "$1"/*.md) return 0 ;;
-  esac
-  return 1
-}
-
-is_skipped() { # <file>
-  case "${1##*/}" in
-    README.md | index.md | TEMPLATE.md) return 0 ;;
   esac
   return 1
 }
@@ -326,8 +407,13 @@ while IFS= read -r file; do
   in_folder "$logs" "$file" && check_log "$file"
 done <<< "$added"
 
+branch=${GITHUB_HEAD_REF:-$(git symbolic-ref -q --short HEAD)}
+
 while IFS= read -r file; do
   [ -n "$file" ] || continue
+  if [ "$file" = "$state" ] || [ "$file" = "$milestones" ]; then
+    [ -f "$file" ] && check_shared "$file"
+  fi
   is_skipped "$file" && continue
   if in_folder "$decisions" "$file" || in_folder "$proposals" "$file" ||
     in_folder "$plans" "$file" || in_folder "$logs" "$file"; then
