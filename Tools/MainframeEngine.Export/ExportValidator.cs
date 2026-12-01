@@ -70,7 +70,7 @@ public static class ExportValidator
                 Error("pack-key-invalid", $"{ExportPlan.PackKeyVariable} is not a pack key (32 bytes in base64).", "Fix or unset it.");
             else if (plan.PackKey is null)
                 Error("pack-key-missing", $"The project has no saved pack key, so the pack cannot be encrypted ({ProjectSettings.FileName} format 6's packKey).",
-                    "Run mf-export --init-pack-key, or open the project in the editor (it saves the key); or set encrypt to false.");
+                    "Run mf-export --init-pack-key, or export from the editor (it saves the key); or set encrypt to false.");
         }
 
         if (!preset.Pack && preset.Loose.Count > 0)

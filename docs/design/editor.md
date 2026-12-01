@@ -786,8 +786,8 @@ with `project.mfproj` and the `mfgame` template's C# projects ([Project & game h
   disk) shows its message with Download still enabled to retry, and the zip and staging folder are always deleted, so
   the destination is never half written. Tests inject `EditorWorkspaceOptions.DemoHttpHandler` /
   `DemoDownloadsDirectory`.
-- **`ProjectService`** opens a project: `EditorSession.OpenProject` (the asset database scans `Assets/` and creates
-  missing `.mfmeta` sidecars), `GameProjectLayout` finds the game library, desktop project (or a legacy `*.Launcher`) and solution, and the game assembly
+- **`ProjectService`** opens a project: `EditorSession.OpenProject` (the asset database scans `Assets/`; opening writes
+  nothing to the project, #222: no `.mfmeta` sidecars, an older `project.mfproj` migrated in memory only), `GameProjectLayout` finds the game library, desktop project (or a legacy `*.Launcher`) and solution, and the game assembly
   loads into a collectible `AssemblyLoadContext` (`GameAssemblyLoader`), built first when it is missing, older than its
   sources (a pull or branch switch since the last build: the scenes would open with the old code) or fails to load. When
   that build of stale code fails, the previous build loads and "rebuild needed" stays on. Its node and resource types join the create dialog, the inspector and `[CustomInspector]` discovery.
@@ -1114,7 +1114,7 @@ generated parameter sliders (`File` and `LoadMode` rows are hidden):
   (`CompositeAction` of `SetPropertyAction`s); undo restores the sound exactly.
 - **Export .wav** opens the file picker in save mode at `<sound folder>/<name>.wav` and writes 16-bit PCM, 44.1 kHz
   mono through `WavWriter`; an I/O error is reported (`Commands.ReportError`) and the partial file deleted. The new file
-  gets its `.mfmeta`/UID from the asset database like any dropped-in file.
+  is indexed like any dropped-in file (no `.mfmeta` until something needs one, #222).
 
 ## Song tab (music editor)
 

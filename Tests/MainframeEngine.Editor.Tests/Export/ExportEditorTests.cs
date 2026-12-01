@@ -293,6 +293,31 @@ public sealed class ExportEditorTests : IDisposable
     }
 
     [Fact]
+    public void AnEncryptedExportSavesAPackKeyTheMigrationGenerated()
+    {
+        // #222: opening an older project keeps its migrated key in memory; the first encrypted export saves it.
+        var file = _project.Abs(ProjectSettings.FileName);
+        File.WriteAllText(file, """{ "format": 5, "name": "Workflow", "mainScene": "Assets/Scenes/Main.mfscene" }""");
+        var w = Open();
+        var key = w.Session.Project!.PackKey;
+        Assert.True(w.Session.Project.PackKeyUnsaved);
+        w.ExportDialog.Open();
+        w.ExportDialog.AddPreset(ExportPlatform.Linux);
+        Assert.True(w.ExportDialog.Model!.Presets.Single() is { Pack: true, Encrypt: true });
+        Assert.True(ProjectSettings.Load(file).PackKeyUnsaved); // nothing saved the key before the export
+
+        Assert.True(w.ExportDialog.StartExport(all: true));
+
+        var saved = ProjectSettings.Load(file);
+        Assert.False(saved.PackKeyUnsaved);
+        Assert.Equal(key, saved.PackKey);
+        Assert.False(w.Session.Project.PackKeyUnsaved);
+        Assert.True(_runner.Started.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        _runner.Finish(FakeExportRunner.Result("Linux"));
+        TickUntil(() => !w.Export.IsRunning);
+    }
+
+    [Fact]
     public void BuildDiagnosticsOfAFailedExportGoToTheOutputWithTheirSource()
     {
         var w = Open();

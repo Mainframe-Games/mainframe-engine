@@ -591,8 +591,13 @@ public sealed class ExportDialog : EditorDocument
     {
         if (Model is null || Workspace.Session.ProjectRoot is not { } root || Workspace.Export.IsRunning)
             return false;
-        if (Model.IsDirty && !Save())
+        IReadOnlyList<ExportPreset> presets = all ? [.. Model.Presets] : Selected >= 0 ? [Model.Presets[Selected]] : [];
+        // A pack key an older project.mfproj's migration generated is saved by the first encrypted export, not on open (#222).
+        var savesPackKey = Workspace.Session.Project is { PackKeyUnsaved: true } && presets.Any(p => p.Pack && p.Encrypt);
+        if ((Model.IsDirty || savesPackKey) && !Save())
             return false;
+        if (savesPackKey)
+            Log.Info($"[export] Saved the project's pack key in {ProjectSettings.FileName} (exports encrypt Assets.mfpak with it; commit it).");
         // The game reads scenes from disk, as Play does; an export does not start when a save fails.
         if (!Workspace.Commands.SaveAll())
         {
@@ -601,7 +606,6 @@ public sealed class ExportDialog : EditorDocument
             return false;
         }
 
-        IReadOnlyList<ExportPreset> presets = all ? [.. Model.Presets] : Selected >= 0 ? [Model.Presets[Selected]] : [];
         if (!Workspace.Export.Start(root, presets))
             return false;
         Log.Info(all ? $"[export] Exporting {presets.Count} preset(s)…" : $"[export] Exporting {presets[0].Name}…");
