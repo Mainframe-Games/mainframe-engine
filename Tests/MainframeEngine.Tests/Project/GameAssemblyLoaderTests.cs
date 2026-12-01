@@ -343,21 +343,21 @@ public sealed class GameAssemblyLoaderTests : IDisposable
         var project = Path.Combine(_root, "MyGame");
         Directory.CreateDirectory(project);
         var csproj = Path.Combine(project, "MyGame.csproj");
-        File.WriteAllText(csproj, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+        File.WriteAllText(csproj, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>");
         Assert.Null(GameAssemblyLoader.FindBuildOutput(csproj));
 
         var old = Touch(Path.Combine(project, "bin", "Debug", "net9.0", "MyGame.dll"), DateTime.UtcNow.AddHours(-1));
-        var current = Touch(Path.Combine(project, "bin", "Debug", "net10.0", "MyGame.dll"), DateTime.UtcNow);
-        Touch(Path.Combine(project, "bin", "Debug", "net10.0", "ref", "MyGame.dll"), DateTime.UtcNow.AddHours(1));
-        Touch(Path.Combine(project, "bin", "Release", "net10.0", "MyGame.dll"), DateTime.UtcNow.AddHours(2));
+        var current = Touch(Path.Combine(project, "bin", "Debug", "net11.0", "MyGame.dll"), DateTime.UtcNow);
+        Touch(Path.Combine(project, "bin", "Debug", "net11.0", "ref", "MyGame.dll"), DateTime.UtcNow.AddHours(1));
+        Touch(Path.Combine(project, "bin", "Release", "net11.0", "MyGame.dll"), DateTime.UtcNow.AddHours(2));
 
         Assert.Equal(current, GameAssemblyLoader.FindBuildOutput(csproj));
         Assert.Equal(current, GameAssemblyLoader.FindBuildOutput(project)); // the folder works too
         Assert.NotEqual(old, current);
-        Assert.EndsWith(Path.Combine("Release", "net10.0", "MyGame.dll"), GameAssemblyLoader.FindBuildOutput(csproj, "Release"), StringComparison.Ordinal);
+        Assert.EndsWith(Path.Combine("Release", "net11.0", "MyGame.dll"), GameAssemblyLoader.FindBuildOutput(csproj, "Release"), StringComparison.Ordinal);
 
         File.WriteAllText(csproj, "<Project><PropertyGroup><AssemblyName>Renamed</AssemblyName></PropertyGroup></Project>");
-        var renamed = Touch(Path.Combine(project, "bin", "Debug", "net10.0", "Renamed.dll"), DateTime.UtcNow);
+        var renamed = Touch(Path.Combine(project, "bin", "Debug", "net11.0", "Renamed.dll"), DateTime.UtcNow);
         Assert.Equal(renamed, GameAssemblyLoader.FindBuildOutput(csproj));
     }
 

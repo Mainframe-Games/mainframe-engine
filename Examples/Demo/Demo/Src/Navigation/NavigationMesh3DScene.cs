@@ -32,8 +32,8 @@ public static class NavigationMesh3DScene
     {
         var root = new Node3D { Name = "navmesh_3d" };
         var camera = Add(root, root, new Camera3D { Name = "Camera", Current = true, Position = new Vector3(-3, 15, 15) });
-        camera.LookAt(new Vector3(-3, 0, 1));
-        camera.RotationDegrees = camera.RotationDegrees;
+        // Looking at (-3, 0, 1), as literal angles: LookAt's float result differs between x64 and arm64.
+        camera.RotationDegrees = new Vector3(-46.974937f, 0, 0);
         Add(root, root, new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
         Add(root, root, new DirectionalLight3D { Name = "Sun", Energy = 1.2f, CastsShadows = true, RotationDegrees = new Vector3(-60, -35, 0) });
 

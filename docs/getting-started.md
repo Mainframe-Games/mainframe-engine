@@ -8,7 +8,7 @@ links to the design doc that covers its subject in full; the [overview](README.m
 Download the editor for your platform from
 [GitHub Releases](https://github.com/Mainframe-Games/mainframe-engine/releases) (or the website's download section):
 macOS (Apple Silicon), Windows x64 or Linux x64. Creating and playing game projects needs the
-[.NET 10 SDK](https://dotnet.microsoft.com/download). The editor updates itself from later releases
+[.NET 11 SDK](https://dotnet.microsoft.com/download). The editor updates itself from later releases
 ([Editor updates](design/editor-updates.md)).
 
 **macOS:** the app is not signed or notarized yet, so macOS quarantines the download and says *"Mainframe Editor.app"
@@ -21,7 +21,7 @@ xattr -dr com.apple.quarantine /Applications/"Mainframe Editor.app"
 
 ## Build from source
 
-**Requirements:** the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Git LFS](https://git-lfs.com) (images,
+**Requirements:** the [.NET 11 SDK](https://dotnet.microsoft.com/download), [Git LFS](https://git-lfs.com) (images,
 audio, goldens) and [`just`](https://github.com/casey/just). The [Vulkan SDK](https://vulkan.lunarg.com) is
 recommended for development (validation layers, `slangc`); nothing needs installing to run on macOS (MoltenVK is
 bundled).
@@ -45,7 +45,7 @@ provides the validation layers and `slangc`. `VulkanLoaderBootstrap` hands the V
 (`SDL_Vulkan_LoadLibrary`) and Silk.NET explicitly, because modern macOS dyld no longer finds `/usr/local/lib` when the
 loader is dlopened by name.
 
-**Project configuration:** every project targets `net10.0` with nullable reference types, implicit usings and unsafe
+**Project configuration:** every project targets `net11.0` with nullable reference types, implicit usings and unsafe
 code enabled (required for Vulkan buffer/matrix operations); content files (shaders, textures) are copied to the build
 output. See [Build & platforms](design/build-and-platforms.md).
 
@@ -58,7 +58,7 @@ The engine is the [`MainframeEngine`](https://www.nuget.org/packages/MainframeEn
 generator, natives, engine content and build integration), so a game needs neither this repo nor the editor:
 
 ```bash
-dotnet add package MainframeEngine      # in any .NET 10 project
+dotnet add package MainframeEngine      # in any .NET 11 project
 ```
 
 The [`mfgame` template](https://www.nuget.org/packages/MainframeEngine.Templates) sets up a whole game project (the
@@ -87,7 +87,7 @@ This creates `MyGame/` (your node types — start from `Src/Spinner.cs`), `MyGam
 
 ### In the editor
 
-1. `just editor` (or the installed editor) opens the **Project Manager** (it checks for a .NET 10 SDK and links to the
+1. `just editor` (or the installed editor) opens the **Project Manager** (it checks for a .NET 11 SDK and links to the
    download if missing).
 2. **New Project**: a name (a C# identifier, e.g. `MyGame`) and a parent folder; the game references the
    `MainframeEngine` package of the editor's version (or, for engine work, an engine checkout). Create runs
@@ -405,7 +405,7 @@ The version lives only in git tags (`vX.Y.Z`, SemVer, first release **v1.0.0**);
 it. [`publish.yml`](../.github/workflows/publish.yml) (manual, `main` only) re-runs CI, bumps the patch of the latest
 tag, attaches self-contained editor builds for osx-arm64 (`Mainframe Editor.app`), win-x64 and linux-x64 to a GitHub
 Release, and pushes the `MainframeEngine` and `MainframeEngine.Templates` packages to nuget.org. `just publish-local`
-builds the same archive locally. Creating and playing game projects needs the .NET 10 SDK. See
+builds the same archive locally. Creating and playing game projects needs the .NET 11 SDK. See
 [Release & versioning](design/release.md).
 
 ## The docs site

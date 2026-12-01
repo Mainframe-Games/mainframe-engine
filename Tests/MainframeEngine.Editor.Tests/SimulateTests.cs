@@ -85,7 +85,7 @@ public sealed class SimulateTests : IDisposable
 
         var history = scene.History.Actions.Count;
         Assert.False(W.Commands.Execute("edit.delete"));
-        Assert.False(scene.Duplicate([crate]).Any());
+        Assert.Empty(scene.Duplicate([crate]));
         scene.SetProperty(crate, Serialization.TypeRegistry.GetRequired(typeof(RigidBody3D)).FindProperty("Mass")!, 9f);
         Assert.Equal(history, scene.History.Actions.Count);
         Assert.False(crate.IsFreed);

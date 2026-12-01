@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Mainframe Engine is a C# (.NET 10) game engine built on Vulkan 1.2 through Silk.NET. It is a
+Mainframe Engine is a C# (.NET 11) game engine built on Vulkan 1.2 through Silk.NET. It is a
 learning-oriented engine with a Godot-style scene model: a game is a project (`project.mfproj`) whose node library
 `GameHost` runs (or, for the editor and tests, an `Engine` subclass), with nodes in the engine-owned `SceneTree`,
 usually loaded from a scene file. The engine provides windowing, a Vulkan renderer, the node tree with servers behind

@@ -13,8 +13,8 @@ public static class Audio3DScene
     {
         var root = new Node3D { Name = "audio_3d" };
         var camera = Add(root, root, new Camera3D { Name = "Camera", Current = true, Position = new Vector3(0, 13, 15.5f) });
-        camera.LookAt(Vector3.Zero);
-        camera.RotationDegrees = camera.RotationDegrees; // pin the Euler angles the saver writes
+        // Looking at Vector3.Zero, as literal angles: LookAt's float result differs between x64 and arm64.
+        camera.RotationDegrees = new Vector3(-39.986885f, 0, 0);
         Add(root, root, new WorldEnvironment
         {
             Name = "Environment",

@@ -7,7 +7,7 @@ at its own version. Project references into a checkout remain for working on the
 (`dotnet new mfgame --engine-source project`). Decision: [ADR 0188](../../memory/decisions/0188-engine-nuget-package.md).
 
 ```bash
-dotnet add package MainframeEngine          # any .NET 10 project
+dotnet add package MainframeEngine          # any .NET 11 project
 dotnet new install MainframeEngine.Templates  # or the template: a whole game project
 dotnet new mfgame -n MyGame                   # references MainframeEngine of the template's version
 ```
@@ -19,7 +19,7 @@ source generator that game code must run, and build steps. The package carries a
 
 | Path | Contents | How a game gets it |
 |---|---|---|
-| `lib/net10.0/` | `MainframeEngine.dll` + `.xml` docs; `spine-csharp.dll` (the vendored Spine runtime, no package of its own) | compile + run references |
+| `lib/net11.0/` | `MainframeEngine.dll` + `.xml` docs; `spine-csharp.dll` (the vendored Spine runtime, no package of its own) | compile + run references |
 | `runtimes/<rid>/native/` | `mfrmlui`, `mfsvg`, `mfmeshopt`, `enet` and Valve's `steam_api` (vendored, [Steamworks → Natives](steamworks.md#natives)) for `win-x64`, `linux-x64`, `osx-arm64`, `osx-x64` (the same universal files: NuGet does not pick osx-x64 assets for arm64) | NuGet runtime assets: listed in the app's `deps.json` for RID-less `dotnet run/test`, copied for `dotnet publish -r <rid>` |
 | `analyzers/dotnet/cs/` | `MainframeEngine.Generators.dll` | runs on every project that references the package: `[Export]`, `[Signal]`, `[Replicated]`, `[Rpc]` |
 | `mainframe/Assets/**` | exactly what the engine project copies to `<output>/Content` in a checkout build: `.spv` shaders (not the `.slang` sources), UI widgets, fonts, trees, brand | `buildTransitive/MainframeEngine.targets` copies it to the app's `Assets/` (build and publish) |

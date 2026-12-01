@@ -30,7 +30,7 @@ Not in scope yet:
 ## Code layout
 
 ```
-MainframeEngine.Video/                editor-only library, net10.0, MIT (LICENSE-CUTBACK); only the editor references it
+MainframeEngine.Video/                editor-only library, net11.0, MIT (LICENSE-CUTBACK); only the editor references it
   SegmentList.cs                      Cutback's cut partition (a clip's cuts)
   Timelines/                          the timeline model, edits, layout, snapping, reframing, .mftimeline, MediaRefs
   Timelines/Export/                   TimelineGraphBuilder (export and preview graphs), presets, arguments, exporter

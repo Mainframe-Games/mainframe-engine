@@ -154,7 +154,7 @@ public sealed class CodeReloadTests : IDisposable
         var library = Path.Combine(_project, Name);
         Directory.CreateDirectory(library);
         File.WriteAllText(Path.Combine(library, Name + ".csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n");
-        _output = Path.Combine(library, "bin", "Debug", "net10.0");
+        _output = Path.Combine(library, "bin", "Debug", "net11.0");
         var settings = new ProjectSettings { Name = Name, MainScene = "Assets/Scenes/Main.mfscene" };
         settings.Assemblies.Add(Name);
         settings.Save(_project);

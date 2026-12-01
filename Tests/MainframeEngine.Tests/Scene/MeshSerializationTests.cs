@@ -410,9 +410,9 @@ public sealed class MeshSerializationTests : IDisposable
             Uid = "tex_bbbbbbbbbbbb",
             Settings = new Dictionary<string, JsonElement>
             {
-                ["filter"] = JsonDocument.Parse("\"blurry\"").RootElement,
-                ["anisotropy"] = JsonDocument.Parse("99").RootElement,
-                ["mystery"] = JsonDocument.Parse("1").RootElement,
+                ["filter"] = JsonElement.Parse("\"blurry\""),
+                ["anisotropy"] = JsonElement.Parse("99"),
+                ["mystery"] = JsonElement.Parse("1"),
             },
         };
         var fallback = TextureImportSettings.FromMeta(bad);

@@ -8,7 +8,7 @@ internal static class DemoZips
     public const string Props = """
         <Project>
           <PropertyGroup>
-            <TargetFramework>net10.0</TargetFramework>
+            <TargetFramework>net11.0</TargetFramework>
             <!-- The engine checkout this game builds against. -->
             <MainframeEnginePath>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)', '../..'))))</MainframeEnginePath>
           </PropertyGroup>

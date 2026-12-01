@@ -62,7 +62,7 @@ Examples/Forest/
 The app is **Forest Demo** ([ADR 0182](../../memory/decisions/0182-game-app-name-and-icon.md)): `project.mfproj`
 `name`, which is also the window title (no `window.title`) and the user data folder
 (`~/Library/Application Support/Forest Demo` on macOS; before ADR 0182 it was `Mainframe Forest`, so settings start
-fresh once). On macOS `just forest` runs `bin/Release/net10.0/Forest Demo.app/Contents/MacOS/Forest.Desktop`, so the
+fresh once). On macOS `just forest` runs `bin/Release/net11.0/Forest Demo.app/Contents/MacOS/Forest.Desktop`, so the
 Dock, the app menu and Cmd+Tab say Forest Demo with the Forest icon; on Windows the exe's file description and product
 name are Forest Demo and it carries `forest.ico`. The assembly stays `Forest.Desktop` (the scripts and tests run
 `Forest.Desktop.dll`). An export (`just package-game`, `mf-export`; [Game export](game-export.md)) makes `Forest Demo.app` / `ForestDemo.exe`.
@@ -153,7 +153,7 @@ mix in front, every prop on it, a shadowed sun and the panorama sky. Game argume
 `--sky panorama|physical`:
 
 ```
-dotnet Examples/Forest/Forest.Desktop/bin/Release/net10.0/Forest.Desktop.dll --scene Assets/Scenes/asset_gallery.mfscene \
+dotnet Examples/Forest/Forest.Desktop/bin/Release/net11.0/Forest.Desktop.dll --scene Assets/Scenes/asset_gallery.mfscene \
   --fixed-fps 60 --max-frames 120 --screenshot gallery.png ++ --view props
 ```
 
@@ -316,7 +316,7 @@ trees or the sun, re-bake and commit:
 
 ```bash
 dotnet build Examples/Forest/Forest.Desktop -c Release
-cd Examples/Forest/Forest.Desktop/bin/Release/net10.0
+cd Examples/Forest/Forest.Desktop/bin/Release/net11.0
 dotnet Forest.Desktop.dll --bake-lighting --headless --project ../../../.. ++ --no-audio
 ```
 

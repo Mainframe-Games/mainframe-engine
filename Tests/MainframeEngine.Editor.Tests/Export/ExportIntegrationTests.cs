@@ -9,7 +9,7 @@ namespace MainframeEngine.Editor.Tests.Export;
 /// preset for this machine's RID exported to a folder, its layout checked (renamed executable, the exported
 /// <c>project.mfproj</c> without presets, the asset index, no other platform's natives, no <c>.po</c>), then run with
 /// <c>--headless</c>; and a demo export whose game assembly says <c>MainframeDemo=true</c>. Slow (two Release publishes of
-/// the engine); skipped without a .NET 10 SDK.
+/// the engine); skipped without a .NET 11 SDK.
 /// </summary>
 [Trait("Category", "Slow")]
 [Collection(nameof(SerialEditor))]
@@ -35,7 +35,7 @@ public sealed class ExportIntegrationTests(ITestOutputHelper output) : IDisposab
         var ct = TestContext.Current.CancellationToken;
         var sdk = await DotnetSdk.DetectAsync(ct: ct);
         if (!sdk.IsSupported)
-            Assert.Skip(sdk.Error ?? "No .NET 10 SDK.");
+            Assert.Skip(sdk.Error ?? "No .NET 11 SDK.");
         var checkout = TemplateLocator.FindEngineCheckout();
         Assert.NotNull(checkout);
         var template = TemplateLocator.FindTemplate(checkout);
@@ -144,7 +144,7 @@ public sealed class ExportIntegrationTests(ITestOutputHelper output) : IDisposab
         var ct = TestContext.Current.CancellationToken;
         var sdk = await DotnetSdk.DetectAsync(ct: ct);
         if (!sdk.IsSupported)
-            Assert.Skip(sdk.Error ?? "No .NET 10 SDK.");
+            Assert.Skip(sdk.Error ?? "No .NET 11 SDK.");
         var checkout = TemplateLocator.FindEngineCheckout();
         Assert.NotNull(checkout);
         var template = TemplateLocator.FindTemplate(checkout);

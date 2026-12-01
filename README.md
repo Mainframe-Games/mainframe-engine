@@ -10,7 +10,7 @@
   <a href="https://github.com/Mainframe-Games/mainframe-engine/releases/latest"><img src="https://img.shields.io/github/v/release/Mainframe-Games/mainframe-engine?logo=github&label=editor" alt="Latest editor release"></a>
   <a href="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://engine.mainframe.games/docs/"><img src="https://img.shields.io/badge/docs-engine.mainframe.games-blue?logo=astro" alt="Documentation"></a>
-  <img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet" alt=".NET 10">
+  <img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet" alt=".NET 11">
   <img src="https://img.shields.io/badge/Vulkan-1.2-AC162C?logo=vulkan" alt="Vulkan 1.2">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Mainframe-Games/mainframe-engine" alt="MIT licence"></a>
 </p>
@@ -23,7 +23,7 @@
   <a href="docs/milestones.md"><b>Roadmap</b></a>
 </p>
 
-Mainframe Engine is a modular game engine written in C# for .NET 10. Games are trees of nodes, as in Godot: scenes are
+Mainframe Engine is a modular game engine written in C# for .NET 11. Games are trees of nodes, as in Godot: scenes are
 JSON, nodes are plain C# classes whose properties a source generator registers, and servers own everything behind them
 — a Vulkan renderer with HDR, PBR and a full post-processing stack, Jitter2 and Box2D physics, a SoundFlow audio mixer,
 RmlUi (HTML/CSS) game UI, multiplayer replication, gettext localization, save games and Steam. The editor is built with
@@ -369,7 +369,7 @@ Every subsystem has a design doc that describes it exactly as it is in the code.
 
 | Area | Technology | Notes |
 |---|---|---|
-| Language & runtime | C# on [.NET 10](https://dotnet.microsoft.com/) | Nullable, warnings as errors; `unsafe` for Vulkan buffers and matrices |
+| Language & runtime | C# on [.NET 11](https://dotnet.microsoft.com/) | Nullable, warnings as errors; `unsafe` for Vulkan buffers and matrices |
 | Graphics | [Vulkan](https://www.vulkan.org/) 1.2 via [Silk.NET](https://github.com/dotnet/Silk.NET) 2.23 | In-house GPU allocator, upload and deletion queues, pipeline cache |
 | Vulkan on macOS | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) (`Silk.NET.MoltenVK.Native`) | Bundled: nothing to install to run |
 | Windowing & input | [SDL2](https://www.libsdl.org/) via Silk.NET | Keyboard, mouse, gamepads; HiDPI |
@@ -396,7 +396,7 @@ Versions are central in [`Directory.Packages.props`](Directory.Packages.props).
 ## Get started
 
 Download the editor from [Releases](https://github.com/Mainframe-Games/mainframe-engine/releases/latest), or make a
-game with the .NET 10 SDK alone:
+game with the .NET 11 SDK alone:
 
 ```bash
 dotnet new install MainframeEngine.Templates

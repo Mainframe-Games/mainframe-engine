@@ -9,7 +9,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 # The project, not Forest.slnx: a solution build leaves projects outside it (the engine) in Debug.
 dotnet build "$repo/Examples/Forest/Forest.Desktop" -c Release -v q -nologo
-bin="$repo/Examples/Forest/Forest.Desktop/bin/Release/net10.0"
+bin="$repo/Examples/Forest/Forest.Desktop/bin/Release/net11.0"
 mkdir -p "$repo/artifacts/forest-bench"
 out="$repo/artifacts/forest-bench/forest-bench-$(date +%Y%m%d-%H%M%S).json"
 cd "$bin"

@@ -221,7 +221,7 @@ public sealed class ProjectCreator
     private static string? Describe(ProcessResult result, string step)
     {
         if (result.StartError is not null)
-            return $"{step} failed: {result.StartError} Check that the .NET 10 SDK is installed ({DotnetSdk.DownloadUrl}).";
+            return $"{step} failed: {result.StartError} Check that the .NET 11 SDK is installed ({DotnetSdk.DownloadUrl}).";
         if (result.Cancelled)
             return "Creating the project was cancelled.";
         if (result.TimedOut)

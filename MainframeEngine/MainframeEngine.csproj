@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <!--
           Trim- and NativeAOT-clean (G19 phase 4, ADR 0259): IsAotCompatible marks the assembly trimmable and turns the
@@ -160,8 +160,8 @@
     </ItemGroup>
 
     <!--
-      Package contents besides lib/net10.0/MainframeEngine.dll (+ .xml) and runtimes/<rid>/native/* (above):
-        lib/net10.0/spine-csharp.dll         the vendored Spine runtime (a project reference, no package of its own)
+      Package contents besides lib/net11.0/MainframeEngine.dll (+ .xml) and runtimes/<rid>/native/* (above):
+        lib/net11.0/spine-csharp.dll         the vendored Spine runtime (a project reference, no package of its own)
         analyzers/dotnet/cs/                 MainframeEngine.Generators.dll, so game code gets [Export]/[Signal]/[Rpc]
         mainframe/Assets/**                 exactly what this project copies to <output>/Content (compiled .spv, UI,
                                              fonts, trees, brand); buildTransitive/MainframeEngine.targets copies it into

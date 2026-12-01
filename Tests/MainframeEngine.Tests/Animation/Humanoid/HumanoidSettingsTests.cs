@@ -38,7 +38,7 @@ public class HumanoidSettingsTests
             Importer = ModelImportSettings.ImporterName,
             Settings = new Dictionary<string, JsonElement>
             {
-                ["humanoid"] = JsonDocument.Parse("""{ "Head": "head", "Neck": 3 }""").RootElement,
+                ["humanoid"] = JsonElement.Parse("""{ "Head": "head", "Neck": 3 }"""),
             },
         };
 
@@ -50,7 +50,7 @@ public class HumanoidSettingsTests
         {
             Uid = "mdl_eeeeeeeeeeee",
             Importer = ModelImportSettings.ImporterName,
-            Settings = new Dictionary<string, JsonElement> { ["humanoid"] = JsonDocument.Parse("[1]").RootElement },
+            Settings = new Dictionary<string, JsonElement> { ["humanoid"] = JsonElement.Parse("[1]") },
         };
         Assert.Empty(ModelImportSettings.FromMeta(bad).Humanoid);
     }

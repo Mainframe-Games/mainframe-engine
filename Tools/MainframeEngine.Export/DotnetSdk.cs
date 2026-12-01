@@ -23,10 +23,10 @@ public sealed record DotnetSdkInfo(string? DotnetPath, IReadOnlyList<string> Ver
 public static class DotnetSdk
 {
     /// <summary>Where users get the SDK; every "SDK missing" message ends with it.</summary>
-    public const string DownloadUrl = "https://dotnet.microsoft.com/download/dotnet/10.0";
+    public const string DownloadUrl = "https://dotnet.microsoft.com/download/dotnet/11.0";
 
-    /// <summary>The oldest SDK major version that builds game projects (net10.0).</summary>
-    public const int RequiredMajor = 10;
+    /// <summary>The oldest SDK major version that builds game projects (net11.0).</summary>
+    public const int RequiredMajor = 11;
 
     /// <summary>Environment variable naming the <c>dotnet</c> executable (or its folder) to use; checked first.</summary>
     public const string OverrideVariable = "MAINFRAME_DOTNET";
@@ -34,7 +34,7 @@ public static class DotnetSdk
     /// <summary>How long <c>dotnet --list-sdks</c> may take (a cold first run can be slow).</summary>
     public static readonly TimeSpan ListSdksTimeout = TimeSpan.FromSeconds(20);
 
-    private const string Requirement = "The .NET 10 SDK is required to create and build game projects";
+    private const string Requirement = "The .NET 11 SDK is required to create and build game projects";
 
     /// <summary>The executable's file name on this OS (<c>dotnet.exe</c> on Windows).</summary>
     public static string ExecutableName => OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
@@ -143,7 +143,7 @@ public static class DotnetSdk
         var where = dotnetPath is null ? "" : $" ('{dotnetPath}')";
         var error = best is null
             ? $"{Requirement}, but no .NET SDK is installed{where}; only the runtime is. Install the SDK from {DownloadUrl} and restart the editor."
-            : $"{Requirement}, but the newest installed SDK is {best}{where}. Install .NET 10 from {DownloadUrl} and restart the editor.";
+            : $"{Requirement}, but the newest installed SDK is {best}{where}. Install .NET 11 from {DownloadUrl} and restart the editor.";
         return Unsupported(dotnetPath, versions, best, error);
     }
 

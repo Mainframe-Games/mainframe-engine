@@ -38,8 +38,8 @@ public static class Navigation3DScene
     {
         var root = new Node3D { Name = "navigation_3d" };
         var camera = Add(root, root, new Camera3D { Name = "Camera", Current = true, Position = new Vector3(-4.5f, 16, 15) });
-        camera.LookAt(new Vector3(-4.5f, 0, 1.5f)); // the courtyard right of the panel
-        camera.RotationDegrees = camera.RotationDegrees; // pin the Euler angles the saver writes
+        // Looking at (-4.5f, 0, 1.5f), as literal angles: LookAt's float result differs between x64 and arm64.
+        camera.RotationDegrees = new Vector3(-49.843998f, 0, 0);
         Add(root, root, new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
         Add(root, root, new DirectionalLight3D { Name = "Sun", Energy = 1.2f, CastsShadows = true, RotationDegrees = new Vector3(-60, -35, 0) });
 

@@ -92,7 +92,7 @@ printf 'not a video' > "$work/SmokeGame/Assets/Video/Media/clip.mp4"
 # shellcheck disable=SC2086 # BUILD_ARGS is a list of arguments
 dotnet build "$work/SmokeGame/SmokeGame.slnx" -c "$config" -warnaserror ${BUILD_ARGS:-}
 
-out="$work/SmokeGame/SmokeGame.Desktop/bin/$config/net10.0"
+out="$work/SmokeGame/SmokeGame.Desktop/bin/$config/net11.0"
 # The game's files, then the engine's content (copied by the engine project or the package) and the compiled catalog.
 require() {
   for required in "${@:2}"; do

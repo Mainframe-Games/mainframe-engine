@@ -19,7 +19,7 @@ for project in Demo.Desktop Demo.Tests; do
 done
 dotnet test "$repo/Examples/Demo/Demo.Tests" -c "$config" --no-build
 
-bin="$repo/Examples/Demo/Demo.Desktop/bin/$config/net10.0"
+bin="$repo/Examples/Demo/Demo.Desktop/bin/$config/net11.0"
 mkdir -p "$work"
 failed=0
 # Every committed scene file is a scene to run. Only this script's own outputs under $work are cleaned (the folder is the

@@ -324,7 +324,7 @@ just neon-brand            # the app icon
 python3 Examples/Neon/Tools/fetch_assets.py   # the CC0 texture sets
 ```
 
-Re-bake the probes after changing the apartment or the city: from `Neon.Desktop/bin/Release/net10.0`, `dotnet
+Re-bake the probes after changing the apartment or the city: from `Neon.Desktop/bin/Release/net11.0`, `dotnet
 Neon.Desktop.dll --bake-lighting --headless`, then copy `Assets/Scenes/neon-lighting.*` back to the project.
 
 ## Tests

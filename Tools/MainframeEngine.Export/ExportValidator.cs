@@ -29,7 +29,7 @@ public static class ExportValidator
 
         // The machine and the project.
         if (environment.DotnetPath is null || environment.Sdk is { IsSupported: false })
-            Error("sdk-missing", environment.Sdk?.Error ?? $"No .NET SDK was found. Install the .NET 10 SDK from {DotnetSdk.DownloadUrl}.");
+            Error("sdk-missing", environment.Sdk?.Error ?? $"No .NET SDK was found. Install the .NET 11 SDK from {DotnetSdk.DownloadUrl}.");
         if (plan.DesktopProject is null)
             Error("no-desktop-project", "The project has no desktop project (*.Desktop/*.Desktop.csproj) to publish.",
                 "Create the project from the mfgame template, or add a desktop project next to the game library.");

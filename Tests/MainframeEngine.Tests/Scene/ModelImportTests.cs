@@ -198,7 +198,7 @@ public sealed class ModelImportTests : IDisposable
         var bad = new AssetMeta
         {
             Uid = "mdl_bbbbbbbbbbbb",
-            Settings = new Dictionary<string, JsonElement> { ["scale"] = JsonDocument.Parse("-3").RootElement },
+            Settings = new Dictionary<string, JsonElement> { ["scale"] = JsonElement.Parse("-3") },
         };
         Assert.Equal(1f, ModelImportSettings.FromMeta(bad).Scale);
         Assert.Equal(ModelImportSettings.Default, ModelImportSettings.FromMeta(null));

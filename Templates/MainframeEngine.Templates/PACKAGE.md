@@ -19,7 +19,7 @@ The game references the [`MainframeEngine`](https://www.nuget.org/packages/Mainf
 version as this template package; `--engine-version` picks another release. The optional Mainframe Editor (on
 [GitHub Releases](https://github.com/Mainframe-Games/mainframe-engine/releases)) opens these projects.
 
-**Requirements:** the .NET 10 SDK, and a GPU with Vulkan 1.2 (MoltenVK is included on macOS).
+**Requirements:** the .NET 11 SDK, and a GPU with Vulkan 1.2 (MoltenVK is included on macOS).
 
 ## Shaders
 

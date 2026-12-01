@@ -34,7 +34,7 @@ public sealed class TemplateLocatorTests : IDisposable
     public void WalksUpFromANestedFolderToTheCheckout()
     {
         var checkout = FakeCheckout("engine");
-        var nested = Directory.CreateDirectory(Path.Combine(checkout, "MainframeEngine.Editor", "bin", "Debug", "net10.0")).FullName;
+        var nested = Directory.CreateDirectory(Path.Combine(checkout, "MainframeEngine.Editor", "bin", "Debug", "net11.0")).FullName;
 
         Assert.Equal(checkout, TemplateLocator.FindEngineCheckout(nested));
         Assert.Equal(checkout, TemplateLocator.FindEngineCheckout(checkout + Path.DirectorySeparatorChar));

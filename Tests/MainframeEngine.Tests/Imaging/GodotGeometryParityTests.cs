@@ -9,8 +9,8 @@ namespace MainframeEngine.Tests.Imaging;
 /// </summary>
 public sealed class GodotGeometryParityTests
 {
-    private static readonly JsonElement Reference = JsonDocument.Parse(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Imaging", "Fixtures", "godot-geometry-reference.json"))).RootElement;
+    private static readonly JsonElement Reference = JsonElement.Parse(
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Imaging", "Fixtures", "godot-geometry-reference.json")));
 
     private static BitMask Disc()
     {

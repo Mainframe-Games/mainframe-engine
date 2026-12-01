@@ -16,7 +16,7 @@ This package is everything a game needs to build and run, with no engine checkou
 - surface shaders: `tools/mf-shaders` and the engine's Slang modules (`import mainframe.spatial;`), run through the
   `MainframeShaders` target (see below)
 
-**Requirements:** .NET 10, plus a GPU with Vulkan 1.2 (MoltenVK is included on macOS).
+**Requirements:** .NET 11, plus a GPU with Vulkan 1.2 (MoltenVK is included on macOS).
 
 ## Start a game
 
