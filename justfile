@@ -348,11 +348,7 @@ l10n-compile:
 
 # Status changes merged since the last state sync: each new log's "## State changes" (ADR 0280)
 state-pending:
-    bash build/state-pending.sh
-
-# Fail if this branch edits docs/milestones.md or memory/context/current-state.md outside a state sync (ADR 0280)
-state-guard *args:
-    bash build/state-guard.sh {{args}}
+    bash .agents/mainframe-workflow/scripts/check.sh --pending
 
 # Fail if a committed .mo is stale or a translation breaks its placeholders (and compare with GNU msgfmt when installed)
 l10n-check:

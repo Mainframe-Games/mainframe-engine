@@ -5,6 +5,7 @@ proposals: docs/design/future
 plans: memory/plans
 logs: memory/logs
 state: memory/context/current-state.md
+milestones: docs/milestones.md
 state_max_lines: 100
 ---
 
@@ -25,7 +26,6 @@ Commands that must pass before shipping. Rendering changes need a GPU and a disp
 - `just format-check`
 - `just shaders-check`
 - `bash .agents/mainframe-workflow/scripts/check.sh`
-- `just state-guard`
 
 ## Shipping
 
@@ -39,24 +39,12 @@ Update the `docs/design/` doc for any subsystem a change touches, and `AGENTS.md
 
 ## State sync
 
-`docs/milestones.md` and `memory/context/current-state.md` are shared status files. Feature PRs ran in parallel and each
-edited the same rows and lines there, so every merge left the others in conflict (ADR 0280). Now only a state sync
-edits them:
+The workflow's [state sync](mainframe-workflow/workflow/state-sync.md) covers `docs/milestones.md` and
+`memory/context/current-state.md` (ADR 0280 is why). `just state-pending` runs `check.sh --pending`, and `check.sh`
+fails a feature branch that edits either file. Here:
 
-- **A feature PR never edits either file** (`build/state-guard.sh` fails it in CI). Ship steps 3 and 5 (tick the
-  milestone, correct the state file) and the `move` step's milestone tick become a `## State changes` section in the
-  PR's log: each change to make, said exactly, e.g. "milestones G8a: 🚧 → ✅ (G8a.8 foliage done)", "state: add gotcha
-  …", "milestones: add row G21 …". Write "None." when there are none. A log is a new file, so it never conflicts.
-  One exception: a PR that moves or renames a doc repoints the links to it in the two files, changing nothing else on
-  those lines (the guard allows a change to link targets only), so no link is dead until the sync.
-- **Reading state:** `current-state.md` and `docs/milestones.md`, then `just state-pending`: the State changes of every
-  log merged since the last sync. Those are true even though the two files do not show them yet.
-- **A state sync** runs from an up-to-date `main` when the owner asks, and before a release (the docs site publishes
-  `docs/milestones.md`). Its branch name contains `state-sync` (`feature/state-sync-YYYY-MM-DD`) and its PR title
-  starts `State: sync` (the next `just state-pending` counts from that commit). It applies every pending section to the
-  two files, by judgment where two logs touch the same row, and nothing else. Only one sync is open at a time.
-- **The state file** holds only what is true and slow-changing: no dates, PR numbers, "in review" notes, test counts or
-  feature lists. One fact per line, hard-wrapped at 120 characters. Per-feature status lives in milestones rows.
+- Run a sync before a release too: the docs site publishes `docs/milestones.md`.
+- The state file is one fact per line, hard-wrapped at 120 characters.
 
 ## Commits
 

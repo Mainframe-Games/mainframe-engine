@@ -10,13 +10,13 @@ How work gets done in a Mainframe project. Read `.agents/workflow.md` first: it 
 | Medium | More than a couple of files | Plan, then build |
 | Large | A new system, or behaviour other work relies on | Propose, plan, build |
 
-Every piece of work begins with [Start](start.md) and ends with [Ship](ship.md). [Propose](propose.md) and [Plan](plan.md) follow from the size. [Decide](decide.md) and [Engine bug](engine-bug.md) apply when needed.
+Every piece of work begins with [Start](start.md) and ends with [Ship](ship.md). [Propose](propose.md) and [Plan](plan.md) follow from the size. [Decide](decide.md) and [Engine bug](engine-bug.md) apply when needed. [State sync](state-sync.md) runs when the owner asks, and before a release.
 
 ## Ground rules
 
 **People**
 
-- The owner decides. Ask only when the answer changes what gets built.
+- The owner decides. Question them at the start of every piece of work ([Start](start.md#questions)). After that, ask only when the answer changes what gets built.
 - People own feel and visual judgement. Build it, expose the knobs, and list what a person must check.
 - Verify from the command line before asking a person.
 
@@ -29,9 +29,11 @@ Every piece of work begins with [Start](start.md) and ends with [Ship](ship.md).
 
 **Git**
 
-- Never commit to the default branch.
-- Keep history linear: squash or rebase.
-- Delete a PR's branch when it merges. Every repo turns on automatic deletion, so nobody has to remember.
+- The default branch changes only through a PR. No direct pushes, and no bypass for anyone.
+- Its history stays linear: squash or rebase, never a merge commit.
+- A PR's branch is deleted when it merges.
+- GitHub enforces these three in every repo, so nobody has to remember. A project's config cannot relax them. Set them up with `scripts/protect.sh` from the [workflow repo](https://github.com/Mainframe-Games/workflow#add-it-to-a-project).
+- Commit and push only when the owner asks.
 - Never bump versions by hand, deploy, or touch anything live unless asked.
 
 **Documents**
@@ -42,4 +44,5 @@ Every piece of work begins with [Start](start.md) and ends with [Ship](ship.md).
 - Do not record what code or git already shows.
 - Never record secrets.
 - Add a file rather than edit a shared one. An index is generated, never hand-kept.
+- Feature work never edits the state file or the milestones. Its status changes go in its log, and a [state sync](state-sync.md) applies them.
 - Never delete a plan, log or decision.
