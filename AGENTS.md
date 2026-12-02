@@ -449,8 +449,8 @@ Do not add NuGet packages without discussing the dependency first. Versions are 
 
 ## Branching & release
 
-- `main` is PR-only: the `ci-success` check must pass, history stays linear (squash or rebase merges — never
-  merge commits), no force pushes. Work on a branch and open a PR.
+- `main` is PR-only: the `ci-success` check must pass, history stays linear (squash merges only — no
+  rebase or merge commits), no force pushes. Work on a branch and open a PR.
 - Releases: `publish.yml` (manual, `main` only, actor `brogan89`) tags `vX.Y.Z` (patch bump), attaches
   self-contained editor builds and the `MainframeEngine` + `MainframeEngine.Templates` packages, then pushes them to
   nuget.org via Trusted Publishing (OIDC, policy owned by the `Mainframe-Games` org; no secrets, `NUGET_USER` in the
@@ -459,7 +459,7 @@ Do not add NuGet packages without discussing the dependency first. Versions are 
 ## Workflow
 
 Work follows the [Mainframe workflow](https://github.com/Mainframe-Games/workflow), shared with the games: skills
-`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`, `mf-state-sync`. This project's paths and gates are in
+`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`, `mf-state-sync` (`mf-new-project` sets up a new repo). This project's paths and gates are in
 `.agents/workflow.md`. `.agents/mainframe-workflow/` and the `mf-*` skills are a pinned copy: never edit them here, change
 the workflow repo and re-run its `sync.sh`. ADR 0233 records why.
 

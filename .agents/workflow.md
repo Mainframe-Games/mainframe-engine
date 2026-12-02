@@ -52,7 +52,7 @@ Commit and push only when the owner asks. Subjects are plain: `Area: outcome`, a
 
 ## Git
 
-- `main` is PR-only and `ci-success` must pass. Squash or rebase, never merge commits, no force pushes.
+- `main` is PR-only and `ci-success` must pass. Squash merges only, no force pushes.
 - Branches are `feature/<slug>` or `fix/<slug>`.
 - Releases come from `publish.yml`. Never bump versions in files.
 - GitHub Actions minutes are scarce: run things locally first, using Docker for Linux.

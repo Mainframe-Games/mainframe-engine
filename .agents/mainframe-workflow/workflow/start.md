@@ -2,7 +2,7 @@
 
 Do this before changing anything. Skip a step when `.agents/workflow.md` leaves its path blank.
 
-1. Read `.agents/workflow.md`.
+1. Read `.agents/workflow.md`. If it is missing, the project is not set up: follow [New project](new-project.md) first.
 2. Read the state file and the milestones, then run `.agents/mainframe-workflow/scripts/check.sh --pending`: status changes merged since the last [state sync](state-sync.md). They are true, though the two files do not show them yet. If it warns that the workflow is behind, tell the owner.
 3. Read the two or three newest logs, and the plans they reference.
 4. Read the proposal or design doc for the area. Implement from it; do not re-derive it.

@@ -331,6 +331,8 @@ check_shared() { # <file>
   case "$branch" in
     *state-sync*) return ;;
   esac
+  # The install branch creates them: new-project.md.
+  git cat-file -e "$merge_base:$vendor/VERSION" 2>/dev/null || return
   if git cat-file -e "$merge_base:$file" 2>/dev/null &&
     [ "$(git show "$merge_base:$file" | without_targets)" = "$(without_targets < "$file")" ]; then
     return
