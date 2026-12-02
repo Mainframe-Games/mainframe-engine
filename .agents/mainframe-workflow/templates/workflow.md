@@ -34,7 +34,9 @@ TODO: commit message style, and whether commits happen as work lands or at ship 
 
 ## Git
 
-TODO: branch naming, whether PRs squash or rebase, and when to push.
+PRs squash-merge, and their branch is deleted on merge. GitHub enforces both.
+
+TODO: branch naming, and when to push.
 
 ## Human checks
 
