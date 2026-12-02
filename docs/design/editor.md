@@ -746,12 +746,14 @@ with `project.mfproj` and the `mfgame` template's C# projects ([Project & game h
   literal `PackageReference`/`PackageVersion` version) and **source** for project references into an engine checkout.
   `engineVersion` in `project.mfproj` is not used: it records what the project was made with and can lag the package.
   An older package than the editor is amber, a newer one red; the tooltip says what opening it does.
-- **Engine package upgrade**: opening a package project older than the editor (`EditorCommands.OpenProjectNow`, so
-  from the Project Manager, Open Project and start-up alike) moves it to the editor's version before it builds:
-  `ProjectEngineVersion.Upgrade` rewrites the `MainframeEngineVersion` property, literal `MainframeEngine` package
-  versions and `engineVersion` in `project.mfproj`, and the Output panel lists the files. The build then restores the
-  new package. Current and checkout projects are untouched; a project newer than the editor is never downgraded (a
-  warning), and a development editor (`0.0.0-dev`) upgrades nothing.
+- **Engine package version check**: opening a package project whose version differs from the editor's
+  (`EditorCommands.AfterEngineVersionCheck`, after the `Content/` and file-extension checks, so from the Project Manager,
+  Open Project and start-up alike) asks first, showing both versions; nothing is written unless the owner picks Update.
+  An older project offers **Update and Open** (`ProjectEngineVersion.Upgrade` rewrites the `MainframeEngineVersion`
+  property, literal `MainframeEngine` package versions and `engineVersion` in `project.mfproj`, the Output panel lists
+  the files, and the build restores the new package), **Open Without Updating** and **Cancel**. A newer one is never
+  downgraded: **Open Anyway** or **Cancel**. Current and checkout projects open without asking, and a development editor
+  (`0.0.0-dev`) never asks.
 - **New Project** (`new_project.rml`): name, parent folder, the engine source and a live validation
   (`NewProjectValidation`: a valid C# identifier, an empty or missing target folder, the engine, the SDK). The Engine row
   has two icon toggles:

@@ -200,8 +200,8 @@ public sealed class ProjectManager : EditorDocument
             ProjectEngineSource.Package => engine.StatusAgainst(editorVersion) switch
             {
                 ProjectEngineStatus.Older => ("v" + engine.Version, "old",
-                    $"Engine {engine.Version} — opening the project updates its MainframeEngine package to {editorVersion}, " +
-                    "this editor's version"),
+                    $"Engine {engine.Version} — older than this editor ({editorVersion}); opening it asks whether to update its " +
+                    "MainframeEngine package"),
                 ProjectEngineStatus.Newer => ("v" + engine.Version, "new",
                     $"Engine {engine.Version} — newer than this editor ({editorVersion}); update the editor to work on it"),
                 _ => ("v" + engine.Version, "", $"Engine {engine.Version} — the MainframeEngine package the project builds against"),

@@ -158,6 +158,6 @@ public sealed class ProjectEngineVersionTests : IDisposable
         Assert.Equal(cssClass, badgeClass);
         Assert.Equal(text.Length > 0, tooltip.Length > 0);
         if (cssClass == "old")
-            Assert.Contains("updates its MainframeEngine package to 1.1.5", tooltip);
+            Assert.Contains("asks whether to update", tooltip);
     }
 }

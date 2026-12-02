@@ -27,6 +27,9 @@ public sealed class EditorCommands
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
     }
 
+    /// <summary>The engine version the project's <c>MainframeEngine</c> package is compared with (tests set a release version).</summary>
+    internal string EngineVersion { get; set; } = EngineInfo.Version;
+
     private EditorSession Session => _workspace.Session;
     private EditedScene? Active => Session.Active;
 
@@ -822,7 +825,7 @@ public sealed class EditorCommands
     /// <summary>
     /// Runs <paramref name="open"/> at once for a project whose files have the current extensions. A project made before
     /// ADR 0249 (<c>.mscene</c>, <c>.mres</c>, <c>.meta</c>, …) is offered the rename first; declining leaves it closed,
-    /// since the editor writes only the current names.
+    /// since the editor writes only the current names. Then <see cref="AfterEngineVersionCheck"/>.
     /// </summary>
     public void AfterFileExtensionCheck(string directory, Action open)
     {
@@ -830,7 +833,7 @@ public sealed class EditorCommands
         ArgumentNullException.ThrowIfNull(open);
         if (!FileExtensionMigration.IsNeeded(directory))
         {
-            open();
+            AfterEngineVersionCheck(directory, open);
             return;
         }
 
@@ -853,7 +856,7 @@ public sealed class EditorCommands
             {
                 if (button == 0 && MigrateFileExtensions(directory))
                 {
-                    open();
+                    AfterEngineVersionCheck(directory, open);
                     return;
                 }
 
@@ -899,31 +902,68 @@ public sealed class EditorCommands
     }
 
     /// <summary>
-    /// A package project older than this editor is moved to the editor's <c>MainframeEngine</c> version before it builds
-    /// (<see cref="ProjectEngineVersion.Upgrade"/>; the build restores the new package). Current, checkout and unknown
-    /// projects are left as they are, as is one newer than the editor, which is never downgraded (a warning).
+    /// Runs <paramref name="open"/> at once for a project whose <c>MainframeEngine</c> package is this editor's version (or
+    /// not comparable: a checkout, an unknown reference, a development editor). Otherwise it shows both versions and asks:
+    /// an older project can be updated to the editor's version (<see cref="ProjectEngineVersion.Upgrade"/>; the build
+    /// restores the new package), opened as it is, or left closed; a newer one, never downgraded, opened anyway or left
+    /// closed. Nothing is written unless the owner picks Update.
     /// </summary>
-    private void UpgradeEnginePackage(string directory)
+    public void AfterEngineVersionCheck(string directory, Action open)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentNullException.ThrowIfNull(open);
+        var engine = ProjectEngineVersion.Read(directory);
+        var status = engine.StatusAgainst(EngineVersion);
+        if (status is not (ProjectEngineStatus.Older or ProjectEngineStatus.Newer))
+        {
+            open();
+            return;
+        }
+
+        if (_workspace.Splash.Visible)
+            _workspace.Splash.Finish();
+        var name = Path.GetFileName(directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var versions = $"Project: MainframeEngine {engine.Version}\nEditor: MainframeEngine {EngineVersion}\n\n";
+        var older = status == ProjectEngineStatus.Older;
+        _workspace.Message.Show(new MessageRequest
+        {
+            Title = older ? "Update the Engine Package" : "Newer Engine Package",
+            Message = older
+                ? versions + $"{name} builds against an older engine than this editor. Update its MainframeEngine package to " +
+                  $"{EngineVersion} (its MSBuild files and project.mfproj), or open it as it is?\n\nCommit or back up the project first."
+                : versions + $"{name} was made with a newer engine than this editor, which never downgrades it. " +
+                  "Update the editor to work on it, or open it anyway?",
+            Buttons = older ? ["Update and Open", "Open Without Updating", "Cancel"] : ["Open Anyway", "Cancel"],
+            DefaultButton = 0,
+            CancelButton = older ? 2 : 1,
+            Icon = "package",
+            Callback = (button, _) =>
+            {
+                var opens = older ? button == 1 || (button == 0 && UpgradeEnginePackage(directory, engine.Version)) : button == 0;
+                if (opens)
+                {
+                    open();
+                    return;
+                }
+
+                if (Session.Scenes.Count == 0 && Session.ProjectRoot is null)
+                    _workspace.ProjectManager.Open();
+            },
+        });
+    }
+
+    private bool UpgradeEnginePackage(string directory, string? from)
     {
         try
         {
-            var engine = ProjectEngineVersion.Read(directory);
-            switch (engine.StatusAgainst(EngineInfo.Version))
-            {
-                case ProjectEngineStatus.Older:
-                    var files = ProjectEngineVersion.Upgrade(directory, EngineInfo.Version);
-                    Log.Info($"[Editor] Updated the project's MainframeEngine package from {engine.Version} to {EngineInfo.Version} " +
-                             $"({string.Join(", ", files)}).");
-                    break;
-                case ProjectEngineStatus.Newer:
-                    Log.Warning($"[Editor] The project uses MainframeEngine {engine.Version}, newer than this editor " +
-                                $"({EngineInfo.Version}); update the editor to work on it.");
-                    break;
-            }
+            var files = ProjectEngineVersion.Upgrade(directory, EngineVersion);
+            Log.Info($"[Editor] Updated the project's MainframeEngine package from {from} to {EngineVersion} ({string.Join(", ", files)}).");
+            return true;
         }
         catch (Exception e) when (IsRecoverable(e))
         {
             ReportError($"Could not update the MainframeEngine package of {directory}", e);
+            return false;
         }
     }
 
@@ -939,7 +979,6 @@ public sealed class EditorCommands
         var mode = _workspace.Mode;
         var loader = _workspace.Loader;
         loader.SetStep("Scanning assets", 0.02f);
-        UpgradeEnginePackage(directory);
         var release = loader.Hold(); // until the game code is loaded (it may build first), then the start scene
         try
         {
