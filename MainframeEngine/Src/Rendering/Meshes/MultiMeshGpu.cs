@@ -5,6 +5,23 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
+/// spike/crowd-1m: a <see cref="MultiMesh"/>'s GPU-written instances. <see cref="Instances"/> holds
+/// <see cref="MeshInstanceData"/> (usage Vertex | Storage); <see cref="Args"/> holds a <c>VkDrawIndexedIndirectCommand</c>
+/// at <see cref="ArgsOffset"/> (usage Indirect | Storage, host-visible): the compute pass writes its instanceCount, the
+/// renderer writes the rest from the surface it draws. The owner keeps both alive and synchronises its writes with the
+/// draws (compute → vertex input and draw indirect). One level of detail per multimesh: give each level its own mesh.
+/// </summary>
+internal sealed class MultiMeshGpuSource
+{
+    public required GpuBuffer Instances { get; init; }
+    public required GpuBuffer Args { get; init; }
+    public uint ArgsOffset { get; init; }
+
+    /// <summary>World bounds of everything it may draw (CPU frustum and shadow culling).</summary>
+    public Aabb Bounds { get; set; }
+}
+
+/// <summary>
 /// The persistent instance buffer of one <see cref="MultiMeshInstance3D"/>: a device-local buffer of
 /// <see cref="MeshInstanceData"/> in world space (instance transform × node transform, the node's object id), drawn
 /// with the regular instanced pipelines. It holds every instance; the draw takes the first
@@ -35,12 +52,32 @@ internal sealed class MultiMeshGpu
     /// <summary>Instances in <see cref="Instances"/>.</summary>
     public uint Count { get; private set; }
 
+    /// <summary>The indirect arguments when the instances come from a <see cref="MultiMeshGpuSource"/>, else null.</summary>
+    public GpuBuffer? Indirect { get; private set; }
+
+    public uint IndirectOffset { get; private set; }
+
     /// <summary>World bounds of every drawn instance.</summary>
     public Aabb WorldBounds { get; private set; } = Aabb.Empty;
 
     /// <summary>Uploads the instances if anything they depend on changed. Returns false when there is nothing to draw.</summary>
     public bool Update(MultiMesh multimesh, in Matrix4x4 model, in Aabb meshBounds, uint objectId)
     {
+        if (multimesh.GpuSource is { } gpu)
+        {
+            if (!ReferenceEquals(Instances, gpu.Instances))
+            {
+                Invalidate();
+                Instances = gpu.Instances;
+                Indirect = gpu.Args;
+                IndirectOffset = gpu.ArgsOffset;
+            }
+
+            Count = 1; // the GPU decides; draws read the count from Indirect
+            WorldBounds = gpu.Bounds;
+            return true;
+        }
+
         if (ReferenceEquals(multimesh, _source) && multimesh.ContentVersion == _contentVersion && model == _model &&
             meshBounds == _meshBounds && objectId == _objectId)
         {
@@ -92,8 +129,10 @@ internal sealed class MultiMeshGpu
     /// <summary>Releases the buffer (deferred until frames in flight finish); the next <see cref="Update"/> rebuilds it.</summary>
     public void Release()
     {
-        Instances?.Dispose();
+        if (Indirect is null)
+            Instances?.Dispose(); // a GPU source's buffers belong to its owner
         Instances = null;
+        Indirect = null;
         Count = 0;
         _uploaded = 0;
     }

@@ -61,6 +61,9 @@
       <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
       <InternalsVisibleTo Include="MainframeEngine.Benchmarks" />
       <InternalsVisibleTo Include="MainframeEngine.Editor.Tests" />
+      <!-- spike/crowd-1m: the crowd spike game uses the internal compute and indirect-draw hooks. -->
+      <InternalsVisibleTo Include="Crowd" />
+      <InternalsVisibleTo Include="Crowd.Tests" />
     </ItemGroup>
 
     <!-- Local References -->

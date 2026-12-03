@@ -393,10 +393,22 @@ public sealed class RenderServer : IServer
     {
         if (Vulkan is { FrameStarted: true } vk && !_disposed && _meshes is { } meshes)
         {
-            using var zone = vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuSkinning);
-            meshes.DispatchSkinning(vk.CurrentCommandBuffer);
+            using (vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuSkinning))
+                meshes.DispatchSkinning(vk.CurrentCommandBuffer);
         }
+
+        // spike/crowd-1m: game compute passes, at the same point (no render pass active, before shadows and draws).
+        if (Vulkan is { FrameStarted: true } ctx && !_disposed)
+            for (var i = 0; i < _computePasses.Count; i++)
+                _computePasses[i].Record(ctx, ctx.CurrentCommandBuffer);
     }
+
+    private readonly List<IRenderComputePass> _computePasses = [];
+
+    /// <summary>spike/crowd-1m: records <paramref name="pass"/> every started frame from <see cref="SkinMeshes"/>.</summary>
+    internal void AddComputePass(IRenderComputePass pass) => _computePasses.Add(pass);
+
+    internal void RemoveComputePass(IRenderComputePass pass) => _computePasses.Remove(pass);
 
     /// <summary>Skinned instances the last <see cref="SkinMeshes"/> dispatched (diagnostics, tests).</summary>
     public int SkinnedInstances => _meshes?.Skinner?.LastDispatchCount ?? 0;
@@ -1287,4 +1299,14 @@ public sealed class RenderServer : IServer
         _shadows = null;
         _disposed = true;
     }
+}
+
+/// <summary>
+/// spike/crowd-1m: game GPU work recorded once per started frame after the uploads and skinning, before the shadow pass
+/// (no render pass active; <see cref="IVulkanContext.FrameSlot"/> is this frame's). The pass adds its own barriers and
+/// GPU profiler zones.
+/// </summary>
+internal interface IRenderComputePass
+{
+    void Record(IVulkanContext ctx, Silk.NET.Vulkan.CommandBuffer cb);
 }

@@ -22,6 +22,12 @@ public sealed class MultiMesh : Resource
     private Vector4[] _customData = [];
     private int _version = 1;
     private int _contentVersion = 1;
+
+    /// <summary>
+    /// spike/crowd-1m: instances a compute pass writes on the GPU every frame, drawn with one
+    /// <c>vkCmdDrawIndexedIndirect</c> per pass instead of <see cref="Transforms"/>. Not serialized.
+    /// </summary>
+    internal MultiMeshGpuSource? GpuSource { get; set; }
     private int _boundsVersion;
     private int _boundsMeshVersion;
     private Mesh? _boundsMesh;

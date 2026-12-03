@@ -84,6 +84,10 @@ internal struct MeshDrawItem
     /// <summary>A <see cref="MultiMeshInstance3D"/>'s own instance buffer (drawn alone, never merged), else null.</summary>
     public GpuBuffer? Instances;
     public uint InstanceCount;
+
+    /// <summary>spike/crowd-1m: the indirect arguments of a GPU-written multimesh (<see cref="MultiMeshGpuSource"/>), else null.</summary>
+    public GpuBuffer? Indirect;
+    public uint IndirectOffset;
 }
 
 /// <summary>One surface of one shadow caster.</summary>
@@ -119,6 +123,8 @@ internal struct ShadowCasterItem
     /// <summary>A <see cref="MultiMeshInstance3D"/>'s own instance buffer (drawn alone), else null.</summary>
     public GpuBuffer? Instances;
     public uint InstanceCount;
+    public GpuBuffer? Indirect;
+    public uint IndirectOffset;
 
     /// <summary>The passes it casts into (ADR 0167): <see cref="MeshRenderer.FinePasses"/>, <see cref="MeshRenderer.CoarsePasses"/> or both.</summary>
     public byte Passes;
@@ -139,6 +145,8 @@ internal struct ShadowCasterRun
     public bool Mirrored;
     public uint FirstInstance;
     public uint InstanceCount;
+    public GpuBuffer? Indirect;
+    public uint IndirectOffset;
 }
 
 /// <summary>The sorted draws of one view (main viewport, an offscreen view) for the current frame.</summary>
@@ -927,6 +935,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
             Aabb bounds;
             GpuBuffer? multiInstances = null;
+            GpuBuffer? multiIndirect = null;
+            uint multiIndirectOffset = 0;
             uint multiCount = 0;
             if (node is MultiMeshInstance3D multiNode)
             {
@@ -938,6 +948,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 bounds = multi.WorldBounds;
                 multiInstances = multi.Instances;
                 multiCount = multi.Count;
+                multiIndirect = multi.Indirect;
+                multiIndirectOffset = multi.IndirectOffset;
             }
             else
             {
@@ -961,7 +973,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 // coarse shadow level, an impostor) also casts into the coarse passes from any distance.
                 var passes = CasterPasses(node.ShadowCasterLod, node.HasShadowRange ? node.IsInShadowRange(cameraPosition, bounds) : inRange);
                 if (passes != 0)
-                    AddCasters(view, node, model, mesh, mirrored, bounds, multiInstances, multiCount, passes, allowedError);
+                    AddCasters(view, node, model, mesh, mirrored, bounds, multiInstances, multiCount, multiIndirect, multiIndirectOffset, passes, allowedError);
             }
 
             if (!inRange)
@@ -1006,6 +1018,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     Mirrored = mirrored,
                     Instances = multiInstances,
                     InstanceCount = multiCount,
+                    Indirect = multiIndirect,
+                    IndirectOffset = multiIndirectOffset,
                 };
                 if (material.State.IsTransparent)
                 {
@@ -1047,6 +1061,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     Extra = true,
                     Instances = multiInstances,
                     InstanceCount = multiCount,
+                    Indirect = multiIndirect,
+                    IndirectOffset = multiIndirectOffset,
                 };
                 if (material.State.IsTransparent)
                     view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
@@ -1093,9 +1109,32 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// <summary>Caster pass mask: the coarse shadow passes (<see cref="ShadowPass.Coarse"/>: far cascades, the far shadow).</summary>
     internal const byte CoarsePasses = 2;
 
+    // spike/crowd-1m: an instanced draw, or an indirect one whose instance count a compute pass wrote (MultiMeshGpuSource):
+    // the range fields of the arguments come from the surface drawn, written into the host-visible buffer when they change.
+    private static void DrawOwn(Vk vk, CommandBuffer cb, in SurfaceRange range, uint count, uint firstInstance, GpuBuffer? indirect,
+        uint indirectOffset)
+    {
+        if (indirect is null)
+        {
+            vk.CmdDrawIndexed(cb, range.IndexCount, count, range.FirstIndex, range.VertexOffset, firstInstance);
+            return;
+        }
+
+        var args = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(indirect.MappedSpan.Slice((int)indirectOffset, 20));
+        if (args[0] != range.IndexCount || args[2] != range.FirstIndex || args[3] != (uint)range.VertexOffset || args[4] != 0)
+        {
+            args[0] = range.IndexCount;
+            args[2] = range.FirstIndex;
+            args[3] = (uint)range.VertexOffset;
+            args[4] = 0;
+        }
+
+        vk.CmdDrawIndexedIndirect(cb, indirect.Handle, indirectOffset, 1, 20);
+    }
+
     // One caster item per shadow-casting surface of node.
     private static void AddCasters(MeshViewDraws view, GeometryInstance3D node, in Matrix4x4 model, MeshGpu mesh, bool mirrored, in Aabb bounds,
-        GpuBuffer? multiInstances, uint multiCount, byte passes, float allowedError)
+        GpuBuffer? multiInstances, uint multiCount, GpuBuffer? multiIndirect, uint multiIndirectOffset, byte passes, float allowedError)
     {
         var materials = node.GpuMaterials;
         var surfaces = mesh.Surfaces;
@@ -1130,6 +1169,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     Bounds = bounds,
                     Instances = multiInstances,
                     InstanceCount = multiCount,
+                    Indirect = multiIndirect,
+                    IndirectOffset = multiIndirectOffset,
                     Passes = passes,
                 });
             casts = true;
@@ -1322,7 +1363,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             }
 
             if (item.Instances is not null)
-                vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, 0);
+                DrawOwn(vk, cb, range, item.InstanceCount, 0, item.Indirect, item.IndirectOffset);
             else
                 vk.CmdDrawIndexed(cb, range.IndexCount, (uint)(end - i), range.FirstIndex, range.VertexOffset, view.FirstInstance + (uint)i);
             Stats.PrepassDrawCalls++;
@@ -1413,7 +1454,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             var range = item.Mesh.Range(item.Surface, item.Lod);
             var drawInstances = item.Instances is not null ? item.InstanceCount : (uint)(end - i);
             if (item.Instances is not null)
-                vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, 0);
+                DrawOwn(vk, cb, range, item.InstanceCount, 0, item.Indirect, item.IndirectOffset);
             else
                 vk.CmdDrawIndexed(cb, range.IndexCount, drawInstances, range.FirstIndex, range.VertexOffset,
                     view.FirstInstance + (uint)(instanceOffset + i));
@@ -1543,6 +1584,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Mirrored = item.Mirrored,
                 FirstInstance = own ? 0 : first + (uint)written,
                 InstanceCount = own ? item.InstanceCount : 1,
+                Indirect = own ? item.Indirect : null,
+                IndirectOffset = item.IndirectOffset,
             };
             Stats.ShadowInstances += own ? (int)item.InstanceCount : 1;
             if (!own)
@@ -1633,7 +1676,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             }
 
             var range = run.Mesh.Range(run.Surface, run.Lod);
-            vk.CmdDrawIndexed(cb, range.IndexCount, run.InstanceCount, range.FirstIndex, range.VertexOffset, run.FirstInstance);
+            DrawOwn(vk, cb, range, run.InstanceCount, run.FirstInstance, run.Indirect, run.IndirectOffset);
             Stats.ShadowDrawCalls++;
         }
     }
