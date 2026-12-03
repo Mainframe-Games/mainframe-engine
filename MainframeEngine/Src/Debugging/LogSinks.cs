@@ -18,7 +18,8 @@ public sealed class ConsoleLogSink : ILogSink
     private static readonly string Blue = Plain ? string.Empty : "\x1b[94m";
     private static readonly string White = Plain ? string.Empty : "\x1b[97m";
     private static readonly string Grey = Plain ? string.Empty : "\x1b[90m";
-    private static readonly string Magenta = Plain ? string.Empty : "\x1b[95m";
+    // 256-colour purple: themes often remap the 16-colour magenta to a red-pink, and red is for errors.
+    private static readonly string Purple = Plain ? string.Empty : "\x1b[38;5;141m";
     private static readonly string Green = Plain ? string.Empty : "\x1b[92m";
 
     private readonly Lock _gate = new();
@@ -42,7 +43,7 @@ public sealed class ConsoleLogSink : ILogSink
         var builder = new StringBuilder(entry.Message.Length + 64);
         builder.Append(Grey).Append('[').Append(local).Append("] ").Append(color)
             .Append('[').Append(LogEntry.LevelTag(entry.Level)).Append("] ")
-            .Append(entry.Source == LogSource.Engine ? Magenta : Green)
+            .Append(entry.Source == LogSource.Engine ? Purple : Green)
             .Append('[').Append(Log.SourceTag(entry.Source)).Append("] ").Append(color);
         if (entry.Category.Length > 0)
             builder.Append(entry.Category).Append(": ");
