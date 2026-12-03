@@ -224,7 +224,7 @@ public sealed class LogRoutingTests : IDisposable
     {
         Log.Info("[Window] routing-12");
 
-        Assert.Contains("[INFO] game Window: routing-12", _console.ToString(), StringComparison.Ordinal);
+        Assert.Contains("[INFO] [game] Window: routing-12", _console.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
