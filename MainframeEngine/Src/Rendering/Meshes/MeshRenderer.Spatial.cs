@@ -285,14 +285,14 @@ internal sealed unsafe partial class MeshRenderer
             FrontFace = key.Mirrored ? FrontFace.Clockwise : FrontFace.CounterClockwise,
             DepthTest = depth || !key.NoDepthTest,
             DepthWrite = depth || key.DepthWrite,
-            DepthCompare = depth ? CompareOp.Less
-                : key.Prepassed ? key.Alpha == AlphaMode.Cutout ? CompareOp.Equal : CompareOp.LessOrEqual
-                : key.ExtraPass ? CompareOp.LessOrEqual : CompareOp.Less,
+            DepthCompare = depth ? DepthConvention.Closer
+                : key.Prepassed ? key.Alpha == AlphaMode.Cutout ? CompareOp.Equal : DepthConvention.CloserOrEqual
+                : key.ExtraPass ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
             // A next pass or overlay lands on a surface another vertex module drew (the standard mesh shaders, another
-            // spatial shader): the same position by other instructions, a rounding step apart, which LESS_OR_EQUAL alone
+            // spatial shader): the same position by other instructions, a rounding step apart, which CloserOrEqual alone
             // rejects. A small bias towards the camera keeps it on the surface (decals do the same).
-            DepthBiasConstant = key.ExtraPass ? -2f : 0f,
-            DepthBiasSlope = key.ExtraPass ? -1f : 0f,
+            DepthBiasConstant = key.ExtraPass ? 2f * DepthConvention.TowardsCamera : 0f,
+            DepthBiasSlope = key.ExtraPass ? 1f * DepthConvention.TowardsCamera : 0f,
             Blend = depth || pass == SpatialPass.ObjectId || key.Alpha != AlphaMode.Blend ? BlendMode.Opaque
                 : entry.Program.BlendMode switch
                 {

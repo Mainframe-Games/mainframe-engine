@@ -36,17 +36,24 @@ See [Shadow system](shadow-system.md#pipelines).
 
 | Convention | Value |
 |---|---|
-| Clip depth range | Vulkan [0, 1]. `CreatePerspectiveFieldOfView` already produces it. |
-| Clear / compare | clear 1.0, `Less` |
+| Clip depth range | Vulkan [0, 1], **reversed**: near plane 1, far plane 0 ([ADR 0288](../../memory/decisions/0288-reversed-z.md)). Every camera projection is `DepthConvention.Reverse(...)` of the System.Numerics one. |
+| Clear / compare | clear 0.0, `Greater` (`DepthConvention.Clear`, `Closer`; `CloserOrEqual` = `GreaterOrEqual`) |
 | Near / far | `Camera3D`: 0.1 / 1000. Grid shader hard-codes the same values. |
-| Shadow 2D | standard [0,1], compare bias 0.001 + raster depth bias 1.25 / 1.75 |
+| Shadow 2D | standard [0,1] (not reversed), compare bias 0.001 + raster depth bias 1.25 / 1.75 |
 | Shadow point | linear `distance / range` written to `gl_FragDepth`, bias 0.015 |
 
-Every pass writes `gl_Position` straight from the System.Numerics projection (already [0, 1]); no
+Every pass writes `gl_Position` straight from the camera's projection (already [0, 1] and reversed); no
 vertex shader remaps depth. (Until M1 the main-pass shaders also applied the OpenGL remap
 `z = z·0.5 + w·0.5`, which squeezed depth into [0.5, 1], halved precision and disagreed with the shadow
-passes.) The grid shader's `LinearizeDepth` assumes this [0, 1] convention. Reversed-Z is deferred
-([ADR 0004](../../memory/decisions/0004-renderer-stabilization-defaults.md)).
+passes.)
+
+Main-view depth is reversed for precision: with D32 float depth the error grows in proportion to distance instead of
+with its square (at 1 km with a 0.3 m near plane about 0.1 mm instead of 20 cm), so layered surfaces such as windows
+on a wall stop z-fighting far away. There is no setting for standard depth. C# clears, compare ops and depth bias go
+through `DepthConvention` (`Src/Rendering/DepthConvention.cs`); shaders use `include/depth.slang` (`kDepthNear`,
+`kDepthFar`, `isSky`, `nearerDepth`, `isNearer`, `linearDepthFrom`, `depthAtLinear`, `clipInsideNear/Far`) and never
+compare a sampled depth with a literal. Surface shaders get `linearDepth(fragCoord.z, projection)` from
+`mainframe.math`. Shadow maps keep standard depth (their own matrices, clears and comparison sampler).
 
 ## Color space
 

@@ -164,22 +164,23 @@ public struct FrameData
     }
 
     /// <summary>
-    /// Near and far planes of a System.Numerics projection with Vulkan's [0, 1] depth: perspective
-    /// (<c>M34 = −1</c>: <c>M33 = f/(n−f)</c>, <c>M43 = n·f/(n−f)</c>) or orthographic (<c>M33 = 1/(n−f)</c>, <c>M43 = n/(n−f)</c>).
+    /// Near and far planes of a main-view projection with reversed depth (<see cref="DepthConvention.Reverse"/>, ADR
+    /// 0288): perspective (<c>M34 = −1</c>: <c>M33 = n/(f−n)</c>, <c>M43 = n·f/(f−n)</c>) or orthographic
+    /// (<c>M33 = 1/(f−n)</c>, <c>M43 = f/(f−n)</c>).
     /// </summary>
     public static (float Near, float Far) ClipPlanes(in Matrix4x4 projection)
     {
         if (projection.M34 != 0f)
         {
-            var near = projection.M43 / projection.M33;
-            var far = projection.M43 / (projection.M33 + 1f);
+            var near = projection.M43 / (projection.M33 + 1f);
+            var far = projection.M43 / projection.M33;
             return (near, far);
         }
 
         if (projection.M33 == 0f)
             return (0f, 1f);
-        var n = projection.M43 / projection.M33;
-        return (n, n - 1f / projection.M33);
+        var f = projection.M43 / projection.M33;
+        return (f - 1f / projection.M33, f);
     }
 }
 

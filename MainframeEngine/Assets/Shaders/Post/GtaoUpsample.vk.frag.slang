@@ -15,7 +15,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
 {
     int2 p = int2(fragCoord.xy);
     float depth = sceneDepth.Load(int3(p, 0));
-    if (depth >= kGtaoSkyDepth)
+    if (isSky(depth))
         return float4(1.0);
 
     uint w, h, levels;

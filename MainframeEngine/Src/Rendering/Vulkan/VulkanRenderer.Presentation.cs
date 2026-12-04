@@ -815,7 +815,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
             Color = new ClearColorValue(ColorSpace.SrgbToLinear(_clearR), ColorSpace.SrgbToLinear(_clearG),
                 ColorSpace.SrgbToLinear(_clearB), _clearA),
         };
-        clears[1] = new ClearValue { DepthStencil = new ClearDepthStencilValue(1f, 0) };
+        clears[1] = new ClearValue { DepthStencil = DepthConvention.Clear };
         var cb = _commandBuffers[_currentFrame];
         BeginPassMark(GpuPass.Scene); // G15 breadcrumbs: outside the render pass
         _mainZone = _gpuProfiler!.Begin(cb, EngineMarkers.GpuMainPass.Id);

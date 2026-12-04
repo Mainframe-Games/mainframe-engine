@@ -49,7 +49,6 @@ float gtaoLinearDepth(float depth)
 }
 
 // Depth values at or beyond this are the sky (the cleared far plane).
-static const float kGtaoSkyDepth = 1.0;
 
 // The linear depth written for sky texels: far beyond any radius, so no occluder and no blur weight comes from the sky.
 static const float kGtaoSkyDistance = 65504.0;

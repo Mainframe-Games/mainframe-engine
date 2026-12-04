@@ -10,7 +10,7 @@
 struct FsOut
 {
     float4 color : SV_Target0;
-    float depth : SV_DepthLessEqual;
+    float depth : SV_DepthGreaterEqual;
 };
 
 [shader("fragment")]

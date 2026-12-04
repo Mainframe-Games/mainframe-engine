@@ -9,7 +9,7 @@ float2 main(float4 fragCoord : SV_Position) : SV_Target0
     // The prepass flips the viewport like the scene pass: row 0 is NDC +Y.
     float2 uv = fragCoord.xy * frame.viewport.zw;
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    float4 viewPos = mul(float4(ndc, 1.0, 1.0), frame.invProjection);
+    float4 viewPos = mul(float4(ndc, kDepthFar, 1.0), frame.invProjection); // on the far plane
     float3 ray = mul(viewPos.xyz / viewPos.w, (float3x3)frame.invViewRotation);
     float4 previous = mul(float4(ray, 0.0), frame.prevViewProjection);
     if (previous.w <= 1e-6)

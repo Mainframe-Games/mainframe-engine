@@ -1,9 +1,11 @@
 // Light shafts (ADR 0160), pass 1: the occlusion/brightness mask at half resolution. Each texel is the mean of its 2 × 2
-// scene texels that are sky (depth still at the cleared far plane, 1), each capped in luminance so the sun disc does not
+// scene texels that are sky (depth still at the cleared far plane, isSky), each capped in luminance so the sun disc does not
 // swamp the sky around it, weighted by a falloff around the sun's screen position (aspect-corrected screen distance).
 // Leaves, trunks and anything else that wrote depth cut the mask, so the blur that follows streaks only real gaps.
 // ADR 0174: the colour is at output resolution and the depth at render resolution, which is smaller while the view
 // upscales: a texel's depth is the render texel under its centre (the same texel at native resolution).
+#include "depth.slang"
+
 [[vk::binding(0, 0)]] Sampler2D hdrScene;
 [[vk::binding(1, 0)]] Sampler2D<float> sceneDepth;
 
@@ -41,7 +43,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
         {
             int2 p = min(base + int2(x, y), last);
             int2 dp = min(int2((float2(p) + 0.5) * toDepth), lastDepth);
-            if (sceneDepth.Load(int3(dp, 0)) < 1.0)
+            if (!isSky(sceneDepth.Load(int3(dp, 0))))
                 continue;
             float3 c = max(hdrScene.Load(int3(p, 0)).rgb, float3(0.0));
             float lum = dot(c, kLuminance);

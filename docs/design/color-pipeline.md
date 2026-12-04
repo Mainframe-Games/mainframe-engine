@@ -278,7 +278,7 @@ each frame into `IVulkanContext.LightShaftsSun` (`LightShaftsSun.Compute`: scene
 
 | Pass | Target | Shader |
 |---|---|---|
-| Mask | ½ res `R16G16B16A16_SFLOAT` | `LightShaftsMask`: the mean of each texel's 2 × 2 scene texels whose depth is still the cleared 1 (sky), each capped at luminance 8 (`LightShafts.LuminanceCap`; the sun disc would swamp the rest), × `(1 − smoothstep(0, 0.6, d))²` with `d` the aspect-corrected screen distance to the sun in screen heights |
+| Mask | ½ res `R16G16B16A16_SFLOAT` | `LightShaftsMask`: the mean of each texel's 2 × 2 scene texels whose depth is still the cleared far value (`isSky`: 0 under reversed depth, ADR 0288), each capped at luminance 8 (`LightShafts.LuminanceCap`; the sun disc would swamp the rest), × `(1 − smoothstep(0, 0.6, d))²` with `d` the aspect-corrected screen distance to the sun in screen heights |
 | Fine blur | ½ res | `LightShaftsBlur`: `n` taps (`LightShaftsTapsPerPass`, `LightShaftsSamples` clamped to 4–64) towards the sun, step `density / n²` × (texel − sun), the i-th weighted `decay^(16 i / n²)`, averaged; bilinear, black past the image edges |
 | Coarse blur | ½ res | the same shader with step `density / n` and `decay^(16 i / n)`: together `n²` effective taps over `LightShaftsDensity` (0.8) of the way to the sun, tap `k` weighing `LightShaftsDecay^(16 k / n²)` |
 

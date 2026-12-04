@@ -48,19 +48,13 @@ float axisLine(float value, float width)
 struct FsOut
 {
     float4 color : SV_Target0;
-    float depth : SV_DepthLessEqual;
+    float depth : SV_DepthGreaterEqual;
 };
 
 // The grid lies on the floors it shows: pulled towards the camera by 2 pixels' footprint so it does not z-fight them.
 float gridDepth(float depth)
 {
-    float near = frame.clip.x;
-    float far  = frame.clip.y;
-    float pixel = 2.0 / (frame.projection[1][1] * frame.viewport.y);
-    if (frame.projection[2][3] == 0.0)
-        return saturate(depth - 2.0 * pixel / (far - near));
-    float z = max(linearizeDepth(depth) * (1.0 - 2.0 * pixel), near);
-    return saturate(far * (z - near) / (z * (far - near)));
+    return depthTowardsCamera(depth, 2.0);
 }
 
 [shader("fragment")]

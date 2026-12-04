@@ -22,7 +22,7 @@
 [[vk::binding(0, 0)]] Sampler2D sceneColor;      // this frame, jittered, linear HDR; a = 1 - reactivity (point sampler)
 [[vk::binding(1, 0)]] Sampler2D history;         // last frame's resolve, linear HDR, a = view depth (bilinear sampler)
 [[vk::binding(2, 0)]] Sampler2D velocityImage;   // screen-UV motion, previousUv = uv - velocity (point sampler)
-[[vk::binding(3, 0)]] Sampler2D<float> sceneDepth; // [0, 1], 1 = far (point sampler)
+[[vk::binding(3, 0)]] Sampler2D<float> sceneDepth; // [0, 1], reversed: kDepthFar = far (depth.slang; point sampler)
 
 // TaaParams in C# (TaaEffect.Params).
 struct TaaParams
@@ -131,7 +131,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     float3 m2 = float3(0.0);
     float3 lo = float3(1e9);
     float3 hi = float3(-1e9);
-    float closest = 2.0;
+    float closest = kDepthFar - 1.0; // any sample is nearer
     int2 closestTexel = clamp(centre, int2(0), last);
 
     [unroll]
@@ -157,7 +157,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
             hi = max(hi, ycocg);
 
             float z = sceneDepth.Load(int3(texel, 0));
-            if (z < closest)
+            if (isNearer(z, closest))
             {
                 closest = z;
                 closestTexel = texel;

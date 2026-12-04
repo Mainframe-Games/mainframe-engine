@@ -83,8 +83,8 @@ internal sealed class SceneTextures
     public ImageView Color { get; internal set; }
 
     /// <summary>
-    /// The scene depth (<see cref="DepthFormat"/>, depth aspect, <c>DEPTH_STENCIL_READ_ONLY_OPTIMAL</c>; 1 = far, the
-    /// sky): the prepass's opaque and cutout depth in <see cref="PostStage.AfterPrepass"/>, the scene pass's (which adds
+    /// The scene depth (<see cref="DepthFormat"/>, depth aspect, <c>DEPTH_STENCIL_READ_ONLY_OPTIMAL</c>; reversed,
+    /// <see cref="DepthConvention.Far"/> = far, the sky, ADR 0288): the prepass's opaque and cutout depth in <see cref="PostStage.AfterPrepass"/>, the scene pass's (which adds
     /// what draws outside the prepass: the grid, Spine) in <see cref="PostStage.BeforeTonemap"/>. Read it with a
     /// non-filtering sampler (<see cref="PointSampler"/>) or <c>Load</c>.
     /// </summary>

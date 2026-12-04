@@ -68,16 +68,16 @@ public readonly record struct Aabb(Vector3 Min, Vector3 Max)
 }
 
 /// <summary>
-/// The six planes of a view-projection frustum (Vulkan clip space: x, y in [-w, w], z in [0, w]), for culling
-/// bounding boxes. Planes point inwards.
+/// The six planes of a view-projection frustum (Vulkan clip space: x, y in [-w, w], z in [0, w], with reversed depth:
+/// z = w at the near plane, 0 at the far plane, ADR 0288), for culling bounding boxes. Planes point inwards.
 /// </summary>
 public readonly struct Frustum
 {
     private readonly Vector4 _left, _right, _bottom, _top, _near, _far;
 
     /// <summary>
-    /// Extracts the planes from a row-vector view-projection matrix (<c>clip = v · VP</c>, System.Numerics with
-    /// Vulkan's [0, 1] depth).
+    /// Extracts the planes from a row-vector view-projection matrix (<c>clip = v · VP</c>, a main-view projection with
+    /// reversed depth).
     /// </summary>
     public Frustum(in Matrix4x4 viewProjection)
     {
@@ -90,8 +90,8 @@ public readonly struct Frustum
         _right = c3 - c0;
         _bottom = c3 + c1;
         _top = c3 - c1;
-        _near = c2;
-        _far = c3 - c2;
+        _near = c3 - c2; // z ≤ w: depth 1 is the near plane
+        _far = c2;       // z ≥ 0: depth 0 is the far plane
     }
 
     /// <summary>True when the box is at least partly inside the frustum (conservative: may keep boxes just outside a corner).</summary>

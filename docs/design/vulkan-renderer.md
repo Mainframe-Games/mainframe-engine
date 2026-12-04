@@ -113,7 +113,7 @@ tonemap read the scene target's last tile rows before they were stored, and capt
 fragment-shader reads): the scene target before the tonemap, an offscreen `SubViewport`'s HDR target before the
 compositor's tonemap and its LDR target before the UI samples it, and the object-ID target before the readback
 copy. The UI renderer's own passes use global barriers ([ADR 0050](../../memory/decisions/0050-ui-offscreen-layer-and-overlay-hook.md));
-they never touch the HDR image, so the two never overlap. Clear values: `SetClearColor` (sRGB, converted to linear) and depth 1.
+they never touch the HDR image, so the two never overlap. Clear values: `SetClearColor` (sRGB, converted to linear) and depth 0 (`DepthConvention.Clear`: main-view depth is reversed, ADR 0288; shadow maps clear to 1).
 Order within a frame and the colour handling are described in [Color pipeline](color-pipeline.md).
 
 ## Frame graph

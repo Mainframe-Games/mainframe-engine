@@ -605,7 +605,7 @@ public sealed class RenderServer : IServer
         if (colour)
         {
             var clear = sub.TransparentBg ? default : LinearClear(sub.ClearColor); // transparent black (Godot's transparent_bg)
-            Span<ClearValue> clears = [new ClearValue { Color = clear }, new ClearValue { DepthStencil = new ClearDepthStencilValue(1f, 0) }];
+            Span<ClearValue> clears = [new ClearValue { Color = clear }, new ClearValue { DepthStencil = DepthConvention.Clear }];
             targets.Hdr!.Begin(cb, clears, post?.SceneLoadPass ?? targets.Hdr.RenderPass);
             if (camera is not null)
             {

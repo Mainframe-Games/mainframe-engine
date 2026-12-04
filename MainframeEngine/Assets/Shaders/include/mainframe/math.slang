@@ -10,6 +10,19 @@ public static const float TAU = 6.2831853071795864769252867666;
 /// Euler's number.
 public static const float E = 2.7182818284590452353602874714;
 
+/// The depth of the near plane in the depth buffer (ADR 0288: reversed depth, the far plane is DEPTH_FAR).
+public static const float DEPTH_NEAR = 1.0;
+
+/// The depth of the far plane, and what a pixel nothing was drawn on holds.
+public static const float DEPTH_FAR = 0.0;
+
+/// Linear view depth (positive, in metres) of a depth-buffer value such as fragCoord.z, through the camera's projection
+/// (projectionMatrix): compare distances with this rather than raw depth values.
+public float linearDepth(float depth, float4x4 projection)
+{
+    return -(projection[3][2] - depth * projection[3][3]) / (depth * projection[2][3] - projection[2][2]);
+}
+
 /// GLSL's mod: x - y * floor(x / y) (Slang's fmod rounds towards zero instead).
 public T mod<T : __BuiltinFloatingPointType>(T x, T y)
 {

@@ -28,7 +28,7 @@ float3 volumetricWorldPosition(int2 pixel, float depth, float2 sceneSize)
 // rays start at the camera (near plane, within millimetres); an orthographic camera's run parallel.
 void volumetricRay(int2 pixel, float2 sceneSize, out float3 origin, out float3 direction)
 {
-    origin = volumetricWorldPosition(pixel, 0.0, sceneSize);
+    origin = volumetricWorldPosition(pixel, kDepthNear, sceneSize);
     float3 far = volumetricWorldPosition(pixel, 0.5, sceneSize); // any depth past the near plane (the far one may be at infinity)
     direction = normalize(far - origin);
 }

@@ -165,7 +165,7 @@ internal sealed class GizmoRenderer : IDisposable
         {
             DepthTest = depthTest,
             DepthWrite = false,
-            DepthCompare = CompareOp.LessOrEqual,
+            DepthCompare = DepthConvention.CloserOrEqual,
             Blend = displayOutput ? BlendMode.Alpha : BlendMode.AlphaKeepSourceAlpha,
         };
         var display = displayOutput ? 1u : 0u;
