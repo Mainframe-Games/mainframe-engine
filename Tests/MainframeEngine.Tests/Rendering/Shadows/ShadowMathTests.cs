@@ -7,8 +7,9 @@ public sealed class ShadowMathTests
 {
     private static readonly Vector3 SunDirection = Vector3.Normalize(new Vector3(-0.4f, -1f, -0.6f));
 
+    // The camera projections SliceSphere gets have reversed depth (ADR 0288).
     private static Matrix4x4 Perspective(float fovDegrees = 60f, float aspect = 16f / 9f, float near = 0.1f, float far = 1000f) =>
-        Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(fovDegrees), aspect, near, far);
+        DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(float.DegreesToRadians(fovDegrees), aspect, near, far));
 
     // ── Splits ───────────────────────────────────────────────────────────────
 
@@ -101,7 +102,7 @@ public sealed class ShadowMathTests
     [Fact]
     public void SliceSphereWorksForOrthographicProjections()
     {
-        var projection = Matrix4x4.CreateOrthographic(20f, 10f, 0.1f, 100f);
+        var projection = DepthConvention.Reverse(Matrix4x4.CreateOrthographic(20f, 10f, 0.1f, 100f));
         var (center, radius) = ShadowMath.SliceSphere(projection, 10f, 30f);
         Matrix4x4.Invert(projection, out var inverse);
         foreach (var corner in SliceCorners(inverse, 10f, 30f))
@@ -133,8 +134,8 @@ public sealed class ShadowMathTests
         {
             var x = (i & 1) == 0 ? -1f : 1f;
             var y = (i & 2) == 0 ? -1f : 1f;
-            var n = Unproject(inverseProjection, new Vector3(x, y, 0f));
-            var f = Unproject(inverseProjection, new Vector3(x, y, 1f));
+            var n = Unproject(inverseProjection, new Vector3(x, y, DepthConvention.Near));
+            var f = Unproject(inverseProjection, new Vector3(x, y, DepthConvention.Far));
             var depth = i < 4 ? near : far;
             var t = (depth + n.Z) / (n.Z - f.Z);
             corners[i] = Vector3.Lerp(n, f, t);

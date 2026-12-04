@@ -433,7 +433,7 @@ GPU references are resolved when the node is first drawn, and again when the fol
 2. then the overlay and its chain, over every surface.
 
 An extra pass becomes a draw item in the opaque or transparent list, chosen by its own material's state. Its pipeline
-tests depth less-or-equal, so it lands exactly on the surface drawn before it. Extra passes cast no shadow, and the
+tests depth closer-or-equal (`DepthConvention.CloserOrEqual`, `GreaterOrEqual` under reversed depth, ADR 0288), so it lands exactly on the surface drawn before it. Extra passes cast no shadow, and the
 object-ID pass skips them.
 
 The references are released when the node is freed, or at server shutdown.
@@ -519,9 +519,9 @@ caches its entries (the 16 shader sets × [surface, extra pass] × [normal, mirr
 [normal, prepassed]), so steady-state frames don't even hash. `PipelineKey.UserShader` (ADR 0205) separates the pipelines
 of different spatial shaders with equal state; it is 0 for every built-in shader set.
 
-`PipelineKey.ExtraPass` marks next-pass and overlay pipelines, whose depth compare is less-or-equal instead of less.
+`PipelineKey.ExtraPass` marks next-pass and overlay pipelines, whose depth compare is closer-or-equal instead of closer (`GreaterOrEqual` / `Greater`: depth is reversed, ADR 0288). Their overlay depth bias is positive (`DepthConvention.TowardsCamera`).
 `PipelineKey.Prepassed` (ADR 0163) marks a colour pipeline drawn after the depth prepass: no depth writes,
-less-or-equal, and cutouts compare EQUAL with specialization constant 0 = opaque (no `discard`).
+closer-or-equal, and cutouts compare EQUAL with specialization constant 0 = opaque (no `discard`).
 
 | Shader set | Shaders | Render pass |
 |---|---|---|

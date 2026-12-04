@@ -101,7 +101,7 @@ public sealed unsafe class RenderTarget : IDisposable, IPostTarget
 
     /// <summary>
     /// Begins the render pass. <paramref name="clearValues"/> holds one value per colour attachment then one for
-    /// depth (missing entries clear to zero / depth 1).
+    /// depth (missing entries clear to zero / <see cref="DepthConvention.Far"/>).
     /// </summary>
     public void Begin(CommandBuffer cb, ReadOnlySpan<ClearValue> clearValues) => Begin(cb, clearValues, RenderPass);
 
@@ -119,7 +119,7 @@ public sealed unsafe class RenderTarget : IDisposable, IPostTarget
         {
             clears[i] = i < clearValues.Length
                 ? clearValues[i]
-                : i < _colors.Length ? default : new ClearValue { DepthStencil = new ClearDepthStencilValue(1f, 0) };
+                : i < _colors.Length ? default : new ClearValue { DepthStencil = DepthConvention.Clear };
         }
 
         var info = new RenderPassBeginInfo

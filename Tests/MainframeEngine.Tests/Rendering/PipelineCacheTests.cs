@@ -388,7 +388,7 @@ public sealed class FrameDataTests
     [InlineData(0.5f, 50f)]
     public void ClipPlanesAreRecoveredFromAPerspectiveProjection(float near, float far)
     {
-        var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4, 16f / 9f, near, far);
+        var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4, 16f / 9f, near, far));
 
         var (n, f) = FrameData.ClipPlanes(projection);
 
@@ -399,7 +399,7 @@ public sealed class FrameDataTests
     [Fact]
     public void ClipPlanesAreRecoveredFromAnOrthographicProjection()
     {
-        var projection = Matrix4x4.CreateOrthographicOffCenter(-10, 10, -10, 10, 0.5f, 40f);
+        var projection = DepthConvention.Reverse(Matrix4x4.CreateOrthographicOffCenter(-10, 10, -10, 10, 0.5f, 40f));
 
         var (n, f) = FrameData.ClipPlanes(projection);
 

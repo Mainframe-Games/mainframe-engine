@@ -169,7 +169,7 @@ the velocity view; refracting water does not: its copy reads the scene pass's de
 **What.** One render pass (`ScenePrepass.PrepassRenderPass`): colour 0 is the velocity image, the depth attachment is
 the **scene target's own depth**. `MeshRenderer.DrawPrepass` draws the main view's sorted opaque list: every surface of
 a `MaterialGpu.Prepassable` material (lit, unshaded and PBR `StandardMaterial3D`, `FoliageMaterial3D` with its wind,
-`TerrainSplatMaterial3D`, multimeshes) in instanced runs, depth LESS with writes, cutouts alpha-tested exactly as their
+`TerrainSplatMaterial3D`, multimeshes) in instanced runs, depth GREATER (closer, reversed depth: ADR 0288) with writes, cutouts alpha-tested exactly as their
 colour shaders do (`Mesh/MeshDepth.vk.frag`; albedo × vertex-colour alpha against the cutoff). Next passes, overlays,
 outlines, water and blended surfaces are not prepassed. Vertex shaders: `Mesh/MeshDepth.vk.vert`,
 `MeshDepthExt.vk.vert` (vertex streams), `Foliage/FoliageDepth.vk.vert`; the position expressions are copied from the
@@ -179,14 +179,14 @@ colour shaders. Then a fullscreen triangle at the far plane, depth-tested EQUAL,
 **The scene pass after it** begins with `ScenePrepass.SceneLoadPass` (depth `LOAD`, colour cleared), compatible with
 the scene pass (same attachments and dependencies), so every scene pipeline and the scene framebuffer are used
 unchanged. Prepassed surfaces draw with their material's pipeline variant `PipelineKey.Prepassed`: no depth writes,
-LESS_OR_EQUAL, and cutouts EQUAL **without `discard`** (specialization constant 0 = opaque): the prepass already kept
+GREATER_OR_EQUAL, and cutouts EQUAL **without `discard`** (specialization constant 0 = opaque): the prepass already kept
 only the pixels that pass the alpha test, so leaves cost one alpha test (in the prepass) and keep early depth testing
 in the expensive lit shader. Everything else (sky, grid, Spine, outlines, transparent surfaces, next passes) keeps its
 own pipelines and tests the prepass depth as it would its own.
 
 **Precision.** Prepass on and off match within the render tests' usual tolerance, not bit for bit
 (`ThePrepassLeavesTheImageAsItWas`, ten scenes): where two surfaces meet at exactly equal depth the later one wins
-(LESS_OR_EQUAL; without the prepass the earlier one did), a cutout's edge pixels follow the prepass's alpha test, and
+(GREATER_OR_EQUAL; without the prepass the earlier one did), a cutout's edge pixels follow the prepass's alpha test, and
 the prepassed pipelines' shading differs by a code value here and there (a different specialization). Measured on
 MoltenVK: at most 0.12 % of pixels beyond ±4 (`tree-forest`), no holes. EQUAL depends on the prepass and colour
 vertex shaders computing bit-identical positions: Slang 2026.1 cannot mark `SV_Position` invariant (`precise` emits no
@@ -546,7 +546,7 @@ writes opaque images). The editor's scene view is the user ([Editor → Viewport
   encoding, which approximates the HDR pass's linear blend). Neither graded, blurred nor smeared. They use the camera
   unjittered, written into the next view slot, so TAA does not shimmer them. The scene depth they test is jittered by up
   to half a pixel, so a line lying on a surface (a selection wireframe, the grid on a floor) would pass and fail from
-  frame to frame: the after-post variants write `afterPostLineDepth` (`include/frame.slang`, `SV_DepthLessEqual`), the
+  frame to frame: the after-post variants write `afterPostLineDepth` (`include/frame.slang`, `SV_DepthGreaterEqual`: reversed depth grows towards the camera), the
   line pulled towards the camera by 4 pixels' footprint, which covers surfaces seen at down to about 7°. Debug lines pull
   themselves 8 pixels' footprint in both passes (about 4°; [Gizmos → Debug lines on surfaces](gizmos.md#debug-lines-on-surfaces)). Lines along a
   silhouette can still flicker (the jitter moves the edge itself). Picking uses the view's jittered set, like the main

@@ -52,16 +52,17 @@ public static class ShadowMath
         if (!Matrix4x4.Invert(projection, out var inverse))
             throw new ArgumentException("The projection matrix is not invertible.", nameof(projection));
 
-        // Corners of the camera's near (NDC z 0) and far (z 1) planes in view space; a slice corner at view depth d
-        // lies on the segment between corresponding corners (the eye ray for perspective, a parallel line for ortho).
+        // Corners of the camera's near and far planes in view space (the camera's projection has reversed depth, ADR
+        // 0288: near at NDC z DepthConvention.Near, far at DepthConvention.Far); a slice corner at view depth d lies on
+        // the segment between corresponding corners (the eye ray for perspective, a parallel line for ortho).
         Span<Vector3> nearCorners = stackalloc Vector3[4];
         Span<Vector3> farCorners = stackalloc Vector3[4];
         for (var i = 0; i < 4; i++)
         {
             var x = (i & 1) == 0 ? -1f : 1f;
             var y = (i & 2) == 0 ? -1f : 1f;
-            nearCorners[i] = Unproject(inverse, new Vector3(x, y, 0f));
-            farCorners[i] = Unproject(inverse, new Vector3(x, y, 1f));
+            nearCorners[i] = Unproject(inverse, new Vector3(x, y, DepthConvention.Near));
+            farCorners[i] = Unproject(inverse, new Vector3(x, y, DepthConvention.Far));
         }
 
         Span<Vector3> slice = stackalloc Vector3[8];

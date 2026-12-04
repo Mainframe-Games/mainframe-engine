@@ -1,7 +1,7 @@
 # ADR 0004 — Renderer stabilization (M1) choices
 
 - **Date:** 2026-10-05
-- **Status:** accepted
+- **Status:** accepted; item 3 superseded by [ADR 0288](0288-reversed-z.md)
 - **Milestone:** M1 (W1 lane A)
 
 ## Context

@@ -28,7 +28,7 @@
   "saves": { "backups": 2, "thumbnails": true },
   "audio": { "busLayout": "Assets/Settings/AudioBusLayout.mfres" },
   "localization": { "sourceLocale": "en", "fallbacks": [], "directory": "Assets/locale" },
-  "rendering": { "shadows": "High" },
+  "rendering": { "shadows": "High", "antiAliasing": "Taa" },
   "ui": { "scaleMode": "ScaleWithScreenSize", "referenceResolution": [1280, 720], "matchWidthOrHeight": 1 },
   "autoloads": [ { "name": "Nav", "type": "DemoNavLayer" } ],
   "export": [

@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// The depth prepass of a view (ADR 0163; the main view, or a post-processed sub-viewport, ADR 0169): opaque and cutout geometry into the <b>scene target's depth</b> and an
 /// <c>R16G16_SFLOAT</c> velocity image (screen-UV motion, <see cref="SceneTextures.Velocity"/>), then the sky's velocity
 /// (camera rotation only) where nothing was drawn. The scene pass then begins with <see cref="SceneLoadPass"/>, which
-/// loads that depth instead of clearing it: the prepassed draws test it (<c>LESS_OR_EQUAL</c>, cutouts <c>EQUAL</c>
+/// loads that depth instead of clearing it: the prepassed draws test it (<see cref="DepthConvention.CloserOrEqual"/>, cutouts <c>EQUAL</c>
 /// without <c>discard</c>) and do not write it. Created the first frame a post effect asks for it.
 /// </summary>
 /// <remarks>
@@ -37,7 +37,7 @@ internal sealed unsafe class ScenePrepass : IDisposable
         _framebuffer = CreateFramebuffer(scene);
         Extent = scene.Extent;
 
-        // The sky's velocity: a fullscreen triangle at the far plane, depth-tested EQUAL against the cleared 1 (only where
+        // The sky's velocity: a fullscreen triangle at the far plane, depth-tested EQUAL against the cleared far value (only where
         // nothing was drawn), from the frame set's camera.
         _skyLayout = ctx.Frame.CreatePipelineLayout(null, [], "prepass sky");
         _skyPipeline = PipelineBuilder.Create(ctx, new PipelineState { DepthTest = true, DepthWrite = false, DepthCompare = CompareOp.Equal },
@@ -77,7 +77,7 @@ internal sealed unsafe class ScenePrepass : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         var clears = stackalloc ClearValue[2];
         clears[0] = new ClearValue { Color = new ClearColorValue(0f, 0f, 0f, 0f) };
-        clears[1] = new ClearValue { DepthStencil = new ClearDepthStencilValue(1f, 0) };
+        clears[1] = new ClearValue { DepthStencil = DepthConvention.Clear };
         var info = new RenderPassBeginInfo
         {
             SType = StructureType.RenderPassBeginInfo,

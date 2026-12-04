@@ -596,7 +596,7 @@ internal sealed unsafe class Text3DRenderer : IDisposable
             FrontFace = FrontFace.CounterClockwise,
             DepthTest = depthTest,
             DepthWrite = depthTest && (cutout || ids),
-            DepthCompare = CompareOp.Less,
+            DepthCompare = DepthConvention.Closer,
             Blend = cutout || ids ? BlendMode.Opaque : BlendMode.Alpha,
         };
         ReadOnlySpan<VertexInputBindingDescription> bindings =

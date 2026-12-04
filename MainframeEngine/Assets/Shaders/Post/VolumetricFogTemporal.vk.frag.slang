@@ -47,7 +47,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     float depth = sceneDepth.Load(int3(pixel, 0));
     float3 origin, dir;
     volumetricRay(pixel, sceneSize, origin, dir);
-    float3 p = depth < 1.0 ? volumetricWorldPosition(pixel, depth, sceneSize) : origin + dir * pc.scene.z;
+    float3 p = !isSky(depth) ? volumetricWorldPosition(pixel, depth, sceneSize) : origin + dir * pc.scene.z;
     float4 clip = mul(float4(p, 1.0), frame.prevViewProjection);
     if (!(clip.w > 1e-5))
         return c;

@@ -55,7 +55,7 @@ The fragment shader draws the lines from the interpolated world position:
 - **Axes.** The X axis (red, along z = 0) and the Z axis (blue, along x = 0); no Y line.
 - **Fade.** With distance (to `min(0.8·far, max(60 × the camera's height above the plane, 40 cells))`, smoothly from 35 %
   of it) and below about 5° of elevation (to 25 %).
-- **Depth.** Tested `LessOrEqual` against the scene, not written; the grid is pulled towards the camera by 2 pixels'
+- **Depth.** Tested closer-or-equal (`GreaterOrEqual`, reversed depth: ADR 0288) against the scene, not written; the grid is pulled towards the camera by 2 pixels'
   footprint so it shows on a floor at its height instead of z-fighting it. Like the line grid it draws after the effects
   in a post-processed view (`kDisplayOutput`).
 
@@ -68,7 +68,7 @@ frame's 128-byte range): `params` = pixel scale, plane height, base cell size.
 |---|---|
 | Vertex buffer | device-local `GpuBuffer.CreateStatic`, filled by the upload queue |
 | Set 0 | the per-frame shared set (`FrameContext`): `viewProjection`, near/far |
-| Pipeline | `LineList`, width 1, no cull, alpha blend (`SrcAlpha/OneMinusSrcAlpha` for color, `One/Zero` for alpha), depth test + write `Less` |
+| Pipeline | `LineList`, width 1, no cull, alpha blend (`SrcAlpha/OneMinusSrcAlpha` for color, `One/Zero` for alpha), depth test + write closer (`Greater`, reversed) |
 | Shaders | `SceneGrid.vk.vert` (`viewProjection · position` of both line ends, clipped as above; no depth remap since M1), `SceneGrid.vk.frag` (linearizes depth with the camera's near/far from set 0, decodes the sRGB line colour, fades colour and alpha by `1 − linearDepth/far`) |
 
 `Draw(camera)` calls `Frame.EnsureCamera(camera)` (writes set 0 unless already written this frame), sets a Y-flipped viewport, binds set 0 and draws.

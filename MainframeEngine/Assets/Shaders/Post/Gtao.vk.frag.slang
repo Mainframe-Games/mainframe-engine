@@ -43,7 +43,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     int2 hp = int2(fragCoord.xy);
     int2 p = min(hp * 2, size - 1); // the full-resolution texel this one stands for
     float depth = sceneDepth.Load(int3(p, 0));
-    if (depth >= kGtaoSkyDepth)
+    if (isSky(depth))
         return float4(1.0, kGtaoSkyDistance, 0.0, 0.0);
 
     float3 P = gtaoViewPosition(p, depth);

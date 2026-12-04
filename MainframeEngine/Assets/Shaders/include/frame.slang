@@ -63,12 +63,23 @@ float3 materialGrad3(float3 d)
     return frame.mipBias != 0.0 ? d * frame.mipScale : d;
 }
 
-// Linear view depth from a [0, 1] depth-buffer value (perspective projection).
+// Linear view depth from a depth-buffer value (perspective projection; reversed depth, depth.slang).
 float linearizeDepth(float depth)
+{
+    return linearDepthFrom(depth, frame.clip.x, frame.clip.y);
+}
+
+// A depth-buffer value moved towards the camera by `pixels` pixels' footprint at its own distance (lines and the grid
+// drawn on surfaces, so they do not z-fight them), never past the near plane.
+float depthTowardsCamera(float depth, float pixels)
 {
     float near = frame.clip.x;
     float far  = frame.clip.y;
-    return near * far / (far - depth * (far - near));
+    float pixel = 2.0 / (frame.projection[1][1] * frame.viewport.y); // one pixel's footprint per unit of view depth
+    if (frame.projection[2][3] == 0.0)
+        return orthoDepthTowardsCamera(depth, pixels * pixel, near, far); // orthographic: depth is linear in view depth
+    float z = max(linearizeDepth(depth) * (1.0 - pixels * pixel), near);
+    return saturate(depthAtLinear(z, near, far));
 }
 
 // The depth a line drawn after post-processing (ADR 0169: the grid and debug lines, through the unjittered camera) tests
@@ -77,13 +88,7 @@ float linearizeDepth(float depth)
 // 4 pixels' footprint, what a half-pixel shift changes on a surface seen at down to about 7 degrees.
 float afterPostLineDepth(float depth)
 {
-    float near = frame.clip.x;
-    float far  = frame.clip.y;
-    float pixel = 2.0 / (frame.projection[1][1] * frame.viewport.y); // one pixel's footprint per unit of view depth
-    if (frame.projection[2][3] == 0.0)
-        return saturate(depth - 4.0 * pixel / (far - near)); // orthographic: depth is linear in view depth
-    float z = max(linearizeDepth(depth) * (1.0 - 4.0 * pixel), near);
-    return saturate(far * (z - near) / (z * (far - near)));
+    return depthTowardsCamera(depth, 4.0);
 }
 
 // A clip position of this frame's (jittered) viewProjection without the jitter: what the unjittered projection gives.

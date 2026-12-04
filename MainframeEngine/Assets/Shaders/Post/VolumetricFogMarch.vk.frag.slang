@@ -95,7 +95,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     float3 origin, dir;
     volumetricRay(pixel, sceneSize, origin, dir);
     float rayLength = pc.ray.x;
-    if (depth < 1.0)
+    if (!isSky(depth))
         rayLength = min(rayLength, length(volumetricWorldPosition(pixel, depth, sceneSize) - origin));
 
     // The sun: the directional light with the cascades (code 1), else the first one, unshadowed.

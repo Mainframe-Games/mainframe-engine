@@ -17,8 +17,9 @@ public class OrthographicCamera : ICamera
 
     public Matrix4x4 ViewMatrix
         => Matrix4x4.CreateLookAt(Position, Position + Forward, Up);
+    /// <summary>The projection, with reversed depth (ADR 0288): the near plane at depth 1, the far plane at 0.</summary>
     public Matrix4x4 ProjectionMatrix
-        => Matrix4x4.CreateOrthographic(Size.X * Zoom, Size.Y * Zoom, 0.1f, 1000f);
+        => DepthConvention.Reverse(Matrix4x4.CreateOrthographic(Size.X * Zoom, Size.Y * Zoom, 0.1f, 1000f));
 
     public void ModifyZoom(float zoomAmount)
     {

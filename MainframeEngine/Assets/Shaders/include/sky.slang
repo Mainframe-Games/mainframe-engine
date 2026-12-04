@@ -25,7 +25,7 @@ struct SkyParams
 float3 skyRay(float2 ndc)
 {
     ndc *= sky.sun.w > 0.0 ? sky.sun.w : 1.0; // Godot's sky_custom_fov: the same rays through a wider (or narrower) lens
-    float4 viewPos = mul(float4(ndc, 1.0, 1.0), frame.invProjection);
+    float4 viewPos = mul(float4(ndc, kDepthFar, 1.0), frame.invProjection); // on the far plane
     viewPos /= viewPos.w;
     return normalize(mul(viewPos.xyz, (float3x3)frame.invViewRotation));
 }

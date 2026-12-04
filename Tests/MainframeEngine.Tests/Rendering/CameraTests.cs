@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>Conventions from docs/design/coordinate-conventions.md: right-handed, +Y up, camera looks
-/// down −Z, row vectors (clip = v × View × Proj), Vulkan [0, 1] clip depth.</summary>
+/// down −Z, row vectors (clip = v × View × Proj), Vulkan [0, 1] clip depth, reversed (ADR 0288).</summary>
 public class CameraTests
 {
     private const float Epsilon = 1e-4f;
@@ -28,7 +28,7 @@ public class CameraTests
     }
 
     [Fact]
-    public void Camera3DDepthMapsNearAndFarToVulkanZeroToOne()
+    public void Camera3DDepthIsReversedNearOneFarZero()
     {
         var camera = new PerspectiveCamera { AspectRatio = 16f / 9f };
 
@@ -36,9 +36,36 @@ public class CameraTests
         var far = ToNdc(camera, new Vector3(0, 0, -1000f), out _);
         var mid = ToNdc(camera, new Vector3(0, 0, -10f), out _);
 
-        Assert.Equal(0f, near.Z, Epsilon);
-        Assert.Equal(1f, far.Z, Epsilon);
+        // ADR 0288: reversed depth.
+        Assert.Equal(1f, near.Z, Epsilon);
+        Assert.Equal(0f, far.Z, Epsilon);
         Assert.InRange(mid.Z, 0f, 1f);
+    }
+
+    [Fact]
+    public void OrthographicDepthIsReversedNearOneFarZero()
+    {
+        var camera = new OrthographicCamera { Size = new Vector2(16, 9) };
+
+        // OrthographicCamera's planes are fixed at 0.1 and 1000.
+        Assert.Equal(1f, ToNdc(camera, new Vector3(0, 0, -0.1f), out _).Z, Epsilon);
+        Assert.Equal(0f, ToNdc(camera, new Vector3(0, 0, -1000f), out _).Z, Epsilon);
+    }
+
+    [Fact]
+    public void ReverseGivesOneMinusTheStandardDepth()
+    {
+        var standard = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 3, 1.5f, 0.3f, 9000f);
+        var reversed = DepthConvention.Reverse(standard);
+
+        foreach (var z in new[] { -0.3f, -1f, -300f, -9000f })
+        {
+            var s = Vector4.Transform(new Vector4(1, 2, z, 1), standard);
+            var r = Vector4.Transform(new Vector4(1, 2, z, 1), reversed);
+            Assert.Equal(s.X, r.X);
+            Assert.Equal(s.W, r.W);
+            Assert.Equal(1f - s.Z / s.W, r.Z / r.W, 1e-5f);
+        }
     }
 
     [Fact]

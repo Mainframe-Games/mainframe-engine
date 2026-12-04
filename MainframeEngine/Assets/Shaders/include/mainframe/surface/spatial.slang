@@ -77,7 +77,8 @@ public struct SurfaceFragment
     public float2 uv2;
     /// The interpolated vertex colour.
     public float4 color;
-    /// The window position (pixels) and depth.
+    /// The window position (pixels) and depth: reversed, DEPTH_NEAR (1) at the near plane and DEPTH_FAR (0) at the far
+    /// plane (ADR 0288); linearDepth(fragCoord.z, projectionMatrix) gives metres.
     public float4 fragCoord;
     /// True on front faces.
     public bool frontFacing;

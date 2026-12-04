@@ -35,19 +35,21 @@ VsOut main([[vk::location(0)]] float3 inPosition,
         return o;
     }
 
-    // Clip the segment to the near plane (Vulkan depth 0) so an end behind the camera does not flip the direction.
+    // Clip the segment to the near plane (clipInsideNear, depth.slang) so an end behind the camera does not flip the
+    // direction.
     float4 q = mul(float4(inOther, 1.0), frame.viewProjection);
-    if (p.z < 0.0 && q.z < 0.0)
+    float np = clipInsideNear(p), nq = clipInsideNear(q);
+    if (np < 0.0 && nq < 0.0)
     {
         o.position = float4(0.0, 0.0, -1.0, 1.0); // both ends behind the camera: nothing
         o.segment = float4(0.0);
         return o;
     }
 
-    if (p.z < 0.0)
-        p = lerp(p, q, p.z / (p.z - q.z));
-    else if (q.z < 0.0)
-        q = lerp(q, p, q.z / (q.z - p.z));
+    if (np < 0.0)
+        p = lerp(p, q, np / (np - nq));
+    else if (nq < 0.0)
+        q = lerp(q, p, nq / (nq - np));
 
     // Both ends work in the frame of the segment from its lexicographically first end to the other, so they agree on
     // which side is which and on the along coordinate.

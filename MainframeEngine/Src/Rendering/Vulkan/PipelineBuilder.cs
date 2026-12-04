@@ -53,11 +53,12 @@ internal readonly record struct PipelineState()
     public FrontFace FrontFace { get; init; } = FrontFace.CounterClockwise;
     public bool DepthTest { get; init; }
     public bool DepthWrite { get; init; }
-    public CompareOp DepthCompare { get; init; } = CompareOp.Less;
+    public CompareOp DepthCompare { get; init; } = DepthConvention.Closer;
     public BlendMode Blend { get; init; } = BlendMode.Opaque;
 
     /// <summary>
-    /// A static depth bias (constant, slope; negative = towards the camera), 0 = none. A spatial shader's next pass or
+    /// A static depth bias (constant, slope; <see cref="DepthConvention.TowardsCamera"/> gives the sign that pulls towards
+    /// the camera in a main view), 0 = none. A spatial shader's next pass or
     /// overlay (ADR 0205) uses it: its vertex module computes the position with other instructions than the surface's.
     /// </summary>
     public float DepthBiasConstant { get; init; }

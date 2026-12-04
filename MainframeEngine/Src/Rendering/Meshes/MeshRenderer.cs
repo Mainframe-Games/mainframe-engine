@@ -1665,8 +1665,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             DepthTest = !key.NoDepthTest,
             DepthWrite = key.DepthWrite,
             // ADR 0163: a prepassed surface lands on its own prepass depth; a cutout only where the prepass kept it.
-            DepthCompare = key.Prepassed ? key.Alpha == AlphaMode.Cutout ? CompareOp.Equal : CompareOp.LessOrEqual
-                : key.ExtraPass ? CompareOp.LessOrEqual : CompareOp.Less,
+            DepthCompare = key.Prepassed ? key.Alpha == AlphaMode.Cutout ? CompareOp.Equal : DepthConvention.CloserOrEqual
+                : key.ExtraPass ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
             Blend = key.Alpha != AlphaMode.Blend || key.Shaders == ShaderSetId.MeshObjectId ? BlendMode.Opaque
                 // ADR 0173: refracting water composes the scene behind it itself; its alpha marks TAA's reactivity.
                 : key.Shaders == ShaderSetId.MeshWaterScene
@@ -1747,7 +1747,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             FrontFace = key.Mirrored ? FrontFace.Clockwise : FrontFace.CounterClockwise,
             DepthTest = true,
             DepthWrite = true,
-            DepthCompare = CompareOp.Less,
+            DepthCompare = DepthConvention.Closer,
             Blend = BlendMode.Opaque,
         };
 

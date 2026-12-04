@@ -43,8 +43,8 @@ VsOut main([[vk::location(0)]] float3 inPosition,
     clipPlane(kGuardBand * p.w - p.x, kGuardBand * q.w - q.x, t0, t1);
     clipPlane(kGuardBand * p.w + p.y, kGuardBand * q.w + q.y, t0, t1);
     clipPlane(kGuardBand * p.w - p.y, kGuardBand * q.w - q.y, t0, t1);
-    clipPlane(p.z, q.z, t0, t1);             // near (Vulkan depth 0)
-    clipPlane(p.w - p.z, q.w - q.z, t0, t1); // far
+    clipPlane(clipInsideNear(p), clipInsideNear(q), t0, t1); // near (depth.slang)
+    clipPlane(clipInsideFar(p), clipInsideFar(q), t0, t1);   // far
 
     // A rejected line puts both ends behind the near plane, so nothing is drawn.
     o.position = t0 <= t1 ? lerp(p, q, first ? t0 : t1) : float4(0.0, 0.0, -1.0, 1.0);

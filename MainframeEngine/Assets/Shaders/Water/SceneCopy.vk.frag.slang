@@ -16,7 +16,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     float3 color = sceneColor.Load(int3(p, 0)).rgb;
     float d = sceneDepth.Load(int3(p, 0)).r;
     float z = kSkyDepth;
-    if (d < 1.0)
+    if (!isSky(d))
     {
         float2 uv = fragCoord.xy * frame.viewport.zw;
         float4 q = mul(float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0), frame.invProjection);

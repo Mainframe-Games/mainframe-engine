@@ -446,7 +446,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
             FrontFace = FrontFace.CounterClockwise,
             DepthTest = !noDepthTest,
             DepthWrite = blend == 0 && !noDepthTest,
-            DepthCompare = CompareOp.LessOrEqual,
+            DepthCompare = DepthConvention.CloserOrEqual,
             Blend = blend switch
             {
                 2 => reactive ? BlendMode.AdditiveReactive : BlendMode.Additive,

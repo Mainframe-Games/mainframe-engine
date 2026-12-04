@@ -5,6 +5,8 @@
 // set 0 binding 5 (ADR 0170, include/ambient_occlusion.slang): r = SSAO's AO and a = its packed bent normal, copied from
 // SSAO's output when SSAO ran this frame (pc.flags.x), else 1 and none; g = the contact shadow (1 = lit), b = the pixel's
 // view depth, which the lit shaders compare with their own (include/contact_shadows.slang). Full resolution, one pass.
+#include "depth.slang"
+
 [[vk::binding(0, 0)]] Sampler2D<float> sceneDepth;
 [[vk::binding(1, 0)]] Sampler2D ssaoSource; // SSAO's full-resolution output (unread without SSAO)
 
@@ -53,7 +55,7 @@ float2 contact(float4 fragCoord)
     float2 size = pc.depth.zw;
     int2   pixel = int2(fragCoord.xy);
     float  d = sceneDepth.Load(int3(pixel, 0));
-    if (d >= 1.0)
+    if (isSky(d))
         return float2(1.0, 65000.0); // the sky: nothing to shadow
 
     float2 uv = fragCoord.xy / size;

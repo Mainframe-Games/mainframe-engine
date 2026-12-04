@@ -47,7 +47,7 @@ something else: [Developer overlay → Screen gizmos](dev-overlay.md#screen-gizm
 (`SceneViewport.ClearDebugVisuals`, also when the view did not render). Vertex buffers are dynamic `GpuBuffer`s per
 frame slot, appended to by every draw of the frame and doubled when a draw does not fit. An atlas is uploaded the first
 time a list using it is drawn and again when its `Version` changes; the old texture and descriptor pool go to the
-deletion queue. Depth-tested lists test `LessOrEqual` without writing; after post they write `afterPostLineDepth`.
+deletion queue. Depth-tested lists test closer-or-equal (`GreaterOrEqual`, reversed depth: ADR 0288) without writing; after post they write `afterPostLineDepth`.
 
 ## Editor transform gizmo
 
