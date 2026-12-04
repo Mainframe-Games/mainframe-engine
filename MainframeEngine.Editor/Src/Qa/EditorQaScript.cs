@@ -670,8 +670,17 @@ public sealed class EditorQaScript : IEditorAutomation
                     break;
                 }
             case "edit-file":
-                File.AppendAllText(Path.Combine(workspace.Session.ProjectRoot ?? "", step[1]), string.Join(' ', step[2..]) + "\n");
-                break;
+                {
+                    File.AppendAllText(Path.Combine(workspace.Session.ProjectRoot ?? "", step[1]), string.Join(' ', step[2..]) + "\n");
+                    // The watcher reports the write after its 200 ms debounce. Wait that out, so the editor handles it now and
+                    // not later against what the next steps change (an opened, edited resource would ask "File changed on
+                    // disk", a prompt that then takes the next `cancel`).
+                    var written = System.Diagnostics.Stopwatch.GetTimestamp();
+                    _waitFor = _ => System.Diagnostics.Stopwatch.GetElapsedTime(written).TotalSeconds >= 1;
+                    _waitForDeadline = 2;
+                    _waitStart = written;
+                    break;
+                }
             case "replace-in-file":
                 {
                     var file = Path.Combine(workspace.Session.ProjectRoot ?? "", step[1]);
