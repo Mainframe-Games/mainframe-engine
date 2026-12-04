@@ -1,6 +1,6 @@
 # Plan: reversed-Z depth for every main view
 
-**Status:** implemented, uncommitted (2026-12-05); the owner inspects the changed goldens, then commits
+**Status:** shipped (2026-12-05; PR open, log [2026-12-05-reversed-z](../logs/2026-12-05-reversed-z.md))
 **Docs:** [Coordinate conventions](../../docs/design/coordinate-conventions.md) (the Depth table: "Reversed-Z is
 deferred"), [ADR 0004](../decisions/0004-renderer-stabilization-defaults.md) (item 3, the deferral this ends),
 [ADR 0285](../decisions/0285-s6-vulkan-1-1-baseline.md) (depth format fallbacks down to D16),
@@ -124,7 +124,7 @@ differ, almost all windows). The owner has seen the same flicker in the Demo.
 
   Gates (2026-12-05): `just build` 0 warnings; Release `-warnaserror -p:CompileShaders=false` 0 warnings; `just test`
   3791 + 1796 + 464 passed, 0 failed; `just test-render` 253 of 253 (MoltenVK); `just format-check`, `just shaders-check`
-  and `check.sh` ok. Not committed: waiting for the owner.
+  and `check.sh` ok. The owner inspected the goldens and asked for the commit and PR.
 
 ## Done when
 
