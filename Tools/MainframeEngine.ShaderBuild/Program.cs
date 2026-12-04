@@ -80,6 +80,35 @@ foreach (var folder in args.Skip(1))
             continue;
         }
 
+        // Compute kernels (x.comp.slang, docs/design/compute.md): one slangc run each.
+        if (ComputeShaderBuild.IsComputeShader(file))
+        {
+            checkedCount++;
+            try
+            {
+                if (args[0] == "check")
+                {
+                    if (!ComputeShaderBuild.IsUpToDate(file, include))
+                    {
+                        Console.Error.WriteLine($"stale: {file} (run mf-shaders build)");
+                        failures++;
+                    }
+                }
+                else if (ComputeShaderBuild.Build(file, include))
+                {
+                    Console.WriteLine($"built  {file}");
+                    built++;
+                }
+            }
+            catch (Exception e) when (e is FormatException or InvalidOperationException or IOException)
+            {
+                Console.Error.WriteLine($"error: {file}: {e.Message}");
+                failures++;
+            }
+
+            continue;
+        }
+
         // Helper modules share the extension: only files starting with `import mainframe.spatial|canvas;` are shaders.
         if (!file.EndsWith(Shader.Extension, StringComparison.OrdinalIgnoreCase) || !SurfaceShaderSource.IsSurfaceShader(File.ReadAllText(file)))
             continue;
@@ -116,6 +145,6 @@ foreach (var folder in args.Skip(1))
 }
 
 Console.WriteLine(args[0] == "check"
-    ? $"{checkedCount} surface shader(s) checked, {failures} stale or invalid."
-    : $"{checkedCount} surface shader(s), {built} built, {failures} failed.");
+    ? $"{checkedCount} surface shader(s) and compute kernel(s) checked, {failures} stale or invalid."
+    : $"{checkedCount} surface shader(s) and compute kernel(s), {built} built, {failures} failed.");
 return failures == 0 ? 0 : 1;

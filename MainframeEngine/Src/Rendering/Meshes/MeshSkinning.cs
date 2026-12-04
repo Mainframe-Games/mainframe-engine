@@ -71,7 +71,9 @@ internal sealed class SkinnedMeshGpu
 /// The compute pre-skinning pass (ADR 0207): <see cref="MeshRenderer"/> queues the skinned instances it prepares; after
 /// <c>BeginFrame</c> and before the shadow pass, <see cref="Dispatch"/> writes every queued instance's joint palette into a
 /// host-visible ring keyed by <see cref="IVulkanContext.FrameSlot"/>, dispatches <c>Skinning/Skin.vk.comp</c> once per
-/// instance into its frame-slot vertex buffer, and adds one barrier (compute write → vertex attribute read).
+/// instance into its frame-slot vertex buffer, and adds one barrier (compute write → vertex attribute read). The kernel's
+/// Vulkan objects and the barriers are the public compute API's (<see cref="ComputeShader"/>, docs/design/compute.md);
+/// the skinner records its many per-instance dispatches itself.
 /// </summary>
 /// <remarks>Render thread only. Steady-state frames allocate nothing.</remarks>
 internal sealed unsafe class MeshSkinner : IDisposable
@@ -81,9 +83,8 @@ internal sealed unsafe class MeshSkinner : IDisposable
     private const int PushSize = 16;
 
     private readonly IVulkanContext _ctx;
-    private readonly DescriptorSetLayout _setLayout;
-    private readonly PipelineLayout _layout;
-    private Pipeline _pipeline;
+    private readonly ComputeShader _shader;
+    private readonly ComputeKernel _kernel;
     private readonly GpuBuffer?[] _palettes = new GpuBuffer?[Slots];
     private SkinnedMeshGpu?[] _queue = new SkinnedMeshGpu?[16];
     private int _queueCount;
@@ -92,14 +93,11 @@ internal sealed unsafe class MeshSkinner : IDisposable
     public MeshSkinner(IVulkanContext ctx)
     {
         _ctx = ctx;
-        ReadOnlySpan<DescriptorSetLayoutBinding> bindings =
-        [
-            new() { Binding = 0, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.ComputeBit },
-            new() { Binding = 1, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.ComputeBit },
-            new() { Binding = 2, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.ComputeBit },
-        ];
-        _setLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "skinning set 0");
-        _layout = PipelineBuilder.CreateLayout(ctx, [_setLayout], PushSize, ShaderStageFlags.ComputeBit, "skinning");
+        // Built by build/Shaders.targets (no reflection file): the layout as Skin.vk.comp.slang declares it.
+        _shader = new ComputeShader("Shaders/Skinning/Skin.vk.comp.spv", new ComputeShaderLayout(
+            [new ComputeBufferSlot("sourceVertices", 0, ReadOnly: true), new ComputeBufferSlot("palette", 1, ReadOnly: true),
+             new ComputeBufferSlot("skinnedVertices", 2, ReadOnly: false)], PushSize, (int)GroupSize, 1, 1), "skinning");
+        _kernel = _shader.Kernel(ctx);
     }
 
     /// <summary>Instances skinned by the last <see cref="Dispatch"/> (diagnostics, tests).</summary>
@@ -131,10 +129,9 @@ internal sealed unsafe class MeshSkinner : IDisposable
     {
         var view = MeshGpu.CreateSkinnedView(_ctx, source, viewId);
         var skin = new SkinnedMeshGpu(source, view);
-        ReadOnlySpan<DescriptorPoolSize> sizes = [new() { Type = DescriptorType.StorageBuffer, DescriptorCount = 3 * Slots }];
-        skin.Pool = PipelineBuilder.CreatePool(_ctx, Slots, sizes, "skinning");
+        skin.Pool = _kernel.CreatePool(Slots);
         for (var s = 0; s < Slots; s++)
-            skin.Sets[s] = PipelineBuilder.AllocateSet(_ctx, skin.Pool, _setLayout, "skinning");
+            skin.Sets[s] = _kernel.AllocateSet(skin.Pool);
         view.Skin = skin;
         return skin;
     }
@@ -149,8 +146,7 @@ internal sealed unsafe class MeshSkinner : IDisposable
         }
 
         skin.LastOutput = skin.Previous = null;
-        if (skin.Pool.Handle != 0)
-            _ctx.Deletions.Enqueue(GpuDeletion.Of(skin.Pool));
+        _kernel.ReleasePool(skin.Pool);
         skin.Pool = default;
         skin.View.Skin = null;
         for (var i = 0; i < _queueCount; i++)
@@ -181,8 +177,8 @@ internal sealed unsafe class MeshSkinner : IDisposable
         var vk = _ctx.Vk;
 
         // WAR: last frame's prepass may still read the buffers this frame writes (as its previous pose).
-        vk.CmdPipelineBarrier(cb, PipelineStageFlags.VertexInputBit, PipelineStageFlags.ComputeShaderBit, 0, 0, null, 0, null, 0, null);
-        vk.CmdBindPipeline(cb, PipelineBindPoint.Compute, Pipeline);
+        ComputeBarriers.Execution(_ctx, cb, PipelineStageFlags.VertexInputBit, PipelineStageFlags.ComputeShaderBit);
+        _kernel.Bind(cb);
         var row = 0u;
         for (var i = 0; i < _queueCount; i++)
         {
@@ -205,10 +201,8 @@ internal sealed unsafe class MeshSkinner : IDisposable
 
             var output = EnsureOutput(skin, slot, vertexCount);
             WriteSet(skin, slot, source, palette, output);
-            var set = skin.Sets[slot];
-            vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Compute, _layout, 0, 1, &set, 0, null);
-            var push = new SkinPush((uint)vertexCount, skin.PaletteBase, (uint)pose.JointCount);
-            vk.CmdPushConstants(cb, _layout, ShaderStageFlags.ComputeBit, 0, PushSize, &push);
+            _kernel.BindSet(cb, skin.Sets[slot]);
+            _kernel.Push(cb, new SkinPush((uint)vertexCount, skin.PaletteBase, (uint)pose.JointCount));
             vk.CmdDispatch(cb, ((uint)vertexCount + GroupSize - 1) / GroupSize, 1, 1);
 
             skin.Previous = skin.LastFrame == frame - 1 && skin.LastOutput is { } last ? last : output;
@@ -219,43 +213,10 @@ internal sealed unsafe class MeshSkinner : IDisposable
             LastVertexCount += vertexCount;
         }
 
-        var barrier = new MemoryBarrier
-        {
-            SType = StructureType.MemoryBarrier,
-            SrcAccessMask = AccessFlags.ShaderWriteBit,
-            DstAccessMask = AccessFlags.VertexAttributeReadBit,
-        };
-        vk.CmdPipelineBarrier(cb, PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.VertexInputBit, 0, 1, &barrier, 0, null, 0, null);
+        ComputeBarriers.Memory(_ctx, cb, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit,
+            PipelineStageFlags.VertexInputBit, AccessFlags.VertexAttributeReadBit);
         BeginPreparation();
     }
-
-    private Pipeline Pipeline
-    {
-        get
-        {
-            if (_pipeline.Handle != 0)
-                return _pipeline;
-            var entry = SilkMarshalEntry;
-            var info = new ComputePipelineCreateInfo
-            {
-                SType = StructureType.ComputePipelineCreateInfo,
-                Stage = new PipelineShaderStageCreateInfo
-                {
-                    SType = StructureType.PipelineShaderStageCreateInfo,
-                    Stage = ShaderStageFlags.ComputeBit,
-                    Module = _ctx.Shaders.Get("Shaders/Skinning/Skin.vk.comp.spv"),
-                    PName = (byte*)entry,
-                },
-                Layout = _layout,
-            };
-            _ctx.Pipelines.CompletePendingLoad(wait: false);
-            _ctx.Vk.CreateComputePipelines(_ctx.Device, _ctx.Pipelines.Handle, 1, in info, null, out _pipeline)
-                .Check("vkCreateComputePipelines (skinning)");
-            return _pipeline;
-        }
-    }
-
-    private static readonly nint SilkMarshalEntry = Silk.NET.Core.Native.SilkMarshal.StringToPtr("main"); // process lifetime
 
     // This slot's palette buffer, grown (doubled) when the frame needs more rows; the old one stays valid for frames in flight.
     private GpuBuffer EnsurePalette(int slot, int rows)
@@ -285,20 +246,8 @@ internal sealed unsafe class MeshSkinner : IDisposable
         if (skin.SetBuffers[slot] == key)
             return;
         skin.SetBuffers[slot] = key;
-        var infos = stackalloc DescriptorBufferInfo[3];
-        infos[0] = new DescriptorBufferInfo { Buffer = source.Handle, Offset = 0, Range = Vk.WholeSize };
-        infos[1] = new DescriptorBufferInfo { Buffer = palette.Handle, Offset = 0, Range = Vk.WholeSize };
-        infos[2] = new DescriptorBufferInfo { Buffer = output.Handle, Offset = 0, Range = Vk.WholeSize };
-        var write = new WriteDescriptorSet
-        {
-            SType = StructureType.WriteDescriptorSet,
-            DstSet = skin.Sets[slot],
-            DstBinding = 0,
-            DescriptorCount = 3,
-            DescriptorType = DescriptorType.StorageBuffer,
-            PBufferInfo = infos,
-        };
-        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 1, &write, 0, null);
+        ReadOnlySpan<VkBuffer> buffers = [source.Handle, palette.Handle, output.Handle];
+        _kernel.WriteSet(skin.Sets[slot], buffers);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -321,9 +270,6 @@ internal sealed unsafe class MeshSkinner : IDisposable
             _palettes[s] = null;
         }
 
-        if (_pipeline.Handle != 0)
-            _ctx.Deletions.Enqueue(GpuDeletion.Of(_pipeline));
-        _ctx.Deletions.Enqueue(GpuDeletion.Of(_layout));
-        _ctx.Deletions.Enqueue(GpuDeletion.Of(_setLayout));
+        _shader.Dispose();
     }
 }

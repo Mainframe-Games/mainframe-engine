@@ -31,6 +31,7 @@ recreation and shutdown waits for the device.
 | `PipelineBuilder`, `PipelineState`, `BlendMode` | [PipelineBuilder.cs](../../MainframeEngine/Src/Rendering/Vulkan/PipelineBuilder.cs) | internal — pipeline/descriptor boilerplate with the engine's conventions |
 | `RenderTarget` | [RenderTarget.cs](../../MainframeEngine/Src/Rendering/Vulkan/RenderTarget.cs) | Offscreen colour + depth targets — see [Color pipeline](color-pipeline.md#render-targets) |
 | `GpuProfiler` | [GpuProfiler.cs](../../MainframeEngine/Src/Rendering/Vulkan/GpuProfiler.cs) | The renderer's one timestamp query pool (`IVulkanContext.GpuProfiler`): named GPU zones keyed by frame slot, read back after the slot's fence without waiting — see [Profiler → GPU zones](profiler.md#gpu-zones) |
+| `GpuStorageBuffer<T>`, `ComputeShader`, `ComputePass` | [Rendering/Compute](../../MainframeEngine/Src/Rendering/Compute/) | Games' compute: storage buffers on this allocator (`Dispose` defers here), passes with declared access, `ReadbackAsync` through a frame-slot staging ring — see [Compute](compute.md) |
 | `GpuStats` panel | [DevOverlayStats.cs](../../MainframeEngine/Src/Debugging/DevOverlay/DevOverlayStats.cs) | the dev overlay's GPU memory and Renderer panels read all of the above ([Developer overlay](dev-overlay.md)) |
 
 The wrappers are named `Gpu*` rather than the proposal's `Vk*`: the codebase aliases
@@ -176,4 +177,4 @@ under two spellings is one module) and keeps it until the renderer is disposed.
 
 [Vulkan renderer](vulkan-renderer.md) · [Color pipeline](color-pipeline.md) · [Shaders](shaders.md) ·
 [Testing](testing.md) · [Materials & meshes](materials-and-meshes.md) · [Asset pipeline](asset-pipeline.md) ·
-[Profiler](profiler.md)
+[Profiler](profiler.md) · [Compute](compute.md)

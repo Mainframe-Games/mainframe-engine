@@ -649,6 +649,7 @@ public abstract class Engine : IDisposable
             {
                 crumbs?.BeginPassMark(GpuPass.Skinning);
                 Servers.Render?.SkinMeshes();
+                Servers.Render?.RecordCompute(ComputeStage.BeforeShadows); // docs/design/compute.md: games' compute passes
                 crumbs?.EndPassMark(GpuPass.Skinning);
             }
 
