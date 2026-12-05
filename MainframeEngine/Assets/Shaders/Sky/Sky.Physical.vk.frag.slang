@@ -123,6 +123,9 @@ float4 main([[vk::location(0)]] float2 inUV) : SV_Target0 // inUV: NDC
     float cosLightView = dot(viewH, viewH) > 1e-10 && dot(sunH, sunH) > 1e-10 ? dot(normalize(viewH), normalize(sunH)) : 1.0;
     float3 lut = skyViewLut.SampleLevel(skyViewUv(viewR, bottom, dir.y, cosLightView), 0.0).rgb;
     float3 color = lut * sky.horizonColor.rgb + sky.night.rgb; // the night glow also lights through the capture
+    // What geometry fog follows (fog.slang fogLight): the sky just above the horizon, never below it.
+    float3 fogSky = skyViewLut.SampleLevel(skyViewUv(viewR, bottom, max(dir.y, 0.05), cosLightView), 0.0).rgb *
+                    sky.horizonColor.rgb + sky.night.rgb;
 
     // The discs and stars, hidden by the planet and left out of captures.
     if (sky.sun.z < 0.5 && raySphere(float3(0.0, viewR, 0.0), dir, bottom) < 0.0)
@@ -141,5 +144,5 @@ float4 main([[vk::location(0)]] float2 inUV) : SV_Target0 // inUV: NDC
         color += sky.sunColorIntensity.rgb * discMask(dir, sunDir, sky.sun.x);
     }
 
-    return float4(applySkyFog(color, dir), 1.0);
+    return float4(applySkyFogAerial(color, dir, fogSky), 1.0);
 }

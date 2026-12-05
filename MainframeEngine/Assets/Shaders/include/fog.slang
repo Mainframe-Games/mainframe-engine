@@ -76,7 +76,9 @@ float3 applyFog(float3 color, float3 worldPos)
 
 // Fogs the sky along a view ray to infinity: only height fog reaches the sky (it thins out upwards), so the horizon
 // fades into the fog and the zenith keeps most of its colour. Uniform fog (height density 0) leaves the sky clear.
-float3 applySkyFog(float3 color, float3 dir)
+// `aerialSky` is the sky colour geometry fog follows at this direction (FogAerialPerspective; the shaders without the
+// radiance cube cannot sample it, so the sky pass fogs toward its own colour: no seam with the fogged geometry).
+float3 applySkyFogAerial(float3 color, float3 dir, float3 aerialSky)
 {
     if (frame.fogColor.a == 0.0 || frame.fogParams.z < 1e-5)
         return color;
@@ -91,5 +93,13 @@ float3 applySkyFog(float3 color, float3 dir)
         float depth = (total - fogHeightIntegral(y0, density, height, heightDensity)) / dir.y;
         amount = 1.0 - exp(-max(depth, 0.0));
     }
-    return lerp(color, fogLight(dir), amount);
+    float3 fog = fogLight(dir);
+    if (frame.fogAerial > 0.0)
+        fog = lerp(fog, aerialSky, frame.fogAerial);
+    return lerp(color, fog, amount);
+}
+
+float3 applySkyFog(float3 color, float3 dir)
+{
+    return applySkyFogAerial(color, dir, color);
 }
