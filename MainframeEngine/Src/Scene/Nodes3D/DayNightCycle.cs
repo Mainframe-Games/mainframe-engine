@@ -16,6 +16,13 @@ public class DayNightCycle : Node
 
     private float _timeOfDay = 12f;
     private bool _applied;
+    private float _nightAmbientFloor = 0.6f;
+    private Vector3 _moonColor = new(0.55f, 0.65f, 1f);
+    private float _moonEnergy = 0.25f;
+    private float _sunIlluminance = 1.2f;
+    private float _northDegrees;
+    private int _dayOfYear = 172;
+    private float _latitude = 40f;
     private Vector3 _lastSunDirection;
     private WorldEnvironment? _environment;
     private float _dayAmbient = 1f;
@@ -54,15 +61,39 @@ public class DayNightCycle : Node
 
     /// <summary>Observer latitude in degrees (north positive).</summary>
     [Export(Range = "-90,90,0.1")]
-    public float Latitude { get; set; } = 40f;
+    public float Latitude
+    {
+        get => _latitude;
+        set
+        {
+            _latitude = value;
+            _applied = false; // the next Apply() steps with the new value
+        }
+    }
 
     /// <summary>Day of the year (1-365); sets the solar declination.</summary>
     [Export(Range = "1,365,1")]
-    public int DayOfYear { get; set; } = 172;
+    public int DayOfYear
+    {
+        get => _dayOfYear;
+        set
+        {
+            _dayOfYear = value;
+            _applied = false; // the next Apply() steps with the new value
+        }
+    }
 
     /// <summary>Rotates the sun's path about the world's up axis.</summary>
     [Export]
-    public float NorthDegrees { get; set; }
+    public float NorthDegrees
+    {
+        get => _northDegrees;
+        set
+        {
+            _northDegrees = value;
+            _applied = false; // the next Apply() steps with the new value
+        }
+    }
 
     /// <summary>The sun must move this far (degrees) before the lights change.</summary>
     [Export(Range = "0.01,5,0.01")]
@@ -70,19 +101,51 @@ public class DayNightCycle : Node
 
     /// <summary>The sun's light energy at full transmittance.</summary>
     [Export(Range = "0,16,0.01")]
-    public float SunIlluminance { get; set; } = 1.2f;
+    public float SunIlluminance
+    {
+        get => _sunIlluminance;
+        set
+        {
+            _sunIlluminance = value;
+            _applied = false; // the next Apply() steps with the new value
+        }
+    }
 
     /// <summary>The moon's light energy when it is up and the sun is well down (stylized).</summary>
     [Export(Range = "0,16,0.01")]
-    public float MoonEnergy { get; set; } = 0.25f;
+    public float MoonEnergy
+    {
+        get => _moonEnergy;
+        set
+        {
+            _moonEnergy = value;
+            _applied = false; // the next Apply() steps with the new value
+        }
+    }
 
     /// <summary>The moon light's colour, sRGB.</summary>
     [Export]
-    public Vector3 MoonColor { get; set; } = new(0.55f, 0.65f, 1f);
+    public Vector3 MoonColor
+    {
+        get => _moonColor;
+        set
+        {
+            _moonColor = value;
+            _applied = false; // the next Apply() steps with the new value
+        }
+    }
 
     /// <summary>The world's ambient energy at night, as a fraction of its day value.</summary>
     [Export(Range = "0,1,0.01")]
-    public float NightAmbientFloor { get; set; } = 0.6f;
+    public float NightAmbientFloor
+    {
+        get => _nightAmbientFloor;
+        set
+        {
+            _nightAmbientFloor = value;
+            _applied = false; // the next Apply() steps with the new value
+        }
+    }
 
     /// <summary>The sun's elevation above the horizon in degrees, as of the last step.</summary>
     public float SunElevation { get; private set; }
@@ -140,7 +203,9 @@ public class DayNightCycle : Node
         var moonDir = SolarPosition.MoonDirection(_timeOfDay, Latitude, DayOfYear, NorthDegrees);
         Moon.Rotation = LightRotation(moonDir);
         Moon.Color = MoonColor;
-        Moon.Energy = moonDir.Y > 0f ? MoonEnergy * Mathf.SmoothStep(-2f, -8f, elevation) : 0f;
+        var moonElevation = MathF.Asin(Math.Clamp(moonDir.Y, -1f, 1f)) * (180f / MathF.PI);
+        // Fades in over the first 5 degrees above the horizon, so moonrise after dark does not pop.
+        Moon.Energy = MoonEnergy * Mathf.SmoothStep(-2f, -8f, elevation) * Mathf.SmoothStep(0f, 5f, moonElevation);
 
         var sunCasts = elevation > ShadowSwapElevation;
         Sun.CastsShadows = sunCasts;

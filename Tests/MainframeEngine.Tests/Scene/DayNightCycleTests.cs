@@ -125,7 +125,7 @@ public sealed class DayNightCycleTests
         var before = c.Sun.Rotation;
         At(c, 24.01f);
         Assert.InRange(c.SunSteps - steps, 0, 1);
-        Assert.True(Quaternion.Dot(before, c.Sun.Rotation) is > 0.9999f or < -0.9999f);
+        Assert.True(Quaternion.Dot(before, c.Sun.Rotation) is > 0.99996f or < -0.99996f);
     }
 
     [Fact]
@@ -209,5 +209,39 @@ public sealed class DayNightCycleTests
         c.TimeOfDay = 6f;
         tree.Tick(new GameTime { DeltaTime = 0.5f, FrameCount = 1 });
         Assert.Equal(6f + tree.ProcessDeltaTime, c.TimeOfDay, 3);
+    }
+
+    [Fact]
+    public void ChangedPropertiesTakeEffectWhileTimeStandsStill()
+    {
+        var (_, c, _) = Make(true);
+        At(c, 12f);
+        var sun = c.Sun.Energy;
+        c.SunIlluminance = 2.4f;
+        c.Apply();
+        Assert.Equal(sun * 2f, c.Sun.Energy, 4);
+        At(c, 0f);
+        c.MoonEnergy = 0.5f;
+        var moon = c.Moon.Energy;
+        c.Apply();
+        Assert.Equal(moon * 2f, c.Moon.Energy, 4);
+        var steps = c.SunSteps;
+        c.Apply();
+        Assert.Equal(steps, c.SunSteps);
+    }
+
+    [Fact]
+    public void MoonEnergyHasNoPopsOnALongNight()
+    {
+        var (_, c, _) = Make(true);
+        c.DayOfYear = 355;
+        At(c, 0f);
+        var prev = c.Moon.Energy;
+        for (var h = 0.01f; h < 24f; h += 0.01f)
+        {
+            At(c, h);
+            Assert.True(MathF.Abs(c.Moon.Energy - prev) <= 0.05f, $"hour {h}: {prev} -> {c.Moon.Energy}");
+            prev = c.Moon.Energy;
+        }
     }
 }
