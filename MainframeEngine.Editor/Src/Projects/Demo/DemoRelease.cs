@@ -3,7 +3,13 @@ namespace MainframeEngine.Editor;
 /// <summary>Where the example project zips (<see cref="ExampleProject"/>) for an editor version live on GitHub Releases.</summary>
 public static class DemoRelease
 {
-    public const string ReleasesBaseUrl = "https://github.com/Mainframe-Games/mainframe-engine/releases";
+    /// <summary>The releases page of <paramref name="example"/>'s repository (default: the Demo's, the engine's).</summary>
+    public static string ReleasesBaseUrl(ExampleProject? example = null) =>
+        $"https://github.com/{(example ?? ExampleProject.Demo).Repository}/releases";
+
+    /// <summary>The GitHub API's latest release of <paramref name="example"/>'s repository, for development builds.</summary>
+    public static Uri LatestReleaseUri(ExampleProject? example = null) =>
+        new($"https://api.github.com/repos/{(example ?? ExampleProject.Demo).Repository}/releases/latest");
     public const string DevelopmentVersion = "0.0.0-dev";
 
     /// <summary>
@@ -25,7 +31,7 @@ public static class DemoRelease
         if (IsDevelopment(editorVersion))
             throw new ArgumentException($"'{editorVersion}' has no release of its own; use the latest release's assets.", nameof(editorVersion));
         var tag = "v" + WithoutBuildMetadata(editorVersion).Trim();
-        return new Uri($"{ReleasesBaseUrl}/download/{tag}/{AssetName(tag, example)}");
+        return new Uri($"{ReleasesBaseUrl(example)}/download/{tag}/{AssetName(tag, example)}");
     }
 
     private static string WithoutBuildMetadata(string version)

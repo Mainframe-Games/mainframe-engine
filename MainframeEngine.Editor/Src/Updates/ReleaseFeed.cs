@@ -6,10 +6,11 @@ using System.Text.Json;
 namespace MainframeEngine.Editor;
 
 /// <summary>
-/// Reads the latest editor release from GitHub (<see cref="LatestReleaseUri"/>; public repository, no token; drafts and
-/// pre-releases are never "latest"). Errors surface as <see cref="UpdateException"/>; cancellation by the caller does not.
+/// Reads the latest editor release from GitHub (<see cref="LatestReleaseUri"/>, or <paramref name="latestUri"/>: another
+/// repository's, as the example downloads use; public repository, no token; drafts and pre-releases are never "latest").
+/// Errors surface as <see cref="UpdateException"/>; cancellation by the caller does not.
 /// </summary>
-public sealed class ReleaseFeed(HttpClient http, string editorVersion)
+public sealed class ReleaseFeed(HttpClient http, string editorVersion, Uri? latestUri = null)
 {
     public static readonly Uri LatestReleaseUri = new("https://api.github.com/repos/Mainframe-Games/mainframe-engine/releases/latest");
 
@@ -22,7 +23,7 @@ public sealed class ReleaseFeed(HttpClient http, string editorVersion)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Timeout);
-        using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseUri);
+        using var request = new HttpRequestMessage(HttpMethod.Get, latestUri ?? LatestReleaseUri);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("MainframeEngine-Editor", editorVersion));

@@ -769,6 +769,12 @@
   font-weight: 400;
   color: var(--sl-color-gray-3);
 }
+/* The Forest and Neon headings link to their repository (mainframe-engine-showcase). */
+.mf-showcase__label a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
 .mf-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));

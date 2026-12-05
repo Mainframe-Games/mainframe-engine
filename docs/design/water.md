@@ -434,7 +434,7 @@ allocation gate while the camera orbits.
 
 ## Related
 
-[Physics](physics.md) · [Materials & meshes](materials-and-meshes.md) · [Forest](forest.md) ·
+[Physics](physics.md) · [Materials & meshes](materials-and-meshes.md) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) ·
 [future/water.md](future/water.md) · [ADR 0149](../../memory/decisions/0149-terrain-trees-water-engine-features.md) ·
 [ADR 0155](../../memory/decisions/0155-curve3d-river3d-forest-project.md) ·
 [ADR 0159](../../memory/decisions/0159-watermaterial3d-and-stream-carving.md) ·

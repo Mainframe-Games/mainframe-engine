@@ -170,10 +170,12 @@ just demo --scene Assets/Scenes/physics_2d.mfscene # any scene (--max-frames, --
 just editor Examples/Demo                          # open it in the editor
 ```
 
-The [Forest](../Examples/Forest) is a first-person walk through a generated valley (`just forest`; Esc opens a pause
-menu with live graphics, audio and control settings and its cameras: a fly-over, the reference shots R1–R8 and a free
-camera). [Neon](../Examples/Neon) is a cyberpunk loft 20 floors up in a rainy city (`just neon`; E uses things, Esc
-pauses). See [Demo](design/demo.md), [Forest](design/forest.md) and [Neon](design/neon.md).
+Two larger games live in [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase), with the engine as a submodule: the
+[Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Forest), a first-person walk
+through a generated valley (Esc opens a pause menu with live graphics, audio and control settings and its cameras: a
+fly-over, the reference shots R1–R8 and a free camera), and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Neon), a cyberpunk loft 20 floors up in a rainy
+city (E uses things, Esc pauses). The editor's Download menu fetches either; `just forest` and `just neon` run them in
+that repository. See [Demo](design/demo.md), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/neon.md).
 
 ## A tour of the code
 
@@ -384,8 +386,6 @@ just test-render      # render tests: golden images, Vulkan validation gate, 0-b
 just render-tests-linux  # the same on lavapipe in an x86_64 Docker container, like CI
 just qa               # one screenshot per Demo scene (docs/images/demo);  just qa-editor / just qa-projects: scripted editor walkthroughs
 just readme-screenshots  # regenerate the editor screenshots in docs/images (needs ImageMagick)
-just forest-screenshots  # the Forest's reference shots (docs/images/forest)
-just neon-screenshots    # Neon's reference shots (docs/images/neon)
 just bench            # benchmarks against Tests/MainframeEngine.Benchmarks/baseline.json
 ```
 

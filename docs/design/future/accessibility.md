@@ -5,7 +5,7 @@
 (voices, listener), [Post-processing](../post-processing.md) (ADR 0163 stages), [M9 localization](../localization.md) ·
 **Related:** [Save games and settings](save-and-settings.md) (G4: `UserSettings`, settings menu, rebinding),
 [Haptics and input glyphs](input-haptics-and-glyphs.md) (G12), [Video playback](video-playback.md) (G16: captions for
-video), [Forest](../forest.md#pause-menu) (ADR 0180 pause menu), [Consoles](consoles.md) (platform requirements)
+video), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#pause-menu) (ADR 0180 pause menu), [Consoles](consoles.md) (platform requirements)
 
 ## Problem
 
@@ -582,5 +582,5 @@ The choice needs a dependency discussion ([Open questions](#open-questions)), so
 - [Localization](../localization.md): `Tr`, translatable exports, `mf-l10n`
 - [Cameras and input](../cameras-and-input.md): `InputMap`, `InputState`
 - [Haptics and input glyphs](input-haptics-and-glyphs.md) (G12), [Video playback](video-playback.md) (G16)
-- [Forest](../forest.md#pause-menu): the ADR 0180 option table that gets the Accessibility page
+- [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#pause-menu): the ADR 0180 option table that gets the Accessibility page
 - [Natives](../natives.md): the shim export for the text audit

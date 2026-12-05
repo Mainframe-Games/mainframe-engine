@@ -95,7 +95,7 @@ every macOS editor build assembles `bin/<cfg>/net11.0/Mainframe Editor.app` (a s
 / `just editor` start it from there (`build/macos/DevAppBundle.targets`, ADR 0096). The bare `bin/…/MainframeEngine.Editor`
 still runs but shows the executable name. The executable/assembly name stays `MainframeEngine.Editor`. Games get the same
 bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `build/MainframeGame.props` (ADR 0182:
-`just forest` runs `Forest Demo.app`).
+the showcase repo's `just forest` runs `Forest Demo.app`).
 
 ## Project Structure
 
@@ -217,8 +217,8 @@ bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `bu
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
   `docs/design/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/design/demo.md`
-- `Examples/Neon/` — the Neon showcase (ADR 0218): a cyberpunk loft over a neon city; its own `Neon.slnx`, standalone like the
-  Forest; `just neon`, `neon-test`, `neon-art`, `neon-city-art`, `neon-audio`, `neon-screenshots`; see `docs/design/neon.md`
+- The Forest and Neon showcases are not here: they live in `Mainframe-Games/mainframe-engine-showcase` with the engine as a
+  submodule (ADR 0289); `build/check-moved-paths.sh` (CI) fails on a project, script, recipe or workflow that names them
 - `MainframeEngine.Editor/` — the editor exe (M10; `just editor [project|scene]`): `EditorApp : Engine` runs the tree in
   `SceneTree.EditMode` (only `[Tool]` nodes process) with an `EditorWorkspace` node; RmlUi panels in `Assets/Editor/`;
   `Session/` (tabs, one `SubViewport` world per scene), `Undo/`, `Animation/` (the Animation panel, G1a), `Timeline/`

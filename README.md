@@ -241,7 +241,10 @@ X and Discord, and GIF or WebM loops. `Assets/Video` stays in the editor: games 
 
 ### The Forest
 
-The [Forest](Examples/Forest) is a first-person walk through a generated 320 m valley: a stream over a fall, through
+The Forest and Neon live in their own repository, [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase), with the engine as a
+submodule; the editor's Download menu fetches either.
+
+The [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Forest) is a first-person walk through a generated 320 m valley: a stream over a fall, through
 three pools and under a log bridge into a pond, a sand beach on a lake, cliffs and distant mountains round the rest, a
 log cabin with a crackling fire and a door that opens, about 2 400 Ez Tree trees and dense ground cover, all generated
 at load. PBR
@@ -267,13 +270,13 @@ AgX and a colour-grading LUT, at 2560 × 1440 with 3D at 75 % and TAA upscaling.
 
 ### Neon
 
-[Neon](Examples/Neon) is a first-person walk round a two-bedroom industrial loft 20 floors up in a rainy neon city at
+[Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Neon) is a first-person walk round a two-bedroom industrial loft 20 floors up in a rainy neon city at
 night: open the doors, run the shower, flip the lights and the blinds, watch TV, put music on, sit at a computer whose
 six monitors are live and whose terminal runs the apartment, and step out on the balcony over traffic, holograms and
 an elevated train — but never leave. Textured CC0 interiors built by a Blender script, about 820 instanced towers whose
 neon is all emission and glow, cars on baked curves, a train and fly-bys on `Path3D` followers, sub-viewport screens,
 nearest-light selection, baked probes, and synthesised sound with an adaptive-music stereo
-([design](docs/design/neon.md)). `just neon`.
+([design](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/neon.md)).
 
 <table>
   <tr>

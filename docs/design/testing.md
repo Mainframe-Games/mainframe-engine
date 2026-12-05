@@ -253,7 +253,7 @@ sequenceDiagram
   `River3D`, a baked terrain-following probe volume, the physical sky, height and volumetric fog, histogram auto exposure,
   staggered PCSS cascades with contact shadows, under TAAU 0.75; self-checks the terrain under each tree, the stream as
   water, the splat tags, the grass, the bake and the sky's LUTs; golden at frame 90; a 0 B gate over 300 frames with the
-  camera walking round the glade, on lavapipe without sun shadows; `ForestMiniTests`, [Forest → tests](forest.md#tests)), and the post-processing scenes (ADR 0163)
+  camera walking round the glade, on lavapipe without sun shadows; `ForestMiniTests`, [Forest → tests](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#tests)), and the post-processing scenes (ADR 0163)
   `velocity` (a yawing camera and a gravity-less rigid body under the velocity view, self-checked against the camera's
   matrices; `--count 1` still with jitter, `--count 2` the allocation run) and `post-copy` (a test `BeforeTonemap` effect
   writing the scene colour through a pooled history; self-checked) ([Post-processing → testing](post-processing.md#testing)),

@@ -341,7 +341,7 @@ never waits for the editor. A frame carries at most `MaxProfileEvents` (16 384) 
   0 B. First recorded (Apple M5, while other builds ran: refresh them on a quiet machine): `ScopeOff` 0.24 ns,
   `ScopeIdle` 0.33 ns, `ScopeRecording` 20 ns, `ScopeRecordingWithAllocations` 22 ns, `CounterAdd` 1.7 ns,
   `EndFrame500Events` 10.2 µs, `GpuZoneOffCpuSide` 0.25 ns.
-- **`ForestBenchmark`** ([Forest](forest.md#forestdev---autowalk-and-the-benchmark)): reads every GPU zone and the top
+- **`ForestBenchmark`** ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#forestdev---autowalk-and-the-benchmark)): reads every GPU zone and the top
   ten CPU scopes from the profiler's frames; its JSON has `GpuZones` and `CpuScopes` (p50/p99 each) next to the old
   columns, which are its zones too. `--trace <file>` writes the flight as a trace; `just forest-bench` forwards it.
 - **Render-test host**: `--profile` (records from the first frame; the showcase expands the overlay's Profiler section)
@@ -410,6 +410,6 @@ measurement of the recording overhead on the Forest at 1920 × 1080.
 [Developer overlay](dev-overlay.md) · [Editor](editor.md) · [Project & GameHost](project-and-gamehost.md) ·
 [Testing](testing.md) · [Engine lifecycle](engine-lifecycle.md) · [Vulkan renderer](vulkan-renderer.md) ·
 [GPU resources](gpu-resources.md) · [Post-processing](post-processing.md) · [Shadow system](shadow-system.md) ·
-[Color pipeline](color-pipeline.md) (MoltenVK timestamps) · [Forest](forest.md) ·
+[Color pipeline](color-pipeline.md) (MoltenVK timestamps) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) ·
 [Rendering backend abstraction](future/rendering-backend-abstraction.md) (M11 moves `GpuProfiler` behind `IGpuDevice`) ·
 [Game export](game-export.md) (G5: the profiler switch per preset)

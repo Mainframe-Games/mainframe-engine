@@ -538,6 +538,9 @@ jobs:
           fi
           bash .agents/mainframe-workflow/scripts/check.sh --base "$base"
 
+      - name: No project, script, recipe or workflow names a path that moved out (ADR 0289)
+        run: build/check-moved-paths.sh
+
   ci-success:
     # The single required status check (repo ruleset). Do not rename. Skipped jobs pass only on a docs-only change.
     if: always()

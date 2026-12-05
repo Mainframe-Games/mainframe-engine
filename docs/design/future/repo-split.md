@@ -231,7 +231,8 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
       `engine/`, repoint `MainframeEnginePath`, its `justfile`, CI and `publish.yml`, `mf-new-project`. Engine PR:
       delete the paths, the recipes, the release jobs, `surface_shader_folders` entries, `AGENTS.md`/docs mentions.
 - [ ] Phase 2a (engine, before the split): `EditorInfo.Version`; example downloads per repo; the bridge `ReleaseFeed`
-      and the `UnsupportedPlatform` link; `--validate-demo-zip` replacement. Ship as the bridge release.
+      and the `UnsupportedPlatform` link. Ship as the bridge release. (The Demo zip check, `--validate-demo-zip`, moves to
+      the editor repo's CI in Phase 2b: owner, 2026-12-06.)
 - [ ] Phase 2b: create `mainframe-editor` with `filter-repo`, add `engine/`, its `justfile`, CI, `publish.yml`,
       `natives.yml` (`mfplughost`), docs site, `mf-new-project`. First editor release `v1.2.0` or higher.
 - [ ] Phase 2c: engine PR deleting the editor, video library, editor tests, editor recipes and release jobs; landing page
@@ -239,8 +240,6 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 
 ## Open questions
 
-- Where does the Demo zip check (`--validate-demo-zip`, now an editor flag) live once the editor is gone: an `mfe`
-  command, or an engine test? Owner, Phase 2a.
 - Should the editor repo track engine `main` automatically (a bot PR bumping `engine/` after each engine merge), or
   only by hand? Owner, after Phase 2b.
 - Do the music-editor and sound-designer docs move whole, or does the adaptive-music runtime part (`adaptive-music.md`,

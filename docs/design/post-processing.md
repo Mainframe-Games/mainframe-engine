@@ -359,7 +359,7 @@ before.
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
   than native (p50 19.3–19.9 vs 26.3–26.5 ms) and a 1920 × 1080 one 16 % faster (15.3 vs 18.2 ms);
-  [Forest → Performance](forest.md#performance).
+  [Forest → Performance](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#performance).
 
 ## Ambient occlusion binding
 
@@ -453,7 +453,7 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
   `ScaleFor`) as a push constant (`include/volumetric_fog.slang`'s `volumetricPixel`). Each tier has its own targets
   and sets, made the first time it is used, so a switch starts a new history.
 - **Cost** and the Forest's values: [ADR 0171](../../memory/decisions/0171-volumetric-fog.md#consequences),
-  [Forest](forest.md). `RenderServer.VolumetricFogGpuMilliseconds` times the three passes (the Forest benchmark reports it).
+  [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md). `RenderServer.VolumetricFogGpuMilliseconds` times the three passes (the Forest benchmark reports it).
 
 ## Auto exposure
 
@@ -647,4 +647,4 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 
 [Color pipeline](color-pipeline.md) · [Vulkan renderer](vulkan-renderer.md) · [Materials & meshes](materials-and-meshes.md) ·
 [Lighting](lighting.md) · [Rendering features (G6.6)](post-processing.md#ssao) ·
-[Forest showcase (G8d.8)](forest.md#rendering-phases-g8d1g8d8) · [Profiler](profiler.md)
+[Forest showcase (G8d.8)](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#rendering-phases-g8d1g8d8) · [Profiler](profiler.md)

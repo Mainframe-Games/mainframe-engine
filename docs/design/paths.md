@@ -213,7 +213,7 @@ Ground, is one `SetCurvePointsAction`.
   on a lift that ping-pongs up to a landing, a ferry between two pads, a turntable (`Turntable3D`, an
   `AnimatableBody3D` turned by code), a guard (`PathGuard3D`) on a patrol route with the hinted query, and a closed
   camera rail the panel can ride. `PathMarkers3D` shows each path in the game.
-- The Forest ([Forest](forest.md)): the fly-over (`ForestCameras`) is a closed `Curve3D` through the benchmark's
+- The Forest ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md)): the fly-over (`ForestCameras`) is a closed `Curve3D` through the benchmark's
   points sampled by arc length, still lifted 1.5 m clear of the ground and water per baked point; the benchmark
   (`ForestBenchmark`) flies an open `Curve3D` through the same points at a steady speed. Their own Catmull-Rom loops
   and arc-length tables are gone.

@@ -45,17 +45,20 @@ public sealed class DemoDownloaderTests : IDisposable
         Assert.Equal(DemoRelease.AssetUrl("1.2.3", ExampleProject.Forest), handler.Requests.Single().RequestUri);
     }
 
-    /// <summary>A <c>releases/latest</c> answer for <paramref name="tag"/> with these asset names.</summary>
+    /// <summary>A <c>releases/latest</c> answer for <paramref name="tag"/> with these asset names (each in its example's repository).</summary>
     private static string LatestRelease(string tag, params string[] assets)
     {
         var entries = assets.Select(name =>
-            $"{{ \"name\": \"{name}\", \"size\": 1000, \"browser_download_url\": \"{DemoRelease.ReleasesBaseUrl}/download/{tag}/{name}\" }}");
-        return $"{{ \"tag_name\": \"{tag}\", \"html_url\": \"{DemoRelease.ReleasesBaseUrl}/tag/{tag}\", \"assets\": [ {string.Join(", ", entries)} ] }}";
+            $"{{ \"name\": \"{name}\", \"size\": 1000, \"browser_download_url\": \"{DemoRelease.ReleasesBaseUrl(ExampleOf(name))}/download/{tag}/{name}\" }}");
+        return $"{{ \"tag_name\": \"{tag}\", \"html_url\": \"{DemoRelease.ReleasesBaseUrl(ExampleOf(assets.FirstOrDefault() ?? ""))}/tag/{tag}\", \"assets\": [ {string.Join(", ", entries)} ] }}";
+
+        static ExampleProject ExampleOf(string asset) =>
+            ExampleProject.All.FirstOrDefault(e => asset.StartsWith(e.AssetName + "-", StringComparison.Ordinal)) ?? ExampleProject.Demo;
     }
 
-    /// <summary>Answers the release feed with <paramref name="latestJson"/> and anything else with <paramref name="zip"/>.</summary>
+    /// <summary>Answers any repository's release feed with <paramref name="latestJson"/> and anything else with <paramref name="zip"/>.</summary>
     private static StubHandler FeedThenZip(string latestJson, byte[] zip) =>
-        new(request => request.RequestUri == ReleaseFeed.LatestReleaseUri
+        new(request => request.RequestUri!.AbsolutePath.EndsWith("/releases/latest", StringComparison.Ordinal)
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(latestJson) }
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zip) });
 
@@ -64,10 +67,10 @@ public sealed class DemoDownloaderTests : IDisposable
     [InlineData("1.5.0-rc.1")]
     public async Task DevelopmentBuildsDownloadTheLatestReleasesVersionedZip(string editorVersion)
     {
-        var handler = FeedThenZip(LatestRelease("v1.1.2", "MainframeEngine.Demo-v1.1.2.zip", "MainframeEngine.Forest-v1.1.2.zip"), ValidZip());
+        var handler = FeedThenZip(LatestRelease("v1.1.2", "MainframeEngine.Forest-v1.1.2.zip", "MainframeEngine.Neon-v1.1.2.zip"), ValidZip());
         await new DemoDownloader(new HttpClient(handler), editorVersion, Downloads, ExampleProject.Forest)
             .DownloadAsync(Request(), ct: TestContext.Current.CancellationToken);
-        Assert.Equal([ReleaseFeed.LatestReleaseUri, DemoRelease.AssetUrl("1.1.2", ExampleProject.Forest)],
+        Assert.Equal([DemoRelease.LatestReleaseUri(ExampleProject.Forest), DemoRelease.AssetUrl("1.1.2", ExampleProject.Forest)],
             handler.Requests.Select(r => r.RequestUri));
     }
 

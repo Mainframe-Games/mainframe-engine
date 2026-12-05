@@ -32,10 +32,16 @@ public sealed class DemoReleaseTests
     }
 
     [Fact]
-    public void TheForestHasItsOwnAsset()
+    public void TheShowcasesComeFromTheShowcaseRepository()
     {
-        Assert.Equal("https://github.com/Mainframe-Games/mainframe-engine/releases/download/v1.4.2/MainframeEngine.Forest-v1.4.2.zip",
+        // ADR 0289: the showcase repo tags its releases with the engine release they run on.
+        Assert.Equal("https://github.com/Mainframe-Games/mainframe-engine-showcase/releases/download/v1.4.2/MainframeEngine.Forest-v1.4.2.zip",
             DemoRelease.AssetUrl("1.4.2", ExampleProject.Forest).ToString());
+        Assert.Equal("https://github.com/Mainframe-Games/mainframe-engine-showcase/releases/download/v1.4.2/MainframeEngine.Neon-v1.4.2.zip",
+            DemoRelease.AssetUrl("1.4.2", ExampleProject.Neon).ToString());
+        Assert.Equal("https://api.github.com/repos/Mainframe-Games/mainframe-engine-showcase/releases/latest",
+            DemoRelease.LatestReleaseUri(ExampleProject.Neon).ToString());
+        Assert.Equal(ReleaseFeed.LatestReleaseUri, DemoRelease.LatestReleaseUri(ExampleProject.Demo));
     }
 
     [Theory]

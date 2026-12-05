@@ -339,7 +339,7 @@ ones. The Forest turns them off (its R1 glade was milky with both).
 ## Cinematic post (ADR 0168)
 
 The film look, all of it off by default ([ADR 0168](../../memory/decisions/0168-cinematic-post-chain.md); G8e.4 of the
-[Forest → Visual quality](forest.md#visual-quality-g8e)). In frame order:
+[Forest → Visual quality](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#visual-quality-g8e)). In frame order:
 
 ```mermaid
 flowchart LR
@@ -406,7 +406,7 @@ with it, 0.35 ms without) within their resolution on MoltenVK, which samples tim
 
 **The Forest** applies `Assets/Grading/forest-morning.cube` (`ForestGrade`, generated: warm white balance sparing the
 sky, a fitted tone curve, split toning, olive foliage, film saturation), vignette 0.2 and grain 0.015; R4 and R5 are photo
-shots with subtle depth of field ([forest.md](forest.md#the-look-forestscenecreateenvironment-the-sun-contentpostprocessmres)).
+shots with subtle depth of field ([forest.md](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#the-look-forestscenecreateenvironment-the-sun-contentpostprocessmres)).
 
 **The grade choice (G8e.7, [ADR 0175](../../memory/decisions/0175-forest-art-pass.md)).** ACES (the engine curve) stays
 the Forest's tonemapper. AgX, compared on R1, R3, R5 and R6 (`TonemapExposure` 1.6, a little brighter than ACES: R3's mean luminance 103

@@ -5,7 +5,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 solution := "MainframeEngine.slnx"
 # Folders with committed surface-shader SPIR-V (.slang, ADR 0237; canvas-shaders, shaders-check)
-surface_shader_folders := "Tests/MainframeEngine.RenderTests.Host/Assets Examples/Demo/Assets Examples/Neon/Assets Templates/MainframeEngine.Templates/content/mfgame/Assets"
+surface_shader_folders := "Tests/MainframeEngine.RenderTests.Host/Assets Examples/Demo/Assets Templates/MainframeEngine.Templates/content/mfgame/Assets"
 artifacts := justfile_directory() / "artifacts"
 
 # List recipes
@@ -128,69 +128,6 @@ qa-settings:
 # Capture the Demo scenes (alias of demo-screenshots)
 qa frames="240": (demo-screenshots frames)
 
-# The Forest example, a first-person walk, in Release (game flags after ++: --autowalk checks 0 B per frame, --no-capture)
-forest *args:
-    dotnet run --project Examples/Forest/Forest.Desktop -c Release -- {{args}}
-
-# The Forest's eight reference shots (R1–R8) into docs/images/forest at 2560x1440 → 1600 px wide; display awake (caffeinate -u)
-forest-screenshots frames="300":
-    build/forest-screenshots.sh {{frames}}
-
-# Forest benchmark: fly the spline at 1920x1080 (3D at 0.75, TAAU; --resolution 2560x1440, --scale 1), print p50/p90/p99, write JSON, compare with the baseline (--write-baseline; quiet machine)
-forest-bench *args:
-    build/forest-bench.sh {{args}}
-
-# Regenerate the Forest's app icon from Examples/Forest/Brand/*.svg: PNGs, forest.ico, forest.icns and the window icon Assets/Brand/icon.png (needs inkscape; .icns needs macOS)
-forest-brand:
-    build/brand/app-icon.sh Examples/Forest/Brand forest
-    mkdir -p Examples/Forest/Assets/Brand && cp Examples/Forest/Brand/png/icon-256.png Examples/Forest/Assets/Brand/icon.png
-
-# Build the Forest's log cabin (Assets/Art/Cabin/cabin.gltf) headless in Blender from Tools/cabin/build_cabin.py, then its .mfmeta sidecars (BLENDER=<path> overrides; args: --preview DIR, --verify DIR)
-forest-cabin *args:
-    "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" -b --factory-startup --python Examples/Forest/Tools/cabin/build_cabin.py -- {{args}}
-    python3 Examples/Forest/Tools/fetch_assets.py --only metas
-
-# Forest unit tests:the controller, the project file and the scene contract (no GPU, no LFS content)
-forest-test:
-    dotnet test Examples/Forest/Forest.Tests
-
-# Render the Forest's procedural sounds to Examples/Forest/artifacts/audio/*.wav (to listen to) and check their levels
-forest-audio:
-    dotnet test Examples/Forest/Forest.Tests --filter "FullyQualifiedName~ForestAudioRenderTests"
-
-# The Neon example, a first-person walk round a loft apartment, in Release (game flags after ++: --no-capture)
-neon *args:
-    dotnet run --project Examples/Neon/Neon.Desktop -c Release -- {{args}}
-
-# Neon unit tests: the controller, the interactables, the apartment's rooms and containment, the scene (no GPU; the apartment tests need the LFS model)
-neon-test:
-    dotnet test Examples/Neon/Neon.Tests
-
-# Neon's eight reference shots (N1–N8) into docs/images/neon (1920x1080 → 1600 px wide); display awake (caffeinate -u)
-neon-screenshots frames="240":
-    build/neon-screenshots.sh {{frames}}
-
-# Regenerate Neon's app icon from Examples/Neon/Brand/*.svg: PNGs, neon.ico, neon.icns and the window icon Assets/Brand/icon.png (needs inkscape; .icns needs macOS)
-neon-brand:
-    build/brand/app-icon.sh Examples/Neon/Brand neon
-    mkdir -p Examples/Neon/Assets/Brand && cp Examples/Neon/Brand/png/icon-256.png Examples/Neon/Assets/Brand/icon.png
-
-# Render Neon's synthesised soundscape to Examples/Neon/artifacts/audio/*.wav (mixes) and artifacts/audio/sounds/ (every sound) and check their levels
-neon-audio:
-    dotnet test Examples/Neon/Neon.Tests --filter "FullyQualifiedName~NeonAudioRenderTests"
-
-# Build Neon's apartment (Assets/Art/Apartment: apartment.gltf, resident.gltf): the posters, then headless Blender from Tools/apartment/build_apartment.py and build_resident.py (after fetch_mpfb_packs.py installs MPFB and its CC0 packs in your Blender), then .mfmeta sidecars (textures: python3 Examples/Neon/Tools/fetch_assets.py; BLENDER=<path> overrides; args: --preview DIR, --verify DIR)
-neon-art *args:
-    python3 Examples/Neon/Tools/apartment/make_posters.py
-    "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" -b --factory-startup --python Examples/Neon/Tools/apartment/build_apartment.py -- {{args}}
-    python3 Examples/Neon/Tools/apartment/fetch_mpfb_packs.py
-    "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" -b --factory-startup --python Examples/Neon/Tools/apartment/build_resident.py
-    python3 Examples/Neon/Tools/fetch_assets.py --only metas
-
-# Build Neon's city kit (Assets/Art/City: towers, rail, vehicles, signs glTFs and the signs.png words atlas; fetches Noto Sans JP into a cache) headless in Blender from Tools/city/build_city_kit.py (args: --preview DIR, --verify DIR, --no-atlas)
-neon-city-art *args:
-    "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" -b --factory-startup --python Examples/Neon/Tools/city/build_city_kit.py -- {{args}}
-
 # Create a game from the mfgame template against this checkout, build it and run it for N frames (CI job "template")
 template-smoke frames="30":
     build/template-smoke.sh "{{artifacts / "template-smoke"}}" {{frames}}
@@ -229,7 +166,7 @@ bench filter="*":
 bench-baseline:
     dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '*' --artifacts {{artifacts / "bench"}} --baseline-write Tests/MainframeEngine.Benchmarks/baseline.json
 
-# Publish + package the editor, the Demo and the Forest exactly like the release workflow (default RID: this machine's)
+# Publish + package the editor and the Demo exactly like the release workflow (default RID: this machine's)
 # Package a GameHost game for players with mf-export, the old package-game.sh arguments (docs/design/game-export.md): just package-game path/to/Game.Desktop.csproj osx-arm64 out/
 package-game csproj rid out *args:
     dotnet run --project Tools/MainframeEngine.Export.Cli -c Release -- {{csproj}} {{rid}} {{out}} {{args}}
@@ -247,8 +184,6 @@ publish-local rid="" version="0.0.0-local":
       -p:Version={{version}} -p:PublishReadyToRun=true -o "{{artifacts}}/publish/$rid"
     build/package-editor.sh "$rid" "{{version}}" "{{artifacts}}/publish/$rid" "{{artifacts}}/release"
     build/package-example.sh Demo "{{version}}" "{{artifacts}}/release"
-    build/package-example.sh Forest "{{version}}" "{{artifacts}}/release"
-    build/package-example.sh Neon "{{version}}" "{{artifacts}}/release"
 
 # Next release version the publish workflow would create (patch bump of the latest vX.Y.Z tag)
 next-version bump="patch":

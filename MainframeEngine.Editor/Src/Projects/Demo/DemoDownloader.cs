@@ -99,7 +99,7 @@ public sealed class DemoDownloader(HttpClient http, string editorVersion, string
         ReleaseInfo? latest;
         try
         {
-            latest = await new ReleaseFeed(http, editorVersion).GetLatestAsync(ct).ConfigureAwait(false);
+            latest = await new ReleaseFeed(http, editorVersion, DemoRelease.LatestReleaseUri(example)).GetLatestAsync(ct).ConfigureAwait(false);
         }
         catch (UpdateException e)
         {
