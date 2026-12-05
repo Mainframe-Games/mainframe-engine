@@ -37,12 +37,17 @@ public class DayNightTests
     [Fact]
     public void SunsetIsWarmerThanNoon()
     {
-        // A patch of open ground in front of the camera that no box shades at either hour.
-        var noon = Mean(Capture(Noon.Value, NoonFrame), 0.4f, 0.6f, 0.9f, 0.98f);
-        var sunset = Mean(Capture(Sunset.Value, SunsetFrame), 0.4f, 0.6f, 0.9f, 0.98f);
+        // The same patch of ground at both hours, in the sunset's sun-lit stripe between two box shadows (right of centre,
+        // below the sun) and in full sun at noon. A white sunset light would leave it about as neutral as noon.
+        var noon = Mean(Capture(Noon.Value, NoonFrame), 0.72f, 0.78f, 0.7f, 0.8f);
+        var sunset = Mean(Capture(Sunset.Value, SunsetFrame), 0.72f, 0.78f, 0.7f, 0.8f);
         var noonWarmth = noon.R / noon.B;
         var sunsetWarmth = sunset.R / sunset.B;
-        TestContext.Current.SendDiagnosticMessage($"Lit ground R/B: noon {noonWarmth:F2} {noon}, sunset {sunsetWarmth:F2} {sunset}");
+        TestContext.Current.SendDiagnosticMessage(
+            $"Lit ground R/B: noon {noonWarmth:F2} {noon} luminance {Luminance(noon):F3}, sunset {sunsetWarmth:F2} {sunset} luminance {Luminance(sunset):F3}");
+        // Lit, not black: a near-black patch's ratio is mostly 8-bit rounding.
+        Assert.True(Luminance(noon) > 0.08f && Luminance(sunset) > 0.08f,
+            $"the measured ground is not lit: luminance noon {Luminance(noon):F3}, sunset {Luminance(sunset):F3}");
         Assert.True(sunsetWarmth > noonWarmth * 1.5f, $"sunset ground R/B {sunsetWarmth:F2} is not 1.5 × noon's {noonWarmth:F2}");
     }
 
