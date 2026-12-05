@@ -22,7 +22,7 @@ public abstract class Light3D : Node3D
     /// <summary>The renderer-side light this node drives.</summary>
     public abstract Light Light { get; }
 
-    /// <summary>Linear RGB color.</summary>
+    /// <summary>Light colour, sRGB like a colour picker (the light converts it to linear when set).</summary>
     [Export]
     public Vector3 Color
     {
@@ -138,6 +138,17 @@ public class DirectionalLight3D : Light3D
     private readonly DirectionalLight _light = new();
 
     public override Light Light => _light;
+
+    /// <summary>
+    /// Replaces <see cref="Light3D.Color"/> and <see cref="Light3D.Energy"/> as the physical sky's sun illuminance
+    /// (xyz = sRGB colour, w = energy); null (default) uses them. Set it to the sun's unattenuated light when the node's
+    /// own colour already carries the atmosphere's transmittance. Not exported.
+    /// </summary>
+    public Vector4? SkyIlluminance
+    {
+        get => _light.SkyIlluminance;
+        set => _light.SkyIlluminance = value;
+    }
 
     /// <summary>Shadow cascades when this is the primary shadowed directional light, 1–4.</summary>
     [ExportGroup("Shadow Cascades")]

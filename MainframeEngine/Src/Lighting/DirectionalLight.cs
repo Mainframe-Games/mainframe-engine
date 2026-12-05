@@ -16,6 +16,12 @@ public class DirectionalLight : Light
     /// <summary>Largest <see cref="AngularDistance"/> (degrees); PCSS clamps its penumbra long before it.</summary>
     public const float MaxAngularDistance = 90f;
 
+    /// <summary>
+    /// The physical sky's sun illuminance when set (xyz = sRGB colour, w = energy, like <see cref="Light.Color"/> and
+    /// <see cref="Light.Intensity"/>) instead of those two; null (default) = they are used.
+    /// </summary>
+    public Vector4? SkyIlluminance { get; set; }
+
     private int _cascadeCount = DefaultCascadeCount;
     private float _splitLambda = DefaultCascadeSplitLambda;
     private float _maxShadowDistance = DefaultMaxShadowDistance;

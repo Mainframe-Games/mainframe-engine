@@ -402,15 +402,31 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     private void SyncPhysicalSun(SkyEnvironment env, Sky sky)
     {
         env.Physical = sky.PhysicalSettings;
-        if (_world?.Lights.DirectionalLights is [var light, ..])
+        ResolvePhysicalSun(sky, out var direction, out var color, out var intensity);
+        env.SunDirection = direction;
+        env.SunColor = color;
+        env.SunIntensity = intensity;
+    }
+
+    // A DirectionalLight's SkyIlluminance, when set, replaces its Color and Intensity here (the sky then does not
+    // attenuate a sun the caller already coloured with the atmosphere's transmittance).
+    internal void ResolvePhysicalSun(Sky sky, out Vector3 direction, out Vector3 color, out float intensity)
+    {
+        direction = sky.SunDirection;
+        color = sky.SunColor;
+        intensity = 1f;
+        if (_world?.Lights.DirectionalLights is not [var light, ..])
+            return;
+        direction = -light.Direction;
+        if (light is DirectionalLight { SkyIlluminance: { } s })
         {
-            env.SunDirection = -light.Direction;
-            env.SunColor = light.Color;
-            env.SunIntensity = light.Intensity;
+            color = new Vector3(s.X, s.Y, s.Z);
+            intensity = s.W;
         }
         else
         {
-            env.SunIntensity = 1f;
+            color = light.Color;
+            intensity = light.Intensity;
         }
     }
 
