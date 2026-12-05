@@ -244,4 +244,51 @@ public sealed class DayNightCycleTests
             prev = c.Moon.Energy;
         }
     }
+
+    [Fact]
+    public void SettingAPropertyToItsValueCausesNoStep()
+    {
+        var (_, c, _) = Make(true);
+        At(c, 10.5f);
+        var steps = c.SunSteps;
+        c.Latitude = c.Latitude;
+        c.DayOfYear = c.DayOfYear;
+        c.NorthDegrees = c.NorthDegrees;
+        c.SunIlluminance = c.SunIlluminance;
+        c.MoonEnergy = c.MoonEnergy;
+        c.MoonColor = c.MoonColor;
+        c.NightAmbientFloor = c.NightAmbientFloor;
+        c.Apply();
+        Assert.Equal(steps, c.SunSteps);
+    }
+
+    [Fact]
+    public void DrivesTheNightSky()
+    {
+        var (_, c, scene) = Make(true);
+        var sky = ((WorldEnvironment)scene.GetChild(0)).Sky!;
+        At(c, 12f);
+        Assert.Equal(0f, sky.NightFactor);
+        Assert.Equal(Vector3.Zero, sky.MoonColor);
+        At(c, 0f);
+        Assert.Equal(1f, sky.NightFactor);
+        Assert.Equal(SolarPosition.MoonDirection(0f, c.Latitude, c.DayOfYear, c.NorthDegrees), sky.MoonDirection);
+        Assert.Equal(c.MoonColor * (c.Moon.Energy / c.MoonEnergy), sky.MoonColor);
+    }
+
+    [Fact]
+    public void StarsTurnWithTheSun()
+    {
+        var (_, c, scene) = Make(true);
+        c.NorthDegrees = 30f;
+        var sky = ((WorldEnvironment)scene.GetChild(0)).Sky!;
+        At(c, 7f);
+        var r0 = sky.StarsRotation;
+        var sun0 = SolarPosition.SunDirection(7f, c.Latitude, c.DayOfYear, c.NorthDegrees);
+        At(c, 10f);
+        // The sky turns as one: the rotation between the two steps carries the sun along its path.
+        var turn = sky.StarsRotation * Quaternion.Conjugate(r0);
+        var expected = SolarPosition.SunDirection(10f, c.Latitude, c.DayOfYear, c.NorthDegrees);
+        Assert.True(Vector3.Distance(Vector3.Transform(sun0, turn), expected) < 1e-3f);
+    }
 }

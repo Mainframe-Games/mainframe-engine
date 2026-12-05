@@ -402,6 +402,14 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     private void SyncPhysicalSun(SkyEnvironment env, Sky sky)
     {
         env.Physical = sky.PhysicalSettings;
+        env.NightSkyColor = sky.NightSkyColor;
+        env.NightSkyEnergy = sky.NightSkyEnergy;
+        env.StarsEnergy = sky.StarsEnergy;
+        env.MoonAngularRadius = sky.MoonAngularRadius;
+        env.MoonDirection = sky.MoonDirection;
+        env.MoonColor = sky.MoonColor;
+        env.StarsRotation = sky.StarsRotation;
+        env.NightFactor = sky.NightFactor;
         ResolvePhysicalSun(sky, out var direction, out var color, out var intensity);
         env.SunDirection = direction;
         env.SunColor = color;
@@ -606,6 +614,37 @@ public class Sky : Resource
     /// <summary>The camera's height above sea level, in metres.</summary>
     [Export(Range = "0,20000,1")]
     public float AltitudeMeters { get; set; } = 300f;
+
+    // Night (physical only): the glow, stars and moon disc. The cycle (DayNightCycle) sets the runtime-only ones.
+
+    /// <summary>The night glow's colour (sRGB). It also lights the world through the sky's lighting capture.</summary>
+    [ExportGroup("Night")]
+    [Export]
+    public Vector3 NightSkyColor { get; set; } = new(0.10f, 0.18f, 0.42f);
+
+    /// <summary>The night glow's radiance; 0 (default) = off. Scaled by <see cref="NightFactor"/>.</summary>
+    [Export(Range = "0,16,0.001")]
+    public float NightSkyEnergy { get; set; }
+
+    /// <summary>The stars' brightness; 0 (default) = off. Scaled by <see cref="NightFactor"/>; they fade in a bright sky.</summary>
+    [Export(Range = "0,64,0.01")]
+    public float StarsEnergy { get; set; }
+
+    /// <summary>Angular radius of the moon disc in degrees (default 1.2, about 4.5 × the real moon's).</summary>
+    [Export(Range = "0,10,0.01")]
+    public float MoonAngularRadius { get; set; } = 1.2f;
+
+    /// <summary>World direction towards the moon (runtime; set by <see cref="DayNightCycle"/>).</summary>
+    public Vector3 MoonDirection { get; set; } = Vector3.UnitY;
+
+    /// <summary>The moon disc's colour (sRGB, already scaled by its brightness; zero = no moon; runtime).</summary>
+    public Vector3 MoonColor { get; set; }
+
+    /// <summary>Rotates the star field into the world (runtime; the cycle turns it about the celestial pole).</summary>
+    public Quaternion StarsRotation { get; set; } = Quaternion.Identity;
+
+    /// <summary>0 by day, 1 (default) at night: scales the night glow and the stars (runtime; the cycle sets 1 − daylight).</summary>
+    public float NightFactor { get; set; } = 1f;
 
     /// <summary>The physical-mode properties as the renderer's settings.</summary>
     public PhysicalSkySettings PhysicalSettings => new()

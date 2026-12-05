@@ -44,12 +44,12 @@ Every sky type, the physical one included, is captured through its own fragment 
 |---|---|
 | Set 0 | The per-frame shared set (`FrameContext`): camera (`invProjection`, `invViewRotation`); `Draw(camera)` calls `EnsureCamera` |
 | Set 1, binding 0 | `CombinedImageSampler` (Panoramic/Cubemap only), one shared set |
-| Push constants | `SkyParams` (96 B, below) |
+| Push constants | `SkyParams` (128 B, below) |
 | Texture | `GpuTexture`, `R8G8B8A8Srgb` (decoded to linear by the sampler), 1 mip. Panoramic: 2D image. Cubemap: 6 layers, `CubeCompatible`, Cube view. Uploaded by the upload queue at the start of the next frame (no queue wait). |
 | Sampler | Linear, ClampToEdge |
 | Pipeline | No vertex input, no cull, **depth test/write off**, no blend, dynamic viewport and scissor, HDR scene pass; layout from `FrameContext.CreatePipelineLayout` |
 
-### `SkyParams` (push constants, 96 B)
+### `SkyParams` (push constants, 128 B)
 
 | Offset | Field |
 |---|---|
@@ -59,6 +59,13 @@ Every sky type, the physical one included, is captured through its own fragment 
 | 48 | `vec4 sunDirection` |
 | 64 | `vec4 sunColorIntensity` (rgb colour, a intensity) |
 | 80 | `vec4 sun` (x = cos of angular radius, y = horizon sharpness, z = 1 in the lighting capture: no sun disk, w = view ray scale for `CustomFov`, 0 meaning 1) |
+| 96 | `vec4 night` (physical only: rgb = night glow, a = stars energy, both × `NightFactor`) |
+| 112 | `vec4 moon` (physical only: xyz = direction towards the moon, w = cos of its angular radius) |
+
+The physical sky repacks the fields it does not use: `groundColor` is the moon disc's linear colour (w = 1 when a moon
+is drawn) and `StarsRotation` (x, y, z, w) is in `skyColor.w`, `horizonColor.w`, `sunDirection.w` and `sun.y` (the
+full list is in `Sky.Physical.vk.frag.slang`'s header). 128 bytes is Vulkan's guaranteed push-constant minimum and
+`FrameContext.PushConstantSize`: the struct cannot grow further.
 
 Colours are authored in sRGB and decoded to linear in the shader; the sun (`SunColor × SunIntensity`,
 20 by default) is an HDR value that the tonemap rolls off instead of clipping

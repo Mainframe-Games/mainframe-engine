@@ -55,9 +55,28 @@ public class SkyEnvironment : IDisposable
     /// </summary>
     public PhysicalSkySettings Physical { get; set; } = new();
 
+    // ─── Night (physical only) ────────────────────────────────────────────────
+
+    /// <summary>The night glow's colour (sRGB): a uniform radiance added to the physical sky, lighting captures included.</summary>
+    public Vector3 NightSkyColor { get; set; } = new(0.10f, 0.18f, 0.42f);
+    /// <summary>The night glow's radiance; 0 (default) = off. Scaled by <see cref="NightFactor"/>.</summary>
+    public float NightSkyEnergy { get; set; }
+    /// <summary>The stars' brightness; 0 (default) = off. Scaled by <see cref="NightFactor"/>, never in lighting captures.</summary>
+    public float StarsEnergy { get; set; }
+    /// <summary>Angular radius of the moon disc in degrees (stylized: about 4.5 × the real moon's).</summary>
+    public float MoonAngularRadius { get; set; } = 1.2f;
+    /// <summary>World-space direction towards the moon.</summary>
+    public Vector3 MoonDirection { get; set; } = Vector3.UnitY;
+    /// <summary>The moon disc's colour (sRGB, already scaled by its brightness); zero (default) draws no moon.</summary>
+    public Vector3 MoonColor { get; set; }
+    /// <summary>Rotates the star field into the world (the sky's turn about the celestial pole).</summary>
+    public Quaternion StarsRotation { get; set; } = Quaternion.Identity;
+    /// <summary>How much of the night glow and stars shows: 0 by day, 1 (default) at night.</summary>
+    public float NightFactor { get; set; } = 1f;
+
     public SkyEnvironmentType Type { get; }
 
-    // ─── Push constants (must match SkyParams in the sky fragment shaders, 96 bytes) ───
+    // ─── Push constants (must match SkyParams in the sky fragment shaders, 128 bytes) ───
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct SkyParams
@@ -68,6 +87,8 @@ public class SkyEnvironment : IDisposable
         public Vector4 SunDirection;      // xyz = direction toward the sun
         public Vector4 SunColorIntensity; // rgb = colour, a = intensity
         public Vector4 Sun;               // x = cos(angular radius), y = horizon sharpness, z = 1 capture (no sun disk), w = ray scale (CustomFov; 0 = 1)
+        public Vector4 Night;             // physical: rgb = linear night glow, a = stars energy (both × NightFactor)
+        public Vector4 Moon;              // physical: xyz = direction towards the moon, w = cos(moon angular radius)
     }
 
     // ─── Vulkan state ─────────────────────────────────────────────────────────
@@ -255,13 +276,19 @@ public class SkyEnvironment : IDisposable
         var illuminance = PhysicalSunIlluminance;
         var transmittance = AtmosphereModel.SunTransmittance(atmosphere, physical.AltitudeMeters, sun);
         var radius = float.DegreesToRadians(SunAngularRadius * MathF.Max(physical.SunDiskScale, 0f));
+        var stars = StarsRotation;
+        var night = Math.Clamp(NightFactor, 0f, 1f);
+        var moon = MoonColor.X > 0f || MoonColor.Y > 0f || MoonColor.Z > 0f; // no colour, no moon disc
         return new SkyParams
         {
-            SkyColor = new Vector4(ViewRadius(atmosphere, physical), atmosphere.BottomRadius, atmosphere.TopRadius, 0f),
-            HorizonColor = new Vector4(illuminance * AtmosphereModel.RadianceScale, 0f),
-            SunDirection = new Vector4(sun, 0f),
+            SkyColor = new Vector4(ViewRadius(atmosphere, physical), atmosphere.BottomRadius, atmosphere.TopRadius, stars.X),
+            HorizonColor = new Vector4(illuminance * AtmosphereModel.RadianceScale, stars.Y),
+            GroundColor = moon ? new Vector4(ColorSpace.SrgbToLinear(MoonColor), 1f) : Vector4.Zero,
+            SunDirection = new Vector4(sun, stars.Z),
             SunColorIntensity = new Vector4(illuminance * transmittance * AtmosphereModel.SunDiscRadiance, 1f),
-            Sun = new Vector4(MathF.Cos(radius), 0f, 0f, 0f),
+            Sun = new Vector4(MathF.Cos(radius), stars.W, 0f, 0f),
+            Night = new Vector4(ColorSpace.SrgbToLinear(NightSkyColor) * (NightSkyEnergy * night), StarsEnergy * night),
+            Moon = moon ? new Vector4(SafeNormalize(MoonDirection), MathF.Cos(float.DegreesToRadians(MoonAngularRadius))) : Vector4.Zero,
         };
     }
 

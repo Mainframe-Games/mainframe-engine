@@ -1,4 +1,4 @@
-// Shared by the sky fragment shaders: SkyEnvironment's push constants (96 bytes) and the view ray of a
+// Shared by the sky fragment shaders: SkyEnvironment's push constants (128 bytes, Vulkan's guaranteed minimum) and the view ray of a
 // fullscreen-triangle fragment, reconstructed from the per-frame camera (set 0). Sky shaders end with
 // applySkyFog(color, ray) (fog.slang: height fog towards the horizon). They also render the sky into the image-based
 // lighting cube (SkyRadiance, ADR 0150) through the same camera data, one 90° view per face; sun.z = 1 marks that
@@ -17,6 +17,8 @@ struct SkyParams
     float4 sunColorIntensity; // rgb = sun colour, a = intensity multiplier
     float4 sun;               // x = cos(sun angular radius), y = horizon sharpness, z = 1 radiance capture (no sun disk),
                               // w = view ray scale for Sky.CustomFov (tan(custom/2) / tan(camera/2); 0 = 1, the camera's)
+    float4 night;             // physical only (Sky.Physical.vk.frag): rgb = night glow, a = stars energy
+    float4 moon;              // physical only: xyz = direction towards the moon, w = cos(moon angular radius)
 };
 
 [[vk::push_constant]] ConstantBuffer<SkyParams> sky;

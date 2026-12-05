@@ -5,7 +5,8 @@ namespace MainframeEngine;
 /// <summary>
 /// A sun and a moon over a day. Owns two <see cref="DirectionalLight3D"/> children (the sun first, so it stays the
 /// world's first directional light and the physical sky's sun), colours the sun from the atmosphere, hands the shadow
-/// cascades to whichever of the two is up, and follows the daylight with the world's ambient energy. Lights change only
+/// cascades to whichever of the two is up, follows the daylight with the world's ambient energy and drives a physical
+/// sky's night (glow and stars by <see cref="Sky.NightFactor"/>, the moon disc, the stars' turn). Lights change only
 /// when the sun has moved <see cref="SunStepDegrees"/>, so cached shadow cascades and the sky's bake stay stable
 /// between steps. Put it where the lights should live (the lights are placed by direction only).
 /// </summary>
@@ -66,6 +67,8 @@ public class DayNightCycle : Node
         get => _latitude;
         set
         {
+            if (_latitude == value)
+                return;
             _latitude = value;
             _applied = false; // the next Apply() steps with the new value
         }
@@ -78,6 +81,8 @@ public class DayNightCycle : Node
         get => _dayOfYear;
         set
         {
+            if (_dayOfYear == value)
+                return;
             _dayOfYear = value;
             _applied = false; // the next Apply() steps with the new value
         }
@@ -90,6 +95,8 @@ public class DayNightCycle : Node
         get => _northDegrees;
         set
         {
+            if (_northDegrees == value)
+                return;
             _northDegrees = value;
             _applied = false; // the next Apply() steps with the new value
         }
@@ -106,6 +113,8 @@ public class DayNightCycle : Node
         get => _sunIlluminance;
         set
         {
+            if (_sunIlluminance == value)
+                return;
             _sunIlluminance = value;
             _applied = false; // the next Apply() steps with the new value
         }
@@ -118,6 +127,8 @@ public class DayNightCycle : Node
         get => _moonEnergy;
         set
         {
+            if (_moonEnergy == value)
+                return;
             _moonEnergy = value;
             _applied = false; // the next Apply() steps with the new value
         }
@@ -130,6 +141,8 @@ public class DayNightCycle : Node
         get => _moonColor;
         set
         {
+            if (_moonColor == value)
+                return;
             _moonColor = value;
             _applied = false; // the next Apply() steps with the new value
         }
@@ -142,6 +155,8 @@ public class DayNightCycle : Node
         get => _nightAmbientFloor;
         set
         {
+            if (_nightAmbientFloor == value)
+                return;
             _nightAmbientFloor = value;
             _applied = false; // the next Apply() steps with the new value
         }
@@ -207,12 +222,30 @@ public class DayNightCycle : Node
         // Fades in over the first 5 degrees above the horizon, so moonrise after dark does not pop.
         Moon.Energy = MoonEnergy * Mathf.SmoothStep(-2f, -8f, elevation) * Mathf.SmoothStep(0f, 5f, moonElevation);
 
+        if (_environment?.Sky is { Mode: SkyEnvironmentType.Physical } night)
+        {
+            night.MoonDirection = moonDir;
+            night.MoonColor = MoonEnergy > 0f ? MoonColor * (Moon.Energy / MoonEnergy) : Vector3.Zero; // fades with the moon
+            night.StarsRotation = StarsRotation(Latitude, NorthDegrees, _timeOfDay);
+            night.NightFactor = 1f - Daylight;
+        }
+
         var sunCasts = elevation > ShadowSwapElevation;
         Sun.CastsShadows = sunCasts;
         Moon.CastsShadows = !sunCasts;
 
         if (_environment is not null)
             _environment.AmbientEnergy = Mathf.Lerp(NightAmbientFloor, 1f, Daylight) * _dayAmbient;
+    }
+
+    // The sky's turn about the celestial pole (north tilted up by the latitude), 15 degrees an hour, east to west like the
+    // sun (SolarPosition's frame: north is -Z rotated about +Y by northDegrees).
+    private static Quaternion StarsRotation(float latitude, float northDegrees, float hours)
+    {
+        var (sinLat, cosLat) = MathF.SinCos(Math.Clamp(latitude, -90f, 90f) * (MathF.PI / 180f));
+        var (sinN, cosN) = MathF.SinCos(northDegrees * (MathF.PI / 180f));
+        var pole = new Vector3(-cosLat * sinN, sinLat, -cosLat * cosN);
+        return Quaternion.CreateFromAxisAngle(pole, -15f * hours * (MathF.PI / 180f));
     }
 
     // The light shines along its -Z axis, so -Z points away from the body.
