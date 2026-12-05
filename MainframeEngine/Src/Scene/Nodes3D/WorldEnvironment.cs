@@ -152,6 +152,13 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     public float FogSunScatter { get; set; }
 
     /// <summary>
+    /// How far the fog's colour follows the sky (Godot's <c>fog_aerial_perspective</c>): 0 is <see cref="FogLightColor"/>,
+    /// 1 the sky's prefiltered radiance in the view direction, so the fog matches the sky at every hour. Needs a sky.
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float FogAerialPerspective { get; set; }
+
+    /// <summary>
     /// Fog lit by the sun through its shadow maps, so light shafts fall through gaps in any view (Godot's
     /// <c>volumetric_fog_enabled</c>; ADR 0171): a half-resolution ray march over <see cref="VolumetricFogLength"/> as a
     /// post effect of the main view (and of a post-processed <see cref="SubViewport"/>). Its density follows the height fog's
@@ -239,7 +246,8 @@ public class WorldEnvironment : Node, IRenderResourceOwner
             new Vector4(dir, WindStrength),
             new Vector4(WindFrequency, WindTurbulence, 24f, Math.Clamp(WindGusts, 0f, 1f)),
             new Vector4(fog, FogEnabled ? 1f + start : 0f),
-            new Vector4(FogDensity, FogHeight, FogHeightDensity, FogSunScatter));
+            new Vector4(FogDensity, FogHeight, FogHeightDensity, FogSunScatter),
+            Math.Clamp(FogAerialPerspective, 0f, 1f));
     }
 
     /// <summary>The volumetric fog packed for its post effect (linear colours; ADR 0171). A struct, no allocation.</summary>

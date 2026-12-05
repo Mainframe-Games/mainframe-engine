@@ -23,6 +23,13 @@ float fogHeightIntegral(float y, float density, float height, float heightDensit
 float3 fogLight(float3 viewDir)
 {
     float3 color = frame.fogColor.rgb;
+#ifdef MF_RADIANCE_MAP // shaders without set 0 binding 2 (sky, Text3D) keep the authored colour
+    if (frame.fogAerial > 0.0 && (environmentFlags() & kEnvSkySpecular) != 0u) // no sky: the authored colour
+    {
+        float3 sky = radianceMap.SampleLevel(float3(viewDir.x, max(viewDir.y, 0.05), viewDir.z), kRadianceMaxMip).rgb;
+        color = lerp(color, sky, frame.fogAerial);
+    }
+#endif
     float scatter = frame.fogParams.w;
     if (scatter > 0.0 && lights.counts.x > 0)
     {

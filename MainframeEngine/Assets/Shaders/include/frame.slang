@@ -40,7 +40,7 @@ struct FrameData
     // ADR 0174: an upscaled main view samples material textures at the output resolution's level of detail.
     float mipBias;            // log2(render scale): -0.42 at 0.75; 0 at native and in every other view
     float mipScale;           // exp2(mipBias): the factor on UV gradients (materialGrad)
-    float upscalePad0;
+    float fogAerial;          // WorldEnvironment.FogAerialPerspective (fog.slang fogLight): 0 = fogColor, 1 = the sky radiance
     float upscalePad1;
     // The world's terrain macro texture at binding 7 (ADR 0175, terrain_macro.slang; all 0 without one).
     float4 terrainMacroRect;   // xy = world XZ of the texture's corner (texel 0's edge), zw = 1 / its world size (1/m)
