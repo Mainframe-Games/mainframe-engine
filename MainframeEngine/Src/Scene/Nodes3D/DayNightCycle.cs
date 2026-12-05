@@ -1,0 +1,157 @@
+using System.Numerics;
+
+namespace MainframeEngine;
+
+/// <summary>
+/// A sun and a moon over a day. Owns two <see cref="DirectionalLight3D"/> children (the sun first, so it stays the
+/// world's first directional light and the physical sky's sun), colours the sun from the atmosphere, hands the shadow
+/// cascades to whichever of the two is up, and follows the daylight with the world's ambient energy. Lights change only
+/// when the sun has moved <see cref="SunStepDegrees"/>, so cached shadow cascades and the sky's bake stay stable
+/// between steps. Put it where the lights should live (the lights are placed by direction only).
+/// </summary>
+[EditorIcon("sun")]
+public class DayNightCycle : Node
+{
+    private const float ShadowSwapElevation = -4f;
+
+    private float _timeOfDay = 12f;
+    private bool _applied;
+    private Vector3 _lastSunDirection;
+    private WorldEnvironment? _environment;
+    private float _dayAmbient = 1f;
+
+    public DayNightCycle()
+    {
+        Sun = new DirectionalLight3D { Name = "Sun" };
+        Moon = new DirectionalLight3D { Name = "Moon", Energy = 0f, CastsShadows = false };
+        AddChild(Sun);
+        AddChild(Moon);
+    }
+
+    /// <summary>The sun light (the world's first directional light).</summary>
+    public DirectionalLight3D Sun { get; }
+
+    /// <summary>The moon light.</summary>
+    public DirectionalLight3D Moon { get; }
+
+    /// <summary>Hours since midnight; the setter wraps into [0, 24).</summary>
+    [Export(Range = "0,24,0.01")]
+    public float TimeOfDay
+    {
+        get => _timeOfDay;
+        set
+        {
+            if (!float.IsFinite(value))
+                return;
+            var t = value - 24f * MathF.Floor(value / 24f);
+            _timeOfDay = t >= 24f || t < 0f ? 0f : t;
+        }
+    }
+
+    /// <summary>Real seconds per 24 hours; 0 (default) pauses the clock.</summary>
+    [Export]
+    public float DayLengthSeconds { get; set; }
+
+    /// <summary>Observer latitude in degrees (north positive).</summary>
+    [Export(Range = "-90,90,0.1")]
+    public float Latitude { get; set; } = 40f;
+
+    /// <summary>Day of the year (1-365); sets the solar declination.</summary>
+    [Export(Range = "1,365,1")]
+    public int DayOfYear { get; set; } = 172;
+
+    /// <summary>Rotates the sun's path about the world's up axis.</summary>
+    [Export]
+    public float NorthDegrees { get; set; }
+
+    /// <summary>The sun must move this far (degrees) before the lights change.</summary>
+    [Export(Range = "0.01,5,0.01")]
+    public float SunStepDegrees { get; set; } = 0.25f;
+
+    /// <summary>The sun's light energy at full transmittance.</summary>
+    [Export(Range = "0,16,0.01")]
+    public float SunIlluminance { get; set; } = 1.2f;
+
+    /// <summary>The moon's light energy when it is up and the sun is well down (stylized).</summary>
+    [Export(Range = "0,16,0.01")]
+    public float MoonEnergy { get; set; } = 0.25f;
+
+    /// <summary>The moon light's colour, sRGB.</summary>
+    [Export]
+    public Vector3 MoonColor { get; set; } = new(0.55f, 0.65f, 1f);
+
+    /// <summary>The world's ambient energy at night, as a fraction of its day value.</summary>
+    [Export(Range = "0,1,0.01")]
+    public float NightAmbientFloor { get; set; } = 0.6f;
+
+    /// <summary>The sun's elevation above the horizon in degrees, as of the last step.</summary>
+    public float SunElevation { get; private set; }
+
+    /// <summary>0 at night, 1 by day, smooth through twilight, as of the last step.</summary>
+    public float Daylight { get; private set; }
+
+    /// <summary>How many steps have been applied (a benchmark reads it).</summary>
+    public long SunSteps { get; private set; }
+
+    protected override void OnReady()
+    {
+        base.OnReady();
+        _environment = GetWorld3D()?.Environment;
+        if (_environment is not null)
+            _dayAmbient = _environment.AmbientEnergy;
+        Apply();
+    }
+
+    protected override void OnProcess(in GameTime gameTime)
+    {
+        base.OnProcess(gameTime);
+        if (DayLengthSeconds > 0f)
+            TimeOfDay += 24f * gameTime.DeltaTime / DayLengthSeconds;
+        Apply();
+    }
+
+    internal void Apply()
+    {
+        var sunDir = SolarPosition.SunDirection(_timeOfDay, Latitude, DayOfYear, NorthDegrees);
+        if (_applied)
+        {
+            var cos = Math.Clamp(Vector3.Dot(sunDir, _lastSunDirection), -1f, 1f);
+            if (MathF.Acos(cos) * (180f / MathF.PI) < SunStepDegrees)
+                return;
+        }
+
+        _applied = true;
+        _lastSunDirection = sunDir;
+        SunSteps++;
+
+        var elevation = MathF.Asin(Math.Clamp(sunDir.Y, -1f, 1f)) * (180f / MathF.PI);
+        SunElevation = elevation;
+        Daylight = Mathf.SmoothStep(-8f, 4f, elevation);
+
+        var t = sunDir.Y < 0f ? Vector3.Zero : Vector3.One;
+        if (_environment?.Sky is { Mode: SkyEnvironmentType.Physical } sky)
+            t = sky.PhysicalSettings.SunTransmittance(sunDir);
+        var m = MathF.Max(t.X, MathF.Max(t.Y, t.Z));
+        Sun.Rotation = LightRotation(sunDir);
+        Sun.Color = m > 0f ? ColorSpace.LinearToSrgb(t / m) : Vector3.One;
+        Sun.Energy = SunIlluminance * m;
+        Sun.SkyIlluminance = new Vector4(1f, 1f, 1f, SunIlluminance);
+
+        var moonDir = SolarPosition.MoonDirection(_timeOfDay, Latitude, DayOfYear, NorthDegrees);
+        Moon.Rotation = LightRotation(moonDir);
+        Moon.Color = MoonColor;
+        Moon.Energy = moonDir.Y > 0f ? MoonEnergy * Mathf.SmoothStep(-2f, -8f, elevation) : 0f;
+
+        var sunCasts = elevation > ShadowSwapElevation;
+        Sun.CastsShadows = sunCasts;
+        Moon.CastsShadows = !sunCasts;
+
+        if (_environment is not null)
+            _environment.AmbientEnergy = Mathf.Lerp(NightAmbientFloor, 1f, Daylight) * _dayAmbient;
+    }
+
+    // The light shines along its -Z axis, so -Z points away from the body.
+    private static Quaternion LightRotation(Vector3 towardsBody) =>
+        Transform3D.BasisLookingAlong(-towardsBody, MathF.Abs(towardsBody.Y) > 0.999f ? Vector3.UnitZ : Vector3.UnitY)
+            .GetRotation();
+}

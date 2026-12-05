@@ -79,4 +79,10 @@ public sealed class SolarPositionTests
             Assert.Equal(1f, d.Length(), 1e-4f);
         }
     }
+
+    [Fact]
+    public void NoonSunIsSouthOfNorthernObserver()
+    {
+        Assert.True(SolarPosition.SunDirection(12f, 40f, 172, 0f).Z > 0f); // north is -Z
+    }
 }
