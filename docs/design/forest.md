@@ -343,7 +343,8 @@ The post-processing look is a resource file the editor tunes ([ADR 0169](../../m
 holds their first values. To tune it: `just editor Examples/Forest/project.mfproj` opens the forest scene with
 **Preview Post-Processing** on (the valley is generated in the editor too: `ForestValley` is a `[Tool]`); select
 `Environment`, Edit (pencil) on `Post Process`, open a group, change a value: the view follows at once, and Save writes
-`forest.mfres` with the scene. `Tests/QA/forest-post.qa` drives that and captures it.
+`forest.mfres` with the scene. [Tests/QA/demo-post.qa](../../Tests/QA/demo-post.qa) drives the same steps on the Demo's
+Particles scene.
 
 | Knob | Value | Why |
 |---|---|---|

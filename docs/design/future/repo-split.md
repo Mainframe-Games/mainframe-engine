@@ -51,7 +51,7 @@ examples, and the editor uses only the engine's public API (the one `InternalsVi
 | `MainframeEngine.Video/` + `LICENSE-CUTBACK` | `Examples/Neon/` | `Tools/` (all, incl. `MainframeEngine.Export`) |
 | `Tests/MainframeEngine.Editor.Tests/`, `.Video.Tests/` | `build/forest-*.sh`, `build/neon-screenshots.sh` | `Templates/`, `Native/` except `PluginHost/` |
 | `Tests/MainframeEngine.RenderTests/EditorRenderTests.cs` + its goldens | Forest/Neon `just` recipes | `Examples/Demo/`, `Tests/` (the rest) |
-| `Tests/QA/*.qa` that drive the editor | `Tests/QA/forest-*.qa` (rewritten, see below) | `build/macos/` (games use it), `build/package-example.sh` |
+| `Tests/QA/*.qa` that drive the editor (with `demo-open.qa`, `demo-post.qa`, which replaced the Forest's) | | `build/macos/` (games use it), `build/package-example.sh` |
 | `Native/PluginHost/` (`mfplughost`) + `MainframeEngine.Editor/runtimes/` | `docs/design/forest.md`, `neon.md` | `docs-site/` (engine-only), engine design docs |
 | `build/package-editor.sh`, `build/editor-icons/` | | ADRs 0001–0288 (history stays) |
 | `docs/design/editor*.md`, `video-editor.md`, `future/music-editor.md`, `future/sound-designer.md` | | |
@@ -225,7 +225,9 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 - [x] Phase 0a: [ADR 0289](../../../memory/decisions/0289-editor-and-showcase-repos.md) for the split.
 - [ ] Phase 0b: the `MainframeEngineVersion` property in the engine, with `EngineInfo.Version` unchanged for engine
       builds.
-- [ ] Phase 1: create `mainframe-engine-showcase` with `filter-repo` (Forest, Neon, their scripts, docs, QA), add
+- [x] Phase 0c: the editor QA scripts that opened the Forest rewritten against the Demo (`Tests/QA/demo-open.qa`,
+      `demo-post.qa`), so no editor script depends on the showcases.
+- [ ] Phase 1: create `mainframe-engine-showcase` with `filter-repo` (Forest, Neon, their scripts and docs), add
       `engine/`, repoint `MainframeEnginePath`, its `justfile`, CI and `publish.yml`, `mf-new-project`. Engine PR:
       delete the paths, the recipes, the release jobs, `surface_shader_folders` entries, `AGENTS.md`/docs mentions.
 - [ ] Phase 2a (engine, before the split): `EditorInfo.Version`; example downloads per repo; the bridge `ReleaseFeed`
@@ -239,8 +241,6 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 
 - Where does the Demo zip check (`--validate-demo-zip`, now an editor flag) live once the editor is gone: an `mfe`
   command, or an engine test? Owner, Phase 2a.
-- Do the editor QA scripts that open the Forest (`forest-open.qa`, `forest-post.qa`) move to the showcase repo (and run
-  the editor from a release), get rewritten against the Demo, or get dropped? Owner, Phase 1.
 - Should the editor repo track engine `main` automatically (a bot PR bumping `engine/` after each engine merge), or
   only by hand? Owner, after Phase 2b.
 - Do the music-editor and sound-designer docs move whole, or does the adaptive-music runtime part (`adaptive-music.md`,

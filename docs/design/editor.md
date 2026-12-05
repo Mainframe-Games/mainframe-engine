@@ -844,7 +844,8 @@ so the window keeps answering the OS (Mutter's "not responding" dialog asks afte
   worker holds game objects while their assembly unloads.
 - Without the splash (`EditorWorkspaceOptions.ShowSplash` off: tests, `--smoke`) jobs run at once and scenes open
   synchronously, as before.
-- **The Forest** (Debug, RTX 3070 Ti, `Tests/QA/forest-open.qa`): before, ~43 s with frames of 6.8 s (the valley), 9.9 s
+- **The Forest** (Debug, RTX 3070 Ti, measured with `forest-open.qa`, since replaced by
+  [Tests/QA/demo-open.qa](../../Tests/QA/demo-open.qa)): before, ~43 s with frames of 6.8 s (the valley), 9.9 s
   (texture decodes) and 4.8 s (the probe bake's scene); now ~16 s with no frame over ~1.1 s, and a reopen ~14 s under
   ~0.9 s.
 
@@ -1386,8 +1387,8 @@ icon), `logo-48.png` elsewhere. Window icon pixels are reordered for Silk's SDL 
   the scene under its UID; an imported LUT does not open; a slot's name spans the editor column (the buttons wrap below
   it; an empty slot's stay beside it) with the file's path in its tooltip; the Preview Post-Processing toggle switches the view (and 2D
   tabs have none). The walkthrough (`just qa-editor`) ends with a new profile edited inline (`16-post-profile`) and the
-  preview off (`17-post-preview-off`); [Tests/QA/forest-post.qa](../../Tests/QA/forest-post.qa) opens the Forest, its
-  `forest.mfres` and the preview.
+  preview off (`17-post-preview-off`); [Tests/QA/demo-post.qa](../../Tests/QA/demo-post.qa) opens the Demo's Particles
+  scene, its inline profile (Glow off and on) and the preview.
 - **Icon gates** ([IconTests](../../Tests/MainframeEngine.Editor.Tests/IconTests.cs)): the generated atlas matches
   `icons.txt` (every sheet, sizes, vendored SVGs); every icon the editor's RML, RCSS and C# reference (class lists,
   sprite references, `[EditorIcon]`, `Export(Icon)`, `Icon:` arguments, the resolvers) exists — a missing name fails the
@@ -1469,7 +1470,7 @@ lights with Shadows v2 cascades and atlas, Spine, physics crates, a glTF model),
 average, 9.0 ms p95** per frame (the 120 Hz display rate). Idle frames allocate nothing.
 
 **The Forest** (Release, hidden 1800 × 1100-point window at scale 2 without vsync, the view ≈ 2400 × 1630 px at Full;
-the trail camera of [forest-post.qa](../../Tests/QA/forest-post.qa); 300-frame runs; GPU timestamps per pass):
+the trail camera, `camera 64 18 180 14 -170 -8` in a QA script; 300-frame runs; GPU timestamps per pass):
 
 | 3D view | Post preview on | Post preview off |
 |---|---|---|

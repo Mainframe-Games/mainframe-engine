@@ -1,0 +1,30 @@
+# The Demo opens behind the loading window without blocking the editor (docs/design/editor.md#projects). Run from the
+# checkout, after cleaning the Demo so that opening it builds its game code (15–30 s, the window to cancel in: Demo
+# scenes open in under two seconds):
+#   dotnet clean Examples/Demo/Demo.slnx -v q
+#   dotnet run --project MainframeEngine.Editor -- Examples/Demo --hidden --qa-script Tests/QA/demo-open.qa \
+#     --qa-out artifacts/qa-demo-open
+# `state` logs the open's duration and its longest frame (the time the window went without events) and the open tabs.
+wait 40
+capture 01-demo-opening
+# Cancel while the game code builds: the build finishes, but no Demo scene opens (an Untitled tab), the editor goes on.
+click #cancel
+wait-for idle 600
+wait 10
+state
+capture 02-demo-cancelled
+# And it opens again, with its start scene (the game code is built now, so this takes under a second).
+open-project Examples/Demo
+wait-for project 600
+wait 10
+state
+capture 03-demo-open
+# A scene through the loading window, as the FileSystem panel opens it.
+command file.close
+wait 5
+open-loading Examples/Demo/Assets/Scenes/shaders.mfscene
+wait-for project 300
+wait 10
+state
+capture 04-demo-shaders-open
+quit
