@@ -153,7 +153,10 @@ public class WorldEnvironment : Node, IRenderResourceOwner
 
     /// <summary>
     /// How far the fog's colour follows the sky (Godot's <c>fog_aerial_perspective</c>): 0 is <see cref="FogLightColor"/>,
-    /// 1 the sky's prefiltered radiance in the view direction, so the fog matches the sky at every hour. Needs a sky.
+    /// 1 the sky just above the horizon in the view direction (from the sky's baked radiance), so the fog matches the sky
+    /// at every hour. Active only with a <see cref="Sky"/>, <see cref="ReflectedLightSource"/> not
+    /// <see cref="MainframeEngine.ReflectedLightSource.Disabled"/> and the radiance baked; otherwise (and on
+    /// <see cref="Label3D"/> text) the fog silently keeps <see cref="FogLightColor"/>.
     /// </summary>
     [Export(Range = "0,1,0.01")]
     public float FogAerialPerspective { get; set; }
