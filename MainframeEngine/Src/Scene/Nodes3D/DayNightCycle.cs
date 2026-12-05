@@ -177,8 +177,14 @@ public class DayNightCycle : Node
         _environment = GetWorld3D()?.Environment;
         if (_environment is not null)
             _dayAmbient = _environment.AmbientEnergy;
+        if (!SunLeads())
+            Log.Warning($"[DayNightCycle] '{Name}': another directional light is registered first, so it, not the Sun, drives the physical sky and the shadow cascades. Add the cycle before other directional lights.");
         Apply();
     }
+
+    /// <summary>True when the world's first directional light is this cycle's sun (or the world has none to compare).</summary>
+    internal bool SunLeads() =>
+        GetWorld3D()?.Lights.DirectionalLights is not { Count: > 0 } lights || ReferenceEquals(lights[0], Sun.Light);
 
     protected override void OnProcess(in GameTime gameTime)
     {

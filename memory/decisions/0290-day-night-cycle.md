@@ -33,7 +33,7 @@ Four facts of the engine shaped the design:
    as before) replaces the light's colour × energy as the sky's sun. The cycle sets it to the untinted sunlight, so the
    sky attenuates once.
 3. **One node, two child lights.** `DayNightCycle` owns `Sun` and `Moon` (`DirectionalLight3D`s) created in that order
-   and never hidden, so the sun is the first directional light all day and night and the sky renders real twilight as it
+   and never hidden, so the sun is the first directional light all day and night (as long as no other directional light is registered first; the cycle warns when one is) and the sky renders real twilight as it
    sinks. The moon is the sun's position 12 h later (a full moon every night), stylized brighter and bluer than a real
    one, fading in below −2° of sun and over its own first 5°.
 4. **One shadow caster at a time.** The cycle sets `CastsShadows` on the sun above −4° of elevation and on the moon below.
@@ -78,6 +78,7 @@ Four facts of the engine shaped the design:
 ## Revisit when
 
 - A game needs seasons, a phased or textured moon, or a moon on its own orbit.
-- The step spike (every cascade in one frame) shows in a benchmark: spread a step's re-render across cascades (its own
-  decision, with numbers).
+- The step spike shows in a benchmark (measured: about +3 ms GPU per step, mostly the sky LUT/IBL re-bake in GPU
+  other, about +0.5 ms the shadow cascades): make the sky re-bake cheaper or spread it (and the cascades) over
+  frames (its own decision, with numbers).
 - A game needs per-hour art control on top of the physical result (approach 3: tints over this API).

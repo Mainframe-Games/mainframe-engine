@@ -28,6 +28,20 @@ public sealed class DayNightCycleTests
         (l.Rotation, l.Color, l.Energy, l.CastsShadows, l.SkyIlluminance);
 
     [Fact]
+    public void SunLeadsUnlessAnotherDirectionalLightIsRegisteredFirst()
+    {
+        Assert.True(Make(true).Cycle.SunLeads());
+
+        var tree = new SceneTree();
+        var scene = new Node3D { Name = "Scene" };
+        scene.AddChild(new DirectionalLight3D());
+        var cycle = new DayNightCycle();
+        scene.AddChild(cycle);
+        tree.ChangeScene(scene);
+        Assert.False(cycle.SunLeads());
+    }
+
+    [Fact]
     public void SunStaysFirstDirectionalLightAllDay()
     {
         var (tree, c, _) = Make(true);

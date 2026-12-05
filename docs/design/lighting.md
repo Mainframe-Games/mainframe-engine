@@ -270,7 +270,7 @@ sunset because the atmosphere says so, not because of a colour curve.
 
 - **Lights.** The node owns two `DirectionalLight3D` children, `Sun` and `Moon`, created in its constructor in that
   order, so the sun is the world's first directional light (the physical sky's sun and the light shafts' light) all day
-  and night. Neither is ever hidden: hiding unregisters a light and showing it appends it at the end, which would
+  and night, as long as no other directional light is registered first (the cycle logs a warning when one is). Neither is ever hidden: hiding unregisters a light and showing it appends it at the end, which would
   make the moon the sky's sun. Lights are placed by direction only; put the node anywhere.
 - **Inputs:** `TimeOfDay` (hours, wrapped into [0, 24); solar time), `DayLengthSeconds` (real seconds per 24 h; 0, the
   default, pauses), `Latitude` (40), `DayOfYear` (172, the June solstice), `NorthDegrees` (rotates the path about +Y),
@@ -306,10 +306,12 @@ sunset because the atmosphere says so, not because of a colour curve.
 - Allocates nothing per frame (`day-night --count 3`, an allocation gate).
 
 ```csharp
-scene.AddChild(new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.1f, StarsEnergy = 8f },
+scene.AddChild(new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.1f, StarsEnergy = 1f },
                                       AmbientSource = AmbientSource.Sky, FogEnabled = true, FogAerialPerspective = 1f });
 scene.AddChild(new DayNightCycle { TimeOfDay = 10.5f, DayLengthSeconds = 24f * 60f }); // after the environment: it reads it when ready
 ```
+
+`StarsEnergy = 1f` suits a game camera; the render test scene uses 8 at 640×480 so the stars show at that size.
 
 ## Shadows
 
@@ -349,6 +351,8 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 
 ## Known issues
 
+- A `DirectionalLight3D` added to the world before a `DayNightCycle` becomes the physical sky's sun and takes the shadow
+  cascades; the cycle only warns once when it is ready. Add the cycle first.
 - Over the limits, the lights far from the camera are dropped (ADR 0217) with no warning, and a dropped lamp still
   disappears at once rather than fading out when it leaves the selection. Point-light shadow cubes go to the first
   four shadow-casting lights of the selection in the order added, not to the nearest four.
