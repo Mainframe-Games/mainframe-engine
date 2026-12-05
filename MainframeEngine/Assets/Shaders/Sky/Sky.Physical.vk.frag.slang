@@ -19,13 +19,18 @@
 
 [[vk::binding(0, 1)]] Sampler2D skyViewLut;
 
-// Stars: an octahedral grid of kStarCells² direction cells in the star frame, one star in about 3 % of cells, placed
-// and sized by a hash of the cell. A star is a Gaussian at least half a pixel wide whose total brightness stays the same
-// as it widens, so stars neither shimmer nor drop out as the camera turns or zooms out (no screen-space derivatives).
-static const float kStarCells = 2048.0;
-static const float kStarCellAngle = 3.5449 / kStarCells; // sqrt(4π) / cells: a cell's mean angular size (rad)
-static const float kStarRadius = 0.12;                   // in cells, before the pixel-size floor
-static const float kStarFade = 1e5;                      // stars fade out as the sky's luminance per unit sun rises
+// Stars: an octahedral grid of kStarCells² direction cells in the star frame, a star in about 48 % of cells (about
+// 126 000 on the sphere), placed and sized by a hash of the cell. A star is a Gaussian measured in true angle from its
+// direction (so the grid's smaller cells near its folds do not shrink it), at least 0.75 of a pixel in radius (sigma
+// about 0.53 px), with its total brightness kept as it widens: a star's sum over the pixels stays nearly the same
+// wherever it falls between them, so stars do not shimmer as the camera turns. The 3x3 neighbour cells are summed (wrapped
+// across the octahedral edges), so a star wider than its cell is not cut off. No screen-space derivatives.
+static const int kStarCells = 512;
+static const uint kStarFill = 31457u;    // of 65536: 48 % of cells hold a star
+static const float kStarRadius = 2.1e-4; // rad: the radius before the pixel-size floor (a telephoto view)
+// rad: the neighbours reach at least 1.1 of the smallest cells (0.566 × sqrt(4π) / 512 = 3.9e-3 rad), 2.5 radii
+static const float kStarMaxRadius = 1.7e-3;
+static const float kStarFade = 1e5;      // stars fade out as the sky's luminance per unit sun rises
 
 uint pcgHash(uint v)
 {
@@ -45,25 +50,56 @@ float2 octahedral(float3 n)
     return p * 0.5 + 0.5;
 }
 
+float3 octahedralDirection(float2 uv)
+{
+    float2 p = uv * 2.0 - 1.0;
+    float3 n = float3(p.x, 1.0 - abs(p.x) - abs(p.y), p.y);
+    if (n.y < 0.0)
+        n.xz = (1.0 - abs(n.zx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
+// A cell index past the grid's edge: the octahedral map mirrors each edge about its midpoint.
+int2 wrapStarCell(int2 c)
+{
+    const int last = kStarCells - 1;
+    if (c.x < 0 || c.x > last)
+        c = int2(clamp(c.x, 0, last), last - c.y);
+    if (c.y < 0 || c.y > last)
+        c = int2(last - c.x, clamp(c.y, 0, last));
+    return c;
+}
+
 float3 stars(float3 dir, float pixelAngle)
 {
     // Into the star frame: the inverse (conjugate) of StarsRotation.
     float3 q = -float3(sky.skyColor.w, sky.horizonColor.w, sky.sunDirection.w);
     float3 d = dir + 2.0 * cross(q, cross(q, dir) + sky.sun.y * dir);
-    float2 cell = octahedral(d) * kStarCells;
-    uint2 id = uint2(min(cell, kStarCells - 1.0));
-    uint h = pcgHash(id.x + pcgHash(id.y));
-    if ((h & 0xffffu) >= 1966u) // 3 % of cells
-        return float3(0.0);
-    uint h1 = pcgHash(h);
-    uint h2 = pcgHash(h1);
-    float2 centre = 0.3 + 0.4 * float2(hashUnit(h1), hashUnit(h1 >> 16u)); // inside the cell, clear of its edges
-    float2 offset = cell - float2(id) - centre;
-    float radius = clamp(0.5 * pixelAngle / kStarCellAngle, kStarRadius, 0.3);
-    float b = hashUnit(h2);
-    float brightness = b * b * b * (kStarRadius * kStarRadius) / (radius * radius);
-    float3 tint = lerp(float3(1.0, 0.85, 0.7), float3(0.75, 0.85, 1.0), hashUnit(h2 >> 16u));
-    return tint * brightness * exp(-dot(offset, offset) / (radius * radius));
+    int2 id = min(int2(octahedral(d) * float(kStarCells)), int2(kStarCells - 1));
+    float radius = clamp(0.75 * pixelAngle, kStarRadius, kStarMaxRadius);
+    float invRadius2 = 1.0 / (radius * radius);
+    float3 sum = float3(0.0);
+    for (int y = -1; y <= 1; y++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            int2 c = id + int2(x, y);
+            int2 w = wrapStarCell(c);
+            if (any(w != c) && all(abs(w - id) <= int2(1))) // wrapped onto a cell this loop already visits
+                continue;
+            uint h = pcgHash(uint(w.x) + pcgHash(uint(w.y)));
+            if ((h & 0xffffu) >= kStarFill)
+                continue;
+            uint h1 = pcgHash(h);
+            uint h2 = pcgHash(h1);
+            float2 centre = 0.1 + 0.8 * float2(hashUnit(h1), hashUnit(h1 >> 16u));
+            float3 offset = d - octahedralDirection((float2(w) + centre) / float(kStarCells)); // chord ≈ angle
+            float b = hashUnit(h2);
+            float3 tint = lerp(float3(1.0, 0.85, 0.7), float3(0.75, 0.85, 1.0), hashUnit(h2 >> 16u));
+            sum += tint * (b * b * b) * exp(-dot(offset, offset) * invRadius2);
+        }
+    }
+    return sum * (kStarRadius * kStarRadius * invRadius2);
 }
 
 // The sun disc's edge, for any disc: cos of its angular radius, the direction towards it.
@@ -97,7 +133,7 @@ float4 main([[vk::location(0)]] float2 inUV) : SV_Target0 // inUV: NDC
             // The LUT is per unit of sun illuminance, so the fade does not depend on the sun's energy.
             float fade = saturate(1.0 - dot(lut, float3(0.2126, 0.7152, 0.0722)) * PI * kStarFade);
             float rayScale = sky.sun.w > 0.0 ? sky.sun.w : 1.0;
-            float pixelAngle = 2.0 * rayScale / (frame.projection[1][1] * frame.viewport.y);
+            float pixelAngle = 2.0 * rayScale / abs(frame.projection[1][1] * frame.viewport.y); // the centre pixel, the widest
             if (fade > 0.0)
                 color += stars(dir, pixelAngle) * (sky.night.a * fade * (1.0 - moonMask));
         }
