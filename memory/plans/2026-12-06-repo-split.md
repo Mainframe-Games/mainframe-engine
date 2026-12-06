@@ -1,7 +1,7 @@
 # Plan: Split the editor and the showcases into their own repositories
 
 **Status:** in progress
-**Docs:** [proposal](../../docs/design/future/repo-split.md), [ADR 0289](../decisions/0289-editor-and-showcase-repos.md),
+**Docs:** [proposal](../../docs/design/repo-split.md), [ADR 0289](../decisions/0289-editor-and-showcase-repos.md),
 [release](../../docs/design/release.md), [editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md)
 **Started:** 2026-12-06
 

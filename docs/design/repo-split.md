@@ -1,7 +1,13 @@
-# Proposal: Split the editor and the showcases into their own repositories
+# Repository split: the editor and the showcases
 
-**Status:** accepted (2026-12-05)
+**Status:** shipped (2026-12-06): phases 0–2c. Moved from `docs/design/future/` when phase 2c landed; the design below
+is the proposal as accepted on 2026-12-05, with "Changes from the proposal" at the end.
 **Milestone:** none
+
+The engine is this repository. The editor and its video library are in
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor); Forest and Neon are in
+[mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase). Both have this repository as
+a git submodule at `engine/`.
 
 ## Problem
 
@@ -222,7 +228,7 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 
 ## Task list
 
-- [x] Phase 0a: [ADR 0289](../../../memory/decisions/0289-editor-and-showcase-repos.md) for the split.
+- [x] Phase 0a: [ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md) for the split.
 - [x] Phase 0b: the `MainframeEngineVersion` property in the engine, with `EngineInfo.Version` unchanged for engine
       builds.
 - [x] Phase 0c: the editor QA scripts that opened the Forest rewritten against the Demo (`Tests/QA/demo-open.qa`,
@@ -247,11 +253,39 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
   `music-effects.md`, `future/music-editor.md`, `future/sound-designer.md` and `future/wavetable-synth.md`;
   `adaptive-music.md` stays.
 
+## Changes from the proposal
+
+- **Demo zip check:** `--validate-demo-zip` runs in the editor repo's CI (job `demo-zip`, `just demo-zip-check`: it
+  packages the Demo from `engine/`), not in `mfe` or an engine test (owner, 2026-12-06). The engine's `template` job
+  dropped it.
+- **NativeAOT export check:** the editor test `NativeAotExportHasNoManagedAssemblies` is replaced here by
+  `build/template-smoke.sh` with `NATIVE_AOT=1 HEADLESS_ONLY=1` (symbols separate; no managed file, PDB or XML doc;
+  native symbols in the symbols zip; a headless run). CI's `native-aot` job runs it on each OS.
+- **Export library tests:** the 111 that need no editor (`ExportCli`, `ExportLibrary`, `ExportPlanAndValidation`,
+  `ExportRunner` and their fixture) stay in this repo, in `Tests/MainframeEngine.Tests/Export/`, since the library does.
+  The editor repo keeps `ExportEditorTests` and `ExportIntegrationTests`, and still has copies of the others.
+- **Editor render tests and benchmarks** are projects of their own in the editor repo, with copies (not links) of the
+  render-test helpers (`Gates`, `ImageComparison`, `HostRunner`, `RenderTestEnvironment`), so `HostRunner.RunEditor`
+  left this repo.
+- **Finding the engine:** the editor's `TemplateLocator` also looks for the checkout at `<dir>/engine`.
+- **Release guard:** the editor's `publish.yml` takes the engine version from `build/engine-version.sh` (the exact
+  `vX.Y.Z` tag of `engine/`) and fails without one. There is no `build/check-engine-tag.sh` or CI unit check for it.
+- **Version stamps:** no `VersionStampTests`. A build with `-p:MainframeEngineVersion=1.3.0
+  -p:MainframeEditorVersion=1.4.0` was checked by hand (engine 1.3.0, editor 1.4.0); `VersionTests` checks
+  `EditorBrand` reads `EditorInfo.Version`.
+- **First editor version:** the editor's `build/next-version.sh` gives `1.2.0` while its repo has no `vX.Y.Z` tag.
+- **Natives:** `mfplughost` is built and locked in the editor repo; this repo's `Native/`, `natives.yml` and
+  `natives.lock` cover only the engine's natives. Both locks were restamped (binaries unchanged) because the umbrella
+  `Native/CMakeLists.txt` changed.
+- **Engine release:** NuGet packages and the Demo zip only; no symbols zip (it held the editor's PDBs).
+- **Docs site:** the landing page vendors the Tabler icons it uses in `docs-site/src/icons/` (it read them from the
+  editor's folder).
+
 ## Related
 
-- [ADR 0289](../../../memory/decisions/0289-editor-and-showcase-repos.md): this split.
-- [ADR 0096](../../../memory/decisions/0096-macos-app-name.md): the editor's app name, "Mainframe Editor".
-- [ADR 0188](../../../memory/decisions/0188-engine-nuget-package.md): how games consume the engine.
-- [ADR 0218](../../../memory/decisions/0218-neon-example.md): Neon; [ADR 0155](../../../memory/decisions/0155-curve3d-river3d-forest-project.md): the Forest.
-- [ADR 0233](../../../memory/decisions/0233-mainframe-workflow-not-openspec.md): the shared workflow the new repos use.
-- [Editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md), [Release](../release.md), [Demo download](demo-download.md).
+- [ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md): this split.
+- [ADR 0096](../../memory/decisions/0096-macos-app-name.md): the editor's app name, "Mainframe Editor".
+- [ADR 0188](../../memory/decisions/0188-engine-nuget-package.md): how games consume the engine.
+- [ADR 0218](../../memory/decisions/0218-neon-example.md): Neon; [ADR 0155](../../memory/decisions/0155-curve3d-river3d-forest-project.md): the Forest.
+- [ADR 0233](../../memory/decisions/0233-mainframe-workflow-not-openspec.md): the shared workflow the new repos use.
+- [Editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md), [Release](release.md), [Demo download](future/demo-download.md).

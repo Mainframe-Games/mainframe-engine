@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** accepted
-- **Docs:** [docs/design/future/repo-split.md](../../docs/design/future/repo-split.md)
+- **Docs:** [docs/design/repo-split.md](../../docs/design/repo-split.md)
 
 ## Context
 
