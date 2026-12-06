@@ -12,7 +12,7 @@ public sealed class ReleaseFeedTests
         Assert.Equal(new ReleaseVersion(1, 0, 0), release.Version);
         Assert.Equal("v1.0.0", release.Tag);
         Assert.StartsWith("## What's Changed", release.Notes, StringComparison.Ordinal);
-        Assert.Equal("https://github.com/Mainframe-Games/mainframe-engine/releases/tag/v1.0.0", release.PageUrl.AbsoluteUri);
+        Assert.Equal("https://github.com/Mainframe-Games/mainframe-editor/releases/tag/v1.0.0", release.PageUrl.AbsoluteUri);
         Assert.Equal(3, release.Assets.Count);
         var linux = release.FindAsset("MainframeEditor-1.0.0-linux-x64.tar.gz")!;
         Assert.Equal(56920893, linux.Size);
@@ -50,6 +50,7 @@ public sealed class ReleaseFeedTests
         Assert.Equal(new ReleaseVersion(1, 1, 0), release!.Version);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(ReleaseFeed.LatestReleaseUri, request.RequestUri);
+        Assert.Equal("https://api.github.com/repos/Mainframe-Games/mainframe-editor/releases/latest", request.RequestUri!.ToString());
         Assert.Equal("MainframeEngine-Editor/1.0.0", request.Headers.UserAgent.ToString());
         Assert.Equal("application/vnd.github+json", request.Headers.Accept.ToString());
         Assert.Equal("2022-11-28", Assert.Single(request.Headers.GetValues("X-GitHub-Api-Version")));
@@ -59,12 +60,19 @@ public sealed class ReleaseFeedTests
     [InlineData(HttpStatusCode.Forbidden, "rate limit")]
     [InlineData(HttpStatusCode.TooManyRequests, "rate limit")]
     [InlineData(HttpStatusCode.InternalServerError, "500")]
-    [InlineData(HttpStatusCode.NotFound, "404")]
     public async Task ErrorStatusesThrowUpdateException(HttpStatusCode status, string expected)
     {
         using var http = new HttpClient(StubHandler.Status(status));
         var e = await Assert.ThrowsAsync<UpdateException>(() => new ReleaseFeed(http, "1.0.0").GetLatestAsync(TestContext.Current.CancellationToken));
         Assert.Contains(expected, e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARepositoryWithoutReleasesHasNoLatest()
+    {
+        // GitHub answers releases/latest with 404 until the first release (the editor repository right after the bridge).
+        using var http = new HttpClient(StubHandler.Status(HttpStatusCode.NotFound));
+        Assert.Null(await new ReleaseFeed(http, "1.0.0").GetLatestAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

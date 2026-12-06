@@ -47,7 +47,7 @@ public sealed class UpdateController(EditorWorkspace workspace, IUpdateService? 
 
     public string? InstallHint => service?.Install.Hint;
 
-    public string CurrentVersion => service?.CurrentVersion ?? EngineInfo.Version;
+    public string CurrentVersion => service?.CurrentVersion ?? EditorInfo.Version;
 
     /// <summary>Raised when anything the badges or the dialog show changed.</summary>
     public event Action? Changed;

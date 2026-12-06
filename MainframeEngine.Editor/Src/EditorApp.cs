@@ -111,8 +111,6 @@ public sealed class EditorApp : Engine, IEditorHost
     protected override void OnLoad()
     {
         base.OnLoad();
-        if (!EditorBrand.VersionsMatch)
-            Log.Error($"[Editor] Editor {EditorBrand.AssemblyVersion} is running engine core {EngineInfo.Version}; they ship in lock step. Reinstall the editor.");
         Tree.EditMode = true;
         // Godot's editor rule (ADR 0127): the game's code (loaded collectible by ProjectService) runs only in [Tool] types.
         Tree.EditModeScripts = static type => System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(type.Assembly) is { IsCollectible: true };

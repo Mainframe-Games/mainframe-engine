@@ -24,17 +24,16 @@ Each publish bumps the latest `vX.Y.Z` tag ([`build/next-version.sh`](../../buil
 `gh workflow run publish.yml --ref main -f bump=minor`. `just next-version [patch|minor|major]` prints what the next
 publish would create.
 
-**Engine and editor are versioned in lock step.** There is one version for the whole product: the release tag.
-`dotnet publish -p:Version=X.Y.Z` is a global MSBuild property, so it flows to every project in the build graph —
-the editor, the engine core, the generator and every referenced project get the same `X.Y.Z`. No project sets its
-own `Version`: the editor's build fails if its version differs from the engine core's (`CheckEngineVersionLockStep` in
-the editor's csproj, via `GetMainframeVersion` in `Directory.Build.targets`). At run time
-`EngineInfo.Version` is the single source of truth: the editor shows it (`EditorBrand.Version`; the window title ends in
-`Mainframe Editor vX.Y.Z`, as does the About box), checks at startup
-that its own assembly version matches the engine core it loaded (`EditorBrand.VersionsMatch`, an error otherwise),
-new projects record it in `project.mfproj` (`engineVersion`) and reference the `MainframeEngine` package of that
-version, the editor link handshake carries it, and the package ([distribution via NuGet](distribution-nuget.md)) uses
-it as its package version.
+**The editor and the engine have a version each** ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)),
+while both still release from this repository with one tag. `dotnet publish -p:Version=X.Y.Z` is a global MSBuild
+property, so it flows to every project in the build graph and stamps the editor and the engine core alike. A build that
+needs them apart passes `-p:MainframeEngineVersion=X.Y.Z` (the engine's projects, `Directory.Build.props`) and
+`-p:MainframeEditorVersion=X.Y.Z` (the editor, its csproj). At run time `EditorInfo.Version` is the editor's: the window
+title and the About box (`EditorBrand.Version`, `Mainframe Editor vX.Y.Z`), the updater and crash reports use it.
+`EngineInfo.Version` is the engine the editor was built against: new projects record it in `project.mfproj`
+(`engineVersion`) and reference the `MainframeEngine` package of that version, the example downloads take the zips of
+that release, the editor link handshake carries it, and the package ([distribution via NuGet](distribution-nuget.md))
+uses it as its package version.
 
 ## Publishing
 
@@ -103,7 +102,7 @@ flowchart LR
   Demo and builds `Demo.slnx` out of tree), so a Demo zip that is broken or only builds inside the repo fails before a release.
 - **Requirements on the user's machine.** Creating and playing game projects runs `dotnet build`, so the
   .NET 11 SDK must be installed even though the editor itself is self-contained. New projects restore the
-  `MainframeEngine` package of the editor's version from nuget.org (no engine checkout); the editor ships the `mfgame`
+  `MainframeEngine` package of the engine version the editor was built against from nuget.org (no engine checkout); the editor ships the `mfgame`
   template (`Templates/mfgame` next to the executable) for it.
 
 ## Release notes

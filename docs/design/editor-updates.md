@@ -33,7 +33,7 @@ updating without a click, updating the engine packages or game projects.
 At startup, on a background task, unless any of these hold:
 
 - `EditorSettings.CheckForUpdates` is `false` (Editor Settings checkbox "Check for updates at startup", default on);
-- the editor is a development build: `EngineInfo.Version` has a pre-release suffix (`0.0.0-dev`);
+- the editor is a development build: `EditorInfo.Version` has a pre-release suffix (`0.0.0-dev`);
 - the editor runs with `--smoke`, `--qa-script` or `--hidden` (tests and CI never touch the network).
 
 **Help › Check for Updates…** (`help.check_updates`) runs the same check on demand, ignores the setting, and reports
@@ -42,13 +42,16 @@ or the error.
 
 ### What counts as an update
 
-`GET https://api.github.com/repos/Mainframe-Games/mainframe-engine/releases/latest` (headers `Accept:
+`GET https://api.github.com/repos/Mainframe-Games/mainframe-editor/releases/latest` (headers `Accept:
 application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `User-Agent: MainframeEngine-Editor/X.Y.Z`; 10 s
-timeout; no token — the repository is public). `latest` already excludes drafts and pre-releases. The release is an
-update when:
+timeout; no token — the repository is public). `latest` already excludes drafts and pre-releases; a 404 (no release
+yet) is no update. Editors up to v1.1.x read `mainframe-engine/releases/latest`: the bridge release moved them to the
+editor's own repository ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)), and an older editor
+that finds an engine release without its build reports "no build for this platform" with a link to the editor's
+releases page. The release is an update when:
 
 1. `tag_name` is `vX.Y.Z` (three numeric parts, no suffix) and `X.Y.Z` is **strictly greater** than
-   `EngineInfo.Version` — never a downgrade;
+   `EditorInfo.Version` — never a downgrade;
 2. it has the asset for this platform: `MainframeEditor-X.Y.Z-<rid>.tar.gz` (`osx-arm64`, `linux-x64`) or
    `MainframeEditor-X.Y.Z-win-x64.zip` — the names [`build/package-editor.sh`](../../build/package-editor.sh)
    already produces. The RID comes from `OperatingSystem` + `RuntimeInformation.ProcessArchitecture`; any other

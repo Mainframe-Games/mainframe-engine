@@ -31,7 +31,7 @@ public static class EditorCrashReporting
         {
             Directory = crashDirectory,
             AppName = "Mainframe Editor",
-            AppVersion = EngineInfo.Version,
+            AppVersion = EditorInfo.Version,
             Editor = true,
             FileLog = log,
 #if DEBUG

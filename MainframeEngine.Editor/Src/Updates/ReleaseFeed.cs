@@ -12,13 +12,17 @@ namespace MainframeEngine.Editor;
 /// </summary>
 public sealed class ReleaseFeed(HttpClient http, string editorVersion, Uri? latestUri = null)
 {
-    public static readonly Uri LatestReleaseUri = new("https://api.github.com/repos/Mainframe-Games/mainframe-engine/releases/latest");
+    /// <summary>
+    /// The editor's own repository (ADR 0289). Editors up to v1.1.x read the engine repository's releases; the bridge
+    /// release moved them here, before the engine's releases stopped carrying the editor.
+    /// </summary>
+    public static readonly Uri LatestReleaseUri = new("https://api.github.com/repos/Mainframe-Games/mainframe-editor/releases/latest");
 
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private static readonly SearchValues<char> Hex = SearchValues.Create("0123456789abcdefABCDEF");
 
-    /// <summary>The latest release, or null when its tag is not <c>vX.Y.Z</c>.</summary>
+    /// <summary>The latest release, or null when its tag is not <c>vX.Y.Z</c> or there is no release yet (404).</summary>
     public async Task<ReleaseInfo?> GetLatestAsync(CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -32,6 +36,8 @@ public sealed class ReleaseFeed(HttpClient http, string editorVersion, Uri? late
             using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
                 throw new UpdateException("GitHub's rate limit for update checks was reached; try again in an hour.");
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return null;
             if (!response.IsSuccessStatusCode)
                 throw new UpdateException($"GitHub answered {(int)response.StatusCode} ({response.ReasonPhrase}).");
             var json = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);

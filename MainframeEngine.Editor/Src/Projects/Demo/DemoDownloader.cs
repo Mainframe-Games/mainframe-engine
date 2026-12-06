@@ -8,13 +8,13 @@ public sealed record DemoDownloadRequest(string ParentDirectory, string FolderNa
 }
 
 /// <summary>
-/// Downloads the zip of an example project (<c>example</c>, default: the Demo) for <c>editorVersion</c>, extracts and validates it in a work folder under
+/// Downloads the zip of an example project (<c>example</c>, default: the Demo) for <c>engineVersion</c>, extracts and validates it in a work folder under
 /// <c>downloadsDirectory</c> (the zip) and a hidden staging folder beside the destination (the extracted project, so the final
 /// move is a same-volume rename), points it at the engine and moves it to the destination. Runs off the UI thread; failures
 /// are <see cref="DemoDownloadException"/>s, cancellation is <see cref="OperationCanceledException"/>; either way the work
 /// files are deleted, the destination is not created and a parent folder the download had to create is removed again.
 /// </summary>
-public sealed class DemoDownloader(HttpClient http, string editorVersion, string downloadsDirectory, ExampleProject? example = null)
+public sealed class DemoDownloader(HttpClient http, string engineVersion, string downloadsDirectory, ExampleProject? example = null)
 {
     private const long MaxDownloadBytes = 1L << 30;
 
@@ -94,12 +94,12 @@ public sealed class DemoDownloader(HttpClient http, string editorVersion, string
     /// <summary>The zip's URL: this version's release, or on a development build the latest release's asset.</summary>
     private async Task<Uri> AssetUrlAsync(CancellationToken ct)
     {
-        if (!DemoRelease.IsDevelopment(editorVersion))
-            return DemoRelease.AssetUrl(editorVersion, example);
+        if (!DemoRelease.IsDevelopment(engineVersion))
+            return DemoRelease.AssetUrl(engineVersion, example);
         ReleaseInfo? latest;
         try
         {
-            latest = await new ReleaseFeed(http, editorVersion, DemoRelease.LatestReleaseUri(example)).GetLatestAsync(ct).ConfigureAwait(false);
+            latest = await new ReleaseFeed(http, engineVersion, DemoRelease.LatestReleaseUri(example)).GetLatestAsync(ct).ConfigureAwait(false);
         }
         catch (UpdateException e)
         {
@@ -107,7 +107,7 @@ public sealed class DemoDownloader(HttpClient http, string editorVersion, string
         }
 
         if (latest is null)
-            throw new DemoDownloadException("The latest release has no vX.Y.Z tag.");
+            throw new DemoDownloadException("There is no vX.Y.Z release yet.");
         return latest.FindAsset(DemoRelease.AssetName(latest.Tag, example))?.DownloadUrl
                ?? throw new DemoDownloadException($"The latest release ({latest.Tag}) has no {(example ?? ExampleProject.Demo).Title}.");
     }
@@ -116,7 +116,7 @@ public sealed class DemoDownloader(HttpClient http, string editorVersion, string
     {
         var url = await AssetUrlAsync(ct).ConfigureAwait(false);
         using var message = new HttpRequestMessage(HttpMethod.Get, url);
-        message.Headers.UserAgent.ParseAdd($"MainframeEngine-Editor/{editorVersion}");
+        message.Headers.UserAgent.ParseAdd($"MainframeEngine-Editor/{engineVersion}");
         HttpResponseMessage response;
         try
         {
@@ -130,7 +130,7 @@ public sealed class DemoDownloader(HttpClient http, string editorVersion, string
         using (response)
         {
             if (response.StatusCode == HttpStatusCode.NotFound)
-                throw new DemoDownloadException($"There is no published {(example ?? ExampleProject.Demo).Title} for this editor version (v{editorVersion}).");
+                throw new DemoDownloadException($"There is no published {(example ?? ExampleProject.Demo).Title} for engine v{engineVersion}.");
             if (!response.IsSuccessStatusCode)
                 throw new DemoDownloadException($"The demo download failed ({(int)response.StatusCode} {response.ReasonPhrase}).");
             var total = response.Content.Headers.ContentLength ?? -1;

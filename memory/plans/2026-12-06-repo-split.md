@@ -56,16 +56,19 @@ Phase 1, engine (this branch)
 - [x] Docs: README showcase sections and the landing page link to the new repo (the README/landing images stay);
       links to `forest.md`/`neon.md` and `Examples/` become absolute; AGENTS.md, getting-started, architecture overview,
       THIRD_PARTY_NOTICES. Verified by: `check.sh` passes; `just docs-build` builds.
-- [ ] Gates (`.agents/workflow.md`). Verified by: each passes.
+- [x] Gates (`.agents/workflow.md`). Verified by: each passes.
 
 Phase 2a, engine (the bridge release)
 
-- [ ] `EditorInfo.Version` for the editor's own version (title, About, updater, crash reports, user agent); New Project
+- [x] `EditorInfo.Version` for the editor's own version (title, About, updater, crash reports, user agent); New Project
       and Demo downloads keep `EngineInfo.Version`; drop `CheckEngineVersionLockStep` and `EditorBrand.VersionsMatch`
       (the proposal missed both: they enforce one version). Verified by: editor tests; a build with
-      `-p:MainframeEngineVersion=1.3.0` and an editor version of 1.4.0 shows each where it belongs.
-- [ ] `ReleaseFeed` reads `mainframe-editor` releases; `UnsupportedPlatform` links to them. Verified by:
-      `ReleaseFeedTests`, `UpdateCheckerTests`.
+      `-p:MainframeEngineVersion=1.3.0` and an editor version of 1.4.0 shows each where it belongs. (The editor csproj
+      takes `-p:MainframeEditorVersion`; that build stamped `MainframeEngine.dll` 1.3.0 and `MainframeEngine.Editor.dll`
+      1.4.0. Example downloads keep `EngineInfo.Version`; `DemoDownloader`'s parameter is now `engineVersion`.)
+- [x] `ReleaseFeed` reads `mainframe-editor` releases; `UnsupportedPlatform` links to them. Verified by:
+      `ReleaseFeedTests`, `UpdateCheckerTests`. (A 404 from `releases/latest` is no release, so the bridge reports
+      "up to date" until `mainframe-editor` has its first release.)
 - [ ] ~~`--validate-demo-zip` replacement (open question in the proposal; owner). Verified by: CI `template` job without the
       editor.~~ Owner, 2026-12-06: the check moves to the editor repo's CI (it packages the Demo from `engine/`); part of
       Phase 2b, and the engine's `template` job drops it in Phase 2c.

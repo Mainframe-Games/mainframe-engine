@@ -52,7 +52,7 @@ internal static class QaCrashSamples
             File.WriteAllBytes(copy, SceneSaver.ToJson(new Node3D { Name = "Recovered" }));
         var report = new CrashReport { Id = "0123456789abcdef0123456789abcdef", Kind = CrashKind.ManagedException, Timestamp = DateTime.UtcNow };
         report.App.Name = "Mainframe Editor";
-        report.App.Version = EngineInfo.Version;
+        report.App.Version = EditorInfo.Version;
         report.App.Editor = true;
         report.Exception.Add(new CrashException
         {

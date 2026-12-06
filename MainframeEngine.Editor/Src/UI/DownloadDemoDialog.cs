@@ -3,7 +3,7 @@ using MainframeEngine.UI.Rml;
 namespace MainframeEngine.Editor;
 
 /// <summary>
-/// Downloads an example project (<see cref="ExampleProject"/>: the Demo or the Forest) for this editor version into a chosen
+/// Downloads an example project (<see cref="ExampleProject"/>: the Demo or the Forest) for the engine this editor was built against into a chosen
 /// folder (<see cref="DemoDownloader"/>), then opens it like New Project does. Validation (engine checkout, location) blocks Download; a failed download shows its message and
 /// leaves Download enabled for a retry. Cancel stops a running download.
 /// </summary>

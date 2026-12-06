@@ -392,7 +392,7 @@ public sealed class UpdateApplier
             return 2;
         }
 
-        return new UpdateApplier { StagedRoot = staged, Rid = rid, ToVersion = EngineInfo.Version, UpdatesDirectory = updates, Log = Write }.Apply(request);
+        return new UpdateApplier { StagedRoot = staged, Rid = rid, ToVersion = EditorInfo.Version, UpdatesDirectory = updates, Log = Write }.Apply(request);
     }
 }
 

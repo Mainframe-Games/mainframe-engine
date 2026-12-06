@@ -20,7 +20,8 @@ public sealed record UpdateCheckResult(UpdateCheckStatus Status, ReleaseInfo? Re
         UpdateCheckStatus.UpdateAvailable => $"Mainframe Editor v{Release?.Version} is available (you have v{currentVersion}).",
         UpdateCheckStatus.UpToDate => $"Mainframe Editor v{currentVersion} is the latest version.",
         UpdateCheckStatus.DevelopmentBuild => $"This is a development build (v{currentVersion}); updates are offered to released builds only.",
-        UpdateCheckStatus.UnsupportedPlatform => "The latest release has no editor build for this platform.",
+        UpdateCheckStatus.UnsupportedPlatform =>
+            $"The latest release has no editor build for this platform. Look for one on {EditorBrand.ReleasesUrl}",
         _ => Error ?? "The update check failed.",
     };
 }

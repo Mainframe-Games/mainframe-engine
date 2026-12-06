@@ -9,7 +9,7 @@ namespace MainframeEngine.Editor;
 /// </summary>
 public interface IUpdateService
 {
-    /// <summary>The running editor's version (<see cref="EngineInfo.Version"/>).</summary>
+    /// <summary>The running editor's version (<see cref="EditorInfo.Version"/>).</summary>
     string CurrentVersion { get; }
 
     /// <summary>Where the editor is installed and whether it can be replaced in place.</summary>
@@ -45,7 +45,7 @@ public sealed class GitHubUpdateService : IUpdateService
             : InstallLocation.Inspect(AppContext.BaseDirectory, _rid));
     }
 
-    public string CurrentVersion => EngineInfo.Version;
+    public string CurrentVersion => EditorInfo.Version;
 
     public InstallLocation Install => _install.Value;
 

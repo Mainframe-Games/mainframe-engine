@@ -41,7 +41,8 @@ public sealed class DemoReleaseTests
             DemoRelease.AssetUrl("1.4.2", ExampleProject.Neon).ToString());
         Assert.Equal("https://api.github.com/repos/Mainframe-Games/mainframe-engine-showcase/releases/latest",
             DemoRelease.LatestReleaseUri(ExampleProject.Neon).ToString());
-        Assert.Equal(ReleaseFeed.LatestReleaseUri, DemoRelease.LatestReleaseUri(ExampleProject.Demo));
+        Assert.Equal("https://api.github.com/repos/Mainframe-Games/mainframe-engine/releases/latest",
+            DemoRelease.LatestReleaseUri(ExampleProject.Demo).ToString());
     }
 
     [Theory]

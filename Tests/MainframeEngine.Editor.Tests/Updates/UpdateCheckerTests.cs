@@ -61,7 +61,15 @@ public sealed class UpdateCheckerTests
     {
         var (result, _) = await Check(StubHandler.Json(ReleaseFixtures.Latest("v1.1.0", true, "osx-arm64")));
         Assert.Equal(UpdateCheckStatus.UnsupportedPlatform, result.Status);
-        Assert.Equal("The latest release has no editor build for this platform.", result.Describe("1.0.0"));
+        Assert.Equal("The latest release has no editor build for this platform. Look for one on " +
+                     "https://github.com/Mainframe-Games/mainframe-editor/releases", result.Describe("1.0.0"));
+    }
+
+    [Fact]
+    public async Task NoReleaseYetIsUpToDate()
+    {
+        var (result, _) = await Check(StubHandler.Status(HttpStatusCode.NotFound));
+        Assert.Equal(UpdateCheckStatus.UpToDate, result.Status);
     }
 
     [Fact]

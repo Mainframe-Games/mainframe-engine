@@ -691,7 +691,7 @@ public static partial class SongBaker
             files[path] = new JsonObject { ["size"] = f.Size, ["mtime"] = f.ModifiedTicks, ["sha256"] = f.Sha256 };
         var block = new JsonObject
         {
-            ["editor"] = EngineInfo.Version,
+            ["editor"] = EditorInfo.Version,
             ["date"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
             ["inputs"] = inputs,
         };

@@ -223,14 +223,14 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 ## Task list
 
 - [x] Phase 0a: [ADR 0289](../../../memory/decisions/0289-editor-and-showcase-repos.md) for the split.
-- [ ] Phase 0b: the `MainframeEngineVersion` property in the engine, with `EngineInfo.Version` unchanged for engine
+- [x] Phase 0b: the `MainframeEngineVersion` property in the engine, with `EngineInfo.Version` unchanged for engine
       builds.
 - [x] Phase 0c: the editor QA scripts that opened the Forest rewritten against the Demo (`Tests/QA/demo-open.qa`,
       `demo-post.qa`), so no editor script depends on the showcases.
-- [ ] Phase 1: create `mainframe-engine-showcase` with `filter-repo` (Forest, Neon, their scripts and docs), add
+- [x] Phase 1: create `mainframe-engine-showcase` with `filter-repo` (Forest, Neon, their scripts and docs), add
       `engine/`, repoint `MainframeEnginePath`, its `justfile`, CI and `publish.yml`, `mf-new-project`. Engine PR:
       delete the paths, the recipes, the release jobs, `surface_shader_folders` entries, `AGENTS.md`/docs mentions.
-- [ ] Phase 2a (engine, before the split): `EditorInfo.Version`; example downloads per repo; the bridge `ReleaseFeed`
+- [x] Phase 2a (engine, before the split): `EditorInfo.Version`; example downloads per repo; the bridge `ReleaseFeed`
       and the `UnsupportedPlatform` link. Ship as the bridge release. (The Demo zip check, `--validate-demo-zip`, moves to
       the editor repo's CI in Phase 2b: owner, 2026-12-06.)
 - [ ] Phase 2b: create `mainframe-editor` with `filter-repo`, add `engine/`, its `justfile`, CI, `publish.yml`,
