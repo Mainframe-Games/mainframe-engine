@@ -1,0 +1,91 @@
+---
+// The showcase page (docs/design/docs-site.md#showcase-page): the Forest and Neon, the games in the
+// mainframe-engine-showcase repository, each with what it shows and every screenshot (components/landing/games.ts).
+// The landing page's Showcase section shows six of each and links here.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { games, showcaseRepo } from '../components/landing/games';
+
+const base = import.meta.env.BASE_URL;
+const img = (p: string) => `${base}images/${p}`;
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Showcase',
+    description:
+      'The Forest and Neon: two first-person games made with Mainframe Engine, rendered in real time. Screenshots, what they show and their source.',
+    template: 'splash',
+    hero: {
+      title: 'Made with Mainframe',
+      tagline:
+        'Two first-person games built on the engine, each a real game project you can open in the editor. Every image is the engine rendering in real time.',
+      actions: [
+        { text: 'Source on GitHub', link: showcaseRepo, icon: 'github', variant: 'primary' },
+        { text: 'Releases', link: `${showcaseRepo}/releases`, icon: 'external', variant: 'minimal' },
+      ],
+    },
+    editUrl: false,
+    prev: false,
+    next: false,
+  }}
+>
+  <div class="mf-landing">
+    {
+      games.map((game) => (
+        <section id={game.id} class="mf-section mf-showcase not-content" aria-labelledby={`${game.id}-title`}>
+          <div class="mf-game__head">
+            <div>
+              <p class="mf-kicker">{game.tagline}</p>
+              <h2 id={`${game.id}-title`}>{game.name}</h2>
+              <p>{game.about}</p>
+              <div class="mf-game__actions">
+                <a class="mf-button mf-button--primary" href={`${showcaseRepo}/tree/main/Examples/${game.folder}`}>
+                  Source
+                </a>
+                <a class="mf-button" href={`${showcaseRepo}/blob/main/docs/design/${game.id}.md`}>How it was made</a>
+              </div>
+            </div>
+            <ul class="mf-game__shows">
+              {game.shows.map((s) => <li>{s}</li>)}
+            </ul>
+          </div>
+
+          <div class="mf-gallery mf-gallery--feature">
+            {game.shots.map((s) => (
+              <button class="mf-shot" type="button" data-full={img(s.src)} data-caption={`${s.title}: ${s.text}`}>
+                <img src={img(s.src)} width="1600" height="900" alt={`${s.title}: ${s.text}`} loading="lazy" decoding="async" />
+                <span class="mf-shot__caption">
+                  <strong>{s.title}</strong> {s.text}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <h3 class="mf-showcase__label">More shots <span>reference views and menus</span></h3>
+          <div class="mf-gallery">
+            {game.more.map((s) => (
+              <button class="mf-shot" type="button" data-full={img(s.src)} data-caption={`${s.title}: ${s.text}`}>
+                <img src={img(s.src)} width="1600" height="900" alt={`${s.title}: ${s.text}`} loading="lazy" decoding="async" />
+                <span class="mf-shot__caption">
+                  <strong>{s.title}</strong> {s.text}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))
+    }
+
+    <section class="mf-section mf-cta not-content">
+      <h2>Play them</h2>
+      <p>
+        Open the editor's Project Manager and press Download: the Forest and Neon come as projects you can play, read
+        and change.
+      </p>
+      <div class="mf-cta__actions">
+        <a class="mf-button mf-button--primary" href={base + '#editor'}>Get the editor</a>
+        <a class="mf-button" href={base + 'docs/'}>Read the docs</a>
+      </div>
+    </section>
+  </div>
+</StarlightPage>

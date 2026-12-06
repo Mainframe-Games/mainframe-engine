@@ -29,6 +29,7 @@ export default defineConfig({
       components: {
         Head: './src/components/Head.astro',
         Hero: './src/components/Hero.astro',
+        Search: './src/components/Search.astro',
         SocialIcons: './src/components/SocialIcons.astro',
       },
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
