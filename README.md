@@ -38,6 +38,11 @@ BRUTAL under the hood because work on this engine began well before BRUTAL was o
 development (milestones M0–M10 are done; see the [roadmap](docs/milestones.md)). Feel free to use it, and to send pull
 requests or feature requests in Issues 😁
 
+It is also an experiment in agentic development. The engine, the editor and the games are built with AI coding agents
+doing the work under my direction: they write the code, tests, docs and design decisions, run the gates and open the
+pull requests, following a shared workflow (`AGENTS.md`, `.agents/`, `memory/`). The question it tries to answer: can
+agentic workflows take a game from the ground up, engine included, all the way to something shippable?
+
 ---
 
 ## Why Mainframe?
