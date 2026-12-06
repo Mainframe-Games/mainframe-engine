@@ -603,8 +603,9 @@ sequenceDiagram
   with the logs still queued. A reader thread queues commands, which `GameSession.Update` applies on the game loop.
   Nothing on the game loop blocks: when more than `QueueCapacity` (4096) entries wait, new ones are dropped, counted and reported as
   `LogDropped`.
-- **Editor side** (`EditorLinkServer`): an async accept loop (cancelled on `Dispose`) writes the welcome to each new
-  connection before listing it; several games at once (each message carries a `GameId`; local `Connected`/
+- **Editor side** (`EditorLinkServer`): an accept thread of its own (not the thread pool's: a game not welcomed within
+  2 s reconnects, and a busy pool left the stale connection listed) polls the non-blocking listener every 100 ms (a
+  blocking accept would never return to `Dispose`) and writes the welcome to each new connection before listing it; several games at once (each message carries a `GameId`; local `Connected`/
   `Disconnected` markers); `TryRead` from the editor's main thread; `SendCommand(command)` to all or
   `SendCommand(gameId, command)`; `Disconnect(gameId?)`. Each game has its own send lock and a 2 s send timeout, so a game that stops reading is dropped without stalling the others. Received logs beyond 100 000 unread messages are dropped and
   counted.

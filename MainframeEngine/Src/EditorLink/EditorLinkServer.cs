@@ -31,8 +31,9 @@ public sealed class EditorLinkServer : IDisposable
     private static readonly byte[] WelcomeFrame = CreateWelcomeFrame();
 
     private readonly TcpListener _listener;
-    private readonly CancellationTokenSource _stopAccepting = new();
-    private readonly Task _acceptLoop;
+    private const int AcceptPollMicroseconds = 100_000;
+
+    private readonly Thread _acceptThread;
     private readonly ConcurrentQueue<EditorLinkMessage> _incoming = new();
     private readonly ConcurrentDictionary<int, FramedConnection> _games = new();
     private int _nextGameId;
@@ -49,8 +50,12 @@ public sealed class EditorLinkServer : IDisposable
         if (!OperatingSystem.IsWindows())
             _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true); // quick restarts
         _listener.Start();
+        _listener.Server.Blocking = false; // Accept after a poll must not wait for a peer that left the backlog meanwhile
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        _acceptLoop = Task.Run(AcceptAsync);
+        // Its own thread, not the pool's: a game not welcomed within EditorLinkClient.WelcomeTimeoutMilliseconds hangs up
+        // and reconnects, and a busy pool left the stale connection listed as a game.
+        _acceptThread = new Thread(Accept) { IsBackground = true, Name = "EditorLink server accept" };
+        _acceptThread.Start();
     }
 
     /// <summary>The port games connect to.</summary>
@@ -124,27 +129,28 @@ public sealed class EditorLinkServer : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        // Cancel the pending accept before closing: a blocking accept on a listener whose descriptor a child process also
-        // holds without FD_CLOEXEC is never unblocked by the close, which then waits for it forever.
-        _stopAccepting.Cancel();
+        // The accept thread never blocks in accept: one on a listener whose descriptor a child process also holds without
+        // FD_CLOEXEC is never unblocked by the close, which then waits for it forever. Its poll returns within 100 ms.
         _listener.Stop();
         Disconnect();
-        if (_acceptLoop.Wait(TimeSpan.FromSeconds(2)))
-            _stopAccepting.Dispose();
+        _acceptThread.Join(TimeSpan.FromSeconds(2));
     }
 
-    private async Task AcceptAsync()
+    private void Accept()
     {
         while (!_disposed)
         {
             Socket socket;
             try
             {
-                socket = await _listener.AcceptSocketAsync(_stopAccepting.Token).ConfigureAwait(false);
+                if (!_listener.Server.Poll(AcceptPollMicroseconds, SelectMode.SelectRead))
+                    continue;
+                socket = _listener.Server.Accept();
+                socket.Blocking = true; // BSDs give an accepted socket the listener's non-blocking mode
             }
-            catch (OperationCanceledException)
+            catch (SocketException e) when (e.SocketErrorCode == SocketError.WouldBlock)
             {
-                return;
+                continue; // the peer reset before it was accepted
             }
             catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException)
             {
