@@ -1,0 +1,8 @@
+---
+// Starlight's search, only on the docs (/docs/…): the landing page and the showcase page have none.
+import Default from '@astrojs/starlight/components/Search.astro';
+
+const inDocs = Astro.url.pathname.startsWith(import.meta.env.BASE_URL + 'docs/');
+---
+
+{inDocs && <Default />}

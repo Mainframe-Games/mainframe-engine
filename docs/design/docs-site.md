@@ -56,7 +56,8 @@ That builds `docs-site/dist` exactly as CI does, including the Pagefind search i
 | `docs-site/src/components/Head.astro` | Starlight's `<head>` plus the Mermaid renderer and the lightbox |
 | `docs-site/src/components/Lightbox.astro` | The lightbox: landing screenshots, docs images and Mermaid diagrams over the whole window (see [Lightbox](#lightbox)) |
 | `docs-site/src/components/Hero.astro` | Starlight's hero, replaced on the landing page by `LandingHero` |
-| `docs-site/src/components/SocialIcons.astro` | The header's **Docs** and **Download** links before Starlight's GitHub icon |
+| `docs-site/src/components/SocialIcons.astro` | The header's **Docs**, **Showcase** and **Download** links before Starlight's GitHub icon |
+| `docs-site/src/components/Search.astro` | Starlight's search, rendered only under `/docs/` (the landing and showcase pages have none) |
 | `docs-site/src/plugins/remark-mermaid.mjs` | Turns ` ```mermaid ` blocks into `<pre class="mermaid">` |
 | `docs-site/src/content.config.ts` | The Starlight docs collection |
 
@@ -137,8 +138,8 @@ The rest of the editor's look carries over too:
 
 ## Landing page
 
-`src/pages/index.astro` is a `StarlightPage` with the splash template, so it keeps Starlight's header, search, theme
-picker and fonts. Starlight's `Hero` component is overridden: on `/` it renders `LandingHero`, on any other page
+`src/pages/index.astro` is a `StarlightPage` with the splash template, so it keeps Starlight's header, theme picker and
+fonts (not the search: `Search.astro` shows it only on the docs). Starlight's `Hero` component is overridden: on `/` it renders `LandingHero`, on any other page
 Starlight's own hero. The sections are marked `not-content`, so Starlight's Markdown styles leave them alone. In page
 order: the hero, the showcase, why Mainframe, the audio tools, the features, the downloads and a closing call to action.
 
