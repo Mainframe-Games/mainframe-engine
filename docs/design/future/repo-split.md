@@ -235,7 +235,7 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
       the editor repo's CI in Phase 2b: owner, 2026-12-06.)
 - [x] Phase 2b: create `mainframe-editor` with `filter-repo`, add `engine/`, its `justfile`, CI, `publish.yml`,
       `natives.yml` (`mfplughost`), docs site, `mf-new-project`. First editor release `v1.2.0` or higher.
-- [ ] Phase 2c: engine PR deleting the editor, video library, editor tests, editor recipes and release jobs; landing page
+- [x] Phase 2c: engine PR deleting the editor, video library, editor tests, editor recipes and release jobs; landing page
       Editor section; `AGENTS.md`, architecture overview, testing and release docs.
 
 ## Open questions

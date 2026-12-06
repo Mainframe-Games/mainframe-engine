@@ -98,8 +98,9 @@ Phase 2c, engine
       PDB, XML or managed file; native symbols in the symbols zip). The export library's tests that need no editor
       (`ExportCli`, `ExportLibrary`, `ExportPlanAndValidation`, `ExportRunner` and their fixture) moved back into
       `Tests/MainframeEngine.Tests/Export/`; the editor repo keeps its copies until it drops them.
-- [ ] `Native/natives.lock`: removing PluginHost from `Native/CMakeLists.txt` changed every engine component's inputs
+- [x] `Native/natives.lock`: removing PluginHost from `Native/CMakeLists.txt` changed every engine component's inputs
       hash (binaries unchanged). Owner: restamp or rebuild through `natives.yml`. Verified by: `natives-lock.sh verify`.
+      Owner restamped it, 2026-12-06.
 
 ## Done when
 
