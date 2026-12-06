@@ -314,10 +314,12 @@ if find "$app_dir" "$packed" -name '*.po' | grep -q .; then
   exit 1
 fi
 if [ "${NATIVE_AOT:-0}" = "1" ]; then
-  # One native executable: the engine, the game and the Steamworks shim are compiled into it.
-  if find "$app_dir" -name '*.dll' | grep -q . || [ -e "$app_dir/steamworks" ] || [ -e "$app_dir/SmokeGame.Desktop.runtimeconfig.json" ]; then
+  # One native executable: the engine, the game and the Steamworks shim are compiled into it. mf-export itself fails a
+  # NativeAOT export that still has a managed assembly (ExportRunner.ManagedAssemblies reads PE metadata: native .dll
+  # files ship on Windows); here, no shim folder and no runtimeconfig.
+  if [ -e "$app_dir/steamworks" ] || [ -e "$app_dir/SmokeGame.Desktop.runtimeconfig.json" ]; then
     echo "template-smoke: the NativeAOT export still ships managed files:" >&2
-    find "$app_dir" -name '*.dll' -o -name 'steamworks' -o -name '*.runtimeconfig.json' >&2
+    find "$app_dir" -name 'steamworks' -o -name '*.runtimeconfig.json' >&2
     exit 1
   fi
   if grep -E 'warning IL[0-9]+' "$work/export.log" | grep -vE 'Silk\.NET|Microsoft\.Extensions\.DependencyModel|Facepunch\.Steamworks' | grep -q .; then
