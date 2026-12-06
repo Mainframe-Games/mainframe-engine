@@ -43,6 +43,10 @@ that wrap these light objects and register them with their world's `LightEnviron
   and the spot atlas tiles, do not change as the camera moves); the dropped ones follow. A list within its limit is
   left in the order added, and directional lights are never reordered (over `MaxDirectional`, the first four added
   are kept). Insertion sorts, allocation-free.
+- Lights at zero `Intensity` are not shaded: `SelectLights` moves them after the lit ones (within the limit too), and
+  the UBO and the shadow planner take only the leading lit lights (`ShadedPointCount`, `ShadedSpotCount`), so a
+  switched-off lamp costs no shader loop and no shadow map. Without a selection (no camera) a lit light after a dark
+  one is skipped until the next one.
 - `RenderServer.PrepareFrame` selects once per world per frame, before the shadow plan and any UBO write, with the
   camera of the view that renders that world: the root world with the main camera, a `SubViewport`'s own world with
   its camera (every viewport owns its world, so this is per view). A world with no camera that frame keeps its last
