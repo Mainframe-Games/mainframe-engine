@@ -67,10 +67,6 @@ if [ "$suite" = all ] || [ "$suite" = unit ]; then
     --logger "trx;LogFileName=unit-tests.trx" --results-directory TestResults "$@" || status=1
   dotnet run --project Tools/MainframeEngine.L10n -c Release --no-build -- \
     check --dir Examples/Demo/Assets/locale --msgfmt || status=1
-  run_tests Tests/MainframeEngine.Editor.Tests -c Release --no-build "${hang[@]}" \
-    --logger "trx;LogFileName=editor-tests.trx" --results-directory TestResults "$@" || status=1
-  run_tests Tests/MainframeEngine.Video.Tests -c Release --no-build "${hang[@]}" \
-    --logger "trx;LogFileName=video-tests.trx" --results-directory TestResults "$@" || status=1
 fi
 
 if [ "$suite" = all ] || [ "$suite" = render ]; then
@@ -91,13 +87,10 @@ fi
 
 if [ "$suite" = aot ]; then
   # NativeAOT (ADR 0259): ILC links with clang (in the image). The template game exported with nativeAot, unpacked
-  # and run headless (CI's template-job settings: Release, no slangc); then the export test with the real SDK.
+  # (symbols separate) and run headless (CI's template-job settings: Release, no slangc).
   NATIVE_AOT=1 CONFIGURATION=Release BUILD_ARGS=-p:CompileShaders=false xvfb-run -a -s "-screen 0 1280x1024x24" build/template-smoke.sh /work/artifacts/template-smoke-aot 30 || status=1
   mkdir -p /out/template-smoke-aot
   cp /work/artifacts/template-smoke-aot/export.log /out/template-smoke-aot/ 2>/dev/null || true
-  MAINFRAME_NATIVE_AOT_TESTS=1 dotnet test Tests/MainframeEngine.Editor.Tests -c Release --no-build \
-    --filter "FullyQualifiedName~NativeAotExportHasNoManagedAssemblies" \
-    --logger "trx;LogFileName=native-aot.trx" --logger "console;verbosity=normal" --results-directory TestResults "$@" || status=1
 fi
 
 mkdir -p /out

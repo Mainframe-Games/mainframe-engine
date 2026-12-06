@@ -26,8 +26,8 @@ Rebuild and Swap A/B](../images/editor-joints.png)
 | [`Physics/2D/Joints2D.cs`](../../MainframeEngine/Src/Physics/2D/Joints2D.cs), [`PhysicsSpace2D.Joints.cs`](../../MainframeEngine/Src/Physics/2D/PhysicsSpace2D.Joints.cs) | `Joint2D`, the six 2D types, `JointRecord2D` |
 | [`Physics/Ragdoll/`](../../MainframeEngine/Src/Physics/Ragdoll/) | `Ragdoll3D`, `PhysicalBone3D`, `PhysicalBoneSimulator3D`, `BoneDrive3D` (active ragdolls' internal drive nodes) |
 | [`Physics/3D/Constraints/PoseDrive.cs`](../../MainframeEngine/Src/Physics/3D/Constraints/PoseDrive.cs) | The active-ragdoll drive (ADR 0235): a soft angular block and soft linear rows, capped |
-| [`Editor/Src/Inspector/JointInspector.cs`](../../MainframeEngine.Editor/Src/Inspector/JointInspector.cs), [`Skeleton3DInspector.cs`](../../MainframeEngine.Editor/Src/Inspector/Skeleton3DInspector.cs) | Rebuild, Swap A/B; Create physical skeleton |
-| [`Editor/Src/Viewport/Handles/JointHandles.cs`](../../MainframeEngine.Editor/Src/Viewport/Handles/JointHandles.cs) | The limit handles (G9.7): `JointFrame`, the shared angle and drawing math, a provider per joint type |
+| [`Editor/Src/Inspector/JointInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/JointInspector.cs), [`Skeleton3DInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/Skeleton3DInspector.cs) | Rebuild, Swap A/B; Create physical skeleton |
+| [`Editor/Src/Viewport/Handles/JointHandles.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Viewport/Handles/JointHandles.cs) | The limit handles (G9.7): `JointFrame`, the shared angle and drawing math, a provider per joint type |
 
 Every Jitter2 and Box2D call stays in `Src/Physics` (the pinned-version rule in [Physics → Libraries](physics.md#libraries)).
 
@@ -163,7 +163,7 @@ limit arc and current angle; a slider's track, limit ticks and position; a cone-
 spring's zigzag; a weld's box; the 2D equivalents. Amber, red when stretched (more than 5 cm/5 px, or past a distance
 joint's maximum), grey when pending, disabled or broken. Lines follow the bodies' interpolated poses.
 
-The editor ([Editor](editor.md)):
+The editor ([Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md)):
 
 - **Selected joint:** `DrawDebug` in the selection colour on top, and a line to each body its paths name (a red marker
   for a path that names none).
@@ -181,7 +181,7 @@ The editor ([Editor](editor.md)):
 ![Dragging the upper limit of a rope bridge hinge: the limit arc in light blue with a handle at each end, the Upper
 Angle label, and the inspector's Upper Angle Degrees following](../images/editor-joint-limits.png)
 
-A selected joint's limits are [handles](editor.md#range-handles-and-the-handle-api) (G7.3's API, one
+A selected joint's limits are [handles](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#range-handles-and-the-handle-api) (G7.3's API, one
 `IHandleProvider` per type in `JointHandles.cs`): a drag is one undo entry ("Set Upper Angle Degrees on Hinge5"), Esc or
 a right click puts it back, Snap snaps angles to the rotate step and distances to the move step, and values clamp to the
 property's `Range`. They sit on the joint's frame at its node (the editor never steps physics, so that is where the
@@ -344,7 +344,7 @@ nothing.
   undo step. `JointHandleTests`: every type's provider and handle positions, angles from the ray (and the edge-on
   fallback), snapping, clamping, lower ≤ upper, hollow handles that turn a limit on, the ±180° stop, the physical bone's
   joint frame, the 2D types, a viewport drag that is one undo entry and Esc that restores it, and 0 B per frame.
-  `just qa-editor` selects the bridge hinge, drags its upper limit and creates the character's physical skeleton.
+  The editor repo's walkthrough QA selects the bridge hinge, drags its upper limit and creates the character's physical skeleton.
 - **Render test** `physics-joints`: a hinged bridge, a cone-twist mannequin and a broken weld with the joint debug
   draw, frame 90 (moltenvk golden; lavapipe still to record).
 - **Demo** (`PhysicsJointsSceneTests`): the bridge holds, the sign's weld breaks and resets, the mannequin falls and
@@ -395,5 +395,5 @@ three phases; the proposal now lives on this page. What changed while building i
 
 ## Related
 
-[Physics](physics.md) · [Animation](animation.md) · [Editor](editor.md) · [Demo](demo.md) · [Testing](testing.md) ·
+[Physics](physics.md) · [Animation](animation.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Demo](demo.md) · [Testing](testing.md) ·
 [Scene graph and nodes](scene-graph-and-nodes.md) · [Networking](networking.md)

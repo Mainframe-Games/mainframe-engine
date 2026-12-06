@@ -316,7 +316,6 @@
 }
 
 /* Cards that light up under the pointer (index.astro sets --mx/--my). */
-.mf-os-card,
 .mf-feature {
   position: relative;
   border: 1px solid var(--sl-color-hairline);
@@ -331,138 +330,11 @@
     border-color 0.3s,
     box-shadow 0.3s;
 }
-.mf-os-card:hover,
 .mf-feature:hover,
-.mf-os-card:focus-visible,
 .mf-feature:focus-visible {
   transform: translateY(-4px);
   border-color: color-mix(in srgb, var(--sl-color-accent) 70%, transparent);
   box-shadow: 0 18px 40px -18px var(--mf-card-shadow), 0 0 0 1px rgba(59, 130, 246, 0.15);
-}
-
-/* ── Download ─────────────────────────────────────────────────────────────── */
-
-.mf-download__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 1.25rem;
-}
-.mf-os-card {
-  display: grid;
-  grid-template-rows: auto auto auto 1fr auto;
-  justify-items: center;
-  align-items: start;
-  gap: 0.3rem;
-  padding: 2rem 1.25rem 1.5rem;
-  text-align: center;
-}
-.mf-os-card__icon {
-  display: grid;
-  place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin-bottom: 0.5rem;
-  color: var(--sl-color-white);
-}
-.mf-os-card__icon svg {
-  width: 2.6rem;
-  height: 2.6rem;
-}
-.mf-os-card__name {
-  font-size: var(--sl-text-xl);
-  font-weight: 700;
-  color: var(--sl-color-white);
-}
-.mf-os-card__arch {
-  font-size: var(--sl-text-sm);
-  color: var(--sl-color-gray-3);
-}
-.mf-os-card__file {
-  max-width: 100%;
-  margin-top: 0.4rem;
-  padding: 0.15rem 0.45rem;
-  overflow-wrap: anywhere;
-  border-radius: 4px;
-  background: var(--mf-field);
-  font-family: var(--__sl-font-mono);
-  font-size: var(--sl-text-2xs, 0.75rem);
-  color: var(--sl-color-gray-3);
-}
-.mf-os-card__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 1rem;
-  padding: 0.5rem 1.1rem;
-  border: 1px solid var(--sl-color-hairline-light);
-  border-radius: 4px;
-  font-weight: 600;
-  font-size: var(--sl-text-sm);
-  color: var(--sl-color-white);
-  transition: background-color 0.2s, border-color 0.2s;
-}
-.mf-os-card:hover .mf-os-card__cta,
-.mf-os-card[data-recommended] .mf-os-card__cta {
-  border-color: #3b82f6;
-  background: #3b82f6;
-  color: #ffffff;
-}
-.mf-os-card__badge {
-  position: absolute;
-  top: -0.7rem;
-  left: 50%;
-  translate: -50% 0;
-  display: none;
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  background: var(--mf-brand-amber);
-  color: #15171c;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.mf-os-card[data-recommended] .mf-os-card__badge {
-  display: block;
-}
-/* The visitor's OS: a light running around its border. */
-.mf-os-card[data-recommended] {
-  border-color: transparent;
-}
-.mf-os-card[data-recommended]::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  padding: 1px;
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--mf-angle),
-    #3b82f6 0deg,
-    #3b82f6 200deg,
-    var(--mf-brand-cyan) 260deg,
-    var(--mf-brand-amber) 300deg,
-    #3b82f6 360deg
-  );
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  animation: mf-spin 4s linear infinite;
-  pointer-events: none;
-}
-.mf-download__notes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.35rem 1.5rem;
-  margin: 1.5rem auto 0;
-  max-width: 52rem;
-  text-align: center;
-  font-size: var(--sl-text-sm);
-  color: var(--sl-color-gray-3);
-}
-.mf-download__notes a {
-  color: var(--sl-color-text-accent);
 }
 
 /* ── Features ─────────────────────────────────────────────────────────────── */
@@ -580,181 +452,8 @@
   color: var(--sl-color-gray-3);
 }
 
-/* ── Audio tools (the DAW) ───────────────────────────────────────────────── */
-
-.mf-eq {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 4px;
-  height: 2.75rem;
-  margin-bottom: 1rem;
-}
-.mf-eq span {
-  width: 6px;
-  height: 100%;
-  border-radius: 2px;
-  background: linear-gradient(to top, #3b82f6 0%, var(--mf-brand-cyan) 65%, var(--mf-brand-amber) 100%);
-  transform-origin: bottom;
-  transform: scaleY(0.25);
-  /* Each bar has its own speed and phase (Daw.astro): no two move together. */
-  animation: mf-eq var(--dur) var(--delay) ease-in-out infinite alternate;
-}
-/* Screenshot overlays, in percent of editor-song.png / editor-sound-designer.png (1600 × 960). */
-.mf-overlay {
-  position: absolute;
-  pointer-events: none;
-}
-.mf-playhead {
-  width: 2px;
-  border-radius: 1px;
-  background: #f8fafc;
-  box-shadow: 0 0 10px 2px rgba(56, 189, 248, 0.85);
-}
-/* The Demo song in music mode: 8 bars at 140 BPM = 13.71 s. The arrangement's bars 1–9 span x 192–791 px; its ruler and
-   four lanes y 98–292 px. */
-.mf-playhead--arrange {
-  top: 10.2%;
-  height: 20.2%;
-  animation: mf-arrange 13.71s linear infinite;
-}
-/* The piano roll shows the first 4.21 bars of the Lead clip (x 53–1600 px, y 488–905 px): 52.6 % of the song. */
-.mf-playhead--roll {
-  top: 50.8%;
-  height: 43.4%;
-  animation: mf-roll 13.71s linear infinite;
-}
-/* The sound designer's header (x 1278–1584 px, y 160–326 px) and its waveform (x 1288–1576 px, y 200–262 px). */
-.mf-focus {
-  left: 79.6%;
-  top: 16.2%;
-  width: 19.6%;
-  height: 18.2%;
-  border: 2px solid var(--mf-brand-amber);
-  border-radius: 8px;
-  animation: mf-focus 2.4s ease-in-out infinite;
-}
-.mf-playhead--wave {
-  top: 20.4%;
-  height: 7.4%;
-  animation: mf-wave 3s linear infinite;
-}
-/* The overlays sit on the image: it does not zoom on hover here. */
-.mf-daw .mf-shot:hover img,
-.mf-daw .mf-shot:focus-visible img {
-  transform: none;
-}
-.mf-daw__row {
-  display: grid;
-  gap: 1.5rem 3rem;
-  align-items: center;
-}
-.mf-daw__row + .mf-daw__row {
-  margin-top: 4rem;
-}
-.mf-daw__copy h3 {
-  margin: 0.4rem 0 1.1rem;
-  font-size: clamp(1.4rem, 1.1rem + 1.2vw, 1.9rem);
-  line-height: 1.15;
-  color: var(--sl-color-white);
-}
-.mf-daw__copy ul {
-  display: grid;
-  gap: 0.7rem;
-  margin: 0 0 1.25rem;
-  padding: 0;
-  list-style: none;
-}
-.mf-daw__copy li {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.7rem;
-  color: var(--sl-color-gray-2);
-  font-size: var(--sl-text-sm);
-  line-height: 1.5;
-}
-.mf-daw__copy li .mf-icon {
-  flex: none;
-  width: 1.75rem;
-  height: 1.75rem;
-  padding: 0.3rem;
-  border-radius: 6px;
-  background: var(--sl-color-accent-low);
-  color: var(--sl-color-accent-high);
-}
-:root[data-theme='light'] .mf-daw__copy li .mf-icon {
-  color: var(--sl-color-accent);
-}
-.mf-daw__copy li span {
-  padding-top: 0.2rem;
-}
-.mf-daw__more {
-  font-weight: 600;
-  color: var(--sl-color-text-accent);
-  text-decoration: none;
-}
-.mf-daw__more:hover {
-  text-decoration: underline;
-}
-@media (min-width: 50rem) {
-  .mf-daw__row {
-    grid-template-columns: 1.45fr 1fr;
-  }
-  .mf-daw__row--flip {
-    grid-template-columns: 1fr 1.45fr;
-  }
-  .mf-daw__row--flip .mf-window {
-    order: 2;
-  }
-}
-
 /* ── Showcase ─────────────────────────────────────────────────────────────── */
 
-.mf-window {
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--sl-color-hairline-light);
-  border-radius: 10px;
-  background: var(--sl-color-bg-nav);
-  box-shadow:
-    0 40px 100px -40px var(--mf-card-shadow),
-    0 0 80px -30px rgba(59, 130, 246, 0.35);
-}
-.mf-window__bar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  height: 2.1rem;
-  padding-inline: 0.85rem;
-  border-bottom: 1px solid var(--sl-color-hairline);
-}
-.mf-window__bar span {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
-  background: #ef4444;
-}
-.mf-window__bar span:nth-child(2) {
-  background: #f59e0b;
-}
-.mf-window__bar span:nth-child(3) {
-  background: #22c55e;
-}
-.mf-window__bar p {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  font-size: var(--sl-text-xs);
-  font-weight: 600;
-  color: var(--sl-color-gray-3);
-  pointer-events: none;
-}
-.mf-window .mf-shot {
-  border-radius: 0;
-}
 .mf-showcase__label {
   display: flex;
   flex-wrap: wrap;
@@ -919,16 +618,6 @@
   opacity: 0;
   translate: 0 28px;
 }
-.mf-reveal .mf-window[data-reveal] {
-  transition:
-    opacity 1s cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 1.2s cubic-bezier(0.2, 0.7, 0.2, 1);
-  transform-origin: 50% 100%;
-}
-.mf-reveal .mf-window[data-reveal]:not(.is-visible) {
-  translate: none;
-  transform: perspective(1400px) rotateX(18deg) scale(0.94);
-}
 
 /* ── Keyframes ────────────────────────────────────────────────────────────── */
 
@@ -1025,71 +714,7 @@
     transform: scale(1.14);
   }
 }
-@keyframes mf-spin {
-  to {
-    --mf-angle: 360deg;
-  }
-}
-@keyframes mf-eq {
-  0% {
-    transform: scaleY(0.18);
-  }
-  45% {
-    transform: scaleY(0.85);
-  }
-  100% {
-    transform: scaleY(0.4);
-  }
-}
-@keyframes mf-arrange {
-  from {
-    left: 12%;
-  }
-  to {
-    left: 49.4%;
-  }
-}
-@keyframes mf-roll {
-  0% {
-    left: 3.3%;
-    opacity: 1;
-  }
-  52.6% {
-    left: 99.8%;
-    opacity: 1;
-  }
-  52.7%,
-  100% {
-    left: 99.8%;
-    opacity: 0;
-  }
-}
 
-@keyframes mf-focus {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0);
-  }
-}
-/* The explosion is 0.91 s long; it replays every 3 s. */
-@keyframes mf-wave {
-  0% {
-    left: 80.5%;
-    opacity: 1;
-  }
-  30% {
-    left: 98.5%;
-    opacity: 1;
-  }
-  31%,
-  100% {
-    left: 98.5%;
-    opacity: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .mf-hero *,
   .mf-hero,

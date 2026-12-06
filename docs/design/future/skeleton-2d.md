@@ -2,8 +2,8 @@
 
 **Milestone:** [2D skeletal animation](../../milestones.md#2d-skeletal-animation-) (G17a–G17g) · **Status:** ⬜ planned ·
 **Depends on:** [Canvas](../canvas.md), [Scene serialization](../scene-serialization.md),
-[Asset pipeline](../asset-pipeline.md), [Editor](../editor.md) · **Related:**
-[Skeleton editor](skeleton-2d-editor.md) (the Skeleton tab: Setup and Animate modes),
+[Asset pipeline](../asset-pipeline.md), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · **Related:**
+[Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) (the Skeleton tab: Setup and Animate modes),
 [Animation graph](animation-graph.md) (the state machine shared with 3D), [Keyframe animation](../animation.md)
 (G1a `AnimationPlayer`, G1b compute skinning and `Skeleton3D`), [Animation authoring](animation-authoring.md) (`mfe`),
 [Spine](../spine.md) (the vendored runtime, which stays), [Tile maps](../tile-maps.md) (G2 sprite frames) ·
@@ -61,7 +61,7 @@ The engine has no replacement pieces either:
 - **Two nodes, one runtime:**
   - `SkeletonSprite2D` on the canvas.
   - `SkeletonSprite3D` in 3D worlds: lit, shadow casting (alpha-tested), in the prepass, pickable, motion vectors.
-- **Authoring in the editor** ([Skeleton editor](skeleton-2d-editor.md)):
+- **Authoring in the editor** ([Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md)):
   - a Skeleton tab with Spine's Setup and Animate modes;
   - PSD or PNG folder import, with atlases packed automatically;
   - mesh and weight tools;
@@ -138,7 +138,7 @@ The code goes in these places:
 - Compute skinning: `MainframeEngine/Src/Rendering/Skinning/`. This is also G1b's skinning step.
 - The PSD reader: `MainframeEngine/Src/Imaging/Psd/`.
 - Editor code: `MainframeEngine.Editor/Src/Skeleton/` and the shared `MainframeEngine.Editor/Src/Timeline/` (see
-  [Skeleton editor](skeleton-2d-editor.md)).
+  [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md)).
 
 ```
 MainframeEngine/Src/Animation/
@@ -882,7 +882,7 @@ normal.
   layer name.
 - **Out of scope:** adjustment layers, smart objects and layer effects. The importer warns and skips them.
 
-The editor's *Import PSD* ([Skeleton editor → Importing art](skeleton-2d-editor.md#importing-art)) runs it:
+The editor's *Import PSD* ([Skeleton editor → Importing art](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md#importing-art)) runs it:
 
 - Each visible pixel layer becomes a PNG in `import.images` and a slot with a `Region` attachment at the layer's canvas
   position.
@@ -902,7 +902,7 @@ The editor's *Import PSD* ([Skeleton editor → Importing art](skeleton-2d-edito
   ear clipper (`Scene/Canvas/CanvasPrimitives.cs:582-689`) is for simple polygons and gives slivers. This one gives
   well-shaped triangles for deformation.
 - **Auto weights.** Computed in the editor, not at build time, through heat diffusion over the mesh (see
-  [Skeleton editor → Weights](skeleton-2d-editor.md#weights)). The data stores the results.
+  [Skeleton editor → Weights](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md#weights)). The data stores the results.
 
 ### Spine 4.x JSON importer
 
@@ -950,7 +950,7 @@ The **`skeleton` Claude Code skill** (`.claude/skills/skeleton/`) teaches the lo
 Keys are the truth, as in [Animation authoring](animation-authoring.md#edits-keys-are-the-truth): the skill edits
 existing clips and never regenerates over an artist's work. The editor reloads `.mfanim` and `.mfskel` files changed on
 disk. That reload uses the resource reloader planned in G1c; G17b builds it if G1c has not
-([Skeleton editor → Saving and live update](skeleton-2d-editor.md#saving-and-live-update)).
+([Skeleton editor → Saving and live update](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md#saving-and-live-update)).
 
 ## Performance
 
@@ -982,7 +982,7 @@ The rules:
   file never blocks an artist.
 - **A clip that names an unknown bone, slot or constraint** loads with that timeline dropped and one warning per name.
   This happens when a bone is renamed outside the editor; inside the editor, renames rewrite clips (see
-  [Skeleton editor → Renames](skeleton-2d-editor.md#renames-and-references)).
+  [Skeleton editor → Renames](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md#renames-and-references)).
 - **Runtime misuse,** such as an unknown clip name in `PlayClip` or a skin that doesn't exist, logs a warning once per
   name and does nothing. Gameplay never throws per frame.
 - **Physics instability** (NaN, or a speed above a limit) resets that constraint's state and logs once.
@@ -1017,7 +1017,7 @@ The rules:
   than a perceptual threshold (the render tests' tolerance, at 2× the usual). That checks the importer and the
   runtime against the reference without sharing code.
 - **Editor tests** (`Tests/MainframeEngine.Editor.Tests/Skeleton/`): see
-  [Skeleton editor → Testing](skeleton-2d-editor.md#testing).
+  [Skeleton editor → Testing](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md#testing).
 - **`mfe` tests:** `describe` and `check` against fixtures with known errors; `render` produces a PNG of the
   expected size.
 - **Demo.** A `skeleton` Demo scene: spineboy and the mannequin on the canvas and in 3D, with a graph-driven
@@ -1083,7 +1083,7 @@ Docs to update as each phase lands:
 - a new `docs/design/skeleton-2d.md` (this proposal, folded in);
 - [Canvas](../canvas.md): command kinds, blend modes, normal maps;
 - [Asset pipeline](../asset-pipeline.md): self-describing importers, the bake cache;
-- [Editor](../editor.md): the Skeleton tab;
+- [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md): the Skeleton tab;
 - [Spine](../spine.md): points to the new system for new work;
 - [Testing](../testing.md): the new gates;
 - `README.md`: features and the showcase image;
@@ -1109,7 +1109,7 @@ Docs to update as each phase lands:
 
 ## Related
 
-- [Skeleton editor](skeleton-2d-editor.md) — the Skeleton tab.
+- [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) — the Skeleton tab.
 - [Animation graph](animation-graph.md) — state machine, blend spaces, layers; shared with 3D.
 - [Keyframe animation](../animation.md) — G1a/G1b, compute skinning, the shared timeline.
 - [Spine](../spine.md) — the existing runtime, kept.

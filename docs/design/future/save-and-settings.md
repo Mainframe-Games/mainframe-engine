@@ -5,7 +5,7 @@
 **Depends on:** [M10 projects](../project-and-gamehost.md) (`GameHost`, `project.mfproj`), [M8 game UI](../game-ui.md)
 (widget library, data binding), [M7 audio](../audio.md) (buses), [M9 localization](../localization.md) ·
 **Related:** [M13 mobile services](mobile-services.md#achievements-leaderboards-and-cloud-saves) (cloud saves build on
-this), [M12 mobile core](mobile.md) (lifecycle saves, app-private storage), [Editor → Shared widgets](editor.md),
+this), [M12 mobile core](mobile.md) (lifecycle saves, app-private storage), [Editor → Shared widgets](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md),
 [Game export](../game-export.md) (G5)
 
 ## Problem
@@ -577,7 +577,7 @@ Capture rules:
   `button`, `.panel`.
 - **Tabs** are a data-bound button strip with `data-if` panels, the pattern the Demo nav bar already uses
   (`Examples/Demo/Assets/Nav/nav.rml:10-13`). LB/RB switch tabs on a gamepad. The `.tabs` style is added to
-  `widgets.rcss`, which starts the "Shared widgets" work of the [editor roadmap](editor.md).
+  `widgets.rcss`, which starts the "Shared widgets" work of the [editor roadmap](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md).
 - **Controller:** `SettingsMenu : UiDocument` (new, `MainframeEngine/Src/UI/Settings/`), with `Modal = true`. It creates
   one data model `settings`:
   - `buses`: a struct list of name, label, volume and muted;
@@ -812,7 +812,7 @@ G4.1–G4.7 shipped as proposed. The subsystem docs are the reference now:
 [Scene serialization](../scene-serialization.md) (`JsonMigrations`, `DurableFile`, `ConfigFile`),
 [Cameras and input](../cameras-and-input.md) (rebinding, `InputRebinder`), [Audio](../audio.md) (`UserVolume`),
 [Game UI](../game-ui.md#settings-menu-g4) (`SettingsMenu`, `.tabs`, `UserScale`), [Localization](../localization.md#engine-strings)
-(`settings.pot`), [Editor](../editor.md) (Saves page, Open User Data Folder) and [Demo](../demo.md). Where the build
+(`settings.pot`), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) (Saves page, Open User Data Folder) and [Demo](../demo.md). Where the build
 differs from the text above:
 
 - **`SaveServer(storage, options, tree?)`** takes the tree (pause check, `CaptureFrame`); its storage root is
@@ -868,5 +868,5 @@ differs from the text above:
 - [Localization](../localization.md): `Tr`, RML text, `mf-l10n`
 - [Mobile core](mobile.md) (M12): lifecycle saves, app-private storage
 - [Mobile services](mobile-services.md) (M13): `CloudSaveServer`, conflict policies, Steam/iCloud/Play backends
-- [Editor roadmap](editor.md): "Shared widgets" (the `.tabs` style starts here)
+- [Editor roadmap](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md): "Shared widgets" (the `.tabs` style starts here)
 - [Game export](../game-export.md) (G5): exported builds keep `userDataName`, so player data survives renames

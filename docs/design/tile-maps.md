@@ -211,8 +211,8 @@ chunk and body rebuild, and the shadow repaths). It is in the nav bar's 2D categ
 - **Render:** `tiles` golden (flips and transposes, y-sorted rows with sprites behind and in front), `tiles-seam`
   (no neighbour at zoom 1.37 with linear filtering and padding), `tiles --count 256` allocation gate.
 - **Benchmark:** `TileMapBenchmarks.TileMapLayerFrameBuild` in `baseline.json`.
-- **Demo:** `Tiles2DSceneTests`; `SceneFilesTests` covers `tiles_2d`. QA: `readme-screenshots.qa` (editor-tilemap,
-  editor-tileset) and `editor-walkthrough.qa` steps.
+- **Demo:** `Tiles2DSceneTests`; `SceneFilesTests` covers `tiles_2d`. QA: the editor repo's `readme-screenshots.qa`
+  (editor-tilemap, editor-tileset) and `editor-walkthrough.qa` steps.
 
 ## Changes from the proposal
 
@@ -238,6 +238,6 @@ collision, runtime tile data overrides, a Godot `.tres`/`.tscn` importer.
 
 ## Related
 
-[2D canvas](canvas.md) · [Animated sprites](animated-sprites.md) · [Physics](physics.md) · [Editor](editor.md) ·
+[2D canvas](canvas.md) · [Animated sprites](animated-sprites.md) · [Physics](physics.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
 [Scene serialization](scene-serialization.md) · [Demo](demo.md) · [Navigation](navigation.md) (G3) ·
 [Milestones](../milestones.md#2d-sprites-and-tile-maps-)

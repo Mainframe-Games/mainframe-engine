@@ -5,7 +5,8 @@
 The engine's website is built with [Astro Starlight](https://starlight.astro.build/) and themed like the editor: the
 same palette, fonts, icons and logo. It has two parts:
 
-- **The landing page** at `/`: the engine at a glance, editor downloads for the visitor's OS, features and screenshots
+- **The landing page** at `/`: the engine at a glance, features, screenshots and an Editor section that links to the
+  editor's repository and releases
   (see [Landing page](#landing-page)).
 - **The docs** under `/docs/`: the repository's Markdown in `docs/`, searchable.
 
@@ -45,22 +46,23 @@ That builds `docs-site/dist` exactly as CI does, including the Pagefind search i
 |---|---|
 | `docs-site/package.json`, `package-lock.json` | Astro, Starlight, `@astrojs/markdown-remark` (Starlight's peer; the unified processor), Mermaid, sharp, pinned exactly |
 | `docs-site/astro.config.mjs` | Site, base path, sidebar, theme hooks, Expressive Code settings |
-| `docs-site/scripts/sync-docs.mjs` | Turns the repository's Markdown into `src/content/docs` and copies images, logo, fonts and the editor's icons; `releaseAssets()` lists the editor downloads |
+| `docs-site/scripts/sync-docs.mjs` | Turns the repository's Markdown into `src/content/docs` and copies images, logo and fonts |
 | `docs-site/scripts/dev.mjs` | `just docs`: install if needed, sync, `astro dev`, watch and re-sync |
 | `docs-site/src/styles/theme.css` | The editor theme (see [Theme](#theme)) |
 | `docs-site/src/styles/landing.css` | The landing page's layout and animations |
 | `docs-site/src/pages/index.astro` | The landing page (see [Landing page](#landing-page)) |
-| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Showcase`, `WhyMainframe`, `Daw`, `VideoMode`, `Features`, `Download`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
+| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Showcase`, `WhyMainframe`, `Features`, `Editor`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
+| `docs-site/src/icons/` | The Tabler icons (MIT, `LICENSE` beside them) the landing page uses, vendored from the editor's set; add one by copying its outline SVG here |
 | `docs-site/src/components/Head.astro` | Starlight's `<head>` plus the Mermaid renderer and the lightbox |
 | `docs-site/src/components/Lightbox.astro` | The lightbox: landing screenshots, docs images and Mermaid diagrams over the whole window (see [Lightbox](#lightbox)) |
 | `docs-site/src/components/Hero.astro` | Starlight's hero, replaced on the landing page by `LandingHero` |
-| `docs-site/src/components/SocialIcons.astro` | The header's **Docs** and **Download** links before Starlight's GitHub icon |
+| `docs-site/src/components/SocialIcons.astro` | The header's **Docs** and **Editor** links before Starlight's GitHub icon |
 | `docs-site/src/plugins/remark-mermaid.mjs` | Turns ` ```mermaid ` blocks into `<pre class="mermaid">` |
 | `docs-site/src/content.config.ts` | The Starlight docs collection |
 
 These paths are generated and ignored by git:
 - `src/content/docs/`
-- `src/assets/` (logo, fonts, icons)
+- `src/assets/` (logo, fonts)
 - `public/images/`
 - `public/favicon.svg`
 - `public/logo-512.png`
@@ -111,7 +113,7 @@ github.io project site instead of the custom domain.
 ## Theme
 
 `theme.css` maps Starlight's colour variables onto the editor palette
-(`MainframeEngine.Editor/Assets/Editor/theme.rcss`):
+(the [editor repo](https://github.com/Mainframe-Games/mainframe-editor)'s `MainframeEngine.Editor/Assets/Editor/theme.rcss`):
 
 | Role | Dark (default) | Light |
 |---|---|---|
@@ -129,7 +131,7 @@ The rest of the editor's look carries over too:
 - **Logo and favicons:** the logo is `docs/images/brand/logo.svg`; the favicon is `logo-small.svg`, plus the 512 px PNG.
 - **Code blocks:** Expressive Code with GitHub's dark and light themes on the field colour.
 - **Mockups:** SVGs drawn on white get a framed white panel in the dark theme.
-- **Icons:** the editor's Tabler icons (`MainframeEngine.Editor/Icons/tabler/outline`, MIT), copied to `src/assets/icons`.
+- **Icons:** the editor's Tabler icons (MIT): the ones the landing page uses are vendored in `src/icons`.
 - **Theme picker:** Starlight's picker (auto, dark, light) stays.
 
 ## Landing page
@@ -137,7 +139,7 @@ The rest of the editor's look carries over too:
 `src/pages/index.astro` is a `StarlightPage` with the splash template, so it keeps Starlight's header, search, theme
 picker and fonts. Starlight's `Hero` component is overridden: on `/` it renders `LandingHero`, on any other page
 Starlight's own hero. The sections are marked `not-content`, so Starlight's Markdown styles leave them alone. In page
-order: the hero, the showcase, why Mainframe, the audio tools, the features, the downloads and a closing call to action.
+order: the hero, the showcase, why Mainframe, the features, the Editor section and a closing call to action.
 
 - **Hero.** A full-width canvas (`grid.ts`) draws the editor's scene grid in perspective: minor and major lines
   scrolling toward the viewer, data pulses running down them, stars above a glowing horizon. The vanishing point
@@ -145,31 +147,20 @@ order: the hero, the showcase, why Mainframe, the audio tools, the features, the
   changes. The inline logo (`src/assets/logo.svg`, from `docs/images/brand/logo.svg`) builds itself (`logo.ts` tags
   its parts for `landing.css`): the dots fade in from the core, the "M" draws, its joints pop, the core pulses, and a
   ripple runs out through the dots. The logo tilts toward the pointer.
-- **Downloads.** One card per editor archive from `releaseAssets()` in `sync-docs.mjs`:
-  `MainframeEditor-X.Y.Z-<rid>` for `osx-arm64`, `win-x64` and `linux-x64` (the names
-  [`build/package-editor.sh`](../../build/package-editor.sh) gives them), linked to
-  `releases/download/vX.Y.Z/…` of the site's [version](#version). A `dev` build links every card to the latest
-  release's page. A script reads the visitor's OS (User-Agent Client Hints, else the user agent), marks that card
-  "Your system" and points the hero's **Download** button at its archive; without a match the button scrolls to the
-  cards.
+- **Editor.** The editor lives in its own repository
+  ([mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), ADR 0289), so the page has no downloads of
+  its own: one card links to the editor's latest release, and the text links to its repository. The hero's **Get the
+  editor** button and the header's **Editor** link scroll to it.
 - **Features.** One card per subsystem in five groups (rendering, worlds, gameplay, audio, tools), each linking to its
   design doc. A new subsystem gets a card in `Features.astro`.
-- **Audio tools.** The music editor and the sound designer, each beside its screenshot (`editor-song.png`,
-  `editor-sound-designer.png`) with what it does. Overlays play the screenshots: a playhead crosses the song's
-  arrangement and piano roll in time with the Demo song (8 bars at 140 BPM), and a sweep runs over the sound's
-  waveform. They are positioned in percent of the 1600 × 960 screenshots (`landing.css`), so a re-captured screenshot
-  with a different layout needs them moved.
 - **Why Mainframe**, after the showcase: the README's "Why Mainframe?" as two groups of `Features`-style cards, "The
   game is the engine" and "Why not Godot?", each card linking to the doc that backs it, and a closing note on the
   trade-offs. Keep it in step with the README section.
-- **Video mode.** Gameplay recording and the editor's video mode beside `editor-video.png`, in the audio tools' layout
-  (the `mf-daw` classes), without overlays.
-- **Every feature is on the page.** A user-facing feature gets its card in `Features`, its row in the README's
-  Features tables (grouped like the cards) and, when it is something you see in the editor, a screenshot captured by
-  `just readme-screenshots` in the README and on this page.
-- **Showcase**, first after the hero (the eye-catching sections lead, the downloads come last): the editor screenshot
-  in a window frame, the viewport tools, one shot per Demo scene, then the Forest's and Neon's shots, six each (a
-  showcase project shows six, as in the README) with the first one large, all from `docs/images`. Clicking one opens it
+- **Every feature is on the page.** A user-facing engine feature gets its card in `Features` and its row in the
+  README's Features tables (grouped like the cards). Editor features go on the editor's own site.
+- **Showcase**, first after the hero (the eye-catching sections lead, the Editor section comes last): one shot per Demo
+  scene, then the Forest's and Neon's shots, six each (a showcase project shows six, as in the README) with the first
+  one large, all from `docs/images`. Clicking one opens it
   in the [lightbox](#lightbox).
 - **Motion.** Sections fade and rise into view (`[data-reveal]`, an `IntersectionObserver`); cards light up under the
   pointer. Under `prefers-reduced-motion` nothing animates and the grid is one still frame. The canvas stops drawing
@@ -206,7 +197,7 @@ The site deploys **only with a release**: merging to `main` does not publish doc
   run (any job, including the nuget.org push) deploys nothing.
 - **`workflow_dispatch`** (`gh workflow run docs.yml`) rebuilds and redeploys from `main`'s tip by hand, for example
   after a failed post-release deploy. That publishes whatever docs `main` has.
-- **On pull requests** that touch `docs/**`, `docs-site/**`, the editor fonts or icons, or the workflow, it builds the site
+- **On pull requests** that touch `docs/**`, `docs-site/**`, the engine's UI fonts or the workflow, it builds the site
   without deploying it. It is not part of `ci-success`, and a docs-only change does not wait on it.
 - **History.** The checkout fetches full history and tags (`fetch-depth: 0`) for the version.
 - **LFS.** Only `docs/images/**` is fetched from Git LFS (the PNG screenshots), cached by object ID like `ci.yml`.

@@ -7,8 +7,8 @@ learning-oriented engine with a Godot-style scene model: a game is a project (`p
 `GameHost` runs (or, for the editor and tests, an `Engine` subclass), with nodes in the engine-owned `SceneTree`,
 usually loaded from a scene file. The engine provides windowing, a Vulkan renderer, the node tree with servers behind
 it, scene/resource files, materials and model import, lighting, cascaded shadows, skies, Spine skeletal animation,
-RmlUi game UI, physics, audio, replication, localization and an RmlUi developer overlay (F12); the editor
-(`MainframeEngine.Editor`) is built on the same engine and UI stack.
+RmlUi game UI, physics, audio, replication, localization and an RmlUi developer overlay (F12); the
+[editor](https://github.com/Mainframe-Games/mainframe-editor), in its own repository, is built on the same engine and UI stack.
 
 ![Architecture layers](../images/architecture-layers.svg)
 
@@ -21,7 +21,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | [`MainframeEngine.L10n`](../../Tools/MainframeEngine.L10n/MainframeEngine.L10n.csproj) (`mf-l10n`) | exe (build tool) | Localization tooling: RML/scene extraction, `.po` update, pseudo-locale, `.po` → `.mo` compiler run by `build/Localization.targets`. See [Localization](localization.md). |
 | [`Examples/Demo`](../../Examples/Demo/) | game project (own solution, not in `MainframeEngine.slnx`) | The Demo: a `GameHost` game with one scene per engine feature. See [Demo](demo.md). |
 | [`mainframe-engine-showcase`](https://github.com/Mainframe-Games/mainframe-engine-showcase) | separate repository (the engine as a submodule) | The Forest and Neon showcases, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). |
-| [`MainframeEngine.Editor`](../../MainframeEngine.Editor/MainframeEngine.Editor.csproj) | exe | The editor (`EditorApp : Engine`, RmlUi panels); loads game projects' assemblies into collectible contexts and plays them in separate processes. See [Editor](editor.md). |
+| [`mainframe-editor`](https://github.com/Mainframe-Games/mainframe-editor) | separate repository (the engine as a submodule) | The editor and its video library, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). It loads game projects' assemblies into collectible contexts and plays them in separate processes over the [editor link](project-and-gamehost.md). |
 | [`Templates/MainframeEngine.Templates`](../../Templates/MainframeEngine.Templates/) | `dotnet new` template package (not in the solution) | `mfgame`: a game's node library + `GameHost` desktop project + `project.mfproj`. See [Projects & GameHost](project-and-gamehost.md). |
 | `Tests/*` | xUnit v3 test projects, render-test host, BenchmarkDotNet | See [Testing](testing.md). |
 | `Plugins/Spine/spine-csharp` | class library (git submodule) | Spine C# runtime. Vendored — do not modify. |
@@ -65,7 +65,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 ```mermaid
 flowchart LR
     Demo["Examples/Demo<br/>(GameHost desktop project)"] --> Engine["MainframeEngine"]
-    Editor["MainframeEngine.Editor"] --> Engine
+    Editor["mainframe-editor<br/>(engine as a submodule)"] --> Engine
     Game["mfgame projects<br/>(GameHost desktop project)"] --> Engine
     Game -. analyzer .-> Gen
     Demo -. analyzer .-> Gen["MainframeEngine.Generators"]

@@ -210,18 +210,6 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
         doc: 'audio',
       },
       {
-        icon: 'wave-sine',
-        title: 'Sound designer',
-        text: 'ZzFX sounds synthesised at run time: presets, randomize, mutate, a live waveform and export to WAV, in the inspector.',
-        doc: 'editor/#sound-designer',
-      },
-      {
-        icon: 'music',
-        title: 'Music editor',
-        text: 'A DAW in the editor\'s music mode, over the whole window: arrangement, piano roll, mixer, VST3, MIDI recording, render to OGG.',
-        doc: 'editor/#song-tab-music-editor',
-      },
-      {
         icon: 'arrows-right-left',
         title: 'Adaptive music',
         text: 'Sections, layers, parameters and beat-quantized transitions written in the song editor, baked to stems and played by an AdaptiveMusicPlayer; drive a running game\'s music from the editor.',
@@ -234,18 +222,6 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
     icon: 'tool',
     features: [
       {
-        icon: 'layout',
-        title: 'Editor',
-        text: 'Project Manager (engine version per project, upgraded on open), scene tree, generated inspector with undo, 3D/2D multi-node gizmos, FileSystem panel (Assets and Scripts, or the whole project), Play in its own process, code reload.',
-        doc: 'editor',
-      },
-      {
-        icon: 'atom',
-        title: 'Viewport tools',
-        text: 'Simulate physics and scripts in the view and get the scene back on Stop; a multi-node gizmo with pivots; box selection and locks; draggable light, audio and [Export(Handle)] ranges; Save as .mfres and Make Unique.',
-        doc: 'editor/#viewport-tools',
-      },
-      {
         icon: 'bug',
         title: 'Crash reporting',
         text: 'A crash leaves a report: the exception, the node and callback, scene, GPU, the last log lines. Native crashes are noticed next start; players get a prompt, uploads are opt-in, and the editor shows a game crash with click-to-source frames.',
@@ -256,12 +232,6 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
         title: 'Gameplay recording',
         text: 'Record any game to MP4 through your own ffmpeg: F10 in the editor or --record, live or offline, with a sidecar of input, loading and pauses.',
         doc: 'recording',
-      },
-      {
-        icon: 'movie',
-        title: 'Video mode',
-        text: 'The editor trims recordings for promo footage: detect silence and idle play, Whisper transcripts, remove filler words, export.',
-        doc: 'video-editor',
       },
       {
         icon: 'app-window',
@@ -298,12 +268,6 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
         title: 'NuGet packages',
         text: 'The engine and the project template on nuget.org: build a game with the .NET SDK alone, no checkout or editor needed.',
         doc: 'distribution-nuget',
-      },
-      {
-        icon: 'refresh',
-        title: 'Self-updating editor',
-        text: 'The editor finds new releases on GitHub and updates itself in place on macOS, Windows and Linux.',
-        doc: 'editor-updates',
       },
       {
         icon: 'gauge',

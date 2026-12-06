@@ -328,5 +328,5 @@ Benchmarks: `LocalizationBenchmarks` in [baseline.json](../../Tests/MainframeEng
 ## Related docs
 
 [Scene serialization](scene-serialization.md) · [Scene graph & nodes](scene-graph-and-nodes.md) ·
-[Game UI](game-ui.md) · [Editor](editor.md) · [Shaders](shaders.md) ·
+[Game UI](game-ui.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Shaders](shaders.md) ·
 [Demo](demo.md) · [Milestones](../milestones.md)

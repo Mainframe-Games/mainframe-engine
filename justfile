@@ -16,15 +16,9 @@ default:
 build config="Debug":
     dotnet build {{solution}} -c {{config}}
 
-# Unit tests (no GPU): engine, editor and video editor logic
+# Unit tests (no GPU)
 test:
     dotnet test Tests/MainframeEngine.Tests
-    dotnet test Tests/MainframeEngine.Editor.Tests
-    dotnet test Tests/MainframeEngine.Video.Tests
-
-# The video timeline's export graphs through the real ffmpeg (opt-in, not CI): lavfi sources, each preset kind, ffprobe checks
-test-video-ffmpeg:
-    MAINFRAME_VIDEO_FFMPEG_TESTS=1 MAINFRAME_VIDEO_FFMPEG_OUT="{{justfile_directory()}}/artifacts/video-ffmpeg" dotnet test Tests/MainframeEngine.Video.Tests --filter "FullyQualifiedName~TimelineFfmpegTests"
 
 # Unit tests with coverage (Cobertura XML under artifacts/coverage)
 coverage:
@@ -34,11 +28,11 @@ coverage:
 test-render:
     dotnet test Tests/MainframeEngine.RenderTests
 
-# CI's Linux tests in Docker (x86_64 ubuntu:24.04, lavapipe, Xvfb): engine, editor and video unit tests and the l10n check (artifacts/linux)
+# CI's Linux tests in Docker (x86_64 ubuntu:24.04, lavapipe, Xvfb): engine unit tests and the l10n check (artifacts/linux)
 test-linux *args:
     build/linux/run.sh unit {{args}}
 
-# Render tests on lavapipe in Docker, like CI's render-tests job; frames without a lavapipe golden land in artifacts/linux/render-tests/new-goldens/lavapipe (extra args go to dotnet test, e.g. --filter FullyQualifiedName~Editor)
+# Render tests on lavapipe in Docker, like CI's render-tests job; frames without a lavapipe golden land in artifacts/linux/render-tests/new-goldens/lavapipe (extra args go to dotnet test, e.g. --filter FullyQualifiedName~SceneTests)
 render-tests-linux *args:
     build/linux/run.sh render {{args}}
 
@@ -59,59 +53,6 @@ shaders:
 shaders-check:
     sh build/shaders.sh check
     dotnet run --project Tools/MainframeEngine.ShaderBuild -- check {{surface_shader_folders}}
-
-# Run the editor (extra args are passed through, e.g. just editor Examples/Demo/Assets/Scenes/basic_3d.mfscene)
-editor *args:
-    dotnet run --project MainframeEngine.Editor -- {{args}}
-
-# Render a song (.mfsong) into its project headless, like the song tab's Render: the output and its .mfmeta
-render-song path:
-    dotnet run --project MainframeEngine.Editor -c Release -- --render-song {{path}}
-
-# Bake an adaptive song headless into its project: stems + the .mfmusic manifest (CI, batch bakes; only changed stems render)
-bake-song path:
-    dotnet run --project MainframeEngine.Editor -c Release -- --bake-song {{path}}
-
-# Scripted editor QA: input + captures into artifacts/qa-editor (opens the Demo project; default script: the walkthrough of its Basic 3D scene)
-qa-editor script="Tests/QA/editor-walkthrough.qa":
-    dotnet build Examples/Demo/Demo.slnx -v q -nologo
-    dotnet run --project MainframeEngine.Editor -c Release -- Examples/Demo --hidden --qa-script {{script}} --qa-out {{artifacts / "qa-editor"}}
-
-# E4 workflow QA: create a game from the editor, edit, save, play (game screenshot), change its C#, reload (artifacts/qa-projects)
-qa-projects:
-    dotnet run --project MainframeEngine.Editor -c Release -- --project-manager --hidden --qa-script Tests/QA/project-workflow.qa --qa-out {{artifacts / "qa-projects"}}
-
-# G5 export QA: create a game, add an export preset for this machine (demo on, an exclude), export it from File › Export, capture the dialog and the Output panel (artifacts/qa-export; needs the .NET SDK)
-qa-export:
-    dotnet run --project MainframeEngine.Editor -c Release -- --project-manager --hidden --qa-script Tests/QA/export.qa --qa-out {{artifacts / "qa-export"}}
-
-# Regenerate the README's editor screenshots (docs/images/editor*.png): Tests/QA/readme-screenshots.qa captures at 2x,
-# ImageMagick downscales to 1600x960. macOS/Linux; needs the display awake, `magick`, ffmpeg and `say` or `espeak-ng` (the
-# video-mode shot's narrated Demo recording, build/readme-video-clip.sh). Review the PNGs before committing.
-readme-screenshots:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # Neutral project folder (no user paths on screen): the Demo project is linked in, MyGame is created there, and the
-    # video-mode shot imports Recordings/demo.mp4 into the Demo (and removes it again).
-    projects=/tmp/MainframeProjects
-    out="{{artifacts}}/readme-screenshots"
-    rm -rf "$projects" "$out"
-    mkdir -p "$projects/Recordings"
-    ln -s "{{justfile_directory()}}/Examples/Demo" "$projects/Demo"
-    # SpaceMiner is a package project, for the Project Manager's engine badge (the Demo shows "source", PuzzleBox is missing).
-    mkdir -p "$projects/SpaceMiner"
-    printf '{ "format": 4, "name": "SpaceMiner" }\n' > "$projects/SpaceMiner/project.mfproj"
-    printf '<Project><PropertyGroup><MainframeEngineVersion>1.1.5</MainframeEngineVersion></PropertyGroup></Project>\n' \
-      > "$projects/SpaceMiner/Directory.Build.props"
-    build/readme-video-clip.sh "$projects/Recordings"
-    dotnet build Examples/Demo/Demo.slnx -v q -nologo
-    dotnet run --project MainframeEngine.Editor -c Release -- --project-manager --hidden --scale 2 \
-      --qa-script Tests/QA/readme-screenshots.qa --qa-out "$out"
-    for name in editor editor-joints editor-joint-limits editor-physical-skeleton editor-add-node editor-box-select editor-range-handles editor-resource-menu editor-simulate editor-sprite-frames editor-sheet-slicer editor-tilemap editor-tileset editor-navigation editor-terrain editor-river editor-crash editor-crash-dialog editor-export editor-game-project editor-profiler editor-project-manager editor-sound-designer editor-song editor-song-adaptive editor-song-effects editor-song-browser editor-song-synth editor-video editor-tree; do
-      magick "$out/$name.png" -filter Lanczos -resize 1600x960 -strip -define png:compression-level=9 \
-        -define png:compression-filter=5 "docs/images/$name.png"
-    done
-    ls -la docs/images/editor*.png
 
 # The Demo game (one scene per feature; F12 dev overlay)
 demo *args:
@@ -137,7 +78,7 @@ template-smoke frames="30":
 template-smoke-aot frames="30":
     NATIVE_AOT=1 build/template-smoke.sh "{{artifacts / "template-smoke-aot"}}" {{frames}}
 
-# The NativeAOT template smoke and export test in Linux Docker (x86_64 ubuntu:24.04 with clang; artifacts/linux)
+# The NativeAOT template smoke in Linux Docker (x86_64 ubuntu:24.04 with clang; artifacts/linux)
 template-smoke-aot-linux *args:
     build/linux/run.sh aot {{args}}
 
@@ -166,7 +107,6 @@ bench filter="*":
 bench-baseline:
     dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '*' --artifacts {{artifacts / "bench"}} --baseline-write Tests/MainframeEngine.Benchmarks/baseline.json
 
-# Publish + package the editor and the Demo exactly like the release workflow (default RID: this machine's)
 # Package a GameHost game for players with mf-export, the old package-game.sh arguments (docs/design/game-export.md): just package-game path/to/Game.Desktop.csproj osx-arm64 out/
 package-game csproj rid out *args:
     dotnet run --project Tools/MainframeEngine.Export.Cli -c Release -- {{csproj}} {{rid}} {{out}} {{args}}
@@ -175,15 +115,10 @@ package-game csproj rid out *args:
 export *args:
     dotnet run --project Tools/MainframeEngine.Export.Cli -c Release -- {{args}}
 
-publish-local rid="" version="0.0.0-local":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    rid="{{rid}}"
-    if [[ -z "$rid" ]]; then rid="$(dotnet --info | awk '/ RID:/{print $2; exit}')"; fi
-    dotnet publish MainframeEngine.Editor/MainframeEngine.Editor.csproj -c Release -r "$rid" --self-contained \
-      -p:Version={{version}} -p:PublishReadyToRun=true -o "{{artifacts}}/publish/$rid"
-    build/package-editor.sh "$rid" "{{version}}" "{{artifacts}}/publish/$rid" "{{artifacts}}/release"
-    build/package-example.sh Demo "{{version}}" "{{artifacts}}/release"
+# Package the Demo zip and the NuGet packages like the release workflow (artifacts/release, artifacts/nuget)
+publish-local version="0.0.0-local":
+    build/package-example.sh Demo "{{version}}" "{{artifacts / "release"}}"
+    build/pack-nuget.sh {{version}} "{{artifacts / "nuget"}}"
 
 # Next release version the publish workflow would create (patch bump of the latest vX.Y.Z tag)
 next-version bump="patch":
@@ -213,19 +148,6 @@ brand:
     fi
     cp png/logo-{32,48,256,512}.png png/logo-macos-512.png ../../../MainframeEngine/Assets/Brand/
 
-# Rebuild the editor icon atlas (MainframeEngine.Editor/Assets/icons) from icons.txt and the vendored Tabler SVGs (needs inkscape)
-editor-icons:
-    python3 build/editor-icons/make_atlas.py
-
-# Vendor the SVGs of newly listed icons from the @tabler/icons npm package (needs npm), then rebuild the atlas
-editor-icons-fetch version="3.48.0":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    work="{{artifacts}}/tabler-icons"
-    rm -rf "$work" && mkdir -p "$work"
-    (cd "$work" && npm pack "@tabler/icons@{{version}}" >/dev/null && tar xzf tabler-icons-*.tgz)
-    python3 build/editor-icons/make_atlas.py --tabler "$work/package"
-
 # Docs site (docs-site/, Astro Starlight): the landing page and docs/ (under /docs/) with live reload at
 # http://localhost:4321/mainframe-engine/, opened in the browser (needs Node 22.12+; installs its npm packages on first run;
 # just docs --no-open skips the browser, other arguments go to astro dev, e.g. just docs --host)
@@ -245,7 +167,7 @@ format:
 format-check:
     dotnet format {{solution}} --verify-no-changes --exclude Plugins/Spine
 
-# --- mfe, the engine/editor CLI (docs/design/animation.md#the-mfe-cli) ---------------------------------------------
+# --- mfe, the engine CLI (docs/design/animation.md#the-mfe-cli) ---------------------------------------------
 # mfe in the current directory (it finds the nearest project.mfproj, or takes --project <dir>): `just mfe anim poses`,
 # `just mfe anim bake jump.json --project Examples/Demo`
 [no-cd]

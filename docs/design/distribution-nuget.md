@@ -169,7 +169,7 @@ verified check mark and stops others from using `MainframeEngine.*`.
     - **package**: MainframeEngine at the editor's own version. It is the default in a release editor and needs no
       checkout.
     - **engine checkout**: forced in development builds (`0.0.0-dev` has no package).
-  - Details: [Editor → Projects](editor.md#projects).
+  - Details: [Editor → Projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects).
 
 ## Tests
 
@@ -202,5 +202,5 @@ verified check mark and stops others from using `MainframeEngine.*`.
 
 ## Related docs
 
-[Release & versioning](release.md) · [Projects & GameHost](project-and-gamehost.md) · [Editor](editor.md) ·
+[Release & versioning](release.md) · [Projects & GameHost](project-and-gamehost.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
 [Native libraries](natives.md) · [Localization](localization.md)

@@ -233,7 +233,7 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 - [x] Phase 2a (engine, before the split): `EditorInfo.Version`; example downloads per repo; the bridge `ReleaseFeed`
       and the `UnsupportedPlatform` link. Ship as the bridge release. (The Demo zip check, `--validate-demo-zip`, moves to
       the editor repo's CI in Phase 2b: owner, 2026-12-06.)
-- [ ] Phase 2b: create `mainframe-editor` with `filter-repo`, add `engine/`, its `justfile`, CI, `publish.yml`,
+- [x] Phase 2b: create `mainframe-editor` with `filter-repo`, add `engine/`, its `justfile`, CI, `publish.yml`,
       `natives.yml` (`mfplughost`), docs site, `mf-new-project`. First editor release `v1.2.0` or higher.
 - [ ] Phase 2c: engine PR deleting the editor, video library, editor tests, editor recipes and release jobs; landing page
       Editor section; `AGENTS.md`, architecture overview, testing and release docs.
@@ -243,7 +243,9 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 - Should the editor repo track engine `main` automatically (a bot PR bumping `engine/` after each engine merge), or
   only by hand? Owner, after Phase 2b.
 - Do the music-editor and sound-designer docs move whole, or does the adaptive-music runtime part (`adaptive-music.md`,
-  engine `Audio/Music/`) stay in the engine docs? Likely split by code ownership; owner confirms in Phase 2c.
+  engine `Audio/Music/`) stay in the engine docs? Answered in Phase 2c: split by code ownership. The editor repo took
+  `music-effects.md`, `future/music-editor.md`, `future/sound-designer.md` and `future/wavetable-synth.md`;
+  `adaptive-music.md` stays.
 
 ## Related
 
@@ -252,4 +254,4 @@ The showcase goes first: it is small, has no users to migrate, and proves the su
 - [ADR 0188](../../../memory/decisions/0188-engine-nuget-package.md): how games consume the engine.
 - [ADR 0218](../../../memory/decisions/0218-neon-example.md): Neon; [ADR 0155](../../../memory/decisions/0155-curve3d-river3d-forest-project.md): the Forest.
 - [ADR 0233](../../../memory/decisions/0233-mainframe-workflow-not-openspec.md): the shared workflow the new repos use.
-- [Editor updates](../editor-updates.md), [Release](../release.md), [Demo download](demo-download.md).
+- [Editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md), [Release](../release.md), [Demo download](demo-download.md).

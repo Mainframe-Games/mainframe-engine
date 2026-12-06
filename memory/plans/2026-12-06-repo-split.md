@@ -2,7 +2,7 @@
 
 **Status:** in progress
 **Docs:** [proposal](../../docs/design/future/repo-split.md), [ADR 0289](../decisions/0289-editor-and-showcase-repos.md),
-[release](../../docs/design/release.md), [editor updates](../../docs/design/editor-updates.md)
+[release](../../docs/design/release.md), [editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md)
 **Started:** 2026-12-06
 
 ## Goal
@@ -86,12 +86,20 @@ Phase 2b, editor repo (local, `../mainframe-editor`)
 
 Phase 2c, engine
 
-- [ ] Delete the editor and the video library with their tests, recipes, jobs and docs; landing page Editor section.
+- [x] Delete the editor and the video library with their tests, recipes, jobs and docs; landing page Editor section.
       Verified by: gates; `build/check-moved-paths.sh` covers `MainframeEngine.Editor` and `MainframeEngine.Video`.
-- [ ] The engine's `native-aot` CI job runs `NativeAotExportHasNoManagedAssemblies` from the editor tests
+      Notes: the landing page vendors the Tabler icons it uses (`docs-site/src/icons/`); `natives.yml`, `Native/` and
+      `natives.lock` build and lock only the engine's natives.
+- [x] The engine's `native-aot` CI job runs `NativeAotExportHasNoManagedAssemblies` from the editor tests
       (needs an engine-side replacement); `FileExtensionRuleTests` scans the editor and video library; the engine render
       tests and benchmarks reference the editor; the `template` job's `--validate-demo-zip` goes. Verified by: gates and
       CI's `native-aot` and `template` jobs with no editor project.
+      Notes: the replacement is `build/template-smoke.sh` with `NATIVE_AOT=1 HEADLESS_ONLY=1` (symbols separate; no
+      PDB, XML or managed file; native symbols in the symbols zip). The export library's tests that need no editor
+      (`ExportCli`, `ExportLibrary`, `ExportPlanAndValidation`, `ExportRunner` and their fixture) moved back into
+      `Tests/MainframeEngine.Tests/Export/`; the editor repo keeps its copies until it drops them.
+- [ ] `Native/natives.lock`: removing PluginHost from `Native/CMakeLists.txt` changed every engine component's inputs
+      hash (binaries unchanged). Owner: restamp or rebuild through `natives.yml`. Verified by: `natives-lock.sh verify`.
 
 ## Done when
 

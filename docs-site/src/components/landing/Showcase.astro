@@ -1,5 +1,5 @@
 ---
-// Screenshots, first after the hero: the editor, its viewport tools, the Demo's scenes, then the Forest's and Neon's reference shots (the first
+// Screenshots, first after the hero: the Demo's scenes, then the Forest's and Neon's reference shots (the first
 // one of each large; six shots each) (the README's Showcase; images synced from docs/images to public/images). Clicking one opens it
 // in the site's lightbox (components/Lightbox.astro).
 const base = import.meta.env.BASE_URL;
@@ -20,33 +20,6 @@ const neon = [
   { src: 'neon/readme-skyline.jpg', title: 'The skyline', text: 'Holograms, an ad airship, emissive facades' },
   { src: 'neon/readme-mezzanine.jpg', title: 'The mezzanine', text: '16 room lights, nearest-light selection, the TV feed' },
   { src: 'neon/readme-shower.jpg', title: 'The shower', text: 'Water, steam and misting glass' },
-];
-const tools = [
-  { src: 'editor-simulate.png', title: 'Simulate', text: 'Physics and scripts in the view (Alt+F6); Stop restores the scene' },
-  { src: 'editor-box-select.png', title: 'Box selection', text: 'What the view shows, locked nodes skipped, the gizmo at the median' },
-  { src: 'editor-range-handles.png', title: 'Range handles', text: 'Light and audio ranges and cone angles, dragged with undo' },
-  { src: 'editor-resource-menu.png', title: 'Resource actions', text: 'Save as .mfres, Make Unique, Open, Show in FileSystem' },
-  { src: 'editor-joints.png', title: 'Joints', text: 'A hinge of the rope bridge selected: its axis, limits and angle, Rebuild and Swap A/B' },
-  { src: 'editor-joint-limits.png', title: 'Joint limit handles', text: 'Drag a hinge\'s limit arc, slider and distance limits, cone spans; one undo per drag' },
-  { src: 'editor-6dof-handles.png', title: '6-DOF joints', text: 'Every axis free, limited or locked, with motors and springs; a handle pair per axis' },
-  { src: 'editor-physical-skeleton.png', title: 'Physical skeleton', text: 'One click puts capsules and cone-twist joints on every bone' },
-  { src: 'editor-sprite-frames.png', title: 'SpriteFrames editor', text: 'Animations and a frame strip in the inspector, previewed on the sprite' },
-  { src: 'editor-sheet-slicer.png', title: 'Select Frames', text: 'Slice a sprite sheet by count or cell size, pick frames in order' },
-  { src: 'editor-tilemap.png', title: 'Tile map painting', text: 'A paint bar over the 2D view, a palette in the bottom dock, one undo per stroke' },
-  { src: 'editor-tileset.png', title: 'TileSet editor', text: 'Atlas sources, tiles, tile data and collision polygons' },
-  { src: 'editor-navigation.png', title: 'Navigation', text: 'Visible Navigation, Bake and Clear with undo, out-of-date bakes flagged' },
-  { src: 'editor-path2d.png', title: 'Curve tool', text: 'Draw Path2D curves: add, insert, drag points and mirrored handles, close, reverse, smooth' },
-  { src: 'editor-path3d.png', title: '3D curves', text: 'Path3D in the 3D view: camera-plane drags, tilt rings, snap and fit to the terrain' },
-  { src: 'editor-animation.png', title: 'Animation panel', text: 'Key any property from the inspector, method and audio tracks, scrub and preview with undo' },
-  { src: 'editor-decal.png', title: 'Decals', text: 'A projection box with size handles; albedo, normal, ORM and emission maps with fades' },
-  { src: 'editor-world-ui.png', title: 'World-space UI', text: 'Marker badges at their 3D points, Label3D signs drawn and picked in the view' },
-  { src: 'editor-world-ui-panel.png', title: 'World-space panels', text: 'A UiPanel3D terminal in the scene view, bound to the UI preview\'s stand-in data' },
-  { src: 'editor-terrain.png', title: 'Terrain dock', text: 'Create terrain data, sculpt, paint surfaces and layers, lay water with a draped brush ring; one undo per stroke' },
-  { src: 'editor-probes.png', title: 'Light probe debugging', text: 'Indirect Light Only shows the ambient term alone; Show Light Probes draws the baked probes by sky visibility and bounce' },
-  { src: 'editor-tree.png', title: 'Tree inspector', text: 'Preset, seed dice and style, a LOD table with forced levels, Bake with stale bakes flagged, Bake Variants into colliding tree scenes for terrain scatter' },
-  { src: 'editor-river.png', title: 'River tool', text: 'Draw streams on the ground with the curve tool, drag banks and depth, carve the channel into the terrain' },
-  { src: 'editor-crash.png', title: 'Crash reports', text: 'A played game\'s crash as one row: node, scene and click-to-source frames' },
-  { src: 'editor-export.png', title: 'Export', text: 'Presets per platform, demo and Steam builds, signed macOS bundles; mf-export in CI' },
 ];
 const demo = [
   { src: 'demo/basic_3d.png', title: 'Basic 3D', text: 'Primitives, glTF, sky, cascaded and spot shadows' },
@@ -79,40 +52,8 @@ const demo = [
   <header class="mf-section__head" data-reveal>
     <p class="mf-kicker">Showcase</p>
     <h2 id="showcase-title">Made with Mainframe</h2>
-    <p>Every image is the engine rendering in real time: the editor, the Demo's scenes, the Forest walk and the Neon loft.</p>
+    <p>Every image is the engine rendering in real time: the Demo's scenes, the Forest walk and the Neon loft.</p>
   </header>
-
-  <h3 class="mf-showcase__label" data-reveal>The editor <span>built with the engine's own game UI</span></h3>
-  <figure class="mf-window" data-reveal>
-    <div class="mf-window__bar" aria-hidden="true">
-      <span></span><span></span><span></span>
-      <p>Mainframe Editor</p>
-    </div>
-    <button class="mf-shot" type="button" data-full={img('editor.png')} data-caption="The editor">
-      <img
-        src={img('editor.png')}
-        width="1600"
-        height="960"
-        alt="The editor: a 3D scene with a spot light selected, its inspector, the FileSystem and Output panels"
-        loading="lazy"
-        decoding="async"
-      />
-    </button>
-  </figure>
-
-  <h3 class="mf-showcase__label" data-reveal>Viewport tools <span>simulate, select, lock, drag ranges, joints, ragdolls</span></h3>
-  <div class="mf-gallery">
-    {
-      tools.map((s, i) => (
-        <button class="mf-shot" type="button" data-full={img(s.src)} data-caption={`${s.title}: ${s.text}`} data-reveal style={`--i: ${i % 3}`}>
-          <img src={img(s.src)} width="1600" height="960" alt={`${s.title}: ${s.text}`} loading="lazy" decoding="async" />
-          <span class="mf-shot__caption">
-            <strong>{s.title}</strong> {s.text}
-          </span>
-        </button>
-      ))
-    }
-  </div>
 
   <h3 class="mf-showcase__label" data-reveal>The Demo <span>one scene per feature</span></h3>
   <div class="mf-gallery">

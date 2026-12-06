@@ -4,7 +4,7 @@
 
 HTML/CSS-style game UI: documents (`.rml`) and style sheets (`.rcss`) laid out by [RmlUi](https://github.com/mikke89/RmlUi)
 **6.3**, bound to C# state, fed the engine's input and rendered on the engine's Vulkan device after the tonemap. The
-same stack is the [editor's](editor.md#ui) UI. Milestone M8 ([Milestones](../milestones.md#m8--game-ui-rmlui-)).
+same stack is the [editor's](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui) UI. Milestone M8 ([Milestones](../milestones.md#m8--game-ui-rmlui-)).
 
 | Layer | Where | What |
 |---|---|---|
@@ -130,7 +130,7 @@ window) confines a layer to a rectangle of the window: its context is laid out a
 reaches it only inside the region (or while it drags) in region coordinates — leaving the region sends it a
 mouse-leave. The renderer records the region with every command (an index into a per-frame region table), so
 transforms, clip masks, filters and saved layers work unchanged inside it. Uses: split-screen HUDs, the editor's UI
-preview tab ([Editor](editor.md#ui-preview)). The region may change every frame. `UiServer.Reload(document, kind)`
+preview tab ([Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui-preview)). The region may change every frame. `UiServer.Reload(document, kind)`
 applies file changes to one document only (the preview's own file watcher), where `Reload(kind)` reloads them all.
 
 ### Scaling
@@ -454,4 +454,4 @@ state, translated into Spanish and the `qps` pseudo-locale), plus the autoloaded
 
 [Milestones](../milestones.md) · [Native libraries](natives.md) · [Color pipeline](color-pipeline.md) ·
 [GPU resources](gpu-resources.md) · [Scene graph & nodes](scene-graph-and-nodes.md#input) ·
-[Developer overlay](dev-overlay.md) · [Editor](editor.md) · [Localization](localization.md)
+[Developer overlay](dev-overlay.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Localization](localization.md)

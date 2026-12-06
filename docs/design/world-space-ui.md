@@ -217,7 +217,7 @@ panels, then game nodes.
   in the editor (screen layers of an edited scene are inert).
 - `UiPanel3D` (`device-desktop`) draws in the scene view with the **UI preview's stand-in data** (G11.7): game code creates
   a panel's data models and does not run in edit mode, so the viewport (`PanelStandIns`) reads the bindings of each
-  panel's documents and binds stand-ins in the panel's context, as the [UI preview](editor.md#ui-preview) does (text shows
+  panel's documents and binds stand-ins in the panel's context, as the [UI preview](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui-preview) does (text shows
   each variable's name, conditions are true, lists have three rows), then reloads the documents; the panel renders once
   after each load. It binds again when a document's source changes. Its inspector has an icon button, "Open document in
   UI preview", which opens its first document's preview tab at the panel's `Resolution` (`UiPreview.FixedSize`, centred in
@@ -260,7 +260,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
   changes; 0 B per frame with a panel updating).
 - Benchmarks: `WorldUiBenchmarks.Markers100Frame` (a tree tick with 100 markers moving on screen, RmlUi update included)
   and `Label3DRebuild`.
-- QA: `Tests/QA/world-ui.qa` (`just qa-editor Tests/QA/world-ui.qa`): a marker selected, a label picked, the terminal
+- QA: the editor repo's `Tests/QA/world-ui.qa`: a marker selected, a label picked, the terminal
   panel with stand-in data.
 
 ## Non-goals
@@ -350,4 +350,4 @@ view (`Disable3D`) shows the previous frame. G11.5 generalised the borrow path a
 ## Related
 
 [Game UI](game-ui.md) (layers, documents, data models), [2D canvas](canvas.md) (canvas text), [Localization](localization.md)
-(`Atr`, font fallback), [Physics](physics.md) (queries), [Editor](editor.md), [Demo](demo.md).
+(`Atr`, font fallback), [Physics](physics.md) (queries), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md), [Demo](demo.md).

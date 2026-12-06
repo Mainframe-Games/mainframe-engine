@@ -9,7 +9,8 @@
 #                   A Developer ID signs with the hardened runtime and a secure timestamp; the main executable then gets
 #                   --entitlements, by default the .NET ones (JIT, unsigned executable memory, library validation off).
 #   --helper        a Mach-O executable signed with its own entitlements under a Developer ID (e.g. MacOS/mfplughost).
-# Used by build/package-game.sh (also from the MainframeEngine package's tools/macos/) and build/package-editor.sh.
+# Used by build/package-game.sh (also from the MainframeEngine package's tools/macos/) and by the editor's packaging
+# (mainframe-editor, through its engine/ submodule).
 set -euo pipefail
 app="${1:?usage: sign-app.sh <App.app> [--identity id] [--entitlements plist] [--helper path=plist]...}"; shift
 identity="-"; entitlements=""; helpers=()

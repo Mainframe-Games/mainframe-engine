@@ -1,23 +1,14 @@
 # Getting started
 
-How to install the editor, build the engine from source, make a game and find your way around the code. Each section
+How to get the editor, build the engine from source, make a game and find your way around the code. Each section
 links to the design doc that covers its subject in full; the [overview](README.md) lists them all.
 
 ## Install the editor
 
-Download the editor for your platform from
-[GitHub Releases](https://github.com/Mainframe-Games/mainframe-engine/releases) (or the website's download section):
+The editor lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
+Download it for your platform from its [releases](https://github.com/Mainframe-Games/mainframe-editor/releases):
 macOS (Apple Silicon), Windows x64 or Linux x64. Creating and playing game projects needs the
-[.NET 11 SDK](https://dotnet.microsoft.com/download). The editor updates itself from later releases
-([Editor updates](design/editor-updates.md)).
-
-**macOS:** the app is not signed or notarized yet, so macOS quarantines the download and says *"Mainframe Editor.app"
-is damaged and can't be opened*. The app is fine: choose **Cancel** (not Move to Trash), move it to Applications and
-clear the quarantine flag:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/"Mainframe Editor.app"
-```
+[.NET 11 SDK](https://dotnet.microsoft.com/download). Its README covers installing, updates and building it from source.
 
 ## Build from source
 
@@ -31,13 +22,11 @@ git clone --recurse-submodules <this repo> mainframe-engine   # Plugins/Spine is
 cd mainframe-engine
 just build          # dotnet build MainframeEngine.slnx (warnings are errors)
 just demo           # the Demo game: one scene per feature
-just editor         # the editor's Project Manager
-just test           # engine + editor unit tests
+just test           # engine unit tests
 ```
 
-Or open `MainframeEngine.slnx` in Rider or Visual Studio and run `MainframeEngine.Editor` (the Demo has its own
-solution, `Examples/Demo/Demo.slnx`). `just` lists every recipe (render tests, QA screenshots, benchmarks, shaders,
-localization, packaging).
+Or open `MainframeEngine.slnx` in Rider or Visual Studio (the Demo has its own solution, `Examples/Demo/Demo.slnx`).
+`just` lists every recipe (render tests, Demo screenshots, benchmarks, shaders, localization, packaging).
 
 **macOS:** Vulkan runs through MoltenVK. A copy is bundled via `Silk.NET.MoltenVK.Native`, so nothing needs to be
 installed to run. Installing the [Vulkan SDK](https://vulkan.lunarg.com) is still recommended for development — it
@@ -87,36 +76,10 @@ This creates `MyGame/` (your node types — start from `Src/Spinner.cs`), `MyGam
 
 ### In the editor
 
-1. `just editor` (or the installed editor) opens the **Project Manager** (it checks for a .NET 11 SDK and links to the
-   download if missing).
-2. **New Project**: a name (a C# identifier, e.g. `MyGame`) and a parent folder; the game references the
-   `MainframeEngine` package of the editor's version (or, for engine work, an engine checkout). Create runs
-   `dotnet new mfgame`, builds the game and opens it — `Assets/Scenes/Main.mfscene` with the template's `Spinner` node.
-3. Edit the scene: **Add Node** (Cmd/Ctrl+A), drag files from the **FileSystem** panel onto the scene tree or the
-   viewport, change properties in the inspector, connect signals in its Signals tab. Cmd/Ctrl+S saves.
-4. **Play** with F5 (F6 plays the open scene, Shift+F5 starts another instance, F7 pauses, F8 stops). The editor saves,
-   builds, and runs the game in its own window; its log streams into Output (category `game`), and build errors there
-   open in your code editor.
-5. Write code: double-click a `.cs` file (or an Output link) to open it in your code editor (Project › Editor Settings
-   picks one). Add an `[Export]` property, then **Build & Reload** (Cmd/Ctrl+Shift+B) — the open scenes are re-created
-   with the new code and the property shows up in the inspector. Builds from your IDE reload too.
-6. Project › Project Settings edits `project.mfproj`: window, input actions (press a key to bind it), physics, audio,
-   localization, rendering, autoloads.
-
-![A new game project in the editor after a code reload: the Spinner's new Wobble property in the inspector](images/editor-game-project.png)
-
-Run › Play and Record (F10) records the game to MP4, and the editor's Game|Video toggle trims the recording
-([Gameplay recording](design/recording.md), [Video editing mode](design/video-editor.md)). The whole editor is
-described in [Editor](design/editor.md).
-
-### Opening projects and scenes
-
-```bash
-just editor                                                        # Project Manager
-just editor path/to/MyGame                                         # open a project
-just editor Examples/Demo                                          # the Demo project from the screenshots
-just editor Examples/Demo/Assets/Scenes/basic_3d.mfscene           # open one scene
-```
+The editor opens game projects, makes new ones from the same `mfgame` template, plays them in their own process over
+the editor link and reloads their C# code. See the
+[editor's docs](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md).
+Run › Play and Record (F10) records the game to MP4 ([Gameplay recording](design/recording.md)).
 
 ### Animate a character
 
@@ -161,13 +124,11 @@ any game) to open the developer overlay: frame, renderer, shadow-map, GPU, audio
 light and axis gizmo toggles ([Developer overlay](design/dev-overlay.md)). Its scenes, localization catalogs and tests
 live in the project, so it is also the reference for how a game is laid out. Its Spine example is Esoteric Software's,
 not MIT (and the sky panorama is CC0): see its [NOTICE.md](../Examples/Demo/NOTICE.md). The editor's Project Manager
-has **Demo…** (Download Demo Project): it fetches the Demo of the running editor version from GitHub Releases into a
-folder you choose, points it at your engine checkout and opens it.
+has **Demo…** (Download Demo Project): it fetches the Demo zip of its engine version from this repo's GitHub Releases.
 
 ```bash
 just demo                                          # the Basic 3D scene
 just demo --scene Assets/Scenes/physics_2d.mfscene # any scene (--max-frames, --screenshot, ... are GameHost flags)
-just editor Examples/Demo                          # open it in the editor
 ```
 
 Two larger games live in [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase), with the engine as a submodule: the
@@ -298,8 +259,7 @@ Servers.Get<AudioServer>()!.PlayOneShot(click, bus: "UI");  // fire and forget
 ```
 
 `ZzfxStream` is a sound made from a ZzFX line (`ZzfxStream.FromLine("zzfx(...[…])")`, `ZzfxPresets` for coins,
-lasers, explosions…) and synthesised on first play; the editor's sound designer edits it, and its music editor renders
-songs (`just render-song <path.mfsong>` does it headless). See [Audio](design/audio.md).
+lasers, explosions…) and synthesised on first play; the editor's sound designer edits it. See [Audio](design/audio.md).
 
 ### Localization
 
@@ -353,13 +313,11 @@ mainframe-engine/
 │   ├── Assets/                 # Shaders (Slang + committed SPIR-V), UI widgets and fonts, brand icons
 │   └── runtimes/                # Native libraries per RID (mfrmlui, ENet, Valve's steam_api)
 ├── MainframeEngine.Generators/  # Roslyn source generator: node/resource registration, replication, editor icons
-├── MainframeEngine.Editor/      # The editor (RmlUi UI in Assets/Editor)
-├── MainframeEngine.Video/       # The editor's video mode (segments, detection, ffmpeg media, Whisper transcription)
-├── Examples/                    # Demo (one scene per feature; README screenshots), Forest and Neon
+├── Examples/                    # Demo (one scene per feature; README screenshots)
 ├── Templates/                   # `dotnet new mfgame` game template
 ├── Tools/MainframeEngine.L10n/  # mf-l10n: extract (RML, scenes), update, pseudo-locale, .po -> .mo compiler
 ├── Native/                      # Native shim sources (mfrmlui over RmlUi + FreeType, ENet), built by natives.yml
-├── Tests/                       # Unit, editor, video, render (+ host) tests, benchmarks, editor QA scripts
+├── Tests/                       # Unit and render (+ host) tests, benchmarks
 ├── build/                       # Scripts shared by the justfile and CI (shaders, template smoke, packaging, Linux Docker)
 ├── docs/                        # Design docs and the roadmap (the docs site's pages)
 ├── docs-site/                   # The website: landing page + docs (Astro Starlight)
@@ -381,19 +339,17 @@ region and mesh attachments, the animation state machine, skins and slots); `Spi
 ## Testing and CI
 
 ```bash
-just test             # engine + editor unit tests (no GPU)
+just test             # engine unit tests (no GPU)
 just test-render      # render tests: golden images, Vulkan validation gate, 0-bytes-per-frame allocation gate
 just render-tests-linux  # the same on lavapipe in an x86_64 Docker container, like CI
-just qa               # one screenshot per Demo scene (docs/images/demo);  just qa-editor / just qa-projects: scripted editor walkthroughs
-just readme-screenshots  # regenerate the editor screenshots in docs/images (needs ImageMagick)
+just qa               # one screenshot per Demo scene (docs/images/demo)
 just bench            # benchmarks against Tests/MainframeEngine.Benchmarks/baseline.json
 ```
 
-The editor screenshots come from `just readme-screenshots` ([Tests/QA/readme-screenshots.qa](../Tests/QA/readme-screenshots.qa)
-and the [Demo](../Examples/Demo) project); the Demo's from `just demo-screenshots` (alias `just qa`), scaled to
-1280 × 720 so the README's grid shows them at one size.
+The Demo's screenshots come from `just demo-screenshots` (alias `just qa`), scaled to 1280 × 720 so the README's grid
+shows them at one size.
 
-CI ([`ci.yml`](../.github/workflows/ci.yml)) builds with warnings as errors and runs the unit and editor tests on
+CI ([`ci.yml`](../.github/workflows/ci.yml)) builds with warnings as errors and runs the unit tests on
 Linux, Windows and macOS, `dotnet format`, a shader check (committed SPIR-V matches its sources), the render tests on
 Mesa's lavapipe under Xvfb, and a template smoke test (`dotnet new mfgame`, build, run headless). Docs-only pull
 requests skip all of that (`build/ci-changes.sh`). `ci-success` is the single required check on `main`. See
@@ -401,12 +357,11 @@ requests skip all of that (`build/ci-changes.sh`). `ci-success` is the single re
 
 ## Releases and versioning
 
-The version lives only in git tags (`vX.Y.Z`, SemVer, first release **v1.0.0**); engine, generator and editor share
-it. [`publish.yml`](../.github/workflows/publish.yml) (manual, `main` only) re-runs CI, bumps the patch of the latest
-tag, attaches self-contained editor builds for osx-arm64 (`Mainframe Editor.app`), win-x64 and linux-x64 to a GitHub
-Release, and pushes the `MainframeEngine` and `MainframeEngine.Templates` packages to nuget.org. `just publish-local`
-builds the same archive locally. Creating and playing game projects needs the .NET 11 SDK. See
-[Release & versioning](design/release.md).
+The version lives only in git tags (`vX.Y.Z`, SemVer, first release **v1.0.0**).
+[`publish.yml`](../.github/workflows/publish.yml) (manual, `main` only) re-runs CI, bumps the patch of the latest
+tag, attaches the Demo zip and the packages to a GitHub Release, and pushes the `MainframeEngine` and
+`MainframeEngine.Templates` packages to nuget.org. `just publish-local` builds the same files locally. The editor
+releases from its own repository. See [Release & versioning](design/release.md).
 
 ## The docs site
 

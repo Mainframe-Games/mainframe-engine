@@ -3,7 +3,7 @@
 **Milestone:** [Shipping games](../milestones.md#shipping-games-) (G5) · **Status:** ✅ shipped ·
 **Decisions:** [ADR 0229](../../memory/decisions/0229-export-runner-in-csharp.md) (runner, library, format 5, spike
 outcomes), [ADR 0230](../../memory/decisions/0230-export-open-questions.md) (the open questions) · **Related:**
-[Release → Games](release.md#games), [Editor → Export](editor.md#export), [Project and GameHost](project-and-gamehost.md),
+[Release → Games](release.md#games), [Editor → Export](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#export), [Project and GameHost](project-and-gamehost.md),
 [Steamworks](steamworks.md), [Crash reporting → Symbols](crash-reporting.md#symbols),
 [Distribution via NuGet](distribution-nuget.md), [Mobile core](future/mobile.md) (M12.7 extends the presets)
 
@@ -22,9 +22,8 @@ flowchart LR
     B --> A["archive: .zip / .tar.gz / folder"]
 ```
 
-`build/package-game.sh` is gone; `just package-game` keeps its arguments and runs `mf-export`.
-
-![Export dialog: presets on the left, options on the right, validation, progress and actions below](../images/editor-export.png)
+`build/package-game.sh` is gone; `just package-game` keeps its arguments and runs `mf-export`. The editor, which drives
+the first and third entry points, lives in [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
 
 ## Preset schema (`project.mfproj` → `export`)
 
@@ -223,8 +222,9 @@ needs nothing new; its own reflection shows up as analyzer errors in the export.
   carry the image's build id and offset, and `mf-symbolicate` resolves them with `llvm-symbolizer`, `atos` or
   `addr2line` ([Crash reporting → Symbols](crash-reporting.md#symbols), [ADR 0260](../../memory/decisions/0260-native-crash-frames.md)).
 - **Testing:** `just template-smoke-aot` (this machine) and `just template-smoke-aot-linux` (Docker) export the
-  template game with `nativeAot`, check there is no managed file and run it headless; `NativeAotExportHasNoManagedAssemblies`
-  runs with `MAINFRAME_NATIVE_AOT_TESTS=1`, which CI's `native-aot` job sets on each OS runner (Linux, Windows, macOS).
+  template game with `nativeAot` and separate symbols, check there is no managed file, PDB or XML doc, that the symbols
+  zip holds the native symbols, and run it headless. CI's `native-aot` job runs the same on each OS runner (Linux,
+  Windows, macOS) with `HEADLESS_ONLY=1` (no windowed run: the runners have no Vulkan device).
 
 ### Exported project file
 
@@ -295,7 +295,7 @@ fails.
 
 ## Editor: File › Export…
 
-See [Editor → Export](editor.md#export) for the dialog, `ExportService`, the toolbar chip and the Output lines. File ›
+See [Editor → Export](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#export) for the dialog, `ExportService`, the toolbar chip and the Output lines. File ›
 Export… (`file.export`, Ctrl/Cmd+Shift+E, `package-export`) is enabled when the project has a desktop project.
 
 ## Headless export: CLI, `just`, CI
@@ -315,7 +315,7 @@ Export… (`file.export`, Ctrl/Cmd+Shift+E, `package-export`) is enabled when th
   runtimeconfig, like `mf-l10n`; `build/pack-nuget.sh` builds it first). `MainframeGame.props` sets
   `MainframeExportTool` to it (in a checkout: the CLI's `.csproj`): `dotnet "$(dotnet msbuild MyGame.Desktop
   -getProperty:MainframeExportTool)" --project . --preset Windows`.
-- **Editor flags** (Godot's names): `MainframeEngine.Editor --project <dir> --export-release "<preset>" [<out>]`,
+- **Editor flags** (Godot's names, in the editor repo): `MainframeEngine.Editor --project <dir> --export-release "<preset>" [<out>]`,
   `--export-debug "<preset>" [<out>]` (configuration `Debug`, the file unchanged) and `--export-all` run `ExportCli` from
   `Program.cs` before an `EditorApp` exists (no window, SDL or engine), so the released editor exports from scripts.
 - **CI.** `build/template-smoke.sh` (the `template` job, both engine sources) writes a preset for the host RID into the
@@ -352,18 +352,18 @@ drains its queues on the main thread and allocates only when there is something 
   trips, defaults are omitted, per-platform keys warn, bad presets throw with the key path, formats 1–4 upgrade with
   nothing else changed, the 4 → 5 step leaves the tree alone, a format-4 reader rejects a format-5 file, the Demo's
   presets load.
-- **Library** (`Tests/MainframeEngine.Editor.Tests/Export/`, no SDK): globs, the content filter, natives pruning (a fake
+- **Library** ([`Tests/MainframeEngine.Tests/Export/`](../../Tests/MainframeEngine.Tests/Export/), no SDK): globs, the content filter, natives pruning (a fake
   table and the baked one), the exported project file, the reference scanner, `.ico`/`.icns` parsed back, tar and zip
   modes, `.partial` cleanup on cancel, symbols, signing order and arguments, the Info.plist; `ExportPlan` values and
   arguments for every option and platform; every validation code; `ExportRunner` end to end over a fake `dotnet publish`
   and fake `codesign`/`ditto`/`xcrun` (Linux tar, Windows zip with icon, folder with separate symbols, macOS bundle
   ad hoc and notarized, invalid presets, missing Steam files, build errors, cancel, Run All, repeatable entries);
   `mf-export` parsing (presets, legacy form, editor flags), exit codes and MSBuild-format errors.
-- **Editor** (`ExportEditorTests`): `ExportService` raises events only from `Update` on the main thread, an idle
+- **Editor** (`ExportEditorTests`, editor repo): `ExportService` raises events only from `Update` on the main thread, an idle
   `Update` allocates 0 bytes, an export waits for a running build and cancels; the presets model with undo; the Add
   menu; File › Export with its shortcut and enablement; the dialog edits, saves and exports; Play and Build & Reload wait;
   Output lines and diagnostics with their source.
-- **Integration** (`ExportIntegrationTests`, `Slow`, skipped without the .NET 11 SDK): a game from the template (temp
+- **Integration** (`ExportIntegrationTests`, editor repo, `Slow`, skipped without the .NET 11 SDK): a game from the template (temp
   folder), exported for this machine's RID to a folder, its layout checked and run with `--headless`; a demo export
   whose assembly carries `MainframeDemo=true` and whose runtimeconfig disables the profiler.
 - **Packs** (G19 phase 2): `PackTests` and the mounted-content theories (engine tests, see
@@ -372,8 +372,7 @@ drains its queues on the main thread and allocates only when there is something 
   (the demo one loose) and its run logs `Content from Assets.mfpak`. `just export-smoke` (local, needs a display and
   ImageMagick) exports the Demo packed and compares its screenshots with the loose Release build's; the physics,
   particle and tile-map scenes vary run to run, so they are checked for errors only.
-- **QA:** `Tests/QA/export.qa` (`just qa-export`): create a game, add a preset for this machine, demo on, an exclude,
-  export it, capture the dialog and the Output panel. `readme-screenshots.qa` captures `editor-export`.
+- **QA:** the editor repo's `Tests/QA/export.qa` creates a game, adds a preset for this machine and exports it.
 
 ## Changes from the proposal
 
@@ -401,6 +400,6 @@ drains its queues on the main thread and allocates only when there is something 
 
 ## Related
 
-- [Release → Games](release.md#games) · [Editor → Export](editor.md#export) · [Project and GameHost → Demo builds](project-and-gamehost.md#demo-builds)
+- [Release → Games](release.md#games) · [Editor → Export](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#export) · [Project and GameHost → Demo builds](project-and-gamehost.md#demo-builds)
 - [Steamworks → Export](steamworks.md#export) · [Crash reporting → Symbols](crash-reporting.md#symbols) · [Distribution via NuGet → Player builds](distribution-nuget.md#player-builds)
 - [Mobile core → Editor integration](future/mobile.md#editor-integration), the M12.7 presets that extend the schema

@@ -8,16 +8,17 @@ gates (validation, allocation), and benchmarks with a stored baseline. Every rec
 
 ## Projects
 
+The editor's tests (unit, UI, video, QA scripts, render smoke runs and their goldens) live in
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) since the repo split
+([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)).
+
 | Project | Kind | Runs on |
 |---|---|---|
 | [`Tests/MainframeEngine.Tests`](../../Tests/MainframeEngine.Tests/) | xUnit v3 unit tests, no window/GPU | every OS in CI (`just test`) |
-| [`Tests/MainframeEngine.RenderTests`](../../Tests/MainframeEngine.RenderTests/) | xUnit v3 render tests (also the editor's `--smoke` run and `mfe anim render`, G1.17) | lavapipe in CI and in Docker (`just render-tests-linux`), MoltenVK locally (`just test-render`) |
+| [`Tests/MainframeEngine.RenderTests`](../../Tests/MainframeEngine.RenderTests/) | xUnit v3 render tests (also `mfe anim render`, G1.17) | lavapipe in CI and in Docker (`just render-tests-linux`), MoltenVK locally (`just test-render`) |
 | [`Tests/MainframeEngine.RenderTests.Host`](../../Tests/MainframeEngine.RenderTests.Host/) | Console app that runs one scene | launched by the render tests |
-| [`Tests/MainframeEngine.Editor.Tests`](../../Tests/MainframeEngine.Editor.Tests/) | xUnit v3 editor tests: models and the whole editor UI headless; projects, Play (fake builder/launcher), FileSystem, code reload (Roslyn-compiled game assemblies); `Category=Slow` tests run the real `dotnet new mfgame` + build and a real export (G5); the export library's tests (`Export/`) | every OS in CI (`just test`) |
-| [`Tests/MainframeEngine.Video.Tests`](../../Tests/MainframeEngine.Video.Tests/) | xUnit v3 tests of `MainframeEngine.Video` (the video mode's logic, ported from Cutback): partition, planners, sidecar, projects, transcripts, ffmpeg argument and output parsing; never runs ffmpeg or loads a Whisper model ([Video editing mode](video-editor.md#testing)) | every OS in CI (`just test`) |
 | [`Examples/Demo/Demo.Tests`](../../Examples/Demo/Demo.Tests/) | xUnit v3 tests of the Demo game (own solution, not in `MainframeEngine.slnx`): scene files vs their builders, nav, every scene's panels; run by `build/demo-smoke.sh` and CI's `template` job, see [Demo](demo.md#tests-and-ci) | CI (`template` job), locally (`dotnet test Examples/Demo/Demo.Tests`) |
 | [`Tests/Content`](../../Tests/Assets/) | Shared test assets (not a project): the showcase fixture scene, glTF test model, SpineBoy, sky, ambience, logo, a Spanish catalog; linked into the test projects' output | — |
-| [`Tests/QA`](../../Tests/QA/) | Editor QA scripts (`--qa-script`) | locally (`just qa-editor`, `just qa-projects`, `just qa-export`), see [Editor](editor.md#testing-and-qa) |
 | [`Tests/MainframeEngine.Benchmarks`](../../Tests/MainframeEngine.Benchmarks/) | BenchmarkDotNet, `MemoryDiagnoser` | locally (`just bench`) |
 | [`Tests/MainframeEngine.CrashTests.Fixture`](../../Tests/MainframeEngine.CrashTests.Fixture/) | A `GameHost` game that crashes on purpose (`++ crash=managed\|ready\|thread\|task\|failfast\|stackoverflow\|native`), headless | launched by `MainframeEngine.Tests` (`Crash/CrashProcessTests`): real crashes never take the test run down ([Crash reporting](crash-reporting.md#tests)) |
 
@@ -121,15 +122,15 @@ game-assembly load → unload → **GC-verified collection** → reload with Ros
 `LogRoutingTests`/`LogSinkTests` (0 B when filtered) and `InputMapTests` (0 B polling); details in
 [Projects & GameHost → Testing](project-and-gamehost.md#testing). The `mfgame` template is built and run by CI's
 `template` job (`just template-smoke`), which then exports it for the host RID with `mf-export --preset`, unpacks the
-archive and runs it `--headless`. CI's `native-aot` job (one per OS runner) exports it with `nativeAot` for the
-runner's RID and runs it `--headless` (`NativeAotExportHasNoManagedAssemblies`, `MAINFRAME_NATIVE_AOT_TESTS=1`).
+archive and runs it `--headless`. CI's `native-aot` job (one per OS runner) exports it with `nativeAot` and separate symbols for
+the runner's RID, checks it ships no managed assembly, PDB or runtimeconfig and that the symbols zip holds the native
+symbols, and runs it `--headless` (`build/template-smoke.sh` with `NATIVE_AOT=1 HEADLESS_ONLY=1`; `just template-smoke-aot`).
 
-Game export (G5) has `Project/ExportPresetFormatTests` (the `export` section and format 5) and the editor tests'
-[`Export/`](../../Tests/MainframeEngine.Editor.Tests/Export/) folder: the export library with no SDK (globs, content
+Game export (G5) has `Project/ExportPresetFormatTests` (the `export` section and format 5) and
+[`Export/`](../../Tests/MainframeEngine.Tests/Export/), which covers the export library with no SDK (globs, content
 filter, natives pruning, icons, archives and their Unix modes, the plan's publish arguments, every validation code, the
-runner end to end over a fake `dotnet publish`/`codesign`/`ditto`/`xcrun`, `mf-export` parsing and exit codes), the
-editor's `ExportService` (main-thread events, 0 B idle `Update`), dialog and menus, and one SDK-gated `Slow` test that
-exports a template game for the host RID (and its demo) and runs it headless; details in
+runner end to end over a fake `dotnet publish`/`codesign`/`ditto`/`xcrun`, `mf-export` parsing and exit codes). The
+editor repo tests its `ExportService`, dialog and menus, and an SDK-gated export of a template game; details in
 [Game export → Testing](game-export.md#testing).
 
 The frame profiler (G10) has its suites under [`Profiling/`](../../Tests/MainframeEngine.Tests/Profiling/), in the
@@ -143,7 +144,7 @@ threads with counters and spikes, and scopes while not recording), `ChromeTraceT
 history parses), `ProfilerLinkTests` and `ProfilerCommandLineTests` (see
 [Projects & GameHost → Testing](project-and-gamehost.md#testing)). `Debugging/DevOverlayProfilerTests` (`SerialRmlUi`)
 check that the overlay section holds the profiler only while expanded and shown, refreshes at 0 B and saves a trace under
-the game's user data; the editor's `ProfilerPanelTests` are in [Editor → Testing](editor.md#testing-and-qa). See
+the game's user data; the editor's `ProfilerPanelTests` are in the editor repo. See
 [Profiler → Testing](profiler.md#testing).
 
 The game UI (M8) has its own suites under [`UI/`](../../Tests/MainframeEngine.Tests/UI/), in the serial
@@ -331,11 +332,6 @@ sequenceDiagram
   start-up if the framebuffer cannot reach the request; `result.json` records the scale (`ContentScale`).
   Scene self-checks run at both scales (a Mac at 2, CI at 1), so a probe must hold at either: a patch of 1-pixel lines
   dense enough at 320×240 can leave empty rows at 640×480 (`subviewport-post`'s floor lines are 0.005 apart for that).
-  The editor's smoke runs (`EditorRenderTests`) pass the same canonical `--scale` to `MainframeEngine.Editor`: the
-  editor window golden is 1280×720 points (2560×1440 `moltenvk`, 1280×720 `lavapipe`), the splash 960×600 points;
-  the Project Manager, FileSystem panel and video mode goldens (`--smoke-golden
-  project-manager|filesystem|video-empty|video-timeline`) use the editor window size. `video-timeline` also measures
-  300 steady frames for the allocation gate.
 - **Comparing drivers at one resolution.** `--scale 1` on a Mac renders 320×240, the size of the lavapipe frames, so
   MoltenVK and lavapipe output can be diffed pixel for pixel.
 
@@ -376,7 +372,7 @@ Docker ([Linux tests in Docker](#linux-tests-in-docker)) — `git rm` the `lavap
 purpose (a new scene has none), then from the repository root:
 
 ```sh
-just render-tests-linux        # optionally: just render-tests-linux --filter "FullyQualifiedName~EditorRenderTests"
+just render-tests-linux        # optionally: just render-tests-linux --filter "FullyQualifiedName~SceneTests"
 cp artifacts/linux/render-tests/new-goldens/lavapipe/*.png Tests/MainframeEngine.RenderTests/Goldens/lavapipe/
 just render-tests-linux        # every test passes and "Every compared frame has a golden."
 ```
@@ -446,7 +442,7 @@ cached arrays, and bound numbers formatted by the RML (dev overlay panels bind `
 allocation gates run in parallel with other test classes, so per-frame code must not rely on process-wide pools that
 other threads share (`ArrayPool<T>.Shared` partitions): the in-process transports use a private `PacketPool` for that
 reason (a loopback test once failed ~1 in 15 runs when another test thread drained the shared pool). The unit gates measure
-through `AllocationGate.SmallestWindow` (`Tests/MainframeEngine.Tests/AllocationGate.cs`, linked into the editor tests too), which runs the steady-state window up to three times and keeps the smallest
+through `AllocationGate.SmallestWindow` (`Tests/MainframeEngine.Tests/AllocationGate.cs`), which runs the steady-state window up to three times and keeps the smallest
 count: with many test threads running, a window occasionally reported a few KB (always under one 8 KB allocation
 quantum) that instrumentation placed in code that cannot allocate, and that never appears when the test runs alone. A
 real per-frame allocation repeats in every window, so it still fails the gate.
@@ -466,8 +462,7 @@ runs in Spanish with the RmlUi HUD. See [Localization](localization.md#testing).
 `just test-linux` and `just render-tests-linux` run CI's Linux jobs locally ([`build/linux/run.sh`](../../build/linux/run.sh)):
 an `ubuntu:24.04` container for **linux/amd64** ([`build/linux/Dockerfile`](../../build/linux/Dockerfile): the apt
 packages of `ci.yml` — `mesa-vulkan-drivers`, `vulkan-validationlayers`, Xvfb, the X libraries, gettext — plus
-`libasound2t64`, which the GitHub runner image preinstalls and the editor's `mfplughost` links (the plugin-host and MIDI
-editor tests run it), and the .NET SDK from `global.json` via `dotnet-install.sh`), with CI's environment
+`libasound2t64`, which the GitHub runner image preinstalls, and the .NET SDK from `global.json` via `dotnet-install.sh`), with CI's environment
 (`VK_DRIVER_FILES`/`VK_ICD_FILENAMES` = lavapipe, `SDL_VIDEODRIVER=x11`, `SDL_AUDIODRIVER=dummy`, `CI=true`). x86_64
 matters: the `lavapipe` goldens are CI's x86_64 llvmpipe output, and physics after contact differs between x64 and arm64
 (see below).
@@ -477,8 +472,7 @@ matters: the `lavapipe` goldens are CI's x86_64 llvmpipe output, and physics aft
   file pointing at a host path, a self-contained `.git` built from the common dir plus the worktree's `HEAD`, index and
   Spine module; the worktree needs `git submodule update --init Plugins/Spine`) — into a cached volume
   (`mainframe-linux-work`; NuGet packages in `mainframe-linux-nuget`), builds the solution Release with
-  `-warnaserror -p:CompileShaders=false`, and runs the suite: `unit` (engine tests, `mf-l10n check --msgfmt`, editor
-  tests), `render` (`xvfb-run … dotnet test Tests/MainframeEngine.RenderTests`, extra arguments passed through) or
+  `-warnaserror -p:CompileShaders=false`, and runs the suite: `unit` (engine tests and `mf-l10n check --msgfmt`), `render` (`xvfb-run … dotnet test Tests/MainframeEngine.RenderTests`, extra arguments passed through) or
   `all` (`build/linux/run.sh all`).
 - Results land in `artifacts/linux/`: `TestResults/*.trx` and `render-tests/` (failed comparisons' actual/expected/diff
   PNGs; frames without a golden in `render-tests/new-goldens/lavapipe/`, also listed at the end of the run).

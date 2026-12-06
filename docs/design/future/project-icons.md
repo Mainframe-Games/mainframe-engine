@@ -1,7 +1,7 @@
 # Proposal: Project icons in the Project Manager
 
 **Milestone:** [Demo & polish](../../milestones.md#demo--polish-) (D3) · **Status:** ✅ done ·
-**Depends on:** [M10 editor → projects](../editor.md#projects) · **Related:** [Demo project](demo-project.md) (ships
+**Depends on:** [M10 editor → projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects) · **Related:** [Demo project](demo-project.md) (ships
 an icon), [Demo download](demo-download.md)
 
 ## Problem

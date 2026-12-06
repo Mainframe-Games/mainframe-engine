@@ -17,8 +17,8 @@ something else: [Developer overlay → Screen gizmos](dev-overlay.md#screen-gizm
 | `GizmoIconAtlas` | [Rendering/Gizmos/GizmoIconAtlas.cs](../../MainframeEngine/Src/Rendering/Gizmos/GizmoIconAtlas.cs) | RGBA8 straight-alpha sRGB atlas: a white block, then icons in rows (`Add` → index, `UvRect`, `Version`) |
 | `GizmoRenderer` (internal) | [Rendering/Gizmos/GizmoRenderer.cs](../../MainframeEngine/Src/Rendering/Gizmos/GizmoRenderer.cs) | One triangle-list pipeline per target (scene pass / after post × depth-tested / on top); atlas at set 1 |
 | `SceneViewport.Gizmos` / `OverlayGizmos` | [Scene/SceneViewport.cs](../../MainframeEngine/Src/Scene/SceneViewport.cs) | Depth-tested / always on top; drawn after `DebugLines` / `OverlayLines` and cleared with them |
-| `TransformGizmo`, `TransformGizmo2D` | [Editor/Viewport/](../../MainframeEngine.Editor/Src/Viewport/) | The editor's handles: math, picking and drawing |
-| `ViewportController` (icons) | [Editor/Viewport/ViewportController.Icons.cs](../../MainframeEngine.Editor/Src/Viewport/ViewportController.Icons.cs) | Scene icons from `Assets/gizmos/*.svg`, light/camera/audio shapes |
+| `TransformGizmo`, `TransformGizmo2D` | [Editor/Viewport/](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport) | The editor's handles: math, picking and drawing |
+| `ViewportController` (icons) | [Editor/Viewport/ViewportController.Icons.cs](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Viewport/ViewportController.Icons.cs) | Scene icons from `Assets/gizmos/*.svg`, light/camera/audio shapes |
 
 ## The draw list
 
@@ -73,7 +73,7 @@ centre square with a dark rim, a 3 pt rotation ring with a spoke and a dot at th
 
 ## Scene icons
 
-Lights, cameras and audio nodes show an icon: a dark disc badge with a white glyph (`MainframeEngine.Editor/Assets/
+Lights, cameras and audio nodes show an icon: a dark disc badge with a white glyph (the editor repo's `MainframeEngine.Editor/Assets/
 gizmos/*.svg`: `light-directional`, `light-omni`, `light-spot`, `camera`, `audio`, `audio-listener`; glyphs redrawn from
 Tabler Icons, MIT). `ViewportController.EnsureIconAtlas` rasterises them with ThorVG (`Svg.Rasterize`) at `IconPoints`
 (28) × `ViewScale` pixels into a `GizmoIconAtlas`, again only when the view scale changes, so they are crisp at any
@@ -104,9 +104,9 @@ itself 2 pixels in both paths.
 - `GizmoRenderTests` (render, `gizmos` / `gizmos-taa` scenes): lines are their width in pixels with blended edges, the
   cone and box draw shaded, debug lines on a crate and a floor seen at a grazing angle stay visible under TAA, and a frame
   that re-adds everything allocates nothing.
-- `just qa-editor Tests/QA/editor-gizmos.qa`: captures of each mode idle and mid-drag, the icons, a selected spot light.
+- The editor repo's `Tests/QA/editor-gizmos.qa`: captures of each mode idle and mid-drag, the icons, a selected spot light.
 
 ## Related docs
 
-[Editor](editor.md) · [Scene grid](scene-grid.md) · [Post-processing → Sub-viewports](post-processing.md#sub-viewports) ·
+[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Scene grid](scene-grid.md) · [Post-processing → Sub-viewports](post-processing.md#sub-viewports) ·
 [Canvas](canvas.md) · [Shaders](shaders.md)

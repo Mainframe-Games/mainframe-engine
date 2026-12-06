@@ -35,7 +35,6 @@ per callback) and network profiling.
 | `DevOverlayProfiler` | [DevOverlayProfiler.cs](../../MainframeEngine/Src/Debugging/DevOverlay/DevOverlayProfiler.cs) | The F12 overlay's Profiler section |
 | `ProfilerStreamer` | [ProfilerStreamer.cs](../../MainframeEngine/Src/EditorLink/ProfilerStreamer.cs) | Copies frames for the editor link |
 | `ProfilerTraceRun` | [ProfilerTraceRun.cs](../../MainframeEngine/Src/Project/ProfilerTraceRun.cs) | `--profile-trace` for `GameHost` and `HeadlessHost` |
-| `ProfilerPanel`, `ProfilerCapture` | [ProfilerPanel.cs](../../MainframeEngine.Editor/Src/UI/ProfilerPanel.cs), [ProfilerCapture.cs](../../MainframeEngine.Editor/Src/Profiling/ProfilerCapture.cs), [profiler.rml](../../MainframeEngine.Editor/Assets/Editor/profiler.rml) | The editor's Profiler tab and the frames it holds |
 
 Profiler text is developer-facing English, like the rest of the dev overlay; it does not go through `Tr`.
 
@@ -288,31 +287,12 @@ n-th loaded frame, leaving those two out, so the last frames' GPU zones are in. 
 
 ## Editor Profiler tab
 
-The bottom dock has an **Output | Profiler** tab strip in each panel's header (`BottomDockTab`,
-`EditorWorkspace.ShowBottomTab`; the two panels share the output rectangle, and the active tab persists with the
-layout). The tab's icon is `activity`. Layout as in the figure:
-
-- **Toolbar** (icon buttons with tooltips): source picker (each running game instance, plus **Editor** to profile the
-  editor process in process); Record (`circle-dot`); Pause (`player-pause`: freezes the view while the game keeps
-  running; frames that arrive meanwhile are dropped); Clear (`trash`); GPU zones (`cpu`); spike threshold field with
-  auto-freeze (`lock`); Save trace (`device-floppy`: the selected range, else every frame held); Open trace (`file`).
-- **Frame graph**: 240 bars (the newest, or the window around the selection) of CPU time with a GPU mark and the 16.7 /
-  33.3 ms budgets. Click selects a frame, shift-click a range.
-- **Timeline** of the selection: Main, the other named threads and the GPU lane, nested bars coloured by category.
-  The wheel zooms and dragging pans; hover shows the name, duration and self time. It is a DOM pool capped at 1 500 bars
-  (`MaxTimelineBars`: the widest are kept).
-- **Scope table**: CPU scopes, then GPU zones, with Calls, Self, Total, Max and Alloc; sortable; double-click opens the
-  marker's `[CallerFilePath]` line in the code editor. **Counters** of the selected frame, formatted by unit.
-
-`ProfilerCapture` holds the received frames in a ring of 3 600 (60 s at 60 Hz). They are wire data
-(`EditorLinkProfileFrame`), never game objects, so code reload ([editor.md](editor.md)) is unaffected. Record sends
-`ProfilerStart` with `gpu=…;spike=…;freeze=…` (`PlayService.StartProfiler`); changing GPU zones, the threshold or
-auto-freeze while recording sends it again. With **Editor** as the source the tab calls `Profiler.Acquire()` in the
-editor process and copies its frames each editor frame (`ProfilerCapture.AddLocal`). A game whose hello reports a
-protocol below 5 (`PlayInstance.CanProfile`) cannot stream: Record is disabled with "Game built with an older engine".
-
-QA steps (`--qa-script`): `profile tab|output|record|stop|pause|editor|slowest`, `profile save <file>` (into
-`--qa-out`) and `wait-for profiled N [seconds]`.
+The editor's Profiler tab lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor)
+([Editor → UI](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui)). It records a running game over the
+[editor link](#editor-link-messages), or the editor process itself through `Profiler.Acquire()`. It holds the received
+frames as wire data (`EditorLinkProfileFrame`), never game objects, so code reload is unaffected. Record sends
+`ProfilerStart` with `gpu=…;spike=…;freeze=…`, and changing those settings while recording sends it again. A game whose
+hello reports a protocol below 5 cannot stream.
 
 ## Editor link messages
 
@@ -348,8 +328,6 @@ never waits for the editor. A frame carries at most `MaxProfileEvents` (16 384) 
   adds `GpuZones` (average ms per zone), `TopCpuScopes`, `GpuZoneOrder`, the read-back latency and `ProfiledFrames` to
   `result.json` (logged, not gated: machine-dependent); `gamehost --stream` streams to an in-process editor-link server
   (`StreamedFrames`). See [Testing](testing.md).
-- **QA**: the editor walkthrough profiles the editor itself (it builds no game) and saves `27-profiler-trace.json`;
-  `readme-screenshots.qa` profiles the running MyGame for the `editor-profiler` capture.
 
 ## Testing
 
@@ -372,8 +350,7 @@ never waits for the editor. A frame carries at most `MaxProfileEvents` (16 384) 
   order, durations ≥ 0, the read-back exactly `MaxFramesInFlight` frames late, no unbalanced scopes, and a clean
   validation log (query resets outside render passes, debug labels). **No goldens**: the profiler draws nothing unless
   the overlay shows it; the existing goldens did not change.
-- **Editor**: `ProfilerPanelTests` (bottom dock switching, frames filling graph, table and counters, selection, pause and
-  clear, save and reopen a trace, the editor profiling itself, Record without a game, counter formatting by unit).
+- **Editor**: `ProfilerPanelTests` run in the editor repo.
 
 Not done: a check that `LastFrameWaitMilliseconds` matches a run with the profiler off (timing-dependent), and a
 measurement of the recording overhead on the Forest at 1920 × 1080.
@@ -407,7 +384,7 @@ measurement of the recording overhead on the Forest at 1920 × 1080.
 
 ## Related docs
 
-[Developer overlay](dev-overlay.md) · [Editor](editor.md) · [Project & GameHost](project-and-gamehost.md) ·
+[Developer overlay](dev-overlay.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Project & GameHost](project-and-gamehost.md) ·
 [Testing](testing.md) · [Engine lifecycle](engine-lifecycle.md) · [Vulkan renderer](vulkan-renderer.md) ·
 [GPU resources](gpu-resources.md) · [Post-processing](post-processing.md) · [Shadow system](shadow-system.md) ·
 [Color pipeline](color-pipeline.md) (MoltenVK timestamps) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) ·

@@ -23,7 +23,7 @@ public sealed partial class FileExtensionRuleTests
         [".Launcher.csproj"] = "an MSBuild project name (older games)",
     };
 
-    private static readonly string[] Sources = ["MainframeEngine", "MainframeEngine.Editor", "MainframeEngine.Video", "MainframeEngine.Generators", "Tools"];
+    private static readonly string[] Sources = ["MainframeEngine", "MainframeEngine.Generators", "Tools"];
 
     [GeneratedRegex(@"const string (?<name>\w*(?:Extension|Suffix)\w*) = ""(?<value>\.[^""]+)""")]
     private static partial Regex ExtensionConstant();

@@ -319,26 +319,6 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "SynthBenchmarks.Block([Patch=init])",
-      "MeanNs": 11805.895,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "SynthBenchmarks.Block([Patch=lead])",
-      "MeanNs": 24703.565,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "SynthBenchmarks.Block([Patch=supersaw-pad])",
-      "MeanNs": 217909.659,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "SynthBenchmarks.Block([Patch=worst-case])",
-      "MeanNs": 1039621.149,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "TileMapBenchmarks.TileMapLayerFrameBuild",
       "MeanNs": 1782000.0,
       "AllocatedBytes": 0

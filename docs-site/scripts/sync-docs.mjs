@@ -67,23 +67,6 @@ export function routeOf(rel) {
   return null;
 }
 
-/**
- * The editor downloads the landing page offers: the release's archives (build/package-editor.sh names them
- * MainframeEditor-<version>-<rid>). Without a release tag ('dev') each one links to the latest release's page instead.
- */
-export function releaseAssets(v = version) {
-  const tagged = /^v\d+\.\d+\.\d+$/.test(v);
-  return [
-    { os: 'macos', label: 'macOS', arch: 'Apple Silicon', rid: 'osx-arm64', ext: 'tar.gz' },
-    { os: 'windows', label: 'Windows', arch: 'x64', rid: 'win-x64', ext: 'zip' },
-    { os: 'linux', label: 'Linux', arch: 'x64', rid: 'linux-x64', ext: 'tar.gz' },
-  ].map((a) => {
-    const file = `MainframeEditor-${tagged ? v.slice(1) : 'X.Y.Z'}-${a.rid}.${a.ext}`;
-    const url = tagged ? `${repoUrl}/releases/download/${v}/${file}` : `${repoUrl}/releases/latest`;
-    return { ...a, file, url };
-  });
-}
-
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
 
 /** Every synced source file, repository-relative. */
@@ -245,9 +228,6 @@ export function syncAssets() {
   for (const f of ['LatoLatin-Regular.ttf', 'LatoLatin-Bold.ttf', 'LatoLatin-Italic.ttf', 'RobotoMono-Regular.ttf',
     'OFL-Lato.txt', 'OFL-RobotoMono.txt'])
     copyFile(path.join(fonts, f), path.join(siteRoot, 'src', 'assets', 'fonts', f));
-  // The editor's Tabler icons (MainframeEngine.Editor/Icons/tabler, MIT) for the landing page.
-  fs.cpSync(path.join(repoRoot, 'MainframeEngine.Editor', 'Icons', 'tabler', 'outline'),
-    path.join(siteRoot, 'src', 'assets', 'icons'), { recursive: true });
 }
 
 /** Full sync: clears the generated pages, writes every page and copies the assets. */

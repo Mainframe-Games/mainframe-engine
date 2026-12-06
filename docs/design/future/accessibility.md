@@ -4,7 +4,7 @@
 **Depends on:** [M8 game UI](../game-ui.md) (RmlUi layers, widget library, ADR 0181 scaling), [M7 audio](../audio.md)
 (voices, listener), [Post-processing](../post-processing.md) (ADR 0163 stages), [M9 localization](../localization.md) ·
 **Related:** [Save games and settings](save-and-settings.md) (G4: `UserSettings`, settings menu, rebinding),
-[Haptics and input glyphs](input-haptics-and-glyphs.md) (G12), [Video playback](video-playback.md) (G16: captions for
+[Haptics and input glyphs](input-haptics-and-glyphs.md) (G12), [Video playback](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-playback.md) (G16: captions for
 video), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#pause-menu) (ADR 0180 pause menu), [Consoles](consoles.md) (platform requirements)
 
 ## Problem
@@ -351,7 +351,7 @@ flowchart LR
   offset. The line updates only when the arrow changes.
 - **Categories.** `Subtitles` gates `Dialogue`. `Captions` gates the other three kinds.
 - **Manual and video.** `CaptionServer.Show(string text, string speaker = "", float seconds = 3f, CaptionKind kind =
-  CaptionKind.Dialogue)` covers games with text-only dialogue and code-driven events. [G16](video-playback.md) feeds
+  CaptionKind.Dialogue)` covers games with text-only dialogue and code-driven events. [G16](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-playback.md) feeds
   video subtitle tracks through the same server, using its own clock.
 - **Allocation.** Lines live in a fixed pool of eight `CaptionLine` structs. Strings are created only when a cue starts
   or the locale changes, never per frame. `Process` with no tracked voices, or with cues that do not change, allocates
@@ -581,6 +581,6 @@ The choice needs a dependency discussion ([Open questions](#open-questions)), so
 - [Audio](../audio.md): voices, streams, listener, bus mute
 - [Localization](../localization.md): `Tr`, translatable exports, `mf-l10n`
 - [Cameras and input](../cameras-and-input.md): `InputMap`, `InputState`
-- [Haptics and input glyphs](input-haptics-and-glyphs.md) (G12), [Video playback](video-playback.md) (G16)
+- [Haptics and input glyphs](input-haptics-and-glyphs.md) (G12), [Video playback](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-playback.md) (G16)
 - [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#pause-menu): the ADR 0180 option table that gets the Accessibility page
 - [Natives](../natives.md): the shim export for the text audit

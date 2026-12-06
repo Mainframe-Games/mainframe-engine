@@ -7,7 +7,7 @@
   <a href="https://www.nuget.org/packages/MainframeEngine"><img src="https://img.shields.io/nuget/v/MainframeEngine?logo=nuget&label=MainframeEngine" alt="MainframeEngine on NuGet"></a>
   <a href="https://www.nuget.org/packages/MainframeEngine.Templates"><img src="https://img.shields.io/nuget/v/MainframeEngine.Templates?logo=nuget&label=templates" alt="MainframeEngine.Templates on NuGet"></a>
   <a href="https://www.nuget.org/packages/MainframeEngine"><img src="https://img.shields.io/nuget/dt/MainframeEngine?logo=nuget&label=downloads" alt="NuGet downloads"></a>
-  <a href="https://github.com/Mainframe-Games/mainframe-engine/releases/latest"><img src="https://img.shields.io/github/v/release/Mainframe-Games/mainframe-engine?logo=github&label=editor" alt="Latest editor release"></a>
+  <a href="https://github.com/Mainframe-Games/mainframe-editor/releases/latest"><img src="https://img.shields.io/github/v/release/Mainframe-Games/mainframe-editor?logo=github&label=editor" alt="Latest editor release"></a>
   <a href="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://engine.mainframe.games/docs/"><img src="https://img.shields.io/badge/docs-engine.mainframe.games-blue?logo=astro" alt="Documentation"></a>
   <img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet" alt=".NET 11">
@@ -19,7 +19,7 @@
   <a href="https://engine.mainframe.games/"><b>Website</b></a> ·
   <a href="https://engine.mainframe.games/docs/"><b>Docs</b></a> ·
   <a href="docs/getting-started.md"><b>Getting started</b></a> ·
-  <a href="https://github.com/Mainframe-Games/mainframe-engine/releases/latest"><b>Download the editor</b></a> ·
+  <a href="https://github.com/Mainframe-Games/mainframe-editor/releases/latest"><b>Download the editor</b></a> ·
   <a href="docs/milestones.md"><b>Roadmap</b></a>
 </p>
 
@@ -27,8 +27,8 @@ Mainframe Engine is a modular game engine written in C# for .NET 11. Games are t
 JSON, nodes are plain C# classes whose properties a source generator registers, and servers own everything behind them
 — a Vulkan renderer with HDR, PBR and a full post-processing stack, Jitter2 and Box2D physics, a SoundFlow audio mixer,
 RmlUi (HTML/CSS) game UI, multiplayer replication, gettext localization, save games and Steam. The editor is built with
-the engine's own game UI: scenes and inspectors, Play in its own process with C# code reload, a music mode (a DAW over
-the whole window) and a sound designer, and a video mode that turns gameplay recordings into promo footage.
+the engine's own game UI and lives in its own repository,
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
 
 It runs on macOS (Apple Silicon), Windows x64 and Linux x64, ships as the
 [`MainframeEngine`](https://www.nuget.org/packages/MainframeEngine) NuGet package and a self-updating editor, and is
@@ -37,8 +37,6 @@ working in, inspired by my work as Technical Producer on [BRUTAL](https://github
 BRUTAL under the hood because work on this engine began well before BRUTAL was open-sourced. It is in active
 development (milestones M0–M10 are done; see the [roadmap](docs/milestones.md)). Feel free to use it, and to send pull
 requests or feature requests in Issues 😁
-
-![The editor: a 3D scene with a spot light selected, its inspector, the FileSystem and Output panels](docs/images/editor.png)
 
 ---
 
@@ -144,100 +142,10 @@ game.
 
 ### The editor
 
-A Godot-style editor whose UI is built with the engine's own RmlUi game UI. It works on game projects: a Project
-Manager and New Project wizard, a scene tree, an inspector generated from the nodes' `[Export]` metadata with undo/redo,
-a 3D or 2D viewport with GPU picking and gizmos, a FileSystem panel (a Simplified view of just Assets and Scripts, or the
-whole project folder) that keeps references when files move, and Play — the game builds and runs in its own process,
-its log streams into Output, and code changes reload into the open editor. Scenes open in tabs, each in its own world;
-nothing but `[Tool]` nodes runs while editing — until **Simulate** (Alt+F6) runs the scene's physics and scripts on a
-copy in the view and Stop gives the authored scene back. The gizmo moves, rotates and scales every selected node around
-a median, active or per-node pivot; a drag on empty space box-selects what is visible; locked nodes stay out of the way;
-light and audio ranges (and game floats marked `[Export(Handle = …)]`) are dragged in the view; and an inline resource
-can be saved as a `.mfres` or made unique from the inspector.
-
-<table>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-project-manager.png" width="380" alt="The Project Manager with recent projects"><br><b>Project Manager</b> — recent projects with their engine version, New Project, the Demo download</td>
-    <td align="center" valign="top"><img src="docs/images/editor-add-node.png" width="380" alt="The create dialog: favourites, recent types, a searched inheritance tree and the type's description"><br><b>Create New Node</b> — favourites, recents, a searchable type tree</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-game-project.png" width="380" alt="A new game project in the editor after a code reload: the Spinner's new Wobble property in the inspector"><br><b>Code reload</b> — add an <code>[Export]</code> in C#, Build &amp; Reload, edit it</td>
-    <td align="center" valign="top"><img src="docs/images/editor-sound-designer.png" width="380" alt="The inspector's ZzFX sound designer on the Demo's explosion: waveform, presets, randomize/mutate and the parameters"><br><b>Sound designer</b> — ZzFX sounds: presets, randomize, mutate, waveform</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-song.png" width="380" alt="Music mode on the Demo's song: the transport in the toolbar, four ZzFX tracks in the arrangement and the Lead clip in the piano roll"><br><b>Music mode</b> — a full-window DAW: arrangement, piano roll, mixer, built-in effects, VST3, MIDI</td>
-    <td align="center" valign="top"><img src="docs/images/editor-video.png" width="380" alt="Video mode: a narrated Physics 2D recording on a 9:16 timeline with its silences cut and its filler words struck in the Transcript tab"><br><b>Video mode</b> — a multi-track timeline editor for socials and trailers</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-song-effects.png" width="380" alt="The Channel EQ's plugin window on the Demo song's master: the curve with its band handles and a column of knobs per band"><br><b>Built-in effects</b> — 15 effects: EQ with a draggable curve, dynamics, tempo-synced delay and modulation</td>
-    <td align="center" valign="top"><img src="docs/images/editor-song-browser.png" width="380" alt="Music mode with the Browser open on the right (songs and plugins by category) and the mixer below, its strips showing insert slots"><br><b>Browser and mixer</b> — songs and plugins (F), drag onto a track; insert slots per strip</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-song-adaptive.png" width="380" alt="The Demo's adaptive song in music mode: the Sections lane with Combat outlined, the Adaptive tab targeting the running game's music player, and the Curves pane on the Lead layer's volume"><br><b>Adaptive music</b> — sections, layers, parameters and transitions baked to stems; drive a running game's music from the editor</td>
-    <td align="center" valign="top"><img src="docs/images/editor-song-synth.png" width="380" alt="The Mainframe Wavetable window on the Demo song's Lead track playing the Evolving Pad preset: two stacked wavetables, the filter curve, sub, noise and voicing, LFO 1's editor, the modulation strip and a keyboard"><br><b>Wavetable synth</b> — two wavetable oscillators, filters, drag-to-modulate, presets</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-simulate.png" width="380" alt="Simulating the Demo's Physics 3D scene in the editor: the dropper's crates stacked in the view, the pusher's inspector live and read-only under a Simulating banner"><br><b>Simulate</b> — physics and scripts in the view (Alt+F6); Stop restores the scene, Keep Transforms keeps where things landed</td>
-    <td align="center" valign="top"><img src="docs/images/editor-box-select.png" width="380" alt="Box selection in the Demo's Basic 3D scene: the floor, plinth and camera locked, the ring's meshes selected, a Shift rectangle held and the move gizmo at their median"><br><b>Box selection and multi-node gizmo</b> — select what is visible, lock nodes, move them around a shared pivot</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-range-handles.png" width="380" alt="Dragging the blue omni light's range handle: the handle on the range circle and a Range 6.22 m label"><br><b>Range handles</b> — drag light and audio ranges and cone angles; game nodes get them from <code>[Export(Handle)]</code></td>
-    <td align="center" valign="top"><img src="docs/images/editor-resource-menu.png" width="380" alt="The inspector's resource row More menu on a mesh: Save as .mfres, Make Unique, Make Unique (Deep), Open, Show in FileSystem"><br><b>Resource actions</b> — Save as .mfres, Make Unique (deep), Open, Show in FileSystem</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-joints.png" width="380" alt="A hinge of the Demo's rope bridge selected: its axis, limit arc and angle drawn on the planks, and its inspector with Rebuild and Swap A/B"><br><b>Joints</b> — the selected joint's gizmo, Rebuild and Swap A/B</td>
-    <td align="center" valign="top"><img src="docs/images/editor-joint-limits.png" width="380" alt="Dragging the upper limit of a rope bridge hinge: the limit arc with a handle at each end and an Upper Angle 72.0° label"><br><b>Joint limit handles</b> — drag hinge, slider, cone-twist, distance and 2D joint limits; one undo per drag</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-physical-skeleton.png" width="380" alt="The Demo's skinned character with a physical skeleton: capsules on its limbs, created from the Skeleton3D inspector"><br><b>Physical skeleton</b> — one click: a capsule and a cone-twist joint per bone</td>
-    <td align="center" valign="top"><img src="docs/images/editor-sprite-frames.png" width="380" alt="The Demo's Sprites 2D scene with the showcase hero selected: the SpriteFrames editor in the inspector with its animations and frame strip"><br><b>SpriteFrames editor</b> — animations and a frame strip in the inspector, previewed on the sprite</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-sheet-slicer.png" width="380" alt="The Select Frames dialog slicing the Demo's hero sheet into a 4 by 4 grid with the run row picked and numbered"><br><b>Select Frames</b> — slice a sprite sheet by count or cell size, pick frames in order</td>
-    <td align="center" valign="top"><img src="docs/images/editor-tilemap.png" width="380" alt="The Demo's Tiles 2D scene with its Walls layer selected: the paint bar over the 2D view, the stone tile's ghost under the mouse and the TileMap palette in the bottom dock"><br><b>Tile map painting</b> — paint, line, rect, bucket, picker, eraser, random scatter; one undo per stroke</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-tileset.png" width="380" alt="The TileSet tab with the bush tile's collision polygon: snap points, the polygon's edges and points over the magnified tile"><br><b>TileSet editor</b> — atlas sources, tiles, tile data and collision polygons in the bottom dock</td>
-    <td align="center" valign="top"><img src="docs/images/editor-crash.png" width="380" alt="A played game's crash in the Output panel: one red row naming the exception, the node and the scene, expanded to its stack frames, the game's frame with a link to its source and the engine's muted"><br><b>Crash reports</b> — a game's crash as one row: the node, scene and frames, click-to-source</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-navigation.png" width="380" alt="The Demo's Navigation 2D maze in the editor with Visible Navigation on: the baked grid's solid cells and dashed mud, the NavigationGrid2D inspector with its Bake and Clear buttons and status line"><br><b>Navigation</b> — Visible Navigation, Bake and Clear with undo, out-of-date bakes flagged</td>
-    <td align="center" valign="top"><img src="docs/images/editor-export.png" width="380" alt="File › Export on the Demo: Windows, macOS, Linux and Linux server presets, the server preset's options and a validation warning"><br><b>Export</b> — presets per platform, demo and Steam builds, one click or <code>mf-export</code> in CI</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-6dof-handles.png" width="380" alt="The Demo's 6-DOF gimbal selected: arcs about its X and Z axes with a lower and upper handle each, and the Generic6DofJoint3D inspector"><br><b>6-DOF joints</b> — every axis free, limited or locked; a handle pair per axis that isn't locked</td>
-    <td align="center" valign="top"><img src="docs/images/editor-path2d.png" width="380" alt="A new Path2D in the Demo's Paths 2D scene: a closed, smoothed curve with its points and tangent handles, the curve bar over the 2D view, and the other paths drawn in blue"><br><b>Curve tool</b> — draw Path2D curves: add, insert, delete, drag points and mirrored handles, close, reverse, smooth</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-path3d.png" width="380" alt="The Demo's camera rail selected in the 3D view: its points, mirrored tangent handles and a selected point's tilt ring, with the curve bar's 3D tools"><br><b>3D curves</b> — the same tool on Path3D: camera-plane and vertical drags, tilt rings, snap and fit to the terrain</td>
-    <td align="center" valign="top"><img src="docs/images/editor-animation.png" width="380" alt="The Animation panel in the bottom dock editing an AnimationPlayer's animation: transport and animation tools, position and rotation tracks with keys on a seconds ruler, and the playhead"><br><b>Animation panel</b> — key any property from the inspector, cubic and eased keys, method and audio tracks, scrub and preview; saves never keep a preview</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-decal.png" width="380" alt="A Decal added under the Demo's blue light: its projection box and size handles in the view, its textures and fades in the Inspector"><br><b>Decals</b> — a projection box with size handles; albedo, normal, ORM and emission maps with Godot's fades</td>
-    <td align="center" valign="top"><img src="docs/images/editor-world-ui.png" width="380" alt="The Demo's World UI scene in the editor: map-pin badges at the nameplate markers' points with dashed lines to the walkers, the Label3D signs, a marker's Inspector"><br><b>World-space UI</b> — UiMarker3D badges at their points, Label3D signs drawn and picked in the view</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-terrain.png" width="380" alt="The Terrain dock beside the 3D view: Sculpt mode with the Raise tool and brush settings, and the brush ring draped over a raised hill with its size, strength and height label"><br><b>Terrain dock</b> — create terrain data, sculpt, paint surfaces, layers, channels and foliage, lay water, scatter objects; one undo per stroke</td>
-    <td align="center" valign="top"><img src="docs/images/editor-world-ui-panel.png" width="380" alt="The Demo's gate terminal selected in the editor's scene view: its UiPanel3D shows Gate control, Gate open and a Close gate button from the UI preview's stand-in data, with the panel's Inspector"><br><b>World-space panels</b> — UiPanel3D terminals show their documents in the scene view, bound to the UI preview's stand-in data</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-tree.png" width="380" alt="A new Oak Medium Tree3D in the editor: the tree inspector's preset, seed and style, the LOD table with triangles, vertices and distances, Bake and its status, the Variants count with Create Collider and Bake Variants, and the options' level 1"><br><b>Tree inspector</b> — preset, seed dice, style, a LOD table with forced levels, Bake with stale bakes flagged, Bake Variants into colliding tree scenes for terrain scatter</td>
-    <td align="center" valign="top"><img src="docs/images/editor-river.png" width="380" alt="A stream carved into a Faceted valley in the editor: the River3D's points, the selected point's bank and depth handles, cross-sections, and the inspector's Carve, Re-carve, Uncarve and Fit to ground buttons"><br><b>River tool</b> — draw streams on the ground, drag banks and depth, carve the channel; one undo per step</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/editor-probes.png" width="380" alt="The Forest in the editor's Indirect Light Only view with Show Light Probes: a path under the canopy lit by the sky, the probes and AO alone, the probes as grey crosses, dim under the trees"><br><b>Light probe debugging</b> — Indirect Light Only shows the ambient term alone; Show Light Probes draws the baked probes by sky visibility and bounce</td>
-    <td></td>
-  </tr>
-</table>
-
-**Video mode:** Run › Play and Record (F10) records the game into the project's `Assets/Video/Recordings`, and the
-Game|Video toggle turns the editor into a multi-track timeline editor laid out like Resolve's Edit page: a media pool
-(import from a picker or drag files in from Finder), Source and Timeline viewers, video and audio tracks with Premiere's
-keys (razor, add edit, ripple trim and delete, link and unlink, insert and overwrite), per-clip reframing for 9:16, a
-cut editor for the selected clip's source, Cutback's tools on a clip (Detect Silence, Detect Idle Gameplay, a Whisper
-transcript you edit by clicking words, Remove Fillers for the "um"s), titles and auto-captions, cross dissolves and
-dips to black, volume, fades and speed, and export through presets for TikTok, Reels and Shorts, YouTube and Steam,
-X and Discord, and GIF or WebM loops. `Assets/Video` stays in the editor: games never ship it.
+The editor lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), with
+the engine as a submodule: a scene tree, a generated inspector, 3D and 2D gizmos, Play in its own process with C# code
+reload, and music and video modes. Download it from its
+[releases](https://github.com/Mainframe-Games/mainframe-editor/releases).
 
 ### The Forest
 
@@ -344,18 +252,14 @@ Every subsystem has a design doc that describes it exactly as it is in the code.
 | Feature | What you get |
 |---|---|
 | [Audio engine](docs/design/audio.md) | A bus mixer on its own thread, 2D and 3D players, streaming WAV, OGG, MP3 and FLAC, attenuation, low-pass and doppler, a null device fallback |
-| [Sound designer](docs/design/editor.md#sound-designer) | ZzFX sounds synthesised at run time: presets, randomize, mutate, a live waveform and export to WAV, in the inspector |
-| [Music editor](docs/design/editor.md#song-tab-music-editor) | A DAW in the editor's music mode, over the whole window: arrangement, piano roll and mixer (resizable, P / X), a Browser of songs and plugins (F), a built-in [wavetable synth](docs/design/future/wavetable-synth.md) (unison, warps, two filters, mod matrix, 39 presets, `.wav` wavetable import), 15 [built-in effects](docs/design/music-effects.md) with plugin windows (EQ curve, gain-reduction meters, tempo-synced delays and LFOs), VST3 instruments and effects, MIDI recording, render to OGG or WAV |
 | [Adaptive music](docs/design/adaptive-music.md) | Sections, layers, parameters and beat-quantized transitions authored in the song editor (heard live as you write), baked to sample-aligned OGG stems in one command, played by an `AdaptiveMusicPlayer` (`SetParameter`, `TriggerStinger`, beat and bar signals); a running game's music driven from the editor's Adaptive tab or the F12 overlay, and re-baked while it plays |
 
 ### Tools
 
 | Feature | What you get |
 |---|---|
-| [Editor](docs/design/editor.md) | Project Manager, scene tree, generated inspector with undo, 3D/2D gizmos (multi-node, pivots), range handles, box selection and lock, Simulate in the view, resource Save as .mfres / Make Unique, FileSystem panel, Play in its own process, C# code reload |
 | [Crash reporting](docs/design/crash-reporting.md) | A crash leaves a report bundle (exception, the node and callback it left, scene, GPU and driver, the last log lines); native crashes and kills are noticed on the next start, with optional native dumps; a next-launch prompt for players, opt-in upload to Sentry or your own endpoint; the editor shows a game's crash as one Output row with click-to-source frames |
 | [Gameplay recording](docs/design/recording.md) | Record any game to MP4 through your own ffmpeg: F10 in the editor or `--record`, live or offline, with a sidecar of input, loading and pauses |
-| [Video mode](docs/design/video-editor.md) | A multi-track timeline editor for the project's recordings and media: tracks, Premiere's keys, reframing, a cut editor, export presets for socials and trailers |
 | [World-space UI](docs/design/world-space-ui.md) | `Label3D` text in the scene (multi-line, autowrap, fallback fonts for the locale, billboards, fixed screen size, through walls; hundreds of labels in a few batched draws, optionally untouched by exposure) and `UiMarker3D` nameplates, health bars, prompts and waypoints on the HUD at 3D points: distance fade and scale, edge clamping with an arrow angle, physics occlusion, 0 B per frame; `UiPanel3D` terminals and menus on quads or any mesh (a whole RmlUi context rendered before the scene pass, mouse, crosshair or code input through the mesh's UVs, focus and typing; stand-in data in the editor) |
 | [Game UI](docs/design/game-ui.md) | RmlUi (HTML and CSS) on Vulkan: data binding, gamepad navigation, hot reload and a widget library; the editor is built with it |
 | [Developer overlay](docs/design/dev-overlay.md) | F12 in any game: frame, renderer, shadow maps, GPU memory, audio mixer, adaptive music, physics and network panels; add your own in one call |
@@ -363,7 +267,6 @@ Every subsystem has a design doc that describes it exactly as it is in the code.
 | [Games in C#](docs/design/project-and-gamehost.md) | `dotnet new mfgame`, `project.mfproj` and `GameHost`: input actions, autoloads, structured logs, the editor link, headless dedicated servers |
 | [Game export](docs/design/game-export.md) | File › Export: presets in `project.mfproj` per platform (Windows, macOS, Linux), full and demo builds from one project, Steam checks, icons and signed macOS bundles written for you, zip/tar.gz or a depot folder; content and the project file packed into one encrypted `Assets.mfpak` (AES-256, Brotli, seekable media, small Steam patches) instead of loose files; `nativeAot` for one native executable with no .NET assemblies to decompile (the engine is trim- and AOT-clean); the same exporter as `mf-export` for scripts and CI |
 | [NuGet packages](docs/design/distribution-nuget.md) | The engine and the project template on nuget.org: build a game with the .NET SDK alone, no checkout or editor needed |
-| [Self-updating editor](docs/design/editor-updates.md) | The editor finds new releases on GitHub and updates itself in place on macOS, Windows and Linux |
 | [Quality](docs/design/testing.md) | Zero warnings, 1 600+ tests, golden-image render tests on MoltenVK and lavapipe, a Vulkan validation gate and a 0-bytes-per-frame allocation gate |
 
 ---
@@ -377,7 +280,7 @@ Every subsystem has a design doc that describes it exactly as it is in the code.
 | Vulkan on macOS | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) (`Silk.NET.MoltenVK.Native`) | Bundled: nothing to install to run |
 | Windowing & input | [SDL2](https://www.libsdl.org/) via Silk.NET | Keyboard, mouse, gamepads; HiDPI |
 | Shaders | [Slang](https://shader-slang.org/) → SPIR-V | Compiled by `dotnet build` (`slangc`); committed SPIR-V as the fallback |
-| Game & editor UI | [RmlUi](https://github.com/mikke89/RmlUi) 6.3 + [FreeType](https://freetype.org/) | Through `mfrmlui`, an in-house C ABI shim, and a Vulkan renderer |
+| Game UI | [RmlUi](https://github.com/mikke89/RmlUi) 6.3 + [FreeType](https://freetype.org/) | Through `mfrmlui`, an in-house C ABI shim, and a Vulkan renderer |
 | Physics | [Jitter2](https://github.com/notgiven688/jitterphysics2) 2.9 (3D) · [Box2D.NET](https://github.com/ikpil/Box2D.NET) 3.1 (2D) | Behind `PhysicsServer3D` / `PhysicsServer2D` |
 | Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding; [ZzFX](https://github.com/KilledByAPixel/ZzFX) synthesis |
 | Networking | [ENet-CSharp](https://github.com/nxrighthere/ENet-CSharp) 2.4 | ENet natives built in-house |
@@ -387,7 +290,6 @@ Every subsystem has a design doc that describes it exactly as it is in the code.
 | Skeletal animation | [Spine](https://esotericsoftware.com/) C# runtime | Vendored submodule ([licence](#license)) |
 | Steam | [Facepunch.Steamworks](https://github.com/Facepunch/Facepunch.Steamworks) 2.4.1 + Valve's `steam_api` | Optional; only active when Steam runs |
 | Recording | [ffmpeg](https://ffmpeg.org/) as a child process | Your own ffmpeg; the engine never links an encoder |
-| Video mode | [Whisper.net](https://github.com/sandrohanea/whisper.net) 1.9 | Local speech recognition, in the editor only |
 | Tests | [xUnit](https://xunit.net/) v3 · [BenchmarkDotNet](https://benchmarkdotnet.org/) | Golden images on MoltenVK and Mesa's lavapipe |
 | Build & CI | [`just`](https://github.com/casey/just) · GitHub Actions | Linux, Windows and macOS; Docker for lavapipe |
 | Docs & website | [Astro](https://astro.build/) + [Starlight](https://starlight.astro.build/) | Generated from the Markdown in [`docs/`](docs/README.md) |
@@ -398,7 +300,7 @@ Versions are central in [`Directory.Packages.props`](Directory.Packages.props).
 
 ## Get started
 
-Download the editor from [Releases](https://github.com/Mainframe-Games/mainframe-engine/releases/latest), or make a
+Download the editor from its [releases](https://github.com/Mainframe-Games/mainframe-editor/releases/latest), or make a
 game with the .NET 11 SDK alone:
 
 ```bash
@@ -412,7 +314,7 @@ the editor, the Demo, a tour of the code, tests and releases.
 ## Documentation & roadmap
 
 - **[Docs site](https://engine.mainframe.games/docs/)** — the documentation, searchable, with the
-  landing page and editor downloads at [engine.mainframe.games](https://engine.mainframe.games/).
+  landing page at [engine.mainframe.games](https://engine.mainframe.games/).
 - **[Design docs](docs/README.md)** — how each subsystem works today, one topic per file, with known issues.
 - **[Milestones](docs/milestones.md)** — the roadmap. M0–M10 are done; next are M11 (backend-neutral GPU API, WebGPU),
   M12 (mobile core: Android + iOS) and M13 (mobile platform services), each with a design proposal.

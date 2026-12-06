@@ -3,8 +3,8 @@
 **Milestone:** [3D animation](../../milestones.md#3d-animation-) (G1c authoring, G1d posing tools, G1e root
 motion, G1f auto-rigging and non-humanoid rigs) · **Status:** 🚧 accepted by the owner 2026-11-07 (ADR 0281); G1c (G1.12–G1.19) built; G1d and G1f not started · **Depends on:**
 [Keyframe animation](../animation.md) (G1a `Animation`/`AnimationPlayer`, G1b `Skeleton3D`/`Skin`/skinning/import),
-[Asset pipeline](../asset-pipeline.md) (`.mfmeta` settings), [Editor](../editor.md) · **Related:**
-[Editor viewport tools](../editor.md#viewport-tools) (G7: Save as `.mfres`), [Physics](../physics.md) (`CharacterBody3D`),
+[Asset pipeline](../asset-pipeline.md) (`.mfmeta` settings), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · **Related:**
+[Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools) (G7: Save as `.mfres`), [Physics](../physics.md) (`CharacterBody3D`),
 [Localization tool](../localization.md) (`mf-l10n`, the CLI pattern), [2D skeletal animation](skeleton-2d.md#agent-tooling) (`mfe skel`:
 the same CLI, whichever lands first creates it)
 
@@ -552,7 +552,7 @@ Order: G1a core (G1.1–G1.4) → G1b (G1.8–G1.10) → **G1c + G1e** (G1.12–
     shadows; trails are the strip's height curves; `--size` is the sheet's width; `render` takes `check`'s options for
     its report; the engine's log goes to stderr while it renders.) `mfe anim render`: hidden-window renderer, per-cell sub-viewports and cameras, trails,
     labels, report, `--flat`, `--frame`; render smoke test.
-18. ✅ **G1.18 Editor reload and preview.** (Built, [Editor → Files changed on disk](../editor.md#files-changed-on-disk),
+18. ✅ **G1.18 Editor reload and preview.** (Built, [Editor → Files changed on disk](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#files-changed-on-disk),
     [Animation and skinning → Animation panel](../animation.md#animation-panel). Changes: the editor's own saves are told
     apart by the file's size and time recorded at load and save, not by path; `ResourceLoader` gains `ReloadInPlace` and
     `Evict` (public: the editor uses them) instead of `GetCached`; the watcher queues `.mfres` and `.mfmeta` paths whether
@@ -613,6 +613,6 @@ Order: G1a core (G1.1–G1.4) → G1b (G1.8–G1.10) → **G1c + G1e** (G1.12–
 
 ## Related
 
-[Keyframe animation](../animation.md) · [Asset pipeline](../asset-pipeline.md) · [Editor](../editor.md) ·
-[Physics](../physics.md) · [Editor viewport tools](../editor.md#viewport-tools) · [Localization](../localization.md) ·
+[Keyframe animation](../animation.md) · [Asset pipeline](../asset-pipeline.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
+[Physics](../physics.md) · [Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools) · [Localization](../localization.md) ·
 [Testing](../testing.md)

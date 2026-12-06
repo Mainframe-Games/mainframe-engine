@@ -2,7 +2,7 @@
 
 **Milestone:** [2D skeletal animation](../../milestones.md#2d-skeletal-animation-) (G17f; 3D adoption with G1b) · **Status:** ⬜
 planned · **Depends on:** [2D skeletal animation](skeleton-2d.md) (G17a: `AnimationTracks`, `SkeletonSprite2D`),
-[Skeleton editor](skeleton-2d-editor.md) (G17c: Animate mode, preview) · **Related:**
+[Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) (G17c: Animate mode, preview) · **Related:**
 [Keyframe animation](../animation.md) (G1a `AnimationPlayer`, G1b `Skeleton3D`; this is the "later proposal" its
 non-goals mention), [Networking](../networking.md) · **ADR:**
 [0184](../../../memory/decisions/0184-engine-owned-2d-skeletal-animation.md)
@@ -317,7 +317,7 @@ Transitions are deterministic for the same parameters and ticks, so peers agree 
 
 ## Editor
 
-The **graph tab** (`AnimationGraphTab : IDocumentTab`, [Skeleton editor → Prerequisite](skeleton-2d-editor.md#prerequisite-document-tabs))
+The **graph tab** (`AnimationGraphTab : IDocumentTab`, [Skeleton editor → Prerequisite](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md#prerequisite-document-tabs))
 opens an `AnimationGraph` `.mfres`. Double-clicking the graph file opens it, and the Skeleton tab's Animate mode has an
 **Edit Graph** button for the skeleton's assigned graph.
 
