@@ -75,14 +75,23 @@ Phase 2a, engine (the bridge release)
 
 Phase 2b, editor repo (local, `../mainframe-editor`)
 
-- [ ] `filter-repo` (editor, video library, their tests, editor render tests and goldens, editor QA, `Native/PluginHost`,
+- [x] `filter-repo` (editor, video library, their tests, editor render tests and goldens, editor QA, `Native/PluginHost`,
       editor build scripts, editor docs), `engine/` submodule, root files, `justfile`, CI, `publish.yml`, `natives.yml`.
       Verified by: `just build`, `just test`, editor render tests, `just qa-editor` in the new repo.
+      Notes: the editor render tests and benchmarks are projects of their own there, with copies of the engine's render
+      test helpers (`Gates`, `ImageComparison`, `HostRunner`, `RenderTestEnvironment`), so Phase 2c can drop
+      `RunEditor` here. `TemplateLocator` also finds the checkout at `<dir>/engine`. `next-version.sh` starts at 1.2.0
+      (above the combined v1.1.x releases). `Native/natives.lock` there: the mfplughost binaries match this repo's lock,
+      but its inputs hash changed with the new top-level `CMakeLists.txt` (owner: restamp or rebuild).
 
 Phase 2c, engine
 
 - [ ] Delete the editor and the video library with their tests, recipes, jobs and docs; landing page Editor section.
       Verified by: gates; `build/check-moved-paths.sh` covers `MainframeEngine.Editor` and `MainframeEngine.Video`.
+- [ ] The engine's `native-aot` CI job runs `NativeAotExportHasNoManagedAssemblies` from the editor tests
+      (needs an engine-side replacement); `FileExtensionRuleTests` scans the editor and video library; the engine render
+      tests and benchmarks reference the editor; the `template` job's `--validate-demo-zip` goes. Verified by: gates and
+      CI's `native-aot` and `template` jobs with no editor project.
 
 ## Done when
 
