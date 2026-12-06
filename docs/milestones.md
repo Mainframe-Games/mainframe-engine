@@ -250,12 +250,12 @@ Audio nodes on **SoundFlow** 1.4.1 (MIT, miniaudio natives for every desktop pla
 | `AudioStream` resources (memory vs stream), OGG via NVorbis | ✅ | [Audio](design/audio.md#streams-and-resources) |
 | Positional audio: listener-space projection, attenuation curves, pan smoothing (engine panner, [ADR 0031](../memory/decisions/0031-positional-audio-engine-panner.md)) | ✅ | [Audio](design/audio.md#spatialization) |
 | Voice pool, polyphony, stealing, pause handling | ✅ | [Audio](design/audio.md#voices) |
-| Audio bus panel (the `AudioBusLayout` mixer inspector), audio range spheres in the editor viewport | ✅ (M10) | [Editor](design/editor.md#resource-files-and-custom-inspectors) |
-| Audio preview in the editor (FileSystem/inspector previews, ZzFX sound designer) | ✅ | [Editor → Audio previews](design/editor.md#audio-previews), [ADR 0144](../memory/decisions/0144-editor-audio-previews-and-silent-edit-mode.md) |
-| Music editor: song tab (arrangement, piano roll, mixer, render to WAV) with the built-in ZzFX instrument | ✅ done (2026-10-08): built-in instrument, `mfplughost` helper with Vorbis encoding, VST3 instruments/inserts, MIDI keyboard input and recording; gaps in the proposal's open questions | [Editor → Song tab](design/editor.md#song-tab-music-editor), [Future: music editor](design/future/music-editor.md) |
-| Music editor: built-in wavetable synth (2 wavetable oscillators, unison, 2 filters, envelopes, LFOs, mod matrix, FX chain, presets) | ✅ engine, presets, window, FX panels and goldens (#84, #85, #87, #89) | [Future: wavetable synth](design/future/wavetable-synth.md), [ADR 0195](../memory/decisions/0195-wavetable-synth.md) |
+| Audio bus panel (the `AudioBusLayout` mixer inspector), audio range spheres in the editor viewport | ✅ (M10) | [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#resource-files-and-custom-inspectors) |
+| Audio preview in the editor (FileSystem/inspector previews, ZzFX sound designer) | ✅ | [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews), [ADR 0144](../memory/decisions/0144-editor-audio-previews-and-silent-edit-mode.md) |
+| Music editor: song tab (arrangement, piano roll, mixer, render to WAV) with the built-in ZzFX instrument | ✅ done (2026-10-08): built-in instrument, `mfplughost` helper with Vorbis encoding, VST3 instruments/inserts, MIDI keyboard input and recording; gaps in the proposal's open questions | [Editor → Song tab](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#song-tab-music-editor), [Future: music editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/music-editor.md) |
+| Music editor: built-in wavetable synth (2 wavetable oscillators, unison, 2 filters, envelopes, LFOs, mod matrix, FX chain, presets) | ✅ engine, presets, window, FX panels and goldens (#84, #85, #87, #89) | [Future: wavetable synth](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/wavetable-synth.md), [ADR 0195](../memory/decisions/0195-wavetable-synth.md) |
 | Adaptive music: sections, layers, parameters and quantized transitions authored in the song editor, baked to stems for an `AdaptiveMusicPlayer` node | ✅ A1 logic, A2 runtime, A3 bake, A4 editor + Live preview, A5 Curves pane, transition popover and Baked audition, A6 editor link (protocol 6: the Target menu, reload after a bake), dev overlay Music panel and the Demo's Music scene | [Adaptive music](design/adaptive-music.md), [ADR 0196](../memory/decisions/0196-adaptive-music-baked-stems.md) |
-| Draggable audio range handles in the editor | ✅ | [Editor viewport tools](design/editor.md#range-handles-and-the-handle-api) (G7.3) |
+| Draggable audio range handles in the editor | ✅ | [Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#range-handles-and-the-handle-api) (G7.3) |
 
 ## M8 — Game UI (RmlUi) ✅
 
@@ -296,15 +296,15 @@ core, and its UI is built entirely with the M8 game UI stack (RmlUi).
 
 | Feature | Status | Design doc |
 |---|---|---|
-| E1 Shell: editor csproj, `EditorApp`, RmlUi layout, Output panel, open/save scenes | ✅ | [Editor](design/editor.md) |
-| E2 Scene tree + inspector (`[Export]`) + undo/redo | ✅ | [Editor](design/editor.md#inspector) |
-| E3 Viewport: render target in RmlUi, editor camera, ID picking, gizmos | ✅ | [Editor](design/editor.md#viewport) |
-| Icons over text: Tabler icon atlas (`just editor-icons`), `[EditorIcon]` + families for every node/resource type, tooltips, icons in the scene tree, inspector (every property), toolbar, menus, Output, dialogs; Godot-style create dialog (tree, fuzzy search, favourites, recent) | ✅ | [Editor: icons](design/editor.md#icons) |
+| E1 Shell: editor csproj, `EditorApp`, RmlUi layout, Output panel, open/save scenes | ✅ | [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) |
+| E2 Scene tree + inspector (`[Export]`) + undo/redo | ✅ | [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#inspector) |
+| E3 Viewport: render target in RmlUi, editor camera, ID picking, gizmos | ✅ | [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport) |
+| Icons over text: Tabler icon atlas (`just editor-icons`), `[EditorIcon]` + families for every node/resource type, tooltips, icons in the scene tree, inspector (every property), toolbar, menus, Output, dialogs; Godot-style create dialog (tree, fuzzy search, favourites, recent) | ✅ | [Editor: icons](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#icons) |
 | E4 engine side: `project.mfproj` + `ProjectSettings`, `GameHost`, input actions, autoloads, `ILogSink` routing, editor link (play/stop/pause/reload, log streaming), collectible game-assembly load/unload/reload, `mfgame` template + CI smoke | ✅ | [Projects & GameHost](design/project-and-gamehost.md) |
-| E4 editor side: Project Manager (recent projects, .NET SDK check), New Project wizard (`dotnet new mfgame`), Project Settings (every section, input map binding capture, undo), FileSystem panel (tree/list/grid, thumbnails, badges, create/rename/move with UID reference fix-ups, OS trash, drag and drop), Play (F5/F6/F7/F8, build errors and game logs in Output, several instances), code reload into a collectible context with scenes re-created | ✅ | [Editor: projects](design/editor.md#projects) · [Play](design/editor.md#play) · [FileSystem](design/editor.md#filesystem-panel) |
-| E5 Polish: signals tab, multi-select editing, 2D editing mode, resource files and `[CustomInspector]` example (audio bus mixer), editor settings (accent, autosave, external code editor), resizable inspector name column | ✅ | [Editor](design/editor.md#signals) |
-| Video editing mode: a Game\|Video toggle; Cutback's trimming (silence, idle gameplay from the recording sidecar), Whisper transcripts and filler-word cuts, edit by transcript, a gapless ffmpeg preview, Precise/Fast export, `.mfcut` projects (replaced by the G20 timeline editor, ADR 0241) | ✅ (2026-10-14) | [Video editing mode](design/video-editor.md), [ADR 0191](../memory/decisions/0191-video-editing-mode.md) |
-| After M10: remote scene tree, simulate mode, box selection, multi-node gizmo, docking | ⬜ | [Future: editor](design/future/editor.md) |
+| E4 editor side: Project Manager (recent projects, .NET SDK check), New Project wizard (`dotnet new mfgame`), Project Settings (every section, input map binding capture, undo), FileSystem panel (tree/list/grid, thumbnails, badges, create/rename/move with UID reference fix-ups, OS trash, drag and drop), Play (F5/F6/F7/F8, build errors and game logs in Output, several instances), code reload into a collectible context with scenes re-created | ✅ | [Editor: projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects) · [Play](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#play) · [FileSystem](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#filesystem-panel) |
+| E5 Polish: signals tab, multi-select editing, 2D editing mode, resource files and `[CustomInspector]` example (audio bus mixer), editor settings (accent, autosave, external code editor), resizable inspector name column | ✅ | [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#signals) |
+| Video editing mode: a Game\|Video toggle; Cutback's trimming (silence, idle gameplay from the recording sidecar), Whisper transcripts and filler-word cuts, edit by transcript, a gapless ffmpeg preview, Precise/Fast export, `.mfcut` projects (replaced by the G20 timeline editor, ADR 0241) | ✅ (2026-10-14) | [Video editing mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md), [ADR 0191](../memory/decisions/0191-video-editing-mode.md) |
+| After M10: remote scene tree, simulate mode, box selection, multi-node gizmo, docking | ⬜ | [Future: editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md) |
 
 ## Demo & polish ✅
 
@@ -373,7 +373,7 @@ Tools that help every other milestone, so they went early.
 
 | Feature | Status | Design doc |
 |---|---|---|
-| G7 Editor viewport tools: range handles, Save as .mfres / Make unique, box selection, multi-node gizmo, simulate mode | ✅ | [Editor → Viewport tools](design/editor.md#viewport-tools) |
+| G7 Editor viewport tools: range handles, Save as .mfres / Make unique, box selection, multi-node gizmo, simulate mode | ✅ | [Editor → Viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools) |
 | G10 Frame profiler: zero-allocation CPU scopes, GPU timestamp queries per pass, dev overlay panel, trace export, editor Profiler panel | ✅ (ADR 0219, 0220) | [Frame profiler](design/profiler.md) |
 | G15 Crash reporting: managed and native crash capture, report bundle with recent logs and GPU info, next-launch dialog, editor capture of game crashes | ✅ | [Crash reporting](design/crash-reporting.md) |
 
@@ -426,7 +426,7 @@ Video in games. Its codec dependency needs approval before any work starts.
 
 | Feature | Status | Design doc |
 |---|---|---|
-| G16 Video playback: `VideoStream`, `VideoPlayer`, `VideoTexture`, GPU YUV conversion, audio through `AudioServer` (codec choice pending) | ⬜ | [Video playback](design/future/video-playback.md) |
+| G16 Video playback: `VideoStream`, `VideoPlayer`, `VideoTexture`, GPU YUV conversion, audio through `AudioServer` (codec choice pending) | ⬜ | [Video playback](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-playback.md) |
 
 ## 2D skeletal animation ⬜
 
@@ -437,9 +437,9 @@ extracted; G17f's animation graph is shared with 3D. Until this ships, `SpineNod
 | Feature | Status | Design doc |
 |---|---|---|
 | G17a 2D skeletal runtime: `.mfskel`/`.mfanim` data, bake cache, SoA pose, weighted meshes, skins, `AnimationTracks` mixing, events, `SkeletonSprite2D`, compute skinning, canvas skinned commands and blend modes, Spine 4.x JSON importer | ⬜ | [2D skeletal animation](design/future/skeleton-2d.md) |
-| G17b Skeleton tab, Setup mode: `IDocumentTab`, shared `Timeline/` (song tab moved onto it), hierarchy, bones, slots, skins, PNG import | ⬜ | [Skeleton editor](design/future/skeleton-2d-editor.md) |
-| G17c Skeleton tab, Animate mode: dopesheet, graph editor, auto-key, IK posing, pose mirror, onion skin, mix preview, audio | ⬜ | [Skeleton editor](design/future/skeleton-2d-editor.md) |
-| G17d Meshes and weights (auto mesh, vertex edit, heat weights, brush), PSD import and re-import, canvas normal maps | ⬜ | [Skeleton editor](design/future/skeleton-2d-editor.md) |
+| G17b Skeleton tab, Setup mode: `IDocumentTab`, shared `Timeline/` (song tab moved onto it), hierarchy, bones, slots, skins, PNG import | ⬜ | [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) |
+| G17c Skeleton tab, Animate mode: dopesheet, graph editor, auto-key, IK posing, pose mirror, onion skin, mix preview, audio | ⬜ | [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) |
+| G17d Meshes and weights (auto mesh, vertex edit, heat weights, brush), PSD import and re-import, canvas normal maps | ⬜ | [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) |
 | G17e IK, transform, path and physics constraints; clipping and path attachments | ⬜ | [2D skeletal animation](design/future/skeleton-2d.md) |
 | G17f Animation graph: state machines, 1D/2D blend spaces, masked layers (shared with 3D), graph tab | ⬜ | [Animation graph](design/future/animation-graph.md) |
 | G17g `SkeletonSprite3D`, bone attachments, hitboxes, network sync, `AnimationPlayer` bridge, `mfe skel` + Claude skill, Demo scene | ⬜ | [2D skeletal animation](design/future/skeleton-2d.md) |
@@ -450,12 +450,12 @@ The editor's Video mode, a timeline editor inside the game project ([ADR 0241](.
 
 | Feature | Status | Design doc |
 |---|---|---|
-| G20a Video NLE, engine prerequisites: `SceneTree.FilesDropped` (OS drag-drop), `Assets/Video` editor-only (never built or exported), recordings into the project, in-place canvas texture updates | ✅ (2026-11-04) | [Video NLE](design/future/video-nle.md) (ADR 0241) |
-| G20b Video NLE, timeline library: `.mftimeline` model, edits (razor, trim, ripple, link), snapping, multi-input export graph and presets | ✅ (2026-11-04) | [Video NLE](design/future/video-nle.md) |
-| G20c Video NLE, the editor: Resolve-style Edit page (media pool, Source and Timeline viewers, Inspector, multi-track timeline, cut editor), import and drop, reframe, Premiere keys, export presets | ✅ (2026-11-05) | [Video editing mode](design/video-editor.md), [Video NLE](design/future/video-nle.md) |
-| G20d Video NLE, per-clip Cutback tools: Transcribe, Remove Fillers, Detect Silence and Idle on a clip, transcript cache | ✅ (2026-11-05) | [Video editing mode](design/video-editor.md), [Video NLE](design/future/video-nle.md) |
-| G20.2 Video NLE polish: volume and fades, dissolves and fade to black, titles, images, speed, auto-captions | ✅ (2026-11-05) | [Video NLE](design/future/video-nle.md) |
-| G20.3 Video NLE later: nested timelines, proxies, roll/slip, sync lock, timeline crash recovery | ⬜ | [Video NLE](design/future/video-nle.md) |
+| G20a Video NLE, engine prerequisites: `SceneTree.FilesDropped` (OS drag-drop), `Assets/Video` editor-only (never built or exported), recordings into the project, in-place canvas texture updates | ✅ (2026-11-04) | [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) (ADR 0241) |
+| G20b Video NLE, timeline library: `.mftimeline` model, edits (razor, trim, ripple, link), snapping, multi-input export graph and presets | ✅ (2026-11-04) | [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
+| G20c Video NLE, the editor: Resolve-style Edit page (media pool, Source and Timeline viewers, Inspector, multi-track timeline, cut editor), import and drop, reframe, Premiere keys, export presets | ✅ (2026-11-05) | [Video editing mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md), [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
+| G20d Video NLE, per-clip Cutback tools: Transcribe, Remove Fillers, Detect Silence and Idle on a clip, transcript cache | ✅ (2026-11-05) | [Video editing mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md), [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
+| G20.2 Video NLE polish: volume and fades, dissolves and fade to black, titles, images, speed, auto-captions | ✅ (2026-11-05) | [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
+| G20.3 Video NLE later: nested timelines, proxies, roll/slip, sync lock, timeline crash recovery | ⬜ | [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
 
 ## M11 — Backend abstraction / WebGPU ⬜
 

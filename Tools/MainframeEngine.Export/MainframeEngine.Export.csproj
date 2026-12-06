@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MainframeEngine.Editor.Tests" />
+    <InternalsVisibleTo Include="MainframeEngine.Tests" />
   </ItemGroup>
 
   <!--

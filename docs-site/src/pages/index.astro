@@ -2,9 +2,7 @@
 // The landing page (docs/design/docs-site.md#landing-page): a Starlight page (header, search, theme picker) in the
 // splash template whose hero components/Hero.astro replaces with the animated one; the docs live under /docs/.
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import Download from '../components/landing/Download.astro';
-import Daw from '../components/landing/Daw.astro';
-import VideoMode from '../components/landing/VideoMode.astro';
+import Editor from '../components/landing/Editor.astro';
 import Features from '../components/landing/Features.astro';
 import Showcase from '../components/landing/Showcase.astro';
 import WhyMainframe from '../components/landing/WhyMainframe.astro';
@@ -26,16 +24,14 @@ import WhyMainframe from '../components/landing/WhyMainframe.astro';
   <div class="mf-landing">
     <Showcase />
     <WhyMainframe />
-    <Daw />
-    <VideoMode />
     <Features />
-    <Download />
+    <Editor />
     <section class="mf-section mf-cta not-content" data-reveal>
       <h2>Start building</h2>
       <p>Read how the engine works, or open the editor and press Play.</p>
       <div class="mf-cta__actions">
         <a class="mf-button mf-button--primary" href={import.meta.env.BASE_URL + 'docs/'}>Read the docs</a>
-        <a class="mf-button" href="#download">Download</a>
+        <a class="mf-button" href="#editor">Get the editor</a>
       </div>
     </section>
   </div>
@@ -59,7 +55,7 @@ import WhyMainframe from '../components/landing/WhyMainframe.astro';
   }
 
   // Cards light up under the pointer (the radial gradient at --mx/--my in landing.css).
-  document.querySelectorAll<HTMLElement>('.mf-feature, .mf-os-card').forEach((card) =>
+  document.querySelectorAll<HTMLElement>('.mf-feature').forEach((card) =>
     card.addEventListener(
       'pointermove',
       (e) => {

@@ -4,7 +4,7 @@
 detection and per-draw markers are G15.9, later) · **Decisions:** [ADR 0221](../../memory/decisions/0221-native-crash-capture-in-house.md)
 (native capture: in-house, no new dependency), [ADR 0222](../../memory/decisions/0222-crash-report-policies.md) (fail-fast
 nodes, both upload formats, shipped PDBs, logs on) · **Related:** [Project and GameHost](project-and-gamehost.md),
-[Editor](editor.md), [Game UI](game-ui.md), [Native libraries](natives.md), [Release](release.md), [Testing](testing.md),
+[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md), [Game UI](game-ui.md), [Native libraries](natives.md), [Release](release.md), [Testing](testing.md),
 [M13 mobile services](future/mobile-services.md#analytics-and-crash-reporting) (layer 1 is this API)
 
 When a game or the editor dies, it leaves a report bundle: the exception chain with its frames, the node and callback it
@@ -30,7 +30,7 @@ expandable Output row with click-to-source frames and a decoded exit signal.
 | `CrashPrompt` + `Assets/UI/crash/` | `Src/UI/Crash/` | The player's next-launch prompt |
 | `ICrashUploader`, `HttpCrashUploader`, `SentryEnvelope`, `SentryDsn` | `Src/Debugging/Crash/Upload/` | Opt-in sending (the only crash code that opens a connection) |
 | `ExitCodes` | `Src/Core/ExitCodes.cs` | Exit code → signal or NTSTATUS name (the editor, reports) |
-| Link `CrashReport` (protocol 5), `PlayService.Crashed`, `OutputCrash`, `CrashDialog`, `EditorCrashReporting` | `Src/EditorLink/`, `MainframeEngine.Editor/` | Game crashes in the editor; the editor's own next-start dialog |
+| Link `CrashReport` (protocol 5), `PlayService.Crashed`, `OutputCrash`, `CrashDialog`, `EditorCrashReporting` | `Src/EditorLink/`; the rest in the [editor repo](https://github.com/Mainframe-Games/mainframe-editor) | Game crashes in the editor; the editor's own next-start dialog |
 | `mf-symbolicate` (`Symbolicator`) | `Tools/MainframeEngine.Symbolicate/` | Frames' MVID + method token + IL offset → file and line from PDBs |
 
 ```mermaid
@@ -268,27 +268,11 @@ runs log the pending reports instead.
   bundle folder. `EditorLinkCrashSink` (registered by `GameSession` while the link is up) sends it on the way down after
   the queued logs, waiting at most 1 s — also for a link still connecting — before the goodbye. An older game still
   works; it sends no report (the editor warns about the protocol, as before).
-- **`PlayService.Crashed`** fires once per crashed instance after its exit, with `PlayInstance.Crash`,
-  `CrashFolder`, `DumpPath` and `ExitDescription` (`ExitCodes.Describe`: `139` → `SIGSEGV, a native crash`, Windows codes
-  to NTSTATUS names). A protocol-5 game gets 1 s for its report to arrive; without one, the editor looks for
-  `dump-<pid>.dmp` in the project's crash folder (every launched game writes mini dumps there). The Play chip's tooltip
-  names the exit and the summary.
-![A played game's crash in the Output panel, expanded to its frames](../images/editor-crash.png)
-
-- **Output crash row** (`OutputLog.AddCrash`, `OutputCrash.From`): an error row "Game #2 crashed: NullReferenceException
-  in PlayerController.OnPhysicsProcess" with the node path and scene, the message and the GPU passes in flight. Icon
-  buttons with tooltips: Frames (expands the first exception's frames; game frames with a file on this machine are
-  click-to-source through `Workspace.SourceOpener`, engine frames are muted), Open Report (the bundle folder), Copy
-  Report, Show Dump (when one exists). The game's earlier log rows stay above it.
-- **The editor's own crashes** (`EditorCrashReporting`): `Program.cs` installs the reporter in `~/.mainframe/crashes`
-  with a rotating `~/.mainframe/logs/editor.log`, reports a main-loop exception from an exception filter (so it still
-  ends the process as before), and its `Crashing` handler writes the recovery copies of unsaved scenes and lists them in
-  the report (`context.recoveryCopies`). On the next start `CrashDialog` shows the summary, the recovery copies with
-  **Open** each, Copy Report, Open Folder and Report Issue (copies the report, then opens the repository's new-issue page
-  with only the version in the title). Scripted and test runs (no `CrashDirectory`) install nothing.
-- **Project Settings › Crash Reports** edits the `crash` section.
-
-![The editor's next-start crash dialog with a recovery copy](../images/editor-crash-dialog.png)
+- **In the editor** ([mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), [Editor → Play](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#play)):
+  `PlayService.Crashed` fires once per crashed instance after its exit (without a report, the editor looks for the
+  game's dump), and the crash becomes one expandable Output row with click-to-source game frames. The editor reports
+  its own crashes with this API (`~/.mainframe/crashes`), keeps recovery copies of unsaved scenes in the report and
+  offers them in a dialog on the next start. Project Settings › Crash Reports edits the `crash` section.
 
 ## Symbols
 
@@ -367,9 +351,7 @@ gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at
   completed, none in flight; the previous frame's marks read `begin == end`; teardown is validation-clean. Every other
   render test runs with breadcrumbs on: goldens unchanged, validation and allocation gates green.
   `UiRenderTests.TheCrashPromptMatchesGolden` (`ui-crash-prompt`).
-- **Editor:** `GameCrashTests` (dump variables on launched games, a link report raised once, an exit without a report
-  with its dump, the crash row's frames) and `CrashUiTests` (the Output row expands and opens game frames only;
-  `CrashDialog` lists existing recovery copies, opens one, the issue link has only the version, closing marks handled).
+- **Editor:** `GameCrashTests` and `CrashUiTests` run in the editor repo.
 
 ## Changes from the proposal
 
@@ -397,7 +379,7 @@ gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at
 ## Related
 
 - [Project and GameHost](project-and-gamehost.md) (`GameHost.Run`, log routing, editor link, user data),
-  [Scene graph and nodes](scene-graph-and-nodes.md) (exception policy), [Editor](editor.md) (Play, Output, crash
+  [Scene graph and nodes](scene-graph-and-nodes.md) (exception policy), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) (Play, Output, crash
   dialog), [Native libraries](natives.md) and [Release](release.md) (symbols), [Testing](testing.md)
 - [Mobile services](future/mobile-services.md#analytics-and-crash-reporting) (M13): layer 1, Sentry native SDKs
 - [Consoles](future/consoles.md): the plumbing checklist (no processes or HTTP in runtime code)

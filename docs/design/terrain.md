@@ -380,7 +380,7 @@ collision and returns a `TerrainEditRecord` whose `Undo()` / `Redo()` write the 
 
 ## Editing
 
-The editor's **Terrain dock** (`MainframeEngine.Editor/Src/Terrain/`, on the [viewport-tool API](editor.md#viewport-tool-api),
+The editor's **Terrain dock** ([`MainframeEngine.Editor/Src/Terrain/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Terrain) in the editor repo, on the [viewport-tool API](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tool-api),
 [ADR 0270](../../memory/decisions/0270-viewport-tool-api.md)): while a `Terrain3D` is the only selection in a 3D tab, the
 inspector shows a **Terrain** tab (`mountain` icon) and the view's left button edits the ground under a brush ring.
 
@@ -420,8 +420,8 @@ inspector shows a **Terrain** tab (`mountain` icon) and the view's left button e
 - Every stamp reads its rectangle once and writes once (`TerrainBrushOps`), so undo is bit-exact and stamps have no
   order bias. The terrain's collision trimesh is hidden from Visible Collision Shapes (it is the drawn triangles).
 
-Tested in `Tests/MainframeEngine.Editor.Tests/Terrain/` (brush, spacing, every tool through the real input path, undo,
-save) and the `editor-walkthrough.qa` Terrain steps.
+Tested in the editor repo's `Tests/MainframeEngine.Editor.Tests/Terrain/` (brush, spacing, every tool through the real input path, undo,
+save) and its `editor-walkthrough.qa` Terrain steps.
 
 ## Performance
 

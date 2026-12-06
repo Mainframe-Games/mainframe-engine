@@ -1,12 +1,13 @@
 name: publish
 
-# Manual release of the editor and the MainframeEngine NuGet package. Only brogan89 can run it, and only from main.
+# Manual release of the MainframeEngine NuGet packages and the Demo zip. Only brogan89 can run it, and only from main.
 # Version = latest vX.Y.Z tag with the chosen part bumped (input "bump": patch by default, minor or major; first
 # release: v1.0.0). Nothing is committed to main: the version lives in the tag, and builds get it via -p:Version.
 # The packages (MainframeEngine, MainframeEngine.Templates) go to nuget.org after the GitHub Release exists, through
 # nuget.org Trusted Publishing (no stored API key): a policy owned by the Mainframe-Games organization trusts this
 # repository's publish.yml in the "release" environment; NuGet/login exchanges the job's OIDC token for a 1-hour key.
 # NUGET_USER below is the nuget.org username (not a secret) of the organization member who created that policy.
+# The editor releases from its own repository, Mainframe-Games/mainframe-editor (ADR 0289).
 # See docs/design/release.md and docs/design/distribution-nuget.md.
 on:
   workflow_dispatch:
@@ -30,7 +31,6 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
   NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
   NUGET_USER: brogan # nuget.org Trusted Publishing: who created the Mainframe-Games policy (see the header)
-  EDITOR_PROJECT: MainframeEngine.Editor/MainframeEngine.Editor.csproj
 
 jobs:
   guard:
@@ -61,75 +61,6 @@ jobs:
   ci:
     needs: guard
     uses: ./.github/workflows/ci.yml
-
-  build:
-    name: build (${{ matrix.rid }})
-    needs: [guard, ci]
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - { os: macos-15, rid: osx-arm64 }
-          - { os: windows-latest, rid: win-x64 }
-          - { os: ubuntu-24.04, rid: linux-x64 }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      # The editor build needs only the engine's and editor's LFS content.
-      # Git LFS objects are cached by object ID (.lfs-assets-id), so repeat runs use no LFS bandwidth.
-      - uses: actions/checkout@v4
-        with:
-          lfs: false
-
-      - name: List LFS objects
-        shell: bash
-        run: git lfs ls-files -l --exclude="docs/images/*.png,docs/images/demo/**,Examples/**,Tests/**" | cut -d' ' -f1 | sort > .lfs-assets-id
-
-      - name: Cache LFS objects
-        uses: actions/cache@v4
-        with:
-          path: .git/lfs
-          key: lfs-publish-${{ runner.os }}-${{ hashFiles('.lfs-assets-id') }}
-          restore-keys: lfs-publish-${{ runner.os }}-
-
-      - name: Fetch LFS objects
-        shell: bash
-        run: git lfs pull --exclude="docs/images/*.png,docs/images/demo/**,Examples/**,Tests/**"
-
-      - run: git submodule update --init --depth 1 Plugins/Spine
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      - name: Publish editor
-        shell: bash
-        run: >-
-          dotnet publish "$EDITOR_PROJECT" -c Release -r ${{ matrix.rid }} --self-contained
-          -p:Version=${{ needs.guard.outputs.version }}
-          -p:PublishReadyToRun=true -p:CompileShaders=false -warnaserror
-          -o artifacts/publish/${{ matrix.rid }}
-
-      - name: Package
-        shell: bash
-        run: build/package-editor.sh ${{ matrix.rid }} ${{ needs.guard.outputs.version }} artifacts/publish/${{ matrix.rid }} artifacts/release
-
-      # G15.8: the PDBs ship in the editor (better traces); a copy with their assemblies goes into the release's symbols zip.
-      - name: Collect symbols
-        shell: bash
-        run: build/collect-symbols.sh artifacts/publish/${{ matrix.rid }} artifacts/symbols/editor/${{ matrix.rid }}
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: symbols-${{ matrix.rid }}
-          path: artifacts/symbols/
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: editor-${{ matrix.rid }}
-          path: artifacts/release/*
-          if-no-files-found: error
 
   package:
     name: package (MainframeEngine + MainframeEngine.Templates NuGet)
@@ -183,48 +114,8 @@ jobs:
           path: artifacts/release/MainframeEngine.Demo*.zip
           if-no-files-found: error
 
-  forest:
-    needs: [guard, ci]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: false
-
-      - name: Fetch the Forest's LFS objects
-        run: git lfs pull --include="Examples/Forest/**"
-
-      - name: Package the Forest
-        run: build/package-example.sh Forest "${{ needs.guard.outputs.version }}" artifacts/release
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: forest
-          path: artifacts/release/MainframeEngine.Forest*.zip
-          if-no-files-found: error
-
-  neon:
-    needs: [guard, ci]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: false
-
-      - name: Fetch Neon's LFS objects
-        run: git lfs pull --include="Examples/Neon/**"
-
-      - name: Package Neon
-        run: build/package-example.sh Neon "${{ needs.guard.outputs.version }}" artifacts/release
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: neon
-          path: artifacts/release/MainframeEngine.Neon*.zip
-          if-no-files-found: error
-
   release:
-    needs: [guard, build, package, demo, forest, neon]
+    needs: [guard, package, demo]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -239,31 +130,13 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: "{editor-*,demo,forest,neon}"
+          name: demo
           path: release
-          merge-multiple: true
 
       - uses: actions/download-artifact@v4
         with:
           name: nuget
           path: nuget
-
-      # G15.8: MainframeEngine-<version>-symbols.zip (engine and editor PDBs with their assemblies, per RID): what
-      # mf-symbolicate reads. Native symbols are natives.yml's native-symbols-* artefacts of the run that built the
-      # committed binaries.
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: symbols-*
-          path: symbols
-          merge-multiple: true
-
-      - name: Zip the symbols
-        env:
-          VERSION: ${{ needs.guard.outputs.version }}
-        run: |
-          if [ -d symbols ] && [ -n "$(ls -A symbols)" ]; then
-            (cd symbols && zip -qr "../release/MainframeEngine-${VERSION}-symbols.zip" .)
-          fi
 
       - name: Create tag v${{ needs.guard.outputs.version }} and GitHub Release
         env:
@@ -277,7 +150,7 @@ jobs:
           gh release create "v${VERSION}" release/* nuget/*.nupkg \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --title "Mainframe Engine & Editor v${VERSION}" \
+            --title "Mainframe Engine v${VERSION}" \
             --notes-file "${RUNNER_TEMP}/notes.md"
 
       # After the tag and the release, so a failed release never leaves a published package behind (nuget.org packages

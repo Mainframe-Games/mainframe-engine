@@ -265,12 +265,12 @@ usual, so edited scenes render, register with their worlds and can be picked, bu
 viewport with their own camera through `SceneViewport.CameraOverride` (any `ICamera`; it never touches the scene's
 cameras) and draw always-visible handles into `SceneViewport.OverlayLines` (debug lines without depth test) or
 `SceneViewport.OverlayGizmos` (pixel-wide anti-aliased lines, shaded solids and icons: [Gizmos](gizmos.md)). See
-[Editor](editor.md#edit-mode-and-edited-worlds).
+[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#edit-mode-and-edited-worlds).
 
 ### Simulation in edit mode
 
 `SubViewport.Simulation` (`ViewportSimulation.None`, `Running`, `Paused`; G7.5, the editor's
-[Simulate](editor.md#simulate), ADR 0214) runs a subtree as a game inside an edit-mode tree. Every node resolves it when
+[Simulate](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#simulate), ADR 0214) runs a subtree as a game inside an edit-mode tree. Every node resolves it when
 it enters the tree (`Node.ResolvedSimulation`, `IsSimulated`: a sub-viewport's own, else its parent's), so set it before
 adding children; a change inside the tree (Running ↔ Paused) re-resolves the subtree.
 
@@ -392,4 +392,4 @@ the intended use.
 [Scene serialization](scene-serialization.md) · [Engine lifecycle](engine-lifecycle.md) ·
 [Spine](spine.md) · [Lighting](lighting.md) · [Cameras & input](cameras-and-input.md) ·
 [Shadow system](shadow-system.md) · [Materials & meshes](materials-and-meshes.md) ·
-[Editor](editor.md)
+[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md)

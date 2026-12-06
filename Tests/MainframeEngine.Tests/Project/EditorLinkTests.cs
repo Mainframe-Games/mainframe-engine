@@ -696,3 +696,43 @@ public sealed class FramedConnectionCloseTests
         }
     }
 }
+
+/// <summary>
+/// The server's accept loop must not wait for the thread pool: a game that is not welcomed within
+/// <see cref="EditorLinkClient.WelcomeTimeoutMilliseconds"/> hangs up and reconnects, and the editor then lists the stale
+/// connection as a game. Windows CI showed it as a third game connecting and as a crash report lost before the goodbye.
+/// </summary>
+[Collection(nameof(SerialThreadPool))]
+public sealed class EditorLinkStarvedPoolTests
+{
+    private static readonly EditorLinkHello Hello = new(EditorLinkProtocol.Version, Environment.ProcessId, "LinkTest", "0.0.0-dev");
+
+    [Fact]
+    public void AGameIsWelcomedWhileTheThreadPoolIsBusy()
+    {
+        ThreadPool.GetMinThreads(out var workers, out _);
+        var release = new ManualResetEventSlim();
+        for (var i = 0; i < workers * 4; i++)
+            ThreadPool.UnsafeQueueUserWorkItem(static r => ((ManualResetEventSlim)r!).Wait(), release);
+
+        bool welcomed;
+        var server = new EditorLinkServer();
+        var client = new EditorLinkClient(server.Port, Hello);
+        try
+        {
+            welcomed = Wait.Until(() => client.IsConnected, seconds: EditorLinkClient.WelcomeTimeoutMilliseconds / 1000.0);
+        }
+        finally
+        {
+            release.Set(); // before the disposes, whichever way the test went
+            client.Dispose();
+            server.Dispose();
+        }
+
+        Assert.True(welcomed);
+        Assert.Equal(1, client.ConnectionCount);
+    }
+}
+
+[CollectionDefinition(nameof(SerialThreadPool), DisableParallelization = true)]
+public sealed class SerialThreadPool;

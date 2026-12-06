@@ -5,7 +5,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 
 /// <summary>
 /// G8d.15, <c>forest-mini</c>: the Forest showcase's frame in miniature, built in code from engine assets only (no
-/// <c>Examples/Forest</c> content). A 32 × 32 m Realistic <see cref="Terrain3D"/> (a shallow bowl with a rock outcrop)
+/// content from the Forest in mainframe-engine-showcase). A 32 × 32 m Realistic <see cref="Terrain3D"/> (a shallow bowl with a rock outcrop)
 /// drawn with a <see cref="TerrainSplatMaterial3D"/> of three generated 256² layers (grass, dirt along the stream, rock on
 /// the steep ground), six fixed-seed Ez Tree trees (three Pine Medium, three Aspen Medium) with G8e.5's foliage (leaf
 /// clusters, hierarchical wind, per-instance levels, the farthest as octahedral impostors), terrain grass on the grass

@@ -5,7 +5,8 @@
 How a game is laid out and run without an `Engine` subclass, and the engine-side pieces the editor builds its
 project workflow on (M10 E4): the project file, `GameHost`, input actions, log routing, the editor link used by
 out-of-process play, collectible loading of game assemblies for code reload, and the `mfgame` template. The editor UI
-that drives them lives in `MainframeEngine.Editor` ([Editor](editor.md#projects)).
+that drives them lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor)
+([Editor → Projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects)).
 
 Decisions: [project file + GameHost](../../memory/decisions/0090-project-file-and-gamehost.md),
 [log sinks](../../memory/decisions/0091-structured-log-sinks.md),
@@ -387,8 +388,7 @@ maximize or restore. Silk.NET 2.23's own `WindowState.Fullscreen` is exclusive (
 every path and the pointer's position in window points (`FilesDroppedEvent`). It comes from SDL's `DROPFILE` events,
 which Silk.NET collects until `DROPCOMPLETE` and raises as `IWindow.FileDrop`; SDL gives no position, so the engine reads
 the global pointer minus the window position. There is no drag-over event, so nothing can highlight a target before
-the drop. The editor logs drops for now; video mode's media pool and timeline take them in G20c
-([Video NLE](future/video-nle.md)).
+the drop. The editor's video mode takes them into its media pool and timeline.
 
 ## Input actions
 
@@ -603,8 +603,9 @@ sequenceDiagram
   with the logs still queued. A reader thread queues commands, which `GameSession.Update` applies on the game loop.
   Nothing on the game loop blocks: when more than `QueueCapacity` (4096) entries wait, new ones are dropped, counted and reported as
   `LogDropped`.
-- **Editor side** (`EditorLinkServer`): an async accept loop (cancelled on `Dispose`) writes the welcome to each new
-  connection before listing it; several games at once (each message carries a `GameId`; local `Connected`/
+- **Editor side** (`EditorLinkServer`): an accept thread of its own (not the thread pool's: a game not welcomed within
+  2 s reconnects, and a busy pool left the stale connection listed) polls the non-blocking listener every 100 ms (a
+  blocking accept would never return to `Dispose`) and writes the welcome to each new connection before listing it; several games at once (each message carries a `GameId`; local `Connected`/
   `Disconnected` markers); `TryRead` from the editor's main thread; `SendCommand(command)` to all or
   `SendCommand(gameId, command)`; `Disconnect(gameId?)`. Each game has its own send lock and a 2 s send timeout, so a game that stops reading is dropped without stalling the others. Received logs beyond 100 000 unread messages are dropped and
   counted.
@@ -761,6 +762,6 @@ Unit suites in [Tests/MainframeEngine.Tests/Project](../../Tests/MainframeEngine
 
 ## Related docs
 
-[Editor](editor.md) · [Engine lifecycle](engine-lifecycle.md) · [Cameras & input](cameras-and-input.md) ·
+[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Engine lifecycle](engine-lifecycle.md) · [Cameras & input](cameras-and-input.md) ·
 [Scene serialization](scene-serialization.md) · [Distribution via NuGet](distribution-nuget.md) ·
 [Release](release.md) · [Profiler](profiler.md) · [Testing](testing.md)

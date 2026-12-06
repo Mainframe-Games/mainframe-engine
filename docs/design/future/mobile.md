@@ -1,6 +1,6 @@
 # Proposal: Mobile core (Android + iOS)
 
-**Milestone:** M12 · **Status:** ⬜ planned · **Depends on:** [M10 editor](editor.md) (deploy, live preview),
+**Milestone:** M12 · **Status:** ⬜ planned · **Depends on:** [M10 editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md) (deploy, live preview),
 [M3](../materials-and-meshes.md)/[M4](../shadow-system.md) (quality tiers), [M8 game UI](../game-ui.md) (virtual
 controls, safe areas) · **Not a dependency:** [M11](rendering-backend-abstraction.md) (iOS runs the Vulkan renderer
 through MoltenVK) · **Services:** [M13 mobile services](mobile-services.md) · **Decision:**
@@ -1053,7 +1053,7 @@ Decided by the user on 2026-10-05 and recorded in [ADR 0100](../../../memory/dec
 
 ## Related
 
-[Milestones](../../milestones.md) · [Mobile services (M13)](mobile-services.md) · [Editor](editor.md) ·
+[Milestones](../../milestones.md) · [Mobile services (M13)](mobile-services.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md) ·
 [Rendering backend abstraction (M11)](rendering-backend-abstraction.md) · [Build & platforms](../build-and-platforms.md) ·
 [Vulkan renderer](../vulkan-renderer.md) · [Color pipeline](../color-pipeline.md) · [Game UI](../game-ui.md) ·
 [Native libraries](../natives.md) · [Release](../release.md) · [Testing](../testing.md) ·

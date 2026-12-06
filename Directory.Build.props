@@ -17,8 +17,11 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
-    <!-- Local and CI builds are always 0.0.0-dev; the publish workflow overrides with -p:Version=X.Y.Z. -->
+    <!-- Local and CI builds are always 0.0.0-dev; the publish workflow overrides with -p:Version=X.Y.Z. A repo that builds
+         the engine through a submodule passes -p:MainframeEngineVersion=X.Y.Z instead, which sets only the engine's
+         projects (a global -p:Version would stamp its own version on them too; ADR 0289). -->
     <Version>0.0.0-dev</Version>
+    <Version Condition="'$(MainframeEngineVersion)' != ''">$(MainframeEngineVersion)</Version>
     <Authors>Mainframe Games</Authors>
     <Company>Mainframe Games</Company>
     <Product>Mainframe Engine</Product>

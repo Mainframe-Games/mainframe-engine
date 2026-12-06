@@ -24,8 +24,8 @@ public sealed class EditorLinkInheritedSocketTests
         using var child = InheritingChild.Start(server.ListenerSocket, leaveParentInheritable: true);
 
         // .NET only unblocks a blocking call on a descriptor with FD_CLOEXEC before closing it (one without may be shared):
-        // a blocking accept would make Dispose spin forever, even after the child exits. A pending async accept is
-        // cancelled instead.
+        // a blocking accept would make Dispose spin forever, even after the child exits. The server polls the listener
+        // instead.
         DisposeWithin(server, TimeSpan.FromSeconds(5));
     }
 

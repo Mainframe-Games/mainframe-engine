@@ -525,7 +525,7 @@ Planning alone ([baseline.json](../../Tests/MainframeEngine.Benchmarks/baseline.
 
 The showcase scene ran at the display's 120 fps in Release when this was measured.
 
-**G8e.2 in the Forest** (`just forest-bench`, 1920 × 1080, busy machine; [forest.md → Performance](forest.md#performance)):
+**G8e.2 in the Forest** (`just forest-bench`, 1920 × 1080, busy machine; [forest.md → Performance](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#performance)):
 4 × 1024² to 140 m staggered with coarse level-1 trees, PCSS, contact shadows and the far shadow: shadow pass 3.7–4.0 ms
 GPU p50 against 2.1 ms for the old 2 × 1024² to 60 m, frame p50 14.1–15.4 ms against 15.4 ms (the prepass the contact
 shadows turn on pays for PCSS). Every cascade every frame: 15 ms; 2048² staggered: +4–6 ms. The far shadow renders once

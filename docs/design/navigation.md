@@ -612,7 +612,7 @@ and `Navigation debug draw`, plus the server's own
 
 ## Related
 
-[Physics](physics.md) (queries), [Canvas](canvas.md), [Editor](editor.md), [Dev overlay](dev-overlay.md),
+[Physics](physics.md) (queries), [Canvas](canvas.md), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md), [Dev overlay](dev-overlay.md),
 [Demo](demo.md), [Tile maps](tile-maps.md),
 [ADR 0250](../../memory/decisions/0250-navigation-avoidance-orca.md), [ADR 0261](../../memory/decisions/0261-navigation-meshes-2d.md),
 [ADR 0262](../../memory/decisions/0262-navigation-async-queries.md)

@@ -30,19 +30,6 @@ public static class HostRunner
             environment, expectedExitCode);
     }
 
-    /// <summary>
-    /// Runs the editor (<c>MainframeEngine.Editor --smoke &lt;dir&gt; ...</c>, in this output folder through the project
-    /// reference); it writes the same <c>result.json</c> as the render host.
-    /// </summary>
-    public static HostResult RunEditor(string outputDirectory, IReadOnlyDictionary<string, string>? environment, params string[] args)
-    {
-        ArgumentNullException.ThrowIfNull(args);
-        // At the goldens' canonical content scale (2 on macOS, 1 elsewhere), like the scene host: captures are --size × that
-        // in pixels on any display.
-        var scale = HostOptions.CanonicalScale.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return Launch("MainframeEngine.Editor.dll", ["--smoke", outputDirectory, "--scale", scale, .. args], "editor", outputDirectory, environment, 0);
-    }
-
     private static HostResult Launch(string dll, IReadOnlyList<string> arguments, string scene, string outputDirectory,
         IReadOnlyDictionary<string, string>? environment, int expectedExitCode)
     {

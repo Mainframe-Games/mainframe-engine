@@ -18,12 +18,13 @@
 # (archive contents, Steam files included); the export step above also uses the package's mf-export.
 #
 # NATIVE_AOT=1 (G19 phase 4, ADR 0259): the export preset has "nativeAot": true, and the exported folder must hold no
-# managed assembly, no steamworks/ folder and no runtimeconfig; ILC may warn only about the known third-party code
-# (build/MainframeGame.props). `just template-smoke-aot`; the Linux run is `build/linux/run.sh aot`.
+# managed assembly, no steamworks/ folder, no runtimeconfig, PDB or XML doc ("symbols": "separate": the executable's
+# native symbols are in the symbols zip); ILC may warn only about the known third-party code (build/MainframeGame.props). `just template-smoke-aot`; the Linux run is `build/linux/run.sh aot`.
 #
 # usage: build/template-smoke.sh [work-dir] [frames]
 # env:   ENGINE_SOURCE (project|package), CONFIGURATION (Debug), BUILD_ARGS (extra dotnet build/pack arguments),
-#        SKIP_RUN=1 (build only), NATIVE_AOT=1 (export with nativeAot)
+#        SKIP_RUN=1 (build only), NATIVE_AOT=1 (export with nativeAot), HEADLESS_ONLY=1 (no windowed run: only the
+#        export runs, headless; for machines without a Vulkan device, CI's native-aot job)
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -231,22 +232,24 @@ if [ "${SKIP_RUN:-0}" = "1" ]; then
   exit 0
 fi
 
-# Logs go to a throwaway user-data folder, not the runner's home.
-MAINFRAME_USER_DATA="$work/userdata" dotnet "$out/SmokeGame.Desktop.dll" \
-  --max-frames "$frames" --hidden --fixed-fps 60 --no-vsync --screenshot "$work/screenshot.png"
+if [ "${HEADLESS_ONLY:-0}" != "1" ]; then
+  # Logs go to a throwaway user-data folder, not the runner's home.
+  MAINFRAME_USER_DATA="$work/userdata" dotnet "$out/SmokeGame.Desktop.dll" \
+    --max-frames "$frames" --hidden --fixed-fps 60 --no-vsync --screenshot "$work/screenshot.png"
 
-log="$work/userdata/SmokeGame/logs/SmokeGame.log"
-if [ ! -s "$log" ]; then
-  echo "template-smoke: no log file at $log" >&2
-  exit 1
-fi
-if grep -E '\[(ERROR|FATAL)\]' "$log"; then
-  echo "template-smoke: the game logged errors (above)" >&2
-  exit 1
-fi
-if [ ! -s "$work/screenshot.png" ]; then
-  echo "template-smoke: no screenshot at $work/screenshot.png" >&2
-  exit 1
+  log="$work/userdata/SmokeGame/logs/SmokeGame.log"
+  if [ ! -s "$log" ]; then
+    echo "template-smoke: no log file at $log" >&2
+    exit 1
+  fi
+  if grep -E '\[(ERROR|FATAL)\]' "$log"; then
+    echo "template-smoke: the game logged errors (above)" >&2
+    exit 1
+  fi
+  if [ ! -s "$work/screenshot.png" ]; then
+    echo "template-smoke: no screenshot at $work/screenshot.png" >&2
+    exit 1
+  fi
 fi
 # Player export (G5, docs/design/game-export.md): a preset for this machine's RID in project.mfproj (the template has
 # none; its last section ends the file), exported with mf-export --preset as File › Export would, unpacked and run headless.
@@ -259,7 +262,7 @@ esac
 mfproj="$work/SmokeGame/project.mfproj"
 sed -i.bak '$ d' "$mfproj" && sed -i.bak '$ s/$/,/' "$mfproj" && rm -f "$mfproj.bak"
 native_aot=""
-[ "${NATIVE_AOT:-0}" = "1" ] && native_aot=', "nativeAot": true'
+[ "${NATIVE_AOT:-0}" = "1" ] && native_aot=', "nativeAot": true, "symbols": "separate"'
 cat >> "$mfproj" <<JSON
   "export": [
     { "name": "Smoke", "platform": "$export_platform", "rid": "$export_rid", "output": "export/smoke"$native_aot }
@@ -311,15 +314,34 @@ if find "$app_dir" "$packed" -name '*.po' | grep -q .; then
   exit 1
 fi
 if [ "${NATIVE_AOT:-0}" = "1" ]; then
-  # One native executable: the engine, the game and the Steamworks shim are compiled into it.
-  if find "$app_dir" -name '*.dll' | grep -q . || [ -e "$app_dir/steamworks" ] || [ -e "$app_dir/SmokeGame.Desktop.runtimeconfig.json" ]; then
+  # One native executable: the engine, the game and the Steamworks shim are compiled into it. mf-export itself fails a
+  # NativeAOT export that still has a managed assembly (ExportRunner.ManagedAssemblies reads PE metadata: native .dll
+  # files ship on Windows); here, no shim folder and no runtimeconfig.
+  if [ -e "$app_dir/steamworks" ] || [ -e "$app_dir/SmokeGame.Desktop.runtimeconfig.json" ]; then
     echo "template-smoke: the NativeAOT export still ships managed files:" >&2
-    find "$app_dir" -name '*.dll' -o -name 'steamworks' -o -name '*.runtimeconfig.json' >&2
+    find "$app_dir" -name 'steamworks' -o -name '*.runtimeconfig.json' >&2
     exit 1
   fi
   if grep -E 'warning IL[0-9]+' "$work/export.log" | grep -vE 'Silk\.NET|Microsoft\.Extensions\.DependencyModel|Facepunch\.Steamworks' | grep -q .; then
     echo "template-smoke: ILC warned about code other than the known third-party assemblies:" >&2
     grep -E 'warning IL[0-9]+' "$work/export.log" | grep -vE 'Silk\.NET|Microsoft\.Extensions\.DependencyModel|Facepunch\.Steamworks' >&2
+    exit 1
+  fi
+  # "symbols": "separate": no PDB or XML doc ships; the executable's native symbols are in the symbols zip.
+  if find "$app_dir" -name '*.pdb' -o -name '*.xml' | grep -q .; then
+    echo "template-smoke: the NativeAOT export ships PDBs or XML docs:" >&2
+    find "$app_dir" -name '*.pdb' -o -name '*.xml' >&2
+    exit 1
+  fi
+  symbols_zip="$(dirname "$exported")/SmokeGame-0.0.0-$export_rid-symbols.zip"
+  case "$export_rid" in
+    osx-*) native_symbols="SmokeGame.Desktop.dSYM/Contents/Resources/DWARF/SmokeGame.Desktop" ;;
+    win-*) native_symbols="SmokeGame.Desktop.pdb" ;;
+    *) native_symbols="SmokeGame.Desktop.dbg" ;;
+  esac
+  symbols_list="$(unzip -l "$symbols_zip")" # not piped into grep -q: its early exit fails the pipe under pipefail
+  if ! grep -qF "$native_symbols" <<< "$symbols_list"; then
+    echo "template-smoke: $symbols_zip has no $native_symbols" >&2
     exit 1
   fi
 fi

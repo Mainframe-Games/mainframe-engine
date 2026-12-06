@@ -258,9 +258,9 @@ or a body outside the physics callback. Skinned meshes draw (and pick) posed in 
 
 Selecting an `AnimationPlayer` adds an **Animation** tab to the bottom dock (Output | Profiler | Tile Map | Animation);
 the pin keeps the panel on that player while other nodes are selected for keying. Code:
-[`MainframeEngine.Editor/Src/Animation/`](../../MainframeEngine.Editor/Src/Animation/) (`AnimationEditor` the model,
+[`MainframeEngine.Editor/Src/Animation/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Animation) (`AnimationEditor` the model,
 `AnimationPanel` the RmlUi panel over `Assets/Editor/animation.rml`, `AnimationTimelineCanvas`), the undo actions in
-`Undo/AnimationActions.cs`, the shared timeline in [`Src/Timeline/`](../../MainframeEngine.Editor/Src/Timeline/).
+`Undo/AnimationActions.cs`, the shared timeline in [`Src/Timeline/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Timeline).
 
 - **Header** (icon buttons with tooltips): play from start, play/pause, stop, the playhead; the animation picker, new
   (into the player's default library, created when missing), duplicate, rename, delete; length − / +, loop mode (one
@@ -286,7 +286,7 @@ the pin keeps the panel on that player while other nodes are selected for keying
   `AnimationPlayer` shows that player in the panel **read-only** (a lock and the scene's name in the header): its clips,
   baked ones from linked libraries included, play, scrub and loop, and nothing is edited (no history, no key buttons, the
   edit controls hidden). They belong to the model and its libraries: change them with `mfe anim bake` or by opening the
-  scene. When a library changes on disk ([Editor → Files changed on disk](editor.md#files-changed-on-disk)) a running
+  scene. When a library changes on disk ([Editor → Files changed on disk](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#files-changed-on-disk)) a running
   preview restarts from its time on the new keys.
 - **Undo:** every edit (keys, tracks, animation settings, library changes) is one step in the scene tab's history
   (`AnimationEditAction` snapshots the animation's tracks, `AnimationLibraryAction` the library); a key drag is one step,
@@ -524,8 +524,8 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
   asks for a dirty one, an instanced model's player previews read-only), `AnimationNodesTests` (warnings, icons), `AnimationEditorTests` (every undo action, key buttons and K,
   drags with snap and cancel, rubber band, method and audio keys, preview capture and restore, saving while previewing),
   `TimelineTests` (zoom around the mouse, ruler steps); the song tab's tests run on the shared timeline.
-- **QA:** [`Tests/QA/animation-walkthrough.qa`](../../Tests/QA/animation-walkthrough.qa) (`just qa-editor
-  Tests/QA/animation-walkthrough.qa`): create an animation on a player, key a node's position from the inspector at two
+- **QA:** [`Tests/QA/animation-walkthrough.qa`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/Tests/QA/animation-walkthrough.qa) (editor
+  repo): create an animation on a player, key a node's position from the inspector at two
   times, scrub, capture the panel.
 - **Test asset:** `Tests/Assets/Models/Character/character.glb`, written by
   [`SkinnedCharacter`](../../Tests/MainframeEngine.Tests/TestAssets/SkinnedCharacter.cs) (31 bones, two primitives,
@@ -546,7 +546,7 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 - The panel has no curve view for bezier tracks (their handles are edited as data), no copy/paste or duplicate of keys,
   no play-backwards button and no track filter; tracks are added from the inspector's key buttons, K and the method and
   audio buttons, not a `+` menu. Imported libraries are edited with the scene; there is no "Save animations as `.mfres`"
-  yet ([Editor viewport tools](editor.md#viewport-tools), G7).
+  yet ([Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools), G7).
 - Normals are skinned with the palette's 3×3 (renormalised), not its inverse transpose: non-uniform bone scale shades
   slightly wrong.
 - Skinned instances draw one by one (no instancing of identical characters).

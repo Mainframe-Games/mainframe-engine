@@ -148,5 +148,5 @@ Exports (Godot's names and defaults): `SpriteFrames`, `Animation` ("default"), `
 
 ## Related
 
-[2D canvas](canvas.md) · [Editor](editor.md) · [Scene serialization](scene-serialization.md) · [Demo](demo.md) ·
+[2D canvas](canvas.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Scene serialization](scene-serialization.md) · [Demo](demo.md) ·
 [Tile maps](tile-maps.md)

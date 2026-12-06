@@ -3,7 +3,7 @@
 ## Purpose
 
 Scenes and shared data are stored as text files with stable UIDs, so they can be loaded, instanced,
-diffed in git and edited by the [editor](editor.md):
+diffed in git and edited by the [editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md):
 
 - **`*.mfscene`** — a node tree with property values, nested scene instances with overrides, persistent
   groups and signal connections (`PackedScene`).
@@ -48,7 +48,7 @@ public partial class DirectionalLight3D : Light3D   // `partial` is not required
   `mf-l10n`, shown with `Node.Atr`, stored as source text; see [Localization](localization.md#scene-strings)).
   `Storage` saves a member without an inspector row (Godot's `PROPERTY_USAGE_STORAGE`: `TileMapLayer.TileMapData`).
   `Handle = HandleHint.Radius|Length` on a `float` gives game nodes a stock viewport handle in the editor (a radius around
-  the origin or a length along the forward axis, clamped to `Range`; [Editor](editor.md#range-handles-and-the-handle-api)).
+  the origin or a length along the forward axis, clamped to `Range`; [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#range-handles-and-the-handle-api)).
   `[ExportGroup("Name")]` starts an inspector group for this and the following members (empty name ends it).
 - Supported types: `bool`, integer and floating-point primitives, `string`, enums, `Vector2/3/4`,
   `Quaternion`, `System.Drawing.Color`, `Transform3D`, `Transform2D`, `NodePath`, `Resource` subclasses
@@ -59,7 +59,7 @@ public partial class DirectionalLight3D : Light3D   // `partial` is not required
   family (types without one inherit their nearest base type's; `""` keeps the icon and sets only the family);
   `[Export(Icon = "…")]` or `[EditorIcon("…")]` on a member sets its inspector icon. The XML doc `<summary>` of
   types and exported members becomes the editor's Add Node description and inspector tooltip. See
-  [Editor: icons](editor.md#icons).
+  [Editor: icons](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#icons).
 
 ### Source generator
 
@@ -214,7 +214,7 @@ Format 2 ([ADR 0102](../../memory/decisions/0102-scene-format-2.md)):
 - **`nodes`** is a flat list in tree order (parents before children, siblings in order): the root first, then every
   node **owned** by the scene root. An entry is `name`, `parent` (path from the root, `"."` for the root's children;
   the root has none), `type`, optional `v` (type version when not 1), `props` and `groups` (persistent only; the editor's viewport lock is the
-  reserved group `_editor_locked`, [Editor](editor.md#box-selection-and-lock)).
+  reserved group `_editor_locked`, [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#box-selection-and-lock)).
   Reparenting a node changes its own `parent` line (and its descendants'), not the indentation of a subtree.
 - **Nested instances** store the sub-scene's UID (`instance`) with the path as a hint, the instance's
   name and parent, its root properties that differ from a pristine instance of the sub-scene (`props`), and `overrides`
@@ -480,5 +480,5 @@ The engine's own value types register built-in codecs in `Codecs`: `ShaderParame
 ## Related docs
 
 [Scene graph & nodes](scene-graph-and-nodes.md) · [Demo](demo.md) · [Testing](testing.md) ·
-[Editor](editor.md) · [Networking: replication](networking.md#replication) ·
+[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Networking: replication](networking.md#replication) ·
 [Shaders](shaders.md)

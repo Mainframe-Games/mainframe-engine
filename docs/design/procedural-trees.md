@@ -218,7 +218,7 @@ Bark normal maps are `_NormalGL` (+Y up, the engine's convention); `_Roughness` 
 
 ![The tree inspector on a new Oak Medium: preset, seed and style, the LOD table, Bake and its status, and the options' level 1](../images/editor-tree.png)
 
-`Tree3DInspector` (`MainframeEngine.Editor/Src/Trees/`, G8b.3, ADR 0271) is the `Tree3D`'s custom inspector. A
+`Tree3DInspector` ([`MainframeEngine.Editor/Src/Trees/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Trees) in the editor repo, G8b.3, ADR 0271) is the `Tree3D`'s custom inspector. A
 `Tree3D` made in the editor (Add Node) starts as an inline copy of Oak Medium. Above the generated rows:
 
 | Control | What it does |

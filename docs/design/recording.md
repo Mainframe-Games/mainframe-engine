@@ -4,7 +4,7 @@
 
 Records a running game to an H.264 `.mp4` plus a `.mfcap.json` **sidecar** that says what the engine knew while it
 recorded: when the player gave input, when the game was loading or paused, and what the game marked as worth keeping or
-cutting. The editor's [video mode](video-editor.md) and [Cutback](https://github.com/brogan89/Cutback) read the sidecar
+cutting. The editor's [video mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md) and [Cutback](https://github.com/brogan89/Cutback) read the sidecar
 to trim idle play, loading and pauses. Two modes:
 
 - **Live** (`--record file.mp4`): real time. Frames are resampled to a constant rate, audio is tapped from the master
@@ -170,36 +170,17 @@ flowchart LR
 
 ## Recording from the editor
 
-The editor records a game it launched, over the [editor link](project-and-gamehost.md#editor-link) (protocol version 4),
-so promo footage needs no command line. Three equal entry points, one command (`play.record`): **F10**, **Run › Play and
-Record**, and the toolbar's record button (`#record`, the atlas's existing `point-filled` icon tinted red; highlighted red while
-recording: dark red fill, red border, white icon; only while frames are being recorded, not while saving). F10 and not
-Shift+F5, which is Run Another Instance. Its tooltip follows the state: "Play and Record (F10)" with nothing running,
-"Start Recording (F10)" while a game runs, "Stop Recording (F10)" while recording, "Saving recording…" while saving.
+The editor ([mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor),
+[Editor → Play](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#play)) records a game it launched over the [editor link](project-and-gamehost.md#editor-link) (protocol version 4), so promo
+footage needs no command line. F10 launches the main scene with `--record <path>`, so the file covers the game from its
+first frame, or starts and stops a recording in a game that already runs. Recordings go to the project's
+`Assets/Video/Recordings`, an editor-only folder that builds and exports never include (ADR 0241), and the editor's
+video mode opens them. A game below protocol 4 cannot record from the editor, and the editor says so. The engine side:
 
-| State | F10 does | Run menu label |
-|---|---|---|
-| No game runs | launches the main scene with `--record <path>`, so the file covers the game from its first frame | Play and Record |
-| A game runs, not recording | sends `StartRecording <path>` to the first running (or paused) instance; with none connected yet it logs that the game is still starting | Start Recording |
-| Recording | sends `StopRecording` to the instance that is recording | Stop Recording |
-| Saving | nothing (the item is disabled) | Saving recording… |
-
-- **Where.** `{project}/Assets/Video/Recordings/{scene}-{yyyyMMdd-HHmmss}.mp4`, in the project's editor-only folder
-  (ADR 0241: video mode finds recordings there, and builds and exports never include it; recordings made before this
-  stay in `{project user data}/recordings`): the scene's file name (Play and Record: the
-  project's main scene; Start Recording: the scene the game reports running; `game` when there is none, characters other
-  than letters, digits, `-` and `_` become `_`), with `-2`, `-3`… added while the name is taken (`RecordingPaths`). The
-  folder is created before the launch; failing to create it is a dialog, not a launch.
-- **Run Another Instance never records.** Shift+F5 repeats the last launch without its `--record <path>` (the pair is
-  dropped from the host flags before `++`), so a second game neither records nor writes to the first one's file.
-- **Older games.** The hello's protocol version is kept on the instance (`PlayInstance.ProtocolVersion`); a game below
-  protocol 4 cannot record from the editor (`PlayInstance.CanRecord`): `PlayService.StartRecording` refuses it, and Start
-  Recording, or a Play and Record whose game connects with an older protocol, shows once "This game was built with an
-  older MainframeEngine that cannot record from the editor. Rebuild it against this engine."
 - **`--frame-capture` on every editor launch.** `PlayService` passes it, before `--editor-port`, on every play launch, so
   `StartRecording` works mid-session: the swapchain must be created with `TRANSFER_SRC` usage, which `--record` implies
-  but a plain run does not. The cost is that one usage flag on the editor's games (the copy itself happens only while
-  recording).
+  but a plain run does not. The cost is that one usage flag on the games the editor launches (the copy itself happens
+  only while recording).
 - **Messages** (protocol v4). Editor → game: `Command StartRecording` (argument: the `.mp4` path) and `Command
   StopRecording`. Game → editor: `Recording` with a state (`Started`, `Stopped`, `Failed`), the path, elapsed seconds,
   dropped and duplicated frames and an error string. `GameSession.AttachRecorder` (called by `GameHost` once the
@@ -215,39 +196,6 @@ Shift+F5, which is Run Another Instance. Its tooltip follows the state: "Play an
   `GameHost.OnClose` and sends `Stopped` before `Goodbye`.
 - **Events are queued, never coalesced.** `EditorLinkClient.SendRecording` keeps up to 64 events (a status or tree
   snapshot replaces its predecessor; a `Stopped` must not), and they are written out ahead of the goodbye.
-- **Editor state** (`PlayInstance.Recording`: `None`, `Recording`, `Saving`). `Started` sets `Recording`; pressing Stop
-  Recording, or stopping the game (F8), sets `Saving` at once; `Stopped`/`Failed` return to `None` and raise
-  `PlayService.RecordingFinished`. The editor fails
-  a recording itself **only when the game's link is gone** (a `Disconnected`, or a process exit with no link): then
-  `RecordingFinished` gets a `Failed` event, "The game exited before the recording was saved.", so it never waits for a
-  save that cannot come. It never fails one ahead of the game's own last report: an exit with the link still up waits for
-  the `Stopped` or `Failed` and the `Disconnected` that follows, even when the exited instance was cleared from the
-  toolbar meanwhile (a recording instance stays reachable by its connection until the `Disconnected`). The toolbar shows
-  a red dot (`#rec-dot`, the `point-filled` icon: the UI font, LatoLatin, has no ● glyph) and `REC m:ss` (refreshed once
-  a second), then `Saving recording…`.
-- **Stopping a recording game waits for the save.** A stopped game is normally killed if it is still alive 3 s later
-  (`PlayService.StopTimeout`); killing takes its whole process tree, ffmpeg's mux included, so a game that is recording or
-  saving gets `PlayService.RecordingStopTimeout` (2 min 15 s: the game's own two-minute `StopAndWait` cap at quit plus a
-  margin) and shows `Saving recording…` meanwhile. Once the game reports the file (`Stopped` or `Failed`) it gets a
-  fresh 3 s from that report to say goodbye and exit, so a long save does not cost it its save-on-quit; a `Started`
-  that arrives after Stop (Play and Record stopped while launching) moves the deadline out to the 2 min 15 s cap.
-  Quitting the editor does the same: games that are not recording get a second, recording ones up to that cap, and the
-  wait is logged every few seconds.
-- **Debounce.** `ToggleRecording` sends one `StartRecording` and ignores further presses until `Started` or `Failed`
-  returns (a 5 s backstop, so a game that never answers cannot wedge F10), and while a recording is saving. The recording
-  controls stay available while a game runs during a build (Start/Stop apply to the running game); with nothing running,
-  Play and Record needs the project to be a desktop project and no build to be running.
-- **When it finishes** (`RecordingNotifier`). A modal `MessageDialog` (the editor has no toast system), one per finished
-  recording, queued by the dialog if several finish together. Saved: title "Recording saved", the file name with its
-  length and the folder, buttons **Open in Video Editor** (default), **Show in Folder**, **Close**. Failed: "Recording
-  failed" with the recorder's message, plus **Show in Folder** (the kept `.partial` folder) when the message names one
-  or the folder exists (a game that exited mid-recording reports nothing, but leaves it). Long paths wrap in the dialog.
-- **Open in Video Editor** writes `Assets/Video/Timelines/<recording>.mftimeline` at the recording's size and rate, with
-  the recording on V1 and A1 (linked), and opens it in video mode ([Video editing mode](video-editor.md)). Without
-  ffmpeg (needed to probe the file) it says so, with a link to Video Settings. The editor no longer launches Cutback
-  (ADR 0241); Cutback can still open the recording and its sidecar by itself.
-- **QA.** `Tests/QA/record.qa` (`just qa-editor Tests/QA/record.qa`) drives both start paths and a Stop (F8) while
-  recording, and captures the dialogs; it needs a display and ffmpeg and is not run in CI.
 
 ## Sidecar format
 
@@ -335,4 +283,4 @@ Rules:
 
 [Vulkan renderer](vulkan-renderer.md) (frame stream) · [Audio](audio.md) (capture tap) ·
 [Projects & GameHost](project-and-gamehost.md) (host flags) · [Engine lifecycle](engine-lifecycle.md) ·
-[Testing](testing.md) · [Video editing mode](video-editor.md) · [ADR 0190](../../memory/decisions/0190-gameplay-recording-ffmpeg-child-process.md)
+[Testing](testing.md) · [Video editing mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md) · [ADR 0190](../../memory/decisions/0190-gameplay-recording-ffmpeg-child-process.md)

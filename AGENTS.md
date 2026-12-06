@@ -10,31 +10,31 @@ Local commands are `just` recipes (run `just` to list them); CI calls `dotnet` d
 
 ```bash
 just build            # dotnet build MainframeEngine.slnx — 0 warnings, warnings are errors
-just test             # unit tests: engine, editor and video (Tests/MainframeEngine.{Tests,Editor.Tests,Video.Tests})
-just test-render      # render tests: goldens + validation gate + allocation gate (needs a GPU/display)
-just test-video-ffmpeg  # the video timeline's export graphs through the real ffmpeg (opt-in; outputs in artifacts/video-ffmpeg)
-just test-linux       # CI's Linux unit/editor tests in Docker (x86_64 ubuntu:24.04)
+just test             # engine unit tests (Tests/MainframeEngine.Tests)
+just test-render      # render tests: goldens + validation gate + allocation gate (needs a GPU/display; the editor's live in its repo)
+just test-linux       # CI's Linux unit tests in Docker (x86_64 ubuntu:24.04)
 just render-tests-linux  # render tests on lavapipe in Docker: checks/records the `lavapipe` goldens locally
 just demo             # the Demo game: dotnet run --project Examples/Demo/Demo.Desktop (extra args: --scene Assets/Scenes/x.mfscene, ...)
 just demo-screenshots # one PNG per Demo scene in docs/images/demo (README Showcase); `just qa` is an alias
 just golden-update    # re-record render-test goldens for this driver; inspect the PNGs before committing
 just format           # dotnet format (format-check is what CI runs)
 just bench            # benchmarks vs Tests/MainframeEngine.Benchmarks/baseline.json (quiet machine only)
-just editor [project|scene]  # the editor (no argument: the Project Manager)
-just qa-editor        # scripted editor QA (Tests/QA/editor-walkthrough.qa) → artifacts/qa-editor
 just qa-settings      # saves + settings QA on the real Demo (rebind, restart, recover a damaged save) → artifacts/qa-settings
-just qa-projects      # create a game, play it, edit its C#, reload (needs the .NET SDK) → artifacts/qa-projects
 just template-smoke   # dotnet new mfgame against this checkout, build it, run it headless (CI job "template")
 just template-smoke-package  # the same against this checkout packed as the MainframeEngine package; also publishes
 just pack [version]   # NuGet: MainframeEngine + MainframeEngine.Templates → artifacts/nuget (build/pack-nuget.sh; nuget.org on release)
-just publish-local    # package the editor like the release workflow (artifacts/release)
+just publish-local    # the Demo zip and the NuGet packages like the release workflow (artifacts/release, artifacts/nuget)
 just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/design/game-export.md)
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
-just mfe <group> …    # mfe, the engine/editor CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render`)
+just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render`)
 just l10n-engine      # the engine's own strings (settings menu, input names) → Assets/UI/settings/settings.pot
 just docs             # the docs site (Astro Starlight, docs-site/) with live reload; just docs-build = the Pages build
 ```
+
+The editor, the video library and their tests, QA scripts and render tests live in
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) (ADR 0289), with this repo as its `engine/`
+submodule.
 
 Gates before committing anything substantial: `just build`, Release `dotnet build MainframeEngine.slnx -c Release
 -warnaserror -p:CompileShaders=false`, `just test`, `just test-render`, `just format-check`, `just shaders-check`.
@@ -90,12 +90,10 @@ under SDL). The renderer enables `VK_KHR_portability_enumeration`/`VK_KHR_portab
 capability-conditionally; Windows/Linux are unaffected. Render tests and `just qa` need the display
 awake (`caffeinate -u -t 600 &`).
 
-The editor's macOS app name (Dock tooltip, menu bar) is "Mainframe Editor", which only a bundle's Info.plist can set:
-every macOS editor build assembles `bin/<cfg>/net11.0/Mainframe Editor.app` (a symlink to the apphost) and `dotnet run`
-/ `just editor` start it from there (`build/macos/DevAppBundle.targets`, ADR 0096). The bare `bin/…/MainframeEngine.Editor`
-still runs but shows the executable name. The executable/assembly name stays `MainframeEngine.Editor`. Games get the same
-bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `build/MainframeGame.props` (ADR 0182:
-`just forest` runs `Forest Demo.app`).
+On macOS only a bundle's Info.plist sets an app's name (Dock tooltip, menu bar): `build/macos/DevAppBundle.targets`
+(ADR 0096) assembles a dev `.app` (a symlink to the apphost) for the editor repo and for games. Games get theirs, named
+and iconed from `project.mfproj` `name`/`window.icon`, through `build/MainframeGame.props` (ADR 0182: the showcase
+repo's `just forest` runs `Forest Demo.app`).
 
 ## Project Structure
 
@@ -122,8 +120,8 @@ bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `bu
 - Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`Path3D`, `PathFollow3D`: progress, rotation modes, `Speed`;
   `PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
-  `Resources/CurveBaker.cs`; moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; the
-  editor's curve tool (2D and 3D) in `MainframeEngine.Editor/Src/Viewport/Curves/`; see `docs/design/paths.md`
+  `Resources/CurveBaker.cs`; moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
+  `docs/design/paths.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
@@ -187,8 +185,7 @@ bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `bu
   `UI/Rendering/VulkanUiRenderer.Panels.cs` (segments replayed before the scene through `IPreSceneRenderer`, resolve +
   mips), `Texture2D.FromGpuSource`; `Rendering/Text/Text3DRenderer.cs` (unshaded labels batched with atlas page groups,
   ADR 0258; `Assets/Shaders/Text/`, `include/text3d.slang`), `IgnoreExposure` on labels and panels (ADR 0257: auto
-  exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`); the editor's `Viewport/PanelStandIns.cs`
-  (panels show the UI preview's stand-in data)
+  exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`)
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
   `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
 - `MainframeEngine/Src/Text/` — canvas text (ADR 0118): `Font` (.ttf), managed `TrueTypeFont` reader and `GlyphRasterizer`
@@ -203,7 +200,7 @@ bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `bu
   + spikes (`ProfilerSnapshot`), trace export (`ChromeTraceWriter`, `--profile`/`--profile-trace`/`--profile-frames`),
   `EngineMarkers`/`EngineCounters`; GPU zones in `Rendering/Vulkan/GpuProfiler.cs` (the one timestamp pool, debug-utils labels;
   pass-level timing always on); the overlay's Profiler section (`DevOverlay/DevOverlayProfiler.cs`); the editor's Profiler tab
-  (`MainframeEngine.Editor/Src/UI/ProfilerPanel.cs`). See `docs/design/profiler.md`
+  reads it over the editor link. See `docs/design/profiler.md`
 - `MainframeEngine/Src/Localization/` — `Tr` (gettext catalogs, locale switching), RML text contract, font fallback
 - `MainframeEngine/Src/Saves/` — G4 save games: `SaveServer` (slots, `.mfsave` header + payload, worker, durable writes with
   backups, recovery, thumbnails), `SaveSchema<T>` (game `JsonTypeInfo` + `JsonMigration`s; trim/AOT analyzers are errors
@@ -217,31 +214,11 @@ bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `bu
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
   `docs/design/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/design/demo.md`
-- `Examples/Neon/` — the Neon showcase (ADR 0218): a cyberpunk loft over a neon city; its own `Neon.slnx`, standalone like the
-  Forest; `just neon`, `neon-test`, `neon-art`, `neon-city-art`, `neon-audio`, `neon-screenshots`; see `docs/design/neon.md`
-- `MainframeEngine.Editor/` — the editor exe (M10; `just editor [project|scene]`): `EditorApp : Engine` runs the tree in
-  `SceneTree.EditMode` (only `[Tool]` nodes process) with an `EditorWorkspace` node; RmlUi panels in `Assets/Editor/`;
-  `Session/` (tabs, one `SubViewport` world per scene), `Undo/`, `Animation/` (the Animation panel, G1a), `Timeline/`
-  (the timeline shared by the song, animation and video views), `Inspector/`, `Trees/` (the `Tree3D` inspector, G8b.3; Bake Variants, G8b.7), `SceneTree/`, `Viewport/` (camera,
-  3D/2D gizmos, picking; `Tools/`: `IEditorViewportTool`, ADR 0270), `Terrain/` (the Terrain dock), `Projects/` (`ProjectService`: game assembly in a collectible ALC, code reload; New Project,
-  Project Settings; `EditorLoader`: projects and scenes open behind the loading window, ADR 0238), `Play/` (`dotnet build` + game processes over the editor link), `FileSystem/` (file tree, moves
-  with UID reference fix-ups, OS trash; `ResourceReloader`: files changed on disk, G1.18), `Settings/` (editor settings, code editor), `Updates/` (self-update from GitHub Releases: check, download, `--apply-update` swap), `UI/` (panels, dialogs), `Qa/`
-  (`--qa-script`, `--smoke`). The RmlUi debugger is F9 (F5–F8 are Play keys, F10 is Play and Record). Code reload re-creates scenes that use
-  game code: editor code must not keep game nodes/types in fields or statics past `ReleaseEditorReferences`.
-  References engine core only (no generator: editor nodes stay unregistered). See `docs/design/editor.md`
-- **Video mode** (ADRs 0191, 0241): the editor has a Game|Music|Video mode (`EditorWorkspace.SetMode`; the modes section
-  of `docs/design/editor.md`) whose video mode is a multi-track timeline editor inside the open game project (media in
-  `Assets/Video/{Recordings,Media,Timelines}`, editor-only, never shipped). Its logic is `MainframeEngine.Video/`, an
-  editor-only MIT library copied from Cutback (`LICENSE-CUTBACK`; segments, detection, sidecar, ffmpeg media, Whisper.net
-  transcription) plus `Timelines/` (the `.mftimeline` model, edits, layout, snapping, reframing, export and preview
-  graphs, presets; `just test-video-ffmpeg`); only the editor and its tests reference it, never the runtime or games. Its
-  tests (`Tests/MainframeEngine.Video.Tests`, and the editor's `Video/` tests) never run ffmpeg or load a Whisper model.
-  The UI is `MainframeEngine.Editor/Src/Video/` (`TimelineTab`, `TimelineDocument`, `TimelineCanvas`,
-  `TimelineController`, `VideoView`, `VideoPanel`, the media pool, the Source and Timeline viewers over `VideoPreview`,
-  the cut editor, `ClipTools` and the Transcript tab: Cutback's tools on a clip, transcripts cached as
-  `<media>.mftranscript.json`; G20.2's titles (`TitleRasterizer`, CPU rasters through `Font.RenderLine`), transitions,
-  fades, speed and captions) with `Assets/Editor/video*.rml`. See `docs/design/video-editor.md`
-- `Tools/MainframeEngine.Cli/` — `mfe`, the engine/editor CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
+- The Forest and Neon showcases are not here: they live in `Mainframe-Games/mainframe-engine-showcase` with the engine as a
+  submodule (ADR 0289); `build/check-moved-paths.sh` (CI) fails on a project, script, recipe or workflow that names them
+- The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
+  submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
+- `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
   authoring, docs/design/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
   G1.17)
 - `Tools/MainframeEngine.L10n/` — `mf-l10n` localization tool (extract, update, pseudo, `.po` → `.mo`)
@@ -252,25 +229,23 @@ bundle, named and iconed from `project.mfproj` `name`/`window.icon`, through `bu
 - `Plugins/Spine/` — Spine C# runtime (vendored, do not modify)
 - `Plugins/Facepunch.Steamworks/` — Facepunch.Steamworks 2.4.1 Win64/Posix builds (vendored, do not modify; Valve's
   matching `steam_api` natives are in `MainframeEngine/runtimes/<rid>/native`)
-- `Tests/` — shared test assets (`Tests/Content`: showcase fixture scene, glTF/Spine/sky/audio, render-test catalogs), unit tests (engine, editor, video), render tests (+ host, editor smoke; goldens per driver in
-  `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`), QA scripts
-  (`Tests/QA`); see `docs/design/testing.md`
+- `Tests/` — shared test assets (`Tests/Content`: showcase fixture scene, glTF/Spine/sky/audio, render-test catalogs), unit tests, render tests (+ host; goldens per driver in
+  `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`); see `docs/design/testing.md`
 - `Native/` — in-house native shims and their sources (`mfrmlui` over RmlUi + FreeType, `mfsvg` over ThorVG, `mfmeshopt`
   over meshoptimizer, ENet), built per platform by
   `.github/workflows/natives.yml`; the binaries are committed under `MainframeEngine/runtimes/<rid>/native`
   (`Native/natives.lock`, `docs/design/natives.md`)
 - `build/` — scripts shared by `justfile` and CI: `shaders.sh` (+ `Shaders.targets`), `Localization.targets`,
-  `template-smoke.sh`, `package-editor.sh` / `next-version.sh` (release), `linux/` (the Docker Linux test
+  `template-smoke.sh`, `package-example.sh` / `pack-nuget.sh` / `next-version.sh` (release), `linux/` (the Docker Linux test
   environment), `macos/` (the dev `.app` bundles; release bundles: `BundleAppHost.targets` + `sign-app.sh`, the apphost
   alone in `Contents/MacOS` and the app in `Contents/MonoBundle`, `docs/design/release.md#macos-bundle-layout`),
-  `editor-icons/`, `brand/`
+  `brand/`
 - `.github/workflows/` — `ci.yml` (build-test on 3 OSes, format, shaders, lavapipe render tests, template smoke, a NativeAOT export per OS;
   `ci-success` is the required check; docs-only PRs skip the heavy jobs, `build/ci-changes.sh`), `publish.yml` (releases), `natives.yml` (native shims), `docs.yml` (docs site → Pages after each release)
 - `docs/images/brand/` — the logo (SVG sources, PNG/ICO/ICNS; `just brand` regenerates); app copies in `MainframeEngine/Assets/Brand/`
 - `docs/` — design docs (`docs/design/`, one topic per file) and the roadmap (`docs/milestones.md`); update the matching doc when changing a subsystem
 - `docs-site/` — the engine's website (Astro Starlight, editor theme): a landing page at `/` (`src/pages/index.astro`,
-  `src/components/landing/`: editor downloads of the release, every subsystem, the music editor and sound designer,
-  screenshots) and the docs under `/docs/`, whose
+  `src/components/landing/`: every subsystem, screenshots, an Editor card linking to the editor repo) and the docs under `/docs/`, whose
   pages `scripts/sync-docs.mjs` generates from `docs/` (never edit `src/content/docs`; title = latest release tag); `.github/workflows/docs.yml` deploys it to GitHub Pages only
   after a release (`publish.yml`; PRs build it) (`docs/design/docs-site.md`)
 
@@ -442,7 +417,6 @@ The engine uses `unsafe` for Vulkan buffer/matrix operations. This is expected �
 - Clipper2 1.5.4 (Boost licence) — `Geometry2D` polygon booleans and offsets, as Godot's (ADR 0203)
 - DotRecast 2026.3.1 (zlib; `DotRecast.Recast`, `DotRecast.Detour`) — 3D navigation mesh baking and queries, every call
   inside `Src/Navigation/Meshes3D` (ADR 0264)
-- Whisper.net + Whisper.net.Runtime 1.9.1 — speech recognition for the editor's video mode only (`MainframeEngine.Video`)
 
 Do not add NuGet packages without discussing the dependency first. Versions are central in
 `Directory.Packages.props`.
@@ -452,7 +426,7 @@ Do not add NuGet packages without discussing the dependency first. Versions are 
 - `main` is PR-only: the `ci-success` check must pass, history stays linear (squash merges only — no
   rebase or merge commits), no force pushes. Work on a branch and open a PR.
 - Releases: `publish.yml` (manual, `main` only, actor `brogan89`) tags `vX.Y.Z` (patch bump), attaches
-  self-contained editor builds and the `MainframeEngine` + `MainframeEngine.Templates` packages, then pushes them to
+  the Demo zip and the `MainframeEngine` + `MainframeEngine.Templates` packages, then pushes them to
   nuget.org via Trusted Publishing (OIDC, policy owned by the `Mainframe-Games` org; no secrets, `NUGET_USER` in the
   workflow is the policy creator). Never bump versions in files. See `docs/design/release.md`.
 

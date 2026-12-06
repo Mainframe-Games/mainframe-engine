@@ -25,7 +25,7 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 | `PathMotion` (internal) | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
 | `AnimatableBody3D`, `AnimatableBody2D` | `MainframeEngine/Src/Physics/3D/CollisionObject3D.cs`, `…/2D/CollisionObject2D.cs` | Kinematic bodies moved by their node; carry characters |
 | `CurveTerrainFit` | `MainframeEngine/Src/Scene/Nodes3D/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `River3D.FitToTerrain`) |
-| `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | `MainframeEngine.Editor/Src/Viewport/Curves/` | The editor's curve tool, 2D and 3D |
+| `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | [`MainframeEngine.Editor/Src/Viewport/Curves/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport/Curves) (editor repo) | The editor's curve tool, 2D and 3D |
 
 A follower must be a direct child of a `Path3D` (Godot). Anything under the follower rides along:
 
@@ -213,7 +213,7 @@ Ground, is one `SetCurvePointsAction`.
   on a lift that ping-pongs up to a landing, a ferry between two pads, a turntable (`Turntable3D`, an
   `AnimatableBody3D` turned by code), a guard (`PathGuard3D`) on a patrol route with the hinted query, and a closed
   camera rail the panel can ride. `PathMarkers3D` shows each path in the game.
-- The Forest ([Forest](forest.md)): the fly-over (`ForestCameras`) is a closed `Curve3D` through the benchmark's
+- The Forest ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md)): the fly-over (`ForestCameras`) is a closed `Curve3D` through the benchmark's
   points sampled by arc length, still lifted 1.5 m clear of the ground and water per baked point; the benchmark
   (`ForestBenchmark`) flies an open `Curve3D` through the same points at a steady speed. Their own Catmull-Rom loops
   and arc-length tables are gone.
@@ -229,7 +229,7 @@ in 2D), `ClosestPointTests` (grid against scan, hinted, 0 B) and `MovingPlatform
 `Curves/CurveEditorTests` and `CurveEditor3DTests` cover each gesture and command with its undo and redo, insert
 keeping the shape, snapping, cancel, the history never sharing the curve's storage, camera-plane and vertical drags,
 the tilt ring, ground snap and Fit to Ground. `Demo.Tests/Paths2DSceneTests` and `Paths3DSceneTests` check laps, lifts
-and the guards' laps; `Tests/QA/editor-walkthrough.qa` draws, closes, smooths, drags and undoes a 2D path (captures
+and the guards' laps; the editor repo's `Tests/QA/editor-walkthrough.qa` draws, closes, smooths, drags and undoes a 2D path (captures
 `26e`–`26g`) and shows the 3D bar and a tilt ring (`26h`). `PathBenchmarks` times the queries and 1 000 followers.
 
 ## Changes from the proposal

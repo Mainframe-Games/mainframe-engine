@@ -263,7 +263,8 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
   exercises the default path on Linux. Phase 4 adds a NativeAOT export per OS runner. GitHub Actions minutes are scarce,
   so phase 4's runs are one job per OS, not per preset. (Built: CI's `native-aot` job, one per OS runner, runs
   `NativeAotExportHasNoManagedAssemblies` with `MAINFRAME_NATIVE_AOT_TESTS=1`; owner, 2026-11-07. Locally
-  `just template-smoke-aot` and `just template-smoke-aot-linux`.)
+  `just template-smoke-aot` and `just template-smoke-aot-linux`. Since the editor moved out (ADR 0289), the job runs
+  `build/template-smoke.sh` with `NATIVE_AOT=1 HEADLESS_ONLY=1` instead.)
 - Gates as usual: `just build`, the Release build, `just test`, `just test-render`, `just format-check`,
   `just shaders-check`.
 
@@ -383,9 +384,11 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
 - **Native crash frames** ([ADR 0260](../../memory/decisions/0260-native-crash-frames.md)): a NativeAOT frame records
   `nativeImage`, `nativeOffset` and `nativeImageId` (Mach-O UUID, ELF build id or PE CodeView id, read from the image in
   memory); `mf-symbolicate` resolves them with `llvm-symbolizer`, `atos` or `addr2line` from a symbol file of the same id.
-- **Tests:** `NativeAotExportHasNoManagedAssemblies` is opt-in (`MAINFRAME_NATIVE_AOT_TESTS=1`), so `just test` and CI's
-  unit-test jobs don't pay minutes of ILC; CI's `native-aot` job (one per OS runner, the headless run needs no GPU),
-  `just template-smoke-aot` and `build/linux/run.sh aot` run it.
+- **Tests:** the NativeAOT export is checked by `build/template-smoke.sh` with `NATIVE_AOT=1` (no managed assembly,
+  PDB or runtimeconfig; native symbols in the symbols zip; a headless run), outside `just test` so unit-test jobs don't
+  pay minutes of ILC; CI's `native-aot` job (one per OS runner, `HEADLESS_ONLY=1`: no GPU needed),
+  `just template-smoke-aot` and `build/linux/run.sh aot` run it. (Until ADR 0289 it was the editor test
+  `NativeAotExportHasNoManagedAssemblies`.)
 
 ## Open questions
 

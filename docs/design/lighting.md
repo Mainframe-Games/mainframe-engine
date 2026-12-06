@@ -211,7 +211,7 @@ like the sky maps, so sub-viewports and editor tabs show their own world's probe
 over the 256 m valley at 2 m, eight layers to 27 m (129 × 8 × 129 = 133 128 probes, a 5.3 MB texture), 192 rays, two
 bounces, `Energy` 2.4, `SkyOcclusion` 0.5, a pale green `OcclusionTint`, and `BakeWhenStale` (the valley is generated at
 load, so a generator change re-bakes in the background, about a minute, until the bake is committed again with
-`--bake-lighting --project Examples/Forest`). See [Forest → Light probes](forest.md#light-probes).
+`--bake-lighting --project Examples/Forest`). See [Forest → Light probes](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#light-probes).
 
 #### Debugging the probes
 

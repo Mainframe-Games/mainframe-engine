@@ -478,7 +478,7 @@ public sealed class LogSinkTests : IDisposable
         var root = (string)typeof(Log).GetField("EngineRoot", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
         Assert.NotEqual("", root);
         Assert.Equal(LogSource.Engine, Log.SourceOf(root + "MainframeEngine/Src/Rendering/Vulkan/VulkanRenderer.cs"));
-        Assert.Equal(LogSource.Engine, Log.SourceOf(root + "MainframeEngine.Editor/Src/EditorApp.cs"));
+        Assert.Equal(LogSource.Engine, Log.SourceOf(root + "MainframeEngine.Steamworks/Src/SteamworksApi.cs"));
         Assert.Equal(LogSource.Game, Log.SourceOf(root + "Tests/MainframeEngine.Tests/Debugging/LogRoutingTests.cs"));
         Assert.Equal(LogSource.Game, Log.SourceOf("/Users/someone/MyGame/MyGame/Scripts/Player.cs"));
         Assert.Equal(LogSource.Game, Log.SourceOf(""));

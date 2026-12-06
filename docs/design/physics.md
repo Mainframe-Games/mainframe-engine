@@ -424,13 +424,13 @@ draw; the fixed-step hooks; allocation gates (3D and 2D). Render tests: `physics
 - No physics-aware replication yet (M5): bodies simulate wherever they run, so a networked game simulates on the
   server and replicates poses through its own `[Replicated]` members; clients should freeze or not simulate their
   copies. Client-side prediction for `CharacterBody` is a later concern ([Networking](networking.md)).
-- The [Editor](editor.md) draws collision shapes in its edit-mode worlds; shape handles and "create collision from mesh"
-  are [open items](future/editor.md).
+- The [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) draws collision shapes in its edit-mode worlds; shape handles and "create collision from mesh"
+  are [open items](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md).
 
 ## Related docs
 
 [Milestones](../milestones.md) · [Scene graph & nodes](scene-graph-and-nodes.md) ·
-[Scene serialization](scene-serialization.md) · [Testing](testing.md) · [Editor](editor.md) ·
+[Scene serialization](scene-serialization.md) · [Testing](testing.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
 [Networking](networking.md) · [Water](water.md) (`World3D.Water`: depth, surface and flow queries for wading characters)
 
 `CharacterBody2D.MotionMode = Floating` (Godot's `motion_mode` 1, top-down games) runs Godot's floating slide instead:

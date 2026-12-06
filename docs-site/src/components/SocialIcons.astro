@@ -1,5 +1,6 @@
 ---
-// Starlight's header icons (GitHub) preceded by the site's sections: the docs, the showcase games and the landing page's downloads.
+// Starlight's header icons (GitHub) preceded by the site's sections: the docs, the showcase games and the landing
+// page's Editor section.
 import Default from '@astrojs/starlight/components/SocialIcons.astro';
 
 const base = import.meta.env.BASE_URL;
@@ -10,7 +11,7 @@ const inShowcase = Astro.url.pathname.startsWith(base + 'showcase/');
 <nav class="sl-flex mf-nav" aria-label="Site">
   <a href={base + 'docs/'} aria-current={inDocs ? 'page' : undefined}>Docs</a>
   <a href={base + 'showcase/'} aria-current={inShowcase ? 'page' : undefined}>Showcase</a>
-  <a href={base + '#download'}>Download</a>
+  <a href={base + '#editor'}>Editor</a>
 </nav>
 <Default />
 

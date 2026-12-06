@@ -359,7 +359,7 @@ before.
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
   than native (p50 19.3–19.9 vs 26.3–26.5 ms) and a 1920 × 1080 one 16 % faster (15.3 vs 18.2 ms);
-  [Forest → Performance](forest.md#performance).
+  [Forest → Performance](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#performance).
 
 ## Ambient occlusion binding
 
@@ -453,7 +453,7 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
   `ScaleFor`) as a push constant (`include/volumetric_fog.slang`'s `volumetricPixel`). Each tier has its own targets
   and sets, made the first time it is used, so a switch starts a new history.
 - **Cost** and the Forest's values: [ADR 0171](../../memory/decisions/0171-volumetric-fog.md#consequences),
-  [Forest](forest.md). `RenderServer.VolumetricFogGpuMilliseconds` times the three passes (the Forest benchmark reports it).
+  [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md). `RenderServer.VolumetricFogGpuMilliseconds` times the three passes (the Forest benchmark reports it).
 
 ## Auto exposure
 
@@ -525,7 +525,7 @@ root.AddChild(new WorldEnvironment { PostProcess = look, CameraAttributes = new 
 `SubViewport.PostProcessing` (default off; ADR 0169) runs the post stack for the view's world: its environment's
 `PostProcessSettings`, the view camera's lens when the view has no `CameraOverride`, `SubViewport.AntiAliasing` (Godot's
 per-viewport `screen_space_aa` / `use_taa`) and `SubViewport.TaaSharpness`. Ignored with `TransparentBg` (the chain
-writes opaque images). The editor's scene view is the user ([Editor → Viewport](editor.md#viewport)).
+writes opaque images). The editor's scene view is the user ([Editor → Viewport](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport)).
 
 - **One stack per view.** `SubViewportTargets.Post` is a `SubViewportPost`: a `PostProcessStack` with its own instance of
   every built-in effect (the list is `VulkanRenderer.RegisterPostEffects`'; the `subviewport-post` render test checks they
@@ -557,7 +557,7 @@ writes opaque images). The editor's scene view is the user ([Editor → Viewport
 - **Cost.** What the main view's post costs, at the view's size (never upscaled): every pass scales with the view's
   pixels. The editor's view renders one pixel per point by default (Editor Settings › 3D view, Auto: a quarter of a 2×
   display's pixels), which took the Forest from 30 to 61–69 fps with the preview ([Editor →
-  Performance](editor.md#performance)). Views use one extra frame-set view slot when they have debug visuals.
+  Performance](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#performance)). Views use one extra frame-set view slot when they have debug visuals.
 
 ## Game-defined effects (later)
 
@@ -647,4 +647,4 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 
 [Color pipeline](color-pipeline.md) · [Vulkan renderer](vulkan-renderer.md) · [Materials & meshes](materials-and-meshes.md) ·
 [Lighting](lighting.md) · [Rendering features (G6.6)](post-processing.md#ssao) ·
-[Forest showcase (G8d.8)](forest.md#rendering-phases-g8d1g8d8) · [Profiler](profiler.md)
+[Forest showcase (G8d.8)](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#rendering-phases-g8d1g8d8) · [Profiler](profiler.md)

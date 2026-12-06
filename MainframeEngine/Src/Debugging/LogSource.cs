@@ -11,7 +11,7 @@ public enum LogSource
 
 public static partial class Log
 {
-    // The engine checkout's root (the folder holding MainframeEngine/, MainframeEngine.Editor/, …), as the compiler wrote
+    // The engine checkout's root (the folder holding MainframeEngine/, MainframeEngine.Generators/, …), as the compiler wrote
     // this file's path: a local path, or "/_/" under deterministic builds. Taken from this file, so it matches how the
     // engine's own call sites were compiled.
     private static readonly string EngineRoot = RootOf();

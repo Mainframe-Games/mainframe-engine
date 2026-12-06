@@ -3,8 +3,8 @@
     macOS release bundle apphost (issue #105): the editor and every game executable (through build/MainframeGame.props).
 
     A signed .app may hold only Mach-O code in Contents/MacOS (a managed .dll there fails codesign verify strict), so the
-    release bundles (build/package-game.sh, build/package-editor.sh) put the apphost alone in Contents/MacOS and the rest
-    of the publish output (assemblies, the runtime's and the engine's dylibs, content) in Contents/MonoBundle:
+    release bundles (build/package-game.sh, the editor's packaging in mainframe-editor) put the apphost alone in
+    Contents/MacOS and the rest of the publish output (assemblies, the runtime's and the engine's dylibs, content) in Contents/MonoBundle:
 
       <Name>.app/Contents/MacOS/<exe>                       the apphost
       <Name>.app/Contents/MonoBundle/$(AssemblyName).dll    the app (AppContext.BaseDirectory)

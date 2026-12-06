@@ -300,7 +300,7 @@ their own `ProcessMode` (default `Pausable`).
 Games play music authored in the editor's song editor as sections, layers, parameters and beat-quantized transitions
 (FMOD-style), baked to stems ([Adaptive music](adaptive-music.md) has the whole design; ADR 0196).
 
-- **Author and bake.** A song with an `adaptive` block ([Editor → Song tab](editor.md#song-tab-music-editor)) bakes
+- **Author and bake.** A song with an `adaptive` block ([Editor → Song tab](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#song-tab-music-editor)) bakes
   (Ctrl+B, or `just bake-song <path.mfsong>`) to `Assets/Music/<Song>.mfmusic` and `<Song>.stems/*.ogg`: one stem per
   layer per section, tails, stingers. Section bodies stream; tails, stingers and transition segments are memory-loaded.
 - **Play.** An `AdaptiveMusicPlayer` node (`Music` = the `.mfmusic` by its `mus_` UID, `Bus` "Music", `Autoplay`,
@@ -362,7 +362,7 @@ Games play music authored in the editor's song editor as sections, layers, param
   disposed under it.
 - SoundFlow 1.4.1 reports the miniaudio backend through an enum that is off by one; the engine names backends by
   native value.
-- Editor integration: previews and the ZzFX sound designer are in [Editor → Audio previews](editor.md#audio-previews)
+- Editor integration: previews and the ZzFX sound designer are in [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews)
   (edit mode is silent: audio nodes ignore `Play`/`Autoplay` and the listener while `SceneTree.EditMode`); range
   handles are still open.
 
@@ -370,4 +370,4 @@ Games play music authored in the editor's song editor as sections, layers, param
 
 [Scene graph & nodes](scene-graph-and-nodes.md) · [Scene serialization](scene-serialization.md) ·
 [Engine lifecycle](engine-lifecycle.md) · [Testing](testing.md) · [Demo](demo.md) ·
-[Game UI](game-ui.md) · [Editor](editor.md)
+[Game UI](game-ui.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md)

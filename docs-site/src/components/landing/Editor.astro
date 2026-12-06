@@ -1,0 +1,28 @@
+---
+// The editor lives in its own repository, mainframe-editor (ADR 0289): one card linking to its releases. Cards reuse
+// the Features styles (mf-feature).
+import TablerIcon from './TablerIcon.astro';
+
+const editorUrl = 'https://github.com/Mainframe-Games/mainframe-editor';
+---
+
+<section id="editor" class="mf-section mf-features not-content" aria-labelledby="editor-title">
+  <header class="mf-section__head" data-reveal>
+    <p class="mf-kicker">Editor</p>
+    <h2 id="editor-title">Get the editor</h2>
+    <p>
+      The editor is built with the engine's own game UI. It lives in its own repository,
+      <a href={editorUrl}>mainframe-editor</a>, with its own docs and releases.
+    </p>
+  </header>
+  <div class="mf-features__grid">
+    <a class="mf-feature" href={`${editorUrl}/releases/latest`} data-reveal>
+      <span class="mf-feature__icon">
+        <TablerIcon name="download" />
+      </span>
+      <h4>Download the editor</h4>
+      <p>Self-contained builds for macOS (Apple Silicon), Windows x64 and Linux x64. The Project Manager creates your first game.</p>
+      <span class="mf-feature__more" aria-hidden="true">Releases →</span>
+    </a>
+  </div>
+</section>

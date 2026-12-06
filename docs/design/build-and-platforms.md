@@ -26,9 +26,11 @@ working directory. The render-test host still pins the working directory for
 `MainframeEngine.Generators` (the source generator, netstandard2.0, referenced as an analyzer by the
 engine and the unit tests; its only package, `Microsoft.CodeAnalysis.CSharp`, is build-time
 only — see [Scene serialization](scene-serialization.md#source-generator)),
-`MainframeEngine.Editor`, and the solution folders `Plugins` (`spine-csharp`), `Tools` (`MainframeEngine.L10n`, the `mf-l10n` CLI) and `Tests`
-(`MainframeEngine.Tests`, `MainframeEngine.Editor.Tests`, `MainframeEngine.RenderTests`,
-`MainframeEngine.RenderTests.Host` and `MainframeEngine.Benchmarks`; see [Testing](testing.md)). The template package
+the Steamworks shim's two builds, and the solution folders `Plugins` (`spine-csharp`), `Tools` (`mfe`, `mf-export` and
+its library, `mf-l10n`, the shader build tool and `mf-symbolicate`) and `Tests` (`MainframeEngine.Tests`,
+`MainframeEngine.RenderTests`, `MainframeEngine.RenderTests.Host`, `MainframeEngine.CrashTests.Fixture` and
+`MainframeEngine.Benchmarks`; see [Testing](testing.md)). The editor is in its own repository,
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), with its own solution. The template package
 `Templates/MainframeEngine.Templates` is not in the solution (it is packed on its own: `just template-pack`), nor is
 its `mfgame` content, which CI's `template` job instantiates and builds (`just template-smoke`). Configurations: `Debug|Any CPU` and `Release|Any CPU` only.
 
@@ -111,7 +113,7 @@ second run on `main` would only cost Actions minutes. `publish.yml` re-runs it b
 (the base branch) and runs [`build/ci-changes.sh`](../../build/ci-changes.sh). When every changed file is documentation,
 `build-test`, `format`, `shaders`, `render-tests` and `template` are skipped and `ci-success` still passes.
 Documentation means:
-- `docs/**`, except `docs/images/brand/**` (the editor icon, the NuGet package icons and release packaging read it);
+- `docs/**`, except `docs/images/brand/**` (the NuGet package icons and the engine's brand assets read it);
 - `docs-site/**`;
 - `memory/**`;
 - `.agents/**` and `.claude/skills/**` (the [Mainframe workflow](https://github.com/Mainframe-Games/workflow));
@@ -130,7 +132,7 @@ There is one run per ref; newer runs cancel older ones. Checkouts include the Sp
 LFS bandwidth, jobs check out without LFS and fetch only the LFS files they need (`git lfs pull --exclude=…`;
 never the README screenshots or `Examples/` images), with `.git/lfs` cached under a key hashed from the needed object IDs
 (`.lfs-assets-id`), so a run whose LFS files did not change downloads none. `format` and `shaders` fetch no LFS
-files; `publish.yml`'s editor builds follow the same pattern, and `natives.yml`'s verify job fetches only
+files; `publish.yml`'s jobs follow the same pattern, and `natives.yml`'s verify job fetches only
 `MainframeEngine/runtimes/**`.
 
 | Job | Runs |

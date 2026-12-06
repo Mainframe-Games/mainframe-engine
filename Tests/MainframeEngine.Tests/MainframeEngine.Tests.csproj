@@ -45,6 +45,11 @@
     <ProjectReference Include="..\..\Tools\MainframeEngine.Symbolicate\MainframeEngine.Symbolicate.csproj" />
   </ItemGroup>
 
+  <!-- G5: the export library (mf-export, the editor's File › Export); its tests moved here from the editor's (ADR 0289). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Tools\MainframeEngine.Export\MainframeEngine.Export.csproj" />
+  </ItemGroup>
+
   <!-- G1c: mfe (in-process CLI). -->
   <ItemGroup>
     <ProjectReference Include="..\..\Tools\MainframeEngine.Cli\MainframeEngine.Cli.csproj" />

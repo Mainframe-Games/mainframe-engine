@@ -129,37 +129,9 @@ jobs:
           --results-directory TestResults
           --collect:"XPlat Code Coverage"
 
-      # The release archive step of publish.yml (build/package-editor.sh) on this OS, with a stand-in publish folder:
-      # catches packaging breakage (e.g. Windows path handling) in PRs instead of at release time.
-      - name: Packaging smoke (release archive)
-        shell: bash
-        run: |
-          case "${{ runner.os }}" in
-            Windows) rid=win-x64 ;;
-            macOS) rid=osx-arm64 ;;
-            *) rid=linux-x64 ;;
-          esac
-          mkdir -p artifacts/package-smoke/publish
-          echo stand-in > artifacts/package-smoke/publish/MainframeEngine.Editor
-          build/package-editor.sh "$rid" 0.0.0-smoke artifacts/package-smoke/publish artifacts/package-smoke/out
-          ls -l artifacts/package-smoke/out
-          test -s artifacts/package-smoke/out/MainframeEditor-0.0.0-smoke-"$rid".*
-
       # Committed .mo files match their .po, translations keep their placeholders (and msgfmt -c agrees where installed).
       - name: Localization catalogs
         run: dotnet run --project Tools/MainframeEngine.L10n -c Release --no-build -- check --dir Examples/Demo/Assets/locale --msgfmt
-
-      - name: Editor unit tests
-        run: >-
-          dotnet test Tests/MainframeEngine.Editor.Tests -c Release --no-build
-          --logger "trx;LogFileName=editor-tests.trx"
-          --results-directory TestResults
-
-      - name: Video editor unit tests
-        run: >-
-          dotnet test Tests/MainframeEngine.Video.Tests -c Release --no-build
-          --logger "trx;LogFileName=video-tests.trx"
-          --results-directory TestResults
 
       - name: Upload test results
         if: always()
@@ -252,10 +224,10 @@ jobs:
               FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.|FullyQualifiedName~MainframeEngine.RenderTests.TerrainRenderTests.
           - shard: 2
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.SceneTests.|FullyQualifiedName~MainframeEngine.RenderTests.ForestFeatureTests.|FullyQualifiedName~MainframeEngine.RenderTests.TerrainFoliageRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.EditorRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaauTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.SceneTests.|FullyQualifiedName~MainframeEngine.RenderTests.ForestFeatureTests.|FullyQualifiedName~MainframeEngine.RenderTests.TerrainFoliageRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaauTests.
           - shard: 3
             filter: >-
-              FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SceneTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestFeatureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainFoliageRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.EditorRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaauTests.
+              FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SceneTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestFeatureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainFoliageRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaauTests.
     timeout-minutes: 30
     env:
       # Lavapipe (Mesa's CPU Vulkan driver) only: deterministic output for the 'lavapipe' goldens.
@@ -267,7 +239,7 @@ jobs:
       SDL_AUDIODRIVER: dummy
       RENDER_TEST_ARTIFACTS: ${{ github.workspace }}/artifacts/render-tests
     steps:
-      # LFS content the render tests need (engine/editor/test content, goldens); not docs/Examples images.
+      # LFS content the render tests need (engine and test content, goldens); not docs/Examples images.
       # Git LFS objects are cached by object ID (.lfs-assets-id), so repeat runs use no LFS bandwidth.
       - uses: actions/checkout@v4
         with:
@@ -425,11 +397,6 @@ jobs:
       - name: Build, test and run every Demo scene
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/demo-smoke.sh "$RUNNER_TEMP/demo-smoke" 10
 
-      - name: Demo release zip
-        run: |
-          build/package-demo.sh 0.0.0-ci "$RUNNER_TEMP/demo-zip"
-          dotnet run --project MainframeEngine.Editor -c Release -- --validate-demo-zip "$RUNNER_TEMP/demo-zip/MainframeEngine.Demo-v0.0.0-ci.zip" --build
-
       - name: Upload the smoke games' logs and screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -448,9 +415,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     # G19 phase 4 (ADR 0259): NativeAOT doesn't cross-compile, so one job per OS exports the template game with
-    # "nativeAot": true for its own RID (Steam on, symbols separate), checks it has no managed assemblies and its native
-    # symbols are in the symbols zip, and runs it --headless from its encrypted pack: the opt-in
-    # NativeAotExportHasNoManagedAssemblies (MAINFRAME_NATIVE_AOT_TESTS=1). Headless needs no GPU or display.
+    # "nativeAot": true for its own RID (symbols separate) with mf-export, checks it has no managed assemblies and its
+    # native symbols are in the symbols zip, and runs it --headless from its encrypted pack (build/template-smoke.sh with
+    # NATIVE_AOT=1 HEADLESS_ONLY=1). Headless needs no GPU or display.
     name: native-aot (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -500,21 +467,22 @@ jobs:
           key: nuget-aot-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
           restore-keys: nuget-aot-${{ runner.os }}-
 
+      # HEADLESS_ONLY: no windowed run (no Vulkan device here); the export runs headless from its encrypted pack.
       - name: NativeAOT export of the template game
+        shell: bash
         env:
-          MAINFRAME_NATIVE_AOT_TESTS: "1"
-        run: >-
-          dotnet test Tests/MainframeEngine.Editor.Tests -c Release -p:CompileShaders=false
-          --filter "FullyQualifiedName~NativeAotExportHasNoManagedAssemblies"
-          --logger "trx;LogFileName=native-aot.trx" --logger "console;verbosity=normal"
-          --results-directory TestResults
+          NATIVE_AOT: "1"
+          HEADLESS_ONLY: "1"
+          CONFIGURATION: Release
+          BUILD_ARGS: -p:CompileShaders=false
+        run: build/template-smoke.sh "$RUNNER_TEMP/template-smoke-aot" 30
 
-      - name: Upload test results
+      - name: Upload the export log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: native-aot-${{ matrix.os }}
-          path: TestResults/**/*.trx
+          path: ${{ runner.temp }}/template-smoke-aot/export.log
           if-no-files-found: warn
 
   workflow:
@@ -537,6 +505,9 @@ jobs:
             base=HEAD^1
           fi
           bash .agents/mainframe-workflow/scripts/check.sh --base "$base"
+
+      - name: No project, script, recipe or workflow names a path that moved out (ADR 0289)
+        run: build/check-moved-paths.sh
 
   ci-success:
     # The single required status check (repo ruleset). Do not rename. Skipped jobs pass only on a docs-only change.

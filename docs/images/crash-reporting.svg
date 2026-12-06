@@ -84,7 +84,7 @@
   <text x="74" y="434" class="s">no managed report · dump.dmp in crashes/ · last log lines above</text>
   <text x="74" y="450" class="s">(the editor sets the createdump variables on games it launches)</text>
 
-  <text x="30" y="508" class="doc">MainframeEngine.Editor: Output panel, PlayInstance.Crash, link protocol 4</text>
+  <text x="30" y="508" class="doc">The editor (mainframe-editor repo): Output panel, PlayInstance.Crash, link protocol 4</text>
 
   <!-- ================= right: game next-launch prompt ================= -->
   <rect x="600" y="20" width="340" height="470" rx="8" fill="#1f2128" stroke="#111827"/>
