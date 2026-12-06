@@ -1097,8 +1097,15 @@
 /* ── Showcase page (pages/showcase.astro) ─────────────────────────────────── */
 
 .mf-showcase__more {
-  margin: 2rem 0 0;
+  margin: 3rem 0 0;
   text-align: center;
+}
+.mf-showcase__more p {
+  margin: 0 0 1rem;
+  color: var(--sl-color-gray-2);
+}
+.mf-showcase__more strong {
+  color: var(--sl-color-white);
 }
 .mf-game__head {
   display: grid;

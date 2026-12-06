@@ -1,5 +1,5 @@
-// The showcase games (Forest and Neon, in the mainframe-engine-showcase repository): their screenshots, shared by the
-// landing page's Showcase section (`shots`, six each) and the /showcase/ page (all of them). Images are in docs/images.
+// The showcase games (Forest and Neon, in the mainframe-engine-showcase repository) for the /showcase/ page
+// (pages/showcase.astro): their text and screenshots. Images are in docs/images.
 export const showcaseRepo = 'https://github.com/Mainframe-Games/mainframe-engine-showcase';
 
 export interface Shot {
@@ -16,7 +16,7 @@ export interface Game {
   tagline: string;
   about: string;
   shows: string[];
-  /** The six README shots: the landing page's and the head of the /showcase/ gallery. */
+  /** The six README shots, the head of the gallery (the first one large). */
   shots: Shot[];
   /** Everything else: reference shots, menus. */
   more: Shot[];

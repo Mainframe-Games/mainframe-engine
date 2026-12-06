@@ -52,7 +52,7 @@ That builds `docs-site/dist` exactly as CI does, including the Pagefind search i
 | `docs-site/src/styles/theme.css` | The editor theme (see [Theme](#theme)) |
 | `docs-site/src/styles/landing.css` | The landing page's layout and animations |
 | `docs-site/src/pages/index.astro` | The landing page (see [Landing page](#landing-page)) |
-| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Showcase`, `WhyMainframe`, `Daw`, `VideoMode`, `Features`, `Download`), the showcase games' data (`games.ts`, also used by `pages/showcase.astro`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
+| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Showcase`, `WhyMainframe`, `Daw`, `VideoMode`, `Features`, `Download`), the showcase games' data (`games.ts`, for `pages/showcase.astro`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
 | `docs-site/src/components/Head.astro` | Starlight's `<head>` plus the Mermaid renderer and the lightbox |
 | `docs-site/src/components/Lightbox.astro` | The lightbox: landing screenshots, docs images and Mermaid diagrams over the whole window (see [Lightbox](#lightbox)) |
 | `docs-site/src/components/Hero.astro` | Starlight's hero, replaced on the landing page by `LandingHero` |
@@ -171,9 +171,9 @@ order: the hero, the showcase, why Mainframe, the audio tools, the features, the
   Features tables (grouped like the cards) and, when it is something you see in the editor, a screenshot captured by
   `just readme-screenshots` in the README and on this page.
 - **Showcase**, first after the hero (the eye-catching sections lead, the downloads come last): the editor screenshot
-  in a window frame, the viewport tools, one shot per Demo scene, then the Forest's and Neon's shots, six each (a
-  showcase project shows six, as in the README) with the first one large, all from `docs/images`, and a link to the
-  [showcase page](#showcase-page). Clicking one opens it in the [lightbox](#lightbox).
+  in a window frame, the viewport tools and one shot per Demo scene, all from `docs/images`, then a **View the
+  showcase** button to the [showcase page](#showcase-page) for the Forest and Neon. Clicking a shot opens it in the
+  [lightbox](#lightbox).
 - **Motion.** Sections fade and rise into view (`[data-reveal]`, an `IntersectionObserver`); cards light up under the
   pointer. Under `prefers-reduced-motion` nothing animates and the grid is one still frame. The canvas stops drawing
   while it is off screen or the tab is hidden.
@@ -183,7 +183,7 @@ order: the hero, the showcase, why Mainframe, the audio tools, the features, the
 `src/pages/showcase.astro` (`/showcase/`, linked from the header as **Showcase**) is a `StarlightPage` in the splash
 template with Starlight's own hero ("Made with Mainframe", links to the showcase repository and its releases). One
 section per game, from `components/landing/games.ts`: what it is, what it shows, links to its source and its design doc
-in the showcase repository, its six README shots (the landing page's) in the large-first layout, then every other shot
+in the showcase repository, its six README shots in the large-first layout, then every other shot
 (reference views, menus). A closing call to action points at the editor download: the Project Manager's Download
 button fetches the Forest and Neon as projects. A new showcase game, or a new shot of one, goes in `games.ts`; its
 images must be in this repository's `docs/images`.

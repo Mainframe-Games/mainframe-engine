@@ -1,7 +1,7 @@
 ---
 summary: >-
   Docs site: a `/showcase/` page for the Forest and Neon (every shot, what each shows, source and design doc links), a
-  Showcase link in the header, and a link from the landing page's Showcase section.
+  Showcase link in the header; the landing page drops their galleries for a "View the showcase" button.
 ---
 
 # 2026-12-06: the showcase page
@@ -14,10 +14,11 @@ Branch `feature/showcase-page`. No plan (small: one page on the docs site).
   Mainframe", links to the showcase repository and its releases), one section per game (what it is, what it shows,
   Source and "How it was made" links into the showcase repository, its six README shots large-first, then every other
   shot) and a closing call to action pointing at the editor download.
-- `docs-site/src/components/landing/games.ts`: the Forest's and Neon's text and shots, shared by the landing page's
-  Showcase section (the six each it already showed) and the new page.
-- The landing page's Showcase section ends with a "More of the Forest and Neon" button; the header gets **Showcase**
-  between Docs and Download (`SocialIcons.astro`).
+- `docs-site/src/components/landing/games.ts`: the Forest's and Neon's text and shots, moved out of the landing page's
+  `Showcase.astro`.
+- The landing page's Showcase section keeps the editor, the viewport tools and the Demo; the Forest's and Neon's
+  galleries are replaced by one line and a **View the showcase** button (owner's call: the games live on their own
+  page). The header gets **Showcase** between Docs and Download (`SocialIcons.astro`).
 - `docs/design/docs-site.md`: the page, its route and the files.
 
 ## Decisions
@@ -29,7 +30,7 @@ Branch `feature/showcase-page`. No plan (small: one page on the docs site).
 ## Verified
 
 - `just docs` preview: `/showcase/` renders at 1440 px and in the narrow pane, every image loads, the header link and
-  the landing page's button point at `/showcase/`.
+  the landing page's button point at `/showcase/`; the landing page has no Forest or Neon images left.
 - `npm run build` (the Pages build): `/showcase/index.html` built; the warnings (an `editor.md` link, the `i18n`
   collection, the 404 entry) are also on `main`.
 - `check.sh`: ok.

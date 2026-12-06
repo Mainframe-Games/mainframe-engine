@@ -1,10 +1,7 @@
 ---
-// Screenshots, first after the hero: the editor, its viewport tools, the Demo's scenes, then the Forest's and Neon's
-// shots (games.ts; the first one of each large, six each, the rest on /showcase/: pages/showcase.astro) (the README's
-// Showcase; images synced from docs/images to public/images). Clicking one opens it in the site's lightbox
-// (components/Lightbox.astro).
-import { forest, neon } from './games';
-
+// Screenshots, first after the hero: the editor, its viewport tools and the Demo's scenes (the README's Showcase; images
+// synced from docs/images to public/images), then a link to the Forest and Neon on /showcase/ (pages/showcase.astro).
+// Clicking one opens it in the site's lightbox (components/Lightbox.astro).
 const base = import.meta.env.BASE_URL;
 const img = (p: string) => `${base}images/${p}`;
 
@@ -66,7 +63,7 @@ const demo = [
   <header class="mf-section__head" data-reveal>
     <p class="mf-kicker">Showcase</p>
     <h2 id="showcase-title">Made with Mainframe</h2>
-    <p>Every image is the engine rendering in real time: the editor, the Demo's scenes, the Forest walk and the Neon loft.</p>
+    <p>Every image is the engine rendering in real time: the editor and the Demo's scenes.</p>
   </header>
 
   <h3 class="mf-showcase__label" data-reveal>The editor <span>built with the engine's own game UI</span></h3>
@@ -115,36 +112,9 @@ const demo = [
     }
   </div>
 
-  <h3 class="mf-showcase__label" data-reveal>The Forest <span>a first-person walk through a generated valley</span></h3>
-  <div class="mf-gallery mf-gallery--feature">
-    {
-      forest.shots.map((s, i) => (
-        <button class="mf-shot" type="button" data-full={img(s.src)} data-caption={`${s.title}: ${s.text}`} data-reveal style={`--i: ${i % 3}`}>
-          <img src={img(s.src)} width="1600" height="900" alt={`${s.title}: ${s.text}`} loading="lazy" decoding="async" />
-          <span class="mf-shot__caption">
-            <strong>{s.title}</strong> {s.text}
-          </span>
-        </button>
-      ))
-    }
+  <div class="mf-showcase__more" data-reveal>
+    <p><strong>The Forest</strong> and <strong>Neon</strong>: two first-person games made with the engine.</p>
+    <a class="mf-button mf-button--primary" href={base + 'showcase/'}>View the showcase</a>
   </div>
-
-  <h3 class="mf-showcase__label" data-reveal>Neon <span>a cyberpunk loft 20 floors up, in the rain</span></h3>
-  <div class="mf-gallery mf-gallery--feature">
-    {
-      neon.shots.map((s, i) => (
-        <button class="mf-shot" type="button" data-full={img(s.src)} data-caption={`${s.title}: ${s.text}`} data-reveal style={`--i: ${i % 3}`}>
-          <img src={img(s.src)} width="1600" height="900" alt={`${s.title}: ${s.text}`} loading="lazy" decoding="async" />
-          <span class="mf-shot__caption">
-            <strong>{s.title}</strong> {s.text}
-          </span>
-        </button>
-      ))
-    }
-  </div>
-
-  <p class="mf-showcase__more" data-reveal>
-    <a class="mf-button" href={base + 'showcase/'}>More of the Forest and Neon</a>
-  </p>
 </section>
 
