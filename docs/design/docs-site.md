@@ -7,6 +7,8 @@ same palette, fonts, icons and logo. It has two parts:
 
 - **The landing page** at `/`: the engine at a glance, editor downloads for the visitor's OS, features and screenshots
   (see [Landing page](#landing-page)).
+- **The showcase** at `/showcase/`: the Forest and Neon, the games in the
+  [showcase repository](https://github.com/Mainframe-Games/mainframe-engine-showcase) (see [Showcase page](#showcase-page)).
 - **The docs** under `/docs/`: the repository's Markdown in `docs/`, searchable.
 
 `just docs` serves it locally with live reload. `.github/workflows/docs.yml` deploys it to GitHub Pages with each
@@ -50,7 +52,7 @@ That builds `docs-site/dist` exactly as CI does, including the Pagefind search i
 | `docs-site/src/styles/theme.css` | The editor theme (see [Theme](#theme)) |
 | `docs-site/src/styles/landing.css` | The landing page's layout and animations |
 | `docs-site/src/pages/index.astro` | The landing page (see [Landing page](#landing-page)) |
-| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Showcase`, `WhyMainframe`, `Daw`, `VideoMode`, `Features`, `Download`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
+| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Showcase`, `WhyMainframe`, `Daw`, `VideoMode`, `Features`, `Download`), the showcase games' data (`games.ts`, also used by `pages/showcase.astro`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
 | `docs-site/src/components/Head.astro` | Starlight's `<head>` plus the Mermaid renderer and the lightbox |
 | `docs-site/src/components/Lightbox.astro` | The lightbox: landing screenshots, docs images and Mermaid diagrams over the whole window (see [Lightbox](#lightbox)) |
 | `docs-site/src/components/Hero.astro` | Starlight's hero, replaced on the landing page by `LandingHero` |
@@ -74,6 +76,7 @@ Never edit the generated pages: edit the Markdown in `docs/`.
 | Source | Route | Sidebar |
 |---|---|---|
 | `docs-site/src/pages/index.astro` | `/` (the landing page, no sidebar, not in search) | — |
+| `docs-site/src/pages/showcase.astro` | `/showcase/` (the showcase games, no sidebar) | — |
 | `docs/README.md` | `/docs/` | Start › Overview |
 | `docs/getting-started.md` | `/docs/getting-started/` | Start › Getting started |
 | `docs/milestones.md` | `/docs/milestones/` | Start › Milestones |
@@ -169,11 +172,21 @@ order: the hero, the showcase, why Mainframe, the audio tools, the features, the
   `just readme-screenshots` in the README and on this page.
 - **Showcase**, first after the hero (the eye-catching sections lead, the downloads come last): the editor screenshot
   in a window frame, the viewport tools, one shot per Demo scene, then the Forest's and Neon's shots, six each (a
-  showcase project shows six, as in the README) with the first one large, all from `docs/images`. Clicking one opens it
-  in the [lightbox](#lightbox).
+  showcase project shows six, as in the README) with the first one large, all from `docs/images`, and a link to the
+  [showcase page](#showcase-page). Clicking one opens it in the [lightbox](#lightbox).
 - **Motion.** Sections fade and rise into view (`[data-reveal]`, an `IntersectionObserver`); cards light up under the
   pointer. Under `prefers-reduced-motion` nothing animates and the grid is one still frame. The canvas stops drawing
   while it is off screen or the tab is hidden.
+
+## Showcase page
+
+`src/pages/showcase.astro` (`/showcase/`, linked from the header as **Showcase**) is a `StarlightPage` in the splash
+template with Starlight's own hero ("Made with Mainframe", links to the showcase repository and its releases). One
+section per game, from `components/landing/games.ts`: what it is, what it shows, links to its source and its design doc
+in the showcase repository, its six README shots (the landing page's) in the large-first layout, then every other shot
+(reference views, menus). A closing call to action points at the editor download: the Project Manager's Download
+button fetches the Forest and Neon as projects. A new showcase game, or a new shot of one, goes in `games.ts`; its
+images must be in this repository's `docs/images`.
 
 ## Lightbox
 
