@@ -247,8 +247,9 @@ public static class SentryEnvelope
     internal readonly record struct Breadcrumb(string? Timestamp, string Level, string Category, string Message);
 
     /// <summary>
-    /// The last <see cref="MaxBreadcrumbs"/> lines of a bundle log (<c>2026-10-05T12:00:00.123Z [WARN] engine Audio: text</c>)
-    /// as breadcrumbs; continuation lines (stack traces) join the entry above.
+    /// The last <see cref="MaxBreadcrumbs"/> lines of a bundle log (<c>[2026-10-05T12:00:00.123Z] [Engine] [WARN]  Audio: text</c>,
+    /// or the older <c>2026-10-05T12:00:00.123Z [WARN] engine Audio: text</c>) as breadcrumbs; continuation lines (stack
+    /// traces) join the entry above.
     /// </summary>
     internal static List<Breadcrumb> Breadcrumbs(string log)
     {
@@ -258,11 +259,7 @@ public static class SentryEnvelope
             var line = raw.TrimEnd('\r');
             if (line.Length == 0)
                 continue;
-            var space = line.IndexOf(' ', StringComparison.Ordinal);
-            var open = line.IndexOf(" [", StringComparison.Ordinal);
-            var close = open >= 0 ? line.IndexOf("] ", open, StringComparison.Ordinal) : -1;
-            if (space <= 0 || open != space || close < 0 ||
-                !DateTime.TryParse(line.AsSpan(0, space), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
+            if (!TryParseHead(line, out var timestamp, out var level, out var source, out var rest))
             {
                 if (result.Count > 0)
                 {
@@ -273,25 +270,6 @@ public static class SentryEnvelope
                 continue;
             }
 
-            var level = line.AsSpan(open + 2, close - open - 2) switch
-            {
-                "Debug" => "debug",
-                "INFO" => "info",
-                "WARN" => "warning",
-                "ERROR" => "error",
-                "FATAL" => "fatal",
-                _ => "info",
-            };
-            // "<source> <Category>: message" or "<source> message" (LogEntryFormat.AppendSourceAndCategory).
-            var rest = line[(close + 2)..];
-            var source = "";
-            var sourceEnd = rest.IndexOf(' ', StringComparison.Ordinal);
-            if (sourceEnd > 0 && rest.AsSpan(0, sourceEnd) is "engine" or "game")
-            {
-                source = rest[..sourceEnd];
-                rest = rest[(sourceEnd + 1)..];
-            }
-
             var category = source;
             var colon = rest.IndexOf(": ", StringComparison.Ordinal);
             if (colon > 0 && colon <= 32 && rest.AsSpan(0, colon).IndexOfAny(' ', '[') < 0)
@@ -300,12 +278,59 @@ public static class SentryEnvelope
                 rest = rest[(colon + 2)..];
             }
 
-            result.Add(new Breadcrumb(line[..space], level, category, rest));
+            result.Add(new Breadcrumb(timestamp, level, category, rest));
         }
 
         if (result.Count > MaxBreadcrumbs)
             result.RemoveRange(0, result.Count - MaxBreadcrumbs);
         return result;
+    }
+
+    /// <summary>
+    /// A log line's timestamp, Sentry level, source (<c>engine</c>, <c>game</c> or empty) and the text after them, for
+    /// <see cref="LogEntry.AppendTo"/>'s line and the older one (bundles written before the layout changed); false for a
+    /// continuation line.
+    /// </summary>
+    private static bool TryParseHead(string line, out string timestamp, out string level, out string source, out string rest)
+    {
+        level = source = rest = "";
+        var bracketed = line.StartsWith('[');
+        var end = bracketed ? line.IndexOf("] ", StringComparison.Ordinal) : line.IndexOf(' ', StringComparison.Ordinal);
+        timestamp = end > 0 ? line[(bracketed ? 1 : 0)..end] : "";
+        if (end <= 0 || !DateTime.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _))
+            return false;
+
+        rest = line[(end + (bracketed ? 2 : 1))..];
+        if (rest.StartsWith("[Engine] ", StringComparison.Ordinal) || rest.StartsWith("[Game] ", StringComparison.Ordinal))
+        {
+            var close = rest.IndexOf("] ", StringComparison.Ordinal);
+            source = rest[1..close].ToLowerInvariant();
+            rest = rest[(close + 2)..].TrimStart(' '); // the tags are padded into columns
+        }
+
+        var levelClose = rest.StartsWith('[') ? rest.IndexOf("] ", StringComparison.Ordinal) : -1;
+        if (levelClose < 0)
+            return false;
+        level = rest.AsSpan(1, levelClose - 1) switch
+        {
+            "Debug" => "debug",
+            "INFO" => "info",
+            "WARN" => "warning",
+            "ERROR" => "error",
+            "FATAL" => "fatal",
+            _ => "info",
+        };
+        rest = rest[(levelClose + 2)..].TrimStart(' ');
+
+        // The older line: "<source> <Category>: message" or "<source> message" after the level.
+        var sourceEnd = rest.IndexOf(' ', StringComparison.Ordinal);
+        if (source.Length == 0 && sourceEnd > 0 && rest.AsSpan(0, sourceEnd) is "engine" or "game")
+        {
+            source = rest[..sourceEnd];
+            rest = rest[(sourceEnd + 1)..];
+        }
+
+        return true;
     }
 
     private static bool IsFrameworkFrame(CrashFrame frame) =>

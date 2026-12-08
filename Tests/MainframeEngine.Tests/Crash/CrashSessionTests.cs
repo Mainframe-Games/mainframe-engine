@@ -44,7 +44,7 @@ public sealed class CrashSessionTests
     {
         using var scratch = new CrashScratch();
         var log = Path.Combine(scratch.Root, "old.log");
-        File.WriteAllText(log, "2026-10-11T10:42:07.123Z [INFO] engine Test: the last words\n");
+        File.WriteAllText(log, "[2026-10-11T10:42:07.123Z] [Engine] [INFO]  Test: the last words\n");
         WriteSentinel(scratch.Crashes, DeadPid, log);
 
         CrashReporter.Install(scratch.Options());

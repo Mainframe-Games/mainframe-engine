@@ -56,7 +56,8 @@ public sealed class CrashUploadTests
     public void TheEnvelopeIsAHeaderAnEventAndAttachments()
     {
         Assert.True(SentryDsn.TryParse("https://key@sentry.example.com/1", out var dsn));
-        const string log = "2026-10-11T10:42:06.000Z [WARN] engine Audio: underrun\n   continued\n2026-10-11T10:42:07.000Z [ERROR] game Player: oops\n";
+        // The current line, then the older layout (a bundle written before it changed).
+        const string log = "[2026-10-11T10:42:06.000Z] [Engine] [WARN]  Audio: underrun\n   continued\n2026-10-11T10:42:07.000Z [ERROR] game Player: oops\n";
         var bytes = SentryEnvelope.Build(SampleReport(), dsn, log, [new SentryEnvelope.Attachment("log.txt", Encoding.UTF8.GetBytes(log), "text/plain")]);
 
         var text = Encoding.UTF8.GetString(bytes);
