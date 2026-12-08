@@ -437,6 +437,10 @@ Work follows the [Mainframe workflow](https://github.com/Mainframe-Games/workflo
 `.agents/workflow.md`. `.agents/mainframe-workflow/` and the `mf-*` skills are a pinned copy: never edit them here, change
 the workflow repo and re-run its `sync.sh`. ADR 0233 records why.
 
+Engine scope (ADR 0290): a new engine feature starts from a game's issue naming what it is blocked on; genre systems
+(simulation, economies, crowds) live in the game repo on the engine's API, and the engine adds the hook they need. A
+system moves into the engine when a second game needs it.
+
 Animation clips for rigged humanoids are made with the `animate` skill (`.claude/skills/animate/`, G1c): pose scripts
 baked, checked and rendered by `just mfe anim …` (docs/design/animation.md#the-mfe-cli).
 
