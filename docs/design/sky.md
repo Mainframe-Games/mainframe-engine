@@ -135,7 +135,7 @@ fraction of sunlight that reaches the camera through the atmosphere (zero below 
 `DirectionalLight3D.SkyIlluminance` (xyz sRGB colour, w energy; null by default) replaces the light's colour × energy as
 the sky's sun. A light whose colour already carries the transmittance sets `SkyIlluminance` to the untinted sunlight, so
 the sky attenuates it once. `DayNightCycle` does exactly that ([Lighting → Day/night cycle](lighting.md#daynight-cycle),
-[ADR 0290](../../memory/decisions/0290-day-night-cycle.md)).
+[ADR 0291](../../memory/decisions/0291-day-night-cycle.md)).
 
 **Units.** The engine's lights carry no 1/π (a white Lambert surface facing a sun of energy E has radiance E), so the
 sky is the physical radiance per unit illuminance × π (`AtmosphereModel.RadianceScale`): it keeps the real ratio of
@@ -264,7 +264,7 @@ transmittance, a blue single-scattered zenith and an orange sunset glow, normali
 exports' round trip; `SunTransmittanceTests` and `SkyNightParamsTests` cover the public transmittance, `SkyIlluminance`
 and the night parameters' packing.
 
-The day/night cycle ([ADR 0290](../../memory/decisions/0290-day-night-cycle.md)): `DayNightTests` renders `day-night`
+The day/night cycle ([ADR 0291](../../memory/decisions/0291-day-night-cycle.md)): `DayNightTests` renders `day-night`
 (a `DayNightCycle` at latitude 40 on day 172 over boxes and a grey ground, a low night glow and stars, sky ambient and
 aerial-perspective fog, a fixed exposure) at noon, at sunset (19.25 h, the sun 1.7° up) and at night (3 h, the moon 49°
 up in frame) against goldens; it checks that the lit ground's R/B at sunset is over 1.5 × noon's, and that the night is
