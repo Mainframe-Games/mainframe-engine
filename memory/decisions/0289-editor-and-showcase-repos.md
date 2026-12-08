@@ -1,7 +1,7 @@
 # ADR 0289 — The editor and the showcases move to their own repositories, with the engine as a submodule
 
 - **Date:** 2026-12-05
-- **Status:** accepted
+- **Status:** accepted; the editor's Game mode is frozen by [ADR 0291](0291-editor-game-mode-frozen.md)
 - **Docs:** [docs/design/repo-split.md](../../docs/design/repo-split.md)
 
 ## Context
