@@ -82,7 +82,8 @@ catalogs and locale folders, Spine exports, terrain and light-probe data, models
   first, then mount order), then on the disk. Paths outside every mount, and every path when nothing is mounted, read the
   disk exactly as before. Enumeration unions the mounts and the disk, ordinal-sorted. An export's
   `Assets.mfpak` is mounted at `ContentPaths.BaseDirectory` ([Packs](#packs)); tests mount a `MemoryContentSource` or
-  a pack.
+  a pack. Roots and looked-up paths are compared ordinally after the same `Path.GetFullPath` normalisation; on Windows
+  a path with `~` is always normalised, so an 8.3 short name (`C:\Users\RUNNER~1\…`) matches its long form (#231).
 - **Native readers.** RmlUi reads documents and font faces through the managed file interface, which opens
   `ContentFiles` streams. Assimp is given an `aiFileIO` (`AssimpContentIO`) when the model lies under a mount, so a glTF's
   `.bin` buffers and images come from the mount too; otherwise it opens the path itself. Spine exports are read through

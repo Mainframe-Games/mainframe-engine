@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace MainframeEngine.Tests.Core.Content;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace MainframeEngine.Tests.Core.Content;
 /// tests running in parallel never see each other's mounts.
 /// </summary>
 [Collection(nameof(SerialContentPaths))]
-public sealed class ContentFilesTests
+public sealed partial class ContentFilesTests
 {
     private const string EngineShader = "Shaders/Sky/Sky.vk.vert.spv";
 
@@ -189,6 +191,50 @@ public sealed class ContentFilesTests
     [Fact]
     public void RelativeRootsAreRefused() =>
         Assert.Throws<ArgumentException>(() => ContentFiles.Mount(new RelativeRootSource()));
+
+    // #231: a mount root and a read spelled differently by Windows 8.3 short names (C:\Users\RUNNER~1\…, a launch from
+    // %TEMP% in Git Bash) are the same folder.
+    [Fact]
+    public void PacksUnderAShortNamedFolderAreFoundThroughEitherSpelling()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Skip("8.3 short names exist only on Windows.");
+        var stage = Directory.CreateTempSubdirectory("mf-short-stage-").FullName;
+        var app = Directory.CreateTempSubdirectory("mf-short-name-app-").FullName;
+        try
+        {
+            var shortApp = ShortPath(app);
+            if (!shortApp.Contains('~'))
+                Assert.Skip($"This volume makes no 8.3 short names ({app}).");
+            File.WriteAllBytes(Path.Combine(stage, "project.mfproj"), new ProjectSettings { Name = "Short" }.ToJson());
+            PackWriter.Write(Path.Combine(app, PackFormat.FileName), PackWriter.GameFiles(stage));
+
+            foreach (var (mountAt, readAt) in new[] { (shortApp, shortApp), (shortApp, app), (app, shortApp) })
+            {
+                using (PackContentSource.MountBeside(mountAt))
+                {
+                    Assert.True(ContentFiles.Exists(Path.Combine(readAt, "project.mfproj")), $"mounted at {mountAt}, read at {readAt}");
+                    Assert.Equal("Short", ProjectSettings.Load(readAt).Name);
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(stage, recursive: true);
+            Directory.Delete(app, recursive: true);
+        }
+    }
+
+    private static unsafe string ShortPath(string path)
+    {
+        var buffer = stackalloc char[1024];
+        var length = GetShortPathName(path, buffer, 1024);
+        Assert.InRange(length, 1u, 1023u);
+        return new string(buffer, 0, (int)length);
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetShortPathNameW", StringMarshalling = StringMarshalling.Utf16)]
+    private static unsafe partial uint GetShortPathName(string longPath, char* shortPath, uint length);
 
     private sealed class RelativeRootSource : IContentSource
     {

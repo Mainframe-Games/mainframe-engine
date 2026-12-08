@@ -197,7 +197,8 @@ public static class ContentFiles
     internal static bool IsMounted(string path) => UnderAnyMount(Full(path));
 
     // A normalised absolute path is used as it is (0 B); anything else is normalised as File would (relative paths
-    // against the working directory), so mounted roots compare against one spelling.
+    // against the working directory), so mounted roots compare against one spelling. On Windows that includes a path
+    // with '~': GetFullPath expands 8.3 short names (RUNNER~1), as it did for the mount's root (#231).
     private static string Full(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -206,7 +207,7 @@ public static class ContentFiles
 
     private static bool NeedsNormalising(string path)
     {
-        if (Path.DirectorySeparatorChar != '/' && path.Contains('/'))
+        if (Path.DirectorySeparatorChar != '/' && (path.Contains('/') || path.Contains('~')))
             return true;
 
         for (var i = 0; i + 1 < path.Length; i++)
