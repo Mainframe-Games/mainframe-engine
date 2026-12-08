@@ -50,4 +50,30 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    The engine's content folders (MainframeEngine/Assets/**, the package's mainframe/Assets): baked into
+    EngineContent.g.cs, so the validator can refuse a game folder that differs from one only by case (#232).
+  -->
+  <ItemGroup>
+    <_MainframeEngineContent Include="..\..\MainframeEngine\Assets\**" />
+  </ItemGroup>
+  <PropertyGroup>
+    <_MainframeEngineContentFile>$(BaseIntermediateOutputPath)EngineContent.g.cs</_MainframeEngineContentFile>
+  </PropertyGroup>
+  <Target Name="_MainframeWriteEngineContent" BeforeTargets="CoreCompile" Inputs="$(MSBuildProjectFullPath);@(_MainframeEngineContent)"
+          Outputs="$(_MainframeEngineContentFile)">
+    <ItemGroup>
+      <_MainframeEngineContentFolder Include="@(_MainframeEngineContent->'%(RecursiveDir)')" />
+      <_MainframeEngineContentLine Include="@(_MainframeEngineContentFolder->Distinct()->'        @&quot;%(Identity)&quot;,')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_MainframeEngineContentFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="// &lt;auto-generated/&gt; from MainframeEngine/Assets/** (MainframeEngine.Export.csproj).;namespace MainframeEngine.Export%3B;internal static partial class EngineContent;{;    private static readonly string[] FileFolders =;    [;@(_MainframeEngineContentLine);    ]%3B;}" />
+  </Target>
+  <Target Name="_MainframeCompileEngineContent" BeforeTargets="CoreCompile" AfterTargets="_MainframeWriteEngineContent">
+    <ItemGroup>
+      <Compile Include="$(_MainframeEngineContentFile)" />
+      <FileWrites Include="$(_MainframeEngineContentFile)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

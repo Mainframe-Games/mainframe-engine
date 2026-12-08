@@ -52,6 +52,10 @@ public static class ExportValidator
         var assets = Path.Combine(root, ContentPaths.FolderName);
         if (IsInside(plan.OutputDirectory, assets))
             Error("output-in-content", "The output folder is inside Assets/, so the next export would ship this one.", "Choose a folder outside Assets/ (default: export/).");
+        foreach (var (game, engine) in EngineContent.CaseCollisions(assets))
+            Error("content-case-collision",
+                $"The game folder '{game}' and the engine folder '{engine}' differ only by case: on macOS and Windows the build merges them, and the pack keeps one spelling, so content under the other is missing at run time.",
+                $"Rename '{game}' to '{engine}' or to another name.");
         foreach (var glob in preset.Include.Concat(preset.Exclude))
             if (Glob.Problem(glob) is { } problem)
                 Error("glob", $"The content glob '{glob}' {problem}.");

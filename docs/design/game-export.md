@@ -274,6 +274,7 @@ The dialog re-runs it on every edit; the CLI before each preset.
 | `duplicate-name` | error | two presets share a name (also rejected on load) |
 | `glob` | error | a glob is empty, absolute, has `\` or `..` |
 | `loose-outside-assets` | error | a `loose` glob does not start with `Assets/` |
+| `content-case-collision` | error | a game folder differs from an engine folder only by case (`Assets/ui` and `Assets/UI`): on macOS and Windows the build merges them and the pack keeps one spelling (#232); the engine's folders are baked into the tool (`EngineContent.g.cs`) |
 | `pack-key-missing` | error | `pack` and `encrypt` on, but the project file has no saved `packKey` (fix: `mf-export --init-pack-key`, or open it in the editor) |
 | `pack-key-invalid` | error | `MF_PACK_KEY` is set but is not 32 bytes in base64 |
 | `loose-without-pack` | warning | `loose` globs with `pack: false` (everything ships loose anyway) |
