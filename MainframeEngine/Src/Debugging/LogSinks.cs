@@ -4,9 +4,10 @@ using System.Text;
 namespace MainframeEngine;
 
 /// <summary>
-/// Writes entries to <see cref="Console.Out"/> in colour: <c>[12:00:00.123] [INFO] engine Audio: message</c> for the
-/// engine's own entries, <c>[12:00:00.123] [INFO] game Net: message</c> for the game's (<see cref="LogEntry.Source"/>),
-/// plus the call site while <see cref="Log.Level.Verbose"/> is set. Registered by default (<see cref="Log.ConsoleSink"/>).
+/// Writes entries to <see cref="Console.Out"/> in colour: <c>[12:00:00.123] [INFO] [engine] Audio: message</c> for the
+/// engine's own entries, <c>[12:00:00.123] [INFO] [game] Net: message</c> for the game's (<see cref="LogEntry.Source"/>),
+/// plus the call site while <see cref="Log.Level.Verbose"/> is set. Grey timestamp, the rest of the line in the level's
+/// colour (debug white, info blue, warning yellow, error/fatal red), the source tag in its own colour. Registered by default (<see cref="Log.ConsoleSink"/>).
 /// </summary>
 public sealed class ConsoleLogSink : ILogSink
 {
@@ -15,7 +16,11 @@ public sealed class ConsoleLogSink : ILogSink
     private static readonly string Red = Plain ? string.Empty : "\x1b[91m";
     private static readonly string Yellow = Plain ? string.Empty : "\x1b[93m";
     private static readonly string Blue = Plain ? string.Empty : "\x1b[94m";
-    private static readonly string Grey = Plain ? string.Empty : "\x1b[97m";
+    private static readonly string White = Plain ? string.Empty : "\x1b[97m";
+    private static readonly string Grey = Plain ? string.Empty : "\x1b[90m";
+    // 256-colour purple: themes often remap the 16-colour magenta to a red-pink, and red is for errors.
+    private static readonly string Purple = Plain ? string.Empty : "\x1b[38;5;141m";
+    private static readonly string Green = Plain ? string.Empty : "\x1b[92m";
 
     private readonly Lock _gate = new();
 
@@ -29,19 +34,22 @@ public sealed class ConsoleLogSink : ILogSink
 
         var color = entry.Level switch
         {
-            Log.Level.Debug => Grey,
+            Log.Level.Debug => White,
             Log.Level.Info => Blue,
             Log.Level.Warning => Yellow,
             _ => Red,
         };
         var local = entry.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
-        var builder = new StringBuilder(entry.Message.Length + 48);
-        builder.Append(Normal).Append('[').Append(local).Append(']').Append(color)
-            .Append(" [").Append(LogEntry.LevelTag(entry.Level)).Append("] ").Append(Normal);
-        entry.AppendSourceAndCategory(builder);
+        var builder = new StringBuilder(entry.Message.Length + 64);
+        builder.Append(Grey).Append('[').Append(local).Append("] ").Append(color)
+            .Append('[').Append(LogEntry.LevelTag(entry.Level)).Append("] ")
+            .Append(entry.Source == LogSource.Engine ? Purple : Green)
+            .Append('[').Append(Log.SourceTag(entry.Source)).Append("] ").Append(color);
+        if (entry.Category.Length > 0)
+            builder.Append(entry.Category).Append(": ");
         builder.Append(entry.Message);
         if (Log.LogLevel.HasFlag(Log.Level.Verbose))
-            builder.Append(' ').Append(Normal).Append('[').Append(Path.GetFileName(entry.CallerFile)).Append(':')
+            builder.Append(' ').Append(Grey).Append('[').Append(Path.GetFileName(entry.CallerFile)).Append(':')
                 .Append(entry.CallerLine.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(entry.CallerMember).Append(']');
         builder.Append(Normal);
 
