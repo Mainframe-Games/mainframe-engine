@@ -100,8 +100,14 @@ public struct FrameData
     /// <summary>exp2(<see cref="MipBias"/>): the factor the material shaders apply to their UV gradients (<c>SampleGrad</c>).</summary>
     public float MipScale;
 
+    /// <summary>
+    /// <see cref="WorldEnvironment.FogAerialPerspective"/>: 0 = the fog's own colour, 1 = the sky's radiance in the view
+    /// direction (<c>fogLight</c> in <c>fog.slang</c>).
+    /// </summary>
+    public float FogAerial;
+
     /// <summary>Padding to the block's 16-byte size.</summary>
-    public float UpscalePad0, UpscalePad1;
+    public float UpscalePad1;
 
     /// <summary>
     /// The world's terrain macro texture at set 0 binding 7 (ADR 0175, <see cref="Terrain3D.MacroTexture"/>): xy = the
@@ -154,6 +160,7 @@ public struct FrameData
             WindParams = environment.WindParams,
             FogColor = environment.FogColor,
             FogParams = environment.FogParams,
+            FogAerial = environment.FogAerial,
             PreviousViewProjection = temporal.PreviousViewProjection,
             Jitter = new Vector4(temporal.Jitter, temporal.PreviousJitter.X, temporal.PreviousJitter.Y),
             Temporal = new Vector4(temporal.PreviousTime, temporal.HistoryValid ? 1f : 0f, temporal.JitterIndex, 0f),
@@ -188,7 +195,8 @@ public struct FrameData
 /// The wind and fog parts of <see cref="FrameData"/>, packed for the shaders (see <c>include/frame.slang</c>). Default:
 /// no wind, no fog.
 /// </summary>
-public readonly record struct FrameEnvironment(Vector4 Wind, Vector4 WindParams, Vector4 FogColor, Vector4 FogParams);
+public readonly record struct FrameEnvironment(Vector4 Wind, Vector4 WindParams, Vector4 FogColor, Vector4 FogParams,
+    float FogAerial = 0f);
 
 /// <summary>
 /// The temporal part of <see cref="FrameData"/> (ADR 0163): last frame's unjittered view-projection, time and wind, and

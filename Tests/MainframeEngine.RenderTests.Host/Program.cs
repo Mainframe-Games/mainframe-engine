@@ -113,6 +113,7 @@ RenderTestGame game = options.Scene switch
     "shadow-staggered" => new ShadowStaggeredScene(options),
     "far-shadow" => new FarShadowScene(options),
     "sky-physical" => new PhysicalSkyScene(options),
+    "day-night" => new DayNightScene(options),
     "fxaa" => new FxaaScene(options),
     "auto-exposure" => new AutoExposureScene(options),
     "auto-exposure-histogram" => new AutoExposureHistogramScene(options, histogram: true),

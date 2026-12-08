@@ -78,8 +78,11 @@ git_tar() {
   common="$(cd "$root" && cd "$(git rev-parse --git-common-dir)" && pwd)"
   mkdir -p "$stage/.git/modules/Plugins" "$stage/Plugins/Spine"
   for entry in "$common"/*; do
-    case "${entry##*/}" in HEAD|index|lfs|worktrees|modules) ;; *) ln -s "$entry" "$stage/.git/" ;; esac
+    case "${entry##*/}" in HEAD|index|lfs|worktrees|modules|config) ;; *) ln -s "$entry" "$stage/.git/" ;; esac
   done
+  # A submodule's config names its host work tree (core.worktree), a path that does not exist in the container.
+  cp "$common/config" "$stage/.git/config"
+  git config --file "$stage/.git/config" --unset core.worktree || true
   cp "$gitdir/HEAD" "$gitdir/index" "$stage/.git/"
   cp -R "$(git -C "$root/Plugins/Spine" rev-parse --absolute-git-dir)" "$stage/.git/modules/Plugins/Spine"
   git config --file "$stage/.git/modules/Plugins/Spine/config" core.worktree ../../../../Plugins/Spine

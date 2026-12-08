@@ -43,6 +43,10 @@ that wrap these light objects and register them with their world's `LightEnviron
   and the spot atlas tiles, do not change as the camera moves); the dropped ones follow. A list within its limit is
   left in the order added, and directional lights are never reordered (over `MaxDirectional`, the first four added
   are kept). Insertion sorts, allocation-free.
+- Lights at zero `Intensity` are not shaded: `SelectLights` moves them after the lit ones (within the limit too), and
+  the UBO and the shadow planner take only the leading lit lights (`ShadedPointCount`, `ShadedSpotCount`), so a
+  switched-off lamp costs no shader loop and no shadow map. Without a selection (no camera) a lit light after a dark
+  one is skipped until the next one.
 - `RenderServer.PrepareFrame` selects once per world per frame, before the shadow plan and any UBO write, with the
   camera of the view that renders that world: the root world with the main camera, a `SubViewport`'s own world with
   its camera (every viewport owns its world, so this is per view). A world with no camera that frame keeps its last
@@ -248,10 +252,70 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
   so the fog is right with the camera inside or above it. `amount = 1 − exp(−depth)`.
 - Sun scatter (Godot's `fog_sun_scatter`) adds `dir[0].color · intensity · max(V · toSun, 0)⁸ · FogSunScatter` to the fog
   colour.
+- **Aerial perspective** (`FogAerialPerspective`, 0 by default, Godot's `fog_aerial_perspective`): the fog colour
+  blends from `FogLightColor` (0) to the sky just above the horizon in the view direction (1), sampled from the sharp
+  mip of the baked radiance cube at `max(V.y, 0.05)`, so far geometry fades into the sky's own colour at every hour (blue
+  haze by day, orange towards a sunset, dark at night). It is active only with a sky, `ReflectedLightSource` not
+  `Disabled` and the radiance baked (`kEnvSkySpecular`); otherwise it is silently off and the fog keeps
+  `FogLightColor`. Shaders without the radiance cube keep the authored colour too: `Label3D` text (`Text3D.vk.frag`).
+  The sky pass fogs toward the same horizon colour (the sky-view LUT at `max(dir.y, 0.05)`), so fogged geometry meets
+  the horizon without a seam.
 - **The sky** gets only height fog: the ray to infinite height through the thinning fog, so the horizon fades into the
   fog and the zenith keeps most of its colour. Uniform fog (height density 0) leaves the sky clear (it would otherwise
   turn the whole sky to fog). The sky lighting capture is unfogged.
 - `Mesh.vk.frag` fogs opaque and blended surfaces after emission.
+
+## Day/night cycle
+
+`DayNightCycle` ([DayNightCycle.cs](../../MainframeEngine/Src/Scene/Nodes3D/DayNightCycle.cs),
+[ADR 0292](../../memory/decisions/0292-day-night-cycle.md)) moves a sun and a moon from one `TimeOfDay` and drives the
+light colour, the shadows, the ambient energy and the physical sky's night from them. Physics first: sunlight is warm at
+sunset because the atmosphere says so, not because of a colour curve.
+
+- **Lights.** The node owns two `DirectionalLight3D` children, `Sun` and `Moon`, created in its constructor in that
+  order, so the sun is the world's first directional light (the physical sky's sun and the light shafts' light) all day
+  and night, as long as no other directional light is registered first (the cycle logs a warning when one is). Neither is ever hidden: hiding unregisters a light and showing it appends it at the end, which would
+  make the moon the sky's sun. Lights are placed by direction only; put the node anywhere.
+- **Inputs:** `TimeOfDay` (hours, wrapped into [0, 24); solar time), `DayLengthSeconds` (real seconds per 24 h; 0, the
+  default, pauses), `Latitude` (40), `DayOfYear` (172, the June solstice), `NorthDegrees` (rotates the path about +Y),
+  `SunStepDegrees` (0.25), `SunIlluminance` (1.2, the sun's energy at full transmittance), `MoonEnergy` (0.25),
+  `MoonColor` (0.55, 0.65, 1; sRGB), `NightAmbientFloor` (0.6). **Outputs** for game code: `SunElevation` (degrees),
+  `Daylight` (`smoothstep(−8°, 4°, elevation)`: 0 at night, 1 by day) and `SunSteps`.
+- **Directions.** `SolarPosition.SunDirection(hours, latitude, day, north)`: declination from the day, hour angle from
+  the time; north is −Z, east +X. The moon is the sun's position 12 h later (a full moon every night). A fixed time
+  gives the same frame every run.
+- **Sun colour.** `PhysicalSkySettings.SunTransmittance` towards the sun, divided by its largest channel, is the light's
+  colour; `SunIlluminance` × that channel is its energy (0 below the horizon). `SkyIlluminance` is set to white ×
+  `SunIlluminance`, so the sky's input stays top-of-atmosphere sunlight and the sky attenuates it once
+  ([Sky](sky.md#parameters)). Without a physical sky the transmittance is 1 above the horizon and 0 below.
+- **Moon.** Energy `MoonEnergy` × `smoothstep(−2°, −8°, sun elevation)` × `smoothstep(0°, 5°, moon elevation)`: it fades
+  in as the sun sets and over its own first 5° above the horizon (no pop at moonrise). Stylized: brighter and bluer than
+  a real moon, so the night reads blue and dark rather than black.
+- **Stepping and the shadow cache.** The lights, the sky and the ambient change only when the sun has moved at least
+  `SunStepDegrees` since the last step (`Apply`), never in between. Between steps every light direction is bit-for-bit
+  equal, so `ShadowCacheMode.Staggered` keeps its cascades and the far shadow ([Shadow system](shadow-system.md)), the
+  sky-view LUT is not re-rendered and the lighting capture is not re-baked. At a 24-minute game day a 0.25° step comes
+  about once a second; at a step every cascade re-renders in one frame. A day of a few seconds steps every frame (the
+  honest worst case). Setting `Latitude`, `DayOfYear`, `NorthDegrees`, `SunIlluminance`, `MoonEnergy`, `MoonColor` or
+  `NightAmbientFloor` to a different value forces a step on the next update; the same value does nothing.
+- **Shadow swap.** Only the first shadowed directional light gets cascades. The cycle sets `CastsShadows` on one light
+  at a time: the sun while it is above −4°, the moon below. At −4° both lights are faint, so the hand-over does not show.
+- **Ambient.** With `AmbientSource = Sky` the ambient follows the sky's capture, night glow included. The cycle also
+  scales `WorldEnvironment.AmbientEnergy` by `lerp(NightAmbientFloor, 1, Daylight)` (from the value it found when ready),
+  so nights stay readable.
+- **The physical sky's night** ([Sky → Night](sky.md#night)): each step sets `MoonDirection`, `MoonColor` (fading with
+  the moon light), `StarsRotation` (15° an hour about the celestial pole) and `NightFactor = 1 − Daylight`.
+- **No light probes.** A probe volume is baked for one sun direction; the cycle does not re-bake it, so scenes with a
+  moving sun should not use probes (they go stale and render without them, see Known issues).
+- Allocates nothing per frame (`day-night --count 3`, an allocation gate).
+
+```csharp
+scene.AddChild(new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.1f, StarsEnergy = 1f },
+                                      AmbientSource = AmbientSource.Sky, FogEnabled = true, FogAerialPerspective = 1f });
+scene.AddChild(new DayNightCycle { TimeOfDay = 10.5f, DayLengthSeconds = 24f * 60f }); // after the environment: it reads it when ready
+```
+
+`StarsEnergy = 1f` suits a game camera; the render test scene uses 8 at 640×480 so the stars show at that size.
 
 ## Shadows
 
@@ -291,6 +355,8 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 
 ## Known issues
 
+- A `DirectionalLight3D` added to the world before a `DayNightCycle` becomes the physical sky's sun and takes the shadow
+  cascades; the cycle only warns once when it is ready. Add the cycle first.
 - Over the limits, the lights far from the camera are dropped (ADR 0217) with no warning, and a dropped lamp still
   disappears at once rather than fading out when it leaves the selection. Point-light shadow cubes go to the first
   four shadow-casting lights of the selection in the order added, not to the nearest four.
@@ -302,7 +368,11 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
   the bake stale (it then renders without probes, or re-bakes with `BakeWhenStale`). The probe overlay draws crosses
   near the camera, not SH spheres, and cannot show invalid probes (ADR 0275); the volume is axis-aligned (rotation ignored); the sky irradiance stays a cube (the SH L2 move is
   not needed while set 0 has five images); dynamic objects sample the probes but do not occlude them.
-- Fog has no aerial perspective or volumetric part (froxels wait for compute, ADR 0149).
+- The analytic fog's aerial perspective is one colour per view direction (the sky at the horizon), not Hillaire's
+  per-distance aerial-perspective volume; the volumetric fog (ADR 0171) takes the sun only, no local lights (froxels
+  wait for compute).
+- `DayNightCycle`: no textured or phased moon, no seasons in the moon's path (it is the sun's path 12 h later), and the
+  ambient energy it scales is read once, when it is ready (change `AmbientEnergy` later and the cycle overwrites it).
 
 ## Related docs
 

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using MainframeEngine.Serialization;
+using Silk.NET.Vulkan;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -198,6 +199,17 @@ public sealed class SkyAndPostSettingsTests
         Assert.Contains("rendering.antiAliasing", error.Message, StringComparison.Ordinal);
         Assert.Contains("'Msaa' is not one of None, Fxaa, Taa", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void FogAerialPerspectiveReachesTheFrameUbo()
+    {
+        Assert.Equal(0f, FrameAerial(new WorldEnvironment()));
+        Assert.Equal(0.7f, FrameAerial(new WorldEnvironment { FogAerialPerspective = 0.7f }));
+        Assert.Equal(1f, FrameAerial(new WorldEnvironment { FogAerialPerspective = 3f })); // clamped
+    }
+
+    private static float FrameAerial(WorldEnvironment env) =>
+        FrameData.From(Matrix4x4.Identity, Matrix4x4.Identity, Vector3.Zero, new Extent2D(64, 64), 0f, 1f, env.FrameEnvironment).FogAerial;
 
     private static ProjectSettings Parse(string json) => ProjectSettings.Parse(Encoding.UTF8.GetBytes(json), "test.mfproj");
 }

@@ -23,6 +23,17 @@ float fogHeightIntegral(float y, float density, float height, float heightDensit
 float3 fogLight(float3 viewDir)
 {
     float3 color = frame.fogColor.rgb;
+    // Aerial perspective needs the baked radiance cube: a sky, ReflectedLightSource not Disabled (kEnvSkySpecular) and a
+    // shader with set 0 binding 2. Otherwise (no sky, reflections off, the sky pass, Text3D) the authored colour stays.
+#ifdef MF_RADIANCE_MAP
+    if (frame.fogAerial > 0.0 && (environmentFlags() & kEnvSkySpecular) != 0u)
+    {
+        // Mip 0, the sharp sky just above the horizon: what the sky pass fogs toward (Sky.Physical's fogSky), so far
+        // geometry meets the horizon without a seam. A rough mip averages in the dark ground below the horizon.
+        float3 sky = radianceMap.SampleLevel(float3(viewDir.x, max(viewDir.y, 0.05), viewDir.z), 0.0).rgb;
+        color = lerp(color, sky, frame.fogAerial);
+    }
+#endif
     float scatter = frame.fogParams.w;
     if (scatter > 0.0 && lights.counts.x > 0)
     {
@@ -69,7 +80,9 @@ float3 applyFog(float3 color, float3 worldPos)
 
 // Fogs the sky along a view ray to infinity: only height fog reaches the sky (it thins out upwards), so the horizon
 // fades into the fog and the zenith keeps most of its colour. Uniform fog (height density 0) leaves the sky clear.
-float3 applySkyFog(float3 color, float3 dir)
+// `aerialSky` is the sky colour geometry fog follows at this direction (FogAerialPerspective; the shaders without the
+// radiance cube cannot sample it, so the sky pass fogs toward its own colour: no seam with the fogged geometry).
+float3 applySkyFogAerial(float3 color, float3 dir, float3 aerialSky)
 {
     if (frame.fogColor.a == 0.0 || frame.fogParams.z < 1e-5)
         return color;
@@ -84,5 +97,13 @@ float3 applySkyFog(float3 color, float3 dir)
         float depth = (total - fogHeightIntegral(y0, density, height, heightDensity)) / dir.y;
         amount = 1.0 - exp(-max(depth, 0.0));
     }
-    return lerp(color, fogLight(dir), amount);
+    float3 fog = fogLight(dir);
+    if (frame.fogAerial > 0.0)
+        fog = lerp(fog, aerialSky, frame.fogAerial);
+    return lerp(color, fog, amount);
+}
+
+float3 applySkyFog(float3 color, float3 dir)
+{
+    return applySkyFogAerial(color, dir, color);
 }

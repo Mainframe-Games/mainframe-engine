@@ -152,6 +152,16 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     public float FogSunScatter { get; set; }
 
     /// <summary>
+    /// How far the fog's colour follows the sky (Godot's <c>fog_aerial_perspective</c>): 0 is <see cref="FogLightColor"/>,
+    /// 1 the sky just above the horizon in the view direction (from the sky's baked radiance), so the fog matches the sky
+    /// at every hour. Active only with a <see cref="Sky"/>, <see cref="ReflectedLightSource"/> not
+    /// <see cref="MainframeEngine.ReflectedLightSource.Disabled"/> and the radiance baked; otherwise (and on
+    /// <see cref="Label3D"/> text) the fog silently keeps <see cref="FogLightColor"/>.
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float FogAerialPerspective { get; set; }
+
+    /// <summary>
     /// Fog lit by the sun through its shadow maps, so light shafts fall through gaps in any view (Godot's
     /// <c>volumetric_fog_enabled</c>; ADR 0171): a half-resolution ray march over <see cref="VolumetricFogLength"/> as a
     /// post effect of the main view (and of a post-processed <see cref="SubViewport"/>). Its density follows the height fog's
@@ -239,7 +249,8 @@ public class WorldEnvironment : Node, IRenderResourceOwner
             new Vector4(dir, WindStrength),
             new Vector4(WindFrequency, WindTurbulence, 24f, Math.Clamp(WindGusts, 0f, 1f)),
             new Vector4(fog, FogEnabled ? 1f + start : 0f),
-            new Vector4(FogDensity, FogHeight, FogHeightDensity, FogSunScatter));
+            new Vector4(FogDensity, FogHeight, FogHeightDensity, FogSunScatter),
+            Math.Clamp(FogAerialPerspective, 0f, 1f));
     }
 
     /// <summary>The volumetric fog packed for its post effect (linear colours; ADR 0171). A struct, no allocation.</summary>
@@ -402,15 +413,39 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     private void SyncPhysicalSun(SkyEnvironment env, Sky sky)
     {
         env.Physical = sky.PhysicalSettings;
-        if (_world?.Lights.DirectionalLights is [var light, ..])
+        env.NightSkyColor = sky.NightSkyColor;
+        env.NightSkyEnergy = sky.NightSkyEnergy;
+        env.StarsEnergy = sky.StarsEnergy;
+        env.MoonAngularRadius = sky.MoonAngularRadius;
+        env.MoonDirection = sky.MoonDirection;
+        env.MoonColor = sky.MoonColor;
+        env.StarsRotation = sky.StarsRotation;
+        env.NightFactor = sky.NightFactor;
+        ResolvePhysicalSun(sky, out var direction, out var color, out var intensity);
+        env.SunDirection = direction;
+        env.SunColor = color;
+        env.SunIntensity = intensity;
+    }
+
+    // A DirectionalLight's SkyIlluminance, when set, replaces its Color and Intensity here (the sky then does not
+    // attenuate a sun the caller already coloured with the atmosphere's transmittance).
+    internal void ResolvePhysicalSun(Sky sky, out Vector3 direction, out Vector3 color, out float intensity)
+    {
+        direction = sky.SunDirection;
+        color = sky.SunColor;
+        intensity = 1f;
+        if (_world?.Lights.DirectionalLights is not [var light, ..])
+            return;
+        direction = -light.Direction;
+        if (light is DirectionalLight { SkyIlluminance: { } s })
         {
-            env.SunDirection = -light.Direction;
-            env.SunColor = light.Color;
-            env.SunIntensity = light.Intensity;
+            color = new Vector3(s.X, s.Y, s.Z);
+            intensity = s.W;
         }
         else
         {
-            env.SunIntensity = 1f;
+            color = light.Color;
+            intensity = light.Intensity;
         }
     }
 
@@ -590,6 +625,37 @@ public class Sky : Resource
     /// <summary>The camera's height above sea level, in metres.</summary>
     [Export(Range = "0,20000,1")]
     public float AltitudeMeters { get; set; } = 300f;
+
+    // Night (physical only): the glow, stars and moon disc. The cycle (DayNightCycle) sets the runtime-only ones.
+
+    /// <summary>The night glow's colour (sRGB). It also lights the world through the sky's lighting capture.</summary>
+    [ExportGroup("Night")]
+    [Export]
+    public Vector3 NightSkyColor { get; set; } = new(0.10f, 0.18f, 0.42f);
+
+    /// <summary>The night glow's radiance; 0 (default) = off. Scaled by <see cref="NightFactor"/>.</summary>
+    [Export(Range = "0,16,0.001")]
+    public float NightSkyEnergy { get; set; }
+
+    /// <summary>The stars' brightness; 0 (default) = off. Scaled by <see cref="NightFactor"/>; they fade in a bright sky.</summary>
+    [Export(Range = "0,64,0.01")]
+    public float StarsEnergy { get; set; }
+
+    /// <summary>Angular radius of the moon disc in degrees (default 1.2, about 4.5 × the real moon's).</summary>
+    [Export(Range = "0,10,0.01")]
+    public float MoonAngularRadius { get; set; } = 1.2f;
+
+    /// <summary>World direction towards the moon (runtime; set by <see cref="DayNightCycle"/>).</summary>
+    public Vector3 MoonDirection { get; set; } = Vector3.UnitY;
+
+    /// <summary>The moon disc's colour (sRGB, already scaled by its brightness; zero = no moon; runtime).</summary>
+    public Vector3 MoonColor { get; set; }
+
+    /// <summary>Rotates the star field into the world (runtime; the cycle turns it about the celestial pole).</summary>
+    public Quaternion StarsRotation { get; set; } = Quaternion.Identity;
+
+    /// <summary>0 by day, 1 (default) at night: scales the night glow and the stars (runtime; the cycle sets 1 − daylight).</summary>
+    public float NightFactor { get; set; } = 1f;
 
     /// <summary>The physical-mode properties as the renderer's settings.</summary>
     public PhysicalSkySettings PhysicalSettings => new()

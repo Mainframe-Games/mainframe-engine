@@ -207,6 +207,72 @@ public sealed class LightSelectionTests
     }
 
     [Fact]
+    public void DarkLightsGoLastAndAreNotShaded()
+    {
+        var (env, added) = Points(6);
+        added[1].Intensity = 0f;
+        added[4].Intensity = 0f;
+        var spots = new SpotLight[3];
+        for (var n = 0; n < spots.Length; n++)
+            env.AddLight(spots[n] = new SpotLight { Position = new Vector3(n * 10f, 5, 0), Intensity = n == 0 ? 0f : 1f });
+
+        env.SelectLights(Vector3.Zero);
+
+        // Within the limit too: the lit lights in the order added, then the dark ones.
+        Assert.Equal([added[0], added[2], added[3], added[5], added[1], added[4]], env.PointLights);
+        Assert.Equal([spots[1], spots[2], spots[0]], env.SpotLights);
+        Assert.Equal(4, env.ShadedPointCount);
+        Assert.Equal(2, env.ShadedSpotCount);
+        Assert.Equal([added[0].Position, added[2].Position, added[3].Position, added[5].Position], UboPointPositions(env, Vector3.Zero));
+
+        // Lit again: back to the order added, all shaded.
+        added[1].Intensity = 1f;
+        added[4].Intensity = 1f;
+        spots[0].Intensity = 1f;
+        env.SelectLights(Vector3.Zero);
+        Assert.Equal(added, env.PointLights);
+        Assert.Equal(spots, env.SpotLights);
+        Assert.Equal(6, env.ShadedPointCount);
+    }
+
+    [Fact]
+    public void OverTheLimitDarkLightsLoseToFartherLitOnes()
+    {
+        var (env, added) = Points(24);
+        for (var n = 0; n < 4; n++)
+            added[n].Intensity = 0f; // the nearest four to a camera at the origin
+
+        env.SelectLights(Vector3.Zero);
+
+        Assert.Equal(added[4..20], env.PointLights.Take(LightEnvironment.MaxPoint));
+        Assert.Equal(LightEnvironment.MaxPoint, env.ShadedPointCount);
+    }
+
+    [Fact]
+    public void TheShadowPlannerSkipsDarkLights()
+    {
+        var (env, added) = Points(4, range: 8f);
+        added[0].Intensity = 0f;
+        var camera = new PerspectiveCamera
+        {
+            Position = new Vector3(15, 3, 8),
+            Forward = -Vector3.UnitZ,
+            AspectRatio = 16f / 9f,
+            FieldOfView = 60f,
+            Near = 0.1f,
+            Far = 500f,
+        };
+
+        env.SelectLights(camera.Position);
+        var planner = new ShadowPlanner();
+        planner.Plan(env, camera, Aabb.Empty);
+
+        var cubes = planner.Passes.ToArray().Where(p => p.Kind == ShadowPassKind.CubeFace).ToList();
+        Assert.Equal(3 * 6, cubes.Count);
+        Assert.All(cubes, pass => Assert.NotEqual(added[0], env.PointLights[pass.LightIndex]));
+    }
+
+    [Fact]
     public void SelectingAllocatesNothing()
     {
         var (env, _) = Points(40);

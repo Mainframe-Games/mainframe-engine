@@ -44,12 +44,12 @@ Every sky type, the physical one included, is captured through its own fragment 
 |---|---|
 | Set 0 | The per-frame shared set (`FrameContext`): camera (`invProjection`, `invViewRotation`); `Draw(camera)` calls `EnsureCamera` |
 | Set 1, binding 0 | `CombinedImageSampler` (Panoramic/Cubemap only), one shared set |
-| Push constants | `SkyParams` (96 B, below) |
+| Push constants | `SkyParams` (128 B, below) |
 | Texture | `GpuTexture`, `R8G8B8A8Srgb` (decoded to linear by the sampler), 1 mip. Panoramic: 2D image. Cubemap: 6 layers, `CubeCompatible`, Cube view. Uploaded by the upload queue at the start of the next frame (no queue wait). |
 | Sampler | Linear, ClampToEdge |
 | Pipeline | No vertex input, no cull, **depth test/write off**, no blend, dynamic viewport and scissor, HDR scene pass; layout from `FrameContext.CreatePipelineLayout` |
 
-### `SkyParams` (push constants, 96 B)
+### `SkyParams` (push constants, 128 B)
 
 | Offset | Field |
 |---|---|
@@ -59,6 +59,13 @@ Every sky type, the physical one included, is captured through its own fragment 
 | 48 | `vec4 sunDirection` |
 | 64 | `vec4 sunColorIntensity` (rgb colour, a intensity) |
 | 80 | `vec4 sun` (x = cos of angular radius, y = horizon sharpness, z = 1 in the lighting capture: no sun disk, w = view ray scale for `CustomFov`, 0 meaning 1) |
+| 96 | `vec4 night` (physical only: rgb = night glow, a = stars energy, both × `NightFactor`) |
+| 112 | `vec4 moon` (physical only: xyz = direction towards the moon, w = cos of its angular radius) |
+
+The physical sky repacks the fields it does not use: `groundColor` is the moon disc's linear colour (w = 1 when a moon
+is drawn) and `StarsRotation` (x, y, z, w) is in `skyColor.w`, `horizonColor.w`, `sunDirection.w` and `sun.y` (the
+full list is in `Sky.Physical.vk.frag.slang`'s header). 128 bytes is Vulkan's guaranteed push-constant minimum and
+`FrameContext.PushConstantSize`: the struct cannot grow further.
 
 Colours are authored in sRGB and decoded to linear in the shader; the sun (`SunColor × SunIntensity`,
 20 by default) is an HDR value that the tonemap rolls off instead of clipping
@@ -122,9 +129,13 @@ are Earth's: each coefficient scales Hillaire's Earth value by its ratio to Godo
 
 **The sun** is the world's first `DirectionalLight3D` (towards its +Z axis, Godot's rule for sky shaders), with the light's
 colour × `Energy` as the sun's illuminance; without one, `Sky.SunDirection` and `Sky.SunColor` at energy 1. The
-procedural sky still uses only `Sky.Sun*` (unchanged). The light's own colour stays authored ([Forest decision
-9](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#decisions)): making it follow the atmosphere's transmittance (`AtmosphereModel.SunTransmittance` already computes it) is
-left for a day-night cycle.
+procedural sky still uses only `Sky.Sun*` (unchanged). A light's colour is authored ([Forest decision
+9](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#decisions)) unless something tints it: `PhysicalSkySettings.SunTransmittance(direction)` gives the linear
+fraction of sunlight that reaches the camera through the atmosphere (zero below the horizon), and
+`DirectionalLight3D.SkyIlluminance` (xyz sRGB colour, w energy; null by default) replaces the light's colour × energy as
+the sky's sun. A light whose colour already carries the transmittance sets `SkyIlluminance` to the untinted sunlight, so
+the sky attenuates it once. `DayNightCycle` does exactly that ([Lighting → Day/night cycle](lighting.md#daynight-cycle),
+[ADR 0292](../../memory/decisions/0292-day-night-cycle.md)).
 
 **Units.** The engine's lights carry no 1/π (a white Lambert surface facing a sun of energy E has radiance E), so the
 sky is the physical radiance per unit illuminance × π (`AtmosphereModel.RadianceScale`): it keeps the real ratio of
@@ -132,6 +143,25 @@ sky to sunlit ground. With the default exposure (1.3), a midday sky next to a `D
 blue zenith of about (62, 100, 152) and a paler, brighter horizon over a sunlit mid-grey floor. The sun disc is
 `illuminance × transmittance(camera → sun) × 2000` (`SunDiscRadiance`): far below the physical ≈ 46 000 so it never
 overflows the half-float targets, and still white after the tonemap.
+
+### Night
+
+The physical sky renders nothing once the sun is well below the horizon, so it has night terms of its own, added to the
+atmosphere in `Sky.Physical.vk.frag` and all off by default (`Sky`, "Night" group):
+
+| Property | Default | Effect |
+|---|---|---|
+| `NightSkyColor` | (0.10, 0.18, 0.42) | the night glow's colour (sRGB): a uniform radiance that stands in for moonlit sky and airglow |
+| `NightSkyEnergy` | 0 (off) | the glow's radiance. It is in the lighting capture, so ambient and reflections turn blue at night. Keep it low (0.05–0.2 at the default exposure): the sky should darken and keep its gradient, not read as a blue day |
+| `StarsEnergy` | 0 (off) | the star field's brightness; stars fade out where the atmosphere is bright (`kStarFade`), so they appear after dusk |
+| `MoonAngularRadius` | 1.2° | the moon disc (about 4.5 × the real moon) |
+| `MoonDirection`, `MoonColor`, `StarsRotation`, `NightFactor` | runtime | set by `DayNightCycle`: the moon's direction and disc colour (zero = no moon), the stars' turn about the celestial pole, and 1 − daylight, which scales the glow and the stars (1 by default, so a sky without a cycle shows its night terms in full) |
+
+Stars are a hashed field on an octahedral grid of 512² direction cells (a star in about 48 % of them), each a Gaussian
+in true angle at least 0.75 px wide (up to 1.7 mrad) with its total brightness kept as it widens, so stars do not
+shimmer as the camera turns. Stars and the moon disc are hidden by the planet and left out of the lighting capture (too
+small to light anything, and noise in the bake); the glow goes in. The night terms ride in the 128-byte push constants
+(`night`, `moon`, and fields the physical mode leaves unused; see [`SkyParams`](#skyparams-push-constants-128-b)).
 
 ### LUTs and passes
 
@@ -231,7 +261,15 @@ atmosphere LUTs rendered once and the sky view once for a still sun. `sky-physic
 frame, with auto exposure, glow and FXAA) is an allocation gate (0 B). Unit tests (`SkyAndPostSettingsTests`) cover the
 Godot defaults and their scaling, `AtmosphereModel`'s zenith transmittance against Earth's optical depths, a red sunset
 transmittance, a blue single-scattered zenith and an orange sunset glow, normalized phase functions, and the `Sky`
-exports' round trip.
+exports' round trip; `SunTransmittanceTests` and `SkyNightParamsTests` cover the public transmittance, `SkyIlluminance`
+and the night parameters' packing.
+
+The day/night cycle ([ADR 0292](../../memory/decisions/0292-day-night-cycle.md)): `DayNightTests` renders `day-night`
+(a `DayNightCycle` at latitude 40 on day 172 over boxes and a grey ground, a low night glow and stars, sky ambient and
+aerial-perspective fog, a fixed exposure) at noon, at sunset (19.25 h, the sun 1.7° up) and at night (3 h, the moon 49°
+up in frame) against goldens; it checks that the lit ground's R/B at sunset is over 1.5 × noon's, and that the night is
+blue (mean B > mean R), readable (mean luminance > 0.03) and under a quarter of noon's luminance. `day-night --count 3`
+(a day every 2 s: the sun steps every frame) is an allocation gate (0 B).
 
 ## Known issues
 
@@ -242,8 +280,10 @@ exports' round trip.
 - Cubemap faces must be square and equal-sized (checked); a Panoramic or Cubemap sky without paths throws.
 - The panorama is sampled without mips (the longitude seam would select the smallest mip).
 - Physical sky: no clouds; the camera's scene height does not change the atmosphere (`AltitudeMeters` is fixed); the
-  sky-view LUT's horizon row blends sky and ground in a thin band (Hillaire's parameterization); a sunset light keeps its
-  authored colour.
+  sky-view LUT's horizon row blends sky and ground in a thin band (Hillaire's parameterization).
+- Stars are capped at 1.7 mrad: where a pixel is wider than 2.3 mrad (a wide field of view at a low resolution, such as
+  the 640 × 480 render tests at 80°) they are narrower than 0.75 px and dimmer, so `StarsEnergy` needs raising there.
+- The moon is a plain disc, full every night (no phase or texture); it moves 12 h behind the sun on the sun's path.
 
 ## Related docs
 

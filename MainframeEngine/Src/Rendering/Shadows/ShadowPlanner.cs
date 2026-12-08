@@ -231,7 +231,7 @@ internal sealed class ShadowPlanner
         }
 
         var spots = lights.SpotLights;
-        var numSpot = Math.Min(Math.Min(spots.Count, ShaderLimits.MaxSpotLights), ShaderLimits.MaxShadowSpot);
+        var numSpot = Math.Min(lights.ShadedSpotCount, ShaderLimits.MaxShadowSpot);
         for (var i = 0; i < numSpot; i++)
         {
             if (spots[i].CastsShadows && _atlasCount < ShaderLimits.MaxShadowAtlasMaps)
@@ -253,7 +253,7 @@ internal sealed class ShadowPlanner
             PlanAtlasMap(k, lights, haveCamera, projection, inverseView, near, far, casterBounds);
 
         var points = lights.PointLights;
-        var numPoint = Math.Min(points.Count, ShaderLimits.MaxPointLights);
+        var numPoint = lights.ShadedPointCount;
 
         // One cube array holds every point shadow (ADR 0285: the Android baseline's 16 sampled images per stage), so
         // they all take the largest resolution among them.

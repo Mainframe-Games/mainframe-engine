@@ -102,7 +102,9 @@ public class LightEnvironment
     /// frame's selection keeps its slots unless a challenger scores better by a margin (<see cref="SelectionMarginFraction"/>,
     /// <see cref="SelectionMarginDistance"/>), so lights at the cutoff do not flicker. The selected lights stay in the order
     /// they were added, as an under-limit list does: their UBO slots and which of them cast shadows do not change as the
-    /// camera moves. A list within its limit is left alone (in the order added). Directional lights are never reordered.
+    /// camera moves. A list within its limit is left alone (in the order added). Lights at zero intensity go after the lit
+    /// ones and are not shaded (<see cref="ShadedPointCount"/>): a switched-off lamp costs nothing. Directional lights are
+    /// never reordered.
     /// Allocation-free.
     /// </remarks>
     public void SelectLights(Vector3 cameraPosition)
@@ -114,7 +116,14 @@ public class LightEnvironment
     private static void SelectNearest<T>(List<T> list, int max, Vector3 cameraPosition, ref bool reordered) where T : Light
     {
         var lights = CollectionsMarshal.AsSpan(list);
-        if (lights.Length <= max)
+        var lit = 0;
+        foreach (var light in lights)
+        {
+            if (light.Intensity != 0f)
+                lit++;
+        }
+
+        if (lights.Length <= max && lit == lights.Length)
         {
             if (reordered)
                 SortByRegistration(lights); // back under the limit: the order added, as if never selected
@@ -125,6 +134,18 @@ public class LightEnvironment
         for (var n = 0; n < lights.Length; n++)
         {
             var light = lights[n];
+            if (light.Intensity == 0f)
+            {
+                light.SelectionKey = float.PositiveInfinity; // dark: after every lit light, never shaded
+                continue;
+            }
+
+            if (lights.Length <= max)
+            {
+                light.SelectionKey = 0f; // every lit light fits: they keep the order added
+                continue;
+            }
+
             var score = MathF.Max(0f, Vector3.Distance(cameraPosition, light.Position) - light.SelectionRange);
             // The first max are last frame's selection (or the first added): they win unless clearly beaten.
             light.SelectionKey = n < max ? score - (SelectionMarginDistance + SelectionMarginFraction * score) : score;
@@ -140,8 +161,26 @@ public class LightEnvironment
             lights[m + 1] = light;
         }
 
-        SortByRegistration(lights[..max]);
+        SortByRegistration(lights[..Math.Min(max, lit)]);
         reordered = true;
+    }
+
+    /// <summary>
+    /// How many point lights the UBO holds and the shadow planner takes: the leading lit ones, at most
+    /// <see cref="MaxPoint"/>. <see cref="SelectLights"/> puts lights at zero intensity after the lit ones.
+    /// </summary>
+    internal int ShadedPointCount => ShadedCount(PointLights, MaxPoint);
+
+    /// <summary><see cref="ShadedPointCount"/> for spot lights (at most <see cref="MaxSpot"/>).</summary>
+    internal int ShadedSpotCount => ShadedCount(SpotLights, MaxSpot);
+
+    private static int ShadedCount<T>(List<T> list, int max) where T : Light
+    {
+        var count = Math.Min(list.Count, max);
+        var n = 0;
+        while (n < count && list[n].Intensity != 0f)
+            n++;
+        return n;
     }
 
     private static bool Precedes(Light a, Light b) =>
@@ -189,8 +228,8 @@ public class LightEnvironment
         var i = MemoryMarshal.Cast<byte, int>(ubo);
 
         int numDir   = directLights ? Math.Min(DirectionalLights.Count, MaxDirectional) : 0;
-        int numPoint = directLights ? Math.Min(PointLights.Count,       MaxPoint) : 0;
-        int numSpot  = directLights ? Math.Min(SpotLights.Count,        MaxSpot) : 0;
+        int numPoint = directLights ? ShadedPointCount : 0;
+        int numSpot  = directLights ? ShadedSpotCount : 0;
 
         // Header
         var ambient = _ambientLinear * AmbientEnergy;

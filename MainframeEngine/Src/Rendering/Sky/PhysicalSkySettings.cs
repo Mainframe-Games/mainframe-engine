@@ -55,6 +55,16 @@ public readonly record struct PhysicalSkySettings
     /// <summary>The camera's height above sea level, in metres (the scene's own Y is not added).</summary>
     public float AltitudeMeters { get; init; } = 300f;
 
+    /// <summary>
+    /// Linear RGB fraction (0-1) of the sun's light that reaches the camera (<see cref="AltitudeMeters"/>) through this
+    /// atmosphere, with the sun towards <paramref name="directionTowardsSun"/> (world space, +Y up). Zero when the sun is
+    /// below the horizon (<c>Y &lt; 0</c>), even where the planet's limb would still let a sliver through.
+    /// </summary>
+    public Vector3 SunTransmittance(Vector3 directionTowardsSun) =>
+        directionTowardsSun.Y < 0f
+            ? Vector3.Zero
+            : AtmosphereModel.SunTransmittance(ToAtmosphere(), AltitudeMeters, directionTowardsSun);
+
     /// <summary>The atmosphere these settings describe, in per-kilometre coefficients.</summary>
     internal AtmosphereParameters ToAtmosphere()
     {

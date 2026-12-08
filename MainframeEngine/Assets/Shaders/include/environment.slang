@@ -9,6 +9,9 @@
 
 #include "lights_data.slang"
 
+// Defined once the radiance cube is declared: fog.slang samples it for the aerial perspective only when it is.
+#define MF_RADIANCE_MAP 1
+
 [[vk::binding(2, 0)]] SamplerCube radianceMap;
 [[vk::binding(3, 0)]] SamplerCube irradianceMap;
 [[vk::binding(4, 0)]] Sampler2D   brdfLut;
