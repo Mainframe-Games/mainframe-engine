@@ -34,10 +34,24 @@ public readonly record struct LogEntry(
         _ => "LOG",
     };
 
+    /// <summary>The console and file lines' source tag, padded so the level column lines up: <c>[Engine] </c> or <c>[Game]   </c>.</summary>
+    public static string SourceLabel(LogSource source) => source == LogSource.Engine ? "[Engine] " : "[Game]   ";
+
+    /// <summary>The console and file lines' level tag, padded so the message column lines up: <c>[INFO]  </c>, <c>[ERROR] </c>.</summary>
+    public static string LevelLabel(Log.Level level) => level switch
+    {
+        Log.Level.Debug => "[Debug] ",
+        Log.Level.Info => "[INFO]  ",
+        Log.Level.Warning => "[WARN]  ",
+        Log.Level.Error => "[ERROR] ",
+        Log.Level.Fatal => "[FATAL] ",
+        _ => "[LOG]   ",
+    };
+
     /// <summary>
-    /// One line: <c>2026-10-05T12:00:00.123Z [WARN] engine Audio: message</c> (<c>game Net: …</c> for the game's own
-    /// entries; no <c>Name: </c> without a category), plus <c>(File.cs:12 Member)</c> when <paramref name="includeCallSite"/>.
-    /// Used by the file sink and tools.
+    /// One line, laid out like the console's: <c>[2026-10-05T12:00:00.123Z] [Engine] [WARN]  Audio: message</c>
+    /// (<c>[Game]</c> for the game's own entries; no <c>Name: </c> without a category), plus <c>(File.cs:12 Member)</c>
+    /// when <paramref name="includeCallSite"/>. Used by the file sink and tools.
     /// </summary>
     public string Format(bool includeCallSite)
     {
@@ -50,25 +64,14 @@ public readonly record struct LogEntry(
     public void AppendTo(StringBuilder builder, bool includeCallSite)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        builder.Append(Timestamp.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))
-            .Append(" [").Append(LevelTag(Level)).Append("] ");
-        this.AppendSourceAndCategory(builder);
+        builder.Append('[').Append(Timestamp.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))
+            .Append("] ").Append(SourceLabel(Source)).Append(LevelLabel(Level));
+        if (Category.Length > 0)
+            builder.Append(Category).Append(": ");
         builder.Append(Message);
         if (includeCallSite && CallerFile.Length > 0)
             builder.Append(" (").Append(Path.GetFileName(CallerFile)).Append(':')
                 .Append(CallerLine.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(CallerMember).Append(')');
-    }
-}
-
-/// <summary>Shared by the sinks: the <c>engine Audio: </c> / <c>game Net: </c> / <c>game </c> part of a line.</summary>
-public static class LogEntryFormat
-{
-    public static void AppendSourceAndCategory(this in LogEntry entry, StringBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        builder.Append(Log.SourceTag(entry.Source)).Append(' ');
-        if (entry.Category.Length > 0)
-            builder.Append(entry.Category).Append(": ");
     }
 }
 

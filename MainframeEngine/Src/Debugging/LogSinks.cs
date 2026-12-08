@@ -4,10 +4,11 @@ using System.Text;
 namespace MainframeEngine;
 
 /// <summary>
-/// Writes entries to <see cref="Console.Out"/> in colour: <c>[12:00:00.123] [INFO] [engine] Audio: message</c> for the
-/// engine's own entries, <c>[12:00:00.123] [INFO] [game] Net: message</c> for the game's (<see cref="LogEntry.Source"/>),
+/// Writes entries to <see cref="Console.Out"/> in colour: <c>[12:00:00.123] ⚙ Engine [INFO]  Audio: message</c> for the
+/// engine's own entries, <c>[12:00:00.123] ◆ Game   [INFO]  Net: message</c> for the game's (<see cref="LogEntry.Source"/>),
 /// plus the call site while <see cref="Log.Level.Verbose"/> is set. Grey timestamp, the rest of the line in the level's
-/// colour (debug white, info blue, warning yellow, error/fatal red), the source tag in its own colour. Registered by default (<see cref="Log.ConsoleSink"/>).
+/// colour (debug white, info blue, warning yellow, error/fatal red), the source tag in its own colour. Redirected output (and a non-UTF-8 console) prints
+/// <c>[Engine]</c>/<c>[Game]</c> instead of the symbols, as the log file does. Registered by default (<see cref="Log.ConsoleSink"/>).
 /// </summary>
 public sealed class ConsoleLogSink : ILogSink
 {
@@ -21,6 +22,10 @@ public sealed class ConsoleLogSink : ILogSink
     // 256-colour purple: themes often remap the 16-colour magenta to a red-pink, and red is for errors.
     private static readonly string Purple = Plain ? string.Empty : "\x1b[38;5;141m";
     private static readonly string Green = Plain ? string.Empty : "\x1b[92m";
+    // Symbols only on a UTF-8 terminal (a Windows console code page prints '?'); redirected output keeps the file's text tags.
+    private static readonly bool Symbols = !Plain && Console.OutputEncoding.CodePage == 65001;
+    private static readonly string EngineLabel = Symbols ? "⚙ Engine " : LogEntry.SourceLabel(LogSource.Engine);
+    private static readonly string GameLabel = Symbols ? "◆ Game   " : LogEntry.SourceLabel(LogSource.Game);
 
     private readonly Lock _gate = new();
 
@@ -41,10 +46,10 @@ public sealed class ConsoleLogSink : ILogSink
         };
         var local = entry.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
         var builder = new StringBuilder(entry.Message.Length + 64);
-        builder.Append(Grey).Append('[').Append(local).Append("] ").Append(color)
-            .Append('[').Append(LogEntry.LevelTag(entry.Level)).Append("] ")
+        builder.Append(Grey).Append('[').Append(local).Append("] ")
             .Append(entry.Source == LogSource.Engine ? Purple : Green)
-            .Append('[').Append(Log.SourceTag(entry.Source)).Append("] ").Append(color);
+            .Append(entry.Source == LogSource.Engine ? EngineLabel : GameLabel).Append(color)
+            .Append(LogEntry.LevelLabel(entry.Level));
         if (entry.Category.Length > 0)
             builder.Append(entry.Category).Append(": ");
         builder.Append(entry.Message);

@@ -224,7 +224,7 @@ public sealed class LogRoutingTests : IDisposable
     {
         Log.Info("[Window] routing-12");
 
-        Assert.Contains("[INFO] [game] Window: routing-12", _console.ToString(), StringComparison.Ordinal);
+        Assert.Contains("[Game]   [INFO]  Window: routing-12", _console.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -351,8 +351,8 @@ public sealed class LogSinkTests : IDisposable
         }
 
         var lines = File.ReadAllText(Path.Combine(_directory, "game.log")).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("2026-10-05T01:02:03.456Z [INFO] game Audio: hello ✓", lines[0]);
-        Assert.Equal("2026-10-05T01:02:03.456Z [WARN] game careful (File.cs:12 Member)", lines[1]);
+        Assert.Equal("[2026-10-05T01:02:03.456Z] [Game]   [INFO]  Audio: hello ✓", lines[0]);
+        Assert.Equal("[2026-10-05T01:02:03.456Z] [Game]   [WARN]  careful (File.cs:12 Member)", lines[1]);
         Assert.DoesNotContain('\r', File.ReadAllText(Path.Combine(_directory, "game.log")));
     }
 
@@ -418,7 +418,7 @@ public sealed class LogSinkTests : IDisposable
         }
 
         var text = File.ReadAllText(Path.Combine(_directory, "burst.log"));
-        var written = text.Split('\n').Count(l => l.Contains("] game burst ", StringComparison.Ordinal));
+        var written = text.Split('\n').Count(l => l.Contains("[Game]   [INFO]  burst ", StringComparison.Ordinal));
         Assert.Equal(2000, written + dropped);
         if (dropped > 0)
             Assert.Contains("log entries were dropped", text, StringComparison.Ordinal);
@@ -464,9 +464,9 @@ public sealed class LogSinkTests : IDisposable
     [Fact]
     public void LogEntryFormatsOneLine()
     {
-        Assert.Equal("2026-10-05T01:02:03.456Z [ERROR] game Net: lost (File.cs:12 Member)",
+        Assert.Equal("[2026-10-05T01:02:03.456Z] [Game]   [ERROR] Net: lost (File.cs:12 Member)",
             Entry("lost", Log.Level.Error, "Net").Format(includeCallSite: true));
-        Assert.Equal("2026-10-05T01:02:03.456Z [Debug] game x", Entry("x", Log.Level.Debug).Format(includeCallSite: false));
+        Assert.Equal("[2026-10-05T01:02:03.456Z] [Game]   [Debug] x", Entry("x", Log.Level.Debug).Format(includeCallSite: false));
     }
 
     [Fact]
