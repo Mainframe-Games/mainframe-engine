@@ -268,7 +268,7 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
 ## Day/night cycle
 
 `DayNightCycle` ([DayNightCycle.cs](../../MainframeEngine/Src/Scene/Nodes3D/DayNightCycle.cs),
-[ADR 0291](../../memory/decisions/0291-day-night-cycle.md)) moves a sun and a moon from one `TimeOfDay` and drives the
+[ADR 0292](../../memory/decisions/0292-day-night-cycle.md)) moves a sun and a moon from one `TimeOfDay` and drives the
 light colour, the shadows, the ambient energy and the physical sky's night from them. Physics first: sunlight is warm at
 sunset because the atmosphere says so, not because of a colour curve.
 

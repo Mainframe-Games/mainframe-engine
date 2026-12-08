@@ -1,4 +1,4 @@
-# ADR 0291 — Day/night cycle: physics first, a sun and a moon as child lights, stepped for the shadow cache
+# ADR 0292 — Day/night cycle: physics first, a sun and a moon as child lights, stepped for the shadow cache
 
 - **Date:** 2026-12-05
 - **Status:** accepted
