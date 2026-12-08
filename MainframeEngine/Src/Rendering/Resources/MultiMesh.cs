@@ -71,6 +71,13 @@ public sealed class MultiMesh : Resource
     } = -1;
 
     /// <summary>
+    /// Instances a compute pass writes on the GPU, drawn instead of <see cref="Transforms"/> (and <see cref="InstanceCount"/>,
+    /// <see cref="VisibleInstanceCount"/>, <see cref="CustomAabb"/>): the source's own count, bounds and level
+    /// (docs/design/compute.md#gpu-instance-sources). Null (the default) draws the transforms. Runtime only: not saved.
+    /// </summary>
+    public GpuInstanceSource? GpuInstances { get; set; }
+
+    /// <summary>
     /// Bounds to use instead of computing them from the instances (<see cref="GetAabb"/>), in the instance node's space;
     /// <see cref="Aabb.Empty"/> (the default) computes them. Set it when <see cref="VisibleInstanceCount"/> changes often
     /// (each change otherwise walks the drawn instances once). Runtime only: not saved.

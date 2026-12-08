@@ -242,8 +242,9 @@ Phase 5 (two-phase occlusion, optional):
 
 - [x] Phase 1 ([Compute](../compute.md)): public `ComputeShader`, `GpuStorageBuffer<T>`, `ComputePass` (declared access, derived barriers, push
   data, zones), `ComputeStage`, `ReadbackAsync`; `MeshSkinner` on it; docs `gpu-resources.md`, new `compute.md`.
-- [ ] Phase 2: public `GpuInstanceSource` + `DrawArgs`; indirect draws in colour/prepass/shadow/object-id;
-  `PreviousInstances` motion vectors; docs `materials-and-meshes.md`.
+- [x] Phase 2 ([Compute → GPU instance sources](../compute.md#gpu-instance-sources)): public `GpuInstanceSource`
+  (a count buffer instead of `DrawArgs`), `MultiMesh.GpuInstances`, `MeshInstanceData`; indirect draws in
+  colour/prepass/shadow/object-id; `PreviousInstances` motion vectors; docs `compute.md`, `materials-and-meshes.md`.
 - [ ] Phase 3: `GpuCulling` on `MultiMeshInstance3D`: upload, batched cull kernel, per-LOD compaction, visibility
   ranges, per-shadow-pass frustums; docs `rendering-features.md`.
 - [ ] Phase 4: Hi-Z pyramid in `AfterPrepass`, last-frame reprojection, occlusion test, cut handling.

@@ -117,7 +117,8 @@ bounds), `AnimationPlayerTests` (playback, crossfades, queue, events, process mo
 [Animation and skinning → Testing](animation.md#testing).
 
 Compute (docs/design/compute.md) has `Rendering/ComputeShaderBuildTests` (a kernel's layout from slangc's reflection,
-refused bindings, the build and its lock, with slangc) and `Rendering/ComputePassTests` (a pass's setup checks); see
+refused bindings, the build and its lock, with slangc), `Rendering/ComputePassTests` (a pass's setup checks) and
+`Rendering/GpuInstanceSourceTests` (GPU instance sources' checks); see
 [Compute → Testing](compute.md#testing).
 
 Projects and tooling (M10, engine side) have suites under [`Project/`](../../Tests/MainframeEngine.Tests/Project/)
@@ -237,7 +238,9 @@ sequenceDiagram
   hammer and torch; self-checks the skinning dispatches and a pick on the raised hand; golden) and `skinned-crowd`
   (`--count` characters, default 12, crossfading: the 0 B gate with the prepass and TAA, and the 120 fps budget),
   `compute-readback`, `compute-chain` and `compute-dispose` (the public compute API: readback values and latency, passes
-  across both stages, the 0 B gate, named GPU zones, disposal mid-run; self-checked; [Compute → Testing](compute.md#testing)), `canvas-group` (#109: overlapping
+  across both stages, the 0 B gate, named GPU zones, disposal mid-run; self-checked; [Compute → Testing](compute.md#testing)),
+  `gpu-instances` (GPU instance sources: 3 of 10 instances a pass writes, drawn indirect in every pass; `--count` 0–3:
+  still with a golden and picks, moving with and without last frame's instances, bounds outside the frustums), `canvas-group` (#109: overlapping
   squares in canvas groups faded by `Modulate` and `SelfModulate`; pixel checks against Godot's values, no golden), the forest-slice
   scenes (ADR 0151) `vertex-colors`, `multimesh` (`--count` instances, default 1 000; self-checked) and `foliage-wind`
   (`--count 1`: no wind) ([Materials & meshes → testing](materials-and-meshes.md#testing)), and `terrain` (G8a: a

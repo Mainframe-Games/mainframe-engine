@@ -4,8 +4,8 @@
 
 How a game or engine subsystem runs its own compute kernels every frame: a Slang kernel built ahead by mf-shaders, GPU
 buffers from the engine's allocator, passes with declared access from which the engine derives the barriers, and
-results read back to the main thread. This is phase 1 of [GPU-driven rendering](future/gpu-driven-rendering.md); phase
-2 lets draws read buffers these passes write. The types are backend-neutral in shape (named bindings, declared access,
+results read back to the main thread; and draws whose instances and count those passes write ([GPU instance
+sources](#gpu-instance-sources)). These are phases 1 and 2 of [GPU-driven rendering](future/gpu-driven-rendering.md). The types are backend-neutral in shape (named bindings, declared access,
 push data ≤ 128 B), so M11's [backend abstraction](future/rendering-backend-abstraction.md) can replace the Vulkan
 recording under them without changing their surface.
 
@@ -41,6 +41,8 @@ agents.ReadbackAsync(0, 16, data => Log.Info($"first agent at {data[0].Position}
 | `ComputePass`, `ComputeBindings`, `ComputeStage` | [ComputePass.cs](../../MainframeEngine/Src/Rendering/Compute/ComputePass.cs) | One dispatch per frame with its bindings, push data and `Problems()` |
 | `ComputeScheduler` | [ComputeScheduler.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeScheduler.cs) | internal — the render server's passes per stage, their sets, barriers and the readback ring |
 | `ComputeKernel`, `ComputeBarriers` | [ComputeKernel.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeKernel.cs) | internal — a kernel's Vulkan objects, and the barriers (also used by `MeshSkinner`) |
+| `GpuInstanceSource`, `MultiMesh.GpuInstances`, `MeshInstanceData` | [GpuInstanceSource.cs](../../MainframeEngine/Src/Rendering/Compute/GpuInstanceSource.cs), [MeshVertex.cs](../../MainframeEngine/Src/Rendering/Meshes/MeshVertex.cs) | A list of instances and a count a pass writes, drawn by a `MultiMesh` |
+| `MultiMeshGpu` (GPU sources), `MeshRenderer.RecordIndirectArgs` | [MultiMeshGpu.cs](../../MainframeEngine/Src/Rendering/Meshes/MultiMeshGpu.cs), [MeshRenderer.cs](../../MainframeEngine/Src/Rendering/Meshes/MeshRenderer.cs) | internal — a source's indirect commands, and their per-frame count copies |
 
 ## Writing and building kernels
 
@@ -94,6 +96,55 @@ waited, and the callback runs on the main thread before that frame's `BeforeShad
 `IVulkanContext.MaxFramesInFlight` frames after the request. The span is valid only during the call. A readback of a
 buffer disposed in the meantime is dropped. Pass a cached delegate and nothing is allocated once the arrays are warm.
 
+## GPU instance sources
+
+A pass can write the instances a `MultiMesh` draws (phase 2). The engine draws them in the colour pass, the depth
+prepass, the object-id pass and every shadow pass, with one `vkCmdDrawIndexedIndirect` per surface (drawCount 1,
+firstInstance 0: ADR 0285's baseline, no `multiDrawIndirect` or `drawIndirectCount`).
+
+```csharp
+var all = new GpuStorageBuffer<Agent>(count);                                          // the game's own data
+var visible = new GpuStorageBuffer<MeshInstanceData>(cap, GpuBufferUsage.Vertex);      // the list the cull appends to
+var counts = new GpuStorageBuffer<uint>(1);                                            // its append counter
+var cull = new ComputePass("Crowd cull")
+{
+    Kernel = cullKernel,
+    Bindings = { ["agents"] = all.Read(), ["visible"] = visible.ReadWrite(), ["counts"] = counts.ReadWrite() },
+};
+render.AddComputePass(clearCounts, ComputeStage.BeforeShadows);                        // counts[0] = 0 each frame
+render.AddComputePass(cull, ComputeStage.BeforeShadows);
+multimesh.GpuInstances = new GpuInstanceSource(visible, counts, countIndex: 0)
+{
+    Bounds = cityBounds,          // world: the CPU culls the whole source with it (camera and shadow frustums)
+    Lod = 1,                      // the mesh level it draws; one source (and MultiMesh) per level
+    PreviousInstances = last,     // optional: last frame's instances at the same indices, for motion vectors
+};
+```
+
+- **The list** is `MeshInstanceData` (84 bytes, 21 words: the world matrix, the object id, `INSTANCE_CUSTOM` as four
+  halves, `INSTANCE_ID`, the decal mask). Bind it in the kernel as `RWStructuredBuffer<uint>` and write 21 words per
+  instance: std430 would pad a struct holding a `float4x4` to 96 bytes. Instances are in world space (the node's
+  transform does not apply); write the node's `ObjectId` for picking. The list must be created with
+  `GpuBufferUsage.Vertex`.
+- **The count** is element `countIndex` of a `GpuStorageBuffer<uint>`, any layout (several levels' counters in one
+  buffer, or a counter inside a larger record). The kernel owns it: reset it each frame before appending (a clear pass,
+  or keep last frame's), and keep it at most the list's length: nothing clamps it.
+- **When:** write the list and the count in `BeforeShadows`. Right after that stage, `MeshRenderer.RecordIndirectArgs`
+  writes each surface's command (its index range at the source's `Lod`, with `vkCmdUpdateBuffer`, only when it changed)
+  and copies the count into each command's `instanceCount` (`vkCmdCopyBuffer`, 4 bytes per surface). The commands
+  belong to the node, so a mesh with several surfaces draws each one, and the game never writes index ranges.
+- **Barriers:** before the copies, the counts' writers (compute, uploads) and last frame's indirect reads and copies;
+  after them, transfer → indirect reads. The list's own writes reach the vertex input through the stage's end barrier.
+- **Culling and levels:** the source's `Bounds` replace the multimesh's bounds (and the node's `CustomAabb`) for the
+  frustum, shadow-caster and visibility-range tests; `Bounds` left empty draws nothing. The level is the source's, not
+  picked by distance (the kernel picks levels by appending to one source per level).
+- **Motion vectors:** the prepass binds `PreviousInstances` at binding 3; without it, the list itself (zero velocity).
+- **Buffers** belong to the caller; the renderer creates them on its device if no pass has. A disposed list or count
+  buffer draws nothing. Setting `GpuInstances` back to null draws the transforms again.
+- **Statistics:** `MeshDrawStats.IndirectDrawCalls` counts the indirect draws of every pass (also counted in that pass's
+  draws). Their instances are unknown to the CPU, so they are not in `MultiMeshInstances` or `Triangles`.
+- Probes do not bake GPU instances (`ProbeBakeScene` reads the transforms).
+
 ## Disposal
 
 `GpuStorageBuffer`, `ComputeShader` and a removed pass's descriptor pool go through the deletion queue, so disposing
@@ -105,6 +156,12 @@ kernels belong to the game.
 
 - Unit: `ComputeShaderBuildTests` (the layout from a reflection fixture, refused bindings; with slangc, the build, its
   lock and the stale check), `ComputePassTests` (the setup checks).
+- Unit: `GpuInstanceSourceTests` (vertex lists, the count index, the level, the 84-byte `MeshInstanceData`).
+- Render (`GpuInstanceTests`, scene `gpu-instances` in `Scenes/GpuInstanceScenes.cs`): `GpuInstancesDrawWrittenCount`
+  (a pass appends 3 of 10 boxes: the golden shows those 3 and their shadows; the count read back is 3; the colour,
+  prepass and shadow passes draw indirect; a pick of a drawn box is the node, of an empty slot the floor),
+  `GpuInstancesWriteMotionVectors`, `GpuInstancesWithoutPreviousHaveNoVelocity` (the velocity view),
+  `GpuInstancesCulledByBounds` (no indirect draw), `GpuInstancesAllocateNothingPerFrame`.
 - Render (`ComputeTests`, scenes in `Scenes/ComputeScenes.cs`): `ComputePassWritesAndReadsBack`,
   `ComputePassBarrierBetweenPasses` (three passes over two stages), `ComputePassesAndReadbackAllocateNothingPerFrame`,
   `EachComputePassIsAGpuZoneNamedAfterIt`, `ComputePassDisposeDefersToDeletions`; and `SkinnedTests`, unchanged, for
@@ -120,6 +177,16 @@ kernels belong to the game.
 - `AfterPrepass` runs once per frame for the main view, not per sub-viewport.
 
 ## Changes from the proposal
+
+Phase 2:
+
+- No `DrawArgs` type: the count is an element of any `GpuStorageBuffer<uint>`, and the engine owns the indirect
+  commands (one per surface, per node) and copies the count into them. Meshes with several surfaces draw right, and the
+  kernel needs no knowledge of index ranges.
+- `GpuInstanceSource.Lod` pins the level (the proposal had one source per LOD slot of a shared argument buffer).
+- `MeshDrawStats.IndirectDrawCalls` is new; the scenario tests' names are the proposal's.
+
+Phase 1:
 
 - A `Read` binding on a writable slot is refused in every build, not only in Debug: the check runs only when bindings
   change, and the behaviour should not differ between builds.
