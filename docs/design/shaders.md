@@ -320,6 +320,9 @@ undefined identifier 'x'`. No `#line` directives are generated, so slangc 2026.1
 needed them, cannot happen. A shader without its layout file loads with no parameters and draws with the default
 material (a warning).
 
+Compute kernels (`x.comp.slang`) build in the same run: one slangc run each, writing `x.comp.slang.spv`, a layout and a
+lock the same way ([Compute → Writing and building kernels](compute.md#writing-and-building-kernels)).
+
 ### Editor support
 
 `.slang` is the shader-slang VS Code extension's own language (slangd underneath): diagnostics, completion on `s.` and

@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "kind": "compute",
+  "pushSize": 8,
+  "groupSize": [
+    64,
+    1,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "input",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "output",
+      "binding": 1,
+      "readOnly": false
+    }
+  ]
+}

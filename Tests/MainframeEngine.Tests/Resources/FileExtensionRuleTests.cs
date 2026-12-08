@@ -15,6 +15,8 @@ public sealed partial class FileExtensionRuleTests
     private static readonly Dictionary<string, string> Exempt = new(StringComparer.Ordinal)
     {
         [".slang"] = "Slang's shader source",
+        [".comp.slang"] = "a Slang compute kernel's source (docs/design/compute.md)",
+        [".spv"] = "SPIR-V, Khronos' shader binary",
         [".tmp"] = "a file still being written",
         [".baking.tmp"] = "a song bake still being written",
         [".partial"] = "a recording folder still being written",

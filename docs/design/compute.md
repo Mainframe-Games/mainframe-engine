@@ -1,0 +1,199 @@
+# Compute
+
+## Purpose
+
+How a game or engine subsystem runs its own compute kernels every frame: a Slang kernel built ahead by mf-shaders, GPU
+buffers from the engine's allocator, passes with declared access from which the engine derives the barriers, and
+results read back to the main thread; and draws whose instances and count those passes write ([GPU instance
+sources](#gpu-instance-sources)). These are phases 1 and 2 of [GPU-driven rendering](future/gpu-driven-rendering.md). The types are backend-neutral in shape (named bindings, declared access,
+push data ≤ 128 B), so M11's [backend abstraction](future/rendering-backend-abstraction.md) can replace the Vulkan
+recording under them without changing their surface.
+
+## From a game
+
+```csharp
+var sim = new ComputeShader("Assets/Shaders/Crowd/sim.comp.slang");      // built by mf-shaders
+var agents = new GpuStorageBuffer<Agent>(count);                         // device-local, engine-owned memory
+agents.SetData(initial);                                                 // through the upload queue
+var pass = new ComputePass("Crowd sim")                                  // also the GPU profiler zone's name
+{
+    Kernel = sim,
+    Bindings = { ["agents"] = agents.ReadWrite(), ["fields"] = fields.Read() },
+};
+pass.Dispatch((uint)(count + 63) / 64);                                  // or DispatchIndirect(args, offset)
+pass.SetPushData(new SimParams(dt, count));                              // ≤ 128 B, the kernel's push block size
+Tree.Servers.Render!.AddComputePass(pass, ComputeStage.BeforeShadows);
+
+agents.ReadbackAsync(0, 16, data => Log.Info($"first agent at {data[0].Position}"));
+```
+
+`Dispatch`, `SetPushData`, `Enabled` and the bindings can change any frame; the next frame uses them. Remove a pass with
+`RemoveComputePass`, then dispose its buffers and kernel.
+
+## Key types
+
+| Type | File | Role |
+|---|---|---|
+| `ComputeShader` | [ComputeShader.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeShader.cs) | A built kernel: its SPIR-V and layout; the pipeline is created when the first pass using it is added |
+| `ComputeShaderLayout`, `ComputeBufferSlot` | [ComputeShaderLayout.cs](../../MainframeEngine/Src/Rendering/Shaders/ComputeShaderLayout.cs) | The kernel's storage buffers (name, binding, read-only), push size and thread-group size |
+| `ComputeShaderBuild` | [ComputeShaderBuild.cs](../../MainframeEngine/Src/Rendering/Shaders/ComputeShaderBuild.cs) | mf-shaders' compute build and check |
+| `GpuStorageBuffer<T>`, `GpuBufferUsage`, `ComputeBinding`, `ComputeAccess`, `ReadbackCallback<T>` | [GpuStorageBuffer.cs](../../MainframeEngine/Src/Rendering/Compute/GpuStorageBuffer.cs) | Buffers for passes; `.Read()` / `.ReadWrite()`; `SetData`; `ReadbackAsync` |
+| `ComputePass`, `ComputeBindings`, `ComputeStage` | [ComputePass.cs](../../MainframeEngine/Src/Rendering/Compute/ComputePass.cs) | One dispatch per frame with its bindings, push data and `Problems()` |
+| `ComputeScheduler` | [ComputeScheduler.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeScheduler.cs) | internal — the render server's passes per stage, their sets, barriers and the readback ring |
+| `ComputeKernel`, `ComputeBarriers` | [ComputeKernel.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeKernel.cs) | internal — a kernel's Vulkan objects, and the barriers (also used by `MeshSkinner`) |
+| `GpuInstanceSource`, `MultiMesh.GpuInstances`, `MeshInstanceData` | [GpuInstanceSource.cs](../../MainframeEngine/Src/Rendering/Compute/GpuInstanceSource.cs), [MeshVertex.cs](../../MainframeEngine/Src/Rendering/Meshes/MeshVertex.cs) | A list of instances and a count a pass writes, drawn by a `MultiMesh` |
+| `MultiMeshGpu` (GPU sources), `MeshRenderer.RecordIndirectArgs` | [MultiMeshGpu.cs](../../MainframeEngine/Src/Rendering/Meshes/MultiMeshGpu.cs), [MeshRenderer.cs](../../MainframeEngine/Src/Rendering/Meshes/MeshRenderer.cs) | internal — a source's indirect commands, and their per-frame count copies |
+
+## Writing and building kernels
+
+A kernel is a file named `x.comp.slang` with one `[shader("compute")]` entry, storage buffers in set 0
+(`StructuredBuffer<T>` and `ByteAddressBuffer` are read-only slots, their `RW` forms writable) and at most one
+`[[vk::push_constant]]` block of up to 128 bytes. Textures, samplers, uniform buffers and other sets are refused at
+build time (phase 4 adds the storage image its depth pyramid needs).
+
+mf-shaders builds kernels with the surface shaders ([Shaders → Building](shaders.md#building)): one slangc run per
+kernel, with the engine's flags and `-obfuscate`, writes `x.comp.slang.spv`, `x.comp.slang.mflayout.json` (from slangc's
+`-reflection-json`, in the engine's format) and `x.comp.slang.mfspvlock` (the kernel and its layout, then every file the
+depfile lists). A kernel the engine cannot bind leaves no outputs. `ComputeShader` refuses a kernel with no layout file
+and warns when the lock says the SPIR-V is stale. Games build kernels through the same `MainframeShaders` target.
+
+Buffers use the std430 layout: the C# struct must match the kernel's (`[StructLayout(LayoutKind.Sequential)]`, `Vector4`
+rather than `Vector3` where the kernel has `float4`).
+
+## Stages
+
+| Stage | When | For |
+|---|---|---|
+| `BeforeShadows` | after the upload queue and the skinning pass, before the shadow passes | work that draws read (phase 2's instance lists) |
+| `AfterPrepass` | after the main view's depth prepass, or where it would be when the frame has none; before the main pass | work that reads this frame's depth (phase 4's depth pyramid) |
+
+`Engine` records `BeforeShadows` right after `RenderServer.SkinMeshes`; `RenderServer.RenderPrepass` records
+`AfterPrepass`, then the frame's readback copies. Passes run in the order they were added, each in a GPU profiler zone
+named after the pass. A pass whose setup has problems is refused by `AddComputePass` (an exception listing them) or,
+after a later change, skipped with an error in the log until it is fixed.
+
+## Barriers
+
+The engine derives them from the declared access; all are core `vkCmdPipelineBarrier` global memory barriers (ADR
+0285's baseline, no synchronization2), one call each, no allocation:
+
+- **Stage start:** everything earlier (last frame's draws and copies, this frame's uploads and earlier stages) is done
+  with the buffers, and its writes are visible to compute.
+- **Between passes:** a pass that reads or writes a buffer an earlier pass of the stage wrote gets a compute → compute
+  memory barrier; one that writes a buffer an earlier pass only read gets an execution barrier. Indirect arguments an
+  earlier pass wrote get a barrier to the indirect-read stage.
+- **Stage end:** if any pass wrote, its writes are made visible to vertex input, indirect reads, shaders, uniforms and
+  copies.
+
+A buffer bound `Read` to a slot the kernel declares writable is refused (`ComputePass.Problems`), since the engine would
+not order other passes after its writes. A read-only slot may be bound `ReadWrite`: that only costs a barrier.
+
+## Readback
+
+`ReadbackAsync(start, count, callback)` queues a copy that is recorded after the frame's last compute stage into that
+frame slot's staging buffer (host-visible, grown when needed). When the slot comes round again, its fence has been
+waited, and the callback runs on the main thread before that frame's `BeforeShadows` passes:
+`IVulkanContext.MaxFramesInFlight` frames after the request. The span is valid only during the call. A readback of a
+buffer disposed in the meantime is dropped. Pass a cached delegate and nothing is allocated once the arrays are warm.
+
+## GPU instance sources
+
+A pass can write the instances a `MultiMesh` draws (phase 2). The engine draws them in the colour pass, the depth
+prepass, the object-id pass and every shadow pass, with one `vkCmdDrawIndexedIndirect` per surface (drawCount 1,
+firstInstance 0: ADR 0285's baseline, no `multiDrawIndirect` or `drawIndirectCount`).
+
+```csharp
+var all = new GpuStorageBuffer<Agent>(count);                                          // the game's own data
+var visible = new GpuStorageBuffer<MeshInstanceData>(cap, GpuBufferUsage.Vertex);      // the list the cull appends to
+var counts = new GpuStorageBuffer<uint>(1);                                            // its append counter
+var cull = new ComputePass("Crowd cull")
+{
+    Kernel = cullKernel,
+    Bindings = { ["agents"] = all.Read(), ["visible"] = visible.ReadWrite(), ["counts"] = counts.ReadWrite() },
+};
+render.AddComputePass(clearCounts, ComputeStage.BeforeShadows);                        // counts[0] = 0 each frame
+render.AddComputePass(cull, ComputeStage.BeforeShadows);
+multimesh.GpuInstances = new GpuInstanceSource(visible, counts, countIndex: 0)
+{
+    Bounds = cityBounds,          // world: the CPU culls the whole source with it (camera and shadow frustums)
+    Lod = 1,                      // the mesh level it draws; one source (and MultiMesh) per level
+    PreviousInstances = last,     // optional: last frame's instances at the same indices, for motion vectors
+};
+```
+
+- **The list** is `MeshInstanceData` (84 bytes, 21 words: the world matrix, the object id, `INSTANCE_CUSTOM` as four
+  halves, `INSTANCE_ID`, the decal mask). Bind it in the kernel as `RWStructuredBuffer<uint>` and write 21 words per
+  instance: std430 would pad a struct holding a `float4x4` to 96 bytes. Instances are in world space (the node's
+  transform does not apply); write the node's `ObjectId` for picking. The list must be created with
+  `GpuBufferUsage.Vertex`.
+- **The count** is element `countIndex` of a `GpuStorageBuffer<uint>`, any layout (several levels' counters in one
+  buffer, or a counter inside a larger record). The kernel owns it: reset it each frame before appending (a clear pass,
+  or keep last frame's), and keep it at most the list's length: nothing clamps it.
+- **When:** write the list and the count in `BeforeShadows`. Right after that stage, `MeshRenderer.RecordIndirectArgs`
+  writes each surface's command (its index range at the source's `Lod`, with `vkCmdUpdateBuffer`, only when it changed)
+  and copies the count into each command's `instanceCount` (`vkCmdCopyBuffer`, 4 bytes per surface). The commands
+  belong to the node, so a mesh with several surfaces draws each one, and the game never writes index ranges.
+- **Barriers:** before the copies, the counts' writers (compute, uploads) and last frame's indirect reads and copies;
+  after them, transfer → indirect reads. The list's own writes reach the vertex input through the stage's end barrier.
+- **Culling and levels:** the source's `Bounds` replace the multimesh's bounds (and the node's `CustomAabb`) for the
+  frustum, shadow-caster and visibility-range tests; `Bounds` left empty draws nothing. The level is the source's, not
+  picked by distance (the kernel picks levels by appending to one source per level).
+- **Motion vectors:** the prepass binds `PreviousInstances` at binding 3; without it, the list itself (zero velocity).
+- **Buffers** belong to the caller; the renderer creates them on its device if no pass has. A disposed list or count
+  buffer draws nothing. Setting `GpuInstances` back to null draws the transforms again.
+- **Statistics:** `MeshDrawStats.IndirectDrawCalls` counts the indirect draws of every pass (also counted in that pass's
+  draws). Their instances are unknown to the CPU, so they are not in `MultiMeshInstances` or `Triangles`.
+- Probes do not bake GPU instances (`ProbeBakeScene` reads the transforms).
+
+## Disposal
+
+`GpuStorageBuffer`, `ComputeShader` and a removed pass's descriptor pool go through the deletion queue, so disposing
+them while frames in flight still use them is safe. A buffer disposed while its pass is still added makes the pass
+skip (with an error in the log) until it is bound to a live buffer. The render server disposes its passes' sets with it; buffers and
+kernels belong to the game.
+
+## Testing
+
+- Unit: `ComputeShaderBuildTests` (the layout from a reflection fixture, refused bindings; with slangc, the build, its
+  lock and the stale check), `ComputePassTests` (the setup checks).
+- Unit: `GpuInstanceSourceTests` (vertex lists, the count index, the level, the 84-byte `MeshInstanceData`).
+- Render (`GpuInstanceTests`, scene `gpu-instances` in `Scenes/GpuInstanceScenes.cs`): `GpuInstancesDrawWrittenCount`
+  (a pass appends 3 of 10 boxes: the golden shows those 3 and their shadows; the count read back is 3; the colour,
+  prepass and shadow passes draw indirect; a pick of a drawn box is the node, of an empty slot the floor),
+  `GpuInstancesWriteMotionVectors`, `GpuInstancesWithoutPreviousHaveNoVelocity` (the velocity view),
+  `GpuInstancesCulledByBounds` (no indirect draw), `GpuInstancesAllocateNothingPerFrame`.
+- Render (`ComputeTests`, scenes in `Scenes/ComputeScenes.cs`): `ComputePassWritesAndReadsBack`,
+  `ComputePassBarrierBetweenPasses` (three passes over two stages), `ComputePassesAndReadbackAllocateNothingPerFrame`,
+  `EachComputePassIsAGpuZoneNamedAfterIt`, `ComputePassDisposeDefersToDeletions`; and `SkinnedTests`, unchanged, for
+  `MeshSkinner` on the shared kernel code.
+
+## Known issues
+
+- On MoltenVK neither a test nor synchronization validation (`VK_LAYER_VALIDATE_SYNC=1`) caught a deliberately
+  removed compute → compute barrier: MoltenVK serialises the dispatches, and the layer reported nothing. The barrier
+  rules above are reviewed rather than proven by a test.
+- One dispatch per pass. `MeshSkinner`, which dispatches once per skinned instance, uses the internal kernel and barrier
+  code directly.
+- `AfterPrepass` runs once per frame for the main view, not per sub-viewport.
+
+## Changes from the proposal
+
+Phase 2:
+
+- No `DrawArgs` type: the count is an element of any `GpuStorageBuffer<uint>`, and the engine owns the indirect
+  commands (one per surface, per node) and copies the count into them. Meshes with several surfaces draw right, and the
+  kernel needs no knowledge of index ranges.
+- `GpuInstanceSource.Lod` pins the level (the proposal had one source per LOD slot of a shared argument buffer).
+- `MeshDrawStats.IndirectDrawCalls` is new; the scenario tests' names are the proposal's.
+
+Phase 1:
+
+- A `Read` binding on a writable slot is refused in every build, not only in Debug: the check runs only when bindings
+  change, and the behaviour should not differ between builds.
+- `GpuBufferUsage` has `Storage`, `Vertex` and `Indirect`; every storage buffer can be copied from and to, so there is
+  no readback flag.
+
+## Related docs
+
+[GPU-driven rendering](future/gpu-driven-rendering.md) · [GPU resources](gpu-resources.md) · [Shaders](shaders.md) ·
+[Profiler](profiler.md) · [Testing](testing.md)

@@ -22,6 +22,7 @@ public sealed partial class ContentIoAuditTests
         "Debugging/Crash/",                          // crash reports: user data
         "UI/Crash/",                                 // the next-launch crash prompt reads those reports
         "Rendering/Shaders/SurfaceShaderBuild.cs",   // the mf-shaders build and check (its run-time lock read uses ContentFiles)
+        "Rendering/Shaders/ComputeShaderBuild.cs",   // the same for compute kernels
         "Project/GameAssemblyLoader.cs",             // the editor's collectible game assembly
         "Rendering/Vulkan/PipelineCache.cs",         // the driver's pipeline cache: user data
         "Trees/Baking/TreeBakeCache.cs",             // a bake cache

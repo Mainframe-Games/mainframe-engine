@@ -50,6 +50,7 @@ public sealed class RenderServer : IServer
     private WaterSceneTextures? _mainWater; // ADR 0173: the main view's scene copy for refracting water
     private SceneViewport? _root;
     private bool _disposed;
+    private ComputeScheduler? _compute;
 
     public RenderServer(IRenderer renderer)
     {
@@ -276,7 +277,7 @@ public sealed class RenderServer : IServer
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_meshes is null && Vulkan is { } vk)
-                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold };
+                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold, Compute = Compute };
             return _meshes;
         }
     }
@@ -345,6 +346,7 @@ public sealed class RenderServer : IServer
         _screenGizmosRenderer ??= new ScreenGizmosRenderer(vk, ScreenGizmos);
         CollectPicks();
         _meshes?.BeginPreparation(); // rebuild even when the last frame was skipped (same predicted frame number)
+        _compute?.Prepare(); // changed compute bindings: new buffers' uploads join this frame
         UpdatePostState(root, vk);
         var world = root.World3D;
         EnsureResources(world);
@@ -400,6 +402,57 @@ public sealed class RenderServer : IServer
 
     /// <summary>Skinned instances the last <see cref="SkinMeshes"/> dispatched (diagnostics, tests).</summary>
     public int SkinnedInstances => _meshes?.Skinner?.LastDispatchCount ?? 0;
+
+    /// <summary>
+    /// Adds <paramref name="pass"/> to <paramref name="stage"/> (docs/design/compute.md): it runs every frame after the passes
+    /// added before it, until <see cref="RemoveComputePass"/>. Its kernel's pipeline and its buffers are created now. A
+    /// later change to its bindings is picked up before the next frame.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The pass's setup has <see cref="ComputePass.Problems"/>, it is already
+    /// added, or there is no Vulkan renderer.</exception>
+    public void AddComputePass(ComputePass pass, ComputeStage stage)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var compute = Compute ?? throw new InvalidOperationException("Compute passes need the Vulkan renderer.");
+        compute.Add(pass, stage);
+    }
+
+    /// <summary>Removes <paramref name="pass"/>; its descriptor sets are freed once frames in flight finish. False if it was not added.</summary>
+    public bool RemoveComputePass(ComputePass pass) => _compute?.Remove(pass) ?? false;
+
+    /// <summary>Compute dispatches the last frame recorded, both stages (diagnostics, tests).</summary>
+    public int ComputeDispatches => _compute?.LastDispatchCount ?? 0;
+
+    internal ComputeScheduler? Compute
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_compute is null && Vulkan is { } vk)
+                _compute = new ComputeScheduler(vk);
+            return _compute;
+        }
+    }
+
+    /// <summary>
+    /// Records <paramref name="stage"/>'s compute passes (no render pass active). <see cref="ComputeStage.BeforeShadows"/>
+    /// first delivers the readbacks this frame slot's fence released; <see cref="ComputeStage.AfterPrepass"/> (run by
+    /// <see cref="RenderPrepass"/>) ends with the frame's readback copies. <see cref="Engine"/> calls the first after
+    /// <see cref="SkinMeshes"/>; it ends with the draw arguments of the GPU instance sources the frame prepared.
+    /// </summary>
+    public void RecordCompute(ComputeStage stage)
+    {
+        if (_compute is not { } compute || Vulkan is not { FrameStarted: true } vk || _disposed)
+            return;
+        var cb = vk.CurrentCommandBuffer;
+        if (stage == ComputeStage.BeforeShadows)
+            compute.DeliverReadbacks();
+        compute.Record(stage, cb);
+        if (stage == ComputeStage.BeforeShadows)
+            _meshes?.RecordIndirectArgs(cb);
+        if (stage == ComputeStage.AfterPrepass)
+            compute.RecordReadbacks(cb);
+    }
 
     // The shadow maps are shared (one set, one light-matrix ring region per frame): the main world uses them, unless it
     // has nothing to shadow; then the first rendering sub-viewport that asks for them (SubViewport.Shadows) gets them.
@@ -834,11 +887,18 @@ public sealed class RenderServer : IServer
     /// When an enabled post effect needs it (SSAO, TAA, the velocity view) or <see cref="ForceDepthPrepass"/> is set,
     /// <paramref name="root"/>'s opaque and cutout geometry is drawn into the scene depth and a velocity buffer, the sky's
     /// velocity is filled in, and the <c>AfterPrepass</c> stage runs (SSAO); the scene pass then loads that depth.
-    /// Otherwise it only starts the frame's post effects.
+    /// Otherwise it only starts the frame's post effects. Either way the <see cref="ComputeStage.AfterPrepass"/> compute
+    /// passes run after it, then the frame's readback copies.
     /// </summary>
     public void RenderPrepass(SceneViewport root)
     {
         ArgumentNullException.ThrowIfNull(root);
+        RenderMainPrepass(root);
+        RecordCompute(ComputeStage.AfterPrepass);
+    }
+
+    private void RenderMainPrepass(SceneViewport root)
+    {
         if (Vulkan is not { FrameStarted: true } vk || vk is not IPostProcessHost host || _disposed || !root.IsTreeRoot)
             return;
         UpdatePostState(root, vk);
@@ -1277,6 +1337,8 @@ public sealed class RenderServer : IServer
         _mainDraws.Clear();
         _compositor?.Dispose();
         _compositor = null;
+        _compute?.Dispose();
+        _compute = null;
         _meshes?.Dispose();
         _meshes = null;
         _particles?.Dispose();

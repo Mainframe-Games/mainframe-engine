@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "kind": "compute",
+  "pushSize": 16,
+  "groupSize": [
+    64,
+    1,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "all",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "visible",
+      "binding": 1,
+      "readOnly": false
+    },
+    {
+      "name": "previous",
+      "binding": 2,
+      "readOnly": false
+    },
+    {
+      "name": "counts",
+      "binding": 3,
+      "readOnly": false
+    }
+  ]
+}

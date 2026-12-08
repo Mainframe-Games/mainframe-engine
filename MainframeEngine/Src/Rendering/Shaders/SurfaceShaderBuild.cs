@@ -111,19 +111,19 @@ public static partial class SurfaceShaderBuild
                 File.Delete(shaderPath + legacy);
     }
 
-    private static string[] ReadLock(string shaderPath)
+    internal static string[] ReadLock(string shaderPath)
     {
         var lockPath = FileExtensions.FindExisting(shaderPath, LockExtension, ContentFiles.Exists);
         // Shader.Load reads it at run time, so through the content file system (the build and the check read the disk).
         return lockPath is not null ? ContentFiles.ReadAllText(lockPath).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) : [];
     }
 
-    private static string Resolve(string entry, string includeDirectory, string shaderDirectory) =>
+    internal static string Resolve(string entry, string includeDirectory, string shaderDirectory) =>
         entry.StartsWith(IncludePrefix, StringComparison.Ordinal)
             ? Path.Combine(includeDirectory, entry[IncludePrefix.Length..])
             : Path.GetFullPath(Path.Combine(shaderDirectory, entry));
 
-    private static string FileHash(string path) =>
+    internal static string FileHash(string path) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(File.ReadAllText(path).ReplaceLineEndings("\n"))));
 
     /// <summary>
@@ -192,7 +192,7 @@ public static partial class SurfaceShaderBuild
         }
     }
 
-    private static string LockEntry(string file, string includeDirectory, string shaderDirectory)
+    internal static string LockEntry(string file, string includeDirectory, string shaderDirectory)
     {
         var relative = Path.GetRelativePath(includeDirectory, file);
         if (!relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative))
@@ -282,7 +282,7 @@ public static partial class SurfaceShaderBuild
         return files;
     }
 
-    private static string CheckedSlangc(string? slangc)
+    internal static string CheckedSlangc(string? slangc)
     {
         slangc ??= FindSlangc() ?? throw new InvalidOperationException("slangc was not found (install the Vulkan SDK or put slangc on PATH).");
         var version = SlangcVersion(slangc);
@@ -346,7 +346,7 @@ public static partial class SurfaceShaderBuild
 
     // slangc's exit code and output. slangc 2026.1 sometimes dies of a signal (SIGBUS, exit code 138) with no output while
     // other slangc processes run: a crash, not a compile error, so it is retried.
-    private static (int ExitCode, string Output) RunSlangc(string slangc, string[] arguments)
+    internal static (int ExitCode, string Output) RunSlangc(string slangc, string[] arguments)
     {
         var start = new ProcessStartInfo(slangc)
         {
