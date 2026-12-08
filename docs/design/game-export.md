@@ -125,7 +125,7 @@ The steps of one preset:
    and passes it as `ApplicationIcon`, unless the desktop project sets its own.
 3. **Publish.** `dotnet publish <Desktop.csproj> -c <cfg> -r <rid> --self-contained <bool> -p:MainframeDemo=<bool>
    -p:PublishReadyToRun=… -p:PublishSingleFile=… -p:PublishTrimmed=… [-p:IncludeNativeLibrariesForSelfExtract=true]
-   [-p:MainframeProfilerDisabled=true] [-p:MainframeWindowsGui=true | -p:MacBundleAppDirectory=MonoBundle]
+   -p:MainframeExport=true [-p:MainframeProfilerDisabled=true] [-p:MainframeWindowsGui=true | -p:MacBundleAppDirectory=MonoBundle]
    [-p:ApplicationIcon=<ico>] --artifacts-path <project>/.mainframe/export/obj/<rid>-<full|demo>
    -o <stage>/publish -nologo -v:minimal -clp:NoSummary -p:GenerateFullPaths=true` through the tool runner; lines stream
    to `onLine`, diagnostics are parsed with `MsBuildOutputParser.ParseAll`. `--artifacts-path` moves the bin/ and obj/

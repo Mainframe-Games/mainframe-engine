@@ -113,6 +113,13 @@
     <CompilerVisibleProperty Include="MainframePackKey" />
   </ItemGroup>
 
+  <!-- Every export (mf-export passes MainframeExport=true): the runtimeconfig sets the AppContext switch
+       MainframeEngine.Export, so GameHost knows a player build from a run from source (the crash prompt shows only in
+       exports, docs/design/crash-reporting.md#next-launch-prompt-games). -->
+  <ItemGroup Condition="'$(MainframeExport)' == 'true'">
+    <RuntimeHostConfigurationOption Include="MainframeEngine.Export" Value="true" Trim="true" />
+  </ItemGroup>
+
   <!-- An export preset with "profiler": false (mf-export passes MainframeProfilerDisabled=true): the runtimeconfig sets the
        AppContext switch MainframeEngine.Profiler.Disabled, so profiler scopes cost nothing (docs/design/profiler.md). -->
   <ItemGroup Condition="'$(MainframeProfilerDisabled)' == 'true'">
