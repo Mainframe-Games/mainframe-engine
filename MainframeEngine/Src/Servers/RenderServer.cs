@@ -277,7 +277,7 @@ public sealed class RenderServer : IServer
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_meshes is null && Vulkan is { } vk)
-                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold };
+                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold, Compute = Compute };
             return _meshes;
         }
     }
@@ -438,7 +438,7 @@ public sealed class RenderServer : IServer
     /// Records <paramref name="stage"/>'s compute passes (no render pass active). <see cref="ComputeStage.BeforeShadows"/>
     /// first delivers the readbacks this frame slot's fence released; <see cref="ComputeStage.AfterPrepass"/> (run by
     /// <see cref="RenderPrepass"/>) ends with the frame's readback copies. <see cref="Engine"/> calls the first after
-    /// <see cref="SkinMeshes"/>.
+    /// <see cref="SkinMeshes"/>; it ends with the draw arguments of the GPU instance sources the frame prepared.
     /// </summary>
     public void RecordCompute(ComputeStage stage)
     {
@@ -448,6 +448,8 @@ public sealed class RenderServer : IServer
         if (stage == ComputeStage.BeforeShadows)
             compute.DeliverReadbacks();
         compute.Record(stage, cb);
+        if (stage == ComputeStage.BeforeShadows)
+            _meshes?.RecordIndirectArgs(cb);
         if (stage == ComputeStage.AfterPrepass)
             compute.RecordReadbacks(cb);
     }

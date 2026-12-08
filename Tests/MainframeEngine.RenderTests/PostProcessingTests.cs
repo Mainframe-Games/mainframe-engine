@@ -11,7 +11,7 @@ public class PostProcessingTests
 {
     private static string Output(string name) => Path.Combine(RenderTestEnvironment.ArtifactsDirectory, name);
 
-    private static PngImage Capture(HostResult result, uint frame) => Png.ReadRgba8(result.Captures.Single(c => c.Frame == frame).Path);
+    internal static PngImage Capture(HostResult result, uint frame) => Png.ReadRgba8(result.Captures.Single(c => c.Frame == frame).Path);
 
     private static void AssertSelfChecks(HostResult result) =>
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
@@ -110,7 +110,7 @@ public class PostProcessingTests
     }
 
     // Pixels of the velocity view whose motion exceeds `steps` 8-bit steps in x or y.
-    private static int CountMoving(PngImage image, int steps)
+    internal static int CountMoving(PngImage image, int steps)
     {
         var moving = 0;
         for (var i = 0; i < image.Pixels.Length; i += 4)

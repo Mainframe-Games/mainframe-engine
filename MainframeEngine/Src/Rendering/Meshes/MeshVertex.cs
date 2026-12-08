@@ -72,11 +72,16 @@ public struct MeshVertexWind
 /// for spatial shaders (ADR 0205) Godot's <c>INSTANCE_CUSTOM</c> (a <see cref="MultiMesh"/> instance's custom data as
 /// four halves, zero elsewhere) and <c>INSTANCE_ID</c> (the index in the multimesh, 0 elsewhere), and the decals the
 /// instance receives (G6.5: bits into the view's decal UBO; 0 for everything but lit opaque surfaces and terrain).
+/// A compute kernel that writes a <see cref="GpuInstanceSource"/> writes this layout: 21 32-bit words per instance (bind
+/// the list as <c>RWStructuredBuffer&lt;uint&gt;</c>, since std430 would pad a struct with a <c>float4x4</c> to 96 bytes).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-internal struct MeshInstanceData
+public struct MeshInstanceData
 {
+    /// <summary>World transform (row-vector convention: translation in <c>M41..M43</c>; words 0–15).</summary>
     public Matrix4x4 Model;
+
+    /// <summary>The id the object-id pass writes (word 16): the drawing node's <see cref="GeometryInstance3D.ObjectId"/>, for picking.</summary>
     public uint ObjectId;
 
     /// <summary>INSTANCE_CUSTOM as RGBA16F (<c>R16G16B16A16_SFLOAT</c> at offset 68).</summary>

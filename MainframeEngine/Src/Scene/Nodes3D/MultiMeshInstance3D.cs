@@ -14,7 +14,8 @@ public class MultiMeshInstance3D : GeometryInstance3D
     [Export]
     public MultiMesh? Multimesh { get; set; }
 
-    internal override Mesh? GetRenderMesh() => Multimesh is { DrawnInstanceCount: > 0 } multimesh ? multimesh.Mesh : null;
+    internal override Mesh? GetRenderMesh() =>
+        Multimesh is { DrawnInstanceCount: > 0 } or { GpuInstances: not null } ? Multimesh.Mesh : null;
 
     /// <summary>The GPU instance buffer (render thread; created by the mesh renderer).</summary>
     internal MultiMeshGpu? GpuMultiMesh;

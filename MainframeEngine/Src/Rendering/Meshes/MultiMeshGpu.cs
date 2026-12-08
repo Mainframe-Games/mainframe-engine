@@ -12,9 +12,14 @@ namespace MainframeEngine;
 /// node's transform or the mesh bounds change; a <see cref="MultiMesh.VisibleInstanceCount"/> change only updates
 /// <see cref="Count"/> and the bounds (0 B), and a steady frame costs one comparison. A rebuild creates a new buffer and
 /// retires the old one through the deletion queue, so frames in flight keep reading theirs.
+/// With a <see cref="MultiMesh.GpuInstances"/> source it draws the source's buffers instead, with one indirect command
+/// per surface that it owns (<see cref="Indirect"/>; docs/design/compute.md#gpu-instance-sources).
 /// </summary>
-internal sealed class MultiMeshGpu
+internal sealed unsafe class MultiMeshGpu
 {
+    /// <summary>Bytes of one <c>VkDrawIndexedIndirectCommand</c>.</summary>
+    public const int ArgsStride = 20;
+
     private readonly IVulkanContext _ctx;
     private MultiMesh? _source;
     private int _version = -1;
@@ -23,6 +28,16 @@ internal sealed class MultiMeshGpu
     private Matrix4x4 _model;
     private Aabb _meshBounds = Aabb.Empty;
     private uint _objectId;
+
+    // A GPU instance source: its buffers as of the last update (still valid this frame if the caller disposes them),
+    // the mesh and level its commands draw, and the commands' index ranges as last written.
+    private GpuInstanceSource? _gpu;
+    private GpuBuffer? _counts;
+    private uint _countIndex;
+    private MeshGpu? _mesh;
+    private int _lod;
+    private uint[] _written = [];
+    private bool _argsWritten;
 
     public MultiMeshGpu(IVulkanContext ctx)
     {
@@ -38,9 +53,96 @@ internal sealed class MultiMeshGpu
     /// <summary>World bounds of every drawn instance.</summary>
     public Aabb WorldBounds { get; private set; } = Aabb.Empty;
 
+    /// <summary>A GPU source's indirect commands (one per surface, <see cref="ArgsStride"/> apart), else null.</summary>
+    public GpuBuffer? Indirect { get; private set; }
+
+    /// <summary>A GPU source's last-frame instances (binding 3), else null (the instances themselves: zero velocity).</summary>
+    public GpuBuffer? PreviousInstances { get; private set; }
+
+    /// <summary>The frame in which the renderer last listed it for <see cref="MeshRenderer.RecordIndirectArgs"/>.</summary>
+    public ulong ListedFrame;
+
+    /// <summary>The level a GPU source draws <paramref name="surface"/> at.</summary>
+    public int LodOf(int surface) => Math.Min(_lod, _mesh!.Lods[surface].Length);
+
+    /// <summary>
+    /// Takes a GPU source's buffers (created on <paramref name="compute"/>'s device if no pass has yet) and sizes the
+    /// commands for <paramref name="mesh"/>. Returns false when there is nothing to draw: a disposed buffer, empty bounds.
+    /// </summary>
+    public bool UpdateGpu(GpuInstanceSource source, MeshGpu mesh, ComputeScheduler compute)
+    {
+        if (_gpu is null)
+            Invalidate(); // the transforms' own buffer goes
+        _gpu = source;
+        if (source.Instances.IsDisposed || source.Counts.IsDisposed || source.PreviousInstances is { IsDisposed: true } ||
+            source.Bounds.IsEmpty)
+            return false;
+        source.Instances.Realize(compute);
+        source.Counts.Realize(compute);
+        source.PreviousInstances?.Realize(compute);
+        Instances = source.Instances.Buffer;
+        PreviousInstances = source.PreviousInstances?.Buffer;
+        _counts = source.Counts.Buffer;
+        _countIndex = (uint)source.CountIndex;
+        _mesh = mesh;
+        _lod = source.Lod;
+        Count = 0; // the GPU's: draws read it from the commands
+        WorldBounds = source.Bounds;
+        var size = (ulong)mesh.Surfaces.Length * ArgsStride;
+        if (Indirect is null || Indirect.Size != size)
+        {
+            Indirect?.Dispose();
+            Indirect = GpuBuffer.Create(_ctx, size, BufferUsageFlags.IndirectBufferBit | BufferUsageFlags.TransferDstBit,
+                GpuMemoryUsage.DeviceLocal);
+            _written = new uint[mesh.Surfaces.Length * 5];
+            _argsWritten = false;
+        }
+
+        return mesh.Surfaces.Length > 0;
+    }
+
+    /// <summary>
+    /// Writes the commands' index ranges when they changed since last written (<c>vkCmdUpdateBuffer</c>, instance count 0;
+    /// no render pass active, transfer writes ordered after earlier reads). Returns true when it wrote.
+    /// </summary>
+    public bool WriteArgs(IVulkanContext ctx, CommandBuffer cb)
+    {
+        var mesh = _mesh!;
+        var surfaces = mesh.Surfaces;
+        Span<uint> args = stackalloc uint[surfaces.Length * 5];
+        for (var s = 0; s < surfaces.Length; s++)
+        {
+            var range = mesh.Range(s, LodOf(s));
+            args[s * 5] = surfaces[s].IndexCount == 0 ? 0 : range.IndexCount;
+            args[s * 5 + 2] = range.FirstIndex;
+            args[s * 5 + 3] = (uint)range.VertexOffset;
+        }
+
+        if (_argsWritten && args.SequenceEqual(_written))
+            return false;
+        fixed (uint* p = args)
+            ctx.Vk.CmdUpdateBuffer(cb, Indirect!.Handle, 0, (ulong)args.Length * 4, p);
+        args.CopyTo(_written);
+        _argsWritten = true;
+        return true;
+    }
+
+    /// <summary>Copies the source's instance count into every command (after <see cref="WriteArgs"/> and a transfer barrier).</summary>
+    public void CopyCount(IVulkanContext ctx, CommandBuffer cb)
+    {
+        var region = new BufferCopy { SrcOffset = _countIndex * 4ul, Size = 4 };
+        for (var s = 0; s < _mesh!.Surfaces.Length; s++)
+        {
+            region.DstOffset = (ulong)s * ArgsStride + 4;
+            ctx.Vk.CmdCopyBuffer(cb, _counts!.Handle, Indirect!.Handle, 1, &region);
+        }
+    }
+
     /// <summary>Uploads the instances if anything they depend on changed. Returns false when there is nothing to draw.</summary>
     public bool Update(MultiMesh multimesh, in Matrix4x4 model, in Aabb meshBounds, uint objectId)
     {
+        if (_gpu is not null)
+            Invalidate(); // back from a GPU source: rebuild from the transforms
         if (ReferenceEquals(multimesh, _source) && multimesh.ContentVersion == _contentVersion && model == _model &&
             meshBounds == _meshBounds && objectId == _objectId)
         {
@@ -92,8 +194,15 @@ internal sealed class MultiMeshGpu
     /// <summary>Releases the buffer (deferred until frames in flight finish); the next <see cref="Update"/> rebuilds it.</summary>
     public void Release()
     {
-        Instances?.Dispose();
+        if (_gpu is null)
+            Instances?.Dispose(); // a GPU source's buffers belong to its owner
         Instances = null;
+        Indirect?.Dispose();
+        Indirect = null;
+        PreviousInstances = null;
+        _counts = null;
+        _gpu = null;
+        _mesh = null;
         Count = 0;
         _uploaded = 0;
     }

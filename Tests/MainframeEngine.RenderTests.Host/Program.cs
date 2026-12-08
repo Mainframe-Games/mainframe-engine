@@ -108,6 +108,7 @@ RenderTestGame game = options.Scene switch
     "compute-readback" => new ComputeReadbackScene(options, chain: false),
     "compute-chain" => new ComputeReadbackScene(options, chain: true),
     "compute-dispose" => new ComputeDisposeScene(options),
+    "gpu-instances" => new GpuInstanceScene(options),
     "canvas-group" => new CanvasGroupScene(options),
     "canvas-texture-update" => new CanvasTextureUpdateScene(options),
     "shadow-shimmer" => new ShadowShimmerScene(options),

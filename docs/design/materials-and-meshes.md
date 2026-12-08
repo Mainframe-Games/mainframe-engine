@@ -410,6 +410,9 @@ none) would draw; `Tree3D` and `TreeScatter` give every level the union of their
   `MultiMesh` keeps an internal content version (mesh, count, transforms) apart from `Version`, so the renderer only
   moves its draw count and bounds — per-frame thinning (terrain foliage) is 0 B. `CustomAabb` (runtime only, empty by
   default) replaces the computed bounds, so such changes do not walk the instances either.
+- **GPU instances** (GPU-driven rendering phase 2): `MultiMesh.GpuInstances` (a `GpuInstanceSource`, runtime only)
+  draws a list of `MeshInstanceData` and a count that a compute pass writes, with one indirect draw per surface in
+  every pass, instead of the transforms; see [Compute → GPU instance sources](compute.md#gpu-instance-sources).
 - Instances with a negative-determinant transform are not drawn mirrored (only the node's transform picks the
   winding). No per-instance colour yet.
 - **Custom data** (ADR 0205, Godot's `use_custom_data`): with `UseCustomData`, each instance has a `Vector4`
@@ -550,7 +553,7 @@ closer-or-equal, and cutouts compare EQUAL with specialization constant 0 = opaq
 | 2 (terrain splat) | b0 `TerrainSplatParams` (432 B), b1–b2 layer and map `sampler`s, b3–b5 albedo/normal/ORM `texture2DArray`, b6 the splat maps `texture2DArray` (2 or 3 layers; a 1×1×1 zero fallback: layer 0 everywhere) | `TerrainSplatGpu` (`MaterialGpu.Splat`) |
 | binding 1 (vertex) | per-instance model matrix, object id, `INSTANCE_CUSTOM`, `INSTANCE_ID`, decal mask (location 10) | `InstanceBuffer`, or a `MultiMeshGpu` |
 | binding 2 (vertex) | the second stream: RGBA8 colour + float4 custom0 | `MeshGpu.Streams` |
-| binding 3 (vertex, prepass) | last frame's `MeshInstanceData` (motion vectors) | the view's instance allocation, or a `MultiMeshGpu` |
+| binding 3 (vertex, prepass) | last frame's `MeshInstanceData` (motion vectors) | the view's instance allocation, a `MultiMeshGpu`, or a GPU source's `PreviousInstances` |
 
 The material set uses a single `sampler` with separate `texture2D`s. Before M4 the shadow set held 15 samplers and this kept the
 fragment stage within MoltenVK's limit of 16 samplers
