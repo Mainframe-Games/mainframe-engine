@@ -19,7 +19,8 @@ Branch `feature/game-pulled-engine-scope`. No plan (small: one decision and a po
 ## Decisions
 
 - [ADR 0290](../decisions/0290-game-pulled-engine-scope.md). The owner raised the risk of building a generic engine
-  while the Solarpunk colony sim and Buy My Snake Oil need different things.
+  while the Solarpunk colony sim and Buy My Snake Oil need different things. The owner confirmed that the Demo and the
+  showcases do not pull new features on their own.
 
 ## Verified
 
@@ -28,8 +29,6 @@ Branch `feature/game-pulled-engine-scope`. No plan (small: one decision and a po
 ## Not verified
 
 - The build and test gates were not run: the change is Markdown only.
-- The ADR says the Demo and the showcases do not pull new features on their own. The owner has not confirmed that
-  line.
 
 ## State changes
 
