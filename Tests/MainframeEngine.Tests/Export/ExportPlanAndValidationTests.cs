@@ -126,6 +126,28 @@ public sealed class ExportPlanAndValidationTests : IDisposable
 
     // ── Validation ───────────────────────────────────────────────────────────────────────────────────────────────
 
+    // #232: on macOS and Windows a game folder spelled like an engine folder but for case merges with it, and the pack
+    // keeps one spelling, so content under the other goes missing at run time. Every OS refuses it.
+    [Fact]
+    public void AGameFolderThatDiffersFromAnEngineFolderOnlyByCaseIsAnError()
+    {
+        var preset = ExportPreset.Create("Linux", ExportPlatform.Linux);
+        _game.Write("Assets/UI/menu.rml", "<rml/>");
+        _game.Write("Assets/UI/Loading/splash.rml", "<rml/>");
+
+        var issue = Assert.Single(Validate(preset));
+        Assert.Equal(("content-case-collision", ExportIssueSeverity.Error), (issue.Code, issue.Severity));
+        Assert.Contains("'Assets/UI/Loading'", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("'Assets/UI/loading'", issue.Message, StringComparison.Ordinal);
+
+        Directory.Move(_game.PathOf("Assets/UI/Loading"), _game.PathOf("Assets/UI/Splash"));
+        Assert.Empty(Validate(preset)); // the engine's own spelling (Assets/UI) and a new name are fine
+
+        Directory.Move(_game.PathOf("Assets/UI"), _game.PathOf("Assets/ui-tmp"));
+        Directory.Move(_game.PathOf("Assets/ui-tmp"), _game.PathOf("Assets/ui"));
+        Assert.Equal(["content-case-collision"], Codes(Validate(preset), ExportIssueSeverity.Error));
+    }
+
     [Fact]
     public void AGoodPresetHasNoIssues()
     {
