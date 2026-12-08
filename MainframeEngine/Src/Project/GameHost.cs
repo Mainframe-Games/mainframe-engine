@@ -114,6 +114,12 @@ public class GameHost : Engine
     /// </summary>
     public static bool IsDemo => Project?.IsDemo == true;
 
+    /// <summary>The AppContext switch every export sets (<c>build/MainframeGame.props</c>, from mf-export's <c>-p:MainframeExport=true</c>).</summary>
+    public const string ExportSwitch = "MainframeEngine.Export";
+
+    /// <summary>Whether this is an exported player build rather than a run from source (<see cref="ExportSwitch"/>).</summary>
+    public static bool IsExport => AppContext.TryGetSwitch(ExportSwitch, out var on) && on;
+
     private static readonly Lock PackGate = new();
     private static IDisposable? _exportPack;
     private static bool _exportPackChecked;
@@ -523,6 +529,12 @@ public class GameHost : Engine
         if (Settings.Crash.Prompt != CrashPromptMode.Ask || Ui is null || HostOptions.MaxFrames > 0 || HostOptions.Hidden ||
             HostOptions.ScreenshotPath is not null || HostOptions.RecordOffline)
             return;
+        if (!IsExport)
+        {
+            // A run from source: a developer stopping it from the terminal or the debugger is not a player's crash.
+            Log.Info($"[Crash] {pending.Count} report(s) from earlier runs in {Path.GetDirectoryName(pending[0].Folder)} (the prompt shows only in exports).");
+            return;
+        }
         CrashPrompt.Show(Tree, new CrashPromptOptions { GameName = Settings.Name, Settings = UserSettings }, pending);
     }
 

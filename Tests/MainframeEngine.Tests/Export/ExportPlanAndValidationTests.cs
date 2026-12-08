@@ -70,6 +70,7 @@ public sealed class ExportPlanAndValidationTests : IDisposable
 
         Assert.Equal(["publish", _game.PathOf("TinyGame.Desktop/TinyGame.Desktop.csproj"), "-c", "Release", "-r", "win-x64", "--self-contained", "true"], args.Take(8));
         Assert.Contains("-p:MainframeDemo=false", args);
+        Assert.Contains("-p:MainframeExport=true", args);
         Assert.Contains("-p:PublishReadyToRun=true", args);
         Assert.Contains("-p:PublishSingleFile=false", args);
         Assert.Contains("-p:PublishTrimmed=false", args);

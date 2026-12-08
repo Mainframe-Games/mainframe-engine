@@ -192,6 +192,7 @@ public sealed class ExportPlan
                 args.Add("-p:IncludeNativeLibrariesForSelfExtract=true");
         }
 
+        args.Add("-p:MainframeExport=true"); // MainframeGame.props: the GameHost.ExportSwitch AppContext switch
         if (!o.Profiler)
             args.Add("-p:MainframeProfilerDisabled=true"); // MainframeGame.props: the Profiler.Disabled AppContext switch
         // Windows: a GUI-subsystem exe (no console window behind the game); macOS: an apphost that starts the app from
