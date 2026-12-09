@@ -9,9 +9,9 @@ is [Editor phase-out](future/editor-phase-out.md).
 | Task | Tool |
 |---|---|
 | New project | `dotnet new mfgame -n MyGame --engine-version X.Y.Z` (the `MainframeEngine.Templates` package; [Projects & GameHost](project-and-gamehost.md)) |
-| Play, debug | The [VS Code extension](https://github.com/Mainframe-Games/mainframe-engine-vscode-extension) (`mainframe-games.mainframe-engine-extension`): ▶ Play and 🐞 Debug build and start the game; with a `.mfscene` open, ▶ plays that scene |
-| Run from a terminal | `dotnet run --project MyGame.Desktop -- --scene Assets/Scenes/Level.mfscene` (`GameHost` flags in [Projects & GameHost](project-and-gamehost.md)) |
-| See a scene or a UI | The extension's Engine preview (the real engine, re-rendered on every change), Scene preview, and Draft preview for `.rml` |
+| Day to day | [Mainframe Harness](https://github.com/Mainframe-Games/mainframe-harness): the project's Claude Code sessions, docs, Git and `just` recipes in one window |
+| Play | A `just` recipe run from the harness, or `dotnet run --project MyGame.Desktop -- --scene Assets/Scenes/Level.mfscene` (`GameHost` flags in [Projects & GameHost](project-and-gamehost.md)) |
+| Debug | Any .NET debugger on `MyGame.Desktop` (Rider, Visual Studio, VS Code with the C# extension) |
 | Build a scene | Node code, or `.mfscene` JSON ([Scene serialization](scene-serialization.md)); scenes generated from code as the Demo does (`--write-scenes`, [Demo](demo.md)) |
 | Project settings | Edit `project.mfproj` (versioned JSON, migrated on load) |
 | Export | `mf-export` / `just export` with the presets in `project.mfproj` ([Game export](game-export.md)) |
@@ -22,12 +22,14 @@ is [Editor phase-out](future/editor-phase-out.md).
 
 ## A day's loop
 
-1. Write or change node code in VS Code.
-2. Keep the Engine preview open on the scene you are working on; it re-renders after each save.
-3. ▶ Play to try it, 🐞 Debug to step through it.
-4. `mf-export --preset <name>` when a build is due.
+1. Change node code, from a Claude Code session in the harness or in your own editor.
+2. Run the game on the scene you are working on (`--scene`) to try it; attach a debugger to step through it.
+3. `mf-export --preset <name>` when a build is due.
 
 ## Not covered yet
+
+A live preview of a scene or a `.rml` document while it is edited: run the game with `--scene` instead (Debug builds
+hot-reload `.rml`/`.rcss`, [Game UI](game-ui.md)).
 
 The editor's Terrain, Tiles, Sprites and Trees panels paint content by hand. Without them, those are built in code
 (`Terrain3D`, `TileMapLayer`, `SpriteFrames`, `Tree3D` properties) or as JSON. Whether they need a tool of their own is

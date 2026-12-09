@@ -6,7 +6,7 @@
 ## Problem
 
 The editor (`Mainframe-Games/mainframe-editor`, ADR 0289) has three modes: Game, Music and Video. The team no longer
-builds games in Game mode: the VS Code extension (engine preview, Play and Debug, scene preview), the `mfe` CLI,
+builds games in Game mode: Mainframe Harness (Claude Code sessions, `just` recipes), the `mfe` CLI,
 code-built scenes and `mf-export` cover the loop. Game mode still costs:
 
 - engine code whose only caller is the editor: edit mode (`SceneTree.EditMode`/`EditModeScripts`,
@@ -21,14 +21,14 @@ code-built scenes and `mf-export` cover the loop. Game mode still costs:
 - Freeze Game mode now: no new features, no fixes beyond keeping the editor building on an engine bump.
 - A Mainframe music editor (a DAW): Music mode as its own app, built on Mainframe Engine.
 - A Mainframe video editor: Video mode as its own app, built on Mainframe Engine.
-- Games are made and exported with the engine alone: the template, the VS Code extension, `mfe`, `mf-export`.
+- Games are made and exported with the engine alone: the template, Mainframe Harness, `mfe`, `mf-export`.
 - Once Game mode is deleted, the engine holds no code whose only caller is the editor: it keeps hooks, the apps own
   the policy.
 
 ## Non-goals
 
-- A replacement scene editor. Scenes are built in code or edited as `.mfscene` JSON and checked in the VS Code
-  extension's preview.
+- A replacement scene editor. Scenes are built in code or edited as `.mfscene` JSON and checked by running the game
+  with `--scene`.
 - New Music or Video features during the split: the apps start with what the modes do today.
 - Removing the game-side link from exported games: it stays idle without its command-line flag (see Open questions).
 
@@ -39,8 +39,8 @@ code-built scenes and `mf-export` cover the loop. Game mode still costs:
 | Game-mode task | Without the editor |
 |---|---|
 | New project | `dotnet new mfgame` (template, `Templates/MainframeEngine.Templates`) |
-| Play, debug | VS Code extension: ▶ Play, 🐞 Debug, ▶ on an open `.mfscene` |
-| See a scene or UI | VS Code extension: Engine preview, Scene preview, Draft preview for `.rml` |
+| Play, debug | a `just` recipe from Mainframe Harness or `dotnet run -- --scene …`; any .NET debugger |
+| See a scene or UI | run the game with `--scene` (Debug builds hot-reload `.rml`/`.rcss`) |
 | Build a scene | node code, or `.mfscene` JSON; Demo-style `--write-scenes` generators |
 | Project settings | edit `project.mfproj` (versioned JSON with migrations) |
 | Export | `mf-export` / `just export` (references only `MainframeEngine`, not the editor) |
