@@ -3,7 +3,7 @@ import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
 
-// docs/ (repo root) is the source of truth and stays plain GitHub markdown: no frontmatter, one `# H1` per
+// docs/ (repo root) is the source of truth, in Obsidian-style Markdown: no frontmatter, one `# H1` per
 // page. Starlight's schema requires a `title`, so we wrap the glob loader and inject the first H1 as the title
 // before validation. `base` resolves against docs-site/ (Astro's config root).
 const repoDocs = glob({ pattern: '**/*.md', base: '../docs' });

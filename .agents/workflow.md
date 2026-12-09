@@ -7,13 +7,16 @@ logs: memory/logs
 state: memory/context/current-state.md
 milestones: docs/milestones.md
 state_max_lines: 100
+layout:
+lfs:
+engine:
 ---
 
 # Project workflow
 
 This project's settings for the [workflow](mainframe-workflow/workflow/README.md). They win over the workflow pages.
 
-In the block above, paths are relative to the repo root and a blank value means unused. `decision_naming` is `numbered`, `dated` or `slug`.
+In the block above, paths are relative to the repo root and a blank value means unused. `decision_naming` is `numbered`, `dated` or `slug`. `layout`, `lfs` and `engine` are blank here: this repo is the engine itself, not a game project, and it commits binaries (natives, `.spv`, goldens) outside LFS.
 
 ## Gates
 

@@ -433,9 +433,16 @@ Do not add NuGet packages without discussing the dependency first. Versions are 
 ## Workflow
 
 Work follows the [Mainframe workflow](https://github.com/Mainframe-Games/workflow), shared with the games: skills
-`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`, `mf-state-sync` (`mf-new-project` sets up a new repo). This project's paths and gates are in
+`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`, `mf-state-sync`, `mf-remember`, `mf-setup`, `mf-update` (`mf-new-project` sets up a new repo). This project's paths and gates are in
 `.agents/workflow.md`. `.agents/mainframe-workflow/` and the `mf-*` skills are a pinned copy: never edit them here, change
 the workflow repo and re-run its `sync.sh`. ADR 0233 records why.
+
+The skills live only in `.claude/skills/`, where Claude Code discovers them (`sync.sh --agents claude`; the default
+also writes a `.agents/skills/` copy, which nothing here read). They are thin: each one points at a page under
+`.agents/mainframe-workflow/workflow/`, so an agent that does not discover skills follows those pages instead, and
+runs `bash .agents/mainframe-workflow/scripts/behind.sh` itself at the start of a session — only Claude Code runs
+that check from `.claude/settings.json`. The companion plugins the workflow names are Claude Code plugins and
+optional: the workflow works without them.
 
 Engine scope (ADR 0290): a new engine feature starts from a game's issue naming what it is blocked on; genre systems
 (simulation, economies, crowds) live in the game repo on the engine's API, and the engine adds the hook they need. A

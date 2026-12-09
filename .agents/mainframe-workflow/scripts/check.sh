@@ -49,6 +49,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
 root=$(git rev-parse --show-toplevel) || die "not in a git repo"
 cd "$root" || die "cannot enter $root"
 
@@ -125,6 +126,9 @@ logs=
 state=
 milestones=
 state_max_lines=
+layout=
+lfs=
+engine=
 
 if [ ! -f "$config" ]; then
   error "$config missing"
@@ -139,29 +143,32 @@ else
   state=$(config_value state)
   milestones=$(config_value milestones)
   state_max_lines=$(config_value state_max_lines)
+  layout=$(config_value layout)
+  lfs=$(config_value lfs)
+  engine=$(config_value engine)
 fi
 
 case "$decision_naming" in
   '' | numbered | dated | slug) ;;
   *) error "$config: bad decision_naming: $decision_naming" ;;
 esac
+case "$layout" in
+  '' | standard) ;;
+  *) error "$config: bad layout: $layout (want standard or blank)" ;;
+esac
+case "$lfs" in
+  '' | required) ;;
+  *) error "$config: bad lfs: $lfs (want required or blank)" ;;
+esac
+case "$engine" in
+  '' | mainframe) ;;
+  *) error "$config: bad engine: $engine (want mainframe or blank)" ;;
+esac
 
-# Warn when a newer workflow release exists. The repo is public, so private
-# projects' CI can read its tags. No network or an empty override skips it.
-remote=${MAINFRAME_WORKFLOW_REMOTE-https://github.com/Mainframe-Games/workflow.git}
-semver_re='^[0-9]+\.[0-9]+\.[0-9]+$'
-current=
-[ -f "$vendor/VERSION" ] && current=$(tr -d '\r \n' < "$vendor/VERSION")
-if [ -n "$remote" ] && [[ $current =~ $semver_re ]]; then
-  latest=$(git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=10 \
-    ls-remote --tags --refs "$remote" 'v*' 2>/dev/null |
-    sed -n 's#.*refs/tags/v##p' | grep -E "$semver_re" |
-    sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
-  if [ -n "$latest" ] && [ "$latest" != "$current" ] &&
-    [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$latest" ]; then
-    warning "workflow $current is behind v$latest; update: https://github.com/Mainframe-Games/workflow#update-a-project"
-  fi
-fi
+# Warn when a newer workflow release exists: behind.sh, vendored beside this.
+behind=
+[ -f "$script_dir/behind.sh" ] && behind=$("$BASH" "$script_dir/behind.sh")
+[ -n "$behind" ] && warning "$behind"
 
 # The State changes of every log added since the last state sync: the newest
 # commit whose subject starts "State: sync", or else the install.
@@ -220,6 +227,42 @@ else
       error "$path: not in the lock; added by hand, fix upstream"
   done < <(find "$vendor" -type f)
 fi
+
+# The project layout: workflow/README.md#layout.
+check_layout() {
+  local dir
+  for dir in art docs game tools docs/notes docs/inbox; do
+    [ -d "$dir" ] || error "$dir/ missing; see the layout in workflow/README.md"
+  done
+  git check-ignore -q builds/build || error "builds/ is not gitignored"
+  [ -z "$(git ls-files builds)" ] || error "builds/: tracked files; exports stay out of git"
+  grep -qE '"autoMemoryEnabled"[[:space:]]*:[[:space:]]*false' .claude/settings.json 2>/dev/null ||
+    error ".claude/settings.json: set \"autoMemoryEnabled\": false; agent memory goes in docs/notes"
+  grep -qF 'scripts/behind.sh' .claude/settings.json 2>/dev/null ||
+    error ".claude/settings.json: no SessionStart hook running behind.sh; copy it from the new-project template"
+}
+
+# A Mainframe Engine game takes the engine from its NuGet package.
+check_engine() {
+  local builds=('*.csproj' '*.props' '*.targets')
+  git grep -q --untracked -E 'PackageReference[^>]*Include="MainframeEngine"' -- "${builds[@]}" ||
+    error "engine: mainframe, but no PackageReference to MainframeEngine"
+  git grep -q --untracked -E 'ProjectReference[^>]*[\\/]MainframeEngine(\.[A-Za-z]+)?\.csproj' -- "${builds[@]}" &&
+    error "a ProjectReference to an engine checkout; use the MainframeEngine package"
+  [ -f .gitmodules ] && grep -qiE 'url[[:space:]]*=.*/mainframe-engine(\.git)?[[:space:]]*$' .gitmodules &&
+    error ".gitmodules: an engine submodule; use the MainframeEngine package"
+}
+
+# A binary added or changed outside Git LFS. An empty file is neither.
+check_lfs() { # <file>
+  [ -f "$1" ] && [ -s "$1" ] || return
+  [ "$(git check-attr filter -- "$1")" = "$1: filter: lfs" ] && return
+  LC_ALL=C grep -qI '' "$1" && return
+  error "$1: binary outside Git LFS; add its type to .gitattributes, then git rm --cached and add it again"
+}
+
+[ "$layout" = standard ] && check_layout
+[ "$engine" = mainframe ] && check_engine
 
 date_re='[0-9]{4}-[0-9]{2}-[0-9]{2}'
 slug_re='[a-z0-9][a-z0-9-]*'
@@ -308,6 +351,26 @@ check_plan() { # <file>
   grep -qE "$steps_heading" <<< "$text" || error "$file: plan missing ## Steps"
 }
 
+note_types='gotcha|feedback|reference|project'
+
+check_note() { # <file>
+  local file=$1 name=${1##*/} text
+  [[ $name =~ $slug_name ]] || error "$file: bad note name, want slug.md"
+  text=$(tr -d '\r' < "$file")
+  has_summary "$text" || error "$file: note missing frontmatter summary:"
+  awk -v types="^($note_types)\$" '
+    NR == 1 { if ($0 !~ /^---[ \t]*$/) exit; next }
+    /^---[ \t]*$/ { exit }
+    /^type:/ { t = $0; sub(/^type:[ \t]*/, "", t); sub(/[ \t]+$/, "", t); found = (t ~ types) }
+    END { exit !found }
+  ' <<< "$text" || error "$file: note needs frontmatter type: one of ${note_types//|/, }"
+}
+
+check_inbox() { # <file>
+  local name=${1##*/}
+  [[ $name =~ $dated_name ]] || error "$1: bad inbox name, want YYYY-MM-DD-slug.md"
+}
+
 check_log() { # <file>
   local file=$1 name=${1##*/} text
   [[ $name =~ $log_name ]] || error "$file: bad log name, want a YYYY-MM-DD date first"
@@ -362,6 +425,45 @@ check_links() { # <file>
     target=${target//%20/ }
     [ -e "$dir/$target" ] || error "$file: broken link: $target"
   done < <(body "$file" | sed 's/`[^`]*`//g' | grep -oE '\]\([^)]*\)')
+
+  while IFS= read -r target; do
+    target=${target#\[\[}
+    target=${target%]]}
+    target=${target%%|*}
+    target=${target%%#*}
+    [ -n "$target" ] || continue
+    case $(wikilink_matches "$target") in
+      0) error "$file: broken link: [[$target]]" ;;
+      1) ;;
+      *) error "$file: ambiguous link: [[$target]]; give more of the path" ;;
+    esac
+  done < <(body "$file" | sed 's/`[^`]*`//g' | grep -oE '\[\[[^]]+\]\]')
+}
+
+# Files a wikilink can name: docs/, the Obsidian vault, minus dot folders. Lower
+# case, as Obsidian matches without case. Read once, on the first wikilink.
+vault=
+vault_read=0
+
+# How many vault files `[[target]]` names: a file of that name, or one whose path
+# ends with it, tried with `.md` first unless it has an extension.
+wikilink_matches() { # <target>
+  local name candidate count
+  if [ "$vault_read" -eq 0 ]; then
+    vault=$( [ -d docs ] && find docs -name '.*' -prune -o -type f -print | tr '[:upper:]' '[:lower:]')
+    vault_read=1
+  fi
+  name=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  if [[ $name =~ \.[a-z0-9]+$ ]]; then set -- "$name"; else set -- "$name.md" "$name"; fi
+  for candidate in "$@"; do
+    count=$(awk -v c="$candidate" '$0 == c || substr($0, length($0) - length(c)) == "/" c' <<< "$vault" | wc -l)
+    count=$((count))
+    if [ "$count" -gt 0 ]; then
+      echo "$count"
+      return
+    fi
+  done
+  echo 0
 }
 
 in_folder() { # <folder> <file>
@@ -407,6 +509,10 @@ while IFS= read -r file; do
   in_folder "$proposals" "$file" && check_proposal "$file"
   in_folder "$plans" "$file" && check_plan "$file"
   in_folder "$logs" "$file" && check_log "$file"
+  if [ "$layout" = standard ]; then
+    in_folder docs/notes "$file" && check_note "$file"
+    in_folder docs/inbox "$file" && check_inbox "$file"
+  fi
 done <<< "$added"
 
 branch=${GITHUB_HEAD_REF:-$(git symbolic-ref -q --short HEAD)}
@@ -416,9 +522,11 @@ while IFS= read -r file; do
   if [ "$file" = "$state" ] || [ "$file" = "$milestones" ]; then
     [ -f "$file" ] && check_shared "$file"
   fi
+  [ "$lfs" = required ] && check_lfs "$file"
   is_skipped "$file" && continue
   if in_folder "$decisions" "$file" || in_folder "$proposals" "$file" ||
-    in_folder "$plans" "$file" || in_folder "$logs" "$file"; then
+    in_folder "$plans" "$file" || in_folder "$logs" "$file" ||
+    { [ "$layout" = standard ] && in_folder docs "$file"; }; then
     check_links "$file"
   fi
 done <<< "$touched"

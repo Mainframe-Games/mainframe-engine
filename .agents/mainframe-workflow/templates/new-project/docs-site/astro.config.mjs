@@ -9,11 +9,12 @@ import mermaid from 'astro-mermaid';
 import { unified } from '@astrojs/markdown-remark';
 import remarkStripH1 from './plugins/remark-strip-h1.mjs';
 import remarkDocsLinks from './plugins/remark-docs-links.mjs';
+import remarkWikilinks from './plugins/remark-wikilinks.mjs';
 
 // The site's name in the header and the browser tab.
 const title = 'TODO: project name';
 
-// The pages live in ../docs (plain GitHub Markdown, the source of truth); this project only renders them.
+// The pages live in ../docs (Obsidian-style Markdown, the source of truth); this project only renders them.
 const repoRoot = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const docsRoot = `${repoRoot}/docs`;
 // The GitHub page for links that leave docs/, read from `origin`. None means those links stay as written.
@@ -65,7 +66,8 @@ export default defineConfig({
 	// (Starlight and astro-mermaid both add their own plugins to whichever processor is configured).
 	markdown: {
 		processor: unified({
-			remarkPlugins: [remarkStripH1, [remarkDocsLinks, { docsRoot, repoRoot, repoUrl }]],
+			// Wikilinks first: they become ordinary links that remarkDocsLinks then routes.
+			remarkPlugins: [remarkStripH1, [remarkWikilinks, { docsRoot, repoRoot }], [remarkDocsLinks, { docsRoot, repoRoot, repoUrl }]],
 		}),
 	},
 	integrations: [
