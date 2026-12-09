@@ -205,7 +205,11 @@ l10n-compile:
 
 # Status changes merged since the last state sync: each new log's "## State changes" (ADR 0280)
 state-pending:
-    bash .agents/mainframe-workflow/scripts/check.sh --pending
+    bash "${MAINFRAME_WORKFLOW:-$HOME/.claude/plugins/marketplaces/mainframe}/scripts/check.sh" --pending
+
+# The workflow's check on this branch (the mainframe-workflow plugin's clone; MAINFRAME_WORKFLOW overrides it)
+workflow-check:
+    bash "${MAINFRAME_WORKFLOW:-$HOME/.claude/plugins/marketplaces/mainframe}/scripts/check.sh"
 
 # Fail if a committed .mo is stale or a translation breaks its placeholders (and compare with GNU msgfmt when installed)
 l10n-check:

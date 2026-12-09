@@ -504,7 +504,8 @@ jobs:
           if [ "$EVENT" = "pull_request" ]; then
             base=HEAD^1
           fi
-          bash .agents/mainframe-workflow/scripts/check.sh --base "$base"
+          git clone -q --depth 1 --branch v2.0.0 https://github.com/Mainframe-Games/workflow.git "$RUNNER_TEMP/workflow"
+          bash "$RUNNER_TEMP/workflow/scripts/check.sh" --base "$base"
 
       - name: No project, script, recipe or workflow names a path that moved out (ADR 0289)
         run: build/check-moved-paths.sh

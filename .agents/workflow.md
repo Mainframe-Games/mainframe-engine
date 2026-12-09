@@ -14,7 +14,7 @@ engine:
 
 # Project workflow
 
-This project's settings for the [workflow](mainframe-workflow/workflow/README.md). They win over the workflow pages.
+This project's settings for the [workflow](https://github.com/Mainframe-Games/workflow/blob/main/workflow/README.md). They win over the workflow pages.
 
 In the block above, paths are relative to the repo root and a blank value means unused. `decision_naming` is `numbered`, `dated` or `slug`. `layout`, `lfs` and `engine` are blank here: this repo is the engine itself, not a game project, and it commits binaries (natives, `.spv`, goldens) outside LFS.
 
@@ -28,7 +28,7 @@ Commands that must pass before shipping. Rendering changes need a GPU and a disp
 - `just test-render`
 - `just format-check`
 - `just shaders-check`
-- `bash .agents/mainframe-workflow/scripts/check.sh`
+- `just workflow-check`
 
 ## Shipping
 
@@ -42,7 +42,7 @@ Update the `docs/design/` doc for any subsystem a change touches, and `AGENTS.md
 
 ## State sync
 
-The workflow's [state sync](mainframe-workflow/workflow/state-sync.md) covers `docs/milestones.md` and
+The workflow's [state sync](https://github.com/Mainframe-Games/workflow/blob/main/workflow/state-sync.md) covers `docs/milestones.md` and
 `memory/context/current-state.md` (ADR 0280 is why). `just state-pending` runs `check.sh --pending`, and `check.sh`
 fails a feature branch that edits either file. Here:
 
