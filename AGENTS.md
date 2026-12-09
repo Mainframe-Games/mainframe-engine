@@ -1,7 +1,8 @@
 # Mainframe Engine
 
-Instructions for any coding agent, or person, working here. Read `.agents/workflow.md`, then
-`.agents/mainframe-workflow/workflow/README.md`, before starting work. `CLAUDE.md` only imports this file.
+Instructions for any coding agent, or person, working here. Read `.agents/workflow.md` before starting work. This project follows the
+[Mainframe workflow](https://github.com/Mainframe-Games/workflow): its `mf-*` skills are installed once per machine,
+and `mf-start` begins every piece of work. `CLAUDE.md` only imports this file.
 
 ## Build & Run
 
@@ -433,9 +434,16 @@ Do not add NuGet packages without discussing the dependency first. Versions are 
 ## Workflow
 
 Work follows the [Mainframe workflow](https://github.com/Mainframe-Games/workflow), shared with the games: skills
-`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`, `mf-state-sync` (`mf-new-project` sets up a new repo). This project's paths and gates are in
-`.agents/workflow.md`. `.agents/mainframe-workflow/` and the `mf-*` skills are a pinned copy: never edit them here, change
-the workflow repo and re-run its `sync.sh`. ADR 0233 records why.
+`mf-start`, `mf-propose`, `mf-plan`, `mf-decide`, `mf-ship`, `mf-engine-bug`, `mf-state-sync`, `mf-remember`, `mf-setup`
+(`mf-new-project` sets up a new repo). This project's paths and gates are in `.agents/workflow.md`.
+
+Since workflow 2.0 nothing of it is copied here: the `mainframe-workflow` Claude Code plugin holds the skills and pages,
+installed once per machine (`claude plugin marketplace add Mainframe-Games/workflow`, then `claude plugin install
+mainframe-workflow@mainframe`). `.claude/settings.json` names the marketplace and enables the plugin, so Claude Code
+offers the install to anyone who opens the repo without it. `just state-pending` and `just workflow-check` run its
+`check.sh` from the marketplace's clone (`MAINFRAME_WORKFLOW` overrides it); CI clones the workflow at a tag. An agent
+that does not discover skills reads the pages in a clone of the workflow repo. The companion plugins the workflow names
+are Claude Code plugins and optional: the workflow works without them.
 
 Engine scope (ADR 0290): a new engine feature starts from a game's issue naming what it is blocked on; genre systems
 (simulation, economies, crowds) live in the game repo on the engine's API, and the engine adds the hook they need. A

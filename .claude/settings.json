@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": ["Read(~/.claude/plugins/cache/mainframe/**)"]
+  },
+  "extraKnownMarketplaces": {
+    "mainframe": {
+      "source": {
+        "source": "github",
+        "repo": "Mainframe-Games/workflow"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "mainframe-workflow@mainframe": true
+  }
+}
