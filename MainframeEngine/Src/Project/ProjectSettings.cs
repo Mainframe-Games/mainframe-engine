@@ -696,7 +696,11 @@ public sealed class JobsProjectSettings
     }
 
     /// <summary>Sets <see cref="MainframeEngine.Jobs.WorkerCount"/> when <see cref="Workers"/> is set.</summary>
-    public void Apply() => ApplyTo(MainframeEngine.Jobs.Shared);
+    public void Apply()
+    {
+        if (Workers is not null)
+            ApplyTo(MainframeEngine.Jobs.Shared);
+    }
 
     internal void ApplyTo(JobScheduler jobs)
     {

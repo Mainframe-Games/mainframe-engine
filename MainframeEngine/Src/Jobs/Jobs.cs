@@ -32,6 +32,9 @@ public static class Jobs
         }
     }
 
+    /// <summary>The shared workers' allocated bytes (<see cref="JobScheduler.WorkerAllocatedBytes"/>); 0, without creating them, before the first use.</summary>
+    internal static long WorkerAllocatedBytes => Volatile.Read(ref s_shared)?.WorkerAllocatedBytes ?? 0;
+
     /// <summary>
     /// Worker threads (default <see cref="DefaultWorkerCount"/>; 0 to 32). 0 runs every chunk on the thread that completes
     /// the job. Setting it completes every job first. <c>project.mfproj</c>'s <c>jobs.workers</c> sets it in games.

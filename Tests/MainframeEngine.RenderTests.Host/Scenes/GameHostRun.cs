@@ -112,12 +112,13 @@ public sealed class GameHostRun : GameHost
 
         if (frame == (uint)_host.AllocationWarmupFrames + 1)
         {
-            _allocationStart = GC.GetAllocatedBytesForCurrentThread();
+            var workers = Jobs.WorkerAllocatedBytes; // first: its first read initialises the Jobs type
+            _allocationStart = GC.GetAllocatedBytesForCurrentThread() + workers;
             _input.Counting = true;
         }
         else if (frame == (uint)(_host.AllocationWarmupFrames + _host.AllocationMeasuredFrames + 1))
         {
-            _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - _allocationStart;
+            _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() + Jobs.WorkerAllocatedBytes - _allocationStart;
             _input.Counting = false;
             CheckInputArrived();
             if (_editor is not null && _streamedFrames < _host.AllocationMeasuredFrames / 2)

@@ -118,9 +118,12 @@ public abstract class RenderTestGame : Engine
         if (_host.AllocationMeasuredFrames > 0)
         {
             if (frame == (uint)_host.AllocationWarmupFrames + 1)
-                _allocationStart = GC.GetAllocatedBytesForCurrentThread() + Jobs.Shared.WorkerAllocatedBytes;
+            {
+                var workers = Jobs.WorkerAllocatedBytes; // first: its first read initialises the Jobs type
+                _allocationStart = GC.GetAllocatedBytesForCurrentThread() + workers;
+            }
             else if (frame == (uint)(_host.AllocationWarmupFrames + _host.AllocationMeasuredFrames + 1))
-                _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() + Jobs.Shared.WorkerAllocatedBytes - _allocationStart;
+                _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() + Jobs.WorkerAllocatedBytes - _allocationStart;
         }
 
         // Frame time: wall clock between consecutive updates (one per rendered frame, VSync off).
