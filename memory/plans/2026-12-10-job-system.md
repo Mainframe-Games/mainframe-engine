@@ -1,6 +1,6 @@
 # Plan: Job system
 
-**Status:** in progress
+**Status:** done, see [log](../logs/2026-12-10-job-system.md)
 **Docs:** [Jobs](../../docs/design/jobs.md) (the proposal, accepted 2026-12-10, moved there), ADR 0262,
 `docs/design/navigation.md#async-queries-g310`, `docs/design/profiler.md`, `docs/design/testing.md`
 **Started:** 2026-12-10
@@ -18,21 +18,21 @@ complete them later in the frame (#242). Navigation's async queries run on the s
 
 ## Steps
 
-- [ ] 1. `Src/Jobs`: `JobScheduler` (table, workers, dependencies, faults, thread index, per-worker allocation totals),
+- [x] 1. `Src/Jobs`: `JobScheduler` (table, workers, dependencies, faults, thread index, per-worker allocation totals),
   `Jobs`, `JobHandle`, `IJobChunk`, `JobMarkers`. Verified by: the proposal's scheduler scenarios in
   `Tests/MainframeEngine.Tests/Jobs/JobSchedulerTests.cs`, including `ScheduleAndCompleteAllocateNothing`.
-- [ ] 2. Profiler zones per (job, thread) run and the wait zone. Verified by: `JobsRecordZonesPerThread`.
-- [ ] 3. `jobs` section in `project.mfproj` (format 8), `JobsProjectSettings.ApplyTo`, applied by `GameHost` and
+- [x] 2. Profiler zones per (job, thread) run and the wait zone. Verified by: `JobsRecordZonesPerThread`.
+- [x] 3. `jobs` section in `project.mfproj` (format 8), `JobsProjectSettings.ApplyTo`, applied by `GameHost` and
   `HeadlessHost`; `CompleteAll` before the tree is freed (`Engine.OnClose`, `HeadlessHost.Dispose`). Verified by:
   `ProjectSettingsTests.JobsSection*`, the format upgrade test, `HeadlessRunsJobs`.
-- [ ] 4. Render host: every scene's allocation gate adds the job workers' bytes; a `jobs` scene (chain scheduled in
+- [x] 4. Render host: every scene's allocation gate adds the job workers' bytes; a `jobs` scene (chain scheduled in
   `OnPhysicsProcess`, completed in `OnProcess`, self-checked). Verified by: `JobsTests` in the render tests (gate 0 B).
-- [ ] 5. Navigation lanes on the shared workers; its threads removed; lane scratch grown at `Submit`. Verified by: the
+- [x] 5. Navigation lanes on the shared workers; its threads removed; lane scratch grown at `Submit`. Verified by: the
   existing `NavigationAsyncQueryTests` (results and allocation gates) plus `QueriesRunOnSharedJobWorkers`.
-- [ ] 6. `docs/design/jobs.md` (from the proposal, with "Changes from the proposal"), `navigation.md`, `profiler.md`,
+- [x] 6. `docs/design/jobs.md` (from the proposal, with "Changes from the proposal"), `navigation.md`, `profiler.md`,
   `testing.md` links, AGENTS.md project structure, README and landing page lines, `JobsBenchmark`, an ADR through
   `mf-decide`. Verified by: `just workflow-check`, `just docs-build` if the site changed.
-- [ ] 7. Gates from `.agents/workflow.md`. Verified by: their output.
+- [x] 7. Gates from `.agents/workflow.md`. Verified by: their output.
 
 ## Done when
 
