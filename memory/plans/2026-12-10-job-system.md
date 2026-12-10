@@ -1,7 +1,7 @@
 # Plan: Job system
 
 **Status:** in progress
-**Docs:** [Job system proposal](../../docs/design/future/job-system.md) (accepted 2026-12-10), ADR 0262,
+**Docs:** [Jobs](../../docs/design/jobs.md) (the proposal, accepted 2026-12-10, moved there), ADR 0262,
 `docs/design/navigation.md#async-queries-g310`, `docs/design/profiler.md`, `docs/design/testing.md`
 **Started:** 2026-12-10
 

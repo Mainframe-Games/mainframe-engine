@@ -123,6 +123,10 @@ repo's `just forest` runs `Forest Demo.app`).
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
   `Resources/CurveBaker.cs`; moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/design/paths.md`
+- `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,
+  `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (one dependency, `Complete` helps), `IJobChunk` (thread
+  index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
+  gates); navigation's async queries run on it; see `docs/design/jobs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
@@ -131,7 +135,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`) with `Nodes2D/NavigationObstacle2D`; `Polygons/` (G3.9, ADR 0261:
   `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon
   A* and the funnel) with `Nodes2D/NavigationRegion2D`, `NavigationLink2D` and `Baking/NavigationPolygonBaker2D`;
-  `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` on worker threads, delivered at the next sync);
+  `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next
+  sync);
   `NavigationServer3D`/`NavigationMap3D` with `Nodes3D/` (`NavigationGrid3D`, `NavigationAgent3D`) and
   `Baking/GridPhysicsBaker3D` (G3.11, ADR 0263: grids on the XZ plane, the 2D grid code shared); `Meshes3D/`
   (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D` — the only DotRecast callers) with

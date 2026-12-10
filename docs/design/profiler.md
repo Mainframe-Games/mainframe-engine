@@ -123,6 +123,9 @@ fanned out to the pool costs nothing and fills no lanes. Up to `MaxThreads` (64)
 - **Released lanes are reused.** `SetThreadName(null)` closes the thread's open scopes and frees its lane; the next
   thread that names itself the same takes it over, so a loader per scene load does not use up lanes.
 - **Audio.** With `ProfilerOptions.AudioThread`, the mixer callback names its thread "Audio" and records `Mix`.
+- **Job workers.** Each [job](jobs.md) worker names itself "Job worker *k*" when it starts. A thread that runs chunks of
+  a job records one zone per run, named by the job's marker ("Job" without one); a thread completing a job records
+  `Jobs: wait` with the chunks it ran nested inside. The `Jobs: scheduled` counter counts jobs per frame.
 
 ### Frames, history and spikes
 
