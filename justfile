@@ -103,6 +103,10 @@ template-pack:
 bench filter="*":
     dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '{{filter}}' --artifacts {{artifacts / "bench"}} --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
 
+# Benchmarks on a short run: fails when one that is 0 B in baseline.json allocates (any machine; CI runs it)
+bench-allocations filter="*":
+    dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '{{filter}}' --allocations-only --artifacts {{artifacts / "bench"}} --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
+
 # Re-record baseline.json on this machine (all benchmarks)
 bench-baseline:
     dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '*' --artifacts {{artifacts / "bench"}} --baseline-write Tests/MainframeEngine.Benchmarks/baseline.json

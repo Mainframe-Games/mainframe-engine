@@ -20,6 +20,7 @@ just demo-screenshots # one PNG per Demo scene in docs/images/demo (README Showc
 just golden-update    # re-record render-test goldens for this driver; inspect the PNGs before committing
 just format           # dotnet format (format-check is what CI runs)
 just bench            # benchmarks vs Tests/MainframeEngine.Benchmarks/baseline.json (quiet machine only)
+just bench-allocations  # 0 B benchmarks in baseline.json still allocate nothing; short run, any machine (CI's Linux build-test)
 just qa-settings      # saves + settings QA on the real Demo (rebind, restart, recover a damaged save) → artifacts/qa-settings
 just template-smoke   # dotnet new mfgame against this checkout, build it, run it headless (CI job "template")
 just template-smoke-package  # the same against this checkout packed as the MainframeEngine package; also publishes

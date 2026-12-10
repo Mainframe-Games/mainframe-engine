@@ -541,6 +541,18 @@ in `artifacts/bench`. Baselines are machine-specific (the file records machine a
 compare on the machine that recorded them; refresh with `just bench-baseline` when a change is
 intentionally slower or a new benchmark is added, and commit the file.
 
+Whether code allocates does not depend on the machine. `just bench-allocations` (`--allocations-only`) runs every
+benchmark on a short job (1 launch, 3 warm-ups, 3 iterations of 100 ms, set on the host's own job: BenchmarkDotNet's
+`--job short` replaces the toolchain that builds from the recorded project file) and fails only when a benchmark that
+is 0 B in `baseline.json` allocates; CI's Linux `build-test` runs it. The byte counts of benchmarks that allocate by
+design (content loading, scene save/load, locale switch) drift by a few hundred bytes between runtimes, so only `just
+bench` checks those. A benchmark missing from `baseline.json` is reported `NEW` and not checked until the baseline is
+re-recorded.
+
+BenchmarkDotNet 0.15.8 has no version entry for .NET 11 and throws `GetRuntimeVersion not implemented for
+NotRecognized` while deciding on parallel builds; the host sets `ConfigOptions.DisableParallelBuild`, which skips that
+check (the benchmarks build as one partition anyway).
+
 The baseline was re-recorded on 2026-10-05 (M0–M10 complete, quiet machine). Against the previous entries, which
 dated from the milestone that added each benchmark, four had moved, each investigated before re-recording:
 `SceneSaveLoadRoundTrip1k` allocated 16 B more per node (`Node` grew 224 → 240 B with replication, localization and
