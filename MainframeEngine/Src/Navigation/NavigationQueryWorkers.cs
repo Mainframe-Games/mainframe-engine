@@ -36,7 +36,7 @@ public readonly struct NavigationPathRequest
     public void Cancel() => _owner?.Cancel(_ticket);
 }
 
-/// <summary>A worker's search scratch: a grid search sized to the largest grid it searched, and a navmesh search.</summary>
+/// <summary>A lane's search scratch: a grid search sized to the largest grid it searched, and a navmesh search.</summary>
 internal sealed class NavigationQueryScratch
 {
     private readonly GridSearch _grid = new();
@@ -48,51 +48,83 @@ internal sealed class NavigationQueryScratch
         _grid.EnsureCapacity(grid.Width * grid.Height);
         return _grid;
     }
+
+    /// <summary>Grows to every grid and the mesh of <paramref name="map"/> now (main thread, no query running).</summary>
+    public void Prepare(NavigationMap2D map)
+    {
+        foreach (var region in map.RegionList)
+            GridFor(region.LiveGrid);
+        if (map.Mesh.PolyCount > 0)
+            Mesh.Reset(map.Mesh);
+    }
 }
 
 /// <summary>
-/// G3.10: the async path queries of a <see cref="NavigationServer2D"/>'s maps. <see cref="Submit"/> (main thread) puts a
-/// request in a reused slot and wakes the workers: up to <see cref="WorkerCount"/> background threads of its own, started
-/// on first use, each with its own <see cref="NavigationQueryScratch"/>, sleeping on a monitor between batches (not the
-/// .NET thread pool, whose queue allocates segments as work items flow through it); a worker runs the slot's query into
-/// the slot's own path. <see cref="Complete"/>, called by every map sync before the map changes, waits until every
-/// submitted request ran and copies each result into its caller's path in submission order.
-/// Nothing changes a map between its syncs, so the workers read the live grids and mesh without snapshots, and every
+/// G3.10: the async path queries of a <see cref="NavigationServer2D"/>'s maps, run on the engine's job workers (#242).
+/// <see cref="Submit"/> (main thread) puts a request in a reused slot and, unless a query job is still running, schedules
+/// one with <see cref="WorkerCount"/> chunks, its lanes: each lane pulls slots from a shared counter and runs them with
+/// its own <see cref="NavigationQueryScratch"/> into the slot's own path. A lane belongs to one thread at a time (a job's
+/// chunk), so scratch memory is per lane, as many as the old worker threads were. While no job runs, <see cref="Submit"/>
+/// grows every lane's scratch to the map, so growth happens on the main thread when a bigger map first appears, never at a
+/// later tick on whichever thread runs the lane. <see cref="Complete"/>, called by every map sync before the map
+/// changes, completes the job (the main thread helps), runs any request submitted after the lanes stopped pulling, and
+/// copies each result into its caller's path in submission order.
+/// Nothing changes a map between its syncs, so the lanes read the live grids and mesh without snapshots, and every
 /// result depends only on the map at submission and the query: delivery is always the next sync. With
 /// <see cref="WorkerCount"/> 0 the requests run on the main thread inside <see cref="Complete"/> (the same results; tests,
-/// platforms without threads). Allocation-free once the slots, paths and scratches have grown and the threads started.
+/// platforms without threads). Allocation-free once the slots, paths and scratches have grown and the job workers started.
 /// </summary>
-internal sealed class NavigationQueryWorkers : IDisposable
+internal sealed class NavigationQueryWorkers : IDisposable, IJobChunk
 {
-    private readonly object _lock = new();
-    private readonly List<Worker> _workers = [];
     private readonly NavigationQueryScratch _mainScratch = new();
+    private NavigationQueryScratch[] _lanes = [];
     private Slot[] _slots = new Slot[16];
-    private int _count;          // slots submitted since the last Complete
-    private int _next;           // the next slot to run
-    private int _active;         // slots running on a worker now
+    private int _count;          // slots submitted since the last Complete (published after the slot)
+    private int _next;           // the next slot to run (claimed by compare-exchange, never past _count)
     private long _nextTicket = 1;
     private long _deliveredThrough; // every ticket ≤ this was delivered or cancelled
     private int _workerCount = DefaultWorkerCount;
+    private int _pathCapacity;   // the largest path any slot grew to: new requests start at it
+    private JobHandle _job;
     private bool _disposed;
 
-    /// <summary>The automatic worker count: a quarter of the processors, at least 1 and at most 4.</summary>
+    /// <summary>The automatic lane count: a quarter of the processors, at least 1 and at most 4.</summary>
     public static int DefaultWorkerCount => Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
 
-    /// <summary>Threads that run requests (0: the main thread runs them at the next sync).</summary>
+    /// <summary>The job system the lanes run on (<see cref="Jobs"/>'s; tests set a private one while nothing is pending).</summary>
+    public JobScheduler Scheduler
+    {
+        get => field ??= Jobs.Shared;
+        set
+        {
+            Complete();
+            field = value;
+        }
+    }
+
+    /// <summary>Parallel lanes that run requests (0: the main thread runs them at the next sync).</summary>
     public int WorkerCount
     {
         get => _workerCount;
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
-            Complete(); // never change the set while workers run
-            lock (_lock)
-            {
-                _workerCount = value;
-                Monitor.PulseAll(_lock); // workers numbered at or past the count stop
-            }
+            Complete(); // never change the lanes while they run
+            _workerCount = value;
+            EnsureLanes(value);
         }
+    }
+
+    public NavigationQueryWorkers() => EnsureLanes(_workerCount);
+
+    private void EnsureLanes(int count)
+    {
+        var old = _lanes.Length;
+        if (old >= count)
+            return;
+        Array.Resize(ref _lanes, count);
+        for (var i = old; i < count; i++)
+            _lanes[i] = new NavigationQueryScratch();
     }
 
     /// <summary>Requests submitted and not delivered yet.</summary>
@@ -102,23 +134,27 @@ internal sealed class NavigationQueryWorkers : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var ticket = _nextTicket++;
-        lock (_lock)
+        if (_count == _slots.Length)
         {
-            if (_count == _slots.Length)
-                Array.Resize(ref _slots, _count * 2);
-            var slot = _slots[_count] ??= new Slot();
-            slot.Map = map;
-            slot.Query = query;
-            slot.Target = result;
-            slot.Ticket = ticket;
-            slot.Cancelled = false;
-            _count++;
-            if (_workerCount > 0)
-            {
-                while (_workers.Count < _workerCount)
-                    _workers.Add(new Worker(this, _workers.Count)); // started once; they live until disposed
-                Monitor.PulseAll(_lock);
-            }
+            var grown = _slots;
+            Array.Resize(ref grown, _count * 2);
+            Volatile.Write(ref _slots, grown); // lanes read the array after the count, so they see this one
+        }
+
+        var slot = _slots[_count] ??= new Slot();
+        slot.Path.EnsureCapacity(_pathCapacity); // here, not on the lane that first meets a long path at some later tick
+        slot.Map = map;
+        slot.Query = query;
+        slot.Target = result;
+        slot.Ticket = ticket;
+        slot.Cancelled = false;
+        Volatile.Write(ref _count, _count + 1);
+
+        if (_workerCount > 0 && _job.IsCompleted)
+        {
+            for (var i = 0; i < _workerCount; i++)
+                _lanes[i].Prepare(map); // no lane runs now: grow them here, on the main thread
+            _job = Scheduler.Schedule(_workerCount, this, default, NavigationMarkers.AsyncLane);
         }
 
         return new NavigationPathRequest(this, ticket, result);
@@ -131,27 +167,11 @@ internal sealed class NavigationQueryWorkers : IDisposable
             return;
         using (NavigationMarkers.AsyncWait.Auto())
         {
-            lock (_lock)
-            {
-                // With no workers the main thread runs every request here. With workers it only waits: helping would grow the
-                // main thread's scratch whenever a slow worker leaves it a request, at any tick (Windows CI saw it).
-                while (_workerCount == 0 && _next < _count)
-                {
-                    var slot = _slots[_next++];
-                    Monitor.Exit(_lock);
-                    try
-                    {
-                        Run(slot, _mainScratch);
-                    }
-                    finally
-                    {
-                        Monitor.Enter(_lock);
-                    }
-                }
-
-                while (_next < _count || _active > 0)
-                    Monitor.Wait(_lock);
-            }
+            _job.Complete();
+            // With no lanes, every request runs here; with lanes, only those submitted after every lane stopped pulling.
+            var scratch = _workerCount > 0 ? _lanes[0] : _mainScratch;
+            while (TryClaim(out var slot))
+                Run(slot, scratch);
         }
 
         for (var i = 0; i < _count; i++)
@@ -159,6 +179,7 @@ internal sealed class NavigationQueryWorkers : IDisposable
             var slot = _slots[i];
             if (!slot.Cancelled)
                 slot.Target!.CopyFrom(slot.Path);
+            _pathCapacity = Math.Max(_pathCapacity, slot.Path.Capacity);
             slot.Map = null;
             slot.Target = null;
         }
@@ -166,6 +187,33 @@ internal sealed class NavigationQueryWorkers : IDisposable
         _deliveredThrough = _slots[_count - 1].Ticket;
         _count = 0;
         _next = 0;
+    }
+
+    /// <summary>A lane: runs requests until none are left, with the lane's scratch.</summary>
+    void IJobChunk.Execute(int chunk, int thread)
+    {
+        var scratch = _lanes[chunk];
+        while (TryClaim(out var slot))
+            Run(slot, scratch);
+    }
+
+    private bool TryClaim(out Slot slot)
+    {
+        while (true)
+        {
+            var next = Volatile.Read(ref _next);
+            if (next >= Volatile.Read(ref _count))
+            {
+                slot = null!;
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref _next, next + 1, next) == next)
+            {
+                slot = Volatile.Read(ref _slots)[next];
+                return true;
+            }
+        }
     }
 
     public bool IsDone(long ticket) => ticket <= _deliveredThrough || IsCancelled(ticket);
@@ -182,20 +230,16 @@ internal sealed class NavigationQueryWorkers : IDisposable
     {
         for (var i = 0; i < _count; i++)
             if (_slots[i].Ticket == ticket)
-                _slots[i].Cancelled = true; // a worker may still run it; delivery skips it
+                _slots[i].Cancelled = true; // a lane may still run it; delivery skips it
     }
 
-    /// <summary>Delivers what is pending and stops the worker threads.</summary>
+    /// <summary>Delivers what is pending.</summary>
     public void Dispose()
     {
         if (_disposed)
             return;
         Complete();
-        lock (_lock)
-        {
-            _disposed = true;
-            Monitor.PulseAll(_lock);
-        }
+        _disposed = true;
     }
 
     private static void Run(Slot slot, NavigationQueryScratch scratch)
@@ -214,39 +258,6 @@ internal sealed class NavigationQueryWorkers : IDisposable
         }
     }
 
-    // A worker thread: sleeps until there is a slot to run, runs it outside the lock, and stops when disposed or when the
-    // worker count drops to its number or below.
-    private void WorkLoop(Worker worker)
-    {
-        lock (_lock)
-        {
-            while (true)
-            {
-                while (!_disposed && worker.Index < _workerCount && _next >= _count)
-                    Monitor.Wait(_lock);
-                if (_disposed || worker.Index >= _workerCount)
-                {
-                    _workers.Remove(worker);
-                    return;
-                }
-
-                var slot = _slots[_next++];
-                _active++;
-                Monitor.Exit(_lock);
-                try
-                {
-                    Run(slot, worker.Scratch);
-                }
-                finally
-                {
-                    Monitor.Enter(_lock);
-                    _active--;
-                    Monitor.PulseAll(_lock);
-                }
-            }
-        }
-    }
-
     private sealed class Slot
     {
         public readonly NavigationPath2D Path = new(64);
@@ -255,29 +266,5 @@ internal sealed class NavigationQueryWorkers : IDisposable
         public NavigationPath2D? Target;
         public long Ticket;
         public volatile bool Cancelled;
-    }
-
-    private sealed class Worker
-    {
-        public readonly NavigationQueryScratch Scratch = new();
-        public readonly int Index;
-
-        public Worker(NavigationQueryWorkers owner, int index)
-        {
-            Index = index;
-            var thread = new Thread(static state =>
-            {
-                var w = (Worker)state!;
-                w._owner.WorkLoop(w);
-            })
-            {
-                IsBackground = true,
-                Name = $"Navigation worker {index}",
-            };
-            _owner = owner;
-            thread.Start(this);
-        }
-
-        private readonly NavigationQueryWorkers _owner;
     }
 }

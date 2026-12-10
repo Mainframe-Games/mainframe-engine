@@ -59,6 +59,8 @@ public sealed class NavigationPath2D
 
     internal Span<Vector2I> RawCells => _rawCells;
 
+    internal int Capacity => _points.Length;
+
     internal void EnsureCapacity(int count)
     {
         if (count <= _points.Length)

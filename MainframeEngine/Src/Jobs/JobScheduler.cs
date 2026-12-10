@@ -91,6 +91,9 @@ internal sealed class JobScheduler : IDisposable
         }
     }
 
+    /// <summary>Jobs scheduled so far (for tests).</summary>
+    public long ScheduledCount { get; private set; }
+
     /// <summary>Jobs not finished yet.</summary>
     public int ActiveCount
     {
@@ -126,6 +129,7 @@ internal sealed class JobScheduler : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            ScheduledCount++;
             var job = RentLocked();
             job.Body = body;
             job.Chunk = chunk;

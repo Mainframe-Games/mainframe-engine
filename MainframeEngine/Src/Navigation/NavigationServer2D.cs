@@ -25,9 +25,10 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
     public IReadOnlyList<NavigationMap2D> Maps => _mapList;
 
     /// <summary>
-    /// G3.10: background threads (the server's own) that run <see cref="NavigationMap2D.QueryPathAsync"/> requests (default a quarter of the processors,
-    /// 1–4; 0 runs them on the main thread at the next sync, with the same results). <c>project.mfproj</c>'s
-    /// <c>navigation.workers</c> sets it in games.
+    /// G3.10: parallel lanes that run <see cref="NavigationMap2D.QueryPathAsync"/> requests on the engine's job workers
+    /// (<see cref="Jobs"/>, #242; default a quarter of the processors, 1–4; each lane keeps its own search scratch; 0 runs
+    /// them on the main thread at the next sync, with the same results). <c>project.mfproj</c>'s <c>navigation.workers</c>
+    /// sets it in games.
     /// </summary>
     public int QueryWorkerCount
     {
@@ -40,6 +41,13 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
     /// path asynchronously (<c>project.mfproj</c>'s <c>navigation.asyncAgents</c>; default off).
     /// </summary>
     public bool AsyncAgentsByDefault { get; set; }
+
+    /// <summary>The job system the query lanes run on (tests set a private one).</summary>
+    internal JobScheduler QueryScheduler
+    {
+        get => _workers.Scheduler;
+        set => _workers.Scheduler = value;
+    }
 
     /// <summary>Async requests submitted and not delivered yet (all maps).</summary>
     public int PendingQueries => _workers.Pending;
@@ -143,5 +151,6 @@ internal static class NavigationMarkers
     public static readonly ProfilerMarker Bake = new("Navigation bake", ProfilerCategory.Loading, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker Avoidance = new("Navigation avoidance", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker AsyncWait = new("Navigation async wait", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
+    public static readonly ProfilerMarker AsyncLane = new("Navigation async queries", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker DebugDraw = new("Navigation debug draw", ProfilerCategory.Render, ProfilerMarkerKind.Cpu, "", 0);
 }
