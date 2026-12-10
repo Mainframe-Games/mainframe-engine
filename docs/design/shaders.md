@@ -339,7 +339,7 @@ In this repository, point it at `${workspaceFolder}/MainframeEngine/Assets/Shade
 ### Building from a game
 
 Games run mf-shaders through the `MainframeShaders` target (`MainframeGame.props`, the package's or a checkout's):
-`dotnet msbuild MyGame.Desktop -t:MainframeShaders` builds the stale shaders under `Assets/` (needs slangc), and
+`dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders` builds the stale shaders under `Assets/` (needs slangc), and
 `-p:MainframeShadersCommand=check` only checks them. mf-shaders takes `--include <dir>`; without it, the package's copy
 finds `mainframe/shaders/include/` next to itself and a checkout's finds `MainframeEngine/Assets/Shaders/include/`
 ([Distribution via NuGet → Surface shaders](distribution-nuget.md#surface-shaders)).

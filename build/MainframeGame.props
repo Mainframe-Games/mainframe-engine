@@ -57,8 +57,8 @@
     Surface shaders (docs/design/shaders.md#surface-shaders, ADR 0237): mf-shaders and the engine's shader include folder
     (the mainframe.* modules and the includes the generated passes use). The package carries them in tools/mf-shaders and
     mainframe/shaders/include; a checkout has its project and MainframeEngine/Assets/Shaders/include.
-      dotnet msbuild MyGame.Desktop -t:MainframeShaders                                   builds stale shaders (needs slangc)
-      dotnet msbuild MyGame.Desktop -t:MainframeShaders -p:MainframeShadersCommand=check  fails on stale ones (no slangc)
+      dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders                                   builds stale shaders (needs slangc)
+      dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders -p:MainframeShadersCommand=check  fails on stale ones (no slangc)
     over the Assets folder next to project.mfproj. Every build of the game's executable also copies the include folder to
     .mainframe/shaders/include/ next to project.mfproj, one path that does not change with the engine version, for editors:
     the template's .vscode/settings.json points the shader-slang extension (slang.additionalSearchPaths) there.

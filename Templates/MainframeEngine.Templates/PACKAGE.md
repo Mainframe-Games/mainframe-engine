@@ -24,7 +24,7 @@ version as this template package; `--engine-version` picks another release. The 
 ## Shaders
 
 `Assets/Shaders/example.slang` is a Slang surface shader with its prebuilt SPIR-V. After editing a shader, rebuild it with
-`dotnet msbuild MyGame.Desktop -t:MainframeShaders` (needs slangc, from the Vulkan SDK or a Slang release). The project's
+`dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders` (needs slangc, from the Vulkan SDK or a Slang release). The project's
 `.vscode/settings.json` points the shader-slang extension at the engine's modules, which every build copies to
 `.mainframe/shaders/include`.
 

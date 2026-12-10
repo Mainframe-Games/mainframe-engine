@@ -71,9 +71,14 @@ A package game builds and checks its Slang surface shaders (ADR 0237) with the p
 folder, through a target `MainframeGame.props` defines, so neither path is hard-coded:
 
 ```bash
-dotnet msbuild MyGame.Desktop -t:MainframeShaders                                   # build stale ones (needs slangc)
-dotnet msbuild MyGame.Desktop -t:MainframeShaders -p:MainframeShadersCommand=check  # fail on stale ones (no slangc)
+dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders                                   # build stale ones (needs slangc)
+dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders -p:MainframeShadersCommand=check  # fail on stale ones (no slangc)
 ```
+
+`-restore` is needed: the target comes from the package's `buildTransitive/MainframeGame.props`, which MSBuild imports
+through `obj/*.nuget.g.props`, and `dotnet msbuild` does not restore on its own. Without it a fresh clone, or a tree with
+no `obj/`, fails with MSB4057 ("The target "MainframeShaders" does not exist"). The template smoke runs the check on a
+tree that was never built (issue #244).
 
 Both run over the `Assets` folder next to `project.mfproj`. slangc does not ship: building needs the Vulkan SDK or a
 Slang release on `PATH` (`SurfaceShaderBuild.MinimumSlangcVersion`), checking needs nothing. Every build of the game's

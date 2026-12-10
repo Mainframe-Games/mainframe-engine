@@ -45,8 +45,8 @@ meshes) or `import mainframe.canvas;` (2D items); the engine generates every pas
 `fragment()`. Their SPIR-V is built ahead of time and committed next to them:
 
 ```bash
-dotnet msbuild MyGame.Desktop -t:MainframeShaders                                   # build stale ones (needs slangc)
-dotnet msbuild MyGame.Desktop -t:MainframeShaders -p:MainframeShadersCommand=check  # fail on stale ones
+dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders                                   # build stale ones (needs slangc)
+dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders -p:MainframeShadersCommand=check  # fail on stale ones
 ```
 
 slangc comes with the Vulkan SDK or a Slang release. Every build copies the engine's modules to `.mainframe/shaders/include`
