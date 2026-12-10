@@ -102,6 +102,9 @@ public sealed class ProjectSettings
     /// <summary>Navigation (G3.10): async query workers and the agents' default path mode.</summary>
     public NavigationProjectSettings Navigation { get; } = new();
 
+    /// <summary>The job system (#242): its worker count.</summary>
+    public JobsProjectSettings Jobs { get; } = new();
+
     /// <summary>
     /// The Steam app id this build starts Steam with (<see cref="EngineOptions.SteamAppId"/>):
     /// <see cref="SteamProjectSettings.DemoAppId"/> for a demo (<see cref="IsDemo"/>), else
@@ -668,6 +671,41 @@ public sealed class NavigationProjectSettings
         if (Workers is { } workers)
             server.QueryWorkerCount = workers;
         server.AsyncAgentsByDefault = AsyncAgents;
+    }
+}
+
+/// <summary>
+/// The <c>jobs</c> section of <c>project.mfproj</c> (#242), applied to <see cref="MainframeEngine.Jobs"/> by
+/// <see cref="GameHost"/> and <see cref="HeadlessHost"/> before the first frame. Every key is optional.
+/// </summary>
+public sealed class JobsProjectSettings
+{
+    /// <summary>
+    /// Job worker threads (<c>workers</c>; null = automatic: one fewer than the processors; 0 runs every job on the thread
+    /// that completes it).
+    /// </summary>
+    public int? Workers
+    {
+        get;
+        set
+        {
+            if (value is < 0 or > JobScheduler.MaxWorkers)
+                throw new ArgumentOutOfRangeException(nameof(value), "jobs.workers is 0 to 32.");
+            field = value;
+        }
+    }
+
+    /// <summary>Sets <see cref="MainframeEngine.Jobs.WorkerCount"/> when <see cref="Workers"/> is set.</summary>
+    public void Apply()
+    {
+        if (Workers is not null)
+            ApplyTo(MainframeEngine.Jobs.Shared);
+    }
+
+    internal void ApplyTo(JobScheduler jobs)
+    {
+        if (Workers is { } workers)
+            jobs.WorkerCount = workers;
     }
 }
 

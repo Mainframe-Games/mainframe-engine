@@ -201,9 +201,40 @@ public sealed class NavigationAsyncQueryTests
     }
 
     [Fact]
+    public void QueriesRunOnSharedJobWorkers()
+    {
+        using var jobs = new JobScheduler(2, "Navigation test job worker");
+        using var h = new NavigationHarness(physics: false);
+        h.Navigation.QueryScheduler = jobs;
+        h.Navigation.QueryWorkerCount = 2;
+        Level(h);
+        var random = new Random(3);
+        var results = new NavigationPath2D[50];
+        var queries = new NavigationPathQuery2D[results.Length];
+        for (var i = 0; i < results.Length; i++)
+        {
+            queries[i] = RandomQuery(random);
+            h.Map.QueryPathAsync(queries[i], results[i] = new NavigationPath2D());
+        }
+
+        Assert.Equal(1, jobs.ScheduledCount); // one job of two lanes for the batch
+        h.Run(1);
+        Assert.Equal(0, jobs.ActiveCount);
+        var expected = new NavigationPath2D();
+        for (var i = 0; i < results.Length; i++)
+        {
+            h.Map.QueryPath(queries[i], expected);
+            Assert.Equal(expected.Points.ToArray(), results[i].Points.ToArray());
+        }
+    }
+
+    [Fact]
     public void SixtyFourAsyncAgentsAllocateNothing()
     {
+        using var jobs = new JobScheduler(3, "Navigation test job worker"); // its workers' bytes are this test's alone
         using var h = new NavigationHarness(physics: false);
+        h.Navigation.QueryScheduler = jobs;
+        h.Navigation.QueryWorkerCount = 4;
         h.Navigation.DebugDrawEnabled = true;
         var grid = Level(h);
         h.Navigation.AsyncAgentsByDefault = true;
@@ -234,12 +265,20 @@ public sealed class NavigationAsyncQueryTests
 
         for (var i = 0; i < 600; i++)
             Tick();
-        var allocated = AllocationGate.SmallestWindow(() =>
+        long allocated = long.MaxValue, workers = long.MaxValue;
+        for (var attempt = 0; attempt < AllocationGate.MaxWindows && (allocated != 0 || workers != 0); attempt++)
         {
-            for (var i = 0; i < 300; i++)
-                Tick();
-        });
-        Assert.Equal(0, allocated);
+            var workersBefore = jobs.WorkerAllocatedBytes;
+            allocated = Math.Min(allocated, AllocationGate.SmallestWindow(() =>
+            {
+                for (var i = 0; i < 300; i++)
+                    Tick();
+            }));
+            workers = Math.Min(workers, jobs.WorkerAllocatedBytes - workersBefore);
+        }
+
+        Assert.True(allocated == 0 && workers == 0, $"main thread {allocated} B, job workers {workers} B");
+        Assert.True(jobs.ScheduledCount > 0);
         Assert.Contains(walkers, w => w.Agent.CurrentPath.Count > 2);
     }
 }

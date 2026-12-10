@@ -348,8 +348,8 @@ region.Bake();                       // or the inspector's Bake button; saved in
 
 ## Async queries (G3.10)
 
-Path queries on worker threads ([ADR 0262](../../memory/decisions/0262-navigation-async-queries.md)), delivered at the
-map's next sync so they stay deterministic:
+Path queries on the engine's job workers ([ADR 0262](../../memory/decisions/0262-navigation-async-queries.md),
+[Jobs](jobs.md)), delivered at the map's next sync so they stay deterministic:
 
 ```csharp
 var request = map.QueryPathAsync(new NavigationPathQuery2D(from, to), path); // path: a NavigationPath2D you keep
@@ -360,18 +360,23 @@ if (request.IsCompleted && request.Status == GridPathStatus.Found)
 
 - **`NavigationMap2D.QueryPathAsync(in query, NavigationPath2D result)`** queues the query and returns a
   `NavigationPathRequest` (a struct: `IsCompleted`, `Status`, `Result`, `Cancel`, `WasCancelled` until the delivery).
-  Worker threads of the server's own (background threads started on first use, each with its own grid and navmesh
-  search scratch, asleep between batches; not the .NET thread pool, whose queue allocates as items pass through it on
-  Windows) run it into a reused slot; **every map sync first waits for the requests submitted before it, then
+  A job on the shared [job workers](jobs.md) runs it into a reused slot: one job of `QueryWorkerCount` chunks, the
+  lanes, each pulling requests until none are left with a grid and navmesh search scratch of its own (memory per lane,
+  not per thread). **Every map sync first waits for the requests submitted before it, then
   copies each result into its caller's path in submission order** — never earlier, whatever the threads did. Nothing
   changes a map between its syncs (cell edits, bakes, moves and region changes all apply at the sync, after the wait),
-  so workers read the live grids and mesh: no snapshots, no copies. A result depends only on the map at submission and
-  the query: the same points as `QueryPath`, one sync later, for any worker count. `Cancel()` before the sync leaves the
+  so the lanes read the live grids and mesh: no snapshots, no copies. A result depends only on the map at submission and
+  the query: the same points as `QueryPath`, one sync later, for any lane count. `Cancel()` before the sync leaves the
   result untouched.
-- **Workers.** `NavigationServer2D.QueryWorkerCount` (default a quarter of the processors, 1–4; 0 runs the requests on
-  the main thread at the sync, with the same results — tests, platforms without threads); with workers the main thread
-  only waits at the sync (running leftovers itself would grow its own scratch at odd ticks). `PendingQueries`; profiler scope `Navigation async wait`.
-  Allocation-free once the slots, paths and scratches have grown.
+- **Lanes.** `NavigationServer2D.QueryWorkerCount` (default a quarter of the processors, 1–4; 0 runs the requests on
+  the main thread at the sync, with the same results — tests, platforms without threads). A request submits a new job
+  only when the last one finished; the sync completes it (the main thread helps with lanes no worker took) and runs any
+  request that arrived after every lane stopped pulling. While no lane runs, `QueryPathAsync` grows every lane's
+  scratch to the map and each request's path to the longest any request needed, so growth happens on the main thread
+  when a bigger map or a longer path first appears, never at a later tick on whichever thread runs a lane.
+  `PendingQueries`; profiler scopes `Navigation async wait` (the sync) and `Navigation async queries` (each lane's run,
+  on the worker lanes). Allocation-free once the slots, paths and scratches have grown, on the main thread and the job
+  workers (the allocation gate reads both).
 - **Agents.** `NavigationAgent2D.PathMode`: `ProjectDefault` (the server's `AsyncAgentsByDefault`), `Immediate`, `Async`.
   An async agent queues its repath and takes the new path at the next sync (`PathChanged` then); after a map change or a
   push off its path it keeps following the old path meanwhile (waypoint signals, no arrival or finish from it), and for
@@ -585,7 +590,8 @@ and `Navigation debug draw`, plus the server's own
   edits) and navmeshes are covered too. The agent setting is `PathMode` (`ProjectDefault`/`Immediate`/`Async`), not a
   bool `AsyncPath`, so the project default can apply; a new target makes an async agent stand still for one tick (the old
   path leads elsewhere). With workers the main thread only waits at the sync; 0 workers runs them all there. Workers are dedicated threads, not
-  the thread pool (its queue allocated 4 KiB segments on Windows CI). Added:
+  the thread pool (its queue allocated 4 KiB segments on Windows CI). Since #242 the workers are the engine's shared
+  [job workers](jobs.md) and `QueryWorkerCount` counts lanes. Added:
   `NavigationPathRequest.Cancel`/`WasCancelled`/`IsValid`, `NavigationServer2D.PendingQueries`, the async wait scope.
   Fixed on the way: navmesh paths no longer keep stale `Cells` from an earlier grid query in a reused path.
 - **G3.11 3D grids:** the grid code is the 2D map's, shared (`NavigationMap2D.QueryGrid`, `ClosestOnGrid`), and the

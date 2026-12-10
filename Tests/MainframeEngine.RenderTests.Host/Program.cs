@@ -109,6 +109,7 @@ RenderTestGame game = options.Scene switch
     "compute-chain" => new ComputeReadbackScene(options, chain: true),
     "compute-dispose" => new ComputeDisposeScene(options),
     "compute-resize" => new ComputeResizeScene(options),
+    "jobs" => new JobsScene(options),
     "gpu-instances" => new GpuInstanceScene(options),
     "canvas-group" => new CanvasGroupScene(options),
     "canvas-texture-update" => new CanvasTextureUpdateScene(options),
