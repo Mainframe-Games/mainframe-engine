@@ -154,6 +154,19 @@ public class SceneTests
     }
 
     [Fact]
+    public void RenderOnDemandIdlesAndWakes()
+    {
+        // EngineOptions.RenderOnDemand (switched on at frame 10): 1 s with nothing requested renders nothing, and each of
+        // five Tree.Frames.Request() calls from a worker thread renders a frame within 100 ms (the host checks both).
+        var result = HostRunner.Run("lit-shapes", Output("render-on-demand"),
+            "--render-on-demand", "10", "--frames", "40", "--capture", "5,40", "--hidden");
+
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Assert.Contains(result.Captures, c => c.Frame == 40); // rendering resumes once it is switched off
+        Gates.AssertValidationClean(result);
+    }
+
+    [Fact]
     public void ASyntheticRightDragLooksAroundThroughTheInputPath()
     {
         // SDL events pushed by the host (button down, motion, button up) reach a node's OnInput through Silk's IMouse and

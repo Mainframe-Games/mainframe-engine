@@ -119,6 +119,12 @@ model.Dirty("health");                                                      // v
 | `UiDocument : Node` ([UiDocument.cs](../../MainframeEngine/Src/UI/UiDocument.cs)) | `[Export] Source` (or inline `Rml`), `Visible`, `Modal`, `AutoFocus`; `[Signal] Loaded`, `Reloaded`; `CreateDataModel`, `GetElementById`, `QuerySelector`, `Show`/`Hide`, `Reload`. Must be below a `UiLayer` |
 | `UiElement` ([UiElement.cs](../../MainframeEngine/Src/UI/UiElement.cs)) | A cached element wrapper with C# events (`Click`, `DoubleClick`, `MouseDown/Up/Over/Out`, `Change`, `Submit`, `Focused`, `Blurred`, `KeyDown/Up`, `On(type, …)`); native listeners attach only for subscribed types. Every access looks the element up again by id, so a wrapper follows elements the DOM replaces (inner RML, `data-for`, `data-if`) and reports invalid — never dangling — once removed |
 
+**Render on demand.** With `EngineOptions.RenderOnDemand` the UI asks for its own frames: `UiServer.NextUpdateDelay` is
+RmlUi's `GetNextUpdateDelay` over the contexts updated this frame (0 while a transition or animation runs, the caret
+blink's delay in a focused text field, +∞ when still), and hot reload wakes the loop through `UiServer.RequestFrame`.
+Input always produces a frame. Changes made from game code (a data model, an element) need a
+`Tree.Frames.Request()` ([Engine lifecycle](engine-lifecycle.md#render-on-demand)).
+
 **Lazy loading.** A document loads on first element access or, at the latest, when the server prepares the next frame.
 So `CreateDataModel` in `OnReady` (children are ready before parents, documents enter after their layer) runs before
 the document binds `data-model`. A model created after loading reloads the document at the next frame. The document

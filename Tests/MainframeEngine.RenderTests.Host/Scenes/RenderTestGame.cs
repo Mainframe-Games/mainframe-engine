@@ -166,6 +166,7 @@ public abstract class RenderTestGame : Engine
             Quit(ExitCode.Ok);
         RunInputScript(frame);
         RunMinimizeScript(frame);
+        RunRenderOnDemandScript(frame);
 
         UpdateScene(gameTime);
 
@@ -202,6 +203,8 @@ public abstract class RenderTestGame : Engine
     private long _minimizedAt;
     private bool _minimizeDone;
     private int _renderedAtSettle; // frames rendered once the minimise has taken effect
+    private TimeSpan _cpuAtSettle;   // process CPU time then
+    private long _settledAt;
     private System.Threading.Timer? _wakeTimer;
 
     private void RunMinimizeScript(uint frame)
@@ -214,6 +217,7 @@ public abstract class RenderTestGame : Engine
             Window.WindowState = Silk.NET.Windowing.WindowState.Minimized;
             _minimizedAt = System.Diagnostics.Stopwatch.GetTimestamp();
             _renderedAtSettle = -1;
+            _cpuAtSettle = TimeSpan.MinValue;
             QaSdl.WakeEnabled = true;
             var windowId = QaSdl.WindowId(Window);
             _wakeTimer = new System.Threading.Timer(_ => QaSdl.WakeEventLoop(windowId), null, 100, 100);
@@ -228,6 +232,8 @@ public abstract class RenderTestGame : Engine
             // The minimise (a frame or two in flight) has taken effect by now — unless the window system has no minimise
             // (a bare Xvfb without a window manager), where there is nothing to check and the run only proves it stays clean.
             _renderedAtSettle = Window.WindowState == Silk.NET.Windowing.WindowState.Minimized ? RenderedFrameCount : int.MaxValue;
+            _cpuAtSettle = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
+            _settledAt = System.Diagnostics.Stopwatch.GetTimestamp();
         }
         if (elapsed >= MinimizedSeconds)
         {
@@ -235,11 +241,79 @@ public abstract class RenderTestGame : Engine
             var rendered = _renderedAtSettle == int.MaxValue ? 0 : RenderedFrameCount - _renderedAtSettle;
             if (rendered > 0)
                 Fail($"{rendered} frames were rendered while the window was minimised; expected none.");
+            if (_renderedAtSettle != int.MaxValue && _cpuAtSettle != TimeSpan.MinValue)
+            {
+                // Blocking on events, the process is near idle; Silk's IsEventDriven polled without sleeping (a full core).
+                var cpu = (System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - _cpuAtSettle).TotalSeconds;
+                var wall = System.Diagnostics.Stopwatch.GetElapsedTime(_settledAt).TotalSeconds;
+                Console.WriteLine($"[Minimise] {cpu:F2} s CPU in {wall:F2} s minimised");
+                if (cpu > 0.5 * wall)
+                    Fail($"The process used {cpu:F2} s of CPU in {wall:F2} s while minimised; it must block, not spin.");
+            }
             StopWakeTimer();
             _minimizedAt = 0;
             _minimizeDone = true;
             Window.WindowState = Silk.NET.Windowing.WindowState.Normal;
         }
+    }
+
+    // --render-on-demand: a worker thread idles, then requests frames; the main thread measures what it sees.
+    private Thread? _onDemandWorker;
+    private int _updateCount;
+    private int _idleUpdates = -1;    // updates during the worker's idle second (written by the worker)
+    private long _wakeRequestedAt;    // Stopwatch time of the worker's pending Request(), 0 = none
+    private readonly List<double> _wakeLatenciesMs = [];
+    private volatile bool _onDemandFinished;
+    private bool _onDemandChecked;
+    private const int OnDemandWakes = 5;
+    private double _idleCpuSeconds;
+
+    private void RunRenderOnDemandScript(uint frame)
+    {
+        Interlocked.Increment(ref _updateCount);
+        if (_host.RenderOnDemandAtFrame == 0)
+            return;
+        if (frame == _host.RenderOnDemandAtFrame && _onDemandWorker is null)
+        {
+            Tree.Frames.OnDemand = true;
+            _onDemandWorker = new Thread(RenderOnDemandWorker) { IsBackground = true, Name = "render-on-demand script" };
+            _onDemandWorker.Start();
+        }
+
+        var requestedAt = Interlocked.Exchange(ref _wakeRequestedAt, 0);
+        if (requestedAt != 0)
+            _wakeLatenciesMs.Add(System.Diagnostics.Stopwatch.GetElapsedTime(requestedAt).TotalMilliseconds);
+
+        if (!_onDemandFinished || _onDemandChecked)
+            return;
+        _onDemandChecked = true;
+        Console.WriteLine($"[RenderOnDemand] idle updates {_idleUpdates}, idle CPU {_idleCpuSeconds:F2} s in 1 s, wake latencies ms: {string.Join(", ", _wakeLatenciesMs.Select(l => l.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}");
+        if (_idleUpdates > 2)
+            Fail($"{_idleUpdates} frames ran in 1 s of render on demand with nothing requested; expected none.");
+        if (_wakeLatenciesMs.Count < OnDemandWakes)
+            Fail($"{OnDemandWakes} requests from a worker thread woke {_wakeLatenciesMs.Count} frames.");
+        foreach (var latency in _wakeLatenciesMs)
+            if (latency > 100)
+                Fail($"A request from a worker thread took {latency:F0} ms to render a frame; expected under 100 ms.");
+    }
+
+    private void RenderOnDemandWorker()
+    {
+        Thread.Sleep(300); // the frames in flight when it switched on
+        var before = Volatile.Read(ref _updateCount);
+        var cpuBefore = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
+        Thread.Sleep(1000);
+        Volatile.Write(ref _idleUpdates, Volatile.Read(ref _updateCount) - before);
+        _idleCpuSeconds = (System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - cpuBefore).TotalSeconds;
+        for (var i = 0; i < OnDemandWakes; i++)
+        {
+            Interlocked.Exchange(ref _wakeRequestedAt, System.Diagnostics.Stopwatch.GetTimestamp());
+            Tree.Frames.Request();
+            Thread.Sleep(200);
+        }
+
+        _onDemandFinished = true;
+        Tree.Frames.OnDemand = false; // wakes the loop; the run continues to --frames
     }
 
     // Stops the wake timer and waits for an in-flight callback, so no SDL call races SDL shutdown.
@@ -301,6 +375,7 @@ public abstract class RenderTestGame : Engine
             Console.WriteLine("[Profiler] top CPU self ms/frame: " + string.Join(", ", topCpu.Select(z => $"{z.Key} {z.Value:0.000}")));
 
         StopWakeTimer();
+        _onDemandWorker?.Join();
         DisposeScene();
         base.OnClose(); // destroys the device: leaks and in-use destruction are reported here
 
