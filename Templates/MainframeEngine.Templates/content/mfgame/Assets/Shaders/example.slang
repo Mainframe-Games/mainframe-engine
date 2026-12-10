@@ -4,7 +4,7 @@ import mainframe.spatial;
 // the shadow and depth passes too, so the surface and its shadow move together.
 //
 // After editing, rebuild its SPIR-V (needs slangc, from the Vulkan SDK or Slang's releases):
-//     dotnet msbuild <Game>.Desktop -t:MainframeShaders
+//     dotnet msbuild <Game>.Desktop -restore -t:MainframeShaders
 
 struct Material
 {

@@ -90,6 +90,12 @@ PO
 mkdir -p "$work/SmokeGame/Assets/Video/Media"
 printf 'not a video' > "$work/SmokeGame/Assets/Video/Media/clip.mp4"
 
+# The documented shader command on a tree that was never built, as on a fresh clone (issue #244): `dotnet msbuild`
+# does not restore, and a package game imports the MainframeShaders target through obj/*.nuget.g.props.
+desktop="$work/SmokeGame/SmokeGame.Desktop/SmokeGame.Desktop.csproj"
+find "$work/SmokeGame" -type d \( -name obj -o -name bin \) -prune -exec rm -rf {} +
+dotnet msbuild "$desktop" -restore -t:MainframeShaders -p:MainframeShadersCommand=check -nologo -v:m
+
 # shellcheck disable=SC2086 # BUILD_ARGS is a list of arguments
 dotnet build "$work/SmokeGame/SmokeGame.slnx" -c "$config" -warnaserror ${BUILD_ARGS:-}
 
@@ -123,15 +129,14 @@ require "$out" "${steam_files[@]}"
 # Surface shaders (ADR 0237): the template's example ships its SPIR-V, the build copies the engine's shader modules to
 # .mainframe/shaders/include (for editors), and the MainframeShaders target checks the game's shaders with mf-shaders
 # (the package's in a package game) and, with slangc on PATH, builds a new one.
-desktop="$work/SmokeGame/SmokeGame.Desktop/SmokeGame.Desktop.csproj"
 require "$out" Assets/Shaders/example.slang Assets/Shaders/example.slang.vert.spv Assets/Shaders/example.slang.mflayout.json
 require "$work/SmokeGame" .mainframe/shaders/include/mainframe/spatial.slang .mainframe/shaders/include/frame.slang .vscode/settings.json
-dotnet msbuild "$desktop" -t:MainframeShaders -p:MainframeShadersCommand=check -nologo -v:m
+dotnet msbuild "$desktop" -restore -t:MainframeShaders -p:MainframeShadersCommand=check -nologo -v:m
 if command -v slangc > /dev/null 2>&1 || [ -x "${VULKAN_SDK:-/nonexistent}/bin/slangc" ]; then
   sed 's/float glow = 0.6;/float glow = 0.8;/' "$work/SmokeGame/Assets/Shaders/example.slang" > "$work/SmokeGame/Assets/Shaders/smoke.slang"
-  dotnet msbuild "$desktop" -t:MainframeShaders -nologo -v:m
+  dotnet msbuild "$desktop" -restore -t:MainframeShaders -nologo -v:m
   require "$work/SmokeGame" Assets/Shaders/smoke.slang.frag.spv Assets/Shaders/smoke.slang.shadow.vert.spv Assets/Shaders/smoke.slang.mflayout.json
-  dotnet msbuild "$desktop" -t:MainframeShaders -p:MainframeShadersCommand=check -nologo -v:m
+  dotnet msbuild "$desktop" -restore -t:MainframeShaders -p:MainframeShadersCommand=check -nologo -v:m
 else
   echo "template-smoke: slangc is not on PATH; the game's shaders were checked, not built."
 fi
