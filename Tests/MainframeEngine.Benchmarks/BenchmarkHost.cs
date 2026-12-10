@@ -10,6 +10,7 @@ using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Toolchains;
 using BenchmarkDotNet.Toolchains.CsProj;
 using BenchmarkDotNet.Toolchains.DotNetCli;
+using Perfolizer.Horology;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -17,6 +18,8 @@ namespace MainframeEngine.Benchmarks;
 /// Runs BenchmarkDotNet, then optionally writes or checks <c>baseline.json</c>. A benchmark regresses
 /// when its mean is more than <see cref="RegressionThreshold"/> slower than the baseline, or when it
 /// allocates more per operation. Baselines are machine-specific: compare on the machine that wrote them.
+/// <c>--allocations-only</c> checks only that allocation-free benchmarks (0 B in the baseline) still allocate nothing,
+/// which holds on any machine and runtime, on a short run (1 launch, 3 warm-ups, 3 iterations of 100 ms): CI runs it.
 /// </summary>
 /// <remarks>
 /// A run that produces no results (a filter that matches nothing, a benchmark that failed to build or run) fails the
@@ -35,6 +38,7 @@ public static class BenchmarkHost
         ArgumentNullException.ThrowIfNull(args);
         var bdnArgs = new List<string>();
         string? writePath = null, comparePath = null;
+        var allocationsOnly = false;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -45,13 +49,16 @@ public static class BenchmarkHost
                 case "--baseline-compare" when i + 1 < args.Length:
                     comparePath = args[++i];
                     break;
+                case "--allocations-only":
+                    allocationsOnly = true;
+                    break;
                 default:
                     bdnArgs.Add(args[i]);
                     break;
             }
         }
 
-        var summaries = BenchmarkSwitcher.FromAssembly(typeof(BenchmarkHost).Assembly).Run([.. bdnArgs], CreateConfig()).ToArray();
+        var summaries = BenchmarkSwitcher.FromAssembly(typeof(BenchmarkHost).Assembly).Run([.. bdnArgs], CreateConfig(allocationsOnly)).ToArray();
         var current = Collect(summaries, out var failed);
 
         if (current.Benchmarks.Count == 0 || failed.Count > 0)
@@ -75,23 +82,29 @@ public static class BenchmarkHost
 
         var baseline = JsonSerializer.Deserialize<Baseline>(File.ReadAllText(comparePath), JsonOptions)
                        ?? throw new InvalidDataException($"Empty baseline: {comparePath}");
-        return Compare(baseline, current) ? 0 : 1;
+        return Compare(baseline, current, allocationsOnly) ? 0 : 1;
     }
 
-    // The default job, built by a toolchain that knows this project's file instead of searching for it.
-    private static ManualConfig CreateConfig()
+    // The default job, built by a toolchain that knows this project's file instead of searching for it. A short run when
+    // only allocations count (BenchmarkDotNet's own --job short drops that toolchain).
+    private static ManualConfig CreateConfig(bool shortRun)
     {
-        var config = ManualConfig.Create(DefaultConfig.Instance);
+        // DisableParallelBuild: BenchmarkDotNet 0.15.8 decides on parallel builds from the runtime's version, which it has
+        // no entry for on .NET 11 (NotImplementedException); every benchmark builds as one partition anyway.
+        var config = ManualConfig.Create(DefaultConfig.Instance).WithOptions(ConfigOptions.DisableParallelBuild);
+        var job = shortRun
+            ? Job.Default.WithLaunchCount(1).WithWarmupCount(3).WithIterationCount(3).WithIterationTime(TimeInterval.FromMilliseconds(100))
+            : Job.Default;
         var project = typeof(BenchmarkHost).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(a => a.Key == "BenchmarkProjectFile")?.Value;
         if (project is null || !File.Exists(project))
-            return config; // moved binaries: fall back to BenchmarkDotNet's own search
+            return config.AddJob(job.AsDefault()); // moved binaries: fall back to BenchmarkDotNet's own search
 
         var tfm = $"net{Environment.Version.Major}.{Environment.Version.Minor}";
         var standard = CsProjCoreToolchain.From(new NetCoreAppSettings(tfm, runtimeFrameworkVersion: null!, name: tfm));
         var toolchain = new Toolchain($"{standard.Name} ({Path.GetFileName(project)})", new KnownProjectGenerator(project, tfm),
             standard.Builder, standard.Executor);
-        return config.AddJob(Job.Default.WithToolchain(toolchain).AsDefault());
+        return config.AddJob(job.WithToolchain(toolchain).AsDefault());
     }
 
     private sealed class KnownProjectGenerator(string projectFile, string tfm)
@@ -133,7 +146,7 @@ public static class BenchmarkHost
             Benchmarks: [.. entries.OrderBy(e => e.Name, StringComparer.Ordinal)]);
     }
 
-    private static bool Compare(Baseline baseline, Baseline current)
+    private static bool Compare(Baseline baseline, Baseline current, bool allocationsOnly)
     {
         var ok = true;
         var expected = baseline.Benchmarks.ToDictionary(b => b.Name, StringComparer.Ordinal);
@@ -147,14 +160,17 @@ public static class BenchmarkHost
             }
 
             var change = then.MeanNs > 0 ? (now.MeanNs - then.MeanNs) / then.MeanNs : 0;
-            var slower = change > RegressionThreshold;
-            var allocates = now.AllocatedBytes > then.AllocatedBytes;
+            var slower = !allocationsOnly && change > RegressionThreshold;
+            // Allocations-only: byte counts of benchmarks that allocate by design drift with the runtime; 0 B must stay 0 B.
+            var allocates = allocationsOnly ? then.AllocatedBytes == 0 && now.AllocatedBytes > 0 : now.AllocatedBytes > then.AllocatedBytes;
             ok &= !slower && !allocates;
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"  {(slower || allocates ? "FAIL" : "ok  ")}  {now.Name}: {then.MeanNs:0.###} → {now.MeanNs:0.###} ns ({change:+0.0%;-0.0%}), {then.AllocatedBytes} → {now.AllocatedBytes} B"));
         }
 
-        Console.WriteLine(ok ? "No regressions." : $"Regressions found (> {RegressionThreshold:P0} slower or more allocation).");
+        Console.WriteLine(ok ? "No regressions." : allocationsOnly
+            ? "Regressions found (an allocation-free benchmark allocates)."
+            : $"Regressions found (> {RegressionThreshold:P0} slower or more allocation).");
         return ok;
     }
 
