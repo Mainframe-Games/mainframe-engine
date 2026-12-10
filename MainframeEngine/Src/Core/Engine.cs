@@ -851,6 +851,7 @@ public abstract class Engine : IDisposable
         if (InputContext is not null)
             foreach (var keyboard in InputContext.Keyboards)
                 keyboard.KeyDown -= OnEngineKeyDown;
+        Jobs.CompleteAll(); // no job outlives the nodes it reads
         Tree.Shutdown();
         Servers.Dispose();
         ResourceLoader.ClearCache();

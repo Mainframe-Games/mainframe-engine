@@ -134,7 +134,7 @@ public sealed class ProjectSettingsTests : IDisposable
     {
         var json = Text(new ProjectSettings { Name = "Tiny", EngineVersion = "0.3.0" });
 
-        Assert.Equal("{\n  \"format\": 7,\n  \"name\": \"Tiny\",\n  \"engineVersion\": \"0.3.0\"\n}\n", json);
+        Assert.Equal("{\n  \"format\": 8,\n  \"name\": \"Tiny\",\n  \"engineVersion\": \"0.3.0\"\n}\n", json);
         AssertSame(new ProjectSettings { Name = "Tiny", EngineVersion = "0.3.0" }, Parse(json));
     }
 
@@ -234,7 +234,7 @@ public sealed class ProjectSettingsTests : IDisposable
     [InlineData("""{ "format": 1, "autoloads": [ { "name": "A", "type": "T" }, { "name": "A", "type": "U" } ] }""", "'A' is used by another autoload")]
     [InlineData("""{ "format": 1, "autoloads": [ { "name": "a/b", "type": "T" } ] }""", "must be a node name")]
     [InlineData("""{ "format": 1, "assemblies": [1] }""", "assemblies must contain only strings")]
-    [InlineData("""{ "format": 99 }""", "has project format 99; this engine reads up to 7")]
+    [InlineData("""{ "format": 99 }""", "has project format 99; this engine reads up to 8")]
     [InlineData("""{ "format": 0 }""", "invalid project format 0")]
     [InlineData("""[1, 2]""", "is not a JSON object")]
     [InlineData("""{ "format": 1, """, "is not valid JSON")]
@@ -645,5 +645,25 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.False(plain.Navigation.AsyncAgents);
         Assert.Null(JsonNode.Parse(Text(plain))!["navigation"]); // all defaults: no section
         Assert.Throws<InvalidDataException>(() => ProjectSettings.Parse("""{ "format": 7, "navigation": { "workers": 65 } }"""u8));
+    }
+
+    [Fact]
+    public void TheJobsSectionRoundTripsAndSetsTheWorkerCount()
+    {
+        var settings = ProjectSettings.Parse("""{ "format": 8, "name": "Jobs", "jobs": { "workers": 2 } }"""u8);
+        Assert.Equal(2, settings.Jobs.Workers);
+        Assert.Equal(2, (int)JsonNode.Parse(Text(settings))!["jobs"]!["workers"]!);
+
+        using var jobs = new JobScheduler(5, "Settings job worker");
+        settings.Jobs.ApplyTo(jobs);
+        Assert.Equal(2, jobs.WorkerCount);
+
+        var plain = ProjectSettings.Parse("""{ "format": 7, "name": "Old" }"""u8); // 7 → 8 changes nothing
+        Assert.Null(plain.Jobs.Workers);
+        Assert.Null(JsonNode.Parse(Text(plain))!["jobs"]); // automatic: no section
+        plain.Jobs.ApplyTo(jobs);
+        Assert.Equal(2, jobs.WorkerCount); // unset leaves the count alone
+        Assert.Throws<InvalidDataException>(() => ProjectSettings.Parse("""{ "format": 8, "jobs": { "workers": 33 } }"""u8));
+        Assert.Throws<ArgumentOutOfRangeException>(() => settings.Jobs.Workers = -1);
     }
 }

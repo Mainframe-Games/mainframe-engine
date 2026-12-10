@@ -73,6 +73,19 @@ public sealed class HeadlessHostTests
     }
 
     [Fact]
+    public void HeadlessRunsJobs()
+    {
+        using var host = new HeadlessHost(Settings(), new GameHostOptions { MaxFrames = 120, FixedFps = 60 });
+        var sim = new JobSim { Name = "Sim" };
+        host.Tree.Root.AddChild(sim);
+
+        Assert.Equal(ExitCode.Ok, host.Run());
+
+        Assert.Equal(120, sim.Completed);
+        Assert.Equal(0, sim.Wrong);
+    }
+
+    [Fact]
     public void TheTreesQuitCodeEndsTheRun()
     {
         using var host = new HeadlessHost(Settings(), new GameHostOptions { FixedFps = 60 });
@@ -94,5 +107,44 @@ internal sealed class QuitAfter : Node
     {
         if (++_seen == Frames)
             Tree!.Quit(3);
+    }
+}
+
+/// <summary>
+/// The Crowd's pattern on the shared <see cref="Jobs"/>: a two-job chain started in the physics step, completed in
+/// process, each frame adding 1 to every value twice.
+/// </summary>
+internal sealed class JobSim : Node
+{
+    private readonly float[] _values = new float[16 * 256];
+    private readonly Action<int> _add;
+    private JobHandle _sim;
+    private float _expected;
+
+    public JobSim() => _add = Add;
+
+    public int Completed { get; private set; }
+
+    public int Wrong { get; private set; }
+
+    protected override void OnPhysicsProcess(float delta)
+    {
+        var first = Jobs.Schedule(16, _add);
+        _sim = Jobs.Schedule(16, _add, first);
+    }
+
+    protected override void OnProcess(in GameTime gameTime)
+    {
+        _sim.Complete();
+        _expected += 2f;
+        Completed++;
+        if (_values[0] != _expected || _values[^1] != _expected)
+            Wrong++;
+    }
+
+    private void Add(int chunk)
+    {
+        foreach (ref var value in _values.AsSpan(chunk * 256, 256))
+            value += 1f;
     }
 }

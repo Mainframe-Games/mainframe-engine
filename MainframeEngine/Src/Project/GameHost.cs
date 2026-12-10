@@ -432,6 +432,7 @@ public class GameHost : Engine
         Servers.Register(CreateSaveServer(Settings, Tree));
         if (Servers.Get<NavigationServer2D>() is { } navigation)
             Settings.Navigation.ApplyTo(navigation); // G3.10
+        Settings.Jobs.Apply(); // #242
         if (Settings.Window.MaxFps > 0)
             MaxFPS = Settings.Window.MaxFps;
         if (Renderer is IVulkanContext vk)

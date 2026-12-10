@@ -114,13 +114,13 @@ public abstract class RenderTestGame : Engine
     {
         var frame = gameTime.FrameCount;
 
-        // Measure around whole frames: [warmup + 1, warmup + 1 + count) on this (the main) thread.
+        // Measure around whole frames: [warmup + 1, warmup + 1 + count) on this (the main) thread and the job workers.
         if (_host.AllocationMeasuredFrames > 0)
         {
             if (frame == (uint)_host.AllocationWarmupFrames + 1)
-                _allocationStart = GC.GetAllocatedBytesForCurrentThread();
+                _allocationStart = GC.GetAllocatedBytesForCurrentThread() + Jobs.Shared.WorkerAllocatedBytes;
             else if (frame == (uint)(_host.AllocationWarmupFrames + _host.AllocationMeasuredFrames + 1))
-                _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - _allocationStart;
+                _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() + Jobs.Shared.WorkerAllocatedBytes - _allocationStart;
         }
 
         // Frame time: wall clock between consecutive updates (one per rendered frame, VSync off).

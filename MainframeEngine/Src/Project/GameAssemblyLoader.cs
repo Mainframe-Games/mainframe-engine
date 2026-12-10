@@ -142,6 +142,7 @@ public sealed class GameAssemblyLoader : IDisposable
         if (Assembly is not { } assembly || _context is not { } context)
             return false;
         var name = assembly.GetName().Name;
+        Jobs.CompleteAll(); // no job may still run (or hold) game code
         // The game assembly and every private dependency loaded with it (which may declare node types too).
         foreach (var loaded in context.Assemblies)
         {

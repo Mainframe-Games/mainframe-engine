@@ -201,7 +201,10 @@ internal sealed class JobScheduler : IDisposable
             ExceptionDispatchInfo.Throw(fault);
     }
 
-    /// <summary>Waits for every job scheduled so far. Failures were logged when they happened and are not rethrown.</summary>
+    /// <summary>
+    /// Waits for every job scheduled so far. Failures were logged when they happened and are not rethrown; failed jobs no
+    /// handle completed yet are forgotten too (their exceptions may hold game code that a code reload unloads).
+    /// </summary>
     public void CompleteAll()
     {
         while (true)
@@ -210,7 +213,13 @@ internal sealed class JobScheduler : IDisposable
             lock (_lock)
             {
                 if (_activeCount == 0)
+                {
+                    foreach (var failed in _slots)
+                        if (failed.Done && failed.Fault is not null)
+                            ReleaseLocked(failed);
                     return;
+                }
+
                 var job = _active[_activeCount - 1];
                 handle = new JobHandle(this, job.Slot, job.Generation);
             }

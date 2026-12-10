@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using MainframeEngine.Tests.Profiling;
 
-namespace MainframeEngine.Tests.Jobs;
+namespace MainframeEngine.Tests.JobSystem;
 
 /// <summary>
 /// The job system (#242, docs/design/jobs.md): chunks, dependencies, completion on the caller, failures, handles, the
