@@ -127,6 +127,7 @@ public sealed partial class UiServer
             for (var d = 0; d < documents.Count; d++)
                 documents[d].PrepareFrame();
             context.Update();
+            NoteNextUpdate(context);
         }
     }
 

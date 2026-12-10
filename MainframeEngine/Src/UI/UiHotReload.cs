@@ -72,7 +72,14 @@ public sealed class UiHotReload : IDisposable
             return;
         _changes.Enqueue(path);
         Interlocked.Exchange(ref _lastChange, Stopwatch.GetTimestamp());
+        Changed?.Invoke();
     }
+
+    /// <summary>Raised on the watcher's thread when a change is recorded (render on demand wakes the loop with it).</summary>
+    public Action? Changed { get; set; }
+
+    /// <summary>Whether changes wait for <see cref="TryTake(out UiReloadKind)"/> (thread-safe).</summary>
+    public bool HasPending => !_changes.IsEmpty;
 
     /// <summary>
     /// Main thread: when changes are pending and the debounce interval has passed since the last one, returns what

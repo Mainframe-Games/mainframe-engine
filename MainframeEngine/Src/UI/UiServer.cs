@@ -204,7 +204,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
         if (_options.HotReload)
         {
-            _hotReload = new UiHotReload();
+            _hotReload = new UiHotReload { Changed = () => RequestFrame?.Invoke() };
             _hotReload.Watch(Path.Combine(ContentPaths.Root, "UI"));
             foreach (var directory in Files.SourceDirectories)
                 _hotReload.Watch(directory);
@@ -692,6 +692,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         RmlCore.ProcessPendingReleases();
         if (Interlocked.Exchange(ref _localeChanged, 0) != 0)
             ApplyLocaleChange();
+        _nextUpdateDelay = double.PositiveInfinity;
         var delta = gameTime.DeltaTime;
         _system.Time += delta;
 
@@ -718,6 +719,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
             for (var d = 0; d < documents.Count; d++)
                 documents[d].PrepareFrame();
             context.Update();
+            NoteNextUpdate(context);
         }
 
         UpdatePanels(); // G11.5: the due world-space panels, nearest first
@@ -728,7 +730,11 @@ public sealed partial class UiServer : IFrameServer, IInputServer
             debugger.SetDimensions((int)ViewportSize.X, (int)ViewportSize.Y);
             debugger.SetDensityIndependentPixelRatio(Scaling.ComputeDpRatio(ViewportSize, ContentScale));
             debugger.Update();
+            NoteNextUpdate(debugger);
         }
+
+        if (_hotReload is { HasPending: true })
+            _nextUpdateDelay = Math.Min(_nextUpdateDelay, _hotReload.Debounce.TotalSeconds); // the debounce ends, then it reloads
 
         if (CanRender is { } canRender && !canRender())
         {
@@ -782,6 +788,28 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     /// <summary>True when the server watches UI files and reloads them on change (Debug engine builds by default).</summary>
     public bool HotReloadEnabled => _options.HotReload;
+
+    /// <summary>
+    /// Seconds until the UI needs another update, after this frame's (RmlUi's <c>GetNextUpdateDelay</c> over the updated
+    /// contexts: 0 while a transition or animation runs, the caret blink's delay in a focused text field; +∞ when
+    /// nothing is scheduled). Render on demand schedules a frame for it.
+    /// </summary>
+    public double NextUpdateDelay => _nextUpdateDelay;
+
+    private double _nextUpdateDelay = double.PositiveInfinity;
+
+    /// <summary>
+    /// Asks the engine for a frame from any thread (set by <see cref="Engine"/> to <see cref="FrameRequests.Request"/>):
+    /// hot reload calls it when a file changes.
+    /// </summary>
+    public Action? RequestFrame { get; set; }
+
+    private void NoteNextUpdate(RmlContext context)
+    {
+        var delay = context.NextUpdateDelay; // -1 on error: ignored
+        if (delay >= 0 && delay < _nextUpdateDelay)
+            _nextUpdateDelay = delay;
+    }
 
     /// <summary>
     /// Raised on the main thread after a hot reload (file change or <see cref="Reload(UiReloadKind)"/>): the kind and the

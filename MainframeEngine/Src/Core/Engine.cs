@@ -47,6 +47,14 @@ public struct EngineOptions()
     public bool VSync = true;
 
     /// <summary>
+    /// Renders only on demand (tools, not games): between frames the loop blocks on window events unless something asked
+    /// for a frame through <see cref="SceneTree.Frames"/>. Every input and window event still produces a frame, and the
+    /// game UI asks for its own (transitions, the caret blink). Off by default. See
+    /// <c>docs/design/engine-lifecycle.md#render-on-demand</c>.
+    /// </summary>
+    public bool RenderOnDemand;
+
+    /// <summary>
     /// Per-pass GPU breadcrumbs (G15): each pass writes the frame number into a small host-visible buffer at its start and
     /// end, so a lost device (<see cref="VulkanDeviceLostException"/>) names the passes the GPU was in. About twenty small
     /// commands a frame, no allocation. Default on (<c>crash.gpuBreadcrumbs</c>).
@@ -174,7 +182,9 @@ public struct EngineOptions()
 public abstract class Engine : IDisposable
 {
     private ExitCode _exitCode;
-    private bool _waitingForRestore; // IsEventDriven was switched on while minimised
+    private bool _minimisedFrame;     // this iteration rendered nothing: the window is minimised
+    private bool _frameSkipped;       // this iteration's frame did not start (swapchain rebuilt)
+    private double _discardedWait;    // seconds blocked with no deadline since the last update (render on demand)
     private bool _quitRequested;      // Quit() called; the window closes after this iteration's render
     private GameTime _gameTime;
     private readonly FPSCounter _fps = new();
@@ -326,6 +336,7 @@ public abstract class Engine : IDisposable
         // M9: catalogs load before any game code runs, so constructors and OnLoad can translate.
         Localization.Tr.Configure(engineOptions.Localization ?? new Localization.LocalizationOptions(), engineOptions.Locale);
         Tree = new SceneTree { PhysicsTicksPerSecond = engineOptions.PhysicsTicksPerSecond, TimeScale = engineOptions.TimeScale }; // M2
+        Tree.Frames.OnDemand = engineOptions.RenderOnDemand;
         MainframeEngine.Input.Current = Tree.Input; // M10: Input.IsActionPressed(...) reads the engine's tree
         Tree.QuitRequested += code => Quit((ExitCode)code);
         Tree.CanCaptureFrame = engineOptions.EnableFrameCapture;
@@ -439,6 +450,7 @@ public abstract class Engine : IDisposable
     protected virtual void OnLoad()
     {
         _sdlEvents = SdlEventBatch.TryInstall(Window); // after Silk's RegisterCallbacks (the window is initialized)
+        Tree.Frames.Wake = PushWakeEvent; // render on demand: a request from any thread wakes the blocked loop
         InputContext = Window.CreateInput();
         Log.Info($"[Window] SDL window {Window.Size.X}x{Window.Size.Y} pt, framebuffer {FramebufferSize.X}x{FramebufferSize.Y} px" +
                  (EngineOptions.ContentScale > 0f ? $" (fixed content scale {EngineOptions.ContentScale})" : ""));
@@ -483,6 +495,7 @@ public abstract class Engine : IDisposable
                 uiOptions = uiOptions with { ContentScale = EngineOptions.ContentScale };
             var ui = new UiServer(Renderer, Window, InputContext, uiOptions);
             ui.CanRender = () => !IsMinimised();
+            ui.RequestFrame = Tree.Frames.Request; // render on demand: hot reload wakes the loop
             Servers.Register(ui);
             DevOverlay = new DevOverlay(Tree) { Visible = DevOverlayVisible };
             Servers.Register(DevOverlay);
@@ -543,6 +556,9 @@ public abstract class Engine : IDisposable
         using var updateScope = EngineMarkers.Update.Auto();
         var start = Stopwatch.GetTimestamp();
         _loadingFrame = Tree.IsLoading; // decided once, before anything runs, so hosts counting updates agree with MaxFrames
+        Tree.Frames.BeginFrame(); // render on demand: this frame answers the requests made so far
+        delta = FrameRequests.DeltaAfterWait(delta, _discardedWait); // idle with nothing scheduled is a pause
+        _discardedWait = 0;
         _fps.Update();
         _gameTime.DeltaTime = FrameDelta(EngineOptions.FixedDeltaTime, delta, discard: false);
         _gameTime.FrameCount = _fps.TotalFrameCount;
@@ -561,6 +577,8 @@ public abstract class Engine : IDisposable
         Tree.Root.SetSize(new System.Numerics.Vector2(FramebufferSize.X, FramebufferSize.Y)); // content scale (stretch) for the 2D canvas
         Tree.Root.PointScale = Window is { Size.X: > 0 } w ? FramebufferSize.X / (float)w.Size.X : 1f;
         Tree.Tick(_gameTime); // M2: physics steps, process, deferred calls/frees, transform sync
+        if (Tree.Frames.OnDemand && Ui is { } ui && ui.NextUpdateDelay is var uiDelay and < MaxUiWakeSeconds)
+            Tree.Frames.RequestIn(TimeSpan.FromSeconds(uiDelay)); // the UI's transitions, animations and caret blink
         _shaderTime = (_shaderTime + _gameTime.DeltaTime) % ShaderTimeRolloverSeconds;
         _updateTicks += Stopwatch.GetTimestamp() - start;
     }
@@ -578,7 +596,69 @@ public abstract class Engine : IDisposable
         // Close only between frames: SDL raises Closing synchronously inside Close(), and OnClose
         // disposes the renderer — never while a frame is being recorded or an update is running.
         if (_quitRequested || (EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames))
+        {
             Window.Close();
+            return;
+        }
+
+        if (Window.IsClosing)
+            return;
+        if (_minimisedFrame)
+            WaitForEvent(-1); // minimised: block until a window event (restore) instead of spinning
+        else if (Tree.Frames.OnDemand)
+            WaitUntilFrameDue();
+    }
+
+    // UI delays beyond this are "nothing scheduled" (RmlUi reports +∞, or -1 on error).
+    private const double MaxUiWakeSeconds = 3600.0;
+
+    /// <summary>
+    /// Render on demand: blocks on SDL events until a frame is due (a request, a <see cref="FrameRequests.RequestFor"/>
+    /// window, a <see cref="FrameRequests.RequestIn"/> time) or any event arrives; the event stays queued for Silk's pump.
+    /// </summary>
+    private void WaitUntilFrameDue()
+    {
+        var frames = Tree.Frames;
+        if (_frameSkipped || Tree.IsLoading || Tree.Recorder is { IsRecording: true } || MainframeEngine.Profiler.IsRecording)
+            frames.Request(); // the engine's own reasons for the next frame
+        while (frames.OnDemand && !Window.IsClosing)
+        {
+            if (frames.IsDue(out _))
+                return;
+            frames.BeginWait(); // from here a request from any thread wakes the wait
+            if (frames.IsDue(out var timeoutTicks))
+            {
+                frames.EndWait();
+                return;
+            }
+
+            var woken = WaitForEvent(timeoutTicks);
+            frames.EndWait();
+            if (woken)
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Blocks until an SDL event is queued (true) or <paramref name="timeoutTicks"/> pass (false; −1 waits forever). Time
+    /// waited forever is discarded from the next update's delta when rendering on demand (idle is a pause).
+    /// </summary>
+    private unsafe bool WaitForEvent(long timeoutTicks)
+    {
+        var start = Stopwatch.GetTimestamp();
+        var ms = timeoutTicks < 0 ? -1 : (int)Math.Min(int.MaxValue, (timeoutTicks * 1000 + Stopwatch.Frequency - 1) / Stopwatch.Frequency);
+        // A null event: SDL waits without taking it off the queue, so Silk's DoEvents still sees it.
+        var woken = Silk.NET.SDL.SdlProvider.SDL.Value.WaitEventTimeout((Silk.NET.SDL.Event*)null, ms) == 1;
+        if (timeoutTicks < 0 && Tree.Frames.OnDemand)
+            _discardedWait += Stopwatch.GetElapsedTime(start).TotalSeconds;
+        return woken;
+    }
+
+    // Wakes the loop from any thread: an SDL user event, which Silk's pump drops.
+    private static unsafe void PushWakeEvent()
+    {
+        var wake = new Silk.NET.SDL.Event { Type = (uint)Silk.NET.SDL.EventType.Userevent };
+        Silk.NET.SDL.SdlProvider.SDL.Value.PushEvent(&wake);
     }
 
     private bool _discardDelta;
@@ -604,23 +684,14 @@ public abstract class Engine : IDisposable
 
     private void RenderFrame()
     {
-        // Minimised (or no drawable area): render nothing and block on window events instead of
-        // spinning the loop.
-        if (IsMinimised())
+        // Minimised (or no drawable area): render nothing; OnRender then blocks on window events instead of spinning the
+        // loop (SDL_WaitEventTimeout: Silk's IsEventDriven polls without sleeping).
+        _minimisedFrame = IsMinimised();
+        _frameSkipped = false;
+        if (_minimisedFrame)
         {
             Servers.Render?.ScreenGizmos.Clear(); // nothing is drawn: do not let the shapes pile up
-            if (!Window.IsEventDriven)
-            {
-                Window.IsEventDriven = true;
-                _waitingForRestore = true;
-            }
             return;
-        }
-
-        if (_waitingForRestore)
-        {
-            Window.IsEventDriven = false;
-            _waitingForRestore = false;
         }
 
         var renderStart = Stopwatch.GetTimestamp();
@@ -693,6 +764,7 @@ public abstract class Engine : IDisposable
         else
         {
             Servers.Render?.ScreenGizmos.Clear(); // skipped frame (swapchain rebuild): the overlay pass will not draw them
+            _frameSkipped = true; // render on demand: the next iteration must draw it
         }
 
         // Tonemaps the scene target, then draws the canvas, game UI, screen gizmos and dev overlay in the overlay pass.

@@ -60,6 +60,12 @@ public sealed partial class SceneTree
     public ServerRegistry Servers { get; }
 
     /// <summary>
+    /// Render on demand (<see cref="EngineOptions.RenderOnDemand"/>): ask for frames from any thread while the engine only
+    /// renders when something changed.
+    /// </summary>
+    public FrameRequests Frames { get; } = new();
+
+    /// <summary>
     /// Polled input and <see cref="InputMap"/> actions for this tree, fed by <see cref="PushInput"/> (the engine's tree
     /// is also <see cref="MainframeEngine.Input.Current"/>).
     /// </summary>

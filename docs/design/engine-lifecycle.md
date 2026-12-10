@@ -102,7 +102,7 @@ sequenceDiagram
     W->>E: Render(delta)
     alt minimised (WindowState or 0×0 drawable)
         E->>E: ScreenGizmos.Clear() — nothing is drawn
-        Note over E,W: IsEventDriven = true: the loop blocks on window events until restored
+        Note over E,W: after the frame, SDL_WaitEventTimeout blocks until a window event (restore)
     else
         E->>R: BeginFrame() (slot fence wait, acquire, begin cmd buffer)
         alt FrameStarted
@@ -122,13 +122,78 @@ sequenceDiagram
 ### Minimise
 
 While the window is minimised (`WindowState.Minimized`, or `Engine.FramebufferSize` is 0×0) `OnRender`
-renders nothing (the screen gizmos are discarded), and switches the window to `IsEventDriven` so Silk's loop
-blocks in `SDL_WaitEvent` instead of spinning; the first render after restore switches it back. The
-renderer likewise refuses to rebuild a 0×0 swapchain and keeps the request pending (no busy wait).
+renders nothing (the screen gizmos are discarded), then blocks in `SDL_WaitEventTimeout(NULL, -1)` until a window
+event arrives (the event stays queued for Silk's pump), so the tree ticks once per window event, as before. It does not
+use Silk's `IsEventDriven`: Silk.NET 2.23's `SdlView.DoEvents` then loops on `SDL_PollEvent` without sleeping, a full
+core (0.98 s of CPU per second minimised, against 0.04–0.10 s now). The renderer likewise refuses to rebuild a 0×0
+swapchain and keeps the request pending (no busy wait).
 Covered by the render test `MinimiseAndRestoreIsCleanAndResumesRendering` (the host's `--minimize <frame>`: minimise,
 stay minimised 1.5 s while a timer pushes SDL window events so updates keep running, restore): no frames are rendered
-while minimised, validation stays clean, and frames captured after the restore have the right size. (Where the window
+while minimised, the process uses at most half a core meanwhile, validation stays clean, and frames captured after the
+restore have the right size. (Where the window
 system cannot minimise, e.g. a bare Xvfb, the run only proves that nothing breaks.)
+
+### Render on demand
+
+`EngineOptions.RenderOnDemand` (off by default; `Tree.Frames.OnDemand` switches it at run time) is for tools such as
+Mainframe Harness, not games: after a frame the loop blocks on window events unless something asked for another frame,
+instead of ticking and rendering at the display rate. An idle window then costs almost nothing (the render test's idle
+second: 0.01 s of CPU, no frames).
+
+Asking for frames — `SceneTree.Frames` ([FrameRequests.cs](../../MainframeEngine/Src/Scene/FrameRequests.cs)), every
+member thread-safe and allocation-free:
+
+| Call | Frames |
+|---|---|
+| `Request()` | one, as soon as possible |
+| `RequestFor(TimeSpan duration)` | continuously until `now + duration` (the latest deadline wins): a spinner, a scroll |
+| `RequestIn(TimeSpan delay)` | one no later than `now + delay` (the earliest time wins): a clock label |
+
+```csharp
+// Any thread: a stream event, process output, a background job finishing.
+Tree.Frames.Request();
+// A spinner while it is visible: renew while it shows.
+Tree.Frames.RequestFor(TimeSpan.FromSeconds(0.5));
+```
+
+What else produces a frame, with no call:
+
+- Every SDL event: input, window resize/expose/focus/move, text input, display changes.
+- A skipped frame (`IVulkanContext.FrameStarted` false: the swapchain was rebuilt).
+- A scene loading (`SceneTree.IsLoading`), the gameplay recorder while recording, the profiler while recording.
+- The game UI: after its update `UiServer.NextUpdateDelay` is RmlUi's `GetNextUpdateDelay` over the updated contexts
+  (0 while a transition or animation runs, the caret blink's delay in a focused text field, +∞ when still), and the
+  engine turns it into `RequestIn`. UI hot reload wakes the loop when a file changes.
+
+**The loop.** Silk's loop is unchanged (`DoEvents`, `Update`, `Render`). At the end of `OnRender`, while on demand and
+nothing is due, the engine marks itself waiting (`FrameRequests.BeginWait`: from then on a request wakes it), checks
+again, and blocks in `SDL_WaitEventTimeout(NULL, ms)` until the next `RequestIn` time, or forever when nothing is
+scheduled. A null event leaves the event queued, so Silk's next `DoEvents` pumps it and the iteration runs as a normal
+frame. A request from another thread while the loop waits pushes one SDL user event (`SDL_PushEvent` is thread-safe;
+Silk drops it); requests are coalesced to one push per wait, and a request made while the loop is awake (inside a
+frame) pushes nothing. Each frame's update takes the requests made so far (`BeginFrame`), so a request made during a
+frame gives the next one.
+
+**Time.** Silk measures each update's delta from the previous update, so the frame after a wait would see the whole
+wait. Time spent waiting with no deadline is subtracted from the next delta: idle is a pause, and `GameTime`, the
+fixed-step accumulator, `Timer`s, tweens and the UI clock stop, with no catch-up on wake. Time waited toward a scheduled
+frame (`RequestIn`, the UI's next update) counts, as a long frame does: RmlUi's caret blink and transitions run on
+`UiServer`'s clock, which advances by the tree's delta. The tree's 0.25 s clamp (`SceneTree.MaxFrameDelta`) and its
+5-step cap still apply. With `FixedDeltaTime` (`--fixed-fps`) every frame keeps the fixed delta.
+
+**What does not run while idle.** Nodes' `OnProcess`/`OnPhysicsProcess`, timers, tweens, audio-driven signals and
+networking tick only on frames. Code that needs time to pass asks for frames.
+
+Covered by `FrameRequestsTests` (the scheduling decision with a test clock: one frame per request, deadlines, the
+earliest `RequestIn`, coalesced wakes, no lost request between the check and the wait, the delta rule),
+`UiServerTests.NextUpdateDelayFollowsRmlUi`, and the render test `RenderOnDemandIdlesAndWakes` (the host's
+`--render-on-demand <frame>`: switched on, 1 s with nothing requested renders nothing, five requests from a worker
+thread each render within 100 ms — measured 0.1–3 ms — validation clean).
+
+**Changes from the proposal.** The UI's frames come from the engine reading `UiServer.NextUpdateDelay` after the tree's
+tick (the server has no tree), and hot reload asks through `UiServer.RequestFrame`, which the engine sets. RmlUi starts
+transitions on class and pseudo-class changes, not on inline `SetProperty`. The engine requests frames for the profiler
+only while it records (`Profiler.IsRecording`). No `project.mfproj` setting or `GameHost` flag: a game asks first.
 
 ### `MaxFPS` and VSync
 

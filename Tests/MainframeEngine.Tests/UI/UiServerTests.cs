@@ -363,6 +363,34 @@ public sealed class UiServerTests
     }
 
     [Fact]
+    public void NextUpdateDelayFollowsRmlUi()
+    {
+        // Render on demand schedules a frame for it: nothing while the UI is still, the next frame while a transition
+        // runs (RmlUi starts transitions on class and pseudo-class changes), the caret blink in a focused field.
+        using var ui = new UiTestTree();
+        var doc = new UiDocument
+        {
+            Name = "Form",
+            Rml = "<rml><head>" + UiTestTree.Style +
+                  "<style>.box { width: 10px; height: 10px; transition: opacity 1s linear-in-out; } .box.dim { opacity: 0.2; }</style>" +
+                  "</head><body><input id='name' type='text' value=''/><div id='box' class='box'></div></body></rml>",
+        };
+        ui.AddLayer(0, doc);
+        ui.Tick(3);
+        Assert.True(double.IsPositiveInfinity(ui.Server.NextUpdateDelay));
+
+        doc.GetElementById("box")!.SetClass("dim", true);
+        ui.Tick();
+        Assert.Equal(0.0, ui.Server.NextUpdateDelay); // a running transition wants every frame
+        ui.Tick(70); // 1 s: the transition is over
+        Assert.True(double.IsPositiveInfinity(ui.Server.NextUpdateDelay));
+
+        Assert.True(doc.GetElementById("name")!.Focus());
+        ui.Tick();
+        Assert.InRange(ui.Server.NextUpdateDelay, 0.01, 1.0); // the caret blink
+    }
+
+    [Fact]
     public void ModalDocumentBlocksLowerLayersAndTheGame()
     {
         using var ui = new UiTestTree();
