@@ -4,8 +4,8 @@ using System.Text;
 namespace MainframeEngine;
 
 /// <summary>
-/// Writes entries to <see cref="Console.Out"/> in colour: <c>[12:00:00.123] ⚙ Engine [INFO]  Audio: message</c> for the
-/// engine's own entries, <c>[12:00:00.123] ◆ Game   [INFO]  Net: message</c> for the game's (<see cref="LogEntry.Source"/>),
+/// Writes entries to <see cref="Console.Out"/> in colour: <c>[12:00:00.123] ⚙️ Engine [INFO]  Audio: message</c> for the
+/// engine's own entries, <c>[12:00:00.123] 🎮 Game   [INFO]  Net: message</c> for the game's (<see cref="LogEntry.Source"/>),
 /// plus the call site while <see cref="Log.Level.Verbose"/> is set. Grey timestamp, the rest of the line in the level's
 /// colour (debug white, info blue, warning yellow, error/fatal red), the source tag in its own colour. Redirected output (and a non-UTF-8 console) prints
 /// <c>[Engine]</c>/<c>[Game]</c> instead of the symbols, as the log file does. Registered by default (<see cref="Log.ConsoleSink"/>).
@@ -24,8 +24,10 @@ public sealed class ConsoleLogSink : ILogSink
     private static readonly string Green = Plain ? string.Empty : "\x1b[92m";
     // Symbols only on a UTF-8 terminal (a Windows console code page prints '?'); redirected output keeps the file's text tags.
     private static readonly bool Symbols = !Plain && Console.OutputEncoding.CodePage == 65001;
-    private static readonly string EngineLabel = Symbols ? "⚙ Engine " : LogEntry.SourceLabel(LogSource.Engine);
-    private static readonly string GameLabel = Symbols ? "◆ Game   " : LogEntry.SourceLabel(LogSource.Game);
+    // Terminals disagree on how wide ⚙️ (a VS16 emoji) is, so the word and the level are placed at fixed columns (CSI n G)
+    // instead of padded: the timestamp before them is always 15 cells, the emoji gets 2, then a space.
+    private static readonly string EngineLabel = Symbols ? "⚙️\x1b[19GEngine\x1b[26G" : LogEntry.SourceLabel(LogSource.Engine);
+    private static readonly string GameLabel = Symbols ? "🎮\x1b[19GGame\x1b[26G" : LogEntry.SourceLabel(LogSource.Game);
 
     private readonly Lock _gate = new();
 
