@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace MainframeEngine.Tests.Rendering;
@@ -102,5 +103,46 @@ public sealed class ComputePassTests
         var buffer = new GpuStorageBuffer<uint>(4);
         Assert.Throws<InvalidOperationException>(() => buffer.ReadbackAsync(0, 4, _ => { }));
         Assert.Throws<ArgumentOutOfRangeException>(() => buffer.ReadbackAsync(2, 4, _ => { }));
+    }
+
+    [Fact]
+    public void ResizeBeforeTheBufferIsCreatedChangesItsSize()
+    {
+        var buffer = new GpuStorageBuffer<Vector4>(4);
+        buffer.SetData([Vector4.One, Vector4.One, Vector4.One, Vector4.One]);
+        buffer.Resize(10);
+        Assert.Equal(10, buffer.Count);
+        Assert.Equal(160ul, buffer.Size);
+        buffer.Resize(2); // the pending data past the end is cut, not refused
+        Assert.Equal(32ul, buffer.Size);
+        Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Resize(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => buffer.SetData([Vector4.One, Vector4.One, Vector4.One]));
+        buffer.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => buffer.Resize(4));
+    }
+
+    [Fact]
+    public void CopyToChecksItsRangesAndNeedsACreatedSource()
+    {
+        var source = new GpuStorageBuffer<uint>(8);
+        var destination = new GpuStorageBuffer<uint>(4);
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.CopyTo(destination, 6, 0, 4)); // past the source
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.CopyTo(destination, 0, 2, 4)); // past the destination
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.CopyTo(destination, 0, 0, 0));
+        Assert.Throws<ArgumentException>(() => source.CopyTo(source, 0, 2, 4)); // overlapping itself
+        Assert.Throws<InvalidOperationException>(() => source.CopyTo(destination, 0, 0, 4));
+        destination.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => source.CopyTo(destination, 0, 0, 4));
+    }
+
+    [Fact]
+    public void IndirectArgumentsShrunkPastTheOffsetAreReported()
+    {
+        var pass = Pass();
+        var args = new GpuStorageBuffer<uint>(6, GpuBufferUsage.Indirect);
+        pass.DispatchIndirect(args, 12);
+        Assert.Empty(pass.Problems());
+        args.Resize(3);
+        Assert.Contains("do not fit", Assert.Single(pass.Problems()), StringComparison.Ordinal);
     }
 }

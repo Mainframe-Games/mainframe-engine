@@ -67,7 +67,7 @@ internal sealed unsafe class MultiMeshGpu
 
     /// <summary>
     /// Takes a GPU source's buffers (created on <paramref name="compute"/>'s device if no pass has yet) and sizes the
-    /// commands for <paramref name="mesh"/>. Returns false when there is nothing to draw: a disposed buffer, empty bounds.
+    /// commands for <paramref name="mesh"/>. Returns false when there is nothing to draw: a disposed buffer, empty bounds, a count index past the counts.
     /// </summary>
     public bool UpdateGpu(GpuInstanceSource source, MeshGpu mesh, ComputeScheduler compute)
     {
@@ -75,7 +75,7 @@ internal sealed unsafe class MultiMeshGpu
             Invalidate(); // the transforms' own buffer goes
         _gpu = source;
         if (source.Instances.IsDisposed || source.Counts.IsDisposed || source.PreviousInstances is { IsDisposed: true } ||
-            source.Bounds.IsEmpty)
+            source.Bounds.IsEmpty || source.CountIndex >= source.Counts.Count) // the counts shrunk (Resize) past the index
             return false;
         source.Instances.Realize(compute);
         source.Counts.Realize(compute);

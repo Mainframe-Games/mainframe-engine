@@ -37,7 +37,7 @@ agents.ReadbackAsync(0, 16, data => Log.Info($"first agent at {data[0].Position}
 | `ComputeShader` | [ComputeShader.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeShader.cs) | A built kernel: its SPIR-V and layout; the pipeline is created when the first pass using it is added |
 | `ComputeShaderLayout`, `ComputeBufferSlot` | [ComputeShaderLayout.cs](../../MainframeEngine/Src/Rendering/Shaders/ComputeShaderLayout.cs) | The kernel's storage buffers (name, binding, read-only), push size and thread-group size |
 | `ComputeShaderBuild` | [ComputeShaderBuild.cs](../../MainframeEngine/Src/Rendering/Shaders/ComputeShaderBuild.cs) | mf-shaders' compute build and check |
-| `GpuStorageBuffer<T>`, `GpuBufferUsage`, `ComputeBinding`, `ComputeAccess`, `ReadbackCallback<T>` | [GpuStorageBuffer.cs](../../MainframeEngine/Src/Rendering/Compute/GpuStorageBuffer.cs) | Buffers for passes; `.Read()` / `.ReadWrite()`; `SetData`; `ReadbackAsync` |
+| `GpuStorageBuffer<T>`, `GpuBufferUsage`, `ComputeBinding`, `ComputeAccess`, `ReadbackCallback<T>` | [GpuStorageBuffer.cs](../../MainframeEngine/Src/Rendering/Compute/GpuStorageBuffer.cs) | Buffers for passes; `.Read()` / `.ReadWrite()`; `SetData`; `ReadbackAsync`; `Resize`; `CopyTo` |
 | `ComputePass`, `ComputeBindings`, `ComputeStage` | [ComputePass.cs](../../MainframeEngine/Src/Rendering/Compute/ComputePass.cs) | One dispatch per frame with its bindings, push data and `Problems()` |
 | `ComputeScheduler` | [ComputeScheduler.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeScheduler.cs) | internal — the render server's passes per stage, their sets, barriers and the readback ring |
 | `ComputeKernel`, `ComputeBarriers` | [ComputeKernel.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeKernel.cs) | internal — a kernel's Vulkan objects, and the barriers (also used by `MeshSkinner`) |
@@ -94,7 +94,39 @@ not order other passes after its writes. A read-only slot may be bound `ReadWrit
 frame slot's staging buffer (host-visible, grown when needed). When the slot comes round again, its fence has been
 waited, and the callback runs on the main thread before that frame's `BeforeShadows` passes:
 `IVulkanContext.MaxFramesInFlight` frames after the request. The span is valid only during the call. A readback of a
-buffer disposed in the meantime is dropped. Pass a cached delegate and nothing is allocated once the arrays are warm.
+buffer disposed in the meantime, or shrunk past the range by `Resize`, is dropped. Pass a cached delegate and nothing is
+allocated once the arrays are warm.
+
+## Resize and copy
+
+State that lives only on the GPU (agents a pass writes every frame) grows without a CPU round trip:
+
+```csharp
+agents.Resize(population * 2);                         // keeps the first min(old, new) elements on the GPU
+agents.SetData(newcomers, start: population);          // after the copy: same frame, call order
+sim.Dispatch((uint)(population * 2 + 63) / 64);        // the pass's bindings stay as they are
+visible.CopyTo(previous, 0, 0, visible.Count);         // last frame's list, before this frame's pass writes it
+```
+
+- **`Resize(count)`** creates a new Vulkan buffer, queues a GPU copy of min(old, new) bytes and releases the old buffer
+  through the deletion queue. `Count` and `Size` change at once. Every `ComputePass` binding, indirect argument and
+  `GpuInstanceSource` holds the `GpuStorageBuffer` object, not its handle: the scheduler reads the handle every frame
+  and rewrites a frame slot's descriptor set when it changed, and the renderer takes a source's buffers every frame, so
+  nothing is rebound. Elements past the old count are undefined until written. Before the buffer exists only the size
+  changes (pending `SetData` bytes past the new end are cut).
+- **`CopyTo(destination, sourceStart, destinationStart, count)`** copies between two buffers of the same element type
+  (or within one, without overlap). The source must exist (bound to an added pass); a destination no pass binds is
+  created on the same device. It allocates nothing, so it can run every frame.
+- **When:** both go into the upload queue as a device copy (`UploadQueue.CopyBuffer`, [GPU
+  resources](gpu-resources.md#upload-queue)), recorded at the start of the next frame's command buffer in call order with
+  `SetData`, before the skinning pass and every compute stage. A barrier before it makes last frame's pass writes and
+  earlier uploads visible; one after it orders every later reader and writer. Call them from game logic: called while a
+  frame records, the copy is submitted at once (`FlushIfRecording`) and so runs before that frame's passes.
+- **Frees:** an object released between frames is held for the next frame too (`DeletionQueue`), which records the
+  copy; so the old buffer outlives every frame in flight and the copy.
+- **Shrinking:** a queued readback past the new end is dropped (its callback never runs); a pass whose indirect
+  arguments no longer fit is skipped with an error (`Problems`); a `GpuInstanceSource` whose count index no longer fits
+  draws nothing.
 
 ## GPU instance sources
 
@@ -144,6 +176,8 @@ multimesh.GpuInstances = new GpuInstanceSource(visible, counts, countIndex: 0)
 - **Statistics:** `MeshDrawStats.IndirectDrawCalls` counts the indirect draws of every pass (also counted in that pass's
   draws). Their instances are unknown to the CPU, so they are not in `MultiMeshInstances` or `Triangles`.
 - Probes do not bake GPU instances (`ProbeBakeScene` reads the transforms).
+- **Growing:** `Resize` the list, the counts or `PreviousInstances` any frame ([Resize and copy](#resize-and-copy)); the
+  source keeps drawing them. `CopyTo` fills `PreviousInstances` from last frame's list without a copy kernel.
 
 ## Disposal
 
@@ -155,16 +189,21 @@ kernels belong to the game.
 ## Testing
 
 - Unit: `ComputeShaderBuildTests` (the layout from a reflection fixture, refused bindings; with slangc, the build, its
-  lock and the stale check), `ComputePassTests` (the setup checks).
+  lock and the stale check), `ComputePassTests` (the setup checks; `Resize` before creation, `CopyTo`'s ranges, shrunk
+  indirect arguments).
 - Unit: `GpuInstanceSourceTests` (vertex lists, the count index, the level, the 84-byte `MeshInstanceData`).
 - Render (`GpuInstanceTests`, scene `gpu-instances` in `Scenes/GpuInstanceScenes.cs`): `GpuInstancesDrawWrittenCount`
   (a pass appends 3 of 10 boxes: the golden shows those 3 and their shadows; the count read back is 3; the colour,
   prepass and shadow passes draw indirect; a pick of a drawn box is the node, of an empty slot the floor),
   `GpuInstancesWriteMotionVectors`, `GpuInstancesWithoutPreviousHaveNoVelocity` (the velocity view),
-  `GpuInstancesCulledByBounds` (no indirect draw), `GpuInstancesAllocateNothingPerFrame`.
+  `GpuInstancesCulledByBounds` (no indirect draw), `GpuInstancesAllocateNothingPerFrame`, `GpuInstancesSurviveResize`
+  (`--count 4`: every buffer, the uploaded-once slots included, grows in frame 5; the mode-0 golden, count and picks
+  hold).
 - Render (`ComputeTests`, scenes in `Scenes/ComputeScenes.cs`): `ComputePassWritesAndReadsBack`,
   `ComputePassBarrierBetweenPasses` (three passes over two stages), `ComputePassesAndReadbackAllocateNothingPerFrame`,
-  `EachComputePassIsAGpuZoneNamedAfterIt`, `ComputePassDisposeDefersToDeletions`; and `SkinnedTests`, unchanged, for
+  `EachComputePassIsAGpuZoneNamedAfterIt`, `ComputePassDisposeDefersToDeletions`, `ComputeBufferResizeKeepsContents`
+  (`compute-resize`: a filled buffer and a pass's output grow with no rebinding, the old values and the new tail read
+  back, `CopyTo` into an unbound buffer), `ComputeFramesAfterAResizeAllocateNothing`; and `SkinnedTests`, unchanged, for
   `MeshSkinner` on the shared kernel code.
 
 ## Known issues
@@ -177,6 +216,12 @@ kernels belong to the game.
 - `AfterPrepass` runs once per frame for the main view, not per sub-viewport.
 
 ## Changes from the proposal
+
+Resize and copy (#243, from the Crowd game):
+
+- Both options shipped: `CopyTo` is the same upload-queue copy as `Resize` plus range checks.
+- `CopyTo` runs at the start of the frame, not inside a compute stage: that is where double-buffering needs it (before
+  the pass writes the list), and it orders with `SetData`. A copy between two passes is not offered.
 
 Phase 2:
 

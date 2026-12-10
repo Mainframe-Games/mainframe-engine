@@ -57,4 +57,19 @@ public class ComputeTests
     [Fact]
     public void ComputePassDisposeDefersToDeletions() =>
         AssertClean(HostRunner.Run("compute-dispose", Output("compute-dispose"), "--frames", "20", "--hidden"));
+
+    [Fact]
+    public void ComputeBufferResizeKeepsContents() =>
+        AssertClean(HostRunner.Run("compute-resize", Output("compute-resize"), "--frames", "20", "--hidden"));
+
+    [Fact]
+    public void ComputeFramesAfterAResizeAllocateNothing()
+    {
+        const int warmup = 30, measured = 120;
+        var result = HostRunner.Run("compute-resize", Output("compute-resize-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        AssertClean(result);
+        Assert.Equal(measured, result.MeasuredFrames);
+        Assert.True(result.AllocatedBytes == 0, $"Frames after a resize allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+    }
 }

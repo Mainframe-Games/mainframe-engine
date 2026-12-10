@@ -24,7 +24,7 @@ public sealed unsafe class UploadQueue : IDisposable
     /// <summary>Default staging ring size.</summary>
     public const ulong DefaultRingSize = 32ul << 20;
 
-    private enum OpKind : byte { CopyBuffer, CopyImage, Transition, ClearDepth }
+    private enum OpKind : byte { CopyBuffer, CopyImage, Transition, ClearDepth, CopyDevice }
 
     private struct Op
     {
@@ -89,6 +89,18 @@ public sealed unsafe class UploadQueue : IDisposable
         if (data.IsEmpty) return;
         var (src, srcOffset) = Stage(data, 16);
         _ops.Add(new Op { Kind = OpKind.CopyBuffer, Src = src, SrcOffset = srcOffset, Size = (ulong)data.Length, DstBuffer = dst, DstOffset = dstOffset });
+    }
+
+    /// <summary>
+    /// Copies <paramref name="size"/> bytes between two device buffers (TRANSFER_SRC and TRANSFER_DST usage), in call order
+    /// with the other buffer operations: earlier compute and transfer writes (last frame's passes, earlier uploads) are
+    /// visible to it, and its writes to every later reader and writer. <c>GpuStorageBuffer.Resize</c> and <c>CopyTo</c>.
+    /// </summary>
+    public void CopyBuffer(VkBufferHandle src, ulong srcOffset, VkBufferHandle dst, ulong dstOffset, ulong size)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (size == 0) return;
+        _ops.Add(new Op { Kind = OpKind.CopyDevice, Src = src, SrcOffset = srcOffset, Size = size, DstBuffer = dst, DstOffset = dstOffset });
     }
 
     /// <summary>
@@ -283,6 +295,16 @@ public sealed unsafe class UploadQueue : IDisposable
                         buffersWritten = true;
                         break;
                     }
+                case OpKind.CopyDevice:
+                    {
+                        var region = new BufferCopy { SrcOffset = op.SrcOffset, DstOffset = op.DstOffset, Size = op.Size };
+                        ComputeBarriers.Memory(_ctx, cb, PipelineStageFlags.AllCommandsBit, AccessFlags.ShaderWriteBit | AccessFlags.TransferWriteBit,
+                            PipelineStageFlags.TransferBit, AccessFlags.TransferReadBit | AccessFlags.TransferWriteBit);
+                        _vk.CmdCopyBuffer(cb, op.Src, op.DstBuffer, 1, &region);
+                        ComputeBarriers.Memory(_ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.AllCommandsBit,
+                            ComputeBarriers.ConsumerReads | AccessFlags.ShaderWriteBit | AccessFlags.TransferWriteBit);
+                        break;
+                    }
                 case OpKind.CopyImage when op.ProvidedMips:
                     {
                         var offset = op.SrcOffset;
@@ -385,6 +407,12 @@ public sealed unsafe class UploadQueue : IDisposable
         foreach (var (buffer, memory) in _tempStaging)
             _deletions.Enqueue(GpuDeletion.Of(buffer, memory));
         _tempStaging.Clear();
+    }
+
+    private void DeviceCopyBarrier(CommandBuffer cb, PipelineStageFlags src, AccessFlags srcAccess, PipelineStageFlags dst, AccessFlags dstAccess)
+    {
+        var barrier = new MemoryBarrier { SType = StructureType.MemoryBarrier, SrcAccessMask = srcAccess, DstAccessMask = dstAccess };
+        _vk.CmdPipelineBarrier(cb, src, dst, 0, 1, &barrier, 0, null, 0, null);
     }
 
     private void GenerateMips(CommandBuffer cb, in Op op)

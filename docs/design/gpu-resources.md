@@ -72,7 +72,7 @@ sequenceDiagram
     participant U as UploadQueue
     participant R as VulkanRenderer.BeginFrame
     participant G as GPU
-    C->>U: UploadBuffer / UploadImage / TransitionImage / ClearDepthToFar
+    C->>U: UploadBuffer / CopyBuffer / UploadImage / TransitionImage / ClearDepthToFar
     U->>U: copy bytes into the staging ring (tagged with the next frame)
     R->>U: Record(cb) right after vkBeginCommandBuffer
     U->>G: barriers → copies/clears → mip blits → one barrier batch to the consumers
@@ -88,6 +88,10 @@ sequenceDiagram
   when `GpuImage.MipLevels > 1`), then one batch to the final layouts (`SHADER_READ_ONLY_OPTIMAL` for
   textures, `DEPTH_STENCIL_READ_ONLY_OPTIMAL` for shadow maps) and a memory barrier for buffer
   consumers. Resources created at load time or in `OnUpdate` are ready for that frame.
+- **Device copies** (`CopyBuffer`, for `GpuStorageBuffer.Resize` and `CopyTo`, [compute](compute.md#resize-and-copy)):
+  recorded among the buffer copies in call order, each between two global memory barriers (earlier compute and
+  transfer writes → the copy; the copy → every later reader and writer), so they order against uploads to the same
+  buffers. Frames without one pay nothing.
 - **Mid-frame creation**: a resource created while a frame is being recorded cannot join that command
   buffer; the wrappers call `FlushIfRecording()`, which submits the pending work in a one-shot command
   buffer and waits on its **fence** (`SubmitAndWait`). Nothing in the engine calls `vkQueueWaitIdle`.

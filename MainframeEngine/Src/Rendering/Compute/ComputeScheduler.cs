@@ -75,7 +75,7 @@ internal sealed unsafe class ComputeScheduler : IDisposable
             {
                 var pass = entry.Pass;
                 var changed = entry.Version != pass.Bindings.Version || !ReferenceEquals(entry.SeenKernel, pass.Kernel);
-                if (!changed && entry.Valid && !HasDisposedBuffer(entry))
+                if (!changed && entry.Valid && !HasUnusableBuffer(entry))
                     continue;
                 entry.Version = pass.Bindings.Version;
                 entry.SeenKernel = pass.Kernel;
@@ -92,12 +92,13 @@ internal sealed unsafe class ComputeScheduler : IDisposable
             }
     }
 
-    private static bool HasDisposedBuffer(Entry entry)
+    private static bool HasUnusableBuffer(Entry entry)
     {
         foreach (var (buffer, _) in entry.Bound)
             if (buffer.IsDisposed)
                 return true;
-        return entry.Pass.IndirectArgs is { IsDisposed: true };
+        // Disposed, or shrunk (Resize) below the dispatch's arguments.
+        return entry.Pass.IndirectArgs is { } args && (args.IsDisposed || entry.Pass.IndirectOffset + 12 > args.Size);
     }
 
     // Resolves the pass's bindings into the kernel's slot order, creates its buffers and (for a new kernel) its sets.
@@ -153,9 +154,9 @@ internal sealed unsafe class ComputeScheduler : IDisposable
             var pass = entry.Pass;
             if (!entry.Valid || !pass.Enabled || entry.Compiled is not { } kernel)
                 continue;
-            if (HasDisposedBuffer(entry))
+            if (HasUnusableBuffer(entry))
             {
-                entry.Valid = false; // disposed since Prepare: skipped, and reported by the next Prepare
+                entry.Valid = false; // disposed or shrunk since Prepare: skipped, and reported by the next Prepare
                 continue;
             }
 
@@ -269,8 +270,8 @@ internal sealed unsafe class ComputeScheduler : IDisposable
         {
             var r = _queued[i];
             _queued[i] = default;
-            if (r.Buffer.IsDisposed || r.Buffer.Buffer is not { } source)
-                continue;
+            if (r.Buffer.IsDisposed || r.Buffer.Buffer is not { } source || r.Offset + r.Length > r.Buffer.Size)
+                continue; // disposed, or shrunk past the range since the request
             var region = new BufferCopy { SrcOffset = r.Offset, DstOffset = r.StagingOffset, Size = r.Length };
             Context.Vk.CmdCopyBuffer(cb, source.Handle, staging.Handle, 1, &region);
             if (count == inFlight.Length)
