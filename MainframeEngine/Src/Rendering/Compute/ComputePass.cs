@@ -157,6 +157,8 @@ public sealed unsafe class ComputePass
 
         if (IndirectArgs is { IsDisposed: true })
             problems.Add($"{Name}: its indirect arguments buffer is disposed.");
+        else if (IndirectArgs is { } args && IndirectOffset + 12 > args.Size)
+            problems.Add($"{Name}: three uints at {IndirectOffset} do not fit its {args.Size}-byte indirect arguments buffer (resized?).");
         foreach (var slot in layout.Buffers)
             if (!Bindings.TryGetValue(slot.Name, out _))
                 problems.Add($"{Name}: {kernel.Name}'s '{slot.Name}' has no binding.");

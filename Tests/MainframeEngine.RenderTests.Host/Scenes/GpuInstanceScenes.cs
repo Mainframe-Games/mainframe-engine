@@ -12,7 +12,8 @@ using Color = System.Drawing.Color;
 /// to the previous list by last frame's offset. The scene checks the count read back (3), the indirect draws of the last
 /// frame, and picks: a drawn box is the node, an empty slot is the floor.
 /// <c>--count</c>: 0 still (the golden); 1 moving with <see cref="GpuInstanceSource.PreviousInstances"/>; 2 moving
-/// without; 3 still, with the source's bounds far outside every frustum (no indirect draw).
+/// without; 3 still, with the source's bounds far outside every frustum (no indirect draw); 4 still, with every buffer
+/// grown (<see cref="GpuStorageBuffer{T}.Resize"/>) in frame 5 and nothing rebound: the same golden, count and picks.
 /// </summary>
 public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
 {
@@ -20,7 +21,7 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
     public const float Spacing = 0.8f, BoxSize = 0.6f, Speed = 0.02f; // m per frame along X
     private const string InstancesKernel = "Assets/Shaders/Compute/instances.comp.slang";
     private const string FillKernel = "Assets/Shaders/Compute/fill.comp.slang";
-    private const ulong ReadbackFrame = 8, PickFrame = 10, CheckFrame = 16;
+    private const ulong ResizeFrame = 5, ReadbackFrame = 8, PickFrame = 10, CheckFrame = 16;
 
     [StructLayout(LayoutKind.Sequential)]
     private record struct Push(uint Count, float Offset, float PreviousOffset, uint Pad);
@@ -97,9 +98,18 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
         _append.SetPushData(new Push(Slots, offset, previous, 0));
 
         var render = Servers.Render!;
+        if (frame == ResizeFrame && Mode == 4)
+        {
+            // Only the GPU copy keeps the slots: they were uploaded once, at load.
+            _all.Resize(Slots * 2);
+            _visible.Resize(Slots * 2);
+            _previous.Resize(Slots * 2);
+            _counts.Resize(4);
+        }
+
         if (frame == ReadbackFrame)
             _counts.ReadbackAsync(0, 1, data => _count = (int)data[0]);
-        if (frame == PickFrame && Mode == 0)
+        if (frame == PickFrame && Mode is 0 or 4)
         {
             _drawnPick = Pick(SlotPosition(4));
             _emptyPick = Pick(SlotPosition(5));
@@ -126,7 +136,7 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
             Fail($"{stats.IndirectDrawCalls} indirect draws, expected at least {minimum} (colour, prepass, shadow)");
         if (stats.MultiMeshInstances != 0)
             Fail($"{stats.MultiMeshInstances} CPU multimesh instances counted for a GPU source, expected 0");
-        if (Mode != 0)
+        if (Mode is not (0 or 4))
             return;
         Expect("a drawn box", _drawnPick, _node);
         Expect("an empty slot", _emptyPick, Scene.GetNode("Floor"));

@@ -30,6 +30,15 @@ public class GpuInstanceTests
     }
 
     [Fact]
+    public void GpuInstancesSurviveResize()
+    {
+        const uint frame = 20;
+        var result = HostRunner.Run("gpu-instances", Output("gpu-instances-resized"), "--capture", $"{frame}", "--count", "4", "--prepass", "--hidden");
+        AssertClean(result);
+        Gates.AssertMatchesGolden(result, frame, goldenFile: "gpu-instances_frame0020.png");
+    }
+
+    [Fact]
     public void GpuInstancesWriteMotionVectors()
     {
         var result = HostRunner.Run("gpu-instances", Output("gpu-instances-velocity"), "--capture", "20", "--count", "1", "--velocity-view", "--hidden");

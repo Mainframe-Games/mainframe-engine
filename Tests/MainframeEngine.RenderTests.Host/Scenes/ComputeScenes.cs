@@ -244,3 +244,100 @@ public sealed class ComputeDisposeScene(HostOptions host) : ComputeSceneBase(hos
         _first.Dispose();
     }
 }
+
+/// <summary>
+/// <c>compute-resize</c> (docs/design/compute.md#resize-and-copy): <c>Fill</c> writes <c>5 + 3 i</c> into 1024 values of
+/// <c>state</c> and <c>Double</c> reads them into <c>out</c> (<c>2 state[i] + 1</c>). In frame 6 <c>Fill</c> stops and
+/// both buffers grow to 2048 with no rebinding; the new tail of <c>state</c> is set to <c>1000 + i</c>. The readbacks of
+/// <c>state</c> (frame 6) and <c>out</c> (frame 7) show the old contents survived and <c>Double</c> ran over the grown
+/// buffers; in frame 8 <c>CopyTo</c> copies the tail into a buffer no pass binds, read back the same frame.
+/// <c>--alloc</c> measures the frames after.
+/// </summary>
+public sealed class ComputeResizeScene(HostOptions host) : ComputeSceneBase(host)
+{
+    private const int Grown = Count * 2;
+    private const ulong ResizeFrame = 6, CopyFrame = ResizeFrame + 2, CheckFrame = ResizeFrame + 8;
+
+    private readonly GpuStorageBuffer<uint> _state = new(Count), _out = new(Count), _tail = new(Count);
+    private readonly uint[] _tailValues = new uint[Count];
+    private ComputePass _fill = null!, _double = null!;
+    private ReadbackCallback<uint> _onState = null!, _onOut = null!, _onTail = null!;
+    private bool _stateDelivered, _outDelivered, _tailDelivered, _checked;
+
+    private static uint State(int i) => i < Count ? 5 + (uint)i * 3 : 1000 + (uint)(i - Count);
+
+    protected override void Build()
+    {
+        for (var i = 0; i < Count; i++)
+            _tailValues[i] = State(Count + i);
+        _fill = Fill(_state, 5);
+        _double = Twice("Double", new ComputeShader(DoubleKernel), _state, _out, 1);
+        Render.AddComputePass(_fill, ComputeStage.BeforeShadows);
+        Render.AddComputePass(_double, ComputeStage.BeforeShadows);
+        _onState = data => Check(data, Grown, ref _stateDelivered, "state after the resize", State);
+        _onOut = data => Check(data, Grown, ref _outDelivered, "Double over the grown buffers", i => 2 * State(i) + 1);
+        _onTail = data => Check(data, Count, ref _tailDelivered, "CopyTo of the tail", i => State(Count + i));
+    }
+
+    protected override void Update()
+    {
+        if (Frame == ResizeFrame)
+        {
+            _fill.Enabled = false; // from here on only the GPU copy keeps the first 1024 values
+            _state.Resize(Grown);
+            _state.SetData(_tailValues, Count);
+            _out.Resize(Grown);
+            _double.Dispatch((Grown + 63) / 64);
+            _double.SetPushData(new Push(Grown, 1));
+            if (_state.Count != Grown || _state.Size != Grown * 4ul)
+                Fail($"state is {_state.Count} elements, {_state.Size} bytes after Resize({Grown})");
+            _state.ReadbackAsync(0, Grown, _onState);
+        }
+
+        if (Frame == ResizeFrame + 1)
+        {
+            if (Render.ComputeDispatches != 1)
+                Fail($"{Render.ComputeDispatches} compute dispatches in the resize frame, expected 1 (Double, with no rebinding)");
+            _out.ReadbackAsync(0, Grown, _onOut);
+        }
+
+        if (Frame == CopyFrame)
+        {
+            _state.CopyTo(_tail, Count, 0, Count);
+            _tail.ReadbackAsync(0, Count, _onTail);
+        }
+
+        if (Frame == CheckFrame)
+        {
+            _checked = true;
+            if (!_stateDelivered || !_outDelivered || !_tailDelivered)
+                Fail($"readbacks delivered: state {_stateDelivered}, out {_outDelivered}, tail {_tailDelivered}; expected all three");
+        }
+    }
+
+    private void Check(ReadOnlySpan<uint> data, int count, ref bool delivered, string what, Func<int, uint> expected)
+    {
+        delivered = true;
+        if (data.Length != count)
+            Fail($"{what}: {data.Length} values, expected {count}");
+        for (var i = 0; i < data.Length; i++)
+            if (data[i] != expected(i))
+            {
+                Fail($"{what}: value {i} is {data[i]}, expected {expected(i)}");
+                return;
+            }
+    }
+
+    protected override void DisposeScene()
+    {
+        if (!_checked)
+            Fail($"the compute resize self-check did not run (frame {CheckFrame})");
+        Render.RemoveComputePass(_fill);
+        Render.RemoveComputePass(_double);
+        _state.Dispose();
+        _out.Dispose();
+        _tail.Dispose();
+        _fill.Kernel?.Dispose();
+        _double.Kernel?.Dispose();
+    }
+}
