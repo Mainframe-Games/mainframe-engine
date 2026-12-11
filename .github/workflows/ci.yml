@@ -113,6 +113,8 @@ jobs:
       - name: Install gettext (msgfmt)
         if: matrix.os == 'ubuntu-24.04'
         run: |
+          # Ubuntu packages only: packages.microsoft.com 403s at times and fails the update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gettext
           msgfmt --version | head -1
@@ -198,6 +200,8 @@ jobs:
           SLANG_VERSION: "2026.1"
           SLANG_SHA256: "db8ac338b5558aa0f183a63756cfa386751ab79690c5d9ff80e71d32864eb8d5" # GitHub's asset digest, 2026-10-08
         run: |
+          # Ubuntu packages only: packages.microsoft.com 403s at times and fails the update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends spirv-tools
           curl -fsSL -o slang.tar.gz "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-linux-x86_64.tar.gz"
@@ -274,6 +278,8 @@ jobs:
 
       - name: Install lavapipe, validation layers and Xvfb
         run: |
+          # Ubuntu packages only: packages.microsoft.com 403s at times and fails the update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mesa-vulkan-drivers vulkan-validationlayers libvulkan1 vulkan-tools xvfb xauth \
@@ -379,6 +385,8 @@ jobs:
 
       - name: Install lavapipe and Xvfb
         run: |
+          # Ubuntu packages only: packages.microsoft.com 403s at times and fails the update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mesa-vulkan-drivers libvulkan1 xvfb xauth \
@@ -462,6 +470,8 @@ jobs:
       - name: Install clang and zlib (NativeAOT link)
         if: runner.os == 'Linux'
         run: |
+          # Ubuntu packages only: packages.microsoft.com 403s at times and fails the update.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang zlib1g-dev
           clang --version | head -1
