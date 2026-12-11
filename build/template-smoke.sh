@@ -279,6 +279,11 @@ if [ "$source" = "package" ]; then
 else
   mf_export=(dotnet run --project "$repo/Tools/MainframeEngine.Export.Cli" -c Release --)
 fi
+# Entry names of a zip; PowerShell where the runner has no unzip (windows-latest from 20261207).
+zip_names() {
+  if command -v unzip >/dev/null; then unzip -Z1 "$1"
+  else powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::OpenRead('$(cygpath -w "$1")').Entries.FullName"; fi
+}
 "${mf_export[@]}" --project "$work/SmokeGame" --list
 "${mf_export[@]}" --project "$work/SmokeGame" --preset "Smoke" | tee "$work/export.log"
 exported="$(tail -n 1 "$work/export.log")"
@@ -286,7 +291,10 @@ run_dir="$work/exported"
 rm -rf "$run_dir" && mkdir -p "$run_dir"
 case "$exported" in
   *.tar.gz) tar -xzf "$exported" -C "$run_dir" ;;
-  *.zip) if [ "$(uname -s)" = "Darwin" ]; then ditto -x -k "$exported" "$run_dir"; else unzip -q "$exported" -d "$run_dir"; fi ;;
+  # The windows-latest image from 20261207 has no unzip: PowerShell's Expand-Archive there.
+  *.zip) if [ "$(uname -s)" = "Darwin" ]; then ditto -x -k "$exported" "$run_dir"
+         elif command -v unzip >/dev/null; then unzip -q "$exported" -d "$run_dir"
+         else powershell -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$exported")' -DestinationPath '$(cygpath -w "$run_dir")'"; fi ;;
   *) echo "template-smoke: mf-export printed '$exported', not an archive" >&2; exit 1 ;;
 esac
 base="SmokeGame-0.0.0-$export_rid"
@@ -344,7 +352,7 @@ if [ "${NATIVE_AOT:-0}" = "1" ]; then
     win-*) native_symbols="SmokeGame.Desktop.pdb" ;;
     *) native_symbols="SmokeGame.Desktop.dbg" ;;
   esac
-  symbols_list="$(unzip -l "$symbols_zip")" # not piped into grep -q: its early exit fails the pipe under pipefail
+  symbols_list="$(zip_names "$symbols_zip")" # not piped into grep -q: its early exit fails the pipe under pipefail
   if ! grep -qF "$native_symbols" <<< "$symbols_list"; then
     echo "template-smoke: $symbols_zip has no $native_symbols" >&2
     exit 1
