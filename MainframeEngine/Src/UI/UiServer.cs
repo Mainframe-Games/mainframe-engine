@@ -24,6 +24,19 @@ public sealed record UiServerOptions
     /// </summary>
     public IReadOnlyList<string> SourceContentDirectories { get; init; } = [];
 
+    /// <summary>
+    /// Coverage gamma for text: when RmlUi generates a glyph atlas, each glyph pixel's coverage <c>c</c> becomes
+    /// <c>c^(1/TextGamma)</c>, so strokes draw fuller, closer to how browsers on macOS draw light text on dark. 1 (the
+    /// default) keeps FreeType's coverage as is; the harness uses 1.5. Colour glyphs (emoji) and images are untouched.
+    /// </summary>
+    public float TextGamma
+    {
+        get;
+        init => field = float.IsFinite(value) && value > 0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "TextGamma must be a positive number.");
+    } = 1f;
+
     /// <summary>Toggles RmlUi's visual debugger.</summary>
     public Key DebuggerKey { get; init; } = Key.F8;
 
@@ -182,7 +195,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         try
         {
             RenderInterface = renderer is IVulkanContext vk
-                ? new VulkanUiRenderer(vk, OpenFile)
+                ? new VulkanUiRenderer(vk, OpenFile, _options.TextGamma)
                 : new NullUiRenderer();
             if (_options.LoadDefaultFonts)
                 LoadFonts(_options.FontDirectory);

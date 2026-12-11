@@ -400,6 +400,11 @@ Interactive controls set `pointer-events: auto`, `tab-index: auto` and `nav: aut
 **Fonts** (OFL 1.1, [ADR 0052](../../memory/decisions/0052-bundled-ui-fonts.md)): Lato Latin regular/bold/italic
 (`font-family: LatoLatin`) and Roboto Mono (`"Roboto Mono"`), in `Assets/UI/fonts/` with their licences.
 
+**Text gamma** (`UiServerOptions.TextGamma`, default 1): RmlUi rasterises glyphs with FreeType, whose plain coverage
+draws light text on dark thinner than browsers on macOS do. Above 1, `VulkanUiRenderer.GenerateTexture` maps each glyph
+pixel's coverage `c` to `c^(1/TextGamma)` when an atlas is generated (glyph pixels are white premultiplied: colour equal
+to alpha; colour glyphs and images are untouched). The harness uses 1.5. Atlas generation only, nothing per frame.
+
 ## Localization
 
 Documents are translated through the engine's gettext catalogs (`UiServerOptions.TextTranslator`, default `Tr`; M9):

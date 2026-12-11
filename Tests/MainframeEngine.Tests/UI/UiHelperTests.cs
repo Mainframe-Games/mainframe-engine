@@ -142,6 +142,20 @@ public sealed class UiHelperTests
     }
 
     [Fact]
+    public void TextGammaFillsGlyphCoverageAndLeavesColourPixels()
+    {
+        Assert.Null(VulkanUiRenderer.TextGammaTable(1f)); // the default changes nothing
+        var table = VulkanUiRenderer.TextGammaTable(1.5f)!;
+        Assert.Equal((0, 255), (table[0], table[255]));
+        Assert.Equal(101, table[64]);  // 255·(64/255)^(1/1.5)
+        Assert.Equal(161, table[128]);
+        byte[] rgba = [64, 64, 64, 64, 200, 100, 50, 200, 0, 0, 0, 0, 255, 255, 255, 255];
+        VulkanUiRenderer.ApplyTextGamma(rgba, table);
+        Assert.Equal([table[64], table[64], table[64], table[64], 200, 100, 50, 200, 0, 0, 0, 0, 255, 255, 255, 255], rgba);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new UiServerOptions { TextGamma = 0 });
+    }
+
+    [Fact]
     public void StraightRgbaBecomesPremultipliedFloats()
     {
         var c = VulkanUiRenderer.PremultipliedColor(0x80_00_80_FFu); // R 255, G 128, B 0, A 128
