@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using MainframeEngine.UI.Rml;
@@ -51,13 +52,16 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
     private readonly IVulkanContext _ctx;
     private readonly Func<string, Stream?> _openFile;
     private readonly UiGeometryArena _arena;
+    private readonly byte[]? _textGamma;
 
-    public VulkanUiRenderer(IVulkanContext ctx, Func<string, Stream?> openFile)
+    /// <param name="textGamma"><see cref="UiServerOptions.TextGamma"/>: 1 leaves glyph coverage as FreeType made it.</param>
+    public VulkanUiRenderer(IVulkanContext ctx, Func<string, Stream?> openFile, float textGamma = 1f)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(openFile);
         _ctx = ctx;
         _openFile = openFile;
+        _textGamma = TextGammaTable(textGamma);
         _arena = new UiGeometryArena(ctx);
         CreateResources();
         CreatePanelResources();
@@ -556,10 +560,51 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
         }
     }
 
+    /// <summary>
+    /// The coverage curve of <see cref="UiServerOptions.TextGamma"/>: entry <c>c</c> is <c>255·(c/255)^(1/gamma)</c>.
+    /// Null for 1, which changes nothing.
+    /// </summary>
+    internal static byte[]? TextGammaTable(float gamma)
+    {
+        if (gamma == 1f)
+            return null;
+        var table = new byte[256];
+        for (var c = 0; c < table.Length; c++)
+            table[c] = (byte)Math.Round(255 * Math.Pow(c / 255.0, 1 / gamma));
+        return table;
+    }
+
+    /// <summary>
+    /// Applies <paramref name="table"/> to the glyph pixels of a premultiplied RGBA8 atlas: RmlUi's glyphs are white
+    /// coverage, so a glyph pixel is one whose colour equals its alpha. Colour glyphs (emoji) do not match and stay.
+    /// </summary>
+    internal static void ApplyTextGamma(Span<byte> rgba, ReadOnlySpan<byte> table)
+    {
+        for (var i = 0; i + 3 < rgba.Length; i += 4)
+        {
+            var a = rgba[i + 3];
+            if (rgba[i] == a && rgba[i + 1] == a && rgba[i + 2] == a)
+                rgba[i] = rgba[i + 1] = rgba[i + 2] = rgba[i + 3] = table[a];
+        }
+    }
+
+    // RmlUi generates textures for glyph atlases (and their font effects); images arrive through LoadTexture.
     protected override ulong GenerateTexture(ReadOnlySpan<byte> rgba, int width, int height)
     {
-        var texture = GpuTexture.Create2D(_ctx, (uint)width, (uint)height, rgba, TextureColorSpace.Linear, TextureSampling.LinearClamp);
-        return AddTexture(texture, width, height, 0);
+        if (_textGamma is null)
+            return AddTexture(GpuTexture.Create2D(_ctx, (uint)width, (uint)height, rgba, TextureColorSpace.Linear, TextureSampling.LinearClamp), width, height, 0);
+        var copy = ArrayPool<byte>.Shared.Rent(rgba.Length);
+        try
+        {
+            var pixels = copy.AsSpan(0, rgba.Length);
+            rgba.CopyTo(pixels);
+            ApplyTextGamma(pixels, _textGamma);
+            return AddTexture(GpuTexture.Create2D(_ctx, (uint)width, (uint)height, pixels, TextureColorSpace.Linear, TextureSampling.LinearClamp), width, height, 0);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(copy);
+        }
     }
 
     protected override void ReleaseTexture(ulong texture)
