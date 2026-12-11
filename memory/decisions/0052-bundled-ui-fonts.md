@@ -1,7 +1,7 @@
 # ADR 0052 — Bundled UI fonts: Lato Latin and Roboto Mono (OFL)
 
 - **Date:** 2026-10-05
-- **Status:** accepted
+- **Status:** superseded by [ADR 0294](0294-geist-default-ui-font.md) (the text font; Roboto Mono stands)
 - **Milestone:** M8 (W4 lane m8)
 
 ## Context

@@ -35,7 +35,7 @@ public sealed class MusicVisualizer2D : Node2D
         base.OnReady();
         _player = Parent?.GetNodeOrNull<AdaptiveMusicPlayer>("Music");
         // The engine's UI font for the captions (loaded here, not saved with the scene).
-        var font = ContentPaths.Resolve("Assets/UI/fonts/LatoLatin-Regular.ttf");
+        var font = ContentPaths.Resolve("Assets/UI/fonts/Geist-Regular.ttf");
         if (File.Exists(font))
             _font = Font.FromFile(font);
         if (_player is not null)

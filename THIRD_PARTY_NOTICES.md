@@ -20,6 +20,7 @@ Valve's (see [Steamworks SDK redistributables](#steamworks-sdk-redistributables)
 | [Godot Engine](https://godotengine.org) (algorithms ported to C#: canvas ordering/tessellation, Camera2D, window stretch, SVG loading, `fix_alpha_edges`, `BitMap` (as `BitMask`) and `Geometry2D`'s Clipper2 settings; GodotSharp's C# math: `Mathf`, `Vector2I`, `Rect2I`, `Color`/`Colors`, the `Vector2` helpers; tonemap and glow shaders ported to Slang, with Godot 4.4's linear, Reinhard, filmic and AgX curves) | 4.7.2 (4.4 for the curves) | MIT | `MainframeEngine/Src/Scene/Canvas`, `Rendering/Canvas`, `Scene/ContentScale.cs`, `Imaging/Svg.cs`, `Imaging/BitMask.cs`, `Math/`, `Assets/Shaders/Post/TonemapPost`, `GlowBlur` | engine |
 | robin_hood, itlib (bundled in RmlUi Core) | — | MIT | inside RmlUi | `mfrmlui` native library (static) |
 | Courier Prime Code font (embedded in the RmlUi Debugger) | — | SIL OFL 1.1 | inside RmlUi | `mfrmlui` native library (static) |
+| [Geist](https://github.com/vercel/geist-font) (regular, bold, italic; the default UI font) | 1.10.0 | SIL OFL 1.1 | `MainframeEngine/Assets/UI/fonts` (from the upstream release) | engine `Assets/UI/fonts` |
 | [Lato](http://www.latofonts.com/) (Latin subset: regular, bold, italic) | 2.0 | SIL OFL 1.1 | `MainframeEngine/Assets/UI/fonts` (from RmlUi's samples) | engine `Assets/UI/fonts` |
 | [Roboto Mono](https://github.com/googlefonts/robotomono) (regular) | — | SIL OFL 1.1 | `MainframeEngine/Assets/UI/fonts` (from RmlUi's samples) | engine `Assets/UI/fonts` |
 | [ENet (nxrighthere fork)](https://github.com/nxrighthere/ENet-CSharp) | 2.4.8 | MIT | `Native/ENet/upstream` (submodule) | `enet` native library; managed `ENet-CSharp` NuGet package |
@@ -305,11 +306,12 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## UI fonts (Lato, Roboto Mono)
+## UI fonts (Geist, Lato, Roboto Mono)
 
 The game UI's bundled fonts are licensed under the SIL Open Font License 1.1; the full licence texts ship next to the
-fonts, in `MainframeEngine/Assets/UI/fonts/OFL-Lato.txt` and `OFL-RobotoMono.txt`.
+fonts, in `MainframeEngine/Assets/UI/fonts/OFL-Geist.txt`, `OFL-Lato.txt` and `OFL-RobotoMono.txt`.
 
+- Geist: Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font).
 - Lato: Copyright (c) 2010-2015, Łukasz Dziedzic (dziedzic@typoland.com), with Reserved Font Name Lato.
 - Roboto Mono: Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono).
 

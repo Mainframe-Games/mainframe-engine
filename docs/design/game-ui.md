@@ -397,8 +397,11 @@ SettingsMenu.Open(Tree, new SettingsMenuOptions
 Interactive controls set `pointer-events: auto`, `tab-index: auto` and `nav: auto`. `demo.rml` shows them all
 (the Demo's UI scene; the `ui-widgets` golden).
 
-**Fonts** (OFL 1.1, [ADR 0052](../../memory/decisions/0052-bundled-ui-fonts.md)): Lato Latin regular/bold/italic
-(`font-family: LatoLatin`) and Roboto Mono (`"Roboto Mono"`), in `Assets/UI/fonts/` with their licences.
+**Fonts** (OFL 1.1, [ADR 0052](../../memory/decisions/0052-bundled-ui-fonts.md),
+[ADR 0294](../../memory/decisions/0294-geist-default-ui-font.md)): Geist regular/bold/italic (`font-family: Geist`,
+the default: the widget library, loading screen, markers and `Label3D` use it), Lato Latin regular/bold/italic
+(`font-family: LatoLatin`, still loaded for games that name it) and Roboto Mono (`"Roboto Mono"`), in
+`Assets/UI/fonts/` with their licences.
 
 ## Localization
 

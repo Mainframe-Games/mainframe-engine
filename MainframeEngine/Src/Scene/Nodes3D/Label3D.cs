@@ -19,7 +19,7 @@ namespace MainframeEngine;
 public class Label3D : GeometryInstance3D
 {
     /// <summary>The font used when <see cref="Font"/> is null.</summary>
-    public const string DefaultFontPath = "Assets/UI/fonts/LatoLatin-Regular.ttf";
+    public const string DefaultFontPath = "Assets/UI/fonts/Geist-Regular.ttf";
 
     private static Font? _defaultFont;
     private readonly ArrayMesh _mesh = new();

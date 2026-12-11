@@ -41,7 +41,7 @@ public sealed class Label3DTests
     }
 
     [Fact]
-    public void NothingIsDrawnWithoutTextAndTheEnginesLatoIsTheDefaultFont()
+    public void NothingIsDrawnWithoutTextAndTheEnginesGeistIsTheDefaultFont()
     {
         var empty = new Label3D { Font = Lato };
         empty.SyncGlyphs();
@@ -52,12 +52,13 @@ public sealed class Label3DTests
         Assert.True(space.Glyphs.IsEmpty);
 
         var fallback = new Label3D { Text = "Hello", OutlineSize = 0 };
-        var withLato = Label("Hello");
-        withLato.OutlineSize = 0;
-        withLato.PixelSize = fallback.PixelSize;
-        Assert.Equal(GlyphBounds(withLato), GlyphBounds(fallback)); // the same glyphs
+        var withGeist = Label("Hello");
+        withGeist.Font = Font.FromData(File.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/Geist-Regular.ttf")));
+        withGeist.OutlineSize = 0;
+        withGeist.PixelSize = fallback.PixelSize;
+        Assert.Equal(GlyphBounds(withGeist), GlyphBounds(fallback)); // the same glyphs (ADR 0294)
         fallback.Free();
-        withLato.Free();
+        withGeist.Free();
     }
 
     [Fact]

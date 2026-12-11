@@ -24,6 +24,20 @@ public sealed class FontTests : IDisposable
         _tree.Shutdown();
     }
 
+    [Theory]
+    [InlineData("Geist-Regular.ttf")]
+    [InlineData("Geist-Bold.ttf")]
+    [InlineData("Geist-Italic.ttf")]
+    public void TheDefaultGeistFacesReadWithLatinAndCyrillic(string file)
+    {
+        // ADR 0294: Geist is the default UI font; Lato stays bundled beside it.
+        var face = new TrueTypeFont(File.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/" + file)));
+        Assert.All("Aé€Ж", c => Assert.NotEqual(0, face.GlyphIndex(c)));
+        Assert.NotEmpty(face.Outline(face.GlyphIndex('A')));
+        Assert.Equal("Assets/UI/fonts/Geist-Regular.ttf", Label3D.DefaultFontPath);
+        Assert.True(File.Exists(ContentPaths.Resolve("Assets/UI/fonts/LatoLatin-Regular.ttf")));
+    }
+
     [Fact]
     public void TheReaderMatchesFontToolsTables()
     {

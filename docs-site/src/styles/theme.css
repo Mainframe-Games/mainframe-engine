@@ -2,28 +2,28 @@
  * The editor's look for the docs (the editor repo's Assets/Editor/theme.rcss):
  *   base #15171c · panel #1f2128 · raised #262931 · field #121418 · line #2f333d · hover #343947
  *   text #d7dbe4 · title #e8ebf2 · muted #8b93a5 · accent #3b82f6 (selection #1d4ed8) · warn #f59e0b · error #ef4444
- * Fonts are the editor's (Lato, Roboto Mono): sync-docs.mjs copies them from MainframeEngine/Assets/UI/fonts to
+ * Fonts are the engine's UI fonts (Geist, Roboto Mono): sync-docs.mjs copies them from MainframeEngine/Assets/UI/fonts to
  * src/assets/fonts.
  * Brand colours (docs/images/brand/README.md): tile #172554, grid #1e40af, "M" #38bdf8, core #f59e0b.
  */
 
 @font-face {
-  font-family: 'Lato';
-  src: url('../assets/fonts/LatoLatin-Regular.ttf') format('truetype');
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: 'Lato';
-  src: url('../assets/fonts/LatoLatin-Italic.ttf') format('truetype');
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-Italic.ttf') format('truetype');
   font-weight: 400;
   font-style: italic;
   font-display: swap;
 }
 @font-face {
-  font-family: 'Lato';
-  src: url('../assets/fonts/LatoLatin-Bold.ttf') format('truetype');
+  font-family: 'Geist';
+  src: url('../assets/fonts/Geist-Bold.ttf') format('truetype');
   font-weight: 600 700;
   font-style: normal;
   font-display: swap;
@@ -38,7 +38,7 @@
 
 /* Dark (default): the editor palette. */
 :root {
-  --sl-font: 'Lato';
+  --sl-font: 'Geist';
   --sl-font-mono: 'Roboto Mono';
 
   --sl-color-white: #e8ebf2;

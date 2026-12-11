@@ -223,10 +223,10 @@ export function syncAssets() {
   copyFile(path.join(brand, 'logo.svg'), path.join(siteRoot, 'src', 'assets', 'logo.svg'));
   copyFile(path.join(brand, 'logo-small.svg'), path.join(publicDir, 'favicon.svg'));
   copyFile(path.join(brand, 'png', 'logo-512.png'), path.join(publicDir, 'logo-512.png'));
-  // The editor's UI fonts (MainframeEngine/Assets/UI/fonts, SIL OFL): Lato for text, Roboto Mono for code.
+  // The engine's UI fonts (MainframeEngine/Assets/UI/fonts, SIL OFL): Geist for text, Roboto Mono for code.
   const fonts = path.join(repoRoot, 'MainframeEngine', 'Assets', 'UI', 'fonts');
-  for (const f of ['LatoLatin-Regular.ttf', 'LatoLatin-Bold.ttf', 'LatoLatin-Italic.ttf', 'RobotoMono-Regular.ttf',
-    'OFL-Lato.txt', 'OFL-RobotoMono.txt'])
+  for (const f of ['Geist-Regular.ttf', 'Geist-Bold.ttf', 'Geist-Italic.ttf', 'RobotoMono-Regular.ttf',
+    'OFL-Geist.txt', 'OFL-RobotoMono.txt'])
     copyFile(path.join(fonts, f), path.join(siteRoot, 'src', 'assets', 'fonts', f));
 }
 

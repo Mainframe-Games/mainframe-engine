@@ -538,7 +538,7 @@ internal static class AnimCommands
             Report = reportLines,
             Cells = cells,
         };
-        var canvas = ContactSheetComposer.Compose(layout, content, LoadFont("LatoLatin-Regular"), LoadFont("RobotoMono-Regular"));
+        var canvas = ContactSheetComposer.Compose(layout, content, LoadFont("Geist-Regular"), LoadFont("RobotoMono-Regular"));
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         Png.WriteRgba8(outputPath, canvas.Width, canvas.Height, canvas.Pixels);
 
