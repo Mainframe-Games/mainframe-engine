@@ -151,6 +151,44 @@ public sealed class PostProcessingTests
         Assert.Equal(PostEffectNeeds.Velocity, stack.GetNeeds(debug));
     }
 
+    // ── Screen-space reflections (ADR 0299) ─────────────────────────────────────
+
+    [Fact]
+    public void SsrOffForcesNoPrepass()
+    {
+        var ssr = new ScreenSpaceReflections();
+        var stack = new PostProcessStack();
+        stack.Add(new SsrHistoryEffect(ssr));
+        stack.Add(new SsrPyramidEffect(ssr));
+        Assert.Equal(PostEffectNeeds.None, stack.GetNeeds(PostEffectSettings.Default));
+
+        var on = PostEffectSettings.Default with { World = PostProcessSettings.Default with { SsrEnabled = true } };
+        Assert.Equal(PostEffectNeeds.DepthPrepass, stack.GetNeeds(on));
+        Assert.False(on.PostTonemap); // SSR acts on the lit scene: the engine's own tonemap stays
+        Assert.Equal(1, stack.CountEnabled(PostStage.AfterPrepass, on));
+        Assert.Equal(1, stack.CountEnabled(PostStage.BeforeTonemap, on));
+        Assert.Equal(PostEffectNeeds.DepthPrepass, stack.GetNeeds(on with { SsrQuality = WaterSsrQuality.Low }));
+    }
+
+    [Fact]
+    public void TheDeviceTierTurnsOpaqueSsrOff()
+    {
+        var ssr = new ScreenSpaceReflections();
+        var stack = new PostProcessStack();
+        stack.Add(new SsrPyramidEffect(ssr));
+        stack.Add(new SsrHistoryEffect(ssr));
+        var off = PostEffectSettings.Default with { World = PostProcessSettings.Default with { SsrEnabled = true }, SsrQuality = WaterSsrQuality.Off };
+        Assert.Equal(PostEffectNeeds.None, stack.GetNeeds(off));
+        Assert.Equal(0, stack.CountEnabled(PostStage.AfterPrepass, off));
+
+        // The trace's budget and thickness are water's tier; Off writes no trace at all.
+        Assert.Equal(new Vector4(64f, 0.35f, 0f, 11f), ScreenSpaceReflections.Trace(WaterSsrQuality.High, 0f, 11));
+        Assert.Equal(new Vector4(32f, 0.5f, 120f, 9f), ScreenSpaceReflections.Trace(WaterSsrQuality.Low, 120f, 9));
+        Assert.Equal(Vector4.Zero, ScreenSpaceReflections.Trace(WaterSsrQuality.Off, 120f, 9));
+        Assert.Equal(new Vector4(0.3f, 0.4f, 0f, 0f), ScreenSpaceReflections.Fade(0.4f));
+        Assert.Equal(new Vector4(0.75f, 1f, 0f, 0f), ScreenSpaceReflections.Fade(3f));
+    }
+
     // ── Target pool ─────────────────────────────────────────────────────────────
 
     private sealed class FakeTarget(PostTargetDesc desc, Extent2D extent) : IPostTarget
@@ -319,7 +357,8 @@ public sealed class PostProcessingTests
     [Fact]
     public void TheFrameBlockGrewByTheTemporalFields()
     {
-        Assert.Equal(816, FrameData.Size); // + AmbientOcclusion (ADR 0165), the probe volume (ADR 0170), the mip bias (ADR 0174), the terrain macro (ADR 0175), the clouds (ADR 0297)
+        Assert.Equal(848, FrameData.Size); // + AmbientOcclusion (ADR 0165), the probe volume (ADR 0170), the mip bias (ADR 0174), the terrain macro (ADR 0175), the clouds (ADR 0297), SSR (ADR 0299)
+        Assert.Equal(816, (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.ScreenReflections)));
         Assert.Equal(FrameData.Size, System.Runtime.InteropServices.Marshal.SizeOf<FrameData>());
         Assert.Equal(432, (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.PreviousViewProjection)));
         Assert.Equal(496, (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.Jitter)));
