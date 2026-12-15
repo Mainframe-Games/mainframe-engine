@@ -118,8 +118,8 @@ roughness, ao, N }`. Every lit 3D shader of the later G8 lanes (foliage, terrain
 
 With opaque screen-space reflections on (`PostProcessProfile.SsrEnabled`, ADR 0299), shaders that define
 `MF_SCREEN_REFLECTIONS` (`StandardMaterial3D`, spatial shaders) replace the reflection term (`iblSpecular`, or the probes'
-occluded reflection) with `lerp(reflection, ssr.rgb, ssr.a)` before the BRDF: the scene where a ray finds it, below the
-roughness cut-off ([Screen-space reflections](screen-space-reflections.md#opaque-pbr)).
+occluded reflection) with `lerp(reflection, ssr.rgb, ssr.a)` before the BRDF: the scene where a ray found it (traced at half
+resolution, upsampled with depth-aware weights), below the roughness cut-off ([Screen-space reflections](screen-space-reflections.md#opaque-pbr)).
 
 Light units are the Blinn-Phong ones: Lambert's 1/π is folded into the light (a light of energy 1 lights a white diffuse
 surface at normal incidence to 1), so the specular lobe carries the π. `radiance` is colour × intensity × attenuation ×

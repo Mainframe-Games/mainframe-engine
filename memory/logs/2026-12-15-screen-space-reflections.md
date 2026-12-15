@@ -20,12 +20,17 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
   sub-viewports; set 0 binding 10; `FrameData` 752 bytes; `include/ssr.slang` behind `MF_SCREEN_REFLECTIONS`
   (`Mesh.vk.frag`, spatial surface shaders); `BlendMode.AlphaOnly`/`RgbOnly`; `RenderServer.SsrGpuMilliseconds`.
   New `ssr-opaque` render scene and `SsrOpaqueTests`.
+- Half-resolution trace (the owner's choice after the inline trace missed its cost): `SsrTraceEffect` (AfterPrepass
+  310, `Post/SsrTrace`, normal from the prepass depth) writes layer 1 of the chain, now a two-layer array at the same
+  binding; `Post/SsrResolveDown` box-filters it; `ssr.slang` upsamples it with depth-aware weights. `ssr-opaque`
+  golden re-recorded.
 
 ## Decisions
 
 - [ADR 0299](../decisions/0299-hi-z-screen-space-reflections.md). Open questions took the proposal's answers (SSR,
-  inline, screen edge, keep `waterSsr`, one PR, no Fresnel boost).
+  last frame's colour, screen edge, keep `waterSsr`, one PR, no Fresnel boost).
 - One combined image at binding 10, not two: refracting water would have reached 17 sampled images.
+- The owner chose a half-resolution trace in its own pass over the inline one (5.5–7.5 ms); its normal comes from depth.
 - `ssr-opaque` sets the High tier: Low's grazing near-camera misses are noise-dependent.
 
 ## Dead ends
@@ -34,6 +39,8 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
   it and showed as a hatch. A colour write mask (`RgbOnly`) fixed it.
 - Opaque rays hit their own surface in the first cells; a fixed start offset only moved the hit to the next cell at
   grazing angles. `passBackFaces` (pass crossings whose rebuilt normal faces along the ray) fixed it.
+- The half-resolution trace first rebuilt its normal from the half-float chain: rows of the floor missed (banding).
+  The full-precision prepass depth fixed it.
 - The sub-viewport check first read its capture in the frame it was requested: the read-back arrives a few frames
   later.
 
@@ -41,13 +48,13 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
 
 - `docs/milestones.md`: none (issue #259 has no milestone row).
 - `current-state.md`: screen-space reflections shipped (ADR 0299): water's Hi-Z trace to the screen edge with a back-face
-  test, `rendering.waterSsrMaxDistance`, opt-in opaque PBR SSR (`PostProcessProfile.SsrEnabled`); the opaque trace's
-  cost (5.5–7.5 ms on the M5, target 1.0 ms) waits on the owner's choice.
+  test, `rendering.waterSsrMaxDistance`, opt-in opaque PBR SSR (`PostProcessProfile.SsrEnabled`), traced at half
+  resolution (1.6–1.9 ms on the M5, target 1.0 ms).
 
 ## Next
 
-- The owner's choice for the opaque trace's cost: a half-resolution trace, a lower budget, or a pipeline variant
-  without `MF_SCREEN_REFLECTIONS` for worlds without SSR.
+- The half-resolution trace is still over its 1.0 ms target: a lower budget or a coarser start level are the next
+  levers, if a game needs them.
 
 ## Verified
 
@@ -59,5 +66,5 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
   they passed alone).
 - Lavapipe (`build/linux/run.sh render`, water and SSR tests): 20 passed; `water-fall` and `ssr-opaque` goldens
   recorded there and inspected.
-- Costs measured on the M5 (`docs/design/screen-space-reflections.md#cost`): the opaque trace missed its 1.0 ms
-  target (5.5–7.5 ms) and costs 0.3 ms with SSR off; the owner decides the follow-up.
+- Costs measured on the M5 (`docs/design/screen-space-reflections.md#cost`): the half-resolution trace is 1.6–1.9 ms
+  (target 1.0 ms; the inline trace was 5.5–7.5 ms); with SSR off, nothing measurable is left compiled in.

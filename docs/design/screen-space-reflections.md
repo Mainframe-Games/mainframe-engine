@@ -69,36 +69,48 @@ has the details and the strategy-distance diagnosis.
 ## Opaque PBR
 
 `ScreenSpaceReflections` (`Src/Rendering/Post/ScreenSpaceReflections.cs`) owns one image per post-processed view:
-`R16G16B16A16_SFLOAT`, at half the render resolution, with every level down to 1 texel. It is bound at set 0
-binding 10 (`ssrScene`, a sampled image read with `Load`).
+a two-layer `R16G16B16A16_SFLOAT` array, at half the render resolution, with every level down to 1 texel. It is bound
+at set 0 binding 10 (`ssrScene`, a sampled array read with `Load`). The trace runs once per half-resolution texel in a
+pass of its own; the lit shaders only upsample its result.
 
-- **Alpha: this frame's Hi-Z pyramid.** `SsrPyramidEffect` runs in `AfterPrepass` at order 300, after SSAO and contact
-  shadows. `Post/SsrPyramidFirst` takes the nearest of each 2 × 2 of the prepass depth, linearised through the
+- **Layer 0 alpha: this frame's Hi-Z pyramid.** `SsrPyramidEffect` runs in `AfterPrepass` at order 300, after SSAO and
+  contact shadows. `Post/SsrPyramidFirst` takes the nearest of each 2 × 2 of the prepass depth, linearised through the
   projection (the sky is 60 000 m). `Water/SceneDownsample` keeps the minimum for each further level. Both write alpha
   only (`BlendMode.AlphaOnly`).
-- **RGB: last frame's colour.** `SsrHistoryEffect` runs in `BeforeTonemap` at order 60, after the volumetric fog and
-  before depth of field and TAA, so at render resolution. `Water/SceneDownsample` box-filters the lit scene into every
-  level. It writes RGB only (`BlendMode.RgbOnly`).
-- **The lit pass.** `include/ssr.slang`'s `screenReflection` traces the pyramid (chain level k is trace level k + 1).
-  It reprojects the hit through last frame's view-projection and reads the history there, with a manual bilinear blend
-  at level `4 · roughness`. `shadeLightsPbr` replaces its reflection term with `lerp(reflection, ssr.rgb, ssr.a)`
-  before the split-sum BRDF, in both the probe and the no-probe branches. The trace sits behind a uniform branch, so a
-  frame without SSR runs none of it. Only shaders that define `MF_SCREEN_REFLECTIONS` include it: `Mesh/Mesh.vk.frag`
+- **Layer 0 rgb: last frame's colour.** `SsrHistoryEffect` runs in `BeforeTonemap` at order 60, after the volumetric
+  fog and before depth of field and TAA, so at render resolution. `Water/SceneDownsample` box-filters the lit scene into
+  every level. It writes RGB only (`BlendMode.RgbOnly`).
+- **Layer 1: the trace.** `SsrTraceEffect` runs in `AfterPrepass` at order 310, after the pyramid. `Post/SsrTrace`
+  takes, per half-resolution texel, the nearest of its 2 × 2 prepass pixels (the one the pyramid kept), its position
+  and its normal from the full-precision prepass depth (the neighbours on the side that continues the surface, as GTAO
+  does). It traces the reflected ray over layer 0's pyramid (chain level k is trace level k + 1, `passBackFaces` on),
+  reprojects the hit through last frame's view-projection and reads layer 0's history there. It writes the colour
+  times the confidence in rgb and the confidence in alpha (the edge, budget and cap fades included).
+  `Post/SsrResolveDown` box-filters it into every level. Its pipeline layout is the lit shaders' (set 0 the view's
+  frame set, as the volumetric fog's march) plus layer 0 and the prepass depth in sets 1 and 2; it never reads
+  binding 10, whose layer 1 it writes.
+- **The lit pass.** `include/ssr.slang`'s `screenReflection` reads layer 1 at level `4 · roughness`, four texels
+  weighted bilinearly and by depth: a texel whose layer 0 depth differs from the shaded point's by more than 10 % (plus
+  10 cm) drops out, so edges do not bleed. It divides out the confidence and fades by roughness. `shadeLightsPbr`
+  replaces its reflection term with `lerp(reflection, ssr.rgb, ssr.a)` before the split-sum BRDF, in both the probe
+  and the no-probe branches. Only shaders that define `MF_SCREEN_REFLECTIONS` include it: `Mesh/Mesh.vk.frag`
   (`StandardMaterial3D`) and spatial surface shaders. Foliage, impostors and terrain do not.
 - **Binding.** `FrameContext.SetScreenReflections` latches the chain per view and frame in the pyramid's
-  `OnBeginFrame`, as `SetAmbientOcclusion` does. It binds only when the chain's rgb holds the previous frame's colour
-  at this size. Otherwise (the first frame, after a resize, after SSR is switched on) the view binds a 1 × 1 fallback
-  and `FrameData.ScreenReflections.w` is 0. `FrameData` grew by `ScreenReflections` (iterations, thickness, distance
-  cap, the chain's levels) and `ScreenReflectionsFade` (the roughness fade), to 752 bytes.
+  `OnBeginFrame`, as `SetAmbientOcclusion` does. It binds only when layer 0's rgb holds the previous frame's colour at
+  this size; the trace runs only then. Otherwise (the first frame, after a resize, after SSR is switched on) the view
+  binds a 1 × 1 fallback array (binding 7's) and `FrameData.ScreenReflections.w` is 0. `FrameData` grew by
+  `ScreenReflections` (iterations, thickness, distance cap, the chain's levels) and `ScreenReflectionsFade` (the
+  roughness fade), to 752 bytes.
 - **Views.** Sub-viewports with post-processing register the same effects, each with its own chain and history. Other
   offscreen views bind the fallback.
-- **GPU timing.** The passes have the zones "ssr pyramid" and "ssr history"; `RenderServer.SsrGpuMilliseconds` sums
-  them. The trace's share is the scene pass's time with SSR on minus off.
+- **GPU timing.** The passes have the zones "ssr pyramid", "ssr trace" and "ssr history";
+  `RenderServer.SsrGpuMilliseconds` sums them. The upsample's share is the scene pass's time with SSR on minus off.
 
 ### Binding budget
 
-One image, not a depth pyramid and a history apart, because the layout counts for every pipeline with set 0. Two would
-put refracting water's fragment stage at 17 sampled images, past the 16 of MoltenVK and the Android baseline. With one:
+One binding, not a depth pyramid, a history and the reflections apart, because the layout counts for every pipeline
+with set 0. Two would put refracting water's fragment stage at 17 sampled images, past the 16 of MoltenVK and the
+Android baseline. With one:
 
 | Fragment stage | Sampled images | Samplers |
 |---|---|---|
@@ -116,8 +128,11 @@ put refracting water's fragment stage at 17 sampled images, past the 16 of Molte
   depth.
 - The first frame and the frame SSR is switched on show the fallback reflection.
 - With `Low`, long grazing rays near the camera (a floor reflecting a wall far up the screen) can run out of
-  iterations. Those pixels keep the fallback reflection in a noise pattern that TAA softens. `High` covers them.
-- Depth is half precision (as in the water copy): very grazing surfaces far away rebuild noisy normals.
+  iterations. Those texels keep the fallback reflection in a noise pattern that TAA softens. `High` covers them.
+- The trace's normal comes from depth, so normal maps do not bend the reflection (their lighting still applies), and
+  a surface narrower than a half-resolution texel reflects along its neighbours' normal.
+- The trace is at half resolution: reflections are softer than the surface, and a thin edge between two depths can
+  keep the fallback for a pixel.
 
 ## Cost
 
@@ -133,15 +148,20 @@ Medians of 3–4 interleaved runs each; other sessions shared the GPU (load aver
 | Water, ADR 0173's march: scene pass with `Off` / `High` / `High` + `waterSsrMaxDistance` 400 | 5.1–5.7 / 6.0 / 9.3–10.1 ms | phase 1: ≤ 2 × `High`, **missed** (the formula was replaced) |
 | Water, Hi-Z to the screen edge: scene pass with `Off` / `Low` / `High` | 5.2–6.5 / 5.1–5.5 / 5.5–5.7 ms | ≤ the old `High`: met |
 | The water chain's extra levels | below the noise | ≤ 0.05 ms |
-| `ssr pyramid` + `ssr history` | 0.25–0.33 ms in quiet runs (`Low`; to 2.4 ms under load) | ≤ 0.25 ms: about met |
-| The opaque trace (scene pass with SSR on minus off) | `Low` 5.5 ms (11.0 vs 5.5), `High` 7.5 ms (13.2 vs 5.5) | ≤ 1.0 ms: **missed** |
-| SSR off, the trace compiled into `Mesh.vk.frag` vs not | 5.71 vs 5.38 ms (+0.3 ms) | unchanged within noise: **missed narrowly** |
+| `ssr pyramid` + `ssr history` | 0.37 ms (`Low`), 0.43 ms (`High`) | ≤ 0.25 ms: **missed narrowly** |
+| `ssr trace`, half resolution | `Low` 1.6 ms, `High` 1.9 ms | ≤ 1.0 ms: **missed** |
+| All of opaque SSR: prepass, chain, trace and scene pass, against SSR off (scene pass 5.3 ms) | `Low` +0.9 ms (6.2), `High` +1.1 ms (6.4) | — |
+| The first, inline trace (scene pass with SSR on minus off) | `Low` 5.5 ms, `High` 7.5 ms | replaced |
+| SSR off, `MF_SCREEN_REFLECTIONS` compiled into `Mesh.vk.frag` vs not | 5.24 vs 5.53 ms (6 alternating runs each): no cost left (the inline trace cost 0.3 ms) | unchanged within noise: met |
 
-The opaque trace walks far more cells than water's: a ray leaving a floor at a grazing angle stays close above it, and
-the coarse cells of a minimum-depth chain hold the floor's nearer rows, so the walk stays at the finest levels for much
-of the ray. Water's rays mostly climb to the sky and leave the screen within a few levels. The proposal leaves the
-choice to the owner: a half-resolution trace composited in the lit pass, a lower budget, or accepting it for an opt-in
-effect. The SSR-off cost goes with a pipeline variant without `MF_SCREEN_REFLECTIONS` for worlds without SSR.
+SSR turns the depth prepass on, which in this scene saves the scene pass more (5.3 to 3.8–3.9 ms, the upsample
+included) than the prepass costs (0.26 ms), so the whole effect costs about 1 ms over SSR off.
+
+The trace walks far more cells than water's: a ray leaving a floor at a grazing angle stays close above it, and the
+coarse cells of a minimum-depth chain hold the floor's nearer rows, so the walk stays at the finest levels for much of
+the ray. Water's rays mostly climb to the sky and leave the screen within a few levels. The first version traced
+inline per glossy pixel at full resolution (5.5–7.5 ms); the owner chose the half-resolution pass, a quarter of the
+rays, which leaves the trace at 1.6–1.9 ms.
 
 ## Tests
 
@@ -171,12 +191,15 @@ The proposal was `docs/design/future/screen-space-reflections.md` (PR #269); all
   main view).
 - **The phase 1 step formula** shipped, was measured, then was replaced by phase 2 in the same PR; only the setting,
   now a cap, remains. It missed its ≤ 2 × `High` target (see [Cost](#cost)).
-- **Cost:** the opaque trace missed its target (5.5–7.5 ms against 1.0 ms), and compiling the trace in costs 0.3 ms
-  with SSR off ([Cost](#cost)). Shipped opt-in as designed; the owner chooses the follow-up.
+- **Half-resolution trace in its own pass**, not inline in the lit shader: the inline trace measured 5.5–7.5 ms
+  against the 1.0 ms target, so the owner chose a half-resolution pass (`SsrTraceEffect`, `Post/SsrTrace`) whose result
+  the lit shaders upsample with depth-aware weights. The normal comes from depth, so normal maps do not bend the
+  reflection. The trace is now 1.6–1.9 ms, still over the target ([Cost](#cost)).
+- **Two layers at binding 10:** the traced reflection is layer 1 of the chain, so the binding count is unchanged.
 - **The editor viewport** lives in mainframe-editor now (ADR 0289): it is not changed here.
 - Open questions, all taken as the proposal recommended or, without a recommendation, keeping today's look:
   1. Planar reflections: no; SSR as designed. #258's ocean mode can still bring them.
-  2. Inline in the lit shader, against last frame's colour: as designed.
+  2. Against last frame's colour, as designed; traced at half resolution in its own pass rather than inline (above).
   3. Default reach: the screen edge (0), as designed.
   4. The tier keeps its name, `rendering.waterSsr`.
   5. Phase 1 did not ship alone: the three phases are one PR, and phase 1's diagnosis set phase 2's fades.

@@ -37,14 +37,19 @@ against 6 ms for High: well past the proposal's ≤ 2 × target.
   six levels, so its look is unchanged.
 - **Opaque SSR is opt-in per world:** `PostProcessProfile.SsrEnabled`, `SsrRoughnessCutoff` (0.4) and `SsrMaxDistance`
   (0 = screen edge).
-  - It traces inline in `shadeLightsPbr`, behind a uniform branch, only in shaders that define
-    `MF_SCREEN_REFLECTIONS` (`Mesh.vk.frag` and spatial shaders).
+  - It traces at half resolution in a pass of its own, `SsrTraceEffect` (AfterPrepass, 310; the owner's choice after
+    the inline trace missed its cost target), one ray per half-resolution texel with the normal rebuilt from the
+    full-precision prepass depth.
   - It traces a Hi-Z pyramid of the prepass depth, built by `SsrPyramidEffect` (AfterPrepass, 300).
   - It reads last frame's colour at the reprojected hit. `SsrHistoryEffect` (BeforeTonemap, 60) writes that colour.
+  - `shadeLightsPbr` reads the result with a depth-aware upsample at a roughness level, behind a uniform branch, only
+    in shaders that define `MF_SCREEN_REFLECTIONS` (`Mesh.vk.frag` and spatial shaders). The roughness fade and the
+    sky or probe fallback apply there.
   - Opaque traces pass crossings whose normal faces along the ray (`passBackFaces`), so a ray leaves the surface it
     starts on.
-- **One image at set 0 binding 10** holds both halves: an `R16G16B16A16_SFLOAT` half-resolution full chain, alpha the
-  pyramid and rgb the history.
+- **One image at set 0 binding 10** holds all of it: a two-layer `R16G16B16A16_SFLOAT` half-resolution full chain.
+  Layer 0's alpha is the pyramid and its rgb the history; layer 1 is the traced reflection (colour × confidence,
+  confidence), box-filtered down the chain for rough surfaces.
   - Each half writes with a colour mask, never a blend: a blend's zero factor keeps a NaN.
   - The binding only goes live when the rgb holds the previous frame's colour at this size. Until then it is a 1 × 1
     fallback and `FrameData.ScreenReflections.w` is 0.
@@ -56,12 +61,16 @@ against 6 ms for High: well past the proposal's ≤ 2 × target.
 
 - **Two images (pyramid at 10, history at 11).** Every pipeline with set 0 counts the layout. Refracting water would
   reach 17 sampled images, past MoltenVK's and the Android baseline's 16.
+- **The trace inline in `shadeLightsPbr`** (the first version in this PR). It used the normal-mapped normal and the
+  material's roughness, but cost 5.5–7.5 ms with a glossy floor on 45 % of the screen against a 1.0 ms target, and
+  0.3 ms with SSR off from being compiled in.
 - **Raising the march distance alone.** It costs linearly in steps, misses thin objects with long steps, and does
   nothing for `facing`, which was the limit at 48°.
 - **Planar reflections for the sea.** They are exact, but cost a second scene pass and suit only one flat plane. #258's
   ocean mode may still add them.
-- **A normal-roughness prepass output and a separate half-resolution SSR pass** (Godot's Forward+ way). Every prepass
-  pipeline would change. Inline gets the true normal-mapped normal and roughness, and costs nothing with SSR off.
+- **A normal-roughness prepass output for the half-resolution pass** (Godot's Forward+ way). Every prepass pipeline
+  would change. The trace rebuilds the normal from depth instead; normal maps then do not bend the reflection, and
+  the lit shader still applies the material's roughness.
 - **A fixed start offset** for opaque self-hits. It still hit the surface in the next cell at grazing angles, which
   showed as a hatch.
 - **Renaming the tier to `rendering.ssr`.** That needs a project-file migration for no behaviour change.
@@ -70,13 +79,14 @@ against 6 ms for High: well past the proposal's ≤ 2 × target.
 
 - Water reflects the shore at strategy distances and steep pitches. Goldens with refracting water and SSR changed once:
   `water-fall`, on both drivers.
-- Opaque SSR costs nothing until a world enables it. Enabling it turns the prepass on, adds two chain passes and the
-  trace per glossy pixel, and holds a frame-old colour. Moving objects' reflections trail by a frame. The grid and Spine
+- Opaque SSR costs nothing until a world enables it. Enabling it turns the prepass on, adds the chain passes and the
+  half-resolution trace, and holds a frame-old colour. Reflections are half-resolution and ignore normal maps. Moving objects' reflections trail by a frame. The grid and Spine
   are not in the prepass, so opaque SSR does not find them.
-- Cost on the M5 at 3024 × 1898: water's Hi-Z trace is within noise of `Off`; the two chain passes are 0.25–0.33 ms;
-  the opaque trace is 5.5 ms (`Low`) to 7.5 ms (`High`) with a glossy floor on 45 % of the screen, against the
-  proposal's 1.0 ms target; compiled in, it costs 0.3 ms with SSR off. The owner picks the follow-up: a half-resolution
-  trace, a lower budget, or a pipeline variant without the trace.
+- Cost on the M5 at 3024 × 1898, a glossy floor on 45 % of the screen: water's Hi-Z trace is within noise of `Off`;
+  the chain passes are 0.37–0.43 ms; the half-resolution trace is 1.6 ms (`Low`) to 1.9 ms (`High`), against the
+  proposal's 1.0 ms target (the inline trace was 5.5–7.5 ms). All of opaque SSR adds 0.9–1.1 ms over SSR off, since the
+  prepass it turns on saves the scene pass 1.4 ms here. Compiled into `Mesh.vk.frag`, the upsample costs nothing
+  measurable with SSR off (the inline trace cost 0.3 ms).
 - With `Low`, long grazing rays near the camera can exhaust the 32 iterations and keep the fallback reflection.
 - Spatial surface shaders gain the trace: every committed surface shader was rebuilt. Games rebuild theirs on the
   engine bump (the build does it).
