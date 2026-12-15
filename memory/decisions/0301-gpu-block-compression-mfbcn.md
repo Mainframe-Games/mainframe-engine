@@ -50,8 +50,7 @@ fallback if bc7enc's 4-mode BC7 looked visibly worse.
 ## Consequences
 
 - One more native component to rebuild on three OSes. Adding it changed `Native/CMakeLists.txt`, an input of every
-  component, so `natives.lock` verification flags every binary until a `natives.yml` run refreshes all RIDs; this PR
-  commits only the macOS build (local), so Windows and Linux stay RGBA8 (with a warning) until then.
+  component, so this PR commits a fresh `natives.yml` build of every component for every RID.
 - The terrain splat set has a fifth image (15 sampled images in the fragment stage with sets 0 and 1).
 - `Texture2D` and the mesh renderer know slots: uploads are keyed by texture, colour space and slot.
 - An export of a project with compressed textures ships no source images for them; a texture used in a slot no scene

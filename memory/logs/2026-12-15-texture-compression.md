@@ -59,20 +59,16 @@ Branch `feature/texture-compression` (proposal PR #270, issue #263 from Walkaway
 
 ## Not verified
 
-- Windows and Linux: no `mfbcn` binary yet (needs a `natives.yml` run), so they keep RGBA8 there. The lavapipe goldens
-  of `texture-compression` and `terrain-splat-compressed` are that RGBA8 path; once linux-x64 has `mfbcn` they need
-  recording again (BC7 there).
-- Lavapipe's BC support (`textureCompressionBC`): not observed, since without `mfbcn` there is nothing to upload as BC
-  on Linux.
+- Windows: `mfbcn.dll` passes its smoke test in `natives.yml`, but no render test runs on Windows.
+- The `mfbcn` smoke test crashed on x86-64 at first (integer division by zero for a 1-texel side, which ARM returns as 0);
+  fixed in the test.
 
 ## State changes
 
 - None for `docs/milestones.md` (no row; the owner places #263). `current-state.md`: GPU block compression (BC7/BC5/BC4,
-  KTX2, terrain arrays, export cook) shipped, ADR 0301; `mfbcn` binaries for win-x64 and linux-x64 pending
-  (`natives.yml`).
+  KTX2, terrain arrays, export cook) shipped, ADR 0301.
 
 ## Next
 
-- Run `natives.yml` on the branch and commit `natives-all` (every component's binaries: `Native/CMakeLists.txt` changed).
 - Walkaway: set `compression: auto` on its terrain layers and models after the engine release.
 - Texture streaming (#264) reads `Ktx2.ReadHeader` level offsets.
