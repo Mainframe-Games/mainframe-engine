@@ -15,6 +15,12 @@ internal sealed unsafe partial class MeshRenderer
     private MaterialDescriptorAllocator _splatSets = null!;
     private GpuTexture _splatNoWeights = null!;
 
+    // ADR 0296: one copy of a material's layer arrays and parameters, whatever the number of terrains drawing it.
+    private readonly Dictionary<TerrainSplatMaterial3D, TerrainSplatArrays> _splatArrays = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Splat materials with packed layer arrays on the GPU (one per material, shared by its terrains; ADR 0296).</summary>
+    internal int SplatArrayCount => _splatArrays.Count;
+
     /// <summary>
     /// Images in the terrain splat set: three layer arrays and one weight-map array (the two or three maps are its
     /// layers, so twelve layers stay within the fragment stage's 16 sampled images).
@@ -50,33 +56,24 @@ internal sealed unsafe partial class MeshRenderer
         shaders == ShaderSetId.MeshTerrainSplat ? _splatPipelineLayout : UsesSceneLayout(shaders) ? _waterScenePipelineLayout : _pipelineLayout;
 
     /// <summary>
-    /// Brings a splat material's own GPU state up to date: re-packs the layer arrays when their textures changed, follows
-    /// the terrain's weight maps, re-uploads the parameters when the material changed and rewrites the set when any image
-    /// moved. Allocation-free when nothing changed.
+    /// Brings one terrain's splat state up to date: the material's shared arrays and parameters (once per frame), the
+    /// terrain's weight maps (<see cref="MaterialGpu.Terrain"/>, else the material's linked terrain) and the set, rewritten
+    /// when any image moved. Allocation-free when nothing changed.
     /// </summary>
     private void PrepareSplat(MaterialGpu gpu, TerrainSplatMaterial3D material)
     {
-        var splat = gpu.Splat ??= new TerrainSplatGpu();
-        var rewrite = false;
-
-        var stamp = TerrainLayerPacker.ContentStamp(material);
-        if (splat.PackedStamp != stamp)
+        var splat = gpu.Splat ??= new TerrainSplatGpu(AcquireSplatArrays(material));
+        var arrays = splat.Arrays;
+        var frame = CurrentFrame;
+        if (arrays.PreparedFrame != frame)
         {
-            splat.PackedStamp = stamp;
-            var packed = TerrainLayerPacker.Pack(material);
-            splat.DisposeArrays();
-            splat.Albedo = new Texture2DArrayGpu(_ctx, packed.Albedo, TextureColorSpace.Srgb);
-            splat.Normal = new Texture2DArrayGpu(_ctx, packed.Normal, TextureColorSpace.Linear);
-            splat.Orm = new Texture2DArrayGpu(_ctx, packed.Orm, TextureColorSpace.Linear);
-            rewrite = true;
+            arrays.PreparedFrame = frame;
+            PrepareSplatArrays(arrays, material);
         }
 
-        splat.Albedo!.Update();
-        splat.Normal!.Update();
-        splat.Orm!.Update();
-
         // The terrain's weight maps as one array (painting re-uploads it; a third map, layers 8–11, comes as a new array).
-        var data = material.Terrain?.Data;
+        var rewrite = false;
+        var data = (gpu.Terrain ?? material.Terrain)?.Data;
         var weights = data is { Profile: TerrainProfile.Realistic } ? data.GetSplatArray() : null;
         if (!ReferenceEquals(splat.Weights?.Texture, weights))
         {
@@ -88,21 +85,50 @@ internal sealed unsafe partial class MeshRenderer
 
         splat.Weights?.Update();
 
-        if (splat.UploadedVersion != material.Version || splat.Params is null)
-        {
-            splat.UploadedVersion = material.Version;
-            if (splat.Params is null)
-            {
-                splat.Params = GpuBuffer.Create(_ctx, TerrainSplatParams.Size, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.DeviceLocal);
-                rewrite = true;
-            }
-
-            var parameters = TerrainSplatParams.From(material);
-            splat.Params.Upload(new ReadOnlySpan<byte>(&parameters, TerrainSplatParams.Size));
-        }
-
         if (rewrite || splat.Set.Handle == 0 || splat.SetStamp != splat.CurrentStamp())
             WriteSplatSet(splat);
+    }
+
+    // Re-packs the layer arrays when their textures changed and re-uploads the parameters when the material changed.
+    private void PrepareSplatArrays(TerrainSplatArrays arrays, TerrainSplatMaterial3D material)
+    {
+        var stamp = TerrainLayerPacker.ContentStamp(material);
+        if (arrays.PackedStamp != stamp)
+        {
+            arrays.PackedStamp = stamp;
+            var packed = TerrainLayerPacker.Pack(material);
+            arrays.Albedo?.Dispose();
+            arrays.Normal?.Dispose();
+            arrays.Orm?.Dispose();
+            arrays.Albedo = new Texture2DArrayGpu(_ctx, packed.Albedo, TextureColorSpace.Srgb);
+            arrays.Normal = new Texture2DArrayGpu(_ctx, packed.Normal, TextureColorSpace.Linear);
+            arrays.Orm = new Texture2DArrayGpu(_ctx, packed.Orm, TextureColorSpace.Linear);
+            arrays.Packs++;
+        }
+
+        arrays.Albedo!.Update();
+        arrays.Normal!.Update();
+        arrays.Orm!.Update();
+
+        if (arrays.UploadedVersion != material.Version || arrays.Params is null)
+        {
+            arrays.UploadedVersion = material.Version;
+            arrays.Params ??= GpuBuffer.Create(_ctx, TerrainSplatParams.Size, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.DeviceLocal);
+            var parameters = TerrainSplatParams.From(material);
+            arrays.Params.Upload(new ReadOnlySpan<byte>(&parameters, TerrainSplatParams.Size));
+        }
+    }
+
+    private TerrainSplatArrays AcquireSplatArrays(TerrainSplatMaterial3D material)
+    {
+        if (!_splatArrays.TryGetValue(material, out var arrays))
+        {
+            arrays = new TerrainSplatArrays();
+            _splatArrays.Add(material, arrays);
+        }
+
+        arrays.RefCount++;
+        return arrays;
     }
 
     private void WriteSplatSet(TerrainSplatGpu splat)
@@ -112,15 +138,16 @@ internal sealed unsafe partial class MeshRenderer
         splat.SetPool = pool;
         splat.SetStamp = splat.CurrentStamp();
 
-        var albedo = splat.Albedo!.Gpu!;
+        var arrays = splat.Arrays;
+        var albedo = arrays.Albedo!.Gpu!;
         var weights = splat.Weights?.Gpu ?? _splatNoWeights;
-        var buffer = splat.Params!.Descriptor(0, TerrainSplatParams.Size);
+        var buffer = arrays.Params!.Descriptor(0, TerrainSplatParams.Size);
         var images = stackalloc DescriptorImageInfo[2 + SplatSetImages];
         images[0] = new DescriptorImageInfo { Sampler = albedo.Sampler };
         images[1] = new DescriptorImageInfo { Sampler = _splatNoWeights.Sampler }; // linear clamp (the maps' own sampler is the same)
         images[2] = new DescriptorImageInfo { ImageView = albedo.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
-        images[3] = new DescriptorImageInfo { ImageView = splat.Normal!.Gpu!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
-        images[4] = new DescriptorImageInfo { ImageView = splat.Orm!.Gpu!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
+        images[3] = new DescriptorImageInfo { ImageView = arrays.Normal!.Gpu!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
+        images[4] = new DescriptorImageInfo { ImageView = arrays.Orm!.Gpu!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
         images[5] = new DescriptorImageInfo { ImageView = weights.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
 
         var writes = stackalloc WriteDescriptorSet[3];
@@ -158,17 +185,21 @@ internal sealed unsafe partial class MeshRenderer
     {
         if (gpu.Splat is not { } splat)
             return;
-        splat.Params?.Dispose();
-        splat.Params = null;
         _splatSets.Free(splat.SetPool, splat.Set);
         splat.Set = default;
-        splat.DisposeArrays();
         splat.DisposeWeights();
         gpu.Splat = null;
+        if (--splat.Arrays.RefCount > 0)
+            return;
+        splat.Arrays.Dispose();
+        _splatArrays.Remove((TerrainSplatMaterial3D)gpu.Material);
     }
 
     private void DisposeSplatResources()
     {
+        foreach (var arrays in _splatArrays.Values)
+            arrays.Dispose();
+        _splatArrays.Clear();
         _splatSets.Dispose();
         _splatNoWeights.Dispose();
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_splatPipelineLayout));

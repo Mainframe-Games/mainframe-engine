@@ -740,6 +740,10 @@ internal sealed class MaterialGpu
     }
 
     public Material Material { get; }
+
+    /// <summary>The terrain whose weight maps a splat material binds (ADR 0296: one entry per terrain); null otherwise.</summary>
+    public Terrain3D? Terrain { get; init; }
+
     public int Id { get; }
     public int RefCount { get; set; }
 
@@ -771,7 +775,7 @@ internal sealed class MaterialGpu
     /// </summary>
     public ShaderSetId ColorShaders { get; set; }
 
-    /// <summary>A <see cref="TerrainSplatMaterial3D"/>'s own set and textures (its colour pass binds them, not <see cref="Set"/>).</summary>
+    /// <summary>A <see cref="TerrainSplatMaterial3D"/>'s set and textures for <see cref="Terrain"/> (its colour pass binds them, not <see cref="Set"/>).</summary>
     public TerrainSplatGpu? Splat;
 
     /// <summary>
