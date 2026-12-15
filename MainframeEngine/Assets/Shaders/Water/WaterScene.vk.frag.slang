@@ -48,7 +48,7 @@ float3 waterCaustics(float3 bed, float depthBelow, float3 normalOffset)
 
     bool shadowsOn = lights.counts.w == 0;
     float shadow = shadowsOn ? dirShadow(0, bed, float3(0.0, 1.0, 0.0), L) : 1.0;
-    shadow = lerp(1.0, shadow, sun.color.w);
+    shadow = lerp(1.0, shadow, sun.color.w) * cloudShadow(bed, L); // ADR 0297
     float3 sunThrough = exp(-waterAbsorption() * (depthBelow / L.y));
     return 1.0 + waterCausticsStrength() * pattern * shadow * fade * sunThrough;
 }

@@ -385,6 +385,7 @@ public static class ProjectSettingsFormat
         var d = new RenderingProjectSettings();
         if (s.Exposure == d.Exposure && s.Shadows == d.Shadows && s.CanvasClearColor is null && s.AntiAliasing == d.AntiAliasing
             && s.TaaSharpness == d.TaaSharpness && s.WaterSsr == d.WaterSsr && s.VolumetricFogQuality == d.VolumetricFogQuality
+            && s.CloudQuality == d.CloudQuality
             && s.Scaling3DMode == d.Scaling3DMode
             && s.Scaling3DScale == d.Scaling3DScale && s.FsrSharpness == d.FsrSharpness && s.MeshLodThreshold == d.MeshLodThreshold)
             return;
@@ -401,6 +402,8 @@ public static class ProjectSettingsFormat
             w.WriteString("waterSsr", s.WaterSsr.ToString());
         if (s.VolumetricFogQuality != d.VolumetricFogQuality)
             w.WriteString("volumetricFogQuality", s.VolumetricFogQuality.ToString());
+        if (s.CloudQuality != d.CloudQuality)
+            w.WriteString("cloudQuality", s.CloudQuality.ToString());
         if (s.Scaling3DMode != d.Scaling3DMode)
             w.WriteString("scaling3DMode", s.Scaling3DMode.ToString());
         if (s.Scaling3DScale != d.Scaling3DScale)
@@ -848,11 +851,12 @@ public static class ProjectSettingsFormat
 
         private void ReadRendering(JsonObject o, RenderingProjectSettings s)
         {
-            Known(o, "rendering.", "exposure", "shadows", "canvasClearColor", "antiAliasing", "taaSharpness", "waterSsr", "volumetricFogQuality",
+            Known(o, "rendering.", "exposure", "shadows", "canvasClearColor", "antiAliasing", "taaSharpness", "waterSsr", "volumetricFogQuality", "cloudQuality",
                 "scaling3DMode", "scaling3DScale", "fsrSharpness", "meshLodThreshold");
             s.AntiAliasing = EnumValue(o, "antiAliasing", "rendering.antiAliasing", s.AntiAliasing);
             s.WaterSsr = EnumValue(o, "waterSsr", "rendering.waterSsr", s.WaterSsr);
             s.VolumetricFogQuality = EnumValue(o, "volumetricFogQuality", "rendering.volumetricFogQuality", s.VolumetricFogQuality);
+            s.CloudQuality = EnumValue(o, "cloudQuality", "rendering.cloudQuality", s.CloudQuality); // ADR 0297
             var taaSharpness = Float(o, "taaSharpness", "rendering.taaSharpness", s.TaaSharpness);
             Guard("rendering.taaSharpness", () => s.TaaSharpness = taaSharpness);
             s.Scaling3DMode = EnumValue(o, "scaling3DMode", "rendering.scaling3DMode", s.Scaling3DMode);

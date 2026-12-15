@@ -91,7 +91,10 @@ public static class BenchmarkHost
     {
         // DisableParallelBuild: BenchmarkDotNet 0.15.8 decides on parallel builds from the runtime's version, which it has
         // no entry for on .NET 11 (NotImplementedException); every benchmark builds as one partition anyway.
-        var config = ManualConfig.Create(DefaultConfig.Instance).WithOptions(ConfigOptions.DisableParallelBuild);
+        // WithBuildTimeout: the generated project rebuilds the engine without the shared compiler, 70–120 s on CI's Linux
+        // runner, so the default 120 s failed runs at random.
+        var config = ManualConfig.Create(DefaultConfig.Instance).WithOptions(ConfigOptions.DisableParallelBuild)
+            .WithBuildTimeout(TimeSpan.FromMinutes(10));
         var job = shortRun
             ? Job.Default.WithLaunchCount(1).WithWarmupCount(3).WithIterationCount(3).WithIterationTime(TimeInterval.FromMilliseconds(100))
             : Job.Default;

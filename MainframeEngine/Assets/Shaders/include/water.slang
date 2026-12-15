@@ -164,7 +164,7 @@ float3 waterLights(float3 N, float3 Ngeo, float3 V, float3 worldPos, float rough
         DirLight l = lights.dir[i];
         float3 L = normalize(-l.directionIntensity.xyz);
         float shadow = shadowsOn ? dirShadow(i, worldPos, Ngeo, L) : 1.0;
-        shadow = lerp(1.0, shadow, l.color.w);
+        shadow = lerp(1.0, shadow, l.color.w) * cloudShadow(worldPos, L); // ADR 0297
         if (i == 0)
             sunShadow = shadow;
         result += pbrLight(s, F0, a2, V, NdotV, L, l.color.xyz * l.directionIntensity.w * shadow);

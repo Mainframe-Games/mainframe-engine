@@ -117,7 +117,9 @@ repo's `just forest` runs `Forest Demo.app`).
   `ModelLods.Generate`, the `mfmeshopt` shim in `Native/MeshOpt`); PBR is the default shading (ADR 0255:
   `StandardMaterial3D` v2, `.mfmeta` `format` 2; texture mip requests, texture streaming phase 1 (ADR 0302:
   `Rendering/Streaming/` `TextureMipRequest` + `TextureReport`, `Rendering/Meshes/MeshRenderer.TextureRequests.cs`,
-  `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`)
+  `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`); clouds and cloud shadows
+  on the physical sky (ADR 0297: `Rendering/Sky/CloudField.cs`, `Assets/Shaders/include/clouds.slang`, the baked field at set 0 binding 12,
+  `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/design/clouds.md`)
 - Particles (ADR 0206): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, CPU),
   `Scene/Nodes3D/GpuParticles3D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its own pipelines, not `MeshRenderer`);
   see `docs/design/particles-3d.md`

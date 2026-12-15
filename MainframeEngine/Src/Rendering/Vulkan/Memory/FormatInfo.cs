@@ -9,7 +9,7 @@ public static class FormatInfo
     public static uint BytesPerPixel(Format format) => format switch
     {
         Format.R8Unorm or Format.R8Srgb or Format.S8Uint => 1,
-        Format.R8G8Unorm or Format.R16Sfloat or Format.D16Unorm => 2,
+        Format.R8G8Unorm or Format.R16Sfloat or Format.R16Unorm or Format.D16Unorm => 2,
         Format.R8G8B8A8Unorm or Format.R8G8B8A8Srgb or Format.B8G8R8A8Unorm or Format.B8G8R8A8Srgb
             or Format.A2B10G10R10UnormPack32 or Format.R32Sfloat or Format.R32Uint or Format.D32Sfloat
             or Format.D24UnormS8Uint or Format.B10G11R11UfloatPack32 or Format.R16G16Sfloat => 4,
