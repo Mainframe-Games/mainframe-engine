@@ -43,8 +43,9 @@ not drawn keeps its last request and frame.
 
 The splat shader samples world XZ ÷ `TilingMeters`, not the chunk mesh's UVs, so a `TerrainSplatMaterial3D` asks per
 layer: `t = LayerTextureSize / TilingMeters`, or ÷ (`TilingMeters × FarTilingScale`) when the chunk's lookahead distance
-is past `FarDistance`. Triplanar uses the same density. Requests are kept per layer on the material's `TerrainSplatGpu`
-(`LayerRequests`, `LayerRequestFrames`); the arrays' request is the finest layer's.
+is past `FarDistance`. Triplanar uses the same density. Requests are kept per layer on the material's shared
+`TerrainSplatArrays` (`LayerRequests`, `LayerRequestFrames`; ADR 0296's tiles drawing one material ask into the same
+arrays, each chunk with its own terrain's mask); the arrays' request is the finest layer's.
 
 A layer counts for a chunk only when `TerrainData.ChunkLayerMask(chunkX, chunkZ)` has it: the layers whose weight is
 over 8/255 in some cell of the chunk. Masks are made on first use from the splat maps (CPU bytes) and made again after
@@ -99,7 +100,7 @@ are cached per texture (`TextureGpu.DisplayName`).
   other consumer. Phase 2 turns them on with `textureStreaming`.
 - **The walk is inside `MeshRenderer.Prepare`'s loop, after culling**, one call per node, instead of a second walk of
   the draw list: the node's world bounds are already there, and it covers every view `Prepare` runs for.
-- **The API stays internal** (`TextureGpu.RequestedLevel`, `TerrainSplatGpu.LayerRequests`, `TextureReport`). The public
+- **The API stays internal** (`TextureGpu.RequestedLevel`, `TerrainSplatArrays.LayerRequests`, `TextureReport`). The public
   `TextureStreamingStats` waits for phase 2, when it has residency to report.
 - **Phase 1's "streamable"** drops the KTX2 condition (no KTX2 loader yet): the panel shows what streaming would save once
   the textures are KTX2.

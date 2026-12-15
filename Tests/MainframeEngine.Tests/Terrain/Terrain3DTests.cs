@@ -263,6 +263,67 @@ public sealed class Terrain3DTests : IDisposable
         }
     }
 
+    // ADR 0296: two 32 m tiles side by side along X, heights from one world function (Hills over the 64 m map).
+    private (Terrain3D West, Terrain3D East) AddTiles()
+    {
+        var west = AddTerrain();
+        var east = AddTerrain(new Vector3(32, 0, 0));
+        east.Data!.SetHeightsFrom((x, z) => TerrainDataTests.Hills(x + 32, z));
+        return (west, east);
+    }
+
+    [Fact]
+    public void NeighboursAreMutualAndHangTheirBorderSkirts()
+    {
+        var (west, east) = AddTiles();
+        var surface = west.GetChunkNode(1, 0, 1).Mesh!.GetSurface(0);
+        var n = 9; // level 1 of 16 quads
+        Assert.Equal(surface.Positions[n - 1], surface.Positions[n * n + 3 * n]); // edge 3 (x = 32): the map border, collapsed
+
+        west.NeighborPositiveX = east;
+        Assert.Same(west, east.NeighborNegativeX);
+        Assert.True(surface.Positions[n * n + 3 * n].Y < surface.Positions[n - 1].Y, "the skirt hangs once a tile continues the ground");
+        var eastSurface = east.GetChunkNode(0, 1, 1).Mesh!.GetSurface(0);
+        Assert.True(eastSurface.Positions[n * n + 2 * n].Y < eastSurface.Positions[0].Y, "and the neighbour's facing skirt too");
+
+        var other = AddTerrain(new Vector3(64, 0, 0));
+        west.NeighborPositiveX = other; // relinking unlinks the previous neighbour
+        Assert.Null(east.NeighborNegativeX);
+        Assert.Same(west, other.NeighborNegativeX);
+        west.NeighborPositiveX = null;
+        Assert.Null(other.NeighborNegativeX);
+        Assert.Equal(surface.Positions[n - 1], surface.Positions[n * n + 3 * n]);
+        Assert.Throws<ArgumentException>(() => west.NeighborNegativeZ = west);
+    }
+
+    [Fact]
+    public void EdgeNormalsMatchAcrossTheTileEdgeAndOneLargeTerrain()
+    {
+        var (west, east) = AddTiles();
+        var data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16);
+        data.SetHeightsFrom(TerrainDataTests.Hills);
+        var whole = _h.Add(new Terrain3D { Name = "Whole", Data = data, Position = new Vector3(0, 0, 100) });
+
+        var westEdge = west.GetChunkNode(1, 1, 0).Mesh!.GetSurface(0);   // vertex (16, b) of the chunk = map vertex (32, 16 + b)
+        var eastEdge = east.GetChunkNode(0, 1, 0).Mesh!.GetSurface(0);   // vertex (0, b) = map vertex (0, 16 + b)
+        Assert.NotEqual(westEdge.Normals[16], eastEdge.Normals[0]); // one-sided differences on both sides: a shading seam
+
+        west.NeighborPositiveX = east;
+        for (var b = 0; b < 16; b++) // z = 32 is the tiles' +Z border, inside the large terrain
+        {
+            var expected = data.Grid.VertexNormal(data.BedHeights, 32, 16 + b);
+            Assert.True(Vector3.Distance(expected, westEdge.Normals[b * 17 + 16]) < 1e-6f, $"west edge normal {b}");
+            Assert.True(Vector3.Distance(expected, eastEdge.Normals[b * 17]) < 1e-6f, $"east edge normal {b}");
+        }
+
+        // An edit next to the shared edge refreshes the neighbour's edge normals.
+        west.SetHeights(new Rect2I(31, 20, 1, 1), [9f]);
+        data.SetHeights(new Rect2I(31, 20, 1, 1), [9f]);
+        var edited = data.Grid.VertexNormal(data.BedHeights, 32, 20);
+        Assert.True(Vector3.Distance(edited, eastEdge.Normals[4 * 17]) < 1e-6f, "east edge normal after the west edit");
+        Assert.NotNull(whole);
+    }
+
     [Fact]
     public void UndoAndRedoRestoreTheLayersBitExact()
     {

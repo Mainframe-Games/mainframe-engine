@@ -253,7 +253,8 @@ sequenceDiagram
   `terrain-faceted` (G8a.4: the Faceted `TerrainMaterial3D` default palette with a path, sand, rock, a banded and tinted
   lawn and a box's shadow on the facets; self-checked surfaces and tags, golden, a 0 B orbit gate that repaints a cell
   every frame), `terrain-splat` (ADR 0156: the `TerrainSplatMaterial3D` with four generated layers, a triplanar cliff and
-  height-blended paths; self-checked, plus a 0 B orbit gate), `terrain-blend` (ADR 0175: that ground with its macro texture
+  height-blended paths; self-checked, plus a 0 B orbit gate; `--count 4`, ADR 0296: the same map as 2 × 2 neighbouring
+  tiles sharing the material, one packed copy of the layers self-checked, compared with the one-terrain golden), `terrain-blend` (ADR 0175: that ground with its macro texture
   and two rows of sunk boulders, `TerrainBlend` 1 and 0; self-checks the macro's heights and colours, golden, 0 B orbit
   gate) and the tree scenes (ADR 0158) `tree-realistic`,
   `tree-lowpoly` (an oak and a pine `Tree3D`; `--count 1`: no wind) and `tree-forest` (a `TreeScatter`; `--count` trees,

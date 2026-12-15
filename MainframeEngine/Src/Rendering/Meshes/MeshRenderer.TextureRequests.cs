@@ -49,7 +49,7 @@ internal sealed unsafe partial class MeshRenderer
                 continue;
             if (material is { Splat: { } splat, Material: TerrainSplatMaterial3D terrain })
             {
-                RequestLayers(splat, terrain, node, distance, pixelsPerMetre, frame);
+                RequestLayers(splat.Arrays, terrain, material.Terrain ?? terrain.Terrain, node, distance, pixelsPerMetre, frame);
                 continue;
             }
 
@@ -75,13 +75,14 @@ internal sealed unsafe partial class MeshRenderer
         texture.Request(frame, TextureMipRequest.Level(texels, pixelsPerMetre, (int)gpu.Image.MipLevels));
     }
 
-    // A terrain chunk asks for each layer painted on it (its layer mask); another mesh with a splat material asks for
-    // layer 0 (what it shows without a terrain) or, under a terrain's material, every layer.
-    private static void RequestLayers(TerrainSplatGpu splat, TerrainSplatMaterial3D material, GeometryInstance3D node, float distance,
-        float pixelsPerMetre, ulong frame)
+    // A terrain chunk asks for each layer painted on it (its terrain's layer mask; tiles sharing the material, ADR 0296,
+    // ask into the same arrays); another mesh with a splat material asks for layer 0 (what it shows without a terrain)
+    // or, under a terrain, every layer.
+    private static void RequestLayers(TerrainSplatArrays arrays, TerrainSplatMaterial3D material, Terrain3D? terrain, GeometryInstance3D node,
+        float distance, float pixelsPerMetre, ulong frame)
     {
-        var data = material.Terrain?.Data;
-        var mask = node is TerrainChunk3D chunk && data is { Profile: TerrainProfile.Realistic } && ReferenceEquals(chunk.Terrain, material.Terrain)
+        var data = terrain?.Data;
+        var mask = node is TerrainChunk3D chunk && data is { Profile: TerrainProfile.Realistic } && ReferenceEquals(chunk.Terrain, terrain)
             ? data.ChunkLayerMask(chunk.ChunkX, chunk.ChunkZ)
             : data is null ? 1 : (1 << TerrainData.MaxLayers) - 1;
         var size = material.LayerTextureSize;
@@ -93,7 +94,7 @@ internal sealed unsafe partial class MeshRenderer
             if ((mask & (1 << i)) == 0 || layers[i] is not { } layer)
                 continue;
             var texels = TextureMipRequest.TerrainTexelsPerMetre(size, layer.TilingMeters, far, material.FarTilingScale);
-            splat.RequestLayer(i, frame, TextureMipRequest.Level(texels, pixelsPerMetre, levels));
+            arrays.RequestLayer(i, frame, TextureMipRequest.Level(texels, pixelsPerMetre, levels));
         }
     }
 
@@ -119,9 +120,9 @@ internal sealed unsafe partial class MeshRenderer
             report.AddTexture(texture.DisplayName, width, height, levels, bytes, requested, streamable);
         }
 
-        foreach (var material in _materials.Values)
+        foreach (var (terrain, splat) in _splatArrays)
         {
-            if (material is not { Splat: { Albedo.Gpu: { } albedo } splat, Material: TerrainSplatMaterial3D terrain })
+            if (splat.Albedo?.Gpu is not { } albedo)
                 continue;
             var bytes = albedo.Image.Allocation.Size + (splat.Normal?.Gpu?.Image.Allocation.Size ?? 0) + (splat.Orm?.Gpu?.Image.Allocation.Size ?? 0);
             int size = (int)albedo.Width, levels = (int)albedo.Image.MipLevels;
@@ -144,9 +145,9 @@ internal sealed unsafe partial class MeshRenderer
     internal TextureGpu? FindTexture(Texture2D texture, TextureColorSpace colorSpace) =>
         _textures.TryGetValue((texture, colorSpace), out var gpu) ? gpu : null;
 
-    /// <summary>The splat state of <paramref name="material"/>, once prepared (tests).</summary>
-    internal TerrainSplatGpu? FindSplat(TerrainSplatMaterial3D material) =>
-        _materials.TryGetValue(material, out var gpu) ? gpu.Splat : null;
+    /// <summary>The shared layer arrays of <paramref name="material"/>, once prepared (tests).</summary>
+    internal TerrainSplatArrays? FindSplat(TerrainSplatMaterial3D material) =>
+        _splatArrays.TryGetValue(material, out var arrays) ? arrays : null;
 
     private static bool Recent(ulong frame, ulong now) => frame != 0 && now - (frame >> 16) <= TextureMipRequest.RecentFrames;
 }

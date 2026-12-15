@@ -292,7 +292,10 @@ the mesh renderer it is the one material with **its own set 2**, kept to two con
   calls `PrepareSplat` for splat materials: re-pack the arrays when `TerrainLayerPacker.ContentStamp` (layer
   textures and their versions, the size) changes, follow the terrain's weight-map array (a `Texture2DArrayGpu`, new
   when the data hands out a new array),
-  upload the parameters on a material version change, rewrite the set when an image moved.
+  upload the parameters on a material version change, rewrite the set when an image moved. ADR 0296: terrain chunks
+  acquire their splat material as (material, terrain), so each terrain sharing one material has its own `MaterialGpu`,
+  `TerrainSplatGpu` (weight maps, set) and draws; the packed arrays and the parameter UBO are one `TerrainSplatArrays`
+  per material, prepared once a frame and reference-counted by those entries.
 - `ShaderSetId.MeshTerrainSplat` (`Mesh/Mesh.vk.vert` + `Terrain/TerrainSplat.vk.frag`, `MeshInstanced` layout): the
   pipeline factory picks the splat pipeline layout for it, and `DrawList` binds `MaterialGpu.Splat.Set` with that
   layout for its colour draws. The material also keeps an ordinary default set 2, which the object-ID pass binds with

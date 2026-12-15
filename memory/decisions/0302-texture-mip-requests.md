@@ -19,7 +19,7 @@ proposals with their recommended answers; phase 1 ships alone (open question 2).
   level = `floor(log2(texels / pixels))`. Exact for terrain, whose density is analytic: layer tiling and band, only for
   layers painted on the visible chunk (per-chunk layer masks from the splat maps).
 - **Worked out in `MeshRenderer.Prepare` after culling**, one call per node, into fields on `TextureGpu` and
-  `TerrainSplatGpu`.
+  `TerrainSplatArrays` (the material's shared layer arrays, ADR 0296).
 - **Only while the dev overlay's Textures panel is shown and expanded** (`RenderServer.TextureRequests`). Phase 2 turns it
   on with streaming.
 - **The panel shows resident MiB against what phase 2's rule would keep** (from the requested level, never below the tail,

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 
@@ -251,7 +252,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private DecalAtlas? _decalAtlas;
     private readonly List<DecalSelection> _decalSelections = [];
     private readonly Dictionary<Mesh, MeshGpu> _meshes = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Material, MaterialGpu> _materials = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(Material, Terrain3D?), MaterialGpu> _materials = new(MaterialKeyComparer.Instance);
     private readonly Dictionary<(Texture2D, TextureColorSpace), TextureGpu> _textures = [];
     private readonly HashSet<MultiMeshGpu> _multiMeshes = [];
     private readonly List<MultiMeshGpu> _indirect = []; // GPU instance sources drawn this frame (RecordIndirectArgs)
@@ -451,7 +452,11 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var surfaces = gpuMesh.Surfaces.Length;
         var resolved = new MaterialGpu?[surfaces];
         for (var s = 0; s < resolved.Length; s++)
-            resolved[s] = AcquireMaterial(node.GetRenderMaterial(mesh, s));
+        {
+            // ADR 0296: a splat material has one entry per terrain, each binding the terrain's own weight maps.
+            var material = node.GetRenderMaterial(mesh, s);
+            resolved[s] = AcquireMaterial(material, material is TerrainSplatMaterial3D && node is TerrainChunk3D chunk ? chunk.Terrain : null);
+        }
 
         // Extra passes (Godot's material chains): each surface material's next passes, then the overlay and its next
         // passes over every surface. Only on change, so the allocation is not per frame.
@@ -612,12 +617,12 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _meshes.Remove(gpu.Mesh);
     }
 
-    private MaterialGpu AcquireMaterial(Material material)
+    private MaterialGpu AcquireMaterial(Material material, Terrain3D? terrain = null)
     {
-        if (!_materials.TryGetValue(material, out var gpu))
+        if (!_materials.TryGetValue((material, terrain), out var gpu))
         {
-            gpu = new MaterialGpu(material, _nextMaterialId++);
-            _materials.Add(material, gpu);
+            gpu = new MaterialGpu(material, _nextMaterialId++) { Terrain = terrain };
+            _materials.Add((material, terrain), gpu);
         }
 
         gpu.RefCount++;
@@ -629,7 +634,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         if (--gpu.RefCount > 0)
             return;
         DestroyMaterial(gpu);
-        _materials.Remove(gpu.Material);
+        _materials.Remove((gpu.Material, gpu.Terrain));
     }
 
     private void DestroyMaterial(MaterialGpu gpu)
@@ -1541,6 +1546,17 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         vk.CmdBindIndexBuffer(cb, mesh.Indices!.Handle, 0, IndexType.Uint32);
     }
 
+    // Material entries by reference: (material, null), or (splat material, terrain) for terrain chunks (ADR 0296).
+    private sealed class MaterialKeyComparer : IEqualityComparer<(Material, Terrain3D?)>
+    {
+        public static readonly MaterialKeyComparer Instance = new();
+
+        public bool Equals((Material, Terrain3D?) a, (Material, Terrain3D?) b) => ReferenceEquals(a.Item1, b.Item1) && ReferenceEquals(a.Item2, b.Item2);
+
+        public int GetHashCode((Material, Terrain3D?) key) =>
+            HashCode.Combine(RuntimeHelpers.GetHashCode(key.Item1), key.Item2 is null ? 0 : RuntimeHelpers.GetHashCode(key.Item2));
+    }
+
     private static bool SameDraw(ref MeshDrawItem a, ref MeshDrawItem b) =>
         a.Instances is null && b.Instances is null && ReferenceEquals(a.Mesh, b.Mesh) && a.Surface == b.Surface && a.Lod == b.Lod && ReferenceEquals(a.Material, b.Material) &&
         a.Pipeline.Pipeline.Handle == b.Pipeline.Pipeline.Handle && a.Extra == b.Extra;
@@ -1913,8 +1929,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         {
             material.Params?.Dispose();
             material.Params = null;
-            material.Splat?.Params?.Dispose();
-            material.Splat?.DisposeArrays();
             material.Spatial?.Params?.Dispose();
         }
 
