@@ -249,7 +249,24 @@ Phases 2 and 3:
 
 ## M5 measurement (phase 3)
 
-M5_NUMBERS
+`texture-streaming-8k` (render host, MacBook Pro M5, MoltenVK, 1920×1080 at scale 1, 2026-12-16): a 512 m terrain with
+four 8192² layers (BC7 albedo and ORM, BC5 normal, BC4 heights; 4 m tiling), walked in first person at 1.4 m/s and 1.7 m
+eye height, default 1024 MB budget, 1200 frames at a fixed 1/60 s.
+
+| | |
+|---|---|
+| Arrays, full chain (4 layers × albedo, normal, ORM, height) | 1195 MiB |
+| Requested level (finest layer) | 0: the camera is inside the near chunk's bounds |
+| Resident | from level 1, 299 MiB; `BudgetBias` 1, `OverBudget` true |
+| Tail to resident level 1 | 26 frames (4 swaps, about 300 MiB read at 16 MiB a frame) |
+| Frame time after settling | median 8.5 ms, p95 9.0 ms (frames 60–1199) |
+| First frame | 5.4 s: cold texture cache, the heights encoded from decoded BC7 |
+| Validation messages | none |
+
+Full 8K layers do not fit the default budget in first person: four of them want 1195 MiB at level 0 (six would want about
+1.75 GiB), and the bias serves them at level 1, 4K-equivalent detail, at a quarter of that. Phase 4 (per-layer residency)
+would not change this: every layer is painted near the camera, so every layer asks for level 0. A game that wants level 0
+raises `textureBudgetMB`, as the measurement shows the swaps themselves cost nothing per frame. **Phase 4 is skipped.**
 
 ## Related
 

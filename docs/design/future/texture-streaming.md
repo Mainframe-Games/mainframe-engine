@@ -2,7 +2,7 @@
 
 **Status:** accepted; phases 1–3 shipped and moved to [Texture streaming](../texture-streaming.md) (ADR 0302), with
 their changes from this proposal there. Only phase 4 (per-layer terrain residency, the owner's call) is still future,
-and the M5 measurement on that page does not need it.
+and the M5 measurement on that page shows it would not help (every layer near the camera asks for level 0).
 **Milestone:** none yet (the owner places it). Asked for by [#264](https://github.com/Mainframe-Games/mainframe-engine/issues/264)
 (Walkaway, `Mainframe-Games/solarpunk-colonysim#19`). Needs [#263](https://github.com/Mainframe-Games/mainframe-engine/issues/263)
 (KTX2 and block compression) first.

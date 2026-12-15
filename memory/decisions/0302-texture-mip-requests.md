@@ -67,7 +67,9 @@ proposals with their recommended answers; phase 1 ships alone (open question 2).
   and pending-free bytes counted, and stale entries making room for a waiting gain.
 - **Terrain arrays stream whole** (one entry for the three arrays), from each layer's own chain or a cache encode at
   `LayerTextureSize`; heights from their own cache entry. `LayerTextureSize` goes to 8192 when streaming, whole packs stop
-  at 4096. Phase 4 (per-layer residency) is not needed: the M5 measurement fits the default budget.
+  at 4096. Phase 4 (per-layer residency) is skipped: on the M5 four 8K layers in first person ask for level 0 (1195 MiB)
+  and the budget bias serves them at level 1 (299 MiB) inside the default 1024 MB; per-layer tiers would not help, since
+  every layer is painted near the camera.
 - **I/O on the job workers**, not a reader thread; the workers now start warm so sporadic jobs allocate nothing in gated
   frames.
 - **Pops:** one level per swap, no fade (open question 5 stays for the human check).
