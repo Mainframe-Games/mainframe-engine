@@ -1,351 +1,516 @@
 {
-  "Machine": "macOS 27.0.1 Arm64, 10 cores",
-  "Runtime": ".NET 10.0.13",
-  "Recorded": "2026-10-27",
+  "Machine": "macOS 27.2.1 Arm64, 10 cores",
+  "Runtime": ".NET 11.0.1",
+  "Recorded": "2026-12-15",
   "Benchmarks": [
     {
       "Name": "AdaptiveMusicBenchmarks.InstanceFrame8Layers",
-      "MeanNs": 362.708,
+      "MeanNs": 339.785,
       "AllocatedBytes": 0
     },
     {
       "Name": "AdaptiveMusicBenchmarks.MixBlock480Frames16Lanes",
-      "MeanNs": 41842.343,
+      "MeanNs": 41710.395,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AnimationBenchmarks.AnimationEvaluate1k",
+      "MeanNs": 66855.749,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AnimationBenchmarks.AnimationEvaluate1kCrossfade",
+      "MeanNs": 114169.864,
       "AllocatedBytes": 0
     },
     {
       "Name": "AudioBenchmarks.AttenuationCurvesAllModels",
-      "MeanNs": 1051.475,
+      "MeanNs": 1171.086,
       "AllocatedBytes": 0
     },
     {
       "Name": "AudioBenchmarks.CommandBatchEnqueueAndDrain64",
-      "MeanNs": 410.026,
+      "MeanNs": 396.824,
       "AllocatedBytes": 0
     },
     {
       "Name": "AudioBenchmarks.MixBlock480Frames32Voices",
-      "MeanNs": 56541.507,
+      "MeanNs": 56879.406,
       "AllocatedBytes": 0
     },
     {
       "Name": "AudioBenchmarks.ServerFrame32PositionalVoices",
-      "MeanNs": 2316.876,
+      "MeanNs": 2188.638,
       "AllocatedBytes": 0
     },
     {
       "Name": "AudioBenchmarks.SpatialProjection32Emitters",
-      "MeanNs": 247.882,
+      "MeanNs": 269.069,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AvoidanceBenchmarks.Avoid256AgentsTick",
+      "MeanNs": 207481.453,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AvoidanceBenchmarks.Avoid64AgentsTick",
+      "MeanNs": 36704.634,
       "AllocatedBytes": 0
     },
     {
       "Name": "CameraBenchmarks.Camera2DViewProjection",
-      "MeanNs": 8.769,
+      "MeanNs": 8.004,
       "AllocatedBytes": 0
     },
     {
       "Name": "CameraBenchmarks.Camera3DModifyDirection",
-      "MeanNs": 7.155,
+      "MeanNs": 6.936,
       "AllocatedBytes": 0
     },
     {
       "Name": "CameraBenchmarks.Camera3DViewProjection",
-      "MeanNs": 10.565,
+      "MeanNs": 10.861,
       "AllocatedBytes": 0
     },
     {
       "Name": "CameraBenchmarks.Node3DModelMatrix",
-      "MeanNs": 14.37,
+      "MeanNs": 10.143,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "ContentLoadBenchmarks.SceneText([Source=Encrypted])",
+      "MeanNs": 135866.564,
+      "AllocatedBytes": 1019843
+    },
+    {
+      "Name": "ContentLoadBenchmarks.SceneText([Source=Loose])",
+      "MeanNs": 105676.342,
+      "AllocatedBytes": 810664
+    },
+    {
+      "Name": "ContentLoadBenchmarks.SceneText([Source=Pack])",
+      "MeanNs": 133078.549,
+      "AllocatedBytes": 1010842
+    },
+    {
+      "Name": "ContentLoadBenchmarks.TextureDecode([Source=Encrypted])",
+      "MeanNs": 2782873.057,
+      "AllocatedBytes": 2665804
+    },
+    {
+      "Name": "ContentLoadBenchmarks.TextureDecode([Source=Loose])",
+      "MeanNs": 2640804.093,
+      "AllocatedBytes": 2659937
+    },
+    {
+      "Name": "ContentLoadBenchmarks.TextureDecode([Source=Pack])",
+      "MeanNs": 2701396.049,
+      "AllocatedBytes": 2656947
+    },
+    {
+      "Name": "ContentLoadBenchmarks.UiDocumentText([Source=Encrypted])",
+      "MeanNs": 9186.295,
+      "AllocatedBytes": 84314
+    },
+    {
+      "Name": "ContentLoadBenchmarks.UiDocumentText([Source=Loose])",
+      "MeanNs": 14479.629,
+      "AllocatedBytes": 66538
+    },
+    {
+      "Name": "ContentLoadBenchmarks.UiDocumentText([Source=Pack])",
+      "MeanNs": 8396.967,
+      "AllocatedBytes": 75352
+    },
+    {
+      "Name": "DecalAssignBenchmarks.Assign32x10k",
+      "MeanNs": 339475.124,
       "AllocatedBytes": 0
     },
     {
       "Name": "GpuAllocatorBenchmarks.AllocateFreeBuffer",
-      "MeanNs": 323.764,
+      "MeanNs": 333.553,
       "AllocatedBytes": 0
     },
     {
       "Name": "GpuAllocatorBenchmarks.ChurnMixedKinds",
-      "MeanNs": 97.331,
+      "MeanNs": 114.496,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.EmptyJob([Workers=-1])",
+      "MeanNs": 194.977,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.EmptyJob([Workers=0])",
+      "MeanNs": 44.218,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.EmptyJob([Workers=1])",
+      "MeanNs": 83.818,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ParallelFor([Workers=-1])",
+      "MeanNs": 106872.997,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ParallelFor([Workers=0])",
+      "MeanNs": 245644.752,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ParallelFor([Workers=1])",
+      "MeanNs": 136319.665,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JointBenchmarks.Step20ActiveCharacters",
+      "MeanNs": 195606.523,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JointBenchmarks.Step20PassiveCharacters",
+      "MeanNs": 372508.425,
       "AllocatedBytes": 0
     },
     {
       "Name": "JointBenchmarks.Step50Ragdolls",
-      "MeanNs": 588291.875,
+      "MeanNs": 509426.738,
       "AllocatedBytes": 0
     },
     {
       "Name": "JointBenchmarks.StepChain100Pins",
-      "MeanNs": 54622.811,
+      "MeanNs": 43625.657,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JointBenchmarks.StepChain100SixDof",
+      "MeanNs": 64259.954,
       "AllocatedBytes": 0
     },
     {
       "Name": "LightUboBenchmarks.PackAllSlots",
-      "MeanNs": 85.533,
+      "MeanNs": 89.543,
       "AllocatedBytes": 0
     },
     {
       "Name": "LightUboBenchmarks.PackSingleDirectional",
-      "MeanNs": 18.019,
+      "MeanNs": 17.485,
       "AllocatedBytes": 0
     },
     {
       "Name": "LocalizationBenchmarks.FormatOneArgument",
-      "MeanNs": 19.532,
+      "MeanNs": 19.459,
       "AllocatedBytes": 56
     },
     {
       "Name": "LocalizationBenchmarks.LookupContextHit",
-      "MeanNs": 14.69,
+      "MeanNs": 12.071,
       "AllocatedBytes": 0
     },
     {
       "Name": "LocalizationBenchmarks.LookupHit",
-      "MeanNs": 3.828,
+      "MeanNs": 4.561,
       "AllocatedBytes": 0
     },
     {
       "Name": "LocalizationBenchmarks.LookupMiss",
-      "MeanNs": 2.538,
+      "MeanNs": 2.58,
       "AllocatedBytes": 0
     },
     {
       "Name": "LocalizationBenchmarks.SwitchLocale",
-      "MeanNs": 2115392.379,
-      "AllocatedBytes": 1398868
+      "MeanNs": 2156766.388,
+      "AllocatedBytes": 1399081
     },
     {
       "Name": "LocalizationBenchmarks.TranslateMarkupHit",
-      "MeanNs": 52.158,
+      "MeanNs": 41.794,
       "AllocatedBytes": 144
     },
     {
       "Name": "MeshDrawListBenchmarks.BuildAndSortOpaque10k",
-      "MeanNs": 144743.559,
+      "MeanNs": 154637.916,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "MeshDrawListBenchmarks.BuildAndSortOpaqueWithLod10k",
+      "MeanNs": 173650.431,
       "AllocatedBytes": 0
     },
     {
       "Name": "MeshDrawListBenchmarks.BuildAndSortTransparent10k",
-      "MeanNs": 144005.982,
+      "MeanNs": 153239.322,
       "AllocatedBytes": 0
     },
     {
       "Name": "MeshDrawListBenchmarks.WriteInstances10k",
-      "MeanNs": 53397.212,
+      "MeanNs": 51298.246,
       "AllocatedBytes": 0
     },
     {
       "Name": "MessageBenchmarks.DecodeAndDispatchSnapshot",
-      "MeanNs": 11.142,
+      "MeanNs": 10.868,
       "AllocatedBytes": 0
     },
     {
       "Name": "MessageBenchmarks.EncodeSnapshot",
-      "MeanNs": 13.823,
+      "MeanNs": 12.89,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.Maze256AStar4Way",
-      "MeanNs": 2618858.467,
+      "MeanNs": 2531374.822,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.Maze256AStar8Way",
-      "MeanNs": 3885417.772,
+      "MeanNs": 3714269.24,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.Maze256Jps4Way",
-      "MeanNs": 410966.892,
+      "MeanNs": 304662.759,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.Maze256Jps8Way",
-      "MeanNs": 226722.862,
+      "MeanNs": 220288.13,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.OpenField256AStar4Way",
-      "MeanNs": 31351.414,
+      "MeanNs": 33805.715,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.OpenField256AStar8Way",
-      "MeanNs": 25021.207,
+      "MeanNs": 24053.778,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.OpenField256Jps8Way",
-      "MeanNs": 210802.405,
+      "MeanNs": 205735.223,
       "AllocatedBytes": 0
     },
     {
       "Name": "NavigationBenchmarks.Repath64AgentsTick",
-      "MeanNs": 15340909.107,
+      "MeanNs": 13095181.031,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "NavmeshBenchmarks.Partition",
+      "MeanNs": 269909.893,
+      "AllocatedBytes": 421992
+    },
+    {
+      "Name": "NavmeshBenchmarks.QueryAcross",
+      "MeanNs": 7710.001,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "NavmeshBenchmarks.Rebuild",
+      "MeanNs": 164236.573,
       "AllocatedBytes": 0
     },
     {
       "Name": "NetBufferBenchmarks.ReadPooled",
-      "MeanNs": 19.573,
+      "MeanNs": 19.685,
       "AllocatedBytes": 40
     },
     {
       "Name": "NetBufferBenchmarks.WritePooled",
-      "MeanNs": 16.176,
+      "MeanNs": 15.45,
       "AllocatedBytes": 0
     },
     {
       "Name": "ParticleBenchmarks.SimulateStep",
-      "MeanNs": 51886.201,
+      "MeanNs": 48196.578,
       "AllocatedBytes": 0
     },
     {
       "Name": "ParticleBenchmarks.WriteInstancesSorted",
-      "MeanNs": 271170.743,
+      "MeanNs": 250041.531,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PathBenchmarks.ClosestGrid64",
+      "MeanNs": 43826.198,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PathBenchmarks.ClosestHinted64",
+      "MeanNs": 33475.186,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PathBenchmarks.ClosestScan1",
+      "MeanNs": 80749.89,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PathBenchmarks.Tick1000Followers",
+      "MeanNs": 48591.562,
       "AllocatedBytes": 0
     },
     {
       "Name": "PhysicsBenchmarks.Raycast10k3D",
-      "MeanNs": 948874.503,
+      "MeanNs": 1007532.307,
       "AllocatedBytes": 0
     },
     {
       "Name": "PhysicsBenchmarks.Step1kRigidBodies2D",
-      "MeanNs": 1215624.105,
+      "MeanNs": 1234931.944,
       "AllocatedBytes": 352
     },
     {
       "Name": "PhysicsBenchmarks.Step1kRigidBodies3D",
-      "MeanNs": 510918.112,
+      "MeanNs": 280187.254,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProbeRelightBenchmarks.RelightSlice",
-      "MeanNs": 702463.0,
+      "MeanNs": 569991.775,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProfilerBenchmarks.CounterAdd",
-      "MeanNs": 1.714,
+      "MeanNs": 1.619,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProfilerBenchmarks.EndFrame500Events",
-      "MeanNs": 10209.512,
+      "MeanNs": 9593.187,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProfilerBenchmarks.GpuZoneOffCpuSide",
-      "MeanNs": 0.249,
+      "MeanNs": 0.235,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProfilerBenchmarks.ScopeIdle",
-      "MeanNs": 0.326,
+      "MeanNs": 0.318,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProfilerBenchmarks.ScopeOff",
-      "MeanNs": 0.244,
+      "MeanNs": 0.224,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProfilerBenchmarks.ScopeRecording",
-      "MeanNs": 20.129,
+      "MeanNs": 19.274,
       "AllocatedBytes": 0
     },
     {
       "Name": "ProfilerBenchmarks.ScopeRecordingWithAllocations",
-      "MeanNs": 21.769,
+      "MeanNs": 19.723,
       "AllocatedBytes": 0
     },
     {
       "Name": "ReplicationBenchmarks.CaptureChanges([NodeCount=1000])",
-      "MeanNs": 11598.159,
+      "MeanNs": 10954.017,
       "AllocatedBytes": 0
     },
     {
       "Name": "ReplicationBenchmarks.CaptureChanges([NodeCount=100])",
-      "MeanNs": 764.312,
+      "MeanNs": 660.208,
       "AllocatedBytes": 0
     },
     {
       "Name": "ReplicationBenchmarks.DecodeSnapshot([NodeCount=1000])",
-      "MeanNs": 24984.074,
+      "MeanNs": 24770.063,
       "AllocatedBytes": 0
     },
     {
       "Name": "ReplicationBenchmarks.DecodeSnapshot([NodeCount=100])",
-      "MeanNs": 2095.238,
+      "MeanNs": 1996.671,
       "AllocatedBytes": 0
     },
     {
       "Name": "ReplicationBenchmarks.EncodeSnapshot([NodeCount=1000])",
-      "MeanNs": 15895.799,
+      "MeanNs": 15841.393,
       "AllocatedBytes": 0
     },
     {
       "Name": "ReplicationBenchmarks.EncodeSnapshot([NodeCount=100])",
-      "MeanNs": 1205.864,
+      "MeanNs": 1251.531,
       "AllocatedBytes": 0
     },
     {
       "Name": "SceneTreeBenchmarks.GetNodePathLookup",
-      "MeanNs": 40.135,
+      "MeanNs": 34.089,
       "AllocatedBytes": 0
     },
     {
       "Name": "SceneTreeBenchmarks.ProcessTick10k",
-      "MeanNs": 54810.0,
+      "MeanNs": 53938.771,
       "AllocatedBytes": 0
     },
     {
       "Name": "SceneTreeBenchmarks.SceneSaveLoadRoundTrip1k",
-      "MeanNs": 2752409.218,
-      "AllocatedBytes": 4047186
+      "MeanNs": 2681882.586,
+      "AllocatedBytes": 4047307
     },
     {
       "Name": "SceneTreeBenchmarks.TransformPropagationDirtySubtree10k",
-      "MeanNs": 121453.272,
+      "MeanNs": 94341.452,
       "AllocatedBytes": 0
     },
     {
       "Name": "ShadowSetupBenchmarks.PackAtlasElevenTiles",
-      "MeanNs": 232.207,
+      "MeanNs": 218.426,
       "AllocatedBytes": 0
     },
     {
       "Name": "ShadowSetupBenchmarks.PlanEveryLightType",
-      "MeanNs": 1356.975,
+      "MeanNs": 1381.608,
       "AllocatedBytes": 0
     },
     {
       "Name": "ShadowSetupBenchmarks.PlanSunCascades",
-      "MeanNs": 497.152,
+      "MeanNs": 530.109,
       "AllocatedBytes": 0
     },
     {
       "Name": "TileMapBenchmarks.TileMapLayerFrameBuild",
-      "MeanNs": 1782000.0,
+      "MeanNs": 913308.653,
       "AllocatedBytes": 0
     },
     {
       "Name": "UiBenchmarks.Relayout500",
-      "MeanNs": 190808.198,
+      "MeanNs": 187926.266,
       "AllocatedBytes": 0
     },
     {
       "Name": "UiBenchmarks.Render500Callbacks",
-      "MeanNs": 39567.823,
+      "MeanNs": 40484.106,
       "AllocatedBytes": 0
     },
     {
       "Name": "UiBenchmarks.Update500DirtyBindings",
-      "MeanNs": 253555.995,
+      "MeanNs": 247410.181,
       "AllocatedBytes": 0
     },
     {
       "Name": "UiBenchmarks.Update500Idle",
-      "MeanNs": 8661.847,
+      "MeanNs": 8020.752,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "WorldUiBenchmarks.Label3DRebuild",
+      "MeanNs": 1.19,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "WorldUiBenchmarks.Markers100Frame",
+      "MeanNs": 497777.52,
       "AllocatedBytes": 0
     }
   ]
