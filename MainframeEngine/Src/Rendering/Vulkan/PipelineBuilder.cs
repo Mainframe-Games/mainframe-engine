@@ -18,6 +18,9 @@ internal enum BlendMode : byte
     /// <summary>Premultiplied alpha: <c>rgb = src + dst·(1−a)</c> (Spine, anything whose colour is already × alpha).</summary>
     Premultiplied,
 
+    /// <summary>Premultiplied alpha that leaves the destination alpha alone: <c>rgb = src + dst·(1−a)</c>, <c>a = dst</c>; the clouds' composite (ADR 0297).</summary>
+    PremultipliedKeepAlpha,
+
     /// <summary>
     /// Straight alpha that marks itself in the destination alpha: <c>rgb = src·a + dst·(1−a)</c>, <c>a = dst·(1−a)</c>.
     /// Water in the main view (ADR 0166): opaque surfaces leave the scene alpha at 1, so 1 − alpha is how much of the pixel
@@ -257,6 +260,17 @@ internal static unsafe class PipelineBuilder
                 BlendEnable = true,
                 SrcColorBlendFactor = BlendFactor.One,
                 DstColorBlendFactor = BlendFactor.Zero,
+                ColorBlendOp = BlendOp.Add,
+                SrcAlphaBlendFactor = BlendFactor.Zero,
+                DstAlphaBlendFactor = BlendFactor.One,
+                AlphaBlendOp = BlendOp.Add,
+                ColorWriteMask = all,
+            },
+            BlendMode.PremultipliedKeepAlpha => new()
+            {
+                BlendEnable = true,
+                SrcColorBlendFactor = BlendFactor.One,
+                DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha,
                 ColorBlendOp = BlendOp.Add,
                 SrcAlphaBlendFactor = BlendFactor.Zero,
                 DstAlphaBlendFactor = BlendFactor.One,

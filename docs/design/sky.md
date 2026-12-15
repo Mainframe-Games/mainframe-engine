@@ -179,6 +179,13 @@ pass (≈ 0.03 ms). Sun azimuth changes need no pass (the LUT is relative to the
 this with no render pass active; the render server calls it for the root world and for every sub-viewport world that
 renders, at the start of `RenderOffscreen`. `Draw` draws nothing until the LUTs exist.
 
+### Clouds (ADR 0297)
+
+The physical sky has a cloud layer: `Sky.Clouds*` (off by default), lit by the sun and the moon, drifting on the wind
+and shadowing every directional light. The Layer tier is drawn by `Sky.Physical.vk.frag` (`layerClouds`, a sheet at
+the layer's middle on a sphere about the planet's centre); the Volumetric tier by `VolumetricCloudsEffect`. The capture
+below always draws the Layer tier, so the ambient light and reflections follow the clouds. See [Clouds](clouds.md).
+
 ### Drawing the sky into another pass (sky captures)
 
 `Sky.Physical.vk.frag` depends only on `skyRay(ndc)` (set 0's `invProjection`/`invViewRotation`), set 1 binding 0 (the
@@ -279,7 +286,7 @@ blue (mean B > mean R), readable (mean luminance > 0.03) and under a quarter of 
 
 - Cubemap faces must be square and equal-sized (checked); a Panoramic or Cubemap sky without paths throws.
 - The panorama is sampled without mips (the longitude seam would select the smallest mip).
-- Physical sky: no clouds; the camera's scene height does not change the atmosphere (`AltitudeMeters` is fixed); the
+- Physical sky: the camera's scene height does not change the atmosphere (`AltitudeMeters` is fixed); the
   sky-view LUT's horizon row blends sky and ground in a thin band (Hillaire's parameterization).
 - Stars are capped at 1.7 mrad: where a pixel is wider than 2.3 mrad (a wide field of view at a low resolution, such as
   the 640 × 480 render tests at 80°) they are narrower than 0.75 px and dimmer, so `StarsEnergy` needs raising there.

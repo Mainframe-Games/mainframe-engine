@@ -113,7 +113,8 @@ commas tolerated). Only values that differ from the defaults are written, except
   0.25, written only when it differs; the sharpen after TAA) → `IVulkanContext.TaaSharpness`, `waterSsr` (`Off`,
   `Low` default, `High`: refracting water's screen-space reflections, ADR 0173) → `RenderServer.WaterSsr`,
   `volumetricFogQuality` (`High` default: half resolution and 24 steps; `Medium`: quarter and 12; ADR 0276) →
-  `RenderServer.VolumetricFogQuality`, and ADR 0174's
+  `RenderServer.VolumetricFogQuality`, `cloudQuality` (`Volumetric` default: the clouds' quarter-resolution ray march;
+  `Layer`: the sky shader's 2D layer; ADR 0297) → `RenderServer.CloudQuality`, and ADR 0174's
   render scaling under Godot's names: `scaling3DMode` (`Bilinear` default, `Fsr`, `Taau`) → `IVulkanContext.Scaling3DMode`,
   `scaling3DScale` (0.25–1, default 1: native) → `IVulkanContext.Scaling3DScale`, `fsrSharpness` (0–2 stops, default 0.2)
   → `IVulkanContext.FsrSharpness`, and `meshLodThreshold` (pixels of projected error a mesh level of detail may show, default

@@ -5,11 +5,13 @@
 // one comparison tap of its shadow cascade (or the far shadow); in-scattered light = albedo × extinction × (the sun ×
 // visibility × Henyey–Greenstein phase + the sky's ambient light × ambient inject) + emission × extinction, integrated
 // over the step as Hillaire (2015) does. Writes rgb = in-scattered radiance, a = transmittance.
+// The sun's light is also × the clouds' shadow (ADR 0297, clouds.slang), looked up every fourth step like the probes.
 // Set 0 is the view's frame set (camera, lights, sky lighting), set 1 the shadow set: what the lit shaders read.
 #include "volumetric_fog.slang"
 #include "environment.slang"
 #include "probes.slang"
 #include "shadows.slang"
+#include "clouds.slang"
 
 [[vk::binding(0, 2)]] Sampler2D<float> sceneDepth; // point
 [[vk::binding(1, 2)]] Sampler3D noiseVolume;        // 32³, tiling, trilinear
@@ -136,6 +138,8 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     // the jittered steps); 1 without a volume or ambient.
     bool probeAmbient = probesActive() && pc.height.z > 0.0;
     float3 openSky = float3(1.0);
+    bool clouds = sun >= 0 && cloudsActive();
+    float cloud = 1.0;
     for (int s = 0; s < steps; s++)
     {
         float end = rayLength * pow(float(s + 1) / float(steps), pc.ray.y);
@@ -152,7 +156,9 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
             visibility = lerp(1.0, sunVisibility(p, L), opacity);
         if (probeAmbient && (s & 3) == 0)
             openSky = probeOpenSky(p);
-        float3 light = sunLight * (visibility * phase) + ambient * openSky;
+        if (clouds && (s & 3) == 0)
+            cloud = cloudShadow(p, L);
+        float3 light = sunLight * (visibility * phase * cloud) + ambient * openSky;
         float relative = extinction / pc.scattering.a;
         float3 source = pc.scattering.rgb * relative * light + pc.emission.rgb * relative;
         float stepTransmittance = exp(-extinction * ds);

@@ -64,10 +64,10 @@ public sealed class World3D
     /// The wind and fog the frame's shaders get: <see cref="Environment"/>'s
     /// (<see cref="WorldEnvironment.GetFrameEnvironment"/>), with the <see cref="PreviewWind"/> breeze when it is on.
     /// </summary>
-    public FrameEnvironment GetFrameEnvironment(bool volumetricFog = false)
+    public FrameEnvironment GetFrameEnvironment(bool volumetricFog = false, bool volumetricClouds = false)
     {
         var environment = Environment;
-        var frame = environment?.GetFrameEnvironment(volumetricFog) ?? default;
+        var frame = environment?.GetFrameEnvironment(volumetricFog, volumetricClouds) ?? default;
         if (!PreviewWind || frame.Wind.W > 0f)
             return frame;
         var wind = Vector3.Normalize(new Vector3(1f, 0f, 0.3f));
