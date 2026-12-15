@@ -194,7 +194,7 @@ Every subsystem has a design doc that describes it exactly as it is in the code.
 |---|---|
 | [Terrain](docs/design/terrain.md) | `Terrain3D`: chunked heightmap meshes with LOD, splat material layers (one copy shared by the tiles of a larger world, seamless at their edges), foliage scatter, object scatter (rocks, stumps, crates: scenes with stable ids games can remove and save), exact collision and height queries; the editor's Terrain dock sculpts (raise, lower, smooth, flatten, set height, ramps), paints surfaces, layers, channels and foliage, lays water and scatters objects with a brush ring, one undo per stroke |
 | [Procedural trees](docs/design/procedural-trees.md) | A port of Ez Tree: 15 presets, realistic or low-poly styles, wind, levels of detail and impostors, from a seed; an editor inspector with presets, a seed dice, a LOD table, Bake, and Bake Variants into colliding tree scenes and a terrain scatter type |
-| [Water](docs/design/water.md) | Streams carved into the terrain along a curve, ponds and falls with spray, refraction, screen-space reflections and caustics; draw, widen, deepen and carve streams in the editor with the curve tool |
+| [Water](docs/design/water.md) | Streams carved into the terrain along a curve, ponds and falls with spray, refraction, screen-space reflections and caustics; an open ocean (`Ocean3D`): wind-driven Gerstner waves on a camera-centred grid, ripples that do not tile from 70 m to 2 km, surf on beaches and reefs, wave-height queries; draw, widen, deepen and carve streams in the editor with the curve tool |
 | [Asset import](docs/design/asset-pipeline.md) | glTF, FBX and OBJ through Assimp into scenes you can instance, with import settings, an import cache and stable UIDs |
 
 ### Gameplay

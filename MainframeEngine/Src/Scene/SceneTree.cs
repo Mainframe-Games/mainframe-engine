@@ -271,6 +271,20 @@ public sealed partial class SceneTree
     /// <summary>Wall time of the last frame's process callbacks, seconds (Godot's <c>TIME_PROCESS</c> monitor).</summary>
     public double ProcessSeconds { get; private set; }
 
+    /// <summary>The wrap period of <see cref="ShaderTime"/>, in seconds.</summary>
+    public const double ShaderTimePeriod = 3600.0;
+
+    /// <summary>
+    /// The clock shaders animate with (<c>frame.clip.z</c>: water flow, wind, waves): seconds, wrapping every
+    /// <see cref="ShaderTimePeriod"/>. The engine (and <see cref="HeadlessHost"/>) advances it by the frame's delta
+    /// before the tree ticks, so during <c>OnProcess</c> and <c>OnPhysicsProcess</c> it is the value this frame renders
+    /// with (<see cref="Ocean3D"/>'s wave queries match the drawn sea).
+    /// </summary>
+    public double ShaderTime { get; private set; }
+
+    /// <summary>Advances <see cref="ShaderTime"/> by <paramref name="delta"/> seconds.</summary>
+    internal void AdvanceShaderTime(double delta) => ShaderTime = (ShaderTime + delta) % ShaderTimePeriod;
+
     /// <summary>Wall time of the last frame's physics steps (callbacks and simulation), seconds (<c>TIME_PHYSICS_PROCESS</c>).</summary>
     public double PhysicsProcessSeconds { get; private set; }
 

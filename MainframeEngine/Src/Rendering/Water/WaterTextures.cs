@@ -13,6 +13,31 @@ public static class WaterTextures
     /// <summary>Root-mean-square slope of the built-in ripples.</summary>
     public const float RmsSlope = 0.2f;
 
+    /// <summary>
+    /// The foam threshold's mean over the built-in foam texture for a mask of i / 15 (i = 0..15): the share of the surface
+    /// <c>smoothstep(1 − mask, 1.35 − mask, foam)</c> covers. A sea's foam blends to it once the texture is mip-averaged,
+    /// so its coverage holds with distance (ADR 0298). Baked as constants into <c>include/water.slang</c>
+    /// (<c>kFoamCoverage</c>); <see cref="ComputeFoamCoverage"/> recomputes it.
+    /// </summary>
+    public static ReadOnlySpan<float> FoamCoverage => [0.0f, 0.002097f, 0.007776f, 0.01615f, 0.027227f, 0.0405f, 0.055849f, 0.075445f, 0.100328f, 0.132798f, 0.172147f, 0.21517f, 0.25761f, 0.296397f, 0.333329f, 0.371182f];
+
+    /// <summary>The coverage table of <see cref="FoamCoverage"/> for any foam texture's RGBA8 pixels (R is read).</summary>
+    public static float[] ComputeFoamCoverage(ReadOnlySpan<byte> rgba)
+    {
+        var coverage = new float[16];
+        var texels = rgba.Length / 4;
+        for (var i = 0; i < coverage.Length; i++)
+        {
+            var mask = i / 15f;
+            var sum = 0.0;
+            for (var t = 0; t < texels; t++)
+                sum += Smooth((rgba[t * 4] / 255f - (1f - mask)) / 0.35f);
+            coverage[i] = (float)(sum / texels);
+        }
+
+        return coverage;
+    }
+
     private static readonly Lock Gate = new();
     private static Texture2D? _normal;
     private static Texture2D? _foam;
