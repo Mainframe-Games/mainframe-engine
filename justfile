@@ -7,6 +7,8 @@ solution := "MainframeEngine.slnx"
 # Folders with committed surface-shader SPIR-V (.slang, ADR 0237; canvas-shaders, shaders-check)
 surface_shader_folders := "Tests/MainframeEngine.RenderTests.Host/Assets Examples/Demo/Assets Templates/MainframeEngine.Templates/content/mfgame/Assets"
 artifacts := justfile_directory() / "artifacts"
+# The render suites hold one machine-wide lock, so worktrees queue for the GPU (build/render-lock.sh; none on Windows)
+render_lock := if os_family() == "windows" { "" } else { "sh build/render-lock.sh" }
 
 # List recipes
 default:
@@ -24,9 +26,15 @@ test:
 coverage:
     dotnet test Tests/MainframeEngine.Tests --collect:"XPlat Code Coverage" --results-directory {{artifacts / "coverage"}}
 
-# Render tests: golden images, validation gate, allocation gate (needs a Vulkan device + display)
+# Render tests: golden images, validation gate, allocation gate (needs a Vulkan device + display). The full suite: run it
+# once before pushing; test-render-filter while developing
 test-render:
-    dotnet test Tests/MainframeEngine.RenderTests
+    {{render_lock}} dotnet test Tests/MainframeEngine.RenderTests
+
+# Only the render tests a filter matches, for the inner loop: a bare word is FullyQualifiedName~word (just
+# test-render-filter Water), anything with = ~ ! is a dotnet test filter ("FullyQualifiedName~Taa|FullyQualifiedName~Ssr")
+test-render-filter filter:
+    {{render_lock}} dotnet test Tests/MainframeEngine.RenderTests --filter "{{ if filter =~ '[=~!]' { filter } else { 'FullyQualifiedName~' + filter } }}"
 
 # CI's Linux tests in Docker (x86_64 ubuntu:24.04, lavapipe, Xvfb): engine unit tests and the l10n check (artifacts/linux)
 test-linux *args:
@@ -34,14 +42,19 @@ test-linux *args:
 
 # Render tests on lavapipe in Docker, like CI's render-tests job; frames without a lavapipe golden land in artifacts/linux/render-tests/new-goldens/lavapipe (extra args go to dotnet test, e.g. --filter FullyQualifiedName~SceneTests)
 render-tests-linux *args:
-    build/linux/run.sh render {{args}}
+    {{render_lock}} build/linux/run.sh render {{args}}
+
+# Copy a CI run's lavapipe frames that have no golden (the render-tests-* artifacts' new-goldens/lavapipe) into
+# Goldens/lavapipe for review: no local Docker run needed to record lavapipe goldens (testing.md#recording-goldens)
+goldens-from-ci run:
+    sh build/goldens-from-ci.sh {{run}}
 
 # Unit + render tests
 test-all: test test-render
 
 # Re-record the golden images for this machine's driver (moltenvk, lavapipe, ...); review before committing
 golden-update $UPDATE_GOLDENS="1":
-    dotnet test Tests/MainframeEngine.RenderTests
+    {{render_lock}} dotnet test Tests/MainframeEngine.RenderTests
 
 # Compile every shader to SPIR-V 1.3 (Vulkan 1.1), spirv-val it, and refresh shaders.lock
 shaders:

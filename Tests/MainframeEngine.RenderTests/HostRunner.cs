@@ -90,8 +90,11 @@ public static class HostRunner
                         $"--- host stdout/stderr ---\n{output}");
         }
 
-        return JsonSerializer.Deserialize<HostResult>(File.ReadAllText(resultPath), HostResult.JsonOptions)
-               ?? throw new InvalidDataException($"Empty result from render host '{scene}'.");
+        var result = JsonSerializer.Deserialize<HostResult>(File.ReadAllText(resultPath), HostResult.JsonOptions)
+                     ?? throw new InvalidDataException($"Empty result from render host '{scene}'.");
+        if (result.AllocatingFrames.Count > 0) // shown with a failing allocation gate
+            TestContext.Current.TestOutputHelper?.WriteLine($"'{scene}' allocated in {string.Join("; ", result.AllocatingFrames)}");
+        return result;
     }
 
     /// <summary>

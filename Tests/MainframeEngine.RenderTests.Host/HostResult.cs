@@ -45,6 +45,9 @@ public sealed record HostResult
     public long? AllocatedBytes { get; init; }
     public int MeasuredFrames { get; init; }
 
+    /// <summary>The first frames of the measured window that allocated: "frame N: B bytes in T ms" (at most 8).</summary>
+    public IReadOnlyList<string> AllocatingFrames { get; init; } = [];
+
     public required IReadOnlyList<CaptureInfo> Captures { get; init; }
 
     /// <summary>Pipeline-cache bytes the renderer accepted from disk at startup (0 = cold cache).</summary>
