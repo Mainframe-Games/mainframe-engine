@@ -168,8 +168,11 @@ public class DayNightCycle : Node
     /// <summary>0 at night, 1 by day, smooth through twilight, as of the last step.</summary>
     public float Daylight { get; private set; }
 
-    /// <summary>How many steps have been applied (a benchmark reads it).</summary>
+    /// <summary>How many steps have been applied (a benchmark and the probe relight read it).</summary>
     public long SunSteps { get; private set; }
+
+    /// <summary>The <see cref="TimeOfDay"/> of the last step (the probe relight's sun keys need the hour, not the direction).</summary>
+    public float StepTimeOfDay { get; private set; }
 
     protected override void OnReady()
     {
@@ -206,6 +209,7 @@ public class DayNightCycle : Node
 
         _applied = true;
         _lastSunDirection = sunDir;
+        StepTimeOfDay = _timeOfDay;
         SunSteps++;
 
         var elevation = MathF.Asin(Math.Clamp(sunDir.Y, -1f, 1f)) * (180f / MathF.PI);

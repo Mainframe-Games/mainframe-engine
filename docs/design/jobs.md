@@ -130,6 +130,9 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 
 - **Navigation** ([Async queries](navigation.md#async-queries-g310)): `QueryPathAsync` requests run as one job of
   `QueryWorkerCount` lanes on the shared workers; navigation has no threads of its own.
+- **Light probe relight** ([Lighting](lighting.md#relighting-with-the-daynight-cycle), ADR 0300): a relightable
+  `LightProbeVolume` schedules its frame's z slices (one chunk per row, marker `Probes: relight`) and, per sun step, a
+  one-chunk sky job; it completes them the next frame and never waits on the sky.
 - Long background work stays on threads of its own: the scene loader, saves, image prefetch, the recorder. A long job on
   the shared workers would delay every frame job behind it.
 - Jitter2 keeps its own worker pool (all Jitter2 calls stay in `Src/Physics`). The physics step runs on the main thread

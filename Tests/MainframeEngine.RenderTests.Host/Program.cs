@@ -129,6 +129,7 @@ RenderTestGame game = options.Scene switch
     "auto-exposure-average" => new AutoExposureHistogramScene(options, histogram: false),
     "pbr" => new PbrSpheresScene(options),
     "lod" => new LodScene(options),
+    "texture-requests" => new TextureRequestScene(options),
     "depth-precision" => new DepthPrecisionScene(options),
     "decals" => new DecalScene(options),
     "pbr-ibl-hdr" => new HdrSkyScene(options),

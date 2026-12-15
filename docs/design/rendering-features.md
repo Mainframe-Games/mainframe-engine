@@ -35,9 +35,10 @@ The render tests under the Khronos Profiles layer emulating `VP_ANDROID_baseline
 vertex inputs stay below location 16 (ABP 2022's `maxVertexInputAttributes`): `INSTANCE_CUSTOM` and `INSTANCE_ID` are
 at 14 and 15.
 
-The terrain splat set (2 samplers, 4 images) gives 15 images and 12 samplers. Refracting water's set 3 (the scene copy, one
-combined image sampler) gives 16 images and 12 samplers: the limit. That is why opaque SSR's depth pyramid and colour
-history share one image (ADR 0299). New per-view textures go into set 0, never a new set.
+The terrain splat set (2 samplers, 4 images) in place of the material's set gives 15 images and 12 samplers (the same
+test asserts them), so a terrain has 1 image slot left. Refracting water's set 3 (the scene copy, one combined image
+sampler) gives 16 images and 12 samplers: the limit. That is why opaque SSR's depth pyramid and colour history share
+one image (ADR 0299). New per-view textures go into set 0, never a new set.
 
 ## Levels of detail (G6.4)
 
