@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Jitter2;
 using Jitter2.Dynamics;
 using Jitter2.Dynamics.Constraints;
 using Jitter2.LinearMath;
@@ -69,7 +70,7 @@ internal sealed unsafe class SixDofLinear : Constraint<SixDofLinear.Values>
         return ref V(ref data.Axis2);
     }
 
-    private static void Prepare(ref ConstraintData constraint, float idt)
+    private static void Prepare(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         ref var body1 = ref data.Header.Body1.Data;
@@ -109,14 +110,14 @@ internal sealed unsafe class SixDofLinear : Constraint<SixDofLinear.Values>
             var locked = clamp == SixDofClamp.Locked;
             var softness = locked ? Constraint.DefaultLinearSoftness : Constraint.DefaultLinearLimitSoftness;
             var bias = locked ? Constraint.DefaultLinearBias : Constraint.DefaultLinearLimitBias;
-            row.EffectiveMass = 1f / (k + softness * idt);
-            row.Bias = LimitBias(error, inside, bias, idt);
+            row.EffectiveMass = 1f / (k + softness * timeStep.InverseStepDt);
+            row.Bias = LimitBias(error, inside, bias, timeStep.InverseStepDt);
             row.Impulse = ClampImpulse(clamp, row.Impulse);
             ApplyLinear(ref body1, ref body2, n, r1n, r2n, row.Impulse); // warm start
         }
     }
 
-    private static void Iterate(ref ConstraintData constraint, float idt)
+    private static void Iterate(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         ref var body1 = ref data.Header.Body1.Data;
@@ -134,7 +135,7 @@ internal sealed unsafe class SixDofLinear : Constraint<SixDofLinear.Values>
             var r2n = Vector3.Cross(r2, n);
             var softness = clamp == SixDofClamp.Locked ? Constraint.DefaultLinearSoftness : Constraint.DefaultLinearLimitSoftness;
             var cdot = LinearVelocity(ref body1, ref body2, n, r1n, r2n);
-            var lambda = -row.EffectiveMass * (cdot + row.Bias + softness * idt * row.Impulse);
+            var lambda = -row.EffectiveMass * (cdot + row.Bias + softness * timeStep.InverseStepDt * row.Impulse);
             var old = row.Impulse;
             row.Impulse = ClampImpulse(clamp, old + lambda);
             ApplyLinear(ref body1, ref body2, n, r1n, r2n, row.Impulse - old);
@@ -191,7 +192,7 @@ internal sealed unsafe class SixDofLinearDrive : Constraint<SixDofLinearDrive.Va
         }
     }
 
-    private static void Prepare(ref ConstraintData constraint, float idt)
+    private static void Prepare(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         if (data.Flags == 0)
@@ -209,7 +210,7 @@ internal sealed unsafe class SixDofLinearDrive : Constraint<SixDofLinearDrive.Va
         var d = pB - pA;
         V(ref data.R1) = r1;
         V(ref data.R2) = r2;
-        var h = 1f / idt;
+        var h = timeStep.StepDt;
 
         for (var i = 0; i < 3; i++)
         {
@@ -239,7 +240,7 @@ internal sealed unsafe class SixDofLinearDrive : Constraint<SixDofLinearDrive.Va
         }
     }
 
-    private static void Iterate(ref ConstraintData constraint, float idt)
+    private static void Iterate(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         if (data.Flags == 0)
@@ -262,7 +263,7 @@ internal sealed unsafe class SixDofLinearDrive : Constraint<SixDofLinearDrive.Va
             if (motor)
             {
                 var cdot = LinearVelocity(ref body1, ref body2, n, r1n, r2n);
-                var max = row.MotorMaxForce / idt;
+                var max = row.MotorMaxForce * timeStep.StepDt;
                 var old = row.MotorImpulse;
                 row.MotorImpulse = Math.Clamp(old - row.EffectiveMass * (cdot - row.MotorVelocity), -max, max);
                 ApplyLinear(ref body1, ref body2, n, r1n, r2n, row.MotorImpulse - old);

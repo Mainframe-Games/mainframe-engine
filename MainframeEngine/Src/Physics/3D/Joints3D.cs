@@ -158,7 +158,7 @@ public class HingeJoint3D : Joint3D
         if (record.AngularMotor is { IsValid: true } motor)
         {
             motor.TargetVelocity = MotorTargetVelocity;
-            motor.MaximumForce = MotorEnabled ? MotorMaxTorque : 0f;
+            motor.MaximumTorque = MotorEnabled ? MotorMaxTorque : 0f;
         }
     }
 

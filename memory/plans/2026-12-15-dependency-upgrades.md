@@ -1,6 +1,7 @@
 # Plan: Dependency upgrades with a concrete gain
 
-**Status:** not started. The owner chose on 2026-12-15 to plan these now and do them later.
+**Status:** in progress. Steps 3 and 4 shipped together in one PR on 2026-12-16. Steps 1, 2 and 5 wait for the
+owner (the SDK install) or the next natives rebuild.
 **Docs:** [Physics](../../docs/design/physics.md), [Physics joints](../../docs/design/physics-joints.md),
 [Audio](../../docs/design/audio.md), [Natives](../../docs/design/natives.md),
 [Shaders](../../docs/design/shaders.md), [ADR 0030](../decisions/0030-soundflow-audio-backend.md) (SoundFlow pinned
@@ -70,11 +71,11 @@ Turn on Auto-fix for each PR.
   the surface shaders as well. Verified by: `just shaders-check`, and `just test-render` with every golden unchanged,
   with MoltenVK 1.4.2 underneath. A changed golden is inspected and its cause named in the PR: a MoltenVK fix or
   Slang codegen.
-- [ ] 3. **Audio: SoundFlow 1.4.2.** Bump `[1.4.1]` to `[1.4.2]` in `Directory.Packages.props`, and update the version in
+- [x] 3. **Audio: SoundFlow 1.4.2.** Bump `[1.4.1]` to `[1.4.2]` in `Directory.Packages.props`, and update the version in
   `THIRD_PARTY_NOTICES.md` (three places), `AGENTS.md` and `docs/design/audio.md`. No code changes: the breaking
   renames (`DeviceSwitcher`, `OnAudioProcessed`) are not used. Verified by: the gates. A draft dated 2026-12-15 passed
   everything except the render tests, which were not run (local branch `feature/soundflow-1.4.2`, commit `9c1704d7`).
-- [ ] 4. **Physics: Jitter2 2.15.1.** Verified by: the gates, the physics goldens
+- [x] 4. **Physics: Jitter2 2.15.1.** Verified by: the gates, the physics goldens
   (`physics_frame0030/0150`, `physics-debug_frame0150`, `physics-joints_frame0090`) inspected if they move, and
   `just bench '*PhysicsBenchmarks*'` / `'*JointBenchmarks*'` before and after on the reference Mac, with the numbers in
   the PR. A draft dated 2026-12-15 (local branch `feature/jitter2-2.15`, commit `515d4e2f`, worktree

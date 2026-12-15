@@ -8,8 +8,8 @@ using Jitter2.Unmanaged;
 namespace MainframeEngine;
 
 /// <summary>
-/// Jitter2's <c>ConstraintData</c> header (2.9.0): every custom constraint's data starts with it, in this layout, so
-/// Jitter2 can read its dispatch id and bodies (ADR 0234). 32 bytes; a constraint's own fields get the rest of
+/// Jitter2's <c>ConstraintData</c> header (2.9.0, unchanged in 2.15.1): every custom constraint's data starts with it, in
+/// this layout, so Jitter2 can read its dispatch id and bodies (ADR 0234). 32 bytes; a constraint's own fields get the rest of
 /// <c>Precision.ConstraintSizeFull</c> (256).
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -95,18 +95,27 @@ internal static class SixDofMath
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ApplyLinear(ref RigidBodyData body1, ref RigidBodyData body2, Vector3 n, Vector3 r1n, Vector3 r2n, float lambda)
     {
-        V(ref body1.Velocity) -= V(ref body1.InverseMassVector) * n * lambda;
-        V(ref body1.AngularVelocity) -= Mul(body1.InverseInertiaWorld, r1n) * lambda;
-        V(ref body2.Velocity) += V(ref body2.InverseMassVector) * n * lambda;
-        V(ref body2.AngularVelocity) += Mul(body2.InverseInertiaWorld, r2n) * lambda;
+        if (body1.MotionType == MotionType.Dynamic)
+        {
+            V(ref body1.Velocity) -= V(ref body1.InverseMassVector) * n * lambda;
+            V(ref body1.AngularVelocity) -= Mul(body1.InverseInertiaWorld, r1n) * lambda;
+        }
+
+        if (body2.MotionType == MotionType.Dynamic)
+        {
+            V(ref body2.Velocity) += V(ref body2.InverseMassVector) * n * lambda;
+            V(ref body2.AngularVelocity) += Mul(body2.InverseInertiaWorld, r2n) * lambda;
+        }
     }
 
     /// <summary>Applies an angular impulse <paramref name="lambda"/> about <paramref name="axis"/>: body 2 one way, body 1 the other.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ApplyAngular(ref RigidBodyData body1, ref RigidBodyData body2, Vector3 axis, float lambda)
     {
-        V(ref body1.AngularVelocity) -= Mul(body1.InverseInertiaWorld, axis) * lambda;
-        V(ref body2.AngularVelocity) += Mul(body2.InverseInertiaWorld, axis) * lambda;
+        if (body1.MotionType == MotionType.Dynamic)
+            V(ref body1.AngularVelocity) -= Mul(body1.InverseInertiaWorld, axis) * lambda;
+        if (body2.MotionType == MotionType.Dynamic)
+            V(ref body2.AngularVelocity) += Mul(body2.InverseInertiaWorld, axis) * lambda;
     }
 
     /// <summary>The linear rows' relative velocity along <paramref name="n"/> (B's anchor relative to A's frame).</summary>
@@ -223,9 +232,11 @@ internal static class SixDofMath
     /// <summary>
     /// A limit or lock row's velocity bias for a position <paramref name="error"/>: inside the limits the error itself
     /// over the step (the body may close the gap, not cross it), outside Jitter2's Baumgarte <paramref name="biasFactor"/>.
+    /// <paramref name="inverseStepDt"/> is the full step's, as Jitter2's own limits since 2.10.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static float LimitBias(float error, bool inside, float biasFactor, float idt) => inside ? error * idt : error * biasFactor * idt;
+    public static float LimitBias(float error, bool inside, float biasFactor, float inverseStepDt) =>
+        inside ? error * inverseStepDt : error * biasFactor * inverseStepDt;
 
     /// <summary>Clamps a limit row's accumulated impulse to its side: a lower limit only pushes, an upper one only pulls.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
