@@ -216,8 +216,9 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
         const float Red = 30f, NotRed = 15f;
         if (_frame == OffFrame)
         {
-            // Without SSR nothing reflects red (at 1000 m the near tower's foot touches its own image: skipped).
-            var worst = MathF.Max(tower.Max(), Host.Count == 3 ? near.Skip(1).Max() : near.Max());
+            // Without SSR nothing reflects red (at 1000 m both towers' feet touch their own images, 1-2 pixels away:
+            // skipped; lavapipe's rasterisation reaches the main tower's probe).
+            var worst = Host.Count == 3 ? MathF.Max(tower.Skip(1).Max(), near.Skip(1).Max()) : MathF.Max(tower.Max(), near.Max());
             if (worst > NotRed)
                 Fail($"Without SSR a mirror image is red (redness {worst:0}).");
             return;
