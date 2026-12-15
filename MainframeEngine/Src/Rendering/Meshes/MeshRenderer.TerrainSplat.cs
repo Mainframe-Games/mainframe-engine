@@ -97,7 +97,7 @@ internal sealed unsafe partial class MeshRenderer
     private void PrepareSplatArrays(TerrainSplatArrays arrays, TerrainSplatMaterial3D material)
     {
         var stamp = TerrainLayerPacker.ContentStamp(material);
-        if (arrays.PackedStamp != stamp)
+        if (arrays.PackedStamp != stamp && !PrepareStreamedArrays(arrays, material, stamp))
         {
             TerrainLayerPacker.Packed? packed = null;
             if (TerrainLayerPacker.UsesCompression(material, _ctx))
@@ -129,6 +129,7 @@ internal sealed unsafe partial class MeshRenderer
                 arrays.Normal = new Texture2DArrayGpu(_ctx, layers.Normal, TextureColorSpace.Linear);
                 arrays.Orm = new Texture2DArrayGpu(_ctx, layers.Orm, TextureColorSpace.Linear);
                 arrays.Height = layers.Height is { } height ? new Texture2DArrayGpu(_ctx, height, TextureColorSpace.Linear) : null;
+                arrays.LayerSize = TerrainLayerPacker.WholeSize(material);
                 arrays.Packs++;
             }
         }
@@ -147,6 +148,181 @@ internal sealed unsafe partial class MeshRenderer
             var parameters = TerrainSplatParams.From(material, heightArray);
             arrays.Params.Upload(new ReadOnlySpan<byte>(&parameters, TerrainSplatParams.Size));
         }
+    }
+
+    /// <summary>
+    /// The layer size <paramref name="material"/>'s arrays stream at (its <see cref="TerrainSplatMaterial3D.LayerTextureSize"/>
+    /// within the device's image limit), or 0 when they are packed whole: streaming is off, they are RGBA8, or every level
+    /// is in the tail.
+    /// </summary>
+    internal int StreamedLayerSize(TerrainSplatMaterial3D material)
+    {
+        if (!Streamer.Enabled || !TerrainLayerPacker.UsesCompression(material, _ctx))
+            return 0;
+        if (_maxImageDimension == 0)
+        {
+            _ctx.Vk.GetPhysicalDeviceProperties(_ctx.PhysicalDevice, out var properties);
+            _maxImageDimension = (int)properties.Limits.MaxImageDimension2D;
+        }
+
+        var size = Math.Min(material.LayerTextureSize, _maxImageDimension);
+        return TextureMipRequest.TailLevel(size, size) > 0 ? size : 0;
+    }
+
+    private int _maxImageDimension;
+
+    // ADR 0302 phase 3: the arrays stream as one entry. True when handled: built from the sources prepared on the thread
+    // pool, or the old arrays stay bound while they are prepared. False: pack them whole (not streamed, or it failed).
+    private bool PrepareStreamedArrays(TerrainSplatArrays arrays, TerrainSplatMaterial3D material, int stamp)
+    {
+        var size = StreamedLayerSize(material);
+        if (size == 0)
+            return false;
+        var task = TerrainLayerPacker.PrepareStreamedAsync(material, stamp, size);
+        if (!task.IsCompleted && arrays.Albedo is not null)
+            return true;
+        if (!task.IsCompleted)
+        {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            task.Wait();
+            Log.Info($"[Terrain] Waited {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms for {material}'s streamed layers.");
+        }
+
+        TerrainLayerPacker.Taken(material);
+        if (task.Result is not { } sources || !BuildStreamedArrays(arrays, sources, material))
+            return false;
+        arrays.PackedStamp = stamp;
+        arrays.Packs++;
+        return true;
+    }
+
+    // The four arrays with only their tails (levels of 256 px or less) read now, registered with the streamer.
+    private bool BuildStreamedArrays(TerrainSplatArrays arrays, TerrainLayerPacker.StreamedSources sources, TerrainSplatMaterial3D material)
+    {
+        var size = sources.Size;
+        var levels = MipChain.LevelCount(size, size);
+        var tail = TextureMipRequest.TailLevel(size, size);
+        var (tailSize, _) = MipChain.LevelSize(size, size, tail);
+        var layers = sources.Maps[0].Length;
+        var files = new Dictionary<string, (ContentFileHandle File, (long Offset, long Length)[] Levels)>(StringComparer.Ordinal);
+        var images = new StreamedImage[sources.Maps.Length];
+        var gpus = new GpuTexture?[sources.Maps.Length];
+        try
+        {
+            for (var m = 0; m < images.Length; m++)
+            {
+                var format = TerrainLayerPacker.StreamedFormats[m];
+                var layerSources = new StreamedLayerSource[layers];
+                for (var i = 0; i < layers; i++)
+                {
+                    var layer = sources.Maps[m][i];
+                    if (layer.Path is not { } path)
+                    {
+                        layerSources[i] = new StreamedLayerSource { Solid = layer.Solid };
+                        continue;
+                    }
+
+                    var owns = !files.TryGetValue(path, out var open);
+                    if (owns)
+                    {
+                        var file = ContentFiles.OpenHandle(path);
+                        try
+                        {
+                            open = (file, TerrainLayerPacker.ReadKtx2Header(file, path).Levels);
+                        }
+                        catch
+                        {
+                            file.Dispose();
+                            throw;
+                        }
+
+                        files.Add(path, open);
+                    }
+
+                    if (open.Levels.Length < layer.Skip + levels)
+                        throw new InvalidDataException($"'{path}' has {open.Levels.Length} levels, not {layer.Skip + levels}.");
+                    layerSources[i] = new StreamedLayerSource { File = open.File, FileLevels = open.Levels, Skip = layer.Skip, OwnsFile = owns };
+                }
+
+                // The tail: level-major, every layer within each level.
+                long bytes = 0;
+                for (var level = tail; level < levels; level++)
+                {
+                    var (w, h) = MipChain.LevelSize(size, size, level);
+                    bytes += (long)FormatInfo.LevelBytes(format, (uint)w, (uint)h) * layers;
+                }
+
+                var data = new byte[bytes];
+                long at = 0;
+                for (var level = tail; level < levels; level++)
+                {
+                    var (w, h) = MipChain.LevelSize(size, size, level);
+                    var layerBytes = (int)FormatInfo.LevelBytes(format, (uint)w, (uint)h);
+                    foreach (var source in layerSources)
+                    {
+                        var span = data.AsSpan((int)at, layerBytes);
+                        if (source.Solid is { } block)
+                        {
+                            for (var b = 0; b < span.Length; b += block.Length)
+                                block.CopyTo(span[b..]);
+                        }
+                        else
+                        {
+                            var (offset, length) = source.FileLevels[level + source.Skip];
+                            if (length != layerBytes)
+                                throw new InvalidDataException($"a layer source's level {level + source.Skip} is {length} bytes, not {layerBytes}.");
+                            source.File!.Read(offset, span);
+                        }
+
+                        at += layerBytes;
+                    }
+                }
+
+                var srgb = m == 0;
+                gpus[m] = GpuTexture.CreateFromLevels(_ctx, new CompressedImage(format, tailSize, tailSize, layers, levels - tail, data),
+                    srgb ? TextureColorSpace.Srgb : TextureColorSpace.Linear,
+                    srgb ? TerrainLayerPacker.AlbedoSampling : TerrainLayerPacker.DataSampling, arrayView: true, samplerLevels: levels);
+                images[m] = new StreamedImage
+                {
+                    Texture = gpus[m]!,
+                    Format = format,
+                    Width = size,
+                    Height = size,
+                    Layers = layers,
+                    ViewType = ImageViewType.Type2DArray,
+                    Sources = layerSources,
+                };
+            }
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            foreach (var (file, _) in files.Values)
+                file.Dispose();
+            foreach (var gpu in gpus)
+                gpu?.Dispose();
+            Log.Warning($"[Terrain] {material}'s layers cannot stream ({e.Message}); they load whole.");
+            return false;
+        }
+
+        arrays.DisposeArrays();
+        arrays.Albedo = new Texture2DArrayGpu(_ctx, gpus[0]!, TextureColorSpace.Srgb);
+        arrays.Normal = new Texture2DArrayGpu(_ctx, gpus[1]!, TextureColorSpace.Linear);
+        arrays.Orm = new Texture2DArrayGpu(_ctx, gpus[2]!, TextureColorSpace.Linear);
+        arrays.Height = new Texture2DArrayGpu(_ctx, gpus[3]!, TextureColorSpace.Linear);
+        arrays.LayerSize = size;
+        arrays.Streamer = Streamer;
+        arrays.Streamed = new StreamedEntry
+        {
+            Images = images,
+            Terrain = arrays,
+            Name = "Terrain layer arrays",
+            Levels = levels,
+            TailLevel = tail,
+            Resident = tail,
+            Requested = -1,
+        };
+        Streamer.Register(arrays.Streamed);
+        return true;
     }
 
     private TerrainSplatArrays AcquireSplatArrays(TerrainSplatMaterial3D material)

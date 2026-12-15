@@ -1,7 +1,8 @@
 # Proposal: Texture mip streaming under a memory budget
 
-**Status:** accepted; phase 1 shipped, moved to [Texture streaming](../texture-streaming.md) (ADR 0302). Phases 2–4
-below are still future: they start after #263's KTX2 loader.
+**Status:** accepted; phases 1–3 shipped and moved to [Texture streaming](../texture-streaming.md) (ADR 0302), with
+their changes from this proposal there. Only phase 4 (per-layer terrain residency, the owner's call) is still future,
+and the M5 measurement on that page shows it would not help (every layer near the camera asks for level 0).
 **Milestone:** none yet (the owner places it). Asked for by [#264](https://github.com/Mainframe-Games/mainframe-engine/issues/264)
 (Walkaway, `Mainframe-Games/solarpunk-colonysim#19`). Needs [#263](https://github.com/Mainframe-Games/mainframe-engine/issues/263)
 (KTX2 and block compression) first.
@@ -186,67 +187,9 @@ The CPU estimate is exact for terrain, whose UVs are analytic, and conservative 
 requests. If that over-request costs too much, two later options are a feedback pass or the occlusion pyramid from
 [GPU-driven rendering](gpu-driven-rendering.md).
 
-### Residency, budget and eviction
+### Residency, swaps and the panel
 
-`TextureResidencyPlanner` is pure CPU and unit-tested with no device, like `FreeListBlock`. Each frame it gets, per
-streamed texture:
-
-- the level count and bytes per level;
-- the resident top level;
-- the request and its last frame;
-- whether a swap is in flight.
-
-It also gets the budget, the unstreamed bytes and the bytes of old images still waiting in the deletion queue. It
-returns at most `N` swaps for the frame. Its rules:
-
-1. **Tail always resident.** Every level of 256 px or less (about 85 KiB for a BC7 chain) loads with the scene and is
-   never dropped.
-2. **Within budget, follow requests finer and keep what is resident.** Resident levels act as a cache: a coarser
-   request does not drop anything while there is room.
-3. **Over budget, drop first** from textures whose resident top is finer than their request, least recently requested
-   first. Then drop from textures not requested for `EvictAfter` (2 s).
-4. **Still over budget,** raise `BudgetBias` by one level. Every request is then one level coarser. The bias falls by
-   one when the bias-free requests would fit in 90% of the budget (hysteresis).
-5. **Pop limit.** A swap moves a texture by one level. The only exception is the initial fill, while a `SceneLoad` is
-   active, which may jump straight to the request.
-6. **Memory in flight counts.** A swap needs `budget − (resident + unstreamed + in flight) ≥ new image bytes`. The old
-   image counts until the deletion queue frees it, `MaxFramesInFlight` frames later.
-7. **Upload cap.** At most 16 MiB of reads and level copies are started per frame (about 1 GB/s at 60 fps). Requests
-   are served finest-gain-per-byte first: the largest drop in level for the nearest textures.
-
-### Swapping an image
-
-Sparse residency is unavailable, so a texture with a new resident range gets a **new image**. It is the same shape as
-an upload today, but allocation-free:
-
-1. **Read (job).** The streamer reserves a range in its own persistently mapped `StreamingStaging` buffer (64 MiB,
-   host-visible). It schedules one `Jobs.Schedule` per frame, one chunk per pending read of at most 4 MiB. The body is
-   cached in a field. Each chunk reads its KTX2 level range straight into the mapped memory through a new internal
-   positional read, `ContentFileHandle.Read(offset, span)`:
-   - in a pack, `RandomAccess` on the pack handle with in-place AES-CTR, 0 B;
-   - for a loose file, a `SafeFileHandle` kept in a 64-entry LRU, so file-descriptor limits hold.
-
-   Handles are opened when the texture registers, on the loader thread.
-2. **Complete (main thread, next frame's `PrepareFrame`).** The streamer completes the handle (normally finished long
-   before) and creates the image with the new level range. It enqueues two new `UploadQueue` ops:
-   - `CopyImageLevels`: the old image's retained levels into the new one, with `vkCmdCopyImage`;
-   - `UploadImageLevel`: from a caller-owned buffer range into one level of every layer, with no staging copy.
-
-   The upload queue records both at the next frame start, with its usual barrier batches.
-3. **Swap.** `TextureGpu` (or `Texture2DArrayGpu`) points at the new image and bumps `Generation`. Material sets
-   rewrite as today, and the old image goes to the deletion queue.
-4. **No managed allocation.** Swaps do not create `GpuImage`/`GpuTexture` objects. A streamed texture holds its image,
-   view and allocation in a reused internal shell (`GpuImage.Replace`, internal, for streamer-owned images only). The
-   sampler is created once with `MaxLod` = the full chain, so it never changes. The view covers the resident range, so
-   sampling clamps to what is there.
-
-Images get smaller as well as larger: a drop creates the smaller image and copies the kept levels into it.
-
-The frame order does not change:
-
-- `PrepareFrame` gathers requests, plans, completes last frame's reads and starts swaps, then schedules this frame's
-  reads.
-- `BeginFrame` records the copies.
+Shipped in phases 2 and 3: see [Texture streaming](../texture-streaming.md#residency).
 
 ### Terrain layers
 
@@ -276,108 +219,12 @@ Walkaway's measurement on the M5 misses the budget. A runtime virtual texture is
   It still needs the near source levels resident, so it is not a memory feature. It is a separate proposal built on the
   macro texture.
 
-### Dev overlay
+## Scenarios and testing
 
-There is a new built-in panel, `textures` ("Textures"), collapsed by default:
+Phases 1–3's scenarios and tests are on [Texture streaming](../texture-streaming.md#tests). Phase 4 would add:
 
-- a budget bar (resident of budget MB);
-- streamed, unstreamed and in-flight MB;
-- pending reads and the budget bias;
-- the ten largest textures with name, full size, resident size (for example "2048 of 8192") and requested size.
-  Terrain arrays show per-layer requests.
-
-It refreshes at 4 Hz through reused rows (`BindList`), with cached names, and its numbers come from the
-`TextureStreamingStats` snapshot. With streaming off it still lists resident textures and what streaming would request,
-which is phase 1's measurement.
-
-## Scenarios
-
-Phase 1 (request signal and measurement):
-
-- Given a 1 m quad with a 1024² texture across its UVs, seen square-on by a 90° camera with a 1024-px-tall render,
-  when the quad is 2 m away, then the texture's requested level is 2. At 8 m it is 4, and within 0.5 m it is 0.
-  Test: `RequestedMipFollowsDistance`.
-- Given the same quad with `UvScale` (4, 4), when it is 8 m away, then the request is level 6, because more texels
-  share each pixel. A node scaled ×4 with `UvScale` 1 asks for level 2. Test:
-  `RequestedMipFollowsUvDensityScaleAndNodeScale`.
-- Given one texture on two meshes at 2 m and 20 m, when the frame is prepared, then its request is the finer of the
-  two. Test: `SharedTextureTakesTheFinestRequest`.
-- Given a textured mesh outside the frustum, when the frame is prepared, then it adds no request and its texture's
-  `LastRequestedFrame` does not move. Test: `CulledSurfacesRequestNothing`.
-- Given a camera moving at 10 m/s toward a quad 8 m away, when the frame is prepared, then the request is the level for
-  3 m (0.5 s lookahead). Test: `RequestsLookAheadAlongCameraMotion`.
-- Given a splat material with 8192² layers and layer 0 tiled at 4 m, and a 75° camera with a 1898-px-tall render,
-  when the camera is 1.7 m above a chunk painted with layer 0, then layer 0's request is level 1. Past `FarDistance` it uses `TilingMeters × FarTilingScale`.
-  Test: `TerrainLayerRequestUsesTilingAndBand`.
-- Given a layer painted only on chunks outside the view, when the frame is prepared, then that layer requests nothing.
-  Test: `TerrainLayerAbsentFromVisibleChunksRequestsNothing`.
-- Given a paint stroke that adds layer 3 to a visible chunk, when the stroke ends, then the chunk's layer mask has
-  layer 3 and the next frame requests it. Test: `PaintingUpdatesTheChunkLayerMask`.
-
-Phase 2 (`Texture2D` streaming):
-
-- Given `textureStreaming` on and a 4096² KTX2 texture with stored mips, when its scene finishes loading, then only
-  its tail (256² and smaller) is resident before the first draw. Test: `StreamedTextureLoadsItsTailFirst`.
-- Given that texture requested at level 1 with room in the budget, when frames pass, then its resident top level
-  reaches 1, one level per swap, and never goes finer than 1. Test: `ResidentMipsFollowTheRequestedLevel` (render
-  test; the issue's acceptance test).
-- Given a texture resident at level 1 whose request becomes level 4, when the budget has room, then it stays at level 1.
-  Test: `LevelsStayWhileTheBudgetHasRoom`.
-- Given two textures over budget, one requested this frame and one last requested 3 s ago, when the frame is planned,
-  then the older one drops first, one level per swap, until the total fits. Test:
-  `OverBudgetDropsLeastRecentlyRequestedFirst`.
-- Given requests whose total exceeds the budget with every texture in view, when the frame is planned, then
-  `BudgetBias` rises until they fit, every request coarsens by the bias, and `OverBudget` is true. Test:
-  `OverBudgetRaisesTheBiasUniformly`.
-- Given a swap of a 64 MiB level, when the next frame is planned, then the old image still counts against the budget
-  until the deletion queue frees it. Test: `SwapsCountTheOldImageUntilFreed`.
-- Given a texture requested at level 0 while three levels are missing, after the scene load, when frames pass, then
-  each swap adds one level. Test: `ResidentLevelGainsOneLevelPerSwap`.
-- Given `textureStreaming` off, when a KTX2 texture loads, then its whole chain is resident, as today. Test:
-  `StreamingOffLoadsFullChains`.
-- Given `textureStreaming` on and a PNG texture, when it loads, then it is resident whole and counted in
-  `UnstreamedBytes`. Test: `NonKtxTexturesStayResident`.
-- Given a streamed texture inside an encrypted `Assets.mfpak`, when a level is read, then the bytes match the loose
-  file's and the worker allocates 0 B. Test: `StreamedLevelReadsFromAnEncryptedPack`.
-- Given a streamed texture with reads in flight, when it is freed, then its reads are dropped when they complete, its
-  staging range is released and nothing is uploaded. Test: `FreedTextureDropsItsReads`.
-- Given `RenderServer.TextureBudgetMB` lowered at run time, when the next frames are planned, then residency shrinks to
-  the new budget. Test: `BudgetChangeAtRunTimeShrinksResidency`.
-
-Phase 3 (terrain arrays):
-
-- Given a splat material with six cooked 8192² BC7/BC5 layers, streaming on and a 512 MB budget, when the camera stands 1.7 m
-  above a chunk of layer 0, then the three arrays are resident from level 1, and resident bytes stay within 512 MB.
-  Test: `TerrainArraysFollowTheFinestLayerRequest`.
-- Given those arrays at level 1, when the camera moves to 300 m and another streamed texture needs the room, then the
-  arrays drop first: no layer requests finer than level 6. Test: `TerrainArraysYieldToTheBudget`.
-- Given streaming on, when `LayerTextureSize` is set to 8192, then it is kept. With streaming off it clamps to 4096.
-  Test: `LayerTextureSizeAllows8192WhenStreaming`.
-- Given a streamed splat material, when it is packed, then its `Texture2DArray`s hold no managed pixels. Test:
-  `StreamedTerrainArraysKeepNoCpuPixels`.
-- Given a macro-textured terrain with cooked layers, when the macro bakes, then it reads each layer's 32² level from
-  the cooked files and decodes no source image. Test: `MacroBakeReadsTheCookedTail`.
-
-## Testing
-
-- **Unit, no GPU:** the request maths and the UV density metric (`TextureMipRequestTests`); `TextureResidencyPlanner`
-  (every phase 2 policy scenario runs against the pure planner); the KTX2 level-range reader on loose files and packs;
-  the chunk layer masks.
-- **Render tests** (`MainframeEngine.RenderTests`, both golden sets):
-  - `texture-streaming`: a ground plane with a mip-coloured KTX2 texture (each level a flat colour), with the camera at
-    three distances after settling. The goldens show the expected level bands. `ResidentMipsFollowTheRequestedLevel`
-    reads the residency and asserts it as well.
-  - `terrain-streaming` (phase 3): a small splat terrain with cooked layers, first-person and high cameras.
-- **Allocation gate:** a render-host scene `texture-streaming-walk`, where the camera moves along a path over streamed
-  textures and a streamed terrain with a budget small enough that swaps and evictions happen during the gated frames.
-  0 B on the main thread and the job workers (ADR 0293's gate), with the Textures panel visible.
-- **Validation gate:** the same scenes, with no messages. The level copies and swaps use barriers in the upload queue's
-  batches.
-- **Benchmark:** `TextureStreamingBenchmarks.Plan2000Textures` and `.Requests10000Draws`, both 0 B, added to
-  `baseline.json`.
-- **Docs:** a new `docs/design/texture-streaming.md` when phase 2 ships (this page moves there); the texture rows of
-  [Asset pipeline](../asset-pipeline.md#textures), [Terrain](../terrain.md), [Dev overlay](../dev-overlay.md) and the
-  `rendering` keys in [Project and GameHost](../project-and-gamehost.md); the landing page and README.
+- Given two layers, one requested at level 1 and one only on distant chunks, when the frame is planned, then the near
+  layer's tier is resident from level 1 and the far layer's from its own request.
 
 ## Human checklist
 
@@ -389,13 +236,13 @@ Phase 3 (terrain arrays):
 
 ## Task list
 
-- [ ] **Phase 0 (prerequisite, #263, not this proposal):** KTX2 import and load with stored mips, smallest first, read
+- [x] **Phase 0 (prerequisite, #263, not this proposal; shipped as ADR 0301):** KTX2 import and load with stored mips, smallest first, read
       level by level. Agree with #263 on the layout and supercompression (see Open questions).
 - [x] **Phase 1, request signal and measurement** (shipped, [Texture streaming](../texture-streaming.md), with its
       changes from this proposal): UV density on `MeshGpu`; per-texture requests in `PrepareFrame`;
       chunk layer masks and terrain requests; lookahead; the Textures panel showing requested vs resident with streaming
       off. Tests above. Ships alone: it tells Walkaway what streaming would save before any residency code.
-- [ ] **Phase 2, `Texture2D` streaming:**
+- [x] **Phase 2, `Texture2D` streaming** (shipped):
       - `rendering.textureStreaming`/`textureBudgetMB`;
       - the tail at load;
       - `ContentFileHandle` positional reads;
@@ -406,7 +253,7 @@ Phase 3 (terrain arrays):
       - `TextureStreamingStats`.
 
       Render tests, gates, benchmark, docs.
-- [ ] **Phase 3, terrain arrays:** cooked per-layer KTX2 (unless #263 provides them); whole-array residency;
+- [x] **Phase 3, terrain arrays** (shipped; the macro bake still reads the sources): cooked per-layer KTX2 (unless #263 provides them); whole-array residency;
       `LayerTextureSize` up to 8192; the macro bake from the tail; no managed pixels. Measure Walkaway on the M5 and
       report the numbers against the budget.
 - [ ] **Phase 4 (only if phase 3 misses the budget; the owner decides):** per-layer residency through two size tiers
@@ -414,7 +261,9 @@ Phase 3 (terrain arrays):
 
 ## Open questions
 
-All for the owner unless noted.
+All for the owner unless noted. Phases 2–3 took the recommended answers: streaming off by default, a fixed 1024 MB
+budget, no supercompression, packed layers from the texture cache (not #263's cook), one level per swap with no fade,
+I/O on `Jobs`, constant timings ([ADR 0302](../../../memory/decisions/0302-texture-mip-requests.md)'s amendment).
 
 1. **Defaults.**
    - `textureStreaming` is off in phase 2. Should it turn on by default once Walkaway signs off?

@@ -53,10 +53,10 @@ public sealed unsafe class GpuImage : IDisposable
         View = view;
     }
 
-    public Image Handle { get; }
-    public ImageView View { get; }
-    public GpuAllocation Allocation { get; }
-    public GpuImageDesc Description { get; }
+    public Image Handle { get; private set; }
+    public ImageView View { get; private set; }
+    public GpuAllocation Allocation { get; private set; }
+    public GpuImageDesc Description { get; private set; }
     public Format Format => Description.Format;
     public uint Width => Description.Width;
     public uint Height => Description.Height;
@@ -123,6 +123,71 @@ public sealed unsafe class GpuImage : IDisposable
             ctx.Allocator.Free(allocation);
             throw;
         }
+    }
+
+    /// <summary>
+    /// An image, its memory and its default view without a <see cref="GpuImage"/> around them (texture streaming, ADR
+    /// 0302: a streamed texture's next image is built over several frames, then <see cref="Replace"/>d into its shell, so a
+    /// swap allocates no managed object). Free them with <see cref="DestroyParts"/> unless they are adopted.
+    /// </summary>
+    internal static (Image Image, GpuAllocation Allocation, ImageView View) CreateParts(IVulkanContext ctx, in GpuImageDesc desc)
+    {
+        var vk = ctx.Vk;
+        var info = new ImageCreateInfo
+        {
+            SType = StructureType.ImageCreateInfo,
+            Flags = desc.Flags,
+            ImageType = ImageType.Type2D,
+            Format = desc.Format,
+            Extent = new Extent3D(desc.Width, desc.Height, 1),
+            MipLevels = desc.MipLevels,
+            ArrayLayers = desc.ArrayLayers,
+            Samples = SampleCountFlags.Count1Bit,
+            Tiling = ImageTiling.Optimal,
+            Usage = desc.Usage,
+            SharingMode = SharingMode.Exclusive,
+            InitialLayout = ImageLayout.Undefined,
+        };
+        vk.CreateImage(ctx.Device, in info, null, out var image).Check("vkCreateImage (streamed)");
+        GpuAllocation allocation = default;
+        try
+        {
+            vk.GetImageMemoryRequirements(ctx.Device, image, out var req);
+            allocation = ctx.Allocator.Allocate(req, GpuMemoryUsage.DeviceLocal, GpuResourceKind.Optimal);
+            vk.BindImageMemory(ctx.Device, image, allocation.Memory, allocation.Offset).Check("vkBindImageMemory (streamed)");
+            var view = CreateViewHandle(ctx, image, desc.Format, FormatInfo.ViewAspect(desc.Format), desc.ViewType, 0, desc.ArrayLayers, 0, desc.MipLevels);
+            return (image, allocation, view);
+        }
+        catch
+        {
+            vk.DestroyImage(ctx.Device, image, null);
+            ctx.Allocator.Free(allocation);
+            throw;
+        }
+    }
+
+    /// <summary>Hands parts from <see cref="CreateParts"/> to the deletion queue.</summary>
+    internal static void DestroyParts(IVulkanContext ctx, Image image, GpuAllocation allocation, ImageView view)
+    {
+        ctx.Deletions.Enqueue(GpuDeletion.Of(view));
+        ctx.Deletions.Enqueue(GpuDeletion.Of(image, allocation));
+    }
+
+    /// <summary>
+    /// Adopts parts from <see cref="CreateParts"/> described by <paramref name="desc"/> and hands the current image, its
+    /// views and memory to the deletion queue: the same object now stands for the new image (streamed textures only).
+    /// </summary>
+    internal void Replace(in GpuImageDesc desc, Image image, GpuAllocation allocation, ImageView view)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var deletions = _ctx.Deletions;
+        foreach (var extra in _extraViews)
+            deletions.Enqueue(GpuDeletion.Of(extra));
+        _extraViews.Clear();
+        _formatView = default;
+        deletions.Enqueue(GpuDeletion.Of(View));
+        deletions.Enqueue(GpuDeletion.Of(Handle, Allocation));
+        (Description, Handle, Allocation, View) = (desc, image, allocation, view);
     }
 
     /// <summary>

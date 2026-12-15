@@ -2,8 +2,9 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted
-- **Docs:** docs/design/texture-streaming.md, docs/design/future/texture-streaming.md (phases 2–4),
-  memory/plans/2026-12-15-texture-mip-requests.md
+- **Docs:** docs/design/texture-streaming.md, docs/design/future/texture-streaming.md (phase 4),
+  memory/plans/2026-12-15-texture-mip-requests.md, memory/plans/2026-12-15-texture-streaming.md
+- **Amended:** 2026-12-16, phases 2 and 3 (below)
 
 ## Context
 
@@ -46,5 +47,33 @@ proposals with their recommended answers; phase 1 ships alone (open question 2).
 
 ## Revisit when
 
-- Phase 2 starts (after #263's KTX2 loader): requests on with `textureStreaming`, the stats struct made public.
+- Phase 2 starts (after #263's KTX2 loader): requests on with `textureStreaming`, the stats struct made public (done,
+  see the amendment).
 - The CPU estimate is visibly wrong for a game's meshes (heavily non-uniform UV density inside one surface).
+
+## Amendment 2026-12-16: phases 2 and 3
+
+#263's KTX2 and block compression shipped (ADR 0301), so streaming followed with the proposal's recommended answers.
+
+- **`rendering.textureStreaming` (off by default) and `rendering.textureBudgetMB` (1024, a fixed default, not half the
+  heap)**, also on `RenderServer`; `TextureStreamingStats` is public. Requests run whenever streaming is on.
+- **What streams:** KTX2 with stored mips from the texture's own file, the export's cooked file or the per-machine
+  texture cache; the tail (256 px or less) loads with the scene. Everything else counts whole as unstreamed.
+- **Swaps create a new image** (no sparse residency on MoltenVK): kept levels copied on the GPU, the new level read in
+  pieces of block rows (4 MiB, 16 MiB a frame) on `Jobs` into a 64 MiB mapped staging ring, through positional reads of
+  loose files or the encrypted pack. The `GpuImage` shell is reused; 0 B per frame.
+- **`TextureResidencyPlanner`, pure and unit-tested:** one level per swap always (no initial-fill jump), resident levels
+  kept while there is room, over budget least-recently-requested drops then a shared bias with 90 % hysteresis, in-flight
+  and pending-free bytes counted, and stale entries making room for a waiting gain.
+- **Terrain arrays stream whole** (one entry for the three arrays), from each layer's own chain or a cache encode at
+  `LayerTextureSize`; heights from their own cache entry. `LayerTextureSize` goes to 8192 when streaming, whole packs stop
+  at 4096. Phase 4 (per-layer residency) is skipped: on the M5 four 8K layers in first person ask for level 0 (1195 MiB)
+  and the budget bias serves them at level 1 (299 MiB) inside the default 1024 MB; per-layer tiers would not help, since
+  every layer is painted near the camera.
+- **I/O on the job workers**, not a reader thread; the workers now start warm so sporadic jobs allocate nothing in gated
+  frames.
+- **Pops:** one level per swap, no fade (open question 5 stays for the human check).
+
+Ruled out: sparse residency (unavailable on the reference machine); a dedicated reader thread (one pool, profiler lanes,
+gated allocations); jumping straight to the request after a load (one level a frame is fast enough and keeps the pop
+rule simple); a 64-handle file LRU (deferred until a game streams thousands of files).

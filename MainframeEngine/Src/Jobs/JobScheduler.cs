@@ -77,8 +77,9 @@ internal sealed class JobScheduler : IDisposable
     public int ThreadSlots => _workerCount + 1;
 
     /// <summary>
-    /// Bytes the worker threads allocated so far (each worker's total as of the end of its last run). For the allocation
-    /// gates: <see cref="GC.GetAllocatedBytesForCurrentThread"/> sees only the calling thread.
+    /// Bytes the worker threads allocated in jobs so far (each worker's total as of the end of its last run, from the end of
+    /// its start-up). For the allocation gates: <see cref="GC.GetAllocatedBytesForCurrentThread"/> sees only the calling
+    /// thread.
     /// </summary>
     public long WorkerAllocatedBytes
     {
@@ -400,8 +401,10 @@ internal sealed class JobScheduler : IDisposable
 
     private void RemoveActiveLocked(Job job)
     {
-        var index = Array.IndexOf(_active, job, 0, _activeCount);
-        if (index < 0)
+        var index = 0; // not Array.IndexOf: its first call creates EqualityComparer<Job>.Default, in whichever frame that is
+        while (index < _activeCount && _active[index] != job)
+            index++;
+        if (index == _activeCount)
             return;
         Array.Copy(_active, index + 1, _active, index, _activeCount - index - 1);
         _active[--_activeCount] = null!;
@@ -448,6 +451,15 @@ internal sealed class JobScheduler : IDisposable
     {
         var index = (int)state!;
         Profiler.SetThreadName($"{_threadName} {index}");
+        // The start-up bytes (the name), a first run of the chunk path (thread statics) and a thread's first Monitor.Wait (it
+        // allocates) count from now, not in whichever gated window this worker first gets a job: jobs scheduled now and then
+        // (texture streaming's reads) reach some workers long after the others.
+        // Reported relative to the end of that start-up, so a thread the OS starts late, inside a gated window, adds nothing
+        // there either; a restarted worker (WorkerCount raised again) continues its index's total.
+        RunChunks(new Job(-1) { Chunk = s_warmUp, Chunks = 1 }, index);
+        lock (_lock)
+            Monitor.Wait(_lock, 0);
+        var baseline = GC.GetAllocatedBytesForCurrentThread() - Volatile.Read(ref _workerAllocated[index]);
         lock (_lock)
         {
             while (true)
@@ -469,7 +481,7 @@ internal sealed class JobScheduler : IDisposable
                 }
                 finally
                 {
-                    Volatile.Write(ref _workerAllocated[index], GC.GetAllocatedBytesForCurrentThread());
+                    Volatile.Write(ref _workerAllocated[index], GC.GetAllocatedBytesForCurrentThread() - baseline);
                     Monitor.Enter(_lock);
                     LeaveLocked(job);
                 }
@@ -477,6 +489,15 @@ internal sealed class JobScheduler : IDisposable
         }
 
         Profiler.SetThreadName(null);
+    }
+
+    private static readonly IJobChunk s_warmUp = new WarmUp();
+
+    private sealed class WarmUp : IJobChunk
+    {
+        public void Execute(int chunk, int thread)
+        {
+        }
     }
 
     private sealed class Job(int slot)

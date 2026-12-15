@@ -122,9 +122,11 @@ repo's `just forest` runs `Forest Demo.app`).
   and `DecalAtlas.cs`, `Assets/Shaders/include/decals.slang`, set 0 bindings 8 and 9), `.hdr` sky panoramas
   (`Rendering/Sky/HdrImage.cs`); generated LODs through meshoptimizer (ADR 0256: `Rendering/Meshes/MeshSimplifier.cs`,
   `ModelLods.Generate`, the `mfmeshopt` shim in `Native/MeshOpt`); PBR is the default shading (ADR 0255:
-  `StandardMaterial3D` v2, `.mfmeta` `format` 2; texture mip requests, texture streaming phase 1 (ADR 0302:
-  `Rendering/Streaming/` `TextureMipRequest` + `TextureReport`, `Rendering/Meshes/MeshRenderer.TextureRequests.cs`,
-  `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`); clouds and cloud shadows
+  `StandardMaterial3D` v2, `.mfmeta` `format` 2; texture streaming (ADR 0302, `rendering.textureStreaming`/`textureBudgetMB`:
+  `Rendering/Streaming/` `TextureMipRequest`, `TextureResidencyPlanner` (pure policy), `TextureStreamer` (job reads into
+  mapped staging, one-level swaps) and `TextureReport`, `Core/Content/ContentFileHandle.cs` (positional reads, packs
+  included), `Rendering/Meshes/MeshRenderer.TextureRequests.cs`, `TerrainLayerPacker.Streaming.cs` (terrain arrays from
+  per-layer KTX2, up to 8192), `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`); clouds and cloud shadows
   on the physical sky (ADR 0297: `Rendering/Sky/CloudField.cs`, `Assets/Shaders/include/clouds.slang`, the baked field at set 0 binding 12,
   `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/design/clouds.md`)
 - Particles (ADR 0206): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, CPU),

@@ -387,7 +387,8 @@ public static class ProjectSettingsFormat
             && s.TaaSharpness == d.TaaSharpness && s.WaterSsr == d.WaterSsr && s.WaterSsrMaxDistance == d.WaterSsrMaxDistance && s.VolumetricFogQuality == d.VolumetricFogQuality
             && s.CloudQuality == d.CloudQuality
             && s.Scaling3DMode == d.Scaling3DMode
-            && s.Scaling3DScale == d.Scaling3DScale && s.FsrSharpness == d.FsrSharpness && s.MeshLodThreshold == d.MeshLodThreshold)
+            && s.Scaling3DScale == d.Scaling3DScale && s.FsrSharpness == d.FsrSharpness && s.MeshLodThreshold == d.MeshLodThreshold
+            && s.TextureStreaming == d.TextureStreaming && s.TextureBudgetMB == d.TextureBudgetMB)
             return;
         w.WriteStartObject("rendering");
         if (s.Exposure != d.Exposure)
@@ -414,6 +415,10 @@ public static class ProjectSettingsFormat
             w.WriteNumber("fsrSharpness", s.FsrSharpness);
         if (s.MeshLodThreshold != d.MeshLodThreshold)
             w.WriteNumber("meshLodThreshold", s.MeshLodThreshold);
+        if (s.TextureStreaming != d.TextureStreaming)
+            w.WriteBoolean("textureStreaming", s.TextureStreaming);
+        if (s.TextureBudgetMB != d.TextureBudgetMB)
+            w.WriteNumber("textureBudgetMB", s.TextureBudgetMB);
         if (s.CanvasClearColor is { } c)
             WriteFloats(w, "canvasClearColor", [c.X, c.Y, c.Z, c.W]);
         w.WriteEndObject();
@@ -854,7 +859,10 @@ public static class ProjectSettingsFormat
         private void ReadRendering(JsonObject o, RenderingProjectSettings s)
         {
             Known(o, "rendering.", "exposure", "shadows", "canvasClearColor", "antiAliasing", "taaSharpness", "waterSsr", "waterSsrMaxDistance", "volumetricFogQuality", "cloudQuality",
-                "scaling3DMode", "scaling3DScale", "fsrSharpness", "meshLodThreshold");
+                "scaling3DMode", "scaling3DScale", "fsrSharpness", "meshLodThreshold", "textureStreaming", "textureBudgetMB");
+            s.TextureStreaming = Bool(o, "textureStreaming", "rendering.textureStreaming", s.TextureStreaming);
+            var budget = (int)Long(o, "textureBudgetMB", "rendering.textureBudgetMB", s.TextureBudgetMB, 16, 1 << 20);
+            Guard("rendering.textureBudgetMB", () => s.TextureBudgetMB = budget);
             s.AntiAliasing = EnumValue(o, "antiAliasing", "rendering.antiAliasing", s.AntiAliasing);
             s.WaterSsr = EnumValue(o, "waterSsr", "rendering.waterSsr", s.WaterSsr);
             var ssrDistance = Float(o, "waterSsrMaxDistance", "rendering.waterSsrMaxDistance", s.WaterSsrMaxDistance);

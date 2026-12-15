@@ -119,6 +119,12 @@ public sealed record TextureImportSettings
     /// </summary>
     public TextureCompressionMode Compression { get; init; } = TextureCompressionMode.None;
 
+    /// <summary>
+    /// Texture streaming (ADR 0302): with <c>rendering.textureStreaming</c> on, a KTX2 (or cooked, or cached) texture with
+    /// stored mips streams its levels. <c>"streaming": false</c> keeps this one whole (a sign the game zooms to).
+    /// </summary>
+    public bool Streaming { get; init; } = true;
+
     /// <summary>Reads the settings of <paramref name="meta"/> (defaults when null or absent).</summary>
     public static TextureImportSettings FromMeta(AssetMeta? meta, string? where = null)
     {
@@ -142,6 +148,7 @@ public sealed record TextureImportSettings
                     "preserveAlphaCoverage" => settings with { PreserveAlphaCoverage = value.GetBoolean() },
                     "alphaCoverageCutoff" => settings with { AlphaCoverageCutoff = Math.Clamp(value.GetSingle(), 0.01f, 0.99f) },
                     "compression" => settings with { Compression = ParseEnum<TextureCompressionMode>(value) },
+                    "streaming" => settings with { Streaming = value.GetBoolean() },
                     _ => Unknown(settings, key, where),
                 };
             }
@@ -155,7 +162,15 @@ public sealed record TextureImportSettings
     }
 
     /// <summary>The settings as a <c>.mfmeta</c> "settings" object.</summary>
-    public Dictionary<string, JsonElement> ToMetaSettings() => new(StringComparer.Ordinal)
+    public Dictionary<string, JsonElement> ToMetaSettings()
+    {
+        var settings = AllMetaSettings();
+        if (!Streaming)
+            settings["streaming"] = JsonSerializer.SerializeToElement(false, AssetJsonContext.Default.Boolean);
+        return settings;
+    }
+
+    private Dictionary<string, JsonElement> AllMetaSettings() => new(StringComparer.Ordinal)
     {
         ["colorSpace"] = JsonSerializer.SerializeToElement(Lower(ColorSpace), AssetJsonContext.Default.String),
         ["mipmaps"] = JsonSerializer.SerializeToElement(Mipmaps, AssetJsonContext.Default.Boolean),

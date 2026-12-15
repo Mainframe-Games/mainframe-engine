@@ -165,6 +165,21 @@ public sealed class Texture2DArray : Resource
 internal sealed class Texture2DArrayGpu(IVulkanContext ctx, Texture2DArray texture, TextureColorSpace colorSpace) : IDisposable
 {
     private int _uploadedVersion;
+    private bool _adopted;
+
+    /// <summary>
+    /// An array over an image the caller built (a streamed terrain array, ADR 0302): it holds no pixels and is never
+    /// re-uploaded; the streamer swaps its image and bumps <see cref="Generation"/>.
+    /// </summary>
+    public Texture2DArrayGpu(IVulkanContext ctx, GpuTexture gpu, TextureColorSpace colorSpace) : this(ctx, new Texture2DArray(), colorSpace)
+    {
+        Gpu = gpu;
+        _adopted = true;
+        Generation = 1;
+    }
+
+    /// <summary>The streamer swapped the image.</summary>
+    public void BumpGeneration() => Generation++;
 
     public Texture2DArray Texture { get; } = texture;
     public TextureColorSpace ColorSpace { get; } = colorSpace;
@@ -176,6 +191,8 @@ internal sealed class Texture2DArrayGpu(IVulkanContext ctx, Texture2DArray textu
     /// <summary>Uploads the array if it changed. Returns false when it has no layers.</summary>
     public bool Update()
     {
+        if (_adopted)
+            return Gpu is not null;
         var version = Texture.Version;
         if (version == _uploadedVersion)
             return Gpu is not null;

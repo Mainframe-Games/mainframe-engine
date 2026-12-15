@@ -42,14 +42,17 @@ public sealed unsafe class GpuTexture : IDisposable
         Image = image;
         Sampler = sampler;
         ColorSpace = colorSpace;
-        View = view.Handle != 0 ? view : image.View;
+        _view = view;
         _borrowed = borrowed;
     }
 
     public GpuImage Image { get; }
     public Sampler Sampler { get; }
     public TextureColorSpace ColorSpace { get; }
-    public ImageView View { get; }
+    // A borrowed texture's own view; otherwise the image's default view, read each time (streamed images are replaced).
+    private readonly ImageView _view;
+
+    public ImageView View => _view.Handle != 0 ? _view : Image.View;
     public uint Width => Image.Width;
     public uint Height => Image.Height;
 
@@ -116,13 +119,21 @@ public sealed unsafe class GpuTexture : IDisposable
     /// (<see cref="IVulkanContext.SupportsSampledFormat"/>).
     /// </summary>
     public static GpuTexture CreateFromLevels(IVulkanContext ctx, CompressedImage levels, TextureColorSpace colorSpace,
-        TextureSampling sampling, bool arrayView = false)
+        TextureSampling sampling, bool arrayView = false) => CreateFromLevels(ctx, levels, colorSpace, sampling, arrayView, 0);
+
+    /// <summary>
+    /// <see cref="CreateFromLevels(IVulkanContext, CompressedImage, TextureColorSpace, TextureSampling, bool)"/> with a
+    /// sampler for <paramref name="samplerLevels"/> levels (a streamed texture's full chain, ADR 0302: its sampler never
+    /// changes as its images do; 0: the image's levels).
+    /// </summary>
+    internal static GpuTexture CreateFromLevels(IVulkanContext ctx, CompressedImage levels, TextureColorSpace colorSpace,
+        TextureSampling sampling, bool arrayView, int samplerLevels)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(levels);
         var format = FormatInfo.InColorSpace(levels.Format, colorSpace);
         var image = GpuImage.Create(ctx, new GpuImageDesc((uint)levels.Width, (uint)levels.Height, format,
-            ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit)
+            ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | (samplerLevels > 0 ? ImageUsageFlags.TransferSrcBit : 0))
         {
             ArrayLayers = (uint)levels.Layers,
             MipLevels = (uint)levels.Levels,
@@ -133,7 +144,7 @@ public sealed unsafe class GpuTexture : IDisposable
         {
             ctx.Uploads.UploadImageLevels(image, levels);
             ctx.Uploads.FlushIfRecording();
-            sampler = CreateSampler(ctx, sampling, (uint)levels.Levels);
+            sampler = CreateSampler(ctx, sampling, (uint)Math.Max(levels.Levels, samplerLevels));
         }
         catch
         {

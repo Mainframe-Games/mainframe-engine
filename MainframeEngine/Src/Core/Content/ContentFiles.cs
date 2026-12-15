@@ -120,6 +120,19 @@ public static class ContentFiles
         return new FileStream(full, FileMode.Open, FileAccess.Read, share, bufferSize);
     }
 
+    /// <summary>
+    /// A handle for positional reads of a content file (texture streaming, ADR 0302): a pack's stored entry reads and
+    /// decrypts in place, a disk file reads through <see cref="RandomAccess"/>; reads allocate nothing. Missing files throw
+    /// as <see cref="OpenRead"/> does.
+    /// </summary>
+    internal static ContentFileHandle OpenHandle(string path)
+    {
+        var full = Full(path);
+        if (UnderAnyMount(full))
+            return new ContentFileHandle(OpenRead(full));
+        return new ContentFileHandle(File.OpenHandle(full, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess));
+    }
+
     /// <summary>A content file's bytes.</summary>
     public static byte[] ReadAllBytes(string path)
     {

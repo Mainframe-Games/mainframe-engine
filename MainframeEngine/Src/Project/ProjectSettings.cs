@@ -569,6 +569,28 @@ public sealed class RenderingProjectSettings
     } = RenderScaling.DefaultFsrSharpness;
 
     /// <summary>
+    /// Texture mip streaming (ADR 0302, docs/design/texture-streaming.md; <see cref="RenderServer.TextureStreaming"/>):
+    /// KTX2 textures with stored mips load their small levels with the scene and stream finer ones as the camera needs
+    /// them, under <see cref="TextureBudgetMB"/>. Off by default.
+    /// </summary>
+    public bool TextureStreaming { get; set; }
+
+    /// <summary>
+    /// The GPU memory streamed textures and everything resident whole may take, MB (<see cref="RenderServer.TextureBudgetMB"/>;
+    /// default 1024). Only with <see cref="TextureStreaming"/>.
+    /// </summary>
+    public int TextureBudgetMB
+    {
+        get;
+        set
+        {
+            if (value < 16)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The texture budget must be at least 16 MB.");
+            field = value;
+        }
+    } = 1024;
+
+    /// <summary>
     /// Opaque background of the 2D canvas (<see cref="CanvasServer.ClearColor"/>; a 2D game: Godot's viewport clear colour,
     /// gamma-space RGBA), or null (default) to draw the canvas over the 3D scene.
     /// </summary>

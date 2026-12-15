@@ -49,10 +49,14 @@ public sealed class TerrainSplatMaterial3D : Material
         }
     }
 
-    /// <summary>Width and height (pixels) of every packed layer image; textures of other sizes are resampled.</summary>
+    /// <summary>
+    /// Width and height (pixels) of every packed layer image; textures of other sizes are resampled. Above 4096 (up to
+    /// 8192) the arrays need texture streaming (<c>rendering.textureStreaming</c>, block-compressed layers; ADR 0302): they
+    /// stream at this size, within the device's image limit, and otherwise load whole at 4096.
+    /// </summary>
     [ExportGroup("Textures")]
-    [Export(Range = "64,4096,1")]
-    public int LayerTextureSize { get; set => Set(ref field, Math.Clamp(value, 4, 4096)); } = 1024;
+    [Export(Range = "64,8192,1")]
+    public int LayerTextureSize { get; set => Set(ref field, Math.Clamp(value, 4, 8192)); } = 1024;
 
     /// <summary>Slope (degrees from flat) where triplanar projection starts to fade in.</summary>
     [ExportGroup("Projection")]

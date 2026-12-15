@@ -103,6 +103,28 @@ internal sealed class TerrainSplatArrays
     /// <summary>Per layer: the frame of <see cref="LayerRequests"/> (0: never requested).</summary>
     public readonly ulong[] LayerRequestFrames = new ulong[TerrainData.MaxLayers];
 
+    /// <summary>The streamed entry while the arrays stream as one (ADR 0302 phase 3), else null.</summary>
+    public StreamedEntry? Streamed;
+
+    /// <summary>The streamer <see cref="Streamed"/> is registered with.</summary>
+    public TextureStreamer? Streamer;
+
+    /// <summary>The size the layers were packed at (the request maths use it; 0 before the first pack).</summary>
+    public int LayerSize;
+
+    /// <summary>The bytes of the arrays' images.</summary>
+    public ulong ResidentBytes() => (Albedo?.Gpu?.Image.Allocation.Size ?? 0) + (Normal?.Gpu?.Image.Allocation.Size ?? 0) +
+                                    (Orm?.Gpu?.Image.Allocation.Size ?? 0) + (Height?.Gpu?.Image.Allocation.Size ?? 0);
+
+    /// <summary>The streamer swapped the arrays' images: every terrain drawing them rewrites its set.</summary>
+    public void BumpGenerations()
+    {
+        Albedo?.BumpGeneration();
+        Normal?.BumpGeneration();
+        Orm?.BumpGeneration();
+        Height?.BumpGeneration();
+    }
+
     /// <summary>Takes <paramref name="level"/> as this frame's request of <paramref name="layer"/> when it is finer than the frame's others.</summary>
     public void RequestLayer(int layer, ulong frame, int level)
     {
@@ -120,6 +142,9 @@ internal sealed class TerrainSplatArrays
 
     public void DisposeArrays()
     {
+        if (Streamed is { } entry)
+            Streamer?.Unregister(entry);
+        Streamed = null;
         Albedo?.Dispose();
         Normal?.Dispose();
         Orm?.Dispose();
