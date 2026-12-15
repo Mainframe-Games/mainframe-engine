@@ -33,8 +33,10 @@ internal sealed class JobScheduler : IDisposable
     public static int DefaultWorkerCount => Math.Clamp(Environment.ProcessorCount - 1, 0, MaxWorkers);
 
     [ThreadStatic] private static int t_jobDepth; // > 0 while this thread runs a chunk
+    [ThreadStatic] private static bool t_waitedBefore; // this thread's first Monitor.Wait (it allocates) is behind it
 
     private readonly object _lock = new();
+    private bool _lockWarm; // a thread has blocked entering _lock: its wait event (it allocates) exists
     private readonly string _threadName;
     private Job[] _slots = [];
     private int[] _free = [];
@@ -265,6 +267,14 @@ internal sealed class JobScheduler : IDisposable
         var helping = false;
         lock (_lock)
         {
+            // A thread's first Monitor.Wait allocates its waiter (the gates' 120 B flake). A caller blocks only when a
+            // worker is slow, so that first block, and its bytes, fell in whichever gated frame was slow: warm it now.
+            if (!t_waitedBefore)
+            {
+                t_waitedBefore = true;
+                Monitor.Wait(_lock, 0);
+            }
+
             try
             {
                 while (job.Generation == generation && !job.Done)
@@ -443,7 +453,26 @@ internal sealed class JobScheduler : IDisposable
             if (_alive[index])
                 continue;
             _alive[index] = true;
-            new Thread(WorkerEntry) { IsBackground = true, Name = $"{_threadName} {index}" }.Start(index);
+            var thread = new Thread(WorkerEntry) { IsBackground = true, Name = $"{_threadName} {index}" };
+            thread.Start(index);
+            if (!_lockWarm)
+            {
+                _lockWarm = true;
+                HoldUntilBlocked(thread);
+            }
+        }
+    }
+
+    // A lock's first blocked Enter allocates its wait event (120 B) on the blocked thread, in whichever frame a thread
+    // first found the lock held for long: hold it (the caller does) until this new worker blocks on it in its start-up,
+    // whose bytes no gate counts.
+    private static void HoldUntilBlocked(Thread thread)
+    {
+        var deadline = Environment.TickCount64 + 1000;
+        for (var seen = 0; seen < 2 && Environment.TickCount64 < deadline;)
+        {
+            Thread.Sleep(1);
+            seen = (thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 ? seen + 1 : 0;
         }
     }
 

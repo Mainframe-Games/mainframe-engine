@@ -117,8 +117,11 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
   that has chunks left.
 - A worker starts warm: it runs the chunk path once and waits on the monitor once (a thread's first `Monitor.Wait`
   allocates), then reports its allocations from that point on, so neither a job that reaches a worker for the first time
-  nor a thread the OS starts late shows start-up bytes in a gated frame. The active list is searched without `Array.IndexOf`, whose first call creates
-  `EqualityComparer<T>.Default`.
+  nor a thread the OS starts late shows start-up bytes in a gated frame. Two more first blocks allocate, and came in
+  whichever gated frame was slow (the render gates' 120 B flake): a completing thread's first `Monitor.Wait` (its
+  waiter), so it waits once at its first `Complete`; and the lock's first blocked entry (its wait event, 120 B), so the
+  first worker start holds the lock until the new worker blocks on it. The active list is searched without
+  `Array.IndexOf`, whose first call creates `EqualityComparer<T>.Default`.
 - A job is finished once every chunk was claimed and no thread is still inside it, so `Complete` never returns while a
   worker is still writing.
 - `Engine.OnClose` and `HeadlessHost.Dispose` call `CompleteAll` before freeing the tree, and `GameAssemblyLoader`
@@ -157,8 +160,10 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
 
 - `Tests/MainframeEngine.Tests/JobSystem/JobSchedulerTests.cs`: every chunk once, 0 workers on the completing thread,
   dependencies, whole chains, work while the caller works, the allocation gate (`ScheduleAndCompleteAllocateNothing`:
-  0 B on the caller and on the workers over 100 rounds of a three-job chain), the exclusive thread index (two completers
-  at once), failures, stale handles, refusal inside a job, worker-count changes, zero chunks; `JobProfilerTests`.
+  0 B on the caller and on the workers over 100 rounds of a three-job chain; the first blocks,
+  `ACallersFirstBlockingCompleteAllocatesNothing` and `TheFirstBlockedEntryToTheLockAllocatesNothing`), the exclusive
+  thread index (two completers at once), failures, stale handles, refusal inside a job, worker-count changes, zero
+  chunks; `JobProfilerTests`.
 - `AllocationGate` measures one thread, so the scheduler keeps each worker's `GC.GetAllocatedBytesForCurrentThread`
   total (`JobScheduler.WorkerAllocatedBytes`, read after each run). The render host's allocation gate adds it for every
   scene; the `jobs` scene (`JobsTests`) schedules a chain in `OnPhysicsProcess` and completes it in `OnProcess`.
