@@ -115,8 +115,13 @@ threads. A constraint's data is at most 256 bytes including Jitter2's 32-byte he
 
 - **Locks and limits** use Jitter2's default softness and bias, so a 6-DOF joint feels like the others at its limits.
   Limits are **speculative** (Box2D's): a limited axis is always solved against its nearer limit, and inside the range
-  only stops the body from crossing it this step. Jitter2 prepares constraints each substep with the whole step's dt,
-  so a limit that waited to be crossed let a fast body through by a step's motion.
+  only stops the body from crossing it this step. Jitter2 2.9 prepared constraints each substep with the whole step's
+  dt, so a limit that waited to be crossed let a fast body through by a step's motion.
+- **Timing convention.** Jitter2 2.10 passes a `TimeStep` and moved its own constraints to the substep's dt for
+  softness and force caps. The engine's constraints (`SixDof*`, `PoseDrive`) keep the whole step's dt for softness,
+  bias, force caps and spring coefficients: the active ragdoll and the 6-DOF drives were tuned on it at 2 substeps,
+  and at 1 substep the two conventions are the same. They write velocities only to dynamic bodies (Jitter2 2.15's
+  colour-parallel solver shares static and kinematic bodies between threads), as Jitter2's own constraints do.
 - **Angular rows** use each Euler angle's exact rate axis: the dual basis of A's X, B's Z and their cross product, so
   `rate = axis · (ωB − ωA)` (tested numerically). The axes grow near Y = ±90° (gimbal lock), hence the limit.
 - **Springs** are soft rows in the solver (`SoftRow`, Box2D's `b2MakeSoft`): frequency and damping ratio, stable at any

@@ -580,7 +580,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
         {
             body.AffectedByGravity = rigid.GravityScale == 1f;
             body.Damping = (StepDamping(rigid.LinearDamp), StepDamping(rigid.AngularDamp));
-            body.EnableSpeculativeContacts = rigid.Ccd;
+            body.EnableCcd = rigid.Ccd;
             body.DeactivationTime = rigid.CanSleep ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(1e7);
             body.AllowedMotion = (MotionAxes)((int)MotionAxes.All & ~(int)rigid.AxisLocks);
         }

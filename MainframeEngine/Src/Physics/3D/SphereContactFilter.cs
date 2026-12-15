@@ -12,8 +12,8 @@ namespace MainframeEngine;
 /// and slowly sank. A sphere touches at one point on that line (Godot's sphere collision guarantees it), so for every
 /// overlapping pair with a sphere this filter registers that single contact itself and skips Jitter2's manifold. Against
 /// a box the normal, points and depth are computed exactly (closest point on the box); against other shapes Jitter2's
-/// normal and the other shape's point are kept. Speculative (not yet touching) contacts and spheres under a scale are
-/// left to Jitter2. Runs after the filter it replaces (Jitter2's triangle edge filter). Thread-safe (no state).
+/// normal and the other shape's point are kept. Spheres under a scale are left to Jitter2 (since 2.13 Jitter2 has no
+/// speculative contacts: the filter only sees overlaps). Runs after the filter it replaces (Jitter2's triangle edge filter). Thread-safe (no state).
 /// </summary>
 internal sealed class SphereContactFilter(World world, INarrowPhaseFilter? inner) : INarrowPhaseFilter
 {
@@ -25,7 +25,7 @@ internal sealed class SphereContactFilter(World world, INarrowPhaseFilter? inner
         if (penetration < 0f)
             return true; // speculative: Jitter2 registers it with its own solve mode
 
-        // Jitter2 2.9 passes the normal from A to B (its documentation says B to A; checked: a box A under a sphere B
+        // Jitter2 (2.9 to 2.15) passes the normal from A to B (its documentation says B to A; checked: a box A under a sphere B
         // gives +Y), A's point, B's point and a positive depth for overlap.
         var sphereA = TrySphere(shapeA, out var centerA, out var radiusA);
         var sphereB = TrySphere(shapeB, out var centerB, out var radiusB);

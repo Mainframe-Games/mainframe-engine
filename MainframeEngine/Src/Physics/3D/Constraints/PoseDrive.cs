@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Jitter2;
 using Jitter2.Dynamics;
 using Jitter2.Dynamics.Constraints;
 using Jitter2.LinearMath;
@@ -72,7 +73,7 @@ internal sealed unsafe class PoseDrive : Constraint<PoseDrive.Values>
         return new Vector3(delta.X, delta.Y, delta.Z) * (angle / sin);
     }
 
-    private static void Prepare(ref ConstraintData constraint, float idt)
+    private static void Prepare(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         if (data.Flags == 0)
@@ -84,7 +85,7 @@ internal sealed unsafe class PoseDrive : Constraint<PoseDrive.Values>
 
         ref var body1 = ref data.Header.Body1.Data;
         ref var body2 = ref data.Header.Body2.Data;
-        var h = 1f / idt;
+        var h = timeStep.StepDt;
         var q1 = Q(body1.Orientation);
 
         if ((data.Flags & AngularOn) != 0)
@@ -118,7 +119,7 @@ internal sealed unsafe class PoseDrive : Constraint<PoseDrive.Values>
         }
     }
 
-    private static void Iterate(ref ConstraintData constraint, float idt)
+    private static void Iterate(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         if (data.Flags == 0)
@@ -131,7 +132,7 @@ internal sealed unsafe class PoseDrive : Constraint<PoseDrive.Values>
             var cdot = V(ref body2.AngularVelocity) - V(ref body1.AngularVelocity);
             var old = V(ref data.AngularImpulse);
             var lambda = -data.AngularMassScale * Mul(data.AngularMass, cdot + V(ref data.AngularBias)) - (1f - data.AngularMassScale) * old;
-            var total = Cap(old + lambda, data.MaxTorque / idt);
+            var total = Cap(old + lambda, data.MaxTorque * timeStep.StepDt);
             V(ref data.AngularImpulse) = total;
             ApplyAngular(ref body1, ref body2, total - old);
         }
@@ -141,7 +142,7 @@ internal sealed unsafe class PoseDrive : Constraint<PoseDrive.Values>
             var cdot = V(ref body2.Velocity) - V(ref body1.Velocity);
             var old = V(ref data.LinearImpulse);
             var lambda = -data.LinearMassScale * V(ref data.LinearMass) * (cdot + V(ref data.LinearBias)) - (1f - data.LinearMassScale) * old;
-            var total = Cap(old + lambda, data.MaxForce / idt);
+            var total = Cap(old + lambda, data.MaxForce * timeStep.StepDt);
             V(ref data.LinearImpulse) = total;
             ApplyLinearCentres(ref body1, ref body2, total - old);
         }
@@ -158,14 +159,18 @@ internal sealed unsafe class PoseDrive : Constraint<PoseDrive.Values>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void ApplyAngular(ref RigidBodyData body1, ref RigidBodyData body2, Vector3 impulse)
     {
-        V(ref body1.AngularVelocity) -= Mul(body1.InverseInertiaWorld, impulse);
-        V(ref body2.AngularVelocity) += Mul(body2.InverseInertiaWorld, impulse);
+        if (body1.MotionType == MotionType.Dynamic)
+            V(ref body1.AngularVelocity) -= Mul(body1.InverseInertiaWorld, impulse);
+        if (body2.MotionType == MotionType.Dynamic)
+            V(ref body2.AngularVelocity) += Mul(body2.InverseInertiaWorld, impulse);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void ApplyLinearCentres(ref RigidBodyData body1, ref RigidBodyData body2, Vector3 impulse)
     {
-        V(ref body1.Velocity) -= V(ref body1.InverseMassVector) * impulse;
-        V(ref body2.Velocity) += V(ref body2.InverseMassVector) * impulse;
+        if (body1.MotionType == MotionType.Dynamic)
+            V(ref body1.Velocity) -= V(ref body1.InverseMassVector) * impulse;
+        if (body2.MotionType == MotionType.Dynamic)
+            V(ref body2.Velocity) += V(ref body2.InverseMassVector) * impulse;
     }
 }

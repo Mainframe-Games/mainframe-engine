@@ -331,7 +331,7 @@ namespaces — qualify the latter.
 
 ### Physics
 
-`PhysicsServer3D` (Jitter2 2.9.0) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
+`PhysicsServer3D` (Jitter2 2.15.1) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
 `EngineOptions.Physics2D.PixelsPerMeter` = 100) are registered in `base.OnLoad()` and step on the tree's fixed tick.
 Bodies are nodes with `CollisionShape3D/2D` children holding `Shape3D/2D` resources; move characters with
 `CharacterBody*.MoveAndSlide()` from `OnPhysicsProcess`; query through `GetWorld3D().DirectSpaceState`. Moving bodies'
