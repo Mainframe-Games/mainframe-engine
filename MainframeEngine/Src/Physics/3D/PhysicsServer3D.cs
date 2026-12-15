@@ -1,7 +1,7 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// The 3D physics server (Jitter2 2.9): one <see cref="PhysicsSpace3D"/> (a Jitter2 <c>World</c>) per
+/// The 3D physics server (Jitter2 2.15): one <see cref="PhysicsSpace3D"/> (a Jitter2 <c>World</c>) per
 /// <see cref="World3D"/>, created when the first collision object enters that world. Ticked by the scene tree's fixed
 /// step (after <see cref="Node.OnPhysicsProcess"/>; frozen while paused); interpolates moving bodies for rendering;
 /// draws collision shapes into the viewport's <see cref="DebugLines"/> when <see cref="DebugDrawEnabled"/>.

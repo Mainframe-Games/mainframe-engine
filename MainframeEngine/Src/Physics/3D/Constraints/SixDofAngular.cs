@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Jitter2;
 using Jitter2.Dynamics;
 using Jitter2.Dynamics.Constraints;
 using Jitter2.LinearMath;
@@ -60,7 +61,7 @@ internal sealed unsafe class SixDofAngular : Constraint<SixDofAngular.Values>
         return ref V(ref axis2);
     }
 
-    private static void Prepare(ref ConstraintData constraint, float idt)
+    private static void Prepare(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         ref var body1 = ref data.Header.Body1.Data;
@@ -86,14 +87,14 @@ internal sealed unsafe class SixDofAngular : Constraint<SixDofAngular.Values>
             var locked = clamp == SixDofClamp.Locked;
             var softness = locked ? Constraint.DefaultAngularSoftness : Constraint.DefaultAngularLimitSoftness;
             var bias = locked ? Constraint.DefaultAngularBias : Constraint.DefaultAngularLimitBias;
-            row.EffectiveMass = 1f / (k + softness * idt);
-            row.Bias = LimitBias(error, inside, bias, idt);
+            row.EffectiveMass = 1f / (k + softness * timeStep.InverseStepDt);
+            row.Bias = LimitBias(error, inside, bias, timeStep.InverseStepDt);
             row.Impulse = ClampImpulse(clamp, row.Impulse);
             ApplyAngular(ref body1, ref body2, axis, row.Impulse); // warm start
         }
     }
 
-    private static void Iterate(ref ConstraintData constraint, float idt)
+    private static void Iterate(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         ref var body1 = ref data.Header.Body1.Data;
@@ -107,7 +108,7 @@ internal sealed unsafe class SixDofAngular : Constraint<SixDofAngular.Values>
             var axis = AxisOf(ref data.Axis0, ref data.Axis1, ref data.Axis2, i);
             var softness = clamp == SixDofClamp.Locked ? Constraint.DefaultAngularSoftness : Constraint.DefaultAngularLimitSoftness;
             var cdot = Vector3.Dot(axis, V(ref body2.AngularVelocity) - V(ref body1.AngularVelocity));
-            var lambda = -row.EffectiveMass * (cdot + row.Bias + softness * idt * row.Impulse);
+            var lambda = -row.EffectiveMass * (cdot + row.Bias + softness * timeStep.InverseStepDt * row.Impulse);
             var old = row.Impulse;
             row.Impulse = ClampImpulse(clamp, old + lambda);
             ApplyAngular(ref body1, ref body2, axis, row.Impulse - old);
@@ -159,7 +160,7 @@ internal sealed unsafe class SixDofAngularDrive : Constraint<SixDofAngularDrive.
         }
     }
 
-    private static void Prepare(ref ConstraintData constraint, float idt)
+    private static void Prepare(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         if (data.Flags == 0)
@@ -170,7 +171,7 @@ internal sealed unsafe class SixDofAngularDrive : Constraint<SixDofAngularDrive.
         WorldFrames(ref body1, ref body2, data.LocalFrame1, data.LocalFrame2, out var frameA, out var frameB);
         var angles = EulerXYZ(Relative(frameA, frameB));
         AngularAxes(frameA, frameB, out V(ref data.Axis0), out V(ref data.Axis1), out V(ref data.Axis2));
-        var h = 1f / idt;
+        var h = timeStep.StepDt;
 
         for (var i = 0; i < 3; i++)
         {
@@ -197,7 +198,7 @@ internal sealed unsafe class SixDofAngularDrive : Constraint<SixDofAngularDrive.
         }
     }
 
-    private static void Iterate(ref ConstraintData constraint, float idt)
+    private static void Iterate(ref ConstraintData constraint, in TimeStep timeStep)
     {
         ref var data = ref Unsafe.As<ConstraintData, Values>(ref constraint);
         if (data.Flags == 0)
@@ -215,7 +216,7 @@ internal sealed unsafe class SixDofAngularDrive : Constraint<SixDofAngularDrive.
             if (motor)
             {
                 var cdot = Vector3.Dot(axis, V(ref body2.AngularVelocity) - V(ref body1.AngularVelocity));
-                var max = row.MotorMaxForce / idt;
+                var max = row.MotorMaxForce * timeStep.StepDt;
                 var old = row.MotorImpulse;
                 row.MotorImpulse = Math.Clamp(old - row.EffectiveMass * (cdot - row.MotorVelocity), -max, max);
                 ApplyAngular(ref body1, ref body2, axis, row.MotorImpulse - old);

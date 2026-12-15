@@ -77,8 +77,12 @@ public sealed class PhysicsJointsSceneTests : IDisposable
         var board = Scene.GetNode<RigidBody3D>("SignPost/Board");
         var weld = Scene.GetNode<WeldJoint3D>("SignPost/Weld");
         Run(30);
-        var crate = Scene.GetNode<Dropper3D>("Crates").Drop(board.GlobalPosition + new Vector3(0, 4f, 0));
+        // Thrown at the board's face: a crate dropped from above lands on the static arm and tips off one side or the
+        // other on a numerical tie (it hit the board under Jitter2 2.9 and missed it under 2.15, and missed under both
+        // 0.2 m to either side). The weld peaks near 370 N here under both versions (break force 90 N).
+        var crate = Scene.GetNode<Dropper3D>("Crates").Drop(board.GlobalPosition + new Vector3(0, 0f, 1.2f));
         crate.Mass = 6;
+        crate.LinearVelocity = new Vector3(0, 0, -4f);
         var brokeAt = -1;
         weld.Broken += () => brokeAt = (int)_frame;
         Run(240);
