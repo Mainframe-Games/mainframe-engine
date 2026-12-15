@@ -192,7 +192,7 @@ terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
 | `TerrainSplatMaterial3D` | Default | What |
 |---|---|---|
 | `Layers` | [] | up to `MaxLayers` (12); index = splat channel (0–3 in `splat-0.png`, 4–7 in `splat-1.png`, 8–11 in `splat-2.png`) |
-| `LayerTextureSize` | 1024 | packed size of every layer image (3 × 8 × 1024² RGBA8 with mips ≈ 128 MB, 12 layers ≈ 192 MB; 512 is a quarter) |
+| `LayerTextureSize` | 1024 | packed size of every layer image (3 × 8 × 1024² RGBA8 with mips ≈ 128 MB, 12 layers ≈ 192 MB; 512 is a quarter); up to 4096 packed whole, up to 8192 when the arrays stream (block compression and `rendering.textureStreaming`, [Texture streaming](texture-streaming.md#what-streams)) |
 | `TriplanarStartDegrees` / `EndDegrees` | 35° / 45° | slope range over which every layer fades from planar to triplanar |
 | `AntiTiling` | true | hex-tiling in the near band |
 | `DetailDistance` / `FarDistance` / `FarTilingScale` | 60 m / 150 m / 4 | the near band to `DetailDistance`, the far band past `FarDistance`, both blended between |
@@ -229,10 +229,12 @@ terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
   weight-map array and the height array (the albedo array again when uncompressed, ADR 0301): 5 images, 15 in the
   fragment stage ([Binding budget](materials-and-meshes.md#binding-budget-adr-0172-0175)). The arrays and the parameter
   block are the material's, once; the set and the weight maps are per terrain (ADR 0296).
-- **Mip requests** (ADR 0302, [Texture streaming](texture-streaming.md#terrain)): while the dev overlay's Textures panel
-  looks, each visible chunk asks for the finest level of every layer painted on it, from `LayerTextureSize`, the layer's
+- **Mip requests and streaming** (ADR 0302, [Texture streaming](texture-streaming.md#terrain)): while streaming is on or
+  the dev overlay's Textures panel looks, each visible chunk asks for the finest level of every layer painted on it, from `LayerTextureSize`, the layer's
   tiling and the band, into the material's shared arrays (tiles ask together). `TerrainData.ChunkLayerMask` lists a
-  chunk's layers (weight over 8/255 in some cell), rebuilt lazily after splat writes.
+  chunk's layers (weight over 8/255 in some cell), rebuilt lazily after splat writes. With streaming on and block
+  compression, the three arrays stream whole as one entry, resident from the finest layer request, from per-layer KTX2
+  (each layer's own chain or one cache encode, heights from their own entry) and hold no managed pixels.
 
 ## Tiles: several terrains, one material
 

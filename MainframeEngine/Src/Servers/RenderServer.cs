@@ -285,6 +285,44 @@ public sealed class RenderServer : IServer
         }
     } = 1f;
 
+    /// <summary>
+    /// Texture mip streaming (ADR 0302, docs/design/texture-streaming.md; <c>rendering.textureStreaming</c>; off by
+    /// default): KTX2 textures with stored mips (their own files, an export's cooked files, the texture cache) and
+    /// block-compressed terrain layer arrays load their tail with the scene and stream finer levels as the camera needs
+    /// them, under <see cref="TextureBudgetMB"/>. Set it before the scene loads; turned off, streamed textures fill in
+    /// to their full chains.
+    /// </summary>
+    public bool TextureStreaming
+    {
+        get;
+        set
+        {
+            field = value;
+            if (_meshes is { } meshes)
+                meshes.Streamer.Enabled = value;
+        }
+    }
+
+    /// <summary>
+    /// The texture memory budget, MB (<c>rendering.textureBudgetMB</c>; default 1024; at least 16): streamed levels plus
+    /// everything resident whole. Lowered at run time, streamed textures drop levels over the next frames.
+    /// </summary>
+    public int TextureBudgetMB
+    {
+        get;
+        set
+        {
+            if (value < 16)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The texture budget must be at least 16 MB.");
+            field = value;
+            if (_meshes is { } meshes)
+                meshes.Streamer.BudgetBytes = (ulong)value << 20;
+        }
+    } = 1024;
+
+    /// <summary>Texture streaming's figures of the last frame (budget, resident, streamed, unstreamed, in flight, bias).</summary>
+    public TextureStreamingStats TextureStreamingStats => _meshes?.Streamer.Stats ?? default;
+
     /// <summary>The main view's scene copy for refracting water (ADR 0173; null until a frame drew some).</summary>
     internal WaterSceneTextures? MainWaterScene => _mainWater;
 
@@ -313,7 +351,11 @@ public sealed class RenderServer : IServer
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_meshes is null && Vulkan is { } vk)
+            {
                 _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold, Compute = Compute };
+                _meshes.Streamer.Enabled = TextureStreaming;
+                _meshes.Streamer.BudgetBytes = (ulong)TextureBudgetMB << 20;
+            }
             return _meshes;
         }
     }
@@ -411,6 +453,8 @@ public sealed class RenderServer : IServer
             if (sub.World3D.LabelList.Count > 0)
                 Text3D?.Prepare(sub.World3D);
         }
+
+        _meshes?.UpdateStreaming(); // ADR 0302: every view's requests are in
     }
 
     /// <summary>
@@ -425,8 +469,9 @@ public sealed class RenderServer : IServer
     {
         if (_meshes is not { } meshes)
             return;
-        meshes.TextureRequests = TextureRequests;
-        if (TextureRequests && camera is not null)
+        var requests = TextureRequests || TextureStreaming || meshes.Streamer.Entries.Count > 0;
+        meshes.TextureRequests = requests;
+        if (requests && camera is not null)
             meshes.BeginTextureRequests(camera.Position, root.Tree?.ProcessDeltaTime ?? 0f);
         else
             meshes.ResetTextureRequestCamera();

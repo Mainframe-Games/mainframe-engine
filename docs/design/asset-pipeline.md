@@ -171,6 +171,7 @@ Games can `AssetImporters.Register` their own importers.
 | `svgScale` | > 0 (`1`) | `.svg` only: rasterisation scale (Godot's `svg/scale`); SVGs are rasterised at load by `mfsvg` (ThorVG as in Godot, ADR 0112) |
 | `fixAlphaBorder` | bool (`false`) | Godot's `process/fix_alpha_border`: nearly transparent pixels take their nearest opaque neighbour's colour |
 | `compression` | `none`, `auto`, `bc7`, `bc5`, `bc4` (`none`) | GPU block compression by slot (`auto`: BC7 sRGB albedo, BC5 normal, BC7 UNORM data, RGBA8 canvas), mips built on the CPU, encoded by `mfbcn` and cached per machine; see [Texture compression](texture-compression.md) |
+| `streaming` | bool (`true`) | with `rendering.textureStreaming` on, a KTX2, cooked or cached texture with stored mips streams its levels; `false` keeps this one whole ([Texture streaming](texture-streaming.md#what-streams)) |
 
 `.ktx2` files (KTX 2.0: BC1/BC3/BC4/BC5/BC7 or RGBA8, no supercompression) import through the same importer and load
 as stored, with their own mips ([Texture compression → KTX2](texture-compression.md#ktx2)).

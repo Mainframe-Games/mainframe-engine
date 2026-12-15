@@ -394,13 +394,26 @@ internal sealed class TextureGpu
     private Sampler _borrowedSampler;  // owned: the texture's sampling (import settings) over the image's mips
     private uint _samplerMips;
 
-    public TextureGpu(IVulkanContext ctx, Texture2D texture, TextureColorSpace colorSpace, TextureSlot? slot = null)
+    public TextureGpu(IVulkanContext ctx, Texture2D texture, TextureColorSpace colorSpace, TextureSlot? slot = null, TextureStreamer? streamer = null)
     {
         _ctx = ctx;
         Texture = texture;
         ColorSpace = colorSpace;
         Slot = slot ?? (colorSpace == TextureColorSpace.Srgb ? TextureSlot.Albedo : TextureSlot.Data);
+        Streamer = streamer;
     }
+
+    /// <summary>The mesh renderer's streamer (ADR 0302): with streaming on, KTX2 textures upload their tail and stream.</summary>
+    public TextureStreamer? Streamer { get; }
+
+    /// <summary>The streamed entry while this texture streams (null: resident whole).</summary>
+    public StreamedEntry? Streamed { get; private set; }
+
+    /// <summary>The full chain's size and levels (a streamed texture's image may hold fewer).</summary>
+    public int FullWidth, FullHeight, FullLevels;
+
+    /// <summary>The streamer swapped the image (materials rewrite their sets).</summary>
+    public void BumpGeneration() => Generation++;
 
     public Texture2D Texture { get; }
     public TextureColorSpace ColorSpace { get; }
@@ -462,16 +475,20 @@ internal sealed class TextureGpu
         }
 
         Generation++;
+        StopStreaming();
         Gpu?.Dispose();
         Gpu = null;
         try
         {
             var settings = Texture.ImportSettings;
+            if (Streamer is { Enabled: true } && TryStream(settings))
+                return true;
             if (CompressedTextures.Levels(Texture, Slot, ColorSpace, _ctx) is { } levels)
             {
                 // ADR 0301: KTX2 files and block-compressed textures upload their levels as stored.
                 Gpu = UploadLevels(levels, settings);
                 (_uploadedWidth, _uploadedHeight, _uploadedSampling) = (levels.Width, levels.Height, settings.ToSampling());
+                Whole();
                 return Gpu is not null;
             }
 
@@ -484,6 +501,7 @@ internal sealed class TextureGpu
                     ColorSpace, settings.ToSampling())
                 : GpuTexture.Create2D(_ctx, (uint)width, (uint)height, rgba, ColorSpace, settings.ToSampling(), settings.Mipmaps);
             (_uploadedWidth, _uploadedHeight, _uploadedSampling) = (width, height, settings.ToSampling());
+            Whole();
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException)
         {
@@ -491,6 +509,109 @@ internal sealed class TextureGpu
         }
 
         return Gpu is not null;
+    }
+
+    /// <summary>Sets <see cref="FullWidth"/>, <see cref="FullHeight"/> and <see cref="FullLevels"/> from a whole upload.</summary>
+    private void Whole()
+    {
+        if (Gpu is { } gpu && Streamed is null)
+            (FullWidth, FullHeight, FullLevels) = ((int)gpu.Width, (int)gpu.Height, (int)gpu.Image.MipLevels);
+    }
+
+    /// <summary>
+    /// ADR 0302: the KTX2 file this texture streams from (its own file, an export's cooked file, or the per-machine
+    /// cache entry of its encode), or null when it does not stream: no mipmaps, <c>"streaming": false</c>, a GPU-only or
+    /// code texture.
+    /// </summary>
+    private string? StreamSource(TextureImportSettings settings)
+    {
+        if (Texture.IsGpuOnly || Texture.SourceFilePath is not { } path || !settings.Mipmaps || !settings.Streaming || Slot == TextureSlot.Canvas)
+            return null;
+        if (Texture.IsKtx2)
+            return path;
+        if (Texture.CookedPath(Slot) is { } cooked)
+            return cooked;
+        if (CompressedTextures.EncodeFormat(Texture, Slot, _ctx) is { } format && TextureCache.Directory is { } folder &&
+            TextureCache.Key(Texture, format, Slot) is { } key && ContentFiles.Exists(Path.Combine(folder, key)))
+            return Path.Combine(folder, key);
+        return null;
+    }
+
+    // Uploads only the tail (levels of 256 px or less) of a streamable KTX2 source and registers it with the streamer.
+    private bool TryStream(TextureImportSettings settings)
+    {
+        if (StreamSource(settings) is not { } path)
+            return false;
+        ContentFileHandle? file = null;
+        try
+        {
+            file = ContentFiles.OpenHandle(path);
+            var length = ContentFiles.GetInfo(path).Length;
+            var head = new byte[(int)Math.Min(length, 4096)];
+            file.Read(0, head);
+            var header = Ktx2.ReadHeader(head, path);
+            var (width, height, levels) = (header.Width, header.Height, header.Levels.Length);
+            var tail = TextureMipRequest.TailLevel(width, height);
+            var format = FormatInfo.InColorSpace(header.Format, ColorSpace);
+            if (header.Layers != 1 || tail == 0 || levels != MipChain.LevelCount(width, height) ||
+                (FormatInfo.IsCompressed(format) && !_ctx.SupportsSampledFormat(format)))
+            {
+                file.Dispose();
+                return false;
+            }
+
+            var (tailWidth, tailHeight) = MipChain.LevelSize(width, height, tail);
+            long bytes = 0;
+            for (var level = tail; level < levels; level++)
+            {
+                var (w, h) = MipChain.LevelSize(width, height, level);
+                if ((ulong)header.Levels[level].Length != FormatInfo.LevelBytes(format, (uint)w, (uint)h))
+                    throw new InvalidDataException($"KTX2 '{path}': level {level} is {header.Levels[level].Length} bytes");
+                bytes += header.Levels[level].Length;
+            }
+
+            var data = new byte[bytes];
+            long at = 0;
+            for (var level = tail; level < levels; level++)
+            {
+                var (offset, size) = header.Levels[level];
+                file.Read(offset, data.AsSpan((int)at, (int)size));
+                at += size;
+            }
+
+            Gpu = GpuTexture.CreateFromLevels(_ctx, new CompressedImage(format, tailWidth, tailHeight, 1, levels - tail, data), ColorSpace,
+                settings.ToSampling(), arrayView: false, samplerLevels: levels);
+            (_uploadedWidth, _uploadedHeight, _uploadedSampling) = (tailWidth, tailHeight, settings.ToSampling());
+            (FullWidth, FullHeight, FullLevels) = (width, height, levels);
+            var source = new StreamedLayerSource { File = file, FileLevels = header.Levels, OwnsFile = true };
+            Streamed = new StreamedEntry
+            {
+                Images = [new StreamedImage { Texture = Gpu, Format = format, Width = width, Height = height, Layers = 1, ViewType = ImageViewType.Type2D, Sources = [source] }],
+                Texture = this,
+                Name = DisplayName,
+                Levels = levels,
+                TailLevel = tail,
+                Resident = tail,
+                Requested = -1,
+            };
+            Streamer!.Register(Streamed);
+            return true;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            file?.Dispose();
+            Gpu?.Dispose();
+            Gpu = null;
+            Log.Warning($"[Texture] {Texture} cannot stream from '{path}' ({e.Message}); it loads whole.");
+            return false;
+        }
+    }
+
+    private void StopStreaming()
+    {
+        if (Streamed is { } entry)
+            Streamer?.Unregister(entry);
+        Streamed = null;
     }
 
     // Levels stored as the GPU takes them (ADR 0301; CompressedTextures decoded any the device cannot sample).
@@ -543,6 +664,7 @@ internal sealed class TextureGpu
 
     public void Release()
     {
+        StopStreaming();
         Gpu?.Dispose();
         Gpu = null;
         _borrowedImage = null;

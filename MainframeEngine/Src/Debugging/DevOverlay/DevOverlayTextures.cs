@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>
 /// The dev overlay's Textures section (ADR 0302, texture streaming phase 1): resident texture memory against what streaming
 /// would keep with this frame's mip requests, the largest textures (full, resident and requested size) and every terrain
-/// layer's request. Collapsed by default; the renderer works out requests only while the section is shown and expanded.
+/// layer's request; with streaming on (phase 2), the budget, its bias and the swaps under way. Collapsed by default; the renderer works out requests only while the section is shown and expanded.
 /// </summary>
 internal static class DevOverlayTextures
 {
@@ -15,6 +15,10 @@ internal static class DevOverlayTextures
           <div class="dev-row"><span>Resident MiB</span><span class="v">{{residentMiB | format(1)}}</span></div>
           <div class="dev-row"><span>Streamable resident / streamed MiB</span><span class="v">{{streamableMiB | format(1)}} / {{streamedMiB | format(1)}}</span></div>
           <div class="dev-row"><span>Streamed total MiB</span><span class="v">{{totalMiB | format(1)}}</span></div>
+          <div data-if="streaming">
+            <div class="dev-row"><span>Streaming budget MiB (bias)</span><span class="v">{{budgetMiB | format(0)}} ({{bias}}){{overBudget ? ' over' : ''}}</span></div>
+            <div class="dev-row"><span>In flight MiB, reads</span><span class="v">{{inFlightMiB | format(1)}}, {{reads}}</span></div>
+          </div>
           <div class="dev-heading">Largest (size: resident, requested)</div>
           <div class="dev-row" data-for="t : textures"><span>{{t.name}} {{t.width}}x{{t.height}}</span><span class="v">{{t.resident}}, {{t.requested > 0 ? t.requested : '-'}} ({{t.mib | format(1)}} MiB)</span></div>
           <div class="dev-heading" data-if="layerCount > 0">Terrain layers (size: requested)</div>
@@ -43,6 +47,12 @@ internal static class DevOverlayTextures
             .Bind("streamedMiB", stats, static s => DevOverlaySources.Mib(s.StreamedOfStreamable))
             .Bind("totalMiB", stats, static s => DevOverlaySources.Mib(s.Report.StreamedBytes))
             .Bind("layerCount", stats, static s => s.Report.Layers.Count)
+            .Bind("streaming", stats, static s => s.Streaming.StreamedTextures > 0)
+            .Bind("budgetMiB", stats, static s => DevOverlaySources.Mib(s.Streaming.BudgetBytes))
+            .Bind("bias", stats, static s => s.Streaming.BudgetBias)
+            .Bind("overBudget", stats, static s => s.Streaming.OverBudget)
+            .Bind("inFlightMiB", stats, static s => DevOverlaySources.Mib(s.Streaming.InFlightBytes))
+            .Bind("reads", stats, static s => s.Streaming.PendingReads)
             .BindList("textures", stats.Report.Largest, RowType)
             .BindList("layers", stats.Report.Layers, RowType));
         panel.Expanded = false; // collapsed: requests are worked out only while someone looks
@@ -72,6 +82,8 @@ internal static class DevOverlayTextures
 
         public TextureReport Report { get; } = new();
 
+        public TextureStreamingStats Streaming;
+
         // What the streamable textures would keep: the streamed total less the unstreamable ones (kept whole).
         public ulong StreamedOfStreamable => Report.StreamedBytes - (Report.ResidentBytes - Report.StreamableBytes);
 
@@ -82,6 +94,7 @@ internal static class DevOverlayTextures
             if (render is null)
                 return;
             render.CollectTextureReport(Report);
+            Streaming = render.TextureStreamingStats;
         }
     }
 }

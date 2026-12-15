@@ -6,7 +6,7 @@ internal sealed class TextureReportRow
     public string Name = "";
     public int Width, Height;
 
-    /// <summary>Longer side of the finest resident level, px (phase 1: the whole chain is resident).</summary>
+    /// <summary>Longer side of the finest resident level, px.</summary>
     public int Resident;
 
     /// <summary>Longer side of the requested level, px; 0 when nothing drew it lately.</summary>
@@ -27,7 +27,8 @@ internal sealed class TextureReport
 
     private static readonly string[] LayerNames = [.. Enumerable.Range(0, TerrainData.MaxLayers).Select(i => $"layer {i}")];
 
-    private readonly (string Name, int Width, int Height, int Levels, ulong Bytes, int Requested)[] _top = new (string, int, int, int, ulong, int)[MaxRows];
+    private readonly (string Name, int Width, int Height, int Levels, ulong Bytes, int Requested, int Resident)[] _top =
+        new (string, int, int, int, ulong, int, int)[MaxRows];
     private int _topCount, _layerCount;
 
     /// <summary>Whether requests were being recorded (the panel shows "—" for requests otherwise).</summary>
@@ -49,12 +50,23 @@ internal sealed class TextureReport
         _topCount = _layerCount = 0;
     }
 
-    /// <summary>A resident texture; <paramref name="requested"/> is its requested level (−1: none lately).</summary>
-    public void AddTexture(string name, int width, int height, int levels, ulong bytes, int requested, bool streamable)
+    /// <summary>
+    /// A resident texture; <paramref name="requested"/> is its requested level (−1: none lately). A streamed one (phase 2)
+    /// gives its <paramref name="resident"/> top level and <paramref name="fullBytes"/>, its whole chain's bytes:
+    /// <paramref name="bytes"/> is then what is resident.
+    /// </summary>
+    public void AddTexture(string name, int width, int height, int levels, ulong bytes, int requested, bool streamable, int resident = 0,
+        ulong fullBytes = 0)
     {
         Count++;
         ResidentBytes += bytes;
-        if (streamable)
+        if (fullBytes > 0)
+        {
+            Streamable++;
+            StreamableBytes += fullBytes;
+            StreamedBytes += bytes;
+        }
+        else if (streamable)
         {
             Streamable++;
             StreamableBytes += bytes;
@@ -65,24 +77,24 @@ internal sealed class TextureReport
             StreamedBytes += bytes;
         }
 
-        Insert(name, width, height, levels, bytes, requested);
+        Insert(name, width, height, levels, bytes, requested, resident);
     }
 
     /// <summary>A terrain splat material's three layer arrays, streamed as one (phase 3), at their finest layer request.</summary>
-    public void AddTerrainArrays(int size, int levels, ulong bytes, int finest)
+    public void AddTerrainArrays(int size, int levels, ulong bytes, int finest, int resident = 0, ulong fullBytes = 0)
     {
         var streamable = size > TextureMipRequest.TailSize && levels > 1;
-        AddTexture("Terrain layer arrays", size, size, levels, bytes, finest, streamable);
+        AddTexture("Terrain layer arrays", size, size, levels, bytes, finest, streamable, resident, fullBytes);
     }
 
     /// <summary>One layer of a terrain splat material (the arrays are <paramref name="size"/>²).</summary>
-    public void AddLayer(TerrainLayer? layer, int index, int size, int requested)
+    public void AddLayer(TerrainLayer? layer, int index, int size, int requested, int resident = 0)
     {
         if (_layerCount == Layers.Count)
             Layers.Add(new TextureReportRow());
         var row = Layers[_layerCount++];
         row.Name = layer is { Name.Length: > 0 } ? layer.Name : LayerNames[index];
-        (row.Width, row.Height, row.Resident, row.MiB) = (size, size, size, 0f);
+        (row.Width, row.Height, row.Resident, row.MiB) = (size, size, Math.Max(1, size >> resident), 0f);
         row.Requested = requested >= 0 ? Math.Max(1, size >> requested) : 0;
     }
 
@@ -93,10 +105,10 @@ internal sealed class TextureReport
         {
             if (i == Largest.Count)
                 Largest.Add(new TextureReportRow());
-            var (name, width, height, _, bytes, requested) = _top[i];
+            var (name, width, height, _, bytes, requested, resident) = _top[i];
             var row = Largest[i];
             var size = Math.Max(width, height);
-            (row.Name, row.Width, row.Height, row.Resident) = (name, width, height, size);
+            (row.Name, row.Width, row.Height, row.Resident) = (name, width, height, Math.Max(1, size >> resident));
             row.Requested = requested >= 0 ? Math.Max(1, size >> requested) : 0;
             row.MiB = (float)(bytes / (1024.0 * 1024.0));
         }
@@ -115,7 +127,7 @@ internal sealed class TextureReport
         return TextureMipRequest.BytesFrom(bytes, width, height, levels, from);
     }
 
-    private void Insert(string name, int width, int height, int levels, ulong bytes, int requested)
+    private void Insert(string name, int width, int height, int levels, ulong bytes, int requested, int resident)
     {
         var at = _topCount;
         while (at > 0 && _top[at - 1].Bytes < bytes)
@@ -125,7 +137,7 @@ internal sealed class TextureReport
         var last = Math.Min(_topCount, MaxRows - 1);
         for (var i = last; i > at; i--)
             _top[i] = _top[i - 1];
-        _top[at] = (name, width, height, levels, bytes, requested);
+        _top[at] = (name, width, height, levels, bytes, requested, resident);
         _topCount = Math.Min(_topCount + 1, MaxRows);
     }
 }
