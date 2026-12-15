@@ -450,6 +450,7 @@ public class GameHost : Engine
             render.WaterSsr = Settings.Rendering.WaterSsr;
             render.WaterSsrMaxDistance = Settings.Rendering.WaterSsrMaxDistance; // ADR 0299
             render.VolumetricFogQuality = Settings.Rendering.VolumetricFogQuality; // G8e.3
+            render.CloudQuality = Settings.Rendering.CloudQuality; // ADR 0297
             render.MeshLodThreshold = Settings.Rendering.MeshLodThreshold; // G6.4
         }
         // The session (autoloads, the main scene) starts on the first update, once the window is up (Godot readies the

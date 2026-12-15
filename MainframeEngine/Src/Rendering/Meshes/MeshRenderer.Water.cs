@@ -5,8 +5,9 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// Water that reads the scene behind it (ADR 0173): the water-scene pipeline layout (sets 0-2 shared with the mesh
-/// layout, set 3 = the view's <see cref="WaterSceneTextures"/> copy), its fallback set 3 (a white 1×1, for spray cards in
+/// Water that reads the scene behind it (ADR 0173): the water-scene pipeline layout (set 0 the frame set without the SSR
+/// binding, <see cref="FrameContext.WaterSetLayout"/>; sets 1-2 the mesh layout's; set 3 = the view's
+/// <see cref="WaterSceneTextures"/> copy), its fallback set 3 (a white 1×1, for spray cards in
 /// views without a copy), and the push block the water-scene shaders read (<c>include/water_scene.slang</c>).
 /// </summary>
 internal sealed unsafe partial class MeshRenderer
@@ -33,7 +34,9 @@ internal sealed unsafe partial class MeshRenderer
         _sceneSetLayout = PipelineBuilder.CreateSetLayout(_ctx,
             [new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit }],
             "water scene set 3");
-        _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)");
+        // ADR 0299: set 0 without the SSR binding, which keeps the fragment stage at 16 sampled images with the copy.
+        _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)",
+            water: true);
         _sceneFallbackPool = PipelineBuilder.CreatePool(_ctx, 1,
             [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 }], "water scene fallback");
         _sceneFallbackSet = PipelineBuilder.AllocateSet(_ctx, _sceneFallbackPool, _sceneSetLayout, "water scene fallback");
@@ -56,14 +59,17 @@ internal sealed unsafe partial class MeshRenderer
     internal static bool UsesSceneLayout(ShaderSetId shaders) => shaders is ShaderSetId.MeshWaterScene or ShaderSetId.MeshSpray;
 
     /// <summary>
-    /// Binds set 3 (the view's copy, or the fallback) and pushes the material's block for a water-scene draw run. Set 3 is
-    /// bound again with every such material: binding set 2 with the mesh layout (which has no set 3) disturbs it.
+    /// Binds sets 2 (the material's) and 3 (the view's copy, or the fallback) with the water-scene layout and pushes the
+    /// material's block for a water-scene draw run. The caller has bound the water variant of set 0
+    /// (<see cref="FrameContext.BindWater"/>).
     /// </summary>
     private void BindWaterScene(CommandBuffer cb, MeshViewDraws view, MaterialGpu material)
     {
         var vk = _ctx.Vk;
-        var set = view.Scene?.WaterSet ?? _sceneFallbackSet;
-        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 3, 1, &set, 0, null);
+        var sets = stackalloc DescriptorSet[2];
+        sets[0] = material.Set;
+        sets[1] = view.Scene?.WaterSet ?? _sceneFallbackSet;
+        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 2, 2, sets, 0, null);
 
         var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr, WaterSsrMaxDistance);
         vk.CmdPushConstants(cb, _waterScenePipelineLayout, FrameContext.PushConstantStages, 0, WaterScenePush.Size, &push);

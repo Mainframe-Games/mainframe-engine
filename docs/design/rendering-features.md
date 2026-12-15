@@ -25,20 +25,21 @@ and ≤ 4 descriptor sets (MoltenVK and the Android baseline profile, [mobile.md
 
 | Fragment stage | Images | Samplers |
 |---|---|---|
-| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas (combined); terrain macro and the SSR chain (sampled images, no sampler; ADR 0299) | 8 | 6 |
+| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas, cloud field (combined; binding 12, ADR 0297); terrain macro and the SSR chain (sampled images, no sampler; ADR 0299) | 9 | 7 |
 | Set 1 (shadows): cascade array, atlas, the point cube array (ADR 0285) | 3 | 4 |
 | Set 2 (`StandardMaterial3D`): albedo, normal, emission, ORM | 4 | 1 |
-| **Total** | **15** | **11** |
+| **Total** | **16** | **12** |
 
 The render tests under the Khronos Profiles layer emulating `VP_ANDROID_baseline_2022` found 17 images before ADR 0285
 (the terrain macro texture counts as an image); the four point-shadow cubes became one cube array. Spatial shaders'
 vertex inputs stay below location 16 (ABP 2022's `maxVertexInputAttributes`): `INSTANCE_CUSTOM` and `INSTANCE_ID` are
 at 14 and 15.
 
-The terrain splat set (2 samplers, 4 images) in place of the material's set gives 15 images and 12 samplers (the same
-test asserts them), so a terrain has 1 image slot left. Refracting water's set 3 (the scene copy, one combined image
-sampler) gives 16 images and 12 samplers: the limit. That is why opaque SSR's depth pyramid, colour history and traced
-reflections share one image, a two-layer array (ADR 0299). New per-view textures go into set 0, never a new set.
+The terrain splat set (2 samplers, 4 images) in place of the material's set gives 16 images and 13 samplers (the same
+test asserts them): no image slot left. Refracting water binds set 0's water variant without the SSR binding
+(`FrameContext.WaterSetLayout`, ADR 0299: water never reads it) plus set 3 (the scene copy, one combined image sampler):
+16 images and 13 samplers. Opaque SSR's depth pyramid, colour history and traced reflections share one image, a
+two-layer array. New per-view textures go into set 0, never a new set, and every one now needs a slot freed first.
 
 ## Levels of detail (G6.4)
 

@@ -121,6 +121,10 @@ public sealed class RenderServer : IServer
     public double VolumetricFogGpuMilliseconds =>
         PostEffects?.Find<VolumetricFogEffect>() is { IsCreated: true } fog ? fog.LastGpuMilliseconds : 0;
 
+    /// <summary>GPU time of the Volumetric cloud tier's passes (ADR 0297) in a recent frame, in milliseconds (0 while it is off or untimed).</summary>
+    public double VolumetricCloudsGpuMilliseconds =>
+        PostEffects?.Find<VolumetricCloudsEffect>() is { IsCreated: true } clouds ? clouds.LastGpuMilliseconds : 0;
+
     /// <summary>GPU time of the main view's auto exposure (ADR 0154/0177) in a recent frame, in milliseconds (0 while it is off or untimed).</summary>
     public double AutoExposureGpuMilliseconds =>
         PostEffects?.Find<AutoExposure>() is { IsCreated: true } exposure ? exposure.LastGpuMilliseconds : 0;
@@ -253,6 +257,16 @@ public sealed class RenderServer : IServer
         get;
         set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown volumetric fog quality.");
     } = VolumetricFogQuality.High;
+
+    /// <summary>
+    /// How a physical sky's clouds are drawn (ADR 0297; <c>rendering.cloudQuality</c>; default
+    /// <see cref="CloudQuality.Volumetric"/>). Every view; applies from the next frame.
+    /// </summary>
+    public CloudQuality CloudQuality
+    {
+        get;
+        set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown cloud quality.");
+    } = CloudQuality.Volumetric;
 
     /// <summary>
     /// The largest projected error, in pixels, a mesh level of detail may have and still draw (G6.4; Godot's
@@ -696,7 +710,9 @@ public sealed class RenderServer : IServer
             EnsureResources(world);
             // The shadow maps belong to the main world, unless this view owns them this frame (SubViewport.Shadows).
             // ADR 0171: while the view runs the volumetric fog, the analytic fog starts where it ends.
-            frame.Environment = world.GetFrameEnvironment(post is { Settings.VolumetricFog.Active: true });
+            // ADR 0297: while it runs the Volumetric cloud tier, the sky skips its Layer tier.
+            frame.Environment = world.GetFrameEnvironment(post is { Settings.VolumetricFog.Active: true },
+                post is { Settings.VolumetricClouds.Active: true });
             BindSkyLighting(frame, world, targets.Draws);
             frame.Begin(camera, world.Lights, shadows: ReferenceEquals(sub, _shadowView) && _shadowViewRenderedFrame == vk.FrameNumber,
                 directLights: sub.DebugView != RenderDebugView.IndirectLight);
@@ -804,6 +820,7 @@ public sealed class RenderServer : IServer
             ContactShadows = contact,
             VolumetricFog = (sub.World3D.Environment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality },
             SsrQuality = WaterSsr,
+            VolumetricClouds = sub.World3D.Environment?.VolumetricCloudSettings(CloudQuality) ?? default,
         };
         post.Settings = settings;
         post.ShadowDescriptors = _shadows;
@@ -888,6 +905,7 @@ public sealed class RenderServer : IServer
             host.ContactShadows = ContactShadowSettings.For(PrimaryShadowLight(root.World3D.Lights), _shadows is { ContactShadows: true });
             host.VolumetricFog = (root.World3D.Environment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality }; // ADR 0171, 0276
             host.SsrQuality = WaterSsr; // ADR 0299: the water tier is the device's SSR tier
+            host.VolumetricClouds = root.World3D.Environment?.VolumetricCloudSettings(CloudQuality) ?? default; // ADR 0297
             host.ShadowDescriptors = _shadows;
             needs = host.PostEffects.GetNeeds(host.PostSettings);
         }
@@ -915,9 +933,10 @@ public sealed class RenderServer : IServer
     }
 
     // The root world's environment for the main view (ADR 0171): while the main view runs the volumetric fog, the analytic
-    // fog starts where the march ends.
+    // fog starts where the march ends; while it runs the Volumetric cloud tier, the sky skips its Layer tier (ADR 0297).
     private static FrameEnvironment MainEnvironment(World3D world, IVulkanContext vk) =>
-        world.Environment?.GetFrameEnvironment(vk is IPostProcessHost { VolumetricFog.Active: true }) ?? default;
+        world.Environment?.GetFrameEnvironment(vk is IPostProcessHost { VolumetricFog.Active: true },
+            vk is IPostProcessHost { VolumetricClouds.Active: true }) ?? default;
 
     // The light the shadow planner gives the cascades: the first directional light that casts shadows.
     private static DirectionalLight? PrimaryShadowLight(LightEnvironment lights)

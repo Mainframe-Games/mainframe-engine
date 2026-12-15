@@ -63,6 +63,7 @@ internal static class PostEffectOrder
     // BeforeTonemap: the volumetric fog first (ADR 0171: TAA then smooths it with the scene), depth of field (ADR 0174:
     // at render resolution, before the upscale), then TAA (everything after it reads the resolved, jitter-free image; with
     // TAAU it also upscales), the spatial upscale, then exposure, which glow reads.
+    public const int VolumetricClouds = 40; // ADR 0297: the clouds are far, the fog near
     public const int VolumetricFog = 50;
 
     /// <summary>ADR 0299: the opaque SSR chain's colour history (the lit, fogged scene before depth of field and TAA).</summary>
@@ -105,6 +106,9 @@ internal readonly record struct PostEffectSettings(PostProcessSettings World, An
 
     /// <summary>The view's world's volumetric fog (ADR 0171; off by default).</summary>
     public VolumetricFogSettings VolumetricFog { get; init; }
+
+    /// <summary>The view's world's Volumetric cloud tier (ADR 0297; off by default).</summary>
+    public VolumetricCloudSettings VolumetricClouds { get; init; }
 
     /// <summary>
     /// The device tier of screen-space reflections (ADR 0299, <see cref="RenderServer.WaterSsr"/>): the opaque trace's

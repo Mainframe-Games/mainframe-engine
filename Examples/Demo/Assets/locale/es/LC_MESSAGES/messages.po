@@ -66,13 +66,13 @@ msgstr "Golpe"
 #. RML <span>
 #: Examples/Demo/Assets/AdaptiveMusic/panel.rml:26
 #: Examples/Demo/Assets/Audio/panel2d.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
 msgid "Music"
 msgstr "Música"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Animation3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
 msgid "Animation 3D"
 msgstr "Animación 3D"
 
@@ -180,7 +180,7 @@ msgstr "Empujar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
 msgid "Audio 2D"
 msgstr "Audio 2D"
 
@@ -211,7 +211,7 @@ msgstr "Distancia máxima"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
 msgid "Audio 3D"
 msgstr "Audio 3D"
 
@@ -272,7 +272,7 @@ msgstr "Velocidad de órbita"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:250
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:251
 msgid "Basic 2D"
 msgstr "2D básico"
 
@@ -344,7 +344,7 @@ msgstr "F12"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:259
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:260
 msgid "Navigation 3D"
 msgstr "Navegación 3D"
 
@@ -371,7 +371,7 @@ msgstr "Llegados"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:260
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
 msgid "Navigation Mesh 3D"
 msgstr "Malla de navegación 3D"
 
@@ -382,7 +382,7 @@ msgstr "Una malla de navegación horneada con Recast sobre un terreno irregular:
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:254
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:255
 msgid "Navigation Mesh 2D"
 msgstr "Malla de navegación 2D"
 
@@ -419,7 +419,7 @@ msgstr "Cruces en transbordador"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:253
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:254
 msgid "Navigation 2D"
 msgstr "Navegación 2D"
 
@@ -521,7 +521,7 @@ msgstr "Ráfaga de chispas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:255
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:256
 msgid "Paths 2D"
 msgstr "Trayectorias 2D"
 
@@ -539,7 +539,7 @@ msgstr "Pausa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:258
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:259
 msgid "Paths 3D"
 msgstr "Trayectorias 3D"
 
@@ -565,7 +565,7 @@ msgstr "Saltar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:256
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:257
 msgid "Physics 2D"
 msgstr "Física 2D"
 
@@ -600,7 +600,7 @@ msgstr "Reiniciar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:257
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:258
 msgid "Physics 3D"
 msgstr "Física 3D"
 
@@ -744,6 +744,7 @@ msgstr "Shaders espaciales de Godot en mallas: un suelo dibujado a partir de la 
 
 #. RML <span>
 #: Examples/Demo/Assets/Shaders/panel.rml:10
+#: Examples/Demo/Assets/SkyClouds/panel.rml:12
 msgid "Wind"
 msgstr "Viento"
 
@@ -763,8 +764,35 @@ msgid "Strike the props"
 msgstr "Golpear los objetos"
 
 #. RML <h1>
+#: Examples/Demo/Assets/SkyClouds/panel.rml:8
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:250
+msgid "Sky & Clouds"
+msgstr "Cielo y nubes"
+
+#. RML <p>
+#: Examples/Demo/Assets/SkyClouds/panel.rml:9
+msgid "Physical sky, a day-night cycle, a drifting cloud layer and its shadows."
+msgstr "Cielo físico, un ciclo de día y noche, una capa de nubes a la deriva y sus sombras."
+
+#. RML <span>
+#: Examples/Demo/Assets/SkyClouds/panel.rml:10
+msgid "Time of day"
+msgstr "Hora del día"
+
+#. RML <span>
+#: Examples/Demo/Assets/SkyClouds/panel.rml:11
+msgid "Coverage"
+msgstr "Cobertura"
+
+#. RML <span>
+#: Examples/Demo/Assets/SkyClouds/panel.rml:13
+#: MainframeEngine/Assets/UI/settings/settings.rml:102
+msgid "Shadows"
+msgstr "Sombras"
+
+#. RML <h1>
 #: Examples/Demo/Assets/SoundFx/panel.rml:17
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
 msgid "Sound FX"
 msgstr "Efectos de sonido"
 
@@ -830,7 +858,7 @@ msgstr "Música (una canción del editor de música)"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Spine/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
 msgid "Spine"
 msgstr "Spine"
 
@@ -884,7 +912,7 @@ msgstr "Activado"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:251
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:252
 msgid "Sprites 2D"
 msgstr "Sprites 2D"
 
@@ -915,7 +943,7 @@ msgstr "Vueltas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:252
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:253
 msgid "Tiles 2D"
 msgstr "Mosaicos 2D"
 
@@ -1094,7 +1122,7 @@ msgstr "Rosa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/panel.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:269
 msgid "World UI"
 msgstr "UI en el mundo"
 
@@ -1190,7 +1218,7 @@ msgid "Audio"
 msgstr "Audio"
 
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:241
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
 msgid "UI"
 msgstr "Interfaz"
 
@@ -1489,11 +1517,6 @@ msgstr "FPS máximos"
 #: MainframeEngine/Assets/UI/settings/settings.rml:97
 msgid "UI scale"
 msgstr "Escala de la interfaz"
-
-#. RML <span>
-#: MainframeEngine/Assets/UI/settings/settings.rml:102
-msgid "Shadows"
-msgstr "Sombras"
 
 #. RML <p>
 #: MainframeEngine/Assets/UI/settings/settings.rml:110

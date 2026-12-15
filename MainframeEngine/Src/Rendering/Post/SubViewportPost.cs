@@ -90,6 +90,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
     {
         var ssao = new SsaoEffect();
         _stack.Add(ssao);
+        _stack.Add(new VolumetricCloudsEffect());
         _stack.Add(new VolumetricFogEffect());
         var ssr = new ScreenSpaceReflections(); // ADR 0299: this view's own chain and history
         _stack.Add(new SsrPyramidEffect(ssr));

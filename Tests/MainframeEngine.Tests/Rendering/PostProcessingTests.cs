@@ -357,8 +357,8 @@ public sealed class PostProcessingTests
     [Fact]
     public void TheFrameBlockGrewByTheTemporalFields()
     {
-        Assert.Equal(752, FrameData.Size); // + AmbientOcclusion (ADR 0165), the probe volume (ADR 0170), the mip bias (ADR 0174), the terrain macro (ADR 0175), SSR (ADR 0299)
-        Assert.Equal(720, (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.ScreenReflections)));
+        Assert.Equal(848, FrameData.Size); // + AmbientOcclusion (ADR 0165), the probe volume (ADR 0170), the mip bias (ADR 0174), the terrain macro (ADR 0175), the clouds (ADR 0297), SSR (ADR 0299)
+        Assert.Equal(816, (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.ScreenReflections)));
         Assert.Equal(FrameData.Size, System.Runtime.InteropServices.Marshal.SizeOf<FrameData>());
         Assert.Equal(432, (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.PreviousViewProjection)));
         Assert.Equal(496, (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.Jitter)));

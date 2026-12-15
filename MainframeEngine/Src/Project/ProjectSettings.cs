@@ -511,6 +511,12 @@ public sealed class RenderingProjectSettings
     public VolumetricFogQuality VolumetricFogQuality { get; set; } = VolumetricFogQuality.High;
 
     /// <summary>
+    /// The physical sky's cloud tier (<see cref="RenderServer.CloudQuality"/>, ADR 0297): Volumetric (default; a quarter
+    /// resolution ray march) or Layer (a 2D layer drawn by the sky shader, the low-end fallback). Same clouds, same shadows.
+    /// </summary>
+    public CloudQuality CloudQuality { get; set; } = CloudQuality.Volumetric;
+
+    /// <summary>
     /// The largest projected error, in pixels, a mesh level of detail may have and still draw (G6.4, Godot's
     /// <c>mesh_lod_threshold</c>; <see cref="RenderServer.MeshLodThreshold"/>; default 1). Higher is faster and coarser;
     /// 0 always draws the full surfaces.

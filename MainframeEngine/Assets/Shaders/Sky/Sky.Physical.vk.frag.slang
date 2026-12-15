@@ -14,8 +14,12 @@
 //   night.a          = the stars' energy × night factor
 //   moon.xyz         = world direction towards the moon; moon.w = cos of the moon disc's angular radius
 // Only skyRay depends on the camera, so the pass draws into any view or cube face.
+// Clouds (ADR 0297, the Layer tier): with frame.slang's cloud rows set and the Volumetric tier not drawing them
+// (cloudSun.w = 0; captures always draw them), the view ray meets a sphere about the planet's centre at the layer's middle
+// height; the cloud there covers the sky behind it and dims the discs and stars (layerClouds below).
 #include "sky.slang"
 #include "atmosphere.slang"
+#include "clouds.slang"
 
 [[vk::binding(0, 1)]] Sampler2D skyViewLut;
 
@@ -109,6 +113,47 @@ float discMask(float3 dir, float3 towards, float cosRadius)
     return smoothstep(cosRadius - softEdge * 0.05, cosRadius, dot(dir, towards));
 }
 
+// Far clouds take the sky's colour in their own direction over this distance (m), so the layer meets the horizon.
+static const float kCloudFadeDistance = 30000.0;
+
+// The Layer tier: blends the cloud the view ray `dir` meets into `color` (the sky behind it, before the discs) and
+// returns the cloud's transmittance (1 = no cloud). Drawn only from below the layer's middle (from above it would lie
+// over the ground's geometry: the Volumetric tier's job).
+float layerClouds(inout float3 color, float3 dir, float viewR, float bottom)
+{
+    if (!cloudsActive() || frame.cloudSun.w > 0.5)
+        return 1.0;
+    float3 cam = frame.cameraPosition.xyz;
+    float thickness = max(frame.cloudLayer.y, 1.0);
+    float mid = frame.cloudLayer.x + 0.5 * thickness;
+    if (cam.y >= mid)
+        return 1.0;
+
+    // The sphere of radius R + mid about the planet's centre (the ground at y = 0), from a camera at R + cam.y: the
+    // root written so the large radius does not cancel (k / (sqrt(b) + a·mu) = sqrt(b) − a·mu).
+    float R = bottom * 1000.0;
+    float a = R + cam.y;
+    float mu = dir.y;
+    float k = (mid - cam.y) * (2.0 * R + mid + cam.y);
+    float t = k / (sqrt(a * a * mu * mu + k) + a * mu);
+    float3 hit = cam + dir * t;
+    float density = cloudDensity(hit.xz);
+    if (density <= 0.0)
+        return 1.0;
+
+    float cosHit = saturate((a * mu + t) / (R + mid)); // the ray's slant through the shell at the hit
+    float opacity = 1.0 - exp(-density * frame.cloudLayer.w * thickness / max(cosHit, kCloudMinLightY));
+    float3 ambient = skyViewLut.SampleLevel(skyViewUv(viewR, bottom, 1.0, 1.0), 0.0).rgb * sky.horizonColor.rgb + sky.night.rgb;
+    float3 sunL = frame.cloudSunDirection.xyz;
+    float3 moonL = frame.cloudMoonDirection.xyz;
+    float3 light = ambient
+        + cloudLightFrom(frame.cloudSun.rgb, sunL, dir, cloudOpticalDepthTowards(hit.xz, density, sunL))
+        + cloudLightFrom(frame.cloudMoon.rgb, moonL, dir, cloudOpticalDepthTowards(hit.xz, density, moonL));
+    light = lerp(color, light, exp(-t / kCloudFadeDistance));
+    color = lerp(color, light, opacity);
+    return 1.0 - opacity;
+}
+
 [shader("fragment")]
 float4 main([[vk::location(0)]] float2 inUV) : SV_Target0 // inUV: NDC
 {
@@ -127,8 +172,11 @@ float4 main([[vk::location(0)]] float2 inUV) : SV_Target0 // inUV: NDC
     float3 fogSky = skyViewLut.SampleLevel(skyViewUv(viewR, bottom, max(dir.y, 0.05), cosLightView), 0.0).rgb *
                     sky.horizonColor.rgb + sky.night.rgb;
 
-    // The discs and stars, hidden by the planet and left out of captures.
-    if (sky.sun.z < 0.5 && raySphere(float3(0.0, viewR, 0.0), dir, bottom) < 0.0)
+    bool aboveHorizon = raySphere(float3(0.0, viewR, 0.0), dir, bottom) < 0.0;
+    float cloudT = aboveHorizon ? layerClouds(color, dir, viewR, bottom) : 1.0;
+
+    // The discs and stars, hidden by the planet and the clouds, and left out of captures.
+    if (sky.sun.z < 0.5 && aboveHorizon && cloudT > 0.0)
     {
         float moonMask = sky.groundColor.w > 0.5 ? discMask(dir, sky.moon.xyz, sky.moon.w) : 0.0;
         if (sky.night.a > 0.0)
@@ -138,10 +186,10 @@ float4 main([[vk::location(0)]] float2 inUV) : SV_Target0 // inUV: NDC
             float rayScale = sky.sun.w > 0.0 ? sky.sun.w : 1.0;
             float pixelAngle = 2.0 * rayScale / abs(frame.projection[1][1] * frame.viewport.y); // the centre pixel, the widest
             if (fade > 0.0)
-                color += stars(dir, pixelAngle) * (sky.night.a * fade * (1.0 - moonMask));
+                color += stars(dir, pixelAngle) * (sky.night.a * fade * (1.0 - moonMask)) * cloudT;
         }
-        color += sky.groundColor.rgb * moonMask;
-        color += sky.sunColorIntensity.rgb * discMask(dir, sunDir, sky.sun.x);
+        color += sky.groundColor.rgb * (moonMask * cloudT);
+        color += sky.sunColorIntensity.rgb * (discMask(dir, sunDir, sky.sun.x) * cloudT);
     }
 
     return float4(applySkyFogAerial(color, dir, fogSky), 1.0);

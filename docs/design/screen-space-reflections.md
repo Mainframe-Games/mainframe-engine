@@ -100,7 +100,7 @@ pass of its own; the lit shaders only upsample its result.
   this size; the trace runs only then. Otherwise (the first frame, after a resize, after SSR is switched on) the view
   binds a 1 × 1 fallback array (binding 7's) and `FrameData.ScreenReflections.w` is 0. `FrameData` grew by
   `ScreenReflections` (iterations, thickness, distance cap, the chain's levels) and `ScreenReflectionsFade` (the
-  roughness fade), to 752 bytes.
+  roughness fade), to 848 bytes with the clouds' rows (ADR 0297).
 - **Views.** Sub-viewports with post-processing register the same effects, each with its own chain and history. Other
   offscreen views bind the fallback.
 - **GPU timing.** The passes have the zones "ssr pyramid", "ssr trace" and "ssr history";
@@ -109,16 +109,19 @@ pass of its own; the lit shaders only upsample its result.
 ### Binding budget
 
 One binding, not a depth pyramid, a history and the reflections apart, because the layout counts for every pipeline
-with set 0. Two would put refracting water's fragment stage at 17 sampled images, past the 16 of MoltenVK and the
-Android baseline. With one:
+with set 0, and the cloud field (binding 12, ADR 0297) took the last free slot. Refracting water binds a variant of set
+0 without binding 10 (`FrameContext.WaterSetLayout`, written alongside the normal set; water never reads SSR), so its
+scene copy in set 3 keeps it at 16 sampled images, the limit of MoltenVK and the Android baseline. `MeshRenderer` binds
+the variant for water-scene runs and the normal set 0 after them.
 
 | Fragment stage | Sampled images | Samplers |
 |---|---|---|
-| Mesh (`StandardMaterial3D`, spatial shaders) | 15 | 11 |
-| Terrain splat | 15 | 12 |
-| Refracting water | 16 | 12 |
+| Mesh (`StandardMaterial3D`, spatial shaders) | 16 | 12 |
+| Terrain splat | 16 | 13 |
+| Refracting water (set 0 without binding 10, plus set 3) | 16 | 13 |
 
-`ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget` checks these counts.
+`ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget` checks these counts. Every stage is at the limit: a
+new per-view texture needs a slot freed first.
 
 ### Known limits
 
@@ -179,7 +182,8 @@ rays, which leaves the trace at 1.6–1.9 ms.
 The proposal was `docs/design/future/screen-space-reflections.md` (PR #269); all three phases shipped in one PR.
 
 - **One combined image at set 0 binding 10**, not a depth pyramid at 10 and a history at 11: two images would put
-  refracting water at 17 sampled images. Alpha is the pyramid, rgb the history, each written with a colour mask
+  refracting water at 17 sampled images. After the cloud field took binding 12, even one would: water binds a set 0
+  variant without binding 10. Alpha is the pyramid, rgb the history, each written with a colour mask
   (`BlendMode.AlphaOnly`, the new `BlendMode.RgbOnly`; a blend with a zero factor would keep a NaN the new image
   started with). There is no `Post/SsrPyramidDown` or `Post/SsrHistoryCopy`: both halves reuse `Water/SceneDownsample`.
 - **The history has every level**, not 6: it shares the pyramid's image.

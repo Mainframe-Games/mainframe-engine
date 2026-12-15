@@ -247,6 +247,7 @@ public sealed class DemoNav : UiDocument
                 "basic_3d" => Tr._("Basic 3D"),
                 "particles" => Tr._("Particles"),
                 "shaders" => Tr._("Shaders"),
+                "sky_clouds" => Tr._("Sky & Clouds"),
                 "basic_2d" => Tr._("Basic 2D"),
                 "sprites_2d" => Tr._("Sprites 2D"),
                 "tiles_2d" => Tr._("Tiles 2D"),

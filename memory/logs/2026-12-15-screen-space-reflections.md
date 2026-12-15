@@ -17,7 +17,7 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
   `water-fall` golden re-recorded.
 - Phase 3: `PostProcessProfile.SsrEnabled`/`SsrRoughnessCutoff`/`SsrMaxDistance`; `ScreenSpaceReflections`,
   `SsrPyramidEffect` (AfterPrepass 300), `SsrHistoryEffect` (BeforeTonemap 60), on main views and post-processed
-  sub-viewports; set 0 binding 10; `FrameData` 752 bytes; `include/ssr.slang` behind `MF_SCREEN_REFLECTIONS`
+  sub-viewports; set 0 binding 10; `FrameData` +32 bytes (848 with the clouds); `include/ssr.slang` behind `MF_SCREEN_REFLECTIONS`
   (`Mesh.vk.frag`, spatial surface shaders); `BlendMode.AlphaOnly`/`RgbOnly`; `RenderServer.SsrGpuMilliseconds`.
   New `ssr-opaque` render scene and `SsrOpaqueTests`.
 - Half-resolution trace (the owner's choice after the inline trace missed its cost): `SsrTraceEffect` (AfterPrepass
@@ -31,6 +31,7 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
   last frame's colour, screen edge, keep `waterSsr`, one PR, no Fresnel boost).
 - One combined image at binding 10, not two: refracting water would have reached 17 sampled images.
 - The owner chose a half-resolution trace in its own pass over the inline one (5.5–7.5 ms); its normal comes from depth.
+- After the clouds' binding 12 (#278), refracting water binds a set 0 variant without binding 10 to stay at 16 images.
 - `ssr-opaque` sets the High tier: Low's grazing near-camera misses are noise-dependent.
 
 ## Dead ends

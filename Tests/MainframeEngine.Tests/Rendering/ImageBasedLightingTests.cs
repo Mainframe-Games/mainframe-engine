@@ -82,37 +82,37 @@ public sealed class ImageBasedLightingTests
     public void FragmentStageStaysWithinTheBindingBudget()
     {
         // MoltenVK / Android baseline (ABP 2022): ≤ 16 samplers and ≤ 16 sampled images per stage (rendering-features.md,
-        // ADR 0285). Set 0: the sky lighting (3), the ambient occlusion (ADR 0163), the probe volume and the decal atlas
-        // (G6.5), all combined image samplers, plus two sampled images without samplers of their own: the terrain macro
-        // texture (binding 7) and the opaque SSR chain (binding 10, ADR 0299). Set 1: the cascade array is a separate image
-        // with a comparison and a point sampler (ADR 0167), then the atlas and one cube array for every point shadow
-        // (ADR 0285). The layout counts, not what a shader reads: every pipeline with set 0 pays for binding 10.
+        // ADR 0285). Set 0: the sky lighting (3), the ambient occlusion (ADR 0163), the probe volume, the decal atlas
+        // (G6.5) and the cloud field (binding 12, ADR 0297), all combined image samplers, plus two sampled images without
+        // samplers of their own: the terrain macro texture (binding 7) and the opaque SSR chain (binding 10, ADR 0299).
+        // Set 1: the cascade array is a separate image with a comparison and a point sampler (ADR 0167), then the atlas
+        // and one cube array for every point shadow (ADR 0285). The layout counts, not what a shader reads.
         const int materialImages = 4, materialSamplers = 1;
         const int frameImages = FrameContext.ImageBindings + FrameContext.SampledImageBindings, frameSamplers = FrameContext.ImageBindings;
-        Assert.Equal(6, FrameContext.ImageBindings);
+        Assert.Equal(7, FrameContext.ImageBindings);
         Assert.Equal(2, FrameContext.SampledImageBindings);
         Assert.Equal(3, ShadowSystem.ImageCount);
         Assert.Equal(4, ShadowSystem.SamplerCount);
         var images = ShadowSystem.ImageCount + materialImages + frameImages;
         var samplers = ShadowSystem.SamplerCount + materialSamplers + frameSamplers;
-        Assert.Equal(15, images);
-        Assert.Equal(11, samplers);
+        Assert.Equal(16, images);
+        Assert.Equal(12, samplers);
         Assert.Equal(6u, SkyRadiance.RadianceMips); // environment.slang: kRadianceMaxMip = 5
 
         // TerrainSplatMaterial3D's own set 2 (ADR 0156): three layer arrays + one weight-map array (two or three maps as
         // its layers: twelve splat layers), two samplers; 3 sets.
         var terrainImages = ShadowSystem.ImageCount + MeshRenderer.SplatSetImages + frameImages;
         var terrainSamplers = ShadowSystem.SamplerCount + MeshRenderer.SplatSetSamplers + frameSamplers;
-        Assert.Equal(15, terrainImages);
-        Assert.Equal(12, terrainSamplers);
+        Assert.Equal(16, terrainImages);
+        Assert.Equal(13, terrainSamplers);
 
-        // Refracting water (ADR 0173): the mesh's sets plus set 3, the scene copy (one combined image sampler). ADR 0299
-        // binds one SSR image, not a colour and a depth image, because a second would put water at 17.
+        // Refracting water (ADR 0173): the mesh's sets 1 and 2 plus set 3, the scene copy (one combined image sampler), on
+        // set 0's water variant without the SSR binding (ADR 0299: water never reads it; with it, water would be at 17).
         const int waterCopyImages = 1;
-        var waterImages = images + waterCopyImages;
+        var waterImages = images - 1 + waterCopyImages;
         var waterSamplers = samplers + waterCopyImages;
         Assert.Equal(16, waterImages);
-        Assert.Equal(12, waterSamplers);
+        Assert.Equal(13, waterSamplers);
         Assert.True(waterImages <= 16 && waterSamplers <= 16);
     }
 

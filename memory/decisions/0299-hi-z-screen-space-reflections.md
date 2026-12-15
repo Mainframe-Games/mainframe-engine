@@ -53,7 +53,9 @@ against 6 ms for High: well past the proposal's ≤ 2 × target.
   - Each half writes with a colour mask, never a blend: a blend's zero factor keeps a NaN.
   - The binding only goes live when the rgb holds the previous frame's colour at this size. Until then it is a 1 × 1
     fallback and `FrameData.ScreenReflections.w` is 0.
-  - `FrameData` grows by two `float4`s, to 752 bytes.
+  - `FrameData` grows by two `float4`s (to 848 bytes with the clouds' rows, ADR 0297).
+  - Refracting water binds a set 0 variant without binding 10 (`FrameContext.WaterSetLayout`): with the cloud field at
+    binding 12, the full set 0 plus water's scene copy would be 17 sampled images.
 - **`rendering.waterSsr` is the device tier for both** (budget and thickness), and `Off` turns opaque SSR off too. The
   name stays.
 

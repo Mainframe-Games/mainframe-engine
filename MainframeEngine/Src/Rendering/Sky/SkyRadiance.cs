@@ -67,8 +67,12 @@ internal sealed unsafe class SkyRadiance : IDisposable
     private readonly Framebuffer[] _radianceFaces = new Framebuffer[6 * RadianceMips];
     private readonly Framebuffer[] _irradianceFaces = new Framebuffer[6];
     private readonly GpuBuffer _cameras;
+    private readonly ulong _stride;
     private readonly DescriptorPool _pool;
-    private readonly DescriptorSet[] _faceSets = new DescriptorSet[6];
+    // Per frame slot (ADR 0297: a bake rewrites the cloud rows, so a frame in flight keeps its own blocks).
+    private readonly DescriptorSet[] _faceSets = new DescriptorSet[6 * IVulkanContext.MaxFramesInFlight];
+    private readonly ulong[] _slotCloudKeys = new ulong[IVulkanContext.MaxFramesInFlight];
+    private ulong _cloudGeneration;
     private readonly DescriptorSetLayout _sourceLayout;
     private readonly DescriptorSet _sourceSet;
     private readonly Sampler _sourceSampler;
@@ -77,6 +81,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
     private readonly Pipeline _irradianceFilter;
     private SkyEnvironment? _bakedSky;
     private SkyEnvironment.SkyParams _bakedParams;
+    private CloudFrameData _bakedClouds;
     private ulong _bakedFrame;
     private ulong _updatedFrame;
     private bool _disposed;
@@ -103,27 +108,29 @@ internal sealed unsafe class SkyRadiance : IDisposable
                 _radianceFaces[mip * 6 + face] = CreateFramebuffer(_radiance, face, mip, Size >> (int)mip);
         }
 
-        // Six 90° cameras at the origin (no fog: the capture is the sky alone) and an empty lights block.
+        // Six 90° cameras at the origin per frame slot (no fog: the capture is the sky alone, with its clouds) and an
+        // empty lights block.
+        const int slots = IVulkanContext.MaxFramesInFlight;
         ctx.Vk.GetPhysicalDeviceProperties(ctx.PhysicalDevice, out var props);
         var stride = FreeListBlock.AlignUp(FrameData.Size, Math.Max(256ul, props.Limits.MinUniformBufferOffsetAlignment));
-        var lightsOffset = stride * 6;
+        _stride = stride;
+        var lightsOffset = stride * 6 * slots;
         _cameras = GpuBuffer.Create(ctx, lightsOffset + LightEnvironment.UboSize, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.Dynamic);
         _cameras.MappedSpan.Clear();
-        var projection = FaceProjection;
-        for (var face = 0; face < 6; face++)
-            _cameras.Write(FrameData.From(FaceView(face), projection, Vector3.Zero, new Extent2D(Size, Size), 0f, 1f), (ulong)face * stride);
+        for (var slot = 0; slot < slots; slot++)
+            WriteFaceCameras(slot, default);
 
         _sourceLayout = PipelineBuilder.CreateSetLayout(ctx,
             [new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit }],
             "sky radiance source");
-        _pool = PipelineBuilder.CreatePool(ctx, 7,
+        _pool = PipelineBuilder.CreatePool(ctx, 6 * slots + 1,
         [
-            new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = 6 * FrameContext.UniformBindings },
-            new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 6 * FrameContext.ImageBindings + 1 },
-            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = 6 },
+            new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = 6 * slots * FrameContext.UniformBindings },
+            new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 6 * slots * FrameContext.ImageBindings + 1 },
+            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = FrameContext.SampledImageBindings * 6 * slots },
         ], "sky radiance");
         var frame = ctx.Frame;
-        for (var face = 0; face < 6; face++)
+        for (var face = 0; face < 6 * slots; face++)
         {
             var set = PipelineBuilder.AllocateSet(ctx, _pool, frame.SetLayout, "sky capture frame");
             PipelineBuilder.WriteUniformBuffer(ctx, set, 0, _cameras.Descriptor((ulong)face * stride, FrameData.Size));
@@ -134,6 +141,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
             PipelineBuilder.WriteImage(ctx, set, FrameContext.AmbientOcclusionBinding, frame.NoOcclusionDescriptor);
             PipelineBuilder.WriteImage(ctx, set, FrameContext.ProbeVolumeBinding, frame.NoProbesDescriptor);
             PipelineBuilder.WriteSampledImage(ctx, set, FrameContext.TerrainMacroBinding, frame.NoMacroDescriptor);
+            PipelineBuilder.WriteImage(ctx, set, FrameContext.CloudFieldBinding, frame.CloudFieldDescriptor); // ADR 0297
             _faceSets[face] = set;
         }
 
@@ -209,9 +217,11 @@ internal sealed unsafe class SkyRadiance : IDisposable
     /// Bakes <paramref name="sky"/> when it changed since the last bake (at most once per frame, and in
     /// <see cref="SkyProcessMode.Automatic"/> parameter changes at most every <see cref="MinFramesBetweenBakes"/> frames;
     /// <see cref="SkyProcessMode.RealTime"/> follows every change). Call with the frame's command buffer and no render
-    /// pass active.
+    /// pass active. <paramref name="clouds"/> are the world's cloud rows (ADR 0297): the capture draws the Layer tier, and
+    /// <see cref="CaptureClouds"/> joins the bake key.
     /// </summary>
-    public void Update(CommandBuffer cb, SkyEnvironment sky, SkyProcessMode mode = SkyProcessMode.Automatic)
+    public void Update(CommandBuffer cb, SkyEnvironment sky, SkyProcessMode mode = SkyProcessMode.Automatic,
+        in CloudFrameData clouds = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var frame = _ctx.FrameNumber;
@@ -220,21 +230,61 @@ internal sealed unsafe class SkyRadiance : IDisposable
         _updatedFrame = frame;
 
         var parameters = sky.CaptureParams;
+        var captureClouds = CaptureClouds(clouds);
         var sameSky = ReferenceEquals(sky, _bakedSky);
-        if (sameSky && MemoryMarshal.AsBytes(new ReadOnlySpan<SkyEnvironment.SkyParams>(in parameters))
-                .SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<SkyEnvironment.SkyParams>(in _bakedParams))))
+        if (sameSky && Same(parameters, _bakedParams) && Same(captureClouds, _bakedClouds))
             return;
         if (sameSky && mode == SkyProcessMode.Automatic && frame - _bakedFrame < MinFramesBetweenBakes)
             return;
 
-        Bake(cb, sky, parameters);
+        if (!Same(captureClouds, _bakedClouds))
+            _cloudGeneration++;
+        _bakedClouds = captureClouds;
+        var slot = _ctx.FrameSlot;
+        if (_slotCloudKeys[slot] != _cloudGeneration)
+        {
+            WriteFaceCameras(slot, captureClouds);
+            _slotCloudKeys[slot] = _cloudGeneration;
+        }
+
+        Bake(cb, sky, parameters, slot);
         _bakedSky = sky;
         _bakedParams = parameters;
         _bakedFrame = frame;
         BakeCount++;
     }
 
-    private void Bake(CommandBuffer cb, SkyEnvironment sky, in SkyEnvironment.SkyParams parameters)
+    /// <summary>
+    /// The cloud rows a capture draws and keys its bakes on (ADR 0297): the Layer tier always (<c>Sun.W</c> = 0), the
+    /// drift offset quantized to a sixteenth of the cloud scale, so a drifting layer re-bakes once per that much drift.
+    /// </summary>
+    internal static CloudFrameData CaptureClouds(in CloudFrameData clouds)
+    {
+        if (!clouds.Active)
+            return default;
+        var step = 1f / (16f * MathF.Max(clouds.Field.Z, 1e-6f));
+        var field = clouds.Field;
+        field.X = MathF.Floor(field.X / step) * step;
+        field.Y = MathF.Floor(field.Y / step) * step;
+        var sun = clouds.Sun;
+        sun.W = 0f;
+        return clouds with { Field = field, Sun = sun };
+    }
+
+    private static bool Same<T>(in T a, in T b) where T : unmanaged =>
+        MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in a)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in b)));
+
+    // Frame slot `slot`'s six face cameras, with `clouds` as their cloud rows.
+    private void WriteFaceCameras(int slot, in CloudFrameData clouds)
+    {
+        var projection = FaceProjection;
+        var environment = new FrameEnvironment(default, default, default, default, 0f, clouds);
+        for (var face = 0; face < 6; face++)
+            _cameras.Write(FrameData.From(FaceView(face), projection, Vector3.Zero, new Extent2D(Size, Size), 0f, 1f, environment),
+                (ulong)(slot * 6 + face) * _stride);
+    }
+
+    private void Bake(CommandBuffer cb, SkyEnvironment sky, in SkyEnvironment.SkyParams parameters, int slot)
     {
         var vk = _ctx.Vk;
 
@@ -254,7 +304,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
         for (var face = 0; face < 6; face++)
         {
             BeginPass(cb, _sourceFaces[face], size);
-            sky.DrawCapture(cb, _renderPass, _faceSets[face], size, parameters);
+            sky.DrawCapture(cb, _renderPass, _faceSets[slot * 6 + face], size, parameters);
             vk.CmdEndRenderPass(cb);
         }
 
