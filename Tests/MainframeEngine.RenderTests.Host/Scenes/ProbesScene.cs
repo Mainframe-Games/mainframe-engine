@@ -20,7 +20,11 @@ using Color = System.Drawing.Color;
 /// <c>--count</c>: 0 sun and probes (the golden; red bleed), 1 no sun (the occlusion ratio), 2 no sun and no volume,
 /// 3 sun, probes, SSAO, contact shadows and volumetric fog with the camera orbiting (the allocation run), 4 no sun, half
 /// the occlusion, a green tint, 5 sun and probes seen through <see cref="RenderDebugView.IndirectLight"/> (G8e.1, ADR 0275:
-/// the sun adds nothing, so the shed matches the no-sun prediction, and the red wall's baked bounce stays).
+/// the sun adds nothing, so the shed matches the no-sun prediction, and the red wall's baked bounce stays), 6 a
+/// <see cref="DayNightCycle"/> and a relit volume (#261, ADR 0300) seen through the indirect-light view: settled at noon
+/// (frame <see cref="RelightNoonFrame"/>), stepped to 17:00, settled again (frame <see cref="RelightEveningFrame"/>, the
+/// golden); with the path turned so the evening sun lights the red wall's face, the floor by the red wall is redder at
+/// 17:00 than at noon. 7 the relight with the cycle stepping every frame and the sweep running (the allocation run).
 /// </summary>
 public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 {
@@ -39,6 +43,15 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     /// <summary>The <c>--count 4</c> volume's sky occlusion strength.</summary>
     private const float TintedOcclusion = 0.5f;
 
+    /// <summary><c>--count 6</c>: the frame captured at noon, settled.</summary>
+    public const uint RelightNoonFrame = 40;
+
+    /// <summary><c>--count 6</c>: the frame captured at 17:00, settled (the golden).</summary>
+    public const uint RelightEveningFrame = 120;
+
+    /// <summary>How much larger the red share of the floor by the red wall must be at 17:00 than at noon (<c>--count 6</c>).</summary>
+    public const float RelightRedShift = 0.01f;
+
     private static readonly Color Tint = Color.FromArgb(255, 120, 220, 90);
 
     private static readonly Vector3 CameraPosition = new(-1.5f, 6f, 10.5f);
@@ -53,6 +66,9 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     private LightProbeVolume _volume = null!;
     private WorldEnvironment _environment = null!;
     private bool _checking;
+    private DayNightCycle? _cycle;
+    private float _noonRed = float.NaN;
+    private uint _captureFrame;
 
     private bool Sun => Host.Count is 0 or 3 or 5;
 
@@ -60,13 +76,15 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 
     private bool Tinted => Host.Count == 4;
 
+    private bool Relit => Host.Count is 6 or 7;
+
     /// <summary>The bake the scene made at load (tests).</summary>
     public ProbeBakeResult? Bake { get; private set; }
 
     protected override void LoadScene()
     {
         var scene = new Node3D { Name = nameof(ProbesScene) };
-        if (Host.Count == 5 && Servers.Render is { } render)
+        if (Host.Count is 5 or 6 && Servers.Render is { } render)
             render.DebugView = RenderDebugView.IndirectLight;
         _camera = new Camera3D { Name = "Camera", Position = CameraPosition };
         _camera.LookAt(CameraTarget);
@@ -110,6 +128,23 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
             VolumetricFogAmbientInject = 0.5f,
         });
 
+        if (Relit)
+        {
+            // North turned to +z: the sun sets towards +x, where the red wall's face looks.
+            _cycle = new DayNightCycle
+            {
+                Name = "Cycle",
+                TimeOfDay = Host.Count == 6 ? 12f : 10f,
+                Latitude = 40f,
+                DayOfYear = 172,
+                NorthDegrees = 180f,
+                SunIlluminance = 1.2f,
+                DayLengthSeconds = Host.Count == 7 ? 24f : 0f, // 7: an hour a second, a 0.25° step about every frame
+            };
+            scene.AddChild(_cycle);
+            _cycle.Apply();
+        }
+
         // Probes 1 m apart from 0.25 m above the floor (none on the floor plane itself) over the shed and the red wall.
         _volume = new LightProbeVolume
         {
@@ -121,6 +156,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
             Bounces = 2,
             SkyOcclusion = Tinted ? TintedOcclusion : 1f,
             OcclusionTint = Tinted ? Tint : Color.White,
+            Relight = Relit,
         };
         scene.AddChild(_volume);
         if (Probes)
@@ -142,7 +178,11 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
             _camera.LookAt(CameraTarget);
         }
 
-        _checking = Host.Count != 3 && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
+        if (Host.Count == 6 && gameTime.FrameCount == RelightNoonFrame + 1)
+            _cycle!.TimeOfDay = 17f;
+        _checking = Host.Count is not (3 or 7) && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
+        if (_checking)
+            _captureFrame = (uint)gameTime.FrameCount;
     }
 
     protected override void OnFrameCaptured(FrameCapture capture)
@@ -151,6 +191,12 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         if (!_checking)
             return;
         _checking = false;
+
+        if (Host.Count == 6)
+        {
+            CheckRelight(capture);
+            return;
+        }
 
         var inside = Linear(capture, Inside);
         var outside = Linear(capture, Outside);
@@ -192,6 +238,34 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
                     break;
                 }
         }
+    }
+
+    // #261: the relight has settled at the captured frame (so the golden is the converged bounce), and the floor by the red
+    // wall is redder in the evening, when the low sun lights the wall's face, than at noon.
+    private void CheckRelight(FrameCapture capture)
+    {
+        if (_volume.Relighter is not { IsIdle: true } relighter)
+        {
+            Fail($"Frame {_captureFrame}: the relight has not settled.");
+            return;
+        }
+
+        var near = Linear(capture, ByRedWall);
+        var red = near.X / (near.X + near.Y + near.Z);
+        Log.Info($"Probes relight: frame {_captureFrame} at {relighter.Hour:F2} h, floor by the red wall {near} (red share {red:F3}), " +
+                 $"{relighter.SweepsCompleted} sweeps");
+        if (_captureFrame == RelightNoonFrame)
+        {
+            if (relighter.Hour != 12f)
+                Fail($"At frame {_captureFrame} the relight is at {relighter.Hour:F2} h, not noon.");
+            _noonRed = red;
+            return;
+        }
+
+        if (relighter.Hour != 17f)
+            Fail($"At frame {_captureFrame} the relight is at {relighter.Hour:F2} h, not 17:00.");
+        if (!(red > _noonRed + RelightRedShift))
+            Fail($"The floor by the red wall is not redder at 17:00 (red share {red:F3}) than at noon ({_noonRed:F3}).");
     }
 
     // The floor next to the sunlit red wall is redder than open floor: the bake's bounce light.

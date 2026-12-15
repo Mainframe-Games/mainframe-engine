@@ -97,6 +97,12 @@ public sealed class Texture3D : Resource
     /// <summary>The packed texels (<see cref="BytesPerTexel"/> bytes each).</summary>
     public ReadOnlySpan<byte> Texels => _texels;
 
+    /// <summary>
+    /// The texels to change in place without bumping <see cref="Version"/> (no full re-upload): the writer uploads the
+    /// region it changed itself (the probe relight, <see cref="Texture3DGpu.UploadRegion"/>).
+    /// </summary>
+    internal Span<byte> TexelsInPlace => _texels;
+
     /// <summary>The Vulkan format of <paramref name="format"/>.</summary>
     public static Format VulkanFormat(Texture3DFormat format) =>
         format == Texture3DFormat.Rgba16F ? Silk.NET.Vulkan.Format.R16G16B16A16Sfloat : Silk.NET.Vulkan.Format.R8G8B8A8Unorm;
@@ -169,6 +175,30 @@ internal sealed class Texture3DGpu(IVulkanContext ctx, Texture3D texture) : IDis
         Gpu = GpuTexture.Create3D(ctx, (uint)Texture.Width, (uint)Texture.Height, (uint)Texture.Depth,
             Texture3D.VulkanFormat(Texture.Format), Texture.Texels, sampling);
         return true;
+    }
+
+    private byte[] _region = [];
+
+    /// <summary>
+    /// Uploads texels [<paramref name="y0"/>, + <paramref name="rows"/>) × [<paramref name="z0"/>, <paramref name="z1"/>) (every
+    /// x) of the CPU volume, changed in place since the last upload (<see cref="Texture3D.TexelsInPlace"/>), into the
+    /// image as it is (no new image, the descriptors stay). After <see cref="Update"/>; no allocation once the scratch has
+    /// grown to the largest region.
+    /// </summary>
+    public void UploadRegion(int y0, int rows, int z0, int z1)
+    {
+        if (Gpu is not { } gpu || z1 <= z0 || rows <= 0)
+            return;
+        var texel = Texture3D.BytesPerTexel(Texture.Format);
+        var rowBytes = Texture.Width * texel;
+        var sliceBytes = rows * rowBytes;
+        var bytes = sliceBytes * (z1 - z0);
+        if (_region.Length < bytes)
+            _region = new byte[bytes];
+        var texels = Texture.Texels;
+        for (var z = z0; z < z1; z++)
+            texels.Slice((z * Texture.Height + y0) * rowBytes, sliceBytes).CopyTo(_region.AsSpan((z - z0) * sliceBytes, sliceBytes));
+        ctx.Uploads.UploadImageRegion(gpu.Image, 0, y0, z0, (uint)Texture.Width, (uint)rows, (uint)(z1 - z0), _region.AsSpan(0, bytes));
     }
 
     public void Dispose()

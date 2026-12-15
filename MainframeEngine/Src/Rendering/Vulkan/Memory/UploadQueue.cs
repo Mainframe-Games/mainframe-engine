@@ -44,6 +44,11 @@ public sealed unsafe class UploadQueue : IDisposable
 
         /// <summary>A CopyImage whose staging data holds every mip level (each level's layers in turn), copied as is (no blits).</summary>
         public bool ProvidedMips;
+
+        /// <summary>A CopyImage into a region of an image already in <see cref="OldLayout"/> (its other texels kept).</summary>
+        public bool Region;
+
+        public int OffsetX, OffsetY, OffsetZ;
     }
 
     private readonly Vk _vk;
@@ -133,6 +138,51 @@ public sealed unsafe class UploadQueue : IDisposable
             Depth = image.Depth,
             Layers = image.ArrayLayers,
             Mips = image.MipLevels,
+            NewLayout = ImageLayout.ShaderReadOnlyOptimal,
+            DstStage = PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.VertexShaderBit,
+            DstAccess = AccessFlags.ShaderReadBit,
+        });
+    }
+
+    /// <summary>
+    /// Copies tightly packed <paramref name="texels"/> into the region at (<paramref name="x"/>, <paramref name="y"/>,
+    /// <paramref name="z"/>) of <paramref name="width"/> × <paramref name="height"/> × <paramref name="depth"/> texels of
+    /// mip 0, layer 0 of a one-mip <paramref name="image"/> that shaders read (<c>SHADER_READ_ONLY_OPTIMAL</c>, kept: the
+    /// rest of the image stays as it was). The probe relight's slices (#261). At most one region per image per frame.
+    /// </summary>
+    public void UploadImageRegion(GpuImage image, int x, int y, int z, uint width, uint height, uint depth, ReadOnlySpan<byte> texels)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var expected = (ulong)width * height * depth * FormatInfo.BytesPerPixel(image.Format);
+        if ((ulong)texels.Length != expected)
+            throw new ArgumentException($"Expected {expected} bytes for a {width}x{height}x{depth} region of {image.Format}, got {texels.Length}.", nameof(texels));
+        if (image.MipLevels != 1 || image.ArrayLayers != 1)
+            throw new NotSupportedException("Region uploads go to one-mip, one-layer images.");
+        if (x < 0 || y < 0 || z < 0 || x + width > image.Width || y + height > image.Height || z + depth > Math.Max(image.Depth, 1u))
+            throw new ArgumentOutOfRangeException(nameof(texels), $"The region ({x}, {y}, {z}) + {width}x{height}x{depth} is outside the image.");
+        if (texels.IsEmpty)
+            return;
+
+        var (src, srcOffset) = Stage(texels, 16);
+        _ops.Add(new Op
+        {
+            Kind = OpKind.CopyImage,
+            Src = src,
+            SrcOffset = srcOffset,
+            Size = (ulong)texels.Length,
+            Image = image.Handle,
+            Aspect = ImageAspectFlags.ColorBit,
+            Width = width,
+            Height = height,
+            Depth = depth,
+            Layers = 1,
+            Mips = 1,
+            Region = true,
+            OffsetX = x,
+            OffsetY = y,
+            OffsetZ = z,
+            OldLayout = ImageLayout.ShaderReadOnlyOptimal,
             NewLayout = ImageLayout.ShaderReadOnlyOptimal,
             DstStage = PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.VertexShaderBit,
             DstAccess = AccessFlags.ShaderReadBit,
@@ -306,8 +356,8 @@ public sealed unsafe class UploadQueue : IDisposable
         foreach (ref readonly var op in ops)
         {
             if (op.Kind is OpKind.CopyImage or OpKind.ClearDepth)
-                AddBarrier(op.Image, op.Aspect, 0, op.Mips, op.Layers, ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
-                    AccessFlags.None, AccessFlags.TransferWriteBit);
+                AddBarrier(op.Image, op.Aspect, 0, op.Mips, op.Layers, op.Region ? op.OldLayout : ImageLayout.Undefined,
+                    ImageLayout.TransferDstOptimal, AccessFlags.None, AccessFlags.TransferWriteBit);
         }
 
         // Source: every stage that reads uploaded resources, so earlier frames' reads of a resource that is being
@@ -363,6 +413,18 @@ public sealed unsafe class UploadQueue : IDisposable
                             offset += FormatInfo.LevelBytes(op.Format, (uint)w, (uint)h) * op.Layers;
                         }
 
+                        break;
+                    }
+                case OpKind.CopyImage when op.Region:
+                    {
+                        var region = new BufferImageCopy
+                        {
+                            BufferOffset = op.SrcOffset,
+                            ImageSubresource = new ImageSubresourceLayers(op.Aspect, 0, 0, 1),
+                            ImageOffset = new Offset3D(op.OffsetX, op.OffsetY, op.OffsetZ),
+                            ImageExtent = new Extent3D(op.Width, op.Height, Math.Max(op.Depth, 1u)),
+                        };
+                        _vk.CmdCopyBufferToImage(cb, op.Src, op.Image, ImageLayout.TransferDstOptimal, 1, &region);
                         break;
                     }
                 case OpKind.CopyImage:

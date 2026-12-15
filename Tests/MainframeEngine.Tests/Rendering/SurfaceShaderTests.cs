@@ -404,6 +404,9 @@ public sealed class SurfaceShaderTests
         Assert.Equal(AlphaMode.Blend, material.RenderState.Alpha);
         Assert.Equal(CullMode.Disabled, material.RenderState.EffectiveCull);
         Assert.Equal(default, new ShaderMaterial().RenderState);
+        // Issue #262: every pass of the shader keys its pipeline with the shader's cull mode (the casters take EffectiveCull).
+        foreach (var pass in (ShaderSetId[])[ShaderSetId.MeshSpatial, ShaderSetId.MeshDepthSpatial, ShaderSetId.MeshObjectIdSpatial])
+            Assert.Equal(CullMode.Disabled, PipelineKey.ForMaterial(pass, material.RenderState, false, default, prepassed: pass == ShaderSetId.MeshSpatial, userShader: 1).Cull);
     }
 
     [Fact]
