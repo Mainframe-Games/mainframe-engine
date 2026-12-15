@@ -170,7 +170,8 @@ compressed terrain render test differs from the RGBA8 one by 53.9 dB. `libmfbcn.
   shader picks the channel from a uniform instead of a swizzled view.
 - **A terrain is compressed when all its layer textures ask for it**, rather than by a setting of its own.
 - **The terrain's binding cost is 15 sampled images, not 17**: the proposal counted from 16, but the shadow set's
-  images were already shared, so the splat layout went from 14 to 15 and stays within the 16 of the Android baseline.
+  images were already shared, so the splat layout went from 14 to 15. ADR 0297's cloud field then added one more:
+  16, the Android baseline's limit, with no room left on the terrain.
 - **Exports find slots by property names** in the staged `.mfscene` and `.mfres` files (`Normal` → normal; ORM,
   roughness, metallic, occlusion, height, masks → data; the rest → albedo) on materials and terrain layers; a texture
   something else also holds (a sprite, a tile set) keeps its source too; a texture no file names cooks the slot its mode

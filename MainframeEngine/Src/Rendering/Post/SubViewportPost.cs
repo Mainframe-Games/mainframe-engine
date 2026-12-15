@@ -90,6 +90,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
     {
         var ssao = new SsaoEffect();
         _stack.Add(ssao);
+        _stack.Add(new VolumetricCloudsEffect());
         _stack.Add(new VolumetricFogEffect());
         _stack.Add(_autoExposure);
         _stack.Add(_glow);

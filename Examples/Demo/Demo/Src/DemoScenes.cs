@@ -28,6 +28,7 @@ public static class DemoScenes
         Scene("basic_3d", "Basic 3D", "3d", "cube", Basic3DScene.Build),
         Scene("particles", "Particles", "3d", "flame", ParticlesScene.Build),
         Scene("shaders", "Shaders", "3d", "palette", ShadersScene.Build),
+        Scene("sky_clouds", "Sky & Clouds", "3d", "sun", SkyCloudsScene.Build),
         Scene("navigation_3d", "Navigation 3D", "3d", "route", Navigation3DScene.Build),
         Scene("navmesh_3d", "Navigation Mesh 3D", "3d", "vector-triangle", NavigationMesh3DScene.Build),
         Scene("basic_2d", "Basic 2D", "2d", "square", Basic2DScene.Build),

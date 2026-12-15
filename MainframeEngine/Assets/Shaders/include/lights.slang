@@ -7,6 +7,8 @@
 // Light probes (ADR 0170): with a LightProbeVolume bound (probesActive()), the ambient term is the sky around the bent
 // normal × the probes' sky visibility + their bounce light, and reflections are occluded by the visibility
 // (include/indirect.slang); without one, every path below is the one before ADR 0170.
+// Cloud shadows (ADR 0297): every directional light is × cloudShadow (clouds.slang), its own factor after the shadow
+// opacity and outside the shadow-map test, so it holds without shadow maps and for the moon; 1 without clouds.
 #pragma once
 
 #include "common.slang"
@@ -19,6 +21,7 @@
 #include "environment.slang"
 #include "ambient_occlusion.slang"
 #include "indirect.slang"
+#include "clouds.slang"
 
 float attenuate(float dist, float range)
 {
@@ -96,6 +99,7 @@ float3 shadeLightsBlinnPhong(float3 base, float3 N, float3 Ngeo, float3 worldPos
         float3 L      = normalize(-lights.dir[i].directionIntensity.xyz);
         float  shadow = shadowsOn ? dirShadow(i, worldPos, Ngeo, L) : 1.0;
         shadow = lerp(1.0, shadow, lights.dir[i].color.w) * directAo; // Godot: a full shadow keeps 1 - opacity of the light
+        shadow *= cloudShadow(worldPos, L);
         result += calcDir(lights.dir[i], N, V, base, shadow, specular, shininess);
     }
 
@@ -227,6 +231,7 @@ float3 shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos, float diffuseA
         float3   L    = normalize(-l.directionIntensity.xyz);
         float  shadow = shadowsOn ? dirShadow(i, worldPos, Ngeo, L) : 1.0;
         shadow = lerp(1.0, shadow, l.color.w) * directAo;
+        shadow *= cloudShadow(worldPos, L);
         result += pbrLight(s, F0, a2, V, NdotV, L, l.color.xyz * l.directionIntensity.w * shadow);
     }
 
