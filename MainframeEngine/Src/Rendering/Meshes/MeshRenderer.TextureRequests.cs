@@ -12,6 +12,27 @@ internal sealed unsafe partial class MeshRenderer
 {
     private CameraSpeedTracker _requestCamera;
 
+    /// <summary>Texture streaming phases 2 and 3 (ADR 0302): the streamed textures and terrain arrays and their swaps.</summary>
+    public TextureStreamer Streamer { get; }
+
+    /// <summary>
+    /// One frame of streaming, after every view was prepared (requests are in): lands reads, plans against the textures
+    /// resident whole, starts swaps and schedules reads. 0 B.
+    /// </summary>
+    public void UpdateStreaming()
+    {
+        if (Streamer.Entries.Count == 0 && !Streamer.Enabled)
+            return;
+        ulong unstreamed = 0;
+        foreach (var texture in _textures.Values)
+            if (texture.Streamed is null && texture.Gpu is { } gpu && texture.Texture.Viewport is null && texture.Texture.GpuSource is null)
+                unstreamed += gpu.Image.Allocation.Size;
+        foreach (var splat in _splatArrays.Values)
+            if (splat.Streamed is null)
+                unstreamed += splat.ResidentBytes();
+        Streamer.Update(CurrentFrame >> 16, unstreamed);
+    }
+
     /// <summary>Whether <see cref="Prepare"/> records texture requests (off: no cost). The render server sets it every frame.</summary>
     public bool TextureRequests { get; set; }
 
@@ -54,7 +75,17 @@ internal sealed unsafe partial class MeshRenderer
             }
 
             if (material.Material is not StandardMaterial3D standard)
+            {
+                // Other materials do not say how densely they sample: their textures ask for their finest level (ADR 0302).
+                RequestFinest(material.Albedo, frame);
+                RequestFinest(material.Normal, frame);
+                RequestFinest(material.Emission, frame);
+                RequestFinest(material.Orm, frame);
+                if (material.Spatial is { } spatial)
+                    foreach (var texture in spatial.Textures)
+                        RequestFinest(texture, frame);
                 continue;
+            }
             if (nodeScale < 0f)
                 nodeScale = LodSelection.MaxScale(model);
             var uvScale = MathF.Max(MathF.Abs(standard.UvScale.X), MathF.Abs(standard.UvScale.Y));
@@ -68,11 +99,17 @@ internal sealed unsafe partial class MeshRenderer
 
     private static void Request(TextureGpu? texture, float uvScale, float metresPerUv, float nodeScale, float pixelsPerMetre, ulong frame)
     {
-        if (texture?.Gpu is not { } gpu)
+        if (texture?.Gpu is null)
             return;
-        var size = (int)Math.Max(gpu.Width, gpu.Height);
+        var size = Math.Max(texture.FullWidth, texture.FullHeight); // the full chain's, however much of it is resident
         var texels = TextureMipRequest.MeshTexelsPerMetre(size, uvScale, metresPerUv, nodeScale);
-        texture.Request(frame, TextureMipRequest.Level(texels, pixelsPerMetre, (int)gpu.Image.MipLevels));
+        texture.Request(frame, TextureMipRequest.Level(texels, pixelsPerMetre, texture.FullLevels));
+    }
+
+    private static void RequestFinest(TextureGpu? texture, ulong frame)
+    {
+        if (texture?.Gpu is not null)
+            texture.Request(frame, 0);
     }
 
     // A terrain chunk asks for each layer painted on it (its terrain's layer mask; tiles sharing the material, ADR 0296,
@@ -85,7 +122,7 @@ internal sealed unsafe partial class MeshRenderer
         var mask = node is TerrainChunk3D chunk && data is { Profile: TerrainProfile.Realistic } && ReferenceEquals(chunk.Terrain, terrain)
             ? data.ChunkLayerMask(chunk.ChunkX, chunk.ChunkZ)
             : data is null ? 1 : (1 << TerrainData.MaxLayers) - 1;
-        var size = material.LayerTextureSize;
+        var size = arrays.LayerSize > 0 ? arrays.LayerSize : TerrainLayerPacker.WholeSize(material);
         var levels = TextureMipRequest.Levels(size, size);
         var far = distance > material.FarDistance;
         var layers = material.Layers;
@@ -112,12 +149,19 @@ internal sealed unsafe partial class MeshRenderer
         {
             if (texture.Gpu is not { } gpu || texture.Texture.Viewport is not null || texture.Texture.GpuSource is not null)
                 continue;
-            int width = (int)gpu.Width, height = (int)gpu.Height, levels = (int)gpu.Image.MipLevels;
-            var bytes = gpu.Image.Allocation.Size;
+            int width = texture.FullWidth, height = texture.FullHeight, levels = texture.FullLevels;
             var requested = Recent(texture.RequestFrame, now) ? texture.RequestedLevel : -1;
-            var streamable = texture.Texture.CodePixels is null && levels > 1 && Math.Max(width, height) > TextureMipRequest.TailSize &&
-                             texture.RequestFrame != 0;
-            report.AddTexture(texture.DisplayName, width, height, levels, bytes, requested, streamable);
+            if (texture.Streamed is { } entry)
+            {
+                report.AddTexture(texture.DisplayName, width, height, levels, entry.ImageBytes(entry.Resident), requested, streamable: true,
+                    resident: entry.Resident, fullBytes: entry.ImageBytes(0));
+                continue;
+            }
+
+            // Phase 1's estimate for textures that would stream with streaming on: KTX2 or block-compressed (stored mips), drawn.
+            var streamable = (texture.Texture.IsKtx2 || texture.Texture.ImportSettings.Compression != TextureCompressionMode.None)
+                             && texture.Texture.CodePixels is null && levels > 1 && Math.Max(width, height) > TextureMipRequest.TailSize && texture.RequestFrame != 0;
+            report.AddTexture(texture.DisplayName, width, height, levels, gpu.Image.Allocation.Size, requested, streamable);
         }
 
         foreach (var (terrain, splat) in _splatArrays)

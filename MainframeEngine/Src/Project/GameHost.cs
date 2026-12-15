@@ -450,6 +450,8 @@ public class GameHost : Engine
             render.WaterSsr = Settings.Rendering.WaterSsr;
             render.VolumetricFogQuality = Settings.Rendering.VolumetricFogQuality; // G8e.3
             render.MeshLodThreshold = Settings.Rendering.MeshLodThreshold; // G6.4
+            render.TextureStreaming = Settings.Rendering.TextureStreaming; // ADR 0302
+            render.TextureBudgetMB = Settings.Rendering.TextureBudgetMB;
         }
         // The session (autoloads, the main scene) starts on the first update, once the window is up (Godot readies the
         // scene after its window exists): SDL shows the window after OnLoad, which took ~0.3 s that the first scene's

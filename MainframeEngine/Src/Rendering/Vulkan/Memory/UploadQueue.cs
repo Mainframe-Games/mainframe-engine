@@ -24,7 +24,7 @@ public sealed unsafe class UploadQueue : IDisposable
     /// <summary>Default staging ring size.</summary>
     public const ulong DefaultRingSize = 32ul << 20;
 
-    private enum OpKind : byte { CopyBuffer, CopyImage, Transition, ClearDepth, CopyDevice }
+    private enum OpKind : byte { CopyBuffer, CopyImage, Transition, ClearDepth, CopyDevice, StreamBegin, StreamRows, StreamFinish }
 
     private struct Op
     {
@@ -49,6 +49,13 @@ public sealed unsafe class UploadQueue : IDisposable
         public bool Region;
 
         public int OffsetX, OffsetY, OffsetZ;
+
+        /// <summary>StreamBegin: the image whose levels are copied, its first copied level and the new image's.</summary>
+        public Image SrcImage;
+        public uint SrcBase, DstBase, DstMips;
+
+        /// <summary>StreamRows: the level and layer written.</summary>
+        public uint Level, Layer;
     }
 
     private readonly Vk _vk;
@@ -267,6 +274,76 @@ public sealed unsafe class UploadQueue : IDisposable
         });
     }
 
+    // ── Texture streaming (ADR 0302) ─────────────────────────────────────────────
+
+    /// <summary>
+    /// Starts a streamed texture's next image <paramref name="dst"/> (fresh from <see cref="GpuImage.CreateParts"/>, every
+    /// layer, <paramref name="dstMips"/> levels): copies <paramref name="count"/> levels of every layer of
+    /// <paramref name="src"/> (sampled, <c>SHADER_READ_ONLY_OPTIMAL</c>; it stays so) from level <paramref name="srcBase"/>
+    /// into <paramref name="dst"/> from level <paramref name="dstBase"/>, and leaves <paramref name="dst"/> in
+    /// <c>TRANSFER_DST_OPTIMAL</c> for <see cref="UploadStreamedRows"/> until <see cref="FinishStreamedImage"/>.
+    /// <paramref name="width"/> × <paramref name="height"/> is <paramref name="src"/>'s level 0.
+    /// Enqueues nothing managed: 0 B.
+    /// </summary>
+    internal void BeginStreamedImage(Image src, Image dst, Format format, uint width, uint height, uint layers, uint srcBase, uint dstBase,
+        uint count, uint dstMips)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _ops.Add(new Op
+        {
+            Kind = OpKind.StreamBegin,
+            SrcImage = src,
+            Image = dst,
+            Format = format,
+            Aspect = ImageAspectFlags.ColorBit,
+            Width = width,
+            Height = height,
+            Layers = layers,
+            Mips = count,
+            SrcBase = srcBase,
+            DstBase = dstBase,
+            DstMips = dstMips,
+        });
+    }
+
+    /// <summary>
+    /// Copies <paramref name="rows"/> texel rows from <paramref name="y"/> of <paramref name="level"/>, layer
+    /// <paramref name="layer"/> of a streamed image started with <see cref="BeginStreamedImage"/>, tightly packed (whole
+    /// blocks) at <paramref name="offset"/> of the caller's <paramref name="src"/> buffer, which must stay untouched until
+    /// the frame that records it has finished. <paramref name="width"/> is the level's width.
+    /// </summary>
+    internal void UploadStreamedRows(VkBufferHandle src, ulong offset, Image dst, uint level, uint layer, uint width, uint y, uint rows)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _ops.Add(new Op
+        {
+            Kind = OpKind.StreamRows,
+            Src = src,
+            SrcOffset = offset,
+            Image = dst,
+            Aspect = ImageAspectFlags.ColorBit,
+            Width = width,
+            Height = rows,
+            OffsetY = (int)y,
+            Level = level,
+            Layer = layer,
+        });
+    }
+
+    /// <summary>Leaves a streamed image's <paramref name="mips"/> levels of <paramref name="layers"/> layers ready to sample.</summary>
+    internal void FinishStreamedImage(Image dst, uint mips, uint layers)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _ops.Add(new Op
+        {
+            Kind = OpKind.StreamFinish,
+            Image = dst,
+            Aspect = ImageAspectFlags.ColorBit,
+            Layers = layers,
+            DstMips = mips,
+        });
+    }
+
     /// <summary>Transitions every layer and mip of an image without uploading (initial layouts for render targets, shadow maps).</summary>
     public void TransitionImage(Image image, ImageAspectFlags aspect, uint layers, uint mips, ImageLayout oldLayout,
         ImageLayout newLayout, PipelineStageFlags dstStage, AccessFlags dstAccess)
@@ -358,6 +435,13 @@ public sealed unsafe class UploadQueue : IDisposable
             if (op.Kind is OpKind.CopyImage or OpKind.ClearDepth)
                 AddBarrier(op.Image, op.Aspect, 0, op.Mips, op.Layers, op.Region ? op.OldLayout : ImageLayout.Undefined,
                     ImageLayout.TransferDstOptimal, AccessFlags.None, AccessFlags.TransferWriteBit);
+            else if (op.Kind == OpKind.StreamBegin)
+            {
+                AddBarrier(op.SrcImage, op.Aspect, op.SrcBase, op.Mips, op.Layers, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal,
+                    AccessFlags.None, AccessFlags.TransferReadBit);
+                AddBarrier(op.Image, op.Aspect, 0, op.DstMips, op.Layers, ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
+                    AccessFlags.None, AccessFlags.TransferWriteBit);
+            }
         }
 
         // Source: every stage that reads uploaded resources, so earlier frames' reads of a resource that is being
@@ -443,6 +527,34 @@ public sealed unsafe class UploadQueue : IDisposable
 
                         break;
                     }
+                case OpKind.StreamBegin:
+                    {
+                        for (uint i = 0; i < op.Mips; i++)
+                        {
+                            var (w, h) = MipChain.LevelSize((int)op.Width, (int)op.Height, (int)(op.SrcBase + i));
+                            var copy = new ImageCopy
+                            {
+                                SrcSubresource = new ImageSubresourceLayers(op.Aspect, op.SrcBase + i, 0, op.Layers),
+                                DstSubresource = new ImageSubresourceLayers(op.Aspect, op.DstBase + i, 0, op.Layers),
+                                Extent = new Extent3D((uint)w, (uint)h, 1),
+                            };
+                            _vk.CmdCopyImage(cb, op.SrcImage, ImageLayout.TransferSrcOptimal, op.Image, ImageLayout.TransferDstOptimal, 1, &copy);
+                        }
+
+                        break;
+                    }
+                case OpKind.StreamRows:
+                    {
+                        var region = new BufferImageCopy
+                        {
+                            BufferOffset = op.SrcOffset,
+                            ImageSubresource = new ImageSubresourceLayers(op.Aspect, op.Level, op.Layer, 1),
+                            ImageOffset = new Offset3D(0, op.OffsetY, 0),
+                            ImageExtent = new Extent3D(op.Width, op.Height, 1),
+                        };
+                        _vk.CmdCopyBufferToImage(cb, op.Src, op.Image, ImageLayout.TransferDstOptimal, 1, &region);
+                        break;
+                    }
                 case OpKind.ClearDepth:
                     {
                         var clear = new ClearDepthStencilValue { Depth = 1f };
@@ -473,6 +585,18 @@ public sealed unsafe class UploadQueue : IDisposable
                 AddBarrier(op.Image, op.Aspect, baseMip, count, op.Layers, ImageLayout.TransferDstOptimal, op.NewLayout,
                     AccessFlags.TransferWriteBit, op.DstAccess);
                 finalStages |= op.DstStage;
+            }
+            else if (op.Kind == OpKind.StreamBegin)
+            {
+                AddBarrier(op.SrcImage, op.Aspect, op.SrcBase, op.Mips, op.Layers, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                    AccessFlags.None, AccessFlags.ShaderReadBit);
+                finalStages |= PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.VertexShaderBit;
+            }
+            else if (op.Kind == OpKind.StreamFinish)
+            {
+                AddBarrier(op.Image, op.Aspect, 0, op.DstMips, op.Layers, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                    AccessFlags.TransferWriteBit, AccessFlags.ShaderReadBit);
+                finalStages |= PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.VertexShaderBit;
             }
         }
 

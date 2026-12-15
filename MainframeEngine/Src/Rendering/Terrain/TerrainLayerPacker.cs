@@ -18,7 +18,7 @@ namespace MainframeEngine;
 /// <c>size × 2ᵏ</c> gives its levels k and down, block for block; other sizes are resampled and encoded, with a
 /// warning). It runs on the thread pool (<see cref="PackAsync"/>).
 /// </remarks>
-internal static class TerrainLayerPacker
+internal static partial class TerrainLayerPacker
 {
     /// <summary>
     /// The packed arrays (every one <c>size × size × max(layers, 1)</c>). <see cref="Height"/> is null for RGBA8 arrays,
@@ -54,10 +54,12 @@ internal static class TerrainLayerPacker
     /// <paramref name="material"/> is still decoding on the pool (each undecoded one is queued now), or its compressed
     /// arrays are still packing there (started now), so the chunk waits.
     /// </summary>
-    public static bool Defer(TerrainSplatMaterial3D material, IVulkanContext? ctx = null)
+    public static bool Defer(TerrainSplatMaterial3D material, IVulkanContext? ctx = null, int streamedSize = 0)
     {
         if (ImagePrefetch.AcceptingLate && UsesCompression(material, ctx))
-            return !PackAsync(material, ContentStamp(material)).IsCompleted;
+            return streamedSize > 0
+                ? !PrepareStreamedAsync(material, ContentStamp(material), streamedSize).IsCompleted
+                : !PackAsync(material, ContentStamp(material)).IsCompleted;
         var deferred = false;
         for (var i = 0; i < material.LayerCount; i++)
         {
@@ -135,14 +137,24 @@ internal static class TerrainLayerPacker
         if (Pending.TryGetValue(material, out var pending) && pending.Stamp == stamp)
             return pending.Task;
         var layers = Snapshot(material);
-        var size = material.LayerTextureSize;
+        var size = WholeSize(material);
         var task = Task.Run(() => PackCompressed(layers, size));
         Pending.AddOrUpdate(material, new PendingPack(stamp, task));
         return task;
     }
 
     /// <summary>Forgets <paramref name="material"/>'s finished pack (the renderer took it).</summary>
-    public static void Taken(TerrainSplatMaterial3D material) => Pending.Remove(material);
+    public static void Taken(TerrainSplatMaterial3D material)
+    {
+        Pending.Remove(material);
+        PendingStreamed.Remove(material);
+    }
+
+    /// <summary>The largest layer size packed whole: larger <see cref="TerrainSplatMaterial3D.LayerTextureSize"/>s need streaming.</summary>
+    public const int MaxWholeSize = 4096;
+
+    /// <summary><paramref name="material"/>'s layer size when its arrays are packed whole (at most <see cref="MaxWholeSize"/>).</summary>
+    public static int WholeSize(TerrainSplatMaterial3D material) => Math.Min(material.LayerTextureSize, MaxWholeSize);
 
     private static TerrainLayer?[] Snapshot(TerrainSplatMaterial3D material)
     {
@@ -155,7 +167,7 @@ internal static class TerrainLayerPacker
     /// <summary>Packs <paramref name="material"/>'s first <see cref="TerrainSplatMaterial3D.LayerCount"/> layers as RGBA8.</summary>
     public static Packed Pack(TerrainSplatMaterial3D material)
     {
-        return Pack(Snapshot(material), material.LayerTextureSize);
+        return Pack(Snapshot(material), WholeSize(material));
     }
 
     /// <summary>

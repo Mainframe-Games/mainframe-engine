@@ -266,6 +266,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     public MeshRenderer(IVulkanContext ctx, ShadowSystem? shadows)
     {
         _ctx = ctx;
+        Streamer = new TextureStreamer(ctx);
         _shadows = shadows;
         _shadowDescriptors = ShadowFallback.Resolve(shadows, ctx);
 
@@ -346,7 +347,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         if (node.GetRenderMesh() is not { } mesh)
             return false;
         for (var s = 0; s < mesh.SurfaceCount; s++)
-            if (node.GetRenderMaterial(mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat, _ctx))
+            if (node.GetRenderMaterial(mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat, _ctx, StreamedLayerSize(splat)))
                 return true;
         return false;
     }
@@ -673,7 +674,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var key = (texture, colorSpace, UploadSlot(texture, slot));
         if (!_textures.TryGetValue(key, out var gpu))
         {
-            gpu = new TextureGpu(_ctx, texture, colorSpace, key.Item3);
+            gpu = new TextureGpu(_ctx, texture, colorSpace, key.Item3, Streamer);
             _textures.Add(key, gpu);
         }
 
@@ -1950,6 +1951,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         }
 
         _materials.Clear();
+        Streamer.Dispose(); // completes its reads; textures and arrays then release their images
         foreach (var texture in _textures.Values)
             texture.Release();
         _textures.Clear();
