@@ -2,7 +2,7 @@
 // CloudField (same arithmetic: keep them in step; CloudShadowTests compares them). Reads frame.slang's cloud rows; with
 // them zero (no clouds, another sky type) cloudsActive() is false and every function returns before its tap.
 //   noise:    CloudField.Noise (three octaves of tiling value noise in units of the cloud scale, stretched to 0..1), baked
-//             over one period into set 0 binding 12 and read bilinearly (cloudFieldAt)
+//             over one period into set 0 binding 12 and sampled bilinearly (cloudFieldAt)
 //   density:  saturate((n − (1.1 − 1.2 coverage)) / 0.25), × cloudLayer.w per metre
 //   shadow:   follow the light to the layer's middle, T = exp(−density · σ · thickness / max(L.y, 0.05)), × strength
 #pragma once
@@ -18,26 +18,14 @@ bool cloudsActive()
     return frame.cloudLayer.z > 0.0 && frame.cloudLayer.w > 0.0;
 }
 
-// The baked field (CloudField.Texels: the noise over one period, 16-bit): a sampled image without a sampler, read with
-// four loads and a bilinear blend between texel centres, wrapping (the size is a power of two).
-[[vk::binding(12, 0)]] Texture2D<float> cloudFieldMap;
-static const int kCloudTextureSize = 512;
+// The baked field (CloudField.Texels: the noise over one period, 16-bit) with a linear, repeating sampler: one hardware
+// bilinear tap between texel centres (CloudField.Sample on the CPU).
+[[vk::binding(12, 0)]] Sampler2D<float> cloudFieldMap;
 
 // The field (0..1) at p, in units of the cloud scale.
 float cloudFieldAt(float2 p)
 {
-    float2 t = p * (float(kCloudTextureSize) / float(kCloudPeriod)) - 0.5;
-    float2 f = floor(t);
-    int2 i = int2(f);
-    float2 w = t - f;
-    const int m = kCloudTextureSize - 1;
-    float a = cloudFieldMap.Load(int3(i.x & m, i.y & m, 0));
-    float b = cloudFieldMap.Load(int3((i.x + 1) & m, i.y & m, 0));
-    float c = cloudFieldMap.Load(int3(i.x & m, (i.y + 1) & m, 0));
-    float d = cloudFieldMap.Load(int3((i.x + 1) & m, (i.y + 1) & m, 0));
-    float bottom = a + (b - a) * w.x;
-    float top = c + (d - c) * w.x;
-    return bottom + (top - bottom) * w.y;
+    return cloudFieldMap.SampleLevel(p * (1.0 / float(kCloudPeriod)), 0.0);
 }
 
 // The relative density (0..1) of noise value n at the layer's coverage.

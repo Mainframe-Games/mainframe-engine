@@ -82,19 +82,19 @@ public sealed class ImageBasedLightingTests
     public void FragmentStageStaysWithinTheBindingBudget()
     {
         // MoltenVK / Android baseline (ABP 2022): ≤ 16 samplers and ≤ 16 sampled images per stage (rendering-features.md,
-        // ADR 0285). Set 0: the sky lighting (3), the ambient occlusion (ADR 0163), the probe volume and the decal atlas
-        // (G6.5), all combined image samplers, plus the terrain macro texture (binding 7) and the cloud field (binding 12,
-        // ADR 0297), sampled images without a sampler of their own. Set 1: the cascade array is a separate image with a comparison and a point sampler (ADR 0167), then the
+        // ADR 0285). Set 0: the sky lighting (3), the ambient occlusion (ADR 0163), the probe volume, the decal atlas
+        // (G6.5) and the cloud field (binding 12, ADR 0297), all combined image samplers, plus the terrain macro texture
+        // (binding 7), a sampled image without a sampler of its own. Set 1: the cascade array is a separate image with a comparison and a point sampler (ADR 0167), then the
         // atlas and one cube array for every point shadow (ADR 0285).
         const int materialImages = 4, materialSamplers = 1;
         const int frameImages = FrameContext.ImageBindings + FrameContext.SampledImageBindings, frameSamplers = FrameContext.ImageBindings;
-        Assert.Equal(6, FrameContext.ImageBindings);
+        Assert.Equal(7, FrameContext.ImageBindings);
         Assert.Equal(3, ShadowSystem.ImageCount);
         Assert.Equal(4, ShadowSystem.SamplerCount);
         var images = ShadowSystem.ImageCount + materialImages + frameImages;
         var samplers = ShadowSystem.SamplerCount + materialSamplers + frameSamplers;
         Assert.Equal(15, images);
-        Assert.Equal(11, samplers);
+        Assert.Equal(12, samplers);
         Assert.Equal(6u, SkyRadiance.RadianceMips); // environment.slang: kRadianceMaxMip = 5
 
         // TerrainSplatMaterial3D's own set 2 (ADR 0156): three layer arrays + one weight-map array (two or three maps as
@@ -102,7 +102,7 @@ public sealed class ImageBasedLightingTests
         var terrainImages = ShadowSystem.ImageCount + MeshRenderer.SplatSetImages + frameImages;
         var terrainSamplers = ShadowSystem.SamplerCount + MeshRenderer.SplatSetSamplers + frameSamplers;
         Assert.Equal(15, terrainImages);
-        Assert.Equal(12, terrainSamplers);
+        Assert.Equal(13, terrainSamplers);
     }
 
     [Fact]

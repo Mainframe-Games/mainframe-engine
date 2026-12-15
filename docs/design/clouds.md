@@ -1,0 +1,276 @@
+# Clouds
+
+Clouds and cloud shadows on the physical sky ([ADR 0297](../../memory/decisions/0297-clouds-and-cloud-shadows.md),
+engine issue #257). One cloud layer, whose `Coverage` a game animates from fair weather (0) to overcast (1), drawn in
+one of two tiers with the same settings:
+
+- **Volumetric** (the default): a quarter-resolution ray march through the layer with temporal reprojection. It works
+  from the ground, inside the layer and from above it.
+- **Layer**: a 2D sheet drawn by the sky shader, the low-end fallback.
+
+Both tiers read one cloud field, so they put the clouds in the same places, and the clouds' shadows on the ground are
+the same in both. The shadows dim every directional light (the sun and the moon) on every lit surface, in the water and
+in the volumetric fog. The sky's lighting capture draws the Layer tier, so ambient light and reflections follow the
+clouds.
+
+Clouds exist only on the physical sky (`Sky.Mode = Physical`): it is the sky with an atmosphere and the sun and moon
+inputs that light them. On the other sky types the cloud settings are ignored.
+
+## From a game
+
+```csharp
+var sky = new Sky
+{
+    Mode = SkyEnvironmentType.Physical,
+    CloudsEnabled = true,
+    CloudCoverage = 0.35f,      // 0 clear … 1 overcast
+    CloudBaseHeight = 1500f,    // world Y of the layer's bottom (m)
+    CloudThickness = 1500f,     // m
+    CloudWindSpeed = 12f,       // m/s along WorldEnvironment.WindDirection (XZ)
+};
+scene.AddChild(new WorldEnvironment { Sky = sky, AmbientSource = AmbientSource.Sky });
+scene.AddChild(new DayNightCycle { TimeOfDay = 16f, DayLengthSeconds = 24f * 60f });
+
+// A storm rolls in.
+sky.CloudCoverage = MathF.Min(1f, sky.CloudCoverage + delta * 0.1f);
+```
+
+Every setting is a flat export on `Sky`, in the "Clouds" group beside "Night":
+
+| Property | Default | Effect |
+|---|---|---|
+| `CloudsEnabled` | false | Off by default. Ignored unless `Mode` is `Physical`. |
+| `CloudCoverage` | 0.4 | How much of the sky the layer covers. 0 draws nothing (the clouds are inactive); 1 is a closed overcast. |
+| `CloudDensity` | 0.02 | Extinction per metre at full local density. 1500 m at 0.02 is an optical depth of 30: thick clouds are opaque. |
+| `CloudBaseHeight` | 1500 m | The world Y of the layer's bottom (the scene's Y, not `AltitudeMeters`). |
+| `CloudThickness` | 1500 m | The layer's depth. The Layer tier draws a sheet at its middle. |
+| `CloudScale` | 4000 m | The size of the field's features. The field repeats every 8 × `CloudScale` (32 km at the default). |
+| `CloudWindSpeed` | 10 m/s | How fast the layer drifts along `WorldEnvironment.WindDirection`, projected onto XZ. |
+| `CloudShadowStrength` | 1 | How much the clouds shadow directional lights (0: no shadows; the clouds still draw). |
+| `CloudOffset` | runtime | The integrated drift (XZ, m). `WorldEnvironment.OnProcess` adds `direction × CloudWindSpeed × delta`, so it pauses with the tree, follows `TimeScale`, and a speed change never makes it jump. Tests and cutscenes set it. |
+| `CloudMoonIlluminance` | 0 | The moon's illuminance on the clouds (linear RGB). A `DayNightCycle` sets it from its moon (`MoonColor`, linear, × the moon light's energy), so the clouds are lit by the cycle's stylized moon. |
+
+`Sky.CloudsActive` is true when the clouds draw: enabled, physical, coverage and density above 0.
+
+The tier is a project setting, like the volumetric fog's ([ADR 0276](../../memory/decisions/0276-volumetric-fog-quality-tier.md)):
+`rendering.cloudQuality` in `project.mfproj` (`Volumetric` default, or `Layer`) → `RenderServer.CloudQuality`, set by
+`GameHost` before the first frame. A game changes the tier, not its scenes.
+
+The Demo's "Sky & Clouds" scene (`sky_clouds`) orbits a camera under the clouds with sliders for the hour, the coverage,
+the wind and the shadow strength.
+
+## The cloud field
+
+`include/clouds.slang` defines the field once for every tier and every shadow; `CloudField` is its C# mirror (unit
+tests, the CPU). They are kept in step: `CloudShadowTests.ShaderMatchesCloudField` compares the shadow the `clouds`
+scene draws with `CloudField.Shadow` at the same points.
+
+- **Noise.** `CloudField.Noise`: three octaves of tiling value noise (a PCG hash on lattices of period 8, 16 and 32 in
+  units of `CloudScale`, weights ½, ¼, ⅛), stretched by `smoothstep(0.22, 0.78, n)` to use the whole 0..1 range.
+- **The baked field.** The noise is baked once per process over one period into a 512² `R16_UNORM` texture
+  (`CloudField.Texels`; one texel is `CloudScale / 64`, 62.5 m at the default) and bound at **set 0, binding 12**
+  (`FrameContext.CloudFieldBinding`, `cloudFieldMap`) with a linear, repeating sampler, in every frame set and in the
+  sky capture's sets. `cloudFieldAt` takes one hardware bilinear tap (between texel centres, wrapping);
+  `CloudField.Sample` does the same on the CPU. One tap replaces the noise's twelve hashes in the sky, the shadows and
+  the march. It costs one sampler of the fragment stage's 16 (12 in the mesh layout, 13 on terrain; [Rendering features
+  → Binding budget](rendering-features.md#binding-budget)).
+- **Coverage.** `saturate((n − (1.1 − 1.2 · coverage)) / 0.25)`: coverage 0 leaves nothing, 1 leaves almost every
+  texel at full density, and the edge between cloud and clear sky spans a quarter of the noise's range.
+- **Density** at a world XZ: the coverage of the field at `(xz − CloudOffset) / CloudScale`, from 0 to 1; times
+  `CloudDensity`, it is extinction per metre.
+- **Shadow** of a directional light L at a world point p (`cloudShadow`, `CloudField.Shadow`):
+  1. Follow L from p to the middle of the layer: `xz = p.xz + L.xz × (mid − p.y) / max(L.y, 0.05)`.
+  2. Take the density there.
+  3. `T = exp(−density × CloudDensity × CloudThickness / max(L.y, 0.05))`.
+  4. `shadow = lerp(1, T, CloudShadowStrength)`, faded to 1 from the layer's base to its top, so points above the
+     layer are lit.
+
+The drift offset is wrapped into one period of the field (`CloudField.WrapOffset`) before it is packed, so a long
+session keeps float precision; the field is unchanged by the wrap.
+
+### Frame data
+
+`FrameData` (`include/frame.slang`, std140) carries six cloud rows after the terrain macro rows (720 → 816 bytes),
+packed by `WorldEnvironment.CloudFrameData` and all zero without clouds (`cloudsActive()` is then false and every cloud
+function returns before its tap):
+
+| Row | Contents |
+|---|---|
+| `cloudLayer` | base height, thickness, coverage, density |
+| `cloudField` | drift offset xy (wrapped), 1 / scale, shadow strength |
+| `cloudSun` | the sun's illuminance at the clouds (rgb: `SkyIlluminance` through the atmosphere to the layer's middle, `ResolvePhysicalSun`); w = 1 when the Volumetric tier draws the clouds |
+| `cloudSunDirection` | xyz towards the sun |
+| `cloudMoon` | `Sky.CloudMoonIlluminance` (rgb) |
+| `cloudMoonDirection` | xyz towards the moon (`Sky.MoonDirection`) |
+
+## Cloud shadows
+
+`cloudShadow(worldPos, L)` is its own factor on every directional light, not part of the shadow map's term: it applies
+with or without shadow maps (`RenderServer.ShadowsEnabled`, `ShadowOpacity`), to the moon as to the sun, after the
+`ShadowOpacity` lerp. It is in every path that lights with a directional light:
+
+- `include/lights.slang` (both directional loops), so surface shaders (ADR 0237) get it through `mainframe.spatial`;
+- `include/foliage_lighting.slang`;
+- `include/water.slang` (`waterLights`, `waterDiffuseLight`), `Water/WaterScene` and `Water/Spray`;
+- `Post/VolumetricFogMarch` (the sun's visibility), so the fog's shafts dim under a cloud.
+
+The shadow follows the 2D field in both tiers: it matches the volume's coverage, not its 3D detail.
+
+## The Layer tier
+
+`Sky.Physical.vk.frag` (`layerClouds`) intersects the view ray with a sphere at the layer's middle, centred on the
+planet, so the sheet curves down to the horizon instead of meeting it at infinity. At the hit:
+
+- **Opacity:** `1 − exp(−optical depth)` along the view ray through the sheet's thickness.
+- **Light:** the sun (`cloudSun`) and the moon (`cloudMoon`) through `cloudLightFrom`: a two-lobe Henyey–Greenstein phase
+  × the transmittance of a light path through the layer towards the light (its elevation clamped to 0.25), plus a
+  multiple-scattering term (`0.35 · exp(−0.05 τ)`) that keeps thick clouds light grey instead of black; and the sky's
+  ambient (the sky-view LUT's zenith radiance × the sky scale, plus the night glow).
+- **Distance:** the sheet fades into the sky behind it over 30 km (`exp(−d / 30 km)`), so far clouds take the horizon's
+  colour.
+
+The result is `sky × T + cloud`, drawn before the sun and moon discs and the stars, which the clouds then dim, and before
+`applySkyFog`. With the camera above the layer's middle the Layer tier draws no clouds (they would be under the ground's
+geometry); the ground keeps its cloud shadows.
+
+## The Volumetric tier
+
+`VolumetricCloudsEffect` (`Rendering/Post/VolumetricClouds.cs`) is a `BeforeTonemap` post effect, order
+`PostEffectOrder.VolumetricClouds` = 40, before the volumetric fog (50): the clouds are far, the fog near. It runs when
+the view's world has active clouds and `RenderServer.CloudQuality` is `Volumetric` (`WorldEnvironment.VolumetricCloudSettings`),
+in the main view and in sub-viewports with post processing. The sky shader then skips its layer (`cloudSun.w` = 1).
+The capture keeps drawing the Layer tier: it is cheap, and the ambient light it gives is close enough.
+
+| Pass | Target | What |
+|---|---|---|
+| March | `volumetric clouds march`, ¼ res, `RGBA16F` | `Post/VolumetricCloudsMarch.vk.frag`, below. rgb = in-scatter, a = transmittance. |
+| Temporal | `volumetric clouds` history pair, ¼ res | The fog's `VolumetricFogTemporal` pass: reprojects each texel at a fixed 4 km (the clouds' distance) through `prevViewProjection`, clips to the 3 × 3 neighbourhood's variance box and blends 0.9. |
+| Composite | the scene colour, full res, blended | `Post/VolumetricCloudsComposite.vk.frag`: a depth-aware upsample of the march (as the fog's composite), blended into the scene colour in a render pass that loads it (`BlendMode.PremultipliedKeepAlpha`: `rgb = in-scatter + scene · T`, the scene's alpha, TAA's reactive mask, kept), so no copy is read or written back. Where one bilinear tap shows the four texels empty it returns before the depth reads, and a sky pixel among sky texels takes that tap as it is. |
+
+The march, per texel:
+
+- **The ray.** The cloud shell lies between two spheres about the planet's centre (straight below the camera, radius
+  `Sky` atmosphere's bottom radius) at the layer's base and top. The view ray's stretch inside it is found for a camera
+  below, inside or above the shell, with the shells' roots written without cancellation (the planet's radius is 6360
+  km), and ends at the scene's surface or 120 km. A camera below the layer whose ray meets the ground first draws
+  nothing.
+- **Steps.** 32 steps over that stretch, offset by interleaved gradient noise that turns each frame (the temporal pass
+  averages it); the march stops when the transmittance drops under 0.01.
+- **Density.** The baked field (one bilinear tap through a linear, repeating sampler) × a height profile (a quick rise
+  from the base, tops that grow with the field's density) eroded by the fog's 32³ detail noise (period 1.8 km,
+  strength 0.35). The height is measured above the curved ground.
+- **Light.** The sun and the moon through `cloudLightFrom` (as the Layer tier), with the optical depth towards each
+  from 4 taps of the profile along the light (at 6, 18, 40 and 75 % of the thickness); the sky's ambient from the
+  irradiance cube's zenith (`iblDiffuse(up)`), brighter towards the top. Integrated with albedo 1 as Hillaire (2015)
+  does.
+- **Distance.** The in-scatter and opacity fade over 30 km of the clouds' transmittance-weighted mean depth (as the
+  sheet does), then take the analytic fog's aerial perspective at that depth (`applyFog`), so distant clouds fade like
+  the hills.
+
+The march reads the field through the frame set (binding 12); its set 1 holds the scene depth and the detail volume. `RenderServer.VolumetricCloudsGpuMilliseconds` reads its GPU zone, "volumetric clouds".
+
+## The lighting capture
+
+`SkyRadiance` captures the sky with the clouds (Layer tier), so overcast darkens and greys the ambient light and
+reflections show the clouds. Its six capture sets carry binding 12 and their `FrameData` cloud rows
+(`SkyRadiance.CaptureClouds`: the frame's rows with `cloudSun.w` = 0 and the offset quantized to `CloudScale / 16`). The
+capture's cloud rows join the bake key; the per-slot camera blocks are rewritten only when they change. So:
+
+- a drifting layer re-bakes about every 250 m of drift (25 s at 10 m/s);
+- an animated coverage re-bakes at most every `MinFramesBetweenBakes` (4) frames, as a moving sun does.
+
+## Frame order
+
+- The Layer tier adds no pass: the sheet is in the sky draw (step 6, `RenderMain`, first) and in the capture
+  (`RenderOffscreen`); the shadow is in the lit shaders.
+- The Volumetric tier adds three passes at the head of the `BeforeTonemap` stage (step 7), at render resolution, before
+  the fog and TAA. TAA then smooths the edges they upsample.
+
+## Cost
+
+Measured with the GPU profiler's zones on the reference machine (MacBook Pro M5, MoltenVK) at 3024 × 1898: the render
+tests' `clouds` (Layer) and `clouds-volumetric` scenes, variant 0 (noon, coverage 0.5, about half the frame sky), 500
+frames each (`--profile --size 3024x1898`), three runs. The GPU was shared with other sessions' render runs throughout,
+which inflates every zone, so the table gives each zone's per-frame minimum and 10th percentile, and the tonemap pass
+(one full-resolution pass with one tap) as a yardstick.
+
+| What | Measured (min / p10) | Target |
+|---|---|---|
+| Scene pass, no clouds | 6.01–6.07 / 6.08–6.26 ms | |
+| Layer tier: the scene pass's added cost (sky layer + cloud shadows) | +0.87 / +0.9 ms | |
+| … of which the cloud shadows (the Volumetric tier's scene pass, whose sky skips the layer) | +0.36 / +0.4 ms | ≤ 0.1 ms |
+| … of which the sky's layer | +0.5 ms | ≤ 0.1 ms |
+| Volumetric tier: "volumetric clouds" (march, temporal, composite) | 2.1–2.4 / 2.5 ms (p50 2.6) | ≤ 1.5 ms |
+| … the march (¼ res, 32 steps) | 0.44–0.7 / 0.9 ms | |
+| … the temporal pass (¼ res) | 0.21 / 0.23 ms | |
+| … the composite (full res, blended) | 1.2 / 1.3 ms | |
+| Yardstick: the tonemap pass | 0.54–0.9 / 0.87–0.97 ms | |
+
+The targets are missed. On this machine a full-resolution pass that does almost nothing costs about as much as the
+targets allow several of, so the floor is per-pixel work at 5.7 Mpx: the cloud shadow is one bilinear tap per
+directional light on every lit pixel, the layer one to three taps per sky pixel, and the Volumetric tier's composite one
+full-resolution pass. What the measurements changed: the baked field (the procedural noise cost about 3 ms in the sky and
+1.5 ms of shadow), a hardware tap instead of four loads (halved the Layer tier), the blended composite instead of a
+composite and a copy (−0.5 ms), the composite's early-outs (−0.6 ms), 32 steps and 4 light taps instead of 48 and 6
+(a smaller gain). A re-measure on a quiet machine is a human check; a `Medium` tier (⅛ resolution) and a half-resolution
+composite are the next levers if Walkaway's budget needs them.
+
+## Testing
+
+- **Unit tests** (`Tests/MainframeEngine.Tests/Rendering/CloudTests.cs`): `CloudField` (noise range, coverage remap,
+  the shadow path, the low-sun clamp, the above-layer fade, the offset wrap, the baked field against the noise), the
+  `Sky` exports' round trip, the packed rows (off and on other sky types), the capture key's quantization, the
+  `DayNightCycle`'s moon, the wind integration, the `cloudQuality` setting, which tier runs.
+- **Render tests** (`Tests/MainframeEngine.RenderTests/CloudTests.cs`; the `clouds` scene in the Layer tier,
+  `clouds-volumetric` in the Volumetric tier, 18 variants each): noon, sunset and night goldens per tier with colour
+  checks (noon clouds brighter and whiter than the sky, sunset's R/B over 1.5 × noon's, moonlit clouds above the clear
+  night and under a quarter of noon), coverage 0 against no clouds, the Layer tier hiding the layer from above and the
+  march drawing it, inside the layer, the capture's re-bakes under drift, overcast dimming the sun and the ambient,
+  shadows without shadow maps and on the moon, the volumetric fog under a cloud, the shader against `CloudField`, both
+  tiers' shadows identical and their clouds in the same places, still frames converging, and 0 B per frame in both
+  tiers with coverage, wind and the cycle animating.
+
+## Changes from the proposal
+
+The proposal was `docs/design/future/volumetric-clouds.md` (PR #266). What changed:
+
+- **The field is a baked noise at binding 12, not an R8G8 texture at binding 10.** Bindings 10–11 went to the
+  screen-space reflections (#259). Phase 1 first computed the noise in the shaders; measured at 3024 × 1898 that cost
+  milliseconds in the sky and in every lit pixel, so the noise is baked into a 512² `R16_UNORM` texture and read with
+  one bilinear tap. Its single channel is the coverage noise: the Volumetric tier's detail comes from the fog's 3D noise,
+  so the proposal's second (detail) channel was not needed.
+- **Value noise, not Perlin–Worley.** Three octaves of tiling value noise with a smoothstep stretch gave the cumulus
+  shapes the scenes needed; the baked texture makes the choice cheap to revisit.
+- **Coverage remap.** `saturate((n − (1.1 − 1.2 c)) / 0.25)` instead of `saturate((n − (1 − c)) / c)`: the proposal's
+  remap had a hard edge at low coverage and grew the clouds' edges with the coverage.
+- **Six frame rows (816 bytes), not four (784).** The sun's and the moon's directions ride with their illuminance, so
+  the march and the sky light the clouds without the lights block.
+- **The moon's light is `Sky.CloudMoonIlluminance`,** which the `DayNightCycle` sets, not "the world's second
+  directional light", which a scene could have for other reasons.
+- **The capture writes per-slot camera blocks** when the cloud rows change, instead of one write at construction.
+- **The march reuses the fog's temporal pass** and has no `R16F` cloud depth: the temporal pass reprojects at a fixed
+  4 km. The detail noise is the fog's 32³ volume, not a new 64³ one. The composite blends into the scene colour instead
+  of writing a composite target and copying it back (measured: the copy and the scene read cost about 0.5 ms at
+  3024 × 1898).
+- **32 steps and 4 light taps,** not 48 and 6, measured against the 1.5 ms target.
+- **No separate `clouds-above` scene:** the above, inside and top-down views are variants of `clouds` and
+  `clouds-volumetric`.
+
+## Known issues
+
+- The atmosphere does not follow the camera's altitude: it is rendered at `Sky.AltitudeMeters` while the clouds use the
+  camera's scene Y ([Sky → Known issues](sky.md#known-issues)).
+- The screen-space light shafts (ADR 0160) see the Layer tier's clouds but not the Volumetric tier's.
+- Light probes are baked for one sun and do not follow the clouds.
+- One global coverage: no authored weather map (a storm front over one region).
+
+Later, each on a game's request: a cloud shadow map rendered from the volume (the 3D detail in the shadows), clouds in
+the light shafts' mask, a `CloudWeatherMap`.
+
+## Related
+
+- [Sky](sky.md) (ADR 0154, the capture ADR 0150), [Lighting → Day/night cycle](lighting.md#daynight-cycle) (ADR 0292),
+  [Lighting → Fog](lighting.md#fog).
+- [Post-processing → Volumetric fog](post-processing.md#volumetric-fog) (ADRs 0171, 0276), [Shadow system](shadow-system.md).
+- Prior art: Hillaire 2016 ("Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite"), Schneider 2015 (the
+  Nubis clouds of Horizon Zero Dawn), Unreal's `VolumetricCloud`.

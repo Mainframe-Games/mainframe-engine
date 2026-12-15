@@ -141,7 +141,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
             PipelineBuilder.WriteImage(ctx, set, FrameContext.AmbientOcclusionBinding, frame.NoOcclusionDescriptor);
             PipelineBuilder.WriteImage(ctx, set, FrameContext.ProbeVolumeBinding, frame.NoProbesDescriptor);
             PipelineBuilder.WriteSampledImage(ctx, set, FrameContext.TerrainMacroBinding, frame.NoMacroDescriptor);
-            PipelineBuilder.WriteSampledImage(ctx, set, FrameContext.CloudFieldBinding, frame.CloudFieldDescriptor); // ADR 0297
+            PipelineBuilder.WriteImage(ctx, set, FrameContext.CloudFieldBinding, frame.CloudFieldDescriptor); // ADR 0297
             _faceSets[face] = set;
         }
 

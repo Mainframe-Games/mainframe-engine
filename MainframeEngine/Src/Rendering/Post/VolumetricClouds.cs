@@ -22,11 +22,12 @@ internal readonly record struct VolumetricCloudSettings(bool Active, float Plane
 /// by the sun and the moon through <see cref="LightTaps"/> taps towards them and by the sky's ambient light, then faded
 /// with distance and fogged by the analytic fog at the clouds' mean depth. RGBA16F: in-scatter (rgb), transmittance (a).</item>
 /// <item><c>Post/VolumetricFogTemporal</c> (the fog's): the previous result reprojected, variance-clipped and blended.</item>
-/// <item><c>Post/VolumetricFogComposite</c> (the fog's, sky affect 1): a depth-aware upsample, <c>colour · T +
-/// in-scatter</c>, copied back with <see cref="PostEffectContext.CopyToSceneColor"/>.</item>
+/// <item><c>Post/VolumetricCloudsComposite</c>: a depth-aware upsample blended into the scene colour in a render pass
+/// that loads it (<see cref="BlendMode.PremultipliedKeepAlpha"/>: <c>colour · T + in-scatter</c>, the scene's alpha kept),
+/// so no copy is read or written back.</item>
 /// </list>
-/// The field is the frame set's baked one (<see cref="CloudField.Texels"/>, <see cref="FrameContext.CloudFieldBinding"/>),
-/// tapped here through a linear, repeating sampler: the march, the sky's Layer tier and the shadows share it. Timed by its GPU zone "volumetric clouds". Allocates
+/// The field is the frame set's baked one (<see cref="CloudField.Texels"/>, <see cref="FrameContext.CloudFieldBinding"/>):
+/// the march, the sky's Layer tier and the shadows share it. Timed by its GPU zone "volumetric clouds". Allocates
 /// nothing per frame.
 /// </summary>
 internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric clouds", PostStage.BeforeTonemap, PostEffectOrder.VolumetricClouds)
@@ -62,9 +63,13 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
     private GpuTexture _detail = null!;
     private Sampler _pointSampler;
     private Sampler _linearSampler;
-    private DescriptorSetLayout _marchSetLayout;     // 0 scene depth, 1 field, 2 detail
+    private DescriptorSetLayout _marchSetLayout;     // 0 scene depth, 1 detail
     private DescriptorSetLayout _temporalSetLayout;  // 0 march, 1 history, 2 scene depth
-    private DescriptorSetLayout _compositeSetLayout; // 0 scene colour, 1 clouds, 2 scene depth
+    private DescriptorSetLayout _compositeSetLayout; // 0 clouds, 1 scene depth
+    private RenderPass _blendPass;                   // the scene colour, loaded and blended into
+    private Framebuffer _framebuffer;
+    private ImageView _framebufferView;
+    private Extent2D _framebufferExtent;
     private DescriptorPool _pool;
     private DescriptorSet _marchSet;
     private readonly DescriptorSet[] _temporalSets = new DescriptorSet[2];
@@ -99,14 +104,13 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
         _march = context.Targets.Get(MarchDesc);
         _history = context.Targets.GetHistory(HistoryDesc);
         _first = _history.Previous;
-        var composite = context.Targets.Get(VolumetricFogEffect.CompositeDesc); // shared: the fog composites after the clouds
 
         var binding = new DescriptorSetLayoutBinding { DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit };
         DescriptorSetLayoutBinding[] three = [binding with { Binding = 0 }, binding with { Binding = 1 }, binding with { Binding = 2 }];
-        _marchSetLayout = PipelineBuilder.CreateSetLayout(ctx, three, "volumetric clouds march");
+        _marchSetLayout = PipelineBuilder.CreateSetLayout(ctx, three.AsSpan(0, 2), "volumetric clouds march");
         _temporalSetLayout = PipelineBuilder.CreateSetLayout(ctx, three, "volumetric clouds temporal");
-        _compositeSetLayout = PipelineBuilder.CreateSetLayout(ctx, three, "volumetric clouds composite");
-        // March + 2 temporal + 2 composite sets of three images.
+        _compositeSetLayout = PipelineBuilder.CreateSetLayout(ctx, three.AsSpan(0, 2), "volumetric clouds composite");
+        // March + 2 temporal + 2 composite sets of at most three images.
         _pool = PipelineBuilder.CreatePool(ctx, 5, [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 15 }], "volumetric clouds");
         _marchSet = PipelineBuilder.AllocateSet(ctx, _pool, _marchSetLayout, "volumetric clouds march");
         for (var i = 0; i < 2; i++)
@@ -126,8 +130,10 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/VolumetricFogTemporal.vk.frag.spv", [], [], "volumetric clouds temporal");
         _compositeLayout = PipelineBuilder.CreateLayout(ctx, [_compositeSetLayout], (uint)sizeof(VolumetricFogEffect.CompositePush),
             ShaderStageFlags.FragmentBit, "volumetric clouds composite");
-        _compositePipeline = PipelineBuilder.Create(ctx, new PipelineState(), _compositeLayout, composite.RenderPass,
-            "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/VolumetricFogComposite.vk.frag.spv", [], [], "volumetric clouds composite");
+        _blendPass = CreateBlendPass(ctx);
+        _compositePipeline = PipelineBuilder.Create(ctx, new PipelineState { Blend = BlendMode.PremultipliedKeepAlpha }, _compositeLayout,
+            _blendPass, "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/VolumetricCloudsComposite.vk.frag.spv", [], [],
+            "volumetric clouds composite");
     }
 
     protected override void OnBeginFrame(PostEffectContext context) => _history.Advance(context.FrameNumber);
@@ -189,22 +195,37 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
         _history.MarkWritten();
         var cloudSet = _compositeSets[ReferenceEquals(target, _first) ? 0 : 1];
 
-        // 3. The composite (full resolution), then back into the scene colour.
-        var composite = context.Targets.Get(VolumetricFogEffect.CompositeDesc);
+        // 3. The composite (full resolution), blended straight into the scene colour: rgb·T + in-scatter, alpha kept.
+        var sceneView = context.Scene.Color;
+        if (sceneView.Handle != _framebufferView.Handle || sceneExtent.Width != _framebufferExtent.Width
+            || sceneExtent.Height != _framebufferExtent.Height)
+            CreateFramebuffer(sceneView, sceneExtent);
         var projection = context.Camera.JitteredProjection;
         var compositePush = new VolumetricFogEffect.CompositePush
         {
             Depth = new Vector4(projection.M33, projection.M43, projection.M34, projection.M44),
             Params = new Vector4(1f, _march.Extent.Width, _march.Extent.Height, Scale),
         };
-        composite.Begin(cb, default);
+        // Earlier passes sampled the scene colour: the blend waits for them (and later reads wait for it: MoltenVK does not
+        // wait on a render pass's outgoing dependency between encoders, SceneColorCopy).
+        Barrier(vk, cb, AccessFlags.ShaderReadBit, AccessFlags.ColorAttachmentReadBit | AccessFlags.ColorAttachmentWriteBit,
+            PipelineStageFlags.FragmentShaderBit, PipelineStageFlags.ColorAttachmentOutputBit);
+        var begin = new RenderPassBeginInfo
+        {
+            SType = StructureType.RenderPassBeginInfo,
+            RenderPass = _blendPass,
+            Framebuffer = _framebuffer,
+            RenderArea = new Rect2D { Extent = sceneExtent },
+        };
+        vk.CmdBeginRenderPass(cb, &begin, SubpassContents.Inline);
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _compositePipeline);
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _compositeLayout, 0, 1, &cloudSet, 0, null);
         vk.CmdPushConstants(cb, _compositeLayout, ShaderStageFlags.FragmentBit, 0, (uint)sizeof(VolumetricFogEffect.CompositePush), &compositePush);
-        PipelineBuilder.SetViewport(vk, cb, composite.Extent, flipY: false);
+        PipelineBuilder.SetViewport(vk, cb, sceneExtent, flipY: false);
         vk.CmdDraw(cb, 3, 1, 0, 0);
-        composite.End(cb);
-        context.CopyToSceneColor(composite.GetColor(0).View);
+        vk.CmdEndRenderPass(cb);
+        Barrier(vk, cb, AccessFlags.ColorAttachmentWriteBit, AccessFlags.ShaderReadBit,
+            PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.FragmentShaderBit);
         DrawnFrame = context.FrameNumber;
     }
 
@@ -226,23 +247,19 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
     {
         var depth = Image(_pointSampler, scene.Depth, ImageLayout.DepthStencilReadOnlyOptimal);
         PipelineBuilder.WriteImage(_ctx, _marchSet, 0, depth);
-        var field = _ctx.Frame.CloudFieldTexture; // the frame set's baked field, here through its linear, repeating sampler
-        PipelineBuilder.WriteImage(_ctx, _marchSet, 1, Image(field.Sampler, field.View, ImageLayout.ShaderReadOnlyOptimal));
-        PipelineBuilder.WriteImage(_ctx, _marchSet, 2, Image(_detail.Sampler, _detail.View, ImageLayout.ShaderReadOnlyOptimal));
+        PipelineBuilder.WriteImage(_ctx, _marchSet, 1, Image(_detail.Sampler, _detail.View, ImageLayout.ShaderReadOnlyOptimal));
 
         // The pool hands out the same target objects after a resize (their views are new).
         var march = Image(_pointSampler, _march.GetColor(0).View, ImageLayout.ShaderReadOnlyOptimal);
         var second = ReferenceEquals(_history.Current, _first) ? _history.Previous : _history.Current;
-        var color = Image(_pointSampler, scene.Color, ImageLayout.ShaderReadOnlyOptimal);
         for (var i = 0; i < 2; i++)
         {
             var target = i == 0 ? _first : second;
             PipelineBuilder.WriteImage(_ctx, _temporalSets[i], 0, march);
             PipelineBuilder.WriteImage(_ctx, _temporalSets[i], 1, Image(_linearSampler, target.GetColor(0).View, ImageLayout.ShaderReadOnlyOptimal));
             PipelineBuilder.WriteImage(_ctx, _temporalSets[i], 2, depth);
-            PipelineBuilder.WriteImage(_ctx, _compositeSets[i], 0, color);
-            PipelineBuilder.WriteImage(_ctx, _compositeSets[i], 1, Image(_pointSampler, target.GetColor(0).View, ImageLayout.ShaderReadOnlyOptimal));
-            PipelineBuilder.WriteImage(_ctx, _compositeSets[i], 2, depth);
+            PipelineBuilder.WriteImage(_ctx, _compositeSets[i], 0, Image(_linearSampler, target.GetColor(0).View, ImageLayout.ShaderReadOnlyOptimal));
+            PipelineBuilder.WriteImage(_ctx, _compositeSets[i], 1, depth);
         }
     }
 
@@ -280,9 +297,92 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
         vk.DestroyDescriptorSetLayout(device, _marchSetLayout, null);
         vk.DestroyDescriptorSetLayout(device, _temporalSetLayout, null);
         vk.DestroyDescriptorSetLayout(device, _compositeSetLayout, null);
+        if (_framebuffer.Handle != 0)
+            vk.DestroyFramebuffer(device, _framebuffer, null);
+        vk.DestroyRenderPass(device, _blendPass, null);
         vk.DestroySampler(device, _pointSampler, null);
         vk.DestroySampler(device, _linearSampler, null);
         _detail.Dispose();
+    }
+
+    // A framebuffer over the scene colour (its view changes on a resize); the old one goes through the deletion queue.
+    private void CreateFramebuffer(ImageView view, Extent2D extent)
+    {
+        if (_framebuffer.Handle != 0)
+            _ctx.Deletions.Enqueue(GpuDeletion.Of(_framebuffer));
+        var info = new FramebufferCreateInfo
+        {
+            SType = StructureType.FramebufferCreateInfo,
+            RenderPass = _blendPass,
+            AttachmentCount = 1,
+            PAttachments = &view,
+            Width = extent.Width,
+            Height = extent.Height,
+            Layers = 1,
+        };
+        _ctx.Vk.CreateFramebuffer(_ctx.Device, in info, null, out _framebuffer).Check("vkCreateFramebuffer (volumetric clouds)");
+        _framebufferView = view;
+        _framebufferExtent = extent;
+    }
+
+    // The scene colour, loaded and blended into, from and back to SHADER_READ_ONLY_OPTIMAL.
+    private static RenderPass CreateBlendPass(IVulkanContext ctx)
+    {
+        var attachment = new AttachmentDescription
+        {
+            Format = SceneTextures.ColorFormat,
+            Samples = SampleCountFlags.Count1Bit,
+            LoadOp = AttachmentLoadOp.Load,
+            StoreOp = AttachmentStoreOp.Store,
+            StencilLoadOp = AttachmentLoadOp.DontCare,
+            StencilStoreOp = AttachmentStoreOp.DontCare,
+            InitialLayout = ImageLayout.ShaderReadOnlyOptimal,
+            FinalLayout = ImageLayout.ShaderReadOnlyOptimal,
+        };
+        var colorRef = new AttachmentReference(0, ImageLayout.ColorAttachmentOptimal);
+        var subpass = new SubpassDescription
+        {
+            PipelineBindPoint = PipelineBindPoint.Graphics,
+            ColorAttachmentCount = 1,
+            PColorAttachments = &colorRef,
+        };
+        var dependencies = stackalloc SubpassDependency[2];
+        dependencies[0] = new SubpassDependency
+        {
+            SrcSubpass = Vk.SubpassExternal,
+            DstSubpass = 0,
+            SrcStageMask = PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.ColorAttachmentOutputBit,
+            SrcAccessMask = AccessFlags.ColorAttachmentWriteBit,
+            DstStageMask = PipelineStageFlags.ColorAttachmentOutputBit,
+            DstAccessMask = AccessFlags.ColorAttachmentReadBit | AccessFlags.ColorAttachmentWriteBit,
+        };
+        dependencies[1] = new SubpassDependency
+        {
+            SrcSubpass = 0,
+            DstSubpass = Vk.SubpassExternal,
+            SrcStageMask = PipelineStageFlags.ColorAttachmentOutputBit,
+            SrcAccessMask = AccessFlags.ColorAttachmentWriteBit,
+            DstStageMask = PipelineStageFlags.FragmentShaderBit,
+            DstAccessMask = AccessFlags.ShaderReadBit,
+        };
+        var info = new RenderPassCreateInfo
+        {
+            SType = StructureType.RenderPassCreateInfo,
+            AttachmentCount = 1,
+            PAttachments = &attachment,
+            SubpassCount = 1,
+            PSubpasses = &subpass,
+            DependencyCount = 2,
+            PDependencies = dependencies,
+        };
+        ctx.Vk.CreateRenderPass(ctx.Device, in info, null, out var pass).Check("vkCreateRenderPass (volumetric clouds)");
+        return pass;
+    }
+
+    private static void Barrier(Vk vk, CommandBuffer cb, AccessFlags src, AccessFlags dst, PipelineStageFlags srcStage, PipelineStageFlags dstStage)
+    {
+        var barrier = new MemoryBarrier { SType = StructureType.MemoryBarrier, SrcAccessMask = src, DstAccessMask = dst };
+        vk.CmdPipelineBarrier(cb, srcStage, dstStage, 0, 1, &barrier, 0, null, 0, null);
     }
 
     /// <summary>VolumetricCloudsMarch.vk.frag's push block (48 bytes; within the frame layout's 128).</summary>

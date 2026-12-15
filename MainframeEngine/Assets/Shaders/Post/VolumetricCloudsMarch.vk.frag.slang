@@ -14,8 +14,7 @@
 #include "fog.slang"
 
 [[vk::binding(0, 1)]] Sampler2D<float> sceneDepth;  // point
-[[vk::binding(1, 1)]] Sampler2D<float> cloudField;  // the frame set's cloud field (binding 12), linear, repeat
-[[vk::binding(2, 1)]] Sampler3D detailVolume;       // 32³, tiling, trilinear
+[[vk::binding(1, 1)]] Sampler3D detailVolume;       // 32³, tiling, trilinear
 
 struct March
 {
@@ -38,8 +37,7 @@ float interleavedNoise(float2 pixel)
 // The field's relative density (0..1) at world xz: clouds.slang's cloudDensity, from the baked texture.
 float fieldDensity(float2 xz)
 {
-    float2 uv = (xz - frame.cloudField.xy) * (frame.cloudField.z / float(kCloudPeriod));
-    return cloudCoverage(cloudField.SampleLevel(uv, 0.0));
+    return cloudDensity(xz);
 }
 
 // The height profile at relative height h (0 at the base, 1 at the top) for field density d: a quick rise from the base

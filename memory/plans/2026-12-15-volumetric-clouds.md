@@ -1,7 +1,7 @@
 # Plan: Clouds and cloud shadows on the physical sky
 
-**Status:** in progress
-**Docs:** [the proposal](../../docs/design/future/volumetric-clouds.md) (PR #266, its recommended answers taken),
+**Status:** done
+**Docs:** [Clouds](../../docs/design/clouds.md) (the proposal of PR #266 moved there, its recommended answers taken),
 [Sky](../../docs/design/sky.md), [Lighting](../../docs/design/lighting.md),
 [Post-processing → Volumetric fog](../../docs/design/post-processing.md#volumetric-fog),
 [Rendering features → Binding budget](../../docs/design/rendering-features.md#binding-budget)
@@ -52,14 +52,14 @@ Phase 1:
 
 Phase 2:
 
-- [ ] 8. `VolumetricCloudsEffect` (march ¼ res + cloud depth, temporal, composite), baked field texture, 64³ detail
+- [x] 8. `VolumetricCloudsEffect` (march ¼ res, the fog's temporal and composite), baked field texture at set 0 binding 12, the fog's 32³ detail
   volume; `PostEffectOrder.VolumetricClouds` = 40; GPU zone; `RenderServer.CloudQuality`/`VolumetricCloudsGpuMilliseconds`.
-  Verified by: `clouds-volumetric` and `clouds-above` scenes and their checks.
-- [ ] 9. `rendering.cloudQuality` in `project.mfproj`, applied by `GameHost`. Verified by:
-  `ProjectSettingsTests.CloudQualityRoundTrips`.
-- [ ] 10. Costs measured with `--profile` on the M5 at 3024 × 1898; ADR 0297; the design page moved into
+  Verified by: `VolumetricCloudsTests` (the `clouds-volumetric` scene: goldens, above, inside, tiers, convergence, 0 B).
+- [x] 9. `rendering.cloudQuality` in `project.mfproj`, applied by `GameHost`. Verified by:
+  `CloudSettingsTests.TheCloudQualitySettingRoundTrips`.
+- [x] 10. Costs measured with `--profile` on the M5 at 3024 × 1898; ADR 0297; the design page moved into
   `docs/design/` with "Changes from the proposal"; landing page and README. Commit phase 2.
-- [ ] 11. Gates; PR.
+- [x] 11. Gates; PR.
 
 ## Done when
 

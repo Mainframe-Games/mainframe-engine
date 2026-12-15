@@ -403,7 +403,7 @@ public sealed unsafe class FrameContext : IDisposable
             new() { Binding = TerrainMacroBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalBinding, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalAtlasBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
-            new() { Binding = CloudFieldBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = CloudFieldBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         SetLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "frame set 0");
         _pool = PipelineBuilder.CreatePool(ctx, Slots * MaxViews,
@@ -470,7 +470,7 @@ public sealed unsafe class FrameContext : IDisposable
                 PipelineBuilder.WriteSampledImage(ctx, set, TerrainMacroBinding, NoMacroDescriptor);
                 PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
                 PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
-                PipelineBuilder.WriteSampledImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
+                PipelineBuilder.WriteImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
                 _decalBuffers[slot * MaxViews + view] = _noDecals.Handle.Handle;
                 _decalAtlasIds[slot * MaxViews + view] = -1;
                 _sets[slot * MaxViews + view] = set;
@@ -489,10 +489,10 @@ public sealed unsafe class FrameContext : IDisposable
     internal const int EnvironmentBindings = 3;
 
     /// <summary>
-    /// Combined image-sampler bindings of set 0: the image-based lighting, the screen-space occlusion, the probe volume
-    /// and the decal atlas.
+    /// Combined image-sampler bindings of set 0: the image-based lighting, the screen-space occlusion, the probe volume,
+    /// the decal atlas and the cloud field.
     /// </summary>
-    internal const int ImageBindings = EnvironmentBindings + 3;
+    internal const int ImageBindings = EnvironmentBindings + 4;
 
     /// <summary>Uniform-buffer bindings of set 0: the camera, the lights and the decals.</summary>
     internal const int UniformBindings = 3;
@@ -528,21 +528,18 @@ public sealed unsafe class FrameContext : IDisposable
     public const uint TerrainMacroBinding = 7;
 
     /// <summary>
-    /// Set 0's cloud field binding (<c>cloudFieldMap</c> in <c>include/clouds.slang</c>, ADR 0297): <see cref="CloudField.Texels"/>,
-    /// a <see cref="DescriptorType.SampledImage"/> read with loads (no sampler, like <see cref="TerrainMacroBinding"/>), so the
-    /// cloud shadow and the sky's layer cost one bilinear tap of it instead of the noise. Bindings 10–11 are the
-    /// screen-space reflections' (#259).
+    /// Set 0's cloud field binding (<c>cloudFieldMap</c> in <c>include/clouds.slang</c>, ADR 0297): <see cref="CloudField.Texels"/>
+    /// with a linear, repeating sampler, so the cloud shadow and the sky's layer cost one hardware bilinear tap instead of
+    /// the noise. Bindings 10–11 are the screen-space reflections' (#259).
     /// </summary>
     public const uint CloudFieldBinding = 12;
 
-    /// <summary>Sampled-image bindings of set 0 (no sampler of their own): the terrain macro texture and the cloud field.</summary>
-    internal const int SampledImageBindings = 2;
+    /// <summary>Sampled-image bindings of set 0 (no sampler of their own): the terrain macro texture.</summary>
+    internal const int SampledImageBindings = 1;
 
     /// <summary>The baked cloud field bound at <see cref="CloudFieldBinding"/> (every set 0, the sky captures' too).</summary>
     internal DescriptorImageInfo CloudFieldDescriptor => _cloudField.Descriptor;
 
-    /// <summary>The baked cloud field's texture (the Volumetric tier samples it with its own linear, repeating sampler).</summary>
-    internal GpuTexture CloudFieldTexture => _cloudField;
 
     /// <summary>The 1×1 array bound at <see cref="TerrainMacroBinding"/> without a terrain macro texture.</summary>
     internal DescriptorImageInfo NoMacroDescriptor => _noMacro.Descriptor;
