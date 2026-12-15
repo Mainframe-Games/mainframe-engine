@@ -253,8 +253,8 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
       },
       {
         icon: 'stack-2',
-        title: 'Texture mip requests',
-        text: 'Texture streaming, phase 1: the finest mip each texture and terrain layer needs on screen, from texel density and distance; an F12 Textures panel shows what streaming would save.',
+        title: 'Texture streaming',
+        text: 'KTX2 mips stream under a memory budget, one level at a time as the camera needs them, read on the job workers from loose files or the encrypted pack; 8K terrain layers stream whole.',
         doc: 'texture-streaming',
       },
       {

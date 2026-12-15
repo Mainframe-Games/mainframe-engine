@@ -54,6 +54,34 @@ public sealed class PackTests : IDisposable
     private static readonly byte[] OtherKey = [.. Enumerable.Range(1, 32).Select(i => (byte)(i * 11))];
 
     [Fact]
+    public void StreamedLevelsReadAsRangesOfAnEncryptedPackEntry()
+    {
+        // Texture streaming (ADR 0302) reads KTX2 levels by offset on the job workers, from loose files and from the pack.
+        var root = Stage();
+        var levels = Random(300_000, seed: 9);
+        Write(root, "Assets/Textures/ground.ktx2", levels);
+        var mountRoot = Folder("mounted");
+        using var source = new PackContentSource(PackReader.Open(Pack(root, key: Key), Key), mountRoot);
+        using var mount = ContentFiles.Mount(source);
+
+        var path = Path.Combine(mountRoot, "Assets/Textures/ground.ktx2");
+        using var packed = ContentFiles.OpenHandle(path);
+        using var loose = ContentFiles.OpenHandle(Path.Combine(root, "Assets/Textures/ground.ktx2"));
+        var buffer = new byte[70_000];
+        foreach (var handle in new[] { packed, loose })
+        {
+            handle.Read(123_457, buffer);
+            Assert.True(levels.AsSpan(123_457, buffer.Length).SequenceEqual(buffer));
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            handle.Read(5, buffer.AsSpan(0, 1000));
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.True(levels.AsSpan(5, 1000).SequenceEqual(buffer.AsSpan(0, 1000)));
+        }
+
+        Assert.ThrowsAny<IOException>(() => packed.Read(levels.Length - 10, buffer.AsSpan(0, 100))); // past the end
+    }
+
+    [Fact]
     public void PackWriterIsDeterministic()
     {
         var root = Stage();

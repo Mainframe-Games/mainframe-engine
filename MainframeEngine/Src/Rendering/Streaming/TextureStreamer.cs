@@ -186,6 +186,8 @@ internal sealed unsafe class TextureStreamer : IDisposable
             return;
         entry.Freed = true;
         _entries.Remove(entry);
+        if (entry.ReadsInFlight > 0)
+            _readHandle.Complete(); // the workers may be reading its files; LandReads skips the freed entry's pieces
         if (entry.InFlight)
             DropNextImages(entry);
         entry.InFlight = false;
@@ -434,7 +436,7 @@ internal sealed unsafe class TextureStreamer : IDisposable
             }
         }
 
-        done:
+    done:
         if (_readCount > 0)
             _readHandle = Jobs.Schedule(_readCount, _job, default, StreamingMarkers.Read);
     }

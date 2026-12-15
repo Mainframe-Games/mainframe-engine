@@ -283,7 +283,12 @@ internal sealed unsafe partial class MeshRenderer
                     srgb ? TerrainLayerPacker.AlbedoSampling : TerrainLayerPacker.DataSampling, arrayView: true, samplerLevels: levels);
                 images[m] = new StreamedImage
                 {
-                    Texture = gpus[m]!, Format = format, Width = size, Height = size, Layers = layers, ViewType = ImageViewType.Type2DArray,
+                    Texture = gpus[m]!,
+                    Format = format,
+                    Width = size,
+                    Height = size,
+                    Layers = layers,
+                    ViewType = ImageViewType.Type2DArray,
                     Sources = layerSources,
                 };
             }

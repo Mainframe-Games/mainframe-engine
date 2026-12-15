@@ -118,7 +118,9 @@ commas tolerated). Only values that differ from the defaults are written, except
   render scaling under Godot's names: `scaling3DMode` (`Bilinear` default, `Fsr`, `Taau`) → `IVulkanContext.Scaling3DMode`,
   `scaling3DScale` (0.25–1, default 1: native) → `IVulkanContext.Scaling3DScale`, `fsrSharpness` (0–2 stops, default 0.2)
   → `IVulkanContext.FsrSharpness`, and `meshLodThreshold` (pixels of projected error a mesh level of detail may show, default
-  1, 0 = full detail; G6.4) → `RenderServer.MeshLodThreshold` (optional keys: no migration; [Post-processing → Render and output resolution](post-processing.md#render-and-output-resolution)), all applied
+  1, 0 = full detail; G6.4) → `RenderServer.MeshLodThreshold`, `textureStreaming` (default false) and `textureBudgetMB`
+  (default 1024, at least 16) → `RenderServer.TextureStreaming`/`TextureBudgetMB` ([Texture streaming](texture-streaming.md),
+  ADR 0302) (optional keys: no migration; [Post-processing → Render and output resolution](post-processing.md#render-and-output-resolution)), all applied
   by `GameHost.OnLoad`. The editor's Project Settings show them under Rendering.
 - **UI** (`UiProjectSettings`, ADR 0181; [Game UI → Scaling](game-ui.md#scaling)): how every game UI follows the window
   — each `UiLayer` in its default `UiScaleMode.Project`, the developer overlay (F12) and the RmlUi debugger. `scaleMode`

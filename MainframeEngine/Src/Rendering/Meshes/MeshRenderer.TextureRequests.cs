@@ -168,18 +168,20 @@ internal sealed unsafe partial class MeshRenderer
         {
             if (splat.Albedo?.Gpu is not { } albedo)
                 continue;
-            var bytes = albedo.Image.Allocation.Size + (splat.Normal?.Gpu?.Image.Allocation.Size ?? 0) + (splat.Orm?.Gpu?.Image.Allocation.Size ?? 0);
-            int size = (int)albedo.Width, levels = (int)albedo.Image.MipLevels;
+            var bytes = splat.ResidentBytes();
+            var streamed = splat.Streamed;
+            int size = streamed is null ? (int)albedo.Width : splat.LayerSize, levels = streamed?.Levels ?? (int)albedo.Image.MipLevels;
+            var resident = streamed?.Resident ?? 0;
             var finest = -1;
             for (var i = 0; i < terrain.LayerCount; i++)
             {
                 var layerLevel = Recent(splat.LayerRequestFrames[i], now) ? splat.LayerRequests[i] : -1;
                 if (layerLevel >= 0 && (finest < 0 || layerLevel < finest))
                     finest = layerLevel;
-                report.AddLayer(terrain.Layers[i], i, size, layerLevel);
+                report.AddLayer(terrain.Layers[i], i, size, layerLevel, resident);
             }
 
-            report.AddTerrainArrays(size, levels, bytes, finest);
+            report.AddTerrainArrays(size, levels, bytes, finest, resident, streamed?.ImageBytes(0) ?? 0);
         }
 
         report.Finish();

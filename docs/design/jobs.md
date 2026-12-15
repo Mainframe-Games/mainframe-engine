@@ -115,6 +115,10 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
   [ADR 0262](../../memory/decisions/0262-navigation-async-queries.md)). They start on the first schedule, sleep on the
   lock's monitor between jobs and live for the process; a worker takes the oldest job whose dependency has finished and
   that has chunks left.
+- A worker starts warm: before it reports its allocation total it runs the chunk path once and waits on the monitor once
+  (a thread's first `Monitor.Wait` allocates), so a job that reaches a worker for the first time inside a gated frame
+  allocates nothing. The active list is searched without `Array.IndexOf`, whose first call creates
+  `EqualityComparer<T>.Default`.
 - A job is finished once every chunk was claimed and no thread is still inside it, so `Complete` never returns while a
   worker is still writing.
 - `Engine.OnClose` and `HeadlessHost.Dispose` call `CompleteAll` before freeing the tree, and `GameAssemblyLoader`
@@ -133,6 +137,9 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - **Light probe relight** ([Lighting](lighting.md#relighting-with-the-daynight-cycle), ADR 0300): a relightable
   `LightProbeVolume` schedules its frame's z slices (one chunk per row, marker `Probes: relight`) and, per sun step, a
   one-chunk sky job; it completes them the next frame and never waits on the sky.
+- **Texture streaming** ([Texture streaming → Swapping an image](texture-streaming.md#swapping-an-image), ADR 0302):
+  one job a frame of level reads (one chunk per piece of at most 4 MiB, marker `Texture streaming: read`) into mapped
+  staging; the next frame completes it before uploading.
 - Long background work stays on threads of its own: the scene loader, saves, image prefetch, the recorder. A long job on
   the shared workers would delay every frame job behind it.
 - Jitter2 keeps its own worker pool (all Jitter2 calls stay in `Src/Physics`). The physics step runs on the main thread
