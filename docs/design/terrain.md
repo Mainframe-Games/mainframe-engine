@@ -202,7 +202,11 @@ terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
   `LayerTextureSize`² with full GPU mips — albedo (sRGB), normal and ORM (linear) — one layer per `TerrainLayer`.
   Images of another size are box-filtered down or bilinearly resampled up with wrapping (the layers tile). Missing
   textures pack as white albedo, a flat normal and ORM (1, 0.9, 0).
-- **Height** (the albedo array's alpha) comes from `Height` when set; else the albedo's own alpha when it has one (any
+- **Block compression** (ADR 0301, [Texture compression](texture-compression.md#terrain-arrays)): when every layer
+  texture asks for `compression`, the arrays are BC7 sRGB albedo, BC5 normal, BC7 UNORM ORM and a BC4 height array,
+  copied block for block from each texture's own chain when it is a `LayerTextureSize × 2ᵏ` square, packed on the
+  thread pool (the old arrays stay bound meanwhile): 3.4× less GPU memory.
+- **Height** (the albedo array's alpha, or the BC4 height array) comes from `Height` when set; else the albedo's own alpha when it has one (any
   texel below 255: the common "albedo + height" packing, also Godot Terrain3D's); else the ORM's occlusion (crevices are
   low); else 0.5.
 - **Per fragment** (`Terrain/TerrainSplat.vk.frag`): the splat maps (layers of one array) bilinear at the chunk UV —
@@ -221,8 +225,9 @@ terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
 - **Rendering** is the mesh renderer's, with the material's own set 2 and pipeline layout
   ([Materials & meshes](materials-and-meshes.md#terrainsplatmaterial3d-adr-0156)): chunks keep LOD, skirts, culling,
   batching, picking and shadows (opaque casters, no material). Painting re-uploads the splat-map array through its
-  version (a third map arrives as a new array), and the set follows. Set 2 holds three layer arrays and the one
-  weight-map array: 4 images, inside the fragment stage's 16 (`ImageBasedLightingTests`). The arrays and the parameter
+  version (a third map arrives as a new array), and the set follows. Set 2 holds three layer arrays, the one
+  weight-map array and the height array (the albedo array again when uncompressed, ADR 0301): 5 images, 15 in the
+  fragment stage ([Binding budget](materials-and-meshes.md#binding-budget-adr-0172-0175)). The arrays and the parameter
   block are the material's, once; the set and the weight maps are per terrain (ADR 0296).
 - **Mip requests** (ADR 0302, [Texture streaming](texture-streaming.md#terrain)): while the dev overlay's Textures panel
   looks, each visible chunk asks for the finest level of every layer painted on it, from `LayerTextureSize`, the layer's
@@ -243,7 +248,7 @@ west.NeighborPositiveX = east; // mutual: east.NeighborNegativeX is west
 
 - **One copy of the layers.** The mesh renderer keys a splat material's GPU entry by (material, terrain): each terrain
   gets its own set binding its own weight-map array, and every set binds the material's one `TerrainSplatArrays` (the
-  three packed layer arrays and the parameter UBO, packed and uploaded once a frame at most, reference-counted by the
+  packed layer arrays and the parameter UBO, packed and uploaded once a frame at most, reference-counted by the
   terrains). Two 2048 m tiles at 2K layers hold one copy of the arrays, not two (`MeshRenderer.SplatArrayCount`).
   Each terrain's chunks still batch among themselves; a material change re-uploads the shared block once.
 - **Placement.** Tiles sit edge to edge by their positions (tile size apart) and repeat the shared edge's row of

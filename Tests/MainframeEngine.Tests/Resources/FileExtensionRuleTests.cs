@@ -17,6 +17,7 @@ public sealed partial class FileExtensionRuleTests
         [".slang"] = "Slang's shader source",
         [".comp.slang"] = "a Slang compute kernel's source (docs/design/compute.md)",
         [".spv"] = "SPIR-V, Khronos' shader binary",
+        [".ktx2"] = "KTX 2.0, Khronos' GPU texture container (block-compressed textures, ADR 0301)",
         [".tmp"] = "a file still being written",
         [".baking.tmp"] = "a song bake still being written",
         [".partial"] = "a recording folder still being written",

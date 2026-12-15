@@ -88,6 +88,10 @@ sequenceDiagram
   when `GpuImage.MipLevels > 1`), then one batch to the final layouts (`SHADER_READ_ONLY_OPTIMAL` for
   textures, `DEPTH_STENCIL_READ_ONLY_OPTIMAL` for shadow maps) and a memory barrier for buffer
   consumers. Resources created at load time or in `OnUpdate` are ready for that frame.
+- **Stored levels** (ADR 0301): `UploadImageMips` and `UploadImageLevels` copy a chain built on the CPU (coverage mips,
+  block-compressed or KTX2 data: `CompressedImage`) level by level, every layer of a level in one region, sized in
+  whole 4×4 blocks for block formats (`FormatInfo.LevelBytes`); no blits. `GpuTexture.CreateFromLevels` makes 2D and
+  2D-array textures from them ([Texture compression](texture-compression.md#runtime)).
 - **Device copies** (`CopyBuffer`, for `GpuStorageBuffer.Resize` and `CopyTo`, [compute](compute.md#resize-and-copy)):
   recorded among the buffer copies in call order, each between two global memory barriers (earlier compute and
   transfer writes → the copy; the copy → every later reader and writer), so they order against uploads to the same

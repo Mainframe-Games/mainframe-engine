@@ -14,3 +14,6 @@
 [submodule "Native/MeshOpt/external/meshoptimizer"]
 	path = Native/MeshOpt/external/meshoptimizer
 	url = https://github.com/zeux/meshoptimizer.git
+[submodule "Native/Bcn/external/bc7enc_rdo"]
+	path = Native/Bcn/external/bc7enc_rdo
+	url = https://github.com/richgel999/bc7enc_rdo.git

@@ -11,10 +11,12 @@ using Color = System.Drawing.Color;
 /// meet the grass with height-blended edges; the far side shows the far band. Self-checks at frame 5:
 /// <see cref="Terrain3D.SurfaceTagAt"/> on the cliff, the path and the meadow, every chunk drawn, and the splat material
 /// drawing through its own pipeline. With <c>--alloc</c> the camera orbits (near and far bands, LOD switches).
+/// <paramref name="compressed"/> (<c>terrain-splat-compressed</c>, ADR 0301): the layer textures ask for
+/// <c>compression: auto</c>, so the arrays are BC7 sRGB, BC5, BC7 UNORM and a BC4 height array (checked).
 /// With <c>--count 4</c> (ADR 0296) the same map is four 32 m tiles, neighbours of each other, sharing one material:
 /// the frame must match the one-terrain golden, and the layer arrays must be packed once.
 /// </summary>
-public sealed class TerrainSplatScene(HostOptions host) : RenderTestGame(host)
+public sealed class TerrainSplatScene(HostOptions host, bool compressed = false) : RenderTestGame(host)
 {
     private const uint CheckFrame = 5;
     private const int TextureSize = 256;
@@ -67,10 +69,10 @@ public sealed class TerrainSplatScene(HostOptions host) : RenderTestGame(host)
             FarDistance = 60f,
             Layers =
                 [
-                    Layer("Grass", "grass", LayerTextures.Kind.Grass, 3f, 0.25f),
-                    Layer("Dirt", "dirt", LayerTextures.Kind.Dirt, 2.5f, 0.15f),
-                    Layer("Rock", "rock", LayerTextures.Kind.Rock, 6f, 0.2f),
-                    Layer("Moss", "moss", LayerTextures.Kind.Moss, 3.5f, 0.3f),
+                    Layer("Grass", "grass", LayerTextures.Kind.Grass, 3f, 0.25f, compressed),
+                    Layer("Dirt", "dirt", LayerTextures.Kind.Dirt, 2.5f, 0.15f, compressed),
+                    Layer("Rock", "rock", LayerTextures.Kind.Rock, 6f, 0.2f, compressed),
+                    Layer("Moss", "moss", LayerTextures.Kind.Moss, 3.5f, 0.3f, compressed),
                 ],
         };
 
@@ -107,9 +109,11 @@ public sealed class TerrainSplatScene(HostOptions host) : RenderTestGame(host)
         Tree.ChangeScene(scene);
     }
 
-    private static TerrainLayer Layer(string name, string tag, LayerTextures.Kind kind, float tiling, float contrast)
+    private static TerrainLayer Layer(string name, string tag, LayerTextures.Kind kind, float tiling, float contrast, bool compressed)
     {
         var (albedo, normal, orm) = LayerTextures.Generate(kind, TextureSize);
+        if (compressed)
+            (albedo, normal, orm) = (Compressed(albedo), Compressed(normal), Compressed(orm));
         return new TerrainLayer
         {
             Name = name,
@@ -120,6 +124,12 @@ public sealed class TerrainSplatScene(HostOptions host) : RenderTestGame(host)
             TilingMeters = tiling,
             HeightBlendContrast = contrast,
         };
+    }
+
+    private static Texture2D Compressed(Texture2D texture)
+    {
+        var (rgba, w, h) = texture.DecodePixels();
+        return Texture2D.FromPixels(w, h, rgba, texture.ImportSettings with { Compression = TextureCompressionMode.Auto });
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -139,6 +149,9 @@ public sealed class TerrainSplatScene(HostOptions host) : RenderTestGame(host)
         Expect(new Vector2(20f, PathZ(20f)), "dirt", "the path");
         Expect(new Vector2(8f, 8f), null, "the meadow (grass or moss)");
 
+        if (compressed)
+            ExpectCompressedArrays();
+
         var chunks = _tiles.Sum(t => t.ChunksPerSide * t.ChunksPerSide);
         if (Servers.Render is { } render)
         {
@@ -148,6 +161,39 @@ public sealed class TerrainSplatScene(HostOptions host) : RenderTestGame(host)
                 Fail("the terrain drew nothing");
             if (render.Meshes!.SplatArrayCount != 1)
                 Fail($"expected one packed copy of the layer arrays, got {render.Meshes.SplatArrayCount}");
+        }
+    }
+
+    private void ExpectCompressedArrays()
+    {
+        var material = (TerrainSplatMaterial3D)_tiles[0].Material!;
+        if (Servers.Render?.Meshes?.FindSplat(material) is not { } splat)
+        {
+            Fail("the splat material has no GPU state");
+            return;
+        }
+
+        var levels = (uint)MipChain.LevelCount(TextureSize, TextureSize);
+        Check("albedo", splat.Albedo?.Gpu, Silk.NET.Vulkan.Format.BC7SrgbBlock);
+        Check("normal", splat.Normal?.Gpu, Silk.NET.Vulkan.Format.BC5UnormBlock);
+        Check("ORM", splat.Orm?.Gpu, Silk.NET.Vulkan.Format.BC7UnormBlock);
+        Check("height", splat.Height?.Gpu, Silk.NET.Vulkan.Format.BC4UnormBlock);
+
+        void Check(string what, GpuTexture? gpu, Silk.NET.Vulkan.Format format)
+        {
+            if (!TextureCompression.IsAvailable)
+                format = Silk.NET.Vulkan.Format.Undefined; // no encoder: RGBA8 arrays, no height array
+            if (gpu is null)
+            {
+                if (format != Silk.NET.Vulkan.Format.Undefined || what != "height")
+                    Fail($"the {what} array was not uploaded");
+            }
+            else if (format != Silk.NET.Vulkan.Format.Undefined && (gpu.Image.Description.Format != format || gpu.Image.MipLevels != levels
+                         || gpu.Image.ArrayLayers != 4))
+            {
+                Fail($"the {what} array is {gpu.Image.Description.Format} × {gpu.Image.ArrayLayers} layers with {gpu.Image.MipLevels} levels, " +
+                     $"not {format} × 4 with {levels}");
+            }
         }
     }
 

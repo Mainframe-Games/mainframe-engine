@@ -48,6 +48,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     private FrameContext? _frameContext;
     private float _exposure = IVulkanContext.DefaultExposure;
     private float _maxSamplerAnisotropy = 1f; // 1 = anisotropic filtering unavailable
+    private bool _textureCompressionBC;       // the textureCompressionBC feature is enabled
+    private readonly Dictionary<Format, bool> _sampledFormats = [];
     private ulong _frameNumber;                                      // frames that started recording (1-based)
     private readonly ulong[] _slotFrameNumber = new ulong[MaxFramesInFlight]; // last frame recorded in each slot
 
@@ -154,6 +156,33 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     public GpuProfiler GpuProfiler => _gpuProfiler ?? throw new InvalidOperationException("The device is not initialised.");
     public ulong FrameNumber => _frameNumber;
     public float MaxSamplerAnisotropy => _maxSamplerAnisotropy;
+
+    /// <summary>
+    /// Formats <see cref="SupportsSampledFormat"/> reports unsupported whatever the device says: tests force the
+    /// CPU-decode fallback of block-compressed textures with it (docs/design/texture-compression.md).
+    /// </summary>
+    internal static HashSet<Format> ForcedUnsupportedFormats { get; } = [];
+
+    public bool SupportsSampledFormat(Format format)
+    {
+        if (ForcedUnsupportedFormats.Contains(format))
+            return false;
+        if (_sampledFormats.TryGetValue(format, out var supported))
+            return supported;
+        if (FormatInfo.IsCompressed(format) && !_textureCompressionBC)
+        {
+            supported = false;
+        }
+        else
+        {
+            _vk!.GetPhysicalDeviceFormatProperties(_physicalDevice, format, out var props);
+            const FormatFeatureFlags needed = FormatFeatureFlags.SampledImageBit | FormatFeatureFlags.SampledImageFilterLinearBit;
+            supported = (props.OptimalTilingFeatures & needed) == needed;
+        }
+
+        _sampledFormats[format] = supported;
+        return supported;
+    }
 
     public PostProcessSettings PostProcess { get; set; } = PostProcessSettings.Default;
 
@@ -961,7 +990,9 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             ImageCubeArray = true,
             ShaderSampledImageArrayDynamicIndexing = supported.ShaderSampledImageArrayDynamicIndexing,
             SamplerAnisotropy = supported.SamplerAnisotropy, // material textures (M3); optional
+            TextureCompressionBC = supported.TextureCompressionBC, // block-compressed textures; optional (ADR 0301)
         };
+        _textureCompressionBC = supported.TextureCompressionBC;
         if (supported.SamplerAnisotropy)
         {
             _vk.GetPhysicalDeviceProperties(_physicalDevice, out var deviceProps);
