@@ -55,6 +55,20 @@ public sealed class WaterMaterial3D : Material
     [Export(Range = "0,1,0.01")]
     public float Roughness { get; set { if (field == value) return; field = value; Touch(); } } = 0.06f;
 
+    /// <summary>
+    /// Hex-tiles both ripple layers (Mikkelsen 2022, <c>include/hex_tiling.slang</c>), so a sea seen from far away shows
+    /// no repeat (12 normal-map lookups instead of 4). Off by default.
+    /// </summary>
+    [Export]
+    public bool AntiTiling { get; set { if (field == value) return; field = value; Touch(); } }
+
+    /// <summary>
+    /// ± fraction by which slow noise (340 m for the ripples, 1.9 km for the waves) varies the ripple and wave strength,
+    /// breaking up a uniform sea into calmer and rougher patches. 0 (default) = none.
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float MacroVariation { get; set { if (field == value) return; field = value; Touch(); } }
+
     /// <summary>Seconds per flow phase: shorter cycles stretch the ripples less but pulse more.</summary>
     [ExportGroup("Flow")]
     [Export(Range = "0.1,10,0.05")]
@@ -161,10 +175,72 @@ public sealed class WaterMaterial3D : Material
     [Export(Range = "0,4,0.01")]
     public float FoamStrength { get; set { if (field == value) return; field = value; Touch(); } } = 1f;
 
+    /// <summary>
+    /// Water column (metres) under which surf bands run towards the shore (beaches, reef crests); 0 (default) = none. With
+    /// <see cref="RefractionEnabled"/> the column comes from the scene depth, so a plain sea plane gets surf; without
+    /// it, from <c>Custom0.x</c>.
+    /// </summary>
+    [Export(Range = "0,8,0.01")]
+    public float SurfFoamDepth { get; set { if (field == value) return; field = value; Touch(); } }
+
+    /// <summary>
+    /// Seconds between surf bands (rounded so a whole number of bands passes per hour of the shader clock); 0 = the
+    /// longest wave's period.
+    /// </summary>
+    [Export(Range = "0,60,0.1")]
+    public float SurfPeriod { get; set { if (field == value) return; field = value; Touch(); } } = 8f;
+
+    /// <summary>Surf bands across the surf depth.</summary>
+    [Export(Range = "0,16,0.1")]
+    public float SurfBands { get; set { if (field == value) return; field = value; Touch(); } } = 3f;
+
+    /// <summary>
+    /// The bank band where the mesh's UV.u nears 0 or 1 (a <see cref="River3D"/> ribbon's edges). Turn it off for a plain
+    /// mesh such as a sea <see cref="PlaneMesh"/>, whose u runs across its whole width.
+    /// </summary>
+    [Export]
+    public bool RibbonEdgeFoam { get; set { if (field == value) return; field = value; Touch(); } } = true;
+
     /// <summary>Water column (metres) over which the surface fades in from the shoreline (soft edges).</summary>
     [ExportGroup("Edges")]
     [Export(Range = "0,2,0.01")]
     public float SoftEdgeDistance { get; set { if (field == value) return; field = value; Touch(); } } = 0.1f;
+
+    /// <summary>
+    /// Significant wave height Hs in metres (4 × the standard deviation of the surface height) of the open-ocean waves:
+    /// 12 Gerstner waves following <see cref="WorldEnvironment.WindDirection"/> (<c>include/ocean_waves.slang</c>, the CPU
+    /// replica <see cref="OceanWaves"/>). They shape the normals at every distance, filtered to the pixel; with
+    /// <see cref="WaveDisplacement"/> they also move the vertices. 0 (default) = no waves.
+    /// </summary>
+    [ExportGroup("Waves")]
+    [Export(Range = "0,20,0.01")]
+    public float WaveHeight { get; set { if (field == value) return; field = value; Touch(); } }
+
+    /// <summary>Wavelength in metres of the longest of the 12 waves (each next one is 0.72 × as long).</summary>
+    [Export(Range = "1,1000,0.1")]
+    public float WaveLength { get; set { if (field == value) return; field = value; Touch(); } } = 60f;
+
+    /// <summary>Gerstner steepness of the sum: 0 round crests, 1 sharp crests (never looping).</summary>
+    [Export(Range = "0,1,0.01")]
+    public float WaveChoppiness { get; set { if (field == value) return; field = value; Touch(); } } = 0.6f;
+
+    /// <summary>Spread of the wave directions around the wind, in degrees.</summary>
+    [Export(Range = "0,180,1")]
+    public float WaveSpread { get; set { if (field == value) return; field = value; Touch(); } } = 60f;
+
+    /// <summary>
+    /// How the wind's strength scales the waves: 0 (default) the wind only sets their direction, 1 the height is
+    /// <see cref="WaveHeight"/> × <see cref="WorldEnvironment.WindStrength"/> (calm wind, flat sea).
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float WindResponse { get; set { if (field == value) return; field = value; Touch(); } }
+
+    /// <summary>
+    /// Displaces the vertices by the waves (<c>Water.vk.vert</c>), not only the normals. Meant for <see cref="Ocean3D"/>'s
+    /// grid: waves shorter than a few pixels or grid cells (the mesh's instance scale) stay in the normals only.
+    /// </summary>
+    [Export]
+    public bool WaveDisplacement { get; set { if (field == value) return; field = value; Touch(); } }
 
     /// <summary>Blended (back to front after the opaques), back faces culled, no depth writes, no shadows cast.</summary>
     public override MaterialRenderState RenderState => new(AlphaMode.Blend, CullMode.Back, false);

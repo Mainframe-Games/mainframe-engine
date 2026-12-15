@@ -8,6 +8,8 @@
 #include "shadows.slang"
 #include "lights.slang"
 #include "material.slang"
+#include "ocean_waves.slang"
+#include "hex_tiling.slang"
 
 // The water parameters inside the material block.
 float3 waterScatterColor() { return material.albedo.rgb; }   // linear
@@ -35,27 +37,8 @@ struct FsIn
     [[vk::location(1)]] float3 inNormal;
     [[vk::location(2)]] float2 inUV;
     [[vk::location(3)]] float4 inWater; // x = column depth, yz = world XZ flow (m/s), w = foam
+    [[vk::location(4)]] float2 inBase;  // world XZ before the waves' displacement (= inWorldPos.xz without it)
 };
-
-// Smooth value noise in 0..1 (hides the common pulse of the two flow phases).
-float waterHash(float2 p)
-{
-    float3 p3 = frac(float3(p.x, p.y, p.x) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return frac((p3.x + p3.y) * p3.z);
-}
-
-float waterNoise(float2 p)
-{
-    float2 i = floor(p);
-    float2 f = frac(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = waterHash(i);
-    float b = waterHash(i + float2(1.0, 0.0));
-    float c = waterHash(i + float2(0.0, 1.0));
-    float d = waterHash(i + float2(1.0, 1.0));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-}
 
 float3 waterTap(float2 uv, float2 duvdx, float2 duvdy)
 {
@@ -81,6 +64,66 @@ float3 waterRipples(float2 xz, float2 dx, float2 dy, float2 off0, float2 off1, f
     n1.xy = mul(n1.xy, kFarRotation) * 0.6; // back from the rotated frame; the swell is gentler than the ripples
     float3 n = float3(n0.xy + n1.xy, max(n0.z * n1.z, 1e-3));
     n.xy *= waterNormalStrength();
+    return normalize(n);
+}
+
+// One ripple layer lookup: plain, or hex-tiled (WaterMaterial3D.AntiTiling, include/hex_tiling.slang). The map's +Y
+// points towards −v, so a lookup rotated by θ in UV turns its normal back by +θ in the map's frame.
+float3 waterTapTiled(float2 uv, float2 duvdx, float2 duvdy, bool hex)
+{
+    if (!hex)
+        return waterTap(uv, duvdx, duvdy);
+    HexTiling h = hexTiling(uv);
+    float3 weights = hexWeights(h, float3(1.0));
+    float3 n = float3(0.0);
+    for (int k = 0; k < 3; k++)
+    {
+        float3 t = waterTap(h.uv[k], hexRotate(h, k, duvdx), hexRotate(h, k, duvdy));
+        t.xy = hexRotate(h, k, t.xy);
+        n += t * weights[k];
+    }
+    return n;
+}
+
+static const float kRippleVariance = 0.04; // WaterTextures.RmsSlope²: the built-in map's slope variance per layer
+
+// The open-ocean ripples (any ocean export on): waterRipples with hex-tiling (AntiTiling), each layer faded out as its
+// repeat falls under 8 pixels of `footprint` (metres per pixel), the macro variation shifting strength between the
+// layers, and the slope variance the pixel cannot show (the layer's mip-averaged ripples, Toksvig) in `variance`.
+float3 waterRipplesOcean(float2 xz, float2 dx, float2 dy, WaterFlow fl, float footprint, float macro, out float variance)
+{
+    bool hex = waterAntiTiling();
+    float near = waterInvScaleNear();
+    float far = waterInvScaleFar();
+    float nearScale = 1.0 / near;
+    float farScale = 1.0 / far;
+    float aNear = smoothstep(4.0 * footprint, 8.0 * footprint, nearScale) * (1.0 + macro);
+    float aFar = smoothstep(4.0 * footprint, 8.0 * footprint, farScale) * (1.0 - macro) * 0.6;
+
+    // A layer faded out is not sampled (far away, the hex-tiled taps are most of the surface's cost).
+    float3 n0 = float3(0.0, 0.0, 1.0);
+    if (aNear > 0.0)
+        n0 = waterTapTiled((xz - fl.off0) * near, dx * near, dy * near, hex) * fl.w0 +
+             waterTapTiled((xz - fl.off1) * near, dx * near, dy * near, hex) * fl.w1;
+    float3 n1 = float3(0.0, 0.0, 1.0);
+    if (aFar > 0.0)
+    {
+        float2 f0 = mul(kFarRotation, xz - fl.off0 * 0.5) * far;
+        float2 f1 = mul(kFarRotation, xz - fl.off1 * 0.5) * far;
+        float2 fdx = mul(kFarRotation, dx) * far;
+        float2 fdy = mul(kFarRotation, dy) * far;
+        n1 = waterTapTiled(f0, fdx, fdy, hex) * fl.w0 + waterTapTiled(f1, fdx, fdy, hex) * fl.w1;
+        n1.xy = mul(n1.xy, kFarRotation);
+    }
+
+    // Each layer's ripples are about a tenth of its repeat: what the mips average away below 4 pixels is lost slope.
+    float keptNear = smoothstep(2.0 * footprint, 4.0 * footprint, nearScale * 0.1);
+    float keptFar = smoothstep(2.0 * footprint, 4.0 * footprint, farScale * 0.1);
+    float strength = waterNormalStrength();
+    variance = kRippleVariance * strength * strength *
+               ((1.0 - keptNear * keptNear) * (1.0 + macro) * (1.0 + macro) + (1.0 - keptFar * keptFar) * 0.36 * (1.0 - macro) * (1.0 - macro));
+    float3 n = float3(n0.xy * aNear + n1.xy * aFar, max(n0.z * n1.z, 1e-3));
+    n.xy *= strength;
     return normalize(n);
 }
 
@@ -203,18 +246,97 @@ float3 waterSurfaceNormal(float3 Ng, float2 xz, float2 dx, float2 dy, WaterFlow 
     return normalize(T * n.x + B * n.y + Ng * n.z);
 }
 
+// The lit surface: its normal and perceptual roughness.
+struct WaterSurface
+{
+    float3 N;
+    float  roughness;
+};
+
+// The surface at rest position x0 (world XZ): the rippled normal with the material's roughness, or with any ocean
+// export the 12 waves' normal (include/ocean_waves.slang) under the ocean ripples, the slope variance both filtered
+// away added to α² (Toksvig), so a distant sea widens and dims its highlight instead of turning to a mirror.
+WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow f)
+{
+    WaterSurface s;
+    float r = clamp(waterRoughness(), 0.02, 1.0);
+    if (!waterOcean())
+    {
+        s.N = waterSurfaceNormal(Ng, x0, dx, dy, f);
+        s.roughness = r;
+        return s;
+    }
+
+    float footprint = max(max(length(dx), length(dy)), 1e-6); // metres per pixel
+    float macro = waterMacroVariation() > 0.0 ? waterMacroVariation() * oceanMacro(x0).x : 0.0;
+    float3 base = Ng;
+    float variance = 0.0;
+    if (waterWaveHeight() > 0.0)
+    {
+        OceanSum w = oceanWaves(x0, frame.clip.z, 2.0 * footprint, 4.0 * footprint, -1.0, 0.0);
+        base = w.normal;
+        variance = w.variance;
+    }
+
+    float rippleVariance;
+    float3 T = normalize(float3(1.0, 0.0, 0.0) - base * base.x);
+    float3 B = cross(base, T);
+    float3 n = waterRipplesOcean(x0, dx, dy, f, footprint, macro, rippleVariance);
+    s.N = normalize(T * n.x + B * n.y + base * n.z);
+    float a = r * r;
+    s.roughness = min(sqrt(sqrt(a * a + variance + rippleVariance)), 1.0);
+    return s;
+}
+
+// The foam threshold's mean over the built-in foam texture for a mask of i / 15 (WaterTextures.FoamCoverage; checked by
+// WaterTexturesTests): the coverage a mip-averaged foam texture stands in for.
+static const float kFoamCoverage[16] = { 0.0, 0.002097, 0.007776, 0.01615, 0.027227, 0.0405, 0.055849, 0.075445, 0.100328, 0.132798, 0.172147, 0.21517, 0.25761, 0.296397, 0.333329, 0.371182 };
+
+float waterFoamCoverage(float mask)
+{
+    float x = saturate(mask) * 15.0;
+    int i = min(int(x), 14);
+    return lerp(kFoamCoverage[i], kFoamCoverage[i + 1], x - float(i));
+}
+
 // Foam coverage 0..1: shore (shallow column, the ribbon's edges), vertex foam (rapids, plunges) and fast flow mask the
 // flow-advected foam texture.
 float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, float2 dy, WaterFlow f)
 {
     float invFoam = waterInvFoamScale();
-    float foamTexture = albedoTexture.SampleGrad(materialSampler, (xz - f.off0) * invFoam, dx * invFoam, dy * invFoam).r * f.w0 +
-                        albedoTexture.SampleGrad(materialSampler, (xz - f.off1) * invFoam, dx * invFoam, dy * invFoam).r * f.w1;
+    float foam0 = albedoTexture.SampleGrad(materialSampler, (xz - f.off0) * invFoam, dx * invFoam, dy * invFoam).r;
+    float foam1 = albedoTexture.SampleGrad(materialSampler, (xz - f.off1) * invFoam, dx * invFoam, dy * invFoam).r;
+    float foamTexture = foam0 * f.w0 + foam1 * f.w1;
     float shoreDistance = waterShoreFoam();
     float shore = shoreDistance > 0.0 ? 1.0 - saturate(column / shoreDistance) : 0.0;
-    float bank = 1.0 - abs(uv.x * 2.0 - 1.0); // 0 at the ribbon's edges (ponds use u = 0.5)
-    shore = max(shore, shoreDistance > 0.0 ? 1.0 - saturate(bank / kFoamBand) : 0.0);
+    if (waterRibbonEdgeFoam())
+    {
+        float bank = 1.0 - abs(uv.x * 2.0 - 1.0); // 0 at the ribbon's edges (ponds use u = 0.5)
+        shore = max(shore, shoreDistance > 0.0 ? 1.0 - saturate(bank / kFoamBand) : 0.0);
+    }
+    float surfDepth = waterSurfDepth();
+    if (surfDepth > 0.0 && column < surfDepth)
+    {
+        // Surf: bands of constant b move towards shallower water as time passes, faded out towards the surf depth.
+        float depth = column / surfDepth;
+        float b = frac(depth * waterSurfBands() + frame.clip.z / oceanSurfPeriod());
+        shore = max(shore, saturate(1.0 - abs(b - 0.85) / 0.12) * (1.0 - depth));
+    }
     float rapids = saturate((length(water.yz) - 1.5) / 2.5) * 0.5;
     float mask = saturate(max(max(shore, water.w), rapids) * waterFoamStrength());
-    return smoothstep(1.0 - mask, 1.35 - mask, foamTexture) * saturate(mask * 2.0);
+    float threshold = smoothstep(1.0 - mask, 1.35 - mask, foamTexture);
+    if (waterOcean())
+    {
+        // Each flow phase thresholded, then cross-faded: blending the samples first narrows their spread, and the foam
+        // up close came out sparser than the coverage it blends to.
+        threshold = smoothstep(1.0 - mask, 1.35 - mask, foam0) * f.w0 + smoothstep(1.0 - mask, 1.35 - mask, foam1) * f.w1;
+        // Distance-stable: once the foam texture is mip-averaged (more than one texel per pixel), the threshold blends to
+        // its expected coverage for the mask, so a reef's foam keeps its share of the surface at any distance. The blend
+        // is done by 2 texels per pixel: thresholding a mip-averaged texture already loses coverage at mip 1.
+        uint width, height;
+        albedoTexture.GetDimensions(width, height);
+        float texels = max(length(dx), length(dy)) * invFoam * float(width);
+        threshold = lerp(threshold, waterFoamCoverage(mask), smoothstep(0.0, 1.0, log2(max(texels, 1.0))));
+    }
+    return threshold * saturate(mask * 2.0);
 }

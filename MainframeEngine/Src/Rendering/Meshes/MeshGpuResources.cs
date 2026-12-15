@@ -706,7 +706,11 @@ internal struct MaterialParams
     /// Packs a <see cref="WaterMaterial3D"/> into the same block (<c>include/water.slang</c> reads it): albedo = scatter
     /// colour (linear) and strength, emission = absorption and reflection strength, uvTransform = 1 / near and far normal
     /// scale, normal strength, roughness; params = flow cycle, flow scale, shore foam distance, foam strength; pbr =
-    /// 1 / foam scale, soft edge distance, wind drift. The albedo slot holds the foam texture, the normal slot the normal map.
+    /// 1 / foam scale, soft edge distance, wind drift. The open-ocean values (ADR 0298, <c>include/ocean_waves.slang</c>) fill
+    /// the foliage block: foliage0 = wave height, wave length, choppiness, spread (radians); foliage1 = wind response,
+    /// macro variation, anti-tiling, wave displacement; foliage2 = surf depth, surf period (a whole divisor of the
+    /// shader clock's hour, 0 = the longest wave's), surf bands, 1 without the ribbon-edge foam. pbr.w and foliage3 are
+    /// free. The albedo slot holds the foam texture, the normal slot the normal map.
     /// </summary>
     public static MaterialParams From(WaterMaterial3D m, uint textureFlags) => new()
     {
@@ -718,6 +722,12 @@ internal struct MaterialParams
         TextureFlags = textureFlags,
         Shading = ShadingPbr,
         Pbr = new Vector4(1f / MathF.Max(m.FoamScale, 1e-3f), MathF.Max(m.SoftEdgeDistance, 0f), m.WindDrift, 0f),
+        Foliage0 = new Vector4(MathF.Max(m.WaveHeight, 0f), MathF.Max(m.WaveLength, 0.01f), Math.Clamp(m.WaveChoppiness, 0f, 1f),
+            Math.Clamp(m.WaveSpread, 0f, 360f) * (MathF.PI / 180f)),
+        Foliage1 = new Vector4(Math.Clamp(m.WindResponse, 0f, 1f), Math.Clamp(m.MacroVariation, 0f, 1f), m.AntiTiling ? 1f : 0f,
+            m.WaveDisplacement ? 1f : 0f),
+        Foliage2 = new Vector4(MathF.Max(m.SurfFoamDepth, 0f), OceanWaves.ClockPeriodDivisor(m.SurfPeriod), MathF.Max(m.SurfBands, 0f),
+            m.RibbonEdgeFoam ? 0f : 1f),
     };
 
     /// <summary>
