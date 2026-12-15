@@ -475,9 +475,12 @@ at once) the probe-relight and 50k-multimesh gates measured a few hundred bytes 
 alone, which fits tier-0 code still running when the starved background JIT is late, so `HostRunner` now sets it for
 every `--alloc` run.
 
-Unit-test classes that clear the process-wide loader cache (`ResourceLoader.ClearCache`, also `HeadlessHost.Dispose`)
-belong to the `SerialResources` collection: run in parallel, a clear between another test's `Load` and `Release` drops
-the reference it holds (`LightProbeTests.FoliageLeavesPassTheirTranslucencyToTheBake` failed that way). Wall-clock
+`LightProbeTests.FoliageLeavesPassTheirTranslucencyToTheBake` failed in full runs only: tree presets are loaded and
+released by many parallel test classes, and `Resource.Release` dropped its count outside the loader's lock, so a
+release racing another thread's `Load` lost a reference (fixed in `ResourceLoader.Release`;
+`SerializationTests.LoadsAndReleasesOnManyThreadsKeepTheCountExact`). Unit-test classes that clear the process-wide
+loader cache (`ResourceLoader.ClearCache`, also `HeadlessHost.Dispose`) belong to the `SerialResources` collection: run
+in parallel, a clear between another test's `Load` and `Release` drops the reference it holds. Wall-clock
 budgets in unit tests take the fastest of several windows (`Polygon2DSkinningTests`): other test threads preempt a
 window now and then, while a real slowdown is in every one.
 

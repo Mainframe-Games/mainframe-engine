@@ -56,15 +56,17 @@ public abstract class Resource
     /// Drops one reference obtained from <see cref="ResourceLoader.Load{T}"/>. At zero the resource leaves the
     /// loader's cache and <see cref="OnUnloaded"/> runs.
     /// </summary>
-    public void Release()
+    public void Release() => ResourceLoader.Release(this);
+
+    internal void AddReference() => _referenceCount++;
+
+    /// <summary>Drops one reference; the remaining count. Called under the loader's lock, as <see cref="AddReference"/> is.</summary>
+    internal int DropReference()
     {
         if (_referenceCount <= 0)
             throw new InvalidOperationException($"'{ResourcePath ?? GetType().Name}' has no references to release.");
-        if (--_referenceCount == 0)
-            ResourceLoader.OnReleased(this);
+        return --_referenceCount;
     }
-
-    internal void AddReference() => _referenceCount++;
 
     /// <summary>The file's resource table (external references taken while loading), released on unload.</summary>
     internal Serialization.ResourceTable? Dependencies { get; set; }

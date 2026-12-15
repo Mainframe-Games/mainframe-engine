@@ -430,6 +430,26 @@ public sealed class SerializationTests : IDisposable
     }
 
     [Fact]
+    public void LoadsAndReleasesOnManyThreadsKeepTheCountExact()
+    {
+        // TreePresets.Load is Load, Clone, Release, from parallel tests: a Release racing another thread's Load once lost
+        // a reference (the count dropped outside the cache's lock), and the next Release threw.
+        var uid = ResourceSaver.Save(new TestResource { Value = 1 }, ContentPath("Shared.mfres"));
+        ResourceLoader.ClearCache();
+        var held = ResourceLoader.Load<TestResource>(uid); // keeps it cached, as a parallel holder would
+
+        Parallel.For(0, 8, _ =>
+        {
+            for (var i = 0; i < 20_000; i++)
+                ResourceLoader.Load<TestResource>(uid).Release();
+        });
+
+        Assert.Equal(1, held.ReferenceCount);
+        held.Release();
+        Assert.False(ResourceLoader.IsCached(uid));
+    }
+
+    [Fact]
     public void UidsSurviveResavingAndMovingFiles()
     {
         var sub = new Node3D { Name = "Sub" };

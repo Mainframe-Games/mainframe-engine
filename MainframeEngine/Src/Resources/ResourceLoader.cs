@@ -258,10 +258,14 @@ public static partial class ResourceLoader
             return Cache.GetValueOrDefault(uid);
     }
 
-    internal static void OnReleased(Resource resource)
+    // The count changes and the last reference evicts under Gate, where Load adds references: a Release racing another
+    // thread's Load can neither lose a reference nor evict a resource that Load has just handed out.
+    internal static void Release(Resource resource)
     {
         lock (Gate)
         {
+            if (resource.DropReference() > 0)
+                return;
             if (resource.Uid is not null && Cache.TryGetValue(resource.Uid, out var byUid) && ReferenceEquals(byUid, resource))
                 Cache.Remove(resource.Uid);
             if (resource.ResourcePath is not null)
