@@ -428,6 +428,15 @@ internal sealed class TextureGpu
         try
         {
             var settings = Texture.ImportSettings;
+            if (Texture.IsKtx2)
+            {
+                // ADR 0301: a KTX2 file's levels upload as stored.
+                var levels = Texture.ReadKtx2();
+                Gpu = UploadLevels(levels, settings);
+                (_uploadedWidth, _uploadedHeight, _uploadedSampling) = (levels.Width, levels.Height, settings.ToSampling());
+                return Gpu is not null;
+            }
+
             // ADR 0183: an asynchronous scene load decoded the file and built the coverage mips on worker threads.
             var (rgba, width, height) = Texture.DecodePixelsReadOnly();
             var srgb = ColorSpace == TextureColorSpace.Srgb;
@@ -444,6 +453,26 @@ internal sealed class TextureGpu
         }
 
         return Gpu is not null;
+    }
+
+    private static readonly HashSet<Format> MissingFormats = [];
+
+    // Levels stored as the GPU takes them (ADR 0301), when the device samples their format.
+    private GpuTexture? UploadLevels(CompressedImage levels, TextureImportSettings settings)
+    {
+        var format = FormatInfo.InColorSpace(levels.Format, ColorSpace);
+        if (!_ctx.SupportsSampledFormat(format))
+        {
+            lock (MissingFormats)
+                if (MissingFormats.Add(format))
+                    Log.Error($"[Texture] The device cannot sample {format}: {Texture} and other textures in it draw their fallback.");
+            return null;
+        }
+
+        var full = MipChain.LevelCount(levels.Width, levels.Height);
+        if (settings.Mipmaps && levels.Levels < full)
+            Log.Warning($"[Texture] {Texture} stores {levels.Levels} of {full} mip levels; block formats cannot generate mips, so only the stored ones are used.");
+        return GpuTexture.CreateFromLevels(_ctx, levels, ColorSpace, settings.ToSampling());
     }
 
     // Checked every frame the material is prepared: allocation-free unless the image changed (first draw, resize). The

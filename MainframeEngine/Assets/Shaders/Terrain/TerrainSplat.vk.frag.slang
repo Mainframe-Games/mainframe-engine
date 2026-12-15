@@ -99,7 +99,7 @@ LayerTexel fetchLayer(int layer, float2 uv, float2 dx, float2 dy)
     float3 at = float3(uv, float(layer));
     LayerTexel t;
     t.albedo = albedoLayers.SampleGrad(layerSampler, at, dx, dy);
-    float3 n = normalLayers.SampleGrad(layerSampler, at, dx, dy).xyz * 2.0 - 1.0;
+    float3 n = unpackNormal(normalLayers.SampleGrad(layerSampler, at, dx, dy));
     n.y = -n.y; // OpenGL green points up the image, towards −v (Vulkan UV): flip into the UV frame
     n.xy *= splat.layers[layer].z;
     t.n = n;

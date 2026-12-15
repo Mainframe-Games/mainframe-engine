@@ -221,4 +221,12 @@ public interface IVulkanContext
 
     /// <summary>Largest anisotropic filtering level samplers may use (1 when the device lacks samplerAnisotropy).</summary>
     float MaxSamplerAnisotropy { get; }
+
+    /// <summary>
+    /// True when the device samples <paramref name="format"/> with linear filtering in optimal tiling
+    /// (<c>SAMPLED_IMAGE</c> and <c>SAMPLED_IMAGE_FILTER_LINEAR</c>), and, for the BC formats, <c>textureCompressionBC</c> is
+    /// enabled. Cached per format. Block-compressed textures check this before upload and fall back to RGBA8 decoded on the
+    /// CPU (docs/design/texture-compression.md).
+    /// </summary>
+    bool SupportsSampledFormat(Format format);
 }

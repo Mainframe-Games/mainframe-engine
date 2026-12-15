@@ -278,7 +278,8 @@ internal sealed class ImagePrefetch : IDisposable
         }
     }
 
-    private static bool IsSvg(string path) => path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
+    // SVGs rasterise where they are used; KTX2 files are not decoded (their levels upload as stored).
+    private static bool IsSvg(string path) => path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) || Ktx2.IsKtx2Path(path);
 
     /// <summary>Stops collecting and drops every prepared image (textures decode and build on demand again).</summary>
     public void Dispose()

@@ -23,6 +23,14 @@ public float linearDepth(float depth, float4x4 projection)
     return -(projection[3][2] - depth * projection[3][3]) / (depth * projection[2][3] - projection[2][2]);
 }
 
+/// A tangent-space normal from a normal-map texel: x and y from red and green, z rebuilt as sqrt(1 - x² - y²), so
+/// block-compressed (BC5, red and green only) and RGBA8 normal maps read the same.
+public float3 unpackNormal(float4 t)
+{
+    float2 xy = t.rg * 2.0 - 1.0;
+    return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
+}
+
 /// GLSL's mod: x - y * floor(x / y) (Slang's fmod rounds towards zero instead).
 public T mod<T : __BuiltinFloatingPointType>(T x, T y)
 {

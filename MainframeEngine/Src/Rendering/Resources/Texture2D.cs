@@ -182,6 +182,7 @@ public class Texture2D : Resource
     private CanvasItem? _clipGroup;  // a clip-children group's target (the canvas server's)
     private System.Numerics.Vector2 _clipSize;
     private Func<GpuImage?>? _gpuSource; // an engine-owned GPU image (a UiPanel3D's), borrowed by 3D materials
+    private Ktx2.Header? _ktx2;          // a KTX2 file's header (read with the size)
 
     /// <summary>The import settings (colour space, mipmaps, sampler). Changing them re-uploads the texture.</summary>
     public TextureImportSettings ImportSettings
@@ -224,6 +225,33 @@ public class Texture2D : Resource
 
     /// <summary>The absolute path of the image file behind the texture (null for code-created, encoded or viewport textures).</summary>
     internal string? SourceFilePath => _filePath;
+
+    /// <summary>True for a texture backed by a <c>.ktx2</c> file: its levels upload as stored (ADR 0301).</summary>
+    public bool IsKtx2 => Ktx2.IsKtx2Path(_filePath);
+
+    /// <summary>A KTX2 texture's stored format, sRGB or UNORM as the file says (null for other textures).</summary>
+    internal Silk.NET.Vulkan.Format? Ktx2Format
+    {
+        get
+        {
+            EnsureSize();
+            return _ktx2?.Format;
+        }
+    }
+
+    /// <summary>Levels a KTX2 texture's file stores (0 for other textures).</summary>
+    internal int Ktx2Levels
+    {
+        get
+        {
+            EnsureSize();
+            return _ktx2?.Levels.Length ?? 0;
+        }
+    }
+
+    /// <summary>Reads a KTX2 texture's levels from its file (<see cref="Ktx2"/>).</summary>
+    internal CompressedImage ReadKtx2() =>
+        IsKtx2 ? Ktx2.Read(_filePath!) : throw new InvalidOperationException($"{this} is not a KTX2 file.");
 
     /// <summary>A code-created texture's pixels (<see cref="FromPixels"/>; not generated ones), or null.</summary>
     internal (byte[] Rgba, int Width, int Height)? CodePixels => _pixels is { } pixels && GetType() == typeof(Texture2D) ? (pixels, _width, _height) : null;
@@ -363,6 +391,7 @@ public class Texture2D : Resource
         if (_filePath is null)
             return;
         _sizeKnown = false;
+        _ktx2 = null;
         Touch();
     }
 
@@ -391,6 +420,9 @@ public class Texture2D : Resource
             (_width, _height, _sizeKnown) = (prefetched.Width, prefetched.Height, true);
             return (shared ? prefetched.Rgba : (byte[])prefetched.Rgba.Clone(), _width, _height);
         }
+
+        if (IsKtx2)
+            throw new InvalidOperationException($"{this} is a KTX2 file: its blocks have no CPU pixels.");
 
         var bytes = _encoded ?? ContentFiles.ReadAllBytes(_filePath ?? throw new InvalidOperationException("The texture has no source."));
         byte[] data;
@@ -454,7 +486,13 @@ public class Texture2D : Resource
         try
         {
             ImageInfo? info;
-            if (IsSvg)
+            if (IsKtx2)
+            {
+                _ktx2 = ReadKtx2Header(_filePath!);
+                (_width, _height) = (_ktx2.Width, _ktx2.Height);
+                info = null;
+            }
+            else if (IsSvg)
             {
                 (_width, _height) = Svg.PixelSize(_encoded ?? ContentFiles.ReadAllBytes(_filePath!), _settings.SvgScale);
                 info = null;
@@ -480,12 +518,21 @@ public class Texture2D : Resource
                 _height = i.Height;
             }
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException or InvalidDataException)
         {
             Log.Warning($"[Texture] Cannot read the size of '{ResourcePath ?? _filePath}': {e.Message}");
         }
 
         _sizeKnown = true;
+    }
+
+    // A KTX2 header and level index: the first bytes suffice (80-byte header, 24 bytes per level, then the descriptor).
+    private static Ktx2.Header ReadKtx2Header(string path)
+    {
+        using var stream = ContentFiles.OpenRead(path);
+        var head = new byte[4096];
+        var read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        return Ktx2.ReadHeader(head.AsSpan(0, read), path);
     }
 
     /// <summary>Generated textures (<see cref="GradientTexture2D"/>) build their pixels here, before size or pixels are read.</summary>
