@@ -4,6 +4,7 @@
 // cutout surfaces apply the decals of their instance's mask (decals.slang, G6.5) before lighting.
 #include "frame.slang"
 #include "shadows.slang"
+#define MF_SCREEN_REFLECTIONS // ADR 0299
 #include "lights.slang"
 #include "material.slang"
 #include "fog.slang"

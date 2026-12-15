@@ -92,6 +92,10 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
         _stack.Add(ssao);
         _stack.Add(new VolumetricCloudsEffect());
         _stack.Add(new VolumetricFogEffect());
+        var ssr = new ScreenSpaceReflections(); // ADR 0299: this view's own chain and history
+        _stack.Add(new SsrPyramidEffect(ssr));
+        _stack.Add(new SsrTraceEffect(ssr));
+        _stack.Add(new SsrHistoryEffect(ssr));
         _stack.Add(_autoExposure);
         _stack.Add(_glow);
         _stack.Add(_lightShafts);
@@ -126,6 +130,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
         try
         {
             frame.ClearAmbientOcclusion();
+            frame.ClearScreenReflections();
             var context = Prepare(cb, view, camera, sun);
             context.Scene.HasPrepass = prepass; // this frame's (the prepass has not run yet)
             context.Scene.Velocity = prepass ? _prepass!.VelocityView : default;

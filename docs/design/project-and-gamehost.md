@@ -112,6 +112,8 @@ commas tolerated). Only values that differ from the defaults are written, except
   (`None` default, `Fxaa` or `Taa`; ADR 0154, ADR 0166) → `IVulkanContext.AntiAliasing`, `taaSharpness` (0–1, default
   0.25, written only when it differs; the sharpen after TAA) → `IVulkanContext.TaaSharpness`, `waterSsr` (`Off`,
   `Low` default, `High`: refracting water's screen-space reflections, ADR 0173) → `RenderServer.WaterSsr`,
+  `waterSsrMaxDistance` (metres, default 0: the tier's; finite, ≥ 0, written only when it differs; ADR 0299) →
+  `RenderServer.WaterSsrMaxDistance`,
   `volumetricFogQuality` (`High` default: half resolution and 24 steps; `Medium`: quarter and 12; ADR 0276) →
   `RenderServer.VolumetricFogQuality`, `cloudQuality` (`Volumetric` default: the clouds' quarter-resolution ray march;
   `Layer`: the sky shader's 2D layer; ADR 0297) → `RenderServer.CloudQuality`, and ADR 0174's

@@ -15,6 +15,7 @@ decals are documented here in full; the other parts have their own pages.
 | G6.4 LOD (authored, code and generated levels) | ✅ ADR 0245, 0256 | [below](#levels-of-detail-g64) |
 | G6.5 Decals | ✅ ADR 0246 | [below](#decals-g65) |
 | G6.6 SSAO (GTAO) | ✅ ADR 0165 | [Post-processing → SSAO](post-processing.md#ssao) |
+| Screen-space reflections (water and opaque PBR, Hi-Z; issue #259) | ✅ ADR 0299 | [Screen-space reflections](screen-space-reflections.md) |
 
 ## Binding budget
 
@@ -24,19 +25,22 @@ and ≤ 4 descriptor sets (MoltenVK and the Android baseline profile, [mobile.md
 
 | Fragment stage | Images | Samplers |
 |---|---|---|
-| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas, cloud field (combined; binding 12, ADR 0297); terrain macro (sampled image, no sampler) | 8 | 7 |
+| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas, cloud field (combined; binding 12, ADR 0297); terrain macro and the SSR chain (sampled images, no sampler; ADR 0299) | 9 | 7 |
 | Set 1 (shadows): cascade array, atlas, the point cube array (ADR 0285) | 3 | 4 |
 | Set 2 (`StandardMaterial3D`): albedo, normal, emission, ORM | 4 | 1 |
-| **Total** | **15** | **12** |
+| **Total** | **16** | **12** |
 
 The render tests under the Khronos Profiles layer emulating `VP_ANDROID_baseline_2022` found 17 images before ADR 0285
 (the terrain macro texture counts as an image); the four point-shadow cubes became one cube array. Spatial shaders'
 vertex inputs stay below location 16 (ABP 2022's `maxVertexInputAttributes`): `INSTANCE_CUSTOM` and `INSTANCE_ID` are
 at 14 and 15.
 
-The terrain splat set (2 samplers, 4 images) in place of the material's set gives 15 images and 13 samplers (the same
-test asserts them), so a terrain has 1 image slot left. Set 3 stays free. New per-view textures go
-into set 0, never a new set.
+Terrain splat and refracting water bind set 0's lean variant, without its sampled images, the terrain macro and SSR
+(`FrameContext.LeanSetLayout`, ADR 0299: neither shader reads them). The terrain splat set (2 samplers, 5 images with
+the height array of ADR 0301) in place of the material's set then gives 15 images and 13 samplers; water's set 3 (the
+scene copy, a combined image sampler, and its fp32 depth, a sampled image; ADR 0298) gives 16 images and 13 samplers.
+The same test asserts them. Opaque SSR's depth pyramid, colour history and traced reflections share one image, a
+two-layer array. New per-view textures go into set 0, never a new set, and every one now needs a slot freed first.
 
 ## Levels of detail (G6.4)
 

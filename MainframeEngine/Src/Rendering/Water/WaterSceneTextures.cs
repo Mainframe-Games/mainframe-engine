@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// are 2 m at 2300 m, coarser than a surf column), built with fragment passes, and the scene pass resumes (colour and
 /// depth loaded) for the blended surfaces. <see cref="WaterMaterial3D"/> with <see cref="WaterMaterial3D.RefractionEnabled"/> reads
 /// it through set 3 (<see cref="WaterSet"/>): refraction (mip 0 and blurrier mips), the true water column, caustics on
-/// the bed and screen-space reflections against mip 1 (half resolution).
+/// the bed and screen-space reflections traced over the depth chain from mip 1 (half resolution) up (ADR 0299).
 /// </summary>
 /// <remarks>
 /// <para>Level 0 is an exact copy of the colour and the depth linearised through the view's projection (<c>Water/SceneCopy</c>,
@@ -28,8 +28,11 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     /// <summary>Level 0's view depth at full precision (metres; set 3 binding 1, a sampled image without a sampler).</summary>
     public const Format DepthFormat = Format.R32Sfloat;
 
-    /// <summary>Levels at most (full resolution down to 1/32).</summary>
-    public const int MaxMips = 6;
+    /// <summary>Levels at most (full resolution down to 1 texel on the short side of a 32768-pixel scene).</summary>
+    public const int MaxMips = 16;
+
+    /// <summary>The levels refraction's blur scales over (ADR 0173's chain, before ADR 0299 made it a full Hi-Z chain).</summary>
+    public const int RefractionLevels = 6;
 
     /// <summary>The view depth written where nothing was drawn (the sky), in metres (inside half-float range).</summary>
     public const float SkyDepth = 60000f;
@@ -128,7 +131,10 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     /// <summary>Times the chain was (re)created (tests).</summary>
     public int Generation { get; private set; }
 
-    /// <summary>Levels for a <paramref name="width"/> × <paramref name="height"/> scene (at least 1, at most <see cref="MaxMips"/>).</summary>
+    /// <summary>
+    /// Levels for a <paramref name="width"/> × <paramref name="height"/> scene: the full chain down to 1 texel on the short
+    /// side (ADR 0299: water's Hi-Z trace climbs it), at least 1, at most <see cref="MaxMips"/>.
+    /// </summary>
     public static int MipsFor(uint width, uint height)
     {
         var smallest = Math.Max(1u, Math.Min(width, height));

@@ -17,9 +17,9 @@ are effects in this system. The world's settings are a `PostProcessProfile` reso
 ```mermaid
 flowchart LR
     SH["Shadows, offscreen views<br/>(sub-viewports, picking)"] --> PP["Depth prepass (when needed)<br/>opaque + cutout → scene depth<br/>+ RG16F velocity, sky velocity"]
-    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5)"]
+    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5;<br/>SSR pyramid and trace → binding 10)"]
     AP --> SC["Scene pass<br/>loads the prepass depth;<br/>prepassed surfaces: LEQUAL / EQUAL, no writes<br/>(split around the water scene copy<br/>when refracting water draws)"]
-    SC --> BT["BeforeTonemap stage (HDR)<br/>volumetric fog · depth of field · TAA/TAAU · spatial upscale<br/>· auto exposure · glow · light shafts"]
+    SC --> BT["BeforeTonemap stage (HDR)<br/>volumetric fog · SSR history · depth of field · TAA/TAAU · spatial upscale<br/>· auto exposure · glow · light shafts"]
     BT --> TM["Tonemap<br/>engine or post (composites exposure, glow, shafts; ACES, linear, Reinhard, filmic, AgX)"]
     TM --> AT["AfterTonemap stage (LDR)<br/>TAA sharpen · FXAA · colour grade + film effects · velocity view<br/>last one → swapchain"]
     AT --> OV["Overlay<br/>canvas, gizmos, UI, dev overlay"]
@@ -143,13 +143,14 @@ There is no normal buffer: GTAO rebuilds normals from depth. A normals attachmen
 Inside the scene pass, not a post stage ([ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md),
 [Water → Scene textures](water.md#scene-textures)): a view that draws refracting water (`WaterMaterial3D.RefractionEnabled`)
 ends its scene pass after the opaque half, copies the colour and the **linear view depth of the scene pass's own depth**
-(prepass or not) into a `R16G16B16A16_SFLOAT` chain of up to 6 levels (`WaterSceneTextures`: level 0 exact, then colour
-box-filtered and depth minimum), and resumes the pass (`ResumePass`: colour and depth `LOAD`, compatible with the scene
+(prepass or not) into a `R16G16B16A16_SFLOAT` chain down to 1 texel on the short side (`WaterSceneTextures`: level 0
+exact, then colour box-filtered and depth minimum: a Hi-Z chain, ADR 0299), and resumes the pass (`ResumePass`: colour and depth `LOAD`, compatible with the scene
 pass) for the blended draws. Water reads the chain through set 3 of its own pipeline layout: refraction from level 0 and
-blurrier levels, screen-space reflections against level 1. The main view and post-processed sub-viewports each have one;
+blurrier levels (up to level 5), screen-space reflections traced hierarchically from level 1 up. The main view and post-processed sub-viewports each have one;
 it does not touch `SceneTextures` (the post effects' images) and needs no prepass. Cost and memory: one full-screen copy
-and five downsamples (≈ 22 MB at 1920 × 1080), the pass split (≈ 0 on desktop GPUs; a store and reload of colour and
-depth on tile-based ones), and the water shader's taps (up to ≈ 35 per water pixel with High SSR).
+and the downsamples (≈ 22 MB at 1920 × 1080; the levels past the sixth add under 0.03 % of level 0's texels), the pass
+split (≈ 0 on desktop GPUs; a store and reload of colour and depth on tile-based ones), and the water shader's taps (at
+most 64 + 4 + 5 per water pixel with High SSR).
 
 ## Target pool and histories
 
@@ -395,6 +396,20 @@ one more sampler. SSAO also sets
 Set 0 binding 6 was the contact shadows' own image (ADR 0167) until ADR 0170 folded them into binding 5's green channel;
 it is now the light probe volume (`FrameContext.ProbeVolumeBinding`, a 3D texture bound per world, not per post frame:
 [Lighting → Light probes](lighting.md#light-probes)).
+
+## Screen-space reflections
+
+`SsrPyramidEffect` (`AfterPrepass`, `PostEffectOrder.SsrPyramid` 300), `SsrTraceEffect` (`AfterPrepass`,
+`PostEffectOrder.SsrTrace` 310) and `SsrHistoryEffect` (`BeforeTonemap`, `PostEffectOrder.SsrHistory` 60),
+[ADR 0299](../../memory/decisions/0299-hi-z-screen-space-reflections.md), share one `ScreenSpaceReflections` per view: a
+two-layer half-resolution `R16G16B16A16_SFLOAT` full chain at set 0 binding 10 (`FrameContext.ScreenReflectionBinding`,
+a sampled image). Layer 0: alpha this frame's Hi-Z pyramid of the prepass depth, rgb last frame's lit colour. Layer 1:
+this frame's reflections, traced per half-resolution texel and box-filtered down, which the lit shaders upsample. All
+three need the prepass and are enabled by `PostProcessProfile.SsrEnabled` on a device tier
+(`PostEffectSettings.SsrQuality`, from `rendering.waterSsr`) that is not Off; none turns the post tonemap on. The
+pyramid's `OnBeginFrame` binds the chain through `FrameContext.SetScreenReflections` (latched with the AO binding) only
+when its rgb holds the previous frame's colour; the renderer clears it every frame, as it does the AO.
+[Screen-space reflections](screen-space-reflections.md) has the trace, the shading and the cost.
 
 ## SSAO
 

@@ -84,7 +84,7 @@ public static class SurfaceShaderCompiler
         if (UsesFrame(pass))
             o.Append("#include \"frame.slang\"\n");
         if (pass == SpatialPass.Color && !vertexStage)
-            o.Append("#include \"shadows.slang\"\n#include \"lights.slang\"\n#include \"fog.slang\"\n");
+            o.Append("#include \"shadows.slang\"\n#define MF_SCREEN_REFLECTIONS\n#include \"lights.slang\"\n#include \"fog.slang\"\n"); // ADR 0299
         o.Append("#include \"spatial.slang\"\n");
         if (IsCaster(pass) && (vertexStage || pass == SpatialPass.ShadowPoint))
         {

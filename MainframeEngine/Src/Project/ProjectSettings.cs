@@ -489,6 +489,22 @@ public sealed class RenderingProjectSettings
     public WaterSsrQuality WaterSsr { get; set; } = WaterSsrQuality.Low;
 
     /// <summary>
+    /// How far, in metres along the reflected ray, water's screen-space reflections reach
+    /// (<see cref="RenderServer.WaterSsrMaxDistance"/>, ADR 0299): a cap on the trace. 0 (default) traces to the screen edge.
+    /// Finite and at least 0.
+    /// </summary>
+    public float WaterSsrMaxDistance
+    {
+        get;
+        set
+        {
+            if (!(value >= 0f && float.IsFinite(value)))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The water SSR distance must be finite and at least 0.");
+            field = value;
+        }
+    }
+
+    /// <summary>
     /// How finely volumetric fog is marched (<see cref="RenderServer.VolumetricFogQuality"/>, G8e.3, ADR 0276): High
     /// (default; half resolution, 24 steps) or Medium (quarter resolution, 12 steps).
     /// </summary>
