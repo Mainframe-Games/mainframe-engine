@@ -975,6 +975,8 @@ public sealed partial class TerrainData : Resource
 
     private void Commit(TerrainLayers layer, Rect2I rect, LayerFiles files, bool fromUndo = false)
     {
+        if (layer == TerrainLayers.Surface)
+            InvalidateChunkLayerMasks(rect);
         if (layer is TerrainLayers.Height or TerrainLayers.Water)
             UpdateBed(rect);
         if (layer == TerrainLayers.Surface)
@@ -990,6 +992,77 @@ public sealed partial class TerrainData : Resource
         _version++;
         Edited?.Invoke(layer, rect, fromUndo);
         EmitChanged();
+    }
+
+    // ── Chunk layer masks (texture streaming, ADR 0302) ─────────────────────────
+
+    private ushort[]? _chunkLayerMasks;
+    private bool[]? _chunkLayerMaskStale;
+
+    /// <summary>
+    /// The splat layers painted in chunk (<paramref name="chunkX"/>, <paramref name="chunkZ"/>): bit <c>i</c> is set when
+    /// layer <c>i</c>'s weight is over <see cref="TextureMipRequest.LayerWeightThreshold"/>/255 in some cell of the chunk.
+    /// Made on first use and again after a splat write touches the chunk. Layer 0 alone outside the grid, and on a
+    /// Faceted terrain.
+    /// </summary>
+    internal int ChunkLayerMask(int chunkX, int chunkZ)
+    {
+        EnsureLoaded();
+        var chunks = ChunksPerSide;
+        if (_splat0 is null || (uint)chunkX >= (uint)chunks || (uint)chunkZ >= (uint)chunks)
+            return 1;
+        if (_chunkLayerMasks is null)
+        {
+            _chunkLayerMasks = new ushort[chunks * chunks];
+            _chunkLayerMaskStale = new bool[chunks * chunks];
+            Array.Fill(_chunkLayerMaskStale, true);
+        }
+
+        var index = chunkZ * chunks + chunkX;
+        if (_chunkLayerMaskStale![index])
+        {
+            _chunkLayerMasks[index] = ComputeChunkLayerMask(chunkX, chunkZ);
+            _chunkLayerMaskStale[index] = false;
+        }
+
+        return _chunkLayerMasks[index];
+    }
+
+    private ushort ComputeChunkLayerMask(int chunkX, int chunkZ)
+    {
+        var size = CellsPerSide;
+        var cellsPerChunk = ChunkQuads * CellsPerQuad;
+        var layers = _splat2 is null ? BaseLayers : MaxLayers;
+        var full = (1 << layers) - 1;
+        var mask = 0;
+        for (var v = chunkZ * cellsPerChunk; v < Math.Min((chunkZ + 1) * cellsPerChunk, size); v++)
+            for (var u = chunkX * cellsPerChunk; u < Math.Min((chunkX + 1) * cellsPerChunk, size); u++)
+            {
+                var o = (v * size + u) * 4;
+                for (var layer = 0; layer < layers; layer++)
+                    if (SplatByte(o, layer) > TextureMipRequest.LayerWeightThreshold)
+                        mask |= 1 << layer;
+                if (mask == full)
+                    return (ushort)mask;
+            }
+
+        return (ushort)mask;
+    }
+
+    // A splat write over cell rectangle rect: the chunks it touches recompute their masks on next use.
+    private void InvalidateChunkLayerMasks(Rect2I rect)
+    {
+        if (_chunkLayerMaskStale is not { } stale)
+            return;
+        var chunks = ChunksPerSide;
+        var cellsPerChunk = ChunkQuads * CellsPerQuad;
+        var x0 = Math.Clamp(rect.Position.X / cellsPerChunk, 0, chunks - 1);
+        var z0 = Math.Clamp(rect.Position.Y / cellsPerChunk, 0, chunks - 1);
+        var x1 = Math.Clamp((rect.Position.X + rect.Size.X - 1) / cellsPerChunk, 0, chunks - 1);
+        var z1 = Math.Clamp((rect.Position.Y + rect.Size.Y - 1) / cellsPerChunk, 0, chunks - 1);
+        for (var z = z0; z <= z1; z++)
+            for (var x = x0; x <= x1; x++)
+                stale[z * chunks + x] = true;
     }
 
     private void SyncSplatTextures(LayerFiles files)

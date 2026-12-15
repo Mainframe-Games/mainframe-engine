@@ -95,6 +95,12 @@ internal sealed class MeshGpu
         lod == 0 ? Surfaces[surface] : Lods[surface][lod - 1].Range;
     public Aabb Bounds { get; private set; } = Aabb.Empty;
 
+    /// <summary>
+    /// Per surface: metres per UV unit in model space (<see cref="TextureMipRequest.MetresPerUv"/>; ADR 0302), the UV
+    /// density texture requests use; 0 for a surface without UVs. Skinned meshes use the bind pose.
+    /// </summary>
+    public float[] MetresPerUv { get; private set; } = [];
+
     /// <summary>Bumped on every re-upload (nodes refresh their per-surface materials).</summary>
     public int Generation { get; private set; }
 
@@ -122,6 +128,7 @@ internal sealed class MeshGpu
         Lods = source.Lods;
         MaxLevels = source.MaxLevels;
         Bounds = source.Bounds;
+        MetresPerUv = source.MetresPerUv;
         _vertexCount = source._vertexCount;
         Generation = source.Generation;
         HasGeometry = source.HasGeometry;
@@ -153,6 +160,7 @@ internal sealed class MeshGpu
             Lods = new LodRange[Mesh.SurfaceCount][];
             Array.Fill(Lods, []);
             MaxLevels = 1;
+            MetresPerUv = new float[Mesh.SurfaceCount];
         }
 
         return Vertices is not null;
@@ -218,6 +226,10 @@ internal sealed class MeshGpu
         Lods = lods;
         MaxLevels = maxLevels;
         Bounds = Mesh.Bounds;
+        var metresPerUv = new float[surfaceCount];
+        for (var s = 0; s < surfaceCount; s++)
+            metresPerUv[s] = TextureMipRequest.MetresPerUv(Mesh.GetSurface(s));
+        MetresPerUv = metresPerUv;
         _vertexCount = vertexCount;
         if (vertexCount == 0 || indexCount == 0)
             return;
@@ -396,6 +408,27 @@ internal sealed class TextureGpu
 
     /// <summary>Bumped on every re-upload (materials rewrite their descriptor sets).</summary>
     public int Generation { get; private set; }
+
+    /// <summary>
+    /// The finest mip level a drawn surface asked for in <see cref="RequestFrame"/> (ADR 0302: the minimum over the
+    /// frame's uses), while the renderer tracks requests.
+    /// </summary>
+    public int RequestedLevel;
+
+    /// <summary>The frame of <see cref="RequestedLevel"/> (0: never requested).</summary>
+    public ulong RequestFrame;
+
+    /// <summary>The name the dev overlay's Textures panel shows (the file name), made once.</summary>
+    public string DisplayName => field ??= Texture.ResourcePath is { Length: > 0 } path ? Path.GetFileName(path)
+        : Texture.ResourceName.Length > 0 ? Texture.ResourceName : "(texture)";
+
+    /// <summary>Takes <paramref name="level"/> as this frame's request when it is finer than the frame's others.</summary>
+    public void Request(ulong frame, int level)
+    {
+        if (RequestFrame != frame || level < RequestedLevel)
+            RequestedLevel = level;
+        RequestFrame = frame;
+    }
 
     /// <summary>
     /// Uploads the texture if it changed (a viewport texture: rebinds when the view's image changed). Returns false when
@@ -740,6 +773,10 @@ internal sealed class MaterialGpu
     }
 
     public Material Material { get; }
+
+    /// <summary>The terrain whose weight maps a splat material binds (ADR 0296: one entry per terrain); null otherwise.</summary>
+    public Terrain3D? Terrain { get; init; }
+
     public int Id { get; }
     public int RefCount { get; set; }
 
@@ -771,7 +808,7 @@ internal sealed class MaterialGpu
     /// </summary>
     public ShaderSetId ColorShaders { get; set; }
 
-    /// <summary>A <see cref="TerrainSplatMaterial3D"/>'s own set and textures (its colour pass binds them, not <see cref="Set"/>).</summary>
+    /// <summary>A <see cref="TerrainSplatMaterial3D"/>'s set and textures for <see cref="Terrain"/> (its colour pass binds them, not <see cref="Set"/>).</summary>
     public TerrainSplatGpu? Splat;
 
     /// <summary>

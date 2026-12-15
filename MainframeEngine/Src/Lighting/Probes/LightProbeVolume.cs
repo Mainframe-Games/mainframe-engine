@@ -16,10 +16,12 @@ namespace MainframeEngine;
 /// every core (<see cref="ProbeBaker"/>): the terrain's height field, trees as branch capsules plus a leaf-density grid,
 /// <see cref="GIMode.Static"/> meshes, the first directional light and the sky. The result is <see cref="Data"/>; save it
 /// with <see cref="LightProbeData.Save"/> (a <c>.mfres</c> plus a <c>.mfprobes</c> file). A bake is for one sun direction;
-/// moving the sun far, or a boulder, makes it stale.</para>
+/// moving the sun far, or a boulder, makes it stale. With <see cref="Relight"/> the bounce follows a
+/// <see cref="MainframeEngine.DayNightCycle"/> instead (ADR 0300).</para>
 /// <para><b>Stale bakes.</b> <see cref="LightProbeData.BakeHash"/> hashes everything the bake read. With
 /// <see cref="BakeWhenStale"/>, a volume whose data is missing or does not match the scene bakes in the background when
-/// it is ready (generated levels, like the Forest's valley) and renders without probes until it is done.</para>
+/// it is ready (generated levels, like the Forest's valley). A stale bake keeps rendering until the new one replaces it;
+/// a missing one renders without probes until it is done.</para>
 /// <para><b>Layout.</b> <see cref="ProbeLayout.Box"/>: a grid over <see cref="Size"/> around the node at
 /// <see cref="ProbeSpacing"/>. <see cref="ProbeLayout.TerrainFollowing"/>: an XZ grid over <see cref="Size"/> with
 /// <see cref="LayerHeights"/> above the terrain under each column. The grid is axis-aligned: the node's rotation is
@@ -34,6 +36,12 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     private Task<ProbeBakeResult>? _pending;
     private CancellationTokenSource? _cancel;
     private bool _checked;
+    private bool _warnedNoGround;
+    private bool _warnedNoCycle;
+    private ProbeRelighter? _relighter;
+    private MainframeEngine.DayNightCycle? _cycle;
+    private long _cycleSteps = -1;
+    private int _dirtyZ0 = int.MaxValue, _dirtyZ1 = int.MinValue;
 
     /// <summary>The box the probes fill, centred on the node (metres).</summary>
     [Export]
@@ -53,6 +61,14 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// <summary>Terrain-following: the terrain to follow (empty: the first <see cref="Terrain3D"/> in the scene).</summary>
     [Export]
     public NodePath Terrain { get; set; } = "";
+
+    /// <summary>
+    /// Terrain-following: the ground height at world (x, z), for a ground that is not a <see cref="Terrain3D"/> (a generated
+    /// mesh, a heightmap). Wins over <see cref="Terrain"/>. Code only (a delegate is not serialised); sampled on the main
+    /// thread once per column when a bake starts and when the bake hash is checked, never on a worker. Null: the terrain,
+    /// else flat layers at the node's height (with a warning).
+    /// </summary>
+    public Func<float, float, float>? GroundHeight { get; set; }
 
     /// <summary>Rays per probe for the sky visibility.</summary>
     [Export(Range = "16,4096,1")]
@@ -96,6 +112,28 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         }
     }
 
+    /// <summary>
+    /// Relight the bounce as a <see cref="MainframeEngine.DayNightCycle"/>'s sun moves (#261, ADR 0300): the bake keeps
+    /// its rays' hits and the sun's visibility along the cycle's path, its hash leaves out the time of day, and the volume
+    /// re-integrates the bounce on the job workers, <see cref="RelightProbesPerFrame"/> probes a frame. Needs a cycle
+    /// (<see cref="DayNightCycle"/>); without one the volume warns and stays static. The relight data lives in memory, so a
+    /// relightable volume bakes when it loads (<see cref="BakeWhenStale"/>).
+    /// </summary>
+    [Export]
+    public bool Relight { get; set; }
+
+    /// <summary>Relight: rays per probe kept for the relight (memory ≈ 16 bytes per hit; about 60 % of rays hit outdoors).</summary>
+    [Export(Range = "8,64,1")]
+    public int RelightRays { get; set; } = 32;
+
+    /// <summary>Relight: probes re-integrated per frame (whole z slices; a sweep of the grid takes CountZ / slices frames).</summary>
+    [Export(Range = "64,65536,1")]
+    public int RelightProbesPerFrame { get; set; } = 1024;
+
+    /// <summary>Relight: the cycle whose sun the bounce follows (empty: the first <see cref="MainframeEngine.DayNightCycle"/> in the scene).</summary>
+    [Export]
+    public NodePath DayNightCycle { get; set; } = "";
+
     /// <summary>Bake in the background when ready if <see cref="Data"/> is missing or stale (levels generated at load).</summary>
     [Export]
     public bool BakeWhenStale { get; set; }
@@ -138,7 +176,43 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     }
 
     /// <summary>The bake's settings from the exports.</summary>
-    public ProbeBakeSettings ResolveSettings() => new() { RaysPerProbe = Math.Max(16, RaysPerProbe), Bounces = Math.Max(0, Bounces) };
+    public ProbeBakeSettings ResolveSettings() => new()
+    {
+        RaysPerProbe = Math.Max(16, RaysPerProbe),
+        Bounces = Math.Max(0, Bounces),
+        SunPath = RelightPath(),
+        RelightRays = RelightRays,
+    };
+
+    // The cycle's sun path when relighting (null: static; Relight without a cycle warns once).
+    private ProbeSunPath? RelightPath()
+    {
+        if (!Relight)
+            return null;
+        if (FindCycle() is { } cycle)
+            return ProbeSunPath.Of(cycle);
+        if (!_warnedNoCycle)
+        {
+            _warnedNoCycle = true;
+            Log.Warning($"[Probes] '{Name}': Relight is on but the scene has no DayNightCycle; the volume bakes and stays static.");
+        }
+
+        return null;
+    }
+
+    /// <summary>The cycle the relight follows: <see cref="DayNightCycle"/>, else the first in the scene (null: none).</summary>
+    internal MainframeEngine.DayNightCycle? FindCycle() =>
+        DayNightCycle.IsEmpty ? FirstCycle(SceneRoot()) : GetNodeOrNull<MainframeEngine.DayNightCycle>(DayNightCycle);
+
+    private static MainframeEngine.DayNightCycle? FirstCycle(Node node)
+    {
+        if (node is MainframeEngine.DayNightCycle cycle)
+            return cycle;
+        foreach (var child in node.Children)
+            if (FirstCycle(child) is { } found)
+                return found;
+        return null;
+    }
 
     /// <summary>
     /// The bake scene of this volume's tree (its root's descendants) and the hash a current bake would have. Reads nodes:
@@ -146,17 +220,43 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// </summary>
     internal (ProbeBakeScene Scene, ProbeGrid Grid, string Hash) PrepareBake()
     {
-        var scene = BuildScene(CaptureInputs(), Name);
         var grid = ResolveGrid();
-        return (scene, grid, ProbeBaker.Hash(scene.ContentHash, grid, ResolveSettings()));
+        var settings = ResolveSettings();
+        var scene = BuildScene(CaptureInputs(grid, out var ground), Name, settings.SunPath is not null);
+        return (scene, grid, ProbeBaker.Hash(scene.ContentHash, grid, settings, ground));
     }
 
-    // Main thread: what a bake reads from the nodes (cheap); BuildScene does the heavy part on any thread.
-    private ProbeBakeInputs CaptureInputs() => ProbeBakeSceneBuilder.Capture(SceneRoot(), FollowedTerrain());
-
-    private static ProbeBakeScene BuildScene(ProbeBakeInputs inputs, string name)
+    // Main thread: what a bake reads from the nodes (cheap); BuildScene does the heavy part on any thread. The ground
+    // height function is sampled here, so the game's code never runs on a worker.
+    private ProbeBakeInputs CaptureInputs(ProbeGrid grid, out float[]? ground)
     {
-        var scene = inputs.Replay().Build();
+        var inputs = ProbeBakeSceneBuilder.Capture(SceneRoot(), FollowedTerrain());
+        ground = SampleGround(grid);
+        if (grid.Layout == ProbeLayout.TerrainFollowing && ground is null && !inputs.HasTerrain && !_warnedNoGround)
+        {
+            _warnedNoGround = true;
+            Log.Warning($"[Probes] '{Name}': terrain-following with no ground: no GroundHeight function and no Terrain3D, so " +
+                        "every column stands on the node's height. Set GroundHeight (any heightfield) or add a Terrain3D.");
+        }
+
+        return inputs;
+    }
+
+    // The ground under each column from GroundHeight (terrain-following with a function; else null: the bake finds it).
+    private float[]? SampleGround(ProbeGrid grid)
+    {
+        if (grid.Layout != ProbeLayout.TerrainFollowing || GroundHeight is not { } height)
+            return null;
+        var ground = new float[grid.ColumnCount];
+        for (var z = 0; z < grid.CountZ; z++)
+            for (var x = 0; x < grid.CountX; x++)
+                ground[grid.Column(x, z)] = height(grid.Origin.X + x * grid.Spacing.X, grid.Origin.Z + z * grid.Spacing.Z);
+        return ground;
+    }
+
+    private static ProbeBakeScene BuildScene(ProbeBakeInputs inputs, string name, bool relightable)
+    {
+        var scene = inputs.Replay().Build(excludeLighting: relightable);
         Log.Info($"[Probes] '{name}': bake scene: {scene.Describe()}.");
         return scene;
     }
@@ -165,10 +265,19 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// The hash a bake of the scene as it is now would store (<see cref="LightProbeData.BakeHash"/>): its inputs hashed
     /// without building the bake's proxies, so checking a committed bake is cheap. Reads nodes: call on the main thread.
     /// </summary>
-    public string CurrentBakeHash() => ProbeBaker.Hash(Collect(fingerprintOnly: true).Fingerprint(), ResolveGrid(), ResolveSettings());
+    public string CurrentBakeHash()
+    {
+        var grid = ResolveGrid();
+        var settings = ResolveSettings();
+        return ProbeBaker.Hash(Collect(fingerprintOnly: true).Fingerprint(settings.SunPath is not null), grid, settings, SampleGround(grid));
+    }
 
-    /// <summary>True when <see cref="Data"/> has coefficients baked from the scene as it is now.</summary>
-    public bool IsBakeCurrent() => Data is { HasData: true } data && string.Equals(data.BakeHash, CurrentBakeHash(), StringComparison.Ordinal);
+    /// <summary>
+    /// True when <see cref="Data"/> has coefficients baked from the scene as it is now (and, relighting, the relight data
+    /// the bake keeps in memory).
+    /// </summary>
+    public bool IsBakeCurrent() => Data is { HasData: true } data && string.Equals(data.BakeHash, CurrentBakeHash(), StringComparison.Ordinal) &&
+                                   (data.Relight is not null || ResolveSettings().SunPath is null);
 
     // The scene this volume belongs to (its ancestors up to the viewport that shows it: an editor tab's world, the game's
     // root viewport), collected for a bake or only hashed.
@@ -199,8 +308,10 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     public ProbeBakeResult Bake(IProgress<float>? progress = null, CancellationToken cancellation = default)
     {
         CancelBake();
-        var (scene, grid, _) = PrepareBake();
-        var result = ProbeBaker.Bake(scene, grid, ResolveSettings(), progress, cancellation);
+        var grid = ResolveGrid();
+        var settings = ResolveSettings();
+        var scene = BuildScene(CaptureInputs(grid, out var ground), Name, settings.SunPath is not null);
+        var result = ProbeBaker.Bake(scene, grid, settings, ground, progress, cancellation);
         Apply(result);
         return result;
     }
@@ -213,7 +324,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     public void BakeInBackground()
     {
         CancelBake();
-        StartBake(CaptureInputs(), ResolveGrid());
+        StartBake(ResolveGrid());
     }
 
     /// <summary>Cancels a running background bake.</summary>
@@ -224,8 +335,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         _pending = null;
     }
 
-    private void StartBake(ProbeBakeInputs inputs, ProbeGrid grid)
+    private void StartBake(ProbeGrid grid)
     {
+        var inputs = CaptureInputs(grid, out var ground);
         var settings = ResolveSettings();
         var cancel = _cancel = new CancellationTokenSource();
         var progress = new Progress(this);
@@ -233,9 +345,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         BakeProgress = 0f;
         _pending = Task.Run(() =>
         {
-            var scene = BuildScene(inputs, name);
+            var scene = BuildScene(inputs, name, settings.SunPath is not null);
             cancel.Token.ThrowIfCancellationRequested();
-            return ProbeBaker.Bake(scene, grid, settings, progress, cancel.Token);
+            return ProbeBaker.Bake(scene, grid, settings, ground, progress, cancel.Token);
         }, cancel.Token);
         SetProcess(true);
     }
@@ -259,6 +371,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     protected override void OnExitTree()
     {
         CancelBake();
+        StopRelight();
         _world?.RemoveProbeVolume(this);
         _world = null;
         ReleaseGpu();
@@ -268,7 +381,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     protected override void OnReady()
     {
         base.OnReady();
-        SetProcess(BakeWhenStale);
+        SetProcess(BakeWhenStale || Relight);
     }
 
     protected override void OnProcess(in GameTime gameTime)
@@ -285,8 +398,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
             else
             {
                 Log.Warning($"[Probes] '{Name}': the bake is {(Data is { HasData: true } ? "stale" : "missing")}; baking in the background " +
-                            "(the world renders without probes until it is done). Bake and save it in the editor to commit it.");
-                StartBake(CaptureInputs(), ResolveGrid());
+                            (Data is { HasData: true } ? "(the old bake renders until it is done)" : "(the world renders without probes until it is done)") +
+                            ". Bake and save it in the editor to commit it.");
+                StartBake(ResolveGrid());
             }
         }
 
@@ -306,8 +420,70 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
             }
         }
 
-        if (_pending is null && (!BakeWhenStale || _checked))
+        if (Relight)
+            UpdateRelight();
+        else if (_relighter is not null)
+            StopRelight();
+        if (_pending is null && (!BakeWhenStale || _checked) && !Relight)
             SetProcess(false);
+    }
+
+    /// <summary>The relighter while relighting (tests).</summary>
+    internal ProbeRelighter? Relighter => _relighter;
+
+    // Relight (#261, ADR 0300): follow the cycle's sun steps, run this frame's slices, collect what was published.
+    private void UpdateRelight()
+    {
+        if (Data is not { Relight: { } relight } data)
+        {
+            StopRelight();
+            return;
+        }
+
+        if (_relighter is null || !ReferenceEquals(_relighter.Data, relight))
+        {
+            StopRelight();
+            _relighter = new ProbeRelighter(relight, data);
+            _cycle = FindCycle();
+            _cycleSteps = -1;
+        }
+
+        _relighter.ProbesPerFrame = RelightProbesPerFrame;
+        if (_cycle is { } cycle && cycle.SunSteps != _cycleSteps)
+        {
+            _cycleSteps = cycle.SunSteps;
+            var hour = cycle.StepTimeOfDay;
+            var direction = SolarPosition.SunDirection(hour, cycle.Latitude, cycle.DayOfYear, cycle.NorthDegrees);
+            var radiance = cycle.Sun.Light is { } light ? light.LinearColor * light.Intensity : Vector3.Zero;
+            var environment = GetWorld3D()?.Environment;
+            _relighter.Step(hour, direction, radiance, environment, environment?.AmbientEnergy ?? 1f);
+        }
+
+        _relighter.Frame();
+        if (_relighter.TakeDirty(out var z0, out var z1))
+        {
+            _dirtyZ0 = Math.Min(_dirtyZ0, z0);
+            _dirtyZ1 = Math.Max(_dirtyZ1, z1);
+        }
+    }
+
+    private void StopRelight()
+    {
+        _relighter?.Complete();
+        _relighter = null;
+        _cycle = null;
+        _dirtyZ0 = int.MaxValue;
+        _dirtyZ1 = int.MinValue;
+    }
+
+    /// <summary>The render server: the z slices the relight published since the last upload (false: none).</summary>
+    internal bool TakeRelitSlices(out int z0, out int z1)
+    {
+        z0 = _dirtyZ0;
+        z1 = _dirtyZ1;
+        _dirtyZ0 = int.MaxValue;
+        _dirtyZ1 = int.MinValue;
+        return z1 > z0;
     }
 
     /// <summary>Called by the render server when it uploads the volume, so a shutdown with the node alive frees it.</summary>

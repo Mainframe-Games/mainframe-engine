@@ -63,7 +63,8 @@ Four facts of the engine shaped the design:
 - **Moving the light every frame.** Every cascade and the far shadow would re-render every frame and the capture would
   re-bake every few frames, for a sun that moves a fraction of a degree per second.
 - **Re-baking light probes as the sun moves.** A probe volume is baked for one sun direction (ADR 0170) and takes seconds;
-  the Crowd does not use probes. Scenes with a cycle should not use them.
+  the Crowd does not use probes. Scenes with a cycle should not use them. Superseded for probes by ADR 0300: a
+  relightable bake's bounce follows the cycle without a re-bake.
 
 ## Consequences
 

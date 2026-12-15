@@ -215,7 +215,9 @@ sequenceDiagram
   Y-billboard, flipped and full-billboard sprites with their shadows; `--count 1`: billboards off, edge-on), `spatial-shaders`
   and `spatial-shaders-taa` (ADR 0205: spatial surface shaders, ADR 0237 — a procedural ground, swaying multimesh stalks and shadows, a
   dissolve cutout from a `.mfres`, a rim next pass and overlay; picks self-checked; the `.slang` surface shaders' SPIR-V in the host's
-  `Assets/Shaders`, `just canvas-shaders`), `viewport-material` (ADR 0216: a 2D sub-viewport's pattern and a 3D one's
+  `Assets/Shaders`, `just canvas-shaders`), `spatial-cull` and `spatial-cull-taa` (issue #262: clockwise quads whose back
+  faces an opaque `[cull(Cull.Disabled)]` spatial shader draws, picks and shadows like a `DoubleSided` standard material;
+  a single-sided control stays culled), `viewport-material` (ADR 0216: a 2D sub-viewport's pattern and a 3D one's
   camera view on unshaded albedo, emission and a spatial shader sampler, filled in only after both views resize; `--count 1`:
   the view's box spins, the allocation run), `label3d`
   (ADR 0200: Snake Oil-style name tags behind a wall, one `NoDepthTest`; `--count 1`: depth-tested), `label3d-layout`
@@ -253,7 +255,8 @@ sequenceDiagram
   `terrain-faceted` (G8a.4: the Faceted `TerrainMaterial3D` default palette with a path, sand, rock, a banded and tinted
   lawn and a box's shadow on the facets; self-checked surfaces and tags, golden, a 0 B orbit gate that repaints a cell
   every frame), `terrain-splat` (ADR 0156: the `TerrainSplatMaterial3D` with four generated layers, a triplanar cliff and
-  height-blended paths; self-checked, plus a 0 B orbit gate), `terrain-blend` (ADR 0175: that ground with its macro texture
+  height-blended paths; self-checked, plus a 0 B orbit gate; `--count 4`, ADR 0296: the same map as 2 × 2 neighbouring
+  tiles sharing the material, one packed copy of the layers self-checked, compared with the one-terrain golden), `terrain-blend` (ADR 0175: that ground with its macro texture
   and two rows of sunk boulders, `TerrainBlend` 1 and 0; self-checks the macro's heights and colours, golden, 0 B orbit
   gate) and the tree scenes (ADR 0158) `tree-realistic`,
   `tree-lowpoly` (an oak and a pine `Tree3D`; `--count 1`: no wind) and `tree-forest` (a `TreeScatter`; `--count` trees,

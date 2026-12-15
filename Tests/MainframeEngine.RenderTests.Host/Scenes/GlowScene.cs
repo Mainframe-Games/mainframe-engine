@@ -11,6 +11,9 @@ using Color = System.Drawing.Color;
 /// Driving Range environment); 1 glow off; 2 glow on but the square at an emission the threshold never passes; 3 as 0 with
 /// <see cref="GlowQuality.High"/> (ADR 0168); 4 as 2 with <see cref="GlowQuality.High"/>; 5 as 0 with a glow map (G8e.4,
 /// ADR 0277) black on the left half of the screen and white on the right, at strength 1: the glow stays on the right only.
+/// ADR 0295, <see cref="GlowMode.Physical"/> with Godot's ACES: 6 the bright square over an emissive floor under auto
+/// exposure; 7 as 6 with every emission × 16 (auto exposure brings it back); 8 as 6 with glow off; 9 as 2 (the dim square,
+/// no auto exposure) with the physical bloom.
 /// </summary>
 public sealed class GlowScene(HostOptions host) : RenderTestGame(host)
 {
@@ -20,14 +23,25 @@ public sealed class GlowScene(HostOptions host) : RenderTestGame(host)
         var camera = new Camera3D { Name = "Camera", Position = new Vector3(0, 0, 3) };
         scene.AddChild(camera);
 
-        var bright = Host.Count is not (2 or 4);
+        var bright = Host.Count is not (2 or 4 or 9);
+        var physical = Host.Count is 6 or 7 or 8 or 9;
+        var autoExposed = Host.Count is 6 or 7 or 8;
+        var scale = Host.Count == 7 ? 16f : 1f;
         scene.AddChild(new MeshInstance3D
         {
             Name = "Floor",
             Position = new Vector3(0, 0, -1),
             RotationDegrees = new Vector3(90, 0, 0),
             Mesh = new PlaneMesh { Size = new Vector2(20, 20) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.FromArgb(255, 40, 40, 48), ShadingMode = ShadingMode.Unshaded },
+            MaterialOverride = autoExposed
+                ? new StandardMaterial3D
+                {
+                    ShadingMode = ShadingMode.BlinnPhong,
+                    AlbedoColor = Color.Black,
+                    EmissionColor = Color.FromArgb(255, 40, 40, 48),
+                    EmissionEnergy = scale,
+                }
+                : new StandardMaterial3D { AlbedoColor = Color.FromArgb(255, 40, 40, 48), ShadingMode = ShadingMode.Unshaded },
         });
         scene.AddChild(new MeshInstance3D
         {
@@ -39,7 +53,7 @@ public sealed class GlowScene(HostOptions host) : RenderTestGame(host)
                 ShadingMode = ShadingMode.BlinnPhong,
                 AlbedoColor = Color.Black,
                 EmissionColor = Color.FromArgb(255, 255, 230, 160),
-                EmissionEnergy = bright ? 6f : 0.5f,
+                EmissionEnergy = (bright ? 6f : 0.5f) * scale,
             },
         });
         scene.AddChild(new WorldEnvironment
@@ -49,7 +63,11 @@ public sealed class GlowScene(HostOptions host) : RenderTestGame(host)
             PostProcess = new PostProcessProfile
             {
                 Tonemapper = Tonemapper.GodotAces,
-                GlowEnabled = Host.Count != 1,
+                GlowEnabled = Host.Count is not (1 or 8),
+                GlowMode = physical ? GlowMode.Physical : GlowMode.Threshold,
+                AutoExposureEnabled = autoExposed,
+                AutoExposureMinLuminance = 1e-4f, // wide enough that both brightnesses adapt fully
+                AutoExposureMaxLuminance = 1e4f,
                 GlowNormalized = true,
                 GlowStrength = 0.75f,
                 GlowQuality = Host.Count is 3 or 4 ? GlowQuality.High : GlowQuality.Standard,
