@@ -69,6 +69,21 @@ public enum GlowQuality
     High,
 }
 
+/// <summary>What the glow blooms (engine setting; ADR 0295).</summary>
+public enum GlowMode
+{
+    /// <summary>Godot 4.7's glow: what passes <c>GlowHdrThreshold</c>, shaped by every <c>Glow*</c> setting (ADR 0124).</summary>
+    Threshold,
+
+    /// <summary>
+    /// A threshold-free, energy-conserving bloom (Jimenez 2014, Unreal's default): every pixel blooms a little in proportion
+    /// to its exposed brightness, the <see cref="GlowQuality.High"/> chain over all seven levels at equal weight, mixed in at
+    /// <c>GlowPhysicalIntensity</c>. Stable under auto exposure; the threshold, level, strength, cap and blend settings are
+    /// ignored (the glow map still applies).
+    /// </summary>
+    Physical,
+}
+
 /// <summary>Bokeh depth of field gather taps (engine setting; ADR 0168).</summary>
 public enum DepthOfFieldQuality
 {
@@ -148,6 +163,18 @@ public readonly record struct PostProcessSettings
     /// <see cref="MainframeEngine.GlowQuality.High"/> the 13-tap / tent chain with an anti-firefly first level.
     /// </summary>
     public GlowQuality GlowQuality { get; init; } = GlowQuality.Standard;
+
+    /// <summary>
+    /// What the glow blooms (engine, ADR 0295): <see cref="MainframeEngine.GlowMode.Threshold"/> is Godot's glow;
+    /// <see cref="MainframeEngine.GlowMode.Physical"/> a threshold-free bloom of the whole exposed image.
+    /// </summary>
+    public GlowMode GlowMode { get; init; } = GlowMode.Threshold;
+
+    /// <summary>
+    /// The bloom's share of the image in <see cref="MainframeEngine.GlowMode.Physical"/> (ADR 0295):
+    /// <c>lerp(scene, bloom, intensity)</c> before the tonemap, so light is moved, not added. 0.04 by default.
+    /// </summary>
+    public float GlowPhysicalIntensity { get; init; } = 0.04f;
 
     /// <summary>
     /// Godot's <c>glow_map</c> (G8e.4, ADR 0277): a texture the glow is multiplied by, stretched over the screen, for lens
@@ -453,6 +480,30 @@ public readonly record struct PostProcessSettings
             for (var i = 0; i < GlowLevelCount; i++)
                 weights[i] /= sum;
     }
+
+    /// <summary>
+    /// These settings as the glow chain and the tonemap read them (ADR 0295): unchanged in
+    /// <see cref="MainframeEngine.GlowMode.Threshold"/>; in <see cref="MainframeEngine.GlowMode.Physical"/> the
+    /// <see cref="MainframeEngine.GlowQuality.High"/> chain with no threshold or cap, every level at equal normalised weight,
+    /// mixed in at <see cref="GlowPhysicalIntensity"/>. A struct copy: no allocation.
+    /// </summary>
+    public PostProcessSettings WithResolvedGlow() => GlowMode != GlowMode.Physical ? this : this with
+    {
+        GlowQuality = GlowQuality.High,
+        GlowBloom = 1f, // feedback 1 everywhere: no threshold
+        GlowHdrLuminanceCap = float.MaxValue,
+        GlowStrength = 1f,
+        GlowLevel1 = 1f,
+        GlowLevel2 = 1f,
+        GlowLevel3 = 1f,
+        GlowLevel4 = 1f,
+        GlowLevel5 = 1f,
+        GlowLevel6 = 1f,
+        GlowLevel7 = 1f,
+        GlowNormalized = true,
+        GlowBlendMode = GlowBlendMode.Mix,
+        GlowMix = Math.Clamp(GlowPhysicalIntensity, 0f, 1f),
+    };
 
     /// <summary>The highest level with a weight above 0.01 (Godot's <c>max_glow_index</c>), or -1 when glow draws nothing.</summary>
     public int GlowMaxLevel
