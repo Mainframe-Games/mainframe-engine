@@ -59,6 +59,14 @@ of `2026-12-15-ocean-water.md`).
   post tests): 38/38, twice, every compared frame with a golden.
 - The re-recorded `ocean` goldens (both drivers) inspected against `main`'s: differences only over the surf (0.04 to
   0.19 % of pixels beyond ±4): continuous bands instead of the fp16 depth's steps.
+- After merging `main` with clouds (#278) and block compression (#280): the same seven gates pass; `just test` 4123
+  passed, 3 skipped; `just test-render` (MoltenVK) 297/298, the failure `water-fall` frame 30 (0.54 % > 0.5 %: river
+  glints and foam specks moved with the fp32 depth), re-recorded and inspected (no visible change), then passing.
+  Lavapipe, water, ocean and post tests: 38/38, every compared frame with a golden.
+- Binding budget: the water-scene fragment stage is 17 sampled images and 13 samplers, counted as
+  `FragmentStageStaysWithinTheBindingBudget` does (mesh 15 + copy 2). It is within MoltenVK's limits but one image over
+  the Android baseline's 16, because of the cloud field (#278) together with the fp32 depth. The binding redesign after
+  SSR is to bring it back.
 
 ## Not verified
 
