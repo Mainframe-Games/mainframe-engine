@@ -110,15 +110,15 @@ pass of its own; the lit shaders only upsample its result.
 
 One binding, not a depth pyramid, a history and the reflections apart, because the layout counts for every pipeline
 with set 0, and the cloud field (binding 12, ADR 0297) took the last free slot. Refracting water binds a variant of set
-0 without binding 10 (`FrameContext.WaterSetLayout`, written alongside the normal set; water never reads SSR), so its
-scene copy in set 3 keeps it at 16 sampled images, the limit of MoltenVK and the Android baseline. `MeshRenderer` binds
+0 without its sampled images, bindings 7 and 10 (`FrameContext.WaterSetLayout`, written alongside the normal set; water
+reads neither), so its scene copy in set 3 (the chain and the fp32 depth, ADR 0298) keeps it at 16 sampled images, the limit of MoltenVK and the Android baseline. `MeshRenderer` binds
 the variant for water-scene runs and the normal set 0 after them.
 
 | Fragment stage | Sampled images | Samplers |
 |---|---|---|
 | Mesh (`StandardMaterial3D`, spatial shaders) | 16 | 12 |
 | Terrain splat | 16 | 13 |
-| Refracting water (set 0 without binding 10, plus set 3) | 16 | 13 |
+| Refracting water (set 0 without bindings 7 and 10, plus set 3) | 16 | 13 |
 
 `ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget` checks these counts. Every stage is at the limit: a
 new per-view texture needs a slot freed first.
@@ -183,7 +183,7 @@ The proposal was `docs/design/future/screen-space-reflections.md` (PR #269); all
 
 - **One combined image at set 0 binding 10**, not a depth pyramid at 10 and a history at 11: two images would put
   refracting water at 17 sampled images. After the cloud field took binding 12, even one would: water binds a set 0
-  variant without binding 10. Alpha is the pyramid, rgb the history, each written with a colour mask
+  variant without bindings 7 and 10 (with #281's fp32 depth, dropping 10 alone left 17). Alpha is the pyramid, rgb the history, each written with a colour mask
   (`BlendMode.AlphaOnly`, the new `BlendMode.RgbOnly`; a blend with a zero factor would keep a NaN the new image
   started with). There is no `Post/SsrPyramidDown` or `Post/SsrHistoryCopy`: both halves reuse `Water/SceneDownsample`.
 - **The history has every level**, not 6: it shares the pyramid's image.

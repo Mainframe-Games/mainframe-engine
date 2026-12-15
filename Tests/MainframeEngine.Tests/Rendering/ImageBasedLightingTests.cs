@@ -106,11 +106,12 @@ public sealed class ImageBasedLightingTests
         Assert.Equal(16, terrainImages);
         Assert.Equal(13, terrainSamplers);
 
-        // Refracting water (ADR 0173): the mesh's sets 1 and 2 plus set 3, the scene copy (one combined image sampler), on
-        // set 0's water variant without the SSR binding (ADR 0299: water never reads it; with it, water would be at 17).
-        const int waterCopyImages = 1;
-        var waterImages = images - 1 + waterCopyImages;
-        var waterSamplers = samplers + waterCopyImages;
+        // Refracting water (ADR 0173): the mesh's sets 1 and 2 plus set 3, the scene copy (the chain, a combined image
+        // sampler, and its fp32 level-0 depth, a sampled image; ADR 0298), on set 0's water variant without the sampled
+        // images (terrain macro, SSR; ADR 0299: water reads neither; with them, water would be at 18).
+        const int waterCopyImages = 2, waterCopySamplers = 1;
+        var waterImages = ShadowSystem.ImageCount + materialImages + FrameContext.ImageBindings + waterCopyImages;
+        var waterSamplers = samplers + waterCopySamplers;
         Assert.Equal(16, waterImages);
         Assert.Equal(13, waterSamplers);
         Assert.True(waterImages <= 16 && waterSamplers <= 16);

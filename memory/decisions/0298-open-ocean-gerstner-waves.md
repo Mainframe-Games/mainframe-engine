@@ -55,8 +55,12 @@ water non-goals. ADR 0290 applies: a game asked, so the engine adds the hook.
 - `Engine` advances the shader clock before the tree ticks instead of after: the rendered value is unchanged.
 - `MultiMeshGpu` rewrites a multimesh's instance buffer in place when its instance count is unchanged (the grid moves
   whenever the camera crosses a snap; a new buffer each time allocated every frame).
-- Surf bands hold up close but not beyond about 200 m: the scene copy's fp16 view depth is coarser than a surf column
-  there. An fp32 level-0 depth would lift it.
+- Surf bands hold up from 70 m to 2300 m: the scene copy keeps level 0's view depth in an `R32_SFLOAT` image (the
+  copy pass's second target; set 3 binding 1, a sampled image without a sampler: one more image in the water-scene
+  fragment stage, no more samplers). With only the chain's fp16 alpha the depth stepped 2 m at 2300 m, coarser than a
+  surf column, and the surf vanished beyond about 200 m. Where a pixel spans more than a tenth of a band period the
+  band's foam is averaged over 16 phases across the pixel (otherwise it aliases into the pixels that sample a band):
+  up to 16 foam evaluations in far surf pixels, one elsewhere.
 - With `AntiTiling` and waves, the strategy view costs about 11 ms more per 4K frame on an M-series GPU (MoltenVK);
   at 1080p the difference is inside the frame-time noise.
 

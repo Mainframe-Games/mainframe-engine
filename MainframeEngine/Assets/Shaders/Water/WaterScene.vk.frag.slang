@@ -79,7 +79,8 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 viewP = mul(float4(P, 1.0), frame.view).xyz;
     float surfaceZ = -viewP.z;
     float4 behind = sceneCopy.Load(int3(pixel, 0));
-    float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behind.a));
+    float behindZ = sceneDepthAt(pixel, 0);
+    float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behindZ));
     float column = max(P.y - straightBed.y, 0.0);
     float straightPath = max(distance(P, straightBed), 0.0);
 
@@ -105,7 +106,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     if (bentZ < surfaceZ + 0.02)
     {
         bentUv = uv; // a foreground object at the bent pixel: keep the bed straight behind
-        bentZ = behind.a;
+        bentZ = behindZ;
     }
 
     float3 bed = sceneWorldPosition(sceneViewPosition(bentUv, bentZ));

@@ -361,7 +361,7 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly ulong _viewStride;
     private readonly GpuBuffer[] _buffers = new GpuBuffer[Slots];
     private readonly DescriptorSet[] _sets = new DescriptorSet[Slots * MaxViews];
-    private readonly DescriptorSet[] _waterSets = new DescriptorSet[Slots * MaxViews]; // the same, without binding 10
+    private readonly DescriptorSet[] _waterSets = new DescriptorSet[Slots * MaxViews]; // the same, without bindings 7 and 10
     private readonly DescriptorPool _pool;
     private readonly ulong[] _cameraFrame = new ulong[Slots * MaxViews];
     private readonly ulong[] _lightsFrame = new ulong[Slots * MaxViews];
@@ -428,11 +428,11 @@ public sealed unsafe class FrameContext : IDisposable
             new() { Binding = CloudFieldBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         SetLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "frame set 0");
-        Span<DescriptorSetLayoutBinding> waterBindings = stackalloc DescriptorSetLayoutBinding[bindings.Length - 1];
+        Span<DescriptorSetLayoutBinding> waterBindings = stackalloc DescriptorSetLayoutBinding[bindings.Length - SampledImageBindings];
         var w = 0;
         foreach (var binding in bindings)
         {
-            if (binding.Binding != ScreenReflectionBinding)
+            if (binding.DescriptorType != DescriptorType.SampledImage)
                 waterBindings[w++] = binding;
         }
         WaterSetLayout = PipelineBuilder.CreateSetLayout(ctx, waterBindings, "frame set 0 (water)");
@@ -493,6 +493,7 @@ public sealed unsafe class FrameContext : IDisposable
                 _sets[index] = PipelineBuilder.AllocateSet(ctx, _pool, SetLayout, "frame set 0");
                 _waterSets[index] = PipelineBuilder.AllocateSet(ctx, _pool, WaterSetLayout, "frame set 0 (water)");
                 PipelineBuilder.WriteSampledImage(ctx, _sets[index], ScreenReflectionBinding, NoReflectionDescriptor);
+                PipelineBuilder.WriteSampledImage(ctx, _sets[index], TerrainMacroBinding, NoMacroDescriptor);
                 foreach (var set in (ReadOnlySpan<DescriptorSet>)[_sets[index], _waterSets[index]])
                 {
                     var baseOffset = (ulong)view * _viewStride;
@@ -503,7 +504,6 @@ public sealed unsafe class FrameContext : IDisposable
                     PipelineBuilder.WriteImage(ctx, set, 4, BrdfLutDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, AmbientOcclusionBinding, NoOcclusionDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, ProbeVolumeBinding, NoProbesDescriptor);
-                    PipelineBuilder.WriteSampledImage(ctx, set, TerrainMacroBinding, NoMacroDescriptor);
                     PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
                     PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
@@ -522,9 +522,10 @@ public sealed unsafe class FrameContext : IDisposable
     public DescriptorSetLayout SetLayout { get; }
 
     /// <summary>
-    /// Set 0 without <see cref="ScreenReflectionBinding"/>, for refracting water (ADR 0299): every pipeline layout counts
-    /// its bindings, and water's scene copy (set 3) would otherwise take its fragment stage to 17 sampled images. Water
-    /// never reads binding 10. Bound with <see cref="BindWater"/>; the rest of the set is the same.
+    /// Set 0 without its sampled images (<see cref="TerrainMacroBinding"/>, <see cref="ScreenReflectionBinding"/>), for
+    /// refracting water (ADR 0299): every pipeline layout counts its bindings, and water's scene copy (set 3: the chain and
+    /// the fp32 depth) would otherwise take its fragment stage to 18 sampled images. Water reads neither. Bound with
+    /// <see cref="BindWater"/>; the rest of the set is the same.
     /// </summary>
     public DescriptorSetLayout WaterSetLayout { get; }
 
@@ -880,7 +881,7 @@ public sealed unsafe class FrameContext : IDisposable
         {
             _macroIds[index] = macroId;
             _macroImages[index] = macroImage;
-            WriteSampledImageBoth(index, TerrainMacroBinding, macro is { } boundMacro ? boundMacro.Image : NoMacroDescriptor);
+            PipelineBuilder.WriteSampledImage(_ctx, _sets[index], TerrainMacroBinding, macro is { } boundMacro ? boundMacro.Image : NoMacroDescriptor);
         }
 
         // The view's decals (G6.5): its own UBO once it has selected any, and the atlas their tiles refer to.
@@ -938,12 +939,6 @@ public sealed unsafe class FrameContext : IDisposable
     {
         PipelineBuilder.WriteImage(_ctx, _sets[index], binding, image);
         PipelineBuilder.WriteImage(_ctx, _waterSets[index], binding, image);
-    }
-
-    private void WriteSampledImageBoth(int index, uint binding, DescriptorImageInfo image)
-    {
-        PipelineBuilder.WriteSampledImage(_ctx, _sets[index], binding, image);
-        PipelineBuilder.WriteSampledImage(_ctx, _waterSets[index], binding, image);
     }
 
     private void WriteUniformBufferBoth(int index, uint binding, DescriptorBufferInfo buffer)

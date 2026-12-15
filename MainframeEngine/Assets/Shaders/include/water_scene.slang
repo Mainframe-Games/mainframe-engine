@@ -4,6 +4,7 @@
 //   sceneCopy  R16G16B16A16_SFLOAT mip chain: rgb = HDR scene colour after the opaques, a = linear view depth (m);
 //              level 0 exact, further levels box-filtered colour and nearest (minimum) depth, down to 1 texel on the
 //              short side (a Hi-Z chain, ADR 0299); the sky is 60 000 m
+//   sceneDepth0  R32_SFLOAT, level 0's linear view depth at full precision (ADR 0298); a sampled image, no sampler
 // Matrices are frame.slang's (row-major, mul(v, M)); screen UV (0,0) is the top-left (ndcToScreenUv).
 #pragma once
 
@@ -11,6 +12,7 @@
 #include "hiz.slang"
 
 [[vk::binding(0, 3)]] Sampler2D sceneCopy;
+[[vk::binding(1, 3)]] Texture2D<float> sceneDepth0;
 
 // MeshRenderer.WaterScenePush in C# (64 bytes, vertex + fragment push range at offset 0).
 struct WaterScenePush
@@ -25,9 +27,11 @@ struct WaterScenePush
 
 static const float kSceneSkyDepth = 60000.0; // WaterSceneTextures.SkyDepth
 
-// The copy's linear view depth at a pixel of a level.
+// The copy's linear view depth at a pixel of a level (level 0 in fp32, further levels in the chain's fp16 alpha).
 float sceneDepthAt(int2 pixel, int level)
 {
+    if (level == 0)
+        return sceneDepth0.Load(int3(pixel, 0));
     return sceneCopy.Load(int3(pixel, level)).a;
 }
 

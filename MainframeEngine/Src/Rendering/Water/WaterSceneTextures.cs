@@ -5,13 +5,15 @@ namespace MainframeEngine;
 /// <summary>
 /// A view's scene copy for refracting water (ADR 0173, docs/design/water.md#scene-textures): after the opaque half of
 /// the scene pass, the HDR colour and the linear view depth go into one <c>R16G16B16A16_SFLOAT</c> mip chain (rgb =
-/// colour, a = view depth in metres), built with fragment passes, and the scene pass resumes (colour and depth loaded)
-/// for the blended surfaces. <see cref="WaterMaterial3D"/> with <see cref="WaterMaterial3D.RefractionEnabled"/> reads
+/// colour, a = view depth in metres) and level 0's depth also into an <c>R32_SFLOAT</c> image (ADR 0298: fp16 steps
+/// are 2 m at 2300 m, coarser than a surf column), built with fragment passes, and the scene pass resumes (colour and
+/// depth loaded) for the blended surfaces. <see cref="WaterMaterial3D"/> with <see cref="WaterMaterial3D.RefractionEnabled"/> reads
 /// it through set 3 (<see cref="WaterSet"/>): refraction (mip 0 and blurrier mips), the true water column, caustics on
 /// the bed and screen-space reflections traced over the depth chain from mip 1 (half resolution) up (ADR 0299).
 /// </summary>
 /// <remarks>
-/// <para>Level 0 is an exact copy of the colour and the depth linearised through the view's projection (<c>Water/SceneCopy</c>);
+/// <para>Level 0 is an exact copy of the colour and the depth linearised through the view's projection (<c>Water/SceneCopy</c>,
+/// which writes the fp32 depth as its second target);
 /// each further level box-filters the colour and keeps the <b>nearest</b> depth of its 2 × 2 (<c>Water/SceneDownsample</c>),
 /// so a ray marched against a coarse level never steps through a thin trunk. The sky is <see cref="SkyDepth"/>.</para>
 /// <para>One copy per view, shared by the frames in flight (ordered by the passes' dependencies, like the scene target).
@@ -22,6 +24,9 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
 {
     /// <summary>The chain's format: HDR colour, alpha = linear view depth.</summary>
     public const Format ChainFormat = Format.R16G16B16A16Sfloat;
+
+    /// <summary>Level 0's view depth at full precision (metres; set 3 binding 1, a sampled image without a sampler).</summary>
+    public const Format DepthFormat = Format.R32Sfloat;
 
     /// <summary>Levels at most (full resolution down to 1 texel on the short side of a 32768-pixel scene).</summary>
     public const int MaxMips = 16;
@@ -35,6 +40,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     private readonly IVulkanContext _ctx;
     private readonly DescriptorSetLayout _waterSetLayout; // set 3 of the water-scene pipelines (MeshRenderer's)
     private readonly RenderPass _chainPass;
+    private readonly RenderPass _copyPass; // level 0 and the fp32 depth
     private readonly DescriptorSetLayout _copyLayout;
     private readonly DescriptorSetLayout _downLayout;
     private readonly PipelineLayout _copyPipelineLayout;
@@ -48,6 +54,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     private readonly Extent2D[] _mipExtents = new Extent2D[MaxMips];
     private readonly DescriptorSet[] _downSets = new DescriptorSet[MaxMips];
     private GpuImage? _chain;
+    private GpuImage? _linearDepth;
     private DescriptorPool _pool;
     private DescriptorSet _copySet;
     private ulong _colorView;
@@ -59,7 +66,8 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         _ctx = ctx;
         _waterSetLayout = waterSetLayout;
         Name = name;
-        _chainPass = CreateChainPass(ctx);
+        _chainPass = CreateChainPass(ctx, [ChainFormat]);
+        _copyPass = CreateChainPass(ctx, [ChainFormat, DepthFormat]);
         ResumePass = CreateResumePass(ctx, depthFormat);
 
         var point = new SamplerCreateInfo
@@ -93,7 +101,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         // The copy reads the view's frame set (set 0: its inverse projection) to linearise the depth.
         _copyPipelineLayout = ctx.Frame.CreatePipelineLayout(null, [_copyLayout], "water scene copy");
         _downPipelineLayout = PipelineBuilder.CreateLayout(ctx, [_downLayout], 0, 0, "water scene downsample");
-        _copyPipeline = PipelineBuilder.Create(ctx, new PipelineState(), _copyPipelineLayout, _chainPass,
+        _copyPipeline = PipelineBuilder.Create(ctx, new PipelineState { ColorAttachments = 2 }, _copyPipelineLayout, _copyPass,
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Water/SceneCopy.vk.frag.spv", [], [], "water scene copy");
         _downPipeline = PipelineBuilder.Create(ctx, new PipelineState(), _downPipelineLayout, _chainPass,
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Water/SceneDownsample.vk.frag.spv", [], [], "water scene downsample");
@@ -108,7 +116,10 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     /// </summary>
     public RenderPass ResumePass { get; }
 
-    /// <summary>Set 3 of the water-scene pipelines: the chain (all levels) with a trilinear clamp sampler.</summary>
+    /// <summary>
+    /// Set 3 of the water-scene pipelines: the chain (all levels) with a trilinear clamp sampler, and level 0's fp32 depth
+    /// (<see cref="DepthFormat"/>).
+    /// </summary>
     public DescriptorSet WaterSet { get; private set; }
 
     /// <summary>Levels in the chain (1 … <see cref="MaxMips"/>).</summary>
@@ -201,7 +212,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         var begin = new RenderPassBeginInfo
         {
             SType = StructureType.RenderPassBeginInfo,
-            RenderPass = _chainPass,
+            RenderPass = mip == 0 ? _copyPass : _chainPass,
             Framebuffer = _framebuffers[mip],
             RenderArea = new Rect2D { Extent = _mipExtents[mip] },
         };
@@ -214,7 +225,8 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     {
         var vk = _ctx.Vk;
         vk.CmdEndRenderPass(cb);
-        var barrier = new ImageMemoryBarrier
+        var barriers = stackalloc ImageMemoryBarrier[2];
+        barriers[0] = new ImageMemoryBarrier
         {
             SType = StructureType.ImageMemoryBarrier,
             SrcAccessMask = AccessFlags.ColorAttachmentWriteBit,
@@ -226,8 +238,13 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
             Image = _chain!.Handle,
             SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, (uint)mip, 1, 0, 1),
         };
+        barriers[1] = barriers[0] with
+        {
+            Image = _linearDepth!.Handle,
+            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, 1, 0, 1),
+        };
         vk.CmdPipelineBarrier(cb, PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.FragmentShaderBit,
-            0, 0, null, 0, null, 1, &barrier);
+            0, 0, null, 0, null, mip == 0 ? 2u : 1u, barriers);
     }
 
     // (Re)creates the chain, its views, framebuffers and sets when the scene's size or images changed.
@@ -247,17 +264,21 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         _chain = GpuImage.Create(_ctx, new GpuImageDesc(extent.Width, extent.Height, ChainFormat,
             ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit)
         { MipLevels = (uint)MipCount }, dedicated: false);
+        _linearDepth = GpuImage.Create(_ctx, new GpuImageDesc(extent.Width, extent.Height, DepthFormat,
+            ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit), dedicated: false);
+        var views = stackalloc ImageView[2];
+        views[1] = _linearDepth.View;
         for (var mip = 0; mip < MipCount; mip++)
         {
             _mipExtents[mip] = new Extent2D(Math.Max(1u, extent.Width >> mip), Math.Max(1u, extent.Height >> mip));
             _mipViews[mip] = _chain.CreateView(ImageViewType.Type2D, 0, 1, (uint)mip, 1);
-            var view = _mipViews[mip];
+            views[0] = _mipViews[mip];
             var info = new FramebufferCreateInfo
             {
                 SType = StructureType.FramebufferCreateInfo,
-                RenderPass = _chainPass,
-                AttachmentCount = 1,
-                PAttachments = &view,
+                RenderPass = mip == 0 ? _copyPass : _chainPass,
+                AttachmentCount = mip == 0 ? 2u : 1u,
+                PAttachments = views,
                 Width = _mipExtents[mip].Width,
                 Height = _mipExtents[mip].Height,
                 Layers = 1,
@@ -266,7 +287,10 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         }
 
         _pool = PipelineBuilder.CreatePool(_ctx, 2 + MaxMips,
-            [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 3 + MaxMips }], $"water scene copy ({Name})");
+            [
+                new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 3 + MaxMips },
+                new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = 1 },
+            ], $"water scene copy ({Name})");
         _copySet = PipelineBuilder.AllocateSet(_ctx, _pool, _copyLayout, "water scene copy");
         PipelineBuilder.WriteImage(_ctx, _copySet, 0, new DescriptorImageInfo
         {
@@ -298,6 +322,11 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
             ImageView = _chain.View,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         });
+        PipelineBuilder.WriteSampledImage(_ctx, WaterSet, 1, new DescriptorImageInfo
+        {
+            ImageView = _linearDepth.View,
+            ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
+        });
         Generation++;
     }
 
@@ -321,28 +350,37 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         WaterSet = default;
         _chain.Dispose();
         _chain = null;
+        _linearDepth?.Dispose();
+        _linearDepth = null;
     }
 
-    // One colour attachment, overwritten whole (DontCare), left sampleable.
-    private static RenderPass CreateChainPass(IVulkanContext ctx)
+    // Colour attachments of these formats, overwritten whole (DontCare), left sampleable.
+    private static RenderPass CreateChainPass(IVulkanContext ctx, ReadOnlySpan<Format> formats)
     {
-        var attachment = new AttachmentDescription
+        var count = formats.Length;
+        var attachments = stackalloc AttachmentDescription[count];
+        var colorRefs = stackalloc AttachmentReference[count];
+        for (var i = 0; i < count; i++)
         {
-            Format = ChainFormat,
-            Samples = SampleCountFlags.Count1Bit,
-            LoadOp = AttachmentLoadOp.DontCare,
-            StoreOp = AttachmentStoreOp.Store,
-            StencilLoadOp = AttachmentLoadOp.DontCare,
-            StencilStoreOp = AttachmentStoreOp.DontCare,
-            InitialLayout = ImageLayout.Undefined,
-            FinalLayout = ImageLayout.ShaderReadOnlyOptimal,
-        };
-        var colorRef = new AttachmentReference(0, ImageLayout.ColorAttachmentOptimal);
+            attachments[i] = new AttachmentDescription
+            {
+                Format = formats[i],
+                Samples = SampleCountFlags.Count1Bit,
+                LoadOp = AttachmentLoadOp.DontCare,
+                StoreOp = AttachmentStoreOp.Store,
+                StencilLoadOp = AttachmentLoadOp.DontCare,
+                StencilStoreOp = AttachmentStoreOp.DontCare,
+                InitialLayout = ImageLayout.Undefined,
+                FinalLayout = ImageLayout.ShaderReadOnlyOptimal,
+            };
+            colorRefs[i] = new AttachmentReference((uint)i, ImageLayout.ColorAttachmentOptimal);
+        }
+
         var subpass = new SubpassDescription
         {
             PipelineBindPoint = PipelineBindPoint.Graphics,
-            ColorAttachmentCount = 1,
-            PColorAttachments = &colorRef,
+            ColorAttachmentCount = (uint)count,
+            PColorAttachments = colorRefs,
         };
         var dependencies = stackalloc SubpassDependency[2];
         dependencies[0] = new SubpassDependency
@@ -366,8 +404,8 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         var info = new RenderPassCreateInfo
         {
             SType = StructureType.RenderPassCreateInfo,
-            AttachmentCount = 1,
-            PAttachments = &attachment,
+            AttachmentCount = (uint)count,
+            PAttachments = attachments,
             SubpassCount = 1,
             PSubpasses = &subpass,
             DependencyCount = 2,
@@ -464,6 +502,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
         deletions.Enqueue(GpuDeletion.Of(_copyLayout));
         deletions.Enqueue(GpuDeletion.Of(_downLayout));
         deletions.Enqueue(GpuDeletion.Of(_chainPass));
+        deletions.Enqueue(GpuDeletion.Of(_copyPass));
         deletions.Enqueue(GpuDeletion.Of(ResumePass));
         deletions.Enqueue(GpuDeletion.Of(_pointSampler));
         deletions.Enqueue(GpuDeletion.Of(_linearSampler));

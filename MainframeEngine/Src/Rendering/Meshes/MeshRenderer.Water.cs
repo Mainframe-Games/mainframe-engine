@@ -5,8 +5,8 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// Water that reads the scene behind it (ADR 0173): the water-scene pipeline layout (set 0 the frame set without the SSR
-/// binding, <see cref="FrameContext.WaterSetLayout"/>; sets 1-2 the mesh layout's; set 3 = the view's
+/// Water that reads the scene behind it (ADR 0173): the water-scene pipeline layout (set 0 the frame set without its sampled
+/// images, <see cref="FrameContext.WaterSetLayout"/>; sets 1-2 the mesh layout's; set 3 = the view's
 /// <see cref="WaterSceneTextures"/> copy), its fallback set 3 (a white 1×1, for spray cards in
 /// views without a copy), and the push block the water-scene shaders read (<c>include/water_scene.slang</c>).
 /// </summary>
@@ -20,7 +20,7 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>The TAA reactivity refracting water writes (the scene alpha becomes 1 − this): ripples and SSR keep some history.</summary>
     internal const float WaterSceneReactivity = 0.85f;
 
-    /// <summary>Set 3 of the water-scene pipelines: one combined image sampler (the copy).</summary>
+    /// <summary>Set 3 of the water-scene pipelines: the copy (combined image sampler) and its fp32 level-0 depth (sampled image).</summary>
     internal DescriptorSetLayout SceneSetLayout => _sceneSetLayout;
 
     /// <summary>Screen-space reflection quality of refracting water (<see cref="RenderServer.WaterSsr"/>).</summary>
@@ -32,17 +32,28 @@ internal sealed unsafe partial class MeshRenderer
     private void CreateWaterSceneResources()
     {
         _sceneSetLayout = PipelineBuilder.CreateSetLayout(_ctx,
-            [new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit }],
+            [
+                new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+                new DescriptorSetLayoutBinding { Binding = 1, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            ],
             "water scene set 3");
-        // ADR 0299: set 0 without the SSR binding, which keeps the fragment stage at 16 sampled images with the copy.
+        // ADR 0299: set 0 without the terrain macro and SSR bindings, which keeps the fragment stage at 16 sampled images with the copy.
         _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)",
             water: true);
         _sceneFallbackPool = PipelineBuilder.CreatePool(_ctx, 1,
-            [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 }], "water scene fallback");
+            [
+                new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 },
+                new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = 1 },
+            ], "water scene fallback");
         _sceneFallbackSet = PipelineBuilder.AllocateSet(_ctx, _sceneFallbackPool, _sceneSetLayout, "water scene fallback");
         PipelineBuilder.WriteImage(_ctx, _sceneFallbackSet, 0, new DescriptorImageInfo
         {
             Sampler = _whiteLinear.Sampler,
+            ImageView = _whiteLinear.View,
+            ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
+        });
+        PipelineBuilder.WriteSampledImage(_ctx, _sceneFallbackSet, 1, new DescriptorImageInfo
+        {
             ImageView = _whiteLinear.View,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         });

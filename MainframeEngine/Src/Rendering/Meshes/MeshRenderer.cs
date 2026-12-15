@@ -1493,7 +1493,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Stats.PipelineBinds++;
             }
 
-            // ADR 0299: water-scene runs bind set 0 without the SSR binding, which disturbs the later sets: rebind them.
+            // ADR 0299: water-scene runs bind set 0 without its sampled images, which disturbs the later sets: rebind them.
             var water = UsesSceneLayout(sceneShaders);
             if (water != waterSets)
             {

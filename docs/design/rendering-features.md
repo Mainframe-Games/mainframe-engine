@@ -36,8 +36,9 @@ vertex inputs stay below location 16 (ABP 2022's `maxVertexInputAttributes`): `I
 at 14 and 15.
 
 The terrain splat set (2 samplers, 4 images) in place of the material's set gives 16 images and 13 samplers (the same
-test asserts them): no image slot left. Refracting water binds set 0's water variant without the SSR binding
-(`FrameContext.WaterSetLayout`, ADR 0299: water never reads it) plus set 3 (the scene copy, one combined image sampler):
+test asserts them): no image slot left. Refracting water binds set 0's water variant without its sampled images, the terrain
+macro and SSR (`FrameContext.WaterSetLayout`, ADR 0299: water reads neither), plus set 3 (the scene copy, a combined
+image sampler, and its fp32 depth, a sampled image; ADR 0298):
 16 images and 13 samplers. Opaque SSR's depth pyramid, colour history and traced reflections share one image, a
 two-layer array. New per-view textures go into set 0, never a new set, and every one now needs a slot freed first.
 
