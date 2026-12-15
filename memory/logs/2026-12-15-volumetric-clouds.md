@@ -68,7 +68,7 @@ Branch `claude/volumetric-clouds-0a0373` (cut from `feature/proposal-volumetric-
 
 - `docs/milestones.md` → Rendering, add a row after G6: "| G6.7 Clouds and cloud shadows on the physical sky: a cloud
   layer animated from clear to overcast, Volumetric (a quarter-resolution march) and Layer tiers, shadows on every
-  directional light, clouds in the sky's lighting capture | ✅ (ADR 0297) | [Clouds](design/clouds.md) |".
+  directional light, clouds in the sky's lighting capture | ✅ (ADR 0297) |" and a link to `design/clouds.md` in its Design doc column.
 - `memory/context/current-state.md`: Rendering, add "Clouds (ADR 0297): `Sky.Cloud*` on the physical sky, the baked
   field at set 0 binding 12, `rendering.cloudQuality` (Volumetric default, Layer); cost targets missed on a shared GPU
   (`docs/design/clouds.md#cost`)."
