@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// <see cref="TerrainSplatMaterial3D"/> in the mesh renderer (ADR 0156): a second set-2 layout (UBO, two samplers, three
-/// layer arrays, the weight-map array) and a second pipeline layout sharing sets 0 and 1, so the frame and shadow sets
+/// layer arrays, the weight-map array, the height array: ADR 0301) and a second pipeline layout sharing sets 0 and 1, so the frame and shadow sets
 /// bound once per list stay valid when a terrain draw rebinds set 2. Splat materials keep a default
 /// <see cref="MaterialGpu.Set"/> too, which the object-ID pass binds with the shared layout.
 /// </summary>
@@ -16,10 +16,11 @@ internal sealed unsafe partial class MeshRenderer
     private GpuTexture _splatNoWeights = null!;
 
     /// <summary>
-    /// Images in the terrain splat set: three layer arrays and one weight-map array (the two or three maps are its
-    /// layers, so twelve layers stay within the fragment stage's 16 sampled images).
+    /// Images in the terrain splat set: three layer arrays, one weight-map array (the two or three maps are its layers)
+    /// and the height array (ADR 0301: BC4; RGBA8 arrays bind the albedo there and read its alpha), so the fragment stage samples 17
+    /// images in all (docs/design/materials-and-meshes.md#binding-budget-adr-0172-0175).
     /// </summary>
-    internal const int SplatSetImages = 4;
+    internal const int SplatSetImages = 5;
 
     /// <summary>Samplers in the terrain splat set: layers (repeat, anisotropic) and maps (clamp).</summary>
     internal const int SplatSetSamplers = 2;
@@ -35,6 +36,7 @@ internal sealed unsafe partial class MeshRenderer
             new() { Binding = 4, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = 5, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = 6, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = 7, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         _splatLayout = PipelineBuilder.CreateSetLayout(_ctx, bindings, "terrain splat set 2");
         _splatPipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_splatLayout], "mesh (terrain splat)");
@@ -50,7 +52,8 @@ internal sealed unsafe partial class MeshRenderer
         shaders == ShaderSetId.MeshTerrainSplat ? _splatPipelineLayout : UsesSceneLayout(shaders) ? _waterScenePipelineLayout : _pipelineLayout;
 
     /// <summary>
-    /// Brings a splat material's own GPU state up to date: re-packs the layer arrays when their textures changed, follows
+    /// Brings a splat material's own GPU state up to date: re-packs the layer arrays when their textures changed (block-
+    /// compressed ones on the thread pool, the old arrays bound until they are ready), follows
     /// the terrain's weight maps, re-uploads the parameters when the material changed and rewrites the set when any image
     /// moved. Allocation-free when nothing changed.
     /// </summary>
@@ -62,18 +65,44 @@ internal sealed unsafe partial class MeshRenderer
         var stamp = TerrainLayerPacker.ContentStamp(material);
         if (splat.PackedStamp != stamp)
         {
-            splat.PackedStamp = stamp;
-            var packed = TerrainLayerPacker.Pack(material);
-            splat.DisposeArrays();
-            splat.Albedo = new Texture2DArrayGpu(_ctx, packed.Albedo, TextureColorSpace.Srgb);
-            splat.Normal = new Texture2DArrayGpu(_ctx, packed.Normal, TextureColorSpace.Linear);
-            splat.Orm = new Texture2DArrayGpu(_ctx, packed.Orm, TextureColorSpace.Linear);
-            rewrite = true;
+            TerrainLayerPacker.Packed? packed = null;
+            if (TerrainLayerPacker.UsesCompression(material, _ctx))
+            {
+                var task = TerrainLayerPacker.PackAsync(material, stamp);
+                if (task.IsCompleted || splat.Albedo is null)
+                {
+                    if (!task.IsCompleted)
+                    {
+                        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                        task.Wait();
+                        Log.Info($"[Terrain] Waited {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms for {material}'s compressed layers.");
+                    }
+
+                    packed = task.Result;
+                    TerrainLayerPacker.Taken(material);
+                }
+            }
+            else
+            {
+                packed = TerrainLayerPacker.Pack(material);
+            }
+
+            if (packed is { } arrays)
+            {
+                splat.PackedStamp = stamp;
+                splat.DisposeArrays();
+                splat.Albedo = new Texture2DArrayGpu(_ctx, arrays.Albedo, TextureColorSpace.Srgb);
+                splat.Normal = new Texture2DArrayGpu(_ctx, arrays.Normal, TextureColorSpace.Linear);
+                splat.Orm = new Texture2DArrayGpu(_ctx, arrays.Orm, TextureColorSpace.Linear);
+                splat.Height = arrays.Height is { } height ? new Texture2DArrayGpu(_ctx, height, TextureColorSpace.Linear) : null;
+                rewrite = true;
+            }
         }
 
         splat.Albedo!.Update();
         splat.Normal!.Update();
         splat.Orm!.Update();
+        splat.Height?.Update();
 
         // The terrain's weight maps as one array (painting re-uploads it; a third map, layers 8–11, comes as a new array).
         var data = material.Terrain?.Data;
@@ -88,16 +117,18 @@ internal sealed unsafe partial class MeshRenderer
 
         splat.Weights?.Update();
 
-        if (splat.UploadedVersion != material.Version || splat.Params is null)
+        var heightArray = splat.Height is not null;
+        if (splat.UploadedVersion != material.Version || splat.Params is null || splat.UploadedHeightArray != heightArray)
         {
             splat.UploadedVersion = material.Version;
+            splat.UploadedHeightArray = heightArray;
             if (splat.Params is null)
             {
                 splat.Params = GpuBuffer.Create(_ctx, TerrainSplatParams.Size, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.DeviceLocal);
                 rewrite = true;
             }
 
-            var parameters = TerrainSplatParams.From(material);
+            var parameters = TerrainSplatParams.From(material, heightArray);
             splat.Params.Upload(new ReadOnlySpan<byte>(&parameters, TerrainSplatParams.Size));
         }
 
@@ -122,6 +153,7 @@ internal sealed unsafe partial class MeshRenderer
         images[3] = new DescriptorImageInfo { ImageView = splat.Normal!.Gpu!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
         images[4] = new DescriptorImageInfo { ImageView = splat.Orm!.Gpu!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
         images[5] = new DescriptorImageInfo { ImageView = weights.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
+        images[6] = new DescriptorImageInfo { ImageView = splat.HeightView(), ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
 
         var writes = stackalloc WriteDescriptorSet[3];
         writes[0] = new WriteDescriptorSet

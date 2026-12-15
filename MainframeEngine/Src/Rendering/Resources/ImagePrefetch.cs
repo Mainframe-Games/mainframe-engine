@@ -31,6 +31,9 @@ internal sealed class ImagePrefetch : IDisposable
     private static readonly List<ImagePrefetch> Active = [];
     private static int s_acceptingLate; // live prefetches that take late textures (Defer's no-allocation early out)
 
+    /// <summary>Whether a live prefetch takes late textures: a scene load is warming up and may wait for work.</summary>
+    internal static bool AcceptingLate => Volatile.Read(ref s_acceptingLate) != 0;
+
     private readonly ConcurrentDictionary<FileKey, Lazy<Task<Decoded?>>> _files = new();
     private readonly ConditionalWeakTable<Texture2D, List<MipEntry>> _mips = [];
     private readonly ConcurrentDictionary<(Texture2D Texture, Silk.NET.Vulkan.Format Format, int Version), Task<CompressedImage?>> _encodes = new();

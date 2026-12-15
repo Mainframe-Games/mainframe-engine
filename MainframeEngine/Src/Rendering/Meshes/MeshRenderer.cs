@@ -309,6 +309,10 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     public int MaterialCount => _materials.Count;
     public int TextureCount => _textures.Count;
 
+    /// <summary>Tests: the terrain splat GPU state of <paramref name="material"/>, if it was prepared.</summary>
+    internal TerrainSplatGpu? FindSplat(TerrainSplatMaterial3D material) =>
+        _materials.TryGetValue(material, out var gpu) ? gpu.Splat : null;
+
     /// <summary>Tests: the GPU texture uploaded for <paramref name="texture"/> in <paramref name="slot"/>, if any.</summary>
     internal GpuTexture? FindTexture(Texture2D texture, TextureSlot slot)
     {
@@ -339,13 +343,13 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private static bool NeedsCreation(GeometryInstance3D node) =>
         node.GpuMesh is null || !ReferenceEquals(node.GetRenderMesh(), node.ResolvedMesh) || node is MultiMeshInstance3D { GpuMultiMesh: null };
 
-    // A new terrain chunk whose splat layers are still decoding on the pool (they pack on the main thread): it waits.
-    private static bool LayersDecoding(GeometryInstance3D node)
+    // A new terrain chunk whose splat layers are still decoding or packing on the pool: it waits.
+    private bool LayersDecoding(GeometryInstance3D node)
     {
         if (node.GetRenderMesh() is not { } mesh)
             return false;
         for (var s = 0; s < mesh.SurfaceCount; s++)
-            if (node.GetRenderMaterial(mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat))
+            if (node.GetRenderMaterial(mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat, _ctx))
                 return true;
         return false;
     }

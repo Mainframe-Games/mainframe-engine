@@ -58,14 +58,15 @@ public static class TextureCache
 
     /// <summary>
     /// The entry name for <paramref name="texture"/> encoded to <paramref name="format"/> for <paramref name="slot"/>, or null
-    /// when the texture has no identity to key on (no file and no pixels).
+    /// when the texture has no identity to key on (no file and no pixels). <paramref name="variant"/> names a derived
+    /// image (a terrain layer resampled to its array's size).
     /// </summary>
-    public static string? Key(Texture2D texture, Format format, TextureSlot slot)
+    public static string? Key(Texture2D texture, Format format, TextureSlot slot, string? variant = null)
     {
         ArgumentNullException.ThrowIfNull(texture);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         void Add(string text) => hash.AppendData(Encoding.UTF8.GetBytes(text));
-        Add($"texture|{TextureCompression.EncoderVersion}|{TextureCompression.Quality}|{format}|{slot}|{texture.ImportSettings}|");
+        Add($"texture|{TextureCompression.EncoderVersion}|{TextureCompression.Quality}|{format}|{slot}|{variant}|{texture.ImportSettings}|");
         if (texture.SourceFilePath is { } path && File.Exists(path)) // disk-io: the cache keys on the file on disk
         {
             var info = new FileInfo(path);

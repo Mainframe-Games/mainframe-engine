@@ -26,16 +26,17 @@ struct TerrainSplatParams
     float4 tints[12];  // rgb = linear tint
     float4 bands;     // x = detail distance, y = far distance, z = 1 / far tiling scale, w = macro strength
     float4 slope;     // x = cos(triplanar start), y = cos(triplanar end), z = 1 / macro scale (m), w = layer count
-    float4 options;   // x = hex-tiling on (1/0)
+    float4 options;   // x = hex-tiling on (1/0), y = height from heightLayers.r (1) or albedo.a (0)
 };
 
 [[vk::binding(0, 2)]] ConstantBuffer<TerrainSplatParams> splat;
 [[vk::binding(1, 2)]] SamplerState layerSampler;   // linear, repeat, anisotropic, mipmapped
 [[vk::binding(2, 2)]] SamplerState mapSampler;     // linear, clamp
-[[vk::binding(3, 2)]] Texture2DArray albedoLayers; // sRGB rgb, a = height
+[[vk::binding(3, 2)]] Texture2DArray albedoLayers; // sRGB rgb
 [[vk::binding(4, 2)]] Texture2DArray normalLayers; // linear, OpenGL convention
 [[vk::binding(5, 2)]] Texture2DArray ormLayers;    // linear: R = occlusion, G = roughness, B = metallic
 [[vk::binding(6, 2)]] Texture2DArray weightMaps;  // layer 0: layers 0–3, 1: 4–7, 2 (only when the terrain has it): 8–11
+[[vk::binding(7, 2)]] Texture2DArray heightLayers; // R = height (BC4); RGBA8 arrays bind the albedo (options.y = 0: its alpha)
 
 struct FsIn
 {
@@ -99,6 +100,8 @@ LayerTexel fetchLayer(int layer, float2 uv, float2 dx, float2 dy)
     float3 at = float3(uv, float(layer));
     LayerTexel t;
     t.albedo = albedoLayers.SampleGrad(layerSampler, at, dx, dy);
+    if (splat.options.y > 0.5)
+        t.albedo.a = heightLayers.SampleGrad(layerSampler, at, dx, dy).r;
     float3 n = unpackNormal(normalLayers.SampleGrad(layerSampler, at, dx, dy));
     n.y = -n.y; // OpenGL green points up the image, towards −v (Vulkan UV): flip into the UV frame
     n.xy *= splat.layers[layer].z;

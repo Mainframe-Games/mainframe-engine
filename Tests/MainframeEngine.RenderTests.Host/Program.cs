@@ -141,6 +141,7 @@ RenderTestGame game = options.Scene switch
     "water-ssr" => new WaterSsrScene(options),
     "water-fall" => new WaterFallScene(options),
     "terrain-splat" => new TerrainSplatScene(options),
+    "terrain-splat-compressed" => new TerrainSplatScene(options, compressed: true),
     "terrain-faceted" => new TerrainFacetedScene(options),
     "terrain-splat-layers" => new TerrainSplatLayersScene(options),
     "terrain-blend" => new TerrainBlendScene(options),
