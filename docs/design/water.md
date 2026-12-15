@@ -399,6 +399,9 @@ splat's fragment stage has no image to spare and its vertices no stream for a we
 spray (G6.3). Refracted transparent surfaces behind water are not
 in the copy (as in Godot). Pond surfaces have no LOD levels. Buoyancy stays a sample.
 
+An open sea (waves, no tiling at strategy distances, surf foam on a plain plane) is the draft
+[Open ocean](future/water.md#open-ocean) section (G8c.10–G8c.12, #258).
+
 ## Tests
 
 `Tests/MainframeEngine.Tests/Water/`: `Curve3DTests` (Bézier values, a quarter circle's length within 0.1 %, clamped
