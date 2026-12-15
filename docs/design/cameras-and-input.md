@@ -102,7 +102,11 @@ and an `InputRouter` that turns its callbacks into events pushed through the sce
 `InputEventMouseButton`, `InputEventMouseMotion` (position, relative), `InputEventMouseWheel`,
 `InputEventGamepadButton`, `InputEventGamepadAxis` (sticks, triggers). Nodes get them in `OnInput` in
 reverse tree order, then `OnUnhandledInput`, until one calls `GetViewport().SetInputAsHandled()`; paused
-nodes get none. Events are reused instances (read them in the callback, `Clone()` to keep one). Devices
+nodes get none. A mouse button event carries the position of the last motion event before it, where SDL says the click
+happened: Silk's `IMouse.Position` is `SDL_GetMouseState`, the pointer after the frame's whole event pump, and a click
+stamped with it could miss the button it was made on. Events are reused instances (read them in the callback, `Clone()`
+to keep one). On macOS the click that activates the window reaches the game as well (`SDL_MOUSE_FOCUS_CLICKTHROUGH`,
+set in `Engine.UseSdl`), so a button clicked after switching back to the game reacts on the first click. Devices
 connected later are picked up. See [Scene graph & nodes](scene-graph-and-nodes.md#input).
 
 **Input actions (M10).** Every tree also keeps polled state (`SceneTree.Input`, an `InputState`) fed by `PushInput`

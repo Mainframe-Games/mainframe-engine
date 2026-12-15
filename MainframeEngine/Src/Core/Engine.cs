@@ -394,6 +394,9 @@ public abstract class Engine : IDisposable
         SdlWindowing.RegisterPlatform();
         SdlInput.RegisterPlatform();
         Silk.NET.Windowing.Window.PrioritizeSdl();
+        // macOS: the click that activates the window reaches the game too (SDL drops it by default), so a button clicked
+        // after switching back to the game reacts on the first click.
+        Silk.NET.SDL.SdlProvider.SDL.Value.SetHint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
     }
 
     private static string DescribeSdlFailure()

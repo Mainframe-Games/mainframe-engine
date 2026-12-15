@@ -1085,12 +1085,19 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     private bool HandleMouseButton(InputEventMouseButton e)
     {
-        if (MouseIsRaw())
-            return false;
         var button = UiInputMap.ToRmlButton(e.Button);
         if (button < 0 || button > 30)
             return false;
         var bit = 1 << button;
+
+        if (MouseIsRaw())
+        {
+            // The game has the mouse; a release still ends its drag (a press made before it captured the mouse), or the
+            // UI would treat every later click as part of that drag.
+            if (!e.Pressed)
+                _gameMouseButtons &= ~bit;
+            return false;
+        }
 
         if (e.Pressed)
         {
