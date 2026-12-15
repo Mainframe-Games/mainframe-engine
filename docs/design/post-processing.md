@@ -258,7 +258,8 @@ orthographic projections. Motion vectors are unjittered, so a still scene with j
 | Reproject | the velocity of the **closest depth** in the 3 × 3 (silhouettes carry their motion a pixel out); `previousUv = uv − velocity`; off-screen → no history |
 | Disocclusion | the history's alpha is the view depth of its closest sample; the history is dropped when **no** texel of the 3 × 3 around `previousUv` stored the depth this pixel's closest sample had last frame (`DepthPrevious` row of inverse VP × last VP), within 15 % (`DepthTolerance`). The 3 × 3 keeps thin needles (in some texels one frame, not the next) from counting as disocclusions; without the test a swaying branch leaves a translucent copy of itself |
 | History | a 5-tap Catmull–Rom (bilinear sampler) |
-| Clip | towards the 3 × 3's variance box in YCoCg (Salvi: mean ± 1.25 σ, inside min/max), Playdead's clip towards the centre |
+| Clip | towards the 3 × 3's variance box in YCoCg (Salvi: mean ± 1.25 σ, inside min/max), Playdead's clip towards the centre; the box also reaches the **temporal moments**' mean ± 0.75 σ (below) where the history texel saw this pixel's depth |
+| Temporal moments | the history's second attachment: an exponential mean (YCoCg, weighted space) and variance of the reconstruction, weight `MomentFeedback` 0.5, reprojected like the colour and restarted without history. Thin detail that aliases coherently (an edge-on checkered face, strips at a grazing angle: every sample of the 3 × 3 flips with the jitter) shows one colour in the whole neighbourhood on some frames, and the spatial box alone clipped the converged history to it every other frame: the Demo's Basic 3D box top swung by up to 195 / 255 under a still camera. The moments span every colour the jitter cycle showed (`taa-flicker`); a real change (a shadow sweeping over still ground) raises the variance for a frame or two only |
 | Blend | Karis: everything above runs on `c / (1 + exposure · luma)`, unweighted at the end; feedback `FeedbackStill` 0.94 (≈ 17 frames), down to `FeedbackMoving` 0.88 at 8 px/frame, and to `FeedbackReactive` 0.2 where the scene alpha marks water |
 | No history | first frame, resize, cut, disocclusion: a softer 3 × 3 reconstruction (`exp(−2.29 d²)`), which hides the single sample's aliasing and the dithered alpha's noise until the history builds up |
 
@@ -279,8 +280,9 @@ The filter width, feedback and depth test were measured against a 4× supersampl
 without AA); a lower feedback (0.9) tracked swaying leaves slightly better but flickered more on still thin lines (0.3 vs
 0.17 mean frame-to-frame change); turning the depth test off left ghosts of near branches.
 
-**History and cuts.** `OutputTargets.GetHistory(new("taa", R16G16B16A16_SFLOAT))` (two output-size RGBA16F targets:
-33 MB at 1920 × 1080, 59 MB at 2560 × 1440), `Advance` in `OnBeginFrame`. It starts again (`TaaEffect.ResetFrames`) on the first frame, after a resize
+**History and cuts.** `OutputTargets.GetHistory(new("taa", R16G16B16A16_SFLOAT) { SecondFormat = R16G16B16A16_SFLOAT })`
+(two output-size targets of two RGBA16F attachments, colour and moments, written in one pass: 66 MB at 1920 × 1080,
+118 MB at 2560 × 1440), `Advance` in `OnBeginFrame`. It starts again (`TaaEffect.ResetFrames`) on the first frame, after a resize
 (the pool resets it), after a frame without a resolve (no prepass or no camera), when the view has no motion history
 (`PostCamera.HistoryValid`), and on camera cuts: `RenderServer.ResetTemporalHistory()` (call it after teleporting the
 camera; it forgets every view's motion history, `FrameContext.ResetHistory`) and a switch of the root world's camera
@@ -318,7 +320,7 @@ so only the quietest runs mean much): FXAA p50 14.03 ms / p99 23.29 ms (no other
 p99 21.64 ms; eight interleaved runs spread from 13 to 28 ms either way, with no consistent difference. TAA turns the
 depth prepass on, which alone saved ≈ 1.4 ms in the Forest (above), and adds the resolve (one fullscreen pass, 9 colour
 + 9 depth + 5 history + 9 history-depth taps), the scene-colour copy and the LDR sharpen: in total about what the prepass
-saves. Memory: two full-size `RGBA16F` history targets (33 MB at 1920 × 1080) and one LDR image for the sharpen.
+saves. Memory: two full-size history targets of two `RGBA16F` attachments (66 MB at 1920 × 1080) and one LDR image for the sharpen.
 0 B per frame (the Forest's benchmark and `TaaAllocatesNothingPerFrame`).
 
 ## Render and output resolution

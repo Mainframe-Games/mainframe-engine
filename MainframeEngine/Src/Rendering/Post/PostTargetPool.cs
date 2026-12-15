@@ -19,10 +19,21 @@ internal enum PostTargetScale : byte
     Quarter,
 }
 
-/// <summary>A pooled post target: one colour attachment of <paramref name="Format"/>, sampled after its pass.</summary>
+/// <summary>
+/// A pooled post target: a colour attachment of <paramref name="Format"/> (and one of <see cref="SecondFormat"/> when set),
+/// sampled after its pass.
+/// </summary>
 /// <param name="Name">Its key in the pool (and debug name): one target per name.</param>
 internal readonly record struct PostTargetDesc(string Name, Format Format, PostTargetScale Scale = PostTargetScale.Full)
 {
+    /// <summary>A second colour attachment (location 1) written in the same pass, or null for one (TAA's moments).</summary>
+    public Format? SecondFormat { get; init; }
+
+    /// <summary>The render target's colour attachments, in location order.</summary>
+    public RenderTargetAttachment[] Attachments() => SecondFormat is { } second
+        ? [RenderTargetAttachment.Sampled(Format), RenderTargetAttachment.Sampled(second)]
+        : [RenderTargetAttachment.Sampled(Format)];
+
     /// <summary>The target's size for a scene of <paramref name="scene"/> pixels (at least one pixel).</summary>
     public Extent2D ExtentFor(Extent2D scene)
     {
