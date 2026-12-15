@@ -141,7 +141,7 @@ public sealed class AssetDatabase
                 {
                     // An export's cooked texture (ADR 0301): the source image is gone; its sidecar and <image>.<slot>.ktx2 stay.
                     var source = file[..^Path.GetExtension(file).Length];
-                    if (IsCookedSource(source) && ReadOrCreateMeta(source, false)?.Uid is { Length: > 0 } cooked)
+                    if (Texture2D.IsCookedSource(source) && ReadOrCreateMeta(source, false)?.Uid is { Length: > 0 } cooked)
                         RegisterLocked(cooked, ToProjectPath(source));
                     continue;
                 }
@@ -157,10 +157,6 @@ public sealed class AssetDatabase
             }
         }
     }
-
-    // A source image an export cooked and removed (Texture2D.CookedFileName).
-    private static bool IsCookedSource(string source) =>
-        !ContentFiles.Exists(source) && Enum.GetValues<TextureSlot>().Any(slot => ContentFiles.Exists(Texture2D.CookedFileName(source, slot)));
 
     /// <summary>
     /// A file being written (<c>x.tmp</c>, <c>x.baking.wav.tmp</c>, <see cref="DurableFile.TempPath"/>): never an asset,

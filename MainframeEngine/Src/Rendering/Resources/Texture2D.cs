@@ -343,6 +343,14 @@ public class Texture2D : Resource
         return ContentFiles.Exists(path) ? path : null;
     }
 
+    /// <summary>
+    /// True when <paramref name="sourcePath"/> is gone but an export cooked it (<see cref="CookedFileName"/>): it still loads
+    /// as a texture. Loaders that check a file exists ask this too.
+    /// </summary>
+    public static bool IsCookedSource(string sourcePath) =>
+        !ContentFiles.Exists(sourcePath) && !Ktx2.IsKtx2Path(sourcePath) && (ContentFiles.Exists(CookedFileName(sourcePath, TextureSlot.Albedo))
+            || ContentFiles.Exists(CookedFileName(sourcePath, TextureSlot.Normal)) || ContentFiles.Exists(CookedFileName(sourcePath, TextureSlot.Data)));
+
     /// <summary>Any cooked file of this texture (albedo, normal, data in that order), or null.</summary>
     internal string? AnyCookedPath() => CookedPath(TextureSlot.Albedo) ?? CookedPath(TextureSlot.Normal) ?? CookedPath(TextureSlot.Data);
 

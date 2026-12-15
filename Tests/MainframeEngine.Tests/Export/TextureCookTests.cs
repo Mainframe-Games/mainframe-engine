@@ -95,6 +95,8 @@ public sealed class TextureCookTests : IDisposable
         var database = new AssetDatabase(_stage);
         database.Scan();
         Assert.Equal("Assets/Textures/rock.png", database.GetPath("tex_000000000001"));
+        Assert.True(Texture2D.IsCookedSource(Asset("Assets/Textures/rock.png"))); // loaders accept it (ResourceLoader, models)
+        Assert.False(Texture2D.IsCookedSource(Asset("Assets/Textures/ui.png"))); // still there
         var texture = Texture2D.FromFile(Asset("Assets/Textures/rock.png"), new TextureImportSettings { Compression = TextureCompressionMode.Auto });
         Assert.Equal((32, 32), (texture.Width, texture.Height));
         var before = TextureCompression.EncodeCount;

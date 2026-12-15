@@ -1423,7 +1423,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
         private Texture2D External(string reference)
         {
             var fullPath = Path.GetFullPath(Path.Combine(directory, Uri.UnescapeDataString(reference.Replace('\\', '/'))));
-            if (!ContentFiles.Exists(fullPath))
+            if (!ContentFiles.Exists(fullPath) && !Texture2D.IsCookedSource(fullPath))
                 throw new FileNotFoundException($"'{fullPath}' does not exist.");
             return ResourceLoader.Load<Texture2D>(AssetDatabase.Current.ToProjectPath(fullPath));
         }

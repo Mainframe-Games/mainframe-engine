@@ -183,7 +183,8 @@ Every staged image (`.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp`) whose `.mfmeta` ask
   `ShaderMaterial`) keeps the source image in the export, so it draws exact pixels. A texture no file names (loaded by path in code, or through a model) gets the slot its mode is for
   (`bc5` normal, `bc4` data, otherwise albedo).
 - **Files.** Each slot's chain is written as `<image>.<slot>.ktx2` next to the image, then the image is removed; its
-  `.mfmeta` stays, and `AssetDatabase.Scan` indexes the UID of a source that has cooked files. The encode reads the
+  `.mfmeta` stays, `AssetDatabase.Scan` indexes the UID of a source that has cooked files, and `ResourceLoader` and the
+  model importer load it by its old path (`Texture2D.IsCookedSource`). The encode reads the
   project's own file through the per-machine cache, so an export after a run of the game encodes nothing.
 - **In the game**, `Texture2D` reads the cooked file for the slot it is uploaded in, and its size from the header. A
   slot the cook did not foresee is decoded from another cooked file and encoded again, with a warning naming it.
