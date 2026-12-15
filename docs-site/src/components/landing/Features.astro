@@ -62,7 +62,7 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
       {
         icon: 'sparkles',
         title: 'Post-processing',
-        text: 'A stack of effects: SSAO, TAA and upscaling, volumetric fog, depth of field, auto exposure, glow and a threshold-free bloom, light shafts, FXAA, colour grading, ACES and AgX.',
+        text: 'A stack of effects: SSAO, screen-space reflections on glossy PBR surfaces, TAA and upscaling, volumetric fog, depth of field, auto exposure, glow and a threshold-free bloom, light shafts, FXAA, colour grading, ACES and AgX.',
         doc: 'post-processing',
       },
       {
@@ -128,7 +128,7 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
       {
         icon: 'droplet',
         title: 'Water',
-        text: 'Streams along a curve carved into the terrain, ponds and falls with spray, refraction, screen-space reflections and caustics. An open ocean: wind-driven Gerstner waves on a camera-centred grid, ripples that never tile from 70 m to 2 km, surf on beaches and reefs, wave-height queries for boats. Draw, widen and carve streams in the editor.',
+        text: 'Streams along a curve carved into the terrain, ponds and falls with spray, refraction, Hi-Z screen-space reflections out to the screen edge and caustics. An open ocean: wind-driven Gerstner waves on a camera-centred grid, ripples that never tile from 70 m to 2 km, surf on beaches and reefs, wave-height queries for boats. Draw, widen and carve streams in the editor.',
         doc: 'water',
       },
       {

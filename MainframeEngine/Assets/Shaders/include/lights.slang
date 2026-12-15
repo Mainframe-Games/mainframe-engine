@@ -22,6 +22,9 @@
 #include "ambient_occlusion.slang"
 #include "indirect.slang"
 #include "clouds.slang"
+#ifdef MF_SCREEN_REFLECTIONS
+#include "ssr.slang" // ADR 0299: opaque screen-space reflections (Mesh.vk.frag and spatial shaders define it)
+#endif
 
 float attenuate(float dist, float range)
 {
@@ -216,13 +219,28 @@ float3 shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos, float diffuseA
         ProbeLighting probes = probeLighting(worldPos, s.N, Ngeo, V, R, roughness);
         float3 diffuseAlbedo = s.albedo * (1.0 - s.metallic);
         float3 reflection = iblSpecular(R, roughness) * probes.specularOcclusion + probes.occludedSpecular * (1.0 - probes.specularOcclusion);
+#ifdef MF_SCREEN_REFLECTIONS
+        if (frame.screenReflections.w > 0.0)
+        {
+            float4 ssr = screenReflection(worldPos, R, roughness);
+            reflection = lerp(reflection, ssr.rgb, ssr.a);
+        }
+#endif
         result = (probes.skyDiffuse + probes.bounceDiffuse) * diffuseAlbedo * multiBounceAo(diffuseAo, diffuseAlbedo) +
                  reflection * (F0 * envBrdf.x + envBrdf.y) * specularRatio * diffuseAo;
     }
     else
     {
+        float3 reflection = iblSpecular(R, roughness);
+#ifdef MF_SCREEN_REFLECTIONS
+        if (frame.screenReflections.w > 0.0)
+        {
+            float4 ssr = screenReflection(worldPos, R, roughness);
+            reflection = lerp(reflection, ssr.rgb, ssr.a);
+        }
+#endif
         result = (iblDiffuse(s.N) * s.albedo * (1.0 - s.metallic) +
-                  iblSpecular(R, roughness) * (F0 * envBrdf.x + envBrdf.y) * specularRatio) * diffuseAo;
+                  reflection * (F0 * envBrdf.x + envBrdf.y) * specularRatio) * diffuseAo;
     }
 
     for (int i = 0; i < lights.counts.x; i++)

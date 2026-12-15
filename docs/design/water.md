@@ -224,9 +224,11 @@ framebuffer keep working; the blended draws, debug lines and `OnRenderMainPass` 
 and every `SubViewport` (`targets.Hdr`, so the editor shows it as the game) have their own copy, created the first frame
 they draw refracting water. Views without refracting water are untouched.
 
-**The copy** (`WaterSceneTextures`, `Src/Rendering/Water/`): one `R16G16B16A16_SFLOAT` image of up to 6 levels at the
-target's size, rgb = HDR colour, a = linear view depth in metres (the sky is 60 000), and an `R32_SFLOAT` image of
-level 0's view depth at full precision (ADR 0298), built with fragment passes (`Post/Fullscreen.vk.vert`):
+**The copy** (`WaterSceneTextures`, `Src/Rendering/Water/`): one `R16G16B16A16_SFLOAT` image at the target's size,
+with every level down to 1 texel on the short side (11 at 3024 × 1898; ADR 0299: the reflection's Hi-Z chain;
+refraction's blur still scales to level 5 at most, `WaterScenePush.Refraction.z`, so it looks as before), rgb = HDR
+colour, a = linear view depth in metres (the sky is 60 000), and an `R32_SFLOAT` image of level 0's view depth at full
+precision (ADR 0298), built with fragment passes (`Post/Fullscreen.vk.vert`):
 
 - `Water/SceneCopy`: level 0 = `Load` of the scene colour and depth; the depth is linearised through the view's
   inverse projection (set 0, so perspective, orthographic and jittered projections are exact) and written twice: to
@@ -238,13 +240,15 @@ level 0's view depth at full precision (ADR 0298), built with fragment passes (`
 It reads the **scene pass's own depth** (what the opaque half drew, prepass or not), so water needs no depth prepass.
 Recreated through the deletion queue when the target's size or images change; recording allocates nothing.
 
-**Bindings.** Refracting water draws with `ShaderSetId.MeshWaterScene` and a pipeline layout of its own: sets 0–2 are
-the mesh layout's (frame, shadows, the material's usual set 2; the caustic pattern in the emission slot) and **set 3**
+**Bindings.** Refracting water draws with `ShaderSetId.MeshWaterScene` and a pipeline layout of its own: set 0 is the
+frame set's lean variant (`FrameContext.LeanSetLayout`: without its two sampled images, the terrain macro and SSR,
+which water never reads; ADR 0299), sets 1–2 are the mesh layout's (shadows, the material's usual set 2; the caustic
+pattern in the emission slot) and **set 3**
 is the copy (binding 0, a combined image sampler, trilinear clamp) and level 0's fp32 depth (binding 1, a sampled image
-without a sampler, read with `Load`). The fragment stage: frame 8 (the cloud field since ADR 0297) + shadows 3 (one
-point cube array since ADR 0285) + material 4 + copy 2 = 17 sampled images, 13 samplers: within MoltenVK's limits (16
-samplers, 256 sampled images) but one image over the Android baseline's 16, because of the cloud field (ADR 0297) and
-the fp32 depth (ADR 0298); the binding redesign that follows SSR brings it back. The material's extra parameters and the
+without a sampler, read with `Load`). The fragment stage: frame 7 (the variant; the cloud field since ADR 0297) +
+shadows 3 (one point cube array since ADR 0285) + material 4 + copy 2 (the fp32 depth since ADR 0298) = 16 sampled
+images, 13 samplers: the Android baseline's limit, checked by
+`ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget`. The material's extra parameters and the
 view's quality ride in a 64-byte push block (`MeshRenderer.WaterScenePush`, `include/water_scene.slang`), pushed per
 material run. Set 3 is bound again with every such material (binding set 2 with the mesh layout disturbs it). Without a
 copy (the object-ID pass, a view that did not split) the same material draws its ADR 0159 look.
@@ -279,18 +283,43 @@ jittered march still averages over a few frames. Other views use `BlendMode.Colo
 
 #### Screen-space reflections
 
-`include/water_scene.slang` `sceneReflection`, per water pixel: the reflected ray (view space) is clipped to the near
-plane, `MaxDistance` and the screen, and marched in **equal steps of screen distance** (perspective-correct depth along
-the projected segment) against **level 1** of the copy (half resolution, nearest depth), from an interleaved-gradient-
-noise start that moves with the TAA sample. A step hits when it crosses the scene's surface: `rayZ > sceneZ` and
-`sceneZ > min(previous rayZ, rayZ) − thickness` (`thickness` + 3 % of the depth), so long steps never jump over a trunk
-and rays passing behind something go on. Then bisection; the colour comes from the copy at level `1 + 4 · roughness`.
-Confidence fades over the last 15 % towards the screen edges, the last 20 % of the march, rays turning back towards the
-camera (view z 0 … 0.4) and roughness 0.3 … 0.6; misses keep the sky's radiance. Quality is
-`RenderServer.WaterSsr` (`rendering.waterSsr`, the editor viewport follows the project): `Off`, `Low` (default: 16 steps
-+ 4 refinements, 40 m, 0.5 m), `High` (28 + 6, 60 m, 0.35 m; the Forest). It runs per water pixel at full resolution
-against the half-resolution level, rather than as a separate half-resolution pass: water is forward-shaded and not in
-any G-buffer, so a separate pass would need its normals first.
+`include/water_scene.slang` `sceneReflection`, per water pixel, over `include/hiz.slang` `hizTrace` (ADR 0299; ADR 0173
+marched in equal steps before):
+
+- **The ray.** The reflected ray (view space) is clipped to the near plane, to `RenderServer.WaterSsrMaxDistance`
+  (`rendering.waterSsrMaxDistance`, metres along the ray; 0, the default, means no cap) and to the screen. It is walked
+  in pixels with perspective-correct depth along the projected segment, from a start jittered by interleaved gradient
+  noise (it moves with the TAA sample).
+- **Hi-Z.** The walk starts at level 1 of the copy (half resolution). In each cell, if the ray's depth over the step to
+  the cell's far side stays in front of the cell's **minimum** depth, it advances and goes up a level (to the chain's
+  last, `WaterScenePush.Extra.y`); otherwise it goes down a level without advancing. At level 1 a crossing is a hit:
+  the surface lies within the depths the step swept, less a thickness (0.35 m High, 0.5 m Low, + 3 % of the depth); a
+  ray passing behind by more goes on, one cell at a time. Four bisection steps place the hit. The cost per pixel no
+  longer grows with the distance: the tier is an iteration budget, `Low` (default) 32 and `High` 64, and a ray still
+  running when it is spent is a miss.
+- **The back-face test.** At a hit the surface's view-space normal is rebuilt from level 1's depths (the neighbour on
+  the side that continues the surface, as GTAO does). The hit counts only where the ray meets the surface's front
+  (`dot(N, R) < 0`), fading in over `−dot(N, R)` 0 … 0.15. Rays back towards the camera that land on a camera-facing wall
+  keep their reflection (ADR 0173's `facing` fade, view z 0 … 0.4, removed them: the lower third of a 48° strategy
+  view had no SSR); rays that would need a back face (a canopy's underside) miss and keep the sky.
+- **Colour and confidence.** The colour comes from the copy at level `1 + 4 · roughness` (5 at most). Confidence fades
+  over the last 15 % towards the screen edges, the last 20 % of the iteration budget, the last 20 % of a capped ray,
+  and roughness 0.3 … 0.6; misses keep the sky's radiance.
+
+Quality is `RenderServer.WaterSsr` (`rendering.waterSsr`, the editor viewport follows the project): `Off` (sky only),
+`Low` or `High` (the Forest). It runs per water pixel at full resolution against the half-resolution level, rather
+than as a separate half-resolution pass: water is forward-shaded and not in any G-buffer, so a separate pass would
+need its normals first.
+
+**At strategy distances** (`water-ssr-far`, issue #259): before the Hi-Z trace, the 60 m reach cut off tall objects at a
+low pitch (a 60 m tower at 260 m and 20°: rays of up to 110 m), and at Walkaway's 48° pitch the `facing` fade removed the
+reflection wherever the water is seen more than ~57° down. Flat water's Fresnel at 48° is about 2 %, so only bright
+objects read in it whatever SSR finds (stylised boosts belong to an ocean mode, #258).
+
+**Cost** (MacBook Pro M5, 3024 × 1898, `water-ssr-far` at 2300 m and 48°, the sea on most of the screen; the scene
+pass's GPU time, mean of 700 frames, medians of interleaved runs): the Hi-Z trace is within the noise of `Off` at both
+tiers (`Off` 5.2–6.5 ms, `Low` 5.1–5.5, `High` 5.5–5.7), where the equal-step march cost 6.0 ms at `High` and 9.3–10.1 ms
+reaching 400 m. Details: [Screen-space reflections → Cost](screen-space-reflections.md#cost).
 
 ### Falls look: `WaterfallMaterial3D`
 

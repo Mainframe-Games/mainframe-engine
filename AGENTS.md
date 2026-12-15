@@ -202,7 +202,9 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Rendering/` — Vulkan renderer, meshes/materials/textures, camera math, sky, shadows, scene grids,
   Spine renderer, `DebugLines`, `Gizmos/` (`GizmoDrawList`: the editor's pixel-wide anti-aliased lines, shaded solids and
   SVG icons, `docs/design/gizmos.md`; `ScreenGizmos`: light + axis gizmos), `Post/` (ADR 0163: `PostEffect` stages and
-  stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/design/post-processing.md`)
+  stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/design/post-processing.md`),
+  screen-space reflections (ADR 0299: `include/hiz.slang`'s Hi-Z trace for water and opaque PBR, `Post/ScreenSpaceReflections.cs`
+  and `include/ssr.slang`, set 0 binding 10; `docs/design/screen-space-reflections.md`)
 - World-space UI (G11, `docs/design/world-space-ui.md`): `Scene/Nodes3D/Label3D.cs` (multi-line, fallbacks, `FixedSize` via
   `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking shared with `Label2D`), `Text/LocaleFallbackFonts.cs`,
   `UI/World/` (`UiMarker3D`, `UiMarkerHost` + `Assets/UI/markers/`, ADR 0254; `UiPanel3D` + `UiPanelTarget`, ADRs
@@ -338,7 +340,7 @@ namespaces — qualify the latter.
 
 ### Physics
 
-`PhysicsServer3D` (Jitter2 2.9.0) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
+`PhysicsServer3D` (Jitter2 2.15.1) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
 `EngineOptions.Physics2D.PixelsPerMeter` = 100) are registered in `base.OnLoad()` and step on the tree's fixed tick.
 Bodies are nodes with `CollisionShape3D/2D` children holding `Shape3D/2D` resources; move characters with
 `CharacterBody*.MoveAndSlide()` from `OnPhysicsProcess`; query through `GetWorld3D().DirectSpaceState`. Moving bodies'
@@ -438,7 +440,7 @@ The engine uses `unsafe` for Vulkan buffer/matrix operations. This is expected �
 - Facepunch.Steamworks 2.4.1 — Steam platform (vendored; Win64/Posix builds behind the `MainframeEngine.Steamworks` shim;
   optional; only active if Steam is running)
 - StbImageSharp — texture/image loading
-- SoundFlow 1.4.1 (audio device/mixer, miniaudio natives in the package) and NVorbis 0.10.5 (OGG) — audio (M7)
+- SoundFlow 1.4.2 (audio device/mixer, miniaudio natives in the package) and NVorbis 0.10.5 (OGG) — audio (M7)
 - Jitter2 (3D) and Box2D.NET (2D) — physics (pinned exactly)
 - Clipper2 1.5.4 (Boost licence) — `Geometry2D` polygon booleans and offsets, as Godot's (ADR 0203)
 - DotRecast 2026.3.1 (zlib; `DotRecast.Recast`, `DotRecast.Detour`) — 3D navigation mesh baking and queries, every call

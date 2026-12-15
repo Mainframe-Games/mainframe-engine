@@ -1460,6 +1460,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         Pipeline boundPipeline = default;
         MaterialGpu? boundMaterial = null;
         MeshGpu? boundMesh = null;
+        var leanSets = false; // ADR 0299: set 0 is the lean variant (water-scene and terrain splat runs)
         var count = list.Count;
         var i = 0;
         while (i < count)
@@ -1492,18 +1493,37 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Stats.PipelineBinds++;
             }
 
+            // ADR 0299: water-scene and terrain splat runs bind set 0 without its sampled images, which disturbs the later
+            // sets: rebind them. Both lean layouts share sets 0-1 and the push range, so one bind serves either.
+            var water = UsesSceneLayout(sceneShaders);
+            var lean = water || sceneShaders == ShaderSetId.MeshTerrainSplat;
+            if (lean != leanSets)
+            {
+                if (lean)
+                    frame.BindLean(cb, LayoutFor(sceneShaders), _shadowDescriptors);
+                else
+                    frame.Bind(cb, _pipelineLayout, _shadowDescriptors);
+                leanSets = lean;
+                boundMaterial = null;
+            }
+
             if (!ReferenceEquals(item.Material, boundMaterial))
             {
-                // Terrain splat colour draws bind their own set 2 with their layout (sets 0 and 1 stay valid: same layouts).
-                // A spatial material binds its own set in every pass, with its shader's layout (ADR 0205).
-                var splat = shaders != ShaderSetId.MeshObjectId && item.Material.ColorShaders == ShaderSetId.MeshTerrainSplat;
-                var set = item.Material.Spatial is { } spatial ? spatial.Set : splat ? item.Material.Splat!.Set : item.Material.Set;
-                var layout = item.Material.Spatial?.Shader.Layout ?? (splat ? _splatPipelineLayout : _pipelineLayout);
-                vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, 2, 1, &set, 0, null);
+                if (water)
+                {
+                    BindWaterScene(cb, view, item.Material); // ADR 0173: sets 2 and 3 and the push block
+                }
+                else
+                {
+                    // Terrain splat colour draws bind their own set 2 with their layout (sets 0 and 1: the lean ones, above).
+                    // A spatial material binds its own set in every pass, with its shader's layout (ADR 0205).
+                    var splat = shaders != ShaderSetId.MeshObjectId && item.Material.ColorShaders == ShaderSetId.MeshTerrainSplat;
+                    var set = item.Material.Spatial is { } spatial ? spatial.Set : splat ? item.Material.Splat!.Set : item.Material.Set;
+                    var layout = item.Material.Spatial?.Shader.Layout ?? (splat ? _splatPipelineLayout : _pipelineLayout);
+                    vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, 2, 1, &set, 0, null);
+                }
                 boundMaterial = item.Material;
                 Stats.MaterialBinds++;
-                if (UsesSceneLayout(sceneShaders))
-                    BindWaterScene(cb, view, item.Material); // ADR 0173: set 3 and the push block
             }
 
             if (!ReferenceEquals(item.Mesh, boundMesh))
@@ -1540,6 +1560,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             }
             i = end;
         }
+
+        if (leanSets)
+            frame.Bind(cb, _pipelineLayout, _shadowDescriptors); // later draws expect the normal set 0
     }
 
     // Binds a mesh's vertices (binding 0), its second stream when it has one (binding 2) and its indices.

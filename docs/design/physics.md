@@ -12,7 +12,7 @@ library-specific stays inside the physics servers.
 
 | | 3D | 2D |
 |---|---|---|
-| Package | [`Jitter2`](https://www.nuget.org/packages/Jitter2) **2.9.0** (pinned exactly; the API changes between minors) | [`Box2D.NET`](https://www.nuget.org/packages/Box2D.NET) **3.1.654** (ikpil's port of Box2D v3.1) |
+| Package | [`Jitter2`](https://www.nuget.org/packages/Jitter2) **2.15.1** (pinned exactly; the API changes between minors) | [`Box2D.NET`](https://www.nuget.org/packages/Box2D.NET) **3.1.654** (ikpil's port of Box2D v3.1) |
 | Repo / licence | [notgiven688/jitterphysics2](https://github.com/notgiven688/jitterphysics2), MIT | [ikpil/Box2D.NET](https://github.com/ikpil/Box2D.NET), MIT |
 | Native code | none (pure C#) | none (pure C#) |
 | Precision | `float` | `float` |
@@ -100,7 +100,7 @@ from `Node3D`/`Node2D`; every property above is `[Export]`ed (scene files) and t
 - **Sphere contacts** (ADR 0134): every overlapping pair with a sphere gets one contact on the line through the
   sphere's centre, registered by `SphereContactFilter` (chained after Jitter2's triangle edge filter) instead of
   Jitter2's auxiliary-point manifold, whose points sit ~1 % of the radius off that line and made resting balls spin
-  away. Sphere against box is exact (closest point on the box); speculative contacts are Jitter2's.
+  away. Sphere against box is exact (closest point on the box); Jitter2 has no speculative contacts since 2.13 (`RigidBody3D.Ccd` turns on its swept CCD, `EnableCcd`).
 - **Gravity scale**: native in Box2D; in Jitter2 bodies with a scale other than 0/1 opt out of world gravity and get
   `mass · g · scale` as a force each step.
 

@@ -1,8 +1,9 @@
-// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 816 bytes).
+// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 848 bytes).
 // Binding 1 of the same set is the lights UBO (lights.slang, default LIGHTS_SET 0 / LIGHTS_BINDING 1), bindings 2-4 the
 // sky lighting (environment.slang), binding 5 the screen-space occlusion (ambient_occlusion.slang: AO, contact shadow,
 // bent normal), binding 6 the light probe volume (probes.slang, ADR 0170), binding 7 the terrain macro texture
-// (terrain_macro.slang, ADR 0175: a sampled image without a sampler of its own).
+// (terrain_macro.slang, ADR 0175: a sampled image without a sampler of its own), bindings 8-9 the decals, binding 10 the
+// opaque screen-space reflection chain (ssr.slang, ADR 0299: a sampled image read with Load).
 // With TAA (ADR 0163) projection, viewProjection and invProjection are jittered; prevViewProjection is last frame's
 // unjittered matrix and jitter holds both frames' offsets (unjitterClip, velocityFromClip below).
 // Matrices are the C# System.Numerics values (row-major layout): transform with mul(v, M).
@@ -52,6 +53,9 @@ struct FrameData
     float4 cloudSunDirection; // xyz = world direction towards the sun
     float4 cloudMoon;         // rgb = the moon's illuminance at the clouds (linear)
     float4 cloudMoonDirection; // xyz = world direction towards the moon
+    // Opaque screen-space reflections at binding 10 (ADR 0299, ssr.slang; all 0 without them).
+    float4 screenReflections;     // x = iterations, y = thickness (m), z = distance cap (m, 0 = screen edge), w = chain levels
+    float4 screenReflectionsFade; // x = the roughness the fade starts at, y = the roughness cutoff
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
