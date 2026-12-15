@@ -716,6 +716,9 @@ Measured on an Apple M5 with MoltenVK:
     `spatial-shaders-taa` (a procedural world-space ground, multimesh stalks swaying by `TIME` and `INSTANCE_CUSTOM` with
     swaying shadows, a dissolve cutout from a `.mfres` with cut shadows, a rim next pass and overlay; picks through a
     vanished dissolve; the stalks must move between frames 30 and 50), and an allocation gate.
+  - Issue #262 ([SpatialCullTests.cs](../../Tests/MainframeEngine.RenderTests/SpatialCullTests.cs)): `spatial-cull` and
+    `spatial-cull-taa` (back faces of an opaque `Cull.Disabled` spatial shader, as an override and as a surface's own
+    material, drawn with and without the depth prepass, picked and casting shadows; a single-sided control culled in all).
 
 ## Levels of detail and decals (G6.4, G6.5)
 
