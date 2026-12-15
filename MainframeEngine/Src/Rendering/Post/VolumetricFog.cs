@@ -40,15 +40,16 @@ internal readonly record struct VolumetricFogSettings(
 /// scene depth (no prepass needed):
 /// <list type="number">
 /// <item><c>Post/VolumetricFogMarch</c> at half resolution (quarter at <see cref="VolumetricFogQuality.Medium"/>, ADR
-/// 0276): from the camera to the surface (or <see cref="VolumetricFogSettings.Length"/>), <see cref="Steps"/> steps
+/// 0276): along each texel's centre ray (unjittered) from the camera to the surface (or
+/// <see cref="VolumetricFogSettings.Length"/>), <see cref="Steps"/> steps
 /// (<see cref="MediumSteps"/> at Medium) spaced by the detail spread and offset per pixel
 /// (and per frame, with temporal reprojection) by interleaved gradient noise. Per step the height fog's density × the
 /// density × a wind-drifted 32³ noise; the sun's visibility from one comparison tap of its cascade (or the far shadow);
 /// Henyey–Greenstein in-scattering, the sky's ambient light (× ambient inject) and emission, integrated as Hillaire
 /// (2015) does. RGBA16F: in-scattered light (rgb), transmittance (a).</item>
 /// <item><c>Post/VolumetricFogTemporal</c> at the march's resolution (with temporal reprojection): the previous result
-/// reprojected through last frame's view-projection, clipped to the 3 × 3 neighbourhood's variance box, blended by
-/// the reprojection amount; a ping-pong history in the pool.</item>
+/// reprojected from the texel's centre ray through last frame's view-projection, clipped to the 3 × 3 neighbourhood's
+/// variance box, blended by the reprojection amount; a ping-pong history in the pool.</item>
 /// <item><c>Post/VolumetricFogComposite</c> at full resolution: a depth-aware upsample, <c>colour · T + in-scatter</c>
 /// (the sky × <see cref="VolumetricFogSettings.SkyAffect"/>), written back with
 /// <see cref="PostEffectContext.CopyToSceneColor"/>.</item>
