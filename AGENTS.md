@@ -124,6 +124,10 @@ repo's `just forest` runs `Forest Demo.app`).
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
   `Resources/CurveBaker.cs`; moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/design/paths.md`
+- Water (G8c, `docs/design/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
+  `WaterQueries`; `Ocean3D`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298),
+  `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
+  with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
 - `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,
   `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (one dependency, `Complete` helps), `IJobChunk` (thread
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the

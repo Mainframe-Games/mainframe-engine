@@ -7,7 +7,8 @@ G6.3 particles for spray; G6.6's depth prepass), [Shaders](../shaders.md)
 ([ADR 0144](../../../memory/decisions/0144-slang-shader-language.md)) · **Related:**
 [Procedural trees](../procedural-trees.md) (G8b: the shared wind), [Forest showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) (G8d: streams,
 fog), [Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools) (G7: handle style), [Mobile core](mobile.md) (TBDR rules),
-[Audio](../audio.md), [ADR 0149](../../../memory/decisions/0149-terrain-trees-water-engine-features.md)
+[Audio](../audio.md), [ADR 0149](../../../memory/decisions/0149-terrain-trees-water-engine-features.md) · **Open ocean:**
+G8c.10–G8c.11 shipped ([Water § Open ocean](../water.md#open-ocean)); G8c.12 [below](#open-ocean)
 
 ## Problem
 
@@ -62,7 +63,8 @@ both terrain profiles, then adds flowing water and a water material.
 
 ## Non-goals
 
-- Oceans, FFT or Gerstner waves, vertex displacement, tessellation, shallow-water simulation.
+- Oceans, FFT or Gerstner waves, vertex displacement, tessellation, shallow-water simulation. Lifted for one sea body
+  by [Open ocean](#open-ocean) (G8c.10–G8c.11 shipped, ADR 0298).
 - Interactive ripples (TerraBrush's ripple buffer), wakes, a splash system (games spawn particles).
 - Swimming, drowning, an engine buoyancy node ([decisions](#decisions)).
 - Underwater rendering beyond detection; planar reflections, reflection probes, refraction of transparent surfaces.
@@ -610,6 +612,22 @@ settled; **Decision:** is what to build.
    it keeps G8c.1 shader-free.
 8. **`Curve3D` up vectors.** Godot's `up_vector_enabled` matters for roads and rails, not rivers. **Decision:** keep tilt
    in the data; add up vectors when a road or path node needs them.
+
+## Open ocean
+
+**Status:** G8c.10 and G8c.11 shipped (2026-12-15, #258): see [Water § Open ocean](../water.md#open-ocean) for what was
+built and its "Changes from the proposal", and [ADR 0298](../../../memory/decisions/0298-open-ocean-gerstner-waves.md)
+for the decision (a 12-wave Gerstner sum; questions 2–8 took the recommended answers). G8c.12 waits for a game.
+
+### G8c.12: later, each only when a game asks
+
+- **Whitecaps** on crests where the Gerstner sum folds (its Jacobian falls below a threshold), as foam.
+- **Shallow-water damping:** waves shrink over shallow water. This needs a depth source in the vertex stage: a
+  game-baked mask texture over a rectangle, or the terrain's height layer.
+- **FFT waves** on the compute API (Tessendorf, three cascades): many more waves at the same per-pixel cost, if 12 are
+  not enough. CPU queries would then need a readback or a CPU replica.
+- **Per-view grids** for a second camera far from the first (split screen; the editor's viewport while a game camera
+  runs).
 
 ## Related
 

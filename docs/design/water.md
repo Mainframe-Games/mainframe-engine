@@ -5,7 +5,9 @@ The current state of water in the engine: `Curve3D`, `River3D` geometry and the 
 `SceneTextures`) and ponds from the terrain's water layer (G8c.1, G8c.4, G8c.7 subsets,
 [ADR 0159](../../memory/decisions/0159-watermaterial3d-and-stream-carving.md)); refraction, screen-space reflections and
 caustics through a [scene copy](#scene-textures), falls with spray (G8e.6,
-[ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md)). The full design (pond joins, the
+[ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md)); an [open ocean](#open-ocean): waves,
+distance-stable ripples and foam, surf and `Ocean3D` (G8c.10–G8c.11,
+[ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md)). The full design (pond joins, the
 editor tool, audio) is the proposal [future/water.md](future/water.md); what is not built is listed under
 [Not yet](#not-yet).
 
@@ -170,6 +172,7 @@ motion vectors; TAA keeps less history there instead of smearing the ripples).
 | Reflection | `ReflectionStrength` 1 |
 | Foam | `FoamTexture` (null: built-in), `FoamScale` 2 m, `ShoreFoamDistance` 0.15 m, `FoamStrength` 1 |
 | Edges | `SoftEdgeDistance` 0.1 m |
+| Ocean | `WaveHeight`, `WaveLength`, `WaveChoppiness`, `WaveSpread`, `WindResponse`, `WaveDisplacement`, `AntiTiling`, `MacroVariation`, `SurfFoamDepth`, `SurfPeriod`, `SurfBands`, `RibbonEdgeFoam`: all off by default, see [Open ocean](#open-ocean) |
 
 It reads `Custom0` per vertex: x = water column depth (m), yz = flow along the mesh's local X/Z (m/s; the vertex shader
 turns it into world XZ), w = foam. The fragment shader, in order:
@@ -369,6 +372,163 @@ var scale = WaterQueries.WadeSpeedScale(water.ImmersionAt(GlobalPosition));
 target = wish * (WalkSpeed * scale) + water.FlowAt(GlobalPosition) * FlowPush;   // FlowPush ≈ 0.3
 ```
 
+## Open ocean
+
+G8c.10–G8c.11, [ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md), asked for by
+[#258](https://github.com/Mainframe-Games/mainframe-engine/issues/258) (Walkaway's strategy camera, 70 m to 2300 m). A sea
+is `WaterMaterial3D` with the exports below, on a plain plane (G8c.10) or on an `Ocean3D` (G8c.11). Every new export
+defaults off. While all of `WaveHeight`, `AntiTiling`, `MacroVariation` and `SurfFoamDepth` are off (`waterOcean()` is
+false), the shaders take their old paths, so rivers, ponds and falls render as before (their goldens did not move).
+
+**Why.** Before this, the ripples were one normal map at two scales, each repeating once per `NormalScaleNear` /
+`NormalScaleFar`, with nothing fading a layer out with distance. At 50° FOV and 1080p, straight down, the 11 m layer
+showed 10 repeats across from 70 m and the 90 m layer a 42 × 75 grid from 2300 m; the plane did not move; shore foam
+was a 0.15 m pond band whose texture threshold vanished once the foam texture was mip-averaged; and a `PlaneMesh`'s
+UV.u put river-bank foam strips along a 40 km plane's X edges.
+
+```csharp
+// G8c.10: Walkaway's existing 40 km plane.
+var sea = new WaterMaterial3D
+{
+    RefractionEnabled = true, WaveHeight = 1.5f, AntiTiling = true, MacroVariation = 0.35f,
+    SurfFoamDepth = 1.2f, RibbonEdgeFoam = false,
+};
+
+// G8c.11: a camera-centred grid with the waves displaced; null Material = Ocean3D.DefaultMaterial.
+Root.AddChild(new Ocean3D { Position = new Vector3(0f, seaLevel, 0f) });
+float h = GetWorld3D()!.Water.SurfaceHeightAt(boat.GlobalPosition);
+```
+
+### Ocean exports
+
+| Group | Export (default; `Ocean3D.DefaultMaterial`) | Meaning |
+|---|---|---|
+| Waves | `WaveHeight` (0; 1.5 m) | significant wave height Hs (4 × the height's standard deviation); 0 = no waves |
+| Waves | `WaveLength` (60 m) | the longest of the 12 waves; each next one is 0.72 × as long (60 m down to 1.6 m) |
+| Waves | `WaveChoppiness` (0.6) | Gerstner steepness of the sum, 0 round to 1 sharp (never looping) |
+| Waves | `WaveSpread` (60°) | spread of the wave directions around `WorldEnvironment.WindDirection` |
+| Waves | `WindResponse` (0) | 0: the wind sets the direction only; 1: height × `WindStrength` |
+| Waves | `WaveDisplacement` (off; on) | displace the vertices too (`Water.vk.vert`), meant for `Ocean3D`'s grid |
+| Surface | `AntiTiling` (off; on) | hex-tile both ripple layers |
+| Surface | `MacroVariation` (0; 0.35) | ± fraction of ripple (340 m noise) and wave (1.9 km noise) strength |
+| Foam | `SurfFoamDepth` (0; 1.2 m) | column under which surf bands run toward the shore; 0 = none |
+| Foam | `SurfPeriod` (8 s) | seconds between bands, rounded to a whole divisor of the clock's hour; 0 = the longest wave's period |
+| Foam | `SurfBands` (3) | bands across the surf depth |
+| Foam | `RibbonEdgeFoam` (on; off) | the UV.u bank band (rivers want it; a `PlaneMesh`'s u runs across its whole width) |
+
+**Packing.** The values fill the material block's foliage slots, which water never used: foliage0 = wave height,
+length, choppiness, spread (radians); foliage1 = wind response, macro variation, anti-tiling, displacement; foliage2 =
+surf depth, surf period, surf bands, 1 without ribbon-edge foam. The UBO did not grow; `pbr.w` and foliage3 are free.
+
+### Waves
+
+`include/ocean_waves.slang` (`oceanWaves`) and its CPU replica `OceanWaves` (`Src/Scene/Nodes3D/Water/OceanWaves.cs`,
+the same tables; `OceanWavesTests` parses the shader to check them). Wave i has wavelength λᵢ = `WaveLength` × 0.72ⁱ,
+direction the wind's XZ turned by `WaveSpread` / 2 × a fixed table value in −1…1, a fixed phase, and the deep-water
+speed ω = √(g k) rounded to a whole number of turns per 3600 s, the wrap of the shader clock (`SceneTree.ShaderTime`),
+so the waves do not jump at the wrap. Amplitudes aᵢ ∝ λᵢ (the same steepness s = kᵢaᵢ for every wave), scaled so
+Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variation. Finch's steepness Qᵢ =
+`WaveChoppiness` / (12 s) sharpens crests without loops.
+
+- **Normals, every distance** (both water fragment shaders, through `waterSurface` in `include/water.slang`): the
+  analytic Gerstner normal, each wave weighted by `smoothstep(2f, 4f, λᵢ)` with f the pixel footprint in metres (from
+  the world XZ derivatives). The ripple layers are tangent to it. No texture is read: the fragment stage's image count
+  is unchanged.
+- **Lost slope is roughness** (Toksvig): the faded waves' slope variance, Σ (1 − wᵢ²) s² / 2, and the ripple layers'
+  (`kRippleVariance` 0.04, the built-in map's RMS slope², times what the mips average away once a layer's ripples fall
+  under 4 pixels) are added to α². From 2300 m the sun's highlight is a wide, dim streak, not a mirror.
+- **Displacement** (`WaveDisplacement`, `Water.vk.vert`): the same sum moves the world position. Each wave fades by
+  `smoothstep(4f, 8f, λᵢ)` with the vertex's pixel footprint, and by `smoothstep(2c, 4c, λᵢ)` with c the instance's
+  cell size (an `Ocean3D` patch's scale), so the grid never undersamples a wave. The rest position's XZ is a new
+  varying (`outBase`): normals and ripples are evaluated there and ride the waves. Water stays out of the depth prepass
+  and the velocity buffer; its TAA reactivity (ADR 0166) already keeps moving water from smearing.
+
+### Ripples, macro variation, foam and surf
+
+- **Hex-tiling** (`AntiTiling`): the terrain splat's hex-tiling (Mikkelsen 2022) moved to `include/hex_tiling.slang`,
+  shared by `TerrainSplat.vk.frag` (its goldens unchanged) and the water's two ripple layers: 12 normal-map taps instead
+  of 4. On the ocean path each ripple layer fades out as its repeat falls under 8 pixels and is then not sampled.
+- **Macro variation:** value noise at 340 m scales the near/far ripple balance, and at 1.9 km the wave height, by
+  1 ± `MacroVariation`.
+- **Foam that holds with distance** (ocean path only, question 8): each flow sample's foam is thresholded on its own,
+  then the threshold blends to its expected coverage for the mask, `kFoamCoverage` (a 16-entry table of the built-in
+  foam texture's histogram, `WaterTextures.FoamCoverage`, checked by `WaterTexturesTests`), by
+  `smoothstep(1, 4, log2 texels per pixel)`. Foam over the same mask covers the same share of the surface from 5 m and
+  from 2300 m.
+- **Surf bands** (`SurfFoamDepth > 0`): over columns shallower than `SurfFoamDepth`, `b = frac(column / depth × bands +
+  t / period)`; a narrow band of b adds to the foam mask, faded by `1 − column / depth`. Lines of constant b move toward
+  shallower water, so bands run up the beach and over the reef. With `RefractionEnabled` the column is the scene depth's
+  (a plain plane gets surf); without it, `Custom0.x`.
+- **Surf distance:** the refraction copy stores view depth in fp16 (its alpha, ADR 0173): steps of 0.25 m at 260 m and
+  2 m at 2300 m, coarser than a 1.2 m surf column. Surf bands therefore hold up close (tested at 70 m) and fade into
+  aliasing beyond about 200 m. An fp32 depth for level 0 of the copy would lift this
+  ([Not yet](#not-yet)).
+
+### `Ocean3D`
+
+`Src/Scene/Nodes3D/Water/Ocean3D.cs`, a `Node3D` and `IWaterBody3D` (`ripple` icon):
+
+| Export (default) | Meaning |
+|---|---|
+| `Material` (null) | null: `Ocean3D.DefaultMaterial`, shared (the ocean column above, refraction on) |
+| `BaseSpacing` (0.25 m) | vertex spacing of the finest level |
+| `PatchQuads` (32) | a level's ring is 4 × this cells a side (128) around a hole of half that |
+| `Extent` (20 km) | levels are added until a ring reaches it (12 at the defaults, about 300k triangles) |
+| `FallbackDepth` (50 m) | `Custom0.x` of every vertex, and the queries' column |
+| `LodBias` (1) | scales which levels are skipped below the camera (0: none) |
+
+- **Grid:** a geometry clipmap. Level L has cells of `BaseSpacing` × 2ᴸ and is snapped to twice its spacing around
+  `GetViewport().ActiveCamera3D`, so the finer level sits in its hole at one of four one-cell offsets. The grid is five
+  meshes: a full patch (the first drawn level) and four ring variants, each drawn as instances of one `MultiMesh` by an
+  internal, unowned `MultiMeshInstance3D` child that is never saved. `UpdateGrid` (each `OnProcess`) rewrites only the
+  instance transforms that moved and hides a variant no level uses (0 B per frame, tested).
+- **Seams:** one-cell skirts hang from every level's outer edge and every ring's hole edge, facing the camera inside
+  them. Where a coarser level's edge, which cannot follow the finer waves, stands above the finer one, the hole's
+  skirt fills the step; the outer skirt closes the horizon.
+- **Skipping levels:** levels whose cells are under a quarter of a pixel straight below the camera (× `LodBias`) are
+  skipped, and the first drawn level is the full patch (two levels skipped at 2300 m).
+- **Queries:** `TrySample` answers within ±`Extent` of the grid's centre. `SurfaceHeight` is sea level + the
+  unfiltered wave height on `SceneTree.ShaderTime` (the horizontal Gerstner shift inverted by 8 fixed-point steps,
+  under 5 mm off); `ColumnDepth` is `FallbackDepth`; `Flow` is zero. A higher body (a lagoon from the terrain's water
+  layer) wins. Far away the render drops short waves, a sub-pixel difference.
+- **One grid per node**, following one camera (question 5): other cameras see it centred on that camera.
+
+**`SceneTree.ShaderTime`** (public, read-only, wrapping at `SceneTree.ShaderTimePeriod` = 3600 s) is the clock
+`frame.clip.z` carries. `Engine` and `HeadlessHost` advance it before the tree ticks, so a query in `OnProcess` sees
+the time the frame renders with, and servers and clients agree.
+
+**`MultiMeshGpu`:** a multimesh rebuilt with the same instance count rewrites its instance buffer through the upload
+queue instead of creating a new one (the grid moves every frame the camera crosses a snap).
+
+### Changes from the proposal (open ocean)
+
+- **Rings, not GPU Gems blocks:** four ring variants and a full patch replace the 12 blocks, fix-ups and L-shaped trim;
+  the last level is not stretched to `Extent` (levels are added until a ring reaches it).
+- **Skirts on the hole's edge too:** outer skirts alone left cracks where a coarser ring stood above the finer level;
+  `OceanGridHasNoCracks` now sees the red floor through them and fails without the hole skirts.
+- **Vertex fade also by grid cell** (2–4 cells), not only by pixel: a 0.25 m grid cannot carry a 1.6 m wave at a
+  grazing angle.
+- **`WindResponse` defaults to 0** (question 2), so a new sea is not flat because `WindStrength` is 0.
+- **Ripple roughness** uses an analytic lost variance (`kRippleVariance` × the faded share), not the length of the
+  mip-averaged normal: the flow phases' blend shortens it on its own.
+- **Foam coverage** blends by log2 texels per pixel, and thresholds each flow sample before blending: thresholding
+  their blend narrowed its spread and lost a third of the coverage.
+- **`HeightAt` inverts in 8 steps**, not 3: each step shrinks the error by at most the choppiness, and 3 missed the
+  rendered surface by more than the queries test's tolerance.
+- **The clock advances before the tick**, not after: the rendered value is the same.
+- **Tests measure differently:** the tiling metric high-passes relative to the local mean, with waves off (Gerstner
+  waves correlate with themselves), an overhead sun and roughness 0.25 (a wide glint that shows the ripples); the wind
+  test uses an overhead sun (the sun's azimuth biased the structure tensor). Surf is tested at 70 m only, and coverage
+  with distance on a `Custom0` foam plane (5 m vs 2300 m), because of the fp16 scene-copy depth. The reef is a sloped
+  ridge with a 0.5 m crest; the cracks scene shows a red floor 40 m down through absorbing water, not a red clear
+  colour (the sky covers the clear colour).
+- **No GPU pass timing:** the render host has no per-pass GPU zone for water. Frame time instead (MoltenVK, M-series,
+  Release, the strategy view at 2300 m, 400 frames): 3840×2160, 14.0 ms with the issue's settings and 24.8 ms with the
+  ocean exports (`AntiTiling` and the waves about 4.5 ms each, macro and surf under noise); 1920×1080, 8.4–9.2 ms
+  either way (not GPU bound).
+- **No `OceanWaves.Sample10k` benchmark** in `baseline.json`: the allocation gate covers queries (0 B), and the
+  baseline is recorded on a quiet machine.
+
 ## Changes from the proposal (editing)
 
 - No separate `River3DTool` on the viewport-tool API (ADR 0270): rivers join the curve tool, which already edits
@@ -398,6 +558,11 @@ palette sheet; Faceted ponds draw with `WaterMaterial3D` for now) (G8c.3); audio
 splat's fragment stage has no image to spare and its vertices no stream for a wetness value; ADR 0279); particles for
 spray (G6.3). Refracted transparent surfaces behind water are not
 in the copy (as in Godot). Pond surfaces have no LOD levels. Buoyancy stays a sample.
+
+The ocean's G8c.12 ([future/water.md](future/water.md#g8c12-later-each-only-when-a-game-asks)): whitecaps,
+shallow-water damping, FFT waves, per-view grids. Also not yet: surf beyond about 200 m (an fp32 depth for level 0 of
+the scene copy), distance-stable foam for rivers and ponds (it would move their goldens), and an `OceanWaves`
+benchmark in `baseline.json`.
 
 ## Tests
 
@@ -432,10 +597,27 @@ for ambient and reflections, the sun ahead (glints); golden at frame 30 (fixed s
 (carve record, water at the centre, bed under the surface, the pond's surface height and node, the material), and a 0 B
 allocation gate while the camera orbits.
 
+Ocean (ADR 0298): `OceanWavesTests` (Hs within 10 % over 10,000 points and 60 s, seamless across the clock's wrap,
+directions follow the wind, the tables equal the shader's, whole turns per hour and no looping crests, `HeightAt`
+within 5 mm over 400 points, clock periods dividing the hour, `SceneTree.ShaderTime` advancing and wrapping),
+`Ocean3DTests` (every level drawn once under a low camera, two skipped at 2300 m, levels nesting without gaps or
+overlaps, a patch's hole and inward skirts, the grid not saved, wave-height queries, 0 B while the camera flies and
+zooms), `WaterMaterial3DTests` (ocean exports off by default and round-tripping, their packing, the foam-coverage table
+equal to the texture's and the shader's). Render ([`OceanRenderTests`](../../Tests/MainframeEngine.RenderTests/OceanRenderTests.cs),
+host scenes `ocean-*`; an island with a beach, a lagoon and a reef, a 40 km plane or an `Ocean3D`): goldens of the
+strategy view at 70 m, 260 m and 2300 m (`ocean`) and of `Ocean3D`'s waves (`ocean-waves`); no ripple repeat
+straight down at all three heights (autocorrelation under 0.2) while today's look scores above 0.5 (`ocean-tiling`,
+`ocean-tiling-today`); crests turning 90° ± 15° with the wind; a calm sea with `WindResponse` 1 and no wind equal to
+one without waves; surf on the beach and reef and none in the lagoon at 70 m; foam coverage within ±25 % from 5 m and
+2300 m; no edge bands with `RibbonEdgeFoam` off; queries matching the rendered surface; no cracks over 120 frames of
+flight; 0 B per frame while flying and zooming (after one fly cycle uploads every variant); no validation warnings
+through a resize. The existing water and terrain goldens did not move.
+
 ## Related
 
 [Physics](physics.md) · [Materials & meshes](materials-and-meshes.md) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) ·
 [future/water.md](future/water.md) · [ADR 0149](../../memory/decisions/0149-terrain-trees-water-engine-features.md) ·
 [ADR 0155](../../memory/decisions/0155-curve3d-river3d-forest-project.md) ·
 [ADR 0159](../../memory/decisions/0159-watermaterial3d-and-stream-carving.md) ·
-[ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md) · [Post-processing](post-processing.md)
+[ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md) ·
+[ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md) · [Post-processing](post-processing.md)
