@@ -60,7 +60,12 @@ supersedes proposal PR #271.
 
 ## Verified
 
-- GATES_PLACEHOLDER
+- On the branch merged with `origin/main` (#272–#274): `just build` and Release `-warnaserror -p:CompileShaders=false`
+  (0 warnings), `just format-check`, `just shaders` + `just shaders-check` (171 shaders, 0 stale), `just workflow-check`:
+  pass. `just test`: 4024 passed, 3 skipped. `just test-render` (moltenvk): 275/275, no missing goldens; existing
+  water and terrain goldens unchanged; the four new ocean goldens inspected.
+- `OceanGridHasNoCracks` fails with the skirts flattened (45–57 red pixels per frame) and passes with them.
+- `just docs-build`: pass.
 
 ## Not verified
 
