@@ -348,6 +348,27 @@ sequenceDiagram
 - **Comparing drivers at one resolution.** `--scale 1` on a Mac renders 320×240, the size of the lavapipe frames, so
   MoltenVK and lavapipe output can be diffed pixel for pixel.
 
+### Running them
+
+Targeted while developing, the full suite once before pushing:
+
+```sh
+just test-render-filter Water          # a bare word: FullyQualifiedName~Water (seconds to a few minutes)
+just test-render-filter "FullyQualifiedName~TaaTests|FullyQualifiedName~TaauTests"
+just test-render                       # the whole suite (about 20 minutes on an M-series Mac), once before the push
+```
+
+#### Render lock
+
+`just test-render`, `test-render-filter`, `golden-update` and `render-tests-linux` run through
+[`build/render-lock.sh`](../../build/render-lock.sh), which holds one machine-wide lock for the command:
+`flock(2)` on `~/.cache/mainframe/render.lock` (`$XDG_CACHE_HOME/mainframe`), through Perl since macOS has no `flock(1)`.
+Worktrees then queue for the one GPU instead of sharing it: five render suites at once on one Mac made each 2–3× slower
+and broke timing and allocation checks. A second run prints `waiting for render lock held by <checkout> (pid, command,
+since)` and waits; the lock belongs to the open file, so a run that is killed or crashes releases it. The Docker suite
+takes the same lock, as lavapipe under emulation fills every core. CI calls `dotnet test` directly and takes no lock;
+Windows recipes run without it.
+
 ### Frame capture
 
 `Engine.CaptureFrame()` (requires `EngineOptions.EnableFrameCapture`) asks the renderer to copy the
@@ -380,23 +401,23 @@ commit them with the change that caused them. PNGs are stored in Git LFS.
 
 #### Recording goldens
 
-`moltenvk`: `just golden-update` on a Mac. `lavapipe` (any change to rendered output needs both sets): locally with
-Docker ([Linux tests in Docker](#linux-tests-in-docker)) — `git rm` the `lavapipe` goldens whose output changed on
-purpose (a new scene has none), then from the repository root:
+`moltenvk`: `just golden-update` on a Mac. `lavapipe` (any change to rendered output needs both sets): from CI, with no
+local Docker run. Push the branch (`git rm` the `lavapipe` goldens whose output changed on purpose first; a new scene has
+none); the render-tests jobs pass, list each frame without a golden as a `No golden` warning, and upload it in their
+`render-tests-<shard>` artifacts. Then
+
+```sh
+gh run list --workflow ci.yml --branch "$(git branch --show-current)"   # the run's id
+just goldens-from-ci <run-id>   # its new-goldens/lavapipe/*.png into Goldens/lavapipe/ (new or replaced, listed)
+```
+
+([`build/goldens-from-ci.sh`](../../build/goldens-from-ci.sh); about a minute.) Locally with Docker instead
+([Linux tests in Docker](#linux-tests-in-docker)), from the repository root:
 
 ```sh
 just render-tests-linux        # optionally: just render-tests-linux --filter "FullyQualifiedName~SceneTests"
 cp artifacts/linux/render-tests/new-goldens/lavapipe/*.png Tests/MainframeEngine.RenderTests/Goldens/lavapipe/
 just render-tests-linux        # every test passes and "Every compared frame has a golden."
-```
-
-Without Docker, use CI: on a branch (never `main` or `feature/*`), commit the removals and push, then
-
-```sh
-run=$(gh workflow run ci.yml --ref "$(git branch --show-current)" | grep -oE '[0-9]+$') # prints the run's URL
-gh run watch "$run" --exit-status
-rm -rf /tmp/rt && gh run download "$run" -p 'render-tests-*' -D /tmp/rt # one artifact per shard
-cp /tmp/rt/render-tests-*/artifacts/render-tests/new-goldens/lavapipe/*.png Tests/MainframeEngine.RenderTests/Goldens/lavapipe/
 ```
 
 Then **look at every copied PNG** next to its `moltenvk` golden: the only allowed differences are the ones listed
@@ -439,7 +460,7 @@ Lavapipe output changes with the Mesa/LLVM version in the runner image (recorded
 | Gate | Rule | Where |
 |---|---|---|
 | Validation | 0 warnings and 0 errors from `VK_LAYER_KHRONOS_validation`, including teardown (leaks, in-use destruction) | every scene |
-| Allocation | 0 managed bytes (`GC.GetAllocatedBytesForCurrentThread` on the main thread, plus the [job workers](jobs.md)' own totals, `JobScheduler.WorkerAllocatedBytes`) over 300 frames after 120 warm-up frames, host run with `DOTNET_TieredCompilation=0` | `jobs` scene (`JobsScheduledInPhysicsAndCompletedInProcessAllocateNothing`: a chain scheduled in the physics step and completed in process); `showcase` scene, and again with `--profile` (`ShowcaseRecordingTheProfilerAllocatesNothing`: scopes on every engine path, GPU zones, counters, the overlay section's refresh; also 0 unbalanced scopes and 0 dropped events); `gamehost` run (a real `GameHost`, real audio device), and again with `--stream` (`GameHostStreamingProfilerFramesToTheEditorAllocatesNothing`) |
+| Allocation | 0 managed bytes (`GC.GetAllocatedBytesForCurrentThread` on the main thread, plus the [job workers](jobs.md)' own totals, `JobScheduler.WorkerAllocatedBytes`) over 300 frames after 120 warm-up frames, host run with `DOTNET_TieredCompilation=0` (`HostRunner` sets it for every `--alloc` run); a failing run lists its first allocating frames (`AllocatingFrames`: bytes and frame time) in the test output | `jobs` scene (`JobsScheduledInPhysicsAndCompletedInProcessAllocateNothing`: a chain scheduled in the physics step and completed in process); `showcase` scene, and again with `--profile` (`ShowcaseRecordingTheProfilerAllocatesNothing`: scopes on every engine path, GPU zones, counters, the overlay section's refresh; also 0 unbalanced scopes and 0 dropped events); `gamehost` run (a real `GameHost`, real audio device), and again with `--stream` (`GameHostStreamingProfilerFramesToTheEditorAllocatesNothing`) |
 
 The debug messenger listens to WARNING and ERROR only, with a static `[UnmanagedCallersOnly]` callback,
 and records into `IVulkanContext.Validation` (`VulkanValidationLog`: counters plus the first 64
@@ -448,7 +469,20 @@ messages). Without the layers installed the validation gate skips locally and fa
 The allocation gate's host runs without tiered compilation: tier-0 code of some generic BCL methods allocates where
 the optimized code does not (the interpolated-string handlers' `AppendFormatted<T>` boxes each value until the
 background JIT promotes it), and when that promotion lands depends on timing, so with tiering about one run in three
-measured a few dozen frames of tier-0 text formatting. The gate checks the optimized code the steady state runs.
+measured a few dozen frames of tier-0 text formatting. The gate checks the optimized code the steady state runs. Until
+2026-12 only a few tests passed the variable and the other gates ran tiered; under CPU load (several worktrees' suites
+at once) the probe-relight and 50k-multimesh gates measured a few hundred bytes (696 B over 120 frames) that never showed
+alone, which fits tier-0 code still running when the starved background JIT is late, so `HostRunner` now sets it for
+every `--alloc` run.
+
+`LightProbeTests.FoliageLeavesPassTheirTranslucencyToTheBake` failed in full runs only: tree presets are loaded and
+released by many parallel test classes, and `Resource.Release` dropped its count outside the loader's lock, so a
+release racing another thread's `Load` lost a reference (fixed in `ResourceLoader.Release`;
+`SerializationTests.LoadsAndReleasesOnManyThreadsKeepTheCountExact`). Unit-test classes that clear the process-wide
+loader cache (`ResourceLoader.ClearCache`, also `HeadlessHost.Dispose`) belong to the `SerialResources` collection: run
+in parallel, a clear between another test's `Load` and `Release` drops the reference it holds. Wall-clock
+budgets in unit tests take the fastest of several windows (`Polygon2DSkinningTests`): other test threads preempt a
+window now and then, while a real slowdown is in every one.
 
 Per-frame code must not allocate: use static lambdas with state (`ShadowSystem.RenderShadows<TState>`),
 cached arrays, and bound numbers formatted by the RML (dev overlay panels bind `int`/`float`, not strings). Unit-test

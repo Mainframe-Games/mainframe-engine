@@ -16,6 +16,12 @@ public abstract class RenderTestGame : Engine
     private uint _pendingCapture;
     private long _allocationStart;
     private long? _allocatedBytes;
+    // A failing window's first allocating frames (the bytes between two updates, and how long that frame took).
+    private readonly uint[] _allocatingFrames = new uint[8];
+    private readonly long[] _allocatingFrameBytes = new long[8];
+    private readonly double[] _allocatingFrameMs = new double[8];
+    private int _allocatingFrameCount;
+    private long _allocationPrevious, _allocationPreviousTimestamp;
     private readonly List<double> _frameTimes = [];
     private readonly List<double> _cpuFrameTimes = [];
     private long _lastFrameTimestamp;
@@ -121,9 +127,25 @@ public abstract class RenderTestGame : Engine
             {
                 var workers = Jobs.WorkerAllocatedBytes; // first: its first read initialises the Jobs type
                 _allocationStart = GC.GetAllocatedBytesForCurrentThread() + workers;
+                _allocationPrevious = _allocationStart;
+                _allocationPreviousTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
             }
-            else if (frame == (uint)(_host.AllocationWarmupFrames + _host.AllocationMeasuredFrames + 1))
-                _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() + Jobs.WorkerAllocatedBytes - _allocationStart;
+            else if (frame > (uint)_host.AllocationWarmupFrames + 1 && frame <= (uint)(_host.AllocationWarmupFrames + _host.AllocationMeasuredFrames + 1))
+            {
+                var total = GC.GetAllocatedBytesForCurrentThread() + Jobs.WorkerAllocatedBytes;
+                var now = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (total != _allocationPrevious && _allocatingFrameCount < _allocatingFrames.Length)
+                {
+                    _allocatingFrames[_allocatingFrameCount] = frame - 1;
+                    _allocatingFrameBytes[_allocatingFrameCount] = total - _allocationPrevious;
+                    _allocatingFrameMs[_allocatingFrameCount++] = System.Diagnostics.Stopwatch.GetElapsedTime(_allocationPreviousTimestamp, now).TotalMilliseconds;
+                }
+
+                _allocationPrevious = total;
+                _allocationPreviousTimestamp = now;
+                if (frame == (uint)(_host.AllocationWarmupFrames + _host.AllocationMeasuredFrames + 1))
+                    _allocatedBytes = total - _allocationStart;
+            }
         }
 
         // Frame time: wall clock between consecutive updates (one per rendered frame, VSync off).
@@ -396,6 +418,8 @@ public abstract class RenderTestGame : Engine
             RenderedFrames = RenderedFrameCount,
             AllocatedBytes = _allocatedBytes,
             MeasuredFrames = _allocatedBytes is null ? 0 : _host.AllocationMeasuredFrames,
+            AllocatingFrames = [.. Enumerable.Range(0, _allocatingFrameCount).Select(i => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"frame {_allocatingFrames[i]}: {_allocatingFrameBytes[i]} B in {_allocatingFrameMs[i]:0.0} ms"))],
             Captures = _captures,
             ContentScale = _host.Scale,
             SceneCheckFailures = _checkFailures,

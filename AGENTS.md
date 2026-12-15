@@ -13,8 +13,10 @@ Local commands are `just` recipes (run `just` to list them); CI calls `dotnet` d
 just build            # dotnet build MainframeEngine.slnx — 0 warnings, warnings are errors
 just test             # engine unit tests (Tests/MainframeEngine.Tests)
 just test-render      # render tests: goldens + validation gate + allocation gate (needs a GPU/display; the editor's live in its repo)
+just test-render-filter Water  # only the render tests a filter matches (a bare word = FullyQualifiedName~word)
 just test-linux       # CI's Linux unit tests in Docker (x86_64 ubuntu:24.04)
 just render-tests-linux  # render tests on lavapipe in Docker: checks/records the `lavapipe` goldens locally
+just goldens-from-ci <run-id>  # a CI run's lavapipe frames without a golden → Goldens/lavapipe (review them)
 just demo             # the Demo game: dotnet run --project Examples/Demo/Demo.Desktop (extra args: --scene Assets/Scenes/x.mfscene, ...)
 just demo-screenshots # one PNG per Demo scene in docs/images/demo (README Showcase); `just qa` is an alias
 just golden-update    # re-record render-test goldens for this driver; inspect the PNGs before committing
@@ -73,6 +75,11 @@ Every file extension the engine, editor, video library or tools define starts wi
 `.mfmeta`, …; ADR 0249, `docs/design/asset-pipeline.md#file-extensions`). Add new ones to `FileExtensions`;
 `FileExtensionRuleTests` fails on an extension constant without the prefix. The legacy names (`.mscene`, `.mres`,
 `.meta`, …) are read only through `FileExtensions` and renamed by the editor's `FileExtensionMigration`.
+
+Render tests are tiered: run your subsystem's with `just test-render-filter <expr>` while developing, and the full
+`just test-render` once before pushing. The render recipes (and `render-tests-linux`) hold one machine-wide lock
+(`build/render-lock.sh`), so worktrees queue for the GPU instead of slowing and flaking each other. Record `lavapipe`
+goldens from the branch's CI run with `just goldens-from-ci <run-id>` rather than a local Docker run.
 
 Rendering changes must keep the render tests green; if output changes intentionally, run
 `just golden-update`, inspect the PNGs and commit them (see `docs/design/testing.md`). Per-frame code

@@ -268,7 +268,8 @@ flowchart LR
   `Instantiate<T>()` casts the root.
 - `ResourceLoader.Load<T>(pathOrUid)` loads `.mfscene`/`.mfres` files, caches them by UID (and path) and adds
   a reference; `Resource.Release()` drops it and the last release evicts the resource (`OnUnloaded`, once,
-  which also releases the external resources it loaded). `ClearCache()` runs at engine shutdown. A
+  which also releases the external resources it loaded). Both are thread-safe: the count changes and the last
+  release evicts under the cache's lock, `OnUnloaded` runs outside it. `ClearCache()` runs at engine shutdown. A
   `PackedScene` holds one reference on each external resource and sub-scene it uses — including those of
   content it had before a re-save, which live instances may still use — until it unloads.
   `SceneTree.ChangeSceneToFile` holds the scene's reference while the scene is current.
