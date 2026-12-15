@@ -76,7 +76,8 @@ public readonly struct ShL2Rgb
 {
     private readonly Vector3[] _c;
 
-    private ShL2Rgb(Vector3[] coefficients) => _c = coefficients;
+    /// <summary>Wraps nine coefficients (no copy: the relight swaps sky buffers without allocating).</summary>
+    internal ShL2Rgb(Vector3[] coefficients) => _c = coefficients;
 
     /// <summary>The nine RGB coefficients (a copy).</summary>
     public Vector3[] Coefficients => (Vector3[])(_c ?? new Vector3[9]).Clone();
@@ -85,21 +86,49 @@ public readonly struct ShL2Rgb
     public static ShL2Rgb Uniform(Vector3 radiance)
     {
         var c = new Vector3[9];
-        c[0] = radiance * (4f * MathF.PI * SphericalHarmonics.Y0);
+        UniformInto(radiance, c);
         return new ShL2Rgb(c);
+    }
+
+    /// <summary>A uniform environment into <paramref name="coefficients"/> (nine).</summary>
+    internal static void UniformInto(Vector3 radiance, Span<Vector3> coefficients)
+    {
+        coefficients[..9].Clear();
+        coefficients[0] = radiance * (4f * MathF.PI * SphericalHarmonics.Y0);
     }
 
     /// <summary>Projects <paramref name="radiance"/> sampled in <paramref name="samples"/> Fibonacci directions.</summary>
     public static ShL2Rgb Project(Func<Vector3, Vector3> radiance, int samples = 1024)
     {
         ArgumentNullException.ThrowIfNull(radiance);
-        ArgumentOutOfRangeException.ThrowIfLessThan(samples, 16);
         var c = new Vector3[9];
+        var function = new Delegate(radiance);
+        ProjectInto(ref function, c, samples);
+        return new ShL2Rgb(c);
+    }
+
+    /// <summary>An RGB function on the sphere for <see cref="ProjectInto"/> (a struct: no closure, no allocation).</summary>
+    internal interface IRadiance
+    {
+        Vector3 Radiance(Vector3 direction);
+    }
+
+    private readonly struct Delegate(Func<Vector3, Vector3> f) : IRadiance
+    {
+        public Vector3 Radiance(Vector3 direction) => f(direction);
+    }
+
+    /// <summary>Projects <paramref name="radiance"/> into <paramref name="coefficients"/> (nine), allocation-free.</summary>
+    internal static void ProjectInto<T>(ref T radiance, Span<Vector3> coefficients, int samples) where T : struct, IRadiance
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(samples, 16);
+        var c = coefficients[..9];
+        c.Clear();
         Span<float> basis = stackalloc float[9];
         for (var i = 0; i < samples; i++)
         {
             var d = SphericalHarmonics.FibonacciDirection(i, samples);
-            var value = radiance(d);
+            var value = radiance.Radiance(d);
             SphericalHarmonics.L2Basis(d, basis);
             for (var k = 0; k < 9; k++)
                 c[k] += value * basis[k];
@@ -108,7 +137,6 @@ public readonly struct ShL2Rgb
         var weight = 4f * MathF.PI / samples;
         for (var k = 0; k < 9; k++)
             c[k] *= weight;
-        return new ShL2Rgb(c);
     }
 
     /// <summary>The cosine-convolved value over π at <paramref name="normal"/>: the ambient colour a surface facing it sees.</summary>

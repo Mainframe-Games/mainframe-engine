@@ -28,7 +28,19 @@ public sealed record ProbeBakeSettings
     /// <summary>Threads (0: every core).</summary>
     public int MaxThreads { get; init; }
 
+    /// <summary>
+    /// A relightable bake (#261, ADR 0300): the sun's path to precompute visibility along. The bake also keeps its rays'
+    /// hits (<see cref="LightProbeData.Relight"/>), and its hash leaves out the sun and the sky (they change all day) but
+    /// takes the path. Null: a static bake.
+    /// </summary>
+    public ProbeSunPath? SunPath { get; init; }
+
+    /// <summary>Relightable bakes: rays per probe kept for the relight (8 … 64).</summary>
+    public int RelightRays { get; init; } = 32;
+
     internal int ResolvedBounceRays => BounceRays > 0 ? BounceRays : Math.Max(32, RaysPerProbe / 4);
+
+    internal int ResolvedRelightRays => Math.Clamp(RelightRays, 8, 64);
 }
 
 /// <summary>A finished bake: the data and what it cost.</summary>
@@ -73,10 +85,14 @@ internal static class ProbeBaker
     }
 
     /// <summary>The hash a bake of <paramref name="scene"/> on <paramref name="grid"/> with <paramref name="settings"/> stores (hex).</summary>
-    internal static string Hash(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings) => Hash(scene.ContentHash, grid, settings);
+    internal static string Hash(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground = null) =>
+        Hash(scene.ContentHash, grid, settings, ground);
 
-    /// <summary>The bake hash from a scene's <see cref="ProbeBakeScene.ContentHash"/> (or a fingerprint of the same inputs).</summary>
-    internal static string Hash(byte[] contentHash, ProbeGrid grid, ProbeBakeSettings settings)
+    /// <summary>
+    /// The bake hash from a scene's <see cref="ProbeBakeScene.ContentHash"/> (or a fingerprint of the same inputs), plus the
+    /// ground heights when they came from <see cref="LightProbeVolume.GroundHeight"/> (a new heightfield makes the bake stale).
+    /// </summary>
+    internal static string Hash(byte[] contentHash, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(contentHash);
@@ -88,15 +104,35 @@ internal static class ProbeBaker
         ];
         hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values));
         hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(grid.LayerHeights.AsSpan()));
+        if (ground is not null)
+            hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(ground.AsSpan()));
+        if (settings.SunPath is { } path)
+        {
+            Span<float> relight = [path.Latitude, path.DayOfYear, path.NorthDegrees, ProbeSunPath.Keys, settings.ResolvedRelightRays];
+            hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(relight));
+        }
+
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
     /// <summary>Bakes <paramref name="grid"/> in <paramref name="scene"/>; <paramref name="progress"/> gets 0 … 1.</summary>
     internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings,
         IProgress<float>? progress = null, CancellationToken cancellation = default) =>
-        Bake(scene, grid, settings, progress, cancellation, out _);
+        Bake(scene, grid, settings, null, progress, cancellation, out _);
 
     internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings,
+        IProgress<float>? progress, CancellationToken cancellation, out bool[] valid) =>
+        Bake(scene, grid, settings, null, progress, cancellation, out valid);
+
+    /// <summary>
+    /// Bakes with <paramref name="ground"/> as the ground under each column (terrain-following, from
+    /// <see cref="LightProbeVolume.GroundHeight"/>); null: the scene's terrain, else the grid origin's height.
+    /// </summary>
+    internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground,
+        IProgress<float>? progress, CancellationToken cancellation) =>
+        Bake(scene, grid, settings, ground, progress, cancellation, out _);
+
+    internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground,
         IProgress<float>? progress, CancellationToken cancellation, out bool[] valid)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -107,7 +143,10 @@ internal static class ProbeBaker
             throw new ArgumentException($"A terrain-following grid needs 1–{ProbeGrid.MaxLayers} layer heights.", nameof(grid));
         var watch = Stopwatch.StartNew();
         var probes = grid.ProbeCount;
-        var ground = GroundHeights(grid, scene);
+        var groundFromFunction = ground;
+        if (ground is not null && ground.Length != grid.ColumnCount)
+            throw new ArgumentException($"Expected {grid.ColumnCount} ground heights, got {ground.Length}.", nameof(ground));
+        ground ??= GroundHeights(grid, scene);
         var positions = new Vector3[probes];
         for (var z = 0; z < grid.CountZ; z++)
             for (var y = 0; y < grid.CountY; y++)
@@ -147,7 +186,8 @@ internal static class ProbeBaker
         foreach (var v in validMask)
             if (!v)
                 invalid++;
-        Dilate(grid, coefficients, validMask, 0, 4, OpenSky);
+        var neighbours = new byte[probes];
+        Dilate(grid, coefficients, validMask, 0, 4, OpenSky, neighbours);
         passSeconds.Add(passWatch.Elapsed.TotalSeconds);
 
         // 2. Bounces.
@@ -173,17 +213,26 @@ internal static class ProbeBaker
             passSeconds.Add(passWatch.Elapsed.TotalSeconds - passSeconds.Sum());
         }
 
-        // 3. Blur.
+        // 3. A relightable bake keeps its rays' hits and the sun's visibility at them along the path.
+        ProbeRelightData? relight = null;
+        if (settings.SunPath is { } sunPath)
+        {
+            relight = Record(scene, grid, ground, positions, validMask, neighbours, coefficients, settings, sunPath, options, ref rays);
+            passSeconds.Add(passWatch.Elapsed.TotalSeconds - passSeconds.Sum());
+        }
+
+        // 4. Blur.
         if (settings.Blur)
             Blur(grid, coefficients);
 
         var data = new LightProbeData
         {
-            BakeHash = Hash(scene, grid, settings),
+            BakeHash = Hash(scene, grid, settings, groundFromFunction),
             RaysPerProbe = settings.RaysPerProbe,
             Bounces = settings.Bounces,
         };
         data.SetData(grid, coefficients, ground);
+        data.Relight = relight;
         progress?.Report(1f);
         return new ProbeBakeResult(data, watch.Elapsed, probes, invalid, rays) { PassSeconds = passSeconds };
     }
@@ -303,7 +352,7 @@ internal static class ProbeBaker
             light += scene.SunRadiance * (cos * scene.SunTransmittance(p, ctx));
         }
 
-        light += Indirect(scene, grid, ground, source, p, n);
+        light += Indirect(scene.Sky, grid, ground, source, p, n);
         return albedo * light;
     }
 
@@ -320,12 +369,12 @@ internal static class ProbeBaker
             light += sun * (cos > 0f ? cos : -cos * transmission);
         }
 
-        light += Indirect(scene, grid, ground, source, p, n) + Indirect(scene, grid, ground, source, p, -n) * transmission;
+        light += Indirect(scene.Sky, grid, ground, source, p, n) + Indirect(scene.Sky, grid, ground, source, p, -n) * transmission;
         return albedo * light;
     }
 
     // Sky × the nearest probe's visibility + the nearest probe's bounce, around n.
-    private static Vector3 Indirect(ProbeBakeScene scene, ProbeGrid grid, float[] ground, float[] source, Vector3 p, Vector3 n)
+    internal static Vector3 Indirect(in ShL2Rgb sky, ProbeGrid grid, float[] ground, float[] source, Vector3 p, Vector3 n)
     {
         var probe = NearestProbe(grid, ground, p) * Per;
         var vis = Math.Clamp(SphericalHarmonics.L1Irradiance(source[probe], new Vector3(source[probe + 1], source[probe + 2], source[probe + 3]), n), 0f, 1f);
@@ -333,7 +382,7 @@ internal static class ProbeBaker
             SphericalHarmonics.L1Irradiance(source[probe + 4], new Vector3(source[probe + 5], source[probe + 6], source[probe + 7]), n),
             SphericalHarmonics.L1Irradiance(source[probe + 8], new Vector3(source[probe + 9], source[probe + 10], source[probe + 11]), n),
             SphericalHarmonics.L1Irradiance(source[probe + 12], new Vector3(source[probe + 13], source[probe + 14], source[probe + 15]), n));
-        return scene.Sky.Irradiance(n) * vis + Vector3.Max(bounce, Vector3.Zero);
+        return sky.Irradiance(n) * vis + Vector3.Max(bounce, Vector3.Zero);
     }
 
     /// <summary>The index of the probe nearest <paramref name="p"/> (clamped to the grid).</summary>
@@ -346,6 +395,144 @@ internal static class ProbeBaker
         return grid.Index(x, y, z);
     }
 
+    // ── Relightable bakes (#261, ADR 0300) ─────────────────────────────────────────────────────────────────────────
+
+    // Traces each valid probe's relight rays (their own Fibonacci set, rotation pass RecordPass) like a bounce pass,
+    // keeps every hit packed, and traces the sun's transmittance from it at each key of the path.
+    private static ProbeRelightData Record(ProbeBakeScene scene, ProbeGrid grid, float[] ground, Vector3[] positions, bool[] valid,
+        byte[] neighbours, float[] coefficients, ProbeBakeSettings settings, ProbeSunPath path, ParallelOptions options, ref long rays)
+    {
+        var probes = grid.ProbeCount;
+        var count = settings.ResolvedRelightRays;
+        var (rise, set) = path.Daylight();
+        var keyDirections = new Vector3[ProbeSunPath.Keys];
+        var daylight = set > rise;
+        for (var k = 0; k < ProbeSunPath.Keys; k++)
+            keyDirections[k] = path.SunDirection(rise + (set - rise) * k / (ProbeSunPath.Keys - 1));
+        var hits = new ulong[(long)probes * count];
+        var keys = new ulong[(long)probes * count];
+        var masks = new ulong[probes];
+        const int block = 32;
+        var blocks = (probes + block - 1) / block;
+        long traced = 0;
+        Parallel.For(0, blocks, options, () => new ProbeTraceContext(scene.InstanceCount), (b, _, ctx) =>
+        {
+            Span<float> visibility = stackalloc float[ProbeSunPath.Keys];
+            var end = Math.Min(probes, (b + 1) * block);
+            long local = 0;
+            for (var p = b * block; p < end; p++)
+            {
+                if (!valid[p])
+                    continue;
+                var position = positions[p];
+                var rotation = RandomRotation(settings.Seed, p, ProbeRelightData.RecordPass);
+                ulong mask = 0;
+                for (var r = 0; r < count; r++)
+                {
+                    var dir = Vector3.Transform(SphericalHarmonics.FibonacciDirection(r, count), rotation);
+                    var far = scene.ExitDistance(position, dir);
+                    var hit = new ProbeHit { T = far };
+                    var solid = scene.TraceSolid(position, dir, ref hit, ctx);
+                    local++;
+                    var u = Random01(settings.Seed, p, ProbeRelightData.RecordPass * 65536 + r);
+                    var eventTau = -MathF.Log(1f - u * 0.999999f);
+                    var eventT = -1f;
+                    var tree = -1;
+                    scene.Canopy(position, dir, solid ? hit.T : far, eventTau, ref eventT, ref tree, ctx, tauLimit: eventTau);
+                    ulong packed;
+                    Vector3 point, normal;
+                    bool leaf;
+                    if (eventT >= 0f && tree >= 0)
+                    {
+                        var (albedo, transmission) = scene.Leaf(tree);
+                        packed = ProbeRelightData.PackHit(eventT, -dir, albedo, leaf: true, transmission);
+                        point = position + dir * ProbeRelightData.HitDistance(packed);
+                        normal = -dir;
+                        leaf = true;
+                    }
+                    else if (solid && !hit.BackFace)
+                    {
+                        packed = ProbeRelightData.PackHit(hit.T, hit.Normal, hit.Albedo, leaf: false, 0f);
+                        normal = ProbeRelightData.HitNormal(packed);
+                        point = position + dir * ProbeRelightData.HitDistance(packed) + normal * 0.02f;
+                        leaf = false;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
+                    // The sun at each key, from the point the relight will light (the packed distance and normal).
+                    visibility.Clear();
+                    if (daylight)
+                    {
+                        for (var k = 0; k < ProbeSunPath.Keys; k++)
+                        {
+                            if (!leaf && Vector3.Dot(normal, keyDirections[k]) <= 0f)
+                                continue; // facing away: the relight multiplies by N·L = 0
+                            visibility[k] = scene.SunTransmittance(point, keyDirections[k], ctx);
+                            local++;
+                        }
+                    }
+
+                    mask |= 1ul << r;
+                    hits[(long)p * count + r] = packed;
+                    keys[(long)p * count + r] = ProbeRelightData.PackKeys(visibility);
+                }
+
+                masks[p] = mask;
+            }
+
+            Interlocked.Add(ref traced, local);
+            return ctx;
+        }, static _ => { });
+        rays += traced;
+
+        var start = new int[probes + 1];
+        var total = 0;
+        for (var p = 0; p < probes; p++)
+        {
+            start[p] = total;
+            total += System.Numerics.BitOperations.PopCount(masks[p]);
+        }
+
+        start[probes] = total;
+        var packedHits = new ulong[total];
+        var packedKeys = new ulong[total];
+        for (var p = 0; p < probes; p++)
+        {
+            var i = start[p];
+            for (var bits = masks[p]; bits != 0; bits &= bits - 1)
+            {
+                var r = System.Numerics.BitOperations.TrailingZeroCount(bits);
+                packedHits[i] = hits[(long)p * count + r];
+                packedKeys[i] = keys[(long)p * count + r];
+                i++;
+            }
+        }
+
+        return new ProbeRelightData
+        {
+            Grid = grid,
+            Ground = ground,
+            Positions = positions,
+            Valid = valid,
+            Neighbours = neighbours,
+            Raw = (float[])coefficients.Clone(),
+            HitMask = masks,
+            HitStart = start,
+            Hits = packedHits,
+            SunKeys = packedKeys,
+            Seed = settings.Seed,
+            Rays = count,
+            Path = path,
+            Rise = rise,
+            Set = set,
+            Bounces = Math.Max(1, settings.Bounces),
+            Blur = settings.Blur,
+        };
+    }
+
     // ── Fix-up and filtering ─────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -353,11 +540,13 @@ internal static class ProbeBaker
     /// its valid six neighbours, growing inwards until all are filled; probes with no valid probe anywhere get
     /// <paramref name="fallback"/>(k).
     /// </summary>
-    internal static void Dilate(ProbeGrid grid, float[] coefficients, bool[] valid, int offset, int count, Func<int, float> fallback)
+    internal static void Dilate(ProbeGrid grid, float[] coefficients, bool[] valid, int offset, int count, Func<int, float> fallback,
+        byte[]? usedNeighbours = null)
     {
         var filled = (bool[])valid.Clone();
         var next = new List<(int Probe, float[] Values)>();
         Span<int> neighbours = stackalloc int[6];
+        Span<int> bits = stackalloc int[6];
         while (true)
         {
             next.Clear();
@@ -371,20 +560,22 @@ internal static class ProbeBaker
                         if (filled[p])
                             continue;
                         var n = 0;
-                        if (x > 0) neighbours[n++] = grid.Index(x - 1, y, z);
-                        if (x + 1 < grid.CountX) neighbours[n++] = grid.Index(x + 1, y, z);
-                        if (y > 0) neighbours[n++] = grid.Index(x, y - 1, z);
-                        if (y + 1 < grid.CountY) neighbours[n++] = grid.Index(x, y + 1, z);
-                        if (z > 0) neighbours[n++] = grid.Index(x, y, z - 1);
-                        if (z + 1 < grid.CountZ) neighbours[n++] = grid.Index(x, y, z + 1);
+                        if (x > 0) { bits[n] = 0; neighbours[n++] = grid.Index(x - 1, y, z); }
+                        if (x + 1 < grid.CountX) { bits[n] = 1; neighbours[n++] = grid.Index(x + 1, y, z); }
+                        if (y > 0) { bits[n] = 2; neighbours[n++] = grid.Index(x, y - 1, z); }
+                        if (y + 1 < grid.CountY) { bits[n] = 3; neighbours[n++] = grid.Index(x, y + 1, z); }
+                        if (z > 0) { bits[n] = 4; neighbours[n++] = grid.Index(x, y, z - 1); }
+                        if (z + 1 < grid.CountZ) { bits[n] = 5; neighbours[n++] = grid.Index(x, y, z + 1); }
                         var sum = new float[count];
                         var used = 0;
+                        byte mask = 0;
                         for (var i = 0; i < n; i++)
                         {
                             var q = neighbours[i];
                             if (!filled[q])
                                 continue;
                             used++;
+                            mask |= (byte)(1 << bits[i]);
                             for (var k = 0; k < count; k++)
                                 sum[k] += coefficients[q * Per + offset + k];
                         }
@@ -393,6 +584,8 @@ internal static class ProbeBaker
                             continue;
                         for (var k = 0; k < count; k++)
                             sum[k] /= used;
+                        if (usedNeighbours is not null)
+                            usedNeighbours[p] = mask;
                         next.Add((p, sum));
                     }
                 }
@@ -466,11 +659,11 @@ internal static class ProbeBaker
         return x;
     }
 
-    private static float Random01(int seed, int probe, int sample) =>
+    internal static float Random01(int seed, int probe, int sample) =>
         (Hash(Hash(Hash((uint)seed) ^ (uint)probe) ^ (uint)sample) >> 8) * (1f / 16777216f);
 
     // A uniformly random rotation (Shoemake): probe and pass decorrelate the Fibonacci sets of neighbours and passes.
-    private static Quaternion RandomRotation(int seed, int probe, int pass)
+    internal static Quaternion RandomRotation(int seed, int probe, int pass)
     {
         var u1 = Random01(seed, probe, -1 - pass * 3);
         var u2 = Random01(seed, probe, -2 - pass * 3) * 2f * MathF.PI;

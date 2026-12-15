@@ -482,4 +482,135 @@ public class LightProbeTests
         floor.Position = new Vector3(0f, -2f, 0f);
         Assert.False(volume.IsBakeCurrent());
     }
+
+    // ── Ground height function (#261 phase 1) ────────────────────────────────────────────────────────────────────
+
+    private static T Add<T>(Node root, T node) where T : Node
+    {
+        root.AddChild(node);
+        return node;
+    }
+
+    private static LightProbeVolume FollowingVolume(string name, Node root) =>
+        Add(root, new LightProbeVolume
+        {
+            Name = name,
+            Layout = ProbeLayout.TerrainFollowing,
+            Position = new Vector3(0f, 1f, 0f),
+            Size = new Vector3(8f, 0f, 8f),
+            ProbeSpacing = new Vector3(4f, 0f, 4f),
+            LayerHeights = [0.5f, 2f],
+            RaysPerProbe = 16,
+            Bounces = 0,
+        });
+
+    [Fact]
+    public void AGroundHeightFunctionPlacesTerrainFollowingColumns()
+    {
+        var root = new Node3D { Name = "Root" };
+        var volume = FollowingVolume("Following", root);
+        volume.GroundHeight = (x, z) => 0.1f * x + 3f;
+        var data = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        var grid = data.Grid;
+        Assert.Equal(9, grid.ColumnCount);
+        for (var z = 0; z < grid.CountZ; z++)
+        {
+            for (var x = 0; x < grid.CountX; x++)
+            {
+                var wx = grid.Origin.X + x * grid.Spacing.X;
+                var ground = data.Ground[grid.Column(x, z)];
+                Assert.Equal(0.1f * wx + 3f, ground, 5);
+                for (var y = 0; y < grid.CountY; y++)
+                    Assert.Equal(ground + grid.LayerHeights[y], grid.Position(x, y, z, ground).Y, 5);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheGroundHeightFunctionWinsOverATerrain()
+    {
+        var root = new Node3D { Name = "Root" };
+        root.AddChild(RollingTerrain());
+        var volume = FollowingVolume("OverTerrain", root);
+        volume.GroundHeight = (_, _) => 50f;
+        var data = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        foreach (var g in data.Ground)
+            Assert.Equal(50f, g);
+    }
+
+    [Fact]
+    public void ChangingTheGroundHeightMakesTheBakeStale()
+    {
+        var root = new Node3D { Name = "Root" };
+        var volume = FollowingVolume("Stale", root);
+        volume.GroundHeight = (x, z) => 0.05f * z;
+        volume.Bake(cancellation: TestContext.Current.CancellationToken);
+        Assert.True(volume.IsBakeCurrent());
+        volume.GroundHeight = (x, z) => 0.05f * z + 1f;
+        Assert.False(volume.IsBakeCurrent());
+    }
+
+    [Fact]
+    public void TheGroundHeightIsSampledOnTheMainThread()
+    {
+        var tree = new SceneTree { EditMode = true };
+        var root = new Node3D { Name = "Scene" };
+        var volume = FollowingVolume("Threads", root);
+        var main = Environment.CurrentManagedThreadId;
+        var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
+        volume.GroundHeight = (x, z) =>
+        {
+            threads.Add(Environment.CurrentManagedThreadId);
+            return x * 0.01f;
+        };
+        tree.Root.AddChild(root);
+        volume.BakeInBackground();
+        for (var i = 0; i < 2000 && volume.Data is null; i++)
+        {
+            Thread.Sleep(2);
+            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+        }
+
+        Assert.NotNull(volume.Data);
+        Assert.True(volume.IsBakeCurrent());
+        Assert.NotEmpty(threads);
+        Assert.All(threads, t => Assert.Equal(main, t));
+        tree.Shutdown();
+    }
+
+    [Fact]
+    public void TerrainFollowingWithoutGroundWarnsOnce()
+    {
+        var root = new Node3D { Name = "Root" };
+        var volume = FollowingVolume("NoGround-" + Guid.NewGuid().ToString("N"), root);
+        var sink = new MemoryLogSink { Levels = Log.Level.Warning };
+        Log.AddSink(sink);
+        LightProbeData data;
+        try
+        {
+            volume.Bake(cancellation: TestContext.Current.CancellationToken);
+            data = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        }
+        finally
+        {
+            Log.RemoveSink(sink);
+        }
+
+        Assert.Single(sink.Snapshot(), e => e.Message.Contains(volume.Name, StringComparison.Ordinal) && e.Message.Contains("no ground", StringComparison.Ordinal));
+        foreach (var g in data.Ground)
+            Assert.Equal(1f, g); // the node's height, as before
+    }
+
+    [Fact]
+    public void ABoxLayoutIgnoresTheGroundHeight()
+    {
+        var root = new Node3D { Name = "Root" };
+        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(20f, 20f) }, Position = new Vector3(0f, -3f, 0f) });
+        var volume = Add(root, new LightProbeVolume { Size = new Vector3(4f), ProbeSpacing = new Vector3(2f), RaysPerProbe = 16, Bounces = 0 });
+        var plain = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        volume.GroundHeight = (_, _) => throw new InvalidOperationException("A box layout must not sample the ground.");
+        var withFunction = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        Assert.Equal(plain.BakeHash, withFunction.BakeHash);
+        Assert.Equal(plain.Coefficients.ToArray(), withFunction.Coefficients.ToArray());
+    }
 }
