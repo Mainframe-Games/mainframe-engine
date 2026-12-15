@@ -1,7 +1,8 @@
 // The cloud field (ADR 0297), shared by every cloud tier and by every directional light's shadow. Its C# mirror is
-// CloudField (same hash, same arithmetic: keep them in step; CloudShadowTests compares them). Reads frame.slang's cloud
-// rows; with them zero (no clouds, another sky type) cloudsActive() is false and every function returns before its noise.
-//   noise:    three octaves of tiling value noise in units of the cloud scale (lattice periods 8, 16, 32), stretched to 0..1
+// CloudField (same arithmetic: keep them in step; CloudShadowTests compares them). Reads frame.slang's cloud rows; with
+// them zero (no clouds, another sky type) cloudsActive() is false and every function returns before its tap.
+//   noise:    CloudField.Noise (three octaves of tiling value noise in units of the cloud scale, stretched to 0..1), baked
+//             over one period into set 0 binding 12 and read bilinearly (cloudFieldAt)
 //   density:  saturate((n − (1.1 − 1.2 coverage)) / 0.25), × cloudLayer.w per metre
 //   shadow:   follow the light to the layer's middle, T = exp(−density · σ · thickness / max(L.y, 0.05)), × strength
 #pragma once
@@ -11,53 +12,32 @@
 static const int kCloudPeriod = 8;
 static const float kCloudMinLightY = 0.05;
 static const float kCloudEdgeWidth = 0.25;
-static const float kCloudStretchLow = 0.22;
-static const float kCloudStretchHigh = 0.78;
 
 bool cloudsActive()
 {
     return frame.cloudLayer.z > 0.0 && frame.cloudLayer.w > 0.0;
 }
 
-uint cloudHash(uint v)
-{
-    uint s = v * 747796405u + 2891336453u;
-    uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
-    return (w >> 22u) ^ w;
-}
+// The baked field (CloudField.Texels: the noise over one period, 16-bit): a sampled image without a sampler, read with
+// four loads and a bilinear blend between texel centres, wrapping (the size is a power of two).
+[[vk::binding(12, 0)]] Texture2D<float> cloudFieldMap;
+static const int kCloudTextureSize = 512;
 
-float cloudLattice(int x, int y, int period, uint seed)
+// The field (0..1) at p, in units of the cloud scale.
+float cloudFieldAt(float2 p)
 {
-    x = ((x % period) + period) % period;
-    y = ((y % period) + period) % period;
-    uint h = cloudHash(uint(x) + cloudHash(uint(y) ^ seed));
-    return float(h & 0xffffu) / 65535.0;
-}
-
-float cloudValueNoise(float2 p, int period, uint seed)
-{
-    float2 f = floor(p);
-    int x = int(f.x);
-    int y = int(f.y);
-    float2 t = p - f;
-    t = t * t * (3.0 - 2.0 * t);
-    float a = cloudLattice(x, y, period, seed);
-    float b = cloudLattice(x + 1, y, period, seed);
-    float c = cloudLattice(x, y + 1, period, seed);
-    float d = cloudLattice(x + 1, y + 1, period, seed);
-    float bottom = a + (b - a) * t.x;
-    float top = c + (d - c) * t.x;
-    return bottom + (top - bottom) * t.y;
-}
-
-// The stretched FBM (0..1) at p, in units of the cloud scale.
-float cloudNoise(float2 p)
-{
-    float n = 0.5 * cloudValueNoise(p, kCloudPeriod, 0x9e3779b9u)
-            + 0.25 * cloudValueNoise(p * 2.0, kCloudPeriod * 2, 0x85ebca6bu)
-            + 0.125 * cloudValueNoise(p * 4.0, kCloudPeriod * 4, 0xc2b2ae35u);
-    float s = saturate((n / 0.875 - kCloudStretchLow) / (kCloudStretchHigh - kCloudStretchLow));
-    return s * s * (3.0 - 2.0 * s);
+    float2 t = p * (float(kCloudTextureSize) / float(kCloudPeriod)) - 0.5;
+    float2 f = floor(t);
+    int2 i = int2(f);
+    float2 w = t - f;
+    const int m = kCloudTextureSize - 1;
+    float a = cloudFieldMap.Load(int3(i.x & m, i.y & m, 0));
+    float b = cloudFieldMap.Load(int3((i.x + 1) & m, i.y & m, 0));
+    float c = cloudFieldMap.Load(int3(i.x & m, (i.y + 1) & m, 0));
+    float d = cloudFieldMap.Load(int3((i.x + 1) & m, (i.y + 1) & m, 0));
+    float bottom = a + (b - a) * w.x;
+    float top = c + (d - c) * w.x;
+    return bottom + (top - bottom) * w.y;
 }
 
 // The relative density (0..1) of noise value n at the layer's coverage.
@@ -69,7 +49,7 @@ float cloudCoverage(float n)
 // The layer's relative density (0..1) above world xz. Call only while cloudsActive().
 float cloudDensity(float2 xz)
 {
-    return cloudCoverage(cloudNoise((xz - frame.cloudField.xy) * frame.cloudField.z));
+    return cloudCoverage(cloudFieldAt((xz - frame.cloudField.xy) * frame.cloudField.z));
 }
 
 // The clouds' shadow (1 = lit) at world point p for a directional light shining from L (unit vector towards the light):

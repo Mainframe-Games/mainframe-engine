@@ -314,3 +314,99 @@ public class CloudShadowTests
         return v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1f / 2.4f) - 0.055f;
     }
 }
+
+/// <summary>
+/// The Volumetric tier (ADR 0297): the march at noon, sunset and night, the layer from above and inside, the same field
+/// and shadows as the Layer tier, still frames converging and a running cloud sky's allocations.
+/// </summary>
+public class VolumetricCloudsTests
+{
+    private const string Scene = "clouds-volumetric";
+
+    [Fact]
+    public void NoonSunsetAndMoonlightMatchGoldens()
+    {
+        var noon = CloudShots.Shot(Scene, 0);
+        var sunset = CloudShots.Shot(Scene, 1);
+        var night = CloudShots.Shot(Scene, 2);
+        Gates.AssertValidationClean(noon);
+        Gates.AssertValidationClean(sunset);
+        Gates.AssertValidationClean(night);
+        Gates.AssertMatchesGolden(noon, CloudShots.NoonFrame);
+        Gates.AssertMatchesGolden(sunset, CloudShots.SunsetFrame);
+        Gates.AssertMatchesGolden(night, CloudShots.NightFrame);
+        CloudColourChecks.Assert(Scene);
+    }
+
+    [Fact]
+    public void AboveTheLayerTheCloudsCoverTheGround()
+    {
+        // The Layer tier hides the layer from above, leaving its shadows on the ground; the march draws the sunlit tops
+        // over them.
+        var volumetric = CloudShots.Image(Scene, 10);
+        var layer = CloudShots.Image("clouds", 10);
+        Gates.AssertValidationClean(CloudShots.Shot(Scene, 10));
+        var tops = CloudShots.Luminance(CloudShots.Mean(volumetric, 0f, 1f, 0.4f, 1f));
+        var shadowed = CloudShots.Luminance(CloudShots.Mean(layer, 0f, 1f, 0.4f, 1f));
+        TestContext.Current.SendDiagnosticMessage($"below the horizon from above: {tops:F4} volumetric, {shadowed:F4} layer");
+        Assert.True(tops > shadowed * 1.5f, $"the layer seen from above ({tops:F4}) is not brighter than its shadowed ground ({shadowed:F4})");
+    }
+
+    [Fact]
+    public void InsideTheLayerTheViewIsWhite()
+    {
+        // Around the horizon, inside the layer, the view is cloud: grey-white where the clear sky is blue.
+        var view = CloudShots.Mean(CloudShots.Image(Scene, 16), 0f, 1f, 0.4f, 0.6f);
+        var clearSky = CloudShots.Mean(CloudShots.Image("clouds", 4), 0f, 1f, 0.4f, 0.6f);
+        Gates.AssertValidationClean(CloudShots.Shot(Scene, 16));
+        TestContext.Current.SendDiagnosticMessage($"inside: {view} (sat {CloudShots.Saturation(view):F2}); clear sky {clearSky}");
+        Assert.True(CloudShots.Saturation(view) < 0.5f * CloudShots.Saturation(clearSky),
+            $"inside the layer the view (saturation {CloudShots.Saturation(view):F2}) is not whiter than the clear sky ({CloudShots.Saturation(clearSky):F2})");
+    }
+
+    [Fact]
+    public void TheTiersShareTheFieldAndTheShadows()
+    {
+        // Straight down from 1000 m the clouds are out of view: only their shadows show, the same in both tiers.
+        var layer = CloudShots.Image("clouds", 14);
+        var volumetric = CloudShots.Image(Scene, 14);
+        var shadows = ImageComparison.Compare(layer, volumetric, channelTolerance: 2);
+        Assert.True(shadows.DifferingPixels == 0,
+            $"the tiers' cloud shadows differ in {shadows.DifferingPixels} pixels (max channel delta {shadows.MaxChannelDelta})");
+
+        // In the sky the clouds sit over the same places: the cloud masks mostly overlap.
+        var clear = CloudShots.Image("clouds", 4);
+        var a = CloudShots.CloudMask(CloudShots.Image("clouds", 0), clear);
+        var b = CloudShots.CloudMask(CloudShots.Image(Scene, 0), clear);
+        var both = a.Zip(b, (x, y) => x && y).Count(z => z);
+        var either = a.Zip(b, (x, y) => x || y).Count(z => z);
+        var overlap = both / (float)Math.Max(either, 1);
+        TestContext.Current.SendDiagnosticMessage($"cloud masks: layer {CloudShots.Count(a)}, volumetric {CloudShots.Count(b)}, overlap {overlap:F2}");
+        Assert.True(overlap > 0.5f, $"the tiers' clouds overlap only {overlap:F2} of the sky they cover");
+    }
+
+    [Fact]
+    public void StillFramesConverge()
+    {
+        // The march jitters its start every frame; the temporal pass settles a still view.
+        var result = HostRunner.Run(Scene, Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "clouds-volumetric-converge"),
+            "--capture", "40,41", "--count", "0", "--hidden");
+        Gates.AssertValidationClean(result);
+        var first = Png.ReadRgba8(result.Captures.Single(c => c.Frame == 40).Path);
+        var second = Png.ReadRgba8(result.Captures.Single(c => c.Frame == 41).Path);
+        var change = ImageComparison.Compare(first, second, channelTolerance: 6);
+        Assert.True(change.DifferingPercent < 0.5, $"a still view still changes in {change.DifferingPercent:F2}% of pixels after 40 frames");
+    }
+
+    [Fact]
+    public void RunningVolumetricCloudsAllocateNothing()
+    {
+        const int warmup = 60, measured = 240;
+        var result = HostRunner.Run(Scene, Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "clouds-volumetric-alloc"),
+            "--count", "12", "--alloc", $"{warmup}:{measured}", "--hidden");
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Assert.Equal(measured, result.MeasuredFrames);
+        Assert.True(result.AllocatedBytes == 0, $"Volumetric clouds allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertValidationClean(result);
+    }
+}

@@ -240,8 +240,14 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     /// the analytic fog starts at <see cref="VolumetricFogLength"/> (fog colour alpha = 1 + the start distance), so the
     /// two never count the same air twice.
     /// </summary>
-    public FrameEnvironment GetFrameEnvironment(bool volumetricFog)
+    /// <param name="volumetricFog">The view runs the volumetric fog: the analytic fog starts where it ends.</param>
+    /// <param name="volumetricClouds">The view runs the Volumetric cloud tier (ADR 0297): the cloud rows say so
+    /// (<c>cloudSun.w</c> = 1) and the sky skips its Layer tier.</param>
+    public FrameEnvironment GetFrameEnvironment(bool volumetricFog, bool volumetricClouds = false)
     {
+        var clouds = CloudFrameData;
+        if (volumetricClouds && clouds.Active)
+            clouds = clouds with { Sun = clouds.Sun with { W = 1f } };
         var dir = WindDirection.LengthSquared() > 1e-8f ? Vector3.Normalize(WindDirection) : Vector3.UnitX;
         var fog = ColorSpace.SrgbToLinear(FogLightColor);
         var start = volumetricFog && VolumetricFogSettings.Active ? VolumetricFogSettings.Length : 0f;
@@ -251,8 +257,17 @@ public class WorldEnvironment : Node, IRenderResourceOwner
             new Vector4(fog, FogEnabled ? 1f + start : 0f),
             new Vector4(FogDensity, FogHeight, FogHeightDensity, FogSunScatter),
             Math.Clamp(FogAerialPerspective, 0f, 1f),
-            CloudFrameData);
+            clouds);
     }
+
+    /// <summary>
+    /// The Volumetric cloud tier for <paramref name="quality"/> (ADR 0297): active while the sky's clouds are and the tier
+    /// is <see cref="CloudQuality.Volumetric"/>. A struct, no allocation.
+    /// </summary>
+    internal VolumetricCloudSettings VolumetricCloudSettings(CloudQuality quality) =>
+        quality == CloudQuality.Volumetric && Sky is { CloudsActive: true } sky
+            ? new VolumetricCloudSettings(true, sky.PhysicalSettings.ToAtmosphere().BottomRadius * 1000f)
+            : default;
 
     /// <summary>
     /// The sky's clouds as the frame data's cloud rows (ADR 0297): zero without them (no sky, another sky type, disabled,

@@ -100,6 +100,50 @@ public sealed class CloudFieldTests
 public sealed class CloudSettingsTests
 {
     [Fact]
+    public void TheCloudQualitySettingRoundTrips()
+    {
+        Assert.Equal(CloudQuality.Volumetric, new ProjectSettings().Rendering.CloudQuality);
+        Assert.DoesNotContain("cloudQuality", System.Text.Encoding.UTF8.GetString(new ProjectSettings().ToJson()), StringComparison.Ordinal);
+        var settings = new ProjectSettings();
+        settings.Rendering.CloudQuality = CloudQuality.Layer;
+        Assert.Equal(CloudQuality.Layer, ProjectSettings.Parse(settings.ToJson(), "test.mfproj").Rendering.CloudQuality);
+        Assert.Equal(CloudQuality.Layer, ProjectSettings.Parse(System.Text.Encoding.UTF8.GetBytes(
+            """{ "format": 2, "rendering": { "cloudQuality": "layer" } }"""), "test.mfproj").Rendering.CloudQuality);
+    }
+
+    [Fact]
+    public void TheVolumetricTierRunsOnlyForPhysicalCloudsAndTellsTheSky()
+    {
+        var env = new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, CloudsEnabled = true } };
+        Assert.True(env.VolumetricCloudSettings(CloudQuality.Volumetric).Active);
+        Assert.Equal(6360_000f, env.VolumetricCloudSettings(CloudQuality.Volumetric).PlanetRadius, 1f);
+        Assert.False(env.VolumetricCloudSettings(CloudQuality.Layer).Active);
+        Assert.Equal(0f, env.GetFrameEnvironment(false).Clouds.Sun.W);
+        Assert.Equal(1f, env.GetFrameEnvironment(false, volumetricClouds: true).Clouds.Sun.W);
+
+        env.Sky.CloudsEnabled = false;
+        Assert.False(env.VolumetricCloudSettings(CloudQuality.Volumetric).Active);
+        env.Sky.CloudsEnabled = true;
+        env.Sky.Mode = SkyEnvironmentType.Procedural;
+        Assert.False(env.VolumetricCloudSettings(CloudQuality.Volumetric).Active);
+        Assert.Equal(0f, env.GetFrameEnvironment(false, volumetricClouds: true).Clouds.Sun.W);
+    }
+
+    [Fact]
+    public void TheBakedFieldFollowsTheNoise()
+    {
+        // The shaders read the noise baked over one period and blended between texel centres (CloudField.Sample).
+        var max = 0f;
+        for (var i = 0; i < 2000; i++)
+        {
+            var p = new Vector2(i * 0.0137f % 8f, i * 0.0291f % 8f);
+            max = MathF.Max(max, MathF.Abs(CloudField.Sample(p) - CloudField.Noise(p)));
+        }
+        Assert.True(max < 0.02f, $"the baked field is {max:F4} off the noise");
+        Assert.Equal(CloudField.Sample(new Vector2(1.3f, 2.7f)), CloudField.Sample(new Vector2(1.3f + 8f, 2.7f - 16f)), 4);
+    }
+
+    [Fact]
     public void DefaultsAreOffAndPackZero()
     {
         var sky = new Sky { Mode = SkyEnvironmentType.Physical };

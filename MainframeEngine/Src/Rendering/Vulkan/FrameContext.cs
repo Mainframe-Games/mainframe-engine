@@ -369,6 +369,7 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly GpuImage _white;
     private readonly GpuTexture _noProbes;
     private readonly GpuTexture _noMacro;
+    private readonly GpuTexture _cloudField;
     private readonly Sampler _iblSampler;
     // Per view (ADR 0169: a post-processed sub-viewport has its own SSAO, contact shadows and jitter; view 0 is the main view).
     private readonly DescriptorImageInfo[] _occlusion = new DescriptorImageInfo[MaxViews];
@@ -402,13 +403,14 @@ public sealed unsafe class FrameContext : IDisposable
             new() { Binding = TerrainMacroBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalBinding, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalAtlasBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = CloudFieldBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         SetLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "frame set 0");
         _pool = PipelineBuilder.CreatePool(ctx, Slots * MaxViews,
         [
             new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = UniformBindings * Slots * MaxViews },
             new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = ImageBindings * Slots * MaxViews },
-            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = Slots * MaxViews },
+            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = SampledImageBindings * Slots * MaxViews },
         ], "frame set 0");
 
         // Image-based lighting: one linear, mipmapped, clamped sampler for the cubes and the LUT.
@@ -443,6 +445,9 @@ public sealed unsafe class FrameContext : IDisposable
         // Binding 7 without a terrain macro texture: a 1×1, two-layer array the shaders never read (terrainMacroActive() is false).
         _noMacro = GpuTexture.Create2DArray(ctx, 1, 1, TerrainMacroTexture.Layers, new byte[4 * TerrainMacroTexture.Layers],
             TextureColorSpace.Linear, TextureSampling.LinearClamp);
+        // Binding 12: the baked cloud field (ADR 0297), the same for every view; read only while a world has clouds.
+        _cloudField = GpuTexture.Create2DTexels(ctx, CloudField.TextureSize, CloudField.TextureSize, Format.R16Unorm,
+            MemoryMarshal.AsBytes(CloudField.Texels()), TextureSampling.LinearRepeat);
         // Binding 8 without decals: a zeroed UBO (count 0; no instance has a decal bit). Binding 9: the white image.
         _noDecals = GpuBuffer.Create(ctx, DecalSelection.UboSize, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.Dynamic);
         _noDecals.MappedSpan.Clear();
@@ -465,6 +470,7 @@ public sealed unsafe class FrameContext : IDisposable
                 PipelineBuilder.WriteSampledImage(ctx, set, TerrainMacroBinding, NoMacroDescriptor);
                 PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
                 PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
+                PipelineBuilder.WriteSampledImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
                 _decalBuffers[slot * MaxViews + view] = _noDecals.Handle.Handle;
                 _decalAtlasIds[slot * MaxViews + view] = -1;
                 _sets[slot * MaxViews + view] = set;
@@ -520,6 +526,23 @@ public sealed unsafe class FrameContext : IDisposable
     /// Apple GPUs) but none of the 16 samplers that bound the fragment stage.
     /// </summary>
     public const uint TerrainMacroBinding = 7;
+
+    /// <summary>
+    /// Set 0's cloud field binding (<c>cloudFieldMap</c> in <c>include/clouds.slang</c>, ADR 0297): <see cref="CloudField.Texels"/>,
+    /// a <see cref="DescriptorType.SampledImage"/> read with loads (no sampler, like <see cref="TerrainMacroBinding"/>), so the
+    /// cloud shadow and the sky's layer cost one bilinear tap of it instead of the noise. Bindings 10–11 are the
+    /// screen-space reflections' (#259).
+    /// </summary>
+    public const uint CloudFieldBinding = 12;
+
+    /// <summary>Sampled-image bindings of set 0 (no sampler of their own): the terrain macro texture and the cloud field.</summary>
+    internal const int SampledImageBindings = 2;
+
+    /// <summary>The baked cloud field bound at <see cref="CloudFieldBinding"/> (every set 0, the sky captures' too).</summary>
+    internal DescriptorImageInfo CloudFieldDescriptor => _cloudField.Descriptor;
+
+    /// <summary>The baked cloud field's texture (the Volumetric tier samples it with its own linear, repeating sampler).</summary>
+    internal GpuTexture CloudFieldTexture => _cloudField;
 
     /// <summary>The 1×1 array bound at <see cref="TerrainMacroBinding"/> without a terrain macro texture.</summary>
     internal DescriptorImageInfo NoMacroDescriptor => _noMacro.Descriptor;
@@ -934,6 +957,7 @@ public sealed unsafe class FrameContext : IDisposable
         _white.Dispose();
         _noProbes.Dispose();
         _noMacro.Dispose();
+        _cloudField.Dispose();
         _noDecals.Dispose();
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_iblSampler));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_pool));

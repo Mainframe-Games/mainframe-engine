@@ -42,12 +42,11 @@ public static class CloudField
         return (w >> 22) ^ w;
     }
 
-    // A lattice value in 0..1 at integer cell c of a lattice wrapping every `period` cells.
+    // A lattice value in 0..1 at integer cell (x, y) of a lattice wrapping every `period` cells (a power of two: the
+    // wrap is a mask, as in the shaders, negative cells included).
     private static float Lattice(int x, int y, int period, uint seed)
     {
-        x = ((x % period) + period) % period;
-        y = ((y % period) + period) % period;
-        var h = Hash(unchecked((uint)x + Hash((uint)y ^ seed)));
+        var h = Hash(unchecked((uint)(x & (period - 1)) + Hash((uint)(y & (period - 1)) ^ seed)));
         return (h & 0xffffu) / 65535f;
     }
 
@@ -93,13 +92,58 @@ public static class CloudField
         return Math.Clamp((n - (1.1f - 1.2f * coverage)) / EdgeWidth, 0f, 1f);
     }
 
+    /// <summary>The baked field's size (texels per side, a power of two): one period of <see cref="Noise"/>.</summary>
+    public const int TextureSize = 512;
+
+    private static ushort[]? s_texels;
+
+    /// <summary>
+    /// The baked field the shaders read (set 0 binding 12, <see cref="FrameContext.CloudFieldBinding"/>): <see cref="Noise"/>
+    /// at each texel's centre over one period (<see cref="Period"/> scale units), 16-bit. Deterministic; computed once per
+    /// process.
+    /// </summary>
+    public static ReadOnlySpan<ushort> Texels()
+    {
+        if (s_texels is { } cached)
+            return cached;
+        const int n = TextureSize;
+        const float step = (float)Period / n;
+        var texels = new ushort[n * n];
+        for (var y = 0; y < n; y++)
+            for (var x = 0; x < n; x++)
+                texels[y * n + x] = (ushort)Math.Clamp((int)MathF.Round(Noise(new Vector2((x + 0.5f) * step, (y + 0.5f) * step)) * 65535f), 0, 65535);
+        return s_texels = texels;
+    }
+
+    /// <summary>
+    /// The baked field at <paramref name="p"/> (scale units), bilinear between texel centres and wrapping:
+    /// <c>cloudFieldAt</c> in <c>clouds.slang</c>.
+    /// </summary>
+    public static float Sample(Vector2 p)
+    {
+        var texels = Texels();
+        const int n = TextureSize;
+        var t = p * (n / (float)Period) - new Vector2(0.5f);
+        var fx = MathF.Floor(t.X);
+        var fy = MathF.Floor(t.Y);
+        int x = (int)fx, y = (int)fy;
+        float tx = t.X - fx, ty = t.Y - fy;
+        float a = At(texels, x, y), b = At(texels, x + 1, y), c = At(texels, x, y + 1), d = At(texels, x + 1, y + 1);
+        var bottom = a + (b - a) * tx;
+        var top = c + (d - c) * tx;
+        return bottom + (top - bottom) * ty;
+
+        static float At(ReadOnlySpan<ushort> texels, int i, int j) =>
+            texels[(j & (TextureSize - 1)) * TextureSize + (i & (TextureSize - 1))] / 65535f;
+    }
+
     /// <summary>The relative density (0..1) of the layer above world <paramref name="xz"/> for packed rows <paramref name="rows"/>.</summary>
     public static float Density(in CloudFrameData rows, Vector2 xz)
     {
         if (!rows.Active)
             return 0f;
         var p = (xz - new Vector2(rows.Field.X, rows.Field.Y)) * rows.Field.Z;
-        return Coverage(Noise(p), rows.Layer.Z);
+        return Coverage(Sample(p), rows.Layer.Z);
     }
 
     /// <summary>
