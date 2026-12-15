@@ -340,7 +340,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     }
 
     private RenderTarget CreatePostTarget(PostTargetDesc desc, Extent2D extent) =>
-        new(this, new RenderTargetDesc(desc.Name, [RenderTargetAttachment.Sampled(desc.Format)], null), extent);
+        new(this, new RenderTargetDesc(desc.Name, desc.Attachments(), null), extent);
 
     // The scene images the effects see (views change on resize; velocity exists only on frames with a prepass).
     private void UpdateSceneTextures(PostEffectContext context)

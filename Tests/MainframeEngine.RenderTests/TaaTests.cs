@@ -125,6 +125,40 @@ public class TaaTests
     }
 
     [Fact]
+    public void AStillCameraDoesNotFlicker()
+    {
+        // Thin strips at a grazing angle flip between cream and navy with the jitter (TaaFlickerScene), all of a 3 × 3
+        // neighbourhood at once on some frames. Under a still camera the converged frames must barely change: the clip
+        // box also spans the colours the jitter cycle showed (the temporal moments), so it no longer clips the history
+        // to one of them every other frame (the Demo's edge-on checkered box top swung by up to 195 of 255).
+        const int first = 60, count = 9;
+        var frames = string.Join(",", Enumerable.Range(first, count));
+        var result = HostRunner.Run("taa-flicker", Output("taa-flicker"), "--size", Size, "--capture", frames, "--hidden");
+        Gates.AssertValidationClean(result);
+
+        var images = Enumerable.Range(first, count).Select(f => Capture(result, (uint)f)).ToArray();
+        int flickering = 0, worst = 0;
+        for (var i = 0; i < images[0].Pixels.Length; i += 4)
+        {
+            var change = 0;
+            for (var f = 1; f < count; f++)
+            {
+                for (var c = 0; c < 3; c++)
+                    change = Math.Max(change, Math.Abs(images[f].Pixels[i + c] - images[f - 1].Pixels[i + c]));
+            }
+
+            worst = Math.Max(worst, change);
+            flickering += change > FlickerThreshold ? 1 : 0;
+        }
+
+        var pixels = images[0].Pixels.Length / 4;
+        TestContext.Current.SendDiagnosticMessage($"Still camera: {flickering} of {pixels} pixels change by more than {FlickerThreshold} between frames, worst {worst}");
+        Assert.True(flickering <= pixels / 1000, $"{flickering} of {pixels} pixels flicker by more than {FlickerThreshold} under a still camera (worst {worst}).");
+    }
+
+    private const int FlickerThreshold = 24;
+
+    [Fact]
     public void TaaAllocatesNothingPerFrame()
     {
         const int warmup = 60, measured = 240;

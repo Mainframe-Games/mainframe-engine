@@ -110,7 +110,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
     }
 
     private RenderTarget CreateTarget(PostTargetDesc desc, Extent2D extent) =>
-        new(_ctx, new RenderTargetDesc(desc.Name, [RenderTargetAttachment.Sampled(desc.Format)], null), extent);
+        new(_ctx, new RenderTargetDesc(desc.Name, desc.Attachments(), null), extent);
 
     /// <summary>The scene pass after this frame's prepass loads its depth (null: no prepass this frame).</summary>
     public RenderPass? SceneLoadPass => _prepass is not null && _prepassFrame == _ctx.FrameNumber ? _prepass.SceneLoadPass : null;

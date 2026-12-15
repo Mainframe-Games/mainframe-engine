@@ -15,7 +15,9 @@ namespace MainframeEngine;
 /// foreground) and read with a 5-tap Catmull–Rom filter;</item>
 /// <item>it is dropped where no history texel around that spot saw this pixel's last-frame view depth (disocclusion:
 /// the background behind a swaying branch), and then the pixel shows a softer reconstruction until it builds up;</item>
-/// <item>it is clipped towards the neighbourhood's variance box in YCoCg (Salvi, γ = 1.25, inside its min/max);</item>
+/// <item>it is clipped towards the neighbourhood's variance box in YCoCg (Salvi, γ = 1.25, inside its min/max), widened to
+/// the temporal moments' mean ± <see cref="TemporalSpread"/> σ where the history texel saw this pixel's depth (thin
+/// detail that aliases coherently would otherwise be clipped to one colour every other frame and flicker);</item>
 /// <item>both are blended in Karis' luminance-weighted space (<c>c / (1 + exposure · luma)</c>, which keeps bright sky
 /// through needles from flickering) with feedback <see cref="FeedbackStill"/>, falling to <see cref="FeedbackMoving"/>
 /// as the pixel moves faster and to <see cref="FeedbackReactive"/> where water marks the scene alpha.</item>
@@ -39,6 +41,16 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
     /// because its flow animates without motion vectors of its own; more history would smear the ripples along the flow.
     /// </summary>
     public const float FeedbackReactive = 0.2f;
+
+    /// <summary>
+    /// The temporal moments' history weight (<c>kMomentFeedback</c> in Taa.vk.frag): low, so a real change (a shadow
+    /// sweeping over still ground, a swaying stalk) leaves the variance within a frame or two, while the jitter cycle's
+    /// own spread stays in it. Measured on taa-flicker, taa-foliage, taa-ghost and spatial-shaders-taa.
+    /// </summary>
+    public const float MomentFeedback = 0.5f;
+
+    /// <summary>How many temporal standard deviations around the temporal mean the clip box reaches (<c>kTemporalSpread</c>).</summary>
+    public const float TemporalSpread = 0.75f;
 
     /// <summary>Screen motion (pixels per frame) at which the feedback reaches <see cref="FeedbackMoving"/>.</summary>
     public const float MovingPixels = 8f;
@@ -71,8 +83,11 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
     /// <summary>The narrowest TAAU reconstruction, in output pixels (scales below about 0.73).</summary>
     public const float UpscaleMinFilterWidth = 0.4f;
 
-    /// <summary>The history pair in the target pool: linear HDR, alpha = view depth.</summary>
-    internal static readonly PostTargetDesc HistoryDesc = new("taa", SceneTextures.ColorFormat);
+    /// <summary>
+    /// The history pair in the target pool: linear HDR, alpha = view depth; the second attachment holds the temporal
+    /// moments of the reconstructed colour (YCoCg mean, variance in alpha) that widen the clip box.
+    /// </summary>
+    internal static readonly PostTargetDesc HistoryDesc = new("taa", SceneTextures.ColorFormat) { SecondFormat = Format.R16G16B16A16Sfloat };
 
     // TaaParams flags (Taa.vk.frag).
     internal const uint FlagHistoryValid = 1, FlagDepthRejection = 2, FlagUpscale = 4;
@@ -112,13 +127,14 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
         _linearSampler = CreateSampler(ctx, Filter.Linear); // the Catmull–Rom taps are bilinear
         var binding = new DescriptorSetLayoutBinding { DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit };
         _setLayout = PipelineBuilder.CreateSetLayout(ctx,
-            [binding with { Binding = 0 }, binding with { Binding = 1 }, binding with { Binding = 2 }, binding with { Binding = 3 }], "taa");
-        _pool = PipelineBuilder.CreatePool(ctx, 2, [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 8 }], "taa");
+            [binding with { Binding = 0 }, binding with { Binding = 1 }, binding with { Binding = 2 }, binding with { Binding = 3 }, binding with { Binding = 4 }],
+            "taa");
+        _pool = PipelineBuilder.CreatePool(ctx, 2, [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 10 }], "taa");
         for (var i = 0; i < _sets.Length; i++)
             _sets[i] = PipelineBuilder.AllocateSet(ctx, _pool, _setLayout, "taa");
         _layout = PipelineBuilder.CreateLayout(ctx, [_setLayout], (uint)sizeof(TaaParams), ShaderStageFlags.FragmentBit, "taa");
         // Both history targets have the same render pass (same format, same attachment): one pipeline serves both.
-        _pipeline = PipelineBuilder.Create(ctx, new PipelineState(), _layout, _history.Current.RenderPass,
+        _pipeline = PipelineBuilder.Create(ctx, new PipelineState { ColorAttachments = 2 }, _layout, _history.Current.RenderPass,
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/Taa.vk.frag.spv", [], [], "taa resolve");
     }
 
@@ -232,6 +248,7 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
         PipelineBuilder.WriteImage(_ctx, set, 1, new DescriptorImageInfo { Sampler = _linearSampler, ImageView = previous.GetColor(0).View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal });
         PipelineBuilder.WriteImage(_ctx, set, 2, new DescriptorImageInfo { Sampler = _pointSampler, ImageView = scene.Velocity, ImageLayout = ImageLayout.ShaderReadOnlyOptimal });
         PipelineBuilder.WriteImage(_ctx, set, 3, new DescriptorImageInfo { Sampler = _pointSampler, ImageView = scene.Depth, ImageLayout = ImageLayout.DepthStencilReadOnlyOptimal });
+        PipelineBuilder.WriteImage(_ctx, set, 4, new DescriptorImageInfo { Sampler = _linearSampler, ImageView = previous.GetColor(1).View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal });
     }
 
     private static Sampler CreateSampler(IVulkanContext ctx, Filter filter)

@@ -81,6 +81,47 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
 }
 
 /// <summary>
+/// TAA flicker (ADR 0166): a floor of thin unshaded strips, cream and navy in turn, seen at a grazing angle under a
+/// still camera, so several strips share each pixel row. The jitter then flips whole rows of pixels between the two
+/// colours together (the way an edge-on checkered face aliases): every sample of a 3 × 3 neighbourhood can show one
+/// colour on one frame and the other on the next. A converged resolve must hold still; the test compares consecutive
+/// frames.
+/// </summary>
+public sealed class TaaFlickerScene(HostOptions host) : RenderTestGame(host)
+{
+    protected override void LoadScene()
+    {
+        var scene = new Node3D { Name = nameof(TaaFlickerScene) };
+        var camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 0.12f, 2f), Fov = 50f };
+        scene.AddChild(camera);
+        camera.LookAt(new Vector3(0f, 0f, -2f));
+        var cream = new StandardMaterial3D { AlbedoColor = Color.FromArgb(230, 200, 120), ShadingMode = ShadingMode.Unshaded };
+        var navy = new StandardMaterial3D { AlbedoColor = Color.FromArgb(40, 60, 90), ShadingMode = ShadingMode.Unshaded };
+        const float strip = 0.06f; // along the view: a few strips per pixel row at the far end
+        for (var i = 0; i < 80; i++)
+        {
+            scene.AddChild(new MeshInstance3D
+            {
+                Name = $"Strip{i}",
+                Position = new Vector3(0f, 0f, 1f - (i + 0.5f) * strip),
+                Mesh = new PlaneMesh { Size = new Vector2(4f, strip) },
+                MaterialOverride = i % 2 == 0 ? cream : navy,
+            });
+        }
+
+        Tree.ChangeScene(scene);
+    }
+
+    protected override void UpdateScene(in GameTime gameTime)
+    {
+    }
+
+    protected override void DisposeScene()
+    {
+    }
+}
+
+/// <summary>
 /// TAA ghosting (ADR 0166), self-checked: a red unshaded box slides right across a flat grey unshaded wall at
 /// <see cref="Speed"/> (about 3 pixels a frame at 320 × 240) under a still camera. At every captured frame the box's trail
 /// — the band it covered since it started, behind its current trailing edge — must show the wall, not a smear of red, and

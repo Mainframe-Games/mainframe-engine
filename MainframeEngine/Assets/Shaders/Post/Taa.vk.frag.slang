@@ -23,6 +23,7 @@
 [[vk::binding(1, 0)]] Sampler2D history;         // last frame's resolve, linear HDR, a = view depth (bilinear sampler)
 [[vk::binding(2, 0)]] Sampler2D velocityImage;   // screen-UV motion, previousUv = uv - velocity (point sampler)
 [[vk::binding(3, 0)]] Sampler2D<float> sceneDepth; // [0, 1], reversed: kDepthFar = far (depth.slang; point sampler)
+[[vk::binding(4, 0)]] Sampler2D moments;         // last frame's temporal moments of the reconstruction: YCoCg mean, a = variance (bilinear)
 
 // TaaParams in C# (TaaEffect.Params).
 struct TaaParams
@@ -49,6 +50,14 @@ static const float3 kLuma = float3(0.2126, 0.7152, 0.0722);
 static const float kGamma = 1.25;          // variance box half-size in standard deviations
 static const float kMaxInput = 65000.0;    // keeps infinities (an over-bright sun) finite
 static const float kWideFalloff = -2.29;   // exp(-2.29 d^2): Unreal's Gaussian fit of a Blackman-Harris window
+static const float kMomentFeedback = 0.5;  // the temporal moments' history weight (TaaEffect.MomentFeedback)
+static const float kTemporalSpread = 0.75;  // the clip box reaches the temporal mean +- this many standard deviations (TaaEffect.TemporalSpread)
+
+struct TaaOutput
+{
+    float4 color : SV_Target0;   // linear HDR, a = view depth
+    float4 moments : SV_Target1; // the reconstruction's temporal YCoCg mean (weighted space), a = its variance
+};
 
 float3 toWeighted(float3 c)
 {
@@ -106,7 +115,7 @@ float3 historyCatmullRom(float2 uv)
 }
 
 [shader("fragment")]
-float4 main(float4 fragCoord : SV_Position) : SV_Target0
+TaaOutput main(float4 fragCoord : SV_Position)
 {
     int2 inputSize = textureSize2D(sceneColor, 0);
     int2 last = inputSize - 1;
@@ -181,14 +190,20 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     // Without history (the first frame, a cut, a disocclusion) a single jittered sample would show raw aliasing and the
     // dithered alpha's noise for a frame or more: the softer reconstruction hides both until the history builds up.
     float3 result = wide;
+    float3 currentYCoCg = rgbToYCoCg(current);
+    float4 momentsOut = float4(currentYCoCg, 0.0); // without history the moments start again
     bool useHistory = (pc.flags & 1u) != 0u && all(previousUv >= float2(0.0)) && all(previousUv <= float2(1.0));
+    int2 previousTexel = int2(previousUv * pc.outputSize);
+    int2 lastOutput = int2(pc.outputSize) - 1;
+    float tolerance = pc.depthTolerance * max(abs(previousDepth), 1e-4);
+    // The temporal moments are trusted only where the history texel itself saw this depth: at an edge that just
+    // uncovered the background, they still describe the foreground (a moving box would leave its colour behind).
+    bool sameSurface = useHistory &&
+        abs(history.Load(int3(clamp(previousTexel, int2(0), lastOutput), 0)).a - previousDepth) <= tolerance;
     if (useHistory && (pc.flags & 2u) != 0u)
     {
         // Disoccluded when no history texel around where this pixel was saw that depth (3 x 3: thin geometry such as
         // needles covers some texels and not others from frame to frame, and must not count as a disocclusion).
-        int2 previousTexel = int2(previousUv * pc.outputSize);
-        int2 lastOutput = int2(pc.outputSize) - 1;
-        float tolerance = pc.depthTolerance * max(abs(previousDepth), 1e-4);
         bool seen = false;
         [unroll]
         for (int j = -1; j <= 1; j++)
@@ -216,6 +231,23 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
             boxMin = lo;
             boxMax = hi;
         }
+
+        // The temporal moments of the reconstruction (an exponential mean and variance, reprojected like the colour).
+        // Thin detail that aliases coherently (an edge-on face whose texels all flip with the jitter) shows one colour
+        // in the whole 3 x 3 on some frames: the spatial box alone then clips the converged history to that colour
+        // every other frame and the pixel flickers. The box also reaches the temporal mean +- its spread, which covers
+        // every colour the jitter cycle shows; a real change raises the variance for a few frames only.
+        if (sameSurface)
+        {
+            float4 previousMoments = moments.SampleLevel(previousUv, 0.0);
+            float3 delta = currentYCoCg - previousMoments.rgb;
+            float3 temporalMean = previousMoments.rgb + (1.0 - kMomentFeedback) * delta;
+            float variance = kMomentFeedback * (previousMoments.a + (1.0 - kMomentFeedback) * dot(delta, delta));
+            momentsOut = float4(temporalMean, variance);
+            float spread = kTemporalSpread * sqrt(variance);
+            boxMin = min(boxMin, temporalMean - spread);
+            boxMax = max(boxMax, temporalMean + spread);
+        }
         float3 previous = toWeighted(min(historyCatmullRom(previousUv), float3(kMaxInput)));
         previous = yCoCgToRgb(clipToBox(boxMin, boxMax, rgbToYCoCg(previous)));
 
@@ -227,5 +259,8 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
         result = lerp(current, max(previous, float3(0.0)), feedback);
     }
 
-    return float4(fromWeighted(result), viewDepth);
+    TaaOutput output;
+    output.color = float4(fromWeighted(result), viewDepth);
+    output.moments = momentsOut;
+    return output;
 }
