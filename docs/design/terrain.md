@@ -224,6 +224,10 @@ terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
   version (a third map arrives as a new array), and the set follows. Set 2 holds three layer arrays and the one
   weight-map array: 4 images, inside the fragment stage's 16 (`ImageBasedLightingTests`). The arrays and the parameter
   block are the material's, once; the set and the weight maps are per terrain (ADR 0296).
+- **Mip requests** (ADR 0302, [Texture streaming](texture-streaming.md#terrain)): while the dev overlay's Textures panel
+  looks, each visible chunk asks for the finest level of every layer painted on it, from `LayerTextureSize`, the layer's
+  tiling and the band, into the material's shared arrays (tiles ask together). `TerrainData.ChunkLayerMask` lists a
+  chunk's layers (weight over 8/255 in some cell), rebuilt lazily after splat writes.
 
 ## Tiles: several terrains, one material
 

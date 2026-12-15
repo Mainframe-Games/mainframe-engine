@@ -3,7 +3,7 @@ using MainframeEngine.UI.Rml;
 namespace MainframeEngine;
 
 /// <summary>
-/// The <see cref="DevOverlay"/>'s built-in panels: frame, renderer, shadows (with the shadow-map images), GPU memory,
+/// The <see cref="DevOverlay"/>'s built-in panels: frame, renderer, shadows (with the shadow-map images), GPU memory, textures,
 /// audio mixer, adaptive music (<see cref="DevOverlayMusic"/>, once some plays), physics and network. Each one reads its numbers from the servers of the overlay's tree through a
 /// snapshot (<c>DevOverlayStats.cs</c>) filled at the refresh rate; a panel whose server is not registered shows "—".
 /// </summary>
@@ -20,6 +20,7 @@ internal static class DevOverlayPanels
         AddRenderer(overlay, sources);
         AddShadows(overlay, sources);
         AddGpu(overlay, sources);
+        DevOverlayTextures.Add(overlay, sources); // ADR 0302, collapsed
         AddAudio(overlay, sources);
         DevOverlayMusic.Watch(overlay, sources); // adaptive music: added once some plays
         AddPhysics(overlay, sources);

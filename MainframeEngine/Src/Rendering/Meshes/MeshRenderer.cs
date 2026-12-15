@@ -960,6 +960,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var projection = camera.ProjectionMatrix;
         var lodPixelScale = LodSelection.PixelScale(projection, viewHeight != 0 ? viewHeight : _ctx.RenderExtent.Height);
         var lodPerspective = LodSelection.IsPerspective(projection);
+        var requestNear = TextureRequests ? NearPlane(camera) : 0f; // ADR 0302
         // G6.5: the view's decals (the nearest MaxDecals visible ones) before the instances test against them.
         var decals = view.Decals;
         decals.Select(world.DecalList, frustum, cameraPosition, world.DecalList.Count > 0 ? EnsureDecalAtlas(world.DecalList) : null);
@@ -1057,6 +1058,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Stats.Culled++;
                 continue;
             }
+
+            if (TextureRequests)
+                RequestTextures(node, mesh, materials, model, bounds, cameraPosition, lodPixelScale, lodPerspective, requestNear);
 
             var depth = Vector3.Dot(bounds.Center - cameraPosition, forward);
             var lods = mesh.Lods;
