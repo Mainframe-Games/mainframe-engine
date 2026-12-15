@@ -217,6 +217,10 @@ chunks draw it with the terrain's splat maps; no other wiring. Another mesh, or 
   batching, picking and shadows (opaque casters, no material). Painting re-uploads the splat-map array through its
   version (a third map arrives as a new array), and the set follows. Set 2 holds three layer arrays and the one
   weight-map array: 4 images, inside the fragment stage's 16 (`ImageBasedLightingTests`).
+- **Mip requests** (ADR 0302, [Texture streaming](texture-streaming.md#terrain)): while the dev overlay's Textures panel
+  looks, each visible chunk asks for the finest level of every layer painted on it, from `LayerTextureSize`, the layer's
+  tiling and the band. `TerrainData.ChunkLayerMask` lists a chunk's layers (weight over 8/255 in some cell), rebuilt
+  lazily after splat writes.
 
 ## Macro texture (ADR 0175)
 

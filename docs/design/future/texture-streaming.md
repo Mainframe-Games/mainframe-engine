@@ -1,6 +1,7 @@
 # Proposal: Texture mip streaming under a memory budget
 
-**Status:** draft
+**Status:** accepted; phase 1 shipped, moved to [Texture streaming](../texture-streaming.md) (ADR 0302). Phases 2–4
+below are still future: they start after #263's KTX2 loader.
 **Milestone:** none yet (the owner places it). Asked for by [#264](https://github.com/Mainframe-Games/mainframe-engine/issues/264)
 (Walkaway, `Mainframe-Games/solarpunk-colonysim#19`). Needs [#263](https://github.com/Mainframe-Games/mainframe-engine/issues/263)
 (KTX2 and block compression) first.
@@ -61,8 +62,8 @@ cover the whole island at strategy zoom.
    cost, not source memory. The engine already has an RVT-lite: the terrain macro texture (ADR 0175).
 6. Two small ones:
    - "Streams finer mips in and coarse-to-fine out": eviction drops the *finest* level first.
-   - [Rendering features → Binding budget](../rendering-features.md#binding-budget) says the splat set "gives 16
-     images and 15 samplers". The test asserts 14 and 12; the doc is stale.
+   - [Rendering features → Binding budget](../rendering-features.md#binding-budget) said the splat set "gives 16
+     images and 15 samplers". The test asserts 14 and 12; phase 1 fixed the doc.
 
 ### How much detail the camera can see
 
@@ -390,7 +391,8 @@ Phase 3 (terrain arrays):
 
 - [ ] **Phase 0 (prerequisite, #263, not this proposal):** KTX2 import and load with stored mips, smallest first, read
       level by level. Agree with #263 on the layout and supercompression (see Open questions).
-- [ ] **Phase 1, request signal and measurement:** UV density on `MeshGpu`; per-texture requests in `PrepareFrame`;
+- [x] **Phase 1, request signal and measurement** (shipped, [Texture streaming](../texture-streaming.md), with its
+      changes from this proposal): UV density on `MeshGpu`; per-texture requests in `PrepareFrame`;
       chunk layer masks and terrain requests; lookahead; the Textures panel showing requested vs resident with streaming
       off. Tests above. Ships alone: it tells Walkaway what streaming would save before any residency code.
 - [ ] **Phase 2, `Texture2D` streaming:**

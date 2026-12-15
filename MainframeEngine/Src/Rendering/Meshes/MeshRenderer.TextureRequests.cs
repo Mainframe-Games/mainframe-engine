@@ -1,0 +1,152 @@
+using System.Numerics;
+
+namespace MainframeEngine;
+
+/// <summary>
+/// Texture streaming phase 1 (ADR 0302): while <see cref="TextureRequests"/> is on, <see cref="Prepare"/> works out for every
+/// drawn surface the finest mip level each of its material's textures needs (<see cref="TextureMipRequest"/>), and for
+/// terrain chunks the level of every splat layer painted on them. Nothing streams yet: the dev overlay's Textures panel
+/// shows the requests against what is resident (<see cref="CollectTextureReport"/>).
+/// </summary>
+internal sealed unsafe partial class MeshRenderer
+{
+    private CameraSpeedTracker _requestCamera;
+
+    /// <summary>Whether <see cref="Prepare"/> records texture requests (off: no cost). The render server sets it every frame.</summary>
+    public bool TextureRequests { get; set; }
+
+    /// <summary>The camera speed (m/s) the view being prepared looks ahead with: the main view's, 0 for others.</summary>
+    public float TextureRequestSpeed { get; set; }
+
+    /// <summary>Tracks the main view's camera for lookahead and makes its speed the one the next <see cref="Prepare"/> uses.</summary>
+    public void BeginTextureRequests(Vector3 cameraPosition, float deltaSeconds)
+    {
+        _requestCamera.Update(cameraPosition, deltaSeconds);
+        TextureRequestSpeed = _requestCamera.Speed;
+    }
+
+    /// <summary>Forgets the camera's motion (requests were off, or a camera cut).</summary>
+    public void ResetTextureRequestCamera()
+    {
+        _requestCamera.Reset();
+        TextureRequestSpeed = 0f;
+    }
+
+    private static float NearPlane(ICamera camera) => camera is PerspectiveCamera perspective ? perspective.Near : 0f;
+
+    // One visible node: every texture its surfaces' materials sample, at the node's distance (Prepare, after culling).
+    private void RequestTextures(GeometryInstance3D node, MeshGpu mesh, MaterialGpu?[] materials, in Matrix4x4 model, in Aabb bounds,
+        Vector3 cameraPosition, float pixelScale, bool perspective, float near)
+    {
+        var distance = TextureMipRequest.LookaheadDistance(LodSelection.Distance(cameraPosition, bounds), near, TextureRequestSpeed);
+        var pixelsPerMetre = TextureMipRequest.PixelsPerMetre(pixelScale, perspective, distance);
+        var metresPerUv = mesh.MetresPerUv;
+        var frame = CurrentFrame;
+        var nodeScale = -1f;
+        for (var s = 0; s < materials.Length; s++)
+        {
+            if (materials[s] is not { } material)
+                continue;
+            if (material is { Splat: { } splat, Material: TerrainSplatMaterial3D terrain })
+            {
+                RequestLayers(splat, terrain, node, distance, pixelsPerMetre, frame);
+                continue;
+            }
+
+            if (material.Material is not StandardMaterial3D standard)
+                continue;
+            if (nodeScale < 0f)
+                nodeScale = LodSelection.MaxScale(model);
+            var uvScale = MathF.Max(MathF.Abs(standard.UvScale.X), MathF.Abs(standard.UvScale.Y));
+            var density = s < metresPerUv.Length ? metresPerUv[s] : 0f;
+            Request(material.Albedo, uvScale, density, nodeScale, pixelsPerMetre, frame);
+            Request(material.Normal, uvScale, density, nodeScale, pixelsPerMetre, frame);
+            Request(material.Emission, uvScale, density, nodeScale, pixelsPerMetre, frame);
+            Request(material.Orm, uvScale, density, nodeScale, pixelsPerMetre, frame);
+        }
+    }
+
+    private static void Request(TextureGpu? texture, float uvScale, float metresPerUv, float nodeScale, float pixelsPerMetre, ulong frame)
+    {
+        if (texture?.Gpu is not { } gpu)
+            return;
+        var size = (int)Math.Max(gpu.Width, gpu.Height);
+        var texels = TextureMipRequest.MeshTexelsPerMetre(size, uvScale, metresPerUv, nodeScale);
+        texture.Request(frame, TextureMipRequest.Level(texels, pixelsPerMetre, (int)gpu.Image.MipLevels));
+    }
+
+    // A terrain chunk asks for each layer painted on it (its layer mask); another mesh with a splat material asks for
+    // layer 0 (what it shows without a terrain) or, under a terrain's material, every layer.
+    private static void RequestLayers(TerrainSplatGpu splat, TerrainSplatMaterial3D material, GeometryInstance3D node, float distance,
+        float pixelsPerMetre, ulong frame)
+    {
+        var data = material.Terrain?.Data;
+        var mask = node is TerrainChunk3D chunk && data is { Profile: TerrainProfile.Realistic } && ReferenceEquals(chunk.Terrain, material.Terrain)
+            ? data.ChunkLayerMask(chunk.ChunkX, chunk.ChunkZ)
+            : data is null ? 1 : (1 << TerrainData.MaxLayers) - 1;
+        var size = material.LayerTextureSize;
+        var levels = TextureMipRequest.Levels(size, size);
+        var far = distance > material.FarDistance;
+        var layers = material.Layers;
+        for (var i = 0; i < material.LayerCount; i++)
+        {
+            if ((mask & (1 << i)) == 0 || layers[i] is not { } layer)
+                continue;
+            var texels = TextureMipRequest.TerrainTexelsPerMetre(size, layer.TilingMeters, far, material.FarTilingScale);
+            splat.RequestLayer(i, frame, TextureMipRequest.Level(texels, pixelsPerMetre, levels));
+        }
+    }
+
+    /// <summary>
+    /// Fills <paramref name="report"/> from the resident textures and terrain layer arrays and their latest requests
+    /// (allocation-free once its rows exist). Requests older than <see cref="TextureMipRequest.RecentFrames"/> count as
+    /// none: such a texture would keep only its tail.
+    /// </summary>
+    public void CollectTextureReport(TextureReport report)
+    {
+        report.Clear();
+        report.Tracking = TextureRequests;
+        var now = CurrentFrame >> 16;
+        foreach (var texture in _textures.Values)
+        {
+            if (texture.Gpu is not { } gpu || texture.Texture.Viewport is not null || texture.Texture.GpuSource is not null)
+                continue;
+            int width = (int)gpu.Width, height = (int)gpu.Height, levels = (int)gpu.Image.MipLevels;
+            var bytes = gpu.Image.Allocation.Size;
+            var requested = Recent(texture.RequestFrame, now) ? texture.RequestedLevel : -1;
+            var streamable = texture.Texture.CodePixels is null && levels > 1 && Math.Max(width, height) > TextureMipRequest.TailSize &&
+                             texture.RequestFrame != 0;
+            report.AddTexture(texture.DisplayName, width, height, levels, bytes, requested, streamable);
+        }
+
+        foreach (var material in _materials.Values)
+        {
+            if (material is not { Splat: { Albedo.Gpu: { } albedo } splat, Material: TerrainSplatMaterial3D terrain })
+                continue;
+            var bytes = albedo.Image.Allocation.Size + (splat.Normal?.Gpu?.Image.Allocation.Size ?? 0) + (splat.Orm?.Gpu?.Image.Allocation.Size ?? 0);
+            int size = (int)albedo.Width, levels = (int)albedo.Image.MipLevels;
+            var finest = -1;
+            for (var i = 0; i < terrain.LayerCount; i++)
+            {
+                var layerLevel = Recent(splat.LayerRequestFrames[i], now) ? splat.LayerRequests[i] : -1;
+                if (layerLevel >= 0 && (finest < 0 || layerLevel < finest))
+                    finest = layerLevel;
+                report.AddLayer(terrain.Layers[i], i, size, layerLevel);
+            }
+
+            report.AddTerrainArrays(size, levels, bytes, finest);
+        }
+
+        report.Finish();
+    }
+
+    /// <summary>The GPU copy of <paramref name="texture"/> in <paramref name="colorSpace"/>, if a material uploaded it (tests).</summary>
+    internal TextureGpu? FindTexture(Texture2D texture, TextureColorSpace colorSpace) =>
+        _textures.TryGetValue((texture, colorSpace), out var gpu) ? gpu : null;
+
+    /// <summary>The splat state of <paramref name="material"/>, once prepared (tests).</summary>
+    internal TerrainSplatGpu? FindSplat(TerrainSplatMaterial3D material) =>
+        _materials.TryGetValue(material, out var gpu) ? gpu.Splat : null;
+
+    private static bool Recent(ulong frame, ulong now) => frame != 0 && now - (frame >> 16) <= TextureMipRequest.RecentFrames;
+}

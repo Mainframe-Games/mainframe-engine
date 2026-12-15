@@ -86,6 +86,23 @@ internal sealed class TerrainSplatGpu
     /// <summary>The generations of every image the set was written with (any change rewrites it).</summary>
     public int SetStamp;
 
+    /// <summary>
+    /// Per layer: the finest mip level a visible chunk painted with it asked for in <see cref="LayerRequestFrames"/>
+    /// (ADR 0302), while the renderer tracks requests.
+    /// </summary>
+    public readonly int[] LayerRequests = new int[TerrainData.MaxLayers];
+
+    /// <summary>Per layer: the frame of <see cref="LayerRequests"/> (0: never requested).</summary>
+    public readonly ulong[] LayerRequestFrames = new ulong[TerrainData.MaxLayers];
+
+    /// <summary>Takes <paramref name="level"/> as this frame's request of <paramref name="layer"/> when it is finer than the frame's others.</summary>
+    public void RequestLayer(int layer, ulong frame, int level)
+    {
+        if (LayerRequestFrames[layer] != frame || level < LayerRequests[layer])
+            LayerRequests[layer] = level;
+        LayerRequestFrames[layer] = frame;
+    }
+
     public int CurrentStamp() => HashCode.Combine(Albedo?.Generation ?? 0, Normal?.Generation ?? 0, Orm?.Generation ?? 0,
         Weights?.Generation ?? 0);
 
