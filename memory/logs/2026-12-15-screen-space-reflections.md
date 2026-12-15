@@ -39,4 +39,13 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
 
 ## Verified
 
-VERIFIED
+- `just build`, the Release `-warnaserror` build, `just format-check`, `just shaders` + `just shaders-check` (every
+  committed `.spv`, `shaders.lock` and surface shader rebuilt), `just workflow-check`, `just docs-build`.
+- `just test`: 4046 passed, 3 skipped (one run failed `LightProbeTests.FoliageLeavesPassTheirTranslucencyToTheBake`
+  once; it passed alone and on the rerun; it is older than this work).
+- `just test-render` on MoltenVK: 276 passed (an earlier run under load 32 failed three allocation gates at 696–808 B;
+  they passed alone).
+- Lavapipe (`build/linux/run.sh render`, water and SSR tests): 20 passed; `water-fall` and `ssr-opaque` goldens
+  recorded there and inspected.
+- Costs measured on the M5 (`docs/design/screen-space-reflections.md#cost`): the opaque trace missed its 1.0 ms
+  target (5.5–7.5 ms) and costs 0.3 ms with SSR off; the owner decides the follow-up.
