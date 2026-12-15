@@ -5,9 +5,9 @@ namespace MainframeEngine.Tests.Scene;
 /// <summary><see cref="GpuParticles3D"/>, its simulation and the 3D <see cref="ParticleProcessMaterial"/> members (ADR 0206).</summary>
 public sealed class GpuParticles3DTests
 {
-    private const float Step = 1f / 60f;
+    internal const float Step = 1f / 60f;
 
-    private static ParticleProcessMaterial Material(ParticleProcessMaterial.EmissionShapeEnum shape = ParticleProcessMaterial.EmissionShapeEnum.Point) => new()
+    internal static ParticleProcessMaterial Material(ParticleProcessMaterial.EmissionShapeEnum shape = ParticleProcessMaterial.EmissionShapeEnum.Point) => new()
     {
         EmissionShape = shape,
         Direction = Vector3.UnitY,
@@ -388,33 +388,6 @@ public sealed class GpuParticles3DTests
     // ── Headless, serialization ────────────────────────────────────────────────
 
     [Fact]
-    public void HeadlessEmittersStayInertAndAllocateNothing()
-    {
-        var settings = new ProjectSettings { Name = "HeadlessParticles" };
-        settings.Audio.Enabled = false;
-        using var host = new HeadlessHost(settings, new GameHostOptions { FixedFps = 60 });
-        var p = new GpuParticles3D { Amount = 1000, Preprocess = 2f, ProcessMaterial = Material(ParticleProcessMaterial.EmissionShapeEnum.Box) };
-        host.Tree.Root.AddChild(p);
-        for (var i = 0; i < 10; i++)
-            host.Step(Step);
-
-        var allocated = AllocationGate.SmallestWindow(() =>
-        {
-            for (var i = 0; i < 60; i++)
-            {
-                host.Tree.Tick(new GameTime { DeltaTime = Step });
-                p.Restart(); // a pooled FX fired on the server: nothing to size or simulate
-                p.EmitParticle(Transform3D.Identity, Vector3.UnitY, new Color(1f, 1f, 1f, 1f), default, GpuParticles3D.EmitFlags.Position);
-            }
-        });
-        Assert.True(p.Emitting);
-        Assert.Equal(0, p.LiveCount);
-        Assert.Empty(p.Simulation.Particles.ToArray());
-        Assert.False(p.HasRenderResources);
-        Assert.Equal(0, allocated);
-    }
-
-    [Fact]
     public void EmittersAndTheirMaterialsSurviveASceneRoundTrip()
     {
         var root = new Node3D { Name = "Root" };
@@ -491,6 +464,41 @@ public sealed class GpuParticles3DTests
         Assert.True(process.TurbulenceEnabled && process.ParticleFlagAlignY);
         Assert.Equal(new Vector3(0f, 1f, 0f), process.TurbulenceNoiseSpeed);
         Assert.Equal(0.4f, process.TurbulenceInfluenceMax);
+    }
+}
+
+/// <summary>
+/// Particles in a headless host and from files: both clear the process-wide loader cache (HeadlessHost.Dispose,
+/// ResourceLoader.ClearCache), which drops the references of resources parallel tests hold, so these run apart.
+/// </summary>
+[Collection(nameof(SerialResources))]
+public sealed class GpuParticlesResourceTests
+{
+    [Fact]
+    public void HeadlessEmittersStayInertAndAllocateNothing()
+    {
+        var settings = new ProjectSettings { Name = "HeadlessParticles" };
+        settings.Audio.Enabled = false;
+        using var host = new HeadlessHost(settings, new GameHostOptions { FixedFps = 60 });
+        var p = new GpuParticles3D { Amount = 1000, Preprocess = 2f, ProcessMaterial = GpuParticles3DTests.Material(ParticleProcessMaterial.EmissionShapeEnum.Box) };
+        host.Tree.Root.AddChild(p);
+        for (var i = 0; i < 10; i++)
+            host.Step(GpuParticles3DTests.Step);
+
+        var allocated = AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 60; i++)
+            {
+                host.Tree.Tick(new GameTime { DeltaTime = GpuParticles3DTests.Step });
+                p.Restart(); // a pooled FX fired on the server: nothing to size or simulate
+                p.EmitParticle(Transform3D.Identity, Vector3.UnitY, new Color(1f, 1f, 1f, 1f), default, GpuParticles3D.EmitFlags.Position);
+            }
+        });
+        Assert.True(p.Emitting);
+        Assert.Equal(0, p.LiveCount);
+        Assert.Empty(p.Simulation.Particles.ToArray());
+        Assert.False(p.HasRenderResources);
+        Assert.Equal(0, allocated);
     }
 
     [Fact]

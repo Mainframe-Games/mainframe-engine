@@ -297,10 +297,17 @@ public sealed class Polygon2DSkinningTests : IDisposable
                 Frame(f);
         }));
 
-        var watch = Stopwatch.StartNew();
-        for (var f = 40; f < 140; f++)
-            Frame(f);
-        var perFrame = watch.Elapsed.TotalMilliseconds / 100;
+        // The fastest of three 100-frame windows: the suite's other test threads preempt this one, so a single window
+        // measured 6.35 ms on macOS CI (2026-12-15) against ~1 ms alone; a real slowdown is in every window.
+        var perFrame = double.MaxValue;
+        for (var window = 0; window < 3; window++)
+        {
+            var watch = Stopwatch.StartNew();
+            for (var f = 0; f < 100; f++)
+                Frame(40 + window * 100 + f);
+            perFrame = Math.Min(perFrame, watch.Elapsed.TotalMilliseconds / 100);
+        }
+
         TestContext.Current.SendDiagnosticMessage($"4 skinned polygons ({columns * rows} vertices, {bones} bones): {perFrame:F3} ms per frame");
         Assert.True(perFrame < 5, $"{perFrame} ms per frame"); // the budget is 1 ms on the dev Mac (Release); this is a guard
     }

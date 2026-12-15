@@ -189,7 +189,8 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
 
         var centre = Pixel(capture, (int)((min.X + max.X) / 2), (int)((min.Y + max.Y) / 2));
         if (centre.R < centre.G + 120)
-            Fail($"Frame {_frame}: the box's centre is not red: {centre}.");
+            Fail($"Frame {_frame}: the box's centre is not red: {centre} (capture {capture.Width}x{capture.Height}, swapchain " +
+                 $"{Vulkan.SwapchainExtent.Width}x{Vulkan.SwapchainExtent.Height}, render scale {Vulkan.Scaling3DScale}, rendered frame {RenderedFrameCount}).");
     }
 
     // The box's pixel rectangle with its centre at x (its 8 corners projected by the main camera).

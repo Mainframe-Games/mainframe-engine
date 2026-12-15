@@ -53,6 +53,11 @@ public static class HostRunner
         // Keep the persisted pipeline cache out of the user's cache folder (and shared by the test runs).
         // (--pipeline-cache <dir> overrides it per run.)
         psi.Environment[PipelineCache.DirectoryVariable] = Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "pipeline-cache");
+        // Allocation gates measure the optimized code without tiering (testing.md#gates): with it, tier-0 code (which
+        // boxes where optimized code does not) runs until the background JIT promotes it, later under CPU load: the
+        // relight and 50k multimesh gates, then tiered, failed only under load (2026-12-15: 696 B over 120 frames).
+        if (arguments.Contains("--alloc"))
+            psi.Environment["DOTNET_TieredCompilation"] = "0";
         if (environment is not null)
             foreach (var (name, value) in environment)
                 psi.Environment[name] = value;
