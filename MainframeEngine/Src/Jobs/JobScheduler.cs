@@ -77,8 +77,9 @@ internal sealed class JobScheduler : IDisposable
     public int ThreadSlots => _workerCount + 1;
 
     /// <summary>
-    /// Bytes the worker threads allocated so far (each worker's total as of the end of its last run). For the allocation
-    /// gates: <see cref="GC.GetAllocatedBytesForCurrentThread"/> sees only the calling thread.
+    /// Bytes the worker threads allocated in jobs so far (each worker's total as of the end of its last run, from the end of
+    /// its start-up). For the allocation gates: <see cref="GC.GetAllocatedBytesForCurrentThread"/> sees only the calling
+    /// thread.
     /// </summary>
     public long WorkerAllocatedBytes
     {
@@ -453,10 +454,12 @@ internal sealed class JobScheduler : IDisposable
         // The start-up bytes (the name), a first run of the chunk path (thread statics) and a thread's first Monitor.Wait (it
         // allocates) count from now, not in whichever gated window this worker first gets a job: jobs scheduled now and then
         // (texture streaming's reads) reach some workers long after the others.
+        // Reported relative to the end of that start-up, so a thread the OS starts late, inside a gated window, adds nothing
+        // there either; a restarted worker (WorkerCount raised again) continues its index's total.
         RunChunks(new Job(-1) { Chunk = s_warmUp, Chunks = 1 }, index);
         lock (_lock)
             Monitor.Wait(_lock, 0);
-        Volatile.Write(ref _workerAllocated[index], GC.GetAllocatedBytesForCurrentThread());
+        var baseline = GC.GetAllocatedBytesForCurrentThread() - Volatile.Read(ref _workerAllocated[index]);
         lock (_lock)
         {
             while (true)
@@ -478,7 +481,7 @@ internal sealed class JobScheduler : IDisposable
                 }
                 finally
                 {
-                    Volatile.Write(ref _workerAllocated[index], GC.GetAllocatedBytesForCurrentThread());
+                    Volatile.Write(ref _workerAllocated[index], GC.GetAllocatedBytesForCurrentThread() - baseline);
                     Monitor.Enter(_lock);
                     LeaveLocked(job);
                 }

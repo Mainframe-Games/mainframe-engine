@@ -107,6 +107,16 @@ public sealed class RenderServer : IServer
     /// <summary>GPU time of the SSAO passes (ADR 0165) in a recent frame, in milliseconds (0 while SSAO is off or untimed).</summary>
     public double SsaoGpuMilliseconds => PostEffects?.Find<SsaoEffect>() is { IsCreated: true } ssao ? ssao.LastGpuMilliseconds : 0;
 
+    /// <summary>
+    /// GPU time of the opaque screen-space reflections in the last timed frame (ADR 0299: the "ssr pyramid", "ssr trace"
+    /// and "ssr history" zones, every view's; 0 while off or without timestamps). The lit shaders' upsample runs in the
+    /// scene pass.
+    /// </summary>
+    public double SsrGpuMilliseconds =>
+        (PostEffects?.Find<SsrPyramidEffect>() is { IsCreated: true } pyramid ? pyramid.LastGpuMilliseconds : 0) +
+        (PostEffects?.Find<SsrTraceEffect>() is { IsCreated: true } trace ? trace.LastGpuMilliseconds : 0) +
+        (PostEffects?.Find<SsrHistoryEffect>() is { IsCreated: true } history ? history.LastGpuMilliseconds : 0);
+
     /// <summary>GPU time of the volumetric fog's passes (ADR 0171) in a recent frame, in milliseconds (0 while it is off or untimed).</summary>
     public double VolumetricFogGpuMilliseconds =>
         PostEffects?.Find<VolumetricFogEffect>() is { IsCreated: true } fog ? fog.LastGpuMilliseconds : 0;
@@ -217,13 +227,25 @@ public sealed class RenderServer : IServer
 
     /// <summary>
     /// Screen-space reflections of refracting water (ADR 0173, <c>rendering.waterSsr</c>; default
-    /// <see cref="WaterSsrQuality.Low"/>): Off reflects only the sky. Applies from the next frame.
+    /// <see cref="WaterSsrQuality.Low"/>): Off reflects only the sky. Also the device tier of opaque SSR (ADR 0299,
+    /// <see cref="PostProcessSettings.SsrEnabled"/>): its iteration budget, and Off turns it off. Applies from the next frame.
     /// </summary>
     public WaterSsrQuality WaterSsr
     {
         get;
         set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown water SSR quality.");
     } = WaterSsrQuality.Low;
+
+    /// <summary>
+    /// How far water's screen-space reflections reach, in metres along the reflected ray (ADR 0299,
+    /// <c>rendering.waterSsrMaxDistance</c>): a cap on the trace; 0 (default) traces to the screen edge. Finite and at least 0.
+    /// Applies from the next frame.
+    /// </summary>
+    public float WaterSsrMaxDistance
+    {
+        get;
+        set => field = value >= 0f && float.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The water SSR distance must be finite and at least 0.");
+    }
 
     /// <summary>
     /// How finely volumetric fog is marched (G8e.3, ADR 0276; <c>rendering.volumetricFogQuality</c>; default
@@ -842,6 +864,7 @@ public sealed class RenderServer : IServer
         {
             ContactShadows = contact,
             VolumetricFog = (sub.World3D.Environment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality },
+            SsrQuality = WaterSsr,
             VolumetricClouds = sub.World3D.Environment?.VolumetricCloudSettings(CloudQuality) ?? default,
         };
         post.Settings = settings;
@@ -926,6 +949,7 @@ public sealed class RenderServer : IServer
 
             host.ContactShadows = ContactShadowSettings.For(PrimaryShadowLight(root.World3D.Lights), _shadows is { ContactShadows: true });
             host.VolumetricFog = (root.World3D.Environment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality }; // ADR 0171, 0276
+            host.SsrQuality = WaterSsr; // ADR 0299: the water tier is the device's SSR tier
             host.VolumetricClouds = root.World3D.Environment?.VolumetricCloudSettings(CloudQuality) ?? default; // ADR 0297
             host.ShadowDescriptors = _shadows;
             needs = host.PostEffects.GetNeeds(host.PostSettings);
@@ -1242,6 +1266,7 @@ public sealed class RenderServer : IServer
             }
 
             meshes.WaterSsr = WaterSsr;
+            meshes.WaterSsrMaxDistance = WaterSsrMaxDistance;
             meshes.DrawTransparent(draws, cb);
             draws.Scene = null;
         }

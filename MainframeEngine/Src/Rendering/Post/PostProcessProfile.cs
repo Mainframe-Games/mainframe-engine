@@ -503,6 +503,37 @@ public class PostProcessProfile : Resource
         set => Set(_settings with { SsaoAoChannelAffect = value });
     }
 
+    // ── Screen-space reflections ─────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Screen-space reflections on smooth opaque surfaces (ADR 0299; Godot's <c>ssr_enabled</c>): reflections traced over
+    /// the depth prepass and read from last frame's image, in place of the sky's or the probes' where they hit. It turns
+    /// the depth prepass on. The device tier <c>rendering.waterSsr</c> sets the trace's budget and turns it off at Off.
+    /// </summary>
+    [ExportGroup("SSR")]
+    [Export]
+    public bool SsrEnabled
+    {
+        get => _settings.SsrEnabled;
+        set => Set(_settings with { SsrEnabled = value });
+    }
+
+    /// <summary>Surfaces this rough or rougher keep the sky's or the probes' reflection (engine; fades in from three quarters of it).</summary>
+    [Export(Range = "0,1,0.01")]
+    public float SsrRoughnessCutoff
+    {
+        get => _settings.SsrRoughnessCutoff;
+        set => Set(_settings with { SsrRoughnessCutoff = value });
+    }
+
+    /// <summary>How far a reflection ray is traced, in metres (Godot's <c>ssr_max_steps</c> in distance; 0 = to the screen edge).</summary>
+    [Export(Range = "0,4096,0.1")]
+    public float SsrMaxDistance
+    {
+        get => _settings.SsrMaxDistance;
+        set => Set(_settings with { SsrMaxDistance = value });
+    }
+
     // ── Adjustments ──────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Colour adjustments after the tonemap (Godot's <c>adjustment_enabled</c>, ADR 0168).</summary>
@@ -573,6 +604,7 @@ public class PostProcessProfile : Resource
         nameof(LightShaftsEnabled), nameof(LightShaftsIntensity), nameof(LightShaftsDecay), nameof(LightShaftsDensity), nameof(LightShaftsSamples),
         nameof(SsaoEnabled), nameof(SsaoRadius), nameof(SsaoIntensity), nameof(SsaoPower), nameof(SsaoDetail), nameof(SsaoHorizon),
         nameof(SsaoSharpness), nameof(SsaoLightAffect), nameof(SsaoAoChannelAffect),
+        nameof(SsrEnabled), nameof(SsrRoughnessCutoff), nameof(SsrMaxDistance), // ADR 0299: none in version 1 either
         nameof(AdjustmentEnabled), nameof(AdjustmentBrightness), nameof(AdjustmentContrast), nameof(AdjustmentSaturation),
         nameof(AdjustmentColorCorrection), nameof(AdjustmentColorCorrectionStrength),
     ];

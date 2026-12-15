@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
-/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 816 bytes).</summary>
+/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 848 bytes).</summary>
 /// <remarks>
 /// With a projection jitter (TAA, ADR 0163) <see cref="Projection"/>, <see cref="ViewProjection"/> and
 /// <see cref="InverseProjection"/> are the jittered matrices the view rasterises with; <see cref="PreviousViewProjection"/>
@@ -140,8 +140,19 @@ public struct FrameData
     /// <summary>xyz = world direction towards the moon.</summary>
     public Vector4 CloudMoonDirection;
 
+    /// <summary>
+    /// Opaque screen-space reflections at set 0 binding 10 (ADR 0299, <c>include/ssr.slang</c>): x = the trace's iteration
+    /// budget, y = its thickness (m), z = the distance cap (m, 0 = the screen edge), w = the chain's levels while it holds
+    /// a valid history (0: off, the shaders keep the sky's or the probes' reflection). Set by
+    /// <see cref="FrameContext.SetScreenReflections"/>.
+    /// </summary>
+    public Vector4 ScreenReflections;
+
+    /// <summary>x = the roughness the reflections start fading out at, y = the roughness they are gone at; zw unused.</summary>
+    public Vector4 ScreenReflectionsFade;
+
     /// <summary>Bytes in the std140 block.</summary>
-    public const int Size = 6 * 64 + 27 * 16;
+    public const int Size = 6 * 64 + 29 * 16;
 
     /// <summary>Fills the block from a camera's matrices.</summary>
     public static FrameData From(in Matrix4x4 view, in Matrix4x4 projection, Vector3 cameraPosition, Extent2D extent,
@@ -350,6 +361,7 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly ulong _viewStride;
     private readonly GpuBuffer[] _buffers = new GpuBuffer[Slots];
     private readonly DescriptorSet[] _sets = new DescriptorSet[Slots * MaxViews];
+    private readonly DescriptorSet[] _leanSets = new DescriptorSet[Slots * MaxViews]; // the lean variant: without bindings 7 and 10
     private readonly DescriptorPool _pool;
     private readonly ulong[] _cameraFrame = new ulong[Slots * MaxViews];
     private readonly ulong[] _lightsFrame = new ulong[Slots * MaxViews];
@@ -378,6 +390,15 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly DescriptorImageInfo[] _frameOcclusion = new DescriptorImageInfo[MaxViews]; // latched at the view's first bind of the frame
     private readonly long[] _frameOcclusionId = new long[MaxViews];
     private readonly ulong[] _occlusionFrame = new ulong[MaxViews];
+    // ADR 0299: the opaque SSR chain per view, latched with the occlusion.
+    private readonly DescriptorImageInfo[] _reflection = new DescriptorImageInfo[MaxViews];
+    private readonly long[] _reflectionId = new long[MaxViews];
+    private readonly Vector4[] _reflectionParams = new Vector4[MaxViews]; // FrameData.ScreenReflections
+    private readonly Vector4[] _reflectionFade = new Vector4[MaxViews];   // FrameData.ScreenReflectionsFade
+    private readonly DescriptorImageInfo[] _frameReflection = new DescriptorImageInfo[MaxViews];
+    private readonly long[] _frameReflectionId = new long[MaxViews];
+    private readonly long[] _reflectionIds = new long[Slots * MaxViews];     // the chain id bound at binding 10 (0 = the fallback)
+    private readonly ulong[] _reflectionImages = new ulong[Slots * MaxViews];
     private readonly Vector2[] _jitter = new Vector2[MaxViews];
     private readonly int[] _jitterIndex = new int[MaxViews];
     private Extent2D _viewExtent;
@@ -403,14 +424,24 @@ public sealed unsafe class FrameContext : IDisposable
             new() { Binding = TerrainMacroBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalBinding, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalAtlasBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = ScreenReflectionBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = CloudFieldBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         SetLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "frame set 0");
-        _pool = PipelineBuilder.CreatePool(ctx, Slots * MaxViews,
+        Span<DescriptorSetLayoutBinding> leanBindings = stackalloc DescriptorSetLayoutBinding[bindings.Length - SampledImageBindings];
+        var w = 0;
+        foreach (var binding in bindings)
+        {
+            if (binding.DescriptorType != DescriptorType.SampledImage)
+                leanBindings[w++] = binding;
+        }
+        LeanSetLayout = PipelineBuilder.CreateSetLayout(ctx, leanBindings, "frame set 0 (lean)");
+        const int sets = 2 * Slots * MaxViews; // each slot and view: the set and its lean variant
+        _pool = PipelineBuilder.CreatePool(ctx, sets,
         [
-            new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = UniformBindings * Slots * MaxViews },
-            new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = ImageBindings * Slots * MaxViews },
-            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = SampledImageBindings * Slots * MaxViews },
+            new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = UniformBindings * sets },
+            new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = ImageBindings * sets },
+            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = SampledImageBindings * sets },
         ], "frame set 0");
 
         // Image-based lighting: one linear, mipmapped, clamped sampler for the cubes and the LUT.
@@ -458,22 +489,27 @@ public sealed unsafe class FrameContext : IDisposable
             _buffers[slot].MappedSpan.Clear();
             for (var view = 0; view < MaxViews; view++)
             {
-                var set = PipelineBuilder.AllocateSet(ctx, _pool, SetLayout, "frame set 0");
-                var baseOffset = (ulong)view * _viewStride;
-                PipelineBuilder.WriteUniformBuffer(ctx, set, 0, _buffers[slot].Descriptor(baseOffset, FrameData.Size));
-                PipelineBuilder.WriteUniformBuffer(ctx, set, 1, _buffers[slot].Descriptor(baseOffset + _lightsOffset, LightEnvironment.UboSize));
-                PipelineBuilder.WriteImage(ctx, set, 2, FallbackCubeDescriptor);
-                PipelineBuilder.WriteImage(ctx, set, 3, FallbackCubeDescriptor);
-                PipelineBuilder.WriteImage(ctx, set, 4, BrdfLutDescriptor);
-                PipelineBuilder.WriteImage(ctx, set, AmbientOcclusionBinding, NoOcclusionDescriptor);
-                PipelineBuilder.WriteImage(ctx, set, ProbeVolumeBinding, NoProbesDescriptor);
-                PipelineBuilder.WriteSampledImage(ctx, set, TerrainMacroBinding, NoMacroDescriptor);
-                PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
-                PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
-                PipelineBuilder.WriteImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
-                _decalBuffers[slot * MaxViews + view] = _noDecals.Handle.Handle;
-                _decalAtlasIds[slot * MaxViews + view] = -1;
-                _sets[slot * MaxViews + view] = set;
+                var index = slot * MaxViews + view;
+                _sets[index] = PipelineBuilder.AllocateSet(ctx, _pool, SetLayout, "frame set 0");
+                _leanSets[index] = PipelineBuilder.AllocateSet(ctx, _pool, LeanSetLayout, "frame set 0 (lean)");
+                PipelineBuilder.WriteSampledImage(ctx, _sets[index], ScreenReflectionBinding, NoReflectionDescriptor);
+                PipelineBuilder.WriteSampledImage(ctx, _sets[index], TerrainMacroBinding, NoMacroDescriptor);
+                foreach (var set in (ReadOnlySpan<DescriptorSet>)[_sets[index], _leanSets[index]])
+                {
+                    var baseOffset = (ulong)view * _viewStride;
+                    PipelineBuilder.WriteUniformBuffer(ctx, set, 0, _buffers[slot].Descriptor(baseOffset, FrameData.Size));
+                    PipelineBuilder.WriteUniformBuffer(ctx, set, 1, _buffers[slot].Descriptor(baseOffset + _lightsOffset, LightEnvironment.UboSize));
+                    PipelineBuilder.WriteImage(ctx, set, 2, FallbackCubeDescriptor);
+                    PipelineBuilder.WriteImage(ctx, set, 3, FallbackCubeDescriptor);
+                    PipelineBuilder.WriteImage(ctx, set, 4, BrdfLutDescriptor);
+                    PipelineBuilder.WriteImage(ctx, set, AmbientOcclusionBinding, NoOcclusionDescriptor);
+                    PipelineBuilder.WriteImage(ctx, set, ProbeVolumeBinding, NoProbesDescriptor);
+                    PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
+                    PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
+                    PipelineBuilder.WriteImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
+                }
+                _decalBuffers[index] = _noDecals.Handle.Handle;
+                _decalAtlasIds[index] = -1;
             }
         }
     }
@@ -485,6 +521,14 @@ public sealed unsafe class FrameContext : IDisposable
     /// </summary>
     public DescriptorSetLayout SetLayout { get; }
 
+    /// <summary>
+    /// Set 0 without its sampled images (<see cref="TerrainMacroBinding"/>, <see cref="ScreenReflectionBinding"/>), for
+    /// refracting water and terrain splat (ADR 0299), which read neither: every pipeline layout counts its bindings, and
+    /// water's scene copy (set 3: the chain and the fp32 depth) or the splat set's five arrays would otherwise take their
+    /// fragment stage to 18 or 17 sampled images. Bound with <see cref="BindLean"/>; the rest of the set is the same.
+    /// </summary>
+    public DescriptorSetLayout LeanSetLayout { get; }
+
     /// <summary>Image-based-lighting bindings of set 0 (radiance cube, irradiance cube, BRDF LUT).</summary>
     internal const int EnvironmentBindings = 3;
 
@@ -493,6 +537,23 @@ public sealed unsafe class FrameContext : IDisposable
     /// the decal atlas and the cloud field.
     /// </summary>
     internal const int ImageBindings = EnvironmentBindings + 4;
+
+    /// <summary>Sampled-image bindings of set 0 (no sampler of their own): the terrain macro texture and the SSR chain.</summary>
+    internal const int SampledImageBindings = 2;
+
+    /// <summary>
+    /// Set 0's opaque screen-space reflection binding (<c>ssrScene</c> in <c>include/ssr.slang</c>, ADR 0299): one
+    /// two-layer <c>R16G16B16A16_SFLOAT</c> half-resolution array (<see cref="ScreenSpaceReflections"/>): layer 0 rgb last
+    /// frame's colour, a this frame's nearest linear depth; layer 1 this frame's traced reflections. Read with
+    /// <c>Load</c>. One binding keeps the mesh fragment stage at 16 sampled images.
+    /// </summary>
+    public const uint ScreenReflectionBinding = 10;
+
+    /// <summary>
+    /// The 1×1 array bound at <see cref="ScreenReflectionBinding"/> without SSR: binding 7's (never read: the w of
+    /// <see cref="FrameData.ScreenReflections"/> is 0).
+    /// </summary>
+    internal DescriptorImageInfo NoReflectionDescriptor => NoMacroDescriptor;
 
     /// <summary>Uniform-buffer bindings of set 0: the camera, the lights and the decals.</summary>
     internal const int UniformBindings = 3;
@@ -530,16 +591,12 @@ public sealed unsafe class FrameContext : IDisposable
     /// <summary>
     /// Set 0's cloud field binding (<c>cloudFieldMap</c> in <c>include/clouds.slang</c>, ADR 0297): <see cref="CloudField.Texels"/>
     /// with a linear, repeating sampler, so the cloud shadow and the sky's layer cost one hardware bilinear tap instead of
-    /// the noise. Bindings 10–11 are the screen-space reflections' (#259).
+    /// the noise. Binding 10 is the screen-space reflections' (ADR 0299); 11 is free.
     /// </summary>
     public const uint CloudFieldBinding = 12;
 
-    /// <summary>Sampled-image bindings of set 0 (no sampler of their own): the terrain macro texture.</summary>
-    internal const int SampledImageBindings = 1;
-
     /// <summary>The baked cloud field bound at <see cref="CloudFieldBinding"/> (every set 0, the sky captures' too).</summary>
     internal DescriptorImageInfo CloudFieldDescriptor => _cloudField.Descriptor;
-
 
     /// <summary>The 1×1 array bound at <see cref="TerrainMacroBinding"/> without a terrain macro texture.</summary>
     internal DescriptorImageInfo NoMacroDescriptor => _noMacro.Descriptor;
@@ -608,6 +665,33 @@ public sealed unsafe class FrameContext : IDisposable
         _occlusionParams[view] = new Vector4(Math.Clamp(lightAffect, 0f, 1f), Math.Clamp(aoChannelAffect, 0f, 1f), 1f, 0f);
     }
 
+    /// <summary>
+    /// <see cref="PostView"/>'s opaque screen-space reflections from the next <see cref="Begin(ICamera, LightEnvironment?, bool)"/>
+    /// on (ADR 0299): the chain <paramref name="image"/> identified by <paramref name="id"/>, with the trace's
+    /// <see cref="FrameData.ScreenReflections"/> and <see cref="FrameData.ScreenReflectionsFade"/>. Cleared at the start of
+    /// every frame, like <see cref="SetAmbientOcclusion(in DescriptorImageInfo, long)"/>, and latched with it.
+    /// </summary>
+    internal void SetScreenReflections(in DescriptorImageInfo image, long id, Vector4 trace, Vector4 fade)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(id);
+        var view = PostView;
+        _reflection[view] = image;
+        _reflectionId[view] = id;
+        _reflectionParams[view] = trace;
+        _reflectionFade[view] = fade;
+    }
+
+    /// <summary>Binds the fallback at <see cref="ScreenReflectionBinding"/> again (opaque SSR off).</summary>
+    internal void ClearScreenReflections() => ClearReflections(PostView);
+
+    private void ClearReflections(int view)
+    {
+        _reflection[view] = default;
+        _reflectionId[view] = 0;
+        _reflectionParams[view] = default;
+        _reflectionFade[view] = default;
+    }
+
     /// <summary>Binds the white image at <see cref="AmbientOcclusionBinding"/> again (screen-space AO off).</summary>
     internal void ClearAmbientOcclusion()
     {
@@ -627,6 +711,7 @@ public sealed unsafe class FrameContext : IDisposable
         _occlusion[view] = default;
         _occlusionId[view] = 0;
         _occlusionParams[view] = default;
+        ClearReflections(view);
         _jitter[view] = default;
         _jitterIndex[view] = 0;
     }
@@ -757,12 +842,15 @@ public sealed unsafe class FrameContext : IDisposable
             return;
         var index = Index;
         var view = CurrentView;
-        if (_occlusionFrame[view] != _ctx.FrameNumber)
+        Latch(view);
+
+        var reflectionId = _frameReflectionId[view];
+        var reflectionImage = reflectionId == 0 ? 0 : _frameReflection[view].ImageView.Handle;
+        if (_reflectionIds[index] != reflectionId || _reflectionImages[index] != reflectionImage)
         {
-            // Latched once per frame: a set bound earlier this frame is never rewritten (a change applies next frame).
-            _occlusionFrame[view] = _ctx.FrameNumber;
-            _frameOcclusion[view] = _occlusion[view];
-            _frameOcclusionId[view] = _occlusionId[view];
+            _reflectionIds[index] = reflectionId;
+            _reflectionImages[index] = reflectionImage;
+            PipelineBuilder.WriteSampledImage(_ctx, _sets[index], ScreenReflectionBinding, reflectionId == 0 ? NoReflectionDescriptor : _frameReflection[view]);
         }
 
         var occlusionId = _frameOcclusionId[view];
@@ -771,7 +859,7 @@ public sealed unsafe class FrameContext : IDisposable
         {
             _occlusionIds[index] = occlusionId;
             _occlusionImages[index] = occlusionImage;
-            PipelineBuilder.WriteImage(_ctx, _sets[index], AmbientOcclusionBinding, occlusionId == 0 ? NoOcclusionDescriptor : _frameOcclusion[view]);
+            WriteImageBoth(index, AmbientOcclusionBinding, occlusionId == 0 ? NoOcclusionDescriptor : _frameOcclusion[view]);
         }
 
         // The probe volume: per world, like the sky maps (a view shows one world per frame, so the set is not bound yet).
@@ -782,7 +870,7 @@ public sealed unsafe class FrameContext : IDisposable
         {
             _probeIds[index] = probeId;
             _probeImages[index] = probeImage;
-            PipelineBuilder.WriteImage(_ctx, _sets[index], ProbeVolumeBinding, probes is { } bound ? bound.Image : NoProbesDescriptor);
+            WriteImageBoth(index, ProbeVolumeBinding, probes is { } bound ? bound.Image : NoProbesDescriptor);
         }
 
         // The terrain macro texture: per world, like the probes (ADR 0175).
@@ -802,7 +890,7 @@ public sealed unsafe class FrameContext : IDisposable
         if (_decalBuffers[index] != decalBuffer.Handle.Handle)
         {
             _decalBuffers[index] = decalBuffer.Handle.Handle;
-            PipelineBuilder.WriteUniformBuffer(_ctx, _sets[index], DecalBinding, decalBuffer.Descriptor(0, DecalSelection.UboSize));
+            WriteUniformBufferBoth(index, DecalBinding, decalBuffer.Descriptor(0, DecalSelection.UboSize));
         }
 
         var atlas = decals is { Count: > 0, Atlas.Descriptor: { } } ? decals.Atlas : null;
@@ -810,7 +898,7 @@ public sealed unsafe class FrameContext : IDisposable
         if (_decalAtlasIds[index] != atlasId)
         {
             _decalAtlasIds[index] = atlasId;
-            PipelineBuilder.WriteImage(_ctx, _sets[index], DecalAtlasBinding, atlas?.Descriptor ?? NoOcclusionDescriptor);
+            WriteImageBoth(index, DecalAtlasBinding, atlas?.Descriptor ?? NoOcclusionDescriptor);
         }
 
         var maps = EnvironmentMaps;
@@ -830,16 +918,45 @@ public sealed unsafe class FrameContext : IDisposable
             images[1] = new DescriptorImageInfo { Sampler = _iblSampler, ImageView = maps.Irradiance, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
         }
 
-        var write = new WriteDescriptorSet
+        var writes = stackalloc WriteDescriptorSet[2];
+        for (var i = 0; i < 2; i++)
         {
-            SType = StructureType.WriteDescriptorSet,
-            DstSet = _sets[index],
-            DstBinding = 2,
-            DescriptorCount = 2,
-            DescriptorType = DescriptorType.CombinedImageSampler,
-            PImageInfo = images,
-        };
-        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 1, &write, 0, null);
+            writes[i] = new WriteDescriptorSet
+            {
+                SType = StructureType.WriteDescriptorSet,
+                DstSet = i == 0 ? _sets[index] : _leanSets[index],
+                DstBinding = 2,
+                DescriptorCount = 2,
+                DescriptorType = DescriptorType.CombinedImageSampler,
+                PImageInfo = images,
+            };
+        }
+        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 2, writes, 0, null);
+    }
+
+    // A binding of this slot's and view's set 0 and of its lean variant.
+    private void WriteImageBoth(int index, uint binding, DescriptorImageInfo image)
+    {
+        PipelineBuilder.WriteImage(_ctx, _sets[index], binding, image);
+        PipelineBuilder.WriteImage(_ctx, _leanSets[index], binding, image);
+    }
+
+    private void WriteUniformBufferBoth(int index, uint binding, DescriptorBufferInfo buffer)
+    {
+        PipelineBuilder.WriteUniformBuffer(_ctx, _sets[index], binding, buffer);
+        PipelineBuilder.WriteUniformBuffer(_ctx, _leanSets[index], binding, buffer);
+    }
+
+    // Latched once per frame: a set bound earlier this frame is never rewritten (a change applies next frame).
+    private void Latch(int view)
+    {
+        if (_occlusionFrame[view] == _ctx.FrameNumber)
+            return;
+        _occlusionFrame[view] = _ctx.FrameNumber;
+        _frameOcclusion[view] = _occlusion[view];
+        _frameOcclusionId[view] = _occlusionId[view];
+        _frameReflection[view] = _reflection[view];
+        _frameReflectionId[view] = _reflectionId[view];
     }
 
     /// <summary>Writes the camera block for this frame and view (overwrites anything written earlier this frame).</summary>
@@ -853,6 +970,12 @@ public sealed unsafe class FrameContext : IDisposable
         var temporal = history.ToTemporal(_jitterIndex[current]);
         var data = FrameData.From(view, projection, position, Extent, Time, _ctx.Exposure, Environment, temporal);
         data.AmbientOcclusion = _occlusionParams[current];
+        Latch(current);
+        if (_frameReflectionId[current] != 0)
+        {
+            data.ScreenReflections = _reflectionParams[current];
+            data.ScreenReflectionsFade = _reflectionFade[current];
+        }
         if (current == 0)
         {
             // ADR 0174: an upscaled main view samples textures at the output resolution's level of detail.
@@ -926,14 +1049,30 @@ public sealed unsafe class FrameContext : IDisposable
     }
 
     /// <summary>
-    /// A scene pipeline layout: set 0 = frame, set 1 = <paramref name="shadows"/>' layout (when given), then
-    /// <paramref name="extraSets"/>; one <see cref="PushConstantSize"/>-byte vertex+fragment push range.
+    /// Binds the lean variant of set 0 (<see cref="LeanSetLayout"/>) and the shadow set for a pipeline layout made with
+    /// <c>lean: true</c>. Sets bound with the normal layout are disturbed: bind them again afterwards.
     /// </summary>
-    internal PipelineLayout CreatePipelineLayout(IShadowDescriptors? shadows, ReadOnlySpan<DescriptorSetLayout> extraSets, string what)
+    public void BindLean(CommandBuffer cb, PipelineLayout layout, IShadowDescriptors? shadows)
+    {
+        var sets = stackalloc DescriptorSet[2];
+        sets[0] = _leanSets[Index];
+        var count = 1u;
+        if (shadows is not null)
+            sets[count++] = shadows.GetMainSet();
+        _ctx.Vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, FrameSetIndex, count, sets, 0, null);
+    }
+
+    /// <summary>
+    /// A scene pipeline layout: set 0 = frame (its <see cref="LeanSetLayout"/> variant with <paramref name="lean"/>),
+    /// set 1 = <paramref name="shadows"/>' layout (when given), then <paramref name="extraSets"/>; one
+    /// <see cref="PushConstantSize"/>-byte vertex+fragment push range.
+    /// </summary>
+    internal PipelineLayout CreatePipelineLayout(IShadowDescriptors? shadows, ReadOnlySpan<DescriptorSetLayout> extraSets, string what,
+        bool lean = false)
     {
         var layouts = stackalloc DescriptorSetLayout[2 + extraSets.Length];
         var count = 0;
-        layouts[count++] = SetLayout;
+        layouts[count++] = lean ? LeanSetLayout : SetLayout;
         if (shadows is not null)
             layouts[count++] = shadows.MainDescSetLayout;
         foreach (var extra in extraSets)
@@ -959,6 +1098,7 @@ public sealed unsafe class FrameContext : IDisposable
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_iblSampler));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_pool));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(SetLayout));
+        _ctx.Deletions.Enqueue(GpuDeletion.Of(LeanSetLayout));
     }
 }
 

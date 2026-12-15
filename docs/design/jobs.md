@@ -115,9 +115,9 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
   [ADR 0262](../../memory/decisions/0262-navigation-async-queries.md)). They start on the first schedule, sleep on the
   lock's monitor between jobs and live for the process; a worker takes the oldest job whose dependency has finished and
   that has chunks left.
-- A worker starts warm: before it reports its allocation total it runs the chunk path once and waits on the monitor once
-  (a thread's first `Monitor.Wait` allocates), so a job that reaches a worker for the first time inside a gated frame
-  allocates nothing. The active list is searched without `Array.IndexOf`, whose first call creates
+- A worker starts warm: it runs the chunk path once and waits on the monitor once (a thread's first `Monitor.Wait`
+  allocates), then reports its allocations from that point on, so neither a job that reaches a worker for the first time
+  nor a thread the OS starts late shows start-up bytes in a gated frame. The active list is searched without `Array.IndexOf`, whose first call creates
   `EqualityComparer<T>.Default`.
 - A job is finished once every chunk was claimed and no thread is still inside it, so `Complete` never returns while a
   worker is still writing.

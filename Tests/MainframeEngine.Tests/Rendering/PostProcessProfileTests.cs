@@ -76,7 +76,7 @@ public sealed class PostProcessProfileTests
         Assert.Equal(PostProcessProfile.MovedPropertyNames.Length, PostProcessProfile.MovedPropertyNames.Distinct().Count());
         Assert.Equal(2, TypeRegistry.Get(typeof(WorldEnvironment))!.Version);
         foreach (var group in info.Properties.Where(p => p.Name != nameof(Resource.ResourceName)).Select(p => p.Group).Distinct())
-            Assert.Contains(group, (string?[])["Tonemap", "Auto Exposure", "Glow", "Light Shafts", "SSAO", "Adjustments"]);
+            Assert.Contains(group, (string?[])["Tonemap", "Auto Exposure", "Glow", "Light Shafts", "SSAO", "SSR", "Adjustments"]);
     }
 
     [Fact]
@@ -128,6 +128,33 @@ public sealed class PostProcessProfileTests
         var copy = (WorldEnvironment)PackedScene.Parse(Encoding.UTF8.GetBytes(json)).Instantiate().GetChild(0);
         Assert.Equal(environment.PostProcessSettings, copy.PostProcessSettings);
         Assert.Equal(1.1f, copy.PostProcess!.SsaoPower);
+    }
+
+    [Fact]
+    public void SsrSettingsRoundTrip()
+    {
+        // ADR 0299: saved only when they differ from the defaults, read back exactly, and the tonemap ignores them.
+        Assert.False(PostProcessSettings.Default.SsrEnabled);
+        Assert.Equal(0.4f, PostProcessSettings.Default.SsrRoughnessCutoff);
+        Assert.Equal(0f, PostProcessSettings.Default.SsrMaxDistance);
+
+        var root = new Node3D { Name = "Root" };
+        var environment = new WorldEnvironment { Name = "Environment", PostProcess = new PostProcessProfile() };
+        root.AddChild(environment);
+        environment.Owner = root;
+        var json = Encoding.UTF8.GetString(SceneSaver.ToJson(root));
+        Assert.DoesNotContain("Ssr", json, StringComparison.Ordinal);
+
+        environment.PostProcess.SsrEnabled = true;
+        environment.PostProcess.SsrRoughnessCutoff = 0.3f;
+        environment.PostProcess.SsrMaxDistance = 120f;
+        json = Encoding.UTF8.GetString(SceneSaver.ToJson(root));
+        var copy = (WorldEnvironment)PackedScene.Parse(Encoding.UTF8.GetBytes(json)).Instantiate().GetChild(0);
+        Assert.Equal(environment.PostProcessSettings, copy.PostProcessSettings);
+        Assert.True(copy.PostProcess!.SsrEnabled);
+        Assert.Equal(0.3f, copy.PostProcess.SsrRoughnessCutoff);
+        Assert.Equal(120f, copy.PostProcess.SsrMaxDistance);
+        Assert.False(new PostEffectSettings(copy.PostProcessSettings, AntiAliasing.None, RenderDebugView.None).PostTonemap);
     }
 
     [Fact]

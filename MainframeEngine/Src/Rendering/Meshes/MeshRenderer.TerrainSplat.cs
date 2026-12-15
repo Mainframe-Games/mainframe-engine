@@ -24,7 +24,7 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>
     /// Images in the terrain splat set: three layer arrays, one weight-map array (the two or three maps are its layers)
     /// and the height array (ADR 0301: BC4; RGBA8 arrays bind the albedo there and read its alpha): with sets 0 and 1 the
-    /// fragment stage samples 15 images, within 16 (docs/design/materials-and-meshes.md#binding-budget-adr-0172-0175).
+    /// fragment stage samples 15 images on set 0's lean variant, within 16 (docs/design/materials-and-meshes.md#binding-budget-adr-0172-0175).
     /// </summary>
     internal const int SplatSetImages = 5;
 
@@ -45,7 +45,8 @@ internal sealed unsafe partial class MeshRenderer
             new() { Binding = 7, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         _splatLayout = PipelineBuilder.CreateSetLayout(_ctx, bindings, "terrain splat set 2");
-        _splatPipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_splatLayout], "mesh (terrain splat)");
+        _splatPipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_splatLayout], "mesh (terrain splat)",
+            lean: true); // ADR 0299: 3 + 5 + 7 = 15 sampled images (the full set 0 would make 17)
         _splatSets = new MaterialDescriptorAllocator(_ctx, _splatLayout, SplatSetSamplers, SplatSetImages);
 
         // Weight maps of a material without a (Realistic) terrain: one zero layer, which every map reads (layer 0 everywhere).

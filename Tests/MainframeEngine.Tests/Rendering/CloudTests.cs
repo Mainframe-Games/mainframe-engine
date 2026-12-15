@@ -181,7 +181,7 @@ public sealed class CloudSettingsTests
     [Fact]
     public void FrameDataCarriesTheCloudRowsAfterTheTerrainRows()
     {
-        Assert.Equal(816, FrameData.Size);
+        Assert.Equal(848, FrameData.Size); // + SSR's two rows after the clouds' (ADR 0299)
         Assert.Equal(FrameData.Size, Marshal.SizeOf<FrameData>());
         Assert.Equal(720, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.CloudLayer)));
         Assert.Equal(800, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.CloudMoonDirection)));

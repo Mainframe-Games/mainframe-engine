@@ -5,8 +5,9 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// Water that reads the scene behind it (ADR 0173): the water-scene pipeline layout (sets 0-2 shared with the mesh
-/// layout, set 3 = the view's <see cref="WaterSceneTextures"/> copy), its fallback set 3 (a white 1×1, for spray cards in
+/// Water that reads the scene behind it (ADR 0173): the water-scene pipeline layout (set 0 the frame set without its sampled
+/// images, <see cref="FrameContext.LeanSetLayout"/>; sets 1-2 the mesh layout's; set 3 = the view's
+/// <see cref="WaterSceneTextures"/> copy), its fallback set 3 (a white 1×1, for spray cards in
 /// views without a copy), and the push block the water-scene shaders read (<c>include/water_scene.slang</c>).
 /// </summary>
 internal sealed unsafe partial class MeshRenderer
@@ -25,6 +26,9 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>Screen-space reflection quality of refracting water (<see cref="RenderServer.WaterSsr"/>).</summary>
     internal WaterSsrQuality WaterSsr { get; set; } = WaterSsrQuality.Low;
 
+    /// <summary>How far water's screen-space reflections reach, in metres (<see cref="RenderServer.WaterSsrMaxDistance"/>; 0 = the screen edge).</summary>
+    internal float WaterSsrMaxDistance { get; set; }
+
     private void CreateWaterSceneResources()
     {
         _sceneSetLayout = PipelineBuilder.CreateSetLayout(_ctx,
@@ -33,7 +37,9 @@ internal sealed unsafe partial class MeshRenderer
                 new DescriptorSetLayoutBinding { Binding = 1, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             ],
             "water scene set 3");
-        _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)");
+        // ADR 0299: set 0 without the terrain macro and SSR bindings, which keeps the fragment stage at 16 sampled images with the copy.
+        _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)",
+            lean: true);
         _sceneFallbackPool = PipelineBuilder.CreatePool(_ctx, 1,
             [
                 new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 },
@@ -64,16 +70,19 @@ internal sealed unsafe partial class MeshRenderer
     internal static bool UsesSceneLayout(ShaderSetId shaders) => shaders is ShaderSetId.MeshWaterScene or ShaderSetId.MeshSpray;
 
     /// <summary>
-    /// Binds set 3 (the view's copy, or the fallback) and pushes the material's block for a water-scene draw run. Set 3 is
-    /// bound again with every such material: binding set 2 with the mesh layout (which has no set 3) disturbs it.
+    /// Binds sets 2 (the material's) and 3 (the view's copy, or the fallback) with the water-scene layout and pushes the
+    /// material's block for a water-scene draw run. The caller has bound the lean variant of set 0
+    /// (<see cref="FrameContext.BindLean"/>).
     /// </summary>
     private void BindWaterScene(CommandBuffer cb, MeshViewDraws view, MaterialGpu material)
     {
         var vk = _ctx.Vk;
-        var set = view.Scene?.WaterSet ?? _sceneFallbackSet;
-        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 3, 1, &set, 0, null);
+        var sets = stackalloc DescriptorSet[2];
+        sets[0] = material.Set;
+        sets[1] = view.Scene?.WaterSet ?? _sceneFallbackSet;
+        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 2, 2, sets, 0, null);
 
-        var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr);
+        var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr, WaterSsrMaxDistance);
         vk.CmdPushConstants(cb, _waterScenePipelineLayout, FrameContext.PushConstantStages, 0, WaterScenePush.Size, &push);
     }
 
@@ -81,28 +90,41 @@ internal sealed unsafe partial class MeshRenderer
     [StructLayout(LayoutKind.Sequential)]
     internal struct WaterScenePush
     {
-        public Vector4 Refraction; // strength, blur, the copy's last level, 1 with the view's copy
+        public Vector4 Refraction; // strength, blur, the last level the blur scales to (5 at most), 1 with the view's copy
         public Vector4 Caustics;   // 1 / scale, strength, max depth, 1 for SSR
-        public Vector4 Ssr;        // steps, refinement steps, max distance, thickness
-        public Vector4 Extra;      // TAA reactivity
+        public Vector4 Ssr;        // Hi-Z iteration budget, 0, max distance (0 = the screen edge), thickness
+        public Vector4 Extra;      // TAA reactivity, the copy's last level
 
         public const uint Size = 64;
 
-        /// <summary>Steps, refinement steps, max distance (m) and thickness (m) of a quality (Off: no march).</summary>
+        /// <summary>
+        /// The Hi-Z iteration budget, 0, the distance cap (m; 0 = to the screen edge) and the thickness (m) of a quality (ADR
+        /// 0299; Off: no trace): Low 32 iterations and 0.5 m, High 64 and 0.35 m.
+        /// </summary>
         public static Vector4 SsrSettings(WaterSsrQuality quality) => quality switch
         {
-            WaterSsrQuality.High => new Vector4(28f, 6f, 60f, 0.35f),
-            WaterSsrQuality.Low => new Vector4(16f, 4f, 40f, 0.5f),
+            WaterSsrQuality.High => new Vector4(64f, 0f, 0f, 0.35f),
+            WaterSsrQuality.Low => new Vector4(32f, 0f, 0f, 0.5f),
             _ => Vector4.Zero,
         };
 
-        public static WaterScenePush For(Material material, WaterSceneTextures? scene, WaterSsrQuality quality)
+        /// <summary><see cref="SsrSettings(WaterSsrQuality)"/> capped at <paramref name="maxDistance"/> metres along the ray (0: the screen edge).</summary>
+        public static Vector4 SsrSettings(WaterSsrQuality quality, float maxDistance)
+        {
+            var tier = SsrSettings(quality);
+            return tier.X > 0f ? tier with { Z = MathF.Max(maxDistance, 0f) } : tier;
+        }
+
+        /// <summary>The last level refraction's blur scales to in a chain of <paramref name="mipCount"/> levels: today's look on any chain.</summary>
+        public static float RefractionTop(int mipCount) => Math.Min(mipCount, WaterSceneTextures.RefractionLevels) - 1;
+
+        public static WaterScenePush For(Material material, WaterSceneTextures? scene, WaterSsrQuality quality, float maxDistance = 0f)
         {
             var push = new WaterScenePush
             {
-                Refraction = new Vector4(0f, 0f, scene is null ? 0f : scene.MipCount - 1, scene is null ? 0f : 1f),
-                Ssr = SsrSettings(quality),
-                Extra = new Vector4(WaterSceneReactivity, 0f, 0f, 0f),
+                Refraction = new Vector4(0f, 0f, scene is null ? 0f : RefractionTop(scene.MipCount), scene is null ? 0f : 1f),
+                Ssr = SsrSettings(quality, maxDistance),
+                Extra = new Vector4(WaterSceneReactivity, scene is null ? 0f : scene.MipCount - 1, 0f, 0f),
             };
             if (material is WaterMaterial3D water)
             {

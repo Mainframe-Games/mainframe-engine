@@ -46,6 +46,15 @@ internal enum BlendMode : byte
     /// <c>a = dst·(1−a)</c>. Additive particles in the main view (ADR 0206): TAA's reactive mask.
     /// </summary>
     AdditiveReactive,
+
+    /// <summary>
+    /// A write mask, no blending: the alpha replaces the destination's, the colour is not written (ADR 0299's SSR chain;
+    /// unlike a blend with a zero factor, a NaN left in the destination does not spread).
+    /// </summary>
+    AlphaOnly,
+
+    /// <summary>A write mask, no blending: the colour replaces the destination's, the alpha is not written (ADR 0299).</summary>
+    RgbOnly,
 }
 
 /// <summary>Fixed-function state for <see cref="PipelineBuilder"/>; viewport and scissor are always dynamic.</summary>
@@ -294,6 +303,8 @@ internal static unsafe class PipelineBuilder
                 AlphaBlendOp = BlendOp.Add,
                 ColorWriteMask = all,
             },
+            BlendMode.AlphaOnly => new() { BlendEnable = false, ColorWriteMask = ColorComponentFlags.ABit },
+            BlendMode.RgbOnly => new() { BlendEnable = false, ColorWriteMask = ColorComponentFlags.RBit | ColorComponentFlags.GBit | ColorComponentFlags.BBit },
             _ => throw new ArgumentOutOfRangeException(nameof(mode)),
         };
     }

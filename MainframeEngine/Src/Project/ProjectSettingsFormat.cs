@@ -384,7 +384,7 @@ public static class ProjectSettingsFormat
     {
         var d = new RenderingProjectSettings();
         if (s.Exposure == d.Exposure && s.Shadows == d.Shadows && s.CanvasClearColor is null && s.AntiAliasing == d.AntiAliasing
-            && s.TaaSharpness == d.TaaSharpness && s.WaterSsr == d.WaterSsr && s.VolumetricFogQuality == d.VolumetricFogQuality
+            && s.TaaSharpness == d.TaaSharpness && s.WaterSsr == d.WaterSsr && s.WaterSsrMaxDistance == d.WaterSsrMaxDistance && s.VolumetricFogQuality == d.VolumetricFogQuality
             && s.CloudQuality == d.CloudQuality
             && s.Scaling3DMode == d.Scaling3DMode
             && s.Scaling3DScale == d.Scaling3DScale && s.FsrSharpness == d.FsrSharpness && s.MeshLodThreshold == d.MeshLodThreshold
@@ -401,6 +401,8 @@ public static class ProjectSettingsFormat
             w.WriteNumber("taaSharpness", s.TaaSharpness);
         if (s.WaterSsr != d.WaterSsr)
             w.WriteString("waterSsr", s.WaterSsr.ToString());
+        if (s.WaterSsrMaxDistance != d.WaterSsrMaxDistance)
+            w.WriteNumber("waterSsrMaxDistance", s.WaterSsrMaxDistance);
         if (s.VolumetricFogQuality != d.VolumetricFogQuality)
             w.WriteString("volumetricFogQuality", s.VolumetricFogQuality.ToString());
         if (s.CloudQuality != d.CloudQuality)
@@ -856,13 +858,15 @@ public static class ProjectSettingsFormat
 
         private void ReadRendering(JsonObject o, RenderingProjectSettings s)
         {
-            Known(o, "rendering.", "exposure", "shadows", "canvasClearColor", "antiAliasing", "taaSharpness", "waterSsr", "volumetricFogQuality", "cloudQuality",
+            Known(o, "rendering.", "exposure", "shadows", "canvasClearColor", "antiAliasing", "taaSharpness", "waterSsr", "waterSsrMaxDistance", "volumetricFogQuality", "cloudQuality",
                 "scaling3DMode", "scaling3DScale", "fsrSharpness", "meshLodThreshold", "textureStreaming", "textureBudgetMB");
             s.TextureStreaming = Bool(o, "textureStreaming", "rendering.textureStreaming", s.TextureStreaming);
             var budget = (int)Long(o, "textureBudgetMB", "rendering.textureBudgetMB", s.TextureBudgetMB, 16, 1 << 20);
             Guard("rendering.textureBudgetMB", () => s.TextureBudgetMB = budget);
             s.AntiAliasing = EnumValue(o, "antiAliasing", "rendering.antiAliasing", s.AntiAliasing);
             s.WaterSsr = EnumValue(o, "waterSsr", "rendering.waterSsr", s.WaterSsr);
+            var ssrDistance = Float(o, "waterSsrMaxDistance", "rendering.waterSsrMaxDistance", s.WaterSsrMaxDistance);
+            Guard("rendering.waterSsrMaxDistance", () => s.WaterSsrMaxDistance = ssrDistance);
             s.VolumetricFogQuality = EnumValue(o, "volumetricFogQuality", "rendering.volumetricFogQuality", s.VolumetricFogQuality);
             s.CloudQuality = EnumValue(o, "cloudQuality", "rendering.cloudQuality", s.CloudQuality); // ADR 0297
             var taaSharpness = Float(o, "taaSharpness", "rendering.taaSharpness", s.TaaSharpness);

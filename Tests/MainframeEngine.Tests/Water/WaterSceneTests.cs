@@ -67,13 +67,18 @@ public sealed class WaterSceneTests
     }
 
     [Theory]
-    [InlineData(1920u, 1080u, 6)]
+    [InlineData(3024u, 1898u, 11)]
+    [InlineData(1920u, 1080u, 11)]
     [InlineData(64u, 32u, 6)]
     [InlineData(8u, 8u, 4)]
     [InlineData(1u, 1u, 1)]
     [InlineData(3u, 2u, 2)]
-    public void TheCopyHasAtMostSixLevels(uint width, uint height, int levels) =>
+    public void TheCopyIsAFullDepthChain(uint width, uint height, int levels)
+    {
+        // ADR 0299: down to 1 texel on the short side (Hi-Z), while refraction's blur still scales to level 5 at most.
         Assert.Equal(levels, WaterSceneTextures.MipsFor(width, height));
+        Assert.Equal(Math.Min(levels, 6) - 1, MeshRenderer.WaterScenePush.RefractionTop(levels));
+    }
 
     [Fact]
     public void EveryShaderSetHasPipelineSlots()
@@ -259,5 +264,53 @@ public sealed class WaterSceneTests
         Assert.Equal(WaterSsrQuality.High, parsed.Rendering.WaterSsr);
         Assert.Equal(WaterSsrQuality.Off,
             ProjectSettings.Parse(Encoding.UTF8.GetBytes("""{ "format": 2, "rendering": { "waterSsr": "off" } }"""), "test.mfproj").Rendering.WaterSsr);
+    }
+
+    [Fact]
+    public void TheWaterSsrMaxDistanceSettingRoundTrips()
+    {
+        // ADR 0299: absent, the setting is 0 (the screen edge) and not written.
+        Assert.Equal(0f, new ProjectSettings().Rendering.WaterSsrMaxDistance);
+        Assert.DoesNotContain("waterSsrMaxDistance", Encoding.UTF8.GetString(new ProjectSettings().ToJson()), StringComparison.Ordinal);
+        foreach (var quality in new[] { WaterSsrQuality.Off, WaterSsrQuality.Low, WaterSsrQuality.High })
+            Assert.Equal(MeshRenderer.WaterScenePush.SsrSettings(quality), MeshRenderer.WaterScenePush.SsrSettings(quality, 0f));
+
+        var settings = new ProjectSettings();
+        settings.Rendering.WaterSsrMaxDistance = 400f;
+        var json = Encoding.UTF8.GetString(settings.ToJson());
+        Assert.Contains("\"waterSsrMaxDistance\": 400", json, StringComparison.Ordinal);
+        Assert.Equal(400f, ProjectSettings.Parse(settings.ToJson(), "test.mfproj").Rendering.WaterSsrMaxDistance);
+
+        var render = new RenderServer(new Nodes.SpineNodeTests.HeadlessRenderer());
+        Assert.Equal(0f, render.WaterSsrMaxDistance);
+        render.WaterSsrMaxDistance = 250f;
+        Assert.Equal(250f, render.WaterSsrMaxDistance);
+    }
+
+    [Fact]
+    public void TheTiersAreIterationBudgetsAndTheDistanceACap()
+    {
+        // ADR 0299: Low 32 and High 64 Hi-Z iterations to the screen edge; waterSsrMaxDistance caps the trace only.
+        Assert.Equal(new Vector4(32f, 0f, 0f, 0.5f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Low));
+        Assert.Equal(new Vector4(64f, 0f, 0f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High));
+        Assert.Equal(new Vector4(64f, 0f, 400f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 400f));
+        Assert.Equal(new Vector4(64f, 0f, 30f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 30f));
+        var push = MeshRenderer.WaterScenePush.For(new WaterMaterial3D { RefractionEnabled = true }, null, WaterSsrQuality.High, 400f);
+        Assert.Equal(new Vector4(64f, 0f, 400f, 0.35f), push.Ssr);
+        Assert.Equal(0f, push.Extra.Y); // no copy: no chain
+        Assert.Equal(Vector4.Zero, MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Off, 400f));
+    }
+
+    [Theory]
+    [InlineData(-1f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void TheWaterSsrMaxDistanceRejectsNegativeAndNaN(float value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ProjectSettings().Rendering.WaterSsrMaxDistance = value);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RenderServer(new Nodes.SpineNodeTests.HeadlessRenderer()).WaterSsrMaxDistance = value);
+        var error = Assert.ThrowsAny<Exception>(() =>
+            ProjectSettings.Parse(Encoding.UTF8.GetBytes("""{ "format": 2, "rendering": { "waterSsrMaxDistance": -1 } }"""), "test.mfproj"));
+        Assert.Contains("rendering.waterSsrMaxDistance", error.Message, StringComparison.Ordinal);
     }
 }

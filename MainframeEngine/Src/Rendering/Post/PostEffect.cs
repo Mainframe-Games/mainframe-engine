@@ -54,11 +54,20 @@ internal static class PostEffectOrder
     public const int Ssao = 100;
     public const int ContactShadows = 200;
 
+    /// <summary>ADR 0299: the opaque SSR chain's depth pyramid, from the prepass depth (after SSAO and contact shadows).</summary>
+    public const int SsrPyramid = 300;
+
+    /// <summary>ADR 0299: the opaque SSR trace at half resolution, over the pyramid (after it).</summary>
+    public const int SsrTrace = 310;
+
     // BeforeTonemap: the volumetric fog first (ADR 0171: TAA then smooths it with the scene), depth of field (ADR 0174:
     // at render resolution, before the upscale), then TAA (everything after it reads the resolved, jitter-free image; with
     // TAAU it also upscales), the spatial upscale, then exposure, which glow reads.
     public const int VolumetricClouds = 40; // ADR 0297: the clouds are far, the fog near
     public const int VolumetricFog = 50;
+
+    /// <summary>ADR 0299: the opaque SSR chain's colour history (the lit, fogged scene before depth of field and TAA).</summary>
+    public const int SsrHistory = 60;
     public const int DepthOfField = 75;
     public const int Taa = 100;
 
@@ -102,6 +111,12 @@ internal readonly record struct PostEffectSettings(PostProcessSettings World, An
     public VolumetricCloudSettings VolumetricClouds { get; init; }
 
     /// <summary>
+    /// The device tier of screen-space reflections (ADR 0299, <see cref="RenderServer.WaterSsr"/>): the opaque trace's
+    /// budget as water's; <see cref="WaterSsrQuality.Off"/> turns <see cref="PostProcessSettings.SsrEnabled"/> off.
+    /// </summary>
+    public WaterSsrQuality SsrQuality { get; init; } = WaterSsrQuality.High;
+
+    /// <summary>
     /// ADR 0174: the view renders below its output size (<see cref="IVulkanContext.Scaling3DScale"/> under 1), so an
     /// upscale runs at <see cref="PostEffectOrder.Upscale"/> (or TAA's resolve upscales). Sub-viewports never do.
     /// </summary>
@@ -118,9 +133,9 @@ internal readonly record struct PostEffectSettings(PostProcessSettings World, An
 
     /// <summary>
     /// The world asks for something beyond the engine's own tonemap (ADR 0124): the post tonemap pass runs. SSAO
-    /// (ADR 0165) acts before the scene is lit, so its settings do not count.
+    /// (ADR 0165) and screen-space reflections (ADR 0299) act on the lit scene itself, so their settings do not count.
     /// </summary>
-    public bool PostTonemap => World.WithoutSsao() != PostProcessSettings.Default;
+    public bool PostTonemap => World.WithoutSsao().WithoutSsr() != PostProcessSettings.Default;
 }
 
 /// <summary>
