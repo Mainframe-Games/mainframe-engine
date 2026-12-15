@@ -382,15 +382,19 @@ internal sealed class TextureGpu
     private Sampler _borrowedSampler;  // owned: the texture's sampling (import settings) over the image's mips
     private uint _samplerMips;
 
-    public TextureGpu(IVulkanContext ctx, Texture2D texture, TextureColorSpace colorSpace)
+    public TextureGpu(IVulkanContext ctx, Texture2D texture, TextureColorSpace colorSpace, TextureSlot? slot = null)
     {
         _ctx = ctx;
         Texture = texture;
         ColorSpace = colorSpace;
+        Slot = slot ?? (colorSpace == TextureColorSpace.Srgb ? TextureSlot.Albedo : TextureSlot.Data);
     }
 
     public Texture2D Texture { get; }
     public TextureColorSpace ColorSpace { get; }
+
+    /// <summary>The slot the texture is uploaded for: with block compression it picks the format (ADR 0301).</summary>
+    public TextureSlot Slot { get; }
     public int RefCount { get; set; }
     public GpuTexture? Gpu { get; private set; }
 
@@ -412,6 +416,8 @@ internal sealed class TextureGpu
             return Gpu is not null;
         if (ImagePrefetch.Defer(Texture))
             return Gpu is not null; // a scene warming up decodes it on the pool: upload on a later frame (the fallback meanwhile)
+        if (CompressedTextures.EncodeFormat(Texture, Slot, _ctx) is { } encode && ImagePrefetch.DeferEncode(Texture, Slot, encode))
+            return Gpu is not null; // ADR 0301: and encodes it there too
         _uploadedVersion = version;
         // A code-created, one-level texture whose size and sampling hold (a painted terrain map, G8a): its pixels go into
         // the same image (GpuTexture.Update2D), so descriptor sets stay valid and a per-frame edit allocates nothing.
@@ -428,10 +434,9 @@ internal sealed class TextureGpu
         try
         {
             var settings = Texture.ImportSettings;
-            if (Texture.IsKtx2)
+            if (CompressedTextures.Levels(Texture, Slot, ColorSpace, _ctx) is { } levels)
             {
-                // ADR 0301: a KTX2 file's levels upload as stored.
-                var levels = Texture.ReadKtx2();
+                // ADR 0301: KTX2 files and block-compressed textures upload their levels as stored.
                 Gpu = UploadLevels(levels, settings);
                 (_uploadedWidth, _uploadedHeight, _uploadedSampling) = (levels.Width, levels.Height, settings.ToSampling());
                 return Gpu is not null;
@@ -455,20 +460,9 @@ internal sealed class TextureGpu
         return Gpu is not null;
     }
 
-    private static readonly HashSet<Format> MissingFormats = [];
-
-    // Levels stored as the GPU takes them (ADR 0301), when the device samples their format.
-    private GpuTexture? UploadLevels(CompressedImage levels, TextureImportSettings settings)
+    // Levels stored as the GPU takes them (ADR 0301; CompressedTextures decoded any the device cannot sample).
+    private GpuTexture UploadLevels(CompressedImage levels, TextureImportSettings settings)
     {
-        var format = FormatInfo.InColorSpace(levels.Format, ColorSpace);
-        if (!_ctx.SupportsSampledFormat(format))
-        {
-            lock (MissingFormats)
-                if (MissingFormats.Add(format))
-                    Log.Error($"[Texture] The device cannot sample {format}: {Texture} and other textures in it draw their fallback.");
-            return null;
-        }
-
         var full = MipChain.LevelCount(levels.Width, levels.Height);
         if (settings.Mipmaps && levels.Levels < full)
             Log.Warning($"[Texture] {Texture} stores {levels.Levels} of {full} mip levels; block formats cannot generate mips, so only the stored ones are used.");

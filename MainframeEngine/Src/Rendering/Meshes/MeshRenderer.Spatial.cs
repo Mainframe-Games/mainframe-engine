@@ -120,7 +120,8 @@ internal sealed unsafe partial class MeshRenderer
             if (!uniform.IsSampler)
                 continue;
             var texture = material.GetShaderParameter(uniform.Name) as Texture2D;
-            rewrite |= SwapTexture(texture, colorUsage: uniform.SourceColor && uniform.TextureHint != ShaderTextureHint.Normal, ref spatial.Textures[slot]);
+            rewrite |= SwapTexture(texture, uniform.TextureHint == ShaderTextureHint.Normal ? TextureSlot.Normal
+                : uniform.SourceColor ? TextureSlot.Albedo : TextureSlot.Data, ref spatial.Textures[slot]);
             rewrite |= RefreshTexture(spatial.Textures[slot], spatial.Generations[slot]);
             slot++;
         }

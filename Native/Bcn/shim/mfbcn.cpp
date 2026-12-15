@@ -115,6 +115,8 @@ MFBCN_API int32_t mfbcn_encode(uint32_t format, const uint8_t *rgba, uint32_t wi
 	bc7.m_uber_level = quality;
 	if ((flags & MFBCN_PERCEPTUAL) == 0u)
 		bc7enc_compress_block_params_init_linear_weights(&bc7);
+	if ((flags & MFBCN_ALPHA_TEST) != 0u)
+		bc7.m_weights[3] *= 64u; // otherwise colour noise wins mode 6's shared indices and alphas cross the cutoff
 	const uint32_t bc1Level = quality * 4u + 2u; // 2..18 of rgbcx's 0..18
 
 	const uint32_t bytes = mfbcn_block_bytes(format);

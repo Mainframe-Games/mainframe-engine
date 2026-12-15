@@ -33,8 +33,47 @@ public enum TextureWrap : byte
 }
 
 /// <summary>
+/// GPU block compression of an imported image (<c>"compression"</c> in its <c>.mfmeta</c>, ADR 0301,
+/// docs/design/texture-compression.md): the format a texture is encoded to, per the slot it is used in
+/// (<see cref="TextureSlot"/>; <see cref="TextureImportSettings.ResolveFormat"/>).
+/// </summary>
+public enum TextureCompressionMode : byte
+{
+    /// <summary>8-bit RGBA, mips blitted on the GPU (the default).</summary>
+    None,
+
+    /// <summary>By slot: albedo/emission BC7 (sRGB), normal maps BC5, data (ORM, masks) BC7 (UNORM); canvas and UI stay RGBA8.</summary>
+    Auto,
+
+    /// <summary>BC7 in every 3D slot (sRGB or UNORM by colour space).</summary>
+    Bc7,
+
+    /// <summary>BC5 (red and green) for normal and data slots; colour slots stay RGBA8 with a warning.</summary>
+    Bc5,
+
+    /// <summary>BC4 (red) for data slots; other slots stay RGBA8 with a warning.</summary>
+    Bc4,
+}
+
+/// <summary>What a texture is used for where it is uploaded: picks its colour space and, with compression, its format.</summary>
+public enum TextureSlot : byte
+{
+    /// <summary>Colour: albedo, emission (sRGB under <see cref="TextureImportColorSpace.Auto"/>).</summary>
+    Albedo,
+
+    /// <summary>A tangent-space normal map (linear; BC5 under <see cref="TextureCompressionMode.Auto"/>).</summary>
+    Normal,
+
+    /// <summary>Data: ORM, masks, noise (linear).</summary>
+    Data,
+
+    /// <summary>2D canvas items and UI: always RGBA8.</summary>
+    Canvas,
+}
+
+/// <summary>
 /// Import settings of an image file, stored in its <c>.mfmeta</c> sidecar (<c>"importer": "texture"</c>):
-/// <code>{ "colorSpace": "auto", "mipmaps": true, "filter": "linear", "wrap": "repeat", "anisotropy": 8 }</code>
+/// <code>{ "colorSpace": "auto", "mipmaps": true, "filter": "linear", "wrap": "repeat", "anisotropy": 8, "compression": "none" }</code>
 /// Missing keys take the defaults; unknown values are reported and ignored.
 /// </summary>
 public sealed record TextureImportSettings
@@ -74,6 +113,12 @@ public sealed record TextureImportSettings
     /// <summary>The alpha-test cutoff (0..1) whose coverage <see cref="PreserveAlphaCoverage"/> keeps: the material's.</summary>
     public float AlphaCoverageCutoff { get; init; } = 0.5f;
 
+    /// <summary>
+    /// GPU block compression (ADR 0301): <see cref="TextureCompressionMode.None"/> by default. The encoded mip chains are
+    /// cached per machine (<see cref="TextureCache"/>) and cooked into exports.
+    /// </summary>
+    public TextureCompressionMode Compression { get; init; } = TextureCompressionMode.None;
+
     /// <summary>Reads the settings of <paramref name="meta"/> (defaults when null or absent).</summary>
     public static TextureImportSettings FromMeta(AssetMeta? meta, string? where = null)
     {
@@ -96,6 +141,7 @@ public sealed record TextureImportSettings
                     "fixAlphaBorder" => settings with { FixAlphaBorder = value.GetBoolean() },
                     "preserveAlphaCoverage" => settings with { PreserveAlphaCoverage = value.GetBoolean() },
                     "alphaCoverageCutoff" => settings with { AlphaCoverageCutoff = Math.Clamp(value.GetSingle(), 0.01f, 0.99f) },
+                    "compression" => settings with { Compression = ParseEnum<TextureCompressionMode>(value) },
                     _ => Unknown(settings, key, where),
                 };
             }
@@ -120,6 +166,7 @@ public sealed record TextureImportSettings
         ["fixAlphaBorder"] = JsonSerializer.SerializeToElement(FixAlphaBorder, AssetJsonContext.Default.Boolean),
         ["preserveAlphaCoverage"] = JsonSerializer.SerializeToElement(PreserveAlphaCoverage, AssetJsonContext.Default.Boolean),
         ["alphaCoverageCutoff"] = JsonSerializer.SerializeToElement(AlphaCoverageCutoff, AssetJsonContext.Default.Single),
+        ["compression"] = JsonSerializer.SerializeToElement(Lower(Compression), AssetJsonContext.Default.String),
     };
 
     /// <summary>The colour space for a usage: <paramref name="colorUsage"/> is true for albedo/emission slots.</summary>
@@ -129,6 +176,37 @@ public sealed record TextureImportSettings
         TextureImportColorSpace.Linear => TextureColorSpace.Linear,
         _ => colorUsage ? TextureColorSpace.Srgb : TextureColorSpace.Linear,
     };
+
+    /// <summary>The colour space for <paramref name="slot"/>: albedo is colour, everything else data.</summary>
+    public TextureColorSpace ResolveColorSpace(TextureSlot slot) => ResolveColorSpace(colorUsage: slot is TextureSlot.Albedo or TextureSlot.Canvas);
+
+    /// <summary>
+    /// The block format <see cref="Compression"/> asks for in <paramref name="slot"/>, viewed in the slot's colour space,
+    /// or null for RGBA8. <paramref name="problem"/> says why a requested format does not fit the slot (BC5 or BC4 for
+    /// colour), in which case the result is null.
+    /// </summary>
+    public Silk.NET.Vulkan.Format? ResolveFormat(TextureSlot slot, out string? problem)
+    {
+        problem = null;
+        if (Compression == TextureCompressionMode.None || slot == TextureSlot.Canvas)
+            return null;
+        var srgb = ResolveColorSpace(slot) == TextureColorSpace.Srgb;
+        var bc7 = srgb ? Silk.NET.Vulkan.Format.BC7SrgbBlock : Silk.NET.Vulkan.Format.BC7UnormBlock;
+        switch (Compression)
+        {
+            case TextureCompressionMode.Auto:
+                return slot == TextureSlot.Normal ? Silk.NET.Vulkan.Format.BC5UnormBlock : bc7;
+            case TextureCompressionMode.Bc7:
+                return bc7;
+            case TextureCompressionMode.Bc5 when slot != TextureSlot.Albedo:
+                return Silk.NET.Vulkan.Format.BC5UnormBlock;
+            case TextureCompressionMode.Bc4 when slot == TextureSlot.Data:
+                return Silk.NET.Vulkan.Format.BC4UnormBlock;
+            default:
+                problem = $"compression '{Lower(Compression)}' does not hold a {Lower(slot)} texture";
+                return null;
+        }
+    }
 
     /// <summary>Sampler parameters for these settings.</summary>
     public TextureSampling ToSampling() => new(
@@ -249,6 +327,28 @@ public class Texture2D : Resource
         }
     }
 
+    /// <summary>
+    /// The name of the KTX2 file an export cooks <paramref name="sourcePath"/> into for <paramref name="slot"/>
+    /// (<c>rock.png</c> → <c>rock.png.albedo.ktx2</c>; ADR 0301).
+    /// </summary>
+    public static string CookedFileName(string sourcePath, TextureSlot slot) =>
+        $"{sourcePath}.{slot.ToString().ToLowerInvariant()}{Ktx2.Extension}";
+
+    /// <summary>The cooked KTX2 file of this texture for <paramref name="slot"/> when the content has one, else null.</summary>
+    internal string? CookedPath(TextureSlot slot)
+    {
+        if (_filePath is null || IsKtx2 || slot == TextureSlot.Canvas)
+            return null;
+        var path = CookedFileName(_filePath, slot);
+        return ContentFiles.Exists(path) ? path : null;
+    }
+
+    /// <summary>Any cooked file of this texture (albedo, normal, data in that order), or null.</summary>
+    internal string? AnyCookedPath() => CookedPath(TextureSlot.Albedo) ?? CookedPath(TextureSlot.Normal) ?? CookedPath(TextureSlot.Data);
+
+    // The source image is gone (an export cooked it): sizes and CPU pixels come from a cooked file.
+    private string? CookedOnly => _filePath is not null && !IsKtx2 && !IsSvg && !ContentFiles.Exists(_filePath) ? AnyCookedPath() : null;
+
     /// <summary>Reads a KTX2 texture's levels from its file (<see cref="Ktx2"/>).</summary>
     internal CompressedImage ReadKtx2() =>
         IsKtx2 ? Ktx2.Read(_filePath!) : throw new InvalidOperationException($"{this} is not a KTX2 file.");
@@ -261,7 +361,8 @@ public class Texture2D : Resource
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         var fullPath = AssetDatabase.Current.ToAbsolutePath(path);
-        if (!ContentFiles.Exists(fullPath))
+        if (!ContentFiles.Exists(fullPath) && !ContentFiles.Exists(CookedFileName(fullPath, TextureSlot.Albedo)) &&
+            !ContentFiles.Exists(CookedFileName(fullPath, TextureSlot.Normal)) && !ContentFiles.Exists(CookedFileName(fullPath, TextureSlot.Data)))
             throw new FileNotFoundException($"Image not found: '{path}'.", fullPath);
         var texture = new Texture2D { _filePath = fullPath, _settings = settings ?? TextureImportSettings.Default };
         ImagePrefetch.OnTextureCreated(texture); // ADR 0183: during an async scene load, decode ahead on a worker
@@ -421,11 +522,19 @@ public class Texture2D : Resource
             return (shared ? prefetched.Rgba : (byte[])prefetched.Rgba.Clone(), _width, _height);
         }
 
-        if (IsKtx2)
-            throw new InvalidOperationException($"{this} is a KTX2 file: its blocks have no CPU pixels.");
+        byte[] data;
+        if (IsKtx2 || CookedOnly is not null)
+        {
+            // ADR 0301: no source image: the stored blocks decode on the CPU (lossy, said once).
+            var image = IsKtx2 ? ReadKtx2() : Ktx2.Read(CookedOnly!);
+            CompressedTextures.WarnOnce($"[Texture] {this} has no source image: its CPU pixels are decoded from {image.Format} blocks (lossy).",
+                $"lossy:{_filePath}");
+            (data, _width, _height) = TextureCompression.DecodeTopLevel(image);
+            _sizeKnown = true;
+            return (data, _width, _height);
+        }
 
         var bytes = _encoded ?? ContentFiles.ReadAllBytes(_filePath ?? throw new InvalidOperationException("The texture has no source."));
-        byte[] data;
         if (IsSvg)
         {
             (data, _width, _height) = Svg.Rasterize(bytes, _settings.SvgScale);
@@ -486,10 +595,12 @@ public class Texture2D : Resource
         try
         {
             ImageInfo? info;
-            if (IsKtx2)
+            if (IsKtx2 || CookedOnly is not null)
             {
-                _ktx2 = ReadKtx2Header(_filePath!);
-                (_width, _height) = (_ktx2.Width, _ktx2.Height);
+                var header = ReadKtx2Header(CookedOnly ?? _filePath!);
+                if (IsKtx2)
+                    _ktx2 = header;
+                (_width, _height) = (header.Width, header.Height);
                 info = null;
             }
             else if (IsSvg)

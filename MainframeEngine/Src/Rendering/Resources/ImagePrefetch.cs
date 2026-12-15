@@ -33,6 +33,7 @@ internal sealed class ImagePrefetch : IDisposable
 
     private readonly ConcurrentDictionary<FileKey, Lazy<Task<Decoded?>>> _files = new();
     private readonly ConditionalWeakTable<Texture2D, List<MipEntry>> _mips = [];
+    private readonly ConcurrentDictionary<(Texture2D Texture, Silk.NET.Vulkan.Format Format, int Version), Task<CompressedImage?>> _encodes = new();
     private readonly ConcurrentBag<Task> _jobs = [];
     private int _queued;
     private int _completed;
@@ -123,6 +124,84 @@ internal sealed class ImagePrefetch : IDisposable
             return false;
         accepting.Queue(texture);
         return true;
+    }
+
+    /// <summary>
+    /// ADR 0301: called before a block-compressed upload (<see cref="CompressedTextures.EncodeFormat"/>): true while a live
+    /// prefetch taking late textures reads <paramref name="texture"/>'s cache entry or encodes it to
+    /// <paramref name="format"/> on the thread pool (queued now on first sight), so the upload waits for a later frame
+    /// instead of encoding on the main thread. False when no prefetch takes late textures, or the levels are ready
+    /// (<see cref="TryGetEncoded"/>).
+    /// </summary>
+    internal static bool DeferEncode(Texture2D texture, TextureSlot slot, Silk.NET.Vulkan.Format format)
+    {
+        if (Volatile.Read(ref s_acceptingLate) == 0)
+            return false;
+        var key = (texture, format, texture.Version);
+        ImagePrefetch? accepting = null;
+        foreach (var prefetch in Live())
+        {
+            if (prefetch._disposed)
+                continue;
+            if (prefetch._encodes.TryGetValue(key, out var task))
+                return !task.IsCompleted;
+            if (prefetch._acceptsLate)
+                accepting ??= prefetch;
+        }
+
+        if (accepting is null)
+            return false;
+        accepting._encodes.GetOrAdd(key, static (k, a) =>
+        {
+            var (prefetch, slot) = a;
+            Interlocked.Increment(ref prefetch._queued);
+            var task = Task.Run(() =>
+            {
+                try
+                {
+                    return prefetch._disposed ? null : CompressedTextures.LoadOrEncode(k.Texture, k.Format, slot);
+                }
+                catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or ArgumentException)
+                {
+                    return null; // the upload encodes again and reports it
+                }
+                finally
+                {
+                    Interlocked.Increment(ref prefetch._completed);
+                }
+            });
+            prefetch._jobs.Add(task);
+            return task;
+        }, (accepting, slot));
+        return true;
+    }
+
+    /// <summary>
+    /// The levels a live prefetch read or encoded for <paramref name="texture"/>'s current version in
+    /// <paramref name="format"/>; waits for one still running, logging the wait. False when none holds it.
+    /// </summary>
+    internal static bool TryGetEncoded(Texture2D texture, Silk.NET.Vulkan.Format format, out CompressedImage levels)
+    {
+        levels = null!;
+        var key = (texture, format, texture.Version);
+        foreach (var prefetch in Live())
+        {
+            if (!prefetch._encodes.TryGetValue(key, out var task))
+                continue;
+            if (!task.IsCompleted)
+            {
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                task.Wait();
+                Log.Info($"[Texture] Waited {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms for {texture}'s {format} encode.");
+            }
+
+            if (task.Result is not { } result)
+                return false;
+            levels = result;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Late textures still decoding: a load warming up waits for them (<see cref="SceneLoad"/>).</summary>
@@ -298,5 +377,6 @@ internal sealed class ImagePrefetch : IDisposable
             Collecting.Value = null;
         _files.Clear();
         _mips.Clear();
+        _encodes.Clear();
     }
 }

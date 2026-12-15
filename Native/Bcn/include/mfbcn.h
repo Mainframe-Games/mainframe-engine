@@ -44,6 +44,7 @@ MFBCN_API uint32_t mfbcn_abi_version(void);
 
 /* Encode flags. */
 #define MFBCN_PERCEPTUAL (1u << 0) /* BC7: weigh the error in YCbCr (colour); off for data (normals, masks) */
+#define MFBCN_ALPHA_TEST (1u << 1) /* BC7: weigh alpha 64x, for cut-out textures whose alpha decides coverage */
 
 /* Results. */
 #define MFBCN_OK 0
