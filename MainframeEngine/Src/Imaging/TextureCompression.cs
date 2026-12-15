@@ -68,6 +68,18 @@ public static unsafe partial class TextureCompression
     }
 
     /// <summary>
+    /// <paramref name="texture"/>'s full chain in the format its <c>compression</c> setting resolves to for
+    /// <paramref name="slot"/> (through the per-machine <see cref="TextureCache"/>), or null when it asks for none there.
+    /// Exports cook with it (docs/design/game-export.md).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The native library is missing or incompatible.</exception>
+    public static CompressedImage? EncodeForSlot(Texture2D texture, TextureSlot slot)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        return texture.ImportSettings.ResolveFormat(slot, out _) is { } format ? CompressedTextures.LoadOrEncode(texture, format, slot) : null;
+    }
+
+    /// <summary>
     /// Encodes a chain already built (<paramref name="levels"/> levels of <paramref name="layers"/> layers each, level 0
     /// first, RGBA8 as in <see cref="CompressedImage"/>) to <paramref name="format"/>. <paramref name="alphaTest"/> weighs
     /// alpha above colour (BC7), for cut-out textures.

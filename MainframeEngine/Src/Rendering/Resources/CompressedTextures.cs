@@ -25,7 +25,7 @@ internal static class CompressedTextures
         var format = texture.ImportSettings.ResolveFormat(slot, out var problem);
         if (problem is not null)
             WarnOnce($"[Texture] {texture}: {problem}; it stays RGBA8.");
-        if (format is not { } f || texture.CookedPath(slot) is not null)
+        if (format is not { } f || texture.AnyCookedPath() is not null) // an export: its cooked files, or a re-encode (Levels)
             return null;
         if (!TextureCompression.IsAvailable)
         {

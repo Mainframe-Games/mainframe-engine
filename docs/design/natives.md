@@ -10,6 +10,7 @@ How the engine's own native libraries are laid out, built, tested, shipped and r
 | RmlUi shim | `Native/RmlUi`: in-house C ABI over RmlUi 6.3 + FreeType 2.14.3 | `mfrmlui` | `mfrmlui.dll`, `libmfrmlui.so`, `libmfrmlui.dylib` |
 | SVG rasteriser | `Native/Svg`: in-house C ABI over ThorVG 1.0.3 (Godot 4.7.2's vendored copy, PNG loader off; ADR 0112) | `mfsvg` | `mfsvg.dll`, `libmfsvg.so`, `libmfsvg.dylib` |
 | Mesh simplifier | `Native/MeshOpt`: in-house C ABI over meshoptimizer 1.3 (submodule; ADR 0256), for generated LODs | `mfmeshopt` | `mfmeshopt.dll`, `libmfmeshopt.so`, `libmfmeshopt.dylib` |
+| Block compression | `Native/Bcn`: in-house C ABI over bc7enc_rdo's portable `bc7enc`, `rgbcx` and `bc7decomp` (submodule; ADR 0301), BC1/BC3/BC4/BC5/BC7 encode and decode | `mfbcn` | `mfbcn.dll`, `libmfbcn.so`, `libmfbcn.dylib` |
 
 Valve's `steam_api` (`steam_api64.dll`, `libsteam_api.so`, `libsteam_api.dylib`) also lives in
 `MainframeEngine/runtimes/<rid>/native`, but it is not ours: see [Valve's steam_api](#valves-steam_api).
@@ -23,7 +24,7 @@ Decisions: [ADR 0001](../../memory/decisions/0001-enet-natives-built-in-ci.md) (
 
 ```
 Native/
-  CMakeLists.txt            top level: options MF_NATIVES_ENET, MF_NATIVES_RMLUI, MF_NATIVES_SVG, MF_NATIVES_MESHOPT (all ON)
+  CMakeLists.txt            top level: options MF_NATIVES_ENET, MF_NATIVES_RMLUI, MF_NATIVES_SVG, MF_NATIVES_MESHOPT, MF_NATIVES_BCN (all ON)
   build.sh                  local build + test (+ --stage into runtimes/) for macOS / Linux
   natives-lock.sh           update / verify Native/natives.lock
   natives.lock              provenance of the committed binaries (generated)
@@ -47,8 +48,14 @@ Native/
     shim/                   C++ implementation (argument checks before meshoptimizer's asserts), export lists
     tests/                  mfmeshopt_smoke
     external/meshoptimizer/ submodule (zeux/meshoptimizer @ v1.3)
+  Bcn/
+    CMakeLists.txt          shared library `mfbcn` (bc7enc, rgbcx, bc7decomp static; bc7e.ispc, Apache-2.0, not built)
+    include/mfbcn.h         public C header: abi version, block bytes, encode and decode by block rows, flags
+    shim/                   C++ implementation (edge-repeat padding, argument and size checks), export lists
+    tests/                  mfbcn_smoke
+    external/bc7enc_rdo/    submodule (richgel999/bc7enc_rdo @ b9438627)
 MainframeEngine/runtimes/
-  osx-arm64/native/         libenet.dylib, libmfrmlui.dylib, libmfsvg.dylib, libmfmeshopt.dylib   (universal arm64 + x86_64)
+  osx-arm64/native/         libenet.dylib, libmfrmlui.dylib, libmfsvg.dylib, libmfmeshopt.dylib, libmfbcn.dylib   (universal arm64 + x86_64)
   osx-x64/native/           the same universal files (NuGet does not pick osx-x64 assets for arm64, so both RIDs)
   win-x64/native/           enet.dll, mfrmlui.dll             (from natives.yml)
   linux-x64/native/         libenet.so, libmfrmlui.so         (from natives.yml)
@@ -123,6 +130,7 @@ Cross-compiling is not supported. Windows and Linux binaries come from CI.
 | `enet_smoke` | Linked version is 2.4.8; a reliable packet round trip over loopback (connect, send, receive, disconnect) |
 | `mfrmlui_exports` | Resolves every function declared in `mfrmlui.h`; the list is parsed from the header at configure time, currently 121 |
 | `mfrmlui_smoke` | A C11 client of the header (details below) |
+| `mfbcn_smoke` | ABI version and block sizes; BC1/BC3/BC4/BC5/BC7 round trips above a PSNR floor at 64², 30×18 (edge blocks) and 1×1; null pointers, unknown formats, block ranges outside the image and short buffers return errors |
 | `mfmeshopt_smoke` | ABI and library version; a flat grid collapses to two triangles, locked borders keep every border vertex, a bumpy grid with normals halves with a positive error; the vertex cache order keeps every index; out-of-range indices, bad counts and strides return 0 |
 
 What `mfrmlui_smoke` exercises:
@@ -181,6 +189,8 @@ binary <sha256> <component> <inputs hash it was built from> <path>
   - mfrmlui: `Native/CMakeLists.txt`, `Native/RmlUi/CMakeLists.txt`, `include/` and `shim/`.
   - mfmeshopt: `Native/CMakeLists.txt`, `Native/MeshOpt/CMakeLists.txt`, `include/`, `shim/` and the meshoptimizer
     submodule commit.
+  - mfbcn: `Native/CMakeLists.txt`, `Native/Bcn/CMakeLists.txt`, `include/`, `shim/` and the bc7enc_rdo submodule
+    commit.
   - Tests and docs are not inputs.
 - **What `verify` fails on:**
   - A runtime binary of a known component that is not in the lock (files it has no component for, such as Valve's
@@ -225,6 +235,10 @@ made against. They are vendored binaries: `natives.yml` does not build them, the
   `[LibraryImport("mfmeshopt")]`, loads it once with `NativeLibrary.TryLoad` and checks `mfmeshopt_abi_version()`; a
   missing or incompatible library makes `MeshSimplifier.IsAvailable` false (the importer warns and skips generated
   LODs) instead of throwing during import.
+- **`mfbcn`.** `TextureCompression` (`MainframeEngine/Src/Imaging/TextureCompression.cs`, ADR 0301) follows the same
+  pattern and checks `mfbcn_abi_version()`; without it `TextureCompression.IsAvailable` is false and textures stay
+  RGBA8 with a warning. Exports keep it (`NativesPruner` drops only other platforms'): its decoder serves devices
+  without BC and textures loaded in a slot the export did not cook.
 - **`enet`.** The `ENet-CSharp` package ships its own natives:
   - an x86_64-only `runtimes/osx/native/libenet.dylib`, and
   - `build/ENet-CSharp.targets`, which copies `enet.dll`, `enet.dylib` and `libenet.so` next to the app.
@@ -243,17 +257,24 @@ See [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md):
   (https://freetype.org). All rights reserved." It must appear on the credits screen (M8 task list).
 - FreeType's bundled zlib: zlib licence.
 - meshoptimizer (in `mfmeshopt`): MIT, notice text reproduced.
+- bc7enc_rdo (in `mfbcn`: `bc7enc`, `rgbcx`, `bc7decomp`): MIT (or public domain, Unlicense), notice text reproduced.
+  Its `bc7e.ispc` (Apache-2.0) is not built.
 - Valve's `steam_api`: © Valve Corporation, redistributed under the Steamworks SDK Access Agreement (not MIT).
 
 The RmlUi.Net attribution is in [`Native/RmlUi/shim/NOTICE.md`](../../Native/RmlUi/shim/NOTICE.md).
 
 ## Status
 
-| RID | enet | mfrmlui | mfsvg | mfmeshopt |
-|---|---|---|---|---|
-| osx-arm64 / osx-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) |
-| win-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) |
-| linux-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI; glibc 2.34) |
+| RID | enet | mfrmlui | mfsvg | mfmeshopt | mfbcn |
+|---|---|---|---|---|---|
+| osx-arm64 / osx-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ⚠ committed (local build) |
+| win-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ❌ needs `natives.yml` |
+| linux-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI; glibc 2.34) | ❌ needs `natives.yml` |
+
+`mfbcn` was added with a local macOS build (ADR 0301). Adding it changed `Native/CMakeLists.txt`, an input of every
+component, so `natives-lock.sh verify` flags every other binary as built from stale inputs until a `natives.yml` run
+refreshes all RIDs ([Refreshing the committed binaries](#refreshing-the-committed-binaries)). Until then Windows and
+Linux run without block compression (RGBA8, one warning).
 
 `natives-all` also carries Valve's `steam_api` files from the `collect` job's checkout, which does not fetch Git LFS:
 its `steam_api64.dll` is an LFS pointer. Restore that file (`git checkout -- MainframeEngine/runtimes/win-x64/native/steam_api64.dll`)

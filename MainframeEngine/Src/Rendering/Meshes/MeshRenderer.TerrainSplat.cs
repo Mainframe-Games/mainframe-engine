@@ -17,8 +17,8 @@ internal sealed unsafe partial class MeshRenderer
 
     /// <summary>
     /// Images in the terrain splat set: three layer arrays, one weight-map array (the two or three maps are its layers)
-    /// and the height array (ADR 0301: BC4; RGBA8 arrays bind the albedo there and read its alpha), so the fragment stage samples 17
-    /// images in all (docs/design/materials-and-meshes.md#binding-budget-adr-0172-0175).
+    /// and the height array (ADR 0301: BC4; RGBA8 arrays bind the albedo there and read its alpha): with sets 0 and 1 the
+    /// fragment stage samples 15 images, within 16 (docs/design/materials-and-meshes.md#binding-budget-adr-0172-0175).
     /// </summary>
     internal const int SplatSetImages = 5;
 

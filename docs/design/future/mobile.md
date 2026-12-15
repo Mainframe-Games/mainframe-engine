@@ -585,13 +585,14 @@ flowchart LR
     - never linked into or shipped with the engine or games.
   - Licence notices go into `THIRD_PARTY_NOTICES.md` under build tools.
   - **Runtime:**
-    - `Texture2D` gains a KTX2 reader (pure C#: header, level index, DFD subset).
+    - `Texture2D` reads KTX2 already (ADR 0301, [Texture compression](../texture-compression.md#ktx2): BC formats on
+      desktop); mobile adds the ASTC and ETC2 `vkFormat`s to it.
     - `FormatInfo` gains block sizes.
     - `UploadQueue` copies per mip with block-aligned regions.
     - Device format support is checked through `vkGetPhysicalDeviceFormatProperties`. Android carries both ASTC and
       ETC2 through **texture-compression format targeting** in PAD (`textures#tcf_astc`, `#tcf_etc2`), so each device
       downloads one set.
-    - Desktop may later use the same path with BC7.
+    - Desktop uses the same path with BC7/BC5/BC4 ([Texture compression](../texture-compression.md)).
   - **ETC2 vs ASTC on Android:** both are in ABP 2022, so ASTC is primary and ETC2 is the delivered fallback. Without
     PAD (sideloaded APK), the base pack carries ASTC only.
 - **Models.** Assimp is not shipped to devices. The cooker runs the existing import and writes the imported

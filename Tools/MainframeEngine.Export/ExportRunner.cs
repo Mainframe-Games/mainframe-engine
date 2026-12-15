@@ -214,6 +214,8 @@ public sealed class ExportRunner(ExportEnvironment environment) : IExportRunner
         if (removed.Count > 0)
             line($"Content filter: {removed.Count} file(s) left out");
 
+        TextureCook.Run(publish, plan.ProjectDirectory, line);
+
         ExportedProjectFile.Transform(plan.Settings, plan.Preset, plan.Version).Save(Path.Combine(publish, ProjectSettings.FileName));
         if (Directory.Exists(Path.Combine(publish, ContentPaths.FolderName)))
         {

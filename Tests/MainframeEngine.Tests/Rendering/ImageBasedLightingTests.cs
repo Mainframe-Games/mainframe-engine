@@ -98,10 +98,10 @@ public sealed class ImageBasedLightingTests
         Assert.Equal(6u, SkyRadiance.RadianceMips); // environment.slang: kRadianceMaxMip = 5
 
         // TerrainSplatMaterial3D's own set 2 (ADR 0156): three layer arrays + one weight-map array (two or three maps as
-        // its layers: twelve splat layers), two samplers; 3 sets.
+        // its layers: twelve splat layers) + the height array (ADR 0301), two samplers; 3 sets.
         var terrainImages = ShadowSystem.ImageCount + MeshRenderer.SplatSetImages + frameImages;
         var terrainSamplers = ShadowSystem.SamplerCount + MeshRenderer.SplatSetSamplers + frameSamplers;
-        Assert.Equal(14, terrainImages);
+        Assert.Equal(15, terrainImages);
         Assert.Equal(12, terrainSamplers);
     }
 
