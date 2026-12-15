@@ -1,7 +1,7 @@
 # Proposal: GPU-driven rendering (public compute, GPU instances, GPU culling, occlusion)
 
 **Status:** accepted (owner, 2026-12-03; open questions keep their proposed answers: `GpuCulling` off by default, two-phase occlusion later, placement still the owner's)
-**Milestone:** none yet (owner places it). It is built on Vulkan now in M11's vocabulary, so M11's port changes no caller.
+**Milestone:** proposed as G21c in [Speed and image quality](speed-and-image-quality.md#g21c-gpu-driven-scene-about-6-weeks) (owner places it). It is built on Vulkan now in M11's vocabulary, so M11's port changes no caller.
 
 ## Problem
 
