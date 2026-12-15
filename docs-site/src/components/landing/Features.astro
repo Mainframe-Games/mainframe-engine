@@ -56,7 +56,7 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
       {
         icon: 'sparkles',
         title: 'Post-processing',
-        text: 'A stack of effects: SSAO, screen-space reflections on glossy PBR surfaces, TAA and upscaling, volumetric fog, depth of field, auto exposure, glow, light shafts, FXAA, colour grading, ACES and AgX.',
+        text: 'A stack of effects: SSAO, screen-space reflections on glossy PBR surfaces, TAA and upscaling, volumetric fog, depth of field, auto exposure, glow and a threshold-free bloom, light shafts, FXAA, colour grading, ACES and AgX.',
         doc: 'post-processing',
       },
       {
@@ -110,7 +110,7 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
       {
         icon: 'mountain',
         title: 'Terrain',
-        text: 'Terrain3D: chunked heightmap meshes with LOD, splat material layers, foliage scatter, object scatter (scenes with stable ids games can remove and save), exact collision and height queries. Sculpt, paint, lay water, grow foliage and scatter objects in the editor with the Terrain dock.',
+        text: 'Terrain3D: chunked heightmap meshes with LOD, splat material layers (one copy shared by the tiles of a larger world, seamless at their edges), foliage scatter, object scatter (scenes with stable ids games can remove and save), exact collision and height queries. Sculpt, paint, lay water, grow foliage and scatter objects in the editor with the Terrain dock.',
         doc: 'terrain',
       },
       {

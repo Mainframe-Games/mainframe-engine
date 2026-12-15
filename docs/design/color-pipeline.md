@@ -143,6 +143,9 @@ target will be another.
   wall, the vignette follows its formula and darkens outwards, grain keeps the mean (±1), varies frame to frame and is
   the same on every run, aberration fringes the bars and leaves flat grey grey (golden), glow High bleeds only above the
   threshold (golden); 0 B per frame with the whole chain on, and a resize.
+- `glow --count 6–9` (ADR 0295, `GlowTests.PhysicalGlow*`): the physical bloom under auto exposure lights the floor next
+  to the emitter (golden) and leaves the far corner (±2); the scene × 16 renders within ±2 at the emitter, beside it and
+  far away; beside a mid-bright square over a near-black floor it adds at most 3 codes; 0 B per frame.
 - Unit tests: transfer curves, ACES properties, default-exposure and sky-ground calibration, swapchain choice;
   auto-exposure blend and clamps, the anti-aliasing setting's defaults and `project.mfproj` round trip; light-shaft
   defaults, sample clamp and per-pass step/decay, the sun's screen position and fade (behind, at 90°, the off-screen
@@ -376,6 +379,18 @@ auto exposure, the HDR threshold and the cap as Godot's level 0; × `GlowStrengt
 `level[k] = tent3×3(level[k+1]) + weight_k · temp[k]` (tent taps `GlowEffect.UpsampleRadius` = 2 lower-level texels apart,
 normalised: energy conserving). The tonemap composites `level[0]` alone (`GlowEffect.CombinedWeights`), with the blend
 mode and intensity as before.
+
+**Glow mode: physical bloom.** [ADR 0295](../../memory/decisions/0295-physical-glow-mode.md): `GlowMode.Threshold`
+(default) is everything above. `GlowMode.Physical` is a threshold-free, energy-conserving bloom (Jimenez 2014, Unreal's
+default): every pixel blooms a little in proportion to its exposed brightness, so highlights glow and mid-tones stay
+crisp. It is a mode of the same effect, not another chain: `PostProcessSettings.WithResolvedGlow()` (applied by the render
+server where it reads the world's settings, a struct copy) turns it into `GlowQuality.High` with `GlowBloom` 1 (feedback 1
+everywhere: no threshold), no luminance cap, `GlowStrength` 1, all seven levels at weight 1/7, and `GlowBlendMode.Mix` at
+`GlowPhysicalIntensity` (0.04): `lerp(scene, bloom, 0.04)` before the tonemap, which moves light instead of adding it.
+The bloom is built from the exposed image (level 0 multiplies by exposure × auto exposure, as the tonemap does), so
+it holds as auto exposure adapts: a scene 16 × brighter under auto exposure renders within 1 code of the original, bloom
+included. `GlowEnabled` still switches it, the glow map still masks it, and the threshold, level, strength, cap, mix and
+blend settings are ignored while it is on. Render tests `GlowTests.PhysicalGlow*` (`glow --count 6–9`).
 
 **Glow map (lens dirt).** G8e.4, [ADR 0277](../../memory/decisions/0277-glow-map-lens-dirt.md): `GlowMap` (a `Texture2D`,
 sRGB, stretched over the screen) and `GlowMapStrength` (0.8), Godot's `glow_map` and `glow_map_strength`: the gathered
