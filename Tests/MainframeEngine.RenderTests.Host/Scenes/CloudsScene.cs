@@ -30,11 +30,14 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
 
         /// <summary>1000 m up looking straight down at the sunlit ground (linear tonemap, sun overhead, no ambient).</summary>
         TopDown,
+
+        /// <summary>1.7 m up, looking west and 3° up: the distant clouds down to the horizon.</summary>
+        Horizon,
     }
 
     /// <summary>One <c>--count</c>.</summary>
     public readonly record struct Variant(float Hours, float Coverage, View View = View.Ground, bool Enabled = true,
-        bool Fog = false, bool NoShadowMaps = false, bool Animate = false, bool Drift = false);
+        bool Fog = false, bool NoShadowMaps = false, bool Animate = false, bool Drift = false, float Scale = 0f, bool Pan = false);
 
     /// <summary>The variants by <c>--count</c>.</summary>
     public static readonly Variant[] Variants =
@@ -57,6 +60,8 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
         new(NoonHours, 1f, NoShadowMaps: true),                 // 15 overcast without shadow maps, shadow opacity 0
         new(NoonHours, 0.5f, View.Inside),                      // 16 inside the layer
         new(SunsetHours, 0.5f, View.Above),                     // 17 above the layer at sunset
+        new(NoonHours, 0.4f, View.Horizon, Scale: 700f),        // 18 the Demo's clouds down to the horizon (stability)
+        new(NoonHours, 0.4f, View.Horizon, Scale: 700f, Pan: true), // 19 the same, panning 2°/s with a 40 m/s wind (the Demo's)
     ];
 
     /// <summary>The fixed drift offset of every still variant (m).</summary>
@@ -74,6 +79,7 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
     public const float DriftMeters = 500f;
 
     private Variant _variant;
+    private Camera3D _camera = null!;
     private Sky _sky = null!;
     private WorldEnvironment _environment = null!;
     private DayNightCycle? _cycle;
@@ -91,7 +97,7 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
         }
 
         var scene = new Node3D { Name = nameof(CloudsScene) };
-        var camera = new Camera3D { Name = "Camera", Fov = 80f, Far = 60000f };
+        var camera = _camera = new Camera3D { Name = "Camera", Fov = 80f, Far = 60000f };
         switch (v.View)
         {
             case View.Above:
@@ -106,6 +112,10 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
                 camera.Position = new Vector3(0f, TopDownHeight, 0f);
                 camera.Fov = TopDownFov;
                 camera.Rotation = Transform3D.BasisLookingAlong(-Vector3.UnitY, -Vector3.UnitZ).GetRotation();
+                break;
+            case View.Horizon:
+                camera.Position = new Vector3(0f, 1.7f, 0f);
+                camera.Rotation = Look(new Vector3(-MathF.Cos(float.DegreesToRadians(3f)), MathF.Sin(float.DegreesToRadians(3f)), 0f));
                 break;
             default:
                 camera.Position = new Vector3(0f, 1.7f, 0f);
@@ -175,9 +185,9 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
             StarsEnergy = 8f,
             CloudsEnabled = v.Enabled,
             CloudCoverage = v.Coverage,
-            CloudWindSpeed = v.Animate ? 30f : 0f,
+            CloudWindSpeed = v.Animate ? 30f : v.Pan ? 40f : 0f,
             CloudOffset = Offset,
-            CloudScale = topDown ? TopDownScale : 4000f,
+            CloudScale = v.Scale > 0f ? v.Scale : topDown ? TopDownScale : 4000f,
         };
         _environment = new WorldEnvironment
         {
@@ -237,6 +247,14 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
         {
             // Clear to overcast and back every 2 s; the wind drifts the layer and the cycle steps the sun.
             _sky.CloudCoverage = 0.5f + 0.5f * MathF.Sin(frame * MathF.Tau / 120f);
+        }
+
+        if (_variant.Pan)
+        {
+            // 2° a second at 60 frames a second, by frame (deterministic).
+            var yaw = float.DegreesToRadians(2f / 60f * frame);
+            var pitch = float.DegreesToRadians(3f);
+            _camera.Rotation = Look(new Vector3(-MathF.Cos(pitch) * MathF.Cos(yaw), MathF.Sin(pitch), -MathF.Cos(pitch) * MathF.Sin(yaw)));
         }
 
         if (_variant.Drift)

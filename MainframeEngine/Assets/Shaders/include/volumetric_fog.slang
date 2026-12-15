@@ -32,3 +32,17 @@ void volumetricRay(int2 pixel, float2 sceneSize, out float3 origin, out float3 d
     float3 far = volumetricWorldPosition(pixel, 0.5, sceneSize); // any depth past the near plane (the far one may be at infinity)
     direction = normalize(far - origin);
 }
+
+// The view ray through a continuous full-resolution position (pixels, the image's rows) of the unjittered projection:
+// the jitter TAA put in the inverse projection is taken back out, so the ray does not move from frame to frame (the
+// clouds' own sub-texel jitter, ADR 0297). Its start on the near plane and its unit direction.
+void volumetricUnjitteredRay(float2 position, float2 sceneSize, out float3 origin, out float3 direction)
+{
+    float2 uv = position / sceneSize;
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) + frame.jitter.xy; // the jittered projection's NDC of that ray
+    float4 nearView = mul(float4(ndc, kDepthNear, 1.0), frame.invProjection);
+    float4 farView = mul(float4(ndc, 0.5, 1.0), frame.invProjection);
+    origin = frame.cameraPosition.xyz + mul(float4(nearView.xyz / nearView.w, 0.0), frame.invViewRotation).xyz;
+    float3 far = frame.cameraPosition.xyz + mul(float4(farView.xyz / farView.w, 0.0), frame.invViewRotation).xyz;
+    direction = normalize(far - origin);
+}
