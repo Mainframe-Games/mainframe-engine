@@ -3,7 +3,8 @@ namespace MainframeEngine;
 /// <summary>
 /// The Realistic terrain's material (ADR 0156): up to twelve <see cref="TerrainLayer"/>s painted by the terrain's
 /// splat weight maps (<see cref="TerrainData.GetSplatTexture"/>: two, and a third for layers 8–11), shaded PBR. Assign it to <see cref="Terrain3D.Material"/>:
-/// the terrain links itself (<see cref="Terrain"/>) so the chunks read its weight maps.
+/// the chunks read their terrain's weight maps. Several terrains (tiles of a larger world) can share one material: the
+/// renderer packs its layer arrays once and gives each terrain its own descriptor set for its weight maps (ADR 0296).
 /// </summary>
 /// <remarks>
 /// <para>The renderer packs the layers' textures into three <see cref="Texture2DArray"/>s of
@@ -89,8 +90,9 @@ public sealed class TerrainSplatMaterial3D : Material
     public float MacroScaleMeters { get; set => Set(ref field, value); } = 48f;
 
     /// <summary>
-    /// The terrain whose splat maps weight the layers. Set by <see cref="Terrain3D"/> when the material is assigned to it
-    /// (one terrain per material); runtime only, not saved.
+    /// The terrain the material was last assigned to (<see cref="Terrain3D.Material"/>); runtime only, not saved. Terrain
+    /// chunks draw with their own terrain's splat maps whatever this is (ADR 0296); another mesh drawing the material reads
+    /// this terrain's maps.
     /// </summary>
     public Terrain3D? Terrain
     {

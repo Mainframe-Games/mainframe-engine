@@ -95,7 +95,8 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
 
     /// <summary>
     /// What the chunks draw with (any material; null: <see cref="DefaultMaterial"/>). A <see cref="TerrainSplatMaterial3D"/>
-    /// is linked to this terrain (<see cref="TerrainSplatMaterial3D.Terrain"/>) so it reads the splat maps.
+    /// draws with this terrain's splat maps and is linked to it (<see cref="TerrainSplatMaterial3D.Terrain"/>); tiles of a
+    /// larger world can share one (ADR 0296).
     /// </summary>
     [Export]
     public Material? Material
@@ -145,6 +146,101 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
     }
 
     private TerrainMaterial3D? _defaultFaceted;
+
+    // ── Neighbours (ADR 0296) ──────────────────────────────────────────────────
+
+    private readonly Terrain3D?[] _neighbors = new Terrain3D?[4]; // by edge: 0 = −Z, 1 = +Z, 2 = −X, 3 = +X (FillLevel's order)
+
+    /// <summary>
+    /// The tile past this terrain's −X edge (x = 0), for worlds of several terrains (ADR 0296). Neighbours are mutual:
+    /// setting one also sets the other's opposite side (and unlinks a previous one). A neighbour's border chunks hang
+    /// their LOD skirts (cracks between levels across the edge stay hidden) and shade the edge vertices with normals across
+    /// it, read from the neighbour's heights when its data has the same vertex count and spacing. The tiles are placed
+    /// edge to edge by their positions and share the edge row of heights. Runtime only, not saved.
+    /// </summary>
+    public Terrain3D? NeighborNegativeX { get => _neighbors[2]; set => SetNeighbor(2, value); }
+
+    /// <summary>The tile past the +X edge (x = <see cref="TerrainData.SizeMeters"/>); see <see cref="NeighborNegativeX"/>.</summary>
+    public Terrain3D? NeighborPositiveX { get => _neighbors[3]; set => SetNeighbor(3, value); }
+
+    /// <summary>The tile past the −Z edge (z = 0); see <see cref="NeighborNegativeX"/>.</summary>
+    public Terrain3D? NeighborNegativeZ { get => _neighbors[0]; set => SetNeighbor(0, value); }
+
+    /// <summary>The tile past the +Z edge (z = <see cref="TerrainData.SizeMeters"/>); see <see cref="NeighborNegativeX"/>.</summary>
+    public Terrain3D? NeighborPositiveZ { get => _neighbors[1]; set => SetNeighbor(1, value); }
+
+    private void SetNeighbor(int edge, Terrain3D? value)
+    {
+        if (ReferenceEquals(_neighbors[edge], value))
+            return;
+        if (ReferenceEquals(value, this))
+            throw new ArgumentException("A terrain cannot be its own neighbour.", nameof(value));
+        var old = _neighbors[edge];
+        _neighbors[edge] = value;
+        var opposite = edge ^ 1;
+        if (old is not null && ReferenceEquals(old._neighbors[opposite], this))
+            old.SetNeighbor(opposite, null);
+        value?.SetNeighbor(opposite, this);
+        RebuildBorder(edge, 0, int.MaxValue);
+    }
+
+    /// <summary>
+    /// Refills the built chunks along <paramref name="edge"/> that hold edge vertices <paramref name="first"/> to
+    /// <paramref name="last"/> (skirts, edge normals).
+    /// </summary>
+    private void RebuildBorder(int edge, int first, int last)
+    {
+        if (!_built)
+            return;
+        var end = _chunks - 1;
+        for (var k = Math.Max(first - 1, 0) / _chunkQuads; k <= Math.Min(last / _chunkQuads, end); k++)
+        {
+            var (cx, cz) = edge switch { 0 => (k, 0), 1 => (k, end), 2 => (0, k), _ => (end, k) };
+            FillChunk(cx, cz);
+        }
+    }
+
+    // The height of vertex (i, j) of the neighbour past edge, when it has the same grid as this terrain.
+    private bool TryNeighborHeight(int edge, int i, int j, out float height)
+    {
+        height = 0f;
+        var data = _data!;
+        if (_neighbors[edge]?._data is not { IsLoaded: true, Profile: TerrainProfile.Realistic } other ||
+            other.VerticesPerSide != data.VerticesPerSide || other.VertexSpacing != data.VertexSpacing)
+            return false;
+        height = other.BedHeights[j * other.VerticesPerSide + i];
+        return true;
+    }
+
+    /// <summary>
+    /// The smooth normal of vertex (<paramref name="i"/>, <paramref name="j"/>): <see cref="TerrainGrid.VertexNormal"/>,
+    /// whose differences on a border with a neighbour reach across the shared edge, so both tiles shade it alike.
+    /// </summary>
+    private Vector3 VertexNormal(TerrainData data, int i, int j)
+    {
+        var q = data.Quads;
+        if (i > 0 && i < q && j > 0 && j < q)
+            return data.Grid.VertexNormal(data.BedHeights, i, j);
+        var h = data.BedHeights;
+        var stride = data.VerticesPerSide;
+        var here = h[j * stride + i];
+        float xs = 0, zs = 0; // spans in quads
+        float x0, x1, z0, z1;
+        if (i > 0) { x0 = h[j * stride + i - 1]; xs++; }
+        else if (TryNeighborHeight(2, q - 1, j, out x0)) xs++;
+        else x0 = here;
+        if (i < q) { x1 = h[j * stride + i + 1]; xs++; }
+        else if (TryNeighborHeight(3, 1, j, out x1)) xs++;
+        else x1 = here;
+        if (j > 0) { z0 = h[(j - 1) * stride + i]; zs++; }
+        else if (TryNeighborHeight(0, i, q - 1, out z0)) zs++;
+        else z0 = here;
+        if (j < q) { z1 = h[(j + 1) * stride + i]; zs++; }
+        else if (TryNeighborHeight(1, i, 1, out z1)) zs++;
+        else z1 = here;
+        var spacing = data.Grid.Spacing;
+        return Vector3.Normalize(new Vector3(-(x1 - x0) / (xs * spacing), 1f, -(z1 - z0) / (zs * spacing)));
+    }
 
     /// <summary>
     /// What the pond and lake surfaces (from the water layer) draw with: null is <see cref="DefaultWaterMaterial"/>.
@@ -533,6 +629,8 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
 
         _built = true;
         _builtVersion = data.Version;
+        for (var edge = 0; edge < 4; edge++)
+            _neighbors[edge]?.RebuildBorder(edge ^ 1, 0, int.MaxValue); // their edge normals can read these heights now
         Subscribe();
         _foliage = new TerrainFoliage3D { Name = "Foliage", Terrain = this };
         AddChild(_foliage);
@@ -647,7 +745,7 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
                 var gj = cz * _chunkQuads + b * step;
                 var v = b * row + a;
                 positions[v] = new Vector3(a * step * spacing, bed[gj * stride + gi], b * step * spacing);
-                normals[v] = grid.VertexNormal(bed, gi, gj);
+                normals[v] = VertexNormal(data, gi, gj);
                 uvs[v] = new Vector2(gi * spacing * inverseSize, gj * spacing * inverseSize);
             }
 
@@ -658,8 +756,9 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
         var skirtBase = row * row;
         for (var edge = 0; edge < 4; edge++)
         {
-            // Edges on the map border have no neighbour to hide: their skirt collapses (degenerate, invisible).
-            var border = edge switch { 0 => cz == 0, 1 => cz == last, 2 => cx == 0, _ => cx == last };
+            // Edges on the map border have nothing to hide: their skirt collapses (degenerate, invisible), unless a neighbouring
+            // terrain continues the ground there (ADR 0296).
+            var border = _neighbors[edge] is null && edge switch { 0 => cz == 0, 1 => cz == last, 2 => cx == 0, _ => cx == last };
             var drop = border ? Vector3.Zero : depth;
             for (var e = 0; e <= n; e++)
             {
@@ -727,19 +826,24 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
         var c = cz * _chunks + cx;
         RebuildWater(cx, cz);
         ComputeErrors(cx, cz);
-        for (var level = 0; level < _levels; level++)
-        {
-            var surface = _lodNodes[c * _levels + level].Mesh!.GetSurface(0);
-            FillLevel(cx, cz, level, surface.Positions, surface.Normals, surface.UVs);
-            surface.NotifyChanged();
-        }
-
+        FillChunk(cx, cz);
         if (_shapes.Length == 0)
             return;
         if (collision)
             RebuildCollision(c);
         else
             _pendingCollision[c] = true;
+    }
+
+    private void FillChunk(int cx, int cz)
+    {
+        var c = cz * _chunks + cx;
+        for (var level = 0; level < _levels; level++)
+        {
+            var surface = _lodNodes[c * _levels + level].Mesh!.GetSurface(0);
+            FillLevel(cx, cz, level, surface.Positions, surface.Normals, surface.UVs);
+            surface.NotifyChanged();
+        }
     }
 
     private void RebuildCollision(int chunk)
@@ -822,6 +926,7 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
                     UpdateWetBounds();
                 ReheightObjects(rect);
                 _builtVersion = data.Version;
+                NotifyNeighbors(rect);
             }
         }
         else
@@ -845,6 +950,21 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
         }
 
         Changed?.Invoke(new TerrainChange(layers, cells, chunks, fromUndo));
+    }
+
+    // A neighbour's edge normals read the two rows of vertices next to the shared edge: its facing chunks refill.
+    private void NotifyNeighbors(Rect2I rect)
+    {
+        var q = _data!.Quads;
+        int x0 = rect.Position.X, x1 = rect.End.X - 1, z0 = rect.Position.Y, z1 = rect.End.Y - 1; // touched vertices, inclusive
+        if (z0 <= 1)
+            _neighbors[0]?.RebuildBorder(1, x0, x1);
+        if (z1 >= q - 1)
+            _neighbors[1]?.RebuildBorder(0, x0, x1);
+        if (x0 <= 1)
+            _neighbors[2]?.RebuildBorder(3, z0, z1);
+        if (x1 >= q - 1)
+            _neighbors[3]?.RebuildBorder(2, z0, z1);
     }
 
     // ── Water (ponds and lakes from the water layer) ───────────────────────────
