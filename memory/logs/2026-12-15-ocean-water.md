@@ -49,6 +49,10 @@ supersedes proposal PR #271.
   depth in the scene copy.
 - **Foam coverage 1.46× off with distance.** Thresholding the blend of the two flow samples narrowed its spread;
   thresholding each sample first fixes it. The coverage metric also has to be in linear light (sRGB biased it).
+- **Foam under-covered at 2–16 texels per pixel.** The first coverage blend ran from 2 to 16 texels per pixel, but
+  thresholding a mip-averaged foam texture already loses coverage at mip 1. CI's lavapipe (480 × 270, so twice the
+  footprint) read 7.90 at 5 m against 11.16 at 2300 m. Blending over 1–2 texels per pixel gives 11.08 (scale 1) and
+  11.71 (scale 2). Local check before pushing: run `ocean-coverage` with `--scale 1`, lavapipe's size.
 - **Tiling metric.** Gerstner waves correlate with themselves (0.56 at 2300 m), so the metric runs with waves off; a
   sun off the vertical biased the wind test's structure tensor (55° instead of 90°); straight down, the glint was too
   small to show today's repeat until roughness 0.25 and a high-pass relative to the local mean.

@@ -331,11 +331,12 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
         // up close came out sparser than the coverage it blends to.
         threshold = smoothstep(1.0 - mask, 1.35 - mask, foam0) * f.w0 + smoothstep(1.0 - mask, 1.35 - mask, foam1) * f.w1;
         // Distance-stable: once the foam texture is mip-averaged (more than one texel per pixel), the threshold blends to
-        // its expected coverage for the mask, so a reef's foam keeps its share of the surface at any distance.
+        // its expected coverage for the mask, so a reef's foam keeps its share of the surface at any distance. The blend
+        // is done by 2 texels per pixel: thresholding a mip-averaged texture already loses coverage at mip 1.
         uint width, height;
         albedoTexture.GetDimensions(width, height);
         float texels = max(length(dx), length(dy)) * invFoam * float(width);
-        threshold = lerp(threshold, waterFoamCoverage(mask), smoothstep(1.0, 4.0, log2(max(texels, 1.0))));
+        threshold = lerp(threshold, waterFoamCoverage(mask), smoothstep(0.0, 1.0, log2(max(texels, 1.0))));
     }
     return threshold * saturate(mask * 2.0);
 }

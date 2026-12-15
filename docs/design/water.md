@@ -453,7 +453,7 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
 - **Foam that holds with distance** (ocean path only, question 8): each flow sample's foam is thresholded on its own,
   then the threshold blends to its expected coverage for the mask, `kFoamCoverage` (a 16-entry table of the built-in
   foam texture's histogram, `WaterTextures.FoamCoverage`, checked by `WaterTexturesTests`), by
-  `smoothstep(1, 4, log2 texels per pixel)`. Foam over the same mask covers the same share of the surface from 5 m and
+  `smoothstep(0, 1, log2 texels per pixel)`: full coverage from 2 texels per pixel. Foam over the same mask covers the same share of the surface from 5 m and
   from 2300 m.
 - **Surf bands** (`SurfFoamDepth > 0`): over columns shallower than `SurfFoamDepth`, `b = frac(column / depth × bands +
   t / period)`; a narrow band of b adds to the foam mask, faded by `1 − column / depth`. Lines of constant b move toward
@@ -511,8 +511,9 @@ queue instead of creating a new one (the grid moves every frame the camera cross
 - **`WindResponse` defaults to 0** (question 2), so a new sea is not flat because `WindStrength` is 0.
 - **Ripple roughness** uses an analytic lost variance (`kRippleVariance` × the faded share), not the length of the
   mip-averaged normal: the flow phases' blend shortens it on its own.
-- **Foam coverage** blends by log2 texels per pixel, and thresholds each flow sample before blending: thresholding
-  their blend narrowed its spread and lost a third of the coverage.
+- **Foam coverage** thresholds each flow sample before blending: thresholding their blend narrowed its spread and lost
+  a third of the coverage. The blend to the expected coverage is done by 2 texels per pixel: a first blend from 2 to 16
+  texels per pixel under-covered in between (lavapipe's 480 × 270 frames at 5 m: 0.71 of the far coverage).
 - **`HeightAt` inverts in 8 steps**, not 3: each step shrinks the error by at most the choppiness, and 3 missed the
   rendered surface by more than the queries test's tolerance.
 - **The clock advances before the tick**, not after: the rendered value is the same.
