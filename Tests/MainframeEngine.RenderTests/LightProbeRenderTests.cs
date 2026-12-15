@@ -70,4 +70,28 @@ public class LightProbeRenderTests
             $"Probes with SSAO, contact shadows and volumetric fog allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
         Gates.AssertValidationClean(result);
     }
+
+    [Fact]
+    public void TheRelitBounceFollowsTheSunToFivePm()
+    {
+        // #261 (ADR 0300): settled at noon, stepped to 17:00, settled; the evening sun on the red wall's face reddens the
+        // floor beside it (indirect-light view: the sun itself adds nothing). The relight's region uploads are validation-clean.
+        var noon = Host.Scenes.ProbesScene.RelightNoonFrame;
+        var evening = Host.Scenes.ProbesScene.RelightEveningFrame;
+        var result = HostRunner.Run("probes", Output("probes-relight"), "--capture", $"{noon},{evening}", "--count", "6", "--hidden");
+        Gates.AssertValidationClean(result);
+        AssertSelfChecks(result);
+        Gates.AssertMatchesGolden(result, evening); // probes_frame0120.png
+    }
+
+    [Fact]
+    public void RelightingWithASteppingSunAllocatesNothingPerFrame()
+    {
+        const int warmup = 60, measured = 240;
+        var result = HostRunner.Run("probes", Output("probes-relight-alloc"), "--count", "7", "--alloc", $"{warmup}:{measured}", "--hidden");
+        Assert.Equal(measured, result.MeasuredFrames);
+        Assert.True(result.AllocatedBytes == 0,
+            $"The probe relight with the sun stepping every frame allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertValidationClean(result);
+    }
 }

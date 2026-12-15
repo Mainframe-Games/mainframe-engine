@@ -353,12 +353,15 @@ public sealed class RenderServer : IServer
         _lightSelection++;
         var camera = GetRenderCamera(root, vk.SwapchainExtent);
         SelectLights(world, camera);
+        BeginTextureRequests(root, camera);
         if (world.GeometryList.Count > 0 && camera is not null)
             Meshes!.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
         if (world.LabelList.Count > 0)
             Text3D?.Prepare(world); // ADR 0258: glyph runs and atlas pages before the frame records
 
         _shadowView = FindShadowView(root);
+        if (_meshes is not null)
+            _meshes.TextureRequestSpeed = 0f; // sub-viewports request without lookahead
         foreach (var sub in _subViewports)
         {
             if (!ShouldRender(sub) && !NeedsObjectIds(sub))
@@ -371,6 +374,37 @@ public sealed class RenderServer : IServer
                 Meshes!.Prepare(EnsureTargets(sub).Draws, sub.World3D, subCamera, collectCasters: ReferenceEquals(sub, _shadowView), Extent(sub).Height);
             if (sub.World3D.LabelList.Count > 0)
                 Text3D?.Prepare(sub.World3D);
+        }
+    }
+
+    /// <summary>
+    /// Texture streaming phase 1 (ADR 0302): every frame, work out the finest mip level each drawn material texture and
+    /// terrain layer needs (<see cref="TextureMipRequest"/>), for the dev overlay's Textures panel. Off by default (it costs
+    /// a little CPU per drawn node); the panel turns it on while it is shown.
+    /// </summary>
+    internal bool TextureRequests { get; set; }
+
+    // The main view's camera speed (lookahead) is tracked only while requests are on.
+    private void BeginTextureRequests(SceneViewport root, ICamera? camera)
+    {
+        if (_meshes is not { } meshes)
+            return;
+        meshes.TextureRequests = TextureRequests;
+        if (TextureRequests && camera is not null)
+            meshes.BeginTextureRequests(camera.Position, root.Tree?.ProcessDeltaTime ?? 0f);
+        else
+            meshes.ResetTextureRequestCamera();
+    }
+
+    /// <summary>Fills <paramref name="report"/> with the resident textures and their latest requests (ADR 0302).</summary>
+    internal void CollectTextureReport(TextureReport report)
+    {
+        if (_meshes is { } meshes)
+            meshes.CollectTextureReport(report);
+        else
+        {
+            report.Clear();
+            report.Finish();
         }
     }
 
@@ -1036,8 +1070,12 @@ public sealed class RenderServer : IServer
             volume.TrackRenderResources(this);
         }
 
+        var generation = volume.Gpu.Generation;
         if (!volume.Gpu.Update() || volume.Gpu.Gpu is not { } gpu)
             return null;
+        // The relight's published slices (#261): their bounce slabs, unless the whole volume was just uploaded.
+        if (volume.TakeRelitSlices(out var z0, out var z1) && volume.Gpu.Generation == generation)
+            volume.Gpu.UploadRegion(data.CountY, 3 * data.CountY, z0, z1);
         return ProbeVolumeBinding.For(data, gpu, volume.Gpu.Generation, volume.Energy, volume.SkyOcclusion, volume.OcclusionTintLinear);
     }
 

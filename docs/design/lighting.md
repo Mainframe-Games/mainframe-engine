@@ -151,7 +151,7 @@ canopy loses most of the sky and takes the colour of what surrounds it, and refl
 
 | Type | What |
 |---|---|
-| `LightProbeVolume` (node, `[Tool]`) | `Size` (32 × 16 × 32 m, centred on the node, axis-aligned), `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `Terrain` (empty: the first `Terrain3D`), `RaysPerProbe` (256), `Bounces` (3), `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without a volume), `OcclusionTint` (white), `Data`, `BakeWhenStale` (false). `Bake()`, `BakeInBackground()`, `CancelBake()`, `IsBakeCurrent()`, `CurrentBakeHash()`, the `Baked` signal |
+| `LightProbeVolume` (node, `[Tool]`) | `Size` (32 × 16 × 32 m, centred on the node, axis-aligned), `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `GroundHeight` (code only: `(x, z) → y`, wins over a terrain), `Terrain` (empty: the first `Terrain3D`), `RaysPerProbe` (256), `Bounces` (3), `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without a volume), `OcclusionTint` (white), `Data`, `BakeWhenStale` (false), `Relight` (false), `RelightRays` (32, 8–64), `RelightProbesPerFrame` (1024), `DayNightCycle` (empty: the first one). `Bake()`, `BakeInBackground()`, `CancelBake()`, `IsBakeCurrent()`, `CurrentBakeHash()`, the `Baked` signal |
 | `LightProbeData` (resource) | the bake: the grid (`ProbeGrid`), `BakeHash`, `RaysPerProbe`, `Bounces`, and a `.mfprobes` binary next to the `.mfres` (`DataFile`; float32 ground heights, float16 coefficients, LFS). `Save(path)`, `Sample(position, coefficients)` (the shaders' trilinear lookup on the CPU), `ToTexture()` |
 | `ProbeBakeSettings`, `ProbeBakeResult` | rays, bounces, bounce rays, seed, the back-face fraction that marks a probe invalid (25 %), blur, threads; the result's data, time, probe, invalid-probe and ray counts |
 | `GeometryInstance3D.GIMode` | Godot's `gi_mode`: `Static` (default) instances occlude and bounce in the bake; `Disabled` and `Dynamic` do not. Every lit surface samples the probes whatever its mode |
@@ -179,8 +179,8 @@ probe, `RaysPerProbe` Fibonacci directions with a per-probe rotation:
 3. **Blur:** [1 2 1] along each axis.
 
 `BakeHash` hashes everything the bake reads (proxies, materials, sun, sky, grid and settings); `CurrentBakeHash()`
-fingerprints the same inputs without building proxies (≈ 40 ms for the Forest). A missing or stale bake renders as if
-there were no volume; with `BakeWhenStale` the volume bakes in the background once its siblings are ready and logs a
+fingerprints the same inputs without building proxies (≈ 40 ms for the Forest). A missing bake renders as if there
+were no volume; a stale one keeps rendering until a new bake replaces it. With `BakeWhenStale` the volume bakes in the background once its siblings are ready and logs a
 warning. A background bake reads the scene on the main thread only as far as `ProbeBakeSceneBuilder.Capture` goes
 (transforms, placements, variants, the terrain's cells, copied: ≈ 0.2 s for the Forest in a Debug build) and builds the
 proxies on its task ([ADR 0238](../../memory/decisions/0238-editor-async-loading.md); before, ≈ 4.7 s on the main
@@ -216,6 +216,112 @@ over the 256 m valley at 2 m, eight layers to 27 m (129 × 8 × 129 = 133 128 pr
 bounces, `Energy` 2.4, `SkyOcclusion` 0.5, a pale green `OcclusionTint`, and `BakeWhenStale` (the valley is generated at
 load, so a generator change re-bakes in the background, about a minute, until the bake is committed again with
 `--bake-lighting --project Examples/Forest`). See [Forest → Light probes](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#light-probes).
+
+#### Terrain-following over any heightfield
+
+`ProbeLayout.TerrainFollowing` stands each column on the ground under it. The ground comes from, in this order,
+`GroundHeight` (a `Func<float, float, float>`, world X and Z to world Y; code only, a delegate cannot be serialised),
+`Terrain` (or the first `Terrain3D`), else the volume's own height with one warning. The function is sampled on the
+main thread, once per column, when a bake starts and when `CurrentBakeHash()` runs, so game code never runs on a bake
+worker; the heights go into the bake hash, so a new seed's island makes the bake stale. A `Box` volume never calls it.
+The shaders need nothing: slab 4 carries the ground height per column, whatever its source.
+
+```csharp
+var volume = new LightProbeVolume
+{
+    Layout = ProbeLayout.TerrainFollowing,
+    Size = new Vector3(2880f, 0f, 2880f),
+    ProbeSpacing = new Vector3(16f, 0f, 16f),   // 16 m outdoors: the relight data scales with the probe count
+    LayerHeights = [0.5f, 2f, 5f, 10f, 20f, 40f],
+    GroundHeight = island.HeightAt,              // a generated island mesh: no Terrain3D needed
+    BakeWhenStale = true,                        // bakes per seed at load
+    Relight = true,                              // the bounce follows the scene's DayNightCycle
+};
+```
+
+#### Relighting with the day/night cycle
+
+[ADR 0300](../../memory/decisions/0300-probe-relighting.md) (#261). With `Relight` on and a `DayNightCycle` in the
+scene (`DayNightCycle`, or the first one under the root), the bounce slabs follow the sun through the day with no
+re-bake; the sky visibility (slab 0) is geometry only and stays as baked. A volume with `Relight` and no cycle warns once
+and stays static.
+
+**What a relightable bake keeps** (`ProbeRelightData`, internal, in memory only: not in `.mfprobes`):
+
+- **Hits.** After the bounce passes, each valid probe traces `RelightRays` more Fibonacci directions (its own rotation,
+  so the directions come back from `(Seed, probe)` and are not stored); a `ulong` mask of which rays hit and a start
+  index into a flat array, 8 bytes per hit: distance (half), octahedral normal (8 + 8 bits), sRGB albedo (24 bits), and
+  a kind byte (leaf, and the leaf's transmission in 4 bits).
+- **The sun's visibility along the cycle's path.** `ProbeSunPath` (latitude, day of year, north) gives 16 key hours
+  spread evenly from sunrise to sunset; at every hit the bake traces the sun's transmittance at each key (0 behind a
+  solid, e^−τ through a canopy), 4 bits each: 8 bytes per hit. Keys where the surface faces away from the sun are not
+  traced.
+- **Dilation:** for each invalid probe, the 6-bit mask of the neighbours `Dilate` averaged. And the raw (unblurred)
+  coefficients, the relight's starting point.
+- **The hash** leaves the sun direction, its radiance and the sky out (`ProbeBakeSceneBuilder.Fingerprint(excludeLighting: true)`)
+  and adds the path and `RelightRays`: the bake stays current all day, and a new `Latitude`, `DayOfYear` or
+  `NorthDegrees` makes it stale (with `BakeWhenStale`, a background re-bake).
+
+**The relight** (`ProbeRelighter`, owned by the volume while `Relight` is on and its data has relight data):
+
+- **A step.** When the cycle's `SunSteps` changes, the volume snapshots the step's hour (`DayNightCycle.StepTimeOfDay`),
+  the sun's direction and the `Sun` light's `LinearColor × Intensity`, and a one-chunk job rebuilds the sky's SH
+  (`ProbeBakeSceneBuilder.SkyInto`, allocation-free; it is taken on the next frame). A step during a sweep is used
+  from the next slice on; nothing queues.
+- **The sweep.** z slices, `ceil(RelightProbesPerFrame / (CountX · CountY))` of them per frame as one job on the shared
+  workers ([Jobs](jobs.md), one chunk per (z, y) row, profiler marker `Probes: relight`), completed in the next
+  frame's `OnProcess`. A probe's relight is the bake's bounce integral over its hits: albedo × (sun × N·L × the key
+  visibility blended at the hour + the sky × the hit's nearest probe's visibility + that probe's bounce of the
+  previous sweep), leaves lit from behind by their transmission, projected on SH L1. Invalid probes take the mean of
+  their recorded neighbours. Two raw buffers (read the last sweep, write the next), so the result is bit-for-bit the
+  same with 0, 1 or 7 workers.
+- **Publishing.** Slice z is published once z + 1 is done, with the bake's [1 2 1] blur: into `LightProbeData`'s CPU
+  coefficients (so `Sample` and the probe overlay see it) and the texture's CPU texels, then the render server uploads
+  the bounce slabs of the dirty slices (`Texture3DGpu.UploadRegion` → `UploadQueue.UploadImageRegion`, ShaderReadOnly →
+  TransferDst → ShaderReadOnly; no new image, no descriptor rewrite).
+- **Idle.** Each sweep reads the last, so the relight converges to every bounce, where the bake stops at `Bounces`.
+  It goes idle (no jobs) once `Bounces` sweeps have run since the last step and the last sweep changed the bounce by
+  at most 0.5 %. A still clock costs nothing.
+- **Night:** the CPU sky has no moon or night glow, so after sunset the bounce falls to what the sky model gives (close
+  to zero) and night shade is sky ambient and AO.
+
+**Costs** (M5, Release): measured at the Forest's scale by `ProbeRelightForestMeasurement` (explicit; a rolling 320 m terrain with
+≈ 2 400 trees and 180 bushes under the Forest's volume: 129 × 8 × 129 = 133 128 probes, 192 rays, 2 bounces,
+`RelightRays` 32), on 10 cores while other builds ran, so the times spread between two runs:
+
+| | Forest scale |
+|---|---|
+| Bake | 15.5–28.3 s static, 39.8–50.3 s relightable (≈ 1.8–2.6 ×) |
+| Relight data | 69.7 MB (549 B per probe, 28.7 hits per probe: under trees almost every ray hits) + 16.3 MB working set |
+| Worker time per frame (one 1 032-probe slice, one thread) | 3.3–4.9 ms (3.2–4.8 µs per probe) |
+| The slice job's wall time on 9 workers | 1.1–1.8 ms mean (it overlaps the frame: completed in the next one) |
+| Main thread per frame (publish, blur, sky hand-over) | 0.04–0.08 ms; the very first frame of a relighter 17 ms once (not investigated) |
+| One sweep | 129 frames, 2.1 s at 60 fps; under 2° of sun at a 10-minute day |
+| GPU upload | one 1 032 × 3-slab region per frame, 24.8 KB |
+
+`ProbeRelightBenchmarks.RelightSlice` (one slice of a canned floor-and-walls bake, 0.70 ms, 0 B) is in `baseline.json`.
+At Walkaway's 16 m spacing a 2 880 m island with six layers is 181 × 6 × 181 = 196 566 probes: ≈ 133 MB at the
+Forest's hit rate, less in the open. Use 16 m outdoors.
+
+**Accuracy:** relit from a noon bake to 17:00, the analytic test scene's bounce matches a fresh bake at 17:00 (8
+bounces, converged as the relight is) within 2.3 % mean and 9 % RMS facing up and within 1.2 % / 3.3 % towards the
+walls (`ProbeRelightTests.RelightAtFivePmMatchesAFreshBakeAtFivePm`). The `probes` render test's `probes-relight` run
+relights its scene from noon to 17:00 and checks the red wall's bleed doubles (red share 0.09 → 0.18), with the
+validation and allocation gates (0 B per frame over 240 frames of a stepping sun).
+
+##### Changes from the proposal
+
+- **Its own ray set.** The proposal reused `RelightRays` of the last bounce pass's rays; the bake traces a separate
+  record pass (pass 1000) of `RelightRays` Fibonacci directions instead, so every recorded ray is a full sample of the
+  sphere and none of the bounce passes changes.
+- **Idle needs convergence.** "`Bounces` quiet sweeps" left a noon residue at 17:00 (11.8 % off): the relight also waits
+  for a sweep that changes the bounce's c0 terms by at most 0.5 %. The accuracy test compares against a converged
+  (8-bounce) fresh bake, and per direction in luminance, as the scenario says (per channel, a dim green term amplified
+  noise).
+- **The working set** is two buffers of all 16 coefficients (128 B per probe; the visibility copied once), not 120 B
+  of bounce and halves; the upload packs halves from the texture's CPU texels.
+- **The sky's SH** is taken the frame after its job ends (never waited on), and one chunk per (z, y) row, not per z.
+- `ProbeSunPath` is a public type (the path is part of a relightable bake's identity).
 
 #### Debugging the probes
 
@@ -305,8 +411,9 @@ sunset because the atmosphere says so, not because of a colour curve.
   so nights stay readable.
 - **The physical sky's night** ([Sky → Night](sky.md#night)): each step sets `MoonDirection`, `MoonColor` (fading with
   the moon light), `StarsRotation` (15° an hour about the celestial pole) and `NightFactor = 1 − Daylight`.
-- **No light probes.** A probe volume is baked for one sun direction; the cycle does not re-bake it, so scenes with a
-  moving sun should not use probes (they go stale and render without them, see Known issues).
+- **Light probes.** A probe volume is baked for one sun direction and the cycle does not re-bake it: turn on the
+  volume's `Relight` and its bounce follows the cycle ([Relighting with the day/night cycle](#relighting-with-the-daynight-cycle),
+  ADR 0300). Without `Relight`, a bake made under a moving sun goes stale (it keeps rendering).
 - Allocates nothing per frame (`day-night --count 3`, an allocation gate).
 
 ```csharp
@@ -365,7 +472,9 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 - PBR has no `MetallicSpecular`, per-material `AoLightAffect` or multi-scattering energy compensation yet; without a
   probe volume specular occlusion comes only from SSAO (not from the material's AO) and there is no bent normal.
 - Light probes (ADR 0170) are static: one sun direction per bake; a moved boulder or a sun far from the baked one makes
-  the bake stale (it then renders without probes, or re-bakes with `BakeWhenStale`). The probe overlay draws crosses
+  the bake stale (it keeps rendering, or re-bakes with `BakeWhenStale`). `Relight` (ADR 0300) follows only a
+  `DayNightCycle`'s path, not a freely moved sun; its data is not saved (a relightable volume bakes at load); a new
+  latitude, day or north re-bakes; at night the bounce has no moon. The probe overlay draws crosses
   near the camera, not SH spheres, and cannot show invalid probes (ADR 0275); the volume is axis-aligned (rotation ignored); the sky irradiance stays a cube (the SH L2 move is
   not needed while set 0 has five images); dynamic objects sample the probes but do not occlude them.
 - The analytic fog's aerial perspective is one colour per view direction (the sky at the horizon), not Hillaire's
