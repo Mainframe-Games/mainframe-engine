@@ -91,15 +91,16 @@ public sealed class TextureCompressionScene(HostOptions host, bool decode = fals
             encoder ? Format.BC5UnormBlock : Format.R8G8B8A8Unorm, full);
         Expect("the auto ORM map", meshes.FindTexture(_orm, TextureSlot.Data),
             encoder && !decode ? Format.BC7UnormBlock : Format.R8G8B8A8Unorm, full);
+        // Without the encoder the KTX2 files were written RGBA8 (WriteKtx2), so nothing is decoded either.
         Expect("the BC7 KTX2 albedo", meshes.FindTexture(_stored, TextureSlot.Albedo),
-            decode ? Format.R8G8B8A8Srgb : Format.BC7SrgbBlock, full);
+            encoder && !decode ? Format.BC7SrgbBlock : Format.R8G8B8A8Srgb, full);
         Expect("the one-level KTX2", meshes.FindTexture(_single, TextureSlot.Albedo),
-            decode ? Format.R8G8B8A8Srgb : Format.BC7SrgbBlock, 1);
+            encoder && !decode ? Format.BC7SrgbBlock : Format.R8G8B8A8Srgb, 1);
 
         var messages = _log.Snapshot().Select(e => e.Message).ToArray();
         if (!messages.Any(m => m.Contains("block formats cannot generate mips", StringComparison.Ordinal)))
             Fail("no warning that the one-level KTX2 keeps one level");
-        if (decode && !messages.Any(m => m.Contains("decoded to RGBA8 on the CPU", StringComparison.Ordinal)))
+        if (decode && encoder && !messages.Any(m => m.Contains("decoded to RGBA8 on the CPU", StringComparison.Ordinal)))
             Fail("no warning that BC7 is decoded on the CPU");
     }
 

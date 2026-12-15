@@ -40,6 +40,8 @@ Branch `feature/texture-compression` (proposal PR #270, issue #263 from Walkaway
 - A broadcast-swizzled image view for the RGBA8 height (albedo.a → .r): MoltenVK's portability subset has no
   image-view swizzle (validation error), so the shader picks the channel from a uniform instead.
 - Alpha weight ×16: not enough to keep coverage; ×64 and ×256 both pass.
+- Allocation gates failing in the full render suite: not this change. Bisected (baseline, each phase, origin/main all
+  pass alone); the merged tree passes all 50 alone. They fail only while Docker's lavapipe run loads the machine.
 
 ## Verified
 
@@ -47,10 +49,21 @@ Branch `feature/texture-compression` (proposal PR #270, issue #263 from Walkaway
   BC4 6 ms. Crops indistinguishable.
 - New render tests: `texture-compression` (golden), `texture-compression-decode` (CPU fallback),
   `terrain-splat-compressed` (golden; 53.9 dB against the RGBA8 terrain golden).
+- After merging origin/main (#272, #274): `just build`, Release `-warnaserror -p:CompileShaders=false`, `just test`
+  (4056 passed, 3 skipped), `just test-render` on moltenvk (262/263; the TAAU resize test failed under load and passed
+  twice alone), `just format-check`, `just shaders-check`, `just workflow-check`.
+- Lavapipe (Docker): the affected tests pass with the new goldens. The foliage goldens (forest-mini, tree-clusters,
+  tree-wind, tree-forest-g8e) were re-recorded on both drivers for `unpackNormal` (inspected: leaves a little flatter).
+- `just export-smoke`: 12 scenes from the pack, `basic_3d` with the cooked checker at RMSE 0. It first found the cooked
+  texture missing through model imports (fixed: `Texture2D.IsCookedSource`).
 
 ## Not verified
 
-- Windows and Linux: no `mfbcn` binary yet (needs a `natives.yml` run), so they keep RGBA8 there.
+- Windows and Linux: no `mfbcn` binary yet (needs a `natives.yml` run), so they keep RGBA8 there. The lavapipe goldens
+  of `texture-compression` and `terrain-splat-compressed` are that RGBA8 path; once linux-x64 has `mfbcn` they need
+  recording again (BC7 there).
+- Lavapipe's BC support (`textureCompressionBC`): not observed, since without `mfbcn` there is nothing to upload as BC
+  on Linux.
 
 ## State changes
 
