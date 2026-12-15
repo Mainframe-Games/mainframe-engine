@@ -73,10 +73,14 @@ internal static class ProbeBaker
     }
 
     /// <summary>The hash a bake of <paramref name="scene"/> on <paramref name="grid"/> with <paramref name="settings"/> stores (hex).</summary>
-    internal static string Hash(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings) => Hash(scene.ContentHash, grid, settings);
+    internal static string Hash(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground = null) =>
+        Hash(scene.ContentHash, grid, settings, ground);
 
-    /// <summary>The bake hash from a scene's <see cref="ProbeBakeScene.ContentHash"/> (or a fingerprint of the same inputs).</summary>
-    internal static string Hash(byte[] contentHash, ProbeGrid grid, ProbeBakeSettings settings)
+    /// <summary>
+    /// The bake hash from a scene's <see cref="ProbeBakeScene.ContentHash"/> (or a fingerprint of the same inputs), plus the
+    /// ground heights when they came from <see cref="LightProbeVolume.GroundHeight"/> (a new heightfield makes the bake stale).
+    /// </summary>
+    internal static string Hash(byte[] contentHash, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(contentHash);
@@ -88,15 +92,29 @@ internal static class ProbeBaker
         ];
         hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(values));
         hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(grid.LayerHeights.AsSpan()));
+        if (ground is not null)
+            hash.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(ground.AsSpan()));
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
     /// <summary>Bakes <paramref name="grid"/> in <paramref name="scene"/>; <paramref name="progress"/> gets 0 … 1.</summary>
     internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings,
         IProgress<float>? progress = null, CancellationToken cancellation = default) =>
-        Bake(scene, grid, settings, progress, cancellation, out _);
+        Bake(scene, grid, settings, null, progress, cancellation, out _);
 
     internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings,
+        IProgress<float>? progress, CancellationToken cancellation, out bool[] valid) =>
+        Bake(scene, grid, settings, null, progress, cancellation, out valid);
+
+    /// <summary>
+    /// Bakes with <paramref name="ground"/> as the ground under each column (terrain-following, from
+    /// <see cref="LightProbeVolume.GroundHeight"/>); null: the scene's terrain, else the grid origin's height.
+    /// </summary>
+    internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground,
+        IProgress<float>? progress, CancellationToken cancellation) =>
+        Bake(scene, grid, settings, ground, progress, cancellation, out _);
+
+    internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground,
         IProgress<float>? progress, CancellationToken cancellation, out bool[] valid)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -107,7 +125,10 @@ internal static class ProbeBaker
             throw new ArgumentException($"A terrain-following grid needs 1–{ProbeGrid.MaxLayers} layer heights.", nameof(grid));
         var watch = Stopwatch.StartNew();
         var probes = grid.ProbeCount;
-        var ground = GroundHeights(grid, scene);
+        var groundFromFunction = ground;
+        if (ground is not null && ground.Length != grid.ColumnCount)
+            throw new ArgumentException($"Expected {grid.ColumnCount} ground heights, got {ground.Length}.", nameof(ground));
+        ground ??= GroundHeights(grid, scene);
         var positions = new Vector3[probes];
         for (var z = 0; z < grid.CountZ; z++)
             for (var y = 0; y < grid.CountY; y++)
@@ -179,7 +200,7 @@ internal static class ProbeBaker
 
         var data = new LightProbeData
         {
-            BakeHash = Hash(scene, grid, settings),
+            BakeHash = Hash(scene, grid, settings, groundFromFunction),
             RaysPerProbe = settings.RaysPerProbe,
             Bounces = settings.Bounces,
         };

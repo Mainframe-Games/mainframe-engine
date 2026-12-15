@@ -585,7 +585,7 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
             b.SunRadiance = radiance;
             b.Sky = sky;
         });
-        return new ProbeBakeInputs(recorder._recording);
+        return new ProbeBakeInputs(recorder._recording, recorder._hasTerrain);
     }
 
     /// <summary>Unit direction towards the sun (default straight up).</summary>
@@ -1235,8 +1235,11 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
 /// builder on any thread: the background bake builds its <see cref="ProbeBakeScene"/> on its own task, so a large scene
 /// (the Forest: 6 000 trees, 750 000 capsules) never holds the main thread for seconds.
 /// </summary>
-internal sealed class ProbeBakeInputs(List<Action<ProbeBakeSceneBuilder>> steps)
+internal sealed class ProbeBakeInputs(List<Action<ProbeBakeSceneBuilder>> steps, bool hasTerrain = false)
 {
+    /// <summary>A <see cref="Terrain3D"/> was found (the one to follow or the first in the scene).</summary>
+    public bool HasTerrain => hasTerrain;
+
     /// <summary>A builder with every captured input added, in the order the scene walk found them (so the hash matches).</summary>
     public ProbeBakeSceneBuilder Replay(bool fingerprintOnly = false)
     {

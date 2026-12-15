@@ -34,6 +34,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     private Task<ProbeBakeResult>? _pending;
     private CancellationTokenSource? _cancel;
     private bool _checked;
+    private bool _warnedNoGround;
 
     /// <summary>The box the probes fill, centred on the node (metres).</summary>
     [Export]
@@ -53,6 +54,14 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// <summary>Terrain-following: the terrain to follow (empty: the first <see cref="Terrain3D"/> in the scene).</summary>
     [Export]
     public NodePath Terrain { get; set; } = "";
+
+    /// <summary>
+    /// Terrain-following: the ground height at world (x, z), for a ground that is not a <see cref="Terrain3D"/> (a generated
+    /// mesh, a heightmap). Wins over <see cref="Terrain"/>. Code only (a delegate is not serialised); sampled on the main
+    /// thread once per column when a bake starts and when the bake hash is checked, never on a worker. Null: the terrain,
+    /// else flat layers at the node's height (with a warning).
+    /// </summary>
+    public Func<float, float, float>? GroundHeight { get; set; }
 
     /// <summary>Rays per probe for the sky visibility.</summary>
     [Export(Range = "16,4096,1")]
@@ -146,13 +155,38 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// </summary>
     internal (ProbeBakeScene Scene, ProbeGrid Grid, string Hash) PrepareBake()
     {
-        var scene = BuildScene(CaptureInputs(), Name);
         var grid = ResolveGrid();
-        return (scene, grid, ProbeBaker.Hash(scene.ContentHash, grid, ResolveSettings()));
+        var scene = BuildScene(CaptureInputs(grid, out var ground), Name);
+        return (scene, grid, ProbeBaker.Hash(scene.ContentHash, grid, ResolveSettings(), ground));
     }
 
-    // Main thread: what a bake reads from the nodes (cheap); BuildScene does the heavy part on any thread.
-    private ProbeBakeInputs CaptureInputs() => ProbeBakeSceneBuilder.Capture(SceneRoot(), FollowedTerrain());
+    // Main thread: what a bake reads from the nodes (cheap); BuildScene does the heavy part on any thread. The ground
+    // height function is sampled here, so the game's code never runs on a worker.
+    private ProbeBakeInputs CaptureInputs(ProbeGrid grid, out float[]? ground)
+    {
+        var inputs = ProbeBakeSceneBuilder.Capture(SceneRoot(), FollowedTerrain());
+        ground = SampleGround(grid);
+        if (grid.Layout == ProbeLayout.TerrainFollowing && ground is null && !inputs.HasTerrain && !_warnedNoGround)
+        {
+            _warnedNoGround = true;
+            Log.Warning($"[Probes] '{Name}': terrain-following with no ground: no GroundHeight function and no Terrain3D, so " +
+                        "every column stands on the node's height. Set GroundHeight (any heightfield) or add a Terrain3D.");
+        }
+
+        return inputs;
+    }
+
+    // The ground under each column from GroundHeight (terrain-following with a function; else null: the bake finds it).
+    private float[]? SampleGround(ProbeGrid grid)
+    {
+        if (grid.Layout != ProbeLayout.TerrainFollowing || GroundHeight is not { } height)
+            return null;
+        var ground = new float[grid.ColumnCount];
+        for (var z = 0; z < grid.CountZ; z++)
+            for (var x = 0; x < grid.CountX; x++)
+                ground[grid.Column(x, z)] = height(grid.Origin.X + x * grid.Spacing.X, grid.Origin.Z + z * grid.Spacing.Z);
+        return ground;
+    }
 
     private static ProbeBakeScene BuildScene(ProbeBakeInputs inputs, string name)
     {
@@ -165,7 +199,11 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// The hash a bake of the scene as it is now would store (<see cref="LightProbeData.BakeHash"/>): its inputs hashed
     /// without building the bake's proxies, so checking a committed bake is cheap. Reads nodes: call on the main thread.
     /// </summary>
-    public string CurrentBakeHash() => ProbeBaker.Hash(Collect(fingerprintOnly: true).Fingerprint(), ResolveGrid(), ResolveSettings());
+    public string CurrentBakeHash()
+    {
+        var grid = ResolveGrid();
+        return ProbeBaker.Hash(Collect(fingerprintOnly: true).Fingerprint(), grid, ResolveSettings(), SampleGround(grid));
+    }
 
     /// <summary>True when <see cref="Data"/> has coefficients baked from the scene as it is now.</summary>
     public bool IsBakeCurrent() => Data is { HasData: true } data && string.Equals(data.BakeHash, CurrentBakeHash(), StringComparison.Ordinal);
@@ -199,8 +237,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     public ProbeBakeResult Bake(IProgress<float>? progress = null, CancellationToken cancellation = default)
     {
         CancelBake();
-        var (scene, grid, _) = PrepareBake();
-        var result = ProbeBaker.Bake(scene, grid, ResolveSettings(), progress, cancellation);
+        var grid = ResolveGrid();
+        var scene = BuildScene(CaptureInputs(grid, out var ground), Name);
+        var result = ProbeBaker.Bake(scene, grid, ResolveSettings(), ground, progress, cancellation);
         Apply(result);
         return result;
     }
@@ -213,7 +252,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     public void BakeInBackground()
     {
         CancelBake();
-        StartBake(CaptureInputs(), ResolveGrid());
+        StartBake(ResolveGrid());
     }
 
     /// <summary>Cancels a running background bake.</summary>
@@ -224,8 +263,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         _pending = null;
     }
 
-    private void StartBake(ProbeBakeInputs inputs, ProbeGrid grid)
+    private void StartBake(ProbeGrid grid)
     {
+        var inputs = CaptureInputs(grid, out var ground);
         var settings = ResolveSettings();
         var cancel = _cancel = new CancellationTokenSource();
         var progress = new Progress(this);
@@ -235,7 +275,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         {
             var scene = BuildScene(inputs, name);
             cancel.Token.ThrowIfCancellationRequested();
-            return ProbeBaker.Bake(scene, grid, settings, progress, cancel.Token);
+            return ProbeBaker.Bake(scene, grid, settings, ground, progress, cancel.Token);
         }, cancel.Token);
         SetProcess(true);
     }
@@ -286,7 +326,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
             {
                 Log.Warning($"[Probes] '{Name}': the bake is {(Data is { HasData: true } ? "stale" : "missing")}; baking in the background " +
                             "(the world renders without probes until it is done). Bake and save it in the editor to commit it.");
-                StartBake(CaptureInputs(), ResolveGrid());
+                StartBake(ResolveGrid());
             }
         }
 
