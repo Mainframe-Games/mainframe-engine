@@ -250,7 +250,40 @@ public class WorldEnvironment : Node, IRenderResourceOwner
             new Vector4(WindFrequency, WindTurbulence, 24f, Math.Clamp(WindGusts, 0f, 1f)),
             new Vector4(fog, FogEnabled ? 1f + start : 0f),
             new Vector4(FogDensity, FogHeight, FogHeightDensity, FogSunScatter),
-            Math.Clamp(FogAerialPerspective, 0f, 1f));
+            Math.Clamp(FogAerialPerspective, 0f, 1f),
+            CloudFrameData);
+    }
+
+    /// <summary>
+    /// The sky's clouds as the frame data's cloud rows (ADR 0297): zero without them (no sky, another sky type, disabled,
+    /// no coverage). The sun is the physical sky's (<see cref="ResolvePhysicalSun"/>) through the atmosphere to the
+    /// layer's middle; the moon is <see cref="Sky.CloudMoonIlluminance"/> towards <see cref="Sky.MoonDirection"/>.
+    /// </summary>
+    public CloudFrameData CloudFrameData
+    {
+        get
+        {
+            if (Sky is not { CloudsActive: true } sky)
+                return default;
+            var thickness = MathF.Max(sky.CloudThickness, 1f);
+            var scale = MathF.Max(sky.CloudScale, 1f);
+            var offset = CloudField.WrapOffset(sky.CloudOffset, scale);
+            ResolvePhysicalSun(sky, out var sunDirection, out var sunColor, out var sunIntensity);
+            var sun = sunDirection.LengthSquared() > 1e-12f ? Vector3.Normalize(sunDirection) : Vector3.UnitY;
+            var physical = sky.PhysicalSettings;
+            var illuminance = ColorSpace.SrgbToLinear(sunColor) * (sunIntensity * physical.EnergyMultiplier);
+            var transmittance = sun.Y < 0f ? Vector3.Zero
+                : AtmosphereModel.SunTransmittance(physical.ToAtmosphere(),
+                    physical.AltitudeMeters + sky.CloudBaseHeight + 0.5f * thickness, sun);
+            var moon = sky.MoonDirection.LengthSquared() > 1e-12f ? Vector3.Normalize(sky.MoonDirection) : Vector3.UnitY;
+            return new CloudFrameData(
+                new Vector4(sky.CloudBaseHeight, thickness, Math.Clamp(sky.CloudCoverage, 0f, 1f), sky.CloudDensity),
+                new Vector4(offset, 1f / scale, Math.Clamp(sky.CloudShadowStrength, 0f, 1f)),
+                new Vector4(illuminance * transmittance, 0f),
+                new Vector4(sun, 0f),
+                new Vector4(Vector3.Max(sky.CloudMoonIlluminance, Vector3.Zero), 0f),
+                new Vector4(moon, 0f));
+        }
     }
 
     /// <summary>The volumetric fog packed for its post effect (linear colours; ADR 0171). A struct, no allocation.</summary>
@@ -314,6 +347,23 @@ public class WorldEnvironment : Node, IRenderResourceOwner
         _world?.AddEnvironment(this);
     }
 
+    /// <summary>
+    /// Drifts the sky's clouds (ADR 0297): <see cref="Sky.CloudOffset"/> += the wind's XZ direction ×
+    /// <see cref="Sky.CloudWindSpeed"/> × the frame's (scaled) delta, wrapped to the field's period. A vertical or zero
+    /// wind direction does not drift.
+    /// </summary>
+    protected override void OnProcess(in GameTime gameTime)
+    {
+        base.OnProcess(gameTime);
+        if (Sky is not { CloudsActive: true } sky || sky.CloudWindSpeed == 0f)
+            return;
+        var xz = new Vector2(WindDirection.X, WindDirection.Z);
+        if (xz.LengthSquared() < 1e-8f)
+            return;
+        var step = Vector2.Normalize(xz) * (sky.CloudWindSpeed * gameTime.DeltaTime);
+        sky.CloudOffset = CloudField.WrapOffset(sky.CloudOffset + step, sky.CloudScale);
+    }
+
     protected override void OnExitTree()
     {
         _world?.RemoveEnvironment(this);
@@ -356,7 +406,7 @@ public class WorldEnvironment : Node, IRenderResourceOwner
         }
 
         _radiance ??= new SkyRadiance(vk, size);
-        _radiance.Update(cb, env, Sky.ProcessMode);
+        _radiance.Update(cb, env, Sky.ProcessMode, CloudFrameData);
     }
 
     /// <summary>The captured sky to bind for this world's views, or null (no sky lighting yet, or none wanted).</summary>
@@ -656,6 +706,63 @@ public class Sky : Resource
 
     /// <summary>0 by day, 1 (default) at night: scales the night glow and the stars (runtime; the cycle sets 1 − daylight).</summary>
     public float NightFactor { get; set; } = 1f;
+
+    // Clouds (physical only, ADR 0297): one layer whose coverage a game animates; the tier is RenderServer.CloudQuality.
+
+    /// <summary>
+    /// Draws a cloud layer on the physical sky, shadows every directional light with it and puts it into the sky's
+    /// lighting capture (ADR 0297). Off by default; ignored unless <see cref="Mode"/> is
+    /// <see cref="SkyEnvironmentType.Physical"/>.
+    /// </summary>
+    [ExportGroup("Clouds")]
+    [Export]
+    public bool CloudsEnabled { get; set; }
+
+    /// <summary>How much of the sky the layer covers: 0 clear, 1 a closed overcast. Animate it for weather.</summary>
+    [Export(Range = "0,1,0.001")]
+    public float CloudCoverage { get; set; } = 0.4f;
+
+    /// <summary>Extinction per metre at full local density (1500 m at 0.02 is an optical depth of 30: thick clouds are opaque).</summary>
+    [Export(Range = "0,0.2,0.0001")]
+    public float CloudDensity { get; set; } = 0.02f;
+
+    /// <summary>The world Y of the layer's bottom in metres (the scene's height, not <see cref="AltitudeMeters"/>).</summary>
+    [Export(Range = "0,10000,1")]
+    public float CloudBaseHeight { get; set; } = 1500f;
+
+    /// <summary>The layer's depth in metres. The Layer tier draws a sheet at its middle.</summary>
+    [Export(Range = "1,10000,1")]
+    public float CloudThickness { get; set; } = 1500f;
+
+    /// <summary>The size of the coverage noise's features in metres; the field repeats every 8 × this.</summary>
+    [Export(Range = "100,50000,1")]
+    public float CloudScale { get; set; } = 4000f;
+
+    /// <summary>
+    /// How fast the layer drifts, in metres per second, along <see cref="WorldEnvironment.WindDirection"/> projected onto
+    /// XZ (<see cref="CloudOffset"/>).
+    /// </summary>
+    [Export(Range = "0,200,0.1")]
+    public float CloudWindSpeed { get; set; } = 10f;
+
+    /// <summary>How much the clouds shadow directional lights (0 = no shadows; the clouds still draw).</summary>
+    [Export(Range = "0,1,0.01")]
+    public float CloudShadowStrength { get; set; } = 1f;
+
+    /// <summary>
+    /// The layer's drift so far (world XZ, metres; runtime). The <see cref="WorldEnvironment"/> adds the wind every
+    /// processed frame, so it pauses with the tree and follows the time scale; tests and cutscenes set it.
+    /// </summary>
+    public Vector2 CloudOffset { get; set; }
+
+    /// <summary>
+    /// The moon's illuminance on the clouds (linear; runtime): <see cref="DayNightCycle"/> sets its moon light's colour ×
+    /// energy. Zero (default): the clouds are lit by the sun and the sky alone.
+    /// </summary>
+    public Vector3 CloudMoonIlluminance { get; set; }
+
+    /// <summary>Whether the clouds draw: enabled on a physical sky with some coverage and density.</summary>
+    public bool CloudsActive => CloudsEnabled && Mode == SkyEnvironmentType.Physical && CloudCoverage > 0f && CloudDensity > 0f;
 
     /// <summary>The physical-mode properties as the renderer's settings.</summary>
     public PhysicalSkySettings PhysicalSettings => new()

@@ -102,6 +102,11 @@ the overload with the AO: `ambient · base · ssao`, and every light × `ssaoDir
 | Spot cone | `clamp((cosθ − cosOuter) / max(cosInner − cosOuter, 1e-4), 0, 1)` |
 | Shadow | the light's shadow code picks its map; see [Shadow system](shadow-system.md#sampling-and-filtering) |
 
+A directional light's `shadow` also takes the clouds' shadow (ADR 0297): `cloudShadow(worldPos, L)` from
+`include/clouds.slang`, its own factor after the `ShadowOpacity` lerp, with or without shadow maps, for the sun and the
+moon. The same factor is in `foliage_lighting.slang`, `water.slang` (and the water's caustics and spray) and the
+volumetric fog's march. It returns 1 while the world has no clouds. See [Clouds](clouds.md#cloud-shadows).
+
 ### PBR
 
 `shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos)` (`lights.slang`), with `PbrSurface { albedo, metallic,

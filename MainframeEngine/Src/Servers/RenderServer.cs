@@ -233,6 +233,16 @@ public sealed class RenderServer : IServer
     } = VolumetricFogQuality.High;
 
     /// <summary>
+    /// How a physical sky's clouds are drawn (ADR 0297; <c>rendering.cloudQuality</c>; default
+    /// <see cref="CloudQuality.Volumetric"/>). Every view; applies from the next frame.
+    /// </summary>
+    public CloudQuality CloudQuality
+    {
+        get;
+        set => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown cloud quality.");
+    } = CloudQuality.Volumetric;
+
+    /// <summary>
     /// The largest projected error, in pixels, a mesh level of detail may have and still draw (G6.4; Godot's
     /// <c>mesh_lod_threshold</c>, <c>rendering.meshLodThreshold</c>; default 1). Higher drops to coarser levels sooner;
     /// 0 always draws the full surfaces. Applies from the next frame.

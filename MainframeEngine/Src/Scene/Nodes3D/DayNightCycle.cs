@@ -234,6 +234,7 @@ public class DayNightCycle : Node
             night.MoonColor = MoonEnergy > 0f ? MoonColor * (Moon.Energy / MoonEnergy) : Vector3.Zero; // fades with the moon
             night.StarsRotation = StarsRotation(Latitude, NorthDegrees, _timeOfDay);
             night.NightFactor = 1f - Daylight;
+            night.CloudMoonIlluminance = ColorSpace.SrgbToLinear(MoonColor) * Moon.Energy; // ADR 0297: the clouds' moonlight
         }
 
         var sunCasts = elevation > ShadowSwapElevation;

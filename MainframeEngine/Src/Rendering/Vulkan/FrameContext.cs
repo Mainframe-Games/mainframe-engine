@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
-/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 720 bytes).</summary>
+/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 816 bytes).</summary>
 /// <remarks>
 /// With a projection jitter (TAA, ADR 0163) <see cref="Projection"/>, <see cref="ViewProjection"/> and
 /// <see cref="InverseProjection"/> are the jittered matrices the view rasterises with; <see cref="PreviousViewProjection"/>
@@ -118,8 +118,30 @@ public struct FrameData
     /// <summary>x = the height of code 0 (m), y = metres per height code step, z = texels per side, w = 1 while bound.</summary>
     public Vector4 TerrainMacroHeight;
 
+    /// <summary>
+    /// The cloud layer (ADR 0297, <c>include/clouds.slang</c>): x = base height (world Y, m), y = thickness (m), z =
+    /// coverage, w = density (extinction per metre). The six cloud rows are <see cref="FrameEnvironment.Clouds"/>, zero
+    /// without clouds.
+    /// </summary>
+    public Vector4 CloudLayer;
+
+    /// <summary>xy = the drift offset (m, wrapped to the field's period), z = 1 / scale (1/m), w = shadow strength.</summary>
+    public Vector4 CloudField;
+
+    /// <summary>rgb = the sun's illuminance at the clouds (linear), w = 1 when the Volumetric tier draws them (the sky skips its layer).</summary>
+    public Vector4 CloudSun;
+
+    /// <summary>xyz = world direction towards the sun.</summary>
+    public Vector4 CloudSunDirection;
+
+    /// <summary>rgb = the moon's illuminance at the clouds (linear).</summary>
+    public Vector4 CloudMoon;
+
+    /// <summary>xyz = world direction towards the moon.</summary>
+    public Vector4 CloudMoonDirection;
+
     /// <summary>Bytes in the std140 block.</summary>
-    public const int Size = 6 * 64 + 21 * 16;
+    public const int Size = 6 * 64 + 27 * 16;
 
     /// <summary>Fills the block from a camera's matrices.</summary>
     public static FrameData From(in Matrix4x4 view, in Matrix4x4 projection, Vector3 cameraPosition, Extent2D extent,
@@ -167,6 +189,12 @@ public struct FrameData
             PreviousWind = temporal.PreviousEnvironment.Wind,
             PreviousWindParams = temporal.PreviousEnvironment.WindParams,
             MipScale = 1f,
+            CloudLayer = environment.Clouds.Layer,
+            CloudField = environment.Clouds.Field,
+            CloudSun = environment.Clouds.Sun,
+            CloudSunDirection = environment.Clouds.SunDirection,
+            CloudMoon = environment.Clouds.Moon,
+            CloudMoonDirection = environment.Clouds.MoonDirection,
         };
     }
 
@@ -192,11 +220,11 @@ public struct FrameData
 }
 
 /// <summary>
-/// The wind and fog parts of <see cref="FrameData"/>, packed for the shaders (see <c>include/frame.slang</c>). Default:
-/// no wind, no fog.
+/// The wind, fog and cloud parts of <see cref="FrameData"/>, packed for the shaders (see <c>include/frame.slang</c>).
+/// Default: no wind, no fog, no clouds.
 /// </summary>
 public readonly record struct FrameEnvironment(Vector4 Wind, Vector4 WindParams, Vector4 FogColor, Vector4 FogParams,
-    float FogAerial = 0f);
+    float FogAerial = 0f, CloudFrameData Clouds = default);
 
 /// <summary>
 /// The temporal part of <see cref="FrameData"/> (ADR 0163): last frame's unjittered view-projection, time and wind, and

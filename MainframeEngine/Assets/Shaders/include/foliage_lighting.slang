@@ -57,6 +57,6 @@ float3 foliageTranslucency(float3 albedo, float3 N, float3 Ngeo, float3 worldPos
         return ambient;
     float3 Nl = dot(Ngeo, L) < 0.0 ? -Ngeo : Ngeo; // the side facing the light, for the receiver offset
     float shadow = lights.counts.w == 0 ? dirShadow(0, worldPos, Nl, L) : 1.0;
-    shadow = lerp(1.0, shadow, l.color.w) * directAo;
+    shadow = lerp(1.0, shadow, l.color.w) * directAo * cloudShadow(worldPos, L); // ADR 0297
     return albedo * foliageTranslucencyColor() * amount * l.color.xyz * l.directionIntensity.w * back * shape * shadow + ambient;
 }
