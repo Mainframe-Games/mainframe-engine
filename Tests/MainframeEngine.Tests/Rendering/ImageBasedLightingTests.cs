@@ -101,13 +101,15 @@ public sealed class ImageBasedLightingTests
 
         // TerrainSplatMaterial3D's own set 2 (ADR 0156): three layer arrays + one weight-map array (two or three maps as
         // its layers: twelve splat layers) + the height array (ADR 0301), two samplers; 3 sets.
-        var terrainImages = ShadowSystem.ImageCount + MeshRenderer.SplatSetImages + frameImages;
+        // ADR 0299: on set 0's lean variant (FrameContext.LeanSetLayout, without the terrain macro and SSR images, which the
+        // splat shader does not read); with the full set 0 it would be at 17.
+        var terrainImages = ShadowSystem.ImageCount + MeshRenderer.SplatSetImages + FrameContext.ImageBindings;
         var terrainSamplers = ShadowSystem.SamplerCount + MeshRenderer.SplatSetSamplers + frameSamplers;
-        Assert.Equal(16, terrainImages);
+        Assert.Equal(15, terrainImages);
         Assert.Equal(13, terrainSamplers);
 
         // Refracting water (ADR 0173): the mesh's sets 1 and 2 plus set 3, the scene copy (the chain, a combined image
-        // sampler, and its fp32 level-0 depth, a sampled image; ADR 0298), on set 0's water variant without the sampled
+        // sampler, and its fp32 level-0 depth, a sampled image; ADR 0298), on set 0's lean variant without the sampled
         // images (terrain macro, SSR; ADR 0299: water reads neither; with them, water would be at 18).
         const int waterCopyImages = 2, waterCopySamplers = 1;
         var waterImages = ShadowSystem.ImageCount + materialImages + FrameContext.ImageBindings + waterCopyImages;

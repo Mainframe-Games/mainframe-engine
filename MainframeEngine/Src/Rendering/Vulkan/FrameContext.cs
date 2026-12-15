@@ -361,7 +361,7 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly ulong _viewStride;
     private readonly GpuBuffer[] _buffers = new GpuBuffer[Slots];
     private readonly DescriptorSet[] _sets = new DescriptorSet[Slots * MaxViews];
-    private readonly DescriptorSet[] _waterSets = new DescriptorSet[Slots * MaxViews]; // the same, without bindings 7 and 10
+    private readonly DescriptorSet[] _leanSets = new DescriptorSet[Slots * MaxViews]; // the lean variant: without bindings 7 and 10
     private readonly DescriptorPool _pool;
     private readonly ulong[] _cameraFrame = new ulong[Slots * MaxViews];
     private readonly ulong[] _lightsFrame = new ulong[Slots * MaxViews];
@@ -428,15 +428,15 @@ public sealed unsafe class FrameContext : IDisposable
             new() { Binding = CloudFieldBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         SetLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "frame set 0");
-        Span<DescriptorSetLayoutBinding> waterBindings = stackalloc DescriptorSetLayoutBinding[bindings.Length - SampledImageBindings];
+        Span<DescriptorSetLayoutBinding> leanBindings = stackalloc DescriptorSetLayoutBinding[bindings.Length - SampledImageBindings];
         var w = 0;
         foreach (var binding in bindings)
         {
             if (binding.DescriptorType != DescriptorType.SampledImage)
-                waterBindings[w++] = binding;
+                leanBindings[w++] = binding;
         }
-        WaterSetLayout = PipelineBuilder.CreateSetLayout(ctx, waterBindings, "frame set 0 (water)");
-        const int sets = 2 * Slots * MaxViews; // each slot and view: the set and its water variant
+        LeanSetLayout = PipelineBuilder.CreateSetLayout(ctx, leanBindings, "frame set 0 (lean)");
+        const int sets = 2 * Slots * MaxViews; // each slot and view: the set and its lean variant
         _pool = PipelineBuilder.CreatePool(ctx, sets,
         [
             new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = UniformBindings * sets },
@@ -491,10 +491,10 @@ public sealed unsafe class FrameContext : IDisposable
             {
                 var index = slot * MaxViews + view;
                 _sets[index] = PipelineBuilder.AllocateSet(ctx, _pool, SetLayout, "frame set 0");
-                _waterSets[index] = PipelineBuilder.AllocateSet(ctx, _pool, WaterSetLayout, "frame set 0 (water)");
+                _leanSets[index] = PipelineBuilder.AllocateSet(ctx, _pool, LeanSetLayout, "frame set 0 (lean)");
                 PipelineBuilder.WriteSampledImage(ctx, _sets[index], ScreenReflectionBinding, NoReflectionDescriptor);
                 PipelineBuilder.WriteSampledImage(ctx, _sets[index], TerrainMacroBinding, NoMacroDescriptor);
-                foreach (var set in (ReadOnlySpan<DescriptorSet>)[_sets[index], _waterSets[index]])
+                foreach (var set in (ReadOnlySpan<DescriptorSet>)[_sets[index], _leanSets[index]])
                 {
                     var baseOffset = (ulong)view * _viewStride;
                     PipelineBuilder.WriteUniformBuffer(ctx, set, 0, _buffers[slot].Descriptor(baseOffset, FrameData.Size));
@@ -523,11 +523,11 @@ public sealed unsafe class FrameContext : IDisposable
 
     /// <summary>
     /// Set 0 without its sampled images (<see cref="TerrainMacroBinding"/>, <see cref="ScreenReflectionBinding"/>), for
-    /// refracting water (ADR 0299): every pipeline layout counts its bindings, and water's scene copy (set 3: the chain and
-    /// the fp32 depth) would otherwise take its fragment stage to 18 sampled images. Water reads neither. Bound with
-    /// <see cref="BindWater"/>; the rest of the set is the same.
+    /// refracting water and terrain splat (ADR 0299), which read neither: every pipeline layout counts its bindings, and
+    /// water's scene copy (set 3: the chain and the fp32 depth) or the splat set's five arrays would otherwise take their
+    /// fragment stage to 18 or 17 sampled images. Bound with <see cref="BindLean"/>; the rest of the set is the same.
     /// </summary>
-    public DescriptorSetLayout WaterSetLayout { get; }
+    public DescriptorSetLayout LeanSetLayout { get; }
 
     /// <summary>Image-based-lighting bindings of set 0 (radiance cube, irradiance cube, BRDF LUT).</summary>
     internal const int EnvironmentBindings = 3;
@@ -545,7 +545,7 @@ public sealed unsafe class FrameContext : IDisposable
     /// Set 0's opaque screen-space reflection binding (<c>ssrScene</c> in <c>include/ssr.slang</c>, ADR 0299): one
     /// two-layer <c>R16G16B16A16_SFLOAT</c> half-resolution array (<see cref="ScreenSpaceReflections"/>): layer 0 rgb last
     /// frame's colour, a this frame's nearest linear depth; layer 1 this frame's traced reflections. Read with
-    /// <c>Load</c>. One binding keeps water's fragment stage at 16 sampled images.
+    /// <c>Load</c>. One binding keeps the mesh fragment stage at 16 sampled images.
     /// </summary>
     public const uint ScreenReflectionBinding = 10;
 
@@ -924,7 +924,7 @@ public sealed unsafe class FrameContext : IDisposable
             writes[i] = new WriteDescriptorSet
             {
                 SType = StructureType.WriteDescriptorSet,
-                DstSet = i == 0 ? _sets[index] : _waterSets[index],
+                DstSet = i == 0 ? _sets[index] : _leanSets[index],
                 DstBinding = 2,
                 DescriptorCount = 2,
                 DescriptorType = DescriptorType.CombinedImageSampler,
@@ -934,17 +934,17 @@ public sealed unsafe class FrameContext : IDisposable
         _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 2, writes, 0, null);
     }
 
-    // A binding of this slot's and view's set 0 and of its water variant.
+    // A binding of this slot's and view's set 0 and of its lean variant.
     private void WriteImageBoth(int index, uint binding, DescriptorImageInfo image)
     {
         PipelineBuilder.WriteImage(_ctx, _sets[index], binding, image);
-        PipelineBuilder.WriteImage(_ctx, _waterSets[index], binding, image);
+        PipelineBuilder.WriteImage(_ctx, _leanSets[index], binding, image);
     }
 
     private void WriteUniformBufferBoth(int index, uint binding, DescriptorBufferInfo buffer)
     {
         PipelineBuilder.WriteUniformBuffer(_ctx, _sets[index], binding, buffer);
-        PipelineBuilder.WriteUniformBuffer(_ctx, _waterSets[index], binding, buffer);
+        PipelineBuilder.WriteUniformBuffer(_ctx, _leanSets[index], binding, buffer);
     }
 
     // Latched once per frame: a set bound earlier this frame is never rewritten (a change applies next frame).
@@ -1049,13 +1049,13 @@ public sealed unsafe class FrameContext : IDisposable
     }
 
     /// <summary>
-    /// Binds the water variant of set 0 (<see cref="WaterSetLayout"/>) and the shadow set for a pipeline layout made with
-    /// <c>water: true</c>. Sets bound with the normal layout are disturbed: bind them again afterwards.
+    /// Binds the lean variant of set 0 (<see cref="LeanSetLayout"/>) and the shadow set for a pipeline layout made with
+    /// <c>lean: true</c>. Sets bound with the normal layout are disturbed: bind them again afterwards.
     /// </summary>
-    public void BindWater(CommandBuffer cb, PipelineLayout layout, IShadowDescriptors? shadows)
+    public void BindLean(CommandBuffer cb, PipelineLayout layout, IShadowDescriptors? shadows)
     {
         var sets = stackalloc DescriptorSet[2];
-        sets[0] = _waterSets[Index];
+        sets[0] = _leanSets[Index];
         var count = 1u;
         if (shadows is not null)
             sets[count++] = shadows.GetMainSet();
@@ -1063,16 +1063,16 @@ public sealed unsafe class FrameContext : IDisposable
     }
 
     /// <summary>
-    /// A scene pipeline layout: set 0 = frame (its <see cref="WaterSetLayout"/> variant with <paramref name="water"/>),
+    /// A scene pipeline layout: set 0 = frame (its <see cref="LeanSetLayout"/> variant with <paramref name="lean"/>),
     /// set 1 = <paramref name="shadows"/>' layout (when given), then <paramref name="extraSets"/>; one
     /// <see cref="PushConstantSize"/>-byte vertex+fragment push range.
     /// </summary>
     internal PipelineLayout CreatePipelineLayout(IShadowDescriptors? shadows, ReadOnlySpan<DescriptorSetLayout> extraSets, string what,
-        bool water = false)
+        bool lean = false)
     {
         var layouts = stackalloc DescriptorSetLayout[2 + extraSets.Length];
         var count = 0;
-        layouts[count++] = water ? WaterSetLayout : SetLayout;
+        layouts[count++] = lean ? LeanSetLayout : SetLayout;
         if (shadows is not null)
             layouts[count++] = shadows.MainDescSetLayout;
         foreach (var extra in extraSets)
@@ -1098,7 +1098,7 @@ public sealed unsafe class FrameContext : IDisposable
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_iblSampler));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_pool));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(SetLayout));
-        _ctx.Deletions.Enqueue(GpuDeletion.Of(WaterSetLayout));
+        _ctx.Deletions.Enqueue(GpuDeletion.Of(LeanSetLayout));
     }
 }
 

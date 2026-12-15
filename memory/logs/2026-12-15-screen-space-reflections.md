@@ -31,7 +31,7 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
   last frame's colour, screen edge, keep `waterSsr`, one PR, no Fresnel boost).
 - One combined image at binding 10, not two: refracting water would have reached 17 sampled images.
 - The owner chose a half-resolution trace in its own pass over the inline one (5.5–7.5 ms); its normal comes from depth.
-- After the clouds' binding 12 (#278), refracting water binds a set 0 variant without bindings 7 and 10 (terrain macro, SSR) to stay at 16 images with #281's fp32 depth.
+- After the clouds' binding 12 (#278), refracting water and terrain splat bind a lean set 0 without bindings 7 and 10 (terrain macro, SSR): water stays at 16 images with #281's fp32 depth, terrain at 15 with #280's height array.
 - `ssr-opaque` sets the High tier: Low's grazing near-camera misses are noise-dependent.
 
 ## Dead ends

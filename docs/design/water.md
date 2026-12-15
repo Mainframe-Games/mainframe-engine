@@ -241,7 +241,7 @@ It reads the **scene pass's own depth** (what the opaque half drew, prepass or n
 Recreated through the deletion queue when the target's size or images change; recording allocates nothing.
 
 **Bindings.** Refracting water draws with `ShaderSetId.MeshWaterScene` and a pipeline layout of its own: set 0 is the
-frame set's water variant (`FrameContext.WaterSetLayout`: without its two sampled images, the terrain macro and SSR,
+frame set's lean variant (`FrameContext.LeanSetLayout`: without its two sampled images, the terrain macro and SSR,
 which water never reads; ADR 0299), sets 1–2 are the mesh layout's (shadows, the material's usual set 2; the caustic
 pattern in the emission slot) and **set 3**
 is the copy (binding 0, a combined image sampler, trilinear clamp) and level 0's fp32 depth (binding 1, a sampled image

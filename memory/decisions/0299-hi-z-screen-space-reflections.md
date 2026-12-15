@@ -54,9 +54,9 @@ against 6 ms for High: well past the proposal's ≤ 2 × target.
   - The binding only goes live when the rgb holds the previous frame's colour at this size. Until then it is a 1 × 1
     fallback and `FrameData.ScreenReflections.w` is 0.
   - `FrameData` grows by two `float4`s (to 848 bytes with the clouds' rows, ADR 0297).
-  - Refracting water binds a set 0 variant without its sampled images, bindings 7 and 10 (`FrameContext.WaterSetLayout`;
-    water reads neither): with the cloud field at binding 12 and the copy's fp32 depth (ADR 0298), the full set 0 plus
-    water's set 3 would be 18 sampled images.
+  - Refracting water and terrain splat bind a lean set 0 without its sampled images, bindings 7 and 10
+    (`FrameContext.LeanSetLayout`; neither reads them): with the cloud field at binding 12, the copy's fp32 depth (ADR
+    0298) and the splat height array (ADR 0301), the full set 0 would put water at 18 sampled images and terrain at 17.
 - **`rendering.waterSsr` is the device tier for both** (budget and thickness), and `Off` turns opaque SSR off too. The
   name stays.
 

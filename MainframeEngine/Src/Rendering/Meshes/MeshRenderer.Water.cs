@@ -6,7 +6,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Water that reads the scene behind it (ADR 0173): the water-scene pipeline layout (set 0 the frame set without its sampled
-/// images, <see cref="FrameContext.WaterSetLayout"/>; sets 1-2 the mesh layout's; set 3 = the view's
+/// images, <see cref="FrameContext.LeanSetLayout"/>; sets 1-2 the mesh layout's; set 3 = the view's
 /// <see cref="WaterSceneTextures"/> copy), its fallback set 3 (a white 1×1, for spray cards in
 /// views without a copy), and the push block the water-scene shaders read (<c>include/water_scene.slang</c>).
 /// </summary>
@@ -39,7 +39,7 @@ internal sealed unsafe partial class MeshRenderer
             "water scene set 3");
         // ADR 0299: set 0 without the terrain macro and SSR bindings, which keeps the fragment stage at 16 sampled images with the copy.
         _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)",
-            water: true);
+            lean: true);
         _sceneFallbackPool = PipelineBuilder.CreatePool(_ctx, 1,
             [
                 new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 },
@@ -71,8 +71,8 @@ internal sealed unsafe partial class MeshRenderer
 
     /// <summary>
     /// Binds sets 2 (the material's) and 3 (the view's copy, or the fallback) with the water-scene layout and pushes the
-    /// material's block for a water-scene draw run. The caller has bound the water variant of set 0
-    /// (<see cref="FrameContext.BindWater"/>).
+    /// material's block for a water-scene draw run. The caller has bound the lean variant of set 0
+    /// (<see cref="FrameContext.BindLean"/>).
     /// </summary>
     private void BindWaterScene(CommandBuffer cb, MeshViewDraws view, MaterialGpu material)
     {

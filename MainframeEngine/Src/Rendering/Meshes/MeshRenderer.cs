@@ -1460,7 +1460,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         Pipeline boundPipeline = default;
         MaterialGpu? boundMaterial = null;
         MeshGpu? boundMesh = null;
-        var waterSets = false; // ADR 0299: set 0 is the water variant (water-scene runs)
+        var leanSets = false; // ADR 0299: set 0 is the lean variant (water-scene and terrain splat runs)
         var count = list.Count;
         var i = 0;
         while (i < count)
@@ -1493,15 +1493,17 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Stats.PipelineBinds++;
             }
 
-            // ADR 0299: water-scene runs bind set 0 without its sampled images, which disturbs the later sets: rebind them.
+            // ADR 0299: water-scene and terrain splat runs bind set 0 without its sampled images, which disturbs the later
+            // sets: rebind them. Both lean layouts share sets 0-1 and the push range, so one bind serves either.
             var water = UsesSceneLayout(sceneShaders);
-            if (water != waterSets)
+            var lean = water || sceneShaders == ShaderSetId.MeshTerrainSplat;
+            if (lean != leanSets)
             {
-                if (water)
-                    frame.BindWater(cb, _waterScenePipelineLayout, _shadowDescriptors);
+                if (lean)
+                    frame.BindLean(cb, LayoutFor(sceneShaders), _shadowDescriptors);
                 else
                     frame.Bind(cb, _pipelineLayout, _shadowDescriptors);
-                waterSets = water;
+                leanSets = lean;
                 boundMaterial = null;
             }
 
@@ -1513,7 +1515,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 }
                 else
                 {
-                    // Terrain splat colour draws bind their own set 2 with their layout (sets 0 and 1 stay valid: same layouts).
+                    // Terrain splat colour draws bind their own set 2 with their layout (sets 0 and 1: the lean ones, above).
                     // A spatial material binds its own set in every pass, with its shader's layout (ADR 0205).
                     var splat = shaders != ShaderSetId.MeshObjectId && item.Material.ColorShaders == ShaderSetId.MeshTerrainSplat;
                     var set = item.Material.Spatial is { } spatial ? spatial.Set : splat ? item.Material.Splat!.Set : item.Material.Set;
@@ -1559,7 +1561,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             i = end;
         }
 
-        if (waterSets)
+        if (leanSets)
             frame.Bind(cb, _pipelineLayout, _shadowDescriptors); // later draws expect the normal set 0
     }
 

@@ -109,19 +109,20 @@ pass of its own; the lit shaders only upsample its result.
 ### Binding budget
 
 One binding, not a depth pyramid, a history and the reflections apart, because the layout counts for every pipeline
-with set 0, and the cloud field (binding 12, ADR 0297) took the last free slot. Refracting water binds a variant of set
-0 without its sampled images, bindings 7 and 10 (`FrameContext.WaterSetLayout`, written alongside the normal set; water
-reads neither), so its scene copy in set 3 (the chain and the fp32 depth, ADR 0298) keeps it at 16 sampled images, the limit of MoltenVK and the Android baseline. `MeshRenderer` binds
-the variant for water-scene runs and the normal set 0 after them.
+with set 0, and the cloud field (binding 12, ADR 0297) took the last free slot. Refracting water and terrain splat bind
+a lean variant of set 0 without its sampled images, bindings 7 and 10 (`FrameContext.LeanSetLayout`, written alongside
+the normal set; neither shader reads them), so water's scene copy in set 3 (the chain and the fp32 depth, ADR 0298) and
+the splat set's five arrays (the height array, ADR 0301) stay within 16 sampled images, the limit of MoltenVK and the
+Android baseline. `MeshRenderer` binds the lean set 0 for water-scene and splat runs and the normal one after them.
 
 | Fragment stage | Sampled images | Samplers |
 |---|---|---|
 | Mesh (`StandardMaterial3D`, spatial shaders) | 16 | 12 |
-| Terrain splat | 16 | 13 |
-| Refracting water (set 0 without bindings 7 and 10, plus set 3) | 16 | 13 |
+| Terrain splat (lean set 0) | 15 | 13 |
+| Refracting water (lean set 0, plus set 3) | 16 | 13 |
 
-`ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget` checks these counts. Every stage is at the limit: a
-new per-view texture needs a slot freed first.
+`ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget` checks these counts. The mesh and water stages are at
+the limit: a new per-view texture needs a slot freed first.
 
 ### Known limits
 
