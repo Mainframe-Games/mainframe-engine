@@ -57,6 +57,9 @@ internal static class PostEffectOrder
     /// <summary>ADR 0299: the opaque SSR chain's depth pyramid, from the prepass depth (after SSAO and contact shadows).</summary>
     public const int SsrPyramid = 300;
 
+    /// <summary>ADR 0299: the opaque SSR trace at half resolution, over the pyramid (after it).</summary>
+    public const int SsrTrace = 310;
+
     // BeforeTonemap: the volumetric fog first (ADR 0171: TAA then smooths it with the scene), depth of field (ADR 0174:
     // at render resolution, before the upscale), then TAA (everything after it reads the resolved, jitter-free image; with
     // TAAU it also upscales), the spatial upscale, then exposure, which glow reads.

@@ -108,11 +108,13 @@ public sealed class RenderServer : IServer
     public double SsaoGpuMilliseconds => PostEffects?.Find<SsaoEffect>() is { IsCreated: true } ssao ? ssao.LastGpuMilliseconds : 0;
 
     /// <summary>
-    /// GPU time of the opaque screen-space reflections' chain in the last timed frame (ADR 0299: the "ssr pyramid" and
-    /// "ssr history" zones, every view's; 0 while off or without timestamps). The trace itself runs in the scene pass.
+    /// GPU time of the opaque screen-space reflections in the last timed frame (ADR 0299: the "ssr pyramid", "ssr trace"
+    /// and "ssr history" zones, every view's; 0 while off or without timestamps). The lit shaders' upsample runs in the
+    /// scene pass.
     /// </summary>
     public double SsrGpuMilliseconds =>
         (PostEffects?.Find<SsrPyramidEffect>() is { IsCreated: true } pyramid ? pyramid.LastGpuMilliseconds : 0) +
+        (PostEffects?.Find<SsrTraceEffect>() is { IsCreated: true } trace ? trace.LastGpuMilliseconds : 0) +
         (PostEffects?.Find<SsrHistoryEffect>() is { IsCreated: true } history ? history.LastGpuMilliseconds : 0);
 
     /// <summary>GPU time of the volumetric fog's passes (ADR 0171) in a recent frame, in milliseconds (0 while it is off or untimed).</summary>

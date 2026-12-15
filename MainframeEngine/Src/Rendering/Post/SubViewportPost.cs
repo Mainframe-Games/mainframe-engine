@@ -93,6 +93,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
         _stack.Add(new VolumetricFogEffect());
         var ssr = new ScreenSpaceReflections(); // ADR 0299: this view's own chain and history
         _stack.Add(new SsrPyramidEffect(ssr));
+        _stack.Add(new SsrTraceEffect(ssr));
         _stack.Add(new SsrHistoryEffect(ssr));
         _stack.Add(_autoExposure);
         _stack.Add(_glow);

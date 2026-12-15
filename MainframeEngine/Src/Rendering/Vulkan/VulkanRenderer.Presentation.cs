@@ -304,6 +304,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         _post.Add(new VolumetricFogEffect()); // ADR 0171
         var ssr = new ScreenSpaceReflections(); // ADR 0299: the chain both SSR effects share
         _post.Add(new SsrPyramidEffect(ssr));
+        _post.Add(new SsrTraceEffect(ssr));
         _post.Add(new SsrHistoryEffect(ssr));
         _post.Add(_autoExposure);
         _post.Add(_glow);

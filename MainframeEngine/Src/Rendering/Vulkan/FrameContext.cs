@@ -487,14 +487,17 @@ public sealed unsafe class FrameContext : IDisposable
 
     /// <summary>
     /// Set 0's opaque screen-space reflection binding (<c>ssrScene</c> in <c>include/ssr.slang</c>, ADR 0299): one
-    /// <c>R16G16B16A16_SFLOAT</c> half-resolution chain, rgb last frame's colour and a this frame's nearest linear depth
-    /// (<see cref="ScreenSpaceReflections"/>), read with <c>Load</c>. One image, not two, keeps water's fragment stage
-    /// at 16 sampled images.
+    /// two-layer <c>R16G16B16A16_SFLOAT</c> half-resolution array (<see cref="ScreenSpaceReflections"/>): layer 0 rgb last
+    /// frame's colour, a this frame's nearest linear depth; layer 1 this frame's traced reflections. Read with
+    /// <c>Load</c>. One binding keeps water's fragment stage at 16 sampled images.
     /// </summary>
     public const uint ScreenReflectionBinding = 10;
 
-    /// <summary>The white 1×1 image bound at <see cref="ScreenReflectionBinding"/> without SSR (never read: the w of <see cref="FrameData.ScreenReflections"/> is 0).</summary>
-    internal DescriptorImageInfo NoReflectionDescriptor => new() { ImageView = _white.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
+    /// <summary>
+    /// The 1×1 array bound at <see cref="ScreenReflectionBinding"/> without SSR: binding 7's (never read: the w of
+    /// <see cref="FrameData.ScreenReflections"/> is 0).
+    /// </summary>
+    internal DescriptorImageInfo NoReflectionDescriptor => NoMacroDescriptor;
 
     /// <summary>Uniform-buffer bindings of set 0: the camera, the lights and the decals.</summary>
     internal const int UniformBindings = 3;

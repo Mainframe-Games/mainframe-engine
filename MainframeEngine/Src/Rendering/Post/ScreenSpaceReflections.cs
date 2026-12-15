@@ -4,29 +4,37 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// A view's opaque screen-space reflection chain (ADR 0299, docs/design/screen-space-reflections.md): one
-/// <c>R16G16B16A16_SFLOAT</c> image at half the render resolution with every level down to 1 texel, bound at set 0
+/// A view's opaque screen-space reflection chain (ADR 0299, docs/design/screen-space-reflections.md): one two-layer
+/// <c>R16G16B16A16_SFLOAT</c> array at half the render resolution with every level down to 1 texel, bound at set 0
 /// binding 10 (<see cref="FrameContext.ScreenReflectionBinding"/>) for the lit PBR shaders (<c>include/ssr.slang</c>).
 /// <list type="bullet">
-/// <item>Alpha: this frame's Hi-Z pyramid, the nearest linear view depth (m) of each texel's footprint, written after the
-/// prepass by <see cref="SsrPyramidEffect"/> (<c>Post/SsrPyramidFirst</c>, then <c>Water/SceneDownsample</c>'s minimum).</item>
-/// <item>RGB: last frame's lit HDR colour, box-filtered down the chain, written before the tonemap by
+/// <item>Layer 0 alpha: this frame's Hi-Z pyramid, the nearest linear view depth (m) of each texel's footprint, written
+/// after the prepass by <see cref="SsrPyramidEffect"/> (<c>Post/SsrPyramidFirst</c>, then <c>Water/SceneDownsample</c>'s
+/// minimum).</item>
+/// <item>Layer 0 rgb: last frame's lit HDR colour, box-filtered down the chain, written before the tonemap by
 /// <see cref="SsrHistoryEffect"/> (<c>Water/SceneDownsample</c>'s mean): what a reflection ray that hits shows.</item>
+/// <item>Layer 1: this frame's reflections, traced per half-resolution texel by <see cref="SsrTraceEffect"/>
+/// (<c>Post/SsrTrace</c>: rgb the colour × the confidence, a the confidence), box-filtered down the chain
+/// (<c>Post/SsrResolveDown</c>); the lit shaders upsample it with depth-aware weights, at a level for their roughness.</item>
 /// </list>
-/// Each half writes with a colour mask (<see cref="BlendMode.AlphaOnly"/>, <see cref="BlendMode.RgbOnly"/>) and a
-/// loading render pass, so one image serves both: two would put water's fragment stage at 17 sampled images, past the
-/// 16 of MoltenVK and the Android baseline. Shared by the two effects of one <see cref="PostProcessStack"/> (each view
+/// Layer 0's halves write with a colour mask (<see cref="BlendMode.AlphaOnly"/>, <see cref="BlendMode.RgbOnly"/>) and a
+/// loading render pass, so one binding serves all three: more would put water's fragment stage past the 16 sampled
+/// images of MoltenVK and the Android baseline. Shared by the effects of one <see cref="PostProcessStack"/> (each view
 /// keeps its own history); allocates nothing per frame.
 /// </summary>
 internal sealed unsafe class ScreenSpaceReflections : IDisposable
 {
-    /// <summary>The chain's format: rgb last frame's HDR colour, alpha this frame's linear view depth.</summary>
+    /// <summary>The chain's format: layer 0 rgb last frame's HDR colour, alpha this frame's linear view depth; layer 1 the reflections.</summary>
     public const Format ChainFormat = Format.R16G16B16A16Sfloat;
 
-    private readonly ImageView[] _mipViews = new ImageView[WaterSceneTextures.MaxMips];
-    private readonly Framebuffer[] _framebuffers = new Framebuffer[WaterSceneTextures.MaxMips];
+    /// <summary>The chain's layers: 0 the history and the pyramid, 1 the traced reflections.</summary>
+    public const int Layers = 2;
+
+    private const int MaxViews = Layers * WaterSceneTextures.MaxMips;
+    private readonly ImageView[] _mipViews = new ImageView[MaxViews]; // [layer * MaxMips + mip]
+    private readonly Framebuffer[] _framebuffers = new Framebuffer[MaxViews];
     private readonly Extent2D[] _mipExtents = new Extent2D[WaterSceneTextures.MaxMips];
-    private readonly DescriptorSet[] _downSets = new DescriptorSet[WaterSceneTextures.MaxMips];
+    private readonly DescriptorSet[] _downSets = new DescriptorSet[MaxViews];
     private IVulkanContext _ctx = null!;
     private int _users;
     private RenderPass _pass;
@@ -36,6 +44,12 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
     private Pipeline _pyramidFirst;
     private Pipeline _pyramidDown;
     private Pipeline _historyDown;
+    private PipelineLayout _traceLayout;
+    private Pipeline _trace;
+    private Pipeline _resolveDown;
+    private ImageView _layer0View;
+    private DescriptorSet _traceSet;
+    private ulong _boundFrame;
     private Sampler _pointSampler;
     private GpuImage? _chain;
     private DescriptorPool _pool;
@@ -110,6 +124,10 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
             "Shaders/Post/SsrPyramidFirst.vk.frag.spv", [], [], "ssr pyramid");
         _pyramidDown = PipelineBuilder.Create(ctx, new PipelineState { Blend = BlendMode.AlphaOnly }, _downLayout, _pass, vertex, down, [], [], "ssr pyramid down");
         _historyDown = PipelineBuilder.Create(ctx, new PipelineState { Blend = BlendMode.RgbOnly }, _downLayout, _pass, vertex, down, [], [], "ssr history");
+        _traceLayout = ctx.Frame.CreatePipelineLayout(null, [_setLayout, _setLayout], "ssr trace");
+        _trace = PipelineBuilder.Create(ctx, new PipelineState(), _traceLayout, _pass, vertex, "Shaders/Post/SsrTrace.vk.frag.spv", [], [], "ssr trace");
+        _resolveDown = PipelineBuilder.Create(ctx, new PipelineState(), _downLayout, _pass, vertex,
+            "Shaders/Post/SsrResolveDown.vk.frag.spv", [], [], "ssr trace down");
     }
 
     /// <summary>
@@ -131,35 +149,46 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
         MipCount = WaterSceneTextures.MipsFor(extent.Width, extent.Height);
         _chain = GpuImage.Create(_ctx, new GpuImageDesc(extent.Width, extent.Height, ChainFormat,
             ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit)
-        { MipLevels = (uint)MipCount }, dedicated: false);
-        for (var mip = 0; mip < MipCount; mip++)
+        { MipLevels = (uint)MipCount, ArrayLayers = Layers, ViewType = ImageViewType.Type2DArray }, dedicated: false);
+        _layer0View = _chain.CreateView(ImageViewType.Type2D, 0, 1, 0, (uint)MipCount);
+        for (var layer = 0; layer < Layers; layer++)
         {
-            _mipExtents[mip] = new Extent2D(Math.Max(1u, extent.Width >> mip), Math.Max(1u, extent.Height >> mip));
-            _mipViews[mip] = _chain.CreateView(ImageViewType.Type2D, 0, 1, (uint)mip, 1);
-            var view = _mipViews[mip];
-            var info = new FramebufferCreateInfo
+            for (var mip = 0; mip < MipCount; mip++)
             {
-                SType = StructureType.FramebufferCreateInfo,
-                RenderPass = _pass,
-                AttachmentCount = 1,
-                PAttachments = &view,
-                Width = _mipExtents[mip].Width,
-                Height = _mipExtents[mip].Height,
-                Layers = 1,
-            };
-            _ctx.Vk.CreateFramebuffer(_ctx.Device, in info, null, out _framebuffers[mip]).Check("vkCreateFramebuffer (ssr)");
+                _mipExtents[mip] = new Extent2D(Math.Max(1u, extent.Width >> mip), Math.Max(1u, extent.Height >> mip));
+                var index = layer * WaterSceneTextures.MaxMips + mip;
+                _mipViews[index] = _chain.CreateView(ImageViewType.Type2D, (uint)layer, 1, (uint)mip, 1);
+                var view = _mipViews[index];
+                var info = new FramebufferCreateInfo
+                {
+                    SType = StructureType.FramebufferCreateInfo,
+                    RenderPass = _pass,
+                    AttachmentCount = 1,
+                    PAttachments = &view,
+                    Width = _mipExtents[mip].Width,
+                    Height = _mipExtents[mip].Height,
+                    Layers = 1,
+                };
+                _ctx.Vk.CreateFramebuffer(_ctx.Device, in info, null, out _framebuffers[index]).Check("vkCreateFramebuffer (ssr)");
+            }
         }
 
-        _pool = PipelineBuilder.CreatePool(_ctx, 2 + WaterSceneTextures.MaxMips,
-            [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 2 + WaterSceneTextures.MaxMips }], "ssr");
+        const int sets = 3 + MaxViews;
+        _pool = PipelineBuilder.CreatePool(_ctx, sets, [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = sets }], "ssr");
         _depthSet = PipelineBuilder.AllocateSet(_ctx, _pool, _setLayout, "ssr depth");
         PipelineBuilder.WriteImage(_ctx, _depthSet, 0, Image(scene.Depth, ImageLayout.DepthStencilReadOnlyOptimal));
         _colorSet = PipelineBuilder.AllocateSet(_ctx, _pool, _setLayout, "ssr colour");
         PipelineBuilder.WriteImage(_ctx, _colorSet, 0, Image(scene.Color, ImageLayout.ShaderReadOnlyOptimal));
-        for (var mip = 1; mip < MipCount; mip++)
+        _traceSet = PipelineBuilder.AllocateSet(_ctx, _pool, _setLayout, "ssr trace");
+        PipelineBuilder.WriteImage(_ctx, _traceSet, 0, Image(_layer0View, ImageLayout.ShaderReadOnlyOptimal));
+        for (var layer = 0; layer < Layers; layer++)
         {
-            _downSets[mip] = PipelineBuilder.AllocateSet(_ctx, _pool, _setLayout, "ssr downsample");
-            PipelineBuilder.WriteImage(_ctx, _downSets[mip], 0, Image(_mipViews[mip - 1], ImageLayout.ShaderReadOnlyOptimal));
+            for (var mip = 1; mip < MipCount; mip++)
+            {
+                var index = layer * WaterSceneTextures.MaxMips + mip;
+                _downSets[index] = PipelineBuilder.AllocateSet(_ctx, _pool, _setLayout, "ssr downsample");
+                PipelineBuilder.WriteImage(_ctx, _downSets[index], 0, Image(_mipViews[index - 1], ImageLayout.ShaderReadOnlyOptimal));
+            }
         }
 
         _fresh = true;
@@ -180,7 +209,26 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
         var image = new DescriptorImageInfo { ImageView = _chain!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
         context.Vulkan.Frame.SetScreenReflections(image, _id,
             Trace(context.Settings.SsrQuality, world.SsrMaxDistance, MipCount), Fade(world.SsrRoughnessCutoff));
+        _boundFrame = context.FrameNumber;
         return true;
+    }
+
+    /// <summary>
+    /// Records this frame's reflections into layer 1 (after the pyramid): the half-resolution trace, then its levels.
+    /// Only when the chain is bound this frame (it holds last frame's colour).
+    /// </summary>
+    public void RecordTrace(PostEffectContext context)
+    {
+        if (_boundFrame != context.FrameNumber)
+            return;
+        var cb = context.CommandBuffer;
+        var sets = stackalloc DescriptorSet[3];
+        sets[0] = context.Vulkan.Frame.SetFor(context.View);
+        sets[1] = _traceSet;
+        sets[2] = _depthSet;
+        Pass(cb, 1, 0, _trace, _traceLayout, sets, 3, null);
+        for (var mip = 1; mip < MipCount; mip++)
+            Pass(cb, 1, mip, _resolveDown, _downLayout, _downSets[WaterSceneTextures.MaxMips + mip], null);
     }
 
     /// <summary>Records this frame's depth pyramid into the chain's alpha (after the prepass).</summary>
@@ -191,9 +239,9 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
         BeginWrite(cb);
         var m = context.Camera.JitteredProjection;
         var push = new Vector4(m.M33, m.M43, m.M34, m.M44);
-        Pass(cb, 0, _pyramidFirst, _firstLayout, _depthSet, &push);
+        Pass(cb, 0, 0, _pyramidFirst, _firstLayout, _depthSet, &push);
         for (var mip = 1; mip < MipCount; mip++)
-            Pass(cb, mip, _pyramidDown, _downLayout, _downSets[mip], null);
+            Pass(cb, 0, mip, _pyramidDown, _downLayout, _downSets[mip], null);
     }
 
     /// <summary>Records this frame's colour into the chain's rgb (before the tonemap): next frame's history.</summary>
@@ -202,9 +250,9 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
         Ensure(context.Scene);
         var cb = context.CommandBuffer;
         BeginWrite(cb);
-        Pass(cb, 0, _historyDown, _downLayout, _colorSet, null);
+        Pass(cb, 0, 0, _historyDown, _downLayout, _colorSet, null);
         for (var mip = 1; mip < MipCount; mip++)
-            Pass(cb, mip, _historyDown, _downLayout, _downSets[mip], null);
+            Pass(cb, 0, mip, _historyDown, _downLayout, _downSets[mip], null);
         _historyFrame = context.FrameNumber;
         _historyId = _id;
     }
@@ -223,27 +271,30 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
             SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
             DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
             Image = _chain!.Handle,
-            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, (uint)MipCount, 0, 1),
+            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, (uint)MipCount, 0, Layers),
         };
         _fresh = false;
         _ctx.Vk.CmdPipelineBarrier(cb, PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.ColorAttachmentOutputBit,
             PipelineStageFlags.ColorAttachmentOutputBit, 0, 0, null, 0, null, 1, &barrier);
     }
 
-    private void Pass(CommandBuffer cb, int mip, Pipeline pipeline, PipelineLayout layout, DescriptorSet source, Vector4* push)
+    private void Pass(CommandBuffer cb, int layer, int mip, Pipeline pipeline, PipelineLayout layout, DescriptorSet source, Vector4* push) =>
+        Pass(cb, layer, mip, pipeline, layout, &source, 1, push);
+
+    private void Pass(CommandBuffer cb, int layer, int mip, Pipeline pipeline, PipelineLayout layout, DescriptorSet* sets, uint setCount, Vector4* push)
     {
         var vk = _ctx.Vk;
         var begin = new RenderPassBeginInfo
         {
             SType = StructureType.RenderPassBeginInfo,
             RenderPass = _pass,
-            Framebuffer = _framebuffers[mip],
+            Framebuffer = _framebuffers[layer * WaterSceneTextures.MaxMips + mip],
             RenderArea = new Rect2D { Extent = _mipExtents[mip] },
         };
         vk.CmdBeginRenderPass(cb, &begin, SubpassContents.Inline);
         PipelineBuilder.SetViewport(vk, cb, _mipExtents[mip], flipY: false);
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
-        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, 0, 1, &source, 0, null);
+        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, 0, setCount, sets, 0, null);
         if (push is not null)
             vk.CmdPushConstants(cb, layout, ShaderStageFlags.FragmentBit, 0, (uint)sizeof(Vector4), push);
         vk.CmdDraw(cb, 3, 1, 0, 0);
@@ -260,7 +311,7 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
             SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
             DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
             Image = _chain!.Handle,
-            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, (uint)mip, 1, 0, 1),
+            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, (uint)mip, 1, (uint)layer, 1),
         };
         vk.CmdPipelineBarrier(cb, PipelineStageFlags.ColorAttachmentOutputBit, PipelineStageFlags.FragmentShaderBit,
             0, 0, null, 0, null, 1, &barrier);
@@ -328,13 +379,19 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
         if (_chain is null)
             return;
         var deletions = _ctx.Deletions;
-        for (var mip = 0; mip < MipCount; mip++)
+        for (var layer = 0; layer < Layers; layer++)
         {
-            deletions.Enqueue(GpuDeletion.Of(_framebuffers[mip]));
-            _framebuffers[mip] = default;
-            _mipViews[mip] = default; // owned by the image
-            _downSets[mip] = default;
+            for (var mip = 0; mip < MipCount; mip++)
+            {
+                var index = layer * WaterSceneTextures.MaxMips + mip;
+                deletions.Enqueue(GpuDeletion.Of(_framebuffers[index]));
+                _framebuffers[index] = default;
+                _mipViews[index] = default; // owned by the image
+                _downSets[index] = default;
+            }
         }
+
+        _layer0View = default; // owned by the image
 
         deletions.Enqueue(GpuDeletion.Of(_pool));
         _pool = default;
@@ -360,6 +417,9 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
         deletions.Enqueue(GpuDeletion.Of(_pyramidFirst));
         deletions.Enqueue(GpuDeletion.Of(_pyramidDown));
         deletions.Enqueue(GpuDeletion.Of(_historyDown));
+        deletions.Enqueue(GpuDeletion.Of(_trace));
+        deletions.Enqueue(GpuDeletion.Of(_resolveDown));
+        deletions.Enqueue(GpuDeletion.Of(_traceLayout));
         deletions.Enqueue(GpuDeletion.Of(_firstLayout));
         deletions.Enqueue(GpuDeletion.Of(_downLayout));
         deletions.Enqueue(GpuDeletion.Of(_setLayout));
@@ -403,6 +463,37 @@ internal sealed class SsrPyramidEffect(ScreenSpaceReflections chain) : PostEffec
     {
         if (context.HasCamera && context.Scene.HasPrepass)
             chain.RecordPyramid(context);
+    }
+
+    protected override void OnDispose() => chain.Release();
+}
+
+/// <summary>
+/// ADR 0299: this frame's reflections traced at half resolution into layer 1 of the view's
+/// <see cref="ScreenSpaceReflections"/> chain (<see cref="PostStage.AfterPrepass"/>, after the pyramid), when the chain
+/// is bound this frame.
+/// </summary>
+internal sealed class SsrTraceEffect(ScreenSpaceReflections chain) : PostEffect("ssr trace", PostStage.AfterPrepass, PostEffectOrder.SsrTrace)
+{
+    private IVulkanContext? _ctx;
+
+    public override PostEffectNeeds Needs => PostEffectNeeds.DepthPrepass;
+
+    public override bool IsEnabled(in PostEffectSettings settings) => ScreenSpaceReflections.Enabled(settings);
+
+    /// <summary>GPU time of the trace passes in the last timed frame (every view's summed; 0 without timestamps).</summary>
+    public double LastGpuMilliseconds => _ctx is null ? 0 : _ctx.GpuProfiler.LastMilliseconds(GpuMarker);
+
+    protected override void OnCreate(PostEffectContext context)
+    {
+        _ctx = context.Vulkan;
+        chain.Acquire(context.Vulkan);
+    }
+
+    protected override void OnRecord(PostEffectContext context)
+    {
+        if (context.HasCamera && context.Scene.HasPrepass)
+            chain.RecordTrace(context);
     }
 
     protected override void OnDispose() => chain.Release();
