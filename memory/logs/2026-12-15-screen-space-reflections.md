@@ -1,0 +1,42 @@
+---
+summary: >-
+  SSR (#259, ADR 0299): water traces a full Hi-Z chain to the screen edge with a back-face test
+  (rendering.waterSsrMaxDistance caps it); opt-in opaque PBR SSR per world on one set 0 image (binding 10).
+---
+
+# 2026-12-15: Screen-space reflections
+
+Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../../docs/design/screen-space-reflections.md).
+
+## What changed
+
+- Phase 1: `rendering.waterSsrMaxDistance` (`RenderServer.WaterSsrMaxDistance`) and the `water-ssr-far` diagnosis
+  (260 m and 1000 m, 20° and 48°). The `WaterSsrQuality` comment says 28 + 6 now (then the budgets).
+- Phase 2: `include/hiz.slang` `hizTrace` (generic `IHizDepth`), the water copy a full chain (refraction still over 6
+  levels), the back-face test in place of `facing`, tiers as budgets (Low 32, High 64), the cap 0 = the screen edge.
+  `water-fall` golden re-recorded.
+- Phase 3: `PostProcessProfile.SsrEnabled`/`SsrRoughnessCutoff`/`SsrMaxDistance`; `ScreenSpaceReflections`,
+  `SsrPyramidEffect` (AfterPrepass 300), `SsrHistoryEffect` (BeforeTonemap 60), on main views and post-processed
+  sub-viewports; set 0 binding 10; `FrameData` 752 bytes; `include/ssr.slang` behind `MF_SCREEN_REFLECTIONS`
+  (`Mesh.vk.frag`, spatial surface shaders); `BlendMode.AlphaOnly`/`RgbOnly`; `RenderServer.SsrGpuMilliseconds`.
+  New `ssr-opaque` render scene and `SsrOpaqueTests`.
+
+## Decisions
+
+- [ADR 0299](../decisions/0299-hi-z-screen-space-reflections.md). Open questions took the proposal's answers (SSR,
+  inline, screen edge, keep `waterSsr`, one PR, no Fresnel boost).
+- One combined image at binding 10, not two: refracting water would have reached 17 sampled images.
+- `ssr-opaque` sets the High tier: Low's grazing near-camera misses are noise-dependent.
+
+## Dead ends
+
+- The history pass first used `BlendMode.ColorOnly` (a blend with a zero factor): the new image's NaN stayed through
+  it and showed as a hatch. A colour write mask (`RgbOnly`) fixed it.
+- Opaque rays hit their own surface in the first cells; a fixed start offset only moved the hit to the next cell at
+  grazing angles. `passBackFaces` (pass crossings whose rebuilt normal faces along the ray) fixed it.
+- The sub-viewport check first read its capture in the frame it was requested: the read-back arrives a few frames
+  later.
+
+## Verified
+
+VERIFIED

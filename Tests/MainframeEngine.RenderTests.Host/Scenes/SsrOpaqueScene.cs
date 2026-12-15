@@ -18,6 +18,7 @@ using Color = System.Drawing.Color;
 /// <item>3: SSR turns on at frame <see cref="EnableFrame"/>: that frame has no history (the sky's reflection), three
 /// frames later the slab shows.</item>
 /// <item>4: SSR on with TAA and a swaying camera (the allocation run).</item>
+/// <item>5: SSR on at the Low tier, unchecked (the cost run's Low row).</item>
 /// </list>
 /// </summary>
 public sealed class SsrOpaqueScene(HostOptions host) : RenderTestGame(host)
@@ -54,7 +55,7 @@ public sealed class SsrOpaqueScene(HostOptions host) : RenderTestGame(host)
     {
         // The desktop tier: Low's 32 iterations run out on the long grazing rays near the camera (those pixels keep the
         // sky's reflection, a noise-dependent pattern no golden should hold).
-        Servers.Render!.WaterSsr = WaterSsrQuality.High;
+        Servers.Render!.WaterSsr = Host.Count == 5 ? WaterSsrQuality.Low : WaterSsrQuality.High;
         var scene = new Node3D { Name = nameof(SsrOpaqueScene) };
         _camera = new Camera3D { Name = "Camera", Position = CameraPosition, Current = true };
         _camera.LookAt(CameraTarget);
@@ -151,7 +152,7 @@ public sealed class SsrOpaqueScene(HostOptions host) : RenderTestGame(host)
             RequestViewCapture();
         if (_view is not null && gameTime.FrameCount == CheckFrame + 6)
             CheckView(); // the view's capture arrives a few frames later
-        _checking = Host.Count != 4 && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
+        _checking = Host.Count is not (4 or 5) && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
         if (_checking)
             _checkFrame = (long)gameTime.FrameCount;
     }

@@ -307,7 +307,9 @@ reflection wherever the water is seen more than ~57° down. Flat water's Fresnel
 objects read in it whatever SSR finds (stylised boosts belong to an ocean mode, #258).
 
 **Cost** (MacBook Pro M5, 3024 × 1898, `water-ssr-far` at 2300 m and 48°, the sea on most of the screen; the scene
-pass's GPU time, mean of 700 frames): see [Cost](#ssr-cost) below.
+pass's GPU time, mean of 700 frames, medians of interleaved runs): the Hi-Z trace is within the noise of `Off` at both
+tiers (`Off` 5.2–6.5 ms, `Low` 5.1–5.5, `High` 5.5–5.7), where the equal-step march cost 6.0 ms at `High` and 9.3–10.1 ms
+reaching 400 m. Details: [Screen-space reflections → Cost](screen-space-reflections.md#cost).
 
 ### Falls look: `WaterfallMaterial3D`
 

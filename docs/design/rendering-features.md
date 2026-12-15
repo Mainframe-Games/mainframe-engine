@@ -15,6 +15,7 @@ decals are documented here in full; the other parts have their own pages.
 | G6.4 LOD (authored, code and generated levels) | ✅ ADR 0245, 0256 | [below](#levels-of-detail-g64) |
 | G6.5 Decals | ✅ ADR 0246 | [below](#decals-g65) |
 | G6.6 SSAO (GTAO) | ✅ ADR 0165 | [Post-processing → SSAO](post-processing.md#ssao) |
+| Screen-space reflections (water and opaque PBR, Hi-Z; issue #259) | ✅ ADR 0299 | [Screen-space reflections](screen-space-reflections.md) |
 
 ## Binding budget
 
@@ -24,18 +25,19 @@ and ≤ 4 descriptor sets (MoltenVK and the Android baseline profile, [mobile.md
 
 | Fragment stage | Images | Samplers |
 |---|---|---|
-| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas (combined); terrain macro (sampled image, no sampler) | 7 | 6 |
+| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas (combined); terrain macro and the SSR chain (sampled images, no sampler; ADR 0299) | 8 | 6 |
 | Set 1 (shadows): cascade array, atlas, the point cube array (ADR 0285) | 3 | 4 |
 | Set 2 (`StandardMaterial3D`): albedo, normal, emission, ORM | 4 | 1 |
-| **Total** | **14** | **11** |
+| **Total** | **15** | **11** |
 
 The render tests under the Khronos Profiles layer emulating `VP_ANDROID_baseline_2022` found 17 images before ADR 0285
 (the terrain macro texture counts as an image); the four point-shadow cubes became one cube array. Spatial shaders'
 vertex inputs stay below location 16 (ABP 2022's `maxVertexInputAttributes`): `INSTANCE_CUSTOM` and `INSTANCE_ID` are
 at 14 and 15.
 
-The terrain splat set (2 samplers, 4 images) gives 16 images and 15 samplers. Set 3 stays free. New per-view textures go
-into set 0, never a new set.
+The terrain splat set (2 samplers, 4 images) gives 15 images and 12 samplers. Refracting water's set 3 (the scene copy, one
+combined image sampler) gives 16 images and 12 samplers: the limit. That is why opaque SSR's depth pyramid and colour
+history share one image (ADR 0299). New per-view textures go into set 0, never a new set.
 
 ## Levels of detail (G6.4)
 

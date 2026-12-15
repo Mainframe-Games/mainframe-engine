@@ -17,9 +17,9 @@ are effects in this system. The world's settings are a `PostProcessProfile` reso
 ```mermaid
 flowchart LR
     SH["Shadows, offscreen views<br/>(sub-viewports, picking)"] --> PP["Depth prepass (when needed)<br/>opaque + cutout → scene depth<br/>+ RG16F velocity, sky velocity"]
-    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5)"]
+    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5;<br/>SSR pyramid → binding 10)"]
     AP --> SC["Scene pass<br/>loads the prepass depth;<br/>prepassed surfaces: LEQUAL / EQUAL, no writes<br/>(split around the water scene copy<br/>when refracting water draws)"]
-    SC --> BT["BeforeTonemap stage (HDR)<br/>volumetric fog · depth of field · TAA/TAAU · spatial upscale<br/>· auto exposure · glow · light shafts"]
+    SC --> BT["BeforeTonemap stage (HDR)<br/>volumetric fog · SSR history · depth of field · TAA/TAAU · spatial upscale<br/>· auto exposure · glow · light shafts"]
     BT --> TM["Tonemap<br/>engine or post (composites exposure, glow, shafts; ACES, linear, Reinhard, filmic, AgX)"]
     TM --> AT["AfterTonemap stage (LDR)<br/>TAA sharpen · FXAA · colour grade + film effects · velocity view<br/>last one → swapchain"]
     AT --> OV["Overlay<br/>canvas, gizmos, UI, dev overlay"]
@@ -393,6 +393,18 @@ texture, as a sampled image without a sampler: 17 images (of 256 on Apple GPUs),
 Set 0 binding 6 was the contact shadows' own image (ADR 0167) until ADR 0170 folded them into binding 5's green channel;
 it is now the light probe volume (`FrameContext.ProbeVolumeBinding`, a 3D texture bound per world, not per post frame:
 [Lighting → Light probes](lighting.md#light-probes)).
+
+## Screen-space reflections
+
+`SsrPyramidEffect` (`AfterPrepass`, `PostEffectOrder.SsrPyramid` 300) and `SsrHistoryEffect` (`BeforeTonemap`,
+`PostEffectOrder.SsrHistory` 60), [ADR 0299](../../memory/decisions/0299-hi-z-screen-space-reflections.md), share one
+`ScreenSpaceReflections` per view: a half-resolution `R16G16B16A16_SFLOAT` full chain at set 0 binding 10
+(`FrameContext.ScreenReflectionBinding`, a sampled image), alpha this frame's Hi-Z pyramid of the prepass depth, rgb last
+frame's lit colour. Both need the prepass and are enabled by `PostProcessProfile.SsrEnabled` on a device tier
+(`PostEffectSettings.SsrQuality`, from `rendering.waterSsr`) that is not Off; neither turns the post tonemap on. The
+pyramid's `OnBeginFrame` binds the chain through `FrameContext.SetScreenReflections` (latched with the AO binding) only
+when its rgb holds the previous frame's colour; the renderer clears it every frame, as it does the AO.
+[Screen-space reflections](screen-space-reflections.md) has the trace, the shading and the cost.
 
 ## SSAO
 
