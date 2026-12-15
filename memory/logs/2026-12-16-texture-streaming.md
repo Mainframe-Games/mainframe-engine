@@ -45,3 +45,9 @@ PR). Plan: `memory/plans/2026-12-15-texture-streaming.md`. Design page: `docs/de
   level 0. A per-texel distance would ask for less.
 - The human checklist: Walkaway's walk with real 8K layers, pops at walking speed, a Windows run.
 - A 64-handle file LRU if a game streams thousands of files.
+
+## State changes
+
+- None for `docs/milestones.md` (no row for #264). `current-state.md`: texture streaming phases 2–3 shipped (KTX2 mips
+  under `rendering.textureBudgetMB`, terrain arrays up to 8192²; phase 4 skipped), ADR 0302 amended; gotcha: a job
+  worker's first `Monitor.Wait` allocates, so workers warm up at start.
