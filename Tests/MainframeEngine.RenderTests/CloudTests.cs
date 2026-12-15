@@ -104,6 +104,31 @@ internal static class CloudShots
     }
 
     public static int Count(bool[] mask) => mask.Count(b => b);
+
+    /// <summary>
+    /// The percentage of pixels in the upper <paramref name="rows"/> of consecutive frames that differ from the mean of their
+    /// neighbouring frames by more than <paramref name="levels"/> (8-bit, any channel): flicker, with smooth motion cancelled.
+    /// </summary>
+    public static double FlickerPercent(PngImage[] frames, float rows, int levels)
+    {
+        var width = frames[0].Width;
+        var count = (int)(rows * frames[0].Height) * width * 4;
+        long flickering = 0, total = 0;
+        for (var f = 1; f < frames.Length - 1; f++)
+        {
+            for (var i = 0; i < count; i += 4)
+            {
+                var worst = 0;
+                for (var c = 0; c < 3; c++)
+                    worst = Math.Max(worst, Math.Abs(2 * frames[f].Pixels[i + c] - frames[f - 1].Pixels[i + c] - frames[f + 1].Pixels[i + c]));
+                if (worst > 2 * levels)
+                    flickering++;
+                total++;
+            }
+        }
+
+        return 100.0 * flickering / total;
+    }
 }
 
 /// <summary>
@@ -396,6 +421,24 @@ public class VolumetricCloudsTests
         var second = Png.ReadRgba8(result.Captures.Single(c => c.Frame == 41).Path);
         var change = ImageComparison.Compare(first, second, channelTolerance: 6);
         Assert.True(change.DifferingPercent < 0.5, $"a still view still changes in {change.DifferingPercent:F2}% of pixels after 40 frames");
+    }
+
+    [Theory]
+    [InlineData(18)] // still
+    [InlineData(19)] // panning 2°/s under a 40 m/s wind (the Demo's sky)
+    public void DistantCloudsHoldSteady(int count)
+    {
+        // The Demo's clouds down to the horizon, without TAA, which would hide the clouds' own flicker: each frame against
+        // the mean of its neighbours, so smooth motion cancels and flicker stays. Before each texel's ray moved over its
+        // footprint (and the clouds had a temporal pass of their own) 2.7 % of this sky flickered by more than 3 levels.
+        uint[] frames = [60, 61, 62, 63, 64, 65, 66, 67];
+        var result = HostRunner.Run(Scene, Path.Combine(RenderTestEnvironment.ArtifactsDirectory, $"clouds-volumetric-steady-{count}"),
+            "--capture", string.Join(",", frames), "--count", $"{count}", "--aa", "none", "--hidden");
+        Gates.AssertValidationClean(result);
+        var images = frames.Select(f => Png.ReadRgba8(result.Captures.Single(c => c.Frame == f).Path)).ToArray();
+        var percent = CloudShots.FlickerPercent(images, rows: 0.5f, levels: 3);
+        TestContext.Current.SendDiagnosticMessage($"variant {count}: {percent:F2}% of the sky flickers by more than 3 levels");
+        Assert.True(percent < 0.6, $"the distant clouds flicker: {percent:F2}% of the sky changes by more than 3 levels against its neighbouring frames");
     }
 
     [Fact]

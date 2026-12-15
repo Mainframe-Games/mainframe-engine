@@ -18,10 +18,13 @@ internal readonly record struct VolumetricCloudSettings(bool Active, float Plane
 /// <list type="number">
 /// <item><c>Post/VolumetricCloudsMarch</c> at quarter resolution: the view ray through the cloud shell (two spheres about
 /// the planet's centre at the layer's base and top), from the camera below, inside or above it, ending at the scene's
-/// surface; <see cref="Steps"/> jittered steps of the baked cloud field × a height profile × eroding 3D detail, each lit
+/// surface. Each texel's ray goes through a point of its 4 × 4 footprint that moves every frame (an R2 sequence shifted
+/// per texel, through the unjittered projection), so the history averages the footprint: the far clouds, whose rays cross
+/// kilometres of field within one texel, are filtered instead of point-sampled. <see cref="Steps"/> jittered steps of the baked cloud field × a height profile × eroding 3D detail, each lit
 /// by the sun and the moon through <see cref="LightTaps"/> taps towards them and by the sky's ambient light, then faded
 /// with distance and fogged by the analytic fog at the clouds' mean depth. RGBA16F: in-scatter (rgb), transmittance (a).</item>
-/// <item><c>Post/VolumetricFogTemporal</c> (the fog's): the previous result reprojected, variance-clipped and blended.</item>
+/// <item><c>Post/VolumetricCloudsTemporal</c>: the previous result reprojected from the texel's centre ray, variance-clipped
+/// (<see cref="ClipGamma"/>) and blended (<see cref="TemporalAmount"/>).</item>
 /// <item><c>Post/VolumetricCloudsComposite</c>: a depth-aware upsample blended into the scene colour in a render pass
 /// that loads it (<see cref="BlendMode.PremultipliedKeepAlpha"/>: <c>colour · T + in-scatter</c>, the scene's alpha kept),
 /// so no copy is read or written back.</item>
@@ -45,10 +48,16 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
     public const float MaxDistance = 120_000f;
 
     /// <summary>The history's weight.</summary>
-    public const float TemporalAmount = 0.9f;
+    public const float TemporalAmount = 0.95f;
 
     /// <summary>The march's output, quarter resolution.</summary>
     internal static readonly PostTargetDesc MarchDesc = new("volumetric clouds march", Format.R16G16B16A16Sfloat, PostTargetScale.Quarter);
+
+    /// <summary>
+    /// The temporal clip box's half-width in standard deviations: wider than the fog's, because every texel samples a
+    /// different point of its footprint each frame, so a neighbourhood's spread is the sampling's, not a change.
+    /// </summary>
+    public const float ClipGamma = 2f;
 
     /// <summary>The temporal history pair.</summary>
     internal static readonly PostTargetDesc HistoryDesc = new("volumetric clouds", Format.R16G16B16A16Sfloat, PostTargetScale.Quarter);
@@ -127,7 +136,7 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/VolumetricCloudsMarch.vk.frag.spv", [], [], "volumetric clouds march");
         _temporalLayout = ctx.Frame.CreatePipelineLayout(null, [_temporalSetLayout], "volumetric clouds temporal");
         _temporalPipeline = PipelineBuilder.Create(ctx, new PipelineState(), _temporalLayout, _history.Current.RenderPass,
-            "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/VolumetricFogTemporal.vk.frag.spv", [], [], "volumetric clouds temporal");
+            "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/VolumetricCloudsTemporal.vk.frag.spv", [], [], "volumetric clouds temporal");
         _compositeLayout = PipelineBuilder.CreateLayout(ctx, [_compositeSetLayout], (uint)sizeof(VolumetricFogEffect.CompositePush),
             ShaderStageFlags.FragmentBit, "volumetric clouds composite");
         _blendPass = CreateBlendPass(ctx);
@@ -185,7 +194,7 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _temporalLayout, 0, 2, sets, 0, null);
         var temporalPush = new VolumetricFogEffect.TemporalPush
         {
-            Params = new Vector4(valid ? TemporalAmount : 0f, VolumetricFogEffect.ClipGamma, target.Extent.Width, target.Extent.Height),
+            Params = new Vector4(valid ? TemporalAmount : 0f, ClipGamma, target.Extent.Width, target.Extent.Height),
             Scene = new Vector4(sceneExtent.Width, sceneExtent.Height, ReprojectionDistance, Scale),
         };
         vk.CmdPushConstants(cb, _temporalLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(VolumetricFogEffect.TemporalPush), &temporalPush);

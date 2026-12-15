@@ -144,7 +144,7 @@ The capture keeps drawing the Layer tier: it is cheap, and the ambient light it 
 | Pass | Target | What |
 |---|---|---|
 | March | `volumetric clouds march`, ¼ res, `RGBA16F` | `Post/VolumetricCloudsMarch.vk.frag`, below. rgb = in-scatter, a = transmittance. |
-| Temporal | `volumetric clouds` history pair, ¼ res | The fog's `VolumetricFogTemporal` pass: reprojects each texel at a fixed 4 km (the clouds' distance) through `prevViewProjection`, clips to the 3 × 3 neighbourhood's variance box and blends 0.9. |
+| Temporal | `volumetric clouds` history pair, ¼ res | `Post/VolumetricCloudsTemporal.vk.frag`: reprojects each texel's centre ray (unjittered) at a fixed 4 km (the clouds' distance) through `prevViewProjection`, samples the history there (its texel centres are the footprints' centres, so a still view reads it exactly), clips to the 3 × 3 neighbourhood's variance box (γ = 2) and blends 0.95. |
 | Composite | the scene colour, full res, blended | `Post/VolumetricCloudsComposite.vk.frag`: a depth-aware upsample of the march (as the fog's composite), blended into the scene colour in a render pass that loads it (`BlendMode.PremultipliedKeepAlpha`: `rgb = in-scatter + scene · T`, the scene's alpha, TAA's reactive mask, kept), so no copy is read or written back. Where one bilinear tap shows the four texels empty it returns before the depth reads, and a sky pixel among sky texels takes that tap as it is. |
 
 The march, per texel:
@@ -153,9 +153,13 @@ The march, per texel:
   `Sky` atmosphere's bottom radius) at the layer's base and top. The view ray's stretch inside it is found for a camera
   below, inside or above the shell, with the shells' roots written without cancellation (the planet's radius is 6360
   km), and ends at the scene's surface or 120 km. A camera below the layer whose ray meets the ground first draws
-  nothing.
+  nothing. The ray goes through a point of the texel's 4 × 4 footprint that moves every frame: an R2 sequence, shifted
+  per texel by interleaved gradient noise, through the projection without TAA's jitter. The temporal pass averages the
+  footprint, so a far texel, whose rays cross kilometres of field (one quarter-resolution row near the horizon spans
+  about 4 km of the layer), shows the footprint's mean instead of one point that changes with every sub-pixel move.
 - **Steps.** 32 steps over that stretch, offset by interleaved gradient noise that turns each frame (the temporal pass
-  averages it); the march stops when the transmittance drops under 0.01.
+  averages it); the march stops when the transmittance drops under 0.01. Up to 64 steps on long rays (a step capped at
+  400 m) was measured and did not steady the horizon: the footprint, not the step, was the cause.
 - **Density.** The baked field (one bilinear tap through a linear, repeating sampler) × a height profile (a quick rise
   from the base, tops that grow with the field's density) eroded by the fog's 32³ detail noise (period 1.8 km,
   strength 0.35). The height is measured above the curved ground.
@@ -215,6 +219,10 @@ composite and a copy (−0.5 ms), the composite's early-outs (−0.6 ms), 32 ste
 (a smaller gain). A re-measure on a quiet machine is a human check; a `Medium` tier (⅛ resolution) and a half-resolution
 composite are the next levers if Walkaway's budget needs them.
 
+The footprint jitter and the clouds' own temporal pass cost nothing measurable: the `clouds-volumetric` horizon variant
+(18) at 1920 × 1080 with TAA, three runs of 240 frames each, gave "volumetric clouds" 0.71–0.81 ms (mean 0.76) before
+and 0.69–0.76 ms (mean 0.74) after.
+
 ## Testing
 
 - **Unit tests** (`Tests/MainframeEngine.Tests/Rendering/CloudTests.cs`): `CloudField` (noise range, coverage remap,
@@ -222,13 +230,16 @@ composite are the next levers if Walkaway's budget needs them.
   `Sky` exports' round trip, the packed rows (off and on other sky types), the capture key's quantization, the
   `DayNightCycle`'s moon, the wind integration, the `cloudQuality` setting, which tier runs.
 - **Render tests** (`Tests/MainframeEngine.RenderTests/CloudTests.cs`; the `clouds` scene in the Layer tier,
-  `clouds-volumetric` in the Volumetric tier, 18 variants each): noon, sunset and night goldens per tier with colour
+  `clouds-volumetric` in the Volumetric tier, 20 variants each): noon, sunset and night goldens per tier with colour
   checks (noon clouds brighter and whiter than the sky, sunset's R/B over 1.5 × noon's, moonlit clouds above the clear
   night and under a quarter of noon), coverage 0 against no clouds, the Layer tier hiding the layer from above and the
   march drawing it, inside the layer, the capture's re-bakes under drift, overcast dimming the sun and the ambient,
   shadows without shadow maps and on the moon, the volumetric fog under a cloud, the shader against `CloudField`, both
-  tiers' shadows identical and their clouds in the same places, still frames converging, and 0 B per frame in both
-  tiers with coverage, wind and the cycle animating.
+  tiers' shadows identical and their clouds in the same places, still frames converging, the distant clouds holding
+  steady (`DistantCloudsHoldSteady`: the Demo's sky down to the horizon, still and panning 2°/s under a 40 m/s wind,
+  without TAA; under 0.6 % of the sky may differ by more than 3 levels from the mean of its neighbouring frames, where
+  it was 2.7 % before the footprint jitter), and 0 B per frame in both tiers with coverage, wind and the cycle
+  animating.
 
 ## Changes from the proposal
 
@@ -248,8 +259,9 @@ The proposal was `docs/design/future/volumetric-clouds.md` (PR #266). What chang
 - **The moon's light is `Sky.CloudMoonIlluminance`,** which the `DayNightCycle` sets, not "the world's second
   directional light", which a scene could have for other reasons.
 - **The capture writes per-slot camera blocks** when the cloud rows change, instead of one write at construction.
-- **The march reuses the fog's temporal pass** and has no `R16F` cloud depth: the temporal pass reprojects at a fixed
-  4 km. The detail noise is the fog's 32³ volume, not a new 64³ one. The composite blends into the scene colour instead
+- **The march has no `R16F` cloud depth:** the temporal pass reprojects at a fixed 4 km. It first reused the fog's
+  temporal pass; the clouds shimmered towards the horizon (every texel point-sampled one corner of its footprint, and the
+  history was read 0.375 texel off its centres), so they got their own pass and the footprint jitter. The detail noise is the fog's 32³ volume, not a new 64³ one. The composite blends into the scene colour instead
   of writing a composite target and copying it back (measured: the copy and the scene read cost about 0.5 ms at
   3024 × 1898).
 - **32 steps and 4 light taps,** not 48 and 6, measured against the 1.5 ms target.
