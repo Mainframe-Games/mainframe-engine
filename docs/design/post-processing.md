@@ -470,8 +470,9 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
   it against the variance clip, and the composite was (scale − 1) / 2 pixels off the march. In the `volumetric-fog` test
   scene without TAA (`StillFogDoesNotFlicker`: each of frames 61–66 against the mean of its neighbours) the pixels
   flickering by more than 2 levels went from 0.16 % to 0.02 % at High, and by more than 3 levels from 1.03 % to 0.41 % at
-  Medium. Moving each texel's ray over its footprint every frame (the clouds' fix, PR #290) was measured
-  and changed nothing (0.42 %): the fog has no detail within a texel, and what flickers is the beam's step noise.
+  Medium (lavapipe: 0.36 % → 0.07 %, 1.41 % → 0.78 %). Moving each texel's ray over its footprint every frame (the
+  clouds' fix, PR #290) was measured and changed nothing (0.42 %): the fog has no detail within a texel, and what
+  flickers is the beam's step noise.
 - **Noise.** With temporal reprojection the step offset rotates every frame and the history averages it; without, it is
   fixed per pixel (a still image shows a fine dither instead of banding).
 - **Quality** (G8e.3, [ADR 0276](../../memory/decisions/0276-volumetric-fog-quality-tier.md);

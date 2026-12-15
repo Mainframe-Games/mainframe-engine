@@ -71,8 +71,10 @@ public class VolumetricFogTests
     }
 
     [Theory]
-    [InlineData(0, 2, 0.08)] // High (half resolution): 0.16 % flickered by more than 2 levels before, 0.02 % after
-    [InlineData(4, 3, 0.7)]  // Medium (quarter resolution): 1.03 % by more than 3 levels before, 0.41 % after
+    // Before → after the history was read at the texel centres, moltenvk / lavapipe: High (half resolution) 0.16 / 0.36 %
+    // → 0.02 / 0.07 % of pixels over 2 levels; Medium (quarter resolution) 1.03 / 1.41 % → 0.41 / 0.78 % over 3 levels.
+    [InlineData(0, 2, 0.12)]
+    [InlineData(4, 3, 0.95)]
     public void StillFogDoesNotFlicker(int count, int levels, double maxPercent)
     {
         // Without TAA, which would hide the fog's own flicker: each frame against the mean of its neighbours, so steady
