@@ -1,8 +1,9 @@
-// Volumetric fog (ADR 0171), pass 2 of 3: temporal reprojection at half resolution. The texel's surface point (or the
-// point at the fog's length, for the sky) is projected with last frame's unjittered view-projection (frame set 0); the
-// history there (bilinear) is clipped towards the 3 × 3 neighbourhood's variance box (mean ± γσ, inside its min/max, every
-// channel including the transmittance) and blended with this frame's march by the reprojection amount. Off-screen or
-// without a history (pc.params.x = 0) the march passes through.
+// Volumetric fog (ADR 0171), pass 2 of 3: temporal reprojection at half resolution. The point on the texel's centre ray
+// (unjittered, as the march's) at its surface's distance (or at the fog's length, for the sky) is projected with last
+// frame's unjittered view-projection (frame set 0); the history there (bilinear: its texel centres are those rays, so a
+// still view reads it exactly) is clipped towards the 3 × 3 neighbourhood's variance box (mean ± γσ, inside its
+// min/max, every channel including the transmittance) and blended with this frame's march by the reprojection amount.
+// Off-screen or without a history (pc.params.x = 0) the march passes through.
 #include "volumetric_fog.slang"
 
 [[vk::binding(0, 1)]] Sampler2D current;            // this frame's march (point)
@@ -46,14 +47,17 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     int2 pixel = volumetricPixel(texel, sceneSize, int(pc.scene.w));
     float depth = sceneDepth.Load(int3(pixel, 0));
     float3 origin, dir;
-    volumetricRay(pixel, sceneSize, origin, dir);
-    float3 p = !isSky(depth) ? volumetricWorldPosition(pixel, depth, sceneSize) : origin + dir * pc.scene.z;
-    float4 clip = mul(float4(p, 1.0), frame.prevViewProjection);
+    volumetricUnjitteredRay((float2(texel) + 0.5) * pc.scene.w, sceneSize, origin, dir);
+    float distance = !isSky(depth) ? length(volumetricWorldPosition(pixel, depth, sceneSize) - origin) : pc.scene.z;
+    float4 clip = mul(float4(origin + dir * distance, 1.0), frame.prevViewProjection);
     if (!(clip.w > 1e-5))
         return c;
     float2 uv = ndcToScreenUv(clip.xy / clip.w);
     if (any(uv < float2(0.0)) || any(uv > float2(1.0)))
         return c;
+    // The history's texel t holds the ray through (t + 0.5) × scale: its coordinates, not the screen's (the target's
+    // size is the scene's rounded down).
+    uv *= sceneSize / (pc.scene.w * pc.params.zw);
 
     float4 mean = m1 / 9.0;
     float4 sigma = sqrt(max(m2 / 9.0 - mean * mean, float4(0.0)));

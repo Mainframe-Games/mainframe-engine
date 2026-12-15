@@ -448,8 +448,8 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
 
 | Pass | Shader | Target (pool) | What |
 |---|---|---|---|
-| March | `Post/VolumetricFogMarch` | `volumetric fog march`, ½, `RGBA16F` | per texel (standing for the full pixel at twice its coordinates): 24 steps (`VolumetricFogEffect.Steps`) from the camera to the surface or the length, ends at `(i/n)^spread`, offset by interleaved gradient noise; extinction = density × the height fog's profile × the 32³ wind-drifted noise; in-scatter = albedo × extinction × (sun × one cascade comparison tap × Henyey–Greenstein + sky ambient × ambient inject × the light probes' open sky, ADR 0170) + emission × extinction, Hillaire's per-step integral. rgb = in-scatter, a = transmittance |
-| Temporal | `Post/VolumetricFogTemporal` | `volumetric fog` history pair, ½, `RGBA16F` | the texel's surface point through last frame's view-projection; the history clipped to the 3 × 3 variance box (γ 1.5) and blended by `VolumetricFogTemporalReprojectionAmount`. Only with temporal reprojection |
+| March | `Post/VolumetricFogMarch` | `volumetric fog march`, ½, `RGBA16F` | per texel, along its centre ray (below): 24 steps (`VolumetricFogEffect.Steps`) from the camera to the surface or the length, ends at `(i/n)^spread`, offset by interleaved gradient noise; extinction = density × the height fog's profile × the 32³ wind-drifted noise; in-scatter = albedo × extinction × (sun × one cascade comparison tap × Henyey–Greenstein + sky ambient × ambient inject × the light probes' open sky, ADR 0170) + emission × extinction, Hillaire's per-step integral. rgb = in-scatter, a = transmittance |
+| Temporal | `Post/VolumetricFogTemporal` | `volumetric fog` history pair, ½, `RGBA16F` | the point on the texel's centre ray at its surface's distance (the sky: at the length) through last frame's view-projection; the history (bilinear, at the history's own texel coordinates) clipped to the 3 × 3 variance box (γ 1.5) and blended by `VolumetricFogTemporalReprojectionAmount`. Only with temporal reprojection |
 | Composite | `Post/VolumetricFogComposite` | `volumetric fog composite`, full, `RGBA16F` | 4-tap depth-aware upsample, `colour · T + in-scatter` (sky pixels × `SkyAffect`), the scene alpha kept; then `CopyToSceneColor` |
 
 - **Sets.** The march's pipeline layout is the lit shaders' (`FrameContext.CreatePipelineLayout`): set 0 is the view's
@@ -461,6 +461,18 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
   shadow maps (`lights.counts.w`) is lit everywhere. Beyond the last cascade the far shadow (ADR 0167) shadows it.
 - **The analytic fog** starts at the length in a view that runs the march (`fogColor.a` = 1 + start;
   `WorldEnvironment.GetFrameEnvironment`), so the air is counted once.
+- **Texels.** A fog texel stands for the view ray through its centre, full-resolution position `(texel + 0.5) × scale`
+  through the unjittered projection (`volumetricUnjitteredRay`), and reads the depth of the full-resolution pixel at
+  `texel × scale` (`volumetricPixel`). The march ends that ray at that pixel's surface distance, the temporal pass
+  reprojects the same point and the composite weighs the four texels bilinearly about their centres. The ray first went
+  through the top-left pixel (and the jittered projection) while the history and the composite read texel centres: a
+  still view sampled the history 0.25 texel (High) / 0.375 texel (Medium) up-left every frame, re-blurring and drifting
+  it against the variance clip, and the composite was (scale − 1) / 2 pixels off the march. In the `volumetric-fog` test
+  scene without TAA (`StillFogDoesNotFlicker`: each of frames 61–66 against the mean of its neighbours) the pixels
+  flickering by more than 2 levels went from 0.16 % to 0.02 % at High, and by more than 3 levels from 1.03 % to 0.41 % at
+  Medium (lavapipe: 0.36 % → 0.07 %, 1.41 % → 0.78 %). Moving each texel's ray over its footprint every frame (the
+  clouds' fix, PR #290) was measured and changed nothing (0.42 %): the fog has no detail within a texel, and what
+  flickers is the beam's step noise.
 - **Noise.** With temporal reprojection the step offset rotates every frame and the history averages it; without, it is
   fixed per pixel (a still image shows a fine dither instead of banding).
 - **Quality** (G8e.3, [ADR 0276](../../memory/decisions/0276-volumetric-fog-quality-tier.md);
