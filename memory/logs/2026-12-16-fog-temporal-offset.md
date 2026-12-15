@@ -3,12 +3,12 @@ summary: >-
   Volumetric fog reads its temporal history at the texel centres: the march goes along each texel's centre ray
   (unjittered), the temporal pass reprojects that ray. A still view's flicker (no TAA) fell from 0.16 % to 0.02 % of
   pixels over 2 levels at High and from 1.03 % to 0.41 % over 3 levels at Medium (moltenvk; lavapipe 0.36 → 0.07 %,
-  1.41 → 0.78 %). Stacked on PR #290.
+  1.41 → 0.78 %). Follows PR #290.
 ---
 
 # 2026-12-16: Volumetric fog temporal offset
 
-Branch `fix/fog-temporal-offset`, on top of `fix/cloud-shimmer` (PR #290), which found the bug while fixing the clouds.
+Branch `fix/fog-temporal-offset`. PR #290 (the clouds) found the bug.
 
 ## What changed
 
@@ -22,8 +22,8 @@ Branch `fix/fog-temporal-offset`, on top of `fix/cloud-shimmer` (PR #290), which
 
 ## Decisions
 
-- Stacked on #290: on `main` the clouds still run the fog's temporal pass, so this fix moved the `clouds-volumetric`
-  goldens by 11 %; #290 gives the clouds their own pass and re-records those goldens. Merge #290 first.
+- Built on #290 (merged first): before it the clouds ran the fog's temporal pass, and this fix moved the
+  `clouds-volumetric` goldens by 11 %; with the clouds on their own pass they do not change.
 - No footprint jitter for the fog: measured, it changed nothing (Medium 0.41 % → 0.42 %). The fog has no detail inside a
   texel; what still flickers is the step noise in the sunlit beam.
 
