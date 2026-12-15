@@ -248,6 +248,7 @@ and the guards' laps; the editor repo's `Tests/QA/editor-walkthrough.qa` draws, 
   callback are not interpolated themselves; put visuals under the body (open question 3). `Closed` rivers stay
   rejected (open question 5). `UpVectorEnabled` stays off on the resource and on for curves the editor creates (open
   question 1); the follower extensions stay on the follower (open question 2).
-- **Benchmarks** were not added to `baseline.json`: it is recorded only on the quiet reference machine.
+- **Benchmarks** were not added to `baseline.json` at first: it is recorded only on the quiet reference machine. They
+  joined it in the 2026-12-16 re-record.
 - **Demo.** Both `paths_2d` and `paths_3d` ship; the 3D scene's rider walks with the existing `move_*` actions and
   jumps with Space or the panel, since the Demo has no jump action.
