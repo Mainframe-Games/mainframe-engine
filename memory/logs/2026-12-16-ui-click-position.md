@@ -35,3 +35,7 @@ Branch `fix/ui-click-position`. Small fix, no plan.
   mechanisms.
 - Not checked by hand: the first click into an unfocused Demo window now reaching its button on macOS
   (`SDL_MOUSE_FOCUS_CLICKTHROUGH`).
+
+## State changes
+
+None.
