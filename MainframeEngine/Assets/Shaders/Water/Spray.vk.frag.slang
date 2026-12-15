@@ -50,6 +50,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
         DirLight sun = lights.dir[0];
         float3 L = normalize(-sun.directionIntensity.xyz);
         float shadow = lights.counts.w == 0 ? lerp(1.0, dirShadow(0, P, L, L), sun.color.w) : 1.0;
+        shadow *= cloudShadow(P, L); // ADR 0297
         float forward = pow(saturate(dot(-V, L)), 6.0) * 1.5;
         light += sun.color.xyz * sun.directionIntensity.w * (0.3 + forward) * shadow;
     }

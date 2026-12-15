@@ -267,14 +267,12 @@ The RmlUi.Net attribution is in [`Native/RmlUi/shim/NOTICE.md`](../../Native/Rml
 
 | RID | enet | mfrmlui | mfsvg | mfmeshopt | mfbcn |
 |---|---|---|---|---|---|
-| osx-arm64 / osx-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ⚠ committed (local build) |
-| win-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ❌ needs `natives.yml` |
-| linux-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI; glibc 2.34) | ❌ needs `natives.yml` |
+| osx-arm64 / osx-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) |
+| win-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) |
+| linux-x64 | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI) | ✅ committed (CI; glibc 2.34) | ✅ committed (CI) |
 
-`mfbcn` was added with a local macOS build (ADR 0301). Adding it changed `Native/CMakeLists.txt`, an input of every
-component, so `natives-lock.sh verify` flags every other binary as built from stale inputs until a `natives.yml` run
-refreshes all RIDs ([Refreshing the committed binaries](#refreshing-the-committed-binaries)). Until then Windows and
-Linux run without block compression (RGBA8, one warning).
+`mfbcn` came with ADR 0301. Adding it changed `Native/CMakeLists.txt`, an input of every component, so that PR committed
+a fresh `natives-all` for every component and RID.
 
 `natives-all` also carries Valve's `steam_api` files from the `collect` job's checkout, which does not fetch Git LFS:
 its `steam_api64.dll` is an LFS pointer. Restore that file (`git checkout -- MainframeEngine/runtimes/win-x64/native/steam_api64.dll`)

@@ -435,6 +435,21 @@ msgstr "[Ðîssölvé ~~]"
 msgid "Strike the props"
 msgstr "[Strîké thé pröps ~~~~]"
 
+msgid "Sky & Clouds"
+msgstr "[Ský & Çlöûðs ~~]"
+
+msgid "Physical sky, a day-night cycle, a drifting cloud layer and its shadows."
+msgstr "[Phýsîçål ský, å ðåý-ñîght çýçlé, å ðrîftîñg çlöûð låýér åñð îts shåðöws. ~~~~~~~~~~~~~~~~~]"
+
+msgid "Time of day"
+msgstr "[Tîmé öf ðåý ~~]"
+
+msgid "Coverage"
+msgstr "[Çövérågé ~~]"
+
+msgid "Shadows"
+msgstr "[Shåðöws ~~]"
+
 msgid "Sound FX"
 msgstr "[Söûñð FX ~~]"
 
@@ -862,9 +877,6 @@ msgstr "[Måx FPS ~]"
 
 msgid "UI scale"
 msgstr "[ÛÎ sçålé ~~]"
-
-msgid "Shadows"
-msgstr "[Shåðöws ~~]"
 
 msgid "Turning shadows on or off applies after a restart."
 msgstr "[Tûrñîñg shåðöws öñ ör öff åpplîés åftér å réstårt. ~~~~~~~~~~~~]"

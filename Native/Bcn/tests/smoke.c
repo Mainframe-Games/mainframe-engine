@@ -45,14 +45,16 @@ static void RoundTrip(unsigned format, unsigned channels, double floor, unsigned
 	unsigned char *out = malloc((size_t)w * h * 4);
 	const size_t size = LevelBytes(format, w, h);
 	unsigned char *blocks = malloc(size);
+	/* Ramps over the image; a 1-texel side divides by 1 (x86 traps on integer division by zero, ARM returns 0). */
+	const unsigned dx = w > 1 ? w - 1 : 1, dy = h > 1 ? h - 1 : 1, dxy = w + h > 2 ? w + h - 2 : 1;
 	for (unsigned y = 0; y < h; ++y)
 		for (unsigned x = 0; x < w; ++x)
 		{
 			unsigned char *p = src + ((size_t)y * w + x) * 4;
-			p[0] = (unsigned char)(x * 255 / (w - 1));
-			p[1] = (unsigned char)(y * 255 / (h - 1));
-			p[2] = (unsigned char)((x + y) * 255 / (w + h - 2));
-			p[3] = format == MFBCN_BC3 || format == MFBCN_BC7 ? (unsigned char)(255 - x * 255 / (w - 1)) : 255;
+			p[0] = (unsigned char)(x * 255 / dx);
+			p[1] = (unsigned char)(y * 255 / dy);
+			p[2] = (unsigned char)((x + y) * 255 / dxy);
+			p[3] = format == MFBCN_BC3 || format == MFBCN_BC7 ? (unsigned char)(255 - x * 255 / dx) : 255;
 		}
 
 	const unsigned rows = (h + 3) / 4;
