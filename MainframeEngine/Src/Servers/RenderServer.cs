@@ -1035,8 +1035,12 @@ public sealed class RenderServer : IServer
             volume.TrackRenderResources(this);
         }
 
+        var generation = volume.Gpu.Generation;
         if (!volume.Gpu.Update() || volume.Gpu.Gpu is not { } gpu)
             return null;
+        // The relight's published slices (#261): their bounce slabs, unless the whole volume was just uploaded.
+        if (volume.TakeRelitSlices(out var z0, out var z1) && volume.Gpu.Generation == generation)
+            volume.Gpu.UploadRegion(data.CountY, 3 * data.CountY, z0, z1);
         return ProbeVolumeBinding.For(data, gpu, volume.Gpu.Generation, volume.Energy, volume.SkyOcclusion, volume.OcclusionTintLinear);
     }
 

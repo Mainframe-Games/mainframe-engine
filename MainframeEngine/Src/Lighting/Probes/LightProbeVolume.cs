@@ -36,6 +36,10 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     private bool _checked;
     private bool _warnedNoGround;
     private bool _warnedNoCycle;
+    private ProbeRelighter? _relighter;
+    private MainframeEngine.DayNightCycle? _cycle;
+    private long _cycleSteps = -1;
+    private int _dirtyZ0 = int.MaxValue, _dirtyZ1 = int.MinValue;
 
     /// <summary>The box the probes fill, centred on the node (metres).</summary>
     [Export]
@@ -109,7 +113,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// <summary>
     /// Relight the bounce as a <see cref="MainframeEngine.DayNightCycle"/>'s sun moves (#261, ADR 0300): the bake keeps
     /// its rays' hits and the sun's visibility along the cycle's path, its hash leaves out the time of day, and the volume
-    /// re-integrates the bounce on the job workers. Needs a cycle
+    /// re-integrates the bounce on the job workers, <see cref="RelightProbesPerFrame"/> probes a frame. Needs a cycle
     /// (<see cref="DayNightCycle"/>); without one the volume warns and stays static. The relight data lives in memory, so a
     /// relightable volume bakes when it loads (<see cref="BakeWhenStale"/>).
     /// </summary>
@@ -119,6 +123,10 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// <summary>Relight: rays per probe kept for the relight (memory ≈ 16 bytes per hit; about 60 % of rays hit outdoors).</summary>
     [Export(Range = "8,64,1")]
     public int RelightRays { get; set; } = 32;
+
+    /// <summary>Relight: probes re-integrated per frame (whole z slices; a sweep of the grid takes CountZ / slices frames).</summary>
+    [Export(Range = "64,65536,1")]
+    public int RelightProbesPerFrame { get; set; } = 1024;
 
     /// <summary>Relight: the cycle whose sun the bounce follows (empty: the first <see cref="MainframeEngine.DayNightCycle"/> in the scene).</summary>
     [Export]
@@ -361,6 +369,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     protected override void OnExitTree()
     {
         CancelBake();
+        StopRelight();
         _world?.RemoveProbeVolume(this);
         _world = null;
         ReleaseGpu();
@@ -370,7 +379,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     protected override void OnReady()
     {
         base.OnReady();
-        SetProcess(BakeWhenStale);
+        SetProcess(BakeWhenStale || Relight);
     }
 
     protected override void OnProcess(in GameTime gameTime)
@@ -408,8 +417,70 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
             }
         }
 
-        if (_pending is null && (!BakeWhenStale || _checked))
+        if (Relight)
+            UpdateRelight();
+        else if (_relighter is not null)
+            StopRelight();
+        if (_pending is null && (!BakeWhenStale || _checked) && !Relight)
             SetProcess(false);
+    }
+
+    /// <summary>The relighter while relighting (tests).</summary>
+    internal ProbeRelighter? Relighter => _relighter;
+
+    // Relight (#261, ADR 0300): follow the cycle's sun steps, run this frame's slices, collect what was published.
+    private void UpdateRelight()
+    {
+        if (Data is not { Relight: { } relight } data)
+        {
+            StopRelight();
+            return;
+        }
+
+        if (_relighter is null || !ReferenceEquals(_relighter.Data, relight))
+        {
+            StopRelight();
+            _relighter = new ProbeRelighter(relight, data);
+            _cycle = FindCycle();
+            _cycleSteps = -1;
+        }
+
+        _relighter.ProbesPerFrame = RelightProbesPerFrame;
+        if (_cycle is { } cycle && cycle.SunSteps != _cycleSteps)
+        {
+            _cycleSteps = cycle.SunSteps;
+            var hour = cycle.StepTimeOfDay;
+            var direction = SolarPosition.SunDirection(hour, cycle.Latitude, cycle.DayOfYear, cycle.NorthDegrees);
+            var radiance = cycle.Sun.Light is { } light ? light.LinearColor * light.Intensity : Vector3.Zero;
+            var environment = GetWorld3D()?.Environment;
+            _relighter.Step(hour, direction, radiance, environment, environment?.AmbientEnergy ?? 1f);
+        }
+
+        _relighter.Frame();
+        if (_relighter.TakeDirty(out var z0, out var z1))
+        {
+            _dirtyZ0 = Math.Min(_dirtyZ0, z0);
+            _dirtyZ1 = Math.Max(_dirtyZ1, z1);
+        }
+    }
+
+    private void StopRelight()
+    {
+        _relighter?.Complete();
+        _relighter = null;
+        _cycle = null;
+        _dirtyZ0 = int.MaxValue;
+        _dirtyZ1 = int.MinValue;
+    }
+
+    /// <summary>The render server: the z slices the relight published since the last upload (false: none).</summary>
+    internal bool TakeRelitSlices(out int z0, out int z1)
+    {
+        z0 = _dirtyZ0;
+        z1 = _dirtyZ1;
+        _dirtyZ0 = int.MaxValue;
+        _dirtyZ1 = int.MinValue;
+        return z1 > z0;
     }
 
     /// <summary>Called by the render server when it uploads the volume, so a shutdown with the node alive frees it.</summary>

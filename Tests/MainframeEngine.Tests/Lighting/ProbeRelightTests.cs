@@ -82,6 +82,25 @@ public class ProbeRelightTests
         ProbeBaker.Bake(Scene(environment, hours).Build(excludeLighting: relight), Grid, Settings(relight), null,
             TestContext.Current.CancellationToken).Data;
 
+    // Steps the relighter to `hours` and runs it until it is idle (every bounce settled).
+    private static void Settle(ProbeRelighter relighter, WorldEnvironment environment, float hours, Vector3? radiance = null)
+    {
+        var (direction, sun) = Sun(environment, hours);
+        relighter.Step(hours, direction, radiance ?? sun, environment, environment.AmbientEnergy);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < 60)
+        {
+            relighter.Frame();
+            if (relighter.IsIdle && relighter.Hour == hours)
+                break;
+            Thread.Sleep(1);
+        }
+
+        relighter.Complete();
+        Assert.True(relighter.IsIdle);
+        Assert.Equal(hours, relighter.Hour);
+    }
+
     private static readonly Vector3[] Directions = [Vector3.UnitY, -Vector3.UnitY, -Vector3.UnitZ, Vector3.UnitX];
 
     // The bounce's ambient colour facing `n` at probe `p`.
@@ -307,5 +326,253 @@ public class ProbeRelightTests
 
         Assert.True(checkedKeys > 100, $"{checkedKeys} keys checked");
         Assert.True(partial > 0, "no key saw the canopy's partial transmittance");
+    }
+
+    // ── Phase 3: the relight ─────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void RelightAtFivePmMatchesAFreshBakeAtFivePm()
+    {
+        var environment = Environment();
+        var relit = Bake(environment, 12f, relight: true);
+        var valid = relit.Relight!.Valid;
+        using var jobs = new JobScheduler(3, "Relight test");
+        Settle(new ProbeRelighter(relit.Relight, relit, jobs), environment, 17f);
+        // The relight converges to every bounce (each sweep reads the last), the bake stops at Bounces: with a 0.9 white
+        // wall the fourth bounce on is ≈ 6 % of the total, so the reference is a fresh bake that converged too.
+        var fresh = ProbeBaker.Bake(Scene(environment, 17f).Build(), Grid, Settings(relight: false) with { Bounces = 8 }, null,
+            TestContext.Current.CancellationToken).Data;
+
+        foreach (var n in Directions)
+        {
+            double sumRelit = 0, sumFresh = 0, squared = 0;
+            var count = 0;
+            for (var p = 0; p < valid.Length; p++)
+            {
+                if (!valid[p])
+                    continue;
+                var a = Luminance(Bounce(relit.Coefficients, p, n));
+                var b = Luminance(Bounce(fresh.Coefficients, p, n));
+                sumRelit += a;
+                sumFresh += b;
+                squared += (a - b) * (a - b);
+                count++;
+            }
+
+            var mean = sumFresh / count;
+            var meanError = Math.Abs(sumRelit - sumFresh) / count / mean;
+            var rms = Math.Sqrt(squared / count) / mean;
+            TestContext.Current.TestOutputHelper?.WriteLine($"Towards {n}: mean {mean:F4}, mean error {meanError:P1}, RMS {rms:P1}.");
+            Assert.True(meanError < 0.05, $"Towards {n}: the mean differs by {meanError:P1} (fresh mean {mean:F4}).");
+            Assert.True(rms < 0.12, $"Towards {n}: RMS {rms:P1} of the mean {mean:F4}.");
+        }
+    }
+
+    [Fact]
+    public void TheBounceAtNoonAndAtFivePmDiffers()
+    {
+        var environment = Environment();
+        var data = Bake(environment, 12f, relight: true);
+        var valid = data.Relight!.Valid;
+        using var jobs = new JobScheduler(3, "Relight test");
+        var relighter = new ProbeRelighter(data.Relight, data, jobs);
+        Settle(relighter, environment, 12f);
+        var noon = MeanBounce(data, valid);
+        var noonRed = RedShare(data, valid);
+        Settle(relighter, environment, 17f);
+        var evening = MeanBounce(data, valid);
+        var eveningRed = RedShare(data, valid);
+        Assert.True(MathF.Abs(evening - noon) > 0.25f * noon, $"Mean bounce at noon {noon:F4}, at 17:00 {evening:F4}.");
+        Assert.True(eveningRed > noonRed, $"Red share towards the red wall at noon {noonRed:F3}, at 17:00 {eveningRed:F3}.");
+    }
+
+    [Fact]
+    public void AtNightTheBounceHasNoSunTerm()
+    {
+        var environment = Environment();
+        var lit = Bake(environment, 12f, relight: true);
+        var dark = Bake(environment, 12f, relight: true);
+        using var jobs = new JobScheduler(2, "Relight test");
+        var a = new ProbeRelighter(lit.Relight!, lit, jobs);
+        var b = new ProbeRelighter(dark.Relight!, dark, jobs);
+        Settle(a, environment, 12f);
+        Settle(b, environment, 12f);
+        Settle(a, environment, 23f, new Vector3(5f)); // a bright sun below the horizon: the path table says it is down
+        Settle(b, environment, 23f, Vector3.Zero);
+        Assert.Equal(lit.Coefficients.ToArray(), dark.Coefficients.ToArray());
+    }
+
+    [Fact]
+    public void AStepDuringASweepUsesTheNewestSun()
+    {
+        var environment = Environment();
+        var data = Bake(environment, 12f, relight: true);
+        using var jobs = new JobScheduler(2, "Relight test");
+        var relighter = new ProbeRelighter(data.Relight!, data, jobs) { ProbesPerFrame = Grid.CountX * Grid.CountY }; // a slice a frame
+        Settle(relighter, environment, 14f);
+        var hours = new List<float>();
+        var (d15, s15) = Sun(environment, 15f);
+        var (d16, s16) = Sun(environment, 16f);
+        relighter.Step(15f, d15, s15, environment, 1f);
+        for (var i = 0; i < 4; i++)
+        {
+            relighter.Frame();
+            relighter.Complete(); // the sky job too: 15:00 is in
+            hours.Add(relighter.Hour);
+        }
+
+        Assert.Equal(15f, relighter.Hour);
+        var sweeps = relighter.SweepsCompleted;
+        relighter.Step(15.5f, d15, s15, environment, 1f);
+        relighter.Step(16f, d16, s16, environment, 1f); // both before the sweep moves on: only the newest is taken
+        for (var i = 0; i < 200 && !relighter.IsIdle; i++)
+        {
+            relighter.Frame();
+            relighter.Complete();
+            hours.Add(relighter.Hour);
+        }
+
+        Assert.DoesNotContain(15.5f, hours);
+        Assert.Equal(16f, relighter.Hour);
+        Assert.True(relighter.SweepsCompleted > sweeps);
+    }
+
+    [Fact]
+    public void AStillSunStopsRelighting()
+    {
+        var environment = Environment();
+        var data = Bake(environment, 12f, relight: true);
+        using var jobs = new JobScheduler(2, "Relight test");
+        var relighter = new ProbeRelighter(data.Relight!, data, jobs);
+        Settle(relighter, environment, 12f);
+        var sweeps = relighter.SweepsCompleted;
+        Assert.True(sweeps >= data.Relight!.Bounces);
+        var scheduled = relighter.JobsScheduled;
+        var before = data.Coefficients.ToArray();
+        for (var i = 0; i < 20; i++)
+            relighter.Frame();
+        relighter.Complete();
+        Assert.Equal(scheduled, relighter.JobsScheduled);
+        Assert.Equal(sweeps, relighter.SweepsCompleted);
+        Assert.Equal(before, data.Coefficients.ToArray());
+    }
+
+    [Fact]
+    public void ASweepRelightsTheBudgetPerFrame()
+    {
+        // The Forest's slice: 129 × 8 probes, 1032 ≥ the default budget of 1024: one slice a frame, a sweep in CountZ frames
+        // (12 slices here; the Forest's 129 take 129 frames).
+        var grid = new ProbeGrid(ProbeLayout.Box, new Vector3(-64f, 0.5f, -6f), new Vector3(1f), 129, 8, 12, []);
+        var builder = new ProbeBakeSceneBuilder();
+        AddQuad(builder, new(-80, 0, -80), new(-80, 0, 80), new(80, 0, 80), new(80, 0, -80), Vector3.UnitY, new Vector3(0.5f));
+        var settings = new ProbeBakeSettings { RaysPerProbe = 16, Bounces = 1, SunPath = Path, RelightRays = 8 };
+        var data = ProbeBaker.Bake(builder.Build(excludeLighting: true), grid, settings, null, TestContext.Current.CancellationToken).Data;
+        using var jobs = new JobScheduler(2, "Relight test");
+        var relighter = new ProbeRelighter(data.Relight!, data, jobs);
+        Assert.Equal(1024, relighter.ProbesPerFrame);
+        relighter.Step(12f, Path.SunDirection(12f), new Vector3(Illuminance), null, 1f);
+        var frames = 0;
+        while (relighter.SweepsCompleted == 0)
+        {
+            var scheduled = relighter.JobsScheduled;
+            relighter.Frame();
+            if (relighter.JobsScheduled > scheduled)
+                frames++;
+            relighter.Complete();
+        }
+
+        Assert.Equal(grid.CountZ, frames);
+        Assert.Equal(1, relighter.MostSlicesPerFrame);
+    }
+
+    [Fact]
+    public void RelightIsDeterministicAcrossWorkerCounts()
+    {
+        var environment = Environment();
+        float[]? first = null;
+        foreach (var workers in new[] { 0, 1, 7 })
+        {
+            var data = Bake(environment, 12f, relight: true);
+            using var jobs = new JobScheduler(workers, "Relight test");
+            Settle(new ProbeRelighter(data.Relight!, data, jobs), environment, 17f);
+            var c = data.Coefficients.ToArray();
+            if (first is null)
+                first = c;
+            else
+                Assert.Equal(first, c);
+        }
+    }
+
+    [Fact]
+    public void APublishedSliceReachesSampleAndTheTexels()
+    {
+        var environment = Environment();
+        var data = Bake(environment, 12f, relight: true);
+        var texture = data.ToTexture()!;
+        var version = texture.Version;
+        using var jobs = new JobScheduler(2, "Relight test");
+        Settle(new ProbeRelighter(data.Relight!, data, jobs), environment, 17f);
+        Assert.Equal(version, texture.Version); // written in place: no full re-upload
+        Span<float> sampled = stackalloc float[Per];
+        var grid = data.Grid;
+        foreach (var (x, y, z) in new[] { (4, 1, 4), (0, 0, 8), (8, 2, 0) })
+        {
+            var p = grid.Index(x, y, z);
+            data.Sample(grid.Position(x, y, z, 0f), sampled);
+            for (var k = 4; k < Per; k++)
+            {
+                Assert.Equal(data.Coefficients[p * Per + k], sampled[k], 5);
+                var texel = texture.GetTexel(x, (1 + (k - 4) / 4) * grid.CountY + y, z);
+                Assert.Equal((float)(Half)data.Coefficients[p * Per + k], texel[(k - 4) % 4]);
+            }
+        }
+    }
+
+    [Fact]
+    public void WithoutRelightASunStepChangesNothing()
+    {
+        var tree = new SceneTree();
+        var (root, cycle, volume) = VolumeScene(relight: false);
+        volume.Bake(cancellation: TestContext.Current.CancellationToken);
+        var before = volume.Data!.Coefficients.ToArray();
+        tree.Root.AddChild(root);
+        cycle.DayLengthSeconds = 1f; // a day a second: a step every frame
+        var steps = cycle.SunSteps;
+        for (var i = 0; i < 30; i++)
+            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+        Assert.True(cycle.SunSteps > steps);
+        Assert.Null(volume.Relighter);
+        Assert.Equal(before, volume.Data!.Coefficients.ToArray());
+        tree.Shutdown();
+    }
+
+    [Fact]
+    public void ARelightableVolumeFollowsTheCycleInTheTree()
+    {
+        var tree = new SceneTree();
+        var (root, cycle, volume) = VolumeScene(relight: true);
+        volume.BakeWhenStale = true;
+        tree.Root.AddChild(root);
+        for (var i = 0; i < 4000 && (volume.Relighter is null || !volume.Relighter.IsIdle); i++)
+        {
+            Thread.Sleep(1);
+            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+        }
+
+        Assert.NotNull(volume.Relighter);
+        Assert.True(volume.Relighter!.IsIdle);
+        var noon = volume.Data!.Coefficients.ToArray();
+        cycle.TimeOfDay = 17f;
+        for (var i = 0; i < 4000 && (volume.Relighter.Hour != 17f || !volume.Relighter.IsIdle); i++)
+        {
+            Thread.Sleep(1);
+            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+        }
+
+        Assert.Equal(17f, volume.Relighter.Hour);
+        Assert.NotEqual(noon, volume.Data.Coefficients.ToArray());
+        Assert.True(volume.TakeRelitSlices(out var z0, out var z1));
+        Assert.Equal((0, volume.Data.CountZ), (z0, z1));
+        tree.Shutdown();
     }
 }

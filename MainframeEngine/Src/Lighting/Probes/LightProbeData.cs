@@ -42,6 +42,15 @@ public readonly record struct ProbeGrid(ProbeLayout Layout, Vector3 Origin, Vect
     /// <summary>The flat index of column (x, z).</summary>
     public int Column(int x, int z) => z * CountX + x;
 
+    /// <summary>Probe <paramref name="index"/>'s (x, y, z): the inverse of <see cref="Index"/>.</summary>
+    public void Coordinates(int index, out int x, out int y, out int z)
+    {
+        x = index % CountX;
+        var rest = index / CountX;
+        y = rest % CountY;
+        z = rest / CountY;
+    }
+
     /// <summary>Probe (x, y, z)'s world position over ground height <paramref name="ground"/> (terrain-following; ignored for a box).</summary>
     public Vector3 Position(int x, int y, int z, float ground) => Layout == ProbeLayout.TerrainFollowing
         ? new Vector3(Origin.X + x * Spacing.X, ground + LayerHeights[y], Origin.Z + z * Spacing.Z)
@@ -228,6 +237,36 @@ public sealed class LightProbeData : Resource
             var p = grid.Index((corner & 1) != 0 ? x1 : x0, (corner & 2) != 0 ? y1 : y0, (corner & 4) != 0 ? z1 : z0) * CoefficientsPerProbe;
             for (var k = 0; k < CoefficientsPerProbe; k++)
                 coefficients[k] += c[p + k] * w;
+        }
+    }
+
+    /// <summary>
+    /// The probe relight's published slice (#261, ADR 0300): the bounce coefficients (12 per probe, red, green, blue sets)
+    /// of z slice <paramref name="z"/> (x fastest, then y) into the coefficients and, once built, the texture's CPU texels
+    /// (in place: no version bump, no <see cref="Resource.Changed"/>; the render server uploads the slice). Main thread.
+    /// </summary>
+    internal void WriteBounce(int z, ReadOnlySpan<float> bounce)
+    {
+        var grid = Grid;
+        var c = _coefficients!;
+        var texels = _texture is { } texture ? MemoryMarshal.Cast<byte, Half>(texture.TexelsInPlace) : default;
+        int w = grid.CountX, layers = grid.CountY, h = layers * ProbeGrid.Slabs;
+        for (var y = 0; y < layers; y++)
+        {
+            for (var x = 0; x < w; x++)
+            {
+                var source = (y * w + x) * 12;
+                var probe = grid.Index(x, y, z) * CoefficientsPerProbe + 4;
+                bounce.Slice(source, 12).CopyTo(c.AsSpan(probe, 12));
+                if (texels.IsEmpty)
+                    continue;
+                for (var slab = 1; slab < 4; slab++)
+                {
+                    var t = (((long)z * h + slab * layers + y) * w + x) * 4;
+                    for (var k = 0; k < 4; k++)
+                        texels[(int)t + k] = (Half)bounce[source + (slab - 1) * 4 + k];
+                }
+            }
         }
     }
 
