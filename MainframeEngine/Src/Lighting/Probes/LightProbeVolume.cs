@@ -35,6 +35,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     private CancellationTokenSource? _cancel;
     private bool _checked;
     private bool _warnedNoGround;
+    private bool _warnedNoCycle;
 
     /// <summary>The box the probes fill, centred on the node (metres).</summary>
     [Export]
@@ -105,6 +106,24 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         }
     }
 
+    /// <summary>
+    /// Relight the bounce as a <see cref="MainframeEngine.DayNightCycle"/>'s sun moves (#261, ADR 0300): the bake keeps
+    /// its rays' hits and the sun's visibility along the cycle's path, its hash leaves out the time of day, and the volume
+    /// re-integrates the bounce on the job workers. Needs a cycle
+    /// (<see cref="DayNightCycle"/>); without one the volume warns and stays static. The relight data lives in memory, so a
+    /// relightable volume bakes when it loads (<see cref="BakeWhenStale"/>).
+    /// </summary>
+    [Export]
+    public bool Relight { get; set; }
+
+    /// <summary>Relight: rays per probe kept for the relight (memory ≈ 16 bytes per hit; about 60 % of rays hit outdoors).</summary>
+    [Export(Range = "8,64,1")]
+    public int RelightRays { get; set; } = 32;
+
+    /// <summary>Relight: the cycle whose sun the bounce follows (empty: the first <see cref="MainframeEngine.DayNightCycle"/> in the scene).</summary>
+    [Export]
+    public NodePath DayNightCycle { get; set; } = "";
+
     /// <summary>Bake in the background when ready if <see cref="Data"/> is missing or stale (levels generated at load).</summary>
     [Export]
     public bool BakeWhenStale { get; set; }
@@ -147,7 +166,43 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     }
 
     /// <summary>The bake's settings from the exports.</summary>
-    public ProbeBakeSettings ResolveSettings() => new() { RaysPerProbe = Math.Max(16, RaysPerProbe), Bounces = Math.Max(0, Bounces) };
+    public ProbeBakeSettings ResolveSettings() => new()
+    {
+        RaysPerProbe = Math.Max(16, RaysPerProbe),
+        Bounces = Math.Max(0, Bounces),
+        SunPath = RelightPath(),
+        RelightRays = RelightRays,
+    };
+
+    // The cycle's sun path when relighting (null: static; Relight without a cycle warns once).
+    private ProbeSunPath? RelightPath()
+    {
+        if (!Relight)
+            return null;
+        if (FindCycle() is { } cycle)
+            return ProbeSunPath.Of(cycle);
+        if (!_warnedNoCycle)
+        {
+            _warnedNoCycle = true;
+            Log.Warning($"[Probes] '{Name}': Relight is on but the scene has no DayNightCycle; the volume bakes and stays static.");
+        }
+
+        return null;
+    }
+
+    /// <summary>The cycle the relight follows: <see cref="DayNightCycle"/>, else the first in the scene (null: none).</summary>
+    internal MainframeEngine.DayNightCycle? FindCycle() =>
+        DayNightCycle.IsEmpty ? FirstCycle(SceneRoot()) : GetNodeOrNull<MainframeEngine.DayNightCycle>(DayNightCycle);
+
+    private static MainframeEngine.DayNightCycle? FirstCycle(Node node)
+    {
+        if (node is MainframeEngine.DayNightCycle cycle)
+            return cycle;
+        foreach (var child in node.Children)
+            if (FirstCycle(child) is { } found)
+                return found;
+        return null;
+    }
 
     /// <summary>
     /// The bake scene of this volume's tree (its root's descendants) and the hash a current bake would have. Reads nodes:
@@ -156,8 +211,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     internal (ProbeBakeScene Scene, ProbeGrid Grid, string Hash) PrepareBake()
     {
         var grid = ResolveGrid();
-        var scene = BuildScene(CaptureInputs(grid, out var ground), Name);
-        return (scene, grid, ProbeBaker.Hash(scene.ContentHash, grid, ResolveSettings(), ground));
+        var settings = ResolveSettings();
+        var scene = BuildScene(CaptureInputs(grid, out var ground), Name, settings.SunPath is not null);
+        return (scene, grid, ProbeBaker.Hash(scene.ContentHash, grid, settings, ground));
     }
 
     // Main thread: what a bake reads from the nodes (cheap); BuildScene does the heavy part on any thread. The ground
@@ -188,9 +244,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         return ground;
     }
 
-    private static ProbeBakeScene BuildScene(ProbeBakeInputs inputs, string name)
+    private static ProbeBakeScene BuildScene(ProbeBakeInputs inputs, string name, bool relightable)
     {
-        var scene = inputs.Replay().Build();
+        var scene = inputs.Replay().Build(excludeLighting: relightable);
         Log.Info($"[Probes] '{name}': bake scene: {scene.Describe()}.");
         return scene;
     }
@@ -202,11 +258,16 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     public string CurrentBakeHash()
     {
         var grid = ResolveGrid();
-        return ProbeBaker.Hash(Collect(fingerprintOnly: true).Fingerprint(), grid, ResolveSettings(), SampleGround(grid));
+        var settings = ResolveSettings();
+        return ProbeBaker.Hash(Collect(fingerprintOnly: true).Fingerprint(settings.SunPath is not null), grid, settings, SampleGround(grid));
     }
 
-    /// <summary>True when <see cref="Data"/> has coefficients baked from the scene as it is now.</summary>
-    public bool IsBakeCurrent() => Data is { HasData: true } data && string.Equals(data.BakeHash, CurrentBakeHash(), StringComparison.Ordinal);
+    /// <summary>
+    /// True when <see cref="Data"/> has coefficients baked from the scene as it is now (and, relighting, the relight data
+    /// the bake keeps in memory).
+    /// </summary>
+    public bool IsBakeCurrent() => Data is { HasData: true } data && string.Equals(data.BakeHash, CurrentBakeHash(), StringComparison.Ordinal) &&
+                                   (data.Relight is not null || ResolveSettings().SunPath is null);
 
     // The scene this volume belongs to (its ancestors up to the viewport that shows it: an editor tab's world, the game's
     // root viewport), collected for a bake or only hashed.
@@ -238,8 +299,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     {
         CancelBake();
         var grid = ResolveGrid();
-        var scene = BuildScene(CaptureInputs(grid, out var ground), Name);
-        var result = ProbeBaker.Bake(scene, grid, ResolveSettings(), ground, progress, cancellation);
+        var settings = ResolveSettings();
+        var scene = BuildScene(CaptureInputs(grid, out var ground), Name, settings.SunPath is not null);
+        var result = ProbeBaker.Bake(scene, grid, settings, ground, progress, cancellation);
         Apply(result);
         return result;
     }
@@ -273,7 +335,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         BakeProgress = 0f;
         _pending = Task.Run(() =>
         {
-            var scene = BuildScene(inputs, name);
+            var scene = BuildScene(inputs, name, settings.SunPath is not null);
             cancel.Token.ThrowIfCancellationRequested();
             return ProbeBaker.Bake(scene, grid, settings, ground, progress, cancel.Token);
         }, cancel.Token);

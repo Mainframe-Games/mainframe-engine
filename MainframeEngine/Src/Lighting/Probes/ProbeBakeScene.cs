@@ -359,9 +359,14 @@ internal sealed class ProbeBakeScene
     }
 
     /// <summary>Light reaching <paramref name="point"/> from the sun's direction: 0 behind a solid, else the canopy's transmittance.</summary>
-    public float SunTransmittance(Vector3 point, ProbeTraceContext ctx)
+    public float SunTransmittance(Vector3 point, ProbeTraceContext ctx) => SunTransmittance(point, SunDirection, ctx);
+
+    /// <summary>
+    /// Light reaching <paramref name="point"/> from <paramref name="dir"/> (unit, towards the sun): 0 behind a solid, else the
+    /// canopy's transmittance. A relightable bake traces it at each key of the sun's path.
+    /// </summary>
+    public float SunTransmittance(Vector3 point, Vector3 dir, ProbeTraceContext ctx)
     {
-        var dir = SunDirection;
         var far = ExitDistance(point, dir);
         var hit = new ProbeHit { T = far };
         if (TraceSolid(point, dir, ref hit, ctx))
@@ -895,24 +900,31 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
         AddInstance(ProbeBakeScene.InstanceKind.Mesh, _meshes.Count - 1, proxy.Bounds, Transform3D.Identity);
     }
 
-    /// <summary>The hash of everything added plus the sun and the sky (the scene's <see cref="ProbeBakeScene.ContentHash"/>).</summary>
-    public byte[] Fingerprint()
+    /// <summary>
+    /// The hash of everything added plus the sun and the sky (the scene's <see cref="ProbeBakeScene.ContentHash"/>).
+    /// <paramref name="excludeLighting"/>: without the sun and the sky (a relightable bake: they change all day).
+    /// </summary>
+    public byte[] Fingerprint(bool excludeLighting = false)
     {
-        HashVector(SunDirection);
-        HashVector(SunRadiance);
-        foreach (var c in Sky.Coefficients)
-            HashVector(c);
+        if (!excludeLighting)
+        {
+            HashVector(SunDirection);
+            HashVector(SunRadiance);
+            foreach (var c in Sky.Coefficients)
+                HashVector(c);
+        }
+
         Span<int> version = [Version];
         _hash.AppendData(MemoryMarshal.AsBytes(version));
         return _hash.GetHashAndReset();
     }
 
-    /// <summary>The scene, with <see cref="Fingerprint"/> as its content hash.</summary>
-    public ProbeBakeScene Build()
+    /// <summary>The scene, with <see cref="Fingerprint"/> (<paramref name="excludeLighting"/>) as its content hash.</summary>
+    public ProbeBakeScene Build(bool excludeLighting = false)
     {
         if (FingerprintOnly)
             throw new InvalidOperationException("A fingerprint-only builder has no proxies to build.");
-        var hash = Fingerprint();
+        var hash = Fingerprint(excludeLighting);
         return new ProbeBakeScene(_terrain, [.. _trees], [.. _meshes], [.. _instances], SunDirection, SunRadiance, Sky, hash);
     }
 
@@ -1191,41 +1203,85 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     /// </summary>
     internal static ShL2Rgb SkyFrom(WorldEnvironment environment, Vector3 sunDirection, Vector3 sunRadiance)
     {
-        var energy = environment.AmbientEnergy;
+        var c = new Vector3[9];
+        SkyInto(environment, environment.AmbientEnergy, sunDirection, sunRadiance, c);
+        return new ShL2Rgb(c);
+    }
+
+    /// <summary>
+    /// <see cref="SkyFrom"/> into <paramref name="coefficients"/> (nine) with the ambient energy given (the probe relight
+    /// snapshots it on the main thread and projects on a worker): allocation-free.
+    /// </summary>
+    internal static void SkyInto(WorldEnvironment environment, float energy, Vector3 sunDirection, Vector3 sunRadiance, Span<Vector3> coefficients)
+    {
         if (environment.AmbientSource != AmbientSource.Sky || environment.Sky is not { } sky)
-            return ShL2Rgb.Uniform(ColorSpace.SrgbToLinear(environment.AmbientColor) * energy);
+        {
+            ShL2Rgb.UniformInto(ColorSpace.SrgbToLinear(environment.AmbientColor) * energy, coefficients);
+            return;
+        }
+
         switch (sky.Mode)
         {
             case SkyEnvironmentType.Physical:
                 {
                     var settings = sky.PhysicalSettings;
                     var atmosphere = settings.ToAtmosphere();
-                    var illuminance = sunRadiance * settings.EnergyMultiplier;
-                    var altitude = AtmosphereModel.ViewRadius(atmosphere, settings.AltitudeMeters) - atmosphere.BottomRadius;
-                    var ground = Vector3.Clamp(ColorSpace.SrgbToLinear(settings.GroundColor), Vector3.Zero, Vector3.One);
-                    var transmittance = AtmosphereModel.SunTransmittance(atmosphere, settings.AltitudeMeters, sunDirection);
-                    return ShL2Rgb.Project(d =>
+                    var physical = new PhysicalSky
                     {
-                        if (d.Y < 0f)
-                            return ground * illuminance * transmittance * MathF.Max(sunDirection.Y, 0f) * energy;
-                        var s = AtmosphereModel.SingleScattering(atmosphere, altitude, d, sunDirection, steps: 24);
-                        // Single scattering misses the multiple scattering the GPU sky adds (≈ a third more in a clear sky).
-                        return s * (AtmosphereModel.RadianceScale * 1.35f) * illuminance * energy;
-                    }, samples: 256);
+                        Atmosphere = atmosphere,
+                        Illuminance = sunRadiance * settings.EnergyMultiplier,
+                        Altitude = AtmosphereModel.ViewRadius(atmosphere, settings.AltitudeMeters) - atmosphere.BottomRadius,
+                        Ground = Vector3.Clamp(ColorSpace.SrgbToLinear(settings.GroundColor), Vector3.Zero, Vector3.One),
+                        Transmittance = AtmosphereModel.SunTransmittance(atmosphere, settings.AltitudeMeters, sunDirection),
+                        Sun = sunDirection,
+                        Energy = energy,
+                    };
+                    ShL2Rgb.ProjectInto(ref physical, coefficients, 256);
+                    return;
                 }
             case SkyEnvironmentType.Procedural:
                 {
-                    var top = ColorSpace.SrgbToLinear(sky.SkyColor);
-                    var horizon = ColorSpace.SrgbToLinear(sky.HorizonColor);
-                    var bottom = ColorSpace.SrgbToLinear(sky.GroundColor);
-                    var sharpness = sky.HorizonSharpness;
-                    return ShL2Rgb.Project(d => (d.Y >= 0f
-                        ? Vector3.Lerp(horizon, top, Math.Clamp(d.Y * sharpness, 0f, 1f))
-                        : Vector3.Lerp(horizon, bottom, Math.Clamp(-d.Y * sharpness, 0f, 1f))) * energy, samples: 512);
+                    var procedural = new ProceduralSky
+                    {
+                        Top = ColorSpace.SrgbToLinear(sky.SkyColor),
+                        Horizon = ColorSpace.SrgbToLinear(sky.HorizonColor),
+                        Bottom = ColorSpace.SrgbToLinear(sky.GroundColor),
+                        Sharpness = sky.HorizonSharpness,
+                        Energy = energy,
+                    };
+                    ShL2Rgb.ProjectInto(ref procedural, coefficients, 512);
+                    return;
                 }
             default:
-                return ShL2Rgb.Uniform(ColorSpace.SrgbToLinear(environment.AmbientColor) * energy);
+                ShL2Rgb.UniformInto(ColorSpace.SrgbToLinear(environment.AmbientColor) * energy, coefficients);
+                return;
         }
+    }
+
+    private struct PhysicalSky : ShL2Rgb.IRadiance
+    {
+        public AtmosphereParameters Atmosphere;
+        public Vector3 Illuminance, Ground, Transmittance, Sun;
+        public float Altitude, Energy;
+
+        public readonly Vector3 Radiance(Vector3 d)
+        {
+            if (d.Y < 0f)
+                return Ground * Illuminance * Transmittance * MathF.Max(Sun.Y, 0f) * Energy;
+            var s = AtmosphereModel.SingleScattering(Atmosphere, Altitude, d, Sun, steps: 24);
+            // Single scattering misses the multiple scattering the GPU sky adds (≈ a third more in a clear sky).
+            return s * (AtmosphereModel.RadianceScale * 1.35f) * Illuminance * Energy;
+        }
+    }
+
+    private struct ProceduralSky : ShL2Rgb.IRadiance
+    {
+        public Vector3 Top, Horizon, Bottom;
+        public float Sharpness, Energy;
+
+        public readonly Vector3 Radiance(Vector3 d) => (d.Y >= 0f
+            ? Vector3.Lerp(Horizon, Top, Math.Clamp(d.Y * Sharpness, 0f, 1f))
+            : Vector3.Lerp(Horizon, Bottom, Math.Clamp(-d.Y * Sharpness, 0f, 1f))) * Energy;
     }
 
 }

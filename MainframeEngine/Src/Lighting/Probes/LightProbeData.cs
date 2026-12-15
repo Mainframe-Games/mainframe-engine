@@ -123,6 +123,12 @@ public sealed class LightProbeData : Resource
     /// <summary>The coefficients' file name next to the <c>.mfres</c> (empty: in memory only).</summary>
     [Export] public string DataFile { get; set; } = string.Empty;
 
+    /// <summary>
+    /// What a relightable bake kept to relight these probes as the sun moves (#261, ADR 0300; memory only, null for a static
+    /// bake or data read from a file).
+    /// </summary>
+    internal ProbeRelightData? Relight { get; set; }
+
     /// <summary>The probes' grid.</summary>
     public ProbeGrid Grid => new(Layout, Origin, Spacing, CountX, CountY, CountZ, LayerHeights);
 
@@ -177,6 +183,7 @@ public sealed class LightProbeData : Resource
         _ground = ground.ToArray();
         _loadFailed = false;
         _texture = null;
+        Relight = null;
         EmitChanged();
     }
 
