@@ -939,10 +939,11 @@ G8c.11 (`Ocean3D`, displacement, queries):
 
 ### Ocean open questions
 
-For the owner, with the recommended answer first:
+For the owner, with the recommended answer first (question 1 is answered):
 
-1. **Gerstner sum or FFT?** Recommended: a 12-wave Gerstner sum. It is deterministic, has an exact CPU replica for
-   queries, needs no compute pass, and the same waves serve normals and displacement. FFT stays in G8c.12.
+1. **Gerstner sum or FFT?** Decided (owner, 2026-12-15): a 12-wave Gerstner sum. It is deterministic, has an exact
+   CPU replica for queries, needs no compute pass, and the same waves serve normals and displacement. FFT stays in
+   G8c.12.
 2. **Wind and wave height.** `WindStrength` defaults to 0, so with `WindResponse` 1 a new scene's sea is calm. Should
    `WindResponse` default to 0 (wind sets the direction only), or should `Ocean3D`'s default material use 0?
 3. **Hex-tiling cost.** 12 taps instead of 4 on every ocean pixel. Opt-in as proposed, or only the far layer?
