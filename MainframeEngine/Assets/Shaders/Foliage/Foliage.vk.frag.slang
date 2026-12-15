@@ -48,8 +48,8 @@ float3 foliageNormal(float3 N, float2 uv, float3 dp1, float3 dp2, float2 duv1, f
     B = normalize(B);
 
     float scale = material.foliage2.y;
-    float3 n = normalTexture.SampleGrad(materialSampler, uv, duv1, duv2).xyz * 2.0 - 1.0;
-    float3 d = normalTexture.SampleGrad(materialSampler, uv * scale, duv1 * scale, duv2 * scale).xyz * 2.0 - 1.0;
+    float3 n = unpackNormal(normalTexture.SampleGrad(materialSampler, uv, duv1, duv2));
+    float3 d = unpackNormal(normalTexture.SampleGrad(materialSampler, uv * scale, duv1 * scale, duv2 * scale));
     n.xy = n.xy * material.params.w + d.xy * material.foliage2.z; // UDN
     return normalize(T * n.x + B * n.y + N * max(n.z, 1e-3));
 }

@@ -164,6 +164,9 @@ repo's `just forest` runs `Forest Demo.app`).
   glTF/FBX import (ADR 0208). See `docs/design/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;
+  block compression (ADR 0301, `docs/design/texture-compression.md`): `Src/Imaging/` (`TextureCompression` over `mfbcn`,
+  `Ktx2`, `CompressedImage`), `Rendering/Resources/CompressedTextures.cs`, `Resources/Import/TextureCache.cs` (per
+  machine), the terrain's `TerrainLayerPacker.PackCompressed`, the export's `Tools/MainframeEngine.Export/TextureCook.cs`;
   `Rendering/Shaders/` + `Assets/Shaders/include/mainframe/` — game shaders are Slang surface shaders (ADR 0237: `.slang`
   files starting `import mainframe.spatial;` or `…canvas;`; `SurfaceShaderCompiler` generates every pass, `SlangReflection`
   reads `struct Material` into `x.slang.mflayout.json`, `SurfaceShaderBuild` builds them: `just canvas-shaders`, checked by
@@ -248,7 +251,7 @@ repo's `just forest` runs `Forest Demo.app`).
 - `Tests/` — shared test assets (`Tests/Content`: showcase fixture scene, glTF/Spine/sky/audio, render-test catalogs), unit tests, render tests (+ host; goldens per driver in
   `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`); see `docs/design/testing.md`
 - `Native/` — in-house native shims and their sources (`mfrmlui` over RmlUi + FreeType, `mfsvg` over ThorVG, `mfmeshopt`
-  over meshoptimizer, ENet), built per platform by
+  over meshoptimizer, `mfbcn` over bc7enc_rdo, ENet), built per platform by
   `.github/workflows/natives.yml`; the binaries are committed under `MainframeEngine/runtimes/<rid>/native`
   (`Native/natives.lock`, `docs/design/natives.md`)
 - `build/` — scripts shared by `justfile` and CI: `shaders.sh` (+ `Shaders.targets`), `Localization.targets`,

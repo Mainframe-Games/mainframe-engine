@@ -3,6 +3,7 @@
   "importer": "texture",
   "settings": {
     "filter": "nearest",
-    "mipmaps": false
+    "mipmaps": false,
+    "compression": "auto"
   }
 }

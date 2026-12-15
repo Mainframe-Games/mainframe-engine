@@ -42,7 +42,7 @@ struct FsIn
 
 float3 waterTap(float2 uv, float2 duvdx, float2 duvdy)
 {
-    return normalTexture.SampleGrad(materialSampler, uv, duvdx, duvdy).xyz * 2.0 - 1.0;
+    return unpackNormal(normalTexture.SampleGrad(materialSampler, uv, duvdx, duvdy));
 }
 
 // The far layer's rotation (36.87°): its ripples never line up with the near layer's.

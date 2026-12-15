@@ -170,6 +170,10 @@ Games can `AssetImporters.Register` their own importers.
 | `anisotropy` | 1–16 (`8`) | clamped to the device; 1 = off |
 | `svgScale` | > 0 (`1`) | `.svg` only: rasterisation scale (Godot's `svg/scale`); SVGs are rasterised at load by `mfsvg` (ThorVG as in Godot, ADR 0112) |
 | `fixAlphaBorder` | bool (`false`) | Godot's `process/fix_alpha_border`: nearly transparent pixels take their nearest opaque neighbour's colour |
+| `compression` | `none`, `auto`, `bc7`, `bc5`, `bc4` (`none`) | GPU block compression by slot (`auto`: BC7 sRGB albedo, BC5 normal, BC7 UNORM data, RGBA8 canvas), mips built on the CPU, encoded by `mfbcn` and cached per machine; see [Texture compression](texture-compression.md) |
+
+`.ktx2` files (KTX 2.0: BC1/BC3/BC4/BC5/BC7 or RGBA8, no supercompression) import through the same importer and load
+as stored, with their own mips ([Texture compression → KTX2](texture-compression.md#ktx2)).
 
 Missing keys take the defaults. Invalid values are logged and replaced by the default, and unknown keys are
 ignored with a warning. `TextureImportSettings.ToMetaSettings()` writes the object, for tools. Changing
@@ -256,8 +260,10 @@ scene that instances a model stores only the model's UID and path and the instan
 Assimp. A changed file or `.mfmeta` re-imports. `ResourceLoader.ClearCache()` clears it, and so does engine shutdown.
 `ModelImporter.ImportCount` and `CacheCount` are for diagnostics and tests.
 
-There is no on-disk cache of imported data: scenes stay JSON and never bake binary data
-([ADR 0011](../../memory/decisions/0011-json-scenes-no-binary-bake.md)).
+There is no on-disk cache of imported data in the project: scenes stay JSON and never bake binary data
+([ADR 0011](../../memory/decisions/0011-json-scenes-no-binary-bake.md)). Two caches live in the user's cache folder
+instead, next to the pipeline cache: the tree bakes (ADR 0172) and block-compressed textures (`TextureCache`,
+[Texture compression](texture-compression.md#cache-and-exports)).
 
 ## The test model
 

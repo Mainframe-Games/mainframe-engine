@@ -242,9 +242,9 @@ Recreated through the deletion queue when the target's size or images change; re
 the mesh layout's (frame, shadows, the material's usual set 2; the caustic pattern in the emission slot) and **set 3**
 is the copy (binding 0, a combined image sampler, trilinear clamp) and level 0's fp32 depth (binding 1, a sampled image
 without a sampler, read with `Load`). The fragment stage: frame 8 (the cloud field since ADR 0297) + shadows 3 (one
-point cube array since ADR 0285) + material 4 + copy 2 = 17 sampled images, 13 samplers (MoltenVK's and the Android
-baseline's 16 each). The
-material's extra parameters and the view's quality ride in a 64-byte push block (`MeshRenderer.WaterScenePush`,
+point cube array since ADR 0285) + material 4 + copy 2 = 17 sampled images, 13 samplers: within MoltenVK's limits (16
+samplers, 256 sampled images) but one image over the Android baseline's 16, since the cloud field (ADR 0297) and the fp32
+depth (ADR 0298) together; the binding redesign that follows SSR brings it back. The material's extra parameters and the view's quality ride in a 64-byte push block (`MeshRenderer.WaterScenePush`,
 `include/water_scene.slang`), pushed per material run. Set 3 is bound again with every such material (binding set 2
 with the mesh layout disturbs it). Without a copy (the object-ID pass, a view that did not split) the same material
 draws its ADR 0159 look.

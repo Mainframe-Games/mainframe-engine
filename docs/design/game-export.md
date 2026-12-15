@@ -141,6 +141,8 @@ The steps of one preset:
    - With `steam: true`, the RID's `steam_api` native and `steamworks/<variant>/MainframeEngine.Steamworks.dll` must be
      there (else the export fails: `Steam.TryInitialize` would report `NativeLibraryMissing`).
    - `ContentFilter` applies `include`/`exclude` to the game's files.
+   - `TextureCook` (ADR 0301, [Texture cook](#texture-cook)) writes `<image>.<slot>.ktx2` for images that ask for
+     `compression` and removes their sources.
    - The exported `project.mfproj` ([below](#exported-project-file)) is written over the published one.
    - `Assets/assets.index.json`: `new AssetDatabase(stage).Scan()` + `WriteIndex()`, so shipped builds skip the start-up scan.
    - Fail if a `steam_appid.txt` is in the stage.
@@ -168,6 +170,26 @@ The steps of one preset:
 
 **Cancel** cancels the token: the tool runner kills `dotnet` (or `codesign`/`notarytool`) with its process tree, the
 stage and `.partial` files are deleted, and the result has `Cancelled = true`.
+
+### Texture cook
+
+[ADR 0301](../../memory/decisions/0301-gpu-block-compression-mfbcn.md), [Texture compression](texture-compression.md#cache-and-exports).
+Every staged image (`.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp`) whose `.mfmeta` asks for `compression` is cooked:
+
+- **Slots.** The staged `.mfscene` and `.mfres` files are read for references to it (`{ "res": id }` through their
+  `resources` table). On a `…Material3D` or a `TerrainLayer` the property name gives the slot: a name with `Normal` is
+  the normal slot; ORM, roughness, metallic, occlusion, height, mask and flow names the data slot; the rest (albedo,
+  emission, plain `Texture`) the albedo slot. Any other holder (a `Sprite2D`, a tile set, particles, a
+  `ShaderMaterial`) keeps the source image in the export, so it draws exact pixels. A texture no file names (loaded by path in code, or through a model) gets the slot its mode is for
+  (`bc5` normal, `bc4` data, otherwise albedo).
+- **Files.** Each slot's chain is written as `<image>.<slot>.ktx2` next to the image, then the image is removed; its
+  `.mfmeta` stays, `AssetDatabase.Scan` indexes the UID of a source that has cooked files, and `ResourceLoader` and the
+  model importer load it by its old path (`Texture2D.IsCookedSource`). The encode reads the
+  project's own file through the per-machine cache, so an export after a run of the game encodes nothing.
+- **In the game**, `Texture2D` reads the cooked file for the slot it is uploaded in, and its size from the header. A
+  slot the cook did not foresee is decoded from another cooked file and encoded again, with a warning naming it.
+- **Without `mfbcn`** on the exporting machine the cook is skipped with a line in the log: sources ship, and the game
+  encodes on the player's machine (or stays RGBA8 there too).
 
 ### Packed content
 

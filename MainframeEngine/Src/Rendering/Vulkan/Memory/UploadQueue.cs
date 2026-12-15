@@ -35,13 +35,14 @@ public sealed unsafe class UploadQueue : IDisposable
         public VkBufferHandle DstBuffer;
         public ulong DstOffset;
         public Image Image;
+        public Format Format;
         public ImageAspectFlags Aspect;
         public uint Width, Height, Layers, Mips, Depth;
         public ImageLayout OldLayout, NewLayout;
         public PipelineStageFlags DstStage;
         public AccessFlags DstAccess;
 
-        /// <summary>A CopyImage whose staging data holds every mip level (one layer), copied as is (no blits).</summary>
+        /// <summary>A CopyImage whose staging data holds every mip level (each level's layers in turn), copied as is (no blits).</summary>
         public bool ProvidedMips;
 
         /// <summary>A CopyImage into a region of an image already in <see cref="OldLayout"/> (its other texels kept).</summary>
@@ -213,11 +214,51 @@ public sealed unsafe class UploadQueue : IDisposable
             SrcOffset = srcOffset,
             Size = (ulong)chain.Length,
             Image = image.Handle,
+            Format = image.Format,
             Aspect = ImageAspectFlags.ColorBit,
             Width = image.Width,
             Height = image.Height,
             Depth = 1,
             Layers = 1,
+            Mips = image.MipLevels,
+            NewLayout = ImageLayout.ShaderReadOnlyOptimal,
+            DstStage = PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.VertexShaderBit,
+            DstAccess = AccessFlags.ShaderReadBit,
+            ProvidedMips = true,
+        });
+    }
+
+    /// <summary>
+    /// Uploads every level and layer of <paramref name="levels"/> (<see cref="CompressedImage"/>: level 0 first, each level's
+    /// layers one after the other, block formats as whole 4×4 blocks) into <paramref name="image"/>, copied as stored, and
+    /// leaves it in <c>SHADER_READ_ONLY_OPTIMAL</c>; no blits. The image must match its format's block size, size, layers
+    /// and levels.
+    /// </summary>
+    public void UploadImageLevels(GpuImage image, CompressedImage levels)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(levels);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (image.Width != levels.Width || image.Height != levels.Height || image.ArrayLayers != levels.Layers ||
+            image.MipLevels != levels.Levels || image.Depth > 1 ||
+            FormatInfo.LevelBytes(image.Format, 4, 4) != FormatInfo.LevelBytes(levels.Format, 4, 4))
+            throw new ArgumentException($"A {levels.Layers}×{levels.Width}×{levels.Height} {levels.Format} image with {levels.Levels} levels does not fit " +
+                                        $"{image.ArrayLayers}×{image.Width}×{image.Height} {image.Format} with {image.MipLevels}.", nameof(levels));
+
+        var (src, srcOffset) = Stage(levels.Data, 16);
+        _ops.Add(new Op
+        {
+            Kind = OpKind.CopyImage,
+            Src = src,
+            SrcOffset = srcOffset,
+            Size = (ulong)levels.ByteCount,
+            Image = image.Handle,
+            Format = image.Format,
+            Aspect = ImageAspectFlags.ColorBit,
+            Width = image.Width,
+            Height = image.Height,
+            Depth = 1,
+            Layers = image.ArrayLayers,
             Mips = image.MipLevels,
             NewLayout = ImageLayout.ShaderReadOnlyOptimal,
             DstStage = PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.VertexShaderBit,
@@ -361,14 +402,15 @@ public sealed unsafe class UploadQueue : IDisposable
                         for (uint level = 0; level < op.Mips; level++)
                         {
                             var (w, h) = MipChain.LevelSize((int)op.Width, (int)op.Height, (int)level);
+                            // Block formats: the extent is the level's texels (it reaches the edge), the data whole blocks.
                             var region = new BufferImageCopy
                             {
                                 BufferOffset = offset,
-                                ImageSubresource = new ImageSubresourceLayers(op.Aspect, level, 0, 1),
+                                ImageSubresource = new ImageSubresourceLayers(op.Aspect, level, 0, op.Layers),
                                 ImageExtent = new Extent3D((uint)w, (uint)h, 1),
                             };
                             _vk.CmdCopyBufferToImage(cb, op.Src, op.Image, ImageLayout.TransferDstOptimal, 1, &region);
-                            offset += (ulong)(w * h * 4);
+                            offset += FormatInfo.LevelBytes(op.Format, (uint)w, (uint)h) * op.Layers;
                         }
 
                         break;
