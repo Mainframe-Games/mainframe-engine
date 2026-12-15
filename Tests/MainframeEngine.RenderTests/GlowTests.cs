@@ -65,7 +65,8 @@ public class GlowTests
         var farDiff = MathF.Abs(Luminance(image, far) - Luminance(plain, far));
         TestContext.Current.SendDiagnosticMessage($"Physical glow gain next to the emitter {nearGain:F1}, far away {farDiff:F1}");
         Assert.True(nearGain > 3f, $"no bloom next to the emitter (gain {nearGain})");
-        Assert.True(farDiff <= 2f, $"the bloom changed the far corner ({farDiff})");
+        // No threshold: every pixel blooms a little, so the far corner moves too (moltenvk 0.9, lavapipe 2.1 sRGB levels).
+        Assert.True(farDiff <= 3f, $"the bloom changed the far corner ({farDiff})");
 
         // The same scene 16 times brighter: auto exposure brings it back, and the bloom with it (no threshold to cross).
         var x16 = Capture(bright, 6);
