@@ -281,7 +281,10 @@ and rays passing behind something go on. Then bisection; the colour comes from t
 Confidence fades over the last 15 % towards the screen edges, the last 20 % of the march, rays turning back towards the
 camera (view z 0 … 0.4) and roughness 0.3 … 0.6; misses keep the sky's radiance. Quality is
 `RenderServer.WaterSsr` (`rendering.waterSsr`, the editor viewport follows the project): `Off`, `Low` (default: 16 steps
-+ 4 refinements, 40 m, 0.5 m), `High` (28 + 6, 60 m, 0.35 m; the Forest). It runs per water pixel at full resolution
++ 4 refinements, 40 m, 0.5 m), `High` (28 + 6, 60 m, 0.35 m; the Forest). `RenderServer.WaterSsrMaxDistance`
+(`rendering.waterSsrMaxDistance`, metres along the reflected ray, ADR 0299; 0 = the tier's) reaches further for tall
+objects at a low pitch: a longer distance d scales the steps to ⌈steps × d / tier distance⌉ (64 at most) and adds 2
+refinements (8 at most); a shorter one keeps the tier. It runs per water pixel at full resolution
 against the half-resolution level, rather than as a separate half-resolution pass: water is forward-shaded and not in
 any G-buffer, so a separate pass would need its normals first.
 

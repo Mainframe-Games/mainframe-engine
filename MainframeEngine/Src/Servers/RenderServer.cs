@@ -222,6 +222,16 @@ public sealed class RenderServer : IServer
     } = WaterSsrQuality.Low;
 
     /// <summary>
+    /// How far water's screen-space reflections reach, in metres along the reflected ray (ADR 0299,
+    /// <c>rendering.waterSsrMaxDistance</c>): 0 (default) keeps the tier's own. Finite and at least 0. Applies from the next frame.
+    /// </summary>
+    public float WaterSsrMaxDistance
+    {
+        get;
+        set => field = value >= 0f && float.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The water SSR distance must be finite and at least 0.");
+    }
+
+    /// <summary>
     /// How finely volumetric fog is marched (G8e.3, ADR 0276; <c>rendering.volumetricFogQuality</c>; default
     /// <see cref="VolumetricFogQuality.High"/>: half resolution, 24 steps; Medium: quarter resolution, 12). Every view;
     /// applies from the next frame (the new tier starts its own history).
@@ -1139,6 +1149,7 @@ public sealed class RenderServer : IServer
             }
 
             meshes.WaterSsr = WaterSsr;
+            meshes.WaterSsrMaxDistance = WaterSsrMaxDistance;
             meshes.DrawTransparent(draws, cb);
             draws.Scene = null;
         }

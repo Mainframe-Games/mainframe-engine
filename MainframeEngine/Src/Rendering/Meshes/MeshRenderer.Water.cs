@@ -25,6 +25,9 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>Screen-space reflection quality of refracting water (<see cref="RenderServer.WaterSsr"/>).</summary>
     internal WaterSsrQuality WaterSsr { get; set; } = WaterSsrQuality.Low;
 
+    /// <summary>How far water's screen-space reflections reach, in metres (<see cref="RenderServer.WaterSsrMaxDistance"/>; 0 = the tier's).</summary>
+    internal float WaterSsrMaxDistance { get; set; }
+
     private void CreateWaterSceneResources()
     {
         _sceneSetLayout = PipelineBuilder.CreateSetLayout(_ctx,
@@ -62,7 +65,7 @@ internal sealed unsafe partial class MeshRenderer
         var set = view.Scene?.WaterSet ?? _sceneFallbackSet;
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 3, 1, &set, 0, null);
 
-        var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr);
+        var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr, WaterSsrMaxDistance);
         vk.CmdPushConstants(cb, _waterScenePipelineLayout, FrameContext.PushConstantStages, 0, WaterScenePush.Size, &push);
     }
 
@@ -85,12 +88,29 @@ internal sealed unsafe partial class MeshRenderer
             _ => Vector4.Zero,
         };
 
-        public static WaterScenePush For(Material material, WaterSceneTextures? scene, WaterSsrQuality quality)
+        /// <summary>
+        /// <see cref="SsrSettings(WaterSsrQuality)"/> reaching <paramref name="maxDistance"/> metres (ADR 0299): 0, or a
+        /// distance no longer than the tier's, keeps the tier exactly; a longer one scales the steps with it (64 at most, so
+        /// each step keeps its length on screen until the cap) and adds 2 refinements (8 at most).
+        /// </summary>
+        public static Vector4 SsrSettings(WaterSsrQuality quality, float maxDistance)
+        {
+            var tier = SsrSettings(quality);
+            if (tier.X <= 0f || !(maxDistance > tier.Z))
+                return tier;
+            var steps = MathF.Min(MathF.Ceiling(tier.X * maxDistance / tier.Z), MaxSsrSteps);
+            return new Vector4(steps, MathF.Min(tier.Y + 2f, MaxSsrRefinements), maxDistance, tier.W);
+        }
+
+        /// <summary>The most march steps and refinements a long <see cref="WaterSsrMaxDistance"/> gives.</summary>
+        public const float MaxSsrSteps = 64f, MaxSsrRefinements = 8f;
+
+        public static WaterScenePush For(Material material, WaterSceneTextures? scene, WaterSsrQuality quality, float maxDistance = 0f)
         {
             var push = new WaterScenePush
             {
                 Refraction = new Vector4(0f, 0f, scene is null ? 0f : scene.MipCount - 1, scene is null ? 0f : 1f),
-                Ssr = SsrSettings(quality),
+                Ssr = SsrSettings(quality, maxDistance),
                 Extra = new Vector4(WaterSceneReactivity, 0f, 0f, 0f),
             };
             if (material is WaterMaterial3D water)
