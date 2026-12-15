@@ -37,6 +37,18 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
 - The sub-viewport check first read its capture in the frame it was requested: the read-back arrives a few frames
   later.
 
+## State changes
+
+- `docs/milestones.md`: none (issue #259 has no milestone row).
+- `current-state.md`: screen-space reflections shipped (ADR 0299): water's Hi-Z trace to the screen edge with a back-face
+  test, `rendering.waterSsrMaxDistance`, opt-in opaque PBR SSR (`PostProcessProfile.SsrEnabled`); the opaque trace's
+  cost (5.5–7.5 ms on the M5, target 1.0 ms) waits on the owner's choice.
+
+## Next
+
+- The owner's choice for the opaque trace's cost: a half-resolution trace, a lower budget, or a pipeline variant
+  without `MF_SCREEN_REFLECTIONS` for worlds without SSR.
+
 ## Verified
 
 - `just build`, the Release `-warnaserror` build, `just format-check`, `just shaders` + `just shaders-check` (every
