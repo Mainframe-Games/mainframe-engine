@@ -92,6 +92,17 @@ public class TaaTests
     }
 
     [Fact]
+    public void AMovingPaneOfGlassLeavesNoTrail()
+    {
+        // Glass writes no depth or motion vectors: the wall behind it lends it both, and the temporal moments there once
+        // kept the glass's colour in the clip box after it moved on (the Demo's glass smeared and shook while orbiting).
+        // Its mark in the scene alpha (BlendMode.AlphaMarked) keeps the moments out; self-checked like taa-ghost.
+        var result = HostRunner.Run("taa-ghost-glass", Output("taa-ghost-glass"), "--capture", "30,60", "--aa", "taa", "--hidden");
+        Gates.AssertValidationClean(result);
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+    }
+
+    [Fact]
     public void HistoryResetsOnCutsCameraSwitchesAndResizes()
     {
         var result = HostRunner.Run("taa-ghost", Output("taa-ghost-cuts"), "--count", "1", "--capture", "60", "--aa", "taa",

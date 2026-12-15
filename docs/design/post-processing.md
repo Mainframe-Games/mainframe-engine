@@ -259,7 +259,7 @@ orthographic projections. Motion vectors are unjittered, so a still scene with j
 | Disocclusion | the history's alpha is the view depth of its closest sample; the history is dropped when **no** texel of the 3 × 3 around `previousUv` stored the depth this pixel's closest sample had last frame (`DepthPrevious` row of inverse VP × last VP), within 15 % (`DepthTolerance`). The 3 × 3 keeps thin needles (in some texels one frame, not the next) from counting as disocclusions; without the test a swaying branch leaves a translucent copy of itself |
 | History | a 5-tap Catmull–Rom (bilinear sampler) |
 | Clip | towards the 3 × 3's variance box in YCoCg (Salvi: mean ± 1.25 σ, inside min/max), Playdead's clip towards the centre; the box also reaches the **temporal moments**' mean ± 0.75 σ (below) where the history texel saw this pixel's depth |
-| Temporal moments | the history's second attachment: an exponential mean (YCoCg, weighted space) and variance of the reconstruction, weight `MomentFeedback` 0.5, reprojected like the colour and restarted without history. Thin detail that aliases coherently (an edge-on checkered face, strips at a grazing angle: every sample of the 3 × 3 flips with the jitter) shows one colour in the whole neighbourhood on some frames, and the spatial box alone clipped the converged history to it every other frame: the Demo's Basic 3D box top swung by up to 195 / 255 under a still camera. The moments span every colour the jitter cycle showed (`taa-flicker`); a real change (a shadow sweeping over still ground) raises the variance for a frame or two only |
+| Temporal moments | the history's second attachment: an exponential mean (YCoCg, weighted space) and variance of the reconstruction, weight `MomentFeedback` 0.5, reprojected like the colour and restarted without history. Thin detail that aliases coherently (an edge-on checkered face, strips at a grazing angle: every sample of the 3 × 3 flips with the jitter) shows one colour in the whole neighbourhood on some frames, and the spatial box alone clipped the converged history to it every other frame: the Demo's Basic 3D box top swung by up to 195 / 255 under a still camera. The moments span every colour the jitter cycle showed (`taa-flicker`); a real change (a shadow sweeping over still ground) raises the variance for a frame or two only. Not under glass (below): a pixel any blended surface covers now or covered last frame (its moments' variance marked `-64`, negative through the bilinear fetch at the edge) clips to the spatial box alone |
 | Blend | Karis: everything above runs on `c / (1 + exposure · luma)`, unweighted at the end; feedback `FeedbackStill` 0.94 (≈ 17 frames), down to `FeedbackMoving` 0.88 at 8 px/frame, and to `FeedbackReactive` 0.2 where the scene alpha marks water |
 | No history | first frame, resize, cut, disocclusion: a softer 3 × 3 reconstruction (`exp(−2.29 d²)`), which hides the single sample's aliasing and the dithered alpha's noise until the history builds up |
 
@@ -300,6 +300,17 @@ replaces the pixel (`BlendMode.ColorOnlyReactive`: `rgb = src`, `a = dst · (1 �
 edge, so the resolve keeps ≈ 0.31 of the history there: the ripples and the refracted bed do not smear, and the
 screen-space reflection's jittered march (interleaved gradient noise shifted per jitter sample) still averages over a few
 frames (`water-ssr --count 1` checks the reflection survives). Waterfalls and spray cards blend with `AlphaReactive`.
+
+**Glass (the presence mark).** Other blended meshes in the main scene pass (transparent `StandardMaterial3D`s: glass)
+blend with `BlendMode.AlphaMarked`: straight alpha for the colour, `a = dst · (1 − 1/64)` from a blend constant
+(`PipelineBuilder.PresenceMark`), whatever their own alpha. They write no depth or motion vectors either, so the
+same-depth test and the temporal moments judged them by the opaque surface behind: after the moments landed, the glass's
+colour stayed in the clip box of the pixels it had just left and its edges smeared into the background while the camera
+orbited (`taa-ghost-glass`: a half-transparent pane sliding over a wall, 3690 trail pixels without the mark). The mark
+keeps the moments out where glass is or was; the reactive feedback drops by only ≈ 0.01 there, since water's full cut
+under glass brought back the flicker of the checkered top seen through it (33 pixels over 20 instead of 9, Demo at
+20°). Measured against the frame without anti-aliasing while orbiting, the Demo's glass is back to where it was before
+the moments (sphere 3765 pixels over 48 against 3748, banner 4462 against 4350; 8907 and 6422 with the smear).
 
 **Dithered cutouts.** `FoliageMaterial3D.AlphaDither` (tree leaves from `TreeMaterials`, the Forest's ferns): with
 TAA on (the frame is jittered), the cutout keeps a fragment when its coverage, `(alpha − cutoff) / fwidth(alpha) + 0.5`,
@@ -664,8 +675,9 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 
 - Sub-viewports without `PostProcessing` have no post effects, prepass or velocity. Hidden editor tabs keep their post state (TAA history, pool).
 - What the prepass does not draw has no velocity of its own (see above). Water, falls and spray mark themselves reactive
-  for TAA; particles (G6.3), Spine and transparent `StandardMaterial3D`s do not yet, so they may smear under TAA when
-  they animate.
+  for TAA and transparent `StandardMaterial3D`s mark their presence; particles (G6.3) and Spine do not yet, so they may
+  smear under TAA when they animate. Glass edges are still reprojected by the motion of what is behind them, so they
+  can lag a little while the camera moves.
 - TAA softens the image a little in motion (the sharpen restores some of it); the dithered alpha's noise shows for a
   frame or two where a branch uncovers leaves (the softer no-history reconstruction hides most of it); the Karis
   weighting uses the project exposure, not auto exposure's.

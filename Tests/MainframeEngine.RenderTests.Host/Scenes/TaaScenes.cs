@@ -144,6 +144,12 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
     private static readonly Color Wall = Color.FromArgb(255, 120, 124, 128);
     private static readonly Color Red = Color.FromArgb(255, 230, 40, 30);
 
+    /// <summary>
+    /// The box is a half-transparent pane of glass (taa-ghost-glass): it writes no depth or motion vectors, so only the
+    /// scene alpha's mark tells TAA where it is, and its trail must be the wall too.
+    /// </summary>
+    public bool Glass { get; init; }
+
     private Camera3D _camera = null!;
     private Camera3D _second = null!;
     private MeshInstance3D _box = null!;
@@ -169,7 +175,9 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
             Name = "Box",
             Position = new Vector3(StartX, 0f, 0f),
             Mesh = new BoxMesh { Size = new Vector3(BoxSize) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = Red, ShadingMode = ShadingMode.Unshaded },
+            MaterialOverride = Glass
+                ? new StandardMaterial3D { AlbedoColor = Color.FromArgb(128, Red), Transparency = AlphaMode.Blend, ShadingMode = ShadingMode.Unshaded }
+                : new StandardMaterial3D { AlbedoColor = Red, ShadingMode = ShadingMode.Unshaded },
         };
         scene.AddChild(_box);
         Tree.ChangeScene(scene);
@@ -229,7 +237,7 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
             Fail($"Frame {_frame}: the box's trail is not the wall: {off} of {pixels} pixels differ by more than 3, worst {worst}.");
 
         var centre = Pixel(capture, (int)((min.X + max.X) / 2), (int)((min.Y + max.Y) / 2));
-        if (centre.R < centre.G + 120)
+        if (centre.R < centre.G + (Glass ? 60 : 120)) // half red over the grey wall
             Fail($"Frame {_frame}: the box's centre is not red: {centre} (capture {capture.Width}x{capture.Height}, swapchain " +
                  $"{Vulkan.SwapchainExtent.Width}x{Vulkan.SwapchainExtent.Height}, render scale {Vulkan.Scaling3DScale}, rendered frame {RenderedFrameCount}).");
     }

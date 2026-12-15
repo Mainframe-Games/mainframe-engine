@@ -1825,6 +1825,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 // ADR 0166: water in the main scene pass marks the scene alpha (TAA's reactive mask); sub-viewports keep theirs.
                 : key.Shaders is ShaderSetId.MeshWater or ShaderSetId.MeshWaterfall or ShaderSetId.MeshSpray &&
                   key.RenderPass == _ctx.RenderPass.Handle ? BlendMode.AlphaReactive
+                // Other blended surfaces (glass) mark only where they are: they write no depth or motion vectors, and TAA
+                // must not judge them by the opaque surface behind (its temporal moments, Taa.vk.frag).
+                : key.RenderPass == _ctx.RenderPass.Handle ? BlendMode.AlphaMarked
                 : BlendMode.Alpha,
         };
 

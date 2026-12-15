@@ -52,6 +52,7 @@ static const float kMaxInput = 65000.0;    // keeps infinities (an over-bright s
 static const float kWideFalloff = -2.29;   // exp(-2.29 d^2): Unreal's Gaussian fit of a Blackman-Harris window
 static const float kMomentFeedback = 0.5;  // the temporal moments' history weight (TaaEffect.MomentFeedback)
 static const float kTemporalSpread = 0.75;  // the clip box reaches the temporal mean +- this many standard deviations (TaaEffect.TemporalSpread)
+static const float kNoMoments = -64.0;     // the moments' variance where a blended surface covered the pixel: unusable next frame
 
 struct TaaOutput
 {
@@ -191,7 +192,13 @@ TaaOutput main(float4 fragCoord : SV_Position)
     // dithered alpha's noise for a frame or more: the softer reconstruction hides both until the history builds up.
     float3 result = wide;
     float3 currentYCoCg = rgbToYCoCg(current);
-    float4 momentsOut = float4(currentYCoCg, 0.0); // without history the moments start again
+    // Reactive pixels: water, and every blended surface in the main view (glass), marked in the scene alpha. They write
+    // no depth and no motion vectors, so the depth test and the reprojection judge them by the opaque surface behind.
+    float reactive = saturate(1.0 - sceneColor.Load(int3(clamp(centre, int2(0), last), 0)).a);
+    // Without history the moments start again. Under a blended surface they are not used and are marked unusable for
+    // the next frame (kNoMoments: negative even through the bilinear fetch at its edge), or the pixels a pane of glass
+    // leaves would keep its colour in the box.
+    float4 momentsOut = float4(currentYCoCg, reactive > 0.0 ? kNoMoments : 0.0);
     bool useHistory = (pc.flags & 1u) != 0u && all(previousUv >= float2(0.0)) && all(previousUv <= float2(1.0));
     int2 previousTexel = int2(previousUv * pc.outputSize);
     int2 lastOutput = int2(pc.outputSize) - 1;
@@ -237,9 +244,9 @@ TaaOutput main(float4 fragCoord : SV_Position)
         // in the whole 3 x 3 on some frames: the spatial box alone then clips the converged history to that colour
         // every other frame and the pixel flickers. The box also reaches the temporal mean +- its spread, which covers
         // every colour the jitter cycle shows; a real change raises the variance for a few frames only.
-        if (sameSurface)
+        float4 previousMoments = moments.SampleLevel(previousUv, 0.0);
+        if (sameSurface && reactive <= 0.0 && previousMoments.a >= 0.0)
         {
-            float4 previousMoments = moments.SampleLevel(previousUv, 0.0);
             float3 delta = currentYCoCg - previousMoments.rgb;
             float3 temporalMean = previousMoments.rgb + (1.0 - kMomentFeedback) * delta;
             float variance = kMomentFeedback * (previousMoments.a + (1.0 - kMomentFeedback) * dot(delta, delta));
@@ -253,8 +260,7 @@ TaaOutput main(float4 fragCoord : SV_Position)
 
         float speed = length(velocity * pc.outputSize);
         float feedback = lerp(pc.feedbackStill, pc.feedbackMoving, saturate(speed / pc.movingPixels));
-        // Reactive pixels (water: animated, blended over a bed whose motion vectors it does not share) keep less history.
-        float reactive = saturate(1.0 - sceneColor.Load(int3(clamp(centre, int2(0), last), 0)).a);
+        // Reactive pixels (water, glass: blended over a surface whose motion vectors they do not share) keep less history.
         feedback = lerp(feedback, min(feedback, pc.feedbackReactive), reactive);
         result = lerp(current, max(previous, float3(0.0)), feedback);
     }

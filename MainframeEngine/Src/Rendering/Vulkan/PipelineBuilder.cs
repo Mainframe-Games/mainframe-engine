@@ -29,6 +29,14 @@ internal enum BlendMode : byte
     AlphaReactive,
 
     /// <summary>
+    /// Straight alpha that marks its presence in the destination alpha by a fixed <see cref="PipelineBuilder.PresenceMark"/>:
+    /// <c>rgb = src·a + dst·(1−a)</c>, <c>a = dst·(1−mark)</c>. Glass and other blended meshes in the main view: they write no
+    /// depth or motion vectors, and TAA must know where they are without keeping much less of their history (water's
+    /// <see cref="AlphaReactive"/> does that).
+    /// </summary>
+    AlphaMarked,
+
+    /// <summary>
     /// The colour replaces the destination, the source alpha marks reactivity: <c>rgb = src</c>, <c>a = dst·(1−src.a)</c>.
     /// Refracting water in the main view (ADR 0173): it composes what lies behind it from the scene copy itself, and its
     /// alpha says how much TAA's history to drop there.
@@ -89,6 +97,12 @@ internal readonly record struct PipelineState()
 internal static unsafe class PipelineBuilder
 {
     private static readonly nint EntryPoint = SilkMarshal.StringToPtr("main"); // process lifetime
+
+    /// <summary>
+    /// How much a <see cref="BlendMode.AlphaMarked"/> surface takes off the scene alpha (exact in RGBA16F): TAA sees it as
+    /// reactive (<c>Taa.vk.frag</c>) and keeps nearly all of its history (the reactive weight scales with the mark).
+    /// </summary>
+    public const float PresenceMark = 1f / 64f;
 
     public static Pipeline Create(IVulkanContext ctx, in PipelineState state, PipelineLayout layout, RenderPass renderPass,
         string vertexSpv, string fragmentSpv,
@@ -168,6 +182,7 @@ internal static unsafe class PipelineBuilder
                 AttachmentCount = (uint)attachmentCount,
                 PAttachments = blendAttachments,
             };
+            colorBlend.BlendConstants[3] = 1f - PresenceMark; // AlphaMarked's destination alpha factor
             var dynamicStates = stackalloc DynamicState[] { DynamicState.Viewport, DynamicState.Scissor };
             var dynamicState = new PipelineDynamicStateCreateInfo
             {
@@ -234,6 +249,17 @@ internal static unsafe class PipelineBuilder
                 ColorBlendOp = BlendOp.Add,
                 SrcAlphaBlendFactor = BlendFactor.Zero,
                 DstAlphaBlendFactor = BlendFactor.OneMinusSrcAlpha,
+                AlphaBlendOp = BlendOp.Add,
+                ColorWriteMask = all,
+            },
+            BlendMode.AlphaMarked => new()
+            {
+                BlendEnable = true,
+                SrcColorBlendFactor = BlendFactor.SrcAlpha,
+                DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha,
+                ColorBlendOp = BlendOp.Add,
+                SrcAlphaBlendFactor = BlendFactor.Zero,
+                DstAlphaBlendFactor = BlendFactor.ConstantAlpha,
                 AlphaBlendOp = BlendOp.Add,
                 ColorWriteMask = all,
             },
