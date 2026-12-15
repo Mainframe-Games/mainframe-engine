@@ -267,8 +267,9 @@ Foliage, impostors and their prepasses and casters bind nothing new: the colour 
 is a vertex buffer, the thickness and impostor detail maps use the emission slot, and moss and detail normals reuse the
 normal map. The limit that binds on MoltenVK is the **sampler** count (`maxPerStageDescriptorSamplers` 16; sampled
 images are 256 per stage on Apple GPUs, `vulkaninfo`): ADR 0175's terrain macro texture (set 0 binding 7) is a sampled
-image without a sampler, so the water-scene layout is at 17 images and still 14 samplers; the terrain splat set, whose
-splat maps are the layers of one array, is at 16 images and 14 samplers.
+image without a sampler, as is the water scene copy's fp32 depth (ADR 0298), so the water-scene layout is at 18 images
+and still 14 samplers; the terrain splat set, whose splat maps are the layers of one array, is at 16 images and 14
+samplers.
 
 ### WaterMaterial3D (ADR 0159)
 

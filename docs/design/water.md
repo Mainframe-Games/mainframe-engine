@@ -225,11 +225,13 @@ and every `SubViewport` (`targets.Hdr`, so the editor shows it as the game) have
 they draw refracting water. Views without refracting water are untouched.
 
 **The copy** (`WaterSceneTextures`, `Src/Rendering/Water/`): one `R16G16B16A16_SFLOAT` image of up to 6 levels at the
-target's size, rgb = HDR colour, a = linear view depth in metres (the sky is 60 000), built with fragment passes
-(`Post/Fullscreen.vk.vert`):
+target's size, rgb = HDR colour, a = linear view depth in metres (the sky is 60 000), and an `R32_SFLOAT` image of
+level 0's view depth at full precision (ADR 0298), built with fragment passes (`Post/Fullscreen.vk.vert`):
 
 - `Water/SceneCopy`: level 0 = `Load` of the scene colour and depth; the depth is linearised through the view's
-  inverse projection (set 0, so perspective, orthographic and jittered projections are exact);
+  inverse projection (set 0, so perspective, orthographic and jittered projections are exact) and written twice: to
+  the chain's alpha (fp16, for the coarser levels) and to the fp32 image (its second colour target). Every read of
+  level 0's depth (`sceneDepthAt(p, 0)`: the column, the bent lookup, spray's soft edge) takes the fp32 one;
 - `Water/SceneDownsample`: each further level averages the colour of the 2 × 2 below it and keeps the **minimum** depth
   (a ray against a coarse level never steps through thin geometry).
 
@@ -238,8 +240,9 @@ Recreated through the deletion queue when the target's size or images change; re
 
 **Bindings.** Refracting water draws with `ShaderSetId.MeshWaterScene` and a pipeline layout of its own: sets 0–2 are
 the mesh layout's (frame, shadows, the material's usual set 2; the caustic pattern in the emission slot) and **set 3**
-is the copy (one combined image sampler, trilinear clamp). The fragment stage: frame 7 + shadows 3 (one point cube array
-since ADR 0285) + material 4 + copy 1 = 15 sampled images, 12 samplers (MoltenVK's and the Android baseline's 16 each). The
+is the copy (binding 0, a combined image sampler, trilinear clamp) and level 0's fp32 depth (binding 1, a sampled image
+without a sampler, read with `Load`). The fragment stage: frame 7 + shadows 3 (one point cube array since ADR 0285) +
+material 4 + copy 2 = 16 sampled images, 12 samplers (MoltenVK's and the Android baseline's 16 each). The
 material's extra parameters and the view's quality ride in a 64-byte push block (`MeshRenderer.WaterScenePush`,
 `include/water_scene.slang`), pushed per material run. Set 3 is bound again with every such material (binding set 2
 with the mesh layout disturbs it). Without a copy (the object-ID pass, a view that did not split) the same material
@@ -459,10 +462,14 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
   t / period)`; a narrow band of b adds to the foam mask, faded by `1 − column / depth`. Lines of constant b move toward
   shallower water, so bands run up the beach and over the reef. With `RefractionEnabled` the column is the scene depth's
   (a plain plane gets surf); without it, `Custom0.x`.
-- **Surf distance:** the refraction copy stores view depth in fp16 (its alpha, ADR 0173): steps of 0.25 m at 260 m and
-  2 m at 2300 m, coarser than a 1.2 m surf column. Surf bands therefore hold up close (tested at 70 m) and fade into
-  aliasing beyond about 200 m. An fp32 depth for level 0 of the copy would lift this
-  ([Not yet](#not-yet)).
+- **Surf distance:** the column comes from the scene copy's level-0 depth in fp32 ([Scene textures](#scene-textures)).
+  The chain's fp16 alpha alone stepped 0.25 m at 260 m and 2 m at 2300 m, coarser than a 1.2 m surf column, and the
+  surf vanished beyond about 200 m. Far away a pixel spans several bands (a band is about 1 m wide, 5 to 8 m apart on
+  the test reef, and a pixel 8 m from 2300 m at 480 × 270): once the band phase changes by more than 0.1 across a
+  pixel (`ddx`/`ddy` of `column / depth × bands`), 16 stratified phases across it (a whole period at most) are
+  averaged, each one's foam rather than its mask, since the coverage curve is not linear. Unfiltered, the surf aliased
+  into the few pixels whose centres fell on a band. The reef's surf brightens the sea as much at 2300 m as at 70 m
+  (within ±25 %, `ocean-surf`).
 
 ### `Ocean3D`
 
@@ -519,8 +526,8 @@ queue instead of creating a new one (the grid moves every frame the camera cross
 - **The clock advances before the tick**, not after: the rendered value is the same.
 - **Tests measure differently:** the tiling metric high-passes relative to the local mean, with waves off (Gerstner
   waves correlate with themselves), an overhead sun and roughness 0.25 (a wide glint that shows the ripples); the wind
-  test uses an overhead sun (the sun's azimuth biased the structure tensor). Surf is tested at 70 m only, and coverage
-  with distance on a `Custom0` foam plane (5 m vs 2300 m), because of the fp16 scene-copy depth. The reef is a sloped
+  test uses an overhead sun (the sun's azimuth biased the structure tensor). Coverage with distance is tested on a
+  `Custom0` foam plane (5 m vs 2300 m); surf with distance came later, once the copy had an fp32 depth. The reef is a sloped
   ridge with a 0.5 m crest; the cracks scene shows a red floor 40 m down through absorbing water, not a red clear
   colour (the sky covers the clear colour).
 - **No GPU pass timing:** the render host has no per-pass GPU zone for water. Frame time instead (MoltenVK, M-series,
@@ -561,9 +568,8 @@ spray (G6.3). Refracted transparent surfaces behind water are not
 in the copy (as in Godot). Pond surfaces have no LOD levels. Buoyancy stays a sample.
 
 The ocean's G8c.12 ([future/water.md](future/water.md#g8c12-later-each-only-when-a-game-asks)): whitecaps,
-shallow-water damping, FFT waves, per-view grids. Also not yet: surf beyond about 200 m (an fp32 depth for level 0 of
-the scene copy), distance-stable foam for rivers and ponds (it would move their goldens), and an `OceanWaves`
-benchmark in `baseline.json`.
+shallow-water damping, FFT waves, per-view grids. Also not yet: distance-stable foam for rivers and ponds (it would
+move their goldens), and an `OceanWaves` benchmark in `baseline.json`.
 
 ## Tests
 
@@ -609,10 +615,15 @@ host scenes `ocean-*`; an island with a beach, a lagoon and a reef, a 40 km plan
 strategy view at 70 m, 260 m and 2300 m (`ocean`) and of `Ocean3D`'s waves (`ocean-waves`); no ripple repeat
 straight down at all three heights (autocorrelation under 0.2) while today's look scores above 0.5 (`ocean-tiling`,
 `ocean-tiling-today`); crests turning 90° ± 15° with the wind; a calm sea with `WindResponse` 1 and no wind equal to
-one without waves; surf on the beach and reef and none in the lagoon at 70 m; foam coverage within ±25 % from 5 m and
+one without waves; surf on the beach and reef and none in the lagoon at 70 m, and the reef's surf brightening the sea
+at 2300 m within ±25 % of that at 70 m (`ocean-surf`: straight above the reef, the mean over ten band phases at 70 m
+and ten sub-pixel camera offsets at 2300 m; 0 with the fp16 depth, −33 % to +78 % with unfiltered bands); foam
+coverage within ±25 % from 5 m and
 2300 m; no edge bands with `RibbonEdgeFoam` off; queries matching the rendered surface; no cracks over 120 frames of
 flight; 0 B per frame while flying and zooming (after one fly cycle uploads every variant); no validation warnings
-through a resize. The existing water and terrain goldens did not move.
+through a resize. The existing water and terrain goldens did not move. The `ocean` goldens were re-recorded when the
+copy's level-0 depth became fp32: continuous bands at 70 m, no depth-step rows in the lagoon at 260 m and no stepped
+rungs over the reef at 2300 m (the band filter moves them by a pixel or two); the other water goldens did not move.
 
 ## Related
 

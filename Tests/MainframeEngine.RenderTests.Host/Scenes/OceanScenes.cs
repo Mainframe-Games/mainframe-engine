@@ -19,7 +19,7 @@ public enum OceanTest
     Wind,
     /// <summary>WindResponse 1 in a calm: the frame equals one without waves.</summary>
     Calm,
-    /// <summary>Surf on a plain plane over a beach and a reef ridge, from 70 m.</summary>
+    /// <summary>Surf on a plain plane over a beach and a reef ridge, from 70 m and 2300 m.</summary>
     Surf,
     /// <summary>
     /// Distance-stable foam: a plane whose <c>Custom0</c> carries a 50 m column and vertex foam 0.5 (refraction off), from
@@ -299,10 +299,18 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 _sea.WaveHeight = f <= 10 ? 1.5f : 0f;
                 break;
             case OceanTest.Surf:
-                // Frames 10 and 20: with foam, then without, one surf period apart (10 frames at the host's fixed 60 fps).
+                // Frame 10 with foam and 20 without, 70 m above the lagoon. Then straight above the reef: frames 21-30 at
+                // 70 m with foam (one surf period: 10 frames at the host's fixed 60 fps, so ten phases of the bands) and 31
+                // without; frames 40-59 at 2300 m in pairs, with foam then without, the camera moved 0.8 m along X each
+                // pair (a tenth of a pixel at 480 × 270: the surf is 3 pixels across there).
                 _sea.SurfPeriod = 1f / 6f;
-                _sea.FoamStrength = f <= 10 ? 1f : 0f;
-                Down(10f, 70f, 0f);
+                _sea.FoamStrength = f is <= 10 or >= 21 and <= 30 || f >= 40 && f % 2 == 0 ? 1f : 0f;
+                if (f <= 20)
+                    Down(10f, 70f, 0f);
+                else if (f <= 31)
+                    Down(ReefCrest, 70f, 0f);
+                else
+                    Down(ReefCrest + FarShift(f), 2300f, 0f);
                 break;
             case OceanTest.Coverage:
                 // Frames 10/20 at 5 m and 30/40 at 2300 m, with foam and then without.
@@ -366,7 +374,7 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
             case OceanTest.Calm when _frame == 20:
                 CheckCalm();
                 break;
-            case OceanTest.Surf when _frame == 20:
+            case OceanTest.Surf when _frame == 59:
                 CheckSurf();
                 break;
             case OceanTest.Coverage when _frame == 40:
@@ -471,7 +479,32 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
             Fail($"Only {reef:P1} of the reef crest has foam.");
         if (lagoon > 0.005f)
             Fail($"{lagoon:P1} of the lagoon (3 m deep, beyond the surf depth) has foam.");
+
+        // 2300 m: the reef's surf (the column under 1.2 m: x 41.6 to 64 m, 3 pixels across at 480 × 270) keeps its
+        // foam. Measured as the mean brightening, as in CheckCoverage (far away each pixel mixes foam and water, so a
+        // thresholded share would shrink with distance), over the pixels whose centres see x 30 to 75 m (the surf with
+        // foam-free margins), straight above the reef at both heights (an oblique view's Fresnel brightens the water
+        // under the foam). At 70 m over ten phases of the bands (the window holds 1.75 band periods); at 2300 m over ten
+        // sub-pixel camera offsets (3 pixel centres sample the surf's profile). With the copy's depth in fp16 (2 m steps
+        // there) the surf vanished; with unfiltered bands it aliased into the few pixels whose centres fell on a band.
+        var reefNear = 0f;
+        Down(ReefCrest, 70f, 0f);
+        for (uint frame = 21; frame <= 30; frame++)
+            reefNear += OceanMetrics.FoamAmountByCentres(_camera, _captures[frame], _captures[31], 30f, 75f, -20f, 20f) / 10f;
+        var reefFar = 0f;
+        for (uint frame = 40; frame <= 58; frame += 2)
+        {
+            Down(ReefCrest + FarShift(frame), 2300f, 0f);
+            reefFar += OceanMetrics.FoamAmountByCentres(_camera, _captures[frame], _captures[frame + 1], 30f, 75f, -300f, 300f) / 10f;
+        }
+
+        Log.Info($"Ocean surf on the reef: mean brightening {reefNear:0.00} at 70 m, {reefFar:0.00} at 2300 m");
+        if (!(reefNear > 0f) || MathF.Abs(reefFar / reefNear - 1f) > 0.25f)
+            Fail($"The reef's surf brightens the sea by {reefNear:0.00} at 70 m and {reefFar:0.00} at 2300 m (more than ±25 %).");
     }
+
+    // The 2300 m surf frames' camera offset along X: 0.8 m per pair from frame 40.
+    private static float FarShift(uint frame) => frame < 40 ? 0f : (frame - 40) / 2 * 0.8f;
 
     private void CheckCoverage()
     {
@@ -717,6 +750,41 @@ internal static class OceanMetrics
             count++;
             sum += LinearLum(foam, i) - LinearLum(none, i);
         });
+        return count > 0 ? sum / count * 255f : 0f;
+    }
+
+    /// <summary>
+    /// <see cref="FoamAmount"/> over the pixels whose centres see the plane y = 0 inside [x0, x1] × [z0, z1]: a fixed
+    /// world area at any distance (no pixel straddling the window's edge counted in full; the surf is 3 pixels across at
+    /// 2300 m).
+    /// </summary>
+    public static float FoamAmountByCentres(Camera3D camera, FrameCapture foam, FrameCapture none, float x0, float x1, float z0, float z1)
+    {
+        var render = camera.SyncRenderCamera((float)foam.Width / foam.Height);
+        Matrix4x4.Invert(render.ViewMatrix * render.ProjectionMatrix, out var inverse);
+        var count = 0;
+        var sum = 0f;
+        for (var y = 0; y < foam.Height; y++)
+        {
+            for (var x = 0; x < foam.Width; x++)
+            {
+                var ndcX = (x + 0.5f) / foam.Width * 2f - 1f;
+                var ndcY = 1f - (y + 0.5f) / foam.Height * 2f;
+                var a = Vector4.Transform(new Vector4(ndcX, ndcY, 1f, 1f), inverse);
+                var b = Vector4.Transform(new Vector4(ndcX, ndcY, 0.5f, 1f), inverse);
+                var pa = new Vector3(a.X, a.Y, a.Z) / a.W;
+                var pb = new Vector3(b.X, b.Y, b.Z) / b.W;
+                if (MathF.Abs(pb.Y - pa.Y) < 1e-6f)
+                    continue;
+                var hit = pa + (pb - pa) * (-pa.Y / (pb.Y - pa.Y));
+                if (hit.X < x0 || hit.X > x1 || hit.Z < z0 || hit.Z > z1)
+                    continue;
+                var i = y * foam.Width + x;
+                count++;
+                sum += LinearLum(foam, i) - LinearLum(none, i);
+            }
+        }
+
         return count > 0 ? sum / count * 255f : 0f;
     }
 
