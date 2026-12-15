@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
@@ -10,8 +11,9 @@ namespace MainframeEngine;
 /// with the regular instanced pipelines. It holds every instance; the draw takes the first
 /// <see cref="MultiMesh.DrawnInstanceCount"/>. Rebuilt only when the multimesh's content (mesh, count, transforms), the
 /// node's transform or the mesh bounds change; a <see cref="MultiMesh.VisibleInstanceCount"/> change only updates
-/// <see cref="Count"/> and the bounds (0 B), and a steady frame costs one comparison. A rebuild creates a new buffer and
-/// retires the old one through the deletion queue, so frames in flight keep reading theirs.
+/// <see cref="Count"/> and the bounds (0 B), and a steady frame costs one comparison. A rebuild with the instance count
+/// unchanged rewrites the buffer through the upload queue (0 B: the copy is recorded after earlier frames' reads);
+/// otherwise it creates a new buffer and retires the old one through the deletion queue.
 /// With a <see cref="MultiMesh.GpuInstances"/> source it draws the source's buffers instead, with one indirect command
 /// per surface that it owns (<see cref="Indirect"/>; docs/design/compute.md#gpu-instance-sources).
 /// </summary>
@@ -157,15 +159,19 @@ internal sealed unsafe class MultiMeshGpu
             return Instances is not null && Count > 0;
         }
 
+        // The same multimesh with as many instances: rewrite the buffer in place through the upload queue (0 B), which
+        // records the copy after earlier frames' reads of it.
+        var count = multimesh.InstanceCount;
+        var reuse = Instances is not null && ReferenceEquals(multimesh, _source) && count == _uploaded;
         _source = multimesh;
         _version = multimesh.Version;
         _contentVersion = multimesh.ContentVersion;
         _model = model;
         _meshBounds = meshBounds;
         _objectId = objectId;
-        Release();
+        if (!reuse)
+            Release();
 
-        var count = multimesh.InstanceCount;
         WorldBounds = multimesh.GetAabb().Transform(model);
         if (count == 0)
             return false;
@@ -179,7 +185,10 @@ internal sealed unsafe class MultiMeshGpu
             for (var i = 0; i < count; i++)
                 data[i] = new MeshInstanceData(transforms[i].ToMatrix4x4() * model, objectId,
                     custom is not null && i < custom.Length ? custom[i] : Vector4.Zero, (uint)i);
-            Instances = GpuBuffer.CreateStatic<MeshInstanceData>(_ctx, data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
+            if (reuse)
+                Instances!.Upload(MemoryMarshal.AsBytes(data.AsSpan(0, count)));
+            else
+                Instances = GpuBuffer.CreateStatic<MeshInstanceData>(_ctx, data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
         }
         finally
         {

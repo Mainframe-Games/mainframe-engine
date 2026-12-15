@@ -1,5 +1,8 @@
 using System.Numerics;
+using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Water;
 
@@ -99,5 +102,106 @@ public sealed class WaterMaterial3DTests
         var normal = WaterTextures.GenerateNormalPixels();
         for (var i = 0; i < normal.Length; i += 4)
             Assert.True(normal[i + 2] >= 160, $"texel {i / 4} has z {normal[i + 2]}");
+    }
+
+    [Fact]
+    public void OceanExportsDefaultOffAndRoundTrip()
+    {
+        var defaults = new WaterMaterial3D();
+        Assert.Equal(0f, defaults.WaveHeight);
+        Assert.False(defaults.WaveDisplacement);
+        Assert.False(defaults.AntiTiling);
+        Assert.Equal(0f, defaults.MacroVariation);
+        Assert.Equal(0f, defaults.SurfFoamDepth);
+        Assert.Equal(0f, defaults.WindResponse);
+        Assert.True(defaults.RibbonEdgeFoam);
+
+        var material = new WaterMaterial3D();
+        var version = material.Version;
+        material.WaveHeight = 1.5f;
+        material.WaveLength = 80f;
+        material.WaveChoppiness = 0.4f;
+        material.WaveSpread = 45f;
+        material.WindResponse = 1f;
+        material.WaveDisplacement = true;
+        material.AntiTiling = true;
+        material.MacroVariation = 0.35f;
+        material.SurfFoamDepth = 1.2f;
+        material.SurfPeriod = 6f;
+        material.SurfBands = 4f;
+        material.RibbonEdgeFoam = false;
+        Assert.Equal(version + 12, material.Version); // every setter raises Changed
+
+        var root = new Node3D { Name = "Root" };
+        var mesh = new MeshInstance3D { Name = "Sea", MaterialOverride = material };
+        root.AddChild(mesh);
+        mesh.Owner = root;
+        var copy = Assert.IsType<WaterMaterial3D>(PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate()
+            .GetNode<MeshInstance3D>("Sea").MaterialOverride);
+        Assert.Equal(1.5f, copy.WaveHeight);
+        Assert.Equal(80f, copy.WaveLength);
+        Assert.Equal(0.4f, copy.WaveChoppiness);
+        Assert.Equal(45f, copy.WaveSpread);
+        Assert.Equal(1f, copy.WindResponse);
+        Assert.True(copy.WaveDisplacement);
+        Assert.True(copy.AntiTiling);
+        Assert.Equal(0.35f, copy.MacroVariation);
+        Assert.Equal(1.2f, copy.SurfFoamDepth);
+        Assert.Equal(6f, copy.SurfPeriod);
+        Assert.Equal(4f, copy.SurfBands);
+        Assert.False(copy.RibbonEdgeFoam);
+    }
+
+    [Fact]
+    public void OceanPacking()
+    {
+        // Defaults: the ocean slots hold nothing the shaders act on (waterOcean() is false; the ribbon band stays).
+        var plain = MaterialParams.From(new WaterMaterial3D(), 0);
+        Assert.Equal(0f, plain.Foliage0.X);
+        Assert.Equal(new Vector4(0f, 0f, 0f, 0f), plain.Foliage1);
+        Assert.Equal(0f, plain.Foliage2.X);
+        Assert.Equal(0f, plain.Foliage2.W);
+        Assert.Equal(0f, plain.Pbr.W);
+        Assert.Equal(Vector4.Zero, plain.Foliage3);
+
+        var p = MaterialParams.From(new WaterMaterial3D
+        {
+            WaveHeight = 1.5f,
+            WaveLength = 80f,
+            WaveChoppiness = 0.4f,
+            WaveSpread = 90f,
+            WindResponse = 0.5f,
+            WaveDisplacement = true,
+            AntiTiling = true,
+            MacroVariation = 0.35f,
+            SurfFoamDepth = 1.2f,
+            SurfPeriod = 7.7f,
+            SurfBands = 4f,
+            RibbonEdgeFoam = false,
+        }, 0);
+        Assert.Equal(new Vector4(1.5f, 80f, 0.4f, MathF.PI / 2f), p.Foliage0);
+        Assert.Equal(new Vector4(0.5f, 0.35f, 1f, 1f), p.Foliage1);
+        Assert.Equal(new Vector4(1.2f, OceanWaves.ClockPeriodDivisor(7.7f), 4f, 1f), p.Foliage2);
+        Assert.Equal(Vector4.Zero, p.Foliage3);
+    }
+
+    [Fact]
+    public void TheFoamCoverageTableMatchesTheTextureAndTheShader()
+    {
+        var computed = WaterTextures.ComputeFoamCoverage(WaterTextures.GenerateFoamPixels());
+        Assert.Equal(16, WaterTextures.FoamCoverage.Length);
+        for (var i = 0; i < computed.Length; i++)
+            Assert.Equal(computed[i], WaterTextures.FoamCoverage[i], 4);
+
+        var source = File.ReadAllText(Path.Combine(TestPaths.RepositoryRoot(), "MainframeEngine", "Assets", "Shaders", "include", "water.slang"));
+        var match = Regex.Match(source, @"kFoamCoverage\[16\] = \{([^}]*)\}");
+        Assert.True(match.Success);
+        var shader = match.Groups[1].Value.Split(',').Select(v => float.Parse(v.Trim(), CultureInfo.InvariantCulture)).ToArray();
+        Assert.Equal(WaterTextures.FoamCoverage.ToArray(), shader);
+
+        // More mask, more foam; none without a mask.
+        Assert.Equal(0f, computed[0], 4);
+        for (var i = 1; i < computed.Length; i++)
+            Assert.True(computed[i] >= computed[i - 1]);
     }
 }

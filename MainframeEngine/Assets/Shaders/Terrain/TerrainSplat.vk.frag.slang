@@ -16,6 +16,7 @@
 #include "lights.slang"
 #include "fog.slang"
 #include "decals.slang"
+#include "hex_tiling.slang"
 
 static const int kMaxLayers = 12;
 
@@ -64,21 +65,6 @@ struct LayerSample
 
 // ── Hashes and noise ──────────────────────────────────────────────────────────────────────────────────────────────
 
-uint pcgHash(uint v)
-{
-    uint state = v * 747796405u + 2891336453u;
-    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
-float3 hash3(int2 p)
-{
-    uint a = pcgHash(uint(p.x) + pcgHash(uint(p.y)));
-    uint b = pcgHash(a);
-    uint c = pcgHash(b);
-    return float3(float(a), float(b), float(c)) * (1.0 / 4294967296.0);
-}
-
 float valueNoise(float2 p)
 {
     float2 i = floor(p);
@@ -107,49 +93,21 @@ LayerTexel fetchLayer(int layer, float2 uv, float2 dx, float2 dy)
     return t;
 }
 
-float2 rotate2(float2 v, float s, float c)
-{
-    return float2(c * v.x - s * v.y, s * v.x + c * v.y);
-}
-
-// Hex-tiling (Mikkelsen 2022, "Practical Real-Time Hex-Tiling", JCGT 11(2); written from the paper): the UV plane is
-// covered by a triangle grid; each of the three vertices around a point carries a random rotation and offset of the
-// texture, and the three lookups are blended with barycentric weights sharpened by a power and by the samples'
-// luminance, so seams vanish while the texture keeps its contrast. Normals are rotated back into the UV frame.
+// Hex-tiling (include/hex_tiling.slang): three rotated, offset lookups blended by sharpened barycentric weights and
+// the samples' luminance. Normals are rotated back into the UV frame.
 LayerTexel fetchLayerHex(int layer, float2 uv, float2 dx, float2 dy)
 {
-    const float kScale = 3.4641016; // 2√3: hex cells about a third of a texture repeat
-    const float2 st = uv * kScale;
-    // Skew into a grid of equilateral triangles.
-    float2 skewed = float2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
-    int2 base = int2(floor(skewed));
-    float3 t = float3(frac(skewed), 0.0);
-    t.z = 1.0 - t.x - t.y;
-    float s = t.z < 0.0 ? 1.0 : 0.0;
-    float s2 = 2.0 * s - 1.0;
-    float3 w = float3(-t.z * s2, s - t.y * s2, s - t.x * s2);
-    int2 v[3] = { base + int2(int(s), int(s)), base + int2(int(s), 1 - int(s)), base + int2(1 - int(s), int(s)) };
-
+    HexTiling h = hexTiling(uv);
     LayerTexel texel[3];
     float3 luminance;
     for (int k = 0; k < 3; k++)
     {
-        float3 h = hash3(v[k]);
-        float angle = (h.z - 0.5) * 2.0 * PI;
-        float sn = sin(angle);
-        float cs = cos(angle);
-        // The vertex's centre back in UV space (inverse skew, then unscale).
-        float2 centre = float2(float(v[k].x) + 0.5 * float(v[k].y), float(v[k].y) * 0.8660254) / kScale;
-        float2 local = rotate2(uv - centre, sn, cs) + centre + h.xy;
-        texel[k] = fetchLayer(layer, local, rotate2(dx, sn, cs), rotate2(dy, sn, cs));
-        texel[k].n.xy = rotate2(texel[k].n.xy, -sn, cs); // back into the unrotated UV frame
+        texel[k] = fetchLayer(layer, h.uv[k], hexRotate(h, k, dx), hexRotate(h, k, dy));
+        texel[k].n.xy = hexUnrotate(h, k, texel[k].n.xy); // back into the unrotated UV frame
         luminance[k] = dot(texel[k].albedo.rgb, float3(0.2126, 0.7152, 0.0722));
     }
 
-    // Sharpen the barycentric weights (power 7) and favour the brighter sample (contrast 0.6), as the paper does.
-    float3 weights = lerp(float3(1.0), luminance, 0.6) * pow(max(w, float3(0.0)), float3(7.0));
-    weights /= max(weights.x + weights.y + weights.z, 1e-6);
-
+    float3 weights = hexWeights(h, luminance);
     LayerTexel r;
     r.albedo = texel[0].albedo * weights.x + texel[1].albedo * weights.y + texel[2].albedo * weights.z;
     r.n = texel[0].n * weights.x + texel[1].n * weights.y + texel[2].n * weights.z;

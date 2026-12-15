@@ -1,7 +1,10 @@
 // WaterMaterial3D (ADR 0159): Mesh.vk.vert plus custom0 from the second vertex stream (binding 2, location 9):
 // x = water column depth (m), yz = surface flow along the mesh's local X and Z (m/s), w = foam. The flow leaves here in
-// world XZ (the model's rotation; water meshes are not scaled).
+// world XZ (the model's rotation; water meshes are not scaled). With WaterMaterial3D.WaveDisplacement (ADR 0298) the
+// position moves by the open-ocean waves (include/ocean_waves.slang); the rest position's XZ goes to the fragment stage,
+// which evaluates the wave normals and ripples there, so they ride the waves.
 #include "frame.slang"
+#include "ocean_waves.slang"
 
 struct VsIn
 {
@@ -23,6 +26,7 @@ struct VsOut
     [[vk::location(1)]] float3 outNormal;
     [[vk::location(2)]] float2 outUV;
     [[vk::location(3)]] float4 outWater; // x = column depth, yz = world XZ flow, w = foam
+    [[vk::location(4)]] float2 outBase;  // world XZ before the waves' displacement
 };
 
 [shader("vertex")]
@@ -38,6 +42,17 @@ VsOut main(VsIn input)
     float3 flow = mul(float3(input.inCustom0.y, 0.0, input.inCustom0.z), m);
 
     VsOut o;
+    o.outBase = worldPos.xz;
+    if (waterWaveDisplacement() && waterWaveHeight() > 0.0)
+    {
+        // Waves under 4-8 pixels or 2-4 grid cells (the instance's scale: Ocean3D's patches are in cells) are left to the
+        // fragment stage's normals: the displacement is a continuous function of position and camera within a level.
+        float pixel = 2.0 / (frame.projection[1][1] * frame.viewport.y); // one pixel's footprint per unit of view depth
+        float footprint = frame.projection[2][3] == 0.0 ? pixel : pixel * distance(worldPos.xyz, frame.cameraPosition.xyz);
+        float cell = length(m[0]);
+        OceanSum w = oceanWaves(worldPos.xz, frame.clip.z, 4.0 * footprint, 8.0 * footprint, 2.0 * cell, 4.0 * cell);
+        worldPos.xyz += w.offset;
+    }
     o.outWorldPos = worldPos.xyz;
     o.outNormal = mul(input.inNormal, cofactor) * (det < 0.0 ? -1.0 : 1.0);
     o.outUV = input.inUV;
