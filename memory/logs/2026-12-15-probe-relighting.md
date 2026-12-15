@@ -48,4 +48,4 @@ into [Lighting](../../docs/design/lighting.md#relighting-with-the-daynight-cycle
 
 ## State changes
 
-- `milestones: add row "#261 Probe bounce follows the day/night cycle (game-pulled, Walkaway)" ✅` — `LightProbeVolume.Relight` and `GroundHeight`, ADR 0300, [Lighting → Relighting with the day/night cycle](design/lighting.md#relighting-with-the-daynight-cycle)
+- `milestones: add row "#261 Probe bounce follows the day/night cycle (game-pulled, Walkaway)" ✅` — `LightProbeVolume.Relight` and `GroundHeight`, ADR 0300, [Lighting → Relighting with the day/night cycle](../../docs/design/lighting.md#relighting-with-the-daynight-cycle)
