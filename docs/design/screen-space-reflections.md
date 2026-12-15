@@ -143,29 +143,31 @@ the limit: a new per-view texture needs a slot freed first.
 MacBook Pro M5, 3024 × 1898 (`--size 1512x949 --hidden`, content scale 2), render scale 1,
 MoltenVK, GPU zones, mean over 700 frames after 60 warm-up frames.
 
-Medians of 3–4 interleaved runs each; other sessions shared the GPU (load average 8–35), so differences under about
-0.5 ms are noise. Scenes: `water-ssr-far` at 2300 m and 48° (the sea on most of the screen, counts 10–13), `ssr-opaque`
+Medians of 3–4 interleaved runs each; other sessions shared the machine (load average 6–35), so differences under about
+0.5 ms are noise. The water and opaque rows were measured again after merging the clouds (ADR 0297), block compression
+(ADR 0301) and the copy's fp32 depth (ADR 0298), on 2026-12-16, with the GPU to itself (load average 6–13). Scenes: `water-ssr-far` at 2300 m and 48° (the sea on most of the screen, counts 10–13), `ssr-opaque`
 (a glossy floor on about 45 % of the screen, counts 0, 1 and 5).
 
 | What | Measured | Proposal's target |
 |---|---|---|
 | Water, ADR 0173's march: scene pass with `Off` / `High` / `High` + `waterSsrMaxDistance` 400 | 5.1–5.7 / 6.0 / 9.3–10.1 ms | phase 1: ≤ 2 × `High`, **missed** (the formula was replaced) |
-| Water, Hi-Z to the screen edge: scene pass with `Off` / `Low` / `High` | 5.2–6.5 / 5.1–5.5 / 5.5–5.7 ms | ≤ the old `High`: met |
+| Water, Hi-Z to the screen edge: scene pass with `Off` / `Low` / `High` | 5.6–6.2 / 6.1–6.3 / 6.0–6.1 ms | ≤ the old `High`: met |
 | The water chain's extra levels | below the noise | ≤ 0.05 ms |
-| `ssr pyramid` + `ssr history` | 0.37 ms (`Low`), 0.43 ms (`High`) | ≤ 0.25 ms: **missed narrowly** |
-| `ssr trace`, half resolution | `Low` 1.6 ms, `High` 1.9 ms | ≤ 1.0 ms: **missed** |
-| All of opaque SSR: prepass, chain, trace and scene pass, against SSR off (scene pass 5.3 ms) | `Low` +0.9 ms (6.2), `High` +1.1 ms (6.4) | — |
+| `ssr pyramid` + `ssr history` | 0.34 ms (`Low`), 0.29 ms (`High`) | ≤ 0.25 ms: **missed narrowly** |
+| `ssr trace`, half resolution | `Low` 1.55 ms, `High` 1.83 ms | ≤ 1.0 ms: **missed** |
+| All of opaque SSR: prepass, chain, trace and scene pass, against SSR off (scene pass 5.9 ms) | `Low` +0.2 ms (6.1), `High` +0.25 ms (6.1) | — |
 | The first, inline trace (scene pass with SSR on minus off) | `Low` 5.5 ms, `High` 7.5 ms | replaced |
 | SSR off, `MF_SCREEN_REFLECTIONS` compiled into `Mesh.vk.frag` vs not | 5.24 vs 5.53 ms (6 alternating runs each): no cost left (the inline trace cost 0.3 ms) | unchanged within noise: met |
 
-SSR turns the depth prepass on, which in this scene saves the scene pass more (5.3 to 3.8–3.9 ms, the upsample
-included) than the prepass costs (0.26 ms), so the whole effect costs about 1 ms over SSR off.
+SSR turns the depth prepass on, which in this scene saves the scene pass more (5.9 to 3.7–3.9 ms, the upsample
+included) than the prepass costs (0.26 ms), so the whole effect costs about 0.25 ms over SSR off (1 ms before the merge,
+when SSR off's scene pass measured 5.3 ms: the saving depends on the scene's overdraw).
 
 The trace walks far more cells than water's: a ray leaving a floor at a grazing angle stays close above it, and the
 coarse cells of a minimum-depth chain hold the floor's nearer rows, so the walk stays at the finest levels for much of
 the ray. Water's rays mostly climb to the sky and leave the screen within a few levels. The first version traced
 inline per glossy pixel at full resolution (5.5–7.5 ms); the owner chose the half-resolution pass, a quarter of the
-rays, which leaves the trace at 1.6–1.9 ms.
+rays, which leaves the trace at 1.55–1.85 ms.
 
 ## Tests
 
@@ -199,7 +201,7 @@ The proposal was `docs/design/future/screen-space-reflections.md` (PR #269); all
 - **Half-resolution trace in its own pass**, not inline in the lit shader: the inline trace measured 5.5–7.5 ms
   against the 1.0 ms target, so the owner chose a half-resolution pass (`SsrTraceEffect`, `Post/SsrTrace`) whose result
   the lit shaders upsample with depth-aware weights. The normal comes from depth, so normal maps do not bend the
-  reflection. The trace is now 1.6–1.9 ms, still over the target ([Cost](#cost)).
+  reflection. The trace is now 1.55–1.85 ms, still over the target ([Cost](#cost)).
 - **Two layers at binding 10:** the traced reflection is layer 1 of the chain, so the binding count is unchanged.
 - **The editor viewport** lives in mainframe-editor now (ADR 0289): it is not changed here.
 - Open questions, all taken as the proposal recommended or, without a recommendation, keeping today's look:

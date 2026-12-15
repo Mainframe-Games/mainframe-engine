@@ -86,9 +86,9 @@ against 6 ms for High: well past the proposal's ≤ 2 × target.
   half-resolution trace, and holds a frame-old colour. Reflections are half-resolution and ignore normal maps. Moving objects' reflections trail by a frame. The grid and Spine
   are not in the prepass, so opaque SSR does not find them.
 - Cost on the M5 at 3024 × 1898, a glossy floor on 45 % of the screen: water's Hi-Z trace is within noise of `Off`;
-  the chain passes are 0.37–0.43 ms; the half-resolution trace is 1.6 ms (`Low`) to 1.9 ms (`High`), against the
-  proposal's 1.0 ms target (the inline trace was 5.5–7.5 ms). All of opaque SSR adds 0.9–1.1 ms over SSR off, since the
-  prepass it turns on saves the scene pass 1.4 ms here. Compiled into `Mesh.vk.frag`, the upsample costs nothing
+  the chain passes are 0.29–0.34 ms; the half-resolution trace is 1.55 ms (`Low`) to 1.85 ms (`High`), against the
+  proposal's 1.0 ms target (the inline trace was 5.5–7.5 ms). All of opaque SSR adds 0.2–0.25 ms over SSR off, since
+  the prepass it turns on saves the scene pass about 2 ms here (re-measured after merging ADRs 0297, 0298 and 0301). Compiled into `Mesh.vk.frag`, the upsample costs nothing
   measurable with SSR off (the inline trace cost 0.3 ms).
 - With `Low`, long grazing rays near the camera can exhaust the 32 iterations and keep the fallback reflection.
 - Spatial surface shaders gain the trace: every committed surface shader was rebuilt. Games rebuild theirs on the

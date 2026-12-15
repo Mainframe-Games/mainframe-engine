@@ -50,7 +50,7 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
 - `docs/milestones.md`: none (issue #259 has no milestone row).
 - `current-state.md`: screen-space reflections shipped (ADR 0299): water's Hi-Z trace to the screen edge with a back-face
   test, `rendering.waterSsrMaxDistance`, opt-in opaque PBR SSR (`PostProcessProfile.SsrEnabled`), traced at half
-  resolution (1.6–1.9 ms on the M5, target 1.0 ms).
+  resolution (1.55–1.85 ms on the M5, target 1.0 ms).
 
 ## Next
 
@@ -67,5 +67,5 @@ Branch `feature/ssr`. Proposal: PR #269, moved to [Screen-space reflections](../
   they passed alone).
 - Lavapipe (`build/linux/run.sh render`, water and SSR tests): 20 passed; `water-fall` and `ssr-opaque` goldens
   recorded there and inspected.
-- Costs measured on the M5 (`docs/design/screen-space-reflections.md#cost`): the half-resolution trace is 1.6–1.9 ms
-  (target 1.0 ms; the inline trace was 5.5–7.5 ms); with SSR off, nothing measurable is left compiled in.
+- Costs measured on the M5 (`docs/design/screen-space-reflections.md#cost`): the half-resolution trace is 1.55–1.85 ms
+  (target 1.0 ms; all of opaque SSR +0.2–0.25 ms over off after the merges; the inline trace was 5.5–7.5 ms); with SSR off, nothing measurable is left compiled in.
