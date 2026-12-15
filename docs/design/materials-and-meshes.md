@@ -268,7 +268,7 @@ is a vertex buffer, the thickness and impostor detail maps use the emission slot
 normal map. The limit that binds on MoltenVK is the **sampler** count (`maxPerStageDescriptorSamplers` 16; sampled
 images are 256 per stage on Apple GPUs, `vulkaninfo`): ADR 0175's terrain macro texture (set 0 binding 7) is a sampled
 image without a sampler; ADR 0297's cloud field (binding 12) is a combined image sampler, so the water-scene layout is at 18
-images and 15 samplers; the terrain splat set, whose splat maps are the layers of one array, is at 17 images and 15 samplers.
+images and 15 samplers; the terrain splat set, whose splat maps are the layers of one array, is at 18 images (with ADR 0301's height array) and 15 samplers.
 
 ### WaterMaterial3D (ADR 0159)
 
@@ -289,11 +289,13 @@ the mesh renderer it is the one material with **its own set 2**, kept to two con
 - `MeshRenderer.TerrainSplat.cs` (a partial of `MeshRenderer`) owns a second set layout (b0 `TerrainSplatParams` UBO,
   432 B; b1 layer sampler: linear, repeat, anisotropic, mipmapped; b2 map sampler: linear, clamp; b3–b5 the albedo,
   normal and ORM `Texture2DArray`s; b6 the terrain's splat maps as one `Texture2DArray`, two layers or three with
-  layers 8–11, `TerrainData.GetSplatArray`), a second pipeline layout
+  layers 8–11, `TerrainData.GetSplatArray`; b7 the height array: BC4 for block-compressed layers, else the RGBA8 albedo
+  array again, whose alpha the shader reads, ADR 0301), a second pipeline layout
   (`Frame.CreatePipelineLayout(shadows, [splat layout])`, so sets 0 and 1 and the push range are identical to the mesh
   layout's and stay bound) and its own `MaterialDescriptorAllocator` (pools sized per layout). `PrepareMaterial`
   calls `PrepareSplat` for splat materials: re-pack the arrays when `TerrainLayerPacker.ContentStamp` (layer
-  textures and their versions, the size) changes, follow the terrain's weight-map array (a `Texture2DArrayGpu`, new
+  textures and their versions, the size) changes (block-compressed packs run on the thread pool and the old arrays
+  stay bound until they are ready, [Texture compression](texture-compression.md#terrain-arrays)), follow the terrain's weight-map array (a `Texture2DArrayGpu`, new
   when the data hands out a new array),
   upload the parameters on a material version change, rewrite the set when an image moved. ADR 0296: terrain chunks
   acquire their splat material as (material, terrain), so each terrain sharing one material has its own `MaterialGpu`,
@@ -349,6 +351,11 @@ Images load through `ResourceLoader` with their `.mfmeta` import settings (see
 - `R8G8B8A8_SRGB` for albedo and emission slots;
 - `R8G8B8A8_UNORM` for normal maps.
 
+With `.mfmeta` `compression` (ADR 0301) the upload is block-compressed by slot instead (`TextureSlot`: albedo, normal,
+data, canvas; BC7 sRGB, BC5, BC7 UNORM, RGBA8 for `auto`), and `.ktx2` files upload their stored levels; the
+renderer keys uploads by texture, colour space and slot. Shaders read normal maps with `unpackNormal` (z rebuilt from
+x and y), so BC5 and RGBA8 normals read alike. See [Texture compression](texture-compression.md).
+
 `ImportSettings` set `Srgb` or `Linear` force one space. Uploads go through the upload queue, and when
 `Mipmaps` is set the mip chain is generated on the GPU by blits. With `PreserveAlphaCoverage` (ADR 0172, `.mfmeta`
 `preserveAlphaCoverage`, `alphaCoverageCutoff`) the chain is built on the CPU instead (`MipChain`: box filter, colour
@@ -372,7 +379,11 @@ layers (wave 2):
 - on the GPU: `GpuTexture.Create2DArray` (one image, `ArrayLayers` = layers, a `2D_ARRAY` view, mips blitted for every
   layer). `Texture2DArrayGpu` is the `TextureGpu`-shaped helper (`Update()` uploads on a version change) that the
   material binding it owns: `TerrainSplatMaterial3D`'s three layer arrays and the terrain's splat-map array;
-- runtime-only: the pixels are not saved with scenes.
+- runtime-only: the pixels are not saved with scenes;
+- block-compressed (ADR 0301): `new Texture2DArray(CompressedImage, settings)` holds a stored mip chain
+  (`Texture2DArray.Levels`) that uploads as is (`GpuTexture.CreateFromLevels`, decoded on the CPU when the device lacks
+  the format); its layers cannot be read or replaced as RGBA8. The terrain packs these
+  ([Texture compression → Terrain arrays](texture-compression.md#terrain-arrays)).
 
 ## Nodes
 

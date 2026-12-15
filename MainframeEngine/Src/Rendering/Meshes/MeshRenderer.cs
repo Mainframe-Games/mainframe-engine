@@ -253,7 +253,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private readonly List<DecalSelection> _decalSelections = [];
     private readonly Dictionary<Mesh, MeshGpu> _meshes = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(Material, Terrain3D?), MaterialGpu> _materials = new(MaterialKeyComparer.Instance);
-    private readonly Dictionary<(Texture2D, TextureColorSpace), TextureGpu> _textures = [];
+    private readonly Dictionary<(Texture2D, TextureColorSpace, TextureSlot), TextureGpu> _textures = [];
     private readonly HashSet<MultiMeshGpu> _multiMeshes = [];
     private readonly List<MultiMeshGpu> _indirect = []; // GPU instance sources drawn this frame (RecordIndirectArgs)
     private int _nextMeshId = 1, _nextMaterialId = 1;
@@ -309,6 +309,15 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     public int MeshCount => _meshes.Count;
     public int MaterialCount => _materials.Count;
     public int TextureCount => _textures.Count;
+
+    /// <summary>Tests: the GPU texture uploaded for <paramref name="texture"/> in <paramref name="slot"/>, if any.</summary>
+    internal GpuTexture? FindTexture(Texture2D texture, TextureSlot slot)
+    {
+        foreach (var ((t, _, s), gpu) in _textures)
+            if (t == texture && s == UploadSlot(texture, slot))
+                return gpu.Gpu;
+        return null;
+    }
     public int InstanceCapacity => _instances.Capacity;
 
     /// <summary>The object-ID target layout: <c>R32_UINT</c> read back after the pass + depth.</summary>
@@ -331,13 +340,13 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private static bool NeedsCreation(GeometryInstance3D node) =>
         node.GpuMesh is null || !ReferenceEquals(node.GetRenderMesh(), node.ResolvedMesh) || node is MultiMeshInstance3D { GpuMultiMesh: null };
 
-    // A new terrain chunk whose splat layers are still decoding on the pool (they pack on the main thread): it waits.
-    private static bool LayersDecoding(GeometryInstance3D node)
+    // A new terrain chunk whose splat layers are still decoding or packing on the pool: it waits.
+    private bool LayersDecoding(GeometryInstance3D node)
     {
         if (node.GetRenderMesh() is not { } mesh)
             return false;
         for (var s = 0; s < mesh.SurfaceCount; s++)
-            if (node.GetRenderMaterial(mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat))
+            if (node.GetRenderMaterial(mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat, _ctx))
                 return true;
         return false;
     }
@@ -652,15 +661,20 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         DestroySpatial(gpu);
     }
 
-    private TextureGpu? AcquireTexture(Texture2D? texture, bool colorUsage)
+    // ADR 0301: textures upload once per colour space, and once per slot only when block compression makes slots differ.
+    private static TextureSlot UploadSlot(Texture2D texture, TextureSlot slot) =>
+        texture.ImportSettings.Compression == TextureCompressionMode.None || texture.IsKtx2 ? TextureSlot.Data : slot;
+
+    private TextureGpu? AcquireTexture(Texture2D? texture, TextureSlot slot)
     {
         if (texture is null)
             return null;
-        var colorSpace = texture.ImportSettings.ResolveColorSpace(colorUsage);
-        if (!_textures.TryGetValue((texture, colorSpace), out var gpu))
+        var colorSpace = texture.ImportSettings.ResolveColorSpace(slot);
+        var key = (texture, colorSpace, UploadSlot(texture, slot));
+        if (!_textures.TryGetValue(key, out var gpu))
         {
-            gpu = new TextureGpu(_ctx, texture, colorSpace);
-            _textures.Add((texture, colorSpace), gpu);
+            gpu = new TextureGpu(_ctx, texture, colorSpace, key.Item3);
+            _textures.Add(key, gpu);
         }
 
         gpu.RefCount++;
@@ -672,7 +686,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         if (gpu is null || --gpu.RefCount > 0)
             return;
         gpu.Release();
-        _textures.Remove((gpu.Texture, gpu.ColorSpace));
+        _textures.Remove((gpu.Texture, gpu.ColorSpace, gpu.Slot));
     }
 
     // ── Materials ──────────────────────────────────────────────────────────────
@@ -745,7 +759,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         // Faceted terrains (G8a.4): the albedo slot is the surface map, the normal slot the palette, the emission slot the user map.
         rewrite |= SwapTexture(faceted is not null ? faceted.Palette : water is not null ? water.NormalMap ?? WaterTextures.Normal : fall is not null ? WaterTextures.Normal
             : outline is not null || spray is not null ? null : foliage is not null ? foliage.NormalTexture : impostor is not null ? impostor.NormalTexture
-            : standard.NormalTexture, colorUsage: false, ref gpu.Normal);
+            : standard.NormalTexture, faceted is not null ? TextureSlot.Data : TextureSlot.Normal, ref gpu.Normal);
         // Foliage: the emission slot holds its linear thickness map (ADR 0172).
         rewrite |= faceted is not null
             ? SwapTexture(faceted.TintChannel >= 0 ? faceted.Terrain?.Data?.GetUserTexture() : null, colorUsage: false, ref gpu.Emission)
@@ -813,12 +827,15 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     });
 
     // Points a texture slot at a texture (acquiring the new reference, releasing the old); true when it changed.
-    private bool SwapTexture(Texture2D? texture, bool colorUsage, ref TextureGpu? slot)
+    private bool SwapTexture(Texture2D? texture, bool colorUsage, ref TextureGpu? slot) =>
+        SwapTexture(texture, colorUsage ? TextureSlot.Albedo : TextureSlot.Data, ref slot);
+
+    private bool SwapTexture(Texture2D? texture, TextureSlot usage, ref TextureGpu? slot)
     {
-        var space = texture?.ImportSettings.ResolveColorSpace(colorUsage);
-        if (ReferenceEquals(slot?.Texture, texture) && slot?.ColorSpace == space)
+        var space = texture?.ImportSettings.ResolveColorSpace(usage);
+        if (ReferenceEquals(slot?.Texture, texture) && slot?.ColorSpace == space && (texture is null || slot!.Slot == UploadSlot(texture, usage)))
             return false;
-        var next = AcquireTexture(texture, colorUsage);
+        var next = AcquireTexture(texture, usage);
         next?.Update();
         ReleaseTexture(slot);
         slot = next;

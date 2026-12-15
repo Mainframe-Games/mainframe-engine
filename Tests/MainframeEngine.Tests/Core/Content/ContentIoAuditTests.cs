@@ -26,6 +26,7 @@ public sealed partial class ContentIoAuditTests
         "Project/GameAssemblyLoader.cs",             // the editor's collectible game assembly
         "Rendering/Vulkan/PipelineCache.cs",         // the driver's pipeline cache: user data
         "Trees/Baking/TreeBakeCache.cs",             // a bake cache
+        "Resources/Import/TextureCache.cs",          // the per-machine compressed texture cache
         "Core/SilkNativeResolver.cs",                // native libraries
         "Rendering/Vulkan/VulkanLoaderBootstrap.cs", // the Vulkan loader
         "Steamworks/Native/SteamworksLoader.cs",     // the Steamworks shim assemblies

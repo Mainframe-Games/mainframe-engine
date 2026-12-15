@@ -1,0 +1,8 @@
+{
+  global:
+    mfbcn_abi_version;
+    mfbcn_block_bytes;
+    mfbcn_encode;
+    mfbcn_decode;
+  local: *;
+};

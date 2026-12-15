@@ -142,8 +142,13 @@ internal sealed unsafe partial class MeshRenderer
     }
 
     /// <summary>The GPU copy of <paramref name="texture"/> in <paramref name="colorSpace"/>, if a material uploaded it (tests).</summary>
-    internal TextureGpu? FindTexture(Texture2D texture, TextureColorSpace colorSpace) =>
-        _textures.TryGetValue((texture, colorSpace), out var gpu) ? gpu : null;
+    internal TextureGpu? FindTexture(Texture2D texture, TextureColorSpace colorSpace)
+    {
+        foreach (var ((t, space, _), gpu) in _textures) // one per slot with block compression (ADR 0301): the first
+            if (t == texture && space == colorSpace)
+                return gpu;
+        return null;
+    }
 
     /// <summary>The shared layer arrays of <paramref name="material"/>, once prepared (tests).</summary>
     internal TerrainSplatArrays? FindSplat(TerrainSplatMaterial3D material) =>

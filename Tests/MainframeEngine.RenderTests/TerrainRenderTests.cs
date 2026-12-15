@@ -81,6 +81,17 @@ public class TerrainRenderTests
     }
 
     [Fact]
+    public void CompressedSplatArraysRenderCleanlyAndMatchGolden()
+    {
+        // ADR 0301: the same terrain with compression: auto layers: BC7 sRGB, BC5, BC7 UNORM and a BC4 height array.
+        var result = HostRunner.Run("terrain-splat-compressed", Output("terrain-splat-compressed"), "--capture", "10", "--hidden");
+
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Gates.AssertValidationClean(result);
+        Gates.AssertMatchesGolden(result, 10);
+    }
+
+    [Fact]
     public void SplatLayersEightToElevenRenderFromTheThirdMap()
     {
         // Self-checked colours (no golden): layers 0, 4, 9 and 11 where painted, and no layer 8 aliased from the second

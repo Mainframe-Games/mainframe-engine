@@ -697,7 +697,8 @@ settled; **Decision:** is what to build.
 5. **Anti-tiling method.** Hex-tiling or stochastic texturing (Heitz and Neyret)? **Decision:** hex-tiling; it keeps
    the texture's contrast and needs no precomputed histogram.
 6. **Texture compression.** Three RGBA8 arrays of 8 layers at 1024² with mips are about 128 MB of GPU memory.
-   **Decision:** RGBA8 now (`LayerTextureSize` 512 halves it twice); BC7/ASTC with the M12 KTX2 work.
+   **Decision:** RGBA8 now (`LayerTextureSize` 512 halves it twice); BC7/ASTC with the M12 KTX2 work. (BC7/BC5/BC4
+   shipped for desktop with ADR 0301: [Texture compression](../texture-compression.md#terrain-arrays).)
 7. **Several terrains per scene** (tiles that stitch). **Decision:** one per scene in v1; several `Terrain3D` nodes work
    but do not share edges or LOD.
 8. **Brush masks.** Regenerate TerraBrush's five masks under the same names, or copy them under MIT with a notice?

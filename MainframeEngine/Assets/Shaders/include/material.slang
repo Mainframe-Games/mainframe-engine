@@ -111,7 +111,7 @@ float3 materialNormal(float3 N, float2 uv, float3 dp1, float3 dp2, float2 duv1, 
     T = normalize(T);
     B = normalize(B);
 
-    float3 n = normalTexture.SampleGrad(materialSampler, uv, duv1, duv2).xyz * 2.0 - 1.0;
+    float3 n = unpackNormal(normalTexture.SampleGrad(materialSampler, uv, duv1, duv2));
     n.xy *= material.params.w;
     return normalize(T * n.x + B * n.y + N * max(n.z, 1e-3));
 }

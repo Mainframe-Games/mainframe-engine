@@ -137,7 +137,16 @@ public sealed class AssetDatabase
                     continue;
                 }
 
-                if (name.StartsWith('.') || FileExtensions.Matches(name, MetaExtension)
+                if (FileExtensions.Matches(name, MetaExtension))
+                {
+                    // An export's cooked texture (ADR 0301): the source image is gone; its sidecar and <image>.<slot>.ktx2 stay.
+                    var source = file[..^Path.GetExtension(file).Length];
+                    if (Texture2D.IsCookedSource(source) && ReadOrCreateMeta(source, false)?.Uid is { Length: > 0 } cooked)
+                        RegisterLocked(cooked, ToProjectPath(source));
+                    continue;
+                }
+
+                if (name.StartsWith('.')
                                          || name.Equals(IndexFileName, StringComparison.OrdinalIgnoreCase) || IsBuildOutput(name)
                                          || IsTemporary(name) || IsInPartialFolder(file))
                     continue;

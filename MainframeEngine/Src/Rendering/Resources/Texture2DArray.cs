@@ -7,9 +7,11 @@ namespace MainframeEngine;
 /// <c>Texture2DArray.Sample(s, float3(uv, layer))</c>.
 /// </summary>
 /// <remarks>
-/// Built in code (<see cref="FromImages(IReadOnlyList{Texture2D}, TextureImportSettings?)"/>, the constructor) and not
+/// Built in code (<see cref="FromImages(IReadOnlyList{Texture2D}, TextureImportSettings?)"/>, the constructors) and not
 /// saved with scenes: its pixels live only in memory. <see cref="SetLayerPixels"/> replaces a layer and bumps
-/// <see cref="Version"/>, which re-uploads the whole array.
+/// <see cref="Version"/>, which re-uploads the whole array. A block-compressed array (ADR 0301,
+/// <see cref="Texture2DArray(CompressedImage, TextureImportSettings?)"/>) holds its encoded mip chain instead of pixels
+/// (<see cref="Levels"/>) and uploads it as stored; its layers cannot be read or replaced as RGBA8.
 /// </remarks>
 [EditorIcon("photo")]
 public sealed class Texture2DArray : Resource
@@ -38,6 +40,20 @@ public sealed class Texture2DArray : Resource
         Height = height;
         Layers = layers;
         _pixels = rgba.ToArray();
+        ImportSettings = settings ?? TextureImportSettings.Default;
+    }
+
+    /// <summary>
+    /// A block-compressed (or RGBA8 with stored mips) array of <paramref name="levels"/>' layers, uploaded level by level
+    /// as stored (<see cref="Levels"/>; the settings' <see cref="TextureImportSettings.Mipmaps"/> is ignored).
+    /// </summary>
+    public Texture2DArray(CompressedImage levels, TextureImportSettings? settings = null)
+    {
+        ArgumentNullException.ThrowIfNull(levels);
+        Width = levels.Width;
+        Height = levels.Height;
+        Layers = levels.Layers;
+        Levels = levels;
         ImportSettings = settings ?? TextureImportSettings.Default;
     }
 
@@ -104,13 +120,18 @@ public sealed class Texture2DArray : Resource
     /// <summary>Changes whenever the pixels or settings change (renderers re-upload).</summary>
     public int Version => _version;
 
-    /// <summary>Every layer's RGBA8 pixels, one after the other.</summary>
+    /// <summary>The stored mip chain of an array built from one (null for an RGBA8 array of pixels).</summary>
+    public CompressedImage? Levels { get; }
+
+    /// <summary>Every layer's RGBA8 pixels, one after the other (empty for an array of <see cref="Levels"/>).</summary>
     public ReadOnlySpan<byte> Pixels => _pixels;
 
     /// <summary>The RGBA8 pixels of layer <paramref name="layer"/>.</summary>
     public ReadOnlySpan<byte> GetLayerPixels(int layer)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)layer, (uint)Layers, nameof(layer));
+        if (Levels is not null)
+            throw new InvalidOperationException($"{this} holds a stored mip chain ({Levels.Format}), not RGBA8 pixels.");
         var size = Width * Height * 4;
         return _pixels.AsSpan(layer * size, size);
     }
@@ -119,6 +140,8 @@ public sealed class Texture2DArray : Resource
     public void SetLayerPixels(int layer, ReadOnlySpan<byte> rgba)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)layer, (uint)Layers, nameof(layer));
+        if (Levels is not null)
+            throw new InvalidOperationException($"{this} holds a stored mip chain ({Levels.Format}): its layers cannot be replaced.");
         var size = Width * Height * 4;
         if (rgba.Length != size)
             throw new ArgumentException($"Expected {size} bytes of RGBA8 pixels ({Width}×{Height}), got {rgba.Length}.", nameof(rgba));
@@ -126,7 +149,7 @@ public sealed class Texture2DArray : Resource
         Touch();
     }
 
-    public override string ToString() => $"Texture2DArray {Width}×{Height}×{Layers}";
+    public override string ToString() => Levels is null ? $"Texture2DArray {Width}×{Height}×{Layers}" : $"Texture2DArray {Width}×{Height}×{Layers} {Levels.Format}";
 
     private void Touch()
     {
@@ -163,6 +186,21 @@ internal sealed class Texture2DArrayGpu(IVulkanContext ctx, Texture2DArray textu
         if (Texture.Layers == 0)
             return false;
         var settings = Texture.ImportSettings;
+        if (Texture.Levels is { } levels)
+        {
+            levels = levels.WithFormat(FormatInfo.InColorSpace(levels.Format, ColorSpace));
+            if (levels.IsCompressed && !ctx.SupportsSampledFormat(levels.Format))
+            {
+                if (!TextureCompression.IsAvailable)
+                    throw new InvalidOperationException($"The device cannot sample {levels.Format} and no decoder is available ({TextureCompression.Problem}).");
+                CompressedTextures.WarnOnce($"[Texture] The device cannot sample {levels.Format}: such textures are decoded to RGBA8 on the CPU.", $"decode:{levels.Format}");
+                levels = TextureCompression.Decode(levels);
+            }
+
+            Gpu = GpuTexture.CreateFromLevels(ctx, levels, ColorSpace, settings.ToSampling(), arrayView: true);
+            return true;
+        }
+
         Gpu = GpuTexture.Create2DArray(ctx, (uint)Texture.Width, (uint)Texture.Height, (uint)Texture.Layers, Texture.Pixels, ColorSpace,
             settings.ToSampling(), settings.Mipmaps);
         return true;
