@@ -25,7 +25,7 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>Screen-space reflection quality of refracting water (<see cref="RenderServer.WaterSsr"/>).</summary>
     internal WaterSsrQuality WaterSsr { get; set; } = WaterSsrQuality.Low;
 
-    /// <summary>How far water's screen-space reflections reach, in metres (<see cref="RenderServer.WaterSsrMaxDistance"/>; 0 = the tier's).</summary>
+    /// <summary>How far water's screen-space reflections reach, in metres (<see cref="RenderServer.WaterSsrMaxDistance"/>; 0 = the screen edge).</summary>
     internal float WaterSsrMaxDistance { get; set; }
 
     private void CreateWaterSceneResources()
@@ -73,45 +73,41 @@ internal sealed unsafe partial class MeshRenderer
     [StructLayout(LayoutKind.Sequential)]
     internal struct WaterScenePush
     {
-        public Vector4 Refraction; // strength, blur, the copy's last level, 1 with the view's copy
+        public Vector4 Refraction; // strength, blur, the last level the blur scales to (5 at most), 1 with the view's copy
         public Vector4 Caustics;   // 1 / scale, strength, max depth, 1 for SSR
-        public Vector4 Ssr;        // steps, refinement steps, max distance, thickness
-        public Vector4 Extra;      // TAA reactivity
+        public Vector4 Ssr;        // Hi-Z iteration budget, 0, max distance (0 = the screen edge), thickness
+        public Vector4 Extra;      // TAA reactivity, the copy's last level
 
         public const uint Size = 64;
 
-        /// <summary>Steps, refinement steps, max distance (m) and thickness (m) of a quality (Off: no march).</summary>
+        /// <summary>
+        /// The Hi-Z iteration budget, 0, the distance cap (m; 0 = to the screen edge) and the thickness (m) of a quality (ADR
+        /// 0299; Off: no trace): Low 32 iterations and 0.5 m, High 64 and 0.35 m.
+        /// </summary>
         public static Vector4 SsrSettings(WaterSsrQuality quality) => quality switch
         {
-            WaterSsrQuality.High => new Vector4(28f, 6f, 60f, 0.35f),
-            WaterSsrQuality.Low => new Vector4(16f, 4f, 40f, 0.5f),
+            WaterSsrQuality.High => new Vector4(64f, 0f, 0f, 0.35f),
+            WaterSsrQuality.Low => new Vector4(32f, 0f, 0f, 0.5f),
             _ => Vector4.Zero,
         };
 
-        /// <summary>
-        /// <see cref="SsrSettings(WaterSsrQuality)"/> reaching <paramref name="maxDistance"/> metres (ADR 0299): 0, or a
-        /// distance no longer than the tier's, keeps the tier exactly; a longer one scales the steps with it (64 at most, so
-        /// each step keeps its length on screen until the cap) and adds 2 refinements (8 at most).
-        /// </summary>
+        /// <summary><see cref="SsrSettings(WaterSsrQuality)"/> capped at <paramref name="maxDistance"/> metres along the ray (0: the screen edge).</summary>
         public static Vector4 SsrSettings(WaterSsrQuality quality, float maxDistance)
         {
             var tier = SsrSettings(quality);
-            if (tier.X <= 0f || !(maxDistance > tier.Z))
-                return tier;
-            var steps = MathF.Min(MathF.Ceiling(tier.X * maxDistance / tier.Z), MaxSsrSteps);
-            return new Vector4(steps, MathF.Min(tier.Y + 2f, MaxSsrRefinements), maxDistance, tier.W);
+            return tier.X > 0f ? tier with { Z = MathF.Max(maxDistance, 0f) } : tier;
         }
 
-        /// <summary>The most march steps and refinements a long <see cref="WaterSsrMaxDistance"/> gives.</summary>
-        public const float MaxSsrSteps = 64f, MaxSsrRefinements = 8f;
+        /// <summary>The last level refraction's blur scales to in a chain of <paramref name="mipCount"/> levels: today's look on any chain.</summary>
+        public static float RefractionTop(int mipCount) => Math.Min(mipCount, WaterSceneTextures.RefractionLevels) - 1;
 
         public static WaterScenePush For(Material material, WaterSceneTextures? scene, WaterSsrQuality quality, float maxDistance = 0f)
         {
             var push = new WaterScenePush
             {
-                Refraction = new Vector4(0f, 0f, scene is null ? 0f : scene.MipCount - 1, scene is null ? 0f : 1f),
+                Refraction = new Vector4(0f, 0f, scene is null ? 0f : RefractionTop(scene.MipCount), scene is null ? 0f : 1f),
                 Ssr = SsrSettings(quality, maxDistance),
-                Extra = new Vector4(WaterSceneReactivity, 0f, 0f, 0f),
+                Extra = new Vector4(WaterSceneReactivity, scene is null ? 0f : scene.MipCount - 1, 0f, 0f),
             };
             if (material is WaterMaterial3D water)
             {

@@ -143,13 +143,14 @@ There is no normal buffer: GTAO rebuilds normals from depth. A normals attachmen
 Inside the scene pass, not a post stage ([ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md),
 [Water → Scene textures](water.md#scene-textures)): a view that draws refracting water (`WaterMaterial3D.RefractionEnabled`)
 ends its scene pass after the opaque half, copies the colour and the **linear view depth of the scene pass's own depth**
-(prepass or not) into a `R16G16B16A16_SFLOAT` chain of up to 6 levels (`WaterSceneTextures`: level 0 exact, then colour
-box-filtered and depth minimum), and resumes the pass (`ResumePass`: colour and depth `LOAD`, compatible with the scene
+(prepass or not) into a `R16G16B16A16_SFLOAT` chain down to 1 texel on the short side (`WaterSceneTextures`: level 0
+exact, then colour box-filtered and depth minimum: a Hi-Z chain, ADR 0299), and resumes the pass (`ResumePass`: colour and depth `LOAD`, compatible with the scene
 pass) for the blended draws. Water reads the chain through set 3 of its own pipeline layout: refraction from level 0 and
-blurrier levels, screen-space reflections against level 1. The main view and post-processed sub-viewports each have one;
+blurrier levels (up to level 5), screen-space reflections traced hierarchically from level 1 up. The main view and post-processed sub-viewports each have one;
 it does not touch `SceneTextures` (the post effects' images) and needs no prepass. Cost and memory: one full-screen copy
-and five downsamples (≈ 22 MB at 1920 × 1080), the pass split (≈ 0 on desktop GPUs; a store and reload of colour and
-depth on tile-based ones), and the water shader's taps (up to ≈ 35 per water pixel with High SSR).
+and the downsamples (≈ 22 MB at 1920 × 1080; the levels past the sixth add under 0.03 % of level 0's texels), the pass
+split (≈ 0 on desktop GPUs; a store and reload of colour and depth on tile-based ones), and the water shader's taps (at
+most 64 + 4 + 5 per water pixel with High SSR).
 
 ## Target pool and histories
 

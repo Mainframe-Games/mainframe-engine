@@ -490,8 +490,8 @@ public sealed class RenderingProjectSettings
 
     /// <summary>
     /// How far, in metres along the reflected ray, water's screen-space reflections reach
-    /// (<see cref="RenderServer.WaterSsrMaxDistance"/>, ADR 0299). 0 (default) keeps the tier's own distance; a longer one
-    /// is for tall objects seen at a low pitch. Finite and at least 0.
+    /// (<see cref="RenderServer.WaterSsrMaxDistance"/>, ADR 0299): a cap on the trace. 0 (default) traces to the screen edge.
+    /// Finite and at least 0.
     /// </summary>
     public float WaterSsrMaxDistance
     {

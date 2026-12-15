@@ -67,13 +67,18 @@ public sealed class WaterSceneTests
     }
 
     [Theory]
-    [InlineData(1920u, 1080u, 6)]
+    [InlineData(3024u, 1898u, 11)]
+    [InlineData(1920u, 1080u, 11)]
     [InlineData(64u, 32u, 6)]
     [InlineData(8u, 8u, 4)]
     [InlineData(1u, 1u, 1)]
     [InlineData(3u, 2u, 2)]
-    public void TheCopyHasAtMostSixLevels(uint width, uint height, int levels) =>
+    public void TheCopyIsAFullDepthChain(uint width, uint height, int levels)
+    {
+        // ADR 0299: down to 1 texel on the short side (Hi-Z), while refraction's blur still scales to level 5 at most.
         Assert.Equal(levels, WaterSceneTextures.MipsFor(width, height));
+        Assert.Equal(Math.Min(levels, 6) - 1, MeshRenderer.WaterScenePush.RefractionTop(levels));
+    }
 
     [Fact]
     public void EveryShaderSetHasPipelineSlots()
@@ -264,13 +269,11 @@ public sealed class WaterSceneTests
     [Fact]
     public void TheWaterSsrMaxDistanceSettingRoundTrips()
     {
-        // ADR 0299: absent, the setting is 0, not written, and the push block is today's for every tier.
+        // ADR 0299: absent, the setting is 0 (the screen edge) and not written.
         Assert.Equal(0f, new ProjectSettings().Rendering.WaterSsrMaxDistance);
         Assert.DoesNotContain("waterSsrMaxDistance", Encoding.UTF8.GetString(new ProjectSettings().ToJson()), StringComparison.Ordinal);
         foreach (var quality in new[] { WaterSsrQuality.Off, WaterSsrQuality.Low, WaterSsrQuality.High })
             Assert.Equal(MeshRenderer.WaterScenePush.SsrSettings(quality), MeshRenderer.WaterScenePush.SsrSettings(quality, 0f));
-        Assert.Equal(new Vector4(16f, 4f, 40f, 0.5f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Low, 0f));
-        Assert.Equal(new Vector4(28f, 6f, 60f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 0f));
 
         var settings = new ProjectSettings();
         settings.Rendering.WaterSsrMaxDistance = 400f;
@@ -285,22 +288,17 @@ public sealed class WaterSceneTests
     }
 
     [Fact]
-    public void SsrStepsScaleWithTheMaxDistance()
+    public void TheTiersAreIterationBudgetsAndTheDistanceACap()
     {
-        Assert.Equal(new Vector4(64f, 8f, 400f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 400f));
-        // 16 × 60 / 40 = 24 steps, 4 + 2 refinements, Low's thickness.
-        Assert.Equal(new Vector4(24f, 6f, 60f, 0.5f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Low, 60f));
+        // ADR 0299: Low 32 and High 64 Hi-Z iterations to the screen edge; waterSsrMaxDistance caps the trace only.
+        Assert.Equal(new Vector4(32f, 0f, 0f, 0.5f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Low));
+        Assert.Equal(new Vector4(64f, 0f, 0f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High));
+        Assert.Equal(new Vector4(64f, 0f, 400f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 400f));
+        Assert.Equal(new Vector4(64f, 0f, 30f, 0.35f), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 30f));
         var push = MeshRenderer.WaterScenePush.For(new WaterMaterial3D { RefractionEnabled = true }, null, WaterSsrQuality.High, 400f);
-        Assert.Equal(new Vector4(64f, 8f, 400f, 0.35f), push.Ssr);
+        Assert.Equal(new Vector4(64f, 0f, 400f, 0.35f), push.Ssr);
+        Assert.Equal(0f, push.Extra.Y); // no copy: no chain
         Assert.Equal(Vector4.Zero, MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Off, 400f));
-    }
-
-    [Fact]
-    public void ShorterDistancesKeepTheTier()
-    {
-        Assert.Equal(MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 30f));
-        Assert.Equal(MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High, 60f));
-        Assert.Equal(MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Low), MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.Low, 40f));
     }
 
     [Theory]

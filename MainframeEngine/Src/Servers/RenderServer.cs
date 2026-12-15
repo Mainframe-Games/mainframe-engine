@@ -223,7 +223,8 @@ public sealed class RenderServer : IServer
 
     /// <summary>
     /// How far water's screen-space reflections reach, in metres along the reflected ray (ADR 0299,
-    /// <c>rendering.waterSsrMaxDistance</c>): 0 (default) keeps the tier's own. Finite and at least 0. Applies from the next frame.
+    /// <c>rendering.waterSsrMaxDistance</c>): a cap on the trace; 0 (default) traces to the screen edge. Finite and at least 0.
+    /// Applies from the next frame.
     /// </summary>
     public float WaterSsrMaxDistance
     {
