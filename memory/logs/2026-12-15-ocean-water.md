@@ -24,7 +24,7 @@ supersedes proposal PR #271.
   `Engine` and `HeadlessHost` before the tick).
 - `MultiMeshGpu`: an unchanged instance count rewrites the buffer through the upload queue instead of a new buffer.
 - Tests: `OceanWavesTests`, `Ocean3DTests`, `WaterMaterial3DTests` additions; render host scenes `ocean-*` and
-  `OceanRenderTests` (13 tests, goldens `ocean_frame0010/20/30` and `ocean-waves_frame0030` on moltenvk).
+  `OceanRenderTests` (13 tests, goldens `ocean_frame0010/20/30` and `ocean-waves_frame0030` on both drivers).
 - Docs: `docs/design/water.md` § Open ocean (moved from the proposal, with its changes), `future/water.md` keeps
   G8c.12 only, `materials-and-meshes.md`, README, landing page, AGENTS.md, ADR 0298.
 
@@ -70,6 +70,8 @@ supersedes proposal PR #271.
   water and terrain goldens unchanged; the four new ocean goldens inspected.
 - `OceanGridHasNoCracks` fails with the skirts flattened (45–57 red pixels per frame) and passes with them.
 - `just docs-build`: pass.
+- Lavapipe in Docker (`just render-tests-linux --filter FullyQualifiedName~OceanRenderTests`): 13/13; foam 11.07 at
+  5 m, 11.16 at 2300 m. Its four ocean goldens recorded and inspected.
 
 ## Not verified
 
