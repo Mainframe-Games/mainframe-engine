@@ -31,6 +31,9 @@ internal interface IPostProcessHost
     /// <summary>The root world's volumetric fog (ADR 0171), set by the render server each frame.</summary>
     VolumetricFogSettings VolumetricFog { get; set; }
 
+    /// <summary>The device tier of screen-space reflections (ADR 0299, <see cref="RenderServer.WaterSsr"/>), set by the render server each frame.</summary>
+    WaterSsrQuality SsrQuality { get; set; }
+
     /// <summary>The shadow set the main view's lit shaders bind (null: none), set by the render server each frame.</summary>
     IShadowDescriptors? ShadowDescriptors { get; set; }
 

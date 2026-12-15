@@ -379,6 +379,32 @@ public readonly record struct PostProcessSettings
         SsaoAoChannelAffect = Default.SsaoAoChannelAffect,
     };
 
+    /// <summary>
+    /// Screen-space reflections on opaque PBR surfaces (ADR 0299): <see cref="StandardMaterial3D"/> and spatial shaders
+    /// smoother than <see cref="SsrRoughnessCutoff"/> trace their reflection over a Hi-Z pyramid of the depth prepass and
+    /// read last frame's colour where it hits, in place of the sky's or the probes' reflection. Turns the depth prepass on.
+    /// Off by default. The device tier <c>rendering.waterSsr</c> sets the trace's budget; <c>Off</c> there turns this off
+    /// too. Does not change the tonemap (<see cref="PostEffectSettings.PostTonemap"/> ignores the SSR settings).
+    /// </summary>
+    public bool SsrEnabled { get; init; }
+
+    /// <summary>
+    /// Surfaces this rough or rougher keep the sky's or the probes' reflection (0–1); screen-space reflections fade in
+    /// below it, from three quarters of it down.
+    /// </summary>
+    public float SsrRoughnessCutoff { get; init; } = 0.4f;
+
+    /// <summary>How far a reflection ray is traced, in metres; 0 (the default) traces to the screen edge.</summary>
+    public float SsrMaxDistance { get; init; }
+
+    /// <summary>These settings with every SSR setting at its default (what the tonemap decision compares).</summary>
+    public PostProcessSettings WithoutSsr() => this with
+    {
+        SsrEnabled = false,
+        SsrRoughnessCutoff = Default.SsrRoughnessCutoff,
+        SsrMaxDistance = Default.SsrMaxDistance,
+    };
+
     /// <summary>Taps per light-shaft blur pass: <see cref="LightShaftsSamples"/> clamped to [4, 64].</summary>
     public int LightShaftsTapsPerPass => Math.Clamp(LightShaftsSamples, 4, 64);
 

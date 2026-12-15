@@ -83,17 +83,19 @@ public sealed class ImageBasedLightingTests
     {
         // MoltenVK / Android baseline (ABP 2022): ≤ 16 samplers and ≤ 16 sampled images per stage (rendering-features.md,
         // ADR 0285). Set 0: the sky lighting (3), the ambient occlusion (ADR 0163), the probe volume and the decal atlas
-        // (G6.5), all combined image samplers, plus the terrain macro texture (binding 7), a sampled image without a sampler
-        // of its own. Set 1: the cascade array is a separate image with a comparison and a point sampler (ADR 0167), then the
-        // atlas and one cube array for every point shadow (ADR 0285).
+        // (G6.5), all combined image samplers, plus two sampled images without samplers of their own: the terrain macro
+        // texture (binding 7) and the opaque SSR chain (binding 10, ADR 0299). Set 1: the cascade array is a separate image
+        // with a comparison and a point sampler (ADR 0167), then the atlas and one cube array for every point shadow
+        // (ADR 0285). The layout counts, not what a shader reads: every pipeline with set 0 pays for binding 10.
         const int materialImages = 4, materialSamplers = 1;
-        const int frameImages = FrameContext.ImageBindings + 1, frameSamplers = FrameContext.ImageBindings;
+        const int frameImages = FrameContext.ImageBindings + FrameContext.SampledImageBindings, frameSamplers = FrameContext.ImageBindings;
         Assert.Equal(6, FrameContext.ImageBindings);
+        Assert.Equal(2, FrameContext.SampledImageBindings);
         Assert.Equal(3, ShadowSystem.ImageCount);
         Assert.Equal(4, ShadowSystem.SamplerCount);
         var images = ShadowSystem.ImageCount + materialImages + frameImages;
         var samplers = ShadowSystem.SamplerCount + materialSamplers + frameSamplers;
-        Assert.Equal(14, images);
+        Assert.Equal(15, images);
         Assert.Equal(11, samplers);
         Assert.Equal(6u, SkyRadiance.RadianceMips); // environment.slang: kRadianceMaxMip = 5
 
@@ -101,8 +103,17 @@ public sealed class ImageBasedLightingTests
         // its layers: twelve splat layers), two samplers; 3 sets.
         var terrainImages = ShadowSystem.ImageCount + MeshRenderer.SplatSetImages + frameImages;
         var terrainSamplers = ShadowSystem.SamplerCount + MeshRenderer.SplatSetSamplers + frameSamplers;
-        Assert.Equal(14, terrainImages);
+        Assert.Equal(15, terrainImages);
         Assert.Equal(12, terrainSamplers);
+
+        // Refracting water (ADR 0173): the mesh's sets plus set 3, the scene copy (one combined image sampler). ADR 0299
+        // binds one SSR image, not a colour and a depth image, because a second would put water at 17.
+        const int waterCopyImages = 1;
+        var waterImages = images + waterCopyImages;
+        var waterSamplers = samplers + waterCopyImages;
+        Assert.Equal(16, waterImages);
+        Assert.Equal(12, waterSamplers);
+        Assert.True(waterImages <= 16 && waterSamplers <= 16);
     }
 
     [Fact]

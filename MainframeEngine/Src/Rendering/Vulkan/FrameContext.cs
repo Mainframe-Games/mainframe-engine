@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
-/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 720 bytes).</summary>
+/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 752 bytes).</summary>
 /// <remarks>
 /// With a projection jitter (TAA, ADR 0163) <see cref="Projection"/>, <see cref="ViewProjection"/> and
 /// <see cref="InverseProjection"/> are the jittered matrices the view rasterises with; <see cref="PreviousViewProjection"/>
@@ -118,8 +118,19 @@ public struct FrameData
     /// <summary>x = the height of code 0 (m), y = metres per height code step, z = texels per side, w = 1 while bound.</summary>
     public Vector4 TerrainMacroHeight;
 
+    /// <summary>
+    /// Opaque screen-space reflections at set 0 binding 10 (ADR 0299, <c>include/ssr.slang</c>): x = the trace's iteration
+    /// budget, y = its thickness (m), z = the distance cap (m, 0 = the screen edge), w = the chain's levels while it holds
+    /// a valid history (0: off, the shaders keep the sky's or the probes' reflection). Set by
+    /// <see cref="FrameContext.SetScreenReflections"/>.
+    /// </summary>
+    public Vector4 ScreenReflections;
+
+    /// <summary>x = the roughness the reflections start fading out at, y = the roughness they are gone at; zw unused.</summary>
+    public Vector4 ScreenReflectionsFade;
+
     /// <summary>Bytes in the std140 block.</summary>
-    public const int Size = 6 * 64 + 21 * 16;
+    public const int Size = 6 * 64 + 23 * 16;
 
     /// <summary>Fills the block from a camera's matrices.</summary>
     public static FrameData From(in Matrix4x4 view, in Matrix4x4 projection, Vector3 cameraPosition, Extent2D extent,
@@ -349,6 +360,15 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly DescriptorImageInfo[] _frameOcclusion = new DescriptorImageInfo[MaxViews]; // latched at the view's first bind of the frame
     private readonly long[] _frameOcclusionId = new long[MaxViews];
     private readonly ulong[] _occlusionFrame = new ulong[MaxViews];
+    // ADR 0299: the opaque SSR chain per view, latched with the occlusion.
+    private readonly DescriptorImageInfo[] _reflection = new DescriptorImageInfo[MaxViews];
+    private readonly long[] _reflectionId = new long[MaxViews];
+    private readonly Vector4[] _reflectionParams = new Vector4[MaxViews]; // FrameData.ScreenReflections
+    private readonly Vector4[] _reflectionFade = new Vector4[MaxViews];   // FrameData.ScreenReflectionsFade
+    private readonly DescriptorImageInfo[] _frameReflection = new DescriptorImageInfo[MaxViews];
+    private readonly long[] _frameReflectionId = new long[MaxViews];
+    private readonly long[] _reflectionIds = new long[Slots * MaxViews];     // the chain id bound at binding 10 (0 = the fallback)
+    private readonly ulong[] _reflectionImages = new ulong[Slots * MaxViews];
     private readonly Vector2[] _jitter = new Vector2[MaxViews];
     private readonly int[] _jitterIndex = new int[MaxViews];
     private Extent2D _viewExtent;
@@ -374,13 +394,14 @@ public sealed unsafe class FrameContext : IDisposable
             new() { Binding = TerrainMacroBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalBinding, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = DecalAtlasBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = ScreenReflectionBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         SetLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "frame set 0");
         _pool = PipelineBuilder.CreatePool(ctx, Slots * MaxViews,
         [
             new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = UniformBindings * Slots * MaxViews },
             new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = ImageBindings * Slots * MaxViews },
-            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = Slots * MaxViews },
+            new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = SampledImageBindings * Slots * MaxViews },
         ], "frame set 0");
 
         // Image-based lighting: one linear, mipmapped, clamped sampler for the cubes and the LUT.
@@ -437,6 +458,7 @@ public sealed unsafe class FrameContext : IDisposable
                 PipelineBuilder.WriteSampledImage(ctx, set, TerrainMacroBinding, NoMacroDescriptor);
                 PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
                 PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
+                PipelineBuilder.WriteSampledImage(ctx, set, ScreenReflectionBinding, NoReflectionDescriptor);
                 _decalBuffers[slot * MaxViews + view] = _noDecals.Handle.Handle;
                 _decalAtlasIds[slot * MaxViews + view] = -1;
                 _sets[slot * MaxViews + view] = set;
@@ -459,6 +481,20 @@ public sealed unsafe class FrameContext : IDisposable
     /// and the decal atlas.
     /// </summary>
     internal const int ImageBindings = EnvironmentBindings + 3;
+
+    /// <summary>Sampled-image bindings of set 0 (no sampler of their own): the terrain macro texture and the SSR chain.</summary>
+    internal const int SampledImageBindings = 2;
+
+    /// <summary>
+    /// Set 0's opaque screen-space reflection binding (<c>ssrScene</c> in <c>include/ssr.slang</c>, ADR 0299): one
+    /// <c>R16G16B16A16_SFLOAT</c> half-resolution chain, rgb last frame's colour and a this frame's nearest linear depth
+    /// (<see cref="ScreenSpaceReflections"/>), read with <c>Load</c>. One image, not two, keeps water's fragment stage
+    /// at 16 sampled images.
+    /// </summary>
+    public const uint ScreenReflectionBinding = 10;
+
+    /// <summary>The white 1×1 image bound at <see cref="ScreenReflectionBinding"/> without SSR (never read: the w of <see cref="FrameData.ScreenReflections"/> is 0).</summary>
+    internal DescriptorImageInfo NoReflectionDescriptor => new() { ImageView = _white.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
 
     /// <summary>Uniform-buffer bindings of set 0: the camera, the lights and the decals.</summary>
     internal const int UniformBindings = 3;
@@ -560,6 +596,33 @@ public sealed unsafe class FrameContext : IDisposable
         _occlusionParams[view] = new Vector4(Math.Clamp(lightAffect, 0f, 1f), Math.Clamp(aoChannelAffect, 0f, 1f), 1f, 0f);
     }
 
+    /// <summary>
+    /// <see cref="PostView"/>'s opaque screen-space reflections from the next <see cref="Begin(ICamera, LightEnvironment?, bool)"/>
+    /// on (ADR 0299): the chain <paramref name="image"/> identified by <paramref name="id"/>, with the trace's
+    /// <see cref="FrameData.ScreenReflections"/> and <see cref="FrameData.ScreenReflectionsFade"/>. Cleared at the start of
+    /// every frame, like <see cref="SetAmbientOcclusion(in DescriptorImageInfo, long)"/>, and latched with it.
+    /// </summary>
+    internal void SetScreenReflections(in DescriptorImageInfo image, long id, Vector4 trace, Vector4 fade)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(id);
+        var view = PostView;
+        _reflection[view] = image;
+        _reflectionId[view] = id;
+        _reflectionParams[view] = trace;
+        _reflectionFade[view] = fade;
+    }
+
+    /// <summary>Binds the fallback at <see cref="ScreenReflectionBinding"/> again (opaque SSR off).</summary>
+    internal void ClearScreenReflections() => ClearReflections(PostView);
+
+    private void ClearReflections(int view)
+    {
+        _reflection[view] = default;
+        _reflectionId[view] = 0;
+        _reflectionParams[view] = default;
+        _reflectionFade[view] = default;
+    }
+
     /// <summary>Binds the white image at <see cref="AmbientOcclusionBinding"/> again (screen-space AO off).</summary>
     internal void ClearAmbientOcclusion()
     {
@@ -579,6 +642,7 @@ public sealed unsafe class FrameContext : IDisposable
         _occlusion[view] = default;
         _occlusionId[view] = 0;
         _occlusionParams[view] = default;
+        ClearReflections(view);
         _jitter[view] = default;
         _jitterIndex[view] = 0;
     }
@@ -709,12 +773,15 @@ public sealed unsafe class FrameContext : IDisposable
             return;
         var index = Index;
         var view = CurrentView;
-        if (_occlusionFrame[view] != _ctx.FrameNumber)
+        Latch(view);
+
+        var reflectionId = _frameReflectionId[view];
+        var reflectionImage = reflectionId == 0 ? 0 : _frameReflection[view].ImageView.Handle;
+        if (_reflectionIds[index] != reflectionId || _reflectionImages[index] != reflectionImage)
         {
-            // Latched once per frame: a set bound earlier this frame is never rewritten (a change applies next frame).
-            _occlusionFrame[view] = _ctx.FrameNumber;
-            _frameOcclusion[view] = _occlusion[view];
-            _frameOcclusionId[view] = _occlusionId[view];
+            _reflectionIds[index] = reflectionId;
+            _reflectionImages[index] = reflectionImage;
+            PipelineBuilder.WriteSampledImage(_ctx, _sets[index], ScreenReflectionBinding, reflectionId == 0 ? NoReflectionDescriptor : _frameReflection[view]);
         }
 
         var occlusionId = _frameOcclusionId[view];
@@ -794,6 +861,18 @@ public sealed unsafe class FrameContext : IDisposable
         _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 1, &write, 0, null);
     }
 
+    // Latched once per frame: a set bound earlier this frame is never rewritten (a change applies next frame).
+    private void Latch(int view)
+    {
+        if (_occlusionFrame[view] == _ctx.FrameNumber)
+            return;
+        _occlusionFrame[view] = _ctx.FrameNumber;
+        _frameOcclusion[view] = _occlusion[view];
+        _frameOcclusionId[view] = _occlusionId[view];
+        _frameReflection[view] = _reflection[view];
+        _frameReflectionId[view] = _reflectionId[view];
+    }
+
     /// <summary>Writes the camera block for this frame and view (overwrites anything written earlier this frame).</summary>
     public void WriteCamera(in Matrix4x4 view, in Matrix4x4 projection, Vector3 position)
     {
@@ -805,6 +884,12 @@ public sealed unsafe class FrameContext : IDisposable
         var temporal = history.ToTemporal(_jitterIndex[current]);
         var data = FrameData.From(view, projection, position, Extent, Time, _ctx.Exposure, Environment, temporal);
         data.AmbientOcclusion = _occlusionParams[current];
+        Latch(current);
+        if (_frameReflectionId[current] != 0)
+        {
+            data.ScreenReflections = _reflectionParams[current];
+            data.ScreenReflectionsFade = _reflectionFade[current];
+        }
         if (current == 0)
         {
             // ADR 0174: an upscaled main view samples textures at the output resolution's level of detail.

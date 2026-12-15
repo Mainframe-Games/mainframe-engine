@@ -138,6 +138,7 @@ RenderTestGame game = options.Scene switch
     "water-refraction" => new WaterRefractionScene(options),
     "water-ssr" => new WaterSsrScene(options),
     "water-ssr-far" => new WaterSsrFarScene(options),
+    "ssr-opaque" => new SsrOpaqueScene(options),
     "water-fall" => new WaterFallScene(options),
     "terrain-splat" => new TerrainSplatScene(options),
     "terrain-faceted" => new TerrainFacetedScene(options),
@@ -197,7 +198,7 @@ RenderTestGame game = options.Scene switch
         "physics, physics-debug, physics-joints, sky-grid, materials, outline, subviewport-capture, viewport-material, gltf, instances, picking, ui-hud, ui-markers, ui-effects, ui-widgets, ui-text, ui-region, ui-preload, ui-scaling, loading-screen, ui-settings-menu, ui-crash-prompt, device-lost, " +
         "csm, shadow-pcf, shadow-opacity, glow, shadow-lights, light-selection, shadow-cutout, sprite-billboard, spatial-shaders, spatial-shaders-taa, label3d, label3d-layout, label3d-batch, label3d-exposure, particles-campfire, particles-rain, particles-stress, shadow-shimmer, shadow-pcss, contact-shadows, shadow-staggered, far-shadow, " +
         "sky-physical, fxaa, auto-exposure, auto-exposure-histogram, auto-exposure-average, pbr, fog, vertex-colors, multimesh, " +
-        "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, velocity, post-copy, taa-edges, taa-ghost, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
+        "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, velocity, post-copy, taa-edges, taa-ghost, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
         "post-grade, post-dof, post-film, tree-realistic, tree-lowpoly, tree-forest, tree-forest-g8e, tree-clusters, tree-impostor, tree-wind, tree-bark, tree-species, tree-shadow-handoff, forest-mini, gamehost."),
 };
 

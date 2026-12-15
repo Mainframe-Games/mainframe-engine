@@ -70,10 +70,12 @@ float3 hizNormal<D : IHizDepth>(D source, int2 texel, int level)
 //   `thickness` + 3 % of the depth. A ray passing behind the surface by more than that advances one cell and goes on.
 // - After `iterations` iterations a ray still running is a miss. The start is jittered by `noise` (0 to 1) of a base
 //   cell; 4 bisection steps between the hit step's ends place the hit.
+// - `passBackFaces` (opaque SSR, whose own surface is in the chain): a crossing where the surface faces along the ray
+//   (the normal rebuilt from the depths) is passed, not a hit, so a ray leaves the surface it starts on.
 // - Back-face test: the hit is kept only where the ray meets the surface's front (the normal rebuilt from the depths),
 //   fading over grazing angles, so rays that would need a surface's back face miss.
 HizHit hizTrace<D : IHizDepth>(D source, float3 viewPos, float3 R, float maxDistance, int baseLevel, int topLevel,
-                                int iterations, float thickness, float noise)
+                                int iterations, float thickness, float noise, bool passBackFaces = false)
 {
     HizHit miss = { float2(0.0), 0.0, 0.0, 0.0 };
     if (R.z > 1e-4)
@@ -136,7 +138,8 @@ HizHit hizTrace<D : IHizDepth>(D source, float3 viewPos, float3 R, float maxDist
         {
             level--;
         }
-        else if (sceneZ > rayNear - (thickness + 0.03 * rayFar))
+        else if (sceneZ > rayNear - (thickness + 0.03 * rayFar) &&
+                 !(passBackFaces && dot(hizNormal(source, clamp(int2(cell), int2(0), hizLevelSize(level) - 1), level), R) >= 0.0))
         {
             hitLo = t;
             hitHi = exit;
@@ -144,7 +147,7 @@ HizHit hizTrace<D : IHizDepth>(D source, float3 viewPos, float3 R, float maxDist
         }
         else
         {
-            t = exit; // behind the surface by more than the thickness: go on
+            t = exit; // behind the surface by more than the thickness (or a passed back face): go on
         }
     }
 

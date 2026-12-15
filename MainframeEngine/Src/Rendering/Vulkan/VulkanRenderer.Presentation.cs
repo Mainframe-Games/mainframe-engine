@@ -302,6 +302,9 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         var ssao = new SsaoEffect(); // ADR 0165, AfterPrepass
         _post.Add(ssao);
         _post.Add(new VolumetricFogEffect()); // ADR 0171
+        var ssr = new ScreenSpaceReflections(); // ADR 0299: the chain both SSR effects share
+        _post.Add(new SsrPyramidEffect(ssr));
+        _post.Add(new SsrHistoryEffect(ssr));
         _post.Add(_autoExposure);
         _post.Add(_glow);
         _post.Add(_lightShafts);
@@ -410,6 +413,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     {
         ContactShadows = ContactShadows,
         VolumetricFog = VolumetricFog,
+        SsrQuality = SsrQuality,
         Upscaling = Upscaling,
         Scaling3DMode = _scaling3DMode,
         FsrSharpness = _fsrSharpness,
@@ -422,6 +426,8 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     public ContactShadowSettings ContactShadows { get; set; }
 
     public VolumetricFogSettings VolumetricFog { get; set; }
+
+    public WaterSsrQuality SsrQuality { get; set; } = WaterSsrQuality.High;
 
     public IShadowDescriptors? ShadowDescriptors { get; set; }
 
@@ -440,6 +446,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         if (prepass)
             _prepass ??= new ScenePrepass(this, SceneTarget);
         Frame.ClearAmbientOcclusion(); // an SSAO effect binds its output again in OnBeginFrame
+        Frame.ClearScreenReflections(); // ADR 0299: so does SSR
         var context = PreparePostContext(_commandBuffers[_currentFrame], FrameExposure);
         context.Scene.HasPrepass = prepass; // this frame's (the prepass has not run yet)
         context.Scene.Velocity = prepass ? _prepass!.VelocityView : default;
