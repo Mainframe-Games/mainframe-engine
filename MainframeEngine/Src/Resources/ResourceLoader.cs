@@ -57,7 +57,7 @@ public static partial class ResourceLoader
         ArgumentException.ThrowIfNullOrEmpty(pathOrUid);
         var assets = AssetDatabase.Current;
         var path = AssetUid.IsUid(pathOrUid) ? assets.GetPath(pathOrUid) : pathOrUid;
-        return path is not null && ContentFiles.Exists(assets.ToAbsolutePath(path));
+        return path is not null && (ContentFiles.Exists(assets.ToAbsolutePath(path)) || Texture2D.IsCookedSource(assets.ToAbsolutePath(path)));
     }
 
     /// <summary>True if the resource with <paramref name="uid"/> is cached.</summary>
@@ -287,7 +287,7 @@ public static partial class ResourceLoader
 
     private static Resource ReadFile(string fullPath, string pathKey)
     {
-        if (!ContentFiles.Exists(fullPath))
+        if (!ContentFiles.Exists(fullPath) && !Texture2D.IsCookedSource(fullPath)) // an export's cooked texture (ADR 0301) loads without its source
             throw new FileNotFoundException($"Resource file not found: '{pathKey}'.", fullPath);
 
         if (AssetImporters.Find(fullPath) is { } importer)

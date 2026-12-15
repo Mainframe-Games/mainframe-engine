@@ -117,7 +117,9 @@ repo's `just forest` runs `Forest Demo.app`).
   `ModelLods.Generate`, the `mfmeshopt` shim in `Native/MeshOpt`); PBR is the default shading (ADR 0255:
   `StandardMaterial3D` v2, `.mfmeta` `format` 2; texture mip requests, texture streaming phase 1 (ADR 0302:
   `Rendering/Streaming/` `TextureMipRequest` + `TextureReport`, `Rendering/Meshes/MeshRenderer.TextureRequests.cs`,
-  `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`)
+  `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`); clouds and cloud shadows
+  on the physical sky (ADR 0297: `Rendering/Sky/CloudField.cs`, `Assets/Shaders/include/clouds.slang`, the baked field at set 0 binding 12,
+  `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/design/clouds.md`)
 - Particles (ADR 0206): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, CPU),
   `Scene/Nodes3D/GpuParticles3D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its own pipelines, not `MeshRenderer`);
   see `docs/design/particles-3d.md`
@@ -162,6 +164,9 @@ repo's `just forest` runs `Forest Demo.app`).
   glTF/FBX import (ADR 0208). See `docs/design/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;
+  block compression (ADR 0301, `docs/design/texture-compression.md`): `Src/Imaging/` (`TextureCompression` over `mfbcn`,
+  `Ktx2`, `CompressedImage`), `Rendering/Resources/CompressedTextures.cs`, `Resources/Import/TextureCache.cs` (per
+  machine), the terrain's `TerrainLayerPacker.PackCompressed`, the export's `Tools/MainframeEngine.Export/TextureCook.cs`;
   `Rendering/Shaders/` + `Assets/Shaders/include/mainframe/` — game shaders are Slang surface shaders (ADR 0237: `.slang`
   files starting `import mainframe.spatial;` or `…canvas;`; `SurfaceShaderCompiler` generates every pass, `SlangReflection`
   reads `struct Material` into `x.slang.mflayout.json`, `SurfaceShaderBuild` builds them: `just canvas-shaders`, checked by
@@ -246,7 +251,7 @@ repo's `just forest` runs `Forest Demo.app`).
 - `Tests/` — shared test assets (`Tests/Content`: showcase fixture scene, glTF/Spine/sky/audio, render-test catalogs), unit tests, render tests (+ host; goldens per driver in
   `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`); see `docs/design/testing.md`
 - `Native/` — in-house native shims and their sources (`mfrmlui` over RmlUi + FreeType, `mfsvg` over ThorVG, `mfmeshopt`
-  over meshoptimizer, ENet), built per platform by
+  over meshoptimizer, `mfbcn` over bc7enc_rdo, ENet), built per platform by
   `.github/workflows/natives.yml`; the binaries are committed under `MainframeEngine/runtimes/<rid>/native`
   (`Native/natives.lock`, `docs/design/natives.md`)
 - `build/` — scripts shared by `justfile` and CI: `shaders.sh` (+ `Shaders.targets`), `Localization.targets`,

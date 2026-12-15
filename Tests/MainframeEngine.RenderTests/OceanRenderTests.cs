@@ -44,7 +44,14 @@ public class OceanRenderTests
     public void OceanCalmWithoutWind() => AssertChecks(Run("ocean-calm", "--capture", "10,20"));
 
     [Fact]
-    public void OceanSurfFoamOnPlainPlane() => AssertChecks(Run("ocean-surf", "--capture", "10,20"));
+    public void OceanSurfFoamOnPlainPlane()
+    {
+        // 10 and 20 at 70 m; above the reef ten band phases with foam and one frame without at 70 m (21-31), and ten
+        // pairs with and without foam at 2300 m (40-59).
+        var frames = string.Join(",", Enumerable.Range(21, 11).Concat(Enumerable.Range(40, 20)).Prepend(20).Prepend(10)
+            .Select(f => f.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        AssertChecks(Run("ocean-surf", "--capture", frames));
+    }
 
     [Fact]
     public void OceanFoamCoverageHoldsWithDistance() => AssertChecks(Run("ocean-coverage", "--capture", "10,20,30,40"));

@@ -301,6 +301,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     {
         var ssao = new SsaoEffect(); // ADR 0165, AfterPrepass
         _post.Add(ssao);
+        _post.Add(new VolumetricCloudsEffect()); // ADR 0297
         _post.Add(new VolumetricFogEffect()); // ADR 0171
         _post.Add(_autoExposure);
         _post.Add(_glow);
@@ -410,6 +411,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     {
         ContactShadows = ContactShadows,
         VolumetricFog = VolumetricFog,
+        VolumetricClouds = VolumetricClouds,
         Upscaling = Upscaling,
         Scaling3DMode = _scaling3DMode,
         FsrSharpness = _fsrSharpness,
@@ -422,6 +424,8 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     public ContactShadowSettings ContactShadows { get; set; }
 
     public VolumetricFogSettings VolumetricFog { get; set; }
+
+    public VolumetricCloudSettings VolumetricClouds { get; set; }
 
     public IShadowDescriptors? ShadowDescriptors { get; set; }
 

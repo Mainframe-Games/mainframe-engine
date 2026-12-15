@@ -25,11 +25,11 @@ internal unsafe struct TerrainSplatParams
     /// <summary>x = cos(triplanar start), y = cos(triplanar end), z = 1 / macro scale, w = layer count.</summary>
     public Vector4 Slope;
 
-    /// <summary>x = hex-tiling on.</summary>
+    /// <summary>x = hex-tiling on, y = height from the height array's red (1) or the albedo's alpha (0; RGBA8 arrays).</summary>
     public Vector4 Options;
 
-    /// <summary>Packs <paramref name="m"/> (tints from sRGB to linear).</summary>
-    public static TerrainSplatParams From(TerrainSplatMaterial3D m)
+    /// <summary>Packs <paramref name="m"/> (tints from sRGB to linear); <paramref name="heightArray"/>: the arrays are compressed.</summary>
+    public static TerrainSplatParams From(TerrainSplatMaterial3D m, bool heightArray = false)
     {
         var p = new TerrainSplatParams();
         var count = m.LayerCount;
@@ -54,7 +54,7 @@ internal unsafe struct TerrainSplatParams
         var start = Math.Clamp(m.TriplanarStartDegrees, 0f, 90f);
         var end = Math.Clamp(MathF.Max(m.TriplanarEndDegrees, start + 0.01f), 0f, 90.01f);
         p.Slope = new Vector4(MathF.Cos(start * MathF.PI / 180f), MathF.Cos(end * MathF.PI / 180f), 1f / MathF.Max(m.MacroScaleMeters, 1e-3f), count);
-        p.Options = new Vector4(m.AntiTiling ? 1f : 0f, 0f, 0f, 0f);
+        p.Options = new Vector4(m.AntiTiling ? 1f : 0f, heightArray ? 1f : 0f, 0f, 0f);
         return p;
     }
 }
@@ -68,6 +68,18 @@ internal sealed class TerrainSplatArrays
     public Texture2DArrayGpu? Albedo;
     public Texture2DArrayGpu? Normal;
     public Texture2DArrayGpu? Orm;
+
+    /// <summary>The BC4 height array (ADR 0301); null for RGBA8 arrays, whose albedo alpha holds the height.</summary>
+    public Texture2DArrayGpu? Height;
+
+    /// <summary>Whether the uploaded parameters say the height comes from <see cref="Height"/> (else the albedo's alpha).</summary>
+    public bool UploadedHeightArray;
+
+    /// <summary>
+    /// The view the shader's height array binds: <see cref="Height"/>'s, else the RGBA8 albedo's (the shader then reads its
+    /// alpha, <see cref="TerrainSplatParams.Options"/>.y).
+    /// </summary>
+    public ImageView HeightView() => Height?.Gpu?.View ?? Albedo!.Gpu!.View;
 
     /// <summary><see cref="TerrainLayerPacker.ContentStamp"/> of the packed arrays (null: never packed).</summary>
     public int? PackedStamp;
@@ -101,12 +113,18 @@ internal sealed class TerrainSplatArrays
 
     public void Dispose()
     {
+        DisposeArrays();
+        Params?.Dispose();
+        Params = null;
+    }
+
+    public void DisposeArrays()
+    {
         Albedo?.Dispose();
         Normal?.Dispose();
         Orm?.Dispose();
-        Albedo = Normal = Orm = null;
-        Params?.Dispose();
-        Params = null;
+        Height?.Dispose();
+        Albedo = Normal = Orm = Height = null;
     }
 }
 
@@ -130,7 +148,7 @@ internal sealed class TerrainSplatGpu(TerrainSplatArrays arrays)
     public int SetStamp;
 
     public int CurrentStamp() => HashCode.Combine(Arrays.Packs, Arrays.Albedo?.Generation ?? 0, Arrays.Normal?.Generation ?? 0,
-        Arrays.Orm?.Generation ?? 0, Weights?.Generation ?? 0);
+        Arrays.Orm?.Generation ?? 0, Arrays.Height?.Generation ?? 0, Weights?.Generation ?? 0);
 
     public void DisposeWeights()
     {

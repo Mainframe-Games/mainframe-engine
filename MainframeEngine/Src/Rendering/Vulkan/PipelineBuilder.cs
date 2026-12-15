@@ -18,6 +18,9 @@ internal enum BlendMode : byte
     /// <summary>Premultiplied alpha: <c>rgb = src + dst·(1−a)</c> (Spine, anything whose colour is already × alpha).</summary>
     Premultiplied,
 
+    /// <summary>Premultiplied alpha that leaves the destination alpha alone: <c>rgb = src + dst·(1−a)</c>, <c>a = dst</c>; the clouds' composite (ADR 0297).</summary>
+    PremultipliedKeepAlpha,
+
     /// <summary>
     /// Straight alpha that marks itself in the destination alpha: <c>rgb = src·a + dst·(1−a)</c>, <c>a = dst·(1−a)</c>.
     /// Water in the main view (ADR 0166): opaque surfaces leave the scene alpha at 1, so 1 − alpha is how much of the pixel
@@ -64,12 +67,15 @@ internal readonly record struct PipelineState()
     public float DepthBiasConstant { get; init; }
 
     public float DepthBiasSlope { get; init; }
+
+    /// <summary>Colour attachments the pass has (1-4), every one with <see cref="Blend"/>.</summary>
+    public int ColorAttachments { get; init; } = 1;
 }
 
 /// <summary>
 /// Builds graphics pipelines with the engine's conventions (entry point <c>main</c>, dynamic viewport/scissor,
-/// one colour attachment, single sample) through the shared <see cref="PipelineCache"/> and
-/// <see cref="ShaderModuleCache"/>. Load-time only.
+/// <see cref="PipelineState.ColorAttachments"/> colour attachments, single sample) through the shared
+/// <see cref="PipelineCache"/> and <see cref="ShaderModuleCache"/>. Load-time only.
 /// </summary>
 internal static unsafe class PipelineBuilder
 {
@@ -143,12 +149,15 @@ internal static unsafe class PipelineBuilder
                 DepthWriteEnable = state.DepthWrite,
                 DepthCompareOp = state.DepthCompare,
             };
-            var blendAttachment = BlendAttachment(state.Blend);
+            var attachmentCount = Math.Clamp(state.ColorAttachments, 1, 4);
+            var blendAttachments = stackalloc PipelineColorBlendAttachmentState[attachmentCount];
+            for (var i = 0; i < attachmentCount; i++)
+                blendAttachments[i] = BlendAttachment(state.Blend);
             var colorBlend = new PipelineColorBlendStateCreateInfo
             {
                 SType = StructureType.PipelineColorBlendStateCreateInfo,
-                AttachmentCount = 1,
-                PAttachments = &blendAttachment,
+                AttachmentCount = (uint)attachmentCount,
+                PAttachments = blendAttachments,
             };
             var dynamicStates = stackalloc DynamicState[] { DynamicState.Viewport, DynamicState.Scissor };
             var dynamicState = new PipelineDynamicStateCreateInfo
@@ -257,6 +266,17 @@ internal static unsafe class PipelineBuilder
                 BlendEnable = true,
                 SrcColorBlendFactor = BlendFactor.One,
                 DstColorBlendFactor = BlendFactor.Zero,
+                ColorBlendOp = BlendOp.Add,
+                SrcAlphaBlendFactor = BlendFactor.Zero,
+                DstAlphaBlendFactor = BlendFactor.One,
+                AlphaBlendOp = BlendOp.Add,
+                ColorWriteMask = all,
+            },
+            BlendMode.PremultipliedKeepAlpha => new()
+            {
+                BlendEnable = true,
+                SrcColorBlendFactor = BlendFactor.One,
+                DstColorBlendFactor = BlendFactor.OneMinusSrcAlpha,
                 ColorBlendOp = BlendOp.Add,
                 SrcAlphaBlendFactor = BlendFactor.Zero,
                 DstAlphaBlendFactor = BlendFactor.One,

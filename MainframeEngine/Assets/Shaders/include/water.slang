@@ -42,7 +42,7 @@ struct FsIn
 
 float3 waterTap(float2 uv, float2 duvdx, float2 duvdy)
 {
-    return normalTexture.SampleGrad(materialSampler, uv, duvdx, duvdy).xyz * 2.0 - 1.0;
+    return unpackNormal(normalTexture.SampleGrad(materialSampler, uv, duvdx, duvdy));
 }
 
 // The far layer's rotation (36.87°): its ripples never line up with the near layer's.
@@ -164,7 +164,7 @@ float3 waterLights(float3 N, float3 Ngeo, float3 V, float3 worldPos, float rough
         DirLight l = lights.dir[i];
         float3 L = normalize(-l.directionIntensity.xyz);
         float shadow = shadowsOn ? dirShadow(i, worldPos, Ngeo, L) : 1.0;
-        shadow = lerp(1.0, shadow, l.color.w);
+        shadow = lerp(1.0, shadow, l.color.w) * cloudShadow(worldPos, L); // ADR 0297
         if (i == 0)
             sunShadow = shadow;
         result += pbrLight(s, F0, a2, V, NdotV, L, l.color.xyz * l.directionIntensity.w * shadow);
@@ -299,8 +299,23 @@ float waterFoamCoverage(float mask)
     return lerp(kFoamCoverage[i], kFoamCoverage[i + 1], x - float(i));
 }
 
-// Foam coverage 0..1: shore (shallow column, the ribbon's edges), vertex foam (rapids, plunges) and fast flow mask the
-// flow-advected foam texture.
+// Foam coverage 0..1 for a foam mask: the flow-advected foam texture thresholded by the mask. `far` blends the ocean's
+// threshold to the mask's expected coverage (waterFoam).
+float waterFoamFromMask(float mask, float foamTexture, float foam0, float foam1, WaterFlow f, float far)
+{
+    float threshold = smoothstep(1.0 - mask, 1.35 - mask, foamTexture);
+    if (waterOcean())
+    {
+        // Each flow phase thresholded, then cross-faded: blending the samples first narrows their spread, and the foam
+        // up close came out sparser than the coverage it blends to.
+        threshold = smoothstep(1.0 - mask, 1.35 - mask, foam0) * f.w0 + smoothstep(1.0 - mask, 1.35 - mask, foam1) * f.w1;
+        threshold = lerp(threshold, waterFoamCoverage(mask), far);
+    }
+    return threshold * saturate(mask * 2.0);
+}
+
+// Foam coverage 0..1: shore (shallow column, the ribbon's edges), vertex foam (rapids, plunges), fast flow and the
+// ocean's surf bands mask the flow-advected foam texture.
 float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, float2 dy, WaterFlow f)
 {
     float invFoam = waterInvFoamScale();
@@ -314,29 +329,43 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
         float bank = 1.0 - abs(uv.x * 2.0 - 1.0); // 0 at the ribbon's edges (ponds use u = 0.5)
         shore = max(shore, shoreDistance > 0.0 ? 1.0 - saturate(bank / kFoamBand) : 0.0);
     }
-    float surfDepth = waterSurfDepth();
-    if (surfDepth > 0.0 && column < surfDepth)
-    {
-        // Surf: bands of constant b move towards shallower water as time passes, faded out towards the surf depth.
-        float depth = column / surfDepth;
-        float b = frac(depth * waterSurfBands() + frame.clip.z / oceanSurfPeriod());
-        shore = max(shore, saturate(1.0 - abs(b - 0.85) / 0.12) * (1.0 - depth));
-    }
     float rapids = saturate((length(water.yz) - 1.5) / 2.5) * 0.5;
-    float mask = saturate(max(max(shore, water.w), rapids) * waterFoamStrength());
-    float threshold = smoothstep(1.0 - mask, 1.35 - mask, foamTexture);
+    float base = max(max(shore, water.w), rapids);
+
+    // Distance-stable (ocean only): once the foam texture is mip-averaged (more than one texel per pixel), the threshold
+    // blends to its expected coverage for the mask, so a reef's foam keeps its share of the surface at any distance. The
+    // blend is done by 2 texels per pixel: thresholding a mip-averaged texture already loses coverage at mip 1.
+    float far = 0.0;
     if (waterOcean())
     {
-        // Each flow phase thresholded, then cross-faded: blending the samples first narrows their spread, and the foam
-        // up close came out sparser than the coverage it blends to.
-        threshold = smoothstep(1.0 - mask, 1.35 - mask, foam0) * f.w0 + smoothstep(1.0 - mask, 1.35 - mask, foam1) * f.w1;
-        // Distance-stable: once the foam texture is mip-averaged (more than one texel per pixel), the threshold blends to
-        // its expected coverage for the mask, so a reef's foam keeps its share of the surface at any distance. The blend
-        // is done by 2 texels per pixel: thresholding a mip-averaged texture already loses coverage at mip 1.
         uint width, height;
         albedoTexture.GetDimensions(width, height);
         float texels = max(length(dx), length(dy)) * invFoam * float(width);
-        threshold = lerp(threshold, waterFoamCoverage(mask), smoothstep(0.0, 1.0, log2(max(texels, 1.0))));
+        far = smoothstep(0.0, 1.0, log2(max(texels, 1.0)));
     }
-    return threshold * saturate(mask * 2.0);
+
+    // Surf: bands of constant b move towards shallower water as time passes, faded out towards the surf depth. The
+    // band phase's change across the pixel (derivatives taken here, outside the branch) is its footprint: once a pixel
+    // spans more than a tenth of a band period, 16 stratified phases across it (a whole period at most) are averaged,
+    // the foam of each and not its mask (the coverage curve is not linear), so the surf keeps its brightening far away
+    // instead of aliasing into a few pixels that happen to sample a band.
+    float surfDepth = waterSurfDepth();
+    float phase = column / max(surfDepth, 1e-4) * waterSurfBands();
+    float footprint = max(abs(ddx(phase)), abs(ddy(phase)));
+    if (surfDepth > 0.0 && column < surfDepth)
+    {
+        float fade = 1.0 - column / surfDepth;
+        float b0 = phase + frame.clip.z / oceanSurfPeriod();
+        int samples = footprint < 0.1 ? 1 : 16;
+        float span = min(footprint, 1.0);
+        float sum = 0.0;
+        for (int i = 0; i < samples; i++)
+        {
+            float b = frac(b0 + span * ((float(i) + 0.5) / float(samples) - 0.5));
+            float band = saturate(1.0 - abs(b - 0.85) / 0.12) * fade;
+            sum += waterFoamFromMask(saturate(max(base, band) * waterFoamStrength()), foamTexture, foam0, foam1, f, far);
+        }
+        return sum / float(samples);
+    }
+    return waterFoamFromMask(saturate(base * waterFoamStrength()), foamTexture, foam0, foam1, f, far);
 }

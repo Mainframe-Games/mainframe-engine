@@ -26,7 +26,7 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
       {
         icon: 'palette',
         title: 'Materials & meshes',
-        text: 'PBR StandardMaterial3D by default (older scenes keep Blinn-Phong), sRGB-aware textures with GPU mips, instanced and sorted batches, frustum culling, GPU object picking, SubViewports, billboarded sprites with shadows, outlined 3D text labels.',
+        text: 'PBR StandardMaterial3D by default (older scenes keep Blinn-Phong), sRGB-aware textures with GPU mips, block-compressed textures (BC7, BC5 normal maps, BC4 and KTX2 files) at a quarter of the GPU memory, instanced and sorted batches, frustum culling, GPU object picking, SubViewports, billboarded sprites with shadows, outlined 3D text labels.',
         doc: 'materials-and-meshes',
       },
       {
@@ -46,6 +46,12 @@ const groups: { title: string; icon: string; features: Feature[] }[] = [
         title: 'Lighting & sky',
         text: 'Directional, omni and spot lights in linear HDR; procedural, physical, panoramic (HDR too) and cubemap skies with image-based lighting; a day/night cycle; baked light probes whose bounce follows the sun through the day.',
         doc: 'lighting',
+      },
+      {
+        icon: 'cloud',
+        title: 'Clouds',
+        text: 'A cloud layer on the physical sky that a game animates from clear to overcast: ray-marched at a quarter resolution, or a 2D layer on low-end hardware; lit by the sun at noon and sunset and by the moon at night, drifting on the wind, shadowing every lit surface, the water and the fog, and lighting the ambient and reflections.',
+        doc: 'clouds',
       },
       {
         icon: 'shadow',

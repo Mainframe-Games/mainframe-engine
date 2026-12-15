@@ -31,6 +31,9 @@ internal interface IPostProcessHost
     /// <summary>The root world's volumetric fog (ADR 0171), set by the render server each frame.</summary>
     VolumetricFogSettings VolumetricFog { get; set; }
 
+    /// <summary>The root world's Volumetric cloud tier (ADR 0297), set by the render server each frame.</summary>
+    VolumetricCloudSettings VolumetricClouds { get; set; }
+
     /// <summary>The shadow set the main view's lit shaders bind (null: none), set by the render server each frame.</summary>
     IShadowDescriptors? ShadowDescriptors { get; set; }
 

@@ -108,6 +108,43 @@ public sealed unsafe class GpuTexture : IDisposable
     }
 
     /// <summary>
+    /// A 2D texture, or a 2D array (<c>2D_ARRAY</c> view) when <paramref name="arrayView"/> is set or the image has several
+    /// layers, from levels stored as the GPU takes them (<see cref="CompressedImage"/>: a block format or RGBA8, every mip
+    /// level given; docs/design/texture-compression.md). The image takes <paramref name="levels"/>' format viewed in
+    /// <paramref name="colorSpace"/> (<see cref="FormatInfo.InColorSpace"/>: BC7 and BC1/BC3 have sRGB and UNORM variants,
+    /// BC4 and BC5 are UNORM only). Uploaded as stored: no blits. The caller checks the device samples the format
+    /// (<see cref="IVulkanContext.SupportsSampledFormat"/>).
+    /// </summary>
+    public static GpuTexture CreateFromLevels(IVulkanContext ctx, CompressedImage levels, TextureColorSpace colorSpace,
+        TextureSampling sampling, bool arrayView = false)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(levels);
+        var format = FormatInfo.InColorSpace(levels.Format, colorSpace);
+        var image = GpuImage.Create(ctx, new GpuImageDesc((uint)levels.Width, (uint)levels.Height, format,
+            ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit)
+        {
+            ArrayLayers = (uint)levels.Layers,
+            MipLevels = (uint)levels.Levels,
+            ViewType = arrayView || levels.Layers > 1 ? ImageViewType.Type2DArray : ImageViewType.Type2D,
+        });
+        Sampler sampler;
+        try
+        {
+            ctx.Uploads.UploadImageLevels(image, levels);
+            ctx.Uploads.FlushIfRecording();
+            sampler = CreateSampler(ctx, sampling, (uint)levels.Levels);
+        }
+        catch
+        {
+            image.Dispose();
+            throw;
+        }
+
+        return new GpuTexture(ctx, image, sampler, colorSpace);
+    }
+
+    /// <summary>
     /// A 2D array texture (<c>2D_ARRAY</c> view) from <paramref name="layers"/> tightly packed RGBA8 images, one after the
     /// other; mips are generated for every layer.
     /// </summary>

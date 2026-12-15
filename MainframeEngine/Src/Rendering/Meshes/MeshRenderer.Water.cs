@@ -19,7 +19,7 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>The TAA reactivity refracting water writes (the scene alpha becomes 1 − this): ripples and SSR keep some history.</summary>
     internal const float WaterSceneReactivity = 0.85f;
 
-    /// <summary>Set 3 of the water-scene pipelines: one combined image sampler (the copy).</summary>
+    /// <summary>Set 3 of the water-scene pipelines: the copy (combined image sampler) and its fp32 level-0 depth (sampled image).</summary>
     internal DescriptorSetLayout SceneSetLayout => _sceneSetLayout;
 
     /// <summary>Screen-space reflection quality of refracting water (<see cref="RenderServer.WaterSsr"/>).</summary>
@@ -28,15 +28,26 @@ internal sealed unsafe partial class MeshRenderer
     private void CreateWaterSceneResources()
     {
         _sceneSetLayout = PipelineBuilder.CreateSetLayout(_ctx,
-            [new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit }],
+            [
+                new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+                new DescriptorSetLayoutBinding { Binding = 1, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            ],
             "water scene set 3");
         _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)");
         _sceneFallbackPool = PipelineBuilder.CreatePool(_ctx, 1,
-            [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 }], "water scene fallback");
+            [
+                new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 },
+                new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = 1 },
+            ], "water scene fallback");
         _sceneFallbackSet = PipelineBuilder.AllocateSet(_ctx, _sceneFallbackPool, _sceneSetLayout, "water scene fallback");
         PipelineBuilder.WriteImage(_ctx, _sceneFallbackSet, 0, new DescriptorImageInfo
         {
             Sampler = _whiteLinear.Sampler,
+            ImageView = _whiteLinear.View,
+            ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
+        });
+        PipelineBuilder.WriteSampledImage(_ctx, _sceneFallbackSet, 1, new DescriptorImageInfo
+        {
             ImageView = _whiteLinear.View,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         });

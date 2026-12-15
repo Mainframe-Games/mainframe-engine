@@ -48,7 +48,7 @@ float3 waterCaustics(float3 bed, float depthBelow, float3 normalOffset)
 
     bool shadowsOn = lights.counts.w == 0;
     float shadow = shadowsOn ? dirShadow(0, bed, float3(0.0, 1.0, 0.0), L) : 1.0;
-    shadow = lerp(1.0, shadow, sun.color.w);
+    shadow = lerp(1.0, shadow, sun.color.w) * cloudShadow(bed, L); // ADR 0297
     float3 sunThrough = exp(-waterAbsorption() * (depthBelow / L.y));
     return 1.0 + waterCausticsStrength() * pattern * shadow * fade * sunThrough;
 }
@@ -79,7 +79,8 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 viewP = mul(float4(P, 1.0), frame.view).xyz;
     float surfaceZ = -viewP.z;
     float4 behind = sceneCopy.Load(int3(pixel, 0));
-    float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behind.a));
+    float behindZ = sceneDepthAt(pixel, 0);
+    float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behindZ));
     float column = max(P.y - straightBed.y, 0.0);
     float straightPath = max(distance(P, straightBed), 0.0);
 
@@ -105,7 +106,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     if (bentZ < surfaceZ + 0.02)
     {
         bentUv = uv; // a foreground object at the bent pixel: keep the bed straight behind
-        bentZ = behind.a;
+        bentZ = behindZ;
     }
 
     float3 bed = sceneWorldPosition(sceneViewPosition(bentUv, bentZ));
