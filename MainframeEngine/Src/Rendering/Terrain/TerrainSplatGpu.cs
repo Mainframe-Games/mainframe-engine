@@ -60,12 +60,10 @@ internal unsafe struct TerrainSplatParams
 }
 
 /// <summary>
-/// A <see cref="TerrainSplatMaterial3D"/>'s own GPU state next to its <see cref="MaterialGpu"/> (which keeps a default
-/// set 2 for the object-ID pass): the packed layer arrays, the terrain's weight maps (one array,
-/// <see cref="TerrainData.GetSplatArray"/>), the parameter UBO and the terrain splat descriptor set
-/// (<see cref="MeshRenderer"/>'s second set layout).
+/// A <see cref="TerrainSplatMaterial3D"/>'s packed layer arrays and parameter UBO: one per material, shared by every
+/// terrain that draws it (ADR 0296), reference-counted by their <see cref="TerrainSplatGpu"/>s.
 /// </summary>
-internal sealed class TerrainSplatGpu
+internal sealed class TerrainSplatArrays
 {
     public Texture2DArrayGpu? Albedo;
     public Texture2DArrayGpu? Normal;
@@ -86,20 +84,22 @@ internal sealed class TerrainSplatGpu
     /// <summary><see cref="TerrainLayerPacker.ContentStamp"/> of the packed arrays (null: never packed).</summary>
     public int? PackedStamp;
 
-    /// <summary>The terrain's weight maps (2 or 3 layers); null without a Realistic terrain.</summary>
-    public Texture2DArrayGpu? Weights;
+    /// <summary>Bumped on every pack: the terrains' sets rewrite (new arrays restart their generations).</summary>
+    public int Packs;
 
     public GpuBuffer? Params;
     public int UploadedVersion;
+    public int RefCount;
 
-    public DescriptorSet Set;
-    public DescriptorPool SetPool;
+    /// <summary>The frame the arrays and parameters were last brought up to date (once per frame, whatever the terrains).</summary>
+    public ulong PreparedFrame;
 
-    /// <summary>The generations of every image the set was written with (any change rewrites it).</summary>
-    public int SetStamp;
-
-    public int CurrentStamp() => HashCode.Combine(Albedo?.Generation ?? 0, Normal?.Generation ?? 0, Orm?.Generation ?? 0,
-        Weights?.Generation ?? 0, Height?.Generation ?? 0);
+    public void Dispose()
+    {
+        DisposeArrays();
+        Params?.Dispose();
+        Params = null;
+    }
 
     public void DisposeArrays()
     {
@@ -109,6 +109,29 @@ internal sealed class TerrainSplatGpu
         Height?.Dispose();
         Albedo = Normal = Orm = Height = null;
     }
+}
+
+/// <summary>
+/// The GPU state of one terrain drawing a <see cref="TerrainSplatMaterial3D"/>, next to its <see cref="MaterialGpu"/>
+/// (which keeps a default set 2 for the object-ID pass): the material's shared <see cref="Arrays"/>, the terrain's
+/// weight maps (one array, <see cref="TerrainData.GetSplatArray"/>) and the terrain splat descriptor set
+/// (<see cref="MeshRenderer"/>'s second set layout) binding both.
+/// </summary>
+internal sealed class TerrainSplatGpu(TerrainSplatArrays arrays)
+{
+    public TerrainSplatArrays Arrays { get; } = arrays;
+
+    /// <summary>The terrain's weight maps (2 or 3 layers); null without a Realistic terrain.</summary>
+    public Texture2DArrayGpu? Weights;
+
+    public DescriptorSet Set;
+    public DescriptorPool SetPool;
+
+    /// <summary>The generations of every image the set was written with (any change rewrites it).</summary>
+    public int SetStamp;
+
+    public int CurrentStamp() => HashCode.Combine(Arrays.Packs, Arrays.Albedo?.Generation ?? 0, Arrays.Normal?.Generation ?? 0,
+        Arrays.Orm?.Generation ?? 0, Arrays.Height?.Generation ?? 0, Weights?.Generation ?? 0);
 
     public void DisposeWeights()
     {

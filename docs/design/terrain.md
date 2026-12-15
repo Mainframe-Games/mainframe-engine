@@ -8,7 +8,8 @@ analytic raycast. Layers live as PNG images next to the scene. This is the core 
 [ADR 0149](../../memory/decisions/0149-terrain-trees-water-engine-features.md),
 [ADR 0153](../../memory/decisions/0153-terrain3d-core.md), [ADR 0156](../../memory/decisions/0156-terrain-splat-material.md), foliage:
 [ADR 0157](../../memory/decisions/0157-terrain-foliage-scatter.md), objects:
-[ADR 0273](../../memory/decisions/0273-terrain-objects-list-and-nodes.md)); the design is modelled on
+[ADR 0273](../../memory/decisions/0273-terrain-objects-list-and-nodes.md), tiles:
+[ADR 0296](../../memory/decisions/0296-terrain-tiles-share-splat-material.md)); the design is modelled on
 [TerraBrush](https://github.com/spimort/TerraBrush) (MIT, © 2023 spimort) — no TerraBrush code or art is used.
 
 Built so far: the data and its files, both profiles' knobs, the Realistic profile's geometry (smooth normals,
@@ -16,7 +17,8 @@ geomipmapped chunk LOD with skirts), collision (`CollisionMode.All`), queries, t
 scene-save hook, the Realistic look (`TerrainSplatMaterial3D` with `TerrainLayer`s), the [Faceted look](#faceted-look)
 (`TerrainMaterial3D`), [foliage scatter](#foliage) (grass, ferns, pebbles), [object scatter](#objects) (scenes with
 stable ids), and the editor's [Terrain dock](#editing) (create, sculpt, paint, water, foliage, objects; ADR 0270) with
-painted foliage density. Not yet: the objects' `MultiMesh` render mode, the foliage build radius,
+painted foliage density, and [worlds of several terrains](#tiles-several-terrains-one-material) sharing one splat
+material. Not yet: the objects' `MultiMesh` render mode, the foliage build radius,
 `CollisionMode.NearBodies` (a stub that builds every chunk) and sub-rectangle texture uploads.
 
 ## Key types
@@ -34,7 +36,7 @@ All in [`Src/Scene/Nodes3D/Terrain/`](../../MainframeEngine/Src/Scene/Nodes3D/Te
 | `TerrainHit`, `TerrainChange` | `(Position, Normal, Distance)`; `(Layers, Cells, Chunks, FromUndo)` |
 | `TerrainSurface : Resource`, `TerrainMaterial3D : Material` | the Faceted look ([below](#faceted-look); in `Src/Rendering/Resources/`) |
 | `TerrainLayer : Resource`, `TerrainSplatMaterial3D : Material` | the Realistic look ([below](#terrainsplatmaterial3d); in `Src/Rendering/Resources/`) |
-| `TerrainLayerPacker`, `TerrainSplatGpu`, `TerrainSplatParams` (internal) | layer arrays, GPU state, parameter block (`Src/Rendering/Terrain/`) |
+| `TerrainLayerPacker`, `TerrainSplatArrays`, `TerrainSplatGpu`, `TerrainSplatParams` (internal) | layer arrays (per material), per-terrain GPU state, parameter block (`Src/Rendering/Terrain/`) |
 | `FoliageType : Resource` | one kind of foliage in `TerrainData.FoliageTypes` ([Foliage](#foliage), in `Terrain/Foliage/`) |
 | `TerrainFoliage3D : Node3D` | `[Tool]` internal child (`Terrain3D.Foliage`): one `MultiMeshInstance3D` per (tile, type), thinning in `OnProcess` |
 | `GrassMesh` | procedural `Clump`, `Fern`, `Rock` meshes with the foliage streams, and `CreateMaterial()` |
@@ -126,7 +128,8 @@ writer skips them and a viewport click selects the terrain. Replacing `Data` fre
 keeps them (an edit made meanwhile refreshes every chunk on re-entry).
 
 - **Meshes.** One `ArrayMesh` per (chunk, level): chunk-local positions (the node sits at the chunk origin), smooth
-  normals from central differences of the full heightmap (one-sided at the map edge, so seams agree), UV = terrain-local
+  normals from central differences of the full heightmap (one-sided at the map edge, so seams agree; across it into a
+  [neighbour's](#tiles-several-terrains-one-material) heights), UV = terrain-local
   XZ ÷ `SizeMeters`. All chunks of a level share one index array. Drawn by the normal mesh renderer (culling,
   batching, shadows, ID picking) with `Terrain3D.Material` (any `Material`; null: `Terrain3D.DefaultMaterial`, matte grey).
 - **Geomipmapping with skirts (Realistic).** Up to four levels (vertices every 1st, 2nd, 4th, 8th quad; fewer when a
@@ -134,7 +137,8 @@ keeps them (an edit made meanwhile refreshes every chunk on re-entry).
   index-only `MeshSurface.Lods` do not exist yet and switching a node's mesh releases its GPU buffers; showing one
   level means toggling `Visible` on prebuilt nodes, which is free. Every level carries a skirt: each edge vertex repeated
   below by the chunk's worst level error + one quad, triangles in both windings, so a chunk next to any level shows no
-  crack. Skirts on the map border collapse (zero depth, degenerate).
+  crack. Skirts on the map border collapse (zero depth, degenerate), unless a neighbouring terrain continues the ground
+  there.
 - **Selection** (`OnProcess`, `[Tool]` so it also runs in the editor with its camera): per chunk, the coarsest level
   whose error (the largest height difference from LOD 0 over the chunk, `GetChunkLodError`) projects to at most 1 px at
   the camera's distance to the chunk box — `error · 935 · LodBias ≤ distance` (1080 px over 60°). With fine noise the
@@ -171,9 +175,11 @@ the whole map, not a sub-rectangle yet. `SurfaceTagAt` reads the surfaces' tags.
 
 ## TerrainSplatMaterial3D
 
-The Realistic look (ADR 0156): `Terrain3D.Material = new TerrainSplatMaterial3D { Layers = [...] }`. Assigning it links
-the material to the terrain (`TerrainSplatMaterial3D.Terrain`, runtime only; a scene load links it again), and the
-chunks draw it with the terrain's splat maps; no other wiring. Another mesh, or a Faceted terrain, draws layer 0.
+The Realistic look (ADR 0156): `Terrain3D.Material = new TerrainSplatMaterial3D { Layers = [...] }`. The chunks draw it
+with their own terrain's splat maps; no other wiring. Several terrains can share one material
+([Tiles](#tiles-several-terrains-one-material)). Assigning it also links the material to the terrain
+(`TerrainSplatMaterial3D.Terrain`, runtime only, the last terrain assigned): another mesh drawing the material reads that
+terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
 
 | `TerrainLayer` | Default | What |
 |---|---|---|
@@ -220,8 +226,43 @@ chunks draw it with the terrain's splat maps; no other wiring. Another mesh, or 
   ([Materials & meshes](materials-and-meshes.md#terrainsplatmaterial3d-adr-0156)): chunks keep LOD, skirts, culling,
   batching, picking and shadows (opaque casters, no material). Painting re-uploads the splat-map array through its
   version (a third map arrives as a new array), and the set follows. Set 2 holds three layer arrays, the one
-  weight-map array and the height array (the albedo array again when uncompressed): 5 images, 15 in the fragment stage
-  ([Binding budget](materials-and-meshes.md#binding-budget-adr-0172-0175)).
+  weight-map array and the height array (the albedo array again when uncompressed, ADR 0301): 5 images, 15 in the
+  fragment stage ([Binding budget](materials-and-meshes.md#binding-budget-adr-0172-0175)). The arrays and the parameter
+  block are the material's, once; the set and the weight maps are per terrain (ADR 0296).
+
+## Tiles: several terrains, one material
+
+A Realistic terrain is at most 2048 m (`MaxVerticesPerSide` 2049 at 1 m). A larger world is a grid of `Terrain3D` tiles
+(ADR 0296, issue #265), each with its own `TerrainData`, all drawing **one** `TerrainSplatMaterial3D`:
+
+```csharp
+var material = new TerrainSplatMaterial3D { Layers = [grass, dirt, rock, sand] };
+var west = new Terrain3D { Data = westData, Material = material };
+var east = new Terrain3D { Data = eastData, Material = material, Position = new Vector3(2048, 0, 0) };
+west.NeighborPositiveX = east; // mutual: east.NeighborNegativeX is west
+```
+
+- **One copy of the layers.** The mesh renderer keys a splat material's GPU entry by (material, terrain): each terrain
+  gets its own set binding its own weight-map array, and every set binds the material's one `TerrainSplatArrays` (the
+  packed layer arrays and the parameter UBO, packed and uploaded once a frame at most, reference-counted by the
+  terrains). Two 2048 m tiles at 2K layers hold one copy of the arrays, not two (`MeshRenderer.SplatArrayCount`).
+  Each terrain's chunks still batch among themselves; a material change re-uploads the shared block once.
+- **Placement.** Tiles sit edge to edge by their positions (tile size apart) and repeat the shared edge's row of
+  heights: generated from one world function (`SetHeightsFrom((x, z) => H(x + ox, z + oz))`) they meet bit for bit.
+  Layer UVs, triplanar projection and the macro noise are world-space, so the textures continue across the edge.
+- **Neighbours** (`NeighborNegativeX`, `NeighborPositiveX`, `NeighborNegativeZ`, `NeighborPositiveZ`; mutual, runtime
+  only, not saved) close the two gaps a lone terrain leaves at its border. Border chunks facing a neighbour hang their LOD
+  skirts, so a coarse level beside the neighbour's fine one shows no crack (a lone terrain's border skirts collapse). Edge
+  vertices take central differences across the edge from the neighbour's heights (when its data is Realistic with the
+  same vertex count and spacing), so both tiles shade the edge alike, as one large terrain would. Setting a neighbour,
+  building either tile, and a height edit within one vertex of the edge refill the facing border chunks.
+- **Seams left.** The splat weights are not shared: each tile's last half cell (0.25–0.5 m) is clamped to its edge cell,
+  so a weight that changes across the edge steps there instead of blending over one cell. Weights from one world
+  function (`SetWeightsFrom`) make it a one-cell step; hand-painted edges should match. `terrain-splat --count 4` (the
+  render test's map as 2 × 2 tiles of 32 m) matches the one-terrain golden within 0.25% of the pixels.
+- **Not shared yet.** Foliage, objects, water, collision and queries are per tile (ask the tile under the point). The macro texture (ADR 0175) binds one terrain per world
+  (`World3D.MacroTerrain`), so `TerrainBlend` surfaces on other tiles do not blend. `SmoothNormalAt` and the macro bake
+  still use one-sided edge normals. A shared Faceted `TerrainMaterial3D` would read one terrain's surface map.
 
 ## Macro texture (ADR 0175)
 

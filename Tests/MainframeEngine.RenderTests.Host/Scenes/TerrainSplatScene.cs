@@ -13,14 +13,17 @@ using Color = System.Drawing.Color;
 /// drawing through its own pipeline. With <c>--alloc</c> the camera orbits (near and far bands, LOD switches).
 /// <paramref name="compressed"/> (<c>terrain-splat-compressed</c>, ADR 0301): the layer textures ask for
 /// <c>compression: auto</c>, so the arrays are BC7 sRGB, BC5, BC7 UNORM and a BC4 height array (checked).
+/// With <c>--count 4</c> (ADR 0296) the same map is four 32 m tiles, neighbours of each other, sharing one material:
+/// the frame must match the one-terrain golden, and the layer arrays must be packed once.
 /// </summary>
 public sealed class TerrainSplatScene(HostOptions host, bool compressed = false) : RenderTestGame(host)
 {
     private const uint CheckFrame = 5;
     private const int TextureSize = 256;
     private Camera3D _camera = null!;
-    private Terrain3D _terrain = null!;
+    private readonly List<Terrain3D> _tiles = [];
     private bool Orbit => Host.AllocationMeasuredFrames > 0;
+    private bool Tiled => Host.Count == 4;
 
     // Terrain-local height: rolling ground, a mound, and a plateau east of a steep, slightly diagonal cliff.
     internal static float Height(float x, float z) =>
@@ -59,30 +62,50 @@ public sealed class TerrainSplatScene(HostOptions host, bool compressed = false)
         sun.LookAt(Vector3.Normalize(new Vector3(0.75f, -0.5f, -0.35f))); // from the west: lights the cliff face
         scene.AddChild(sun);
 
-        var data = TerrainData.Create(TerrainProfile.Realistic, 64, 0.5f, 16);
-        data.SetHeightsFrom(Height);
-        data.SetWeightsFrom(Weights);
-        _terrain = new Terrain3D
+        var material = new TerrainSplatMaterial3D
         {
-            Name = "Terrain",
-            Position = new Vector3(-32, 0, -32),
-            Data = data,
-            Material = new TerrainSplatMaterial3D
-            {
-                LayerTextureSize = TextureSize,
-                DetailDistance = 30f, // the far half of the view shows the far band and the transition
-                FarDistance = 60f,
-                Layers =
+            LayerTextureSize = TextureSize,
+            DetailDistance = 30f, // the far half of the view shows the far band and the transition
+            FarDistance = 60f,
+            Layers =
                 [
                     Layer("Grass", "grass", LayerTextures.Kind.Grass, 3f, 0.25f, compressed),
                     Layer("Dirt", "dirt", LayerTextures.Kind.Dirt, 2.5f, 0.15f, compressed),
                     Layer("Rock", "rock", LayerTextures.Kind.Rock, 6f, 0.2f, compressed),
                     Layer("Moss", "moss", LayerTextures.Kind.Moss, 3.5f, 0.3f, compressed),
                 ],
-            },
-            LodBias = 0.5f,
         };
-        scene.AddChild(_terrain);
+
+        // One 64 m terrain, or 2 × 2 tiles of 32 m (west/east along X, north/south along Z) sampling the same functions.
+        var tiles = Tiled ? 2 : 1;
+        var size = 64 / tiles;
+        for (var tz = 0; tz < tiles; tz++)
+            for (var tx = 0; tx < tiles; tx++)
+            {
+                var (ox, oz) = (tx * size, tz * size);
+                var data = TerrainData.Create(TerrainProfile.Realistic, size, 0.5f, 16);
+                data.SetHeightsFrom((x, z) => Height(x + ox, z + oz));
+                data.SetWeightsFrom((x, z, w) => Weights(x + ox, z + oz, w));
+                var terrain = new Terrain3D
+                {
+                    Name = Tiled ? $"Terrain{tx}{tz}" : "Terrain",
+                    Position = new Vector3(ox - 32, 0, oz - 32),
+                    Data = data,
+                    Material = material,
+                    LodBias = 0.5f,
+                };
+                _tiles.Add(terrain);
+                scene.AddChild(terrain);
+            }
+
+        if (Tiled)
+        {
+            _tiles[0].NeighborPositiveX = _tiles[1];
+            _tiles[2].NeighborPositiveX = _tiles[3];
+            _tiles[0].NeighborPositiveZ = _tiles[2];
+            _tiles[1].NeighborPositiveZ = _tiles[3];
+        }
+
         Tree.ChangeScene(scene);
     }
 
@@ -129,19 +152,21 @@ public sealed class TerrainSplatScene(HostOptions host, bool compressed = false)
         if (compressed)
             ExpectCompressedArrays();
 
-        var chunks = _terrain.ChunksPerSide;
+        var chunks = _tiles.Sum(t => t.ChunksPerSide * t.ChunksPerSide);
         if (Servers.Render is { } render)
         {
-            if (render.MeshStats.Instances != chunks * chunks)
-                Fail($"expected {chunks * chunks} terrain chunk instances, got {render.MeshStats.Instances}");
+            if (render.MeshStats.Instances != chunks)
+                Fail($"expected {chunks} terrain chunk instances, got {render.MeshStats.Instances}");
             if (render.MeshStats.DrawCalls == 0)
                 Fail("the terrain drew nothing");
+            if (render.Meshes!.SplatArrayCount != 1)
+                Fail($"expected one packed copy of the layer arrays, got {render.Meshes.SplatArrayCount}");
         }
     }
 
     private void ExpectCompressedArrays()
     {
-        var material = (TerrainSplatMaterial3D)_terrain.Material!;
+        var material = (TerrainSplatMaterial3D)_tiles[0].Material!;
         if (Servers.Render?.Meshes?.FindSplat(material) is not { } splat)
         {
             Fail("the splat material has no GPU state");
@@ -180,7 +205,9 @@ public sealed class TerrainSplatScene(HostOptions host, bool compressed = false)
 
     private void Expect(Vector2 local, string? tag, string what)
     {
-        var actual = _terrain.SurfaceTagAt(local.X - 32f, local.Y - 32f);
+        var size = 64 / (Tiled ? 2 : 1);
+        var tile = _tiles[(int)(local.Y / size) * (64 / size) + (int)(local.X / size)];
+        var actual = tile.SurfaceTagAt(local.X - 32f, local.Y - 32f);
         if (tag is null ? actual is not ("grass" or "moss") : actual != tag)
             Fail($"{what}: SurfaceTagAt is '{actual}', expected '{tag ?? "grass or moss"}'");
     }

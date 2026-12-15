@@ -44,14 +44,14 @@ public sealed class TextureCompressionTests : IDisposable
     {
         var rgba = new byte[width * height * 4];
         for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
-        {
-            var i = (y * width + x) * 4;
-            rgba[i] = (byte)(x * 255 / Math.Max(1, width - 1));
-            rgba[i + 1] = (byte)(y * 255 / Math.Max(1, height - 1));
-            rgba[i + 2] = (byte)(128 + 100 * MathF.Sin(x * 0.2f) * MathF.Cos(y * 0.15f));
-            rgba[i + 3] = cutout ? (byte)((x / 3 + y / 5) % 3 == 0 ? 255 : 30) : (byte)255;
-        }
+            for (var x = 0; x < width; x++)
+            {
+                var i = (y * width + x) * 4;
+                rgba[i] = (byte)(x * 255 / Math.Max(1, width - 1));
+                rgba[i + 1] = (byte)(y * 255 / Math.Max(1, height - 1));
+                rgba[i + 2] = (byte)(128 + 100 * MathF.Sin(x * 0.2f) * MathF.Cos(y * 0.15f));
+                rgba[i + 3] = cutout ? (byte)((x / 3 + y / 5) % 3 == 0 ? 255 : 30) : (byte)255;
+            }
 
         return rgba;
     }

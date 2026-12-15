@@ -141,12 +141,12 @@ public sealed class TextureCompressionScene(HostOptions host, bool decode = fals
     {
         var rgba = new byte[Size * Size * 4];
         for (var y = 0; y < Size; y++)
-        for (var x = 0; x < Size; x++)
-        {
-            var (r, g, b) = texel(x, y);
-            var i = (y * Size + x) * 4;
-            (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = (r, g, b, 255);
-        }
+            for (var x = 0; x < Size; x++)
+            {
+                var (r, g, b) = texel(x, y);
+                var i = (y * Size + x) * 4;
+                (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = (r, g, b, 255);
+            }
 
         return rgba;
     }

@@ -67,6 +67,20 @@ public class TerrainRenderTests
     }
 
     [Fact]
+    public void TerrainTilesSharingOneSplatMaterialRenderLikeOneTerrain()
+    {
+        // ADR 0296: the terrain-splat map as 2 × 2 neighbouring tiles of 32 m sharing one material. Self-checked: one
+        // packed copy of the layer arrays. The frame must match the one-terrain golden: no seam at the tile edges.
+        var result = HostRunner.Run("terrain-splat", Output("terrain-splat-tiles"), "--capture", "10", "--count", "4", "--hidden");
+
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Gates.AssertValidationClean(result);
+        // Half the default share of differing pixels: on moltenvk the tiles differ in ~500 pixels (the weights' last half
+        // cell at the edges), and ~1750 without the neighbours' normals across the edges.
+        Gates.AssertMatchesGolden(result, 10, maxDifferingPercent: 0.25, goldenFile: "terrain-splat_frame0010.png");
+    }
+
+    [Fact]
     public void CompressedSplatArraysRenderCleanlyAndMatchGolden()
     {
         // ADR 0301: the same terrain with compression: auto layers: BC7 sRGB, BC5, BC7 UNORM and a BC4 height array.

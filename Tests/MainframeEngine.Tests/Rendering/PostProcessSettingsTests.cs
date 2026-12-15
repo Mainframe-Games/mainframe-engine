@@ -56,6 +56,44 @@ public sealed class PostProcessSettingsTests
     }
 
     [Fact]
+    public void ThresholdGlowIsTheDefaultAndResolvesToItself()
+    {
+        var s = PostProcessSettings.Default with { GlowEnabled = true, GlowHdrThreshold = 1.6f };
+        Assert.Equal(GlowMode.Threshold, PostProcessSettings.Default.GlowMode);
+        Assert.Equal(0.04f, PostProcessSettings.Default.GlowPhysicalIntensity);
+        Assert.Equal(s, s.WithResolvedGlow());
+    }
+
+    [Fact]
+    public void PhysicalGlowResolvesToAThresholdFreeEnergyConservingMix()
+    {
+        // ADR 0295: the High chain, feedback 1 (no threshold), no cap, every level at weight 1/7, mixed in at the intensity.
+        var s = (PostProcessSettings.Default with
+        {
+            GlowEnabled = true,
+            GlowMode = GlowMode.Physical,
+            GlowPhysicalIntensity = 0.06f,
+            GlowStrength = 0.5f,
+            GlowHdrThreshold = 3f,
+            GlowHdrLuminanceCap = 2f,
+            GlowBlendMode = GlowBlendMode.Additive,
+        }).WithResolvedGlow();
+        Assert.Equal(GlowQuality.High, s.GlowQuality);
+        Assert.Equal(1f, s.GlowBloom);
+        Assert.Equal(1f, s.GlowStrength);
+        Assert.Equal(float.MaxValue, s.GlowHdrLuminanceCap);
+        Assert.Equal(GlowBlendMode.Mix, s.GlowBlendMode);
+        Assert.Equal(0.06f, s.GlowMix);
+        Assert.Equal(PostProcessSettings.GlowLevelCount - 1, s.GlowMaxLevel);
+        Span<float> w = stackalloc float[PostProcessSettings.GlowLevelCount];
+        s.GetGlowWeights(w);
+        foreach (var weight in w)
+            Assert.Equal(1f / PostProcessSettings.GlowLevelCount, weight, 1e-6f);
+        Assert.Equal(-1, (s with { GlowEnabled = false }).GlowMaxLevel); // GlowEnabled still switches it
+        Assert.Equal(1f, (PostProcessSettings.Default with { GlowMode = GlowMode.Physical, GlowPhysicalIntensity = 3f }).WithResolvedGlow().GlowMix);
+    }
+
+    [Fact]
     public void GodotAcesWhiteTonemappedIsTheCurveAtTheBiasedWhite()
     {
         // Godot's environment_get_tonemap_parameters for ACES: white = max(1, white) · 1.8 through the fit.

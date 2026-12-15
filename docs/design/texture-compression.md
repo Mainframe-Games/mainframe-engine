@@ -93,7 +93,9 @@ a warning, and stored blocks a device can sample still load.
 
 Normal-map reads go through `unpackNormal(float4 t)` in `include/common.slang` (public in `mainframe.math` for surface
 shaders): `(x, y, sqrt(saturate(1 − x² − y²)))` from `t.rg`. BC5 has no blue channel, and an RGBA8 normal map gives the
-same result when its normals are unit length. Materials, foliage, water and the terrain splat use it; the decal atlas
+same result when its normals are unit length. Mip levels of an RGBA8 map average normals into shorter vectors, which used
+to tilt the shading further from the surface; they now read as the unit normal with the same x and y, a little flatter.
+Foliage with dense leaf normal maps shows it most (its render-test goldens were re-recorded). Materials, foliage, water and the terrain splat use it; the decal atlas
 (RGBA8), impostors (normal and depth packed) and the faceted terrain keep their own reads.
 
 ## Terrain arrays

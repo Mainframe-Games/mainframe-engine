@@ -214,6 +214,25 @@ public class PostProcessProfile : Resource
     }
 
     /// <summary>
+    /// What the glow blooms (ADR 0295): Godot's threshold glow, or a threshold-free, energy-conserving bloom of the whole
+    /// exposed image that ignores the threshold, level, strength, cap and blend settings.
+    /// </summary>
+    [Export]
+    public GlowMode GlowMode
+    {
+        get => _settings.GlowMode;
+        set => Set(_settings with { GlowMode = value });
+    }
+
+    /// <summary>The bloom's share of the image in <see cref="MainframeEngine.GlowMode.Physical"/> (0.04).</summary>
+    [Export]
+    public float GlowPhysicalIntensity
+    {
+        get => _settings.GlowPhysicalIntensity;
+        set => Set(_settings with { GlowPhysicalIntensity = value });
+    }
+
+    /// <summary>
     /// Godot's <c>glow_map</c> (G8e.4, ADR 0277): the glow is multiplied by this texture, stretched over the screen —
     /// lens dirt that lights up where bright light blooms. Null: none.
     /// </summary>
@@ -548,7 +567,7 @@ public class PostProcessProfile : Resource
         nameof(AutoExposureMode), nameof(AutoExposureLowPercent), nameof(AutoExposureHighPercent), nameof(AutoExposureHistogramLogMin),
         nameof(AutoExposureHistogramLogMax), nameof(AutoExposureMetering), nameof(AutoExposureHighlightProtection),
         nameof(AutoExposureHighlightPercent), nameof(AutoExposureHighlightWhite),
-        nameof(GlowEnabled), nameof(GlowQuality), nameof(GlowMap), nameof(GlowMapStrength), nameof(GlowLevel1), nameof(GlowLevel2), nameof(GlowLevel3), nameof(GlowLevel4),
+        nameof(GlowEnabled), nameof(GlowQuality), nameof(GlowMode), nameof(GlowPhysicalIntensity), nameof(GlowMap), nameof(GlowMapStrength), nameof(GlowLevel1), nameof(GlowLevel2), nameof(GlowLevel3), nameof(GlowLevel4),
         nameof(GlowLevel5), nameof(GlowLevel6), nameof(GlowLevel7), nameof(GlowNormalized), nameof(GlowIntensity), nameof(GlowStrength),
         nameof(GlowMix), nameof(GlowBloom), nameof(GlowBlendMode), nameof(GlowHdrThreshold), nameof(GlowHdrScale), nameof(GlowHdrLuminanceCap),
         nameof(LightShaftsEnabled), nameof(LightShaftsIntensity), nameof(LightShaftsDecay), nameof(LightShaftsDensity), nameof(LightShaftsSamples),

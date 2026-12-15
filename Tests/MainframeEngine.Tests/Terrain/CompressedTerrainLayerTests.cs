@@ -34,12 +34,12 @@ public sealed class CompressedTerrainLayerTests : IDisposable
     {
         var rgba = new byte[size * size * 4];
         for (var y = 0; y < size; y++)
-        for (var x = 0; x < size; x++)
-        {
-            var (r, g, b, a) = texel(x, y);
-            var i = (y * size + x) * 4;
-            (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = (r, g, b, a);
-        }
+            for (var x = 0; x < size; x++)
+            {
+                var (r, g, b, a) = texel(x, y);
+                var i = (y * size + x) * 4;
+                (rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]) = (r, g, b, a);
+            }
 
         return Texture2D.FromPixels(size, size, rgba, settings ?? Auto);
     }
