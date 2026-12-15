@@ -32,11 +32,11 @@ public class GameInputNode : Node
 /// <summary>A headless UI server in a scene tree, documents loaded from a temporary source content folder.</summary>
 public sealed class UiTestTree : IDisposable
 {
-    public UiTestTree(UiServerOptions? options = null, Vector2? viewport = null)
+    public UiTestTree(UiServerOptions? options = null, Vector2? viewport = null, IInputContext? input = null)
     {
         ContentDirectory = Directory.CreateTempSubdirectory("mf-ui-test").FullName;
         Directory.CreateDirectory(Path.Combine(ContentDirectory, "UI"));
-        Server = new UiServer(options: (options ?? new UiServerOptions()) with
+        Server = new UiServer(input: input, options: (options ?? new UiServerOptions()) with
         {
             HotReload = false,
             SourceContentDirectories = [ContentDirectory],

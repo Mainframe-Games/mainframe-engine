@@ -22,6 +22,7 @@ internal sealed class InputRouter : IDisposable
     private readonly List<IInputDevice> _attached = [];
     private readonly Action<bool>? _confineMouse;
     private Vector2? _lastMousePosition;
+    private Vector2? _pointerPosition; // the last motion's position (not in relative modes): where the next click is
 
     /// <param name="confineMouse">Grabs (true) or releases (false) the pointer in the window, for the confined modes.</param>
     public InputRouter(IInputContext input, SceneTree tree, Action<bool>? confineMouse = null)
@@ -128,7 +129,9 @@ internal sealed class InputRouter : IDisposable
     {
         _mouseButton.Button = button;
         _mouseButton.Pressed = pressed;
-        _mouseButton.Position = mouse.Position;
+        // Silk's IMouse.Position is SDL_GetMouseState: where the pointer is after the frame's whole event pump, not where
+        // it was at this button. SDL stamps a button event with the last motion's position, so use that one.
+        _mouseButton.Position = _pointerPosition ?? mouse.Position;
         _tree.PushInput(_mouseButton);
     }
 
@@ -137,6 +140,7 @@ internal sealed class InputRouter : IDisposable
         _mouseMotion.Relative = _lastMousePosition is { } last ? position - last : Vector2.Zero;
         _mouseMotion.Position = position;
         _lastMousePosition = position;
+        _pointerPosition = mouse.Cursor.CursorMode is CursorMode.Raw or CursorMode.Disabled ? null : position;
         _tree.PushInput(_mouseMotion);
     }
 
@@ -158,6 +162,7 @@ internal sealed class InputRouter : IDisposable
             mouse.Cursor.CursorMode = cursorMode;
         _confineMouse?.Invoke(mode is MouseMode.Confined or MouseMode.ConfinedHidden);
         _lastMousePosition = null;
+        _pointerPosition = null;
     }
 
     private void OnScroll(IMouse mouse, ScrollWheel wheel)
