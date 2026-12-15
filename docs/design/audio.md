@@ -3,7 +3,7 @@
 ## Purpose
 
 Sound for games: Godot-style audio nodes (non-positional, 2D and 3D players and a listener) on top of an
-engine-owned `AudioServer` that drives [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4.1 (MIT; miniaudio
+engine-owned `AudioServer` that drives [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4.2 (MIT; miniaudio
 underneath). The server owns the output device, a bus mixer (Master → Music, SFX, UI, Voice by default), pooled
 voices and the threads; nodes hold editable state and send it commands. Short sounds are decoded to memory, long
 ones are streamed from disk by a dedicated thread. Positional sounds are attenuated with engine curves, panned in

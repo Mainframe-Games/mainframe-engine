@@ -431,7 +431,7 @@ The engine uses `unsafe` for Vulkan buffer/matrix operations. This is expected �
 - Facepunch.Steamworks 2.4.1 — Steam platform (vendored; Win64/Posix builds behind the `MainframeEngine.Steamworks` shim;
   optional; only active if Steam is running)
 - StbImageSharp — texture/image loading
-- SoundFlow 1.4.1 (audio device/mixer, miniaudio natives in the package) and NVorbis 0.10.5 (OGG) — audio (M7)
+- SoundFlow 1.4.2 (audio device/mixer, miniaudio natives in the package) and NVorbis 0.10.5 (OGG) — audio (M7)
 - Jitter2 (3D) and Box2D.NET (2D) — physics (pinned exactly)
 - Clipper2 1.5.4 (Boost licence) — `Geometry2D` polygon booleans and offsets, as Godot's (ADR 0203)
 - DotRecast 2026.3.1 (zlib; `DotRecast.Recast`, `DotRecast.Detour`) — 3D navigation mesh baking and queries, every call

@@ -32,7 +32,7 @@
     <!-- Audio (M7): SoundFlow (MIT; miniaudio natives for every desktop RID inside the package) and NVorbis
          (MIT, fully managed OGG Vorbis decoding). Pinned exactly; see ADR 0030. -->
     <PackageVersion Include="NVorbis" Version="[0.10.5]" />
-    <PackageVersion Include="SoundFlow" Version="[1.4.1]" />
+    <PackageVersion Include="SoundFlow" Version="[1.4.2]" />
     <!-- Physics (M6): pinned exactly, both APIs change between minors (docs/design/physics.md). -->
     <PackageVersion Include="Jitter2" Version="2.9.0" />
     <PackageVersion Include="StbImageSharp" Version="2.30.16" />
