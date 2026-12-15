@@ -219,6 +219,11 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "ProbeRelightBenchmarks.RelightSlice",
+      "MeanNs": 702463.0,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "ProfilerBenchmarks.CounterAdd",
       "MeanNs": 1.714,
       "AllocatedBytes": 0

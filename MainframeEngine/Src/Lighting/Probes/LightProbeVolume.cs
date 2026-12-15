@@ -16,10 +16,12 @@ namespace MainframeEngine;
 /// every core (<see cref="ProbeBaker"/>): the terrain's height field, trees as branch capsules plus a leaf-density grid,
 /// <see cref="GIMode.Static"/> meshes, the first directional light and the sky. The result is <see cref="Data"/>; save it
 /// with <see cref="LightProbeData.Save"/> (a <c>.mfres</c> plus a <c>.mfprobes</c> file). A bake is for one sun direction;
-/// moving the sun far, or a boulder, makes it stale.</para>
+/// moving the sun far, or a boulder, makes it stale. With <see cref="Relight"/> the bounce follows a
+/// <see cref="MainframeEngine.DayNightCycle"/> instead (ADR 0300).</para>
 /// <para><b>Stale bakes.</b> <see cref="LightProbeData.BakeHash"/> hashes everything the bake read. With
 /// <see cref="BakeWhenStale"/>, a volume whose data is missing or does not match the scene bakes in the background when
-/// it is ready (generated levels, like the Forest's valley) and renders without probes until it is done.</para>
+/// it is ready (generated levels, like the Forest's valley). A stale bake keeps rendering until the new one replaces it;
+/// a missing one renders without probes until it is done.</para>
 /// <para><b>Layout.</b> <see cref="ProbeLayout.Box"/>: a grid over <see cref="Size"/> around the node at
 /// <see cref="ProbeSpacing"/>. <see cref="ProbeLayout.TerrainFollowing"/>: an XZ grid over <see cref="Size"/> with
 /// <see cref="LayerHeights"/> above the terrain under each column. The grid is axis-aligned: the node's rotation is
@@ -396,7 +398,8 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
             else
             {
                 Log.Warning($"[Probes] '{Name}': the bake is {(Data is { HasData: true } ? "stale" : "missing")}; baking in the background " +
-                            "(the world renders without probes until it is done). Bake and save it in the editor to commit it.");
+                            (Data is { HasData: true } ? "(the old bake renders until it is done)" : "(the world renders without probes until it is done)") +
+                            ". Bake and save it in the editor to commit it.");
                 StartBake(ResolveGrid());
             }
         }
