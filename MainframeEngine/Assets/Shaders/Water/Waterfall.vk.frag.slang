@@ -17,7 +17,7 @@ float  fallRoughness() { return material.uvTransform.w; }
 [shader("fragment")]
 float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 {
-    float3 P = input.inWorldPos;
+    float3 P = float3(input.inBase.x, input.inWorldPos.y, input.inBase.y); // falls are not displaced: inBase = inWorldPos.xz
     float2 uv = input.inUV;
     float down = saturate(input.inWater.x);
     float speed = length(input.inWater.yz) * fallFlowScale();

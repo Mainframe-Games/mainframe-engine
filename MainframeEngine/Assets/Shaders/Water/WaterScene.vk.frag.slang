@@ -57,17 +57,18 @@ float3 waterCaustics(float3 bed, float depthBelow, float3 normalOffset)
 float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 {
     float3 P = input.inWorldPos;
-    float2 xz = P.xz;
+    float2 xz = waterOcean() ? input.inBase : P.xz; // the rest position: the wave normals and ripples ride the waves
     float2 dx = materialGrad(ddx(xz)); // texture gradients (ADR 0174: mip bias under upscaling)
     float2 dy = materialGrad(ddy(xz));
 
     WaterFlow f = waterFlow(input.inWater.yz, xz);
     float3 Ng = normalize(input.inNormal);
-    float3 N = waterSurfaceNormal(Ng, xz, dx, dy, f);
+    WaterSurface surface = waterSurface(Ng, xz, dx, dy, f);
+    float3 N = surface.N;
 
     float3 V = normalize(frame.cameraPosition.xyz - P);
     float NdotV = max(dot(N, V), 1e-4);
-    float roughness = clamp(waterRoughness(), 0.02, 1.0);
+    float roughness = surface.roughness;
     float F = kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - NdotV, 5.0);
     float sunShadow;
     float3 glints = waterLights(N, Ng, V, P, roughness, sunShadow);

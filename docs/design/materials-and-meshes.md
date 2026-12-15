@@ -34,7 +34,7 @@ Decisions: [ADR 0013 Assimp for import](../../memory/decisions/0013-assimp-for-m
 | `MeshGeometry`, `MeshBuilder` | [MeshGeometry.cs](../../MainframeEngine/Src/Rendering/Resources/MeshGeometry.cs) | Smooth normals; consistent triangle winding for the generators |
 | `Material`, `StandardMaterial3D`, `MaterialRenderState`, `AlphaMode`, `CullMode`, `ShadingMode` | [Material.cs](../../MainframeEngine/Src/Rendering/Resources/Material.cs) | Surface shading; the state that selects a pipeline |
 | `FoliageMaterial3D`, `FoliageBackFace` | [FoliageMaterial3D.cs](../../MainframeEngine/Src/Rendering/Resources/FoliageMaterial3D.cs) | Leaves, grass, bark: vertex wind, cutout, translucency (ADR 0151) |
-| `WaterMaterial3D`, `WaterTextures` | [WaterMaterial3D.cs](../../MainframeEngine/Src/Rendering/Resources/WaterMaterial3D.cs) | Rivers and ponds: flow ripples, reflection, absorption, foam (ADR 0159, [water.md](water.md#watermaterial3d)) |
+| `WaterMaterial3D`, `WaterTextures` | [WaterMaterial3D.cs](../../MainframeEngine/Src/Rendering/Resources/WaterMaterial3D.cs) | Rivers, ponds and the open ocean: flow ripples, reflection, absorption, foam; Gerstner waves, hex-tiled ripples and surf (ADRs 0159, 0298, [water.md](water.md#watermaterial3d)) |
 | `ShaderMaterial` + `Shader`, `ShaderParameter` | [Rendering/Canvas/ShaderMaterial.cs](../../MainframeEngine/Src/Rendering/Canvas/ShaderMaterial.cs) | A spatial surface shader with per-material parameters (ADRs 0205, 0237, [below](#shadermaterial-spatial-shaders-adr-0205)) |
 | `TerrainMaterial3D`, `TerrainSurface` | [TerrainMaterial3D.cs](../../MainframeEngine/Src/Rendering/Resources/TerrainMaterial3D.cs) | The Faceted terrain's look: flat palette colours per surface cell on exact face normals, two-tone bands, a user-channel tint (G8a.4, [Terrain](terrain.md#faceted-look)) |
 | `TerrainSplatMaterial3D`, `TerrainLayer` | [TerrainSplatMaterial3D.cs](../../MainframeEngine/Src/Rendering/Resources/TerrainSplatMaterial3D.cs), [TerrainLayer.cs](../../MainframeEngine/Src/Rendering/Resources/TerrainLayer.cs) | The Realistic terrain's look: up to 12 splat-weighted PBR layers in texture arrays, its own set 2 and pipeline layout (ADR 0156, [Terrain](terrain.md#terrainsplatmaterial3d)) |
@@ -275,8 +275,11 @@ splat maps are the layers of one array, is at 16 images and 14 samplers.
 The built-in water material (`ShaderSetId.MeshWater`: `Water/Water.vk.vert` + `.frag`, always `MeshInstancedExt`; it
 reads `Custom0` = column depth, flow, foam). Blended: it goes to the transparent list, writes no depth and casts no
 shadow. It reuses the `StandardMaterial3D` set-2 layout (`MaterialParams.From(WaterMaterial3D)`; the albedo slot holds
-the foam mask, the normal slot the ripple normals, both built in when null: `WaterTextures`). The shading, exports and
-packing are in [water.md](water.md#watermaterial3d).
+the foam mask, the normal slot the ripple normals, both built in when null: `WaterTextures`). The open-ocean exports
+(ADR 0298: waves, hex-tiled ripples, macro variation, surf) fill the block's foliage slots, which water never used, and
+with `WaveDisplacement` the vertex stage moves the surface by the waves and passes the rest XZ to the fragment stage
+(a varying every water fragment shader reads). `Ocean3D` draws it on a camera-centred clipmap of `MultiMesh` patches.
+The shading, exports and packing are in [water.md](water.md#watermaterial3d) and [Open ocean](water.md#open-ocean).
 
 ### TerrainSplatMaterial3D (ADR 0156)
 
@@ -403,8 +406,9 @@ none) would draw; `Tree3D` and `TreeScatter` give every level the union of their
   instances, materials resolved as for `MeshInstance3D`.
 - Its instances live in a **persistent device-local buffer** (`MultiMeshGpu`) in the 84-byte `MeshInstanceData`
   layout, in world space (instance transform × node transform) with the node's object id. It is rebuilt only when
-  the multimesh's version, the node's transform or the mesh's bounds change: a new buffer replaces the old one,
-  which the deletion queue frees after frames in flight. A static multimesh costs one comparison per frame. A
+  the multimesh's version, the node's transform or the mesh's bounds change. With the same multimesh and instance
+  count the buffer is rewritten in place through the upload queue (0 B; the copy is recorded after earlier frames'
+  reads); otherwise a new buffer replaces the old one, which the deletion queue frees after frames in flight. A static multimesh costs one comparison per frame. A
   moving node re-uploads every frame it moves. The buffer belongs to the node: two nodes sharing a `MultiMesh` have
   one each.
 - Shadow casters draw the same buffer instanced (one run per surface per pass); the object-ID pass writes the node's
