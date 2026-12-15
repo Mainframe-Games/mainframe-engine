@@ -4,7 +4,8 @@ namespace MainframeEngine.RenderTests;
 
 /// <summary>
 /// ADR 0171: volumetric fog. A beam of sunlight through a hole in a roof stands in the shadowed fog (self-checked and a
-/// golden); still frames are stable once the history has built up; a swinging camera allocates nothing per frame.
+/// golden); still frames are stable once the history has built up and do not flicker; a swinging camera allocates nothing
+/// per frame.
 /// </summary>
 public class VolumetricFogTests
 {
@@ -69,6 +70,28 @@ public class VolumetricFogTests
         Assert.True(drift < 0.5, $"the fog kept changing between frames 30 and 60 ({drift:F3})");
     }
 
+    [Theory]
+    // Before → after the history was read at the texel centres, moltenvk / lavapipe: High (half resolution) 0.16 / 0.36 %
+    // → 0.02 / 0.07 % of pixels over 2 levels; Medium (quarter resolution) 1.03 / 1.41 % → 0.41 / 0.78 % over 3 levels.
+    [InlineData(0, 2, 0.12)]
+    [InlineData(4, 3, 0.95)]
+    public void StillFogDoesNotFlicker(int count, int levels, double maxPercent)
+    {
+        // Without TAA, which would hide the fog's own flicker: each frame against the mean of its neighbours, so steady
+        // fog cancels and flicker stays. "Before" read the history 0.25 (High) / 0.375 (Medium) texel off its centres
+        // every frame, so a still view re-blurred and drifted it and the variance clip fought the drift.
+        uint[] frames = [60, 61, 62, 63, 64, 65, 66, 67];
+        var result = HostRunner.Run("volumetric-fog", Output($"volumetric-fog-flicker-{count}"),
+            "--capture", string.Join(",", frames), "--count", $"{count}", "--aa", "none", "--hidden");
+        Gates.AssertValidationClean(result);
+        var images = frames.Select(f => Capture(result, f)).ToArray();
+        var (mean, percent) = Flicker(images, levels);
+        TestContext.Current.SendDiagnosticMessage(
+            $"Volumetric fog (count {count}): mean flicker {mean:F3} levels, {percent:F2}% of pixels flicker by more than {levels} levels");
+        Assert.True(percent < maxPercent,
+            $"the still fog flickers: {percent:F2}% of pixels differ by more than {levels} levels from their neighbouring frames' mean");
+    }
+
     [Fact]
     public void ASwingingCameraAllocatesNothingPerFrame()
     {
@@ -112,6 +135,28 @@ public class VolumetricFogTests
         for (var x = 0; x < eighth; x++)
             edges += profile[x] + profile[image.Width - 1 - x];
         return (peak, (float)at / image.Width, edges / (2 * eighth));
+    }
+
+    // Flicker over consecutive frames: per pixel and frame (but the first and last), the largest channel's distance from
+    // the mean of the neighbouring frames (8-bit levels). Its mean, and the percentage over `levels`.
+    private static (double Mean, double Percent) Flicker(PngImage[] frames, int levels)
+    {
+        long sum = 0, over = 0, total = 0;
+        for (var f = 1; f < frames.Length - 1; f++)
+        {
+            for (var i = 0; i < frames[f].Pixels.Length; i += 4)
+            {
+                var worst = 0;
+                for (var c = 0; c < 3; c++)
+                    worst = Math.Max(worst, Math.Abs(2 * frames[f].Pixels[i + c] - frames[f - 1].Pixels[i + c] - frames[f + 1].Pixels[i + c]));
+                sum += worst;
+                if (worst > 2 * levels)
+                    over++;
+                total++;
+            }
+        }
+
+        return (sum / 2.0 / total, 100.0 * over / total);
     }
 
     private static (double Mean, int Max) Difference(PngImage a, PngImage b)

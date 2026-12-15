@@ -1,7 +1,8 @@
 // Volumetric clouds (ADR 0297, phase 2), pass 1 of 3: the ray march at quarter resolution. The cloud shell lies between
 // two spheres about the planet's centre (straight below the camera), at the layer's base and top: the view ray crosses it
-// from a camera below, inside or above it, and ends at the scene's surface (or the ground, or pc.ray.w). pc.ray.x steps
-// through it, offset by interleaved gradient noise that turns each frame (the temporal pass averages it). Per step: the
+// from a camera below, inside or above it, and ends at the scene's surface (or the ground, or pc.ray.w). The ray goes
+// through a point of the texel's 4 × 4 footprint that moves every frame (unjittered by TAA); pc.ray.x steps through it,
+// offset by interleaved gradient noise that turns each frame: the temporal pass averages both. Per step: the
 // baked cloud field (clouds.slang's, one tap) × a height profile (a quick rise from the base, tops that grow with the
 // field) eroded by a 32³ detail noise; lit by the sun and the moon through kLightTaps taps of the profile towards them
 // (clouds.slang's cloudLightFrom, as the Layer tier lights its sheet) and by the sky's ambient light (brighter at the
@@ -109,10 +110,17 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     if (!cloudsActive())
         return float4(0.0, 0.0, 0.0, 1.0);
     float2 sceneSize = pc.sizes.zw;
-    int2 pixel = volumetricPixel(int2(fragCoord.xy), sceneSize, int(pc.detail.z));
+    float scale = pc.detail.z;
+    int2 pixel = volumetricPixel(int2(fragCoord.xy), sceneSize, int(scale));
     float depth = sceneDepth.Load(int3(pixel, 0));
+    // The ray goes through a point of the texel's footprint that moves every frame (an R2 sequence: the temporal pass
+    // averages the footprint, so far clouds are filtered, not point-sampled), through the unjittered projection. Each
+    // texel's sequence is shifted by its own noise, so a neighbourhood holds the footprint's spread and the temporal
+    // pass's clip box keeps the history.
+    float2 shift = float2(interleavedNoise(fragCoord.xy + float2(71.0, 13.0)), interleavedNoise(fragCoord.yx + float2(37.0, 11.0)));
+    float2 subTexel = frac(shift + pc.ray.y * float2(0.7548776662, 0.5698402910));
     float3 origin, dir;
-    volumetricRay(pixel, sceneSize, origin, dir);
+    volumetricUnjitteredRay((floor(fragCoord.xy) + subTexel) * scale, sceneSize, origin, dir);
     float reach = pc.ray.w;
     if (!isSky(depth))
         reach = min(reach, length(volumetricWorldPosition(pixel, depth, sceneSize) - origin));

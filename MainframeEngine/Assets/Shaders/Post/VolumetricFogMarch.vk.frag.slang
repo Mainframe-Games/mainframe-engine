@@ -1,5 +1,5 @@
-// Volumetric fog (ADR 0171, G8e.3), pass 1 of 3: the ray march at half resolution. From the camera to the surface the
-// scene pass drew (or the fog's length) in pc.ray.z steps that crowd towards the camera (step i ends at (i / n)^spread of
+// Volumetric fog (ADR 0171, G8e.3), pass 1 of 3: the ray march at half resolution. Along the texel's centre ray
+// (volumetric_fog.slang) from the camera to the surface the scene pass drew (or the fog's length) in pc.ray.z steps that crowd towards the camera (step i ends at (i / n)^spread of
 // the ray), each sampled at an interleaved-gradient-noise offset (per frame with temporal reprojection, which averages
 // it). Per step: the extinction = density × the height fog's profile × a wind-drifted noise; the sun's visibility from
 // one comparison tap of its shadow cascade (or the far shadow); in-scattered light = albedo × extinction × (the sun ×
@@ -91,11 +91,13 @@ float sunVisibility(float3 p, float3 L)
 float4 main(float4 fragCoord : SV_Position) : SV_Target0
 {
     float2 sceneSize = pc.sizes.zw;
-    int2 pixel = volumetricPixel(int2(fragCoord.xy), sceneSize, int(pc.noise.z));
+    float scale = pc.noise.z;
+    int2 pixel = volumetricPixel(int2(fragCoord.xy), sceneSize, int(scale));
     float depth = sceneDepth.Load(int3(pixel, 0));
 
+    // The texel's centre ray: the temporal pass reprojects it and the composite upsamples about it.
     float3 origin, dir;
-    volumetricRay(pixel, sceneSize, origin, dir);
+    volumetricUnjitteredRay((floor(fragCoord.xy) + 0.5) * scale, sceneSize, origin, dir);
     float rayLength = pc.ray.x;
     if (!isSky(depth))
         rayLength = min(rayLength, length(volumetricWorldPosition(pixel, depth, sceneSize) - origin));
