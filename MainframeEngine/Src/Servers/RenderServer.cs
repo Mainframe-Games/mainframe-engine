@@ -740,6 +740,7 @@ public sealed class RenderServer : IServer
         var world = sub.World3D.Environment?.PostProcessSettings ?? PostProcessSettings.Default;
         if (sub.CameraOverride is null && sub.ActiveCamera3D?.Attributes is { } attributes)
             world = attributes.ApplyTo(world);
+        world = world.WithResolvedGlow();
         var contact = ContactShadowSettings.For(PrimaryShadowLight(sub.World3D.Lights),
             _shadows is { ContactShadows: true } && ReferenceEquals(sub, _shadowView));
         var settings = new PostEffectSettings(world, sub.AntiAliasing, sub.DebugView, Math.Clamp(sub.TaaSharpness, 0f, 1f))
@@ -878,7 +879,7 @@ public sealed class RenderServer : IServer
         var post = root.World3D.Environment?.PostProcessSettings ?? PostProcessSettings.Default;
         if (root.CameraOverride is null && root.ActiveCamera3D?.Attributes is { } attributes)
             post = attributes.ApplyTo(post);
-        return post;
+        return post.WithResolvedGlow();
     }
 
     /// <summary>
