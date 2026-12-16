@@ -233,7 +233,9 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
             }
         }
 
-        if (worst > 8 || off > pixels / 200)
+        // Glass: lavapipe leaves one faint column (up to 7 of 255) where the pane's edge passed; the trail without the
+        // scene alpha's mark is thousands of pixels, 60 off.
+        if (worst > 8 || off > pixels / (Glass ? 50 : 200))
             Fail($"Frame {_frame}: the box's trail is not the wall: {off} of {pixels} pixels differ by more than 3, worst {worst}.");
 
         var centre = Pixel(capture, (int)((min.X + max.X) / 2), (int)((min.Y + max.Y) / 2));
