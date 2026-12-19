@@ -189,8 +189,8 @@ internal sealed class ParticleGpuEmitter
     public GpuParticles3D.DrawOrderEnum DrawOrder;
     public bool Queued;
 
-    // A GpuParticles2D's (ADR 0303 phase 4): no world or camera, so always visible and sorted (when Sorted) by DrawOrder
-    // alone; the canvas draws it (CanvasParticle.vk.vert reads CanvasFlags).
+    // A GpuParticles2D's (ADR 0303 phase 4): no world or camera, so always visible, never sorted (slot order); the canvas
+    // draws it (CanvasParticle.vk.vert reads CanvasFlags).
     public bool Canvas;
     public uint CanvasFlags;
     public const uint CanvasDisableZ = 1, CanvasAlignY = 2, CanvasLocal = 4;
@@ -799,7 +799,7 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         if (Sorts(e))
         {
             // The sort camera moves every frame: its 32 bytes are rewritten, the constants and tables only when they change.
-            var view = e.Canvas ? default : _views[e.Visible];
+            var view = _views[e.Visible];
             view.DrawOrder = (uint)e.DrawOrder;
             MemoryMarshal.Write(span[ViewOffset..], in view);
         }

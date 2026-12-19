@@ -256,9 +256,8 @@ kernels with the `Planar` flag on the GPU.
 - **Clock.** Steps of at most 1/30 s per frame with no interpolation, as the 2D emitter always stepped (`FixedFps` 0,
   `Interpolate` off). The seed is fixed per amount (`Amount × 7919 + 1`). The emitter matrix is the node's global
   `Transform2D` as a 4 × 4.
-- **Order.** Particles draw in slot order, the order the 2D emitter always had: an emitter sorts with `Index` keys on
-  the GPU unless its `CanvasItemMaterial` blends `Add`; an additive emitter skips the sort and draws its slots in place,
-  in slot order too (dead slots as zero-scale instances).
+- **Order.** Particles draw in slot order, the order the 2D emitter always had, with no sort for any blend: since #325
+  an unsorted emitter writes slot i into instance i (dead slots as zero-scale instances) and draws them in place.
 - **Drawing.** The emitter's `OnDraw` records one particle command (`CanvasDrawList.AddParticles`: no vertices, bounds
   from `VisibilityRect`). The canvas renderer draws it with `Canvas/CanvasParticle.vk.vert.slang`: the instance buffer
   at binding 1 (instance rate, `ParticleInstance`'s three `float4`s), six vertices from `SV_VulkanVertexID`, the

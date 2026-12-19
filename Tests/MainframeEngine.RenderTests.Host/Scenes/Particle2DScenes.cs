@@ -8,7 +8,7 @@ public enum Particle2DCheck
     /// <summary>A GPU 2D emitter's slots match a CPU one's with the same settings, step for step.</summary>
     Match,
 
-    /// <summary>GPU 2D emitters draw with one indirect draw each and build no quads on the CPU; additive ones do not sort.</summary>
+    /// <summary>GPU 2D emitters draw with one indirect draw each, unsorted in slot order, and build no quads on the CPU.</summary>
     Draw,
 
     /// <summary>The golden: mixed and additive emitters, world and local coordinates, under a canvas modulate and a light.</summary>
@@ -116,7 +116,7 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
         },
     };
 
-    // A mixed (alpha-blended) fountain in world coordinates: drawn in slot order through the GPU sort.
+    // A mixed (alpha-blended) fountain in world coordinates: drawn in slot order, unsorted.
     private static GpuParticles2D Fountain(Texture2D texture, Vector2 at) => new()
     {
         Name = "Fountain",
@@ -142,7 +142,7 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
         },
     };
 
-    // Additive sparks turning in the plane (DisableZ): no order, so no sort.
+    // Additive sparks turning in the plane (DisableZ).
     private static GpuParticles2D Sparks(Texture2D texture, Vector2 at) => new()
     {
         Name = "Sparks",
@@ -280,8 +280,8 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
             Fail($"{canvas.ParticleDrawCalls} indirect particle draws on the canvas, expected 2 (one per emitter)");
         if (particles.Simulator.LastSimulated != 2)
             Fail($"{particles.Simulator.LastSimulated} emitters simulated, expected 2");
-        if (particles.Simulator.LastSorted != 1)
-            Fail($"{particles.Simulator.LastSorted} emitters sorted, expected 1 (the mixed fountain; the additive sparks need no order)");
+        if (particles.Simulator.LastSorted != 0)
+            Fail($"{particles.Simulator.LastSorted} emitters sorted, expected 0 (2D emitters draw unsorted, in slot order)");
         if (_gpu.LiveCount < 250 || _additive.LiveCount < 150)
             Fail($"{_gpu.LiveCount} fountain and {_additive.LiveCount} spark particles alive, expected about 300 and 200");
     }
