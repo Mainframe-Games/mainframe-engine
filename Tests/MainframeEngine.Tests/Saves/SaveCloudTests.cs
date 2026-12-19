@@ -16,8 +16,17 @@ public sealed class SaveCloudTests : SaveTestBase
         return File.ReadAllBytes(Path.Combine(_otherDevice, slot + ".mfsave"));
     }
 
-    private string? SyncedHash(string slot) =>
-        File.Exists(PathOf(".sync.json")) ? (string?)JsonNode.Parse(File.ReadAllText(PathOf(".sync.json")))!["slots"]![slot] : null;
+    private string? SyncedHash(string slot)
+    {
+        try
+        {
+            return File.Exists(PathOf(".sync.json")) ? (string?)JsonNode.Parse(File.ReadAllText(PathOf(".sync.json")))!["slots"]![slot] : null;
+        }
+        catch (IOException)
+        {
+            return null; // Windows: the save worker is writing it right now; WaitFor polls again
+        }
+    }
 
     private static string HashOf(byte[] file) => CloudSaveMeta.FromFile(file)!.Sha256;
 
