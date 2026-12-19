@@ -554,8 +554,9 @@ public class ProbeRelightTests
         volume.BakeWhenStale = true;
         tree.Root.AddChild(root);
         tree.Tick(new GameTime { DeltaTime = 1f / 60f }); // the stale check starts the background bake
-        var bake = volume.PendingBake!;
-        Assert.True(SpinWait.SpinUntil(() => bake.IsCompleted, TimeSpan.FromMinutes(5))); // a hang guard, not a budget
+        // The small bake can finish inside that tick, which then applies it and clears the pending task.
+        if (volume.PendingBake is { } bake)
+            Assert.True(SpinWait.SpinUntil(() => bake.IsCompleted, TimeSpan.FromMinutes(5))); // a hang guard, not a budget
 
         // Each frame waits for the relighter's jobs before the tick, so progress counts frames, not time.
         void Tick()

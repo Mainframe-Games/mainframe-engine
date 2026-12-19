@@ -201,13 +201,16 @@ ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a rende
   the `BeforeShadows` compute stage, records every queued emitter: fill the counters; round by round, one dispatch per
   emitter per run (the kernel loops its steps), with one compute → compute barrier per round across all emitters; then
   the manual emissions (below); then the instance pass for the emitters some view sees (`BeginViews`/`AddView`: the
-  main camera and every rendered sub-viewport's), which appends interpolated, table-sampled, linear-colour
-  `ParticleInstance`s by an atomic counter, or writes sort keys; then the sort and scatter (below); then the live and
+  main camera and every rendered sub-viewport's), which writes interpolated, table-sampled, linear-colour
+  `ParticleInstance`s in slot order, or writes sort keys; then the sort and scatter (below); then the live and
   instance counts are copied into the readback buffer and each surface's `instanceCount`. One barrier to draw-indirect
   and vertex input closes the pass. GPU zones `Particles simulate`, `Particles instances` and `Particles sort`, CPU
   marker `Particles`.
-- **Sorting** (phase 3). Only an emitter with a mixed surface sorts: additive, opaque and cutout surfaces draw in the
-  atomics' order, which their blending or depth writes hide. Its instance pass writes one (key, slot) pair per padded
+- **Sorting** (phase 3). Only an emitter with a mixed surface sorts: additive, opaque and cutout surfaces draw in slot
+  order. Slot *i* writes `instances[i]`, a dead slot a zero-scale instance that draws nothing, and the instance count is
+  one past the last live slot (`InterlockedMax`). An atomic append drew in a different order each run, and additive
+  blending in another order rounds differently in the HDR target: two runs of the campfire differed by one level in
+  about 130 pixels. Godot draws every slot in slot order the same way. A mixed emitter's instance pass writes one (key, slot) pair per padded
   entry, ascending in draw order with the CPU target's keys: `ViewDepth` −dot(position − camera, forward) (farthest
   first), `Lifetime` the life left in seconds (oldest first), `ReverseLifetime` its negation, `Index` the slot. Float
   keys are mapped to order-preserving `uint`s, dead slots and padding get `0xFFFFFFFF`, and the live slots count the
@@ -254,7 +257,8 @@ kernels with the `Planar` flag on the GPU.
   `Interpolate` off). The seed is fixed per amount (`Amount × 7919 + 1`). The emitter matrix is the node's global
   `Transform2D` as a 4 × 4.
 - **Order.** Particles draw in slot order, the order the 2D emitter always had: an emitter sorts with `Index` keys on
-  the GPU unless its `CanvasItemMaterial` blends `Add`, where order does not show and the sort is skipped.
+  the GPU unless its `CanvasItemMaterial` blends `Add`; an additive emitter skips the sort and draws its slots in place,
+  in slot order too (dead slots as zero-scale instances).
 - **Drawing.** The emitter's `OnDraw` records one particle command (`CanvasDrawList.AddParticles`: no vertices, bounds
   from `VisibilityRect`). The canvas renderer draws it with `Canvas/CanvasParticle.vk.vert.slang`: the instance buffer
   at binding 1 (instance rate, `ParticleInstance`'s three `float4`s), six vertices from `SV_VulkanVertexID`, the

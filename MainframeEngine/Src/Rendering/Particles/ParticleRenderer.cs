@@ -241,7 +241,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     /// <summary>
     /// Draws <paramref name="node"/>'s live particles into the current scene pass for <paramref name="camera"/>, culled by
     /// its visibility box, one instanced draw per surface. A GPU-simulated emitter draws the instances this frame's
-    /// <see cref="ParticleSimulator.Dispatch"/> appended, through its indirect arguments; otherwise the live particles are
+    /// <see cref="ParticleSimulator.Dispatch"/> wrote, through its indirect arguments; otherwise the live particles are
     /// ordered and written into this frame's instance ring.
     /// </summary>
     public void Draw(ParticleDrawState state, GpuParticles3D node, ICamera camera)

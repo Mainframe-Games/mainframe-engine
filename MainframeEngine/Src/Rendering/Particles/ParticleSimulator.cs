@@ -252,7 +252,7 @@ internal sealed class ParticleGpuEmitter
 /// phase with one barrier per phase across all of them: zero the counters and write the draw arguments, simulate
 /// (<c>Particles/ParticleSimulate.vk.comp</c>, runs split into chunks of at most <see cref="MaxStepsPerDispatch"/> steps,
 /// a barrier between chunk rounds), emit the <see cref="GpuParticles3D.EmitParticle"/> requests into free slots (the
-/// same kernel), write the visible emitters' instances (<c>Particles/ParticleInstances.vk.comp</c>): appended, or for an
+/// same kernel), write the visible emitters' instances (<c>Particles/ParticleInstances.vk.comp</c>): in slot order, or for an
 /// emitter with a mixed surface as sort keys that <c>Particles/ParticleSort.vk.comp</c> sorts (a bitonic sort, a barrier
 /// between rounds of passes) before a scatter writes them in order; then copy each draw count into its emitter's
 /// arguments and every count into this frame slot's readback buffer.
