@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Filters;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Loggers;
 using BenchmarkDotNet.Reports;
@@ -10,6 +12,7 @@ using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Toolchains;
 using BenchmarkDotNet.Toolchains.CsProj;
 using BenchmarkDotNet.Toolchains.DotNetCli;
+using BenchmarkDotNet.Toolchains.InProcess.Emit;
 using Perfolizer.Horology;
 
 namespace MainframeEngine.Benchmarks;
@@ -19,7 +22,8 @@ namespace MainframeEngine.Benchmarks;
 /// when its mean is more than <see cref="RegressionThreshold"/> slower than the baseline, or when it
 /// allocates more per operation. Baselines are machine-specific: compare on the machine that wrote them.
 /// <c>--allocations-only</c> checks only that allocation-free benchmarks (0 B in the baseline) still allocate nothing,
-/// which holds on any machine and runtime, on a short run (1 launch, 3 warm-ups, 3 iterations of 100 ms): CI runs it.
+/// which holds on any machine and runtime, on a short run in this process (1 launch, 3 warm-ups, 3 iterations of 100 ms):
+/// CI runs it.
 /// </summary>
 /// <remarks>
 /// A run that produces no results (a filter that matches nothing, a benchmark that failed to build or run) fails the
@@ -39,6 +43,8 @@ public static class BenchmarkHost
         var bdnArgs = new List<string>();
         string? writePath = null, comparePath = null;
         var allocationsOnly = false;
+        var ownProcessChild = false;
+        int shard = 1, shards = 1;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -52,14 +58,29 @@ public static class BenchmarkHost
                 case "--allocations-only":
                     allocationsOnly = true;
                     break;
+                case "--shard" when i + 1 < args.Length:
+                    (shard, shards) = ParseShard(args[++i]);
+                    break;
+                case OwnProcessChildArg:
+                    ownProcessChild = true;
+                    break;
                 default:
                     bdnArgs.Add(args[i]);
                     break;
             }
         }
 
-        var summaries = BenchmarkSwitcher.FromAssembly(typeof(BenchmarkHost).Assembly).Run([.. bdnArgs], CreateConfig(allocationsOnly)).ToArray();
+        var types = ShardTypes(shard, shards);
+        var config = CreateConfig(allocationsOnly);
+        // Allocations-only runs in this process; an [OwnProcess] benchmark runs in a child process of its own.
+        if (allocationsOnly)
+            config = config.AddFilter(new SimpleFilter(b => IsOwnProcess(b) == ownProcessChild));
+        var summaries = BenchmarkSwitcher.FromTypes(types).Run([.. bdnArgs], config).ToArray();
         var current = Collect(summaries, out var failed);
+        if (ownProcessChild && current.Benchmarks.Count == 0 && failed.Count == 0)
+            return 0; // the filter matched none of them
+        if (allocationsOnly && !ownProcessChild && types.Any(t => t.GetMethods().Any(m => m.IsDefined(typeof(OwnProcessAttribute)))))
+            current = current with { Benchmarks = [.. current.Benchmarks, .. RunOwnProcessChild(bdnArgs, shard, shards, failed)] };
 
         if (current.Benchmarks.Count == 0 || failed.Count > 0)
         {
@@ -85,6 +106,70 @@ public static class BenchmarkHost
         return Compare(baseline, current, allocationsOnly) ? 0 : 1;
     }
 
+    private const string OwnProcessChildArg = "--own-process-child";
+
+    private static (int Shard, int Shards) ParseShard(string value)
+    {
+        var parts = value.Split('/');
+        if (parts.Length == 2 && int.TryParse(parts[0], CultureInfo.InvariantCulture, out var k) &&
+            int.TryParse(parts[1], CultureInfo.InvariantCulture, out var n) && n >= 1 && k >= 1 && k <= n)
+            return (k, n);
+        throw new ArgumentException($"--shard {value}: expected k/n with 1 <= k <= n.");
+    }
+
+    /// <summary>
+    /// The benchmark classes of shard <paramref name="shard"/> of <paramref name="shards"/>: every class in exactly one
+    /// shard, balanced on their benchmark methods (a short run takes about the same time for each), largest first.
+    /// </summary>
+    internal static Type[] ShardTypes(int shard, int shards)
+    {
+        var types = typeof(BenchmarkHost).Assembly.GetTypes()
+            .Where(t => t is { IsClass: true, IsAbstract: false } && t.GetMethods().Any(m => m.IsDefined(typeof(BenchmarkAttribute))))
+            .Select(t => (Type: t, Weight: t.GetMethods().Count(m => m.IsDefined(typeof(BenchmarkAttribute)))))
+            .OrderByDescending(t => t.Weight).ThenBy(t => t.Type.Name, StringComparer.Ordinal);
+        var loads = new int[shards];
+        var mine = new List<Type>();
+        foreach (var (type, weight) in types)
+        {
+            var least = Array.IndexOf(loads, loads.Min());
+            loads[least] += weight;
+            if (least == shard - 1)
+                mine.Add(type);
+        }
+
+        return [.. mine];
+    }
+
+    private static bool IsOwnProcess(BenchmarkCase benchmark) => benchmark.Descriptor.WorkloadMethod.IsDefined(typeof(OwnProcessAttribute));
+
+    // shortcut: every [OwnProcess] benchmark of the shard shares one child process; fine while there is one, give each its
+    // own when a second needs it.
+    private static List<BaselineEntry> RunOwnProcessChild(List<string> bdnArgs, int shard, int shards, List<string> failed)
+    {
+        var results = Path.Combine(Path.GetTempPath(), $"mf-bench-own-process-{Environment.ProcessId}.json");
+        File.Delete(results);
+        var self = Environment.ProcessPath ?? "dotnet";
+        var psi = new System.Diagnostics.ProcessStartInfo(self) { UseShellExecute = false };
+        if (Path.GetFileNameWithoutExtension(self).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            psi.ArgumentList.Add(typeof(BenchmarkHost).Assembly.Location);
+        foreach (var arg in (string[])[.. bdnArgs, "--allocations-only", OwnProcessChildArg,
+                     "--shard", $"{shard}/{shards}", "--baseline-write", results])
+            psi.ArgumentList.Add(arg);
+        using var child = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException($"Could not start {self}.");
+        child.WaitForExit();
+        if (child.ExitCode != 0)
+        {
+            failed.Add($"[OwnProcess] benchmarks (child process exited with {child.ExitCode})");
+            return [];
+        }
+
+        if (!File.Exists(results))
+            return [];
+        var entries = JsonSerializer.Deserialize<Baseline>(File.ReadAllText(results), JsonOptions)?.Benchmarks ?? [];
+        File.Delete(results);
+        return [.. entries];
+    }
+
     // The default job, built by a toolchain that knows this project's file instead of searching for it. A short run when
     // only allocations count (BenchmarkDotNet's own --job short drops that toolchain).
     private static ManualConfig CreateConfig(bool shortRun)
@@ -98,6 +183,10 @@ public static class BenchmarkHost
         var job = shortRun
             ? Job.Default.WithLaunchCount(1).WithWarmupCount(3).WithIterationCount(3).WithIterationTime(TimeInterval.FromMilliseconds(100))
             : Job.Default;
+        // Allocations-only runs in this process: whether a benchmark allocates does not need a process of its own, and the
+        // generated project's rebuild of the engine took as long as the benchmarks on CI (~120 s, 2026-12).
+        if (shortRun)
+            return config.AddJob(job.WithToolchain(InProcessEmitToolchain.Instance).AsDefault());
         var project = typeof(BenchmarkHost).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(a => a.Key == "BenchmarkProjectFile")?.Value;
         if (project is null || !File.Exists(project))

@@ -152,11 +152,17 @@ jobs:
           if-no-files-found: error
 
   # `just bench-allocations`: fails when a benchmark that is 0 B in baseline.json allocates. Whether code allocates does
-  # not depend on the machine; timings do, so only `just bench` checks them (testing.md#benchmarks). Its own job, in
-  # parallel with build-test (~5 min of benchmarks after the unit tests' ~5 min, in series, made build-test the slowest).
+  # not depend on the machine; timings do, so only `just bench` checks them (testing.md#benchmarks). Its own jobs, in
+  # parallel with build-test: three shards of the benchmark classes (BenchmarkHost --shard k/n; every class in one), run
+  # in the host's process (~4 min of benchmarks and ~2 min of BenchmarkDotNet's own rebuild in one job until 2026-12).
   bench-allocations:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    name: bench-allocations (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -198,7 +204,7 @@ jobs:
       - name: Benchmark allocations
         run: >-
           dotnet run -c Release --no-build --project Tests/MainframeEngine.Benchmarks --
-          --filter '*' --allocations-only --artifacts artifacts/bench
+          --filter '*' --allocations-only --shard ${{ matrix.shard }}/3 --artifacts artifacts/bench
           --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
 
   format:
@@ -264,42 +270,54 @@ jobs:
   render-tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: render-tests (${{ matrix.shard }}/8)
+    name: render-tests (${{ matrix.shard }}/12)
     runs-on: ubuntu-24.04
     # The suite takes 15-25 min on one lavapipe runner since the forest's scenes (G8, ADR 0163-0175): CPU rasterising is
     # slow, and frames are the cost (2026-12: ~1 s to start a host, then 17-490 ms of lavapipe a frame). On a CPU device
-    # the allocation gates measure at most 60 frames (HostOptions.CpuAllocationMeasuredFrames). Eight shards by test
-    # class (TreeTests split by method), balanced on CI timings (~240 s of tests each, 2026-12); the last runs every
-    # class the others do not name, so a new class is never skipped, and a new TreeTests method runs in shard 3.
-    # Rebalance when a shard grows well past the others.
+    # the allocation gates measure at most 60 frames (HostOptions.CpuAllocationMeasuredFrames). Twelve shards by test
+    # class (TreeTests split by method), balanced on CI timings (~160 s of tests each, run 50487502593); each job spends
+    # ~2.5 min more on set-up and its build. The last runs every class the others do not name, so a new class is never
+    # skipped, and a new TreeTests method runs in shard 3. Rebalance when a shard grows well past the others.
     strategy:
       fail-fast: false
       matrix:
         include:
           - shard: 1
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.SceneTests.|FullyQualifiedName~MainframeEngine.RenderTests.CloudLayerTests.|FullyQualifiedName~MainframeEngine.RenderTests.UiRenderTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.FlyingThroughAFoliageQualityForestAllocatesNothingPerFrame|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.HierarchicalWindSwaysTreesAndMatchesGolden|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.FoliageQualityForestMatchesGolden|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.SmallForestDrawsOneLevelPerChunkAndMatchesGolden
           - shard: 2
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.FlyingThroughAFoliageQualityForestAllocatesNothingPerFrame|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.HierarchicalWindSwaysTreesAndMatchesGolden|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.FoliageQualityForestMatchesGolden|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.SmallForestDrawsOneLevelPerChunkAndMatchesGolden|FullyQualifiedName~MainframeEngine.RenderTests.VolumetricCloudsTests.|FullyQualifiedName~MainframeEngine.RenderTests.VolumetricFogTests.|FullyQualifiedName~MainframeEngine.RenderTests.DayNightTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.SceneTests.
           - shard: 3
             filter: >-
-              (FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.FlyingThroughAFoliageQualityForestAllocatesNothingPerFrame&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.HierarchicalWindSwaysTreesAndMatchesGolden&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.FoliageQualityForestMatchesGolden&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.SmallForestDrawsOneLevelPerChunkAndMatchesGolden)|FullyQualifiedName~MainframeEngine.RenderTests.TaaTests.|FullyQualifiedName~MainframeEngine.RenderTests.ShadowQualityTests.|FullyQualifiedName~MainframeEngine.RenderTests.CloudShadowTests.
+              (FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.FlyingThroughAFoliageQualityForestAllocatesNothingPerFrame&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.HierarchicalWindSwaysTreesAndMatchesGolden&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.FoliageQualityForestMatchesGolden&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.SmallForestDrawsOneLevelPerChunkAndMatchesGolden)|FullyQualifiedName~MainframeEngine.RenderTests.TextureRequestTests.
           - shard: 4
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.ForestFeatureTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaauTests.|FullyQualifiedName~MainframeEngine.RenderTests.SkyAndPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.SkinnedTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.PostProcessingTests.|FullyQualifiedName~MainframeEngine.RenderTests.SkinnedTests.|FullyQualifiedName~MainframeEngine.RenderTests.SubViewportPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.ComputeTests.
           - shard: 5
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.PostProcessingTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterSceneTextureTests.|FullyQualifiedName~MainframeEngine.RenderTests.ShadowTests.|FullyQualifiedName~MainframeEngine.RenderTests.SpineShadowTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.OceanRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.SkyAndPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.GpuInstanceTests.
           - shard: 6
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.TerrainRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.TerrainFoliageRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.ParticleTests.|FullyQualifiedName~MainframeEngine.RenderTests.SpatialShaderTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.ForestFeatureTests.|FullyQualifiedName~MainframeEngine.RenderTests.LightProbeRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.SsrOpaqueTests.|FullyQualifiedName~MainframeEngine.RenderTests.PbrTests.
           - shard: 7
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.ForestMiniTests.|FullyQualifiedName~MainframeEngine.RenderTests.OceanRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.CinematicPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.LightProbeRenderTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.ForestMiniTests.|FullyQualifiedName~MainframeEngine.RenderTests.CloudLayerTests.|FullyQualifiedName~MainframeEngine.RenderTests.UiRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.DayNightTests.
           - shard: 8
             filter: >-
-              FullyQualifiedName!~MainframeEngine.RenderTests.CinematicPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CloudLayerTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CloudShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.DayNightTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestFeatureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestMiniTests.&FullyQualifiedName!~MainframeEngine.RenderTests.LightProbeRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.OceanRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ParticleTests.&FullyQualifiedName!~MainframeEngine.RenderTests.PostProcessingTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SceneTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ShadowQualityTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SkinnedTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SkyAndPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SpatialShaderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SpineShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaaTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaauTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainFoliageRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.UiRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.VolumetricCloudsTests.&FullyQualifiedName!~MainframeEngine.RenderTests.VolumetricFogTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterSceneTextureTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.TerrainRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.VolumetricCloudsTests.|FullyQualifiedName~MainframeEngine.RenderTests.ShadowQualityTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterRenderTests.
+          - shard: 9
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.CinematicPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterSceneTextureTests.|FullyQualifiedName~MainframeEngine.RenderTests.ShadowTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterSsrFarTests.|FullyQualifiedName~MainframeEngine.RenderTests.GlowTests.
+          - shard: 10
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.TerrainFoliageRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaaTests.|FullyQualifiedName~MainframeEngine.RenderTests.SpatialShaderTests.|FullyQualifiedName~MainframeEngine.RenderTests.CloudShadowTests.|FullyQualifiedName~MainframeEngine.RenderTests.CanvasRenderTests.
+          - shard: 11
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.ParticleTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaauTests.|FullyQualifiedName~MainframeEngine.RenderTests.VolumetricFogTests.|FullyQualifiedName~MainframeEngine.RenderTests.SpineShadowTests.|FullyQualifiedName~MainframeEngine.RenderTests.LightShaftsTests.
+          - shard: 12
+            filter: >-
+              FullyQualifiedName!~MainframeEngine.RenderTests.CanvasRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CinematicPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CloudLayerTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CloudShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ComputeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.DayNightTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestFeatureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestMiniTests.&FullyQualifiedName!~MainframeEngine.RenderTests.GlowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.GpuInstanceTests.&FullyQualifiedName!~MainframeEngine.RenderTests.LightProbeRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.LightShaftsTests.&FullyQualifiedName!~MainframeEngine.RenderTests.OceanRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ParticleTests.&FullyQualifiedName!~MainframeEngine.RenderTests.PbrTests.&FullyQualifiedName!~MainframeEngine.RenderTests.PostProcessingTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SceneTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ShadowQualityTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SkinnedTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SkyAndPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SpatialShaderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SpineShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SsrOpaqueTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SubViewportPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaaTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaauTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainFoliageRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TextureRequestTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.UiRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.VolumetricCloudsTests.&FullyQualifiedName!~MainframeEngine.RenderTests.VolumetricFogTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterSceneTextureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterSsrFarTests.
     timeout-minutes: 30
     env:
       # Lavapipe (Mesa's CPU Vulkan driver) only: deterministic output for the 'lavapipe' goldens.
