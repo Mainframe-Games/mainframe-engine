@@ -66,6 +66,9 @@ public abstract class VisualInstance3D : Node3D, IRenderResourceOwner
     {
     }
 
+    /// <summary>The world this node is drawn in while it is in the tree.</summary>
+    internal World3D? VisualWorld => _world;
+
     /// <summary>The server that owns this node's GPU objects, once created.</summary>
     protected RenderServer? RenderServer => _renderServer;
 

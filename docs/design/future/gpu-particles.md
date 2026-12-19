@@ -348,13 +348,17 @@ re-recorded.
 
 Rough agent time per phase is given in brackets.
 
-- [ ] **Phase 1, one specification** (about half a day). Stateless channel hashes in `ParticleSimulation3D`, 256-entry
+- [x] **Phase 1, one specification** (about half a day). Stateless channel hashes in `ParticleSimulation3D`, 256-entry
   curve and gradient tables, `SimulationTarget` and `ParticleSimulationTarget`, `GetParticles` and `ParticleState`, the
   CPU target simulating headless, the tests above, the two goldens re-recorded.
-- [ ] **Phase 2, GPU simulation** (2 to 3 days). `ParticleSimulator` after `SkinMeshes`, the simulate, instance-write
+- [x] **Phase 2, GPU simulation** (2 to 3 days). `ParticleSimulator` after `SkinMeshes`, the simulate, instance-write
   and draw-argument steps with their kernels and buffers, `Preprocess` chunks, indirect draws in `ParticleRenderer`, the
   shared count readback for `LiveCount` and `Finished`. The default stays `Cpu` until phase 3, so mixed emitters don't
   draw unsorted in between.
+  As built (plan `memory/plans/2026-12-20-gpu-particles-phase-2.md`): phase 1 had already made `Gpu` the default, so
+  instead a `Gpu` emitter with a mixed surface keeps simulating on the CPU until phase 3 sorts; `EmitParticle` on a
+  GPU-simulated emitter is dropped with a warning until the emit kernel. See
+  [3D particles → GPU simulation](../particles-3d.md#gpu-simulation).
 - [ ] **Phase 3, sorting and the default** (about 2 days). The bitonic sort and scatter, the emit kernel and free list,
   `particles-sorted-smoke`, the budgets, the default flipped to `Gpu`, and an engine release. Then a showcase bump and
   a check of Forest and Neon there.

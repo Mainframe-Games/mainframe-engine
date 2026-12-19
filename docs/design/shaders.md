@@ -151,6 +151,9 @@ shaders' SPIR-V when the engine moved to Slang):
   pipeline layouts come from C#).
 - **No Metal keywords as names** (`vertex`, `fragment`, `kernel`, `constant`, `device`, …): Slang keeps local names in
   the SPIR-V, and MoltenVK's SPIRV-Cross passes them into the Metal source, which then fails to compile.
+- **No 16-bit types.** `f32tof16`/`f16tof32` (and `half`, `uint16_t`) declare the `Float16`/`Int16` capabilities,
+  outside ADR 0285's Vulkan 1.1 baseline: the validation gate fails on them. Pack halves with `packHalf2x16` and read
+  them with `unpackHalf2x16ToFloat` (`include/particles.slang`'s colour packing).
 - Game shaders are surface shaders in plain Slang ([Surface shaders](#surface-shaders) below): the engine generates their
   passes, so the rules above are its job, not the game's.
 

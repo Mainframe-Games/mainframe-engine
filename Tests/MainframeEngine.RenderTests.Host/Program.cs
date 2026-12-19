@@ -101,6 +101,11 @@ RenderTestGame game = options.Scene switch
     "particles-campfire" => new ParticleCampfireScene(options),
     "particles-rain" => new ParticleRainScene(options),
     "particles-stress" => new ParticleStressScene(options),
+    "particles-gpu-match" => new ParticleGpuScene(options, ParticleGpuCheck.Match),
+    "particles-gpu-preprocess" => new ParticleGpuScene(options, ParticleGpuCheck.Preprocess),
+    "particles-gpu-draw" => new ParticleGpuScene(options, ParticleGpuCheck.Draw),
+    "particles-gpu-resize" => new ParticleGpuScene(options, ParticleGpuCheck.Resize),
+    "particles-gpu-oneshot" => new ParticleGpuScene(options, ParticleGpuCheck.OneShot),
     "polygon2d-skin" => new Polygon2DSkinScene(options),
     "animated-sprite" => new AnimatedSpriteScene(options),
     "navigation" => new NavigationScene(options),
@@ -223,7 +228,7 @@ RenderTestGame game = options.Scene switch
     _ => throw new ArgumentException(
         $"Unknown scene '{options.Scene}'. Known: lit-shapes, multi-light, mouse-look, spine, spine-no-shadows, spine-small-scale, spine-2d, spine-shadow, spine-shadow-quads, spine-shadow-spot, spine-shadow-omni, spine-billboard, spine-billboard-yaw, showcase, color-pipeline, " +
         "physics, physics-debug, physics-joints, sky-grid, materials, outline, subviewport-capture, viewport-material, gltf, instances, picking, ui-hud, ui-markers, ui-effects, ui-widgets, ui-text, ui-region, ui-preload, ui-scaling, loading-screen, ui-settings-menu, ui-crash-prompt, device-lost, " +
-        "csm, shadow-pcf, shadow-opacity, glow, shadow-lights, light-selection, shadow-cutout, sprite-billboard, spatial-shaders, spatial-shaders-taa, spatial-cull, spatial-cull-taa, label3d, label3d-layout, label3d-batch, label3d-exposure, particles-campfire, particles-rain, particles-stress, shadow-shimmer, shadow-pcss, contact-shadows, shadow-staggered, far-shadow, " +
+        "csm, shadow-pcf, shadow-opacity, glow, shadow-lights, light-selection, shadow-cutout, sprite-billboard, spatial-shaders, spatial-shaders-taa, spatial-cull, spatial-cull-taa, label3d, label3d-layout, label3d-batch, label3d-exposure, particles-campfire, particles-rain, particles-stress, particles-gpu-match, particles-gpu-preprocess, particles-gpu-draw, particles-gpu-resize, particles-gpu-oneshot, shadow-shimmer, shadow-pcss, contact-shadows, shadow-staggered, far-shadow, " +
         "sky-physical, fxaa, auto-exposure, auto-exposure-histogram, auto-exposure-average, pbr, fog, vertex-colors, multimesh, " +
         "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, velocity, post-copy, taa-edges, taa-ghost, taa-ghost-glass, taa-flicker, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
         "post-grade, post-dof, post-film, tree-realistic, tree-lowpoly, tree-forest, tree-forest-g8e, tree-clusters, tree-impostor, tree-wind, tree-bark, tree-species, tree-shadow-handoff, forest-mini, gamehost."),
