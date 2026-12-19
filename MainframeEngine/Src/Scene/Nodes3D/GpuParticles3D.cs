@@ -17,7 +17,10 @@ namespace MainframeEngine;
 /// treats them as reactive). Culled by <see cref="VisibilityAabb"/>.
 /// </summary>
 /// <remarks>
-/// Inert without a render server (a <see cref="HeadlessHost"/> dedicated server): nothing is simulated or allocated. A
+/// <see cref="SimulationTarget"/> chooses where it simulates (ADR 0303; both run the CPU simulation until the GPU one
+/// lands). A <see cref="ParticleSimulationTarget.Gpu"/> emitter is inert without a render server (a
+/// <see cref="HeadlessHost"/> dedicated server): nothing is simulated or allocated. A
+/// <see cref="ParticleSimulationTarget.Cpu"/> emitter simulates there too, and <see cref="GetParticles"/> reads it. A
 /// [Tool] node: the editor's viewport previews it. Random streams differ from Godot's GPU ones.
 /// </remarks>
 [Tool]
@@ -71,6 +74,25 @@ public class GpuParticles3D : VisualInstance3D
     }
 
     [Export] public ParticleProcessMaterial? ProcessMaterial { get; set; }
+
+    /// <summary>
+    /// Where the particles simulate (ADR 0303): <see cref="ParticleSimulationTarget.Gpu"/> (the default), or
+    /// <see cref="ParticleSimulationTarget.Cpu"/> for an emitter gameplay reads with <see cref="GetParticles"/>. Changing
+    /// it on a running, emitting emitter restarts it.
+    /// </summary>
+    [Export]
+    public ParticleSimulationTarget SimulationTarget
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            if (IsActive && _simulation.Time > 0 && _simulation.Emitting)
+                Restart();
+        }
+    }
 
     /// <summary>The mesh drawn for every particle (Godot's <c>draw_pass_1</c>); null: a 1×1 <see cref="QuadMesh"/>.</summary>
     [ExportGroup("Draw passes")]
@@ -163,7 +185,38 @@ public class GpuParticles3D : VisualInstance3D
     /// <summary>Simulates without a render server (unit tests); a headless tree leaves particles inert.</summary>
     internal bool SimulateWithoutRenderer { get; set; }
 
-    private bool IsActive => SimulateWithoutRenderer || Tree?.Servers.Render is not null;
+    private bool IsActive => SimulateWithoutRenderer || SimulationTarget == ParticleSimulationTarget.Cpu || Tree?.Servers.Render is not null;
+
+    /// <summary>
+    /// Copies the live particles, in slot order, into <paramref name="destination"/> (up to its length) and returns how
+    /// many it wrote: world-space position and velocity, age, life and colour as of the last step. Only a
+    /// <see cref="ParticleSimulationTarget.Cpu"/> emitter has its particles on the CPU. Allocates nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The emitter simulates on the GPU.</exception>
+    public int GetParticles(Span<ParticleState> destination)
+    {
+        if (SimulationTarget != ParticleSimulationTarget.Cpu)
+            throw new InvalidOperationException(
+                $"GetParticles reads CPU-simulated particles: set {nameof(SimulationTarget)} to {nameof(ParticleSimulationTarget)}.{nameof(ParticleSimulationTarget.Cpu)}.");
+        var toWorld = LocalCoords ? ModelMatrix : Matrix4x4.Identity;
+        var tables = _simulation.Tables;
+        var count = 0;
+        foreach (ref readonly var p in _simulation.Particles)
+        {
+            if (!p.Alive)
+                continue;
+            if (count == destination.Length)
+                break;
+            var life = p.Life > 0f ? p.Life : Lifetime;
+            var color = p.Color;
+            if (tables.ColorRamp is not null)
+                color *= tables.SampleColorRamp(Math.Clamp(p.Age / life, 0f, 1f));
+            destination[count++] = new ParticleState(Vector3.Transform(p.Position, toWorld),
+                Vector3.TransformNormal(p.Velocity, toWorld), p.Age, life, color);
+        }
+
+        return count;
+    }
 
     /// <summary>
     /// Kills every particle and starts emitting from the start (Godot's <c>restart</c>); no allocation once sized. Without a

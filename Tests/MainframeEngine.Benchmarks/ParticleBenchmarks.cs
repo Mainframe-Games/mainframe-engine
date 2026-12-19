@@ -77,7 +77,7 @@ public class ParticleBenchmarks
         var forward = Vector3.Normalize(new Vector3(0f, 0.5f, 0f) - camera);
         for (var i = 0; i < _simulations.Length; i++)
         {
-            written += ParticleInstances.Write(_simulations[i].Particles, _settings[i].Material, _settings[i].Lifetime, 0.5f,
+            written += ParticleInstances.Write(_simulations[i].Particles, _simulations[i].Tables, _settings[i].Lifetime, 0.5f,
                 GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity, camera, forward, _order, _keys, _instances);
         }
 

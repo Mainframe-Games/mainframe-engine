@@ -1,7 +1,10 @@
 # 3D particles
 
 The current state of 3D particles: `GpuParticles3D` on the shared `ParticleProcessMaterial`, simulated on the CPU and
-drawn by its own `ParticleRenderer` (G6.3, [ADR 0206](../../memory/decisions/0206-gpuparticles3d.md), issue #120). The 2D
+drawn by its own `ParticleRenderer` (G6.3, [ADR 0206](../../memory/decisions/0206-gpuparticles3d.md), issue #120). The
+simulation is moving to compute shaders, with a CPU target kept for readback ([ADR 0303](../../memory/decisions/0303-gpu-particle-simulation.md),
+[GPU particles](future/gpu-particles.md)). Phase 1 has landed: one specification both targets follow, and
+`SimulationTarget`. The 2D
 emitter, `GpuParticles2D`, is in [2D canvas → Particles](canvas.md#particles). The G6 plan this replaces was
 part of the [rendering features](rendering-features.md) proposal (now closed); what differs from it is listed under
 [Differences from the plan](#differences-from-the-plan).
@@ -15,6 +18,7 @@ editor's viewport previews it, and it casts no shadows (`CastShadows` defaults t
 | Member | Default | Notes |
 |---|---|---|
 | `ProcessMaterial` | null | A `ParticleProcessMaterial`; without one nothing emits |
+| `SimulationTarget` | `Gpu` | `ParticleSimulationTarget`: `Gpu`, or `Cpu` for an emitter gameplay reads (`GetParticles`, headless). Changing it on a running, emitting emitter restarts it. Until phase 2 both run the CPU simulation |
 | `DrawPass1` | null | The mesh drawn per particle (Godot's `draw_pass_1`); null: a 1 × 1 `QuadMesh` facing +Z |
 | `MaterialOverride` | null | Replaces every draw-pass surface's material |
 | `DrawOrder` | `ViewDepth` | `Index`, `Lifetime` (oldest first), `ReverseLifetime`, `ViewDepth` (back to front). Godot defaults to `Index` |
@@ -36,10 +40,11 @@ editor's viewport previews it, and it casts no shadows (`CastShadows` defaults t
 | `EmitParticle(xform, velocity, color, custom, flags)` | | One particle now, in a free slot (else the oldest's); `EmitFlags.Position`, `RotationScale` (scale from the X axis), `Velocity`, `Color` replace the material's values; `custom` is ignored |
 | `Finished` | | Signal: a one-shot's last particle has ended |
 | `LiveCount` | | Particles alive now |
+| `GetParticles(Span<ParticleState>)` | | `Cpu` only (throws on `Gpu`): the live particles in slot order, up to the span's length: world position and velocity, age, life, colour (start × ramp, straight sRGB). Allocates nothing |
 
-**Inert headless.** The node simulates only when its tree has a render server: under `HeadlessHost` (a dedicated server)
-nothing is stepped, preprocessed or allocated, and `EmitParticle` does nothing. Unit tests set the internal
-`SimulateWithoutRenderer`.
+**Headless.** A `Gpu` emitter simulates only when its tree has a render server: under `HeadlessHost` (a dedicated
+server) nothing is stepped, preprocessed or allocated, and `EmitParticle` does nothing. A `Cpu` emitter simulates there
+too, so a server sees the particles gameplay reads. Unit tests set the internal `SimulateWithoutRenderer`.
 
 ## `ParticleProcessMaterial`
 
@@ -87,8 +92,14 @@ a shared one: the 2D emitter keeps its `System.Random` stream and results exactl
   smoothstep, drifting with `TurbulenceNoiseSpeed`, changing in place with `TurbulenceNoiseSpeedRandom`), keeping the
   speed. The influence is a share per 1/60 s (`1 − (1 − influence)^(dt × 60)`), so it does not depend on the step rate as
   Godot's per-frame mix does.
-- **Random numbers** come from `ParticleRandom`, a PCG32 struct: deterministic for a fixed seed, reseedable without
-  allocation. Godot's GPU streams are not reproduced.
+- **Random numbers** (ADR 0303): each emission draws from its own stream, `ParticleRandom.ForParticle(seed, slot,
+  cycle)`, a 32-bit PCG (RXS-M-XS 32/32, so a kernel can run it without 64-bit integers). What a particle draws depends
+  only on those three values, never on other particles. A manual emission's key is the emitter's manual counter with the
+  top bit set (reset by `Restart`). Godot's GPU streams are not reproduced.
+- **Curves** (`ScaleCurve`, `ColorRamp`, `ColorInitialRamp`) are read through `ParticleCurveTables`: 256 entries,
+  entry *i* the resource at *i* / 255, linear between entries (Godot's 256-wide baked textures). `Curve` and `Gradient`
+  have no change tracking, so each step rebuilds a table when its resource's content hash changes; allocation-free once
+  built. A constant gradient's step blends over one entry.
 - **`EmitParticle`** marks the particle manual: it lives one lifetime (or its randomized life) even while its slot is not
   emitting. While the emitter emits, the slot's next start reuses it, as in Godot.
 
@@ -149,6 +160,11 @@ Release, a machine shared with other builds:
 
 ## Tests
 
+- **Specification** (`Tests/MainframeEngine.Tests/Scene/ParticleSpecificationTests.cs`): particles depend only on seed,
+  slot and cycle; the stream is uniform and repeatable, with no bias across neighbouring slots; manual emissions draw their own stream; baked curves match their
+  resources, rebuild on in-place edits and allocate nothing once built. In `GpuParticles3DTests`: `SimulationTarget`'s
+  default and round trip, `GetParticles` (world space, ramp, span length, 0 B; throws on `Gpu`), and a `Cpu` emitter
+  simulating under `HeadlessHost` while a `Gpu` one stays inert.
 - **Unit** (`Tests/MainframeEngine.Tests/Scene/GpuParticles3DTests.cs`): emission shapes in bounds and uniform; spread
   cone and flatness; the gravity mapping (and local coordinates); hue rotation; the schedule (even emission, stopping),
   an explosive one-shot (`Finished`, allocation-free `Restart`), randomness within each slot's slice, seeded
@@ -175,13 +191,13 @@ Release, a machine shared with other builds:
 
 ## Not yet
 
-GPU (compute) simulation, trails, collision, attractors, sub-emitters, `CpuParticles3D`, particle shadows, picking an
+GPU (compute) simulation (in progress: [GPU particles](future/gpu-particles.md)), trails, collision, attractors, sub-emitters, `CpuParticles3D`, particle shadows, picking an
 emitter in the editor's viewport (it is not in the object-ID pass), motion vectors, sorting emitters against blended
 meshes (they all draw after them, so an emitter behind water draws over it), `Sub`/`Mul`/premultiplied blend modes,
 animated (flipbook) textures.
 
 ## Related
 
-[ADR 0206](../../memory/decisions/0206-gpuparticles3d.md) · [ADR 0187](../../memory/decisions/0187-particle-life-features.md) ·
+[ADR 0206](../../memory/decisions/0206-gpuparticles3d.md) · [ADR 0303](../../memory/decisions/0303-gpu-particle-simulation.md) · [ADR 0187](../../memory/decisions/0187-particle-life-features.md) ·
 [2D canvas → Particles](canvas.md#particles) · [Materials & meshes](materials-and-meshes.md) ·
 [Post-processing](post-processing.md) · [Rendering features (G6)](rendering-features.md)
