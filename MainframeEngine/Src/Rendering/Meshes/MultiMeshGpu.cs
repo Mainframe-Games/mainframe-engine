@@ -16,6 +16,9 @@ namespace MainframeEngine;
 /// otherwise it creates a new buffer and retires the old one through the deletion queue.
 /// With a <see cref="MultiMesh.GpuInstances"/> source it draws the source's buffers instead, with one indirect command
 /// per surface that it owns (<see cref="Indirect"/>; docs/design/compute.md#gpu-instance-sources).
+/// With <see cref="MultiMesh.KeepPreviousTransforms"/> a rebuild in consecutive frames writes the other buffer of a pair
+/// and keeps last frame's as <see cref="PreviousInstances"/>, so moving instances write their own motion (Unreal's
+/// per-instance previous transforms).
 /// </summary>
 internal sealed unsafe class MultiMeshGpu
 {
@@ -30,6 +33,8 @@ internal sealed unsafe class MultiMeshGpu
     private Matrix4x4 _model;
     private Aabb _meshBounds = Aabb.Empty;
     private uint _objectId;
+    private GpuBuffer? _spare; // KeepPreviousTransforms: the pair's other buffer, last frame's instances after a move
+    private ulong _frame; // the last frame Update ran in
 
     // A GPU instance source: its buffers as of the last update (still valid this frame if the caller disposes them),
     // the mesh and level its commands draw, and the commands' index ranges as last written.
@@ -58,7 +63,10 @@ internal sealed unsafe class MultiMeshGpu
     /// <summary>A GPU source's indirect commands (one per surface, <see cref="ArgsStride"/> apart), else null.</summary>
     public GpuBuffer? Indirect { get; private set; }
 
-    /// <summary>A GPU source's last-frame instances (binding 3), else null (the instances themselves: zero velocity).</summary>
+    /// <summary>
+    /// Last frame's instances (binding 3): a GPU source's, or a CPU multimesh's when it moved this frame with
+    /// <see cref="MultiMesh.KeepPreviousTransforms"/>; else null (the instances themselves: zero velocity).
+    /// </summary>
     public GpuBuffer? PreviousInstances { get; private set; }
 
     /// <summary>The frame in which the renderer last listed it for <see cref="MeshRenderer.RecordIndirectArgs"/>.</summary>
@@ -140,11 +148,23 @@ internal sealed unsafe class MultiMeshGpu
         }
     }
 
-    /// <summary>Uploads the instances if anything they depend on changed. Returns false when there is nothing to draw.</summary>
-    public bool Update(MultiMesh multimesh, in Matrix4x4 model, in Aabb meshBounds, uint objectId)
+    /// <summary>
+    /// Uploads the instances if anything they depend on changed, in <paramref name="frame"/> (the frame being prepared).
+    /// Returns false when there is nothing to draw.
+    /// </summary>
+    public bool Update(MultiMesh multimesh, in Matrix4x4 model, in Aabb meshBounds, uint objectId, ulong frame)
     {
         if (_gpu is not null)
             Invalidate(); // back from a GPU source: rebuild from the transforms
+        // Last frame's instances are this frame's previous ones only if they were drawn in the frame just before: a
+        // multimesh that was not updated for a while (hidden, or a skipped frame) moves without a trail (a teleport).
+        var consecutive = _frame + 1 == frame;
+        if (_frame != frame)
+        {
+            _frame = frame;
+            PreviousInstances = null; // still, unless this frame moves it
+        }
+
         if (ReferenceEquals(multimesh, _source) && multimesh.ContentVersion == _contentVersion && model == _model &&
             meshBounds == _meshBounds && objectId == _objectId)
         {
@@ -163,6 +183,7 @@ internal sealed unsafe class MultiMeshGpu
         // records the copy after earlier frames' reads of it.
         var count = multimesh.InstanceCount;
         var reuse = Instances is not null && ReferenceEquals(multimesh, _source) && count == _uploaded;
+        var keep = reuse && consecutive && multimesh.KeepPreviousTransforms;
         _source = multimesh;
         _version = multimesh.Version;
         _contentVersion = multimesh.ContentVersion;
@@ -185,7 +206,18 @@ internal sealed unsafe class MultiMeshGpu
             for (var i = 0; i < count; i++)
                 data[i] = new MeshInstanceData(transforms[i].ToMatrix4x4() * model, objectId,
                     custom is not null && i < custom.Length ? custom[i] : Vector4.Zero, (uint)i);
-            if (reuse)
+            if (keep)
+            {
+                // The buffer drawn last frame becomes the previous one; the pair's other one takes this frame's (the
+                // upload queue records the copy after earlier frames' reads of it).
+                (Instances, _spare) = (_spare, Instances);
+                PreviousInstances = _spare;
+                if (Instances is null)
+                    Instances = GpuBuffer.CreateStatic<MeshInstanceData>(_ctx, data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
+                else
+                    Instances.Upload(MemoryMarshal.AsBytes(data.AsSpan(0, count)));
+            }
+            else if (reuse)
                 Instances!.Upload(MemoryMarshal.AsBytes(data.AsSpan(0, count)));
             else
                 Instances = GpuBuffer.CreateStatic<MeshInstanceData>(_ctx, data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
@@ -206,6 +238,8 @@ internal sealed unsafe class MultiMeshGpu
         if (_gpu is null)
             Instances?.Dispose(); // a GPU source's buffers belong to its owner
         Instances = null;
+        _spare?.Dispose();
+        _spare = null;
         Indirect?.Dispose();
         Indirect = null;
         PreviousInstances = null;
