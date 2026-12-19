@@ -26,8 +26,8 @@ public class LodTests
         var result = HostRunner.Run("lod", Output("lod-alloc"), "--count", "1", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"LOD frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"LOD frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }

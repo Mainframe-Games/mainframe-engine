@@ -66,7 +66,7 @@ public class GpuInstanceTests
         const int warmup = 60, measured = 120;
         var result = HostRunner.Run("gpu-instances", Output("gpu-instances-alloc"), "--count", "1", "--velocity-view", "--alloc", $"{warmup}:{measured}", "--hidden");
         AssertClean(result);
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"GPU instance frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"GPU instance frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 }

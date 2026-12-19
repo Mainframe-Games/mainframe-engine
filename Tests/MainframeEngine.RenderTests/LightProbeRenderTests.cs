@@ -65,9 +65,9 @@ public class LightProbeRenderTests
     {
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("probes", Output("probes-alloc"), "--count", "3", "--jitter", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Probes with SSAO, contact shadows and volumetric fog allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"Probes with SSAO, contact shadows and volumetric fog allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 
@@ -89,9 +89,9 @@ public class LightProbeRenderTests
     {
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("probes", Output("probes-relight-alloc"), "--count", "7", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"The probe relight with the sun stepping every frame allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"The probe relight with the sun stepping every frame allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }

@@ -253,8 +253,8 @@ public class CinematicPostTests
         // with the camera turning.
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("post-dof", Output("post-cinematic-alloc"), "--count", "3", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"The cinematic post chain allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"The cinematic post chain allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

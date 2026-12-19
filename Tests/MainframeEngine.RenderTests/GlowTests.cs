@@ -89,8 +89,8 @@ public class GlowTests
     {
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("glow", Output("glow-physical-alloc"), "--count", "6", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"The physical glow allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"The physical glow allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

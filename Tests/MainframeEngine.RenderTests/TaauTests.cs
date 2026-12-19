@@ -134,8 +134,8 @@ public class TaauTests
         {
             var result = HostRunner.Run("taa-ghost", Output(name), "--aa", aa, "--scaling", mode, "--render-scale", "0.75",
                 "--alloc", $"{warmup}:{measured}", "--hidden");
-            Assert.Equal(measured, result.MeasuredFrames);
-            Assert.True(result.AllocatedBytes == 0, $"{mode} allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            Gates.AssertAllocationWindow(result, measured);
+            Assert.True(result.AllocatedBytes == 0, $"{mode} allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
             Gates.AssertValidationClean(result);
         }
     }

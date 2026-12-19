@@ -26,9 +26,9 @@ public class TerrainRenderTests
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "terrain", Output("terrain-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Terrain frames allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"Terrain frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 
@@ -50,9 +50,9 @@ public class TerrainRenderTests
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "terrain-faceted", Output("terrain-faceted-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Faceted terrain frames allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"Faceted terrain frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 
@@ -110,9 +110,9 @@ public class TerrainRenderTests
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "terrain-splat", Output("terrain-splat-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Terrain splat frames allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"Terrain splat frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 
@@ -134,9 +134,9 @@ public class TerrainRenderTests
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "terrain-blend", Output("terrain-blend-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Terrain blend frames allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"Terrain blend frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 }

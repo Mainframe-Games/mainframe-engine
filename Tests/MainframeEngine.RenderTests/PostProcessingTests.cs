@@ -84,9 +84,9 @@ public class PostProcessingTests
     {
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("velocity", Output("velocity-alloc"), "--count", "2", "--velocity-view", "--jitter", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"The prepass, motion vectors and jitter allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"The prepass, motion vectors and jitter allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

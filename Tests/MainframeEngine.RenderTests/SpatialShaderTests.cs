@@ -56,8 +56,8 @@ public class SpatialShaderTests
         const int warmup = 30, measured = 90; // after the scene's picks (frames 4–16)
         var result = HostRunner.Run("spatial-shaders-taa", Output("spatial-shaders-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Spatial shader frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Spatial shader frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

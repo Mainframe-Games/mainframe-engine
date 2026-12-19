@@ -17,6 +17,18 @@ public sealed record HostOptions
     public int MaxFrames { get; init; }
     public int AllocationWarmupFrames { get; init; }
     public int AllocationMeasuredFrames { get; init; }
+
+    /// <summary>
+    /// The most frames an allocation gate measures on a CPU device (lavapipe, CI). There the frames, rasterised on the
+    /// CPU, were 58% of the suite's frames (2026-12); the gate measures managed allocations, which do not depend on the
+    /// device, so a GPU device (the local <c>just test-render</c>) keeps measuring each test's whole window. The warm-up
+    /// is never shortened: one-off allocations stay outside the window.
+    /// </summary>
+    public const int CpuAllocationMeasuredFrames = 60;
+
+    /// <summary>The frames an allocation gate asking for <paramref name="requested"/> measures on a device of this type.</summary>
+    public static int AllocationMeasuredFramesOn(string deviceType, int requested)
+        => deviceType == nameof(Silk.NET.Vulkan.PhysicalDeviceType.Cpu) ? Math.Min(requested, CpuAllocationMeasuredFrames) : requested;
     /// <summary>Window size in layout points; the capture is <see cref="Width"/> × <see cref="Scale"/> pixels wide.</summary>
     public int Width { get; init; } = 320;
     public int Height { get; init; } = 240;

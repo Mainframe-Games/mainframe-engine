@@ -41,8 +41,8 @@ public class UiPanel3DTests
         const int warmup = 60, measured = 120;
         var result = HostRunner.Run("ui-panel3d", Output("ui-panel3d-alloc"), "--count", "1", "--alloc", $"{warmup}:{measured}", "--hidden");
         Gates.AssertValidationClean(result);
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Panel frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Panel frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
     private static (int R, int G, int B) Sample(PngImage image, Vector3 point)

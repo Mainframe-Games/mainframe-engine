@@ -40,9 +40,9 @@ public class WaterSsrFarTests
         const int warmup = 150, measured = 240;
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "water-ssr-far", Output("water-ssr-far-alloc"), "--alloc", $"{warmup}:{measured}", "--aa", "taa", "--count", "3", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"water-ssr-far allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"water-ssr-far allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 }

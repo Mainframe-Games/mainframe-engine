@@ -31,9 +31,9 @@ public class ForestFeatureTests
         var result = HostRunner.Run("multimesh", Output("multimesh-50k-alloc"), "--count", "50000", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"50k-instance multimesh frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"50k-instance multimesh frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 
@@ -97,8 +97,8 @@ public class ForestFeatureTests
         const int warmup = 60, measured = 120;
         var result = HostRunner.Run("foliage-wind", Output("foliage-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Foliage frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Foliage frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }

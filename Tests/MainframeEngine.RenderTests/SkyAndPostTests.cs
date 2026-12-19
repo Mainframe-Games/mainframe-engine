@@ -52,9 +52,9 @@ public class SkyAndPostTests
         var result = HostRunner.Run("sky-physical", Output("sky-physical-alloc"), "--count", "2", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         AssertSelfChecks(result);
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"The physical sky with FXAA and auto exposure allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"The physical sky with FXAA and auto exposure allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 
@@ -142,8 +142,8 @@ public class SkyAndPostTests
         const int warmup = 30, measured = 120;
         var result = HostRunner.Run("auto-exposure-histogram", Output("auto-exposure-histogram-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Histogram auto exposure allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Histogram auto exposure allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 
