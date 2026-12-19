@@ -483,6 +483,13 @@ public sealed class RenderingProjectSettings
     } = IVulkanContext.DefaultTaaSharpness;
 
     /// <summary>
+    /// TAA keeps its history at twice the output resolution on each side (<see cref="IVulkanContext.TaaSupersampledHistory"/>,
+    /// ADR 0304; off by default): moving edges stay sharper, at four times the history's memory (about 470 MB at
+    /// 2560 × 1440) and about three times TAA's GPU time.
+    /// </summary>
+    public bool TaaSupersampledHistory { get; set; }
+
+    /// <summary>
     /// Screen-space reflections of refracting water (<see cref="RenderServer.WaterSsr"/>, ADR 0173): Off (sky only), Low
     /// (default) or High.
     /// </summary>

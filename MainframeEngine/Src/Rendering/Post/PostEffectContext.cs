@@ -168,6 +168,12 @@ internal interface IPostOutput
 
     /// <summary>ADR 0174: true once something wrote the output-resolution colour this frame (<see cref="CopyToOutputColor"/>).</summary>
     bool OutputColorWritten { get; }
+
+    /// <summary>
+    /// #293: records glass's depth and motion vectors into the scene depth and velocity (after this frame's prepass; no
+    /// render pass active). Nothing for a view without them.
+    /// </summary>
+    void RecordTranslucentDepthAndVelocity(CommandBuffer cb);
 }
 
 /// <summary>
@@ -210,6 +216,12 @@ internal sealed class PostEffectContext
     }
 
     public IVulkanContext Vulkan { get; }
+
+    /// <summary>
+    /// #293: draws the view's glass into <see cref="SceneTextures.Depth"/> and <see cref="SceneTextures.Velocity"/>, with
+    /// no render pass active. TAA calls it first: the effects before it still see what is behind the glass.
+    /// </summary>
+    public void RecordTranslucentDepthAndVelocity() => _output?.RecordTranslucentDepthAndVelocity(CommandBuffer);
     public CommandBuffer CommandBuffer { get; internal set; }
     public PostStage Stage { get; internal set; }
     public PostEffectSettings Settings { get; internal set; }

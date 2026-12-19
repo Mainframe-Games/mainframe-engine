@@ -89,6 +89,8 @@ public abstract class RenderTestGame : Engine
             Vulkan.AntiAliasing = antiAliasing;
         if (_host.TaaSharpness is { } sharpness)
             Vulkan.TaaSharpness = sharpness;
+        if (_host.TaaSupersampledHistory)
+            Vulkan.TaaSupersampledHistory = true; // ADR 0304; before TAA first runs
         if (_host.Scaling is { } scaling)
             Vulkan.Scaling3DMode = scaling;
         if (_host.RenderScale is { } scale)

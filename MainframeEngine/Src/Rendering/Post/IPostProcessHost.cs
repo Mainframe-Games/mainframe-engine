@@ -43,6 +43,9 @@ internal interface IPostProcessHost
     /// <summary>The depth prepass's render pass (the prepass is created on first use): build prepass pipelines against it.</summary>
     RenderPass PrepassRenderPass { get; }
 
+    /// <summary>What draws the main view's glass depth and velocity before TAA (#293; the render server).</summary>
+    ITranslucentDepthAndVelocity? TranslucentDraws { get; set; }
+
     /// <summary>The main view's camera this frame (null: none), for <see cref="PostEffectContext.Camera"/>.</summary>
     void SetMainCamera(ICamera? camera);
 
@@ -61,6 +64,16 @@ internal interface IPostProcessHost
 
     /// <summary>Records the <see cref="PostStage.AfterPrepass"/> stage (SSAO), after <see cref="EndPrepass"/>.</summary>
     void RecordAfterPrepass();
+}
+
+/// <summary>Draws the main view's glass depth and velocity (#293), inside the prepass's translucent pass.</summary>
+internal interface ITranslucentDepthAndVelocity
+{
+    /// <summary>Something to draw this frame (the main view was prepassed and shows such glass).</summary>
+    bool HasTranslucentDraws { get; }
+
+    /// <summary>Records the draws (the frame set's view 0 current).</summary>
+    void DrawTranslucent(CommandBuffer cb);
 }
 
 /// <summary>The exposure a view's tonemap applies, for surfaces that cancel it (ADR 0257).</summary>

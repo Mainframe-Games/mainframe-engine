@@ -175,6 +175,7 @@ RenderTestGame game = options.Scene switch
     "velocity" => new VelocityScene(options),
     "post-copy" => new PostCopyScene(options),
     "taa-edges" => new TaaEdgesScene(options),
+    "taa-edges-drift" => new TaaEdgesScene(options) { Drift = 0.006f },
     // ADR 0174: the edges at a render scale of 0.75, upscaled by TAAU or by FSR 1 (EASU + RCAS) with TAA off.
     "taau" => new TaaEdgesScene(options with
     {
@@ -197,6 +198,7 @@ RenderTestGame game = options.Scene switch
     "taa-ghost" => new TaaGhostScene(options),
     "taa-ghost-glass" => new TaaGhostScene(options) { Glass = true },
     "taa-flicker" => new TaaFlickerScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
+    "taa-flicker-glass" => new TaaFlickerScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }) { Glass = true },
     "taa-foliage" => new FoliageWindScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
     "ssao" => new SsaoScene(options),
     "probes" => new ProbesScene(options),
@@ -225,7 +227,7 @@ RenderTestGame game = options.Scene switch
         "physics, physics-debug, physics-joints, sky-grid, materials, outline, subviewport-capture, viewport-material, gltf, instances, picking, ui-hud, ui-markers, ui-effects, ui-widgets, ui-text, ui-region, ui-preload, ui-scaling, loading-screen, ui-settings-menu, ui-crash-prompt, device-lost, " +
         "csm, shadow-pcf, shadow-opacity, glow, shadow-lights, light-selection, shadow-cutout, sprite-billboard, spatial-shaders, spatial-shaders-taa, spatial-cull, spatial-cull-taa, label3d, label3d-layout, label3d-batch, label3d-exposure, particles-campfire, particles-rain, particles-stress, shadow-shimmer, shadow-pcss, contact-shadows, shadow-staggered, far-shadow, " +
         "sky-physical, fxaa, auto-exposure, auto-exposure-histogram, auto-exposure-average, pbr, fog, vertex-colors, multimesh, " +
-        "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, velocity, post-copy, taa-edges, taa-ghost, taa-ghost-glass, taa-flicker, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
+        "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, velocity, post-copy, taa-edges, taa-edges-drift, taa-ghost, taa-ghost-glass, taa-flicker, taa-flicker-glass, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
         "post-grade, post-dof, post-film, tree-realistic, tree-lowpoly, tree-forest, tree-forest-g8e, tree-clusters, tree-impostor, tree-wind, tree-bark, tree-species, tree-shadow-handoff, forest-mini, gamehost."),
 };
 

@@ -7,9 +7,11 @@
 //    With TAAU (ADR 0174, flag 4) the input is the render resolution, below the output's, and the history is at output
 //    resolution; the filter is narrower (TaaEffect.UpscaleFilterFalloff) and the clip box is the neighbourhood's
 //    min/max: a sparser frame's 3 x 3 misses thin detail more often, and the variance box would clip it out of the
-//    history.
+//    history. With a supersampled history (ADR 0304, flag 8) "output" is the history: twice the screen on each side,
+//    each output pixel reconstructed from the same 3 x 3 with the narrow filter; the copy into the scene colour averages
+//    each 2 x 2 block.
 // 2. Reproject: the velocity of the closest depth in the 3 x 3 (silhouettes carry their motion one pixel out).
-// 3. Read the history with a 5-tap Catmull-Rom filter (sharp under sub-pixel motion).
+// 3. Read the history with a 5-tap sharpened Catmull-Rom filter (sharp under sub-pixel motion).
 // 4. Drop it where it saw something else (its stored view depth is not where this pixel was last frame), clip it to the
 //    neighbourhood's variance box in YCoCg (Salvi 2016; mean +- 1.25 sigma inside min/max) and blend.
 // 5. Reactive pixels keep less history: the scene alpha is 1 for opaque surfaces and the sky, and water in the main view
@@ -32,15 +34,16 @@ struct TaaParams
     float4 depthPrevious; // column 3 of inverse VP x last frame's VP: last frame's view depth = dot(ndcH, this) / dot(ndcH, depthCurrent)
     float2 jitterPixels;  // this frame's jitter in input pixels: the geometry moved by this much (x right, y down)
     float2 jitterNdc;     // the same in NDC (+Y up)
-    float2 outputSize;
+    float2 outputSize;    // the history's size: the output's, twice it with flag 8 (ADR 0304)
     float2 rcpOutputSize;
     float feedbackStill;  // history weight of a still pixel
     float feedbackMoving; // history weight at movingPixels of motion per frame
     float movingPixels;
     float exposure;       // scales the luminance weighting to what the tonemap will show
     float depthTolerance; // relative view-depth difference that counts as disoccluded
-    uint flags;           // bit 0: the history is last frame's; bit 1: depth rejection; bit 2: TAAU (input below output)
-    float filterFalloff;  // the reconstruction's weight is exp(filterFalloff * d^2), d in output pixels
+    uint flags;           // bit 0: the history is last frame's; bit 1: depth rejection; bit 2: TAAU (input below output);
+                          // bit 3: the history is twice the output (ADR 0304)
+    float filterFalloff;  // the reconstruction's weight is exp(filterFalloff * d^2), d in history pixels
     float feedbackReactive; // history weight where the scene alpha marks the pixel reactive (water: alpha 0)
 };
 
@@ -52,6 +55,11 @@ static const float kMaxInput = 65000.0;    // keeps infinities (an over-bright s
 static const float kWideFalloff = -2.29;   // exp(-2.29 d^2): Unreal's Gaussian fit of a Blackman-Harris window
 static const float kMomentFeedback = 0.5;  // the temporal moments' history weight (TaaEffect.MomentFeedback)
 static const float kTemporalSpread = 0.75;  // the clip box reaches the temporal mean +- this many standard deviations (TaaEffect.TemporalSpread)
+// Every resample of the history between its texels blurs it a little, and under slow motion the blur builds up over the
+// frames the history lasts (Hoppe et al., "Amortized supersampling"): the feedback drops by up to this fraction where the
+// fetch falls between texels (half a texel: all of it), never under a still camera (TaaEffect.ResampleCut).
+static const float kResampleCut = 0.3;
+static const float kHistorySharpness = 0.75; // the history fetch's cubic (B = 0, C = this; Catmull-Rom is 0.5): sharper, its overshoot clipped by the box
 static const float kNoMoments = -64.0;     // the moments' variance where a blended surface covered the pixel: unusable next frame
 
 struct TaaOutput
@@ -91,16 +99,21 @@ float3 clipToBox(float3 boxMin, float3 boxMax, float3 p)
     return m > 1.0 ? centre + v / m : p;
 }
 
-// Catmull-Rom of the history at uv in five bilinear taps (the four corner taps' weights are negligible; Jimenez 2016).
+// A sharpened Catmull-Rom (the cubic B = 0, C = kHistorySharpness) of the history at uv in five bilinear taps (the four
+// corner taps' weights are negligible; Jimenez 2016).
 float3 historyCatmullRom(float2 uv)
 {
     float2 position = uv * pc.outputSize;
     float2 t1 = floor(position - 0.5) + 0.5;
     float2 f = position - t1;
-    float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-    float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-    float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-    float2 w3 = f * f * (-0.5 + 0.5 * f);
+    const float C = kHistorySharpness;
+    float2 x0 = 1.0 + f; // each tap's distance from the fetch
+    float2 x2 = 1.0 - f;
+    float2 x3 = 2.0 - f;
+    float2 w0 = ((-C * x0 + 5.0 * C) * x0 - 8.0 * C) * x0 + 4.0 * C;
+    float2 w1 = ((2.0 - C) * f + (C - 3.0)) * f * f + 1.0;
+    float2 w2 = ((2.0 - C) * x2 + (C - 3.0)) * x2 * x2 + 1.0;
+    float2 w3 = ((-C * x3 + 5.0 * C) * x3 - 8.0 * C) * x3 + 4.0 * C;
     float2 w12 = w1 + w2;
     float2 t0 = (t1 - 1.0) * pc.rcpOutputSize;
     float2 t3 = (t1 + 2.0) * pc.rcpOutputSize;
@@ -209,8 +222,11 @@ TaaOutput main(float4 fragCoord : SV_Position)
         abs(history.Load(int3(clamp(previousTexel, int2(0), lastOutput), 0)).a - previousDepth) <= tolerance;
     if (useHistory && (pc.flags & 2u) != 0u)
     {
-        // Disoccluded when no history texel around where this pixel was saw that depth (3 x 3: thin geometry such as
-        // needles covers some texels and not others from frame to frame, and must not count as a disocclusion).
+        // Disoccluded when no history texel around where this pixel was saw that depth (3 x 3 output pixels: thin
+        // geometry such as needles covers some texels and not others from frame to frame, and must not count as a
+        // disocclusion). A supersampled history steps two texels: 3 x 3 of its own texels would span 1.5 output pixels,
+        // and a glass pane's edge flickered as the test dropped its history on alternate frames (taa-flicker-glass).
+        int stride = (pc.flags & 8u) != 0u ? 2 : 1;
         bool seen = false;
         [unroll]
         for (int j = -1; j <= 1; j++)
@@ -218,7 +234,7 @@ TaaOutput main(float4 fragCoord : SV_Position)
             [unroll]
             for (int i = -1; i <= 1; i++)
             {
-                float stored = history.Load(int3(clamp(previousTexel + int2(i, j), int2(0), lastOutput), 0)).a;
+                float stored = history.Load(int3(clamp(previousTexel + int2(i, j) * stride, int2(0), lastOutput), 0)).a;
                 seen = seen || abs(stored - previousDepth) <= tolerance;
             }
         }
@@ -261,6 +277,9 @@ TaaOutput main(float4 fragCoord : SV_Position)
         float speed = length(velocity * pc.outputSize);
         float feedback = lerp(pc.feedbackStill, pc.feedbackMoving, saturate(speed / pc.movingPixels));
         // Reactive pixels (water, glass: blended over a surface whose motion vectors they do not share) keep less history.
+        float2 between = frac(previousUv * pc.outputSize - 0.5); // where the history fetch lands between its texels
+        float2 resampleBlur = 4.0 * between * (1.0 - between);
+        feedback *= 1.0 - kResampleCut * max(resampleBlur.x, resampleBlur.y);
         feedback = lerp(feedback, min(feedback, pc.feedbackReactive), reactive);
         result = lerp(current, max(previous, float3(0.0)), feedback);
     }

@@ -1016,6 +1016,12 @@ internal sealed class MaterialGpu
                                (ColorShaders is ShaderSetId.MeshLit or ShaderSetId.MeshFoliage or ShaderSetId.MeshTerrainSplat or ShaderSetId.MeshTerrainFaceted or ShaderSetId.MeshImpostor ||
                                 ColorShaders == ShaderSetId.MeshSpatial && State.DepthWrite); // depth_draw_never: not prepassed
 
+    /// <summary>
+    /// Glass (a blended <see cref="StandardMaterial3D"/> with <see cref="StandardMaterial3D.OutputDepthAndVelocity"/>): its
+    /// depth and motion vectors are drawn with the prepass shaders before TAA (#293).
+    /// </summary>
+    public bool TranslucentPrepassable => State.OutputsDepthAndVelocity && ColorShaders == ShaderSetId.MeshLit;
+
     /// <summary>The prepass shader set of a <see cref="Prepassable"/> material.</summary>
     public ShaderSetId DepthShaders => ColorShaders switch
     {
