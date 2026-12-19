@@ -111,7 +111,7 @@ second run on `main` would only cost Actions minutes. `publish.yml` re-runs it b
 
 **Docs-only pull requests skip the heavy jobs.** The `changes` job diffs the PR's merge commit against its first parent
 (the base branch) and runs [`build/ci-changes.sh`](../../build/ci-changes.sh). When every changed file is documentation,
-`build-test`, `format`, `shaders`, `render-tests` and `template` are skipped and `ci-success` still passes.
+`build-test`, `bench-allocations`, `format`, `shaders`, `render-tests` and `template` are skipped and `ci-success` still passes.
 Documentation means:
 - `docs/**`, except `docs/images/brand/**` (the NuGet package icons and the engine's brand assets read it);
 - `docs-site/**`;
@@ -138,11 +138,12 @@ files; `publish.yml`'s jobs follow the same pattern, and `natives.yml`'s verify 
 | Job | Runs |
 |---|---|
 | `changes` | Classifies the PR (above): `code=true` runs the jobs below, `code=false` (docs only) skips them |
-| `build-test` (ubuntu-24.04, windows-latest, macos-15) | `dotnet build -c Release -warnaserror -p:CompileShaders=false` (committed `.spv`), unit tests with coverage; (Linux) the benchmarks that are 0 B in `baseline.json` still allocate nothing (`--allocations-only`, [Testing](testing.md#benchmarks)); uploads `.trx` results and (Linux) Cobertura coverage |
+| `build-test` (ubuntu-24.04, windows-latest, macos-15) | `dotnet build -c Release -warnaserror -p:CompileShaders=false` (committed `.spv`), unit tests with coverage; uploads `.trx` results and (Linux) Cobertura coverage |
+| `bench-allocations` | Ubuntu: the benchmarks that are 0 B in `baseline.json` still allocate nothing (`--allocations-only`, [Testing](testing.md#benchmarks)); its own job so it runs beside `build-test`'s unit tests |
 | `format` | `dotnet format --verify-no-changes --exclude Plugins/Spine` |
 | `shaders` | Slang v2026.1 from its GitHub release (SHA-256 pinned) + apt `spirv-tools`, compiles every shader to a temp dir, `spirv-val`, `build/shaders.sh check` |
 | `render-tests` | Ubuntu with lavapipe (`mesa-vulkan-drivers`, `VK_DRIVER_FILES` = `lvp_icd.json`), `vulkan-validationlayers`, Xvfb; eight parallel shards by test class, `TreeTests` split by method (the matrix's `--filter`s; the last runs every class the others do not name); compares against `Goldens/lavapipe/`; each shard uploads `artifacts/render-tests` (frames, diffs) as `render-tests-<shard>`. Timing tests measure a short `--perf-on-cpu` window there, allocation gates at most 60 frames. Re-recording: [Testing](testing.md#golden-images) |
-| `template` | Ubuntu with lavapipe + Xvfb: `build/template-smoke.sh` installs the `mfgame` template from source, builds a game against the checkout (Release, warnings as errors) and runs its desktop project (`GameHost`) for 30 hidden frames, failing on logged errors; then the same against both NuGet packages packed into a local feed, plus a `linux-x64` publish ([Distribution via NuGet](distribution-nuget.md#tests)). See [Projects & GameHost](project-and-gamehost.md#template) |
+| `template` (`project`, `package`, `demo`: three parallel jobs) | Ubuntu with lavapipe + Xvfb: `build/template-smoke.sh` installs the `mfgame` template from source, builds a game against the checkout (Release, warnings as errors) and runs its desktop project (`GameHost`) for 30 hidden frames, failing on logged errors; then the same against both NuGet packages packed into a local feed, plus a `linux-x64` publish ([Distribution via NuGet](distribution-nuget.md#tests)). See [Projects & GameHost](project-and-gamehost.md#template) |
 | `ci-success` | Runs always; fails unless every job above succeeded (a skipped job counts only when `changes` said docs-only). **The required status check** in the `main` ruleset — do not rename. |
 
 ## Windowing: SDL2

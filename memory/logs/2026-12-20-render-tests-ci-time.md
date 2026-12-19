@@ -35,15 +35,18 @@ CI run 50479304249 (PR #315, 2026-12-19), from the `render-tests-N` artifacts (e
   `TreeTests` (~330 s alone) is split by method across shards 2 and 3 (a new method lands in 3); the eighth is still the
   catch-all. The owner asked for faster than the ~10.5 min four shards would give; each job's ~2.5 min of set-up and
   build is now the floor.
-- `docs/design/testing.md` (allocation gate), `docs/design/build-and-platforms.md` (shards).
+- `ci.yml`, asked for next by the owner: the benchmark allocation check left `build-test (ubuntu)` for its own
+  `bench-allocations` job (it ran ~283 s after the unit tests' ~274 s), and `template` runs its three independent smoke
+  runs (`project`, `package`, `demo`, ~3-4 min each) as a matrix instead of in series (~10 min).
+- `docs/design/testing.md` (allocation gate, benchmarks), `docs/design/build-and-platforms.md` (jobs).
 
 ## Learned
 
 - Lavapipe's frame cost is almost all rasterisation: the engine's own CPU work is under 1 ms a frame there, so engine
   CPU optimisations do not speed up CI; fewer frames or more runners do.
 - The repository is public, so standard runners cost no minutes; more shards cost only each job's ~2.5 min set-up.
-- With the render tests near 6.5 min, a PR's wall time is set by `build-test (ubuntu)` (~12 min: unit tests 274 s,
-  then benchmark allocations 283 s, in series) and `template` (~10 min: three phases of ~3 min in series).
+- Before this change `build-test (ubuntu)` (~12 min: unit tests, then benchmark allocations) and `template` (~10 min:
+  three smoke runs in series) were the next-slowest jobs; their parts were independent and are now parallel jobs.
 
 ## Still open
 

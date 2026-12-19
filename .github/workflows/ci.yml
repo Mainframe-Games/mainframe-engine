@@ -135,15 +135,6 @@ jobs:
       - name: Localization catalogs
         run: dotnet run --project Tools/MainframeEngine.L10n -c Release --no-build -- check --dir Examples/Demo/Assets/locale --msgfmt
 
-      # `just bench-allocations`: fails when a benchmark that is 0 B in baseline.json allocates. Whether code allocates does
-      # not depend on the machine; timings do, so only `just bench` checks them (testing.md#benchmarks).
-      - name: Benchmark allocations
-        if: matrix.os == 'ubuntu-24.04'
-        run: >-
-          dotnet run -c Release --no-build --project Tests/MainframeEngine.Benchmarks --
-          --filter '*' --allocations-only --artifacts artifacts/bench
-          --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
-
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -159,6 +150,56 @@ jobs:
           name: coverage
           path: TestResults/**/coverage.cobertura.xml
           if-no-files-found: error
+
+  # `just bench-allocations`: fails when a benchmark that is 0 B in baseline.json allocates. Whether code allocates does
+  # not depend on the machine; timings do, so only `just bench` checks them (testing.md#benchmarks). Its own job, in
+  # parallel with build-test (~5 min of benchmarks after the unit tests' ~5 min, in series, made build-test the slowest).
+  bench-allocations:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # The same LFS content as build-test (the benchmarks load engine content).
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: List LFS objects
+        shell: bash
+        run: git lfs ls-files -l --exclude="docs/images/*.png,docs/images/demo/**,Examples/**,Tests/MainframeEngine.RenderTests/**" | cut -d' ' -f1 | sort > .lfs-assets-id
+
+      - name: Cache LFS objects
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-build-test-${{ runner.os }}-${{ hashFiles('.lfs-assets-id') }}
+          restore-keys: lfs-build-test-${{ runner.os }}-
+
+      - name: Fetch LFS objects
+        shell: bash
+        run: git lfs pull --exclude="docs/images/*.png,docs/images/demo/**,Examples/**,Tests/MainframeEngine.RenderTests/**"
+
+      - run: git submodule update --init --depth 1 Plugins/Spine
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build the benchmarks (warnings are errors)
+        run: dotnet build Tests/MainframeEngine.Benchmarks -c Release -warnaserror -p:CompileShaders=false
+
+      - name: Benchmark allocations
+        run: >-
+          dotnet run -c Release --no-build --project Tests/MainframeEngine.Benchmarks --
+          --filter '*' --allocations-only --artifacts artifacts/bench
+          --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
 
   format:
     needs: changes
@@ -367,7 +408,13 @@ jobs:
     # frames on lavapipe, then export a linux-x64 preset with mf-export, unpack the .tar.gz and run it with --headless
     # (build/template-smoke.sh; `just template-smoke` locally); the same against this checkout packed as the
     # MainframeEngine NuGet package, plus a linux-x64 publish and the package's mf-export (`just template-smoke-package`);
-    # then build, test and run every scene of Examples/Demo the same way (build/demo-smoke.sh).
+    # and build, test and run every scene of Examples/Demo the same way (build/demo-smoke.sh). The three are
+    # independent and run as parallel jobs (~3-4 min each; ~10 min in series).
+    name: template (${{ matrix.smoke }})
+    strategy:
+      fail-fast: false
+      matrix:
+        smoke: [project, package, demo]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -422,21 +469,24 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Instantiate, build and run the mfgame template
+        if: matrix.smoke == 'project'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/template-smoke.sh "$RUNNER_TEMP/template-smoke" 30
 
       - name: Pack the NuGet packages; install the template package, then build, run and publish a game on the engine package
+        if: matrix.smoke == 'package'
         env:
           ENGINE_SOURCE: package
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/template-smoke.sh "$RUNNER_TEMP/template-smoke-package" 30
 
       - name: Build, test and run every Demo scene
+        if: matrix.smoke == 'demo'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/demo-smoke.sh "$RUNNER_TEMP/demo-smoke" 10
 
       - name: Upload the smoke games' logs and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: template-and-demo-smoke
+          name: template-and-demo-smoke-${{ matrix.smoke }}
           path: |
             ${{ runner.temp }}/template-smoke/userdata/**/*.log
             ${{ runner.temp }}/template-smoke/screenshot.png
@@ -550,7 +600,7 @@ jobs:
   ci-success:
     # The single required status check (repo ruleset). Do not rename. Skipped jobs pass only on a docs-only change.
     if: always()
-    needs: [changes, build-test, format, shaders, render-tests, template, native-aot, workflow]
+    needs: [changes, build-test, bench-allocations, format, shaders, render-tests, template, native-aot, workflow]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
