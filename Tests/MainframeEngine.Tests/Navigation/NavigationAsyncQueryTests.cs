@@ -211,13 +211,32 @@ public sealed class NavigationAsyncQueryTests
         var random = new Random(3);
         var results = new NavigationPath2D[50];
         var queries = new NavigationPathQuery2D[results.Length];
-        for (var i = 0; i < results.Length; i++)
+
+        // Both workers are held in a gate job while the batch is submitted, so the query job cannot finish between two
+        // submits (it would, on a slow main thread, and the next submit would rightly schedule a second job).
+        using var entered = new CountdownEvent(2);
+        using var release = new ManualResetEventSlim();
+        jobs.Schedule(2, _ =>
         {
-            queries[i] = RandomQuery(random);
-            h.Map.QueryPathAsync(queries[i], results[i] = new NavigationPath2D());
+            entered.Signal();
+            release.Wait();
+        }, default, default);
+        try
+        {
+            entered.Wait(TestContext.Current.CancellationToken);
+            for (var i = 0; i < results.Length; i++)
+            {
+                queries[i] = RandomQuery(random);
+                h.Map.QueryPathAsync(queries[i], results[i] = new NavigationPath2D());
+            }
+
+            Assert.Equal(2, jobs.ScheduledCount); // the gate, then one job of two lanes for the whole batch
+        }
+        finally
+        {
+            release.Set();
         }
 
-        Assert.Equal(1, jobs.ScheduledCount); // one job of two lanes for the batch
         h.Run(1);
         Assert.Equal(0, jobs.ActiveCount);
         var expected = new NavigationPath2D();

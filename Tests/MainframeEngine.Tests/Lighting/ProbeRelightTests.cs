@@ -553,21 +553,26 @@ public class ProbeRelightTests
         var (root, cycle, volume) = VolumeScene(relight: true);
         volume.BakeWhenStale = true;
         tree.Root.AddChild(root);
-        for (var i = 0; i < 4000 && (volume.Relighter is null || !volume.Relighter.IsIdle); i++)
+        tree.Tick(new GameTime { DeltaTime = 1f / 60f }); // the stale check starts the background bake
+        var bake = volume.PendingBake!;
+        Assert.True(SpinWait.SpinUntil(() => bake.IsCompleted, TimeSpan.FromMinutes(5))); // a hang guard, not a budget
+
+        // Each frame waits for the relighter's jobs before the tick, so progress counts frames, not time.
+        void Tick()
         {
-            Thread.Sleep(1);
+            volume.Relighter?.Complete();
             tree.Tick(new GameTime { DeltaTime = 1f / 60f });
         }
+
+        for (var i = 0; i < 1000 && (volume.Relighter is null || !volume.Relighter.IsIdle); i++)
+            Tick();
 
         Assert.NotNull(volume.Relighter);
         Assert.True(volume.Relighter!.IsIdle);
         var noon = volume.Data!.Coefficients.ToArray();
         cycle.TimeOfDay = 17f;
-        for (var i = 0; i < 4000 && (volume.Relighter.Hour != 17f || !volume.Relighter.IsIdle); i++)
-        {
-            Thread.Sleep(1);
-            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        }
+        for (var i = 0; i < 1000 && (volume.Relighter.Hour != 17f || !volume.Relighter.IsIdle); i++)
+            Tick();
 
         Assert.Equal(17f, volume.Relighter.Hour);
         Assert.NotEqual(noon, volume.Data.Coefficients.ToArray());
