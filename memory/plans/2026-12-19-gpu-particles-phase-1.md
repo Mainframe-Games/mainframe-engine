@@ -89,8 +89,8 @@ Until phase 2, a `Gpu` emitter still runs the CPU simulation. It differs from a 
   turbulence and the rest. Run `ParticleBenchmarks` once to check the step cost has not grown by more than 10 %, since
   a stream is now built per emission. (Done: A/B against origin/main on the same busy machine: `SimulateStep` 64 µs vs
   85 µs, `WriteInstancesSorted` 260 µs vs 449 µs, 0 B both; the load fell during the branch run, so no gain is claimed.) Verified by: `just test` is green, and the benchmark numbers are noted in the PR.
-- [ ] 8. **Goldens.** (moltenvk re-recorded and inspected 2026-12-19: same look; the campfire's 24 embers lean right by
-  chance, and `PerParticleStreamsLeaveNoBiasAcrossSlots` shows no bias over 10,000 particles. lavapipe waits on CI.)
+- [x] 8. **Goldens.** (moltenvk re-recorded and inspected 2026-12-19: same look; the campfire's 24 embers lean right by
+  chance, and `PerParticleStreamsLeaveNoBiasAcrossSlots` shows no bias over 10,000 particles. lavapipe taken from CI run 50479304249 on 2026-12-20 and inspected: same look.)
   1. `just test-render-filter Particle` with the display awake: `particles-campfire` and `particles-rain` fail on the
      new streams.
   2. `just golden-update` for those two on moltenvk. Inspect the PNGs: the same look, with different particles.
@@ -107,7 +107,7 @@ Until phase 2, a `Gpu` emitter still runs the CPU simulation. It differs from a 
   - The proposal stays as accepted. Its task-list tick for phase 1 goes in at ship.
 
   Verified by: `just workflow-check` and `just docs-build`.
-- [ ] 11. **Gates and ship** through `mf-ship`: `just build`, the Release build with `-warnaserror
+- [x] 11. **Gates and ship** through `mf-ship`: `just build`, the Release build with `-warnaserror
   -p:CompileShaders=false`, `just test`, `just test-render`, `just format-check`, `just shaders-check` (no shader
   changes expected) and `just workflow-check`. Then one push, the CI goldens, and the PR with its State changes. No
   milestone row changes in this PR (the state sync adds the row). Verified by: every gate's output is read, and CI's
@@ -115,14 +115,14 @@ Until phase 2, a `Gpu` emitter still runs the CPU simulation. It differs from a 
 
 ## Done when
 
-- [ ] `ParticleSimulation3D` has no emitter-wide random stream. `ParticlesDependOnlyOnSeedSlotAndCycle` passes.
-- [ ] Neither `ParticleSimulation3D` nor `ParticleInstances` calls `Curve.Sample` or `Gradient.Sample` per particle:
+- [x] `ParticleSimulation3D` has no emitter-wide random stream. `ParticlesDependOnlyOnSeedSlotAndCycle` passes.
+- [x] Neither `ParticleSimulation3D` nor `ParticleInstances` calls `Curve.Sample` or `Gradient.Sample` per particle:
   `grep -n "\.Sample(" MainframeEngine/Src/Scene/Particles MainframeEngine/Src/Rendering/Particles` lists only
   `ParticleCurveTables`.
-- [ ] `GpuParticles3D.SimulationTarget` exists, defaults to `Gpu`, and round-trips through a scene.
-- [ ] Under `HeadlessHost`, a `Cpu` emitter simulates and a `Gpu` emitter allocates nothing.
-- [ ] `GetParticles` works on `Cpu` and throws on `Gpu`, and allocates nothing.
-- [ ] The `particles-campfire` and `particles-rain` goldens are re-recorded on moltenvk and lavapipe, and inspected.
+- [x] `GpuParticles3D.SimulationTarget` exists, defaults to `Gpu`, and round-trips through a scene.
+- [x] Under `HeadlessHost`, a `Cpu` emitter simulates and a `Gpu` emitter allocates nothing.
+- [x] `GetParticles` works on `Cpu` and throws on `Gpu`, and allocates nothing.
+- [x] The `particles-campfire` and `particles-rain` goldens are re-recorded on moltenvk and lavapipe, and inspected.
 - [ ] All the gates above pass locally, and `ci-success` is green on the PR.
 
 ## Open questions
