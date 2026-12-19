@@ -331,7 +331,10 @@ anti-aliasing); `taa-flicker-glass` (strips through a pane under a still camera)
 now (`GlassUnderAStillCameraDoesNotFlicker`). Volumetric clouds and fog, SSR's history and depth of field run before it
 and see what is behind the glass; light shafts run after it and treat glass as solid (turn the flag off for a window the
 sun should shine through). The alternatives were a softer mask (the moments kept under glass: the shake went, a moving
-pane's trail came back) and drawing glass after TAA (no anti-aliased edges).
+pane's trail came back) and drawing glass after TAA (no anti-aliased edges). The render server pulls these draws from its main view after the
+scene pass, so `MeshRenderer` records a view's draws only in the frame that prepared it (`IsStale`): a world without
+geometry prepares nothing, and the view then still held the last frame's draws, whose meshes and materials a scene change
+had freed (the Demo crashed in `BindMesh` leaving Basic 3D; `LeavingAGlassSceneForOneWithoutGeometryDrawsNoFreedGlass`).
 
 **Glass without depth and velocity (the presence mark).** Other blended meshes in the main scene pass (transparent
 `StandardMaterial3D`s with `OutputDepthAndVelocity` off, spatial shaders) blend with `BlendMode.AlphaMarked`: straight alpha for the colour, `a = dst · (1 − 1/64)` from a blend constant

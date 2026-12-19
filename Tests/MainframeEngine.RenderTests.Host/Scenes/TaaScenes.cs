@@ -301,3 +301,52 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
     {
     }
 }
+
+/// <summary>
+/// A scene change from glass to a scene without geometry under TAA (taa-glass-scene-change): a half-transparent pane
+/// over a grey wall, then at <see cref="ChangeFrame"/> a scene holding only a camera. The new scene prepares no mesh
+/// draws, so last frame's draws (the freed pane's mesh and material) must not reach TAA's glass depth and velocity pass
+/// (the Demo crashed in <c>MeshRenderer.BindMesh</c> leaving Basic 3D).
+/// </summary>
+public sealed class TaaGlassSceneChangeScene(HostOptions host) : RenderTestGame(host)
+{
+    public const uint ChangeFrame = 10;
+
+    protected override void LoadScene()
+    {
+        var scene = new Node3D { Name = nameof(TaaGlassSceneChangeScene) };
+        scene.AddChild(new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 4f) });
+        scene.AddChild(new MeshInstance3D
+        {
+            Name = "Wall",
+            Position = new Vector3(0f, 0f, -1f),
+            Mesh = new BoxMesh { Size = new Vector3(30f, 30f, 0.1f) },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.FromArgb(120, 124, 128), ShadingMode = ShadingMode.Unshaded },
+        });
+        scene.AddChild(new MeshInstance3D
+        {
+            Name = "Glass",
+            Mesh = new BoxMesh { Size = new Vector3(1f, 1f, 0.05f) },
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = Color.FromArgb(90, 180, 220, 255),
+                Transparency = AlphaMode.Blend,
+                ShadingMode = ShadingMode.Unshaded,
+            },
+        });
+        Tree.ChangeScene(scene);
+    }
+
+    protected override void UpdateScene(in GameTime gameTime)
+    {
+        if (gameTime.FrameCount != ChangeFrame)
+            return;
+        var empty = new Node3D { Name = "Empty" };
+        empty.AddChild(new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 4f) });
+        Tree.ChangeScene(empty);
+    }
+
+    protected override void DisposeScene()
+    {
+    }
+}
