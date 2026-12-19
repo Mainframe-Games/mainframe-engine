@@ -331,8 +331,10 @@ public sealed class GpuParticles3DTests
         var order = new int[4];
         var keys = new float[4];
         var output = new ParticleInstance[4];
+        var tables = new ParticleCurveTables();
+        tables.Refresh(m);
 
-        var count = ParticleInstances.Write(particles, m, 1f, 1f, GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity,
+        var count = ParticleInstances.Write(particles, tables, 1f, 1f, GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity,
             Vector3.Zero, -Vector3.UnitZ, order, keys, output);
 
         Assert.Equal(3, count);
@@ -344,13 +346,13 @@ public sealed class GpuParticles3DTests
         Assert.Equal(ColorSpace.SrgbToLinear(0.5f), output[2].Color.Y, 4);
         Assert.Equal(0.5f, output[2].Color.W, 4); // the ramp's alpha at half its life
 
-        count = ParticleInstances.Write(particles, m, 1f, 1f, GpuParticles3D.DrawOrderEnum.Lifetime, Matrix4x4.Identity,
+        count = ParticleInstances.Write(particles, tables, 1f, 1f, GpuParticles3D.DrawOrderEnum.Lifetime, Matrix4x4.Identity,
             Vector3.Zero, -Vector3.UnitZ, order, keys, output);
         Assert.Equal([-3f, -1f, -5f], output[..count].Select(i => i.PositionScale.Z)); // the oldest first
 
         // Interpolated a quarter of the way from the previous step.
         particles[0].PreviousPosition = new Vector3(0f, 4f, -1f);
-        ParticleInstances.Write(particles, m, 1f, 0.25f, GpuParticles3D.DrawOrderEnum.Index, Matrix4x4.Identity,
+        ParticleInstances.Write(particles, tables, 1f, 0.25f, GpuParticles3D.DrawOrderEnum.Index, Matrix4x4.Identity,
             Vector3.Zero, -Vector3.UnitZ, order, keys, output);
         Assert.Equal(3f, output[0].PositionScale.Y, 4);
     }
@@ -376,7 +378,7 @@ public sealed class GpuParticles3DTests
             for (var i = 0; i < 30; i++)
             {
                 sim.Step(settings, Step);
-                ParticleInstances.Write(sim.Particles, m, 1f, 0.5f, GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity,
+                ParticleInstances.Write(sim.Particles, sim.Tables, 1f, 0.5f, GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity,
                     new Vector3(0f, 0f, 10f), -Vector3.UnitZ, order, keys, output);
             }
         }
@@ -465,6 +467,79 @@ public sealed class GpuParticles3DTests
         Assert.Equal(new Vector3(0f, 1f, 0f), process.TurbulenceNoiseSpeed);
         Assert.Equal(0.4f, process.TurbulenceInfluenceMax);
     }
+    // ── Simulation target (ADR 0303) ───────────────────────────────────────────
+
+    [Fact]
+    public void SimulationTargetDefaultsToGpuAndRoundTrips()
+    {
+        Assert.Equal(ParticleSimulationTarget.Gpu, new GpuParticles3D().SimulationTarget);
+
+        var root = new Node3D { Name = "Root" };
+        var emitter = new GpuParticles3D { Name = "Sparks", SimulationTarget = ParticleSimulationTarget.Cpu, Emitting = false };
+        root.AddChild(emitter);
+        emitter.Owner = root;
+        var json = SceneSaver.ToJson(root);
+        var copy = PackedScene.Parse(json).Instantiate().GetNode<GpuParticles3D>("Sparks");
+        Assert.Equal(ParticleSimulationTarget.Cpu, copy.SimulationTarget);
+        Assert.False(copy.Emitting); // loading the target does not restart a stopped emitter
+
+        // A scene from before the member loads as GPU.
+        var older = System.Text.RegularExpressions.Regex.Replace(System.Text.Encoding.UTF8.GetString(json), "\"SimulationTarget\"\\s*:\\s*[^,}\\n]+,?", "");
+        Assert.DoesNotContain("SimulationTarget", older);
+        Assert.Equal(ParticleSimulationTarget.Gpu, PackedScene.Parse(System.Text.Encoding.UTF8.GetBytes(older)).Instantiate().GetNode<GpuParticles3D>("Sparks").SimulationTarget);
+    }
+
+    [Fact]
+    public void GetParticlesReturnsLiveParticlesInWorldSpace()
+    {
+        var tree = new SceneTree();
+        var p = new GpuParticles3D
+        {
+            Amount = 10,
+            Lifetime = 1f,
+            FixedFps = 0,
+            UseFixedSeed = true,
+            Explosiveness = 1f,
+            LocalCoords = true,
+            SimulationTarget = ParticleSimulationTarget.Cpu,
+            Position = new Vector3(5f, 0f, 0f),
+            ProcessMaterial = new ParticleProcessMaterial
+            {
+                Direction = Vector3.UnitY,
+                Spread = 0f,
+                InitialVelocityMin = 2f,
+                InitialVelocityMax = 2f,
+                Gravity = Vector3.Zero,
+                ColorRamp = new Gradient { Offsets = [0f, 1f], Colors = [Vector4.One, new Vector4(1f, 1f, 1f, 0f)] },
+            },
+        };
+        tree.Root.AddChild(p);
+        Run(tree, 0.5f);
+
+        var buffer = new ParticleState[16];
+        var count = p.GetParticles(buffer);
+        Assert.Equal(10, count);
+        foreach (var state in buffer.AsSpan(0, count))
+        {
+            Assert.Equal(5f, state.Position.X, 4);               // the emitter's offset: local particles reported in world space
+            Assert.Equal(2f * state.Age, state.Position.Y, 3);
+            Assert.Equal(new Vector3(0f, 2f, 0f), state.Velocity);
+            Assert.Equal(1f, state.Life);
+            Assert.Equal(1f - state.Age, state.Color.W, 2);      // the ramp's alpha at age / life
+        }
+
+        Assert.Equal(4, p.GetParticles(buffer.AsSpan(0, 4)));   // up to the span's length
+        Assert.Equal(0, AllocationGate.SmallestWindow(() => p.GetParticles(buffer)));
+        tree.Shutdown();
+    }
+
+    [Fact]
+    public void GetParticlesNeedsTheCpuTarget()
+    {
+        var p = new GpuParticles3D();
+        var error = Assert.Throws<InvalidOperationException>(() => p.GetParticles(new ParticleState[4]));
+        Assert.Contains("ParticleSimulationTarget.Cpu", error.Message);
+    }
 }
 
 /// <summary>
@@ -499,6 +574,25 @@ public sealed class GpuParticlesResourceTests
         Assert.Empty(p.Simulation.Particles.ToArray());
         Assert.False(p.HasRenderResources);
         Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void CpuTargetSimulatesHeadlessGpuTargetStaysInert()
+    {
+        var settings = new ProjectSettings { Name = "HeadlessCpuParticles" };
+        settings.Audio.Enabled = false;
+        using var host = new HeadlessHost(settings, new GameHostOptions { FixedFps = 60 });
+        var cpu = new GpuParticles3D { Amount = 100, SimulationTarget = ParticleSimulationTarget.Cpu, ProcessMaterial = GpuParticles3DTests.Material() };
+        var gpu = new GpuParticles3D { Amount = 100, ProcessMaterial = GpuParticles3DTests.Material() };
+        host.Tree.Root.AddChild(cpu);
+        host.Tree.Root.AddChild(gpu);
+        for (var i = 0; i < 30; i++)
+            host.Step(GpuParticles3DTests.Step);
+
+        Assert.True(cpu.LiveCount > 0, "a CPU emitter simulates on a dedicated server");
+        Assert.True(cpu.GetParticles(new ParticleState[100]) > 0);
+        Assert.Equal(0, gpu.LiveCount);
+        Assert.Empty(gpu.Simulation.Particles.ToArray()); // nothing allocated
     }
 
     [Fact]

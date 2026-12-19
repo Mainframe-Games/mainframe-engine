@@ -27,10 +27,10 @@ internal static class ParticleInstances
     /// Writes the live particles into <paramref name="destination"/> in <paramref name="order"/> (back to front from
     /// <paramref name="cameraPosition"/> along <paramref name="cameraForward"/> for <see cref="GpuParticles3D.DrawOrderEnum.ViewDepth"/>),
     /// drawn <paramref name="interpolation"/> of the way from their previous step to their current one, with the material's
-    /// scale curve and colour ramp at age / life. <paramref name="indices"/> and <paramref name="keys"/> are scratch arrays
+    /// scale curve and colour ramp (<paramref name="tables"/>) at age / life. <paramref name="indices"/> and <paramref name="keys"/> are scratch arrays
     /// at least as long as the particles. Returns the particles written. Allocation-free.
     /// </summary>
-    public static int Write(ReadOnlySpan<Particle3D> particles, ParticleProcessMaterial? material, float lifetime, float interpolation,
+    public static int Write(ReadOnlySpan<Particle3D> particles, ParticleCurveTables tables, float lifetime, float interpolation,
         GpuParticles3D.DrawOrderEnum order, in Matrix4x4 toWorld, Vector3 cameraPosition, Vector3 cameraForward,
         Span<int> indices, Span<float> keys, Span<ParticleInstance> destination)
     {
@@ -62,16 +62,14 @@ internal static class ParticleInstances
         if (order != GpuParticles3D.DrawOrderEnum.Index && count > 1)
             keys[..count].Sort(indices[..count]);
 
-        var scaleCurve = material?.ScaleCurve;
-        var ramp = material?.ColorRamp;
         for (var k = 0; k < count; k++)
         {
             ref readonly var p = ref particles[indices[k]];
             var life = Math.Clamp(p.Age / (p.Life > 0f ? p.Life : lifetime), 0f, 1f);
-            var scale = p.Scale * (scaleCurve?.Sample(life) ?? 1f);
+            var scale = p.Scale * tables.SampleScale(life);
             var color = Linear(p.Color);
-            if (ramp is not null)
-                color *= Linear(ramp.Sample(life));
+            if (tables.ColorRamp is not null)
+                color *= Linear(tables.SampleColorRamp(life));
             var position = Vector3.Lerp(p.PreviousPosition, p.Position, t);
             var angle = p.PreviousAngle + (p.Angle - p.PreviousAngle) * t;
             destination[k] = new ParticleInstance
