@@ -111,6 +111,11 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
     internal const uint FlagHistoryValid = 1, FlagDepthRejection = 2, FlagUpscale = 4, FlagSupersampled = 8;
 
 
+    // Its passes' own GPU zones inside the effect's (the profiler; Demo traces).
+    private static readonly ProfilerMarker TranslucentMarker = EngineMarkers.Gpu("taa translucent depth");
+    private static readonly ProfilerMarker ResolveMarker = EngineMarkers.Gpu("taa resolve");
+    private static readonly ProfilerMarker CopyMarker = EngineMarkers.Gpu("taa copy");
+
     private IVulkanContext _ctx = null!;
     private PostHistory<RenderTarget> _history = null!;
     private RenderTarget _first = null!; // the pair's targets: set i reads target i as last frame's
@@ -166,7 +171,8 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
 
     protected override void OnRecord(PostEffectContext context)
     {
-        context.RecordTranslucentDepthAndVelocity(); // #293: glass is reprojected by its own motion
+        using (_ctx.GpuProfiler.Zone(context.CommandBuffer, TranslucentMarker))
+            context.RecordTranslucentDepthAndVelocity(); // #293: glass is reprojected by its own motion
         var scene = context.Scene;
         // No motion vectors (a frame without the prepass) or no camera: nothing to resolve; the history lapses.
         if (!scene.HasPrepass || scene.Velocity.Handle == 0 || !context.HasCamera)
@@ -191,6 +197,7 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
         }
 
         var target = _history.Current;
+        var resolve = _ctx.GpuProfiler.Zone(cb, ResolveMarker);
         target.Begin(cb, default);
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _pipeline);
         var set = _sets[ReferenceEquals(_history.Previous, _first) ? 0 : 1];
@@ -200,8 +207,10 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
         PipelineBuilder.SetViewport(vk, cb, target.Extent, flipY: false);
         vk.CmdDraw(cb, 3, 1, 0, 0);
         target.End(cb);
+        resolve.Dispose();
         _history.MarkWritten();
-        context.CopyToOutputColor(target.GetColor(0).View); // the scene colour itself at native resolution
+        using (_ctx.GpuProfiler.Zone(cb, CopyMarker))
+            context.CopyToOutputColor(target.GetColor(0).View); // the scene colour itself at native resolution
     }
 
     /// <summary>

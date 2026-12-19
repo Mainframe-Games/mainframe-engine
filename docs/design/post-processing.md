@@ -276,8 +276,8 @@ covers 3 × 3 output pixels (with 3 × 3 history texels, 1.5 output pixels, a gl
 `taa-flicker-glass` against 18). `SceneColorCopy` samples bilinearly at the output pixel's centre, which averages each
 2 × 2 block. Measured: moving edges 1.2× the still error against a supersampled frame (1.6× at 1×); the Demo orbit's
 band 2–3 px from edges 0.60 → 0.36 against no AA. The cost keeps it opt-in: four times the history's memory (about
-470 MB at 2560 × 1440) and three times TAA's GPU time (Demo on an M5: 0.48 → 1.66 ms at 1280 × 720, 4.5 → 15.3 ms at
-2560 × 1440). A 32-sample jitter cycle was sharper still (0.96 against 1.17) but flickered (181 pixels in
+470 MB at 2560 × 1440) and about four times TAA's GPU time (Demo on an M5: 0.48 → 1.66 ms at 1280 × 720, 1.6 → 6.6 ms
+at 2560 × 1440). A 32-sample jitter cycle was sharper still (0.96 against 1.17) but flickered (181 pixels in
 `taa-flicker`). The setting is read when TAA first runs.
 
 **TAAU** (ADR 0174, `TaaParams` flag 4, while upscaling): the inputs (colour, depth, velocity) are at render resolution,

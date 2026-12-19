@@ -66,7 +66,8 @@ I built it: `rendering.taaSupersampledHistory`, the history at 2× (plan `2026-1
   - The #293 glass edge: 4.23 → 3.20.
 - One fix was needed. The disocclusion search steps 2 texels: at 1 texel a glass pane's edge flickered (70 against
   18 pixels).
-- Cost on the M5 (Demo, GPU `taa` zone): 0.48 → 1.66 ms at 1280 × 720, and 4.5 → 15.3 ms at 2560 × 1440. The
-  owner made it opt-in, and the base TAA cost (4.5 ms at 1440p) is next.
+- Cost on the M5 (Demo, GPU `taa` zone): 0.48 → 1.66 ms at 1280 × 720, and 1.6 → 6.6 ms at 2560 × 1440 (first read
+  as 4.5 → 15.3 ms, a noisy run; re-measured in `2026-12-20-taa-compute-resolve`). The owner made it opt-in, and the
+  base TAA cost is next.
 - `JobSchedulerTests.TheFirstBlockedEntryToTheLockAllocatesNothing` failed once in a full `just test` run and passed
   3/3 alone: flaky under load (not this change).

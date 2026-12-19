@@ -12,7 +12,7 @@ at its root. TAA resamples its history every frame, and each resample between te
 history at a higher resolution than the screen (`r.TemporalAA.HistoryScreenPercentage` up to 200, TSR's
 `r.TSR.History.ScreenPercentage`): the blur of resampling is then a quarter of a screen pixel's. The owner chose it on by
 default (2026-12-19), at four times the history's memory (about 470 MB at 2560 × 1440, 1 GB at 3840 × 2160).
-Measured, it tripled TAA's GPU time (4.5 → 15.3 ms at 2560 × 1440 on the M5), and the owner made it opt-in (ADR
+Measured, it made TAA's GPU time about four times longer (1.6 → 6.6 ms at 2560 × 1440 on the M5), and the owner made it opt-in (ADR
 0304); the base TAA cost is the next work.
 
 Prototype (2026-12-19), `taa-edges-drift` against the 4× supersampled frame:

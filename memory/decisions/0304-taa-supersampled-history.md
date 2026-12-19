@@ -26,8 +26,8 @@ The owner first chose it on by default, then saw what it costs.
 
 ## Ruled out
 
-- **On by default.** On the owner's M5 it tripled TAA's GPU time: 4.5 → 15.3 ms at 2560 × 1440, and 0.48 → 1.66 ms
-  at 1280 × 720. It also takes four times the history's memory, about 470 MB at 1440p.
+- **On by default.** On the owner's M5 it made TAA's GPU time about four times longer: 1.6 → 6.6 ms at 2560 × 1440,
+  and 0.48 → 1.66 ms at 1280 × 720 (the first 1440p reading, 4.5 → 15.3 ms, was a noisy run; re-measured 2026-12-20). It also takes four times the history's memory, about 470 MB at 1440p.
 - **A 32-sample jitter cycle with the 2× history.** It was sharper under a still camera but flickered: 181 pixels in
   `taa-flicker`, limit 76.
 - **TAAU's min/max box and a wider filter at 2×.** Neither changed the flicker; the wider filter was softer.
@@ -37,7 +37,8 @@ The owner first chose it on by default, then saw what it costs.
 - With the setting on, moving edges are 1.2× the still error. In the Demo orbit the band 2–3 px from edges goes
   0.60 → 0.36.
 - By default nothing changes; the 1× fixes stay the default.
-- The base TAA cost turned out large: 4.5 ms at 1440p. That is its own work item, next.
+- The base TAA cost (about 1.6 ms at 1440p) was looked at next: a compute resolve saved about 0.1 ms and was dropped
+  (`docs/design/future/taa-compute-resolve.md`).
 
 ## Revisit when
 

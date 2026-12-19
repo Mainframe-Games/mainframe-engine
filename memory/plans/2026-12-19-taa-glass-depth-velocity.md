@@ -1,6 +1,6 @@
 # Plan: Glass outputs depth and velocity for TAA (issue #293)
 
-**Status:** in progress
+**Status:** done
 **Docs:** [post-processing.md — depth prepass, motion vectors, glass](../../docs/design/post-processing.md#taa),
 [materials-and-meshes.md](../../docs/design/materials-and-meshes.md); issue #293; PRs #292 (temporal moments), #295
 (the glass presence mark)
