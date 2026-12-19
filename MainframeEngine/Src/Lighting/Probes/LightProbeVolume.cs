@@ -428,6 +428,9 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
             SetProcess(false);
     }
 
+    /// <summary>The background bake in flight, until the node takes its result (tests).</summary>
+    internal Task<ProbeBakeResult>? PendingBake => _pending;
+
     /// <summary>The relighter while relighting (tests).</summary>
     internal ProbeRelighter? Relighter => _relighter;
 
