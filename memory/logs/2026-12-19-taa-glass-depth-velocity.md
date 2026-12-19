@@ -61,6 +61,19 @@ Branch `fix/taa-glass-depth-velocity`. Plan: `memory/plans/2026-12-19-taa-glass-
 - Flagging glass moments as usable only near glass (x13) failed at 45.9, because the gate kept them out. Removing the
   gate cut the shake (7.8) but reopened the trail risk.
 
-## State changes
+## Follow-up: glass edges in CI (lavapipe)
+
+`GlassUnderAStillCameraDoesNotFlicker` failed on lavapipe: 26 pixels against a limit of 19. MoltenVK had the same
+18 pixels (worst 199 of 255) but renders the test at 320 × 240, so its limit is 76. The pixels were the strips just
+outside the pane's edges. Their 3 × 3's closest depth switches between glass and strip with the jitter, the history
+texel stored the other one on alternate frames, and the temporal moments were dropped, so the coherent aliasing
+flickered. Variants:
+
+- Trust the moments wherever the disocclusion test keeps the history: 4 pixels, but the moving box's trail came
+  back (`AMovingObjectLeavesNoTrail`).
+- Trust them when the stored depth matches a surface in the current 3 × 3: 15 pixels.
+- In a 5 × 5: 4 pixels, but the 2× history lost sharpness under motion (1.58 against 1.52).
+- **Shipped:** the 5 × 5 match for still pixels only (under 0.01 px of motion): 4 pixels, worst 54, every TAA test
+  and golden unchanged.
 
 None.
