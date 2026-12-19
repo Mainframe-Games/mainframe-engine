@@ -38,7 +38,7 @@ public sealed class ParticleSimulatorTests
     [InlineData(1 << 20, 66)]
     public void TheSortTakesTheProposedNumberOfPasses(int count, int passes)
     {
-        // docs/design/future/gpu-particles.md#sorting: L(L + 3) / 2 + 1 dispatches for L = log2(count / 1024).
+        // docs/design/particles-3d.md#gpu-simulation (Sorting): L(L + 3) / 2 + 1 dispatches for L = log2(count / 1024).
         Assert.Equal(passes, ParticleSimulator.SortPassCount(count));
         Assert.Equal(ParticleSortPass.LocalSort, ParticleSimulator.SortPass(count, 0).Mode);
         if (passes > 1)

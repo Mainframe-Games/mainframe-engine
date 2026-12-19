@@ -1,10 +1,12 @@
 # ADR 0303 — Particles simulate on the GPU by default; a CPU target only for readback
 
 - **Date:** 2026-12-19
-- **Status:** accepted
-- **Docs:** docs/design/future/gpu-particles.md, docs/design/particles-3d.md,
-  memory/plans/2026-12-19-gpu-particles-phase-1.md
-- **Supersedes:** the "Simulated on the CPU" bullet of [ADR 0206](0206-gpuparticles3d.md)
+- **Status:** accepted; built in four phases (PRs #315, #319, #322 and phase 4's), the proposal closed into
+  docs/design/particles-3d.md
+- **Docs:** docs/design/particles-3d.md (its "Changes from the proposal"), docs/design/canvas.md#particles,
+  memory/plans/2026-12-19-gpu-particles-phase-1.md to memory/plans/2026-12-20-gpu-particles-phase-4.md
+- **Supersedes:** the "Simulated on the CPU" bullet of [ADR 0206](0206-gpuparticles3d.md), and the 2D CPU simulation
+  of [ADR 0187](0187-particle-life-features.md)
 
 ## Context
 

@@ -168,14 +168,25 @@ its cells changes, so a layer using one atlas draws in about one batch. See [Til
 
 ## Particles
 
-`GpuParticles2D` + `ParticleProcessMaterial` (Godot's names): a CPU simulation of the subset 2D games use — box/sphere/
-point emission, direction ± spread, initial speed range, gravity, per-particle linear acceleration, start angle and scale
-ranges, one colour; `Amount`, `Lifetime` (even restarts), `AmountRatio`, `Preprocess`, `LocalCoords`. ADR 0187 adds
-`OneShot` (+ `Finished`), `Explosiveness`, a buffer-reusing `Restart`, and per material damping, spin, lifetime
-randomness, a `ScaleCurve` (`Curve`) and a `ColorRamp` (`Gradient`) over each particle's life.
-Each particle draws its texture centred on it (one canvas batch per emitter). Random streams differ from Godot's GPU ones.
-`ParticleProcessMaterial` lives in `Src/Scene/Particles/` and is shared with `GpuParticles3D` ([3D particles](particles-3d.md),
-ADR 0206); the 2D emitter ignores its 3D-only members (ring emission, flatness, initial ramp, hue variation, turbulence).
+`GpuParticles2D` + `ParticleProcessMaterial` (Godot's names): `Amount`, `Lifetime`, `AmountRatio`, `Preprocess`,
+`LocalCoords`, `OneShot` (+ `Finished`), `Explosiveness`, a buffer-reusing `Restart`, `Emitting`, `VisibilityRect`
+(the item's bounds), `LiveCount` and `SimulationTarget` (ADRs 0187, 0303). Each particle draws its texture centred on
+it, turned by its angle, at its scale, in the item's modulate, blend and lights. Random streams differ from Godot's.
+
+Since ADR 0303 phase 4 it runs on the 3D emitter's simulation, `ParticleSimulation3D`, in the XY plane (pixels, Y
+down; gravity as authored), so it reads every member of the shared material except `Flatness`: sphere emission in a
+disc or on a circle, ring, spread around the direction's angle, damping, spin, curves, initial ramp, hue variation and
+turbulence. See [Particles → 2D on the same kernels](particles-3d.md#2d-on-the-same-kernels).
+
+- **`Gpu`** (the default): the compute kernels simulate it, and the canvas draws it in one `vkCmdDrawIndirect` from
+  the instance buffer (`Canvas/CanvasParticle.vk.vert`): no quads are built on the CPU. Particles draw in slot order
+  (a GPU sort by `Index`) unless the item's `CanvasItemMaterial` blends `Add`. `LiveCount` and `Finished` come from a
+  readback, `MaxFramesInFlight` frames late. Inert without a render server (headless).
+- **`Cpu`**: simulated on the CPU, drawn as one batch of CPU-built quads, readable through `GetParticles` (canvas
+  position and velocity, z = 0), and simulated headless too.
+
+A canvas `ShaderMaterial` without a `vertex()` function draws GPU particles with its fragment function; one with a
+`vertex()` function draws them with the default shader, since its vertex stage does not run on GPU particles.
 
 ## Lights (ADR 0117)
 

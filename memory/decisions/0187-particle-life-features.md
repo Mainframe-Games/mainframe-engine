@@ -1,7 +1,8 @@
 # ADR 0187 — GpuParticles2D: one-shot bursts, explosiveness and per-life curves
 
 - **Date:** 2026-10-11
-- **Status:** accepted
+- **Status:** accepted; its CPU simulation ("on the CPU simulation") is superseded by
+  [ADR 0303](0303-gpu-particle-simulation.md): the 2D emitter runs on the shared simulation and GPU kernels
 - **Milestone:** Crash Site Defense art polish
 - **Docs:** docs/design/canvas.md#particles
 

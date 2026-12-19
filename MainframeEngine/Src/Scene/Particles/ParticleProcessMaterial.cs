@@ -4,11 +4,11 @@ namespace MainframeEngine;
 
 /// <summary>
 /// How particles start and move (Godot's <c>ParticleProcessMaterial</c>), shared by <see cref="GpuParticles2D"/> and
-/// <see cref="GpuParticles3D"/>: an emission shape (point, sphere, sphere surface, box; ring in 3D), a direction with a
+/// <see cref="GpuParticles3D"/>: an emission shape (point, sphere, sphere surface, box, ring), a direction with a
 /// spread (and <see cref="Flatness"/> in 3D), an initial speed range, gravity, a linear acceleration range along the
 /// velocity, damping, a start angle, spin and scale range, a scale curve, a colour with an initial ramp, hue variation and
-/// a ramp over the particle's life, lifetime randomness (ADR 0187) and, in 3D, turbulence (ADR 0206). The 2D emitter
-/// ignores the 3D-only members (marked so below).
+/// a ramp over the particle's life, lifetime randomness (ADR 0187) and turbulence (ADR 0206). The 2D emitter reads them in
+/// the XY plane (ADR 0303) and ignores the one 3D-only member, <see cref="Flatness"/>.
 /// </summary>
 [EditorIcon("droplet")]
 public sealed class ParticleProcessMaterial : Resource
@@ -22,7 +22,7 @@ public sealed class ParticleProcessMaterial : Resource
         SphereSurface,
         Box,
 
-        /// <summary>A ring (or a tube with <see cref="EmissionRingHeight"/>) around <see cref="EmissionRingAxis"/> (3D only; Godot's value).</summary>
+        /// <summary>A ring (or a tube with <see cref="EmissionRingHeight"/>) around <see cref="EmissionRingAxis"/> (Godot's value; projected onto the XY plane in 2D).</summary>
         Ring = 6,
     }
 
@@ -40,16 +40,16 @@ public sealed class ParticleProcessMaterial : Resource
 
     [Export] public float EmissionSphereRadius { get; set; } = 1f;
 
-    /// <summary>The ring's axis (3D only; zero: +Z, Godot's fallback).</summary>
+    /// <summary>The ring's axis (zero: +Z, Godot's fallback).</summary>
     [Export] public Vector3 EmissionRingAxis { get; set; } = Vector3.UnitZ;
 
-    /// <summary>The ring's outer radius (3D only).</summary>
+    /// <summary>The ring's outer radius.</summary>
     [Export] public float EmissionRingRadius { get; set; } = 1f;
 
-    /// <summary>The ring's inner radius: particles start between it and <see cref="EmissionRingRadius"/> (3D only).</summary>
+    /// <summary>The ring's inner radius: particles start between it and <see cref="EmissionRingRadius"/>.</summary>
     [Export] public float EmissionRingInnerRadius { get; set; }
 
-    /// <summary>The ring's height along its axis (3D only).</summary>
+    /// <summary>The ring's height along its axis.</summary>
     [Export] public float EmissionRingHeight { get; set; } = 1f;
 
     /// <summary>Unit direction of the initial velocity (z ignored).</summary>
@@ -112,7 +112,7 @@ public sealed class ParticleProcessMaterial : Resource
 
     /// <summary>
     /// Multiplies <see cref="Color"/> per particle by the gradient at a random offset chosen when it starts (Godot's
-    /// <c>color_initial_ramp</c>, a <see cref="Gradient"/> here; 3D only).
+    /// <c>color_initial_ramp</c>, a <see cref="Gradient"/> here).
     /// </summary>
     [Export] public Gradient? ColorInitialRamp { get; set; }
 
@@ -124,7 +124,7 @@ public sealed class ParticleProcessMaterial : Resource
 
     /// <summary>
     /// Turns each particle's hue by a random fraction of a full turn between these (Godot's <c>hue_variation_min/max</c>,
-    /// −1..1), applied to <see cref="Color"/> × the initial ramp when it starts (3D only).
+    /// −1..1), applied to <see cref="Color"/> × the initial ramp when it starts.
     /// </summary>
     [Export(Range = "-1,1,0.01")] public float HueVariationMin { get; set; }
     [Export(Range = "-1,1,0.01")] public float HueVariationMax { get; set; }
@@ -134,7 +134,7 @@ public sealed class ParticleProcessMaterial : Resource
     [Export(Range = "0,1,0.01")] public float LifetimeRandomness { get; set; }
 
     /// <summary>
-    /// Steers particles along a slowly moving 3D noise flow (Godot's <c>turbulence_enabled</c>; 3D only): each step turns
+    /// Steers particles along a slowly moving 3D noise flow (Godot's <c>turbulence_enabled</c>; in 2D the flow keeps to the XY plane): each step turns
     /// the velocity toward the noise direction by the particle's influence, keeping its speed.
     /// </summary>
     [ExportGroup("Turbulence")]

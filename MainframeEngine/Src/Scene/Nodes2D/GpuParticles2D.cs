@@ -3,41 +3,53 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// A 2D particle emitter (Godot's <c>GPUParticles2D</c> with a <see cref="ParticleProcessMaterial"/>, simulated on the CPU):
-/// <see cref="Amount"/> particles, each restarting every <see cref="Lifetime"/> seconds at an even phase squeezed by
-/// <see cref="Explosiveness"/> (1: all at once), only the first <see cref="AmountRatio"/> of them emitting; <see cref="Preprocess"/>
-/// seconds are simulated when emission starts. <see cref="OneShot"/> emits each particle once, then stops emitting and
-/// raises <see cref="Finished"/> (ADR 0187). With <see cref="LocalCoords"/> off particles stay where they were emitted in the world. Each particle is the
-/// <see cref="Texture"/> centred on it, rotated, scaled and tinted. Random streams differ from Godot's GPU ones.
+/// A 2D particle emitter (Godot's <c>GPUParticles2D</c> with a <see cref="ParticleProcessMaterial"/>; ADRs 0187, 0303),
+/// simulated in the same compute kernels as <see cref="GpuParticles3D"/> (or on the CPU, <see cref="SimulationTarget"/>),
+/// in the XY plane in pixels with Y down: <see cref="Amount"/> particles, each restarting every <see cref="Lifetime"/>
+/// seconds at an even phase squeezed by <see cref="Explosiveness"/> (1: all at once), only the first
+/// <see cref="AmountRatio"/> of them emitting; <see cref="Preprocess"/> seconds are simulated when emission starts.
+/// <see cref="OneShot"/> emits each particle once, then stops emitting and raises <see cref="Finished"/>. With
+/// <see cref="LocalCoords"/> off particles stay where they were emitted in the world. Each particle is the
+/// <see cref="Texture"/> centred on it, rotated, scaled and tinted (in slot order; additive materials in any order), under
+/// the item's modulate, the canvas modulate and the 2D lights. Random streams differ from Godot's GPU ones.
 /// </summary>
+/// <remarks>
+/// A <see cref="ParticleSimulationTarget.Gpu"/> emitter (the default) simulates in compute kernels and the canvas draws it
+/// with one indirect instanced draw: nothing per particle runs on the CPU, and <see cref="LiveCount"/> and
+/// <see cref="Finished"/> come from a readback <see cref="IVulkanContext.MaxFramesInFlight"/> frames late. It is inert
+/// without a render server (a <see cref="HeadlessHost"/> dedicated server). It is drawn where its
+/// <see cref="VisibilityRect"/> is on screen; a <see cref="ShaderMaterial"/>'s <c>vertex()</c> does not run on it. A
+/// <see cref="ParticleSimulationTarget.Cpu"/> emitter simulates without a renderer too, draws CPU-built quads, and
+/// <see cref="GetParticles"/> reads it.
+/// </remarks>
 [EditorIcon("star", Family = EditorIconFamily.Space2D)]
 public class GpuParticles2D : Node2D
 {
-    private struct Particle
-    {
-        public bool Alive;
-        public float Age;
-        public Vector2 Position;
-        public Vector2 Velocity;
-        public float Accel;
-        public float Angle;
-        public float Scale;
-        public float Damping;
-        public float Spin;
-        public float Life;
-    }
-
-    private Particle[] _particles = [];
-    private float[] _phase = [];
-    private Random _random = new(1);
-    private bool _emitting = true;
-    private double _time;
-    private float _phaseLifetime = -1f;
-    private float _phaseExplosiveness;
+    private readonly ParticleEmitterDriver _driver = new(); // the clock and the target, shared with GpuParticles3D
+    private ParticleGpuEmitter? _gpu;
 
     [Export] public Texture2D? Texture { get; set; }
 
     [Export] public ParticleProcessMaterial? ProcessMaterial { get; set; }
+
+    /// <summary>
+    /// Where the particles simulate (ADR 0303): <see cref="ParticleSimulationTarget.Gpu"/> (the default), or
+    /// <see cref="ParticleSimulationTarget.Cpu"/> for an emitter gameplay reads with <see cref="GetParticles"/>. Changing
+    /// it on a running, emitting emitter restarts it.
+    /// </summary>
+    [Export]
+    public ParticleSimulationTarget SimulationTarget
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            if (IsActive && _driver.HasStarted && _driver.Emitting)
+                Restart();
+        }
+    }
 
     [Export] public int Amount { get; set; } = 8;
 
@@ -60,205 +72,168 @@ public class GpuParticles2D : Node2D
     /// <summary>Raised when a <see cref="OneShot"/> emitter's last particle has died (Godot's <c>finished</c>).</summary>
     [Signal] public event Action? Finished;
 
-    /// <summary>Godot's culling rectangle (kept for reference; particles are not culled).</summary>
+    /// <summary>Godot's culling rectangle, in the emitter's space: the item's bounds, so it is drawn while this is on screen.</summary>
     [Export] public Rect2 VisibilityRect { get; set; } = new(new Vector2(-100, -100), new Vector2(200, 200));
 
-    /// <summary>Particles alive now (tests, diagnostics).</summary>
-    public int LiveCount
-    {
-        get
-        {
-            var count = 0;
-            foreach (ref readonly var p in _particles.AsSpan())
-                if (p.Alive)
-                    count++;
-            return count;
-        }
-    }
+    /// <summary>
+    /// Particles alive now; on the GPU, the count read back <see cref="IVulkanContext.MaxFramesInFlight"/> frames late (0
+    /// until the first readback after a restart).
+    /// </summary>
+    public int LiveCount => _driver.LiveCount(_gpu);
+
+    /// <summary>Whether this emitter simulates on the GPU now (tests, diagnostics).</summary>
+    internal bool SimulatesOnGpu => _driver.OnGpu;
+
+    /// <summary>The GPU simulation's state while <see cref="SimulatesOnGpu"/> (render-test scenes).</summary>
+    internal ParticleGpuEmitter? GpuState => _driver.OnGpu ? _gpu : null;
+
+    /// <summary>The CPU target's simulation (tests).</summary>
+    internal ParticleSimulation3D Simulation => _driver.Simulation;
+
+    private bool IsActive => SimulationTarget == ParticleSimulationTarget.Cpu || Tree?.Servers.Render is not null;
 
     [Export]
     public bool Emitting
     {
-        get => _emitting;
+        get => _driver.Emitting;
         set
         {
-            if (value == _emitting)
+            if (value == _driver.Emitting)
                 return;
-            _emitting = value;
             if (value && OneShot)
             {
-                _time = 0;   // a one-shot fires again from the start
+                Restart();   // a one-shot fires again from the start
                 return;
             }
 
-            if (value && LiveCount == 0 && Preprocess > 0)
-                Simulate(Preprocess);
+            _driver.Emitting = value;
+            if (value && LiveCount == 0)
+                _driver.PreprocessPending = true;
         }
+    }
+
+    /// <summary>
+    /// Copies the live particles, in slot order, into <paramref name="destination"/> (up to its length) and returns how
+    /// many it wrote: canvas-space position (z = 0) and velocity in pixels, age, life and colour as of the last step. Only a
+    /// <see cref="ParticleSimulationTarget.Cpu"/> emitter has its particles on the CPU. Allocates nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The emitter simulates on the GPU.</exception>
+    public int GetParticles(Span<ParticleState> destination)
+    {
+        if (SimulationTarget != ParticleSimulationTarget.Cpu)
+            throw new InvalidOperationException(
+                $"GetParticles reads CPU-simulated particles: set {nameof(SimulationTarget)} to {nameof(ParticleSimulationTarget)}.{nameof(ParticleSimulationTarget.Cpu)}.");
+        return _driver.GetParticles(destination, LocalCoords ? EmitterMatrix() : Matrix4x4.Identity, Lifetime);
     }
 
     /// <summary>Kills every particle and starts emitting from the start (Godot's <c>restart</c>); no allocation once sized.</summary>
     [AnimationMethod]
-    public void Restart()
-    {
-        Array.Clear(_particles);
-        _time = 0;
-        _emitting = true;
-        if (Preprocess > 0)
-            Simulate(Preprocess);
-    }
+    public void Restart() => _driver.Restart(IsActive, IsActive && !_driver.OnGpu ? Settings() : default);
 
     protected override void OnProcess(in GameTime gameTime)
     {
         base.OnProcess(gameTime);
-        Simulate(gameTime.DeltaTime);
+        if (!IsActive)
+            return;
+        var renderer = SimulationTarget == ParticleSimulationTarget.Gpu ? Tree?.Servers.Render?.Particles : null;
+        if (_driver.SwitchPath(renderer is not null))
+            ReleaseGpu();
+        if (_driver.OnGpu)
+            AdvanceGpu(gameTime.DeltaTime, renderer!);
+        else if (_driver.AdvanceCpu(gameTime.DeltaTime, Settings(), Clock))
+            Finished?.Invoke();
         QueueRedraw();
     }
 
-    private void Simulate(float seconds)
+    // Steps of at most 1/30 s with no interpolation, as the 2D emitter always stepped.
+    private ParticleClock Clock => new(FixedFps: 0, Interpolate: false, Preprocess, OneShot);
+
+    // VkDrawIndirectCommand: one quad per instance (the count is the GPU's). A static array: the span literal allocated.
+    private static readonly uint[] QuadArgs = [6, 0, 0, 0, 0];
+
+    private void AdvanceGpu(float seconds, ParticleRenderer renderer)
     {
-        if (Amount <= 0 || Lifetime <= 0)
+        var amount = Math.Max(Amount, 0);
+        if (amount == 0 || Lifetime <= 0f)
             return;
-        if (_particles.Length != Amount || _phaseLifetime != Lifetime || _phaseExplosiveness != Explosiveness)
-        {
-            if (_particles.Length != Amount)
-                _particles = new Particle[Amount];
-            if (_phase.Length != Amount)
-                _phase = new float[Amount];
-            var spread = 1f - Math.Clamp(Explosiveness, 0f, 1f);
-            for (var i = 0; i < Amount; i++)
-                _phase[i] = Lifetime * i / Amount * spread;
-            _phaseLifetime = Lifetime;
-            _phaseExplosiveness = Explosiveness;
-            _random = new Random(Amount * 7919 + 1);
-        }
-
-        // Steps of at most 1/30 s keep preprocessing and long frames stable.
-        while (seconds > 0)
-        {
-            var dt = Math.Min(seconds, 1f / 30f);
-            seconds -= dt;
-            Step(dt);
-        }
-    }
-
-    private void Step(float dt)
-    {
-        var material = ProcessMaterial;
-        // The first step starts just before 0, so the particle whose phase is 0 emits at once (Godot's first particle).
-        var previous = _time == 0 ? -1e-9 : _time;
-        _time += dt;
-        var active = (int)Math.Ceiling(Amount * Math.Clamp(AmountRatio, 0f, 1f));
-        for (var i = 0; i < _particles.Length; i++)
-        {
-            ref var p = ref _particles[i];
-            // A particle's restarts are at phase + k·lifetime; one fell inside (previous, now].
-            var cycles = Math.Floor((_time - _phase[i]) / Lifetime);
-            var restarted = cycles >= 0 && Math.Floor((previous - _phase[i]) / Lifetime) < cycles;
-            if (restarted)
-            {
-                if (_emitting && i < active && material is not null && (!OneShot || cycles == 0))
-                    Emit(ref p, material, (float)(_time - _phase[i] - cycles * Lifetime));
-                else
-                    p.Alive = false;
-                continue;
-            }
-
-            if (!p.Alive)
-                continue;
-            Advance(ref p, material, dt);
-        }
-
-        // A one-shot is done once its last particle (phase + lifetime) is over.
-        if (OneShot && _emitting && Amount > 0 && previous < _phase[^1] + Lifetime && _time >= _phase[^1] + Lifetime)
-        {
-            _emitting = false;
+        // Additive particles need no order; any other blend draws in slot order (the GPU sort with Index keys).
+        var additive = Material is CanvasItemMaterial { BlendMode: CanvasBlendMode.Add };
+        var gpu = _gpu = renderer.Simulator.Ensure(_gpu, amount, surfaces: 1, sorted: !additive);
+        ParticleSimulator.SetArgs(gpu, QuadArgs);
+        gpu.Canvas = true;
+        gpu.DrawOrder = GpuParticles3D.DrawOrderEnum.Index;
+        gpu.CanvasFlags = (LocalCoords ? ParticleGpuEmitter.CanvasLocal : 0) |
+            (ProcessMaterial is { ParticleFlagDisableZ: true } m ? ParticleGpuEmitter.CanvasDisableZ |
+                (m.ParticleFlagAlignY ? ParticleGpuEmitter.CanvasAlignY : 0) : 0);
+        var (finished, run) = _driver.AdvanceGpu(gpu, seconds, Settings(), Clock);
+        if (finished)
             Finished?.Invoke();
-        }
+        if (run)
+            renderer.Simulator.Queue(gpu);
     }
 
-    private void Emit(ref Particle p, ParticleProcessMaterial m, float age)
+    private ParticleEmitterSettings Settings() => new()
     {
-        var origin = Vector2.Zero;
-        switch (m.EmissionShape)
-        {
-            case ParticleProcessMaterial.EmissionShapeEnum.Box:
-                origin = new Vector2((Rand() * 2 - 1) * m.EmissionBoxExtents.X, (Rand() * 2 - 1) * m.EmissionBoxExtents.Y);
-                break;
-            case ParticleProcessMaterial.EmissionShapeEnum.Sphere:
-            case ParticleProcessMaterial.EmissionShapeEnum.SphereSurface:
-                var a = Rand() * MathF.Tau;
-                var r = m.EmissionShape == ParticleProcessMaterial.EmissionShapeEnum.Sphere ? MathF.Sqrt(Rand()) * m.EmissionSphereRadius : m.EmissionSphereRadius;
-                origin = new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
-                break;
-        }
+        Amount = Math.Max(Amount, 0),
+        Lifetime = Lifetime,
+        AmountRatio = AmountRatio,
+        OneShot = OneShot,
+        Explosiveness = Explosiveness,
+        LocalCoords = LocalCoords,
+        Seed = (uint)(Math.Max(Amount, 0) * 7919 + 1), // fixed per amount, as the 2D emitter always was
+        Emitter = EmitterMatrix(),
+        Material = ProcessMaterial,
+        Planar = true,
+    };
 
-        var baseAngle = MathF.Atan2(m.Direction.Y, m.Direction.X);
-        var spread = float.DegreesToRadians(m.Spread) * (Rand() * 2 - 1);
-        var speed = m.InitialVelocityMin + (m.InitialVelocityMax - m.InitialVelocityMin) * Rand();
-        var velocity = new Vector2(MathF.Cos(baseAngle + spread), MathF.Sin(baseAngle + spread)) * speed;
-        p = new Particle
-        {
-            Alive = true,
-            Age = 0,
-            Position = LocalCoords ? origin : GlobalTransform.TransformPoint(origin),
-            Velocity = LocalCoords ? velocity : GlobalTransform.TransformDirection(velocity),
-            Accel = m.LinearAccelMin + (m.LinearAccelMax - m.LinearAccelMin) * Rand(),
-            Angle = float.DegreesToRadians(m.AngleMin + (m.AngleMax - m.AngleMin) * Rand()),
-            Scale = m.ScaleMin + (m.ScaleMax - m.ScaleMin) * Rand(),
-            Damping = m.DampingMin + (m.DampingMax - m.DampingMin) * Rand(),
-            Spin = float.DegreesToRadians(m.AngularVelocityMin + (m.AngularVelocityMax - m.AngularVelocityMin) * Rand()),
-            Life = m.LifetimeRandomness > 0f ? Lifetime * (1f - Math.Clamp(m.LifetimeRandomness, 0f, 1f) * Rand()) : 0f,   // 0: until its restart
-        };
-        if (age > 0)
-            Advance(ref p, m, age);
-    }
-
-    private static void Advance(ref Particle p, ParticleProcessMaterial? m, float dt)
+    // The global transform as a row-vector 4×4 (ParticleEmitterSettings.Emitter).
+    private Matrix4x4 EmitterMatrix()
     {
-        p.Age += dt;
-        if (p.Life > 0f && p.Age >= p.Life)
-        {
-            p.Alive = false;   // lifetime randomness: dies before its next restart
-            return;
-        }
-
-        if (m is not null)
-        {
-            var accel = new Vector2(m.Gravity.X, m.Gravity.Y);
-            if (p.Accel != 0 && p.Velocity.LengthSquared() > 1e-8f)
-                accel += Vector2.Normalize(p.Velocity) * p.Accel;
-            p.Velocity += accel * dt;
-            if (p.Damping > 0f)
-            {
-                var speed = p.Velocity.Length();
-                if (speed > 1e-6f)
-                    p.Velocity *= Math.Max(0f, speed - p.Damping * dt) / speed;
-            }
-        }
-
-        p.Angle += p.Spin * dt;
-        p.Position += p.Velocity * dt;
+        var t = GlobalTransform;
+        return new Matrix4x4(t.X.X, t.X.Y, 0f, 0f, t.Y.X, t.Y.Y, 0f, 0f, 0f, 0f, 1f, 0f, t.Origin.X, t.Origin.Y, 0f, 1f);
     }
 
-    private float Rand() => (float)_random.NextDouble();
+    private void ReleaseGpu()
+    {
+        if (_gpu is not null)
+            Tree?.Servers.Render?.Particles?.Simulator.Release(_gpu);
+        _gpu = null;
+    }
+
+    protected override void OnExitTree()
+    {
+        ReleaseGpu();
+        _driver.Detach(); // back in a tree, the emitter starts over on whichever path it takes
+        base.OnExitTree();
+    }
 
     protected override void OnDraw()
     {
         if (Texture is not { } texture || ProcessMaterial is not { } m)
             return;
+        if (_driver.OnGpu)
+        {
+            if (_gpu is not null)
+                DrawList.AddParticles(texture, _gpu, VisibilityRect); // one indirect draw (VulkanCanvasRenderer)
+            return;
+        }
+
+        var simulation = _driver.Simulation;
+        if (simulation.LiveCount == 0)
+            return;
         var size = new Vector2(texture.Width, texture.Height);
         var toLocal = LocalCoords ? Transform2D.Identity : GlobalTransform.AffineInverse();
-        var c = m.Color;
-        var color = new Vector4(ColorSpace.SrgbToLinear(c.X), ColorSpace.SrgbToLinear(c.Y), ColorSpace.SrgbToLinear(c.Z), c.W);
-        foreach (ref readonly var p in _particles.AsSpan())
+        var tables = simulation.Tables;
+        foreach (ref readonly var p in simulation.Particles)
         {
             if (!p.Alive)
                 continue;
             // Godot's process-material transform (particle_process_material.cpp): TRANSFORM[0] is the X basis.
+            var velocity = new Vector2(p.Velocity.X, p.Velocity.Y);
             Vector2 x, y;
-            if (m.ParticleFlagDisableZ && m.ParticleFlagAlignY && p.Velocity.LengthSquared() > 0f)
+            if (m.ParticleFlagDisableZ && m.ParticleFlagAlignY && velocity.LengthSquared() > 0f)
             {
-                y = Vector2.Normalize(p.Velocity);
+                y = Vector2.Normalize(velocity);
                 x = new Vector2(y.Y, -y.X);
             }
             else if (m.ParticleFlagDisableZ)
@@ -271,20 +246,20 @@ public class GpuParticles2D : Node2D
                 (x, y) = (new Vector2(MathF.Cos(p.Angle), 0f), Vector2.UnitY);   // about the Y axis, seen from the front
             }
 
+            // The instance kernel's colour and scale: start colour × ramp at age / life, in linear light.
             var life = Math.Clamp(p.Age / (p.Life > 0f ? p.Life : Lifetime), 0f, 1f);
-            var scale = p.Scale * (m.ScaleCurve?.Sample(life) ?? 1f);
-            var tint = color;
-            if (m.ColorRamp is { } ramp)
-            {
-                var r = ramp.Sample(life);
-                tint *= new Vector4(ColorSpace.SrgbToLinear(r.X), ColorSpace.SrgbToLinear(r.Y), ColorSpace.SrgbToLinear(r.Z), r.W);
-            }
-
-            var transform = new Transform2D(x * scale, y * scale, p.Position);
+            var scale = p.Scale * tables.SampleScale(life);
+            var tint = Linear(p.Color);
+            if (tables.ColorRamp is not null)
+                tint *= Linear(tables.SampleColorRamp(life));
+            var transform = new Transform2D(x * scale, y * scale, new Vector2(p.Position.X, p.Position.Y));
             DrawSetTransformMatrix(toLocal * transform);
             DrawTexture(texture, -size / 2, tint);
         }
 
         DrawSetTransformMatrix(Transform2D.Identity);
     }
+
+    private static Vector4 Linear(Vector4 c) =>
+        new(ColorSpace.SrgbToLinear(c.X), ColorSpace.SrgbToLinear(c.Y), ColorSpace.SrgbToLinear(c.Z), c.W);
 }

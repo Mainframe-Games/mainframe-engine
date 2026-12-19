@@ -56,7 +56,7 @@ struct GpuParticleParams
     float4 boxExtents;      // xyz, w = sphere radius
     float4 binormal;        // xyz spread basis, w = spread (degrees)
     float4 normal;          // xyz, w = 1 - flatness (clamped)
-    float4 forward;         // xyz unit direction
+    float4 forward;         // xyz unit direction, w = its angle in the XY plane (the planar spread)
     float4 velocityAccel;   // initial velocity min, max; linear accel min, max
     float4 angles;          // angle min, max; angular velocity min, max (degrees)
     float4 scaleDamping;    // scale min, max; damping min, max
@@ -118,6 +118,7 @@ static const uint kPushSortKeys = 128u;   // instances: write (key, slot) pairs 
 static const uint kPushScatter = 256u;    // instances: write the sorted pairs' instances in order
 static const uint kPushCollectFree = 512u; // simulate: append dead slots to the free list (EmitParticle requests wait)
 static const uint kPushManual = 1024u;    // simulate: one thread per EmitParticle request, into a free slot
+static const uint kPushPlanar = 2048u;    // simulate: a 2D emitter (GpuParticles2D): the XY plane, z = 0
 
 [[vk::push_constant]] ConstantBuffer<GpuParticlePush> run;
 

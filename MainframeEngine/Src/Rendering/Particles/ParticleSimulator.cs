@@ -66,7 +66,7 @@ internal struct GpuParticleConstants : IEquatable<GpuParticleConstants>
         var (forward, binormal, normal) = ParticleSimulation3D.SpreadBasis(m.Direction);
         c.Binormal = new Vector4(binormal, m.Spread);
         c.Normal = new Vector4(normal, 1f - Math.Clamp(m.Flatness, 0f, 1f));
-        c.Forward = new Vector4(forward, 0f);
+        c.Forward = new Vector4(forward, ParticleSimulation3D.PlanarAngle(m.Direction));
         c.VelocityAccel = new Vector4(m.InitialVelocityMin, m.InitialVelocityMax, m.LinearAccelMin, m.LinearAccelMax);
         c.Angles = new Vector4(m.AngleMin, m.AngleMax, m.AngularVelocityMin, m.AngularVelocityMax);
         c.ScaleDamping = new Vector4(m.ScaleMin, m.ScaleMax, m.DampingMin, m.DampingMax);
@@ -108,7 +108,7 @@ internal struct GpuParticlePush
     public uint ManualKey;
 
     public const uint Emitting = 1, Clear = 2, Reconfigure = 4, OneShot = 8, Material = 16, CountLive = 32, Local = 64,
-        SortKeys = 128, Scatter = 256, CollectFree = 512, Manual = 1024;
+        SortKeys = 128, Scatter = 256, CollectFree = 512, Manual = 1024, Planar = 2048;
 }
 
 /// <summary>One <see cref="GpuParticles3D.EmitParticle"/> request (<c>GpuEmitRequest</c>, 64 bytes).</summary>
@@ -150,7 +150,7 @@ internal readonly record struct SetBuffers(ulong State, ulong Schedule, ulong Pa
 internal readonly record struct ParticleRun(int Steps, float Dt, double Start);
 
 /// <summary>
-/// A <see cref="GpuParticles3D"/> simulated on the GPU (ADR 0303): its buffers (state, schedule, instances, draw
+/// A <see cref="GpuParticles3D"/> or <see cref="GpuParticles2D"/> simulated on the GPU (ADR 0303): its buffers (state, schedule, instances, draw
 /// arguments, per-frame-slot constants), descriptor sets, the runs and flags its node queued for the next
 /// <see cref="ParticleSimulator.Dispatch"/>, and what came back (the live count, <see cref="IVulkanContext.MaxFramesInFlight"/>
 /// frames late). Created and resized by <see cref="ParticleSimulator.Ensure"/>.
@@ -188,6 +188,12 @@ internal sealed class ParticleGpuEmitter
     public int Visible = -1;                 // this dispatch: the sort camera's view, or -1 when no view sees it
     public GpuParticles3D.DrawOrderEnum DrawOrder;
     public bool Queued;
+
+    // A GpuParticles2D's (ADR 0303 phase 4): no world or camera, so always visible and sorted (when Sorted) by DrawOrder
+    // alone; the canvas draws it (CanvasParticle.vk.vert reads CanvasFlags).
+    public bool Canvas;
+    public uint CanvasFlags;
+    public const uint CanvasDisableZ = 1, CanvasAlignY = 2, CanvasLocal = 4;
 
     // EmitParticle requests for the next dispatch, and the stream key of the next one.
     public GpuEmitRequest[] Emits = new GpuEmitRequest[16];
@@ -491,9 +497,11 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         _views[_viewCount++] = new GpuParticleView { Position = camera.Position, Forward = -new Vector3(view.M13, view.M23, view.M33) };
     }
 
-    // The first view of the emitter's world that sees it (its sort camera), or -1.
+    // The first view of the emitter's world that sees it (its sort camera), or -1. A canvas emitter is always visible.
     private int VisibleView(ParticleGpuEmitter e)
     {
+        if (e.Canvas)
+            return 0;
         var first = -1;
         for (var v = 0; v < _viewCount; v++)
         {
@@ -791,7 +799,7 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         if (Sorts(e))
         {
             // The sort camera moves every frame: its 32 bytes are rewritten, the constants and tables only when they change.
-            var view = _views[e.Visible];
+            var view = e.Canvas ? default : _views[e.Visible];
             view.DrawOrder = (uint)e.DrawOrder;
             MemoryMarshal.Write(span[ViewOffset..], in view);
         }

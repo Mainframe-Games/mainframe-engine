@@ -16,7 +16,8 @@ namespace MainframeEngine;
 public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDisposable
 {
     internal const Format LayerFormat = Format.R8G8B8A8Unorm;
-    private const int PushSize = 112;
+    private const int PushSize = 128; // canvas.slang's 112 bytes, then the item modulate CanvasParticle.vk.vert reads
+    private const string ParticleVertexSpv = "Shaders/Canvas/CanvasParticle.vk.vert.spv";
     private const int SetsPerPool = 256;
     private const int EvictAfterFrames = 600;
 
@@ -58,7 +59,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         public GpuBuffer? Indices;
     }
 
-    private readonly record struct PipelineKey(CanvasBlendMode Blend, CanvasPrimitive Primitive);
+    private readonly record struct PipelineKey(CanvasBlendMode Blend, CanvasPrimitive Primitive, bool Particles = false);
 
     // One canvas shader: its material set layout (binding 0 = dynamic UBO, 1… = samplers), pipeline layout and pipelines.
     private sealed class ShaderEntry
@@ -97,7 +98,8 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         public Vector4 CanvasOrigin;     // origin, time, flags (bits)
         public Vector4 Screen;
         public Vector4 CanvasModulation;
-        public Vector4 Lights; // x: light mask (uint bits)
+        public Vector4 Lights; // x: light mask (uint bits), y: particle flags (ParticleGpuEmitter.Canvas*)
+        public Vector4 Modulate; // particle batches: the item's modulate
     }
 
     // canvas_lights.slang's block: per light two matrix rows, colour, flags (std140, 64 bytes).
@@ -139,6 +141,9 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
 
     /// <summary>Draw calls of the last frame.</summary>
     public int DrawCalls { get; private set; }
+
+    /// <summary>Indirect GPU particle draws of the last frame (ADR 0303; included in <see cref="DrawCalls"/>).</summary>
+    public int ParticleDrawCalls { get; private set; }
 
     /// <summary>Textures currently uploaded for the canvas.</summary>
     public int TextureCount => _textures.Count;
@@ -259,6 +264,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         _hasContent = false;
         PostProcessed = false;
         DrawCalls = 0;
+        ParticleDrawCalls = 0;
         if (_disposed)
             return;
         var frame = _server.Frame;
@@ -333,12 +339,16 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         vk.CmdBeginRenderPass(cb, &begin, SubpassContents.Inline);
         PipelineBuilder.SetViewport(vk, cb, extent, flipY: false);
 
-        if (pass.BatchCount > 0 && vertexBuffer is not null && indexBuffer is not null)
+        if (pass.BatchCount > 0)
         {
-            var vb = vertexBuffer.Handle;
-            ulong offset = 0;
-            vk.CmdBindVertexBuffers(cb, 0, 1, &vb, &offset);
-            vk.CmdBindIndexBuffer(cb, indexBuffer.Handle, 0, IndexType.Uint32);
+            // GPU particle batches draw without them (a frame of particles alone has none).
+            if (vertexBuffer is not null && indexBuffer is not null)
+            {
+                var vb = vertexBuffer.Handle;
+                ulong offset = 0;
+                vk.CmdBindVertexBuffers(cb, 0, 1, &vb, &offset);
+                vk.CmdBindIndexBuffer(cb, indexBuffer.Handle, 0, IndexType.Uint32);
+            }
 
             var screen = new Vector4(2f / extent.Width, 2f / extent.Height, -1f, -1f);
             var time = _server.Time;
@@ -351,20 +361,35 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
             for (var i = pass.FirstBatch; i < pass.FirstBatch + pass.BatchCount; i++)
             {
                 var batch = batches[i];
+                var particles = batch.Particles;
+                if (particles is not null)
+                {
+                    // Drawn only in a frame whose simulation wrote its instances and arguments (not idle or released).
+                    if (particles.WrittenFrame != _ctx.FrameNumber || particles.Instances is null || particles.Args is null || particles.ArgsCount <= 0)
+                        continue;
+                }
+                else if (vertexBuffer is null || indexBuffer is null)
+                {
+                    continue;
+                }
+
                 var shaderMaterial = batch.Material as ShaderMaterial;
                 var shader = shaderMaterial?.Shader is { Program: not null, VertexSpvPath: not null } s && ContentFiles.Exists(s.VertexSpvPath) ? s : null;
+                if (particles is not null && shader is { HasVertexFunction: true })
+                    shader = null; // its vertex() and varyings do not run on GPU particles: the default fragment stage draws them
+                var key = new PipelineKey(batch.Blend, batch.Primitive, particles is not null);
                 Pipeline pipeline;
                 PipelineLayout layout;
                 if (shader is not null)
                 {
                     var entry = GetShader(shader);
                     layout = entry.Layout;
-                    pipeline = GetShaderPipeline(shader, entry, new PipelineKey(batch.Blend, batch.Primitive));
+                    pipeline = GetShaderPipeline(shader, entry, key);
                 }
                 else
                 {
                     layout = _layout;
-                    pipeline = GetPipeline(new PipelineKey(batch.Blend, batch.Primitive));
+                    pipeline = GetPipeline(key);
                 }
 
                 if (pipeline.Handle != boundPipeline.Handle)
@@ -410,11 +435,24 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
                     CanvasOrigin = new Vector4(batch.CanvasTransform.Origin, time, BitConverter.UInt32BitsToSingle(flags)),
                     Screen = screen,
                     CanvasModulation = batch.CanvasModulate,
-                    Lights = new Vector4(BitConverter.UInt32BitsToSingle(batch.LightMask), 0, 0, 0),
+                    Lights = new Vector4(BitConverter.UInt32BitsToSingle(batch.LightMask),
+                        BitConverter.UInt32BitsToSingle(particles?.CanvasFlags ?? 0), 0, 0),
+                    Modulate = batch.Modulate,
                 };
                 vk.CmdPushConstants(cb, layout, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, 0, PushSize, &push);
-                vk.CmdDrawIndexed(cb, (uint)batch.IndexCount, 1, (uint)batch.FirstIndex, 0, 0);
                 DrawCalls++;
+                if (particles is not null)
+                {
+                    // ADR 0303: one quad per instance, the instance count the simulator copied into the arguments.
+                    var instances = particles.Instances!.Handle;
+                    ulong instanceOffset = 0;
+                    vk.CmdBindVertexBuffers(cb, 1, 1, &instances, &instanceOffset);
+                    vk.CmdDrawIndirect(cb, particles.Args!.Handle, 0, 1, ParticleSimulator.ArgsStride);
+                    ParticleDrawCalls++;
+                    continue;
+                }
+
+                vk.CmdDrawIndexed(cb, (uint)batch.IndexCount, 1, (uint)batch.FirstIndex, 0, 0);
             }
         }
 
@@ -789,8 +827,9 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         if (entry.Pipelines.TryGetValue(key, out var pipeline))
             return pipeline;
         var topology = key.Primitive == CanvasPrimitive.Lines ? PrimitiveTopology.LineList : PrimitiveTopology.TriangleList;
-        pipeline = BuildPipeline(_pass, entry.Layout, shader.VertexSpvPath!, shader.FragmentSpvPath!, geometry: true, key.Blend, topology,
-            $"canvas shader {Path.GetFileName(shader.ResourcePath ?? shader.VertexSpvPath)}");
+        pipeline = BuildPipeline(_pass, entry.Layout, key.Particles ? ParticleVertexSpv : shader.VertexSpvPath!, shader.FragmentSpvPath!,
+            geometry: !key.Particles, key.Blend, topology, $"canvas shader {Path.GetFileName(shader.ResourcePath ?? shader.VertexSpvPath)}",
+            particles: key.Particles);
         entry.Pipelines[key] = pipeline;
         return pipeline;
     }
@@ -1045,14 +1084,16 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         if (_pipelines.TryGetValue(key, out var pipeline))
             return pipeline;
         var topology = key.Primitive == CanvasPrimitive.Lines ? PrimitiveTopology.LineList : PrimitiveTopology.TriangleList;
-        pipeline = BuildPipeline(_pass, _layout, "Shaders/Canvas/Canvas.vk.vert.spv", "Shaders/Canvas/Canvas.vk.frag.spv", geometry: true,
-            key.Blend, topology, $"canvas {key.Blend} {key.Primitive}");
+        pipeline = BuildPipeline(_pass, _layout, key.Particles ? ParticleVertexSpv : "Shaders/Canvas/Canvas.vk.vert.spv",
+            "Shaders/Canvas/Canvas.vk.frag.spv", geometry: !key.Particles, key.Blend, topology, $"canvas {key.Blend} {key.Primitive}",
+            particles: key.Particles);
         _pipelines[key] = pipeline;
         return pipeline;
     }
 
+    // `particles`: CanvasParticle.vk.vert's input instead of the canvas vertices: binding 1, one ParticleInstance per instance.
     private Pipeline BuildPipeline(RenderPass pass, PipelineLayout layout, string vertexSpv, string fragmentSpv, bool geometry,
-        CanvasBlendMode blend, PrimitiveTopology topology, string what)
+        CanvasBlendMode blend, PrimitiveTopology topology, string what, bool particles = false)
     {
         var stages = stackalloc PipelineShaderStageCreateInfo[2];
         stages[0] = new PipelineShaderStageCreateInfo
@@ -1085,6 +1126,17 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
             VertexAttributeDescriptionCount = (uint)attributeCount,
             PVertexAttributeDescriptions = geometry ? attributes : null,
         };
+        var instanceBinding = new VertexInputBindingDescription(1, ParticleInstance.Size, VertexInputRate.Instance);
+        var instanceAttributes = stackalloc VertexInputAttributeDescription[3];
+        if (particles)
+        {
+            for (var a = 0u; a < 3; a++)
+                instanceAttributes[a] = new VertexInputAttributeDescription(a, 1, Format.R32G32B32A32Sfloat, a * 16);
+            vertexInput.VertexBindingDescriptionCount = 1;
+            vertexInput.PVertexBindingDescriptions = &instanceBinding;
+            vertexInput.VertexAttributeDescriptionCount = 3;
+            vertexInput.PVertexAttributeDescriptions = instanceAttributes;
+        }
         var inputAssembly = new PipelineInputAssemblyStateCreateInfo
         {
             SType = StructureType.PipelineInputAssemblyStateCreateInfo,

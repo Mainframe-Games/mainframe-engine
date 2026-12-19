@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>One particle of a <see cref="GpuParticles3D"/> (ADR 0206).</summary>
+/// <summary>One particle of a <see cref="GpuParticles3D"/> or <see cref="GpuParticles2D"/> (ADRs 0206, 0303).</summary>
 internal struct Particle3D
 {
     public bool Alive;
@@ -47,18 +47,24 @@ internal struct ParticleEmitterSettings
     public bool LocalCoords;
     public uint Seed;
 
-    /// <summary>The emitter's world matrix (row-vector, <see cref="Node3D.ModelMatrix"/>).</summary>
+    /// <summary>The emitter's world matrix (row-vector, <see cref="Node3D.ModelMatrix"/>; a 2D emitter's global transform).</summary>
     public Matrix4x4 Emitter;
 
     public ParticleProcessMaterial? Material;
+
+    /// <summary>
+    /// A 2D emitter (<see cref="GpuParticles2D"/>): particles stay in the XY plane (z = 0), sphere shapes are a disc and a
+    /// circle, the spread is one angle in the plane, and gravity is read as authored (pixels, Y down).
+    /// </summary>
+    public bool Planar;
 }
 
 /// <summary>
-/// The 3D particle simulation of <see cref="GpuParticles3D"/> (ADR 0206), on the CPU like <see cref="GpuParticles2D"/>'s:
-/// <c>Amount</c> slots, slot <c>i</c> restarting every lifetime at phase <c>lifetime × (i + randomness × hash(i, cycle)) /
-/// amount × (1 − explosiveness)</c> (Godot's schedule), emitting only while <see cref="Emitting"/>. A sibling of the 2D
-/// simulation rather than a shared one (the design's fallback): the 2D emitter keeps its random stream and results
-/// exactly. Arrays are reallocated only when the amount changes; steps allocate nothing.
+/// The particle specification on the CPU (ADRs 0206, 0303): the <see cref="ParticleSimulationTarget.Cpu"/> target of
+/// <see cref="GpuParticles3D"/> and <see cref="GpuParticles2D"/> (<see cref="ParticleEmitterSettings.Planar"/>), and the
+/// reference the GPU kernels follow. <c>Amount</c> slots, slot <c>i</c> restarting every lifetime at phase <c>lifetime × (i +
+/// randomness × hash(i, cycle)) / amount × (1 − explosiveness)</c> (Godot's schedule), emitting only while
+/// <see cref="Emitting"/>. Arrays are reallocated only when the amount changes; steps allocate nothing.
 /// </summary>
 internal sealed class ParticleSimulation3D
 {
@@ -72,6 +78,7 @@ internal sealed class ParticleSimulation3D
     private double _oneShotEnd;
     private uint _manualCount;
     private int _live;
+    private bool _planar; // the last step's settings (Advance reads it)
 
     /// <summary>Whether restarting slots emit (Godot's <c>emitting</c>).</summary>
     public bool Emitting { get; set; } = true;
@@ -113,6 +120,7 @@ internal sealed class ParticleSimulation3D
         Configure(settings, force: false);
         var m = settings.Material;
         Tables.Refresh(m);
+        _planar = settings.Planar;
         var previous = _time;
         _time += dt;
         var active = (int)Math.Ceiling(settings.Amount * Math.Clamp(settings.AmountRatio, 0f, 1f));
@@ -175,6 +183,7 @@ internal sealed class ParticleSimulation3D
             return;
         Configure(settings, force: false);
         Tables.Refresh(m);
+        _planar = settings.Planar;
         var particles = _particles.AsSpan();
         var slot = -1;
         var oldest = -1f;
@@ -209,10 +218,14 @@ internal sealed class ParticleSimulation3D
             p.Color = color;
     }
 
-    /// <summary>Gravity for this step: the material's (its 2D default read as Godot's 3D one), in the particles' space.</summary>
+    /// <summary>
+    /// Gravity for this step, in the particles' space: the material's; in 3D its 2D default is read as Godot's 3D one, in 2D
+    /// (<see cref="ParticleEmitterSettings.Planar"/>) it is read as authored, z dropped.
+    /// </summary>
     internal static Vector3 GravityOf(ParticleProcessMaterial m, in ParticleEmitterSettings settings)
     {
-        var gravity = m.Gravity == ParticleProcessMaterial.DefaultGravity2D ? ParticleProcessMaterial.DefaultGravity3D : m.Gravity;
+        var gravity = settings.Planar ? new Vector3(m.Gravity.X, m.Gravity.Y, 0f)
+            : m.Gravity == ParticleProcessMaterial.DefaultGravity2D ? ParticleProcessMaterial.DefaultGravity3D : m.Gravity;
         // Local particles still fall in world space (Godot moves gravity into the emitter's space).
         if (settings.LocalCoords && gravity != Vector3.Zero && Matrix4x4.Invert(settings.Emitter, out var inverse))
             gravity = Vector3.TransformNormal(gravity, inverse);
@@ -263,8 +276,8 @@ internal sealed class ParticleSimulation3D
     // `random` is the particle's own stream (seed, slot, cycle): what it draws depends on nothing else (ADR 0303).
     private void Emit(ref Particle3D p, ParticleProcessMaterial m, in ParticleEmitterSettings s, float age, Vector3 gravity, ParticleRandom random)
     {
-        var origin = SampleEmissionShape(m, ref random);
-        var direction = SpreadDirection(m.Direction, m.Spread, m.Flatness, ref random);
+        var origin = SampleEmissionShape(m, ref random, s.Planar);
+        var direction = SpreadDirection(m.Direction, m.Spread, m.Flatness, ref random, s.Planar);
         var speed = Lerp(m.InitialVelocityMin, m.InitialVelocityMax, random.NextFloat());
         var velocity = direction * speed;
         var accel = Lerp(m.LinearAccelMin, m.LinearAccelMax, random.NextFloat());
@@ -286,6 +299,12 @@ internal sealed class ParticleSimulation3D
         {
             origin = Vector3.Transform(origin, s.Emitter);
             velocity = Vector3.TransformNormal(velocity, s.Emitter);
+        }
+
+        if (s.Planar)
+        {
+            origin.Z = 0f;
+            velocity.Z = 0f;
         }
 
         if (!p.Alive)
@@ -337,7 +356,7 @@ internal sealed class ParticleSimulation3D
             }
 
             if (m.TurbulenceEnabled && p.Turbulence > 0f)
-                p.Velocity = Turbulence(p.Velocity, p.Position, p.Turbulence, m, NoiseTime, dt);
+                p.Velocity = Turbulence(p.Velocity, p.Position, p.Turbulence, m, NoiseTime, dt, _planar);
         }
 
         p.Angle += p.Spin * dt;
@@ -354,8 +373,11 @@ internal sealed class ParticleSimulation3D
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
 
-    /// <summary>A start position inside the material's emission shape, in the emitter's space.</summary>
-    internal static Vector3 SampleEmissionShape(ParticleProcessMaterial m, ref ParticleRandom random)
+    /// <summary>
+    /// A start position inside the material's emission shape, in the emitter's space; <paramref name="planar"/> (2D): in the
+    /// XY plane, the spheres a disc and a circle. Both draw the same random numbers.
+    /// </summary>
+    internal static Vector3 SampleEmissionShape(ParticleProcessMaterial m, ref ParticleRandom random, bool planar = false)
     {
         switch (m.EmissionShape)
         {
@@ -365,18 +387,22 @@ internal sealed class ParticleSimulation3D
                     var x = random.NextFloat() * 2f - 1f;
                     var y = random.NextFloat() * 2f - 1f;
                     var z = random.NextFloat() * 2f - 1f;
-                    return new Vector3(x * e.X, y * e.Y, z * e.Z);
+                    return new Vector3(x * e.X, y * e.Y, planar ? 0f : z * e.Z);
                 }
 
             case ParticleProcessMaterial.EmissionShapeEnum.Sphere:
             case ParticleProcessMaterial.EmissionShapeEnum.SphereSurface:
                 {
-                    // Uniform on the unit sphere (z uniform in [-1, 1], longitude uniform), then uniform in volume (∛u).
+                    // Uniform on the unit sphere (z uniform in [-1, 1], longitude uniform), then uniform in volume (∛u);
+                    // planar: uniform on the unit circle, then uniform in area (√u).
                     var z = random.NextFloat() * 2f - 1f;
                     var a = random.NextFloat() * MathF.Tau;
                     var u = random.NextFloat();
-                    var r = MathF.Sqrt(Math.Max(0f, 1f - z * z));
                     var (sin, cos) = MathF.SinCos(a);
+                    var surface = m.EmissionShape == ParticleProcessMaterial.EmissionShapeEnum.SphereSurface;
+                    if (planar)
+                        return new Vector3(cos, sin, 0f) * ((surface ? 1f : MathF.Sqrt(u)) * m.EmissionSphereRadius);
+                    var r = MathF.Sqrt(Math.Max(0f, 1f - z * z));
                     var onSphere = new Vector3(r * cos, r * sin, z);
                     var radius = m.EmissionShape == ParticleProcessMaterial.EmissionShapeEnum.Sphere ? MathF.Cbrt(u) : 1f;
                     return onSphere * (radius * m.EmissionSphereRadius);
@@ -392,7 +418,8 @@ internal sealed class ParticleSimulation3D
                     var axis = m.EmissionRingAxis.LengthSquared() > 1e-12f ? Vector3.Normalize(m.EmissionRingAxis) : Vector3.UnitZ;
                     var (u, w) = Perpendiculars(axis);
                     var (sin, cos) = MathF.SinCos(a);
-                    return (u * cos + w * sin) * radius + axis * h;
+                    var p = (u * cos + w * sin) * radius + axis * h;
+                    return planar ? p with { Z = 0f } : p;
                 }
 
             default:
@@ -403,12 +430,21 @@ internal sealed class ParticleSimulation3D
     /// <summary>
     /// A unit direction within <paramref name="spreadDegrees"/> of <paramref name="direction"/> (Godot's 3D spread: an
     /// angle in the direction's horizontal plane and one, scaled by 1 − <paramref name="flatness"/>, in its vertical one).
+    /// <paramref name="planar"/> (2D, Godot's 2D spread): one angle in the XY plane around the direction's; the second
+    /// random number is drawn and unused, so later attributes keep their place in the stream.
     /// </summary>
-    internal static Vector3 SpreadDirection(Vector3 direction, float spreadDegrees, float flatness, ref ParticleRandom random)
+    internal static Vector3 SpreadDirection(Vector3 direction, float spreadDegrees, float flatness, ref ParticleRandom random,
+        bool planar = false)
     {
         var spread = float.DegreesToRadians(spreadDegrees);
         var a1 = (random.NextFloat() * 2f - 1f) * spread;
         var a2 = (random.NextFloat() * 2f - 1f) * spread * (1f - Math.Clamp(flatness, 0f, 1f));
+        if (planar)
+        {
+            var (sin, cos) = MathF.SinCos(PlanarAngle(direction) + a1);
+            return new Vector3(cos, sin, 0f);
+        }
+
         var (s1, c1) = MathF.SinCos(a1);
         var (s2, c2) = MathF.SinCos(a2);
         // Godot's particle_process_material: the two angles' directions combined, then turned onto the direction.
@@ -418,6 +454,10 @@ internal sealed class ParticleSimulation3D
         var turned = binormal * local.X + normal * local.Y + forward * local.Z;
         return turned.LengthSquared() > 0f ? Vector3.Normalize(turned) : forward;
     }
+
+    /// <summary>The direction's angle in the XY plane (Godot's 2D: ±90° for a vertical direction, 0 for none).</summary>
+    internal static float PlanarAngle(Vector3 direction) =>
+        direction.X != 0f ? MathF.Atan2(direction.Y, direction.X) : MathF.Sign(direction.Y) * (MathF.PI / 2f);
 
     /// <summary>The spread's basis for <paramref name="direction"/>: the unit direction and the two axes the angles turn about.</summary>
     internal static (Vector3 Forward, Vector3 Binormal, Vector3 Normal) SpreadBasis(Vector3 direction)
@@ -454,7 +494,9 @@ internal sealed class ParticleSimulation3D
     }
 
     // Turns the velocity toward the flow's direction at the particle (keeping its speed), by `influence` per 1/60 s.
-    private static Vector3 Turbulence(Vector3 velocity, Vector3 position, float influence, ParticleProcessMaterial m, float time, float dt)
+    // Planar: the flow's z is dropped (and the rest renormalised), so 2D particles stay in the plane.
+    private static Vector3 Turbulence(Vector3 velocity, Vector3 position, float influence, ParticleProcessMaterial m, float time, float dt,
+        bool planar)
     {
         var speed = velocity.Length();
         if (speed < 1e-6f)
@@ -462,6 +504,12 @@ internal sealed class ParticleSimulation3D
         var scale = Math.Max(m.TurbulenceNoiseScale, 1e-3f);
         var at = position / scale + m.TurbulenceNoiseSpeed * (time / scale);
         var flow = ParticleNoise.Direction(at, time * m.TurbulenceNoiseSpeedRandom, m.TurbulenceNoiseStrength);
+        if (planar)
+        {
+            flow.Z = 0f;
+            flow = flow.LengthSquared() > 1e-10f ? Vector3.Normalize(flow) : Vector3.Zero;
+        }
+
         if (flow == Vector3.Zero)
             return velocity;
         var t = 1f - MathF.Pow(1f - Math.Clamp(influence, 0f, 1f), dt * 60f);

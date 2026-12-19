@@ -8,6 +8,7 @@ public sealed class GpuParticles2DTests
     {
         var p = new GpuParticles2D
         {
+            SimulationTarget = ParticleSimulationTarget.Cpu, // the shared specification on the CPU, without a renderer
             Texture = Texture2D.FromPixels(2, 2, new byte[16]),
             Amount = 100,
             Lifetime = 1f,
@@ -56,6 +57,7 @@ public sealed class GpuParticles2DTests
         var p = Make(tree, ratio: 0.25f);
         p.Preprocess = 1f;
         p.Emitting = true;
+        tree.Tick(new GameTime { DeltaTime = 0f }); // preprocess runs before the next step
         Assert.InRange(p.LiveCount, 24, 26);
         p.RunDraw();
         Assert.False(p.DrawList.Commands.IsEmpty);
@@ -71,6 +73,7 @@ public sealed class GpuParticles2DTests
         root.AddChild(new GpuParticles2D
         {
             Name = "P",
+            SimulationTarget = ParticleSimulationTarget.Cpu,
             Texture = Texture2D.FromPixels(2, 10, new byte[80]),
             Amount = 1,
             Lifetime = 10f,
@@ -149,6 +152,90 @@ public sealed class GpuParticles2DTests
         p.Emitting = true;
         Run(tree, 0.6f);
         Assert.InRange(p.LiveCount, 20, 80);   // lives spread over 0.2–1 s
+    }
+
+    [Fact]
+    public void AGpuEmitterIsInertWithoutARendererAndOnlyTheCpuTargetCanBeRead()
+    {
+        var tree = new SceneTree();
+        var p = Make(tree);
+        p.SimulationTarget = ParticleSimulationTarget.Gpu; // the default
+        p.Emitting = true;
+        Run(tree, 0.5f);
+        Assert.False(p.SimulatesOnGpu);
+        Assert.Equal(0, p.LiveCount);
+        Assert.Throws<InvalidOperationException>(() => p.GetParticles(new ParticleState[4]));
+    }
+
+    [Theory]
+    [InlineData(ParticleProcessMaterial.EmissionShapeEnum.Sphere)]
+    [InlineData(ParticleProcessMaterial.EmissionShapeEnum.SphereSurface)]
+    public void PlanarParticlesStayInThePlaneStartOnTheDiscAndSpreadAroundTheDirection(ParticleProcessMaterial.EmissionShapeEnum shape)
+    {
+        var tree = new SceneTree();
+        var p = Make(tree);
+        p.Position = new Vector2(300f, 200f);
+        p.Explosiveness = 1f;
+        var m = p.ProcessMaterial!;
+        m.EmissionShape = shape;
+        m.EmissionSphereRadius = 40f;
+        m.Direction = new Vector3(0f, -1f, 0f);
+        m.Spread = 30f;
+        m.TurbulenceEnabled = true; // its 3D flow must not push particles out of the plane
+        m.TurbulenceInfluenceMin = m.TurbulenceInfluenceMax = 0.2f;
+        p.Emitting = true;
+        tree.Tick(new GameTime { DeltaTime = 1e-4f }); // every particle starts, barely moved
+        var live = new ParticleState[100];
+        Assert.Equal(100, p.GetParticles(live));
+        foreach (var particle in live)
+        {
+            Assert.Equal(0f, particle.Position.Z);
+            Assert.Equal(0f, particle.Velocity.Z);
+            var r = Vector2.Distance(new Vector2(particle.Position.X, particle.Position.Y), p.Position);
+            if (shape == ParticleProcessMaterial.EmissionShapeEnum.SphereSurface)
+                Assert.Equal(40f, r, 0.1f);
+            else
+                Assert.InRange(r, 0f, 40.1f);
+            var angle = float.RadiansToDegrees(MathF.Atan2(particle.Velocity.Y, particle.Velocity.X));
+            Assert.InRange(angle, -90f - 30.1f, -90f + 30.1f); // Y down: up the screen, ±30°
+        }
+
+        Run(tree, 0.5f);
+        Assert.Equal(100, p.GetParticles(live));
+        Assert.All(live, particle => Assert.Equal(0f, particle.Position.Z));
+    }
+
+    [Fact]
+    public void GravityIsReadAsAuthoredInPixels()
+    {
+        var tree = new SceneTree();
+        var p = Make(tree);
+        p.Explosiveness = 1f;
+        p.ProcessMaterial!.InitialVelocityMin = p.ProcessMaterial.InitialVelocityMax = 0f;
+        p.ProcessMaterial.Gravity = ParticleProcessMaterial.DefaultGravity2D; // 98 px/s², Y down (not Godot's 3D default)
+        p.Emitting = true;
+        Run(tree, 0.5f);
+        var live = new ParticleState[100];
+        p.GetParticles(live);
+        Assert.All(live, particle => Assert.InRange(particle.Velocity.Y, 40f, 55f));
+    }
+
+    [Fact]
+    public void AGpuEmittersDrawIsOneParticleCommandWithNoVerticesBoundedByItsVisibilityRect()
+    {
+        var list = new CanvasDrawList();
+        var texture = Texture2D.FromPixels(2, 2, new byte[16]);
+        list.AddParticles(texture, new ParticleGpuEmitter(), new Rect2(new Vector2(-50f, -20f), new Vector2(100f, 40f)));
+        Assert.Equal(0, list.VertexCount);
+        Assert.Equal(new Rect2(new Vector2(-50f, -20f), new Vector2(100f, 40f)), list.Bounds);
+        var command = Assert.Single(list.Commands.ToArray());
+        Assert.NotNull(command.Particles);
+        Assert.Equal(0, command.IndexCount);
+
+        // A quad with the same texture after it is a command of its own (it never merges into the particles).
+        CanvasPrimitives.TextureRect(list, texture, new Rect2(Vector2.Zero, Vector2.One), Vector4.One, tile: false);
+        Assert.Equal(2, list.CommandCount);
+        Assert.Null(list.Commands[1].Particles);
     }
 
     [Fact]

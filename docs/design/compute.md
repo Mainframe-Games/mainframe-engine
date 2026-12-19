@@ -68,7 +68,7 @@ rather than `Vector3` where the kernel has `float4`).
 | `AfterPrepass` | after the main view's depth prepass, or where it would be when the frame has none; before the main pass | work that reads this frame's depth (phase 4's depth pyramid) |
 
 `Engine` records `BeforeShadows` right after `RenderServer.SkinMeshes` and `RenderServer.SimulateParticles` (the
-engine's own particle kernels, recorded directly on `ComputeKernel` like skinning: [3D particles → GPU
+engine's own particle kernels, recorded directly on `ComputeKernel` like skinning: [Particles → GPU
 simulation](particles-3d.md#gpu-simulation)); `RenderServer.RenderPrepass` records
 `AfterPrepass`, then the frame's readback copies. Passes run in the order they were added, each in a GPU profiler zone
 named after the pass. A pass whose setup has problems is refused by `AddComputePass` (an exception listing them) or,
