@@ -34,8 +34,8 @@ public class ComputeTests
         var result = HostRunner.Run("compute-chain", Output("compute-chain-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
         AssertClean(result);
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Compute frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Compute frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class ComputeTests
         var result = HostRunner.Run("compute-resize", Output("compute-resize-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
         AssertClean(result);
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Frames after a resize allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Frames after a resize allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 }

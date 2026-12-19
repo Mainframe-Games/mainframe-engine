@@ -196,8 +196,8 @@ public class CloudLayerTests
         var result = HostRunner.Run(Scene, Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "clouds-alloc"),
             "--count", "12", "--alloc", $"{warmup}:{measured}", "--hidden");
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"A running cloud sky allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"A running cloud sky allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }
@@ -448,8 +448,8 @@ public class VolumetricCloudsTests
         var result = HostRunner.Run(Scene, Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "clouds-volumetric-alloc"),
             "--count", "12", "--alloc", $"{warmup}:{measured}", "--hidden");
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Volumetric clouds allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Volumetric clouds allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }

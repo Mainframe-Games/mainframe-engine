@@ -91,9 +91,9 @@ public class ParticleTests
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "particles-stress", Output("particles-stress-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"20 × 200 particles + a 4,000-particle rain box allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"20 × 200 particles + a 4,000-particle rain box allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

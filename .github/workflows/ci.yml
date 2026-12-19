@@ -135,15 +135,6 @@ jobs:
       - name: Localization catalogs
         run: dotnet run --project Tools/MainframeEngine.L10n -c Release --no-build -- check --dir Examples/Demo/Assets/locale --msgfmt
 
-      # `just bench-allocations`: fails when a benchmark that is 0 B in baseline.json allocates. Whether code allocates does
-      # not depend on the machine; timings do, so only `just bench` checks them (testing.md#benchmarks).
-      - name: Benchmark allocations
-        if: matrix.os == 'ubuntu-24.04'
-        run: >-
-          dotnet run -c Release --no-build --project Tests/MainframeEngine.Benchmarks --
-          --filter '*' --allocations-only --artifacts artifacts/bench
-          --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
-
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -159,6 +150,62 @@ jobs:
           name: coverage
           path: TestResults/**/coverage.cobertura.xml
           if-no-files-found: error
+
+  # `just bench-allocations`: fails when a benchmark that is 0 B in baseline.json allocates. Whether code allocates does
+  # not depend on the machine; timings do, so only `just bench` checks them (testing.md#benchmarks). Its own jobs, in
+  # parallel with build-test: three shards of the benchmark classes (BenchmarkHost --shard k/n; every class in one), run
+  # in the host's process (~4 min of benchmarks and ~2 min of BenchmarkDotNet's own rebuild in one job until 2026-12).
+  bench-allocations:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: bench-allocations (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # The same LFS content as build-test (the benchmarks load engine content).
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: List LFS objects
+        shell: bash
+        run: git lfs ls-files -l --exclude="docs/images/*.png,docs/images/demo/**,Examples/**,Tests/MainframeEngine.RenderTests/**" | cut -d' ' -f1 | sort > .lfs-assets-id
+
+      - name: Cache LFS objects
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-build-test-${{ runner.os }}-${{ hashFiles('.lfs-assets-id') }}
+          restore-keys: lfs-build-test-${{ runner.os }}-
+
+      - name: Fetch LFS objects
+        shell: bash
+        run: git lfs pull --exclude="docs/images/*.png,docs/images/demo/**,Examples/**,Tests/MainframeEngine.RenderTests/**"
+
+      - run: git submodule update --init --depth 1 Plugins/Spine
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build the benchmarks (warnings are errors)
+        run: dotnet build Tests/MainframeEngine.Benchmarks -c Release -warnaserror -p:CompileShaders=false
+
+      - name: Benchmark allocations
+        run: >-
+          dotnet run -c Release --no-build --project Tests/MainframeEngine.Benchmarks --
+          --filter '*' --allocations-only --shard ${{ matrix.shard }}/3 --artifacts artifacts/bench
+          --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
 
   format:
     needs: changes
@@ -223,24 +270,54 @@ jobs:
   render-tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: render-tests (${{ matrix.shard }}/3)
+    name: render-tests (${{ matrix.shard }}/12)
     runs-on: ubuntu-24.04
     # The suite takes 15-25 min on one lavapipe runner since the forest's scenes (G8, ADR 0163-0175): CPU rasterising is
-    # slow. Three shards by test class, balanced on CI timings (~510 s of tests each, 2026-12); the last runs every
-    # class the others do not name, so a new class is never skipped. Rebalance when a shard grows well past the others.
+    # slow, and frames are the cost (2026-12: ~1 s to start a host, then 17-490 ms of lavapipe a frame). On a CPU device
+    # the allocation gates measure at most 60 frames (HostOptions.CpuAllocationMeasuredFrames). Twelve shards by test
+    # class (TreeTests split by method), balanced on CI timings (~160 s of tests each, run 50487502593); each job spends
+    # ~2.5 min more on set-up and its build. The last runs every class the others do not name, so a new class is never
+    # skipped, and a new TreeTests method runs in shard 3. Rebalance when a shard grows well past the others.
     strategy:
       fail-fast: false
       matrix:
         include:
           - shard: 1
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.|FullyQualifiedName~MainframeEngine.RenderTests.TerrainRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.PostProcessingTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.FlyingThroughAFoliageQualityForestAllocatesNothingPerFrame|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.HierarchicalWindSwaysTreesAndMatchesGolden|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.FoliageQualityForestMatchesGolden|FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.SmallForestDrawsOneLevelPerChunkAndMatchesGolden
           - shard: 2
             filter: >-
-              FullyQualifiedName~MainframeEngine.RenderTests.SceneTests.|FullyQualifiedName~MainframeEngine.RenderTests.ForestFeatureTests.|FullyQualifiedName~MainframeEngine.RenderTests.TerrainFoliageRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaauTests.|FullyQualifiedName~MainframeEngine.RenderTests.ForestMiniTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterSceneTextureTests.
+              FullyQualifiedName~MainframeEngine.RenderTests.SceneTests.
           - shard: 3
             filter: >-
-              FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.PostProcessingTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SceneTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestFeatureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainFoliageRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaauTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestMiniTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterSceneTextureTests.
+              (FullyQualifiedName~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.FlyingThroughAFoliageQualityForestAllocatesNothingPerFrame&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.HierarchicalWindSwaysTreesAndMatchesGolden&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.FoliageQualityForestMatchesGolden&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.SmallForestDrawsOneLevelPerChunkAndMatchesGolden)|FullyQualifiedName~MainframeEngine.RenderTests.TextureRequestTests.
+          - shard: 4
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.PostProcessingTests.|FullyQualifiedName~MainframeEngine.RenderTests.SkinnedTests.|FullyQualifiedName~MainframeEngine.RenderTests.SubViewportPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.ComputeTests.
+          - shard: 5
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.OceanRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.SkyAndPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.GpuInstanceTests.
+          - shard: 6
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.ForestFeatureTests.|FullyQualifiedName~MainframeEngine.RenderTests.LightProbeRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.SsrOpaqueTests.|FullyQualifiedName~MainframeEngine.RenderTests.PbrTests.
+          - shard: 7
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.ForestMiniTests.|FullyQualifiedName~MainframeEngine.RenderTests.CloudLayerTests.|FullyQualifiedName~MainframeEngine.RenderTests.UiRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.DayNightTests.
+          - shard: 8
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.TerrainRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.VolumetricCloudsTests.|FullyQualifiedName~MainframeEngine.RenderTests.ShadowQualityTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterRenderTests.
+          - shard: 9
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.CinematicPostTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterSceneTextureTests.|FullyQualifiedName~MainframeEngine.RenderTests.ShadowTests.|FullyQualifiedName~MainframeEngine.RenderTests.WaterSsrFarTests.|FullyQualifiedName~MainframeEngine.RenderTests.GlowTests.
+          - shard: 10
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.TerrainFoliageRenderTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaaTests.|FullyQualifiedName~MainframeEngine.RenderTests.SpatialShaderTests.|FullyQualifiedName~MainframeEngine.RenderTests.CloudShadowTests.|FullyQualifiedName~MainframeEngine.RenderTests.CanvasRenderTests.
+          - shard: 11
+            filter: >-
+              FullyQualifiedName~MainframeEngine.RenderTests.ParticleTests.|FullyQualifiedName~MainframeEngine.RenderTests.TaauTests.|FullyQualifiedName~MainframeEngine.RenderTests.VolumetricFogTests.|FullyQualifiedName~MainframeEngine.RenderTests.SpineShadowTests.|FullyQualifiedName~MainframeEngine.RenderTests.LightShaftsTests.
+          - shard: 12
+            filter: >-
+              FullyQualifiedName!~MainframeEngine.RenderTests.CanvasRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CinematicPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CloudLayerTests.&FullyQualifiedName!~MainframeEngine.RenderTests.CloudShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ComputeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.DayNightTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestFeatureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ForestMiniTests.&FullyQualifiedName!~MainframeEngine.RenderTests.GlowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.GpuInstanceTests.&FullyQualifiedName!~MainframeEngine.RenderTests.LightProbeRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.LightShaftsTests.&FullyQualifiedName!~MainframeEngine.RenderTests.OceanRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ParticleTests.&FullyQualifiedName!~MainframeEngine.RenderTests.PbrTests.&FullyQualifiedName!~MainframeEngine.RenderTests.PostProcessingTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SceneTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ShadowQualityTests.&FullyQualifiedName!~MainframeEngine.RenderTests.ShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SkinnedTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SkyAndPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SpatialShaderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SpineShadowTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SsrOpaqueTests.&FullyQualifiedName!~MainframeEngine.RenderTests.SubViewportPostTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaaTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TaauTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainFoliageRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TerrainRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TextureRequestTests.&FullyQualifiedName!~MainframeEngine.RenderTests.TreeTests.&FullyQualifiedName!~MainframeEngine.RenderTests.UiRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.VolumetricCloudsTests.&FullyQualifiedName!~MainframeEngine.RenderTests.VolumetricFogTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterRenderTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterSceneTextureTests.&FullyQualifiedName!~MainframeEngine.RenderTests.WaterSsrFarTests.
     timeout-minutes: 30
     env:
       # Lavapipe (Mesa's CPU Vulkan driver) only: deterministic output for the 'lavapipe' goldens.
@@ -349,7 +426,13 @@ jobs:
     # frames on lavapipe, then export a linux-x64 preset with mf-export, unpack the .tar.gz and run it with --headless
     # (build/template-smoke.sh; `just template-smoke` locally); the same against this checkout packed as the
     # MainframeEngine NuGet package, plus a linux-x64 publish and the package's mf-export (`just template-smoke-package`);
-    # then build, test and run every scene of Examples/Demo the same way (build/demo-smoke.sh).
+    # and build, test and run every scene of Examples/Demo the same way (build/demo-smoke.sh). The three are
+    # independent and run as parallel jobs (~3-4 min each; ~10 min in series).
+    name: template (${{ matrix.smoke }})
+    strategy:
+      fail-fast: false
+      matrix:
+        smoke: [project, package, demo]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -404,21 +487,24 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Instantiate, build and run the mfgame template
+        if: matrix.smoke == 'project'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/template-smoke.sh "$RUNNER_TEMP/template-smoke" 30
 
       - name: Pack the NuGet packages; install the template package, then build, run and publish a game on the engine package
+        if: matrix.smoke == 'package'
         env:
           ENGINE_SOURCE: package
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/template-smoke.sh "$RUNNER_TEMP/template-smoke-package" 30
 
       - name: Build, test and run every Demo scene
+        if: matrix.smoke == 'demo'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/demo-smoke.sh "$RUNNER_TEMP/demo-smoke" 10
 
       - name: Upload the smoke games' logs and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: template-and-demo-smoke
+          name: template-and-demo-smoke-${{ matrix.smoke }}
           path: |
             ${{ runner.temp }}/template-smoke/userdata/**/*.log
             ${{ runner.temp }}/template-smoke/screenshot.png
@@ -532,7 +618,7 @@ jobs:
   ci-success:
     # The single required status check (repo ruleset). Do not rename. Skipped jobs pass only on a docs-only change.
     if: always()
-    needs: [changes, build-test, format, shaders, render-tests, template, native-aot, workflow]
+    needs: [changes, build-test, bench-allocations, format, shaders, render-tests, template, native-aot, workflow]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

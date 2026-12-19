@@ -23,9 +23,9 @@ public class TerrainFoliageRenderTests
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "terrain-foliage", Output("terrain-foliage-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Foliage frames allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"Foliage frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 

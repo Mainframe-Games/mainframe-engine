@@ -170,9 +170,9 @@ public class ShadowTests
         var result = HostRunner.Run("shadow-lights", Output("shadow-lights-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Frames with 6 shadowed lights allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"Frames with 6 shadowed lights allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

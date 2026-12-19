@@ -475,6 +475,12 @@ at once) the probe-relight and 50k-multimesh gates measured a few hundred bytes 
 alone, which fits tier-0 code still running when the starved background JIT is late, so `HostRunner` now sets it for
 every `--alloc` run.
 
+On a CPU device (lavapipe, CI) an allocation gate measures at most 60 frames of its window
+(`HostOptions.CpuAllocationMeasuredFrames`; the warm-up is never shortened), and `Gates.AssertAllocationWindow` expects
+that. There the frames are rasterised on the CPU, and the gates' frames were 58% of the suite's (2026-12). Whether code
+allocates does not depend on the device: the whole window still runs on a GPU (`just test-render`), so a long-period
+allocation (a camera lap, a turn of streaming) shows there first.
+
 `LightProbeTests.FoliageLeavesPassTheirTranslucencyToTheBake` failed in full runs only: tree presets are loaded and
 released by many parallel test classes, and `Resource.Release` dropped its count outside the loader's lock, so a
 release racing another thread's `Load` lost a reference (fixed in `ResourceLoader.Release`;
@@ -580,8 +586,12 @@ intentionally slower or a new benchmark is added, and commit the file.
 
 Whether code allocates does not depend on the machine. `just bench-allocations` (`--allocations-only`) runs every
 benchmark on a short job (1 launch, 3 warm-ups, 3 iterations of 100 ms, set on the host's own job: BenchmarkDotNet's
-`--job short` replaces the toolchain that builds from the recorded project file) and fails only when a benchmark that
-is 0 B in `baseline.json` allocates; CI's Linux `build-test` runs it. The byte counts of benchmarks that allocate by
+`--job short` replaces the toolchain that builds from the recorded project file) in the host's own process
+(`InProcessEmitToolchain`: no generated project to build, which took as long as the benchmarks on CI), and fails only
+when a benchmark that is 0 B in `baseline.json` allocates. A benchmark marked `[OwnProcess]` (`ProfilerBenchmarks.ScopeOff`
+sets an `AppContext` switch the profiler reads once) runs in a child process, and the host merges its result.
+`--shard k/n` runs the k-th of n shards of the benchmark classes (every class in exactly one, balanced on their benchmark
+counts): CI's three `bench-allocations` jobs. The byte counts of benchmarks that allocate by
 design (content loading, scene save/load, locale switch) drift by a few hundred bytes between runtimes, so only `just
 bench` checks those. A benchmark missing from `baseline.json` is reported `NEW` and not checked until the baseline is
 re-recorded.

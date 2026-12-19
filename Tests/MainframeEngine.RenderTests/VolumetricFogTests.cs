@@ -98,9 +98,9 @@ public class VolumetricFogTests
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("volumetric-fog", Output("volumetric-fog-alloc"), "--count", "2", "--alloc", $"{warmup}:{measured}", "--hidden");
 
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Volumetric fog with a swinging camera allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"Volumetric fog with a swinging camera allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

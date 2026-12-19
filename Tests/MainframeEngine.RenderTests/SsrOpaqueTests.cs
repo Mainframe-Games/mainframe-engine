@@ -58,8 +58,8 @@ public class SsrOpaqueTests
     {
         const int warmup = 60, measured = 240;
         var result = Run("ssr-opaque-alloc", 4, "--aa", "taa", "--alloc", $"{warmup}:{measured}");
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Opaque SSR allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Opaque SSR allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }

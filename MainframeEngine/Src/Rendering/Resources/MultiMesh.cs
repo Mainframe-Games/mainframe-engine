@@ -71,6 +71,16 @@ public sealed class MultiMesh : Resource
     } = -1;
 
     /// <summary>
+    /// Whether the renderer keeps last frame's instances, so instances moved every frame (<see cref="SetTransforms"/>)
+    /// write their own motion vectors and stay sharp under TAA (Unreal's per-instance previous transforms). Costs a
+    /// second instance buffer once the multimesh moves. Off (the default), instances are drawn as still: they write
+    /// only the camera's motion. Moving an instance to an unrelated place (reusing its index for another object) draws
+    /// one frame of wrong motion; a multimesh not updated in the frame before moves without any (a teleport).
+    /// </summary>
+    [Export]
+    public bool KeepPreviousTransforms { get; set; }
+
+    /// <summary>
     /// Instances a compute pass writes on the GPU, drawn instead of <see cref="Transforms"/> (and <see cref="InstanceCount"/>,
     /// <see cref="VisibleInstanceCount"/>, <see cref="CustomAabb"/>): the source's own count, bounds and level
     /// (docs/design/compute.md#gpu-instance-sources). Null (the default) draws the transforms. Runtime only: not saved.

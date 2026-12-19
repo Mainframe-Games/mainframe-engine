@@ -27,8 +27,8 @@ public class Label3DBatchTests
         const int warmup = 60, measured = 120;
         var result = HostRunner.Run("label3d-batch", Output("label3d-batch-alloc"), "--count", "1", "--alloc", $"{warmup}:{measured}", "--hidden");
         Gates.AssertValidationClean(result);
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Batched label frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Batched label frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
     [Fact]

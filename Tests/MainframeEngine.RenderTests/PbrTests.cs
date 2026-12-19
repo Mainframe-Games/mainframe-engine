@@ -49,9 +49,9 @@ public class PbrTests
         var result = HostRunner.Run("pbr", Output("pbr-alloc"), "--count", "1", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"PBR + sky lighting frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"PBR + sky lighting frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }

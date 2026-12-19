@@ -13,7 +13,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 /// </summary>
 public sealed class GameHostRun : GameHost
 {
-    private readonly HostOptions _host;
+    private HostOptions _host; // its allocation window is shortened on a CPU device (OnLoad)
     private readonly List<string> _checkFailures = [];
     private long _allocationStart;
     private long? _allocatedBytes;
@@ -72,6 +72,11 @@ public sealed class GameHostRun : GameHost
     protected override void OnLoad()
     {
         base.OnLoad();
+        _host = _host with
+        {
+            AllocationMeasuredFrames = RenderTests.Host.HostOptions.AllocationMeasuredFramesOn(
+                RenderTestGame.DescribeDevice((IVulkanContext)Renderer).DeviceType, _host.AllocationMeasuredFrames),
+        };
         // No main scene (the session starts none); the scene is built in code: a lit mesh, a streamed looping sound on
         // the master bus and the HUD layer, whose bindings are dirtied every frame.
         var scene = new Node3D { Name = "GameHostRun" };

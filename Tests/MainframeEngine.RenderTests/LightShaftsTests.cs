@@ -55,9 +55,9 @@ public class LightShaftsTests
         var result = HostRunner.Run("light-shafts", Output("light-shafts-alloc"), "--count", "2", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         AssertSelfChecks(result);
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Light shafts with a moving sun allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"Light shafts with a moving sun allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

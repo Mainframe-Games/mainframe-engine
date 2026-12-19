@@ -38,9 +38,9 @@ public class SsaoTests
         // The camera orbits (the passes run every frame) with the projection jitter on (the rotation changes per frame).
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("ssao", Output("ssao-alloc"), "--count", "2", "--jitter", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"SSAO with a moving camera allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"SSAO with a moving camera allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 }

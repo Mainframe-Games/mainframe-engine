@@ -107,8 +107,8 @@ public class CanvasRenderTests
 
         const int warmup = 60, measured = 240;
         var alloc = HostRunner.Run("canvas-texture-update", Output("canvas-texture-update-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, alloc.MeasuredFrames);
-        Assert.True(alloc.AllocatedBytes == 0, $"a texture updated every frame allocated {alloc.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(alloc, measured);
+        Assert.True(alloc.AllocatedBytes == 0, $"a texture updated every frame allocated {alloc.AllocatedBytes} managed bytes over {alloc.MeasuredFrames} frames.");
         Gates.AssertValidationClean(alloc);
     }
 
@@ -117,8 +117,8 @@ public class CanvasRenderTests
     {
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("animated-sprite", Output("animated-sprite-alloc"), "--count", "1000", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"1000 animated sprites allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"1000 animated sprites allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 
@@ -162,8 +162,8 @@ public class CanvasRenderTests
     {
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("tiles", Output("tiles-alloc"), "--count", "256", "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"a 256 × 256 tile map allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"a 256 × 256 tile map allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

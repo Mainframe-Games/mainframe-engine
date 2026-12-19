@@ -237,10 +237,10 @@ public class SceneTests
             "showcase", Output("showcase"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures)); // audio really plays
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Steady-state frames allocated {result.AllocatedBytes} managed bytes over {measured} frames " +
-            $"(~{result.AllocatedBytes / (double)measured:0.#} B/frame); per-frame code must not allocate.");
+            $"Steady-state frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames " +
+            $"(~{result.AllocatedBytes / (double)result.MeasuredFrames:0.#} B/frame); per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 
@@ -254,10 +254,10 @@ public class SceneTests
             "showcase", Output("showcase-profile"), "--alloc", $"{warmup}:{measured}", "--hidden", "--profile");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Steady-state frames recording the profiler allocated {result.AllocatedBytes} managed bytes over {measured} frames " +
-            $"(~{result.AllocatedBytes / (double)measured:0.#} B/frame); per-frame code must not allocate.");
+            $"Steady-state frames recording the profiler allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames " +
+            $"(~{result.AllocatedBytes / (double)result.MeasuredFrames:0.#} B/frame); per-frame code must not allocate.");
         Assert.True(result.ProfiledFrames > 0, "No profiled frame had GPU zones.");
         Assert.Equal(0, result.ProfilerUnbalancedScopes);
         Assert.Equal(0, result.ProfilerDroppedEvents);
@@ -274,11 +274,11 @@ public class SceneTests
             "gamehost", Output("gamehost-stream"), "--alloc", $"{warmup}:{measured}", "--hidden", "--stream");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.StreamedFrames > measured / 2, $"{result.StreamedFrames} profiler frames reached the editor link.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.StreamedFrames > result.MeasuredFrames / 2, $"{result.StreamedFrames} profiler frames reached the editor link.");
         Assert.True(result.AllocatedBytes == 0,
-            $"GameHost frames streamed to the editor allocated {result.AllocatedBytes} managed bytes over {measured} frames " +
-            $"(~{result.AllocatedBytes / (double)measured:0.#} B/frame); per-frame code must not allocate.");
+            $"GameHost frames streamed to the editor allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames " +
+            $"(~{result.AllocatedBytes / (double)result.MeasuredFrames:0.#} B/frame); per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 
@@ -292,10 +292,10 @@ public class SceneTests
             "gamehost", Output("gamehost"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"GameHost steady-state frames allocated {result.AllocatedBytes} managed bytes over {measured} frames " +
-            $"(~{result.AllocatedBytes / (double)measured:0.#} B/frame); per-frame code must not allocate.");
+            $"GameHost steady-state frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames " +
+            $"(~{result.AllocatedBytes / (double)result.MeasuredFrames:0.#} B/frame); per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 
@@ -513,9 +513,9 @@ public class SceneTests
         var result = HostRunner.Run("instances", Output("instances-10k-alloc"), "--count", "10000", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"10k-instance frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"10k-instance frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 
