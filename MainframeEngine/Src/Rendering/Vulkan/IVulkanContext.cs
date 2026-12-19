@@ -195,6 +195,15 @@ public interface IVulkanContext
     float TaaSharpness { get; set; }
 
     /// <summary>
+    /// TAA keeps its history at twice the output resolution on each side (ADR 0304; off by default, Unreal's
+    /// <c>r.TemporalAA.HistoryScreenPercentage</c> 200). Each frame resamples the history and each resample blurs it a
+    /// little; at 2× the blur is a quarter of an output pixel's, so edges stay sharper while the camera moves. Four times
+    /// the history's memory (about 470 MB at 2560 × 1440) and about three times TAA's GPU time. Read when TAA first runs:
+    /// set it before then.
+    /// </summary>
+    bool TaaSupersampledHistory { get; set; }
+
+    /// <summary>
     /// How the main view upscales from <see cref="RenderExtent"/> to the swapchain (<c>rendering.scaling3DMode</c>,
     /// ADR 0174): bilinear, FSR 1 or TAAU. Only below a <see cref="Scaling3DScale"/> of 1; may change between frames.
     /// </summary>

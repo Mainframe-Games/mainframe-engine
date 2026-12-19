@@ -4,7 +4,8 @@ namespace MainframeEngine;
 
 /// <summary>
 /// <see cref="PostEffectContext.CopyToSceneColor"/> (ADR 0163): a fullscreen pass that overwrites the HDR scene colour
-/// with another scene-sized image (TAA's resolved history), so the effects after it and the tonemap — whose descriptor
+/// with another scene-sized image, or the 2 × 2 average of one twice the size (TAA's resolved history; ADR 0304), so the
+/// effects after it and the tonemap — whose descriptor
 /// sets bind the scene colour — read the new image. One descriptor set per source image (a ping-pong history has two),
 /// written once; created on first use, allocation-free afterwards.
 /// </summary>
@@ -32,8 +33,8 @@ internal sealed unsafe class SceneColorCopy : IDisposable
         var samplerInfo = new SamplerCreateInfo
         {
             SType = StructureType.SamplerCreateInfo,
-            MagFilter = Filter.Nearest,
-            MinFilter = Filter.Nearest,
+            MagFilter = Filter.Linear, // a 2x source (TAA's history) averages each 2 x 2 block; same size: exact texels
+            MinFilter = Filter.Linear,
             MipmapMode = SamplerMipmapMode.Nearest,
             AddressModeU = SamplerAddressMode.ClampToEdge,
             AddressModeV = SamplerAddressMode.ClampToEdge,
@@ -47,7 +48,7 @@ internal sealed unsafe class SceneColorCopy : IDisposable
             [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = MaxSources }], "scene colour copy");
         for (var i = 0; i < MaxSources; i++)
             _sets[i] = PipelineBuilder.AllocateSet(ctx, _pool, _setLayout, "scene colour copy");
-        _layout = PipelineBuilder.CreateLayout(ctx, [_setLayout], 0, 0, "scene colour copy");
+        _layout = PipelineBuilder.CreateLayout(ctx, [_setLayout], (uint)sizeof(System.Numerics.Vector2), ShaderStageFlags.FragmentBit, "scene colour copy");
         _pipeline = PipelineBuilder.Create(ctx, new PipelineState(), _layout, _renderPass,
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/CopyColor.vk.frag.spv", [], [], "scene colour copy");
         Resize(scene);
@@ -76,7 +77,7 @@ internal sealed unsafe class SceneColorCopy : IDisposable
     }
 
     /// <summary>
-    /// Copies <paramref name="source"/> (scene-sized, <c>SHADER_READ_ONLY_OPTIMAL</c>) into <paramref name="scene"/>'s
+    /// Copies <paramref name="source"/> (scene-sized or twice it, <c>SHADER_READ_ONLY_OPTIMAL</c>) into <paramref name="scene"/>'s
     /// colour. No render pass may be active; the scene colour is readable by fragment shaders afterwards.
     /// </summary>
     public void Record(CommandBuffer cb, RenderTarget scene, ImageView source)
@@ -99,6 +100,8 @@ internal sealed unsafe class SceneColorCopy : IDisposable
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _pipeline);
         var set = GetSet(source);
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _layout, 0, 1, &set, 0, null);
+        var rcpExtent = new System.Numerics.Vector2(1f / Math.Max(1u, _extent.Width), 1f / Math.Max(1u, _extent.Height));
+        vk.CmdPushConstants(cb, _layout, ShaderStageFlags.FragmentBit, 0, (uint)sizeof(System.Numerics.Vector2), &rcpExtent);
         PipelineBuilder.SetViewport(vk, cb, _extent, flipY: false);
         vk.CmdDraw(cb, 3, 1, 0, 0);
         vk.CmdEndRenderPass(cb);

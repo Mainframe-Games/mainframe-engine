@@ -437,6 +437,17 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
 
     public RenderPass PrepassRenderPass => (_prepass ??= new ScenePrepass(this, SceneTarget)).PrepassRenderPass;
 
+    public ITranslucentDepthAndVelocity? TranslucentDraws { get; set; }
+
+    void IPostOutput.RecordTranslucentDepthAndVelocity(CommandBuffer cb)
+    {
+        if (_prepass is null || _prepassFrame != _frameNumber || TranslucentDraws is not { HasTranslucentDraws: true } draws)
+            return;
+        _prepass.BeginTranslucent(cb);
+        draws.DrawTranslucent(cb);
+        _prepass.EndTranslucent(cb);
+    }
+
     public void SetMainCamera(ICamera? camera)
     {
         _mainCamera = camera;

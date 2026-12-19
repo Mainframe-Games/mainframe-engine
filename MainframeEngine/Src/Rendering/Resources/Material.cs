@@ -127,9 +127,18 @@ public abstract class Material : Resource
 /// </summary>
 /// <param name="NoDepthTest">Drawn over everything before it (Godot's <c>no_depth_test</c>): see <see cref="StandardMaterial3D.NoDepthTest"/>.</param>
 /// <param name="DepthDraw">Overrides which surfaces write depth (a spatial shader's <c>depth_draw_*</c>, ADR 0205).</param>
+/// <param name="DepthAndVelocity">
+/// A blended surface writes its depth and motion vectors for TAA (<see cref="StandardMaterial3D.OutputDepthAndVelocity"/>).
+/// </param>
 public readonly record struct MaterialRenderState(AlphaMode Alpha, CullMode Cull, bool DoubleSided, bool NoDepthTest = false,
-    DepthDrawMode DepthDraw = DepthDrawMode.Default)
+    DepthDrawMode DepthDraw = DepthDrawMode.Default, bool DepthAndVelocity = false)
 {
+    /// <summary>
+    /// A blended, depth-tested surface that writes its depth and motion vectors before TAA resolves (#293): TAA follows
+    /// its own motion instead of the opaque surface's behind it.
+    /// </summary>
+    public bool OutputsDepthAndVelocity => DepthAndVelocity && Alpha == AlphaMode.Blend && !NoDepthTest;
+
     /// <summary>The cull mode actually used: double-sided materials cull nothing.</summary>
     public CullMode EffectiveCull => DoubleSided ? CullMode.Disabled : Cull;
 
@@ -371,6 +380,24 @@ public sealed class StandardMaterial3D : Material
     }
 
     /// <summary>
+    /// A blended surface writes its depth and motion vectors where it covers, after the effects that read the scene
+    /// depth before TAA and before TAA resolves (Unreal's "Output Depth and Velocity", #293): TAA then follows the glass's
+    /// own motion, and its edges and what shows through it hold as still as opaque surfaces. Light shafts, which run after
+    /// TAA, treat it as solid. On by default; only with TAA on, for blended surfaces that test depth.
+    /// </summary>
+    [Export]
+    public bool OutputDepthAndVelocity
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Touch();
+        }
+    } = true;
+
+    /// <summary>
     /// How a blended surface combines with what is behind it (Godot's <c>blend_mode</c>): <see cref="BlendModeEnum.Mix"/>
     /// (alpha blending) or <see cref="BlendModeEnum.Add"/> (fire, sparks, glows). Honoured by <see cref="GpuParticles3D"/>
     /// draw passes (ADR 0206); mesh surfaces always mix for now.
@@ -544,7 +571,8 @@ public sealed class StandardMaterial3D : Material
         }
     }
 
-    public override MaterialRenderState RenderState => new(Transparency, CullMode, DoubleSided, NoDepthTest);
+    public override MaterialRenderState RenderState => new(Transparency, CullMode, DoubleSided, NoDepthTest,
+        DepthAndVelocity: OutputDepthAndVelocity && Transparency == AlphaMode.Blend); // opaque states stay equal either way
 
     /// <summary>Blend modes of <see cref="BlendMode"/> (Godot's <c>BaseMaterial3D.BlendMode</c> values).</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix",

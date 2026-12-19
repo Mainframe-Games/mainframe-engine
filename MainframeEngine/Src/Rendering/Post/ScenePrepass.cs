@@ -33,6 +33,7 @@ internal sealed unsafe class ScenePrepass : IDisposable
         _depthFormat = scene.Depth!.Format;
         PrepassRenderPass = CreatePrepassRenderPass();
         SceneLoadPass = CreateSceneLoadPass();
+        TranslucentPass = CreateTranslucentPass();
         _velocity = CreateVelocity(scene.Extent);
         _framebuffer = CreateFramebuffer(scene);
         Extent = scene.Extent;
@@ -49,6 +50,12 @@ internal sealed unsafe class ScenePrepass : IDisposable
 
     /// <summary>The scene pass after a prepass: colour cleared, depth loaded (compatible with the scene target's pass).</summary>
     public RenderPass SceneLoadPass { get; }
+
+    /// <summary>
+    /// Glass's depth and velocity after the scene pass (#293): both loaded, compatible with <see cref="PrepassRenderPass"/>
+    /// (only load ops and layouts differ), so prepass pipelines and the prepass framebuffer work in it.
+    /// </summary>
+    public RenderPass TranslucentPass { get; }
 
     public Extent2D Extent { get; private set; }
 
@@ -90,6 +97,28 @@ internal sealed unsafe class ScenePrepass : IDisposable
         _ctx.Vk.CmdBeginRenderPass(cb, &info, SubpassContents.Inline);
     }
 
+    /// <summary>Begins the translucent pass (velocity and depth loaded). No render pass may be active.</summary>
+    public void BeginTranslucent(CommandBuffer cb)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var info = new RenderPassBeginInfo
+        {
+            SType = StructureType.RenderPassBeginInfo,
+            RenderPass = TranslucentPass,
+            Framebuffer = _framebuffer,
+            RenderArea = new Rect2D { Extent = Extent },
+        };
+        _ctx.Vk.CmdBeginRenderPass(cb, &info, SubpassContents.Inline);
+    }
+
+    /// <summary>Ends the translucent pass: the velocity and depth readable by fragment shaders again.</summary>
+    public void EndTranslucent(CommandBuffer cb)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _ctx.Vk.CmdEndRenderPass(cb);
+        ReadableBarriers(cb);
+    }
+
     /// <summary>
     /// Draws the sky's velocity (the frame set's view must be current), ends the prepass and records the barriers that
     /// make the velocity and depth readable by fragment shaders and the depth usable by the scene pass. MoltenVK does not
@@ -104,7 +133,13 @@ internal sealed unsafe class ScenePrepass : IDisposable
         PipelineBuilder.SetViewport(vk, cb, Extent, flipY: true);
         vk.CmdDraw(cb, 3, 1, 0, 0);
         vk.CmdEndRenderPass(cb);
+        ReadableBarriers(cb);
+    }
 
+    // The velocity and depth readable by fragment shaders, the depth usable by a later pass's depth test.
+    private void ReadableBarriers(CommandBuffer cb)
+    {
+        var vk = _ctx.Vk;
         var barriers = stackalloc ImageMemoryBarrier[2];
         barriers[0] = new ImageMemoryBarrier
         {
@@ -174,6 +209,21 @@ internal sealed unsafe class ScenePrepass : IDisposable
             FinalLayout = ImageLayout.ShaderReadOnlyOptimal,
         },
         AttachmentLoadOp.Clear, ImageLayout.Undefined, "depth prepass");
+
+    // Glass's depth and velocity (#293): both loaded after the scene pass, both left as the prepass leaves them.
+    private RenderPass CreateTranslucentPass() => CreatePass(
+        new AttachmentDescription
+        {
+            Format = SceneTextures.VelocityFormat,
+            Samples = SampleCountFlags.Count1Bit,
+            LoadOp = AttachmentLoadOp.Load,
+            StoreOp = AttachmentStoreOp.Store,
+            StencilLoadOp = AttachmentLoadOp.DontCare,
+            StencilStoreOp = AttachmentStoreOp.DontCare,
+            InitialLayout = ImageLayout.ShaderReadOnlyOptimal,
+            FinalLayout = ImageLayout.ShaderReadOnlyOptimal,
+        },
+        AttachmentLoadOp.Load, ImageLayout.DepthStencilReadOnlyOptimal, "translucent depth and velocity");
 
     // The scene target's pass with the depth loaded: compatible with IVulkanContext.RenderPass (formats, samples and
     // attachment count match), so scene pipelines and the scene framebuffer are used with it unchanged.
@@ -268,6 +318,7 @@ internal sealed unsafe class ScenePrepass : IDisposable
         deletions.Enqueue(GpuDeletion.Of(_framebuffer));
         deletions.Enqueue(GpuDeletion.Of(PrepassRenderPass));
         deletions.Enqueue(GpuDeletion.Of(SceneLoadPass));
+        deletions.Enqueue(GpuDeletion.Of(TranslucentPass));
         _velocity.Dispose();
     }
 }

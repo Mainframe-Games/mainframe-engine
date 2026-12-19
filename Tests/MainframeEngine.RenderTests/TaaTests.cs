@@ -82,6 +82,40 @@ public class TaaTests
     }
 
     [Fact]
+    public void ASlowlyMovingCameraStaysSharp()
+    {
+        // The edges scene under a camera drifting a third of a pixel a frame (the Demo's orbit), against the 4×
+        // supersampled frame at the same pose: each resample of the history between its texels blurs it, and the blur
+        // built up over the history's frames made moving edges 2.2× as far from the reference as still ones. The
+        // feedback drops where the fetch falls between texels and the fetch is sharper (TaaEffect.ResampleCut,
+        // HistorySharpness): 1.6×. With the history at twice the output resolution (ADR 0304, opt-in): 1.2×.
+        const uint frame = 60;
+        var at = frame.ToString(CultureInfo.InvariantCulture);
+        var supersample = Invariant(HostOptions.CanonicalScale * Supersample);
+        var moving = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift"), "--size", Size, "--capture", at, "--aa", "taa", "--hidden");
+        var movingSupersampled = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift-2x"), "--size", Size, "--capture", at, "--aa", "taa",
+            "--taa-supersampled", "--hidden");
+        var movingReference = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift-reference"), "--size", Size, "--capture", at,
+            "--aa", "none", "--scale", supersample, "--hidden");
+        var still = HostRunner.Run("taa-edges", Output("taa-edges-still"), "--size", Size, "--capture", at, "--aa", "taa", "--hidden");
+        var stillReference = HostRunner.Run("taa-edges", Output("taa-edges-still-reference"), "--size", Size, "--capture", at,
+            "--aa", "none", "--scale", supersample, "--hidden");
+        Gates.AssertValidationClean(moving);
+        Gates.AssertValidationClean(movingSupersampled);
+        Gates.AssertValidationClean(still);
+
+        var reference = LinearDownsample(Capture(movingReference, frame), Supersample);
+        var movingError = MeanError(Capture(moving, frame), reference);
+        var supersampledError = MeanError(Capture(movingSupersampled, frame), reference);
+        var stillError = MeanError(Capture(still, frame), LinearDownsample(Capture(stillReference, frame), Supersample));
+        TestContext.Current.SendDiagnosticMessage(
+            $"Against the supersampled frame: moving camera {movingError:F3} (2× history {supersampledError:F3}), still camera {stillError:F3}");
+        Assert.True(movingError < 2f * stillError, $"Under a slowly moving camera TAA is {movingError:F3} from the supersampled frame, still {stillError:F3}.");
+        Assert.True(supersampledError < 1.3f * stillError,
+            $"Under a slowly moving camera TAA with a 2× history is {supersampledError:F3} from the supersampled frame, still {stillError:F3}.");
+    }
+
+    [Fact]
     public void AMovingObjectLeavesNoTrail()
     {
         // Self-checked in the scene at each capture: the box's trail is the wall, its centre still red.
@@ -168,6 +202,45 @@ public class TaaTests
     }
 
     private const int FlickerThreshold = 24;
+
+    [Fact]
+    public void GlassUnderAStillCameraDoesNotFlicker()
+    {
+        // TaaFlickerScene with a pane of glass over the middle of the strips (#293). Glass writes its own depth and motion
+        // vectors before the resolve, so the strips through it and the pane's edges keep the temporal moments; with only
+        // the scene alpha's mark they had none there and flickered (the Demo's glass block over the checker pillar swung by
+        // 49 of 255 a frame).
+        const int first = 60, count = 9;
+        var frames = string.Join(",", Enumerable.Range(first, count));
+        var result = HostRunner.Run("taa-flicker-glass", Output("taa-flicker-glass"), "--size", Size, "--capture", frames, "--hidden");
+        Gates.AssertValidationClean(result);
+
+        var flickering = Flickering(Enumerable.Range(first, count).Select(f => Capture(result, (uint)f)).ToArray(), out var worst);
+        var pixels = Capture(result, first).Pixels.Length / 4;
+        TestContext.Current.SendDiagnosticMessage($"Glass, still camera: {flickering} of {pixels} pixels change by more than {FlickerThreshold} between frames, worst {worst}");
+        Assert.True(flickering <= pixels / 1000, $"{flickering} of {pixels} pixels flicker by more than {FlickerThreshold} under glass and a still camera (worst {worst}).");
+    }
+
+    // Pixels whose colour changes by more than FlickerThreshold between any two consecutive frames.
+    private static int Flickering(PngImage[] images, out int worst)
+    {
+        int flickering = 0;
+        worst = 0;
+        for (var i = 0; i < images[0].Pixels.Length; i += 4)
+        {
+            var change = 0;
+            for (var f = 1; f < images.Length; f++)
+            {
+                for (var c = 0; c < 3; c++)
+                    change = Math.Max(change, Math.Abs(images[f].Pixels[i + c] - images[f - 1].Pixels[i + c]));
+            }
+
+            worst = Math.Max(worst, change);
+            flickering += change > FlickerThreshold ? 1 : 0;
+        }
+
+        return flickering;
+    }
 
     [Fact]
     public void TaaAllocatesNothingPerFrame()

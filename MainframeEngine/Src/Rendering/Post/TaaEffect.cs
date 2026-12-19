@@ -52,6 +52,16 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
     /// <summary>How many temporal standard deviations around the temporal mean the clip box reaches (<c>kTemporalSpread</c>).</summary>
     public const float TemporalSpread = 0.75f;
 
+    /// <summary>
+    /// How much of the feedback goes where the history fetch falls between texels (all of this at half a texel), so the
+    /// blur of resampling does not build up under slow motion (Hoppe et al.); a still camera fetches texel centres. The
+    /// shader's <c>kResampleCut</c>.
+    /// </summary>
+    public const float ResampleCut = 0.3f;
+
+    /// <summary>The history fetch's cubic (B = 0, C = this; Catmull-Rom is 0.5). The shader's <c>kHistorySharpness</c>.</summary>
+    public const float HistorySharpness = 0.75f;
+
     /// <summary>Screen motion (pixels per frame) at which the feedback reaches <see cref="FeedbackMoving"/>.</summary>
     public const float MovingPixels = 8f;
 
@@ -89,13 +99,27 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
     /// </summary>
     internal static readonly PostTargetDesc HistoryDesc = new("taa", SceneTextures.ColorFormat) { SecondFormat = Format.R16G16B16A16Sfloat };
 
-    // TaaParams flags (Taa.vk.frag).
-    internal const uint FlagHistoryValid = 1, FlagDepthRejection = 2, FlagUpscale = 4;
+    /// <summary>
+    /// ADR 0304 (<see cref="IVulkanContext.TaaSupersampledHistory"/>, opt-in): the history pair at twice the output
+    /// on each side. Every frame resamples the history, and each resample between texels blurs it; at 2× that blur is a
+    /// quarter of an output pixel's, so moving edges stay sharp (Unreal's <c>r.TemporalAA.HistoryScreenPercentage</c> 200).
+    /// The resolve then writes 2 × 2 history texels per output pixel and the copy into the scene colour averages them.
+    /// </summary>
+    internal static readonly PostTargetDesc SupersampledHistoryDesc = HistoryDesc with { Scale = PostTargetScale.Double };
 
+    // TaaParams flags (Taa.vk.frag).
+    internal const uint FlagHistoryValid = 1, FlagDepthRejection = 2, FlagUpscale = 4, FlagSupersampled = 8;
+
+
+    // Its passes' own GPU zones inside the effect's (the profiler; Demo traces).
+    private static readonly ProfilerMarker TranslucentMarker = EngineMarkers.Gpu("taa translucent depth");
+    private static readonly ProfilerMarker ResolveMarker = EngineMarkers.Gpu("taa resolve");
+    private static readonly ProfilerMarker CopyMarker = EngineMarkers.Gpu("taa copy");
 
     private IVulkanContext _ctx = null!;
     private PostHistory<RenderTarget> _history = null!;
     private RenderTarget _first = null!; // the pair's targets: set i reads target i as last frame's
+    private bool _supersampled;
     private Sampler _pointSampler;
     private Sampler _linearSampler;
     private DescriptorSetLayout _setLayout;
@@ -121,7 +145,9 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
     {
         var ctx = context.Vulkan;
         _ctx = ctx;
-        _history = context.OutputTargets.GetHistory(HistoryDesc); // ADR 0174: at the output resolution
+        // ADR 0174: at the output resolution; ADR 0304: twice it. Read once, when TAA first runs.
+        _supersampled = ctx.TaaSupersampledHistory;
+        _history = context.OutputTargets.GetHistory(_supersampled ? SupersampledHistoryDesc : HistoryDesc);
         _first = _history.Previous;
         _pointSampler = CreateSampler(ctx, Filter.Nearest);
         _linearSampler = CreateSampler(ctx, Filter.Linear); // the Catmull–Rom taps are bilinear
@@ -145,6 +171,8 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
 
     protected override void OnRecord(PostEffectContext context)
     {
+        using (_ctx.GpuProfiler.Zone(context.CommandBuffer, TranslucentMarker))
+            context.RecordTranslucentDepthAndVelocity(); // #293: glass is reprojected by its own motion
         var scene = context.Scene;
         // No motion vectors (a frame without the prepass) or no camera: nothing to resolve; the history lapses.
         if (!scene.HasPrepass || scene.Velocity.Handle == 0 || !context.HasCamera)
@@ -169,17 +197,20 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
         }
 
         var target = _history.Current;
+        var resolve = _ctx.GpuProfiler.Zone(cb, ResolveMarker);
         target.Begin(cb, default);
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _pipeline);
         var set = _sets[ReferenceEquals(_history.Previous, _first) ? 0 : 1];
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _layout, 0, 1, &set, 0, null);
-        var push = Params(context.Camera, scene.RenderExtent, scene.OutputExtent, context.Exposure, valid);
+        var push = Params(context.Camera, scene.RenderExtent, scene.OutputExtent, context.Exposure, valid, _supersampled);
         vk.CmdPushConstants(cb, _layout, ShaderStageFlags.FragmentBit, 0, (uint)sizeof(TaaParams), &push);
         PipelineBuilder.SetViewport(vk, cb, target.Extent, flipY: false);
         vk.CmdDraw(cb, 3, 1, 0, 0);
         target.End(cb);
+        resolve.Dispose();
         _history.MarkWritten();
-        context.CopyToOutputColor(target.GetColor(0).View); // the scene colour itself at native resolution
+        using (_ctx.GpuProfiler.Zone(cb, CopyMarker))
+            context.CopyToOutputColor(target.GetColor(0).View); // the scene colour itself at native resolution
     }
 
     /// <summary>
@@ -192,15 +223,18 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
 
     /// <summary>
     /// The resolve's push block for a render size of <paramref name="input"/> and an output size of
-    /// <paramref name="output"/> (ADR 0174: TAAU when the input is smaller): the jitter in input pixels, the output size
-    /// the history and the reconstruction are measured in, and <see cref="FlagUpscale"/>.
+    /// <paramref name="output"/> (ADR 0174: TAAU when the input is smaller): the jitter in input pixels, the history's
+    /// size the reconstruction is measured in (twice the output when <paramref name="supersampled"/>, ADR 0304), and the
+    /// flags.
     /// </summary>
-    internal static TaaParams Params(in PostCamera camera, Extent2D input, Extent2D output, float exposure, bool historyValid)
+    internal static TaaParams Params(in PostCamera camera, Extent2D input, Extent2D output, float exposure, bool historyValid,
+        bool supersampled = false)
     {
         var inverse = camera.InverseViewProjection;
         var toPrevious = inverse * camera.PreviousViewProjection;
         float inputWidth = Math.Max(1u, input.Width), inputHeight = Math.Max(1u, input.Height);
-        float width = Math.Max(1u, output.Width), height = Math.Max(1u, output.Height);
+        var scale = supersampled ? 2f : 1f; // the history's pixels per output pixel
+        float width = Math.Max(1u, output.Width) * scale, height = Math.Max(1u, output.Height) * scale;
         var upscale = input.Width != output.Width || input.Height != output.Height;
         return new TaaParams
         {
@@ -212,11 +246,12 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
             RcpOutputSize = new Vector2(1f / width, 1f / height),
             FeedbackStill = FeedbackStill,
             FeedbackMoving = FeedbackMoving,
-            MovingPixels = MovingPixels,
+            MovingPixels = MovingPixels * scale, // the shader measures motion in history pixels
             Exposure = exposure > 0f && float.IsFinite(exposure) ? exposure : IVulkanContext.DefaultExposure,
             DepthTolerance = DepthTolerance,
-            Flags = (historyValid ? FlagHistoryValid : 0u) | FlagDepthRejection | (upscale ? FlagUpscale : 0u),
-            FilterFalloff = upscale ? UpscaleFilterFalloff(output.Width / (float)Math.Max(1u, input.Width)) : FilterFalloff,
+            Flags = (historyValid ? FlagHistoryValid : 0u) | FlagDepthRejection | (upscale ? FlagUpscale : 0u) |
+                    (supersampled ? FlagSupersampled : 0u),
+            FilterFalloff = upscale || supersampled ? UpscaleFilterFalloff(width / inputWidth) : FilterFalloff,
             FeedbackReactive = FeedbackReactive,
         };
     }
@@ -295,7 +330,9 @@ internal struct TaaParams
     /// <summary>This frame's jitter in NDC (+Y up).</summary>
     public Vector2 JitterNdc;
 
+    /// <summary>The history's size in pixels: the output's, or twice it (<see cref="TaaEffect.FlagSupersampled"/>).</summary>
     public Vector2 OutputSize;
+
     public Vector2 RcpOutputSize;
     public float FeedbackStill;
     public float FeedbackMoving;
@@ -304,7 +341,7 @@ internal struct TaaParams
     public float DepthTolerance;
     public uint Flags;
 
-    /// <summary>The reconstruction filter: a sample's weight is exp(FilterFalloff · d²), d its distance in output pixels.</summary>
+    /// <summary>The reconstruction filter: a sample's weight is exp(FilterFalloff · d²), d its distance in history pixels.</summary>
     public float FilterFalloff;
 
     /// <summary>The history's weight on fully reactive pixels (the scene alpha 0: water).</summary>

@@ -14,6 +14,14 @@ using Color = System.Drawing.Color;
 /// </summary>
 public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
 {
+    /// <summary>
+    /// The camera drifts sideways by this many metres a frame (taa-edges-drift: about a third of a pixel at 320 × 240, the
+    /// Demo's orbit): TAA's resolve must stay about as sharp as under a still camera.
+    /// </summary>
+    public float Drift { get; init; }
+
+    private Camera3D _camera = null!;
+
     protected override void OnFrameCaptured(FrameCapture capture)
     {
         base.OnFrameCaptured(capture);
@@ -36,7 +44,8 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
     protected override void LoadScene()
     {
         var scene = new Node3D { Name = nameof(TaaEdgesScene) };
-        scene.AddChild(new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 3f) });
+        _camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 3f) };
+        scene.AddChild(_camera);
         var white = new StandardMaterial3D { AlbedoColor = Color.White, ShadingMode = ShadingMode.Unshaded };
 
         // Bars: 3 cm thick, tilted 1.5° to 14° (left half of the view).
@@ -71,9 +80,8 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
         Tree.ChangeScene(scene);
     }
 
-    protected override void UpdateScene(in GameTime gameTime)
-    {
-    }
+    protected override void UpdateScene(in GameTime gameTime) =>
+        _camera.Position = new Vector3(Drift * gameTime.FrameCount, 0f, 3f);
 
     protected override void DisposeScene()
     {
@@ -85,10 +93,13 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
 /// still camera, so several strips share each pixel row. The jitter then flips whole rows of pixels between the two
 /// colours together (the way an edge-on checkered face aliases): every sample of a 3 × 3 neighbourhood can show one
 /// colour on one frame and the other on the next. A converged resolve must hold still; the test compares consecutive
-/// frames.
+/// frames. With <see cref="Glass"/> (taa-flicker-glass, #293) a half-transparent pane, tilted a few degrees, covers the
+/// middle of the view: the strips seen through it and the pane's own edges must hold as still.
 /// </summary>
 public sealed class TaaFlickerScene(HostOptions host) : RenderTestGame(host)
 {
+    public bool Glass { get; init; }
+
     protected override void LoadScene()
     {
         var scene = new Node3D { Name = nameof(TaaFlickerScene) };
@@ -106,6 +117,23 @@ public sealed class TaaFlickerScene(HostOptions host) : RenderTestGame(host)
                 Position = new Vector3(0f, 0f, 1f - (i + 0.5f) * strip),
                 Mesh = new PlaneMesh { Size = new Vector2(4f, strip) },
                 MaterialOverride = i % 2 == 0 ? cream : navy,
+            });
+        }
+
+        if (Glass)
+        {
+            scene.AddChild(new MeshInstance3D
+            {
+                Name = "Glass",
+                Position = new Vector3(0f, 0.08f, 1.2f),
+                RotationDegrees = new Vector3(0f, 0f, 7f),
+                Mesh = new BoxMesh { Size = new Vector3(0.24f, 0.08f, 0.005f) },
+                MaterialOverride = new StandardMaterial3D
+                {
+                    AlbedoColor = Color.FromArgb(90, 180, 220, 255),
+                    Transparency = AlphaMode.Blend,
+                    ShadingMode = ShadingMode.Unshaded,
+                },
             });
         }
 

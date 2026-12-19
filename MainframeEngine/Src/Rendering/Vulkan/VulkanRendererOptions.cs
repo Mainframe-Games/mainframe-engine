@@ -15,6 +15,9 @@ internal readonly record struct VulkanRendererOptions
     /// <summary>The initial <see cref="IVulkanContext.TaaSharpness"/>.</summary>
     public float TaaSharpness { get; init; }
 
+    /// <summary>The initial <see cref="IVulkanContext.TaaSupersampledHistory"/>.</summary>
+    public bool TaaSupersampledHistory { get; init; }
+
     /// <summary>Per-pass GPU breadcrumbs (<see cref="EngineOptions.GpuBreadcrumbs"/>).</summary>
     public bool GpuBreadcrumbs { get; init; }
 

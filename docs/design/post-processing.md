@@ -220,7 +220,10 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
   with `frame.prevWind`/`prevWindParams`/`temporal.x`, so swaying leaves and grass have real motion vectors.
 - **The sky**: camera rotation only (`PrepassSky.vk.frag`: the pixel's ray projected by last frame's view-projection as
   a direction).
-- Not covered: what the prepass does not draw (Spine, the grid, transparent surfaces, water, particles) shows the
+- **Glass** (ADR 0305, #293): blended `StandardMaterial3D`s with `OutputDepthAndVelocity` (the default) write their
+  depth and velocity just before TAA resolves (see [Glass](#taa) below), not in the prepass: the effects before TAA
+  still see what is behind them.
+- Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces, water, particles) shows the
   velocity of what is behind it; sub-viewports have no velocity.
 
 `FrameData` (set 0, binding 0) is 816 bytes (with ADR 0165's AO parameters, ADR 0170's probe volume, ADR 0174's
@@ -257,11 +260,25 @@ orthographic projections. Motion vectors are unjittered, so a still scene with j
 | Reconstruct | the current colour at the output pixel's centre from the 3 × 3 jittered samples around it (sample `t` was taken at `t + 0.5 − jitterPixels`), weights `exp(−2.29 d² / 0.75²)` (`FilterFalloff`); written in input pixels with an output/input ratio, so TAAU (G8e.8) can render below the output size |
 | Reproject | the velocity of the **closest depth** in the 3 × 3 (silhouettes carry their motion a pixel out); `previousUv = uv − velocity`; off-screen → no history |
 | Disocclusion | the history's alpha is the view depth of its closest sample; the history is dropped when **no** texel of the 3 × 3 around `previousUv` stored the depth this pixel's closest sample had last frame (`DepthPrevious` row of inverse VP × last VP), within 15 % (`DepthTolerance`). The 3 × 3 keeps thin needles (in some texels one frame, not the next) from counting as disocclusions; without the test a swaying branch leaves a translucent copy of itself |
-| History | a 5-tap Catmull–Rom (bilinear sampler) |
-| Clip | towards the 3 × 3's variance box in YCoCg (Salvi: mean ± 1.25 σ, inside min/max), Playdead's clip towards the centre; the box also reaches the **temporal moments**' mean ± 0.75 σ (below) where the history texel saw this pixel's depth |
-| Temporal moments | the history's second attachment: an exponential mean (YCoCg, weighted space) and variance of the reconstruction, weight `MomentFeedback` 0.5, reprojected like the colour and restarted without history. Thin detail that aliases coherently (an edge-on checkered face, strips at a grazing angle: every sample of the 3 × 3 flips with the jitter) shows one colour in the whole neighbourhood on some frames, and the spatial box alone clipped the converged history to it every other frame: the Demo's Basic 3D box top swung by up to 195 / 255 under a still camera. The moments span every colour the jitter cycle showed (`taa-flicker`); a real change (a shadow sweeping over still ground) raises the variance for a frame or two only. Not under glass (below): a pixel any blended surface covers now or covered last frame (its moments' variance marked `-64`, negative through the bilinear fetch at the edge) clips to the spatial box alone |
-| Blend | Karis: everything above runs on `c / (1 + exposure · luma)`, unweighted at the end; feedback `FeedbackStill` 0.94 (≈ 17 frames), down to `FeedbackMoving` 0.88 at 8 px/frame, and to `FeedbackReactive` 0.2 where the scene alpha marks water |
+| History | a 5-tap cubic (bilinear sampler; B = 0, C = `HistorySharpness` 0.75, sharper than Catmull–Rom's 0.5: its overshoot is clipped by the box) |
+| Clip | towards the 3 × 3's variance box in YCoCg (Salvi: mean ± 1.25 σ, inside min/max), Playdead's clip towards the centre; the box also reaches the **temporal moments**' mean ± 0.75 σ (below) where the history texel saw this pixel's depth, or, for a still pixel, a surface within two pixels of it (beside a glass pane's edge the 3 × 3's closest depth switches with the jitter) |
+| Temporal moments | the history's second attachment: an exponential mean (YCoCg, weighted space) and variance of the reconstruction, weight `MomentFeedback` 0.5, reprojected like the colour and restarted without history. Thin detail that aliases coherently (an edge-on checkered face, strips at a grazing angle: every sample of the 3 × 3 flips with the jitter) shows one colour in the whole neighbourhood on some frames, and the spatial box alone clipped the converged history to it every other frame: the Demo's Basic 3D box top swung by up to 195 / 255 under a still camera. The moments span every colour the jitter cycle showed (`taa-flicker`); a real change (a shadow sweeping over still ground) raises the variance for a frame or two only. Not under marked glass (below): a pixel a blended surface without its own depth and velocity covers now or covered last frame (its moments' variance marked `-64`, negative through the bilinear fetch at the edge) clips to the spatial box alone |
+| Blend | Karis: everything above runs on `c / (1 + exposure · luma)`, unweighted at the end; feedback `FeedbackStill` 0.94 (≈ 17 frames), down to `FeedbackMoving` 0.88 at 8 px/frame, and to `FeedbackReactive` 0.2 where the scene alpha marks water. **Resampling blur** (Hoppe et al., "Amortized supersampling"): every fetch between the history's texels blurs it a little, and under slow motion the blur built up over the history's ~17 frames (the Demo's orbit, a third of a pixel a frame: edges 2.2× as far from a supersampled frame as under a still camera, a faint trail behind everything). The feedback drops by up to `ResampleCut` 0.3 of itself by how far the fetch lands between texels (`4 f (1 − f)`, the larger axis; nothing at texel centres, so a still camera is unchanged): 1.6× now (`ASlowlyMovingCameraStaysSharp`, `taa-edges-drift`), with less shimmer while moving too |
 | No history | first frame, resize, cut, disocclusion: a softer 3 × 3 reconstruction (`exp(−2.29 d²)`), which hides the single sample's aliasing and the dithered alpha's noise until the history builds up |
+
+**Supersampled history** (ADR 0304, `rendering.taaSupersampledHistory`, off by default; `TaaParams` flag 8; Unreal's
+`r.TemporalAA.HistoryScreenPercentage` 200): the history pair is twice the output on each side
+(`PostTargetScale.Double`), so the blur of each resample is a quarter of an output pixel's. The resolve treats the
+history as its output: each history texel is reconstructed from the same 3 × 3 input samples with the narrow filter
+(`UpscaleFilterFalloff(2)`, 0.4 history pixels; 1.5 measured softer), keeps the variance box (the input is not sparse),
+measures motion in history pixels (`MovingPixels` × 2), and steps the disocclusion search by two texels so it still
+covers 3 × 3 output pixels (with 3 × 3 history texels, 1.5 output pixels, a glass pane's edge flickered: 70 pixels in
+`taa-flicker-glass` against 18). `SceneColorCopy` samples bilinearly at the output pixel's centre, which averages each
+2 × 2 block. Measured: moving edges 1.2× the still error against a supersampled frame (1.6× at 1×); the Demo orbit's
+band 2–3 px from edges 0.60 → 0.36 against no AA. The cost keeps it opt-in: four times the history's memory (about
+470 MB at 2560 × 1440) and about four times TAA's GPU time (Demo on an M5: 0.48 → 1.66 ms at 1280 × 720, 1.6 → 6.6 ms
+at 2560 × 1440). A 32-sample jitter cycle was sharper still (0.96 against 1.17) but flickered (181 pixels in
+`taa-flicker`). The setting is read when TAA first runs.
 
 **TAAU** (ADR 0174, `TaaParams` flag 4, while upscaling): the inputs (colour, depth, velocity) are at render resolution,
 the history and the result at output resolution. Each output pixel's 3 × 3 is the render texels around its position, the
@@ -301,8 +318,23 @@ edge, so the resolve keeps ≈ 0.31 of the history there: the ripples and the re
 screen-space reflection's jittered march (interleaved gradient noise shifted per jitter sample) still averages over a few
 frames (`water-ssr --count 1` checks the reflection survives). Waterfalls and spray cards blend with `AlphaReactive`.
 
-**Glass (the presence mark).** Other blended meshes in the main scene pass (transparent `StandardMaterial3D`s: glass)
-blend with `BlendMode.AlphaMarked`: straight alpha for the colour, `a = dst · (1 − 1/64)` from a blend constant
+**Glass (its own depth and velocity, ADR 0305).** TAA's `OnRecord` first calls
+`PostEffectContext.RecordTranslucentDepthAndVelocity`: the renderer opens `ScenePrepass.TranslucentPass` (the scene depth
+and velocity loaded, compatible with the prepass, so prepass pipelines and its framebuffer serve) and the render server
+draws the main view's blended surfaces whose material `TranslucentPrepassable` (a blended, depth-tested
+`StandardMaterial3D` with `OutputDepthAndVelocity`, the default) with the prepass shaders (`MeshRenderer.DrawTranslucentDepthAndVelocity`:
+depth GREATER with writes, wherever the surface covers; last frame's model matrices follow the transparent instances at
+binding 3 too). Such glass blends with plain `BlendMode.Alpha` (no mark). TAA then reprojects it by its own motion, its
+same-depth test drops a moving pane's trail, and its edges and what shows through it keep the temporal moments: the
+Demo's glass block over the checker pillar (#293) moved 49 of 255 a frame on its edge, 5.4 now (0.3 without
+anti-aliasing); `taa-flicker-glass` (strips through a pane under a still camera) 712 flickering pixels with the mark, 18
+now (`GlassUnderAStillCameraDoesNotFlicker`). Volumetric clouds and fog, SSR's history and depth of field run before it
+and see what is behind the glass; light shafts run after it and treat glass as solid (turn the flag off for a window the
+sun should shine through). The alternatives were a softer mask (the moments kept under glass: the shake went, a moving
+pane's trail came back) and drawing glass after TAA (no anti-aliased edges).
+
+**Glass without depth and velocity (the presence mark).** Other blended meshes in the main scene pass (transparent
+`StandardMaterial3D`s with `OutputDepthAndVelocity` off, spatial shaders) blend with `BlendMode.AlphaMarked`: straight alpha for the colour, `a = dst · (1 − 1/64)` from a blend constant
 (`PipelineBuilder.PresenceMark`), whatever their own alpha. They write no depth or motion vectors either, so the
 same-depth test and the temporal moments judged them by the opaque surface behind: after the moments landed, the glass's
 colour stayed in the clip box of the pixels it had just left and its edges smeared into the background while the camera

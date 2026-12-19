@@ -98,6 +98,12 @@ public struct EngineOptions()
     public float TaaSharpness = IVulkanContext.DefaultTaaSharpness;
 
     /// <summary>
+    /// TAA's history at twice the output resolution (<see cref="IVulkanContext.TaaSupersampledHistory"/>, ADR 0304). Games
+    /// set <c>rendering.taaSupersampledHistory</c>.
+    /// </summary>
+    public bool TaaSupersampledHistory;
+
+    /// <summary>
     /// Creates the window visible. Tests may hide it where the platform still presents. On macOS a hidden window also makes
     /// the process a background app (no Dock icon, never activated: <see cref="MacBackgroundApp"/>).
     /// </summary>
@@ -465,6 +471,7 @@ public abstract class Engine : IDisposable
             EnableFrameCapture = EngineOptions.EnableFrameCapture,
             AntiAliasing = EngineOptions.AntiAliasing,
             TaaSharpness = EngineOptions.TaaSharpness,
+            TaaSupersampledHistory = EngineOptions.TaaSupersampledHistory,
             GpuBreadcrumbs = EngineOptions.GpuBreadcrumbs,
             SimulateDeviceLostAtFrame = EngineOptions.SimulateDeviceLostAtFrame,
             Profiler = EngineOptions.Profiler,

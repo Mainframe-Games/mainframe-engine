@@ -110,7 +110,9 @@ commas tolerated). Only values that differ from the defaults are written, except
   Project Settings show it under Window.
 - **Rendering**: `exposure` → `IVulkanContext.Exposure`, `shadows` → `RenderServer.ShadowQuality`, `antiAliasing`
   (`None` default, `Fxaa` or `Taa`; ADR 0154, ADR 0166) → `IVulkanContext.AntiAliasing`, `taaSharpness` (0–1, default
-  0.25, written only when it differs; the sharpen after TAA) → `IVulkanContext.TaaSharpness`, `waterSsr` (`Off`,
+  0.25, written only when it differs; the sharpen after TAA) → `IVulkanContext.TaaSharpness`, `taaSupersampledHistory`
+  (bool, default false, written only when on; TAA's history at twice the output, ADR 0304) →
+  `IVulkanContext.TaaSupersampledHistory`, `waterSsr` (`Off`,
   `Low` default, `High`: refracting water's screen-space reflections, ADR 0173) → `RenderServer.WaterSsr`,
   `waterSsrMaxDistance` (metres, default 0: the tier's; finite, ≥ 0, written only when it differs; ADR 0299) →
   `RenderServer.WaterSsrMaxDistance`,

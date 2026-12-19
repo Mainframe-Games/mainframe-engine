@@ -1295,7 +1295,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             return;
         }
 
-        var previous = view.Prepassed ? view.Opaque.Count : 0;
+        var previous = view.Prepassed ? count : 0;
         var data = _instances.Allocate(count + previous, out var buffer, out var first);
         view.InstanceBuffer = buffer;
         view.FirstInstance = first;
@@ -1318,6 +1318,12 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         for (var k = 0; k < view.Opaque.Count; k++)
         {
             ref var item = ref view.Opaque[k];
+            data[i++] = new MeshInstanceData(item.Node.Motion.Previous(item.Model, frame), item.Node.ObjectId);
+        }
+
+        for (var k = 0; k < view.Transparent.Count; k++) // glass's motion vectors (#293)
+        {
+            ref var item = ref view.Transparent[k];
             data[i++] = new MeshInstanceData(item.Node.Motion.Previous(item.Model, frame), item.Node.ObjectId);
         }
 
@@ -1345,9 +1351,32 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// material, with this frame's and last frame's model matrices (binding 3) for the velocity. Next passes and overlays
     /// are not prepassed.
     /// </summary>
-    public void DrawPrepass(MeshViewDraws view, CommandBuffer cb)
+    public void DrawPrepass(MeshViewDraws view, CommandBuffer cb) => DrawDepthAndVelocity(view, view.Opaque, 0, translucent: false, cb);
+
+    /// <summary>
+    /// Records the depth and motion vectors of the view's glass (#293; inside the prepass's translucent pass, which
+    /// loads the scene depth and velocity, before TAA resolves; the view <see cref="MeshViewDraws.Prepassed"/>): every
+    /// blended surface of a <see cref="MaterialGpu.TranslucentPrepassable"/> material, with the prepass shaders.
+    /// </summary>
+    public void DrawTranslucentDepthAndVelocity(MeshViewDraws view, CommandBuffer cb) =>
+        DrawDepthAndVelocity(view, view.Transparent, view.Opaque.Count, translucent: true, cb);
+
+    /// <summary>Whether <see cref="DrawTranslucentDepthAndVelocity"/> has anything to draw this frame.</summary>
+    public static bool HasTranslucentDepthAndVelocity(MeshViewDraws view)
     {
-        var list = view.Opaque;
+        if (!view.Prepassed)
+            return false;
+        for (var k = 0; k < view.Transparent.Count; k++)
+        {
+            if (!view.Transparent[k].Extra && view.Transparent[k].Material.TranslucentPrepassable)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void DrawDepthAndVelocity(MeshViewDraws view, DrawList<MeshDrawItem> list, int instanceOffset, bool translucent, CommandBuffer cb)
+    {
         if (list.Count == 0 || !view.Prepassed)
             return;
         ResetStatsIfNewFrame();
@@ -1379,7 +1408,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 end++;
 
             var material = item.Material;
-            if (item.Extra || !material.Prepassable)
+            if (item.Extra || !(translucent ? material.TranslucentPrepassable : material.Prepassable))
             {
                 i = end;
                 continue;
@@ -1437,7 +1466,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             else if (item.Instances is not null)
                 vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, 0);
             else
-                vk.CmdDrawIndexed(cb, range.IndexCount, (uint)(end - i), range.FirstIndex, range.VertexOffset, view.FirstInstance + (uint)i);
+                vk.CmdDrawIndexed(cb, range.IndexCount, (uint)(end - i), range.FirstIndex, range.VertexOffset,
+                    view.FirstInstance + (uint)(instanceOffset + i));
             Stats.PrepassDrawCalls++;
             i = end;
         }
@@ -1827,9 +1857,10 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 // ADR 0166: water in the main scene pass marks the scene alpha (TAA's reactive mask); sub-viewports keep theirs.
                 : key.Shaders is ShaderSetId.MeshWater or ShaderSetId.MeshWaterfall or ShaderSetId.MeshSpray &&
                   key.RenderPass == _ctx.RenderPass.Handle ? BlendMode.AlphaReactive
-                // Other blended surfaces (glass) mark only where they are: they write no depth or motion vectors, and TAA
-                // must not judge them by the opaque surface behind (its temporal moments, Taa.vk.frag).
-                : key.RenderPass == _ctx.RenderPass.Handle ? BlendMode.AlphaMarked
+                // Other blended surfaces (glass) mark only where they are when they write no depth or motion vectors: TAA
+                // must not judge them by the opaque surface behind (its temporal moments, Taa.vk.frag). Glass that
+                // writes its own (#293, DrawTranslucentDepthAndVelocity) needs no mark.
+                : key.RenderPass == _ctx.RenderPass.Handle && !key.DepthAndVelocity ? BlendMode.AlphaMarked
                 : BlendMode.Alpha,
         };
 

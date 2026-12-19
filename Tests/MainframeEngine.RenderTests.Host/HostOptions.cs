@@ -7,7 +7,7 @@ namespace MainframeEngine.RenderTests.Host;
 /// [--size WxH] [--scale S] [--hidden] [--resize WxH@frame] [--toggle-vsync frame] [--quit-error frame] [--minimize frame]
 /// [--render-on-demand frame] [--input frame]
 /// [--pipeline-cache dir] [--count N] [--perf warmup:frames] [--perf-on-cpu warmup:frames] [--no-validation] [--ui-hidden-until frame] [--update-rate hz] [--no-shadows]
-/// [--prepass] [--jitter] [--velocity-view] [--aa none|fxaa|taa] [--taa-sharpness S]</c>.
+/// [--prepass] [--jitter] [--velocity-view] [--aa none|fxaa|taa] [--taa-sharpness S] [--taa-supersampled]</c>.
 /// </summary>
 public sealed record HostOptions
 {
@@ -130,6 +130,9 @@ public sealed record HostOptions
 
     /// <summary>The sharpen after TAA (<c>IVulkanContext.TaaSharpness</c>); null = the default.</summary>
     public float? TaaSharpness { get; init; }
+
+    /// <summary>ADR 0304: TAA's history at twice the output (<c>IVulkanContext.TaaSupersampledHistory</c>).</summary>
+    public bool TaaSupersampledHistory { get; init; }
 
     /// <summary>ADR 0174: the main view's render scale (<c>IVulkanContext.Scaling3DScale</c>); null = native.</summary>
     public float? RenderScale { get; init; }
@@ -276,6 +279,9 @@ public sealed record HostOptions
                     break;
                 case "--taa-sharpness":
                     options = options with { TaaSharpness = float.Parse(Next(), CultureInfo.InvariantCulture) };
+                    break;
+                case "--taa-supersampled":
+                    options = options with { TaaSupersampledHistory = true };
                     break;
                 case "--render-scale":
                     options = options with { RenderScale = float.Parse(Next(), CultureInfo.InvariantCulture) };

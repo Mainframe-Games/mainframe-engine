@@ -460,7 +460,7 @@ Lavapipe output changes with the Mesa/LLVM version in the runner image (recorded
 | Gate | Rule | Where |
 |---|---|---|
 | Validation | 0 warnings and 0 errors from `VK_LAYER_KHRONOS_validation`, including teardown (leaks, in-use destruction) | every scene |
-| Allocation | 0 managed bytes (`GC.GetAllocatedBytesForCurrentThread` on the main thread, plus the [job workers](jobs.md)' own totals, `JobScheduler.WorkerAllocatedBytes`) over 300 frames after 120 warm-up frames, host run with `DOTNET_TieredCompilation=0` (`HostRunner` sets it for every `--alloc` run); a failing run lists its first allocating frames (`AllocatingFrames`: bytes and frame time) in the test output | `jobs` scene (`JobsScheduledInPhysicsAndCompletedInProcessAllocateNothing`: a chain scheduled in the physics step and completed in process); `showcase` scene, and again with `--profile` (`ShowcaseRecordingTheProfilerAllocatesNothing`: scopes on every engine path, GPU zones, counters, the overlay section's refresh; also 0 unbalanced scopes and 0 dropped events); `gamehost` run (a real `GameHost`, real audio device), and again with `--stream` (`GameHostStreamingProfilerFramesToTheEditorAllocatesNothing`) |
+| Allocation | 0 managed bytes (`GC.GetAllocatedBytesForCurrentThread` on the main thread, plus the [job workers](jobs.md)' own totals, `JobScheduler.WorkerAllocatedBytes`) over 300 frames after 120 warm-up frames, host run with `DOTNET_TieredCompilation=0` (`HostRunner` sets it for every `--alloc` run); a failing run lists its first allocating frames (`AllocatingFrames`: bytes and frame time) in the test output, each with the profiler scopes that allocated in it, innermost first (an `--alloc` run records with `ProfilerOptions.TrackAllocations`; `AllocatingScopes`), so a gate that fails only on CI says where | `jobs` scene (`JobsScheduledInPhysicsAndCompletedInProcessAllocateNothing`: a chain scheduled in the physics step and completed in process); `showcase` scene, and again with `--profile` (`ShowcaseRecordingTheProfilerAllocatesNothing`: scopes on every engine path, GPU zones, counters, the overlay section's refresh; also 0 unbalanced scopes and 0 dropped events); `gamehost` run (a real `GameHost`, real audio device), and again with `--stream` (`GameHostStreamingProfilerFramesToTheEditorAllocatesNothing`) |
 
 The debug messenger listens to WARNING and ERROR only, with a static `[UnmanagedCallersOnly]` callback,
 and records into `IVulkanContext.Validation` (`VulkanValidationLog`: counters plus the first 64
@@ -488,7 +488,9 @@ release racing another thread's `Load` lost a reference (fixed in `ResourceLoade
 loader cache (`ResourceLoader.ClearCache`, also `HeadlessHost.Dispose`) belong to the `SerialResources` collection: run
 in parallel, a clear between another test's `Load` and `Release` drops the reference it holds. Wall-clock
 budgets in unit tests take the fastest of several windows (`Polygon2DSkinningTests`): other test threads preempt a
-window now and then, while a real slowdown is in every one.
+window now and then, while a real slowdown is in every one. On a 3-core macOS runner with coverage on, the fastest of
+three still measured 5.6 ms against a 5 ms guard (about 0.3 ms alone), so such a class also runs in the `SerialTiming`
+collection, alone.
 
 Per-frame code must not allocate: use static lambdas with state (`ShadowSystem.RenderShadows<TState>`),
 cached arrays, and bound numbers formatted by the RML (dev overlay panels bind `int`/`float`, not strings). Unit-test
