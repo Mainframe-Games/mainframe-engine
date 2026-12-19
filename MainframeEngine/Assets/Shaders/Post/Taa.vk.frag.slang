@@ -52,6 +52,11 @@ static const float kMaxInput = 65000.0;    // keeps infinities (an over-bright s
 static const float kWideFalloff = -2.29;   // exp(-2.29 d^2): Unreal's Gaussian fit of a Blackman-Harris window
 static const float kMomentFeedback = 0.5;  // the temporal moments' history weight (TaaEffect.MomentFeedback)
 static const float kTemporalSpread = 0.75;  // the clip box reaches the temporal mean +- this many standard deviations (TaaEffect.TemporalSpread)
+// Every resample of the history between its texels blurs it a little, and under slow motion the blur builds up over the
+// frames the history lasts (Hoppe et al., "Amortized supersampling"): the feedback drops by up to this fraction where the
+// fetch falls between texels (half a texel: all of it), never under a still camera (TaaEffect.ResampleCut).
+static const float kResampleCut = 0.3;
+static const float kHistorySharpness = 0.75; // the history fetch's cubic (B = 0, C = this; Catmull-Rom is 0.5): sharper, its overshoot clipped by the box
 static const float kNoMoments = -64.0;     // the moments' variance where a blended surface covered the pixel: unusable next frame
 
 struct TaaOutput
@@ -91,16 +96,21 @@ float3 clipToBox(float3 boxMin, float3 boxMax, float3 p)
     return m > 1.0 ? centre + v / m : p;
 }
 
-// Catmull-Rom of the history at uv in five bilinear taps (the four corner taps' weights are negligible; Jimenez 2016).
+// A sharpened Catmull-Rom (the cubic B = 0, C = kHistorySharpness) of the history at uv in five bilinear taps (the four
+// corner taps' weights are negligible; Jimenez 2016).
 float3 historyCatmullRom(float2 uv)
 {
     float2 position = uv * pc.outputSize;
     float2 t1 = floor(position - 0.5) + 0.5;
     float2 f = position - t1;
-    float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-    float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-    float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-    float2 w3 = f * f * (-0.5 + 0.5 * f);
+    const float C = kHistorySharpness;
+    float2 x0 = 1.0 + f; // each tap's distance from the fetch
+    float2 x2 = 1.0 - f;
+    float2 x3 = 2.0 - f;
+    float2 w0 = ((-C * x0 + 5.0 * C) * x0 - 8.0 * C) * x0 + 4.0 * C;
+    float2 w1 = ((2.0 - C) * f + (C - 3.0)) * f * f + 1.0;
+    float2 w2 = ((2.0 - C) * x2 + (C - 3.0)) * x2 * x2 + 1.0;
+    float2 w3 = ((-C * x3 + 5.0 * C) * x3 - 8.0 * C) * x3 + 4.0 * C;
     float2 w12 = w1 + w2;
     float2 t0 = (t1 - 1.0) * pc.rcpOutputSize;
     float2 t3 = (t1 + 2.0) * pc.rcpOutputSize;
@@ -261,6 +271,9 @@ TaaOutput main(float4 fragCoord : SV_Position)
         float speed = length(velocity * pc.outputSize);
         float feedback = lerp(pc.feedbackStill, pc.feedbackMoving, saturate(speed / pc.movingPixels));
         // Reactive pixels (water, glass: blended over a surface whose motion vectors they do not share) keep less history.
+        float2 between = frac(previousUv * pc.outputSize - 0.5); // where the history fetch lands between its texels
+        float2 resampleBlur = 4.0 * between * (1.0 - between);
+        feedback *= 1.0 - kResampleCut * max(resampleBlur.x, resampleBlur.y);
         feedback = lerp(feedback, min(feedback, pc.feedbackReactive), reactive);
         result = lerp(current, max(previous, float3(0.0)), feedback);
     }

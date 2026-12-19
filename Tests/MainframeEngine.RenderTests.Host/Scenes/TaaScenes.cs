@@ -14,6 +14,14 @@ using Color = System.Drawing.Color;
 /// </summary>
 public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
 {
+    /// <summary>
+    /// The camera drifts sideways by this many metres a frame (taa-edges-drift: about a third of a pixel at 320 × 240, the
+    /// Demo's orbit): TAA's resolve must stay about as sharp as under a still camera.
+    /// </summary>
+    public float Drift { get; init; }
+
+    private Camera3D _camera = null!;
+
     protected override void OnFrameCaptured(FrameCapture capture)
     {
         base.OnFrameCaptured(capture);
@@ -36,7 +44,8 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
     protected override void LoadScene()
     {
         var scene = new Node3D { Name = nameof(TaaEdgesScene) };
-        scene.AddChild(new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 3f) });
+        _camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 3f) };
+        scene.AddChild(_camera);
         var white = new StandardMaterial3D { AlbedoColor = Color.White, ShadingMode = ShadingMode.Unshaded };
 
         // Bars: 3 cm thick, tilted 1.5° to 14° (left half of the view).
@@ -71,9 +80,8 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
         Tree.ChangeScene(scene);
     }
 
-    protected override void UpdateScene(in GameTime gameTime)
-    {
-    }
+    protected override void UpdateScene(in GameTime gameTime) =>
+        _camera.Position = new Vector3(Drift * gameTime.FrameCount, 0f, 3f);
 
     protected override void DisposeScene()
     {

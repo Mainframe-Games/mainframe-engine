@@ -82,6 +82,31 @@ public class TaaTests
     }
 
     [Fact]
+    public void ASlowlyMovingCameraStaysSharp()
+    {
+        // The edges scene under a camera drifting a third of a pixel a frame (the Demo's orbit), against the 4×
+        // supersampled frame at the same pose: each resample of the history between its texels blurs it, and the blur
+        // built up over the history's frames made moving edges 2.2× as far from the reference as still ones. The
+        // feedback now drops where the fetch falls between texels and the fetch is sharper (TaaEffect.ResampleCut,
+        // HistorySharpness): 1.6×.
+        const uint frame = 60;
+        var at = frame.ToString(CultureInfo.InvariantCulture);
+        var moving = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift"), "--size", Size, "--capture", at, "--aa", "taa", "--hidden");
+        var movingReference = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift-reference"), "--size", Size, "--capture", at,
+            "--aa", "none", "--scale", Invariant(HostOptions.CanonicalScale * Supersample), "--hidden");
+        var still = HostRunner.Run("taa-edges", Output("taa-edges-still"), "--size", Size, "--capture", at, "--aa", "taa", "--hidden");
+        var stillReference = HostRunner.Run("taa-edges", Output("taa-edges-still-reference"), "--size", Size, "--capture", at,
+            "--aa", "none", "--scale", Invariant(HostOptions.CanonicalScale * Supersample), "--hidden");
+        Gates.AssertValidationClean(moving);
+        Gates.AssertValidationClean(still);
+
+        var movingError = MeanError(Capture(moving, frame), LinearDownsample(Capture(movingReference, frame), Supersample));
+        var stillError = MeanError(Capture(still, frame), LinearDownsample(Capture(stillReference, frame), Supersample));
+        TestContext.Current.SendDiagnosticMessage($"Against the supersampled frame: moving camera {movingError:F3}, still camera {stillError:F3}");
+        Assert.True(movingError < 2f * stillError, $"Under a slowly moving camera TAA is {movingError:F3} from the supersampled frame, still {stillError:F3}.");
+    }
+
+    [Fact]
     public void AMovingObjectLeavesNoTrail()
     {
         // Self-checked in the scene at each capture: the box's trail is the wall, its centre still red.

@@ -52,6 +52,16 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
     /// <summary>How many temporal standard deviations around the temporal mean the clip box reaches (<c>kTemporalSpread</c>).</summary>
     public const float TemporalSpread = 0.75f;
 
+    /// <summary>
+    /// How much of the feedback goes where the history fetch falls between texels (all of this at half a texel), so the
+    /// blur of resampling does not build up under slow motion (Hoppe et al.); a still camera fetches texel centres. The
+    /// shader's <c>kResampleCut</c>.
+    /// </summary>
+    public const float ResampleCut = 0.3f;
+
+    /// <summary>The history fetch's cubic (B = 0, C = this; Catmull-Rom is 0.5). The shader's <c>kHistorySharpness</c>.</summary>
+    public const float HistorySharpness = 0.75f;
+
     /// <summary>Screen motion (pixels per frame) at which the feedback reaches <see cref="FeedbackMoving"/>.</summary>
     public const float MovingPixels = 8f;
 
