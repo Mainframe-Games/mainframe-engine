@@ -488,7 +488,9 @@ release racing another thread's `Load` lost a reference (fixed in `ResourceLoade
 loader cache (`ResourceLoader.ClearCache`, also `HeadlessHost.Dispose`) belong to the `SerialResources` collection: run
 in parallel, a clear between another test's `Load` and `Release` drops the reference it holds. Wall-clock
 budgets in unit tests take the fastest of several windows (`Polygon2DSkinningTests`): other test threads preempt a
-window now and then, while a real slowdown is in every one.
+window now and then, while a real slowdown is in every one. On a 3-core macOS runner with coverage on, the fastest of
+three still measured 5.6 ms against a 5 ms guard (about 0.3 ms alone), so such a class also runs in the `SerialTiming`
+collection, alone.
 
 Per-frame code must not allocate: use static lambdas with state (`ShadowSystem.RenderShadows<TState>`),
 cached arrays, and bound numbers formatted by the RML (dev overlay panels bind `int`/`float`, not strings). Unit-test

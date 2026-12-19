@@ -6,8 +6,10 @@ namespace MainframeEngine.Tests.Canvas;
 
 /// <summary>
 /// ADR 0202: Godot's <c>Polygon2D</c> (triangulation, UVs, CPU skinning), <c>Skeleton2D</c>/<c>Bone2D</c> and
-/// <c>RemoteTransform2D</c>, including bones driven by physics in the same frame.
+/// <c>RemoteTransform2D</c>, including bones driven by physics in the same frame. Serial: its frame budget is wall
+/// clock, and on a CI runner the suite's other test threads took whole windows from it.
 /// </summary>
+[Collection(nameof(SerialTiming))]
 public sealed class Polygon2DSkinningTests : IDisposable
 {
     private readonly SceneTree _tree = new(new ServerRegistry());
@@ -297,8 +299,9 @@ public sealed class Polygon2DSkinningTests : IDisposable
                 Frame(f);
         }));
 
-        // The fastest of three 100-frame windows: the suite's other test threads preempt this one, so a single window
-        // measured 6.35 ms on macOS CI (2026-12-15) against ~1 ms alone; a real slowdown is in every window.
+        // The fastest of three 100-frame windows: something else can preempt this one, so a single window measured 6.35 ms
+        // on macOS CI (2026-12-15) against ~1 ms alone; a real slowdown is in every window. Even the fastest of three was
+        // 5.6 ms there (2026-12-19) while the suite ran in parallel, so the class runs serially (SerialTiming).
         var perFrame = double.MaxValue;
         for (var window = 0; window < 3; window++)
         {
@@ -346,3 +349,7 @@ public sealed class PhysicsDrivenSkinningTests : IDisposable
         Assert.True(body.Position.Y > -480, "the body fell");
     }
 }
+
+/// <summary>Tests with a wall-clock budget: they run alone, not beside the suite's other test threads.</summary>
+[CollectionDefinition(nameof(SerialTiming), DisableParallelization = true)]
+public sealed class SerialTiming;
