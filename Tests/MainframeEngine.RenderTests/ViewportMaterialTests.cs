@@ -46,8 +46,8 @@ public class ViewportMaterialTests
         var result = HostRunner.Run("viewport-material", Output("viewport-material-alloc"), "--count", "1", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Gates.AssertValidationClean(result);
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Viewport-texture frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Viewport-texture frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
     private enum Hue

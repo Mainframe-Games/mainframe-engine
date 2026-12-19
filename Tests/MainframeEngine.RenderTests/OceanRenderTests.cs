@@ -83,9 +83,9 @@ public class OceanRenderTests
         const int warmup = 240, measured = 240; // one whole fly cycle first: every ring variant's mesh is uploaded
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "ocean-fly", Output("ocean-fly-alloc"), "--alloc", $"{warmup}:{measured}", "--aa", "taa", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"Ocean frames allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"Ocean frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 

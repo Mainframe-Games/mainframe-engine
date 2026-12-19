@@ -69,8 +69,8 @@ public class GizmoRenderTests
         const int warmup = 60, measured = 200;
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "gizmos", Output("gizmos-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
-        Assert.True(result.AllocatedBytes == 0, $"Steady-state frames allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Steady-state frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 
@@ -140,7 +140,7 @@ public class GizmoRenderTests
         const int warmup = 30, measured = 120;
         var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
             "grid-analytic", Output("grid-analytic-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0, $"Steady-state frames allocated {result.AllocatedBytes} managed bytes.");
         Gates.AssertValidationClean(result);
     }
