@@ -218,14 +218,17 @@ TaaOutput main(float4 fragCoord : SV_Position)
     float tolerance = pc.depthTolerance * max(abs(previousDepth), 1e-4);
     // The temporal moments are trusted only where the history texel itself saw this depth: at an edge that just
     // uncovered the background, they still describe the foreground (a moving box would leave its colour behind). A still
-    // pixel also trusts them when the history texel saw a surface within two pixels of it: beside an edge (a pane of
-    // glass over thin detail) the closest depth in the 3 x 3 switches between the two surfaces with the jitter, and
-    // without the moments the detail flickered every other frame (taa-flicker-glass).
+    // pixel in a still 5 x 5 also trusts them when the history texel saw a surface within two pixels of it: beside an
+    // edge (a pane of glass over thin detail) the closest depth in the 3 x 3 switches between the two surfaces with the
+    // jitter, and without the moments the detail flickered every other frame (taa-flicker-glass). Anything moving in
+    // the 5 x 5 rules it out: behind a moving box the moments would keep the box's colour (a trail).
     float storedDepth = history.Load(int3(clamp(previousTexel, int2(0), lastOutput), 0)).a;
     bool sameSurface = useHistory && abs(storedDepth - previousDepth) <= tolerance;
     if (useHistory && !sameSurface && length(velocity * pc.outputSize) < 0.01)
     {
         // Last frame's view depth of each texel in the 5 x 5, as for the closest sample above.
+        bool seenNearby = false;
+        bool moving = false;
         [unroll]
         for (int k = 0; k < 25; k++)
         {
@@ -233,8 +236,10 @@ TaaOutput main(float4 fragCoord : SV_Position)
             float2 tUv = (float2(t) + 0.5) / float2(inputSize);
             float4 tNdc = float4(tUv.x * 2.0 - 1.0 - pc.jitterNdc.x, 1.0 - tUv.y * 2.0 - pc.jitterNdc.y, sceneDepth.Load(int3(t, 0)), 1.0);
             float pd = dot(tNdc, pc.depthPrevious) / dot(tNdc, pc.depthCurrent);
-            sameSurface = sameSurface || abs(storedDepth - pd) <= pc.depthTolerance * max(abs(pd), 1e-4);
+            seenNearby = seenNearby || abs(storedDepth - pd) <= pc.depthTolerance * max(abs(pd), 1e-4);
+            moving = moving || length(velocityImage.Load(int3(t, 0)).xy * pc.outputSize) >= 0.01;
         }
+        sameSurface = seenNearby && !moving;
     }
 
     if (useHistory && (pc.flags & 2u) != 0u)

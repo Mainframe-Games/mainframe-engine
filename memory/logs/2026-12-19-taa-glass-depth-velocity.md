@@ -73,7 +73,11 @@ flickered. Variants:
   back (`AMovingObjectLeavesNoTrail`).
 - Trust them when the stored depth matches a surface in the current 3 × 3: 15 pixels.
 - In a 5 × 5: 4 pixels, but the 2× history lost sharpness under motion (1.58 against 1.52).
-- **Shipped:** the 5 × 5 match for still pixels only (under 0.01 px of motion): 4 pixels, worst 54, every TAA test
-  and golden unchanged.
+- The 5 × 5 match for still pixels only (under 0.01 px of motion): 4 pixels, worst 54, every MoltenVK TAA test and
+  golden unchanged. On lavapipe the TAAU box left a trail (76 pixels): a still background pixel beside the moving box
+  trusted the box's moments.
+- **Shipped:** the 5 × 5 match only where nothing in the 5 × 5 moves: 4 pixels, worst 54.
+
+## State changes
 
 None.
