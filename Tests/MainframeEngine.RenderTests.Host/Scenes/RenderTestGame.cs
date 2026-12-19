@@ -21,6 +21,7 @@ public abstract class RenderTestGame : Engine
     private readonly long[] _allocatingFrameBytes = new long[8];
     private readonly long[] _allocatingFrameWorkerBytes = new long[8]; // the job workers' share
     private readonly double[] _allocatingFrameMs = new double[8];
+    private readonly string[] _allocatingFrameScopes = new string[8];
     private int _allocatingFrameCount;
     private long _allocationPrevious, _allocationPreviousWorkers, _allocationPreviousTimestamp;
     private readonly List<double> _frameTimes = [];
@@ -55,7 +56,12 @@ public abstract class RenderTestGame : Engine
         DevOverlayVisible = false, // scenes opt in (showcase, shadow-lights --count 2)
         Locale = "en", // never the machine's language: captures must not depend on it
         SimulateDeviceLostAtFrame = host.SimulateDeviceLostAtFrame,
-        Profiler = new ProfilerOptions { RecordFromStart = host.Profile }, // G10
+        // G10. An allocation window records too, with each scope's allocations: a frame that allocates names its scopes.
+        Profiler = new ProfilerOptions
+        {
+            RecordFromStart = host.Profile || host.AllocationMeasuredFrames > 0,
+            TrackAllocations = host.AllocationMeasuredFrames > 0,
+        },
     };
 
     protected IVulkanContext Vulkan => (IVulkanContext)Renderer;
@@ -153,7 +159,13 @@ public abstract class RenderTestGame : Engine
                     _allocatingFrames[_allocatingFrameCount] = frame - 1;
                     _allocatingFrameBytes[_allocatingFrameCount] = total - _allocationPrevious;
                     _allocatingFrameWorkerBytes[_allocatingFrameCount] = workers - _allocationPreviousWorkers;
-                    _allocatingFrameMs[_allocatingFrameCount++] = System.Diagnostics.Stopwatch.GetElapsedTime(_allocationPreviousTimestamp, now).TotalMilliseconds;
+                    _allocatingFrameMs[_allocatingFrameCount] = System.Diagnostics.Stopwatch.GetElapsedTime(_allocationPreviousTimestamp, now).TotalMilliseconds;
+                    // The report allocates: its bytes are left out of the window (the gate has already failed).
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    _allocatingFrameScopes[_allocatingFrameCount++] = AllocatingScopes.Describe();
+                    var reported = GC.GetAllocatedBytesForCurrentThread() - before;
+                    _allocationStart += reported;
+                    total += reported;
                 }
 
                 _allocationPrevious = total;
@@ -435,7 +447,7 @@ public abstract class RenderTestGame : Engine
             AllocatedBytes = _allocatedBytes,
             MeasuredFrames = _allocatedBytes is null ? 0 : _host.AllocationMeasuredFrames,
             AllocatingFrames = [.. Enumerable.Range(0, _allocatingFrameCount).Select(i => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"frame {_allocatingFrames[i]}: {_allocatingFrameBytes[i]} B ({_allocatingFrameWorkerBytes[i]} B on job workers) in {_allocatingFrameMs[i]:0.0} ms"))],
+                $"frame {_allocatingFrames[i]}: {_allocatingFrameBytes[i]} B ({_allocatingFrameWorkerBytes[i]} B on job workers) in {_allocatingFrameMs[i]:0.0} ms{_allocatingFrameScopes[i]}"))],
             Captures = _captures,
             ContentScale = _host.Scale,
             SceneCheckFailures = _checkFailures,
