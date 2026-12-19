@@ -425,6 +425,13 @@ none) would draw; `Tree3D` and `TreeScatter` give every level the union of their
   one each.
 - Shadow casters draw the same buffer instanced (one run per surface per pass); the object-ID pass writes the node's
   id for every instance, so picking selects the node.
+- **Motion vectors** (#300, Unreal's per-instance previous transforms): with `MultiMesh.KeepPreviousTransforms` (saved,
+  off by default), a rebuild in the frame right after the last update writes the other buffer of a pair and binds last
+  frame's at binding 3, so instances moved every frame (crowds, traffic) and a moving node write their own motion and
+  stay sharp under TAA. A frame without a rebuild binds the instances again (zero velocity); a multimesh not updated
+  in the frame before, or whose instance count changed, moves without a trail. Reusing an instance index for an
+  unrelated object draws one frame of wrong motion. Off, instances are drawn as still. The pair costs a second buffer
+  once the multimesh moves.
 - **Changing only `VisibleInstanceCount` uploads nothing** (ADR 0157): the buffer holds every instance, and
   `MultiMesh` keeps an internal content version (mesh, count, transforms) apart from `Version`, so the renderer only
   moves its draw count and bounds — per-frame thinning (terrain foliage) is 0 B. `CustomAabb` (runtime only, empty by
@@ -517,7 +524,8 @@ culling and `gl_FrontFacing` right under negative scale.
     its instances from 0; the view's buffer is rebound for the next run.
 - **Depth prepass** (ADR 0163): `DrawPrepass` draws the opaque list's surfaces of `MaterialGpu.Prepassable` materials
   (lit, foliage, terrain splat; not next passes, outlines or water) with the material's `MeshDepth`/`MeshDepthFoliage`
-  pipeline into the prepass render pass; multimeshes bind their own instances at bindings 1 and 3. After it, the colour
+  pipeline into the prepass render pass; multimeshes bind their own instances at binding 1 and, at binding 3, last
+  frame's when they have them (a GPU source's, a moved multimesh's with `KeepPreviousTransforms`), else their own again. After it, the colour
   pass draws those surfaces with their `Prepassed` pipeline variant.
 - **Shadows**: per shadow pass, `CullShadowCasters` keeps the casters inside the light's frustum (and range) and
   writes their instances; `DrawShadowCasters` records one draw per run of equal (cull, mirrored, cutout material,

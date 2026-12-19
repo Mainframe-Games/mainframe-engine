@@ -56,6 +56,35 @@ public class GpuInstanceTests
         Assert.Equal(0, PostProcessingTests.CountMoving(PostProcessingTests.Capture(result, 20), steps: 1));
     }
 
+    // #300: CPU multimesh instances moved every frame write their own motion with KeepPreviousTransforms, none without.
+    [Fact]
+    public void MovingMultiMeshInstancesWriteMotionVectors()
+    {
+        var result = HostRunner.Run("multimesh-motion", Output("multimesh-motion-velocity"), "--capture", "20", "--count", "1", "--velocity-view", "--hidden");
+        AssertClean(result);
+        var moving = PostProcessingTests.CountMoving(PostProcessingTests.Capture(result, 20), steps: 1);
+        TestContext.Current.SendDiagnosticMessage($"CPU multimesh with last frame's instances: {moving} moving pixels");
+        Assert.True(moving > 200, $"only {moving} pixels move");
+    }
+
+    [Fact]
+    public void MovingMultiMeshInstancesWithoutTheFlagHaveNoVelocity()
+    {
+        var result = HostRunner.Run("multimesh-motion", Output("multimesh-motion-off"), "--capture", "20", "--count", "2", "--velocity-view", "--hidden");
+        AssertClean(result);
+        Assert.Equal(0, PostProcessingTests.CountMoving(PostProcessingTests.Capture(result, 20), steps: 1));
+    }
+
+    [Fact]
+    public void AMultiMeshThatStopsHasNoVelocity()
+    {
+        // Moved on even frames only: frame 21 (odd) keeps frame 20's transforms, so it must not draw last frame's motion.
+        var result = HostRunner.Run("multimesh-motion", Output("multimesh-motion-stop"), "--capture", "20,21", "--count", "3", "--velocity-view", "--hidden");
+        AssertClean(result);
+        Assert.True(PostProcessingTests.CountMoving(PostProcessingTests.Capture(result, 20), steps: 1) > 200, "frame 20 moved but writes no motion");
+        Assert.Equal(0, PostProcessingTests.CountMoving(PostProcessingTests.Capture(result, 21), steps: 1));
+    }
+
     [Fact]
     public void GpuInstancesCulledByBounds() =>
         AssertClean(HostRunner.Run("gpu-instances", Output("gpu-instances-culled"), "--frames", "20", "--count", "3", "--prepass", "--hidden"));

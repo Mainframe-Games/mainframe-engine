@@ -210,7 +210,7 @@ internal static class VertexLayouts
     /// <summary>
     /// The depth prepass (ADR 0163): binding 3 holds last frame's <see cref="MeshInstanceData"/> (instance rate, read at the
     /// same instance index as binding 1: the view's buffer bound at the offset of its previous-model block, or a
-    /// multimesh's own instances, which do not move).
+    /// multimesh's last-frame instances when it has them, else its own instances again: zero velocity).
     /// </summary>
     public const uint PreviousInstanceBinding = 3;
 
