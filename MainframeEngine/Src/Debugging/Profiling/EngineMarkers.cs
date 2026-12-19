@@ -19,6 +19,7 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker WaitFence = Cpu("Wait (fence)", ProfilerCategory.Render);
     public static readonly ProfilerMarker Acquire = Cpu("Acquire", ProfilerCategory.Render);
     public static readonly ProfilerMarker Skinning = Cpu("Skinning", ProfilerCategory.Render);
+    public static readonly ProfilerMarker Particles = Cpu("Particles", ProfilerCategory.Render);
     public static readonly ProfilerMarker Shadows = Cpu("Shadows", ProfilerCategory.Render);
     public static readonly ProfilerMarker Offscreen = Cpu("Offscreen", ProfilerCategory.Render);
     public static readonly ProfilerMarker Prepass = Cpu("Prepass", ProfilerCategory.Render);
@@ -36,6 +37,8 @@ internal static class EngineMarkers
     // ── GPU zones ────────────────────────────────────────────────────────────────────────────────────────────
     public static readonly ProfilerMarker GpuUploads = Gpu("Uploads");
     public static readonly ProfilerMarker GpuSkinning = Gpu("Skinning");
+    public static readonly ProfilerMarker GpuParticlesSimulate = Gpu("Particles simulate");
+    public static readonly ProfilerMarker GpuParticlesInstances = Gpu("Particles instances");
     public static readonly ProfilerMarker GpuShadows = Gpu("Shadows");
     public static readonly ProfilerMarker GpuOffscreen = Gpu("Offscreen");
     public static readonly ProfilerMarker GpuPicking = Gpu("Picking");

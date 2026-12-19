@@ -3,8 +3,8 @@
 The current state of 3D particles: `GpuParticles3D` on the shared `ParticleProcessMaterial`, simulated on the CPU and
 drawn by its own `ParticleRenderer` (G6.3, [ADR 0206](../../memory/decisions/0206-gpuparticles3d.md), issue #120). The
 simulation is moving to compute shaders, with a CPU target kept for readback ([ADR 0303](../../memory/decisions/0303-gpu-particle-simulation.md),
-[GPU particles](future/gpu-particles.md)). Phase 1 has landed: one specification both targets follow, and
-`SimulationTarget`. The 2D
+[GPU particles](future/gpu-particles.md)). Phases 1 and 2 have landed: one specification both targets follow,
+`SimulationTarget`, and the [GPU path](#gpu-simulation): compute kernels and indirect draws. The 2D
 emitter, `GpuParticles2D`, is in [2D canvas → Particles](canvas.md#particles). The G6 plan this replaces was
 part of the [rendering features](rendering-features.md) proposal (now closed); what differs from it is listed under
 [Differences from the plan](#differences-from-the-plan).
@@ -18,7 +18,7 @@ editor's viewport previews it, and it casts no shadows (`CastShadows` defaults t
 | Member | Default | Notes |
 |---|---|---|
 | `ProcessMaterial` | null | A `ParticleProcessMaterial`; without one nothing emits |
-| `SimulationTarget` | `Gpu` | `ParticleSimulationTarget`: `Gpu`, or `Cpu` for an emitter gameplay reads (`GetParticles`, headless). Changing it on a running, emitting emitter restarts it. Until phase 2 both run the CPU simulation |
+| `SimulationTarget` | `Gpu` | `ParticleSimulationTarget`: `Gpu`, or `Cpu` for an emitter gameplay reads (`GetParticles`, headless). Changing it on a running, emitting emitter restarts it. A `Gpu` emitter with a mixed (alpha-blended) surface still simulates on the CPU until phase 3 sorts on the GPU |
 | `DrawPass1` | null | The mesh drawn per particle (Godot's `draw_pass_1`); null: a 1 × 1 `QuadMesh` facing +Z |
 | `MaterialOverride` | null | Replaces every draw-pass surface's material |
 | `DrawOrder` | `ViewDepth` | `Index`, `Lifetime` (oldest first), `ReverseLifetime`, `ViewDepth` (back to front). Godot defaults to `Index` |
@@ -37,9 +37,9 @@ editor's viewport previews it, and it casts no shadows (`CastShadows` defaults t
 | `VisibilityAabb` | ±4 | The culling box in the emitter's space; empty: never culled. An `Aabb` export (codec: min then max corner) |
 | `Emitting` | true | Setting it on a one-shot fires it again (`Restart`) |
 | `Restart()` | | Kills every particle and starts the schedule over; allocates nothing once sized |
-| `EmitParticle(xform, velocity, color, custom, flags)` | | One particle now, in a free slot (else the oldest's); `EmitFlags.Position`, `RotationScale` (scale from the X axis), `Velocity`, `Color` replace the material's values; `custom` is ignored |
+| `EmitParticle(xform, velocity, color, custom, flags)` | | On a GPU-simulated emitter: dropped with one warning until phase 3. Otherwise one particle now, in a free slot (else the oldest's); `EmitFlags.Position`, `RotationScale` (scale from the X axis), `Velocity`, `Color` replace the material's values; `custom` is ignored |
 | `Finished` | | Signal: a one-shot's last particle has ended |
-| `LiveCount` | | Particles alive now |
+| `LiveCount` | | Particles alive now; on the GPU, the count read back `MaxFramesInFlight` frames late (0 until the first readback after a restart) |
 | `GetParticles(Span<ParticleState>)` | | `Cpu` only (throws on `Gpu`): the live particles in slot order, up to the span's length: world position and velocity, age, life, colour (start × ramp, straight sRGB). Allocates nothing |
 
 **Headless.** A `Gpu` emitter simulates only when its tree has a render server: under `HeadlessHost` (a dedicated
@@ -147,6 +147,42 @@ mesh batcher.
   alpha (`Alpha`, `Additive`, `Opaque`).
 - **Culling.** `VisibilityAabb` through the emitter's world matrix, against each view's frustum.
 
+## GPU simulation
+
+ADR 0303 phase 2. A `Gpu` emitter whose surfaces are all opaque, cutout or additive simulates in compute shaders when
+its tree has a render server; otherwise (`Cpu`, headless, `SimulateWithoutRenderer`, a mixed surface) the CPU target
+runs. `GpuParticles3D.OnProcess` picks the path each frame; switching restarts the emitter.
+
+- **`ParticleSimulator`** (`Src/Rendering/Particles/ParticleSimulator.cs`, `ParticleRenderer.Simulator`), built like
+  `MeshSkinner`. Per emitter (`ParticleGpuEmitter`): the slot state (`GpuParticle`, 80 B: position + age, velocity +
+  life, previous position + angle, previous angle, scale, acceleration, damping, spin, turbulence, RGBA16F start
+  colour; `life < 0` is dead, `0` lives until its slot restarts), the schedule (next start, cycle), the instance buffer
+  the vertex shader reads and one `VkDrawIndexedIndirectCommand` per surface. The material's constants and its three
+  baked tables (`GpuParticleConstants`, 256-entry scale curve, colour ramp and initial ramp) ride in a per-frame-slot
+  host-visible buffer; the frame's values (emitter matrix, gravity, step, flags, schedule inputs) in 112-byte push
+  constants. Buffers are created on first use and resized when `Amount` changes (clear and reconfigure).
+- **The frame.** `OnProcess` turns the frame's fixed steps into runs (`steps`, `dt`, start time; a `Preprocess` is split
+  into runs of at most 256 steps) and queues the emitter. `RenderServer.SimulateParticles`, after skinning and before
+  the `BeforeShadows` compute stage, records every queued emitter: fill the counters; round by round, one dispatch per
+  emitter per run (the kernel loops its steps), with one compute → compute barrier per round across all emitters; then
+  the instance pass for the emitters some view sees (`BeginViews`/`AddView`: the main camera and every rendered
+  sub-viewport's), which appends interpolated, table-sampled, linear-colour `ParticleInstance`s by an atomic counter;
+  then the live and instance counts are copied into the readback buffer and each surface's `instanceCount`. One barrier
+  to draw-indirect and vertex input closes the pass. GPU zones `Particles simulate` and `Particles instances`, CPU marker
+  `Particles`.
+- **Kernels.** `Particles/ParticleSimulate.vk.comp.slang` ports `ParticleSimulation3D.Step` (`include/particles.slang`
+  holds the shared layout, the PCG streams, value noise and table sampling): `Clear` kills every slot, `Reconfigure`
+  rebuilds the schedule, then each step kills expired particles, starts due slots from the slot's stream
+  (`ParticleRandom.ForParticle(seed, slot, cycle)`) and integrates. `ParticleInstances.vk.comp.slang` writes the
+  instances. Both stay within Vulkan 1.1 (no 16-bit types; `packHalf2x16`), so they run on MoltenVK and lavapipe.
+- **Drawing.** `ParticleRenderer.Draw` binds the instance buffer and issues one `vkCmdDrawIndexedIndirect` per surface
+  (draw count 1: no `multiDrawIndirect`); an emitter no view saw this frame wrote nothing and draws nothing. The CPU
+  instance ring is untouched.
+- **Readback.** The live count arrives `MaxFramesInFlight` frames later, tagged with the clock and restart epoch it was
+  recorded at: `LiveCount`, and a one-shot's `Finished` (fired once the count read back after the last slot's start is
+  0). `Restart` uploads nothing: the next pass clears on the GPU.
+- **Not on the GPU yet** (phase 3): view-depth sorting (mixed surfaces), `EmitParticle`, emission into a dead list.
+
 ## Performance
 
 Issue #120's budget, 20 emitters × 200 particles plus a 4,000-particle rain box (`particles-stress`), on an Apple M5,
@@ -177,6 +213,13 @@ Release, a machine shared with other builds:
   (the halo must be brighter with glow) and a TAA run (validation-clean, flames drawn), a determinism check, and
   `particles-rain` (4,000 streaks; golden). `particles-stress` gates 0 B per frame and the frame rate against an almost
   empty scene.
+- **GPU** (`ParticleTests`, scenes in `RenderTests.Host/Scenes/ParticleGpuScenes.cs`, each checking itself):
+  `particles-gpu-match` captures a GPU emitter's slots after 90 steps and compares each with a CPU emitter of the same
+  settings and seed (ring shape, turbulence, damping, acceleration, spin, curves, ramps, hue and lifetime randomness);
+  `particles-gpu-preprocess` does it after 20 s of preprocess; `particles-gpu-draw` checks the indirect draw (no CPU
+  instances) and that an emitter behind the camera keeps simulating without writing instances;
+  `particles-gpu-resize` grows `Amount` from 1,000 to 4,000; `particles-gpu-oneshot` finishes a one-shot from the read-back
+  count and checks `Restart` clears on the GPU.
 - **Benchmarks:** `ParticleBenchmarks` (not in `baseline.json` yet: re-record it on a quiet machine).
 
 ## Differences from the plan
@@ -191,7 +234,7 @@ Release, a machine shared with other builds:
 
 ## Not yet
 
-GPU (compute) simulation (in progress: [GPU particles](future/gpu-particles.md)), trails, collision, attractors, sub-emitters, `CpuParticles3D`, particle shadows, picking an
+GPU sorting, GPU `EmitParticle` and 2D on the GPU ([GPU particles](future/gpu-particles.md) phases 3 and 4), trails, collision, attractors, sub-emitters, `CpuParticles3D`, particle shadows, picking an
 emitter in the editor's viewport (it is not in the object-ID pass), motion vectors, sorting emitters against blended
 meshes (they all draw after them, so an emitter behind water draws over it), `Sub`/`Mul`/premultiplied blend modes,
 animated (flipbook) textures.

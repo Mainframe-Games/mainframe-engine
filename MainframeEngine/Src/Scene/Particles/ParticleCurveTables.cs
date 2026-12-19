@@ -26,15 +26,22 @@ internal sealed class ParticleCurveTables
     /// <summary>The baked <see cref="ParticleProcessMaterial.ColorInitialRamp"/> (straight sRGB), or null without one.</summary>
     public Vector4[]? ColorInitialRamp => _initial.Values;
 
+    /// <summary>Changes on every rebuild or removal of a table (the GPU target re-uploads them then).</summary>
+    public int Version { get; private set; }
+
     /// <summary>Rebuilds the tables whose resource changed (or was replaced) since the last call.</summary>
     public void Refresh(ParticleProcessMaterial? material)
     {
         var scale = material?.ScaleCurve;
-        if (_scale.NeedsBuild(scale, scale is null ? 0 : Hash(scale)))
+        var changed = _scale.NeedsBuild(scale, scale is null ? 0 : Hash(scale), out var cleared);
+        if (changed)
             for (var i = 0; i < Size; i++)
                 _scale.Values![i] = scale!.Sample(i / (Size - 1f));
-        Bake(_ramp, material?.ColorRamp);
-        Bake(_initial, material?.ColorInitialRamp);
+        changed |= cleared;
+        changed |= Bake(_ramp, material?.ColorRamp);
+        changed |= Bake(_initial, material?.ColorInitialRamp);
+        if (changed)
+            Version++;
     }
 
     /// <summary>The scale curve at <paramref name="t"/> (0..1); 1 without one.</summary>
@@ -46,11 +53,14 @@ internal sealed class ParticleCurveTables
     /// <summary>The initial colour ramp at <paramref name="t"/> (0..1); white without one.</summary>
     public Vector4 SampleColorInitialRamp(float t) => ColorInitialRamp is { } table ? Lerp(table, t) : Vector4.One;
 
-    private static void Bake(Table<Vector4> table, Gradient? gradient)
+    // True when the table changed (rebuilt or cleared).
+    private static bool Bake(Table<Vector4> table, Gradient? gradient)
     {
-        if (table.NeedsBuild(gradient, gradient is null ? 0 : Hash(gradient)))
+        var built = table.NeedsBuild(gradient, gradient is null ? 0 : Hash(gradient), out var cleared);
+        if (built)
             for (var i = 0; i < Size; i++)
                 table.Values![i] = gradient!.Sample(i / (Size - 1f));
+        return built || cleared;
     }
 
     private static float Lerp(float[] table, float t)
@@ -98,11 +108,14 @@ internal sealed class ParticleCurveTables
 
         public T[]? Values { get; private set; }
 
-        // True when the caller must fill Values: the source or its content changed. A null source clears the table.
-        public bool NeedsBuild(object? source, int hash)
+        // True when the caller must fill Values: the source or its content changed. A null source clears the table
+        // (`cleared`: it had one).
+        public bool NeedsBuild(object? source, int hash, out bool cleared)
         {
+            cleared = false;
             if (ReferenceEquals(source, _source) && hash == _hash && (source is null) == (Values is null))
                 return false;
+            cleared = source is null && Values is not null;
             _source = source;
             _hash = hash;
             Values = source is null ? null : _storage ??= new T[Size];

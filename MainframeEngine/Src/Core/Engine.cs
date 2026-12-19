@@ -721,6 +721,13 @@ public abstract class Engine : IDisposable
             {
                 crumbs?.BeginPassMark(GpuPass.Skinning);
                 Servers.Render?.SkinMeshes();
+            }
+
+            // ADR 0303: GPU particle simulation and instances, then games' compute passes (which may read them); the
+            // Skinning breadcrumb covers every compute before the shadows.
+            using (EngineMarkers.Particles.Auto())
+            {
+                Servers.Render?.SimulateParticles();
                 Servers.Render?.RecordCompute(ComputeStage.BeforeShadows); // docs/design/compute.md: games' compute passes
                 crumbs?.EndPassMark(GpuPass.Skinning);
             }
