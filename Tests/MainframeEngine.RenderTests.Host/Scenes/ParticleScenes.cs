@@ -269,6 +269,70 @@ public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(hos
 }
 
 /// <summary>
+/// Sorted smoke (ADR 0303, GPU particles phase 3): 400 nearly opaque, overlapping blended discs in strong colours, so a
+/// wrong back-to-front order shows as far colours over near ones. The emitter is on the GPU (the default target): its
+/// instances are sorted by view depth in compute.
+/// </summary>
+public sealed class ParticleSortedSmokeScene(HostOptions host) : RenderTestGame(host)
+{
+    protected override void LoadScene()
+    {
+        var scene = new Node3D { Name = nameof(ParticleSortedSmokeScene) };
+        var camera = new Camera3D { Name = "Camera", Position = new Vector3(1.2f, 1.6f, 3.2f) };
+        camera.LookAt(new Vector3(0f, 1f, 0f));
+        scene.AddChild(camera);
+        scene.AddChild(new GpuParticles3D
+        {
+            Name = "Smoke",
+            Amount = 400,
+            Lifetime = 4f,
+            Preprocess = 4f,
+            UseFixedSeed = true,
+            Seed = 21,
+            Position = new Vector3(0f, 0.6f, 0f),
+            DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+            DrawPass1 = new QuadMesh { Size = new Vector2(0.35f, 0.35f) },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = ShadingMode.Unshaded,
+                Transparency = AlphaMode.Blend,
+                VertexColorUseAsAlbedo = true,
+                BillboardMode = BillboardMode.Particles,
+                AlbedoTexture = ParticleFx.SoftDisc(),
+            },
+            ProcessMaterial = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+                EmissionSphereRadius = 0.5f,
+                Direction = Vector3.UnitY,
+                Spread = 40f,
+                InitialVelocityMin = 0.1f,
+                InitialVelocityMax = 0.25f,
+                Gravity = Vector3.Zero,
+                AngleMin = 0f,
+                AngleMax = 360f,
+                Color = new Vector4(1f, 1f, 1f, 0.95f),
+                ColorInitialRamp = new Gradient
+                {
+                    Offsets = [0f, 0.5f, 1f],
+                    Colors = [new Vector4(1f, 0.15f, 0.1f, 1f), new Vector4(0.1f, 0.9f, 0.2f, 1f), new Vector4(0.15f, 0.3f, 1f, 1f)],
+                },
+            },
+        });
+        Renderer.SetClearColor(0.03f, 0.03f, 0.04f);
+        Tree.ChangeScene(scene);
+    }
+
+    protected override void UpdateScene(in GameTime gameTime)
+    {
+    }
+
+    protected override void DisposeScene()
+    {
+    }
+}
+
+/// <summary>
 /// A rain box (ADR 0206): 4,000 velocity-aligned streaks (blended, sorted back to front) falling from a 12 × 12 m box
 /// over wet ground under an overcast sky, with distance fog. <c>--count n</c> sets the amount.
 /// </summary>

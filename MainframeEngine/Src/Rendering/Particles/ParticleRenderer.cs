@@ -197,13 +197,14 @@ internal sealed unsafe class ParticleRenderer : IDisposable
 
     /// <summary>
     /// The emitter's GPU simulation state for <paramref name="amount"/> slots, created or resized, with its draw arguments
-    /// following the draw pass's surfaces. Call after <see cref="Prepare"/>. Allocates only when something changes.
+    /// following the draw pass's surfaces and sort keys while a surface mixes. Call after <see cref="Prepare"/>. Allocates
+    /// only when something changes.
     /// </summary>
     public ParticleGpuEmitter PrepareGpu(ParticleDrawState state, int amount)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var surfaces = state.MeshEntry?.Gpu.Surfaces ?? [];
-        var gpu = state.Gpu = Simulator.Ensure(state.Gpu, amount, surfaces.Length);
+        var gpu = state.Gpu = Simulator.Ensure(state.Gpu, amount, surfaces.Length, sorted: state.Mixed);
         Span<uint> args = stackalloc uint[Math.Min(surfaces.Length, 12) * 5];
         for (var s = 0; s < args.Length / 5; s++)
         {

@@ -1,6 +1,7 @@
 // GPU particle simulation (ADR 0303, docs/design/particles-3d.md#gpu-simulation): the specification the CPU target
 // follows (ParticleSimulation3D, ParticleRandom, ParticleNoise, ParticleCurveTables), in 32-bit arithmetic, shared by
-// Particles/ParticleSimulate.vk.comp and Particles/ParticleInstances.vk.comp. Every struct matches its C# twin in
+// Particles/ParticleSimulate.vk.comp and Particles/ParticleInstances.vk.comp (ParticleSort.vk.comp has its own). Every
+// struct matches its C# twin in
 // Src/Rendering/Particles/ParticleSimulator.cs (std430).
 #pragma once
 
@@ -18,12 +19,32 @@ struct GpuParticle
     uint4 extra;             // x = spin (float bits), y = turbulence influence (float bits), zw = start colour RGBA16F
 };
 
-// One slot's schedule (8 bytes): when it next (re)starts on the emitter's clock, and that cycle.
+// One slot's schedule (8 bytes): when it next (re)starts on the emitter's clock, and that cycle. The cycle's top bit
+// marks a manual particle (EmitParticle): it lives its own life while its slot is not emitting.
 struct GpuSchedule
 {
     float next;
     uint cycle;
 };
+
+static const uint kScheduleManual = 0x80000000u;
+
+// One EmitParticle request (64 bytes; GpuParticles3D.EmitFlags in `flags`).
+struct GpuEmitRequest
+{
+    float4 positionScale;   // xyz the transform's origin, w = its X axis' length
+    float4 velocity;        // xyz, w unused
+    float4 color;           // straight sRGB
+    uint4 flags;            // x = EmitFlags, yzw unused
+};
+
+static const uint kEmitPosition = 1u;
+static const uint kEmitRotationScale = 2u;
+static const uint kEmitVelocity = 4u;
+static const uint kEmitColor = 8u;
+
+// The largest sort key: dead slots and the padding, sorted after every live one.
+static const uint kDeadKey = 0xffffffffu;
 
 // The process material, prepared on the CPU (ParticleSimulator.PackParams): bases and clamps are computed there with
 // the CPU target's own code, so both targets start from the same numbers.
@@ -48,6 +69,10 @@ struct GpuParticleParams
     float scaleTable[kTableSize];
     float4 rampTable[kTableSize];
     float4 initialTable[kTableSize];
+    float3 viewPosition;    // the sort camera (sorted emitters only, written every frame)
+    uint drawOrder;         // GpuParticles3D.DrawOrderEnum
+    float3 viewForward;
+    uint viewPad;
 };
 
 static const uint kParamsScaleCurve = 1u;
@@ -69,9 +94,9 @@ struct GpuParticlePush
     float4 emitterRow2;
     float4 gravityDt;       // xyz gravity in the particles' space, w = step length
     float baseTime;         // the emitter's clock before the run's first step
-    uint steps;
+    uint steps;             // manual mode: the request count; key mode: the padded key count
     uint flags;             // kPush* bits
-    uint counter;           // this emitter's first uint in the counter buffer (live, draw)
+    uint counter;           // this emitter's first uint in the counter buffer (live, drawn, free)
     uint amount;
     uint active;            // slots that emit (AmountRatio)
     uint seed;
@@ -79,7 +104,7 @@ struct GpuParticlePush
     float randomness;       // clamped
     float oneMinusExplosiveness;
     float interpolation;    // clamped
-    uint pad;
+    uint manualKey;         // manual mode: the first request's stream key
 };
 
 static const uint kPushEmitting = 1u;
@@ -89,6 +114,10 @@ static const uint kPushOneShot = 8u;
 static const uint kPushMaterial = 16u;
 static const uint kPushCountLive = 32u;
 static const uint kPushLocal = 64u;       // LocalCoords: emit in the emitter's space
+static const uint kPushSortKeys = 128u;   // instances: write (key, slot) pairs instead of appending
+static const uint kPushScatter = 256u;    // instances: write the sorted pairs' instances in order
+static const uint kPushCollectFree = 512u; // simulate: append dead slots to the free list (EmitParticle requests wait)
+static const uint kPushManual = 1024u;    // simulate: one thread per EmitParticle request, into a free slot
 
 [[vk::push_constant]] ConstantBuffer<GpuParticlePush> run;
 
@@ -222,7 +251,7 @@ float4 particleUnpackColor(uint2 p)
 
 [[vk::binding(0, 0)]] RWStructuredBuffer<GpuParticle> particles;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleParams> params;
-[[vk::binding(2, 0)]] RWStructuredBuffer<uint> counters; // per emitter: live, drawn, 2 unused
+[[vk::binding(2, 0)]] RWStructuredBuffer<uint> counters; // per emitter: live, drawn, free, unused
 
 float particleScaleAt(float t)
 {
