@@ -30,3 +30,8 @@ in one PR at the owner's request.
   asset page's cookies.
 - A fresh worktree needs `git submodule update --init --recursive` (Spine) before it builds.
 - `demo_loop.mfsong` looks unused once Sound FX is gone, but the editor's `readme-screenshots.qa` opens it: kept.
+
+## State changes
+
+- `state: add "The engine ships no sound synthesis: games bring recordings; mfe sfx renders placeholder WAVs (ADR 0304)."`
+- `milestones M7: edit row "Audio preview in the editor (FileSystem/inspector previews, ZzFX sound designer)": the engine no longer has ZzFX (ADR 0304); the sound designer leaves with the editor's follow-up`
