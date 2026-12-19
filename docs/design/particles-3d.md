@@ -170,13 +170,16 @@ switching restarts the emitter.
   the `BeforeShadows` compute stage, records every queued emitter: fill the counters; round by round, one dispatch per
   emitter per run (the kernel loops its steps), with one compute → compute barrier per round across all emitters; then
   the manual emissions (below); then the instance pass for the emitters some view sees (`BeginViews`/`AddView`: the
-  main camera and every rendered sub-viewport's), which appends interpolated, table-sampled, linear-colour
-  `ParticleInstance`s by an atomic counter, or writes sort keys; then the sort and scatter (below); then the live and
+  main camera and every rendered sub-viewport's), which writes interpolated, table-sampled, linear-colour
+  `ParticleInstance`s in slot order, or writes sort keys; then the sort and scatter (below); then the live and
   instance counts are copied into the readback buffer and each surface's `instanceCount`. One barrier to draw-indirect
   and vertex input closes the pass. GPU zones `Particles simulate`, `Particles instances` and `Particles sort`, CPU
   marker `Particles`.
-- **Sorting** (phase 3). Only an emitter with a mixed surface sorts: additive, opaque and cutout surfaces draw in the
-  atomics' order, which their blending or depth writes hide. Its instance pass writes one (key, slot) pair per padded
+- **Sorting** (phase 3). Only an emitter with a mixed surface sorts: additive, opaque and cutout surfaces draw in slot
+  order. Slot *i* writes `instances[i]`, a dead slot a zero-scale instance that draws nothing, and the instance count is
+  one past the last live slot (`InterlockedMax`). An atomic append drew in a different order each run, and additive
+  blending in another order rounds differently in the HDR target: two runs of the campfire differed by one level in
+  about 130 pixels. Godot draws every slot in slot order the same way. A mixed emitter's instance pass writes one (key, slot) pair per padded
   entry, ascending in draw order with the CPU target's keys: `ViewDepth` −dot(position − camera, forward) (farthest
   first), `Lifetime` the life left in seconds (oldest first), `ReverseLifetime` its negation, `Index` the slot. Float
   keys are mapped to order-preserving `uint`s, dead slots and padding get `0xFFFFFFFF`, and the live slots count the
