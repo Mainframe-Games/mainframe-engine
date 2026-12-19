@@ -85,6 +85,7 @@ public class ProfilerBenchmarks : IDisposable
     }
 
     [Benchmark(OperationsPerInvoke = Scopes)]
+    [OwnProcess] // the switch must be set before the profiler's first use in the process
     public void ScopeOff()
     {
         for (var i = 0; i < Scopes; i++)
