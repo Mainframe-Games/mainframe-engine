@@ -1,7 +1,7 @@
 # Plan: GPU particles, phase 1 — one specification and the CPU target
 
 **Status:** in progress
-**Docs:** [GPU particles proposal](../../docs/design/future/gpu-particles.md) (accepted 2026-12-19; phase 1 of its task
+**Docs:** [GPU particles proposal](../../docs/design/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 1 of its task
 list), [3D particles](../../docs/design/particles-3d.md), [ADR 0206](../decisions/0206-gpuparticles3d.md)
 **Started:** 2026-12-19
 

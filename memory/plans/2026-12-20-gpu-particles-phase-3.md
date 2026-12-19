@@ -1,7 +1,7 @@
 # Plan: GPU particles, phase 3 — sorting, manual emission, GPU by default
 
 **Status:** in progress
-**Docs:** [GPU particles proposal](../../docs/design/future/gpu-particles.md) (accepted 2026-12-19; phase 3 of its task
+**Docs:** [GPU particles proposal](../../docs/design/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 3 of its task
 list: "Sorting", "Passes per frame", the phase 3 scenarios), [3D particles](../../docs/design/particles-3d.md),
 [Compute](../../docs/design/compute.md), [ADR 0303](../decisions/0303-gpu-particle-simulation.md)
 **Started:** 2026-12-20

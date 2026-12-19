@@ -1,7 +1,7 @@
 # Plan: GPU particles, phase 2 — compute simulation and indirect draws
 
 **Status:** in progress
-**Docs:** [GPU particles proposal](../../docs/design/future/gpu-particles.md) (accepted 2026-12-19; phase 2 of its task
+**Docs:** [GPU particles proposal](../../docs/design/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 2 of its task
 list: "GPU buffers per emitter", "Passes per frame", "`ParticleProcessMaterial` on the GPU", "Platforms", the phase 2
 scenarios), [3D particles](../../docs/design/particles-3d.md), [Compute](../../docs/design/compute.md),
 [ADR 0303](../decisions/0303-gpu-particle-simulation.md), [ADR 0207](../decisions/0207-skeleton3d-animationplayer-compute-pre-skinning.md)

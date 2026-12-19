@@ -181,6 +181,32 @@ public class ParticleTests
         AssertSceneChecks(result);
     }
 
+    [Fact]
+    public void Gpu2DSimulationMatchesCpuReference() =>
+        AssertSceneChecks(HostRunner.Run("particles-2d-match", Output("particles-2d-match"), "--frames", "96", "--hidden"));
+
+    [Fact]
+    public void Gpu2DParticlesDrawIndirectAndAllocateNothingPerFrame()
+    {
+        // The draw checks run at frame 31, inside the warm-up; the measured window is the steady state.
+        const int warmup = 60, measured = 120;
+        var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
+            "particles-2d-draw", Output("particles-2d-draw"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"two GPU 2D emitters allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        AssertSceneChecks(result);
+    }
+
+    [Fact]
+    public void Particles2DMatchesGolden()
+    {
+        var result = HostRunner.Run("particles-2d", Output("particles-2d"), "--capture", $"{Frame}", "--hidden");
+
+        Gates.AssertValidationClean(result);
+        Gates.AssertMatchesGolden(result, Frame);
+    }
+
     // Bright, warm (red > blue) pixels: the flames.
     private static int WarmBrightPixels(PngImage image)
     {

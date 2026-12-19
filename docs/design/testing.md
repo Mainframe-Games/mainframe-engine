@@ -235,7 +235,9 @@ sequenceDiagram
   front of it, near plane 0.05 m; `DepthPrecisionTests.ReversedDepthResolvesDistantLayers` counts wall pixels inside
   the panel: every one of them on standard depth, none on reversed), `particles-campfire`
   and `particles-rain` (ADR 0206: additive flames and lit smoke with glow, `--count 1` glow off, `--count 2` TAA; 4,000
-  rain streaks) and `particles-stress` (the #120 budget: `--alloc` and `--perf` only; [3D particles → tests](particles-3d.md#tests)), `polygon2d-skin` (ADR 0202:
+  rain streaks), `particles-stress` (the #120 budget: `--alloc` and `--perf` only), the GPU target's self-checked
+  `particles-gpu-*` scenes and `particles-million`, and the 2D emitter's `particles-2d-match`, `particles-2d-draw` (the 0
+  B gate) and `particles-2d` (golden) (ADR 0303; [Particles → tests](particles-3d.md#tests)), `polygon2d-skin` (ADR 0202:
   a textured strip at rest and skinned to three bent bones, a vertex-coloured fan), `skinned` (ADR 0207: two imported
   skinned characters posed by their `AnimationPlayer`s with CSM and point shadows, an outline overlay and a hand-attached
   hammer and torch; self-checks the skinning dispatches and a pick on the raised hand; golden) and `skinned-crowd`

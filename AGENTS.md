@@ -129,12 +129,14 @@ repo's `just forest` runs `Forest Demo.app`).
   per-layer KTX2, up to 8192), `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`); clouds and cloud shadows
   on the physical sky (ADR 0297: `Rendering/Sky/CloudField.cs`, `Assets/Shaders/include/clouds.slang`, the baked field at set 0 binding 12,
   `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/design/clouds.md`)
-- Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, CPU, with
-  per-particle `ParticleRandom` streams and `ParticleCurveTables`; `ParticleSimulationTarget`, `ParticleState`),
-  `Scene/Nodes3D/GpuParticles3D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its own pipelines, not `MeshRenderer`;
-  `ParticleSimulator`: the GPU target's compute kernels `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/
-  `ParticleSort` (bitonic) with `include/particles.slang`, GPU `EmitParticle`, and indirect draws); see
-  `docs/design/particles-3d.md`
+- Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, the CPU
+  target of both nodes (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
+  `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`),
+  `Scene/Nodes3D/GpuParticles3D.cs`, `Scene/Nodes2D/GpuParticles2D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
+  own pipelines, not `MeshRenderer`; `ParticleSimulator`: the GPU target's compute kernels
+  `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/`ParticleSort` (bitonic) with `include/particles.slang`,
+  GPU `EmitParticle`, and indirect draws; 2D draws in the canvas, `Canvas/CanvasParticle.vk.vert`, one
+  `vkCmdDrawIndirect` per emitter); see `docs/design/particles-3d.md`
 - Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`Path3D`, `PathFollow3D`: progress, rotation modes, `Speed`;
   `PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by

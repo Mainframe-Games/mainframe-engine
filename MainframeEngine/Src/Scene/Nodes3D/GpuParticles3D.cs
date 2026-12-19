@@ -64,22 +64,10 @@ public class GpuParticles3D : VisualInstance3D
         Custom = 16,
     }
 
-    private readonly ParticleSimulation3D _simulation = new();
+    private readonly ParticleEmitterDriver _driver = new(); // the clock and the target (ADR 0303), shared with GpuParticles2D
     private ParticleDrawState? _draw;
-    private double _accumulator;
-    private float _interpolation = 1f;
-    private bool _preprocessPending = true;
-    private bool _restartPending;
     private uint _seed;
     private bool _seeded;
-
-    // The GPU path (ADR 0303): whether this emitter simulates on the GPU now, its clock and the schedule inputs its slots
-    // were last configured with.
-    private bool _onGpu;
-    private double _gpuClock;
-    private (int Amount, float Lifetime, float Explosiveness, float Randomness, uint Seed) _gpuSchedule;
-    private GpuEmitRequest[]? _emits; // EmitParticle requests waiting for the next GPU frame
-    private int _emitCount;
 
     public GpuParticles3D()
     {
@@ -102,7 +90,7 @@ public class GpuParticles3D : VisualInstance3D
             if (field == value)
                 return;
             field = value;
-            if (IsActive && (_onGpu ? _gpuClock > 0 : _simulation.Time > 0) && _simulation.Emitting)
+            if (IsActive && _driver.HasStarted && _driver.Emitting)
                 Restart();
         }
     }
@@ -169,10 +157,10 @@ public class GpuParticles3D : VisualInstance3D
     [Export]
     public bool Emitting
     {
-        get => _simulation.Emitting;
+        get => _driver.Emitting;
         set
         {
-            if (value == _simulation.Emitting)
+            if (value == _driver.Emitting)
                 return;
             if (value && OneShot)
             {
@@ -180,9 +168,9 @@ public class GpuParticles3D : VisualInstance3D
                 return;
             }
 
-            _simulation.Emitting = value;
+            _driver.Emitting = value;
             if (value && LiveCount == 0)
-                _preprocessPending = true;
+                _driver.PreprocessPending = true;
         }
     }
 
@@ -190,21 +178,19 @@ public class GpuParticles3D : VisualInstance3D
     /// Particles alive now; on the GPU, the count read back <see cref="IVulkanContext.MaxFramesInFlight"/> frames late (0
     /// until the first readback after a restart).
     /// </summary>
-    public int LiveCount => _onGpu ? GpuLiveCount : _simulation.LiveCount;
-
-    private int GpuLiveCount => _draw?.Gpu is { HasReadback: true } gpu && gpu.LiveEpoch == gpu.Epoch ? gpu.LiveCount : 0;
+    public int LiveCount => _driver.LiveCount(_draw?.Gpu);
 
     /// <summary>Whether this emitter simulates on the GPU now (tests, diagnostics).</summary>
-    internal bool SimulatesOnGpu => _onGpu;
+    internal bool SimulatesOnGpu => _driver.OnGpu;
 
     /// <summary>The GPU simulation's state while <see cref="SimulatesOnGpu"/> (render-test scenes).</summary>
-    internal ParticleGpuEmitter? GpuState => _onGpu ? _draw?.Gpu : null;
+    internal ParticleGpuEmitter? GpuState => _driver.OnGpu ? _draw?.Gpu : null;
 
     /// <summary>The simulation (render server, tests).</summary>
-    internal ParticleSimulation3D Simulation => _simulation;
+    internal ParticleSimulation3D Simulation => _driver.Simulation;
 
     /// <summary>How far between the last two steps particles are drawn (0..1; 1 without interpolation).</summary>
-    internal float InterpolationFraction => _interpolation;
+    internal float InterpolationFraction => _driver.Interpolation;
 
     /// <summary>Simulates without a render server (unit tests); a headless tree leaves particles inert.</summary>
     internal bool SimulateWithoutRenderer { get; set; }
@@ -222,24 +208,7 @@ public class GpuParticles3D : VisualInstance3D
         if (SimulationTarget != ParticleSimulationTarget.Cpu)
             throw new InvalidOperationException(
                 $"GetParticles reads CPU-simulated particles: set {nameof(SimulationTarget)} to {nameof(ParticleSimulationTarget)}.{nameof(ParticleSimulationTarget.Cpu)}.");
-        var toWorld = LocalCoords ? ModelMatrix : Matrix4x4.Identity;
-        var tables = _simulation.Tables;
-        var count = 0;
-        foreach (ref readonly var p in _simulation.Particles)
-        {
-            if (!p.Alive)
-                continue;
-            if (count == destination.Length)
-                break;
-            var life = p.Life > 0f ? p.Life : Lifetime;
-            var color = p.Color;
-            if (tables.ColorRamp is not null)
-                color *= tables.SampleColorRamp(Math.Clamp(p.Age / life, 0f, 1f));
-            destination[count++] = new ParticleState(Vector3.Transform(p.Position, toWorld),
-                Vector3.TransformNormal(p.Velocity, toWorld), p.Age, life, color);
-        }
-
-        return count;
+        return _driver.GetParticles(destination, LocalCoords ? ModelMatrix : Matrix4x4.Identity, Lifetime);
     }
 
     /// <summary>
@@ -250,26 +219,7 @@ public class GpuParticles3D : VisualInstance3D
     public void Restart()
     {
         _seeded = false;
-        _accumulator = 0;
-        _interpolation = 1f;
-        _preprocessPending = true;
-        _emitCount = 0; // as on the CPU, a restart ends particles emitted by hand before it
-        if (_onGpu)
-        {
-            _simulation.Emitting = true;
-            _restartPending = true; // the next simulate pass clears every slot: nothing is uploaded
-            return;
-        }
-
-        if (!IsActive)
-        {
-            _simulation.Emitting = true;
-            _restartPending = true; // inert: nothing is sized or simulated until there is a renderer
-            return;
-        }
-
-        _restartPending = false;
-        _simulation.Restart(Settings());
+        _driver.Restart(IsActive, IsActive && !_driver.OnGpu ? Settings() : default);
     }
 
     /// <summary>
@@ -288,26 +238,23 @@ public class GpuParticles3D : VisualInstance3D
             return;
         if (!WillSimulateOnGpu)
         {
-            _simulation.EmitManual(Settings(), transform, velocity, new Vector4(color.R, color.G, color.B, color.A), flags);
+            _driver.Simulation.EmitManual(Settings(), transform, velocity, new Vector4(color.R, color.G, color.B, color.A), flags);
             return;
         }
 
         if (ProcessMaterial is null)
             return;
-        _emits ??= new GpuEmitRequest[8];
-        if (_emitCount == _emits.Length)
-            Array.Resize(ref _emits, _emits.Length * 2);
-        _emits[_emitCount++] = new GpuEmitRequest
+        _driver.QueueEmit(new GpuEmitRequest
         {
             PositionScale = new Vector4(transform.Origin, transform.Basis.X.Length()),
             Velocity = new Vector4(velocity, 0f),
             Color = new Vector4(color.R, color.G, color.B, color.A),
             Flags = (uint)flags,
-        };
+        });
     }
 
     // Whether the next OnProcess runs this emitter on the GPU path.
-    private bool WillSimulateOnGpu => _onGpu || (_draw is not null && RenderServer?.Particles is not null &&
+    private bool WillSimulateOnGpu => _driver.OnGpu || (_draw is not null && RenderServer?.Particles is not null &&
         SimulationTarget == ParticleSimulationTarget.Gpu && !SimulateWithoutRenderer);
 
     protected override void OnProcess(in GameTime gameTime)
@@ -318,10 +265,10 @@ public class GpuParticles3D : VisualInstance3D
         var renderer = _draw is not null ? RenderServer?.Particles : null;
         renderer?.Prepare(_draw!, DrawPass1, MaterialOverride); // uploads join this frame (before it records)
         var gpu = renderer is not null && SimulationTarget == ParticleSimulationTarget.Gpu && !SimulateWithoutRenderer;
-        if (gpu != _onGpu)
-            SwitchPath(gpu);
+        if (_driver.SwitchPath(gpu) && _draw is not null)
+            RenderServer?.Particles?.ReleaseGpu(_draw);
         var seconds = gameTime.DeltaTime * Math.Max(SpeedScale, 0f);
-        if (_onGpu)
+        if (_driver.OnGpu)
         {
             AdvanceGpu(seconds, renderer!);
             return;
@@ -332,22 +279,9 @@ public class GpuParticles3D : VisualInstance3D
         Advance(seconds);
     }
 
-    // Moves the emitter between the CPU and GPU simulations: it starts over on the new one.
-    private void SwitchPath(bool gpu)
-    {
-        _onGpu = gpu;
-        _accumulator = 0;
-        _interpolation = 1f;
-        _preprocessPending = true;
-        _restartPending = true;
-        _gpuClock = 0;
-        _emitCount = 0;
-        if (!gpu && _draw is not null)
-            RenderServer?.Particles?.ReleaseGpu(_draw);
-    }
+    private ParticleClock Clock => new(FixedFps, Interpolate, Preprocess, OneShot);
 
-    // The GPU path's frame: the same clock, accumulator and preprocess rules as Advance and RunSteps, turned into runs of
-    // steps for the simulator instead of CPU steps; the one-shot end and the live count come from its readback.
+    // The GPU path's frame: the driver's runs of steps, then this emitter's draw order, world and culling box.
     private void AdvanceGpu(float seconds, ParticleRenderer renderer)
     {
         var amount = Math.Max(Amount, 0);
@@ -355,184 +289,21 @@ public class GpuParticles3D : VisualInstance3D
             return;
         var gpu = renderer.PrepareGpu(_draw!, amount);
         gpu.DrawOrder = DrawOrder;
-        var settings = Settings();
-        if (_restartPending)
-        {
-            _restartPending = false;
-            _gpuClock = 0;
-            _simulation.Emitting = true;
-            gpu.Epoch++;
-            gpu.PendingFlags |= GpuParticlePush.Clear | GpuParticlePush.Reconfigure;
-        }
-
-        var schedule = (settings.Amount, settings.Lifetime, settings.Explosiveness, settings.Randomness, settings.Seed);
-        if (schedule != _gpuSchedule)
-        {
-            _gpuSchedule = schedule;
-            gpu.PendingFlags |= GpuParticlePush.Reconfigure; // ParticleSimulation3D.Configure: from the current clock
-        }
-
-        // A one-shot is over once a readback taken after every slot's first start shows nothing alive.
-        if (OneShot && _simulation.Emitting && gpu.HasReadback && gpu.LiveEpoch == gpu.Epoch && gpu.LiveCount == 0 &&
-            gpu.LiveClock >= LastFirstStart(settings))
-        {
-            _simulation.Emitting = false;
+        var (finished, run) = _driver.AdvanceGpu(gpu, seconds, Settings(), Clock);
+        if (finished)
             Finished?.Invoke();
-        }
-
-        if (_preprocessPending)
-        {
-            _preprocessPending = false;
-            if (Preprocess > 0f && _simulation.Emitting)
-                RunGpuSteps(gpu, Preprocess, preprocess: true);
-        }
-
-        for (var i = 0; i < _emitCount; i++)
-            gpu.AddEmit(_emits![i]);
-        _emitCount = 0;
-
-        // Idle once a readback after every hand-emitted particle shows nothing alive.
-        var idle = !_simulation.Emitting && GpuLiveCount == 0 && gpu.HasReadback && gpu.LiveEpoch == gpu.Epoch && gpu.PendingFlags == 0 &&
-            gpu.EmitCount == 0 && gpu.LiveFrame >= gpu.EmitFrame;
-        if (idle)
-            return; // nothing to move or draw (the clock waits too)
-        RunGpuSteps(gpu, seconds, preprocess: false);
-
-        var m = settings.Emitter;
-        ref var frame = ref gpu.Frame;
-        frame.Row0 = new Vector4(m.M11, m.M21, m.M31, m.M41);
-        frame.Row1 = new Vector4(m.M12, m.M22, m.M32, m.M42);
-        frame.Row2 = new Vector4(m.M13, m.M23, m.M33, m.M43);
-        var gravity = ProcessMaterial is { } material ? ParticleSimulation3D.GravityOf(material, settings) : Vector3.Zero;
-        frame.GravityDt = new Vector4(gravity, 0f);
-        frame.Flags = (_simulation.Emitting ? GpuParticlePush.Emitting : 0) | (OneShot ? GpuParticlePush.OneShot : 0) |
-            (ProcessMaterial is not null ? GpuParticlePush.Material : 0) | (LocalCoords ? GpuParticlePush.Local : 0);
-        frame.Active = (uint)Math.Ceiling(settings.Amount * Math.Clamp(settings.AmountRatio, 0f, 1f));
-        frame.Seed = settings.Seed;
-        frame.Lifetime = settings.Lifetime;
-        frame.Randomness = Math.Clamp(settings.Randomness, 0f, 1f);
-        frame.OneMinusExplosiveness = (float)(1.0 - Math.Clamp(settings.Explosiveness, 0f, 1f));
-        frame.Interpolation = Math.Clamp(_interpolation, 0f, 1f);
-        _simulation.Tables.Refresh(ProcessMaterial);
-        gpu.Tables = _simulation.Tables;
-        gpu.Constants = GpuParticleConstants.From(ProcessMaterial, _simulation.Tables);
-        gpu.Clock = _gpuClock;
+        if (!run)
+            return;
         gpu.World = VisualWorld;
         gpu.Bounds = VisibilityAabb.IsEmpty ? Aabb.Empty : VisibilityAabb.Transform(ModelMatrix);
         renderer.Simulator.Queue(gpu);
     }
 
-    // Every slot's first start is at most this (ParticleSimulation3D.Phase with the largest jitter).
-    private static double LastFirstStart(in ParticleEmitterSettings s) =>
-        s.Lifetime * (s.Amount - 1 + (double)Math.Clamp(s.Randomness, 0f, 1f)) / s.Amount * (1.0 - Math.Clamp(s.Explosiveness, 0f, 1f));
-
-    private void RunGpuSteps(ParticleGpuEmitter gpu, float seconds, bool preprocess)
-    {
-        if (seconds <= 0f)
-            return;
-        if (FixedFps > 0)
-        {
-            var step = 1.0 / FixedFps;
-            _accumulator += seconds;
-            if (!preprocess && _accumulator > 0.25)
-                _accumulator = 0.25;
-            var steps = 0;
-            while (_accumulator >= step)
-            {
-                _accumulator -= step;
-                steps++;
-            }
-
-            AddGpuRun(gpu, steps, (float)step);
-            _interpolation = Interpolate && !preprocess ? (float)(_accumulator / step) : 1f;
-            if (preprocess)
-                _accumulator = 0;
-            return;
-        }
-
-        // Steps of at most 1/30 s, as RunSteps: whole ones, then the remainder.
-        var whole = 0;
-        var remainder = 0f;
-        while (seconds > 0f)
-        {
-            var dt = Math.Min(seconds, 1f / 30f);
-            seconds -= dt;
-            if (dt == 1f / 30f)
-                whole++;
-            else
-                remainder = dt;
-        }
-
-        AddGpuRun(gpu, whole, 1f / 30f);
-        AddGpuRun(gpu, remainder > 0f ? 1 : 0, remainder);
-        _interpolation = 1f;
-    }
-
-    // Queues a run starting at the clock and advances the clock as ParticleSimulation3D.Step does (a float step at a time).
-    private void AddGpuRun(ParticleGpuEmitter gpu, int steps, float dt)
-    {
-        if (steps <= 0 || dt <= 0f)
-            return;
-        gpu.AddRun(steps, dt, _gpuClock);
-        for (var i = 0; i < steps; i++)
-            _gpuClock += dt;
-    }
-
     /// <summary>Advances the simulation by <paramref name="seconds"/> (already scaled by <see cref="SpeedScale"/>).</summary>
     internal void Advance(float seconds)
     {
-        if (_restartPending)
-        {
-            _restartPending = false;
-            _simulation.Restart(Settings());
-        }
-
-        if (_preprocessPending)
-        {
-            _preprocessPending = false;
-            if (Preprocess > 0f && _simulation.Emitting)
-                RunSteps(Preprocess, preprocess: true);
-        }
-
-        if (!_simulation.Emitting && _simulation.LiveCount == 0)
-            return; // idle: nothing to move (the clock waits too)
-        RunSteps(seconds, preprocess: false);
-    }
-
-    private void RunSteps(float seconds, bool preprocess)
-    {
-        if (seconds <= 0f)
-            return;
-        var settings = Settings();
-        if (FixedFps > 0)
-        {
-            var step = 1.0 / FixedFps;
-            _accumulator += seconds;
-            if (!preprocess && _accumulator > 0.25)
-                _accumulator = 0.25; // a long frame catches up a quarter second at most
-            while (_accumulator >= step)
-            {
-                _accumulator -= step;
-                if (_simulation.Step(settings, (float)step))
-                    Finished?.Invoke();
-            }
-
-            _interpolation = Interpolate && !preprocess ? (float)(_accumulator / step) : 1f;
-            if (preprocess)
-                _accumulator = 0;
-            return;
-        }
-
-        // Steps of at most 1/30 s keep preprocessing and long frames stable.
-        while (seconds > 0f)
-        {
-            var dt = Math.Min(seconds, 1f / 30f);
-            seconds -= dt;
-            if (_simulation.Step(settings, dt))
-                Finished?.Invoke();
-        }
-
-        _interpolation = 1f;
+        if (_driver.AdvanceCpu(seconds, Settings(), Clock))
+            Finished?.Invoke();
     }
 
     private ParticleEmitterSettings Settings()
@@ -576,13 +347,13 @@ public class GpuParticles3D : VisualInstance3D
         if (_draw is not null)
             RenderServer?.Particles?.Release(_draw);
         _draw = null;
-        _onGpu = false; // back in a tree, the emitter starts over on whichever path it takes
+        _driver.Detach(); // back in a tree, the emitter starts over on whichever path it takes
         base.ReleaseRenderResources();
     }
 
     public override void Draw(in ICamera camera, in LightEnvironment lightEnvironment)
     {
-        if (_draw is null || (!_onGpu && _simulation.LiveCount == 0) || RenderServer?.Particles is not { } renderer)
+        if (_draw is null || (!_driver.OnGpu && _driver.Simulation.LiveCount == 0) || RenderServer?.Particles is not { } renderer)
             return;
         renderer.Draw(_draw, this, camera);
     }

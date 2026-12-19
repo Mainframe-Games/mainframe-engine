@@ -5,6 +5,9 @@
 // amount, lifetime, explosiveness, randomness or seed) before the first step. The run's last chunk counts the live
 // slots into the emitter's counter, and appends the dead ones to the free list when EmitParticle requests wait.
 //
+// Planar mode (kPushPlanar, GpuParticles2D): the same streams in the XY plane — z = 0, the spheres a disc and a circle,
+// the spread one angle around the direction's, the turbulence flow's z dropped.
+//
 // Manual mode (kPushManual, after the simulate pass): one thread per EmitParticle request. Request r takes free slot r,
 // or is dropped when fewer slots are free (Godot's GPU behaviour); its particle is ParticleSimulation3D.EmitManual's.
 
@@ -39,6 +42,11 @@ float3 transformNormal(float3 v)
     return float3(dot(run.emitterRow0.xyz, v), dot(run.emitterRow1.xyz, v), dot(run.emitterRow2.xyz, v));
 }
 
+bool planar()
+{
+    return (run.flags & kPushPlanar) != 0u;
+}
+
 float3 emissionShape(inout ParticleStream random)
 {
     switch (params[0].shapeFlags.x)
@@ -48,7 +56,7 @@ float3 emissionShape(inout ParticleStream random)
         float x = random.nextFloat() * 2.0 - 1.0;
         float y = random.nextFloat() * 2.0 - 1.0;
         float z = random.nextFloat() * 2.0 - 1.0;
-        return float3(x, y, z) * params[0].boxExtents.xyz;
+        return float3(x, y, planar() ? 0.0 : z) * params[0].boxExtents.xyz;
     }
     case kShapeSphere:
     case kShapeSphereSurface:
@@ -56,6 +64,9 @@ float3 emissionShape(inout ParticleStream random)
         float z = random.nextFloat() * 2.0 - 1.0;
         float a = random.nextFloat() * kTau;
         float u = random.nextFloat();
+        bool surface = params[0].shapeFlags.x == kShapeSphereSurface;
+        if (planar())
+            return float3(cos(a), sin(a), 0.0) * ((surface ? 1.0 : sqrt(u)) * params[0].boxExtents.w);
         float r = sqrt(max(0.0, 1.0 - z * z));
         float3 onSphere = float3(r * cos(a), r * sin(a), z);
         float radius = params[0].shapeFlags.x == kShapeSphere ? pow(u, 1.0 / 3.0) : 1.0;
@@ -68,7 +79,8 @@ float3 emissionShape(inout ParticleStream random)
         float inner = params[0].ringW.w;
         float radius = sqrt(random.nextFloat() * (outer * outer - inner * inner) + inner * inner);
         float h = (random.nextFloat() - 0.5) * params[0].ringAxis.w;
-        return (params[0].ringU.xyz * cos(a) + params[0].ringW.xyz * sin(a)) * radius + params[0].ringAxis.xyz * h;
+        float3 p = (params[0].ringU.xyz * cos(a) + params[0].ringW.xyz * sin(a)) * radius + params[0].ringAxis.xyz * h;
+        return planar() ? float3(p.xy, 0.0) : p;
     }
     default:
         return float3(0.0);
@@ -80,6 +92,11 @@ float3 spreadDirection(inout ParticleStream random)
     float spread = params[0].binormal.w * kDegToRad;
     float a1 = (random.nextFloat() * 2.0 - 1.0) * spread;
     float a2 = (random.nextFloat() * 2.0 - 1.0) * spread * params[0].normal.w;
+    if (planar())
+    {
+        float angle = params[0].forward.w + a1;
+        return float3(cos(angle), sin(angle), 0.0);
+    }
     float s1 = sin(a1), c1 = cos(a1);
     float s2 = sin(a2), c2 = cos(a2);
     float zFactor = c2 / max(1e-4, sqrt(abs(c2)));
@@ -133,6 +150,8 @@ float3 turbulence(float3 velocity, float3 position, float influence, float time,
     float scale = params[0].turbulence.y;
     float3 at = position / scale + params[0].turbulenceSpeed.xyz * (time / scale);
     float3 flow = particleFlow(at, time * params[0].turbulence.z, params[0].turbulence.x);
+    if (planar())
+        flow = dot(flow.xy, flow.xy) > 1e-10 ? float3(normalize(flow.xy), 0.0) : float3(0.0);
     if (all(flow == float3(0.0)))
         return velocity;
     float t = 1.0 - pow(1.0 - clamp(influence, 0.0, 1.0), dt * 60.0);
@@ -197,6 +216,12 @@ void emit(inout Live p, float age, float time, inout ParticleStream random)
     {
         origin = transformPoint(origin);
         velocity = transformNormal(velocity);
+    }
+
+    if (planar())
+    {
+        origin.z = 0.0;
+        velocity.z = 0.0;
     }
 
     p.position = origin;

@@ -34,7 +34,11 @@ public enum CanvasPrimitive : byte
 /// A run of indices in a <see cref="CanvasDrawList"/> sharing a texture and a primitive type. <see cref="Tile"/> forces
 /// repeat sampling (Godot's <c>CANVAS_RECT_TILE</c>, from <c>draw_texture_rect(..., tile: true)</c>).
 /// </summary>
-public readonly record struct CanvasDrawCommand(Texture2D? Texture, CanvasPrimitive Primitive, int FirstIndex, int IndexCount, bool Tile = false);
+public readonly record struct CanvasDrawCommand(Texture2D? Texture, CanvasPrimitive Primitive, int FirstIndex, int IndexCount, bool Tile = false)
+{
+    /// <summary>A GPU particle emitter's instances, drawn indirectly with <see cref="Texture"/> (no vertices or indices; ADR 0303).</summary>
+    internal ParticleGpuEmitter? Particles { get; init; }
+}
 
 /// <summary>
 /// The commands a <see cref="CanvasItem"/> recorded in its last draw (Godot's per-item command list): vertices in the
@@ -141,7 +145,8 @@ public sealed class CanvasDrawList
         if (CommandCount > 0)
         {
             ref var last = ref _commands[CommandCount - 1];
-            if (ReferenceEquals(last.Texture, texture) && last.Primitive == primitive && last.Tile == tile && last.FirstIndex + last.IndexCount == firstIndex)
+            if (last.Particles is null && ReferenceEquals(last.Texture, texture) && last.Primitive == primitive && last.Tile == tile &&
+                last.FirstIndex + last.IndexCount == firstIndex)
             {
                 last = last with { IndexCount = last.IndexCount + indices.Length };
                 return;
@@ -150,6 +155,27 @@ public sealed class CanvasDrawList
 
         Ensure(ref _commands, CommandCount + 1);
         _commands[CommandCount++] = new CanvasDrawCommand(texture, primitive, firstIndex, indices.Length, tile);
+    }
+
+    /// <summary>
+    /// Adds a GPU particle emitter's draw (<see cref="GpuParticles2D"/>): its instances, each <paramref name="texture"/>
+    /// centred on the particle, drawn by the canvas renderer with one indirect draw. <paramref name="bounds"/> (local, through
+    /// <see cref="DrawTransform"/>) stand for the particles in the item's bounds.
+    /// </summary>
+    internal void AddParticles(Texture2D texture, ParticleGpuEmitter emitter, Rect2 bounds)
+    {
+        var transform = DrawTransform;
+        ReadOnlySpan<Vector2> corners = [bounds.Position, bounds.Position + new Vector2(bounds.Size.X, 0f), bounds.End,
+            bounds.Position + new Vector2(0f, bounds.Size.Y)];
+        foreach (var corner in corners)
+        {
+            var p = transform.TransformPoint(corner);
+            _min = Vector2.Min(_min, p);
+            _max = Vector2.Max(_max, p);
+        }
+
+        Ensure(ref _commands, CommandCount + 1);
+        _commands[CommandCount++] = new CanvasDrawCommand(texture, CanvasPrimitive.Triangles, IndexCount, 0) { Particles = emitter };
     }
 
     /// <summary>Adds a quad (corners in order a, b, c, d; triangles a-b-c and a-c-d, as Godot's rect instances).</summary>

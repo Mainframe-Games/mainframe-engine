@@ -34,6 +34,15 @@ public struct CanvasBatch
 
     /// <summary>The frame lights (<see cref="CanvasFrame.Lights"/> indices, one bit each) that light this batch.</summary>
     public uint LightMask;
+
+    /// <summary>
+    /// A GPU particle emitter drawn indirectly (ADR 0303; no indices): its instances in canvas space through
+    /// <see cref="CanvasTransform"/>, or the emitter's through <see cref="Model"/> as well, tinted by <see cref="Modulate"/>.
+    /// </summary>
+    internal ParticleGpuEmitter? Particles;
+
+    /// <summary>The item's modulate (<see cref="Particles"/> batches; other batches bake it into their vertices).</summary>
+    internal Vector4 Modulate;
 }
 
 /// <summary>One 2D light of the frame in the light block's layout (canvas_lights.slang).</summary>
@@ -232,6 +241,29 @@ public sealed class CanvasFrame
             {
                 var command = commands[c];
                 var sampler = SamplerFor(culled.Filter, command.Tile ? CanvasTextureRepeat.Enabled : culled.Repeat);
+                if (command.Particles is { } particles)
+                {
+                    // Its own batch, never merged: local particles go through the item's canvas transform, world ones not.
+                    var localParticles = (particles.CanvasFlags & ParticleGpuEmitter.CanvasLocal) != 0;
+                    _batches.Add(new CanvasBatch
+                    {
+                        FirstIndex = IndexCount,
+                        Texture = command.Texture,
+                        Sampler = sampler,
+                        Primitive = CanvasPrimitive.Triangles,
+                        Material = culled.Material,
+                        Blend = blend,
+                        CanvasModulate = canvasModulate,
+                        Model = localParticles ? canvasInverse * culled.Transform : Transform2D.Identity,
+                        CanvasTransform = canvasTransform,
+                        LocalVertices = true,
+                        LightMask = lightMask,
+                        Particles = particles,
+                        Modulate = modulate,
+                    });
+                    continue;
+                }
+
                 var firstIndex = IndexCount;
                 EnsureIndices(IndexCount + command.IndexCount);
                 for (var k = 0; k < command.IndexCount; k++)
