@@ -553,25 +553,23 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
 
     private void UpdateMillion()
     {
-        var profiler = Vulkan.GpuProfiler;
-        if (_frame is > 60 and <= 180)
-        {
-            _simulateMs += profiler.LastMilliseconds(EngineMarkers.GpuParticlesSimulate);
-            _instancesMs += profiler.LastMilliseconds(EngineMarkers.GpuParticlesInstances);
-            _timedFrames++;
-        }
-
-        if (_frame != 180)
+        // Timed and checked from 1 s (every slot started) to the end of the run, whose length the host sets (a CPU device
+        // measures fewer --alloc frames); reported from DisposeScene, so nothing here allocates inside the window.
+        if (_frame <= 60)
             return;
-        _checked = true; // reported from DisposeScene: nothing here allocates inside an --alloc window
-        if (_gpu.LiveCount < 900_000)
-            Fail($"{_gpu.LiveCount} of 1,000,000 alive");
+        var profiler = Vulkan.GpuProfiler;
+        _simulateMs += profiler.LastMilliseconds(EngineMarkers.GpuParticlesSimulate);
+        _instancesMs += profiler.LastMilliseconds(EngineMarkers.GpuParticlesInstances);
+        _timedFrames++;
+        _checked = true;
     }
 
     protected override void DisposeScene()
     {
         if (check == ParticleGpuCheck.Million && _timedFrames > 0)
         {
+            if (_gpu.LiveCount < 900_000)
+                Fail($"{_gpu.LiveCount} of 1,000,000 alive");
             var simulate = _simulateMs / _timedFrames;
             var instances = _instancesMs / _timedFrames;
             Console.WriteLine($"Particle million: {_gpu.LiveCount} alive; GPU simulate {simulate:0.000} ms + instances {instances:0.000} ms = " +
