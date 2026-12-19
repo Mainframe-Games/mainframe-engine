@@ -39,6 +39,7 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker GpuSkinning = Gpu("Skinning");
     public static readonly ProfilerMarker GpuParticlesSimulate = Gpu("Particles simulate");
     public static readonly ProfilerMarker GpuParticlesInstances = Gpu("Particles instances");
+    public static readonly ProfilerMarker GpuParticlesSort = Gpu("Particles sort");
     public static readonly ProfilerMarker GpuShadows = Gpu("Shadows");
     public static readonly ProfilerMarker GpuOffscreen = Gpu("Offscreen");
     public static readonly ProfilerMarker GpuPicking = Gpu("Picking");

@@ -105,10 +105,46 @@ internal struct GpuParticlePush
     public float Randomness;
     public float OneMinusExplosiveness;
     public float Interpolation;
+    public uint ManualKey;
+
+    public const uint Emitting = 1, Clear = 2, Reconfigure = 4, OneShot = 8, Material = 16, CountLive = 32, Local = 64,
+        SortKeys = 128, Scatter = 256, CollectFree = 512, Manual = 1024;
+}
+
+/// <summary>One <see cref="GpuParticles3D.EmitParticle"/> request (<c>GpuEmitRequest</c>, 64 bytes).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpuEmitRequest
+{
+    public Vector4 PositionScale;  // xyz the transform's origin, w = its X axis' length
+    public Vector4 Velocity;
+    public Vector4 Color;          // straight sRGB
+    public uint Flags, Pad0, Pad1, Pad2; // GpuParticles3D.EmitFlags
+
+    public const int Size = 64;
+}
+
+/// <summary>The sort camera at the end of the params buffer (<c>GpuParticleParams</c>' view block, 32 bytes).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpuParticleView
+{
+    public Vector3 Position;
+    public uint DrawOrder;         // GpuParticles3D.DrawOrderEnum
+    public Vector3 Forward;
     public uint Pad;
 
-    public const uint Emitting = 1, Clear = 2, Reconfigure = 4, OneShot = 8, Material = 16, CountLive = 32, Local = 64;
+    public const int Size = 32;
 }
+
+/// <summary>The push block of <c>Particles/ParticleSort.vk.comp</c> (16 bytes): one pass of the bitonic sort.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal readonly record struct ParticleSortPass(uint Count, uint K, uint J, uint Mode)
+{
+    public const uint LocalSort = 0, Global = 1, LocalMerge = 2;
+}
+
+/// <summary>The buffers an emitter's descriptor sets of one frame slot point at (rewritten when one changes).</summary>
+internal readonly record struct SetBuffers(ulong State, ulong Schedule, ulong Params, ulong Counters, ulong Instances, ulong Keys,
+    ulong Free, ulong Requests);
 
 /// <summary>A run of equal steps the node asked for this frame.</summary>
 internal readonly record struct ParticleRun(int Steps, float Dt, double Start);
@@ -125,12 +161,15 @@ internal sealed class ParticleGpuEmitter
     public const int MaxRuns = 8;
 
     public int Amount;
-    public GpuBuffer? State, Schedule, Instances, Args;
+    public GpuBuffer? State, Schedule, Instances, Args, Free;
+    public GpuBuffer? Keys;                  // (key, slot) pairs, SortCount of them, while the emitter sorts
+    public int SortCount;                    // the padded key count (a power of two ≥ ParticleSimulator.SortBlock); 0: no sort
     public readonly GpuBuffer?[] Params = new GpuBuffer?[Slots];
+    public readonly GpuBuffer?[] Requests = new GpuBuffer?[Slots];
     public readonly DescriptorSet[] SimulateSets = new DescriptorSet[Slots];
     public readonly DescriptorSet[] InstanceSets = new DescriptorSet[Slots];
-    public readonly (ulong State, ulong Schedule, ulong Params, ulong Counters, ulong Instances)[] SetBuffers =
-        new (ulong, ulong, ulong, ulong, ulong)[Slots];
+    public readonly DescriptorSet[] SortSets = new DescriptorSet[Slots];
+    public readonly SetBuffers[] WrittenSets = new SetBuffers[Slots];
     public DescriptorPool Pool;
     public int Counter = -1;
 
@@ -145,7 +184,16 @@ internal sealed class ParticleGpuEmitter
     public ParticleCurveTables? Tables;
     public World3D? World;
     public Aabb Bounds = Aabb.Empty;         // world space; empty: never culled
+    public bool Sorted;                      // a surface mixes: instances are sorted (Ensure sizes the keys)
+    public int Visible = -1;                 // this dispatch: the sort camera's view, or -1 when no view sees it
+    public GpuParticles3D.DrawOrderEnum DrawOrder;
     public bool Queued;
+
+    // EmitParticle requests for the next dispatch, and the stream key of the next one.
+    public GpuEmitRequest[] Emits = new GpuEmitRequest[16];
+    public int EmitCount;
+    public uint EmitKey;
+    public ulong EmitFrame;                  // the last dispatch that emitted by hand (its readback counts them)
 
     // Written by the dispatch.
     public ulong WrittenFrame = ulong.MaxValue; // the frame whose instances and arguments are current
@@ -163,12 +211,24 @@ internal sealed class ParticleGpuEmitter
     public int LiveCount;
     public double LiveClock;
     public int LiveEpoch = -1;
+    public ulong LiveFrame;                  // the dispatch the count is from
     public bool HasReadback;
 
     // Test capture (render-test scenes): the state copied after a dispatch, decoded when its slot comes round.
     public Action<Particle3D[]>? CaptureCallback;
     public GpuBuffer? CaptureBuffer;
     public readonly Action<Particle3D[]>?[] CaptureCallbacks = new Action<Particle3D[]>?[Slots];
+    public Action<ParticleInstance[]>? InstanceCaptureCallback;
+    public GpuBuffer? InstanceCaptureBuffer;
+    public readonly Action<ParticleInstance[]>?[] InstanceCaptureCallbacks = new Action<ParticleInstance[]>?[Slots];
+
+    /// <summary>Queues one <see cref="GpuParticles3D.EmitParticle"/> request (grows, allocating, only past its capacity).</summary>
+    public void AddEmit(in GpuEmitRequest request)
+    {
+        if (EmitCount == Emits.Length)
+            Array.Resize(ref Emits, Emits.Length * 2);
+        Emits[EmitCount++] = request;
+    }
 
     /// <summary>Adds a run (dropped, with its steps, when <see cref="MaxRuns"/> are queued: the frames were not rendered).</summary>
     public void AddRun(int steps, float dt, double start)
@@ -185,8 +245,11 @@ internal sealed class ParticleGpuEmitter
 /// the <see cref="ComputeStage.BeforeShadows"/> passes, <see cref="Dispatch"/> records every queued emitter phase by
 /// phase with one barrier per phase across all of them: zero the counters and write the draw arguments, simulate
 /// (<c>Particles/ParticleSimulate.vk.comp</c>, runs split into chunks of at most <see cref="MaxStepsPerDispatch"/> steps,
-/// a barrier between chunk rounds), append the visible emitters' instances (<c>Particles/ParticleInstances.vk.comp</c>),
-/// copy each draw count into its emitter's arguments and every count into this frame slot's readback buffer.
+/// a barrier between chunk rounds), emit the <see cref="GpuParticles3D.EmitParticle"/> requests into free slots (the
+/// same kernel), write the visible emitters' instances (<c>Particles/ParticleInstances.vk.comp</c>): appended, or for an
+/// emitter with a mixed surface as sort keys that <c>Particles/ParticleSort.vk.comp</c> sorts (a bitonic sort, a barrier
+/// between rounds of passes) before a scatter writes them in order; then copy each draw count into its emitter's
+/// arguments and every count into this frame slot's readback buffer.
 /// </summary>
 /// <remarks>Render thread only. Steady-state frames allocate nothing.</remarks>
 internal sealed unsafe class ParticleSimulator : IDisposable
@@ -195,12 +258,15 @@ internal sealed unsafe class ParticleSimulator : IDisposable
     private const uint GroupSize = 64;
     public const int MaxStepsPerDispatch = 256;
     public const int ArgsStride = 20; // VkDrawIndexedIndirectCommand
-    private const int CountersPerEmitter = 4;
-    private static readonly int ParamsSize = GpuParticleConstants.Size + ParticleCurveTables.Size * (4 + 16 + 16);
+    public const int SortBlock = 1024; // ParticleSort.vk.comp's pairs per group
+    private const uint SortThreads = 128;
+    private const int CountersPerEmitter = 4; // live, drawn, free, unused
+    private static readonly int ViewOffset = GpuParticleConstants.Size + ParticleCurveTables.Size * (4 + 16 + 16);
+    private static readonly int ParamsSize = ViewOffset + GpuParticleView.Size;
 
     private readonly IVulkanContext _ctx;
-    private readonly ComputeShader _simulateShader, _instanceShader;
-    private readonly ComputeKernel _simulate, _instances;
+    private readonly ComputeShader _simulateShader, _instanceShader, _sortShader;
+    private readonly ComputeKernel _simulate, _instances, _sort;
     private readonly GpuBuffer?[] _readback = new GpuBuffer?[Slots];
     private readonly List<ParticleGpuEmitter> _emitters = [];
     private readonly Stack<int> _freeCounters = new();
@@ -210,6 +276,7 @@ internal sealed unsafe class ParticleSimulator : IDisposable
     private int _queueCount;
     private World3D?[] _viewWorlds = new World3D?[4];
     private Frustum[] _viewFrustums = new Frustum[4];
+    private GpuParticleView[] _views = new GpuParticleView[4];
     private int _viewCount;
     private bool _disposed;
 
@@ -219,14 +286,19 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         // Built by build/Shaders.targets (no reflection file): the layouts as the kernels declare them.
         _simulateShader = new ComputeShader("Shaders/Particles/ParticleSimulate.vk.comp.spv", new ComputeShaderLayout(
             [new ComputeBufferSlot("particles", 0, ReadOnly: false), new ComputeBufferSlot("params", 1, ReadOnly: true),
-             new ComputeBufferSlot("counters", 2, ReadOnly: false), new ComputeBufferSlot("schedule", 3, ReadOnly: false)],
+             new ComputeBufferSlot("counters", 2, ReadOnly: false), new ComputeBufferSlot("schedule", 3, ReadOnly: false),
+             new ComputeBufferSlot("freeSlots", 4, ReadOnly: false), new ComputeBufferSlot("requests", 5, ReadOnly: true)],
             sizeof(GpuParticlePush), (int)GroupSize, 1, 1), "particle simulation");
         _instanceShader = new ComputeShader("Shaders/Particles/ParticleInstances.vk.comp.spv", new ComputeShaderLayout(
             [new ComputeBufferSlot("particles", 0, ReadOnly: true), new ComputeBufferSlot("params", 1, ReadOnly: true),
-             new ComputeBufferSlot("counters", 2, ReadOnly: false), new ComputeBufferSlot("instances", 3, ReadOnly: false)],
+             new ComputeBufferSlot("counters", 2, ReadOnly: false), new ComputeBufferSlot("instances", 3, ReadOnly: false),
+             new ComputeBufferSlot("sortKeys", 4, ReadOnly: false)],
             sizeof(GpuParticlePush), (int)GroupSize, 1, 1), "particle instances");
+        _sortShader = new ComputeShader("Shaders/Particles/ParticleSort.vk.comp.spv", new ComputeShaderLayout(
+            [new ComputeBufferSlot("keys", 0, ReadOnly: false)], sizeof(ParticleSortPass), (int)SortThreads, 1, 1), "particle sort");
         _simulate = _simulateShader.Kernel(ctx);
         _instances = _instanceShader.Kernel(ctx);
+        _sort = _sortShader.Kernel(ctx);
     }
 
     /// <summary>Emitters simulated by the last <see cref="Dispatch"/> (tests, diagnostics).</summary>
@@ -235,26 +307,35 @@ internal sealed unsafe class ParticleSimulator : IDisposable
     /// <summary>Emitters whose instances the last <see cref="Dispatch"/> wrote.</summary>
     public int LastWritten { get; private set; }
 
-    /// <summary>Simulate and instance dispatches the last <see cref="Dispatch"/> recorded.</summary>
+    /// <summary>Simulate, emit, instance, sort and scatter dispatches the last <see cref="Dispatch"/> recorded.</summary>
     public int LastDispatches { get; private set; }
 
+    /// <summary>Emitters the last <see cref="Dispatch"/> sorted.</summary>
+    public int LastSorted { get; private set; }
+
+    /// <summary>Sort passes the last <see cref="Dispatch"/> recorded, over every sorted emitter.</summary>
+    public int LastSortDispatches { get; private set; }
+
     /// <summary>
-    /// The GPU state of an emitter of <paramref name="amount"/> slots drawing <paramref name="surfaces"/> surfaces: created,
-    /// or replaced when the amount changed (the new slots start cleared). Allocates only then.
+    /// The GPU state of an emitter of <paramref name="amount"/> slots drawing <paramref name="surfaces"/> surfaces, with
+    /// sort keys when <paramref name="sorted"/>: created, or replaced when the amount changed (the new slots start cleared).
+    /// Allocates only then.
     /// </summary>
-    public ParticleGpuEmitter Ensure(ParticleGpuEmitter? emitter, int amount, int surfaces)
+    public ParticleGpuEmitter Ensure(ParticleGpuEmitter? emitter, int amount, int surfaces, bool sorted)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         amount = Math.Max(amount, 1);
         surfaces = Math.Clamp(surfaces, 1, 12); // ArgsWritten holds 12
         if (emitter is null)
         {
-            emitter = new ParticleGpuEmitter { Pool = _simulate.CreatePool(Slots * 2) };
+            emitter = new ParticleGpuEmitter { Pool = _simulate.CreatePool(Slots * 3) };
             for (var s = 0; s < Slots; s++)
             {
                 emitter.SimulateSets[s] = _simulate.AllocateSet(emitter.Pool);
                 emitter.InstanceSets[s] = _instances.AllocateSet(emitter.Pool);
+                emitter.SortSets[s] = _sort.AllocateSet(emitter.Pool);
                 emitter.Params[s] = GpuBuffer.Create(_ctx, (ulong)ParamsSize, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.Dynamic);
+                emitter.Requests[s] = CreateRequests(emitter.Emits.Length);
             }
 
             emitter.Counter = _freeCounters.Count > 0 ? _freeCounters.Pop() : _nextCounter++;
@@ -266,18 +347,33 @@ internal sealed unsafe class ParticleSimulator : IDisposable
             emitter.State?.Dispose();
             emitter.Schedule?.Dispose();
             emitter.Instances?.Dispose();
+            emitter.Free?.Dispose();
             emitter.Amount = amount;
             emitter.State = GpuBuffer.Create(_ctx, (ulong)amount * GpuParticle.Size, BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferSrcBit,
                 GpuMemoryUsage.DeviceLocal);
             emitter.Schedule = GpuBuffer.Create(_ctx, (ulong)amount * 8, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
             emitter.Instances = GpuBuffer.Create(_ctx, (ulong)amount * ParticleInstance.Size,
-                BufferUsageFlags.StorageBufferBit | BufferUsageFlags.VertexBufferBit, GpuMemoryUsage.DeviceLocal);
+                BufferUsageFlags.StorageBufferBit | BufferUsageFlags.VertexBufferBit | BufferUsageFlags.TransferSrcBit, GpuMemoryUsage.DeviceLocal);
+            emitter.Free = GpuBuffer.Create(_ctx, (ulong)amount * 4, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
             emitter.PendingFlags |= GpuParticlePush.Clear | GpuParticlePush.Reconfigure; // new memory holds nothing
             emitter.WrittenFrame = ulong.MaxValue;
             emitter.CaptureBuffer?.Dispose();
             emitter.CaptureBuffer = null;
+            emitter.InstanceCaptureBuffer?.Dispose();
+            emitter.InstanceCaptureBuffer = null;
         }
 
+        var sortCount = sorted ? SortCountFor(amount) : 0;
+        if (emitter.SortCount != sortCount)
+        {
+            emitter.Keys?.Dispose();
+            emitter.Keys = sortCount > 0
+                ? GpuBuffer.Create(_ctx, (ulong)sortCount * 8, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal)
+                : null;
+            emitter.SortCount = sortCount;
+        }
+
+        emitter.Sorted = sorted;
         if (emitter.Args is null || emitter.Args.Size != (ulong)(surfaces * ArgsStride))
         {
             emitter.Args?.Dispose();
@@ -289,6 +385,44 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         return emitter;
     }
 
+    private GpuBuffer CreateRequests(int capacity) =>
+        GpuBuffer.Create(_ctx, (ulong)(capacity * GpuEmitRequest.Size), BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.Dynamic);
+
+    /// <summary>The sorted key count for <paramref name="amount"/> slots: the next power of two, at least <see cref="SortBlock"/>.</summary>
+    internal static int SortCountFor(int amount) => (int)Math.Max(SortBlock, BitOperations.RoundUpToPowerOf2((uint)Math.Max(amount, 1)));
+
+    /// <summary>
+    /// The bitonic sort passes of <paramref name="count"/> keys (a power of two ≥ <see cref="SortBlock"/>): with
+    /// L = log₂(count / <see cref="SortBlock"/>), L(L + 3) / 2 + 1 of them.
+    /// </summary>
+    internal static int SortPassCount(int count)
+    {
+        var l = BitOperations.Log2((uint)(count / SortBlock));
+        return l * (l + 3) / 2 + 1;
+    }
+
+    /// <summary>
+    /// Pass <paramref name="index"/> of the sort of <paramref name="count"/> keys: the blocks' own sort, then for each
+    /// merge size k above a block the global strides k / 2 … <see cref="SortBlock"/> and one block merge for the rest.
+    /// </summary>
+    internal static ParticleSortPass SortPass(int count, int index)
+    {
+        var n = (uint)count;
+        if (index == 0)
+            return new ParticleSortPass(n, (uint)SortBlock, 0, ParticleSortPass.LocalSort);
+        var at = 1;
+        for (var k = (uint)SortBlock * 2; k <= n; k <<= 1)
+        {
+            for (var j = k >> 1; j >= SortBlock; j >>= 1)
+                if (at++ == index)
+                    return new ParticleSortPass(n, k, j, ParticleSortPass.Global);
+            if (at++ == index)
+                return new ParticleSortPass(n, k, 0, ParticleSortPass.LocalMerge);
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(index));
+    }
+
     /// <summary>Frees an emitter's GPU objects (deferred until frames in flight finish).</summary>
     public void Release(ParticleGpuEmitter emitter)
     {
@@ -296,12 +430,19 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         emitter.Schedule?.Dispose();
         emitter.Instances?.Dispose();
         emitter.Args?.Dispose();
+        emitter.Free?.Dispose();
+        emitter.Keys?.Dispose();
         emitter.CaptureBuffer?.Dispose();
-        emitter.State = emitter.Schedule = emitter.Instances = emitter.Args = emitter.CaptureBuffer = null;
+        emitter.InstanceCaptureBuffer?.Dispose();
+        emitter.State = emitter.Schedule = emitter.Instances = emitter.Args = emitter.Free = emitter.Keys = null;
+        emitter.CaptureBuffer = emitter.InstanceCaptureBuffer = null;
+        emitter.SortCount = 0;
         for (var s = 0; s < Slots; s++)
         {
             emitter.Params[s]?.Dispose();
             emitter.Params[s] = null;
+            emitter.Requests[s]?.Dispose();
+            emitter.Requests[s] = null;
         }
 
         _simulate.ReleasePool(emitter.Pool);
@@ -329,25 +470,42 @@ internal sealed unsafe class ParticleSimulator : IDisposable
     /// <summary>Starts the frame's list of the views that render (<see cref="RenderServer.PrepareFrame"/>).</summary>
     public void BeginViews() => _viewCount = 0;
 
-    /// <summary>A view of <paramref name="world"/> renders this frame through <paramref name="camera"/>: its emitters there are culled against it.</summary>
+    /// <summary>
+    /// A view of <paramref name="world"/> renders this frame through <paramref name="camera"/>: its emitters there are culled
+    /// against it. The first view of a world is its sort camera (the root viewport's, added first).
+    /// </summary>
     public void AddView(World3D world, ICamera camera)
     {
         if (_viewCount == _viewWorlds.Length)
         {
             Array.Resize(ref _viewWorlds, _viewCount * 2);
             Array.Resize(ref _viewFrustums, _viewCount * 2);
+            Array.Resize(ref _views, _viewCount * 2);
         }
 
+        var view = camera.ViewMatrix;
         _viewWorlds[_viewCount] = world;
-        _viewFrustums[_viewCount++] = new Frustum(camera.ViewMatrix * camera.ProjectionMatrix);
+        _viewFrustums[_viewCount] = new Frustum(view * camera.ProjectionMatrix);
+        // The camera's forward from the view matrix (row-vector: its columns are the camera's axes, +Z pointing back), as
+        // the CPU target's ParticleInstances.Write takes it.
+        _views[_viewCount++] = new GpuParticleView { Position = camera.Position, Forward = -new Vector3(view.M13, view.M23, view.M33) };
     }
 
-    private bool IsVisible(ParticleGpuEmitter e)
+    // The first view of the emitter's world that sees it (its sort camera), or -1.
+    private int VisibleView(ParticleGpuEmitter e)
     {
+        var first = -1;
         for (var v = 0; v < _viewCount; v++)
-            if (ReferenceEquals(_viewWorlds[v], e.World) && (e.Bounds.IsEmpty || _viewFrustums[v].Intersects(e.Bounds)))
-                return true;
-        return false;
+        {
+            if (!ReferenceEquals(_viewWorlds[v], e.World))
+                continue;
+            if (first < 0)
+                first = v;
+            if (e.Bounds.IsEmpty || _viewFrustums[v].Intersects(e.Bounds))
+                return first;
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -357,10 +515,18 @@ internal sealed unsafe class ParticleSimulator : IDisposable
     /// </summary>
     internal static void Capture(ParticleGpuEmitter emitter, Action<Particle3D[]> callback) => emitter.CaptureCallback = callback;
 
+    /// <summary>
+    /// Requests a copy of the instances <paramref name="emitter"/>'s next dispatch writes, in draw order and as many as it
+    /// draws, handed to <paramref name="callback"/> <see cref="IVulkanContext.MaxFramesInFlight"/> frames later (render-test
+    /// scenes; allocates).
+    /// </summary>
+    internal static void CaptureInstances(ParticleGpuEmitter emitter, Action<ParticleInstance[]> callback) =>
+        emitter.InstanceCaptureCallback = callback;
+
     /// <summary>Records the frame's particle simulation (no render pass active; after the upload queue's copies). Once per started frame.</summary>
     public void Dispatch(CommandBuffer cb)
     {
-        LastSimulated = LastWritten = LastDispatches = 0;
+        LastSimulated = LastWritten = LastDispatches = LastSorted = LastSortDispatches = 0;
         if (!_ctx.FrameStarted || _disposed)
             return;
         var slot = _ctx.FrameSlot;
@@ -378,13 +544,17 @@ internal sealed unsafe class ParticleSimulator : IDisposable
             AccessFlags.TransferReadBit | AccessFlags.TransferWriteBit | AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit);
         vk.CmdFillBuffer(cb, counters.Handle, 0, counters.Size, 0);
         var maxChunks = 0;
+        var emits = false;
         for (var i = 0; i < _queueCount; i++)
         {
             if (_queue[i] is not { State: not null } e)
                 continue;
+            e.Visible = VisibleView(e);
             WriteParams(e, slot);
+            WriteRequests(e, slot);
             WriteSets(e, slot, counters, cb);
             maxChunks = Math.Max(maxChunks, Chunks(e));
+            emits |= e.EmitCount > 0;
         }
 
         ComputeBarriers.Memory(_ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.ComputeShaderBit,
@@ -408,9 +578,35 @@ internal sealed unsafe class ParticleSimulator : IDisposable
                     LastDispatches++;
                 }
             }
+
+            // EmitParticle: request r takes the r-th slot the last chunk found dead.
+            if (emits)
+            {
+                ComputeBarriers.ComputeToCompute(_ctx, cb);
+                for (var i = 0; i < _queueCount; i++)
+                {
+                    if (_queue[i] is not { State: not null, EmitCount: > 0 } e)
+                        continue;
+                    var push = e.Frame;
+                    push.Flags = (push.Flags & (GpuParticlePush.Material | GpuParticlePush.Local)) | GpuParticlePush.Manual;
+                    push.Counter = (uint)(e.Counter * CountersPerEmitter);
+                    push.Amount = (uint)e.Amount;
+                    push.Steps = (uint)e.EmitCount;
+                    push.ManualKey = e.EmitKey;
+                    push.BaseTime = (float)e.Clock;
+                    _simulate.BindSet(cb, e.SimulateSets[slot]);
+                    _simulate.Push(cb, push);
+                    vk.CmdDispatch(cb, ((uint)e.EmitCount + GroupSize - 1) / GroupSize, 1, 1);
+                    LastDispatches++;
+                    e.EmitKey += (uint)e.EmitCount;
+                    e.EmitCount = 0;
+                    e.EmitFrame = frame;
+                }
+            }
         }
 
         ComputeBarriers.ComputeToCompute(_ctx, cb);
+        var maxSortPasses = 0;
         using (_ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuParticlesInstances))
         {
             _instances.Bind(cb);
@@ -419,19 +615,32 @@ internal sealed unsafe class ParticleSimulator : IDisposable
                 if (_queue[i] is not { State: not null } e)
                     continue;
                 LastSimulated++;
-                if (!IsVisible(e))
+                if (e.Visible < 0)
                     continue;
                 var push = e.Frame;
                 push.Counter = (uint)(e.Counter * CountersPerEmitter);
                 push.Amount = (uint)e.Amount;
+                var threads = (uint)e.Amount;
+                if (Sorts(e))
+                {
+                    push.Flags |= GpuParticlePush.SortKeys;
+                    push.Steps = (uint)e.SortCount;
+                    threads = (uint)e.SortCount;
+                    maxSortPasses = Math.Max(maxSortPasses, SortPassCount(e.SortCount));
+                    LastSorted++;
+                }
+
                 _instances.BindSet(cb, e.InstanceSets[slot]);
                 _instances.Push(cb, push);
-                vk.CmdDispatch(cb, ((uint)e.Amount + GroupSize - 1) / GroupSize, 1, 1);
+                vk.CmdDispatch(cb, (threads + GroupSize - 1) / GroupSize, 1, 1);
                 e.WrittenFrame = frame;
                 LastWritten++;
                 LastDispatches++;
             }
         }
+
+        if (maxSortPasses > 0)
+            RecordSort(cb, slot, maxSortPasses);
 
         // The counts into the draw arguments and the readback; the slots into a capture.
         // (The argument updates are transfer writes too: the count copies land on them.)
@@ -453,6 +662,9 @@ internal sealed unsafe class ParticleSimulator : IDisposable
                     region.DstOffset = (ulong)(s * ArgsStride + 4);
                     vk.CmdCopyBuffer(cb, counters.Handle, e.Args!.Handle, 1, &region);
                 }
+
+                if (e.InstanceCaptureCallback is { } instances)
+                    RecordInstanceCapture(cb, e, slot, instances);
             }
 
             e.RecordedFrame[slot] = frame;
@@ -471,6 +683,51 @@ internal sealed unsafe class ParticleSimulator : IDisposable
             AccessFlags.TransferWriteBit | AccessFlags.ShaderWriteBit,
             PipelineStageFlags.DrawIndirectBit | PipelineStageFlags.VertexInputBit | PipelineStageFlags.HostBit,
             AccessFlags.IndirectCommandReadBit | AccessFlags.VertexAttributeReadBit | AccessFlags.HostReadBit);
+    }
+
+    // Whether this frame writes e's instances through the sort (visible, and a surface mixes).
+    private static bool Sorts(ParticleGpuEmitter e) => e.Sorted && e.Keys is not null && e.Visible >= 0;
+
+    // The bitonic sort of every sorted emitter, pass by pass with one barrier per round, then the scatter.
+    private void RecordSort(CommandBuffer cb, int slot, int rounds)
+    {
+        var vk = _ctx.Vk;
+        using (_ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuParticlesSort))
+        {
+            _sort.Bind(cb);
+            for (var round = 0; round < rounds; round++)
+            {
+                ComputeBarriers.ComputeToCompute(_ctx, cb);
+                for (var i = 0; i < _queueCount; i++)
+                {
+                    if (_queue[i] is not { State: not null } e || !Sorts(e) || round >= SortPassCount(e.SortCount))
+                        continue;
+                    var pass = SortPass(e.SortCount, round);
+                    _sort.BindSet(cb, e.SortSets[slot]);
+                    _sort.Push(cb, pass);
+                    var groups = pass.Mode == ParticleSortPass.Global ? pass.Count / 2 / SortThreads : pass.Count / (uint)SortBlock;
+                    vk.CmdDispatch(cb, groups, 1, 1);
+                    LastSortDispatches++;
+                    LastDispatches++;
+                }
+            }
+
+            ComputeBarriers.ComputeToCompute(_ctx, cb);
+            _instances.Bind(cb);
+            for (var i = 0; i < _queueCount; i++)
+            {
+                if (_queue[i] is not { State: not null } e || !Sorts(e))
+                    continue;
+                var push = e.Frame;
+                push.Flags |= GpuParticlePush.Scatter;
+                push.Counter = (uint)(e.Counter * CountersPerEmitter);
+                push.Amount = (uint)e.Amount;
+                _instances.BindSet(cb, e.InstanceSets[slot]);
+                _instances.Push(cb, push);
+                vk.CmdDispatch(cb, ((uint)e.Amount + GroupSize - 1) / GroupSize, 1, 1);
+                LastDispatches++;
+            }
+        }
     }
 
     /// <summary>
@@ -507,7 +764,7 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         if (chunk == 0)
             push.Flags |= e.PendingFlags;
         if (chunk == total - 1)
-            push.Flags |= GpuParticlePush.CountLive;
+            push.Flags |= GpuParticlePush.CountLive | (e.EmitCount > 0 ? GpuParticlePush.CollectFree : 0);
         push.Steps = 0;
         push.BaseTime = (float)e.Clock;
         var index = 0;
@@ -528,8 +785,17 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         return push; // no step due: apply the flags and count
     }
 
-    private static void WriteParams(ParticleGpuEmitter e, int slot)
+    private void WriteParams(ParticleGpuEmitter e, int slot)
     {
+        var span = e.Params[slot]!.MappedSpan;
+        if (Sorts(e))
+        {
+            // The sort camera moves every frame: its 32 bytes are rewritten, the constants and tables only when they change.
+            var view = _views[e.Visible];
+            view.DrawOrder = (uint)e.DrawOrder;
+            MemoryMarshal.Write(span[ViewOffset..], in view);
+        }
+
         var tables = e.Tables;
         var tablesVersion = tables?.Version ?? 0;
         if (e.ParamsValid[slot] && e.WrittenTables[slot] == tablesVersion && e.WrittenConstants[slot].Equals(e.Constants))
@@ -537,7 +803,6 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         e.ParamsValid[slot] = true;
         e.WrittenTables[slot] = tablesVersion;
         e.WrittenConstants[slot] = e.Constants;
-        var span = e.Params[slot]!.MappedSpan;
         MemoryMarshal.Write(span, in e.Constants);
         var at = GpuParticleConstants.Size;
         var scale = MemoryMarshal.Cast<byte, float>(span.Slice(at, ParticleCurveTables.Size * 4));
@@ -553,10 +818,25 @@ internal sealed unsafe class ParticleSimulator : IDisposable
             c.CopyTo(initial);
     }
 
+    // The frame's EmitParticle requests into this slot's mapped buffer (replaced, allocating, only when they outgrow it).
+    private void WriteRequests(ParticleGpuEmitter e, int slot)
+    {
+        if (e.EmitCount == 0)
+            return;
+        if (e.Requests[slot] is not { } buffer || buffer.Size < (ulong)(e.EmitCount * GpuEmitRequest.Size))
+        {
+            e.Requests[slot]?.Dispose();
+            buffer = e.Requests[slot] = CreateRequests(e.Emits.Length);
+        }
+
+        MemoryMarshal.AsBytes(e.Emits.AsSpan(0, e.EmitCount)).CopyTo(buffer.MappedSpan);
+    }
+
     private void WriteSets(ParticleGpuEmitter e, int slot, GpuBuffer counters, CommandBuffer cb)
     {
-        var key = (e.State!.Handle.Handle, e.Schedule!.Handle.Handle, e.Params[slot]!.Handle.Handle, counters.Handle.Handle,
-            e.Instances!.Handle.Handle);
+        var keys = e.Keys ?? counters; // unread without a sort; the binding needs a buffer
+        var key = new SetBuffers(e.State!.Handle.Handle, e.Schedule!.Handle.Handle, e.Params[slot]!.Handle.Handle, counters.Handle.Handle,
+            e.Instances!.Handle.Handle, keys.Handle.Handle, e.Free!.Handle.Handle, e.Requests[slot]!.Handle.Handle);
         if (e.ArgsDirty && e.ArgsCount > 0)
         {
             // Draw arguments set since the last dispatch (SetArgs): written in this transfer section.
@@ -565,13 +845,16 @@ internal sealed unsafe class ParticleSimulator : IDisposable
                 _ctx.Vk.CmdUpdateBuffer(cb, e.Args!.Handle, 0, (ulong)(e.ArgsCount * ArgsStride), p);
         }
 
-        if (e.SetBuffers[slot] == key)
+        if (e.WrittenSets[slot] == key)
             return;
-        e.SetBuffers[slot] = key;
-        ReadOnlySpan<VkBuffer> simulate = [e.State.Handle, e.Params[slot]!.Handle, counters.Handle, e.Schedule.Handle];
+        e.WrittenSets[slot] = key;
+        ReadOnlySpan<VkBuffer> simulate = [e.State.Handle, e.Params[slot]!.Handle, counters.Handle, e.Schedule.Handle, e.Free.Handle,
+            e.Requests[slot]!.Handle];
         _simulate.WriteSet(e.SimulateSets[slot], simulate);
-        ReadOnlySpan<VkBuffer> instances = [e.State.Handle, e.Params[slot]!.Handle, counters.Handle, e.Instances.Handle];
+        ReadOnlySpan<VkBuffer> instances = [e.State.Handle, e.Params[slot]!.Handle, counters.Handle, e.Instances.Handle, keys.Handle];
         _instances.WriteSet(e.InstanceSets[slot], instances);
+        ReadOnlySpan<VkBuffer> sort = [keys.Handle];
+        _sort.WriteSet(e.SortSets[slot], sort);
     }
 
     // The shared counters, doubled when an emitter's index is past them (the old buffer stays valid for frames in flight).
@@ -602,12 +885,17 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         {
             if (e.RecordedFrame[slot] == 0)
                 continue;
+            var recorded = e.RecordedFrame[slot];
             e.RecordedFrame[slot] = 0;
-            if (readback is not null && e.Counter >= 0 && (ulong)(e.Counter * CountersPerEmitter + 1) * 4 <= readback.Size)
+            var drawn = 0;
+            if (readback is not null && e.Counter >= 0 && (ulong)(e.Counter * CountersPerEmitter + 2) * 4 <= readback.Size)
             {
-                e.LiveCount = (int)MemoryMarshal.Read<uint>(readback.MappedSpan[(e.Counter * CountersPerEmitter * 4)..]);
+                var counts = readback.MappedSpan[(e.Counter * CountersPerEmitter * 4)..];
+                e.LiveCount = (int)MemoryMarshal.Read<uint>(counts);
+                drawn = (int)MemoryMarshal.Read<uint>(counts[4..]);
                 e.LiveClock = e.RecordedClock[slot];
                 e.LiveEpoch = e.RecordedEpoch[slot];
+                e.LiveFrame = recorded;
                 e.HasReadback = true;
             }
 
@@ -619,6 +907,13 @@ internal sealed unsafe class ParticleSimulator : IDisposable
                 for (var i = 0; i < particles.Length; i++)
                     decoded[i] = Decode(particles[i]);
                 callback(decoded);
+            }
+
+            if (e.InstanceCaptureCallbacks[slot] is { } instanceCallback && e.InstanceCaptureBuffer is { } instanceCapture)
+            {
+                e.InstanceCaptureCallbacks[slot] = null;
+                var count = Math.Clamp(drawn, 0, e.Amount);
+                instanceCallback(MemoryMarshal.Cast<byte, ParticleInstance>(instanceCapture.MappedSpan[..(count * ParticleInstance.Size)]).ToArray());
             }
         }
     }
@@ -638,6 +933,20 @@ internal sealed unsafe class ParticleSimulator : IDisposable
         e.CaptureCallback = null;
     }
 
+    private void RecordInstanceCapture(CommandBuffer cb, ParticleGpuEmitter e, int slot, Action<ParticleInstance[]> callback)
+    {
+        var size = (ulong)e.Amount * ParticleInstance.Size;
+        if (e.InstanceCaptureBuffer is null || e.InstanceCaptureBuffer.Size < size)
+        {
+            e.InstanceCaptureBuffer?.Dispose();
+            e.InstanceCaptureBuffer = GpuBuffer.Create(_ctx, size, BufferUsageFlags.TransferDstBit, GpuMemoryUsage.Readback);
+        }
+
+        var region = new BufferCopy { Size = size };
+        _ctx.Vk.CmdCopyBuffer(cb, e.Instances!.Handle, e.InstanceCaptureBuffer.Handle, 1, &region);
+        e.InstanceCaptureCallbacks[slot] = callback;
+        e.InstanceCaptureCallback = null;
+    }
     /// <summary>A GPU slot as the CPU target's <see cref="Particle3D"/> (tests).</summary>
     internal static Particle3D Decode(in GpuParticle g) => new()
     {
@@ -676,5 +985,6 @@ internal sealed unsafe class ParticleSimulator : IDisposable
 
         _simulateShader.Dispose();
         _instanceShader.Dispose();
+        _sortShader.Dispose();
     }
 }

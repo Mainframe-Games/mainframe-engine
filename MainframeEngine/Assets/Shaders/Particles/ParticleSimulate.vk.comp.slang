@@ -3,11 +3,16 @@
 // that is not emitting; a live particle advances (gravity and linear accel, damping, turbulence, spin, position). The
 // push block's flags clear every slot (Restart, new buffers) and recompute the schedule from the clock (a changed
 // amount, lifetime, explosiveness, randomness or seed) before the first step. The run's last chunk counts the live
-// slots into the emitter's counter.
+// slots into the emitter's counter, and appends the dead ones to the free list when EmitParticle requests wait.
+//
+// Manual mode (kPushManual, after the simulate pass): one thread per EmitParticle request. Request r takes free slot r,
+// or is dropped when fewer slots are free (Godot's GPU behaviour); its particle is ParticleSimulation3D.EmitManual's.
 
 #include "particles.slang"
 
 [[vk::binding(3, 0)]] RWStructuredBuffer<GpuSchedule> schedule;
+[[vk::binding(4, 0)]] RWStructuredBuffer<uint> freeSlots;
+[[vk::binding(5, 0)]] StructuredBuffer<GpuEmitRequest> requests;
 
 float lerpRange(float a, float b, float t)
 {
@@ -111,11 +116,13 @@ struct Live
     float spin;
     float turbulence;
     uint2 color;
+    bool manual;
 };
 
 void kill(inout Live p)
 {
     p.life = -1.0;
+    p.manual = false;
 }
 
 float3 turbulence(float3 velocity, float3 position, float influence, float time, float dt)
@@ -213,11 +220,54 @@ void emit(inout Live p, float age, float time, inout ParticleStream random)
     }
 }
 
+void store(uint i, Live p)
+{
+    particles[i] = GpuParticle(float4(p.position, p.age), float4(p.velocity, p.life), float4(p.previous, p.angle),
+        float4(p.previousAngle, p.scale, p.accel, p.damping), uint4(asuint(p.spin), asuint(p.turbulence), p.color));
+}
+
+// ParticleSimulation3D.EmitManual: request r into free slot r, random like a scheduled particle, then the request's
+// replacements; it lives one lifetime (shortened by lifetime randomness) unless its slot restarts while emitting.
+void emitManual(uint r)
+{
+    if (r >= run.steps || r >= counters[run.counter + 2u])
+        return; // no free slot: dropped
+    uint i = freeSlots[r];
+    GpuEmitRequest q = requests[r];
+    Live p = {};
+    ParticleStream random = particleStream(run.seed, i, kScheduleManual | (run.manualKey + r));
+    emit(p, 0.0, run.baseTime, random);
+    p.manual = true;
+    if (p.life <= 0.0)
+        p.life = run.lifetime;
+    if ((q.flags.x & kEmitPosition) != 0u)
+    {
+        p.position = q.positionScale.xyz;
+        p.previous = p.position;
+    }
+
+    if ((q.flags.x & kEmitRotationScale) != 0u)
+        p.scale = q.positionScale.w;
+    if ((q.flags.x & kEmitVelocity) != 0u)
+        p.velocity = q.velocity.xyz;
+    if ((q.flags.x & kEmitColor) != 0u)
+        p.color = particlePackColor(q.color);
+    store(i, p);
+    schedule[i].cycle |= kScheduleManual;
+    InterlockedAdd(counters[run.counter], 1u);
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
     uint i = id.x;
+    if ((run.flags & kPushManual) != 0u)
+    {
+        emitManual(i);
+        return;
+    }
+
     if (i >= run.amount)
         return;
 
@@ -237,10 +287,12 @@ void main(uint3 id : SV_DispatchThreadID)
     p.turbulence = asfloat(stored.extra.y);
     p.color = stored.extra.zw;
 
-    if ((run.flags & kPushClear) != 0u)
-        p.life = -1.0;
-
     GpuSchedule slot = schedule[i];
+    p.manual = (slot.cycle & kScheduleManual) != 0u && p.life >= 0.0;
+    slot.cycle &= ~kScheduleManual;
+    if ((run.flags & kPushClear) != 0u)
+        kill(p);
+
     if ((run.flags & kPushReconfigure) != 0u)
     {
         // ParticleSimulation3D.Configure: a running emitter resumes each slot at its first start from now.
@@ -275,20 +327,36 @@ void main(uint3 id : SV_DispatchThreadID)
             {
                 ParticleStream random = particleStream(run.seed, i, k);
                 emit(p, time - at, time, random);
+                p.manual = false;
                 continue;
             }
 
-            kill(p); // no manual particles on the GPU yet (phase 3)
-            continue;
+            if (!p.manual)
+            {
+                kill(p);
+                continue;
+            }
         }
 
         if (p.life >= 0.0)
             advance(p, dt, time);
     }
 
-    particles[i] = GpuParticle(float4(p.position, p.age), float4(p.velocity, p.life), float4(p.previous, p.angle),
-        float4(p.previousAngle, p.scale, p.accel, p.damping), uint4(asuint(p.spin), asuint(p.turbulence), p.color));
-    schedule[i] = slot;
+    // A frame with no step due and nothing to apply changed nothing: skip the writes (half the frames at 30 steps a second).
+    if (run.steps > 0u || (run.flags & (kPushClear | kPushReconfigure)) != 0u)
+    {
+        store(i, p);
+        if (p.manual && p.life >= 0.0)
+            slot.cycle |= kScheduleManual;
+        schedule[i] = slot;
+    }
+
     if ((run.flags & kPushCountLive) != 0u && p.life >= 0.0)
         InterlockedAdd(counters[run.counter], 1u);
+    if ((run.flags & kPushCollectFree) != 0u && p.life < 0.0)
+    {
+        uint at;
+        InterlockedAdd(counters[run.counter + 2u], 1u, at);
+        freeSlots[at] = i;
+    }
 }

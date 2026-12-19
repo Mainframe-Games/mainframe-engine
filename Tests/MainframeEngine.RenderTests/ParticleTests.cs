@@ -3,9 +3,10 @@ using MainframeEngine.RenderTests.Host;
 namespace MainframeEngine.RenderTests;
 
 /// <summary>
-/// <see cref="GpuParticles3D"/> (ADR 0206): a campfire (additive HDR flames and embers that glow, lit blended smoke sorted
-/// back to front) and a rain box of velocity-aligned streaks, deterministic, validation-clean, allocation-free per frame
-/// and inside the 120 fps budget of issue #120.
+/// <see cref="GpuParticles3D"/> (ADRs 0206, 0303): a campfire (additive HDR flames and embers that glow, lit blended smoke
+/// sorted back to front) and a rain box of velocity-aligned streaks, deterministic, validation-clean, allocation-free per
+/// frame and inside the 120 fps budget of issue #120; the GPU target against the CPU reference, its sort and manual
+/// emission.
 /// </summary>
 public class ParticleTests
 {
@@ -147,6 +148,38 @@ public class ParticleTests
     [Fact]
     public void GpuOneShotFinishesFromReadbackAndRestartClears() =>
         AssertSceneChecks(HostRunner.Run("particles-gpu-oneshot", Output("particles-gpu-oneshot"), "--frames", "114", "--hidden"));
+
+    // ADR 0303, phase 3: the GPU sort, manual emission on the GPU, and the budget scene.
+    [Fact]
+    public void GpuSortFollowsDrawOrderAndSkipsCommutativeSurfaces() =>
+        AssertSceneChecks(HostRunner.Run("particles-gpu-sort", Output("particles-gpu-sort"), "--frames", "36", "--hidden"));
+
+    [Fact]
+    public void GpuEmitParticleTakesFreeSlots() =>
+        AssertSceneChecks(HostRunner.Run("particles-gpu-emit", Output("particles-gpu-emit"), "--frames", "28", "--hidden"));
+
+    [Fact]
+    public void SortedSmokeMatchesGolden()
+    {
+        var result = HostRunner.Run("particles-sorted-smoke", Output("particles-sorted-smoke"), "--capture", $"{Frame}", "--hidden");
+
+        Gates.AssertValidationClean(result);
+        Gates.AssertMatchesGolden(result, Frame);
+    }
+
+    [Fact]
+    public void MillionParticlesAllocateNothingPerFrame()
+    {
+        // 1,000,000 additive particles in one emitter: the CPU cost does not grow with the amount (0 B, the same dispatches),
+        // and the scene logs the GPU zone times against the proposal's 1 ms budget (Apple M5).
+        const int warmup = 90, measured = 120;
+        var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["DOTNET_TieredCompilation"] = "0" },
+            "particles-million", Output("particles-million"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"1,000,000 GPU particles allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        AssertSceneChecks(result);
+    }
 
     // Bright, warm (red > blue) pixels: the flames.
     private static int WarmBrightPixels(PngImage image)

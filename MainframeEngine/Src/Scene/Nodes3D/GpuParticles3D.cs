@@ -3,8 +3,9 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// A 3D particle emitter (Godot's <c>GPUParticles3D</c> with a <see cref="ParticleProcessMaterial"/>; ADR 0206), simulated
-/// on the CPU like <see cref="GpuParticles2D"/> and drawn in one instanced draw per <see cref="DrawPass1"/> surface:
+/// A 3D particle emitter (Godot's <c>GPUParticles3D</c> with a <see cref="ParticleProcessMaterial"/>; ADRs 0206, 0303),
+/// simulated in compute kernels (or on the CPU, <see cref="SimulationTarget"/>) and drawn in one instanced draw per
+/// <see cref="DrawPass1"/> surface:
 /// <see cref="Amount"/> particles, each restarting every <see cref="Lifetime"/> seconds at an even phase squeezed by
 /// <see cref="Explosiveness"/> and jittered by <see cref="Randomness"/>, stepped at <see cref="FixedFps"/> (interpolated
 /// between steps) and sped up by <see cref="SpeedScale"/>. The draw pass is a mesh (a <see cref="QuadMesh"/> when null)
@@ -20,9 +21,9 @@ namespace MainframeEngine;
 /// <see cref="SimulationTarget"/> chooses where it simulates (ADR 0303). A <see cref="ParticleSimulationTarget.Gpu"/>
 /// emitter simulates in compute kernels and draws indirectly (<see cref="ParticleSimulator"/>): nothing per particle runs
 /// on the CPU, and <see cref="LiveCount"/> and <see cref="Finished"/> come from a readback
-/// <see cref="IVulkanContext.MaxFramesInFlight"/> frames late. Until the GPU sort lands (phase 3), a <c>Gpu</c> emitter
-/// whose draw pass mixes (alpha-blends) keeps the CPU simulation, and <see cref="EmitParticle"/> on a GPU-simulated
-/// emitter is dropped. A <c>Gpu</c> emitter is inert without a render server (a <see cref="HeadlessHost"/> dedicated
+/// <see cref="IVulkanContext.MaxFramesInFlight"/> frames late. A mixed (alpha-blended) draw pass is sorted on the GPU for
+/// the first camera that renders the emitter's world (the main one); <see cref="EmitParticle"/> takes a free slot in the
+/// next simulation pass, or is dropped. A <c>Gpu</c> emitter is inert without a render server (a <see cref="HeadlessHost"/> dedicated
 /// server): nothing is simulated or allocated. A <see cref="ParticleSimulationTarget.Cpu"/> emitter simulates there too,
 /// and <see cref="GetParticles"/> reads it. A [Tool] node: the editor's viewport previews it. Random streams differ from
 /// Godot's GPU ones.
@@ -77,7 +78,8 @@ public class GpuParticles3D : VisualInstance3D
     private bool _onGpu;
     private double _gpuClock;
     private (int Amount, float Lifetime, float Explosiveness, float Randomness, uint Seed) _gpuSchedule;
-    private bool _warnedEmit;
+    private GpuEmitRequest[]? _emits; // EmitParticle requests waiting for the next GPU frame
+    private int _emitCount;
 
     public GpuParticles3D()
     {
@@ -251,6 +253,7 @@ public class GpuParticles3D : VisualInstance3D
         _accumulator = 0;
         _interpolation = 1f;
         _preprocessPending = true;
+        _emitCount = 0; // as on the CPU, a restart ends particles emitted by hand before it
         if (_onGpu)
         {
             _simulation.Emitting = true;
@@ -274,24 +277,38 @@ public class GpuParticles3D : VisualInstance3D
     /// <paramref name="flags"/> take its position from <paramref name="transform"/>'s origin (world space, or the emitter's
     /// with <see cref="LocalCoords"/>), its scale from the transform's X axis, its <paramref name="velocity"/> and its
     /// <paramref name="color"/> (sRGB, replacing the material's colour). It lives one <see cref="Lifetime"/> (shortened by
-    /// lifetime randomness) in a free slot, else the oldest particle's. <paramref name="custom"/> is ignored.
+    /// lifetime randomness) in a free slot. On the CPU target a full emitter gives it the oldest particle's slot; on the
+    /// GPU the request waits for the next simulation pass and is dropped when no slot is free then (Godot's behaviour).
+    /// <paramref name="custom"/> is ignored.
     /// </summary>
     public void EmitParticle(Transform3D transform, Vector3 velocity, Color color, Color custom, EmitFlags flags)
     {
         _ = custom;
         if (!IsActive)
             return;
-        if (_onGpu)
+        if (!WillSimulateOnGpu)
         {
-            // shortcut: GPU emission into free slots is phase 3 of docs/design/future/gpu-particles.md; until then dropped.
-            if (!_warnedEmit)
-                Log.Warning($"[Particles] '{Name}': EmitParticle is not supported on a GPU-simulated emitter yet; set SimulationTarget to Cpu to emit by hand.");
-            _warnedEmit = true;
+            _simulation.EmitManual(Settings(), transform, velocity, new Vector4(color.R, color.G, color.B, color.A), flags);
             return;
         }
 
-        _simulation.EmitManual(Settings(), transform, velocity, new Vector4(color.R, color.G, color.B, color.A), flags);
+        if (ProcessMaterial is null)
+            return;
+        _emits ??= new GpuEmitRequest[8];
+        if (_emitCount == _emits.Length)
+            Array.Resize(ref _emits, _emits.Length * 2);
+        _emits[_emitCount++] = new GpuEmitRequest
+        {
+            PositionScale = new Vector4(transform.Origin, transform.Basis.X.Length()),
+            Velocity = new Vector4(velocity, 0f),
+            Color = new Vector4(color.R, color.G, color.B, color.A),
+            Flags = (uint)flags,
+        };
     }
+
+    // Whether the next OnProcess runs this emitter on the GPU path.
+    private bool WillSimulateOnGpu => _onGpu || (_draw is not null && RenderServer?.Particles is not null &&
+        SimulationTarget == ParticleSimulationTarget.Gpu && !SimulateWithoutRenderer);
 
     protected override void OnProcess(in GameTime gameTime)
     {
@@ -300,8 +317,7 @@ public class GpuParticles3D : VisualInstance3D
             return;
         var renderer = _draw is not null ? RenderServer?.Particles : null;
         renderer?.Prepare(_draw!, DrawPass1, MaterialOverride); // uploads join this frame (before it records)
-        var gpu = renderer is not null && SimulationTarget == ParticleSimulationTarget.Gpu && !SimulateWithoutRenderer &&
-            !_draw!.Mixed; // shortcut: mixed surfaces need the GPU sort (phase 3); until then they stay on the CPU
+        var gpu = renderer is not null && SimulationTarget == ParticleSimulationTarget.Gpu && !SimulateWithoutRenderer;
         if (gpu != _onGpu)
             SwitchPath(gpu);
         var seconds = gameTime.DeltaTime * Math.Max(SpeedScale, 0f);
@@ -325,6 +341,7 @@ public class GpuParticles3D : VisualInstance3D
         _preprocessPending = true;
         _restartPending = true;
         _gpuClock = 0;
+        _emitCount = 0;
         if (!gpu && _draw is not null)
             RenderServer?.Particles?.ReleaseGpu(_draw);
     }
@@ -337,6 +354,7 @@ public class GpuParticles3D : VisualInstance3D
         if (amount == 0 || Lifetime <= 0f)
             return;
         var gpu = renderer.PrepareGpu(_draw!, amount);
+        gpu.DrawOrder = DrawOrder;
         var settings = Settings();
         if (_restartPending)
         {
@@ -369,7 +387,13 @@ public class GpuParticles3D : VisualInstance3D
                 RunGpuSteps(gpu, Preprocess, preprocess: true);
         }
 
-        var idle = !_simulation.Emitting && GpuLiveCount == 0 && gpu.HasReadback && gpu.LiveEpoch == gpu.Epoch && gpu.PendingFlags == 0;
+        for (var i = 0; i < _emitCount; i++)
+            gpu.AddEmit(_emits![i]);
+        _emitCount = 0;
+
+        // Idle once a readback after every hand-emitted particle shows nothing alive.
+        var idle = !_simulation.Emitting && GpuLiveCount == 0 && gpu.HasReadback && gpu.LiveEpoch == gpu.Epoch && gpu.PendingFlags == 0 &&
+            gpu.EmitCount == 0 && gpu.LiveFrame >= gpu.EmitFrame;
         if (idle)
             return; // nothing to move or draw (the clock waits too)
         RunGpuSteps(gpu, seconds, preprocess: false);

@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
-/// <summary>What a <see cref="ParticleGpuScene"/> checks (ADR 0303, GPU particles phase 2).</summary>
+/// <summary>What a <see cref="ParticleGpuScene"/> checks (ADR 0303, GPU particles phases 2 and 3).</summary>
 public enum ParticleGpuCheck
 {
     /// <summary>A GPU emitter's slots match a CPU emitter's with the same settings and seed, step for step.</summary>
@@ -19,6 +19,18 @@ public enum ParticleGpuCheck
 
     /// <summary>A one-shot finishes from the read-back count, and <see cref="GpuParticles3D.Restart"/> clears on the GPU.</summary>
     OneShot,
+
+    /// <summary>
+    /// Mixed emitters draw in each <see cref="GpuParticles3D.DrawOrder"/> after the GPU sort (one of them over several
+    /// blocks), every live particle drawn; an additive one records no sort.
+    /// </summary>
+    Sort,
+
+    /// <summary><see cref="GpuParticles3D.EmitParticle"/> takes free slots on the GPU, and is dropped when none is free.</summary>
+    Emit,
+
+    /// <summary>1,000,000 additive particles in one emitter: the GPU zone times are logged (the 1 ms budget).</summary>
+    Million,
 }
 
 /// <summary>
@@ -31,6 +43,12 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
     private const ulong MatchFrame = 90, PreprocessMatchFrame = 3;
 
     private GpuParticles3D _gpu = null!, _cpu = null!, _hidden = null!;
+    private readonly List<GpuParticles3D> _sorted = [];
+    private readonly Dictionary<GpuParticles3D, ParticleInstance[]> _sortedInstances = [];
+    private readonly Dictionary<GpuParticles3D, int> _sortedLive = [];
+    private Camera3D _camera = null!;
+    private double _simulateMs, _instancesMs;
+    private int _timedFrames;
     private Particle3D[]? _gpuSlots, _cpuSlots;
     private ulong _frame, _captureFrame;
     private bool _checked, _finished;
@@ -41,7 +59,7 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
     protected override void LoadScene()
     {
         var scene = new Node3D { Name = $"{nameof(ParticleGpuScene)}{check}" };
-        var camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 1.5f, 6f) };
+        var camera = _camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 1.5f, 6f) };
         camera.LookAt(new Vector3(0f, 1f, 0f));
         scene.AddChild(camera);
         var sprite = ParticleFx.SoftDisc();
@@ -76,6 +94,34 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
                 _hidden.Name = "Restarted";
                 scene.AddChild(_gpu);
                 scene.AddChild(_hidden);
+                break;
+            case ParticleGpuCheck.Sort:
+                // ViewDepth over 3,000 slots (4,096 keys: four blocks); the life orders read the age back from the scale.
+                _sorted.Add(Sorted(GpuParticles3D.DrawOrderEnum.ViewDepth, 3000, new Vector3(0f, 1f, 0f)));
+                _sorted.Add(Sorted(GpuParticles3D.DrawOrderEnum.Lifetime, 200, new Vector3(-1.5f, 1f, 0f)));
+                _sorted.Add(Sorted(GpuParticles3D.DrawOrderEnum.ReverseLifetime, 200, new Vector3(1.5f, 1f, 0f)));
+                _sorted.Add(Sorted(GpuParticles3D.DrawOrderEnum.Index, 200, new Vector3(0f, 2f, 0f)));
+                foreach (var e in _sorted)
+                    scene.AddChild(e);
+                _gpu = Steady(500, lifetime: 1f); // additive, DrawOrder ViewDepth: no sort
+                scene.AddChild(_gpu);
+                break;
+            case ParticleGpuCheck.Emit:
+                _gpu = Steady(8, lifetime: 0.3f);
+                _gpu.Name = "Manual";
+                _gpu.ProcessMaterial!.Gravity = Vector3.Zero;
+                _hidden = Steady(4, lifetime: 5f);
+                _hidden.Name = "Full";
+                _hidden.Explosiveness = 1f;
+                scene.AddChild(_gpu);
+                scene.AddChild(_hidden);
+                break;
+            case ParticleGpuCheck.Million:
+                _gpu = Steady(1_000_000, lifetime: 1f);
+                _gpu.Name = "Million";
+                _gpu.DrawPass1 = new QuadMesh { Size = new Vector2(0.01f, 0.01f) };
+                _gpu.ProcessMaterial!.EmissionSphereRadius = 2f;
+                scene.AddChild(_gpu);
                 break;
         }
 
@@ -173,9 +219,54 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
         },
     };
 
+    // A mixed emitter in `order`: constant life and scale, so the scale curve (1 → 0) gives each instance's age.
+    private static GpuParticles3D Sorted(GpuParticles3D.DrawOrderEnum order, int amount, Vector3 at) => new()
+    {
+        Name = order.ToString(),
+        Amount = amount,
+        Lifetime = 1.5f,
+        DrawOrder = order,
+        UseFixedSeed = true,
+        Seed = (uint)order + 11,
+        Position = at,
+        DrawPass1 = new QuadMesh { Size = new Vector2(0.08f, 0.08f) },
+        MaterialOverride = new StandardMaterial3D
+        {
+            ShadingMode = ShadingMode.Unshaded,
+            Transparency = AlphaMode.Blend,
+            VertexColorUseAsAlbedo = true,
+            BillboardMode = BillboardMode.Particles,
+        },
+        ProcessMaterial = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere,
+            EmissionSphereRadius = 0.6f,
+            Direction = Vector3.UnitZ,
+            Spread = 180f,
+            InitialVelocityMin = 0.2f,
+            InitialVelocityMax = 1.5f,
+            Gravity = Vector3.Zero,
+            ScaleCurve = new Curve { Offsets = [0f, 1f], Values = [1f, 0f] },
+            Color = new Vector4(0.9f, 0.5f, 0.3f, 0.8f),
+        },
+    };
+
     protected override void UpdateScene(in GameTime gameTime)
     {
         _frame = gameTime.FrameCount;
+        switch (check)
+        {
+            case ParticleGpuCheck.Sort:
+                UpdateSort();
+                return;
+            case ParticleGpuCheck.Emit:
+                UpdateEmit();
+                return;
+            case ParticleGpuCheck.Million:
+                UpdateMillion();
+                return;
+        }
+
         switch (check)
         {
             case ParticleGpuCheck.Match or ParticleGpuCheck.Preprocess:
@@ -340,8 +431,153 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
         }
     }
 
+    private void UpdateSort()
+    {
+        if (_frame == 30)
+        {
+            // Last frame's dispatch: 4 mixed emitters sorted (6 passes for 4,096 keys, 1 for each 1,024), not the additive one.
+            var simulator = Render.Particles!.Simulator;
+            if (simulator.LastSorted != 4 || simulator.LastSortDispatches != 9)
+                Fail($"{simulator.LastSorted} emitters sorted in {simulator.LastSortDispatches} passes, expected 4 in 9 (the additive one skips the sort)");
+            foreach (var e in _sorted)
+            {
+                if (e.GpuState is not { } state)
+                {
+                    Fail($"the mixed {e.Name} emitter does not simulate on the GPU");
+                    continue;
+                }
+
+                ParticleSimulator.CaptureInstances(state, instances =>
+                {
+                    _sortedInstances[e] = instances;
+                    _sortedLive[e] = state.LiveCount; // the same readback
+                });
+            }
+        }
+        else if (_frame > 30 && !_checked && _sortedInstances.Count == _sorted.Count)
+        {
+            _checked = true;
+            foreach (var e in _sorted)
+                CheckOrder(e, _sortedInstances[e], _sortedLive[e]);
+        }
+    }
+
+    private void CheckOrder(GpuParticles3D e, ParticleInstance[] instances, int live)
+    {
+        // At 0.5 s of a 1.5 s lifetime about a third of the slots have started.
+        if (instances.Length != live || live < e.Amount / 4)
+        {
+            Fail($"{e.Name}: {instances.Length} instances drawn, {live} alive (expected equal, at least {e.Amount / 4})");
+            return;
+        }
+
+        var forward = -Vector3.Normalize(_camera.GlobalTransform.Basis.Z);
+        var position = _camera.GlobalPosition;
+        var drops = 0;
+        for (var i = 1; i < instances.Length; i++)
+        {
+            ref readonly var a = ref instances[i - 1];
+            ref readonly var b = ref instances[i];
+            var (ka, kb) = e.DrawOrder switch
+            {
+                // Farthest first: the depth along the camera's forward falls.
+                GpuParticles3D.DrawOrderEnum.ViewDepth => (-Depth(a), -Depth(b)),
+                // The scale is 1 − age / life: the oldest (least life left, smallest) first, or the youngest. In slot
+                // order the slots started one after another: the scale grows from slot to slot but for one wrap.
+                GpuParticles3D.DrawOrderEnum.Lifetime or GpuParticles3D.DrawOrderEnum.Index => (a.PositionScale.W, b.PositionScale.W),
+                _ => (-a.PositionScale.W, -b.PositionScale.W),
+            };
+            if (kb < ka - 1e-4f)
+                drops++;
+        }
+
+        var allowed = e.DrawOrder == GpuParticles3D.DrawOrderEnum.Index ? 1 : 0;
+        Console.WriteLine($"Particle sort ({e.Name}): {instances.Length} drawn, {drops} out of order");
+        if (drops > allowed)
+            Fail($"{e.Name}: {drops} of {instances.Length} instances out of {e.DrawOrder} order");
+
+        float Depth(in ParticleInstance p) => Vector3.Dot(new Vector3(p.PositionScale.X, p.PositionScale.Y, p.PositionScale.Z) - position, forward);
+    }
+
+    private ParticleInstance[]? _manual, _full;
+
+    private void UpdateEmit()
+    {
+        switch (_frame)
+        {
+            case 2:
+                _gpu.Emitting = false; // its 0.3 s particles die: every slot is free by frame 20
+                break;
+            case 20:
+                if (_gpu.LiveCount != 0 || _hidden.LiveCount != 4)
+                    Fail($"before emitting: {_gpu.LiveCount} alive in the stopped emitter (expected 0), {_hidden.LiveCount} in the full one (expected 4)");
+                for (var i = 0; i < 3; i++)
+                    _gpu.EmitParticle(new Transform3D(Basis.Identity, new Vector3(i + 1f, 1f, 0f)), new Vector3(0f, 0f, 0.25f * (i + 1)),
+                        Colors.White, default, GpuParticles3D.EmitFlags.Position | GpuParticles3D.EmitFlags.Velocity);
+                _hidden.EmitParticle(new Transform3D(Basis.Identity, new Vector3(0f, 5f, 0f)), Vector3.Zero, Colors.White, default,
+                    GpuParticles3D.EmitFlags.Position);
+                break;
+            case 21:
+                // The requests went to the GPU in frame 20's process and were emitted by its dispatch: capture the next one.
+                ParticleSimulator.CaptureInstances(_gpu.GpuState!, instances => _manual = instances);
+                ParticleSimulator.CaptureInstances(_hidden.GpuState!, instances => _full = instances);
+                break;
+            default:
+                if (_frame > 21 && !_checked && _manual is not null && _full is not null)
+                {
+                    _checked = true;
+                    CheckEmit(_manual, _full);
+                }
+
+                break;
+        }
+    }
+
+    private void CheckEmit(ParticleInstance[] manual, ParticleInstance[] full)
+    {
+        if (manual.Length != 3)
+            Fail($"{manual.Length} hand-emitted particles drawn, expected 3");
+        for (var i = 0; i < 3; i++)
+        {
+            var velocity = new Vector3(0f, 0f, 0.25f * (i + 1));
+            var match = manual.Any(p => MathF.Abs(p.PositionScale.X - (i + 1f)) < 1e-3f && MathF.Abs(p.PositionScale.Y - 1f) < 1e-3f &&
+                p.PositionScale.Z is >= 0f and < 0.1f && Vector3.Distance(new Vector3(p.VelocityAngle.X, p.VelocityAngle.Y, p.VelocityAngle.Z), velocity) < 1e-4f);
+            if (!match)
+                Fail($"no particle at x = {i + 1} with velocity {velocity}: {string.Join("; ", manual.Select(p => $"{p.PositionScale} {p.VelocityAngle}"))}");
+        }
+
+        if (full.Length != 4 || full.Any(p => p.PositionScale.Y > 4f))
+            Fail($"the full emitter drew {full.Length} particles (expected its 4), or the dropped request's");
+        Console.WriteLine($"Particle emit: {manual.Length} hand-emitted drawn; the full emitter {full.Length}");
+    }
+
+    private void UpdateMillion()
+    {
+        var profiler = Vulkan.GpuProfiler;
+        if (_frame is > 60 and <= 180)
+        {
+            _simulateMs += profiler.LastMilliseconds(EngineMarkers.GpuParticlesSimulate);
+            _instancesMs += profiler.LastMilliseconds(EngineMarkers.GpuParticlesInstances);
+            _timedFrames++;
+        }
+
+        if (_frame != 180)
+            return;
+        _checked = true; // reported from DisposeScene: nothing here allocates inside an --alloc window
+        if (_gpu.LiveCount < 900_000)
+            Fail($"{_gpu.LiveCount} of 1,000,000 alive");
+    }
+
     protected override void DisposeScene()
     {
+        if (check == ParticleGpuCheck.Million && _timedFrames > 0)
+        {
+            var simulate = _simulateMs / _timedFrames;
+            var instances = _instancesMs / _timedFrames;
+            Console.WriteLine($"Particle million: {_gpu.LiveCount} alive; GPU simulate {simulate:0.000} ms + instances {instances:0.000} ms = " +
+                $"{simulate + instances:0.000} ms per frame over {_timedFrames} frames (budget 1 ms on the M5)");
+        }
+
         if (!_checked)
             Fail($"the {check} self-check did not run");
     }

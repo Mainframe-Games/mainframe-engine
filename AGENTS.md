@@ -132,8 +132,9 @@ repo's `just forest` runs `Forest Demo.app`).
 - Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, CPU, with
   per-particle `ParticleRandom` streams and `ParticleCurveTables`; `ParticleSimulationTarget`, `ParticleState`),
   `Scene/Nodes3D/GpuParticles3D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its own pipelines, not `MeshRenderer`;
-  `ParticleSimulator`: the GPU target's compute kernels `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`
-  with `include/particles.slang`, and indirect draws); see `docs/design/particles-3d.md`
+  `ParticleSimulator`: the GPU target's compute kernels `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/
+  `ParticleSort` (bitonic) with `include/particles.slang`, GPU `EmitParticle`, and indirect draws); see
+  `docs/design/particles-3d.md`
 - Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`Path3D`, `PathFollow3D`: progress, rotation modes, `Speed`;
   `PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
@@ -362,7 +363,7 @@ inside its own step; engine code must not. See `docs/design/physics.md`.
    root world's `PostProcessSettings`, whether the depth prepass runs, the TAA projection jitter); then `Renderer.BeginFrame`
 4. `RenderServer.SkinMeshes()` (ADR 0207: compute pre-skinning of the skinned meshes `PrepareFrame` queued, into
    per-instance frame-slot vertex buffers the later passes draw), `RenderServer.SimulateParticles()` (ADR 0303: the GPU
-   particle kernels and the indirect draw counts) and the `BeforeShadows` compute stage, then `OnShadowPass` (no render pass active), then
+   particle kernels, the sort and the indirect draw counts) and the `BeforeShadows` compute stage, then `OnShadowPass` (no render pass active), then
    `RenderServer.RenderShadows(Root)` — the tree's casters — and
    `RenderServer.RenderOffscreen(Root)` (sub-viewports, object-ID picking)
 5. `RenderServer.RenderPrepass(Root)` (ADR 0163) — starts the post effects (`OnBeginFrame`); when an enabled effect needs

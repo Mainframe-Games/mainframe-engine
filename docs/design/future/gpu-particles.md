@@ -359,9 +359,14 @@ Rough agent time per phase is given in brackets.
   instead a `Gpu` emitter with a mixed surface keeps simulating on the CPU until phase 3 sorts; `EmitParticle` on a
   GPU-simulated emitter is dropped with a warning until the emit kernel. See
   [3D particles → GPU simulation](../particles-3d.md#gpu-simulation).
-- [ ] **Phase 3, sorting and the default** (about 2 days). The bitonic sort and scatter, the emit kernel and free list,
+- [x] **Phase 3, sorting and the default** (about 2 days). The bitonic sort and scatter, the emit kernel and free list,
   `particles-sorted-smoke`, the budgets, the default flipped to `Gpu`, and an engine release. Then a showcase bump and
   a check of Forest and Neon there.
+  As built (plan `memory/plans/2026-12-20-gpu-particles-phase-3.md`): the mixed fallback is gone, so every `Gpu` emitter
+  simulates on the GPU. `Lifetime` keys are the life left in seconds, as the CPU target sorts, not age / life. Emission
+  reuses the simulate kernel in a manual mode rather than a separate `ParticleEmit` kernel. The sort camera is the first
+  view of the emitter's world. The engine release and the showcase bump follow the merge. See
+  [3D particles → GPU simulation](../particles-3d.md#gpu-simulation).
 - [ ] **Phase 4, 2D** (1 to 2 days, if the owner keeps it in scope). The 2D emitter on the kernels and a canvas
   instanced pipeline.
 - [ ] At ship: `docs/design/particles-3d.md` and `canvas.md#particles` rewritten from this proposal, an ADR superseding
