@@ -33,3 +33,7 @@ lists. Automatic previous transforms would give them a frame of wrong motion on 
 - No per-instance teleport (Unreal's `bTeleport`): reusing an instance index for an unrelated object (a respawned
   walker) draws one frame of wrong motion. Godot has the same gap open for new and re-shown instances.
 - Sol City sets the flag on its walker, vehicle and boat multimeshes after the next engine release.
+
+## State changes
+
+None.
