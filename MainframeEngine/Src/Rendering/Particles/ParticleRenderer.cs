@@ -221,7 +221,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
             : node.DrawOrder;
 
         var destination = _instances.Allocate(live, out var buffer, out var first);
-        var count = ParticleInstances.Write(simulation.Particles, node.ProcessMaterial, node.Lifetime, node.InterpolationFraction,
+        var count = ParticleInstances.Write(simulation.Particles, simulation.Tables, node.Lifetime, node.InterpolationFraction,
             order, toWorld, cameraPosition, forward, state.Order, state.Keys, destination);
         if (count == 0)
             return;

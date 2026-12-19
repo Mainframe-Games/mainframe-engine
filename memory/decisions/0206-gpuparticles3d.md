@@ -1,7 +1,7 @@
 # ADR 0206 — GpuParticles3D: a CPU simulation and a renderer of its own
 
 - **Date:** 2026-10-25
-- **Status:** accepted
+- **Status:** accepted; its CPU simulation is superseded by [ADR 0303](0303-gpu-particle-simulation.md)
 - **Milestone:** G6.3 (Crash Site Defense's move to 3D, issue #120)
 - **Docs:** docs/design/particles-3d.md, docs/design/future/rendering-features.md#3d-particles
 

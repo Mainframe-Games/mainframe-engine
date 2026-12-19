@@ -70,7 +70,7 @@ internal sealed class ParticleSimulation3D
     private uint _scheduleSeed;
     private double _time;
     private double _oneShotEnd;
-    private ParticleRandom _random = new(1);
+    private uint _manualCount;
     private int _live;
 
     /// <summary>Whether restarting slots emit (Godot's <c>emitting</c>).</summary>
@@ -78,6 +78,9 @@ internal sealed class ParticleSimulation3D
 
     /// <summary>Particles alive now.</summary>
     public int LiveCount => _live;
+
+    /// <summary>The material's curves as the simulation and the instance writer read them, refreshed by each step.</summary>
+    public ParticleCurveTables Tables { get; } = new();
 
     /// <summary>Seconds simulated since the emitter (re)started.</summary>
     public double Time => _time;
@@ -94,7 +97,7 @@ internal sealed class ParticleSimulation3D
         Array.Clear(_particles);
         _live = 0;
         _time = 0;
-        _random = new ParticleRandom(settings.Seed);
+        _manualCount = 0;
         Emitting = true;
         Configure(settings, force: true);
     }
@@ -109,6 +112,7 @@ internal sealed class ParticleSimulation3D
             return false;
         Configure(settings, force: false);
         var m = settings.Material;
+        Tables.Refresh(m);
         var previous = _time;
         _time += dt;
         var active = (int)Math.Ceiling(settings.Amount * Math.Clamp(settings.AmountRatio, 0f, 1f));
@@ -134,7 +138,7 @@ internal sealed class ParticleSimulation3D
                 _next[i] = Phase(i, k + 1);
                 if (Emitting && i < active && m is not null && (!settings.OneShot || k == 0))
                 {
-                    Emit(ref p, m, settings, (float)(_time - at), gravity);
+                    Emit(ref p, m, settings, (float)(_time - at), gravity, ParticleRandom.ForParticle(settings.Seed, (uint)i, (uint)k));
                     continue;
                 }
 
@@ -170,6 +174,7 @@ internal sealed class ParticleSimulation3D
         if (settings.Amount <= 0 || settings.Lifetime <= 0f || settings.Material is not { } m)
             return;
         Configure(settings, force: false);
+        Tables.Refresh(m);
         var particles = _particles.AsSpan();
         var slot = -1;
         var oldest = -1f;
@@ -189,7 +194,8 @@ internal sealed class ParticleSimulation3D
         }
 
         ref var p = ref particles[slot];
-        Emit(ref p, m, settings, 0f, default);
+        // Its own stream: the top bit keeps manual keys apart from the schedule's cycles.
+        Emit(ref p, m, settings, 0f, default, ParticleRandom.ForParticle(settings.Seed, (uint)slot, 0x8000_0000u | _manualCount++));
         p.Manual = true;
         if (p.Life <= 0f)
             p.Life = settings.Lifetime;
@@ -229,8 +235,6 @@ internal sealed class ParticleSimulation3D
             _live = 0;
         }
 
-        if (_amount < 0)
-            _random = new ParticleRandom(s.Seed);
         _amount = s.Amount;
         _lifetime = s.Lifetime;
         _explosiveness = s.Explosiveness;
@@ -256,27 +260,28 @@ internal sealed class ParticleSimulation3D
         return cycle * (double)_lifetime + _lifetime * slot / _amount * (1.0 - Math.Clamp(_explosiveness, 0f, 1f));
     }
 
-    private void Emit(ref Particle3D p, ParticleProcessMaterial m, in ParticleEmitterSettings s, float age, Vector3 gravity)
+    // `random` is the particle's own stream (seed, slot, cycle): what it draws depends on nothing else (ADR 0303).
+    private void Emit(ref Particle3D p, ParticleProcessMaterial m, in ParticleEmitterSettings s, float age, Vector3 gravity, ParticleRandom random)
     {
-        var origin = SampleEmissionShape(m, ref _random);
-        var direction = SpreadDirection(m.Direction, m.Spread, m.Flatness, ref _random);
-        var speed = Lerp(m.InitialVelocityMin, m.InitialVelocityMax, _random.NextFloat());
+        var origin = SampleEmissionShape(m, ref random);
+        var direction = SpreadDirection(m.Direction, m.Spread, m.Flatness, ref random);
+        var speed = Lerp(m.InitialVelocityMin, m.InitialVelocityMax, random.NextFloat());
         var velocity = direction * speed;
-        var accel = Lerp(m.LinearAccelMin, m.LinearAccelMax, _random.NextFloat());
-        var angle = float.DegreesToRadians(Lerp(m.AngleMin, m.AngleMax, _random.NextFloat()));
-        var scale = Lerp(m.ScaleMin, m.ScaleMax, _random.NextFloat());
-        var damping = Lerp(m.DampingMin, m.DampingMax, _random.NextFloat());
-        var spin = float.DegreesToRadians(Lerp(m.AngularVelocityMin, m.AngularVelocityMax, _random.NextFloat()));
-        var lifeRandom = _random.NextFloat();
+        var accel = Lerp(m.LinearAccelMin, m.LinearAccelMax, random.NextFloat());
+        var angle = float.DegreesToRadians(Lerp(m.AngleMin, m.AngleMax, random.NextFloat()));
+        var scale = Lerp(m.ScaleMin, m.ScaleMax, random.NextFloat());
+        var damping = Lerp(m.DampingMin, m.DampingMax, random.NextFloat());
+        var spin = float.DegreesToRadians(Lerp(m.AngularVelocityMin, m.AngularVelocityMax, random.NextFloat()));
+        var lifeRandom = random.NextFloat();
         var life = m.LifetimeRandomness > 0f ? s.Lifetime * (1f - Math.Clamp(m.LifetimeRandomness, 0f, 1f) * lifeRandom) : 0f;
         var color = m.Color;
-        var initial = _random.NextFloat();
-        if (m.ColorInitialRamp is { } ramp)
-            color *= ramp.Sample(initial);
-        var hue = Lerp(m.HueVariationMin, m.HueVariationMax, _random.NextFloat());
+        var initial = random.NextFloat();
+        if (m.ColorInitialRamp is not null)
+            color *= Tables.SampleColorInitialRamp(initial);
+        var hue = Lerp(m.HueVariationMin, m.HueVariationMax, random.NextFloat());
         if (hue != 0f)
             color = RotateHue(color, hue);
-        var turbulence = Lerp(m.TurbulenceInfluenceMin, m.TurbulenceInfluenceMax, _random.NextFloat());
+        var turbulence = Lerp(m.TurbulenceInfluenceMin, m.TurbulenceInfluenceMax, random.NextFloat());
         if (!s.LocalCoords)
         {
             origin = Vector3.Transform(origin, s.Emitter);
@@ -459,28 +464,31 @@ internal sealed class ParticleSimulation3D
     }
 }
 
-/// <summary>A small deterministic PCG32 stream (allocation-free, reseedable) and integer hashes for the particle schedule.</summary>
+/// <summary>
+/// A small deterministic random stream (PCG-RXS-M-XS 32/32: 32-bit integers only, so a compute kernel can run the same
+/// one; ADR 0303) and integer hashes for the particle schedule. Each particle draws from its own stream,
+/// <see cref="ForParticle"/>. Allocation-free.
+/// </summary>
 internal struct ParticleRandom
 {
-    private const ulong Multiplier = 6364136223846793005UL;
-    private const ulong Increment = 1442695040888963407UL;
-    private ulong _state;
+    private uint _state;
 
-    public ParticleRandom(uint seed)
-    {
-        _state = 0;
-        NextUInt();
-        _state += seed;
-        NextUInt();
-    }
+    /// <summary>A stream from <paramref name="seed"/> alone.</summary>
+    public ParticleRandom(uint seed) => _state = Hash(seed ^ 0x2545f491U);
+
+    /// <summary>
+    /// The stream of the particle slot <paramref name="slot"/> starts in <paramref name="cycle"/> (a manual emission's key
+    /// has the top bit set): the same for the same three values, whatever else the emitter drew.
+    /// </summary>
+    public static ParticleRandom ForParticle(uint seed, uint slot, uint cycle) =>
+        new() { _state = Hash(seed ^ 0x6a09e667U ^ Hash(slot ^ Hash(cycle + 0x3c6ef372U))) };
 
     public uint NextUInt()
     {
-        var old = _state;
-        _state = old * Multiplier + Increment;
-        var xorShifted = (uint)(((old >> 18) ^ old) >> 27);
-        var rotation = (int)(old >> 59);
-        return System.Numerics.BitOperations.RotateRight(xorShifted, rotation);
+        var state = _state;
+        _state = state * 747796405U + 2891336453U;
+        var word = ((state >> (int)((state >> 28) + 4)) ^ state) * 277803737U;
+        return (word >> 22) ^ word;
     }
 
     /// <summary>A float in [0, 1).</summary>
