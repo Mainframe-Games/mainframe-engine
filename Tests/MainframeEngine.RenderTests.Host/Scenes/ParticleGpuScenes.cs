@@ -535,6 +535,9 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
 
     private void CheckEmit(ParticleInstance[] manual, ParticleInstance[] full)
     {
+        // Unsorted emitters draw in slot order up to the last live slot: dead slots in between are zero-scale instances.
+        manual = manual.Where(p => p.PositionScale.W > 0f).ToArray();
+        full = full.Where(p => p.PositionScale.W > 0f).ToArray();
         if (manual.Length != 3)
             Fail($"{manual.Length} hand-emitted particles drawn, expected 3");
         for (var i = 0; i < 3; i++)

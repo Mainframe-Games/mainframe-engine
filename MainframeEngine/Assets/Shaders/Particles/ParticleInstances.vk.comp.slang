@@ -1,8 +1,10 @@
 // GPU particle instances (ADR 0303): one thread per slot. ParticleInstances.Write on the GPU, in one of three modes:
 //
-// - append (additive, opaque and cutout surfaces, whose order does not matter): a live slot appends its
-//   ParticleInstance (Particle.vk.vert's binding 1, 48 bytes) through the emitter's draw counter, which the simulator
-//   then copies into the draw arguments' instance counts;
+// - slot order (additive, opaque and cutout surfaces): slot i writes its ParticleInstance (Particle.vk.vert's binding 1,
+//   48 bytes) into instances[i], a dead slot a zero-scale one that draws nothing, and the draw count is one past the
+//   last live slot (InterlockedMax, which does not depend on thread order). The simulator copies it into the draw
+//   arguments' instance counts. An atomic append would draw in a different order each run, and blending in a different
+//   order rounds differently;
 // - keys (kPushSortKeys, mixed surfaces): one thread per padded entry writes (key, slot), the key ascending in draw
 //   order (the CPU target's keys); dead slots and the padding get kDeadKey; live slots count the draw count;
 // - scatter (kPushScatter, after ParticleSort.vk.comp): thread i writes the instance of the slot in sorted entry i.
@@ -124,8 +126,11 @@ void main(uint3 id : SV_DispatchThreadID)
         return;
     GpuParticle p = particles[i];
     if (p.velocityLife.w < 0.0)
+    {
+        instances[i] = ParticleInstance(float4(0.0), float4(0.0), float4(0.0)); // scale 0: a degenerate quad, no fragments
         return;
-    uint index;
-    InterlockedAdd(counters[run.counter + 1u], 1u, index);
-    instances[index] = particleInstance(p);
+    }
+
+    InterlockedMax(counters[run.counter + 1u], i + 1u);
+    instances[i] = particleInstance(p);
 }
