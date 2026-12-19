@@ -440,6 +440,7 @@ public class GameHost : Engine
             vk.Exposure = Settings.Rendering.Exposure;
             vk.AntiAliasing = Settings.Rendering.AntiAliasing;
             vk.TaaSharpness = Settings.Rendering.TaaSharpness;
+            vk.TaaSupersampledHistory = Settings.Rendering.TaaSupersampledHistory; // before TAA first runs (ADR 0304)
             vk.Scaling3DMode = Settings.Rendering.Scaling3DMode; // ADR 0174
             vk.Scaling3DScale = Settings.Rendering.Scaling3DScale;
             vk.FsrSharpness = Settings.Rendering.FsrSharpness;

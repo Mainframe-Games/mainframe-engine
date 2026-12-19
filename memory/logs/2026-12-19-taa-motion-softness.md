@@ -54,3 +54,19 @@ No AA's motion flicker is 4.38.
 - A higher-resolution history, as in Unreal's TSR and `r.TemporalAA.HistoryScreenPercentage`, is the larger step if
   motion sharpness matters more.
 - The lavapipe goldens for these four come from this branch's CI run (`just goldens-from-ci`).
+
+## Follow-up: supersampled history (ADR 0304, opt-in)
+
+The owner asked for the root cause. Unreal keeps a higher-resolution history (`r.TemporalAA.HistoryScreenPercentage`).
+I built it: `rendering.taaSupersampledHistory`, the history at 2× (plan `2026-12-19-taa-supersampled-history`).
+
+- Sharpness:
+  - Moving edges are 1.2× the still error (1.6× at 1×).
+  - Demo orbit, band 2–3 px from edges: 0.60 → 0.36.
+  - The #293 glass edge: 4.23 → 3.20.
+- One fix was needed. The disocclusion search steps 2 texels: at 1 texel a glass pane's edge flickered (70 against
+  18 pixels).
+- Cost on the M5 (Demo, GPU `taa` zone): 0.48 → 1.66 ms at 1280 × 720, and 4.5 → 15.3 ms at 2560 × 1440. The
+  owner made it opt-in, and the base TAA cost (4.5 ms at 1440p) is next.
+- `JobSchedulerTests.TheFirstBlockedEntryToTheLockAllocatesNothing` failed once in a full `just test` run and passed
+  3/3 alone: flaky under load (not this change).

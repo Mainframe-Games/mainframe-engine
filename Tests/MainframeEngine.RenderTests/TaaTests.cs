@@ -87,23 +87,32 @@ public class TaaTests
         // The edges scene under a camera drifting a third of a pixel a frame (the Demo's orbit), against the 4×
         // supersampled frame at the same pose: each resample of the history between its texels blurs it, and the blur
         // built up over the history's frames made moving edges 2.2× as far from the reference as still ones. The
-        // feedback now drops where the fetch falls between texels and the fetch is sharper (TaaEffect.ResampleCut,
-        // HistorySharpness): 1.6×.
+        // feedback drops where the fetch falls between texels and the fetch is sharper (TaaEffect.ResampleCut,
+        // HistorySharpness): 1.6×. With the history at twice the output resolution (ADR 0304, opt-in): 1.2×.
         const uint frame = 60;
         var at = frame.ToString(CultureInfo.InvariantCulture);
+        var supersample = Invariant(HostOptions.CanonicalScale * Supersample);
         var moving = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift"), "--size", Size, "--capture", at, "--aa", "taa", "--hidden");
+        var movingSupersampled = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift-2x"), "--size", Size, "--capture", at, "--aa", "taa",
+            "--taa-supersampled", "--hidden");
         var movingReference = HostRunner.Run("taa-edges-drift", Output("taa-edges-drift-reference"), "--size", Size, "--capture", at,
-            "--aa", "none", "--scale", Invariant(HostOptions.CanonicalScale * Supersample), "--hidden");
+            "--aa", "none", "--scale", supersample, "--hidden");
         var still = HostRunner.Run("taa-edges", Output("taa-edges-still"), "--size", Size, "--capture", at, "--aa", "taa", "--hidden");
         var stillReference = HostRunner.Run("taa-edges", Output("taa-edges-still-reference"), "--size", Size, "--capture", at,
-            "--aa", "none", "--scale", Invariant(HostOptions.CanonicalScale * Supersample), "--hidden");
+            "--aa", "none", "--scale", supersample, "--hidden");
         Gates.AssertValidationClean(moving);
+        Gates.AssertValidationClean(movingSupersampled);
         Gates.AssertValidationClean(still);
 
-        var movingError = MeanError(Capture(moving, frame), LinearDownsample(Capture(movingReference, frame), Supersample));
+        var reference = LinearDownsample(Capture(movingReference, frame), Supersample);
+        var movingError = MeanError(Capture(moving, frame), reference);
+        var supersampledError = MeanError(Capture(movingSupersampled, frame), reference);
         var stillError = MeanError(Capture(still, frame), LinearDownsample(Capture(stillReference, frame), Supersample));
-        TestContext.Current.SendDiagnosticMessage($"Against the supersampled frame: moving camera {movingError:F3}, still camera {stillError:F3}");
+        TestContext.Current.SendDiagnosticMessage(
+            $"Against the supersampled frame: moving camera {movingError:F3} (2× history {supersampledError:F3}), still camera {stillError:F3}");
         Assert.True(movingError < 2f * stillError, $"Under a slowly moving camera TAA is {movingError:F3} from the supersampled frame, still {stillError:F3}.");
+        Assert.True(supersampledError < 1.3f * stillError,
+            $"Under a slowly moving camera TAA with a 2× history is {supersampledError:F3} from the supersampled frame, still {stillError:F3}.");
     }
 
     [Fact]

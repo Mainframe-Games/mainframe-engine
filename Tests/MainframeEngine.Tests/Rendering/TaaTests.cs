@@ -45,6 +45,39 @@ public sealed class TaaTests
     }
 
     [Fact]
+    public void TheSupersampledHistoryIsOptInAndTheSettingRoundTrips()
+    {
+        // ADR 0304: off everywhere by default (three times TAA's GPU time); written only when on.
+        Assert.False(new ProjectSettings().Rendering.TaaSupersampledHistory);
+        Assert.False(new EngineOptions { GameName = "t" }.TaaSupersampledHistory);
+        Assert.DoesNotContain("taaSupersampledHistory", Encoding.UTF8.GetString(new ProjectSettings().ToJson()), StringComparison.Ordinal);
+        var settings = new ProjectSettings();
+        settings.Rendering.TaaSupersampledHistory = true;
+        var json = Encoding.UTF8.GetString(settings.ToJson());
+        Assert.Contains("\"taaSupersampledHistory\": true", json, StringComparison.Ordinal);
+        Assert.True(Parse(json).Rendering.TaaSupersampledHistory);
+    }
+
+    [Fact]
+    public void ASupersampledHistoryIsMeasuredInItsOwnPixels()
+    {
+        // The history is twice the output on each side: the resolve's output size, its motion threshold and its
+        // reconstruction (0.4 history pixels) are in history pixels, the jitter stays in input pixels, and it is not TAAU.
+        var camera = Camera(Vector3.Zero, Vector3.Zero) with { Jitter = new Vector2(0.001f, -0.002f) };
+        var output = new Extent2D(1280, 720);
+        var native = TaaEffect.Params(camera, output, output, 1f, true);
+        var supersampled = TaaEffect.Params(camera, output, output, 1f, true, supersampled: true);
+        Assert.Equal(new Vector2(2560, 1440), supersampled.OutputSize);
+        Assert.Equal(new Vector2(1f / 2560, 1f / 1440), supersampled.RcpOutputSize);
+        Assert.Equal(TaaEffect.FlagSupersampled, supersampled.Flags & (TaaEffect.FlagSupersampled | TaaEffect.FlagUpscale));
+        Assert.Equal(0u, native.Flags & TaaEffect.FlagSupersampled);
+        Assert.Equal(2f * TaaEffect.MovingPixels, supersampled.MovingPixels);
+        Assert.Equal(TaaEffect.UpscaleFilterFalloff(2f), supersampled.FilterFalloff);
+        Assert.Equal(native.JitterPixels, supersampled.JitterPixels);
+        Assert.Equal(new Extent2D(2560, 1440), TaaEffect.SupersampledHistoryDesc.ExtentFor(output));
+    }
+
+    [Fact]
     public void TaaRunsFirstBeforeTheTonemapAndReplacesFxaa()
     {
         var autoExposure = new AutoExposure();

@@ -266,6 +266,20 @@ orthographic projections. Motion vectors are unjittered, so a still scene with j
 | Blend | Karis: everything above runs on `c / (1 + exposure · luma)`, unweighted at the end; feedback `FeedbackStill` 0.94 (≈ 17 frames), down to `FeedbackMoving` 0.88 at 8 px/frame, and to `FeedbackReactive` 0.2 where the scene alpha marks water. **Resampling blur** (Hoppe et al., "Amortized supersampling"): every fetch between the history's texels blurs it a little, and under slow motion the blur built up over the history's ~17 frames (the Demo's orbit, a third of a pixel a frame: edges 2.2× as far from a supersampled frame as under a still camera, a faint trail behind everything). The feedback drops by up to `ResampleCut` 0.3 of itself by how far the fetch lands between texels (`4 f (1 − f)`, the larger axis; nothing at texel centres, so a still camera is unchanged): 1.6× now (`ASlowlyMovingCameraStaysSharp`, `taa-edges-drift`), with less shimmer while moving too |
 | No history | first frame, resize, cut, disocclusion: a softer 3 × 3 reconstruction (`exp(−2.29 d²)`), which hides the single sample's aliasing and the dithered alpha's noise until the history builds up |
 
+**Supersampled history** (ADR 0304, `rendering.taaSupersampledHistory`, off by default; `TaaParams` flag 8; Unreal's
+`r.TemporalAA.HistoryScreenPercentage` 200): the history pair is twice the output on each side
+(`PostTargetScale.Double`), so the blur of each resample is a quarter of an output pixel's. The resolve treats the
+history as its output: each history texel is reconstructed from the same 3 × 3 input samples with the narrow filter
+(`UpscaleFilterFalloff(2)`, 0.4 history pixels; 1.5 measured softer), keeps the variance box (the input is not sparse),
+measures motion in history pixels (`MovingPixels` × 2), and steps the disocclusion search by two texels so it still
+covers 3 × 3 output pixels (with 3 × 3 history texels, 1.5 output pixels, a glass pane's edge flickered: 70 pixels in
+`taa-flicker-glass` against 18). `SceneColorCopy` samples bilinearly at the output pixel's centre, which averages each
+2 × 2 block. Measured: moving edges 1.2× the still error against a supersampled frame (1.6× at 1×); the Demo orbit's
+band 2–3 px from edges 0.60 → 0.36 against no AA. The cost keeps it opt-in: four times the history's memory (about
+470 MB at 2560 × 1440) and three times TAA's GPU time (Demo on an M5: 0.48 → 1.66 ms at 1280 × 720, 4.5 → 15.3 ms at
+2560 × 1440). A 32-sample jitter cycle was sharper still (0.96 against 1.17) but flickered (181 pixels in
+`taa-flicker`). The setting is read when TAA first runs.
+
 **TAAU** (ADR 0174, `TaaParams` flag 4, while upscaling): the inputs (colour, depth, velocity) are at render resolution,
 the history and the result at output resolution. Each output pixel's 3 × 3 is the render texels around its position, the
 jitter is in render pixels and the Halton cycle 8 / scale² long, and two things change: the reconstruction is narrower

@@ -17,6 +17,9 @@ internal enum PostTargetScale : byte
     Full,
     Half,
     Quarter,
+
+    /// <summary>Twice the scene's size on each side (TAA's supersampled history).</summary>
+    Double,
 }
 
 /// <summary>
@@ -37,6 +40,9 @@ internal readonly record struct PostTargetDesc(string Name, Format Format, PostT
     /// <summary>The target's size for a scene of <paramref name="scene"/> pixels (at least one pixel).</summary>
     public Extent2D ExtentFor(Extent2D scene)
     {
+        if (Scale == PostTargetScale.Double)
+            return new Extent2D(Math.Max(1u, scene.Width * 2), Math.Max(1u, scene.Height * 2));
+
         var shift = Scale switch
         {
             PostTargetScale.Half => 1,

@@ -200,6 +200,9 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         set => _taaSharpness = float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : throw new ArgumentOutOfRangeException(nameof(value), value, "TAA sharpness must be finite.");
     }
 
+    // shortcut: read once when TAA creates its history; a live switch needs a device-idle rebuild like the render scale.
+    public bool TaaSupersampledHistory { get; set; }
+
     public Scaling3DMode Scaling3DMode
     {
         get => _scaling3DMode;
@@ -250,6 +253,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         _profilerOptions = options.Profiler ?? Profiler.Options;
         AntiAliasing = options.AntiAliasing;
         TaaSharpness = options.TaaSharpness;
+        TaaSupersampledHistory = options.TaaSupersampledHistory;
         _breadcrumbsRequested = options.GpuBreadcrumbs;
         _simulateDeviceLostAt = options.SimulateDeviceLostAtFrame;
         _glow = new GlowEffect(_autoExposure);
