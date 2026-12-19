@@ -11,7 +11,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 /// </summary>
 public abstract class RenderTestGame : Engine
 {
-    private readonly HostOptions _host;
+    private HostOptions _host; // its allocation window is shortened on a CPU device (OnLoad)
     private readonly List<HostResult.CaptureInfo> _captures = [];
     private uint _pendingCapture;
     private long _allocationStart;
@@ -111,6 +111,15 @@ public abstract class RenderTestGame : Engine
             _perfWarmupFrames = _host.PerfCpuWarmupFrames;
             _perfMeasuredFrames = _host.PerfCpuMeasuredFrames;
             _quitAfterFrame = (uint)(_perfWarmupFrames + _perfMeasuredFrames + 2);
+        }
+
+        // A CPU device measures a shorter allocation window (HostOptions.CpuAllocationMeasuredFrames) and quits after it;
+        // no allocation run also captures or schedules events past its window.
+        var allocationFrames = HostOptions.AllocationMeasuredFramesOn(DescribeDevice().DeviceType, _host.AllocationMeasuredFrames);
+        if (allocationFrames != _host.AllocationMeasuredFrames)
+        {
+            _host = _host with { AllocationMeasuredFrames = allocationFrames };
+            _quitAfterFrame = (uint)(_host.AllocationWarmupFrames + allocationFrames + 2);
         }
 
         LoadScene();

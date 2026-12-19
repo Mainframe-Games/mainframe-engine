@@ -23,6 +23,16 @@ public static class Gates
     }
 
     /// <summary>
+    /// The allocation gate measured its whole window: <paramref name="measured"/> frames, or on a CPU device the shorter
+    /// window it measures there (<see cref="HostOptions.CpuAllocationMeasuredFrames"/>).
+    /// </summary>
+    public static void AssertAllocationWindow(HostResult result, int measured)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        Assert.Equal(HostOptions.AllocationMeasuredFramesOn(result.DeviceType, measured), result.MeasuredFrames);
+    }
+
+    /// <summary>
     /// Compares a captured frame with <c>Goldens/&lt;platform-tag&gt;/&lt;file&gt;</c>. Without a golden for the
     /// device's tag only this comparison is skipped: the test goes on (its other gates and assertions still apply),
     /// reports a warning and copies the frame to <c>new-goldens/&lt;platform-tag&gt;/</c> in the artifacts folder,

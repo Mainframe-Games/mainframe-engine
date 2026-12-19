@@ -71,9 +71,9 @@ public class DayNightTests
         var result = HostRunner.Run("day-night", Output("day-night-alloc"), "--count", "3", "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"A running day/night cycle allocated {result.AllocatedBytes} managed bytes over {measured} frames.");
+            $"A running day/night cycle allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
 

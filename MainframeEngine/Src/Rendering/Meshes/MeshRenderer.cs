@@ -567,7 +567,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             return gpu;
         }
 
-        return gpu.Update(multimesh, model, mesh.Bounds, node.ObjectId) ? gpu : null;
+        return gpu.Update(multimesh, model, mesh.Bounds, node.ObjectId, CurrentFrame >> 16) ? gpu : null;
     }
 
     /// <summary>The render server's compute scheduler: GPU instance sources' buffers are created on it.</summary>
@@ -1022,6 +1022,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             Aabb bounds;
             GpuBuffer? multiInstances = null;
             uint multiCount = 0;
+            GpuBuffer? multiPrevious = null; // last frame's instances (binding 3), when they moved
             MultiMeshGpu? gpuSource = null; // a GPU instance source: its own level, bounds and commands
             if (node is MultiMeshInstance3D multiNode)
             {
@@ -1033,6 +1034,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 bounds = multi.WorldBounds;
                 multiInstances = multi.Instances;
                 multiCount = multi.Count;
+                multiPrevious = multi.PreviousInstances;
                 if (multi.Indirect is not null)
                     gpuSource = multi;
             }
@@ -1107,7 +1109,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     Instances = multiInstances,
                     InstanceCount = multiCount,
                     Indirect = gpuSource?.Indirect,
-                    PreviousInstances = gpuSource?.PreviousInstances,
+                    PreviousInstances = multiPrevious,
                 };
                 if (material.State.IsTransparent)
                 {
@@ -1150,7 +1152,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     Instances = multiInstances,
                     InstanceCount = multiCount,
                     Indirect = gpuSource?.Indirect,
-                    PreviousInstances = gpuSource?.PreviousInstances,
+                    PreviousInstances = multiPrevious,
                 };
                 if (material.State.IsTransparent)
                     view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
@@ -1446,8 +1448,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 vk.CmdBindVertexBuffers(cb, VertexLayouts.PreviousSkinnedBinding, 1, &previousVertices, &zero);
             }
 
-            // A multimesh draws its own instances, at binding 1 and (static: no previous transforms) binding 3; a GPU
-            // source with last frame's instances binds those at binding 3.
+            // A multimesh draws its own instances at binding 1, and at binding 3 last frame's when it has them (a GPU
+            // source's, a moved CPU multimesh's with KeepPreviousTransforms), else its own again (zero velocity).
             var instances = item.Instances?.Handle ?? instanceHandle;
             var previousInstances = item.PreviousInstances?.Handle ?? instances;
             if (instances.Handle != boundInstances.Handle || previousInstances.Handle != boundPrevious.Handle)

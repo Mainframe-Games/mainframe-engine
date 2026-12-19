@@ -168,3 +168,50 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
         _kernel.Dispose();
     }
 }
+
+/// <summary>
+/// <c>multimesh-motion</c> (#300): a CPU <see cref="MultiMesh"/> of ten boxes in a row, all moved along X every frame
+/// with <see cref="MultiMesh.SetTransforms"/>, as a crowd or traffic is. <c>--count</c>: 1 with
+/// <see cref="MultiMesh.KeepPreviousTransforms"/> (the boxes write their own motion); 2 without (drawn as still: no
+/// velocity); 3 with the flag, moved on even frames only (an odd frame sets nothing and writes no velocity).
+/// </summary>
+public sealed class MultiMeshMotionScene(HostOptions host) : MeshSceneBase(host)
+{
+    private readonly Transform3D[] _transforms = new Transform3D[GpuInstanceScene.Slots];
+    private MultiMesh _multimesh = null!;
+
+    private int Mode => Host.Count;
+
+    protected override void Build(Node3D scene)
+    {
+        _multimesh = new MultiMesh
+        {
+            Mesh = new BoxMesh { Size = new Vector3(GpuInstanceScene.BoxSize) },
+            InstanceCount = GpuInstanceScene.Slots,
+            KeepPreviousTransforms = Mode is 1 or 3,
+        };
+        Move(0);
+        scene.AddChild(new MultiMeshInstance3D
+        {
+            Name = "MovingBoxes",
+            Multimesh = _multimesh,
+            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(255, 220, 120, 60) },
+        });
+    }
+
+    protected override void OnFrame(in GameTime gameTime)
+    {
+        var frame = gameTime.FrameCount;
+        if (Mode == 3 && frame % 2 == 1)
+            return; // mode 3 moves on even frames only: odd frames set nothing
+        Move(frame);
+    }
+
+    private void Move(ulong frame)
+    {
+        var offset = new Vector3(GpuInstanceScene.Speed * frame, 0f, 0f);
+        for (var i = 0; i < _transforms.Length; i++)
+            _transforms[i] = new Transform3D(Basis.Identity, GpuInstanceScene.SlotPosition(i) + offset);
+        _multimesh.SetTransforms(_transforms);
+    }
+}

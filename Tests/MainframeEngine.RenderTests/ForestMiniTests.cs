@@ -30,9 +30,9 @@ public class ForestMiniTests
             "forest-mini", Output("forest-mini-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
-        Assert.Equal(measured, result.MeasuredFrames);
+        Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0,
-            $"forest-mini frames allocated {result.AllocatedBytes} managed bytes over {measured} frames; per-frame code must not allocate.");
+            $"forest-mini frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames; per-frame code must not allocate.");
         Gates.AssertValidationClean(result);
     }
 }
