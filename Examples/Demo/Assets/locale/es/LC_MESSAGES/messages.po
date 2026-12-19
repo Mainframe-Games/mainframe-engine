@@ -66,7 +66,7 @@ msgstr "Golpe"
 #. RML <span>
 #: Examples/Demo/Assets/AdaptiveMusic/panel.rml:26
 #: Examples/Demo/Assets/Audio/panel2d.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
 msgid "Music"
 msgstr "Música"
 
@@ -125,8 +125,6 @@ msgstr "Fabricar"
 #. RML <button>
 #: Examples/Demo/Assets/Animation3D/panel.rml:18
 #: Examples/Demo/Assets/Shaders/panel.rml:13
-#: Examples/Demo/Assets/SoundFx/panel.rml:23
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:127
 msgid "Hit"
 msgstr "Golpe"
 
@@ -556,10 +554,8 @@ msgstr "Recorrer el riel de cámara"
 #. RML <button>
 #. RML <option>
 #: Examples/Demo/Assets/Paths3D/panel.rml:13
-#: Examples/Demo/Assets/SoundFx/panel.rml:24
 #: Examples/Demo/Assets/Spine/panel.rml:15
 #: Examples/Demo/Assets/Sprites2D/panel.rml:14
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:128
 msgid "Jump"
 msgstr "Saltar"
 
@@ -789,72 +785,6 @@ msgstr "Cobertura"
 #: MainframeEngine/Assets/UI/settings/settings.rml:102
 msgid "Shadows"
 msgstr "Sombras"
-
-#. RML <h1>
-#: Examples/Demo/Assets/SoundFx/panel.rml:17
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
-msgid "Sound FX"
-msgstr "Efectos de sonido"
-
-#. RML <p>
-#: Examples/Demo/Assets/SoundFx/panel.rml:18
-msgid "ZzFX sounds are synthesised at run time from a few numbers. Play a preset, or make a new sound."
-msgstr "Los sonidos de ZzFX se sintetizan en tiempo de ejecución a partir de unos pocos números. Reproduce un preajuste o crea un sonido nuevo."
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:20
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:124
-msgid "Coin"
-msgstr "Moneda"
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:21
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:125
-msgid "Laser"
-msgstr "Láser"
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:22
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:126
-msgid "Explosion"
-msgstr "Explosión"
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:25
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:129
-msgid "Blip"
-msgstr "Pitido"
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:26
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:130
-msgid "Power-up"
-msgstr "Potenciador"
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:27
-msgid "Randomize"
-msgstr "Aleatorio"
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:28
-msgid "Mutate"
-msgstr "Mutar"
-
-#. RML <span>
-#: Examples/Demo/Assets/SoundFx/panel.rml:30
-msgid "Pitch randomness"
-msgstr "Variación de tono"
-
-#. RML <p>
-#: Examples/Demo/Assets/SoundFx/panel.rml:33
-msgid "Paste the line into the editor's sound designer or the ZzFX web designer."
-msgstr "Pega la línea en el diseñador de sonidos del editor o en el diseñador web de ZzFX."
-
-#. RML <span>
-#: Examples/Demo/Assets/SoundFx/panel.rml:34
-msgid "Music (a song from the music editor)"
-msgstr "Música (una canción del editor de música)"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Spine/panel.rml:8
@@ -1122,7 +1052,7 @@ msgstr "Rosa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/panel.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:269
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
 msgid "World UI"
 msgstr "UI en el mundo"
 
@@ -1218,7 +1148,7 @@ msgid "Audio"
 msgstr "Audio"
 
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:241
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
 msgid "UI"
 msgstr "Interfaz"
 
@@ -1274,14 +1204,6 @@ msgstr "Vacía"
 #: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:188
 msgid "Unreadable"
 msgstr "Ilegible"
-
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:131
-msgid "Random sound"
-msgstr "Sonido aleatorio"
-
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:132
-msgid "Mutation"
-msgstr "Mutación"
 
 #. project.mfproj input action "drop"
 #: Examples/Demo/project.mfproj
@@ -2036,6 +1958,60 @@ msgstr "Voz"
 msgctxt "settings"
 msgid "Ambience"
 msgstr "Ambiente"
+
+#. RML <h1>
+#~ msgid "Sound FX"
+#~ msgstr "Efectos de sonido"
+
+#. RML <p>
+#~ msgid "ZzFX sounds are synthesised at run time from a few numbers. Play a preset, or make a new sound."
+#~ msgstr "Los sonidos de ZzFX se sintetizan en tiempo de ejecución a partir de unos pocos números. Reproduce un preajuste o crea un sonido nuevo."
+
+#. RML <button>
+#~ msgid "Coin"
+#~ msgstr "Moneda"
+
+#. RML <button>
+#~ msgid "Laser"
+#~ msgstr "Láser"
+
+#. RML <button>
+#~ msgid "Explosion"
+#~ msgstr "Explosión"
+
+#. RML <button>
+#~ msgid "Blip"
+#~ msgstr "Pitido"
+
+#. RML <button>
+#~ msgid "Power-up"
+#~ msgstr "Potenciador"
+
+#. RML <button>
+#~ msgid "Randomize"
+#~ msgstr "Aleatorio"
+
+#. RML <button>
+#~ msgid "Mutate"
+#~ msgstr "Mutar"
+
+#. RML <span>
+#~ msgid "Pitch randomness"
+#~ msgstr "Variación de tono"
+
+#. RML <p>
+#~ msgid "Paste the line into the editor's sound designer or the ZzFX web designer."
+#~ msgstr "Pega la línea en el diseñador de sonidos del editor o en el diseñador web de ZzFX."
+
+#. RML <span>
+#~ msgid "Music (a song from the music editor)"
+#~ msgstr "Música (una canción del editor de música)"
+
+#~ msgid "Random sound"
+#~ msgstr "Sonido aleatorio"
+
+#~ msgid "Mutation"
+#~ msgstr "Mutación"
 
 #. RML <p>
 #~ msgid "A grid baked from the walls, mud that costs three times as much, and chasers whose agents walk to the clicked point."

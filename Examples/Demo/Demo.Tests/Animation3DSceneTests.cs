@@ -136,5 +136,15 @@ public sealed class Animation3DSceneTests : IDisposable
         Assert.Equal(2, latch.Unlocks);
     }
 
+    [Fact]
+    public void ChimeTrackPlaysRecordedStream()
+    {
+        var player = Scene.GetNode<AnimationPlayer>("Workshop/WorkshopPlayer");
+        var track = Assert.Single(player.Libraries[0].Animations[0].Tracks.OfType<AudioTrack>());
+        var chime = Assert.Single(track.Streams)!;
+        Assert.Equal("Assets/Audio/chime.ogg", chime.File);
+        Assert.True(chime.Preload(), chime.LoadError); // the recording decodes
+    }
+
     private static float DoorAngle(Node3D hinge) => 2f * MathF.Acos(Math.Clamp(MathF.Abs(hinge.Rotation.W), 0f, 1f));
 }

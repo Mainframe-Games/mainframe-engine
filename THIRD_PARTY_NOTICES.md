@@ -33,7 +33,6 @@ Valve's (see [Steamworks SDK redistributables](#steamworks-sdk-redistributables)
 | [NVorbis](https://github.com/NVorbis/NVorbis) | 0.10.5 | MIT | NuGet package `NVorbis` | `NVorbis.dll` |
 | [Facepunch.Steamworks](https://github.com/Facepunch/Facepunch.Steamworks) | 2.4.1 | MIT | `Plugins/Facepunch.Steamworks` (vendored Win64 and Posix builds) | `steamworks/{win64,posix}/Facepunch.Steamworks.*.dll` |
 | Steamworks SDK redistributables (`steam_api64.dll`, `libsteam_api.so`, `libsteam_api.dylib`; the SDK Facepunch.Steamworks 2.4.1 was built against) | — | © Valve Corporation; redistributed under the Steamworks SDK Access Agreement, **not MIT** | `MainframeEngine/runtimes/<rid>/native` (vendored) | `steam_api` native library (see [below](#steamworks-sdk-redistributables)) |
-| [ZzFX](https://github.com/KilledByAPixel/ZzFX) (Frank Force; `buildSamples` ported to C#) | 1.4.0 | MIT | `MainframeEngine/Src/Audio/Synthesis/Zzfx.cs`; `build/zzfx-reference.mjs` (vendored JavaScript, reference vectors) | engine |
 | [Ez Tree](https://github.com/dgreenheck/ez-tree) (Daniel Greenheck; the tree generator `tree.js` and `rng.js` ported to C#, the 15 tree and bush presets, the leaf textures) | 1.1.0 (`dcf309b`) | MIT | `MainframeEngine/Src/Trees/Generation/`; `MainframeEngine/Assets/Trees/Presets` (converted to `.mfres`), `MainframeEngine/Assets/Trees/Leaves`; `build/ez-tree-reference.mjs` (runs Ez Tree for the parity fixture) | engine; engine `Assets/Trees` |
 | [RVO2 Library](https://gamma.cs.unc.edu/RVO2/) (the 2D ORCA solver: `computeNewVelocity` and `linearProgram1`–`3`, ported to C#) | 2.0 | Apache-2.0 | `MainframeEngine/Src/Navigation/Avoidance/Orca2D.cs` (licence text: `LICENSE-RVO2.txt` next to it) | engine |
 | [AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) (the EASU upscaling and RCAS sharpening algorithms, re-implemented in Slang) | 1.0 | MIT | `MainframeEngine/Assets/Shaders/Post/Upscale.vk.frag.slang`, `TaaSharpen.vk.frag.slang` | engine shaders |
@@ -42,6 +41,7 @@ Valve's (see [Steamworks SDK redistributables](#steamworks-sdk-redistributables)
 | [Tabler Icons](https://tabler.io/icons) (only the icons the docs site's landing page uses) | 3.48.0 | MIT | `docs-site/src/icons` (SVGs, from the `@tabler/icons` npm package, through the editor's set) | the docs website only |
 | Spine example skeleton, atlas and texture (spineboy) | — | © Esoteric Software; Spine Runtimes License / Spine Editor License, **not MIT** | `Examples/Demo/Assets/Models/Spine/SpineBoy`, `Tests/Assets/Models/Spine/SpineBoy` | Demo and tests only (see [below](#spine-example-assets)) |
 | [Poly Haven](https://polyhaven.com) sky panorama (`sky_10_2k.png`) | — | CC0 1.0 | `Examples/Demo/Assets/Sky`, `Tests/Assets/Sky` | Demo and tests only |
+| [Kenney](https://kenney.nl/assets/interface-sounds) Interface Sounds (`click_blip.ogg`, `chime.ogg`; list in `Examples/Demo/Assets/Audio/SOURCES.md`) | 1.0 | CC0 1.0 | `Examples/Demo/Assets/Audio` | Demo only |
 | [Clipper2](https://github.com/AngusJohnson/Clipper2) (Angus Johnson; polygon booleans and offsets for `Geometry2D`, ADR 0203) | 1.5.4 | Boost Software License 1.0 | NuGet package `Clipper2` | engine: `Clipper2Lib.dll` |
 | [DotRecast](https://github.com/ikpil/DotRecast) (ikpil; the C# port of Mikko Mononen's Recast & Detour: 3D navigation mesh baking and queries, ADR 0264) | 2026.3.1 | zlib | NuGet packages `DotRecast.Recast`, `DotRecast.Detour` (and their `DotRecast.Core`) | engine: `DotRecast.*.dll` |
 
@@ -642,35 +642,6 @@ universal binary) in `MainframeEngine/runtimes/<rid>/native` are the Steamworks 
 Facepunch.Steamworks 2.4.1 was made against. They are © Valve Corporation, **not MIT**, and are redistributed with
 games under the [Steamworks SDK Access Agreement](https://partner.steamgames.com/documentation/sdk_access_agreement).
 A game that ships them is bound by that agreement and Valve's Steamworks terms.
-
-## ZzFX
-
-`MainframeEngine/Src/Audio/Synthesis/Zzfx.cs` ports `ZZFX.buildSamples` from ZzFX 1.4.0 (`ZzFX.js`, commit
-`751f17139d689b1320f0c4173031b038959e4bf8`); `build/zzfx-reference.mjs` vendors that function to generate test vectors:
-
-```text
-ZzFX MIT License
-
-Copyright (c) 2019 - Frank Force
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
 
 ## Ez Tree
 

@@ -28,7 +28,6 @@ public static class SceneWriter
             }
         }
 
-        SoundFxScene.WriteSounds(Path.GetFullPath(Path.Combine(directory, "..", "Audio", "Sfx")));
         return 0;
     }
 }

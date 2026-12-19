@@ -81,8 +81,8 @@ public class AudioStream : Resource
 
     /// <summary>
     /// Per-play pitch variation: every voice start (players and <see cref="AudioServer.PlayOneShot"/>) multiplies the
-    /// pitch by <c>1 + PitchRandomness × (2u − 1)</c> for a uniform <c>u</c> in [0, 1) (ZzFX's <c>randomness</c>, Godot's
-    /// randomizer pitch). 0 = always the same pitch.
+    /// pitch by <c>1 + PitchRandomness × (2u − 1)</c> for a uniform <c>u</c> in [0, 1) (Godot's randomizer
+    /// pitch), so a recording played often does not sound repeated. 0 = always the same pitch.
     /// </summary>
     [Export(Range = "0,1,0.01")]
     public float PitchRandomness { get; set; }
@@ -155,7 +155,7 @@ public class AudioStream : Resource
     }
 
     /// <summary>
-    /// Creates the source on first use: decodes or probes <see cref="File"/>. Generators (<see cref="ZzfxStream"/>)
+    /// Creates the source on first use: decodes or probes <see cref="File"/>. Generators (<see cref="AudioStreamGenerator"/>)
     /// override it; throwing (or calling <see cref="Fail"/> and returning null) makes the stream silent with a
     /// <see cref="LoadError"/>.
     /// </summary>

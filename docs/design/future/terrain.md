@@ -599,7 +599,7 @@ stamping once per frame, the 0.1 m ray march, nearest-pixel heights, `HeightMapS
 terrain" button, whole-image undo, EXR heights, and the hole, snow, lock, colour and interaction-point tools. Hex-tiling
 is written from Mikkelsen's paper. If any third-party code or asset is ported later (TerraBrush's brush masks, a
 hex-tiling sample), its notice goes into `THIRD_PARTY_NOTICES.md` and the file gets a header like
-`MainframeEngine/Src/Audio/Synthesis/Zzfx.cs:1-14`. The engine's `docs/design/terrain.md` credits TerraBrush either way.
+`MainframeEngine/Src/Navigation/Avoidance/Orca2D.cs:1-12`. The engine's `docs/design/terrain.md` credits TerraBrush either way.
 
 ## Testing
 

@@ -16,7 +16,8 @@ internal static class MfeCli
         mfe — Mainframe Engine command-line tool
 
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render
-          mfe help                This text; `mfe anim help` lists the anim commands
+          mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
+          mfe help                This text; `mfe anim help` and `mfe sfx help` list each group's commands
 
         Options for every command: --project <dir> (default: the nearest project.mfproj above the working directory),
         --json (one JSON document instead of text).
@@ -25,7 +26,7 @@ internal static class MfeCli
 
     internal static readonly IReadOnlySet<string> Flags = new HashSet<string>(StringComparer.Ordinal)
     {
-        "--json", "--write-meta", "--replace", "--no-link", "--flat", "--help", "-h",
+        "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--help", "-h",
     };
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
@@ -44,6 +45,7 @@ internal static class MfeCli
             return args[0] switch
             {
                 "anim" => AnimCommands.Run(args[1..], output, error),
+                "sfx" => SfxCommands.Run(args[1..], output, error),
                 _ => throw new UsageException($"unknown command group '{args[0]}'"),
             };
         }

@@ -61,6 +61,7 @@
       <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
       <InternalsVisibleTo Include="MainframeEngine.Benchmarks" />
       <InternalsVisibleTo Include="MainframeEngine.Editor.Tests" />
+      <InternalsVisibleTo Include="mfe" /> <!-- mfe sfx renders on the device-less NullAudioEngine -->
     </ItemGroup>
 
     <!-- Local References -->

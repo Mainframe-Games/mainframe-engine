@@ -263,7 +263,6 @@ public sealed class DemoNav : UiDocument
                 "animation_3d" => Tr._("Animation 3D"),
                 "audio_2d" => Tr._("Audio 2D"),
                 "audio_3d" => Tr._("Audio 3D"),
-                "sound_fx" => Tr._("Sound FX"),
                 "adaptive_music" => Tr._("Music"),
                 "ui" => Tr._("UI"),
                 "world_ui" => Tr._("World UI"),

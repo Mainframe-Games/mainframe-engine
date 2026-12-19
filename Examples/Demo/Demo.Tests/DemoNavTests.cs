@@ -92,7 +92,7 @@ public sealed class DemoNavTests : IDisposable
         var categories = _nav.QuerySelector("#nav-categories")!.InnerRml;
         var scenes = _nav.QuerySelector("#nav-scenes")!.InnerRml;
         Assert.Contains("Physics", categories, StringComparison.Ordinal);
-        Assert.Contains("Sound FX", scenes, StringComparison.Ordinal);
+        Assert.Contains("Audio 3D", scenes, StringComparison.Ordinal);
         Assert.DoesNotContain("Basic 3D", scenes, StringComparison.Ordinal);
         Assert.Single(categories.Split("class=\"nav-category active\"")[1..]);
         Assert.Contains("Audio", _nav.QuerySelector(".nav-category.active")!.InnerRml, StringComparison.Ordinal);
