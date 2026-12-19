@@ -179,8 +179,8 @@ disc or on a circle, ring, spread around the direction's angle, damping, spin, c
 turbulence. See [Particles → 2D on the same kernels](particles-3d.md#2d-on-the-same-kernels).
 
 - **`Gpu`** (the default): the compute kernels simulate it, and the canvas draws it in one `vkCmdDrawIndirect` from
-  the instance buffer (`Canvas/CanvasParticle.vk.vert`): no quads are built on the CPU. Particles draw in slot order
-  (a GPU sort by `Index`, or in place, unsorted, when the item's `CanvasItemMaterial` blends `Add`). `LiveCount` and
+  the instance buffer (`Canvas/CanvasParticle.vk.vert`): no quads are built on the CPU. Particles draw in slot order,
+  unsorted, whatever the blend: slot i is instance i, a dead slot a zero-scale instance. `LiveCount` and
   `Finished` come from a readback, `MaxFramesInFlight` frames late. Inert without a render server (headless).
 - **`Cpu`**: simulated on the CPU, drawn as one batch of CPU-built quads, readable through `GetParticles` (canvas
   position and velocity, z = 0), and simulated headless too.

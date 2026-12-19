@@ -10,7 +10,7 @@ namespace MainframeEngine;
 /// <see cref="AmountRatio"/> of them emitting; <see cref="Preprocess"/> seconds are simulated when emission starts.
 /// <see cref="OneShot"/> emits each particle once, then stops emitting and raises <see cref="Finished"/>. With
 /// <see cref="LocalCoords"/> off particles stay where they were emitted in the world. Each particle is the
-/// <see cref="Texture"/> centred on it, rotated, scaled and tinted (in slot order; additive materials in any order), under
+/// <see cref="Texture"/> centred on it, rotated, scaled and tinted (in slot order), under
 /// the item's modulate, the canvas modulate and the 2D lights. Random streams differ from Godot's GPU ones.
 /// </summary>
 /// <remarks>
@@ -156,12 +156,10 @@ public class GpuParticles2D : Node2D
         var amount = Math.Max(Amount, 0);
         if (amount == 0 || Lifetime <= 0f)
             return;
-        // Additive particles need no order; any other blend draws in slot order (the GPU sort with Index keys).
-        var additive = Material is CanvasItemMaterial { BlendMode: CanvasBlendMode.Add };
-        var gpu = _gpu = renderer.Simulator.Ensure(_gpu, amount, surfaces: 1, sorted: !additive);
+        // Unsorted: slot i is instance i (a dead slot a zero-scale one), so every blend draws in slot order (#325).
+        var gpu = _gpu = renderer.Simulator.Ensure(_gpu, amount, surfaces: 1, sorted: false);
         ParticleSimulator.SetArgs(gpu, QuadArgs);
         gpu.Canvas = true;
-        gpu.DrawOrder = GpuParticles3D.DrawOrderEnum.Index;
         gpu.CanvasFlags = (LocalCoords ? ParticleGpuEmitter.CanvasLocal : 0) |
             (ProcessMaterial is { ParticleFlagDisableZ: true } m ? ParticleGpuEmitter.CanvasDisableZ |
                 (m.ParticleFlagAlignY ? ParticleGpuEmitter.CanvasAlignY : 0) : 0);
