@@ -44,7 +44,6 @@ public static class DemoScenes
         Scene("animation_3d", "Animation 3D", "animation", "bone", Animation3DScene.Build),
         Scene("audio_2d", "Audio 2D", "audio", "volume", Audio2DScene.Build),
         Scene("audio_3d", "Audio 3D", "audio", "headphones", Audio3DScene.Build),
-        Scene("sound_fx", "Sound FX", "audio", "music", SoundFxScene.Build),
         Scene("adaptive_music", "Music", "audio", "playlist", AdaptiveMusicScene.Build),
         Scene("ui", "UI", "ui", "layout", UiScene.Build),
         Scene("world_ui", "World UI", "ui", "map-pin", WorldUiScene.Build),

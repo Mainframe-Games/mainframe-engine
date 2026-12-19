@@ -1289,8 +1289,8 @@ built-in panels.
 - **After a bake** (`SongView`), every protocol 6 game is sent `ReloadMusic` with the manifest's UID and the project
   folder; the Output panel says how many.
 
-**The Demo** has a Music tab (`adaptive_music`, [Demo](demo.md)): `Assets/Music/adaptive_theme.mfsong` (the Demo loop's
-ZzFX instruments; Intro → Explore and Combat, looping, a Hit stinger; Perc and Lead layers over `intensity`, the Lead's
+**The Demo** has a Music tab (`adaptive_music`, [Demo](demo.md)): `Assets/Music/adaptive_theme.mfsong` (voiced with
+the editor's ZzFX instrument; the committed stems play without it, a re-bake needs it re-voiced; Intro → Explore and Combat, looping, a Hit stinger; Perc and Lead layers over `intensity`, the Lead's
 low-pass opening with it; `area` moves Explore to Combat at the next bar and back with the stinger), baked with
 `just bake-song` and committed with its stems. `MusicVisualizer2D` draws the sections, the beats and the layer gains;
 the panel has the intensity slider, the area select, the stinger and a music toggle.

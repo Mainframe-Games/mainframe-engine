@@ -113,7 +113,6 @@ game.
     <td align="center" valign="top"><img src="docs/images/demo/spine.png" width="380" alt="Spine"><br><b>Spine</b> — under a 3D or 2D camera</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/sound_fx.png" width="380" alt="Sound FX"><br><b>Sound FX</b> — ZzFX presets, randomize/mutate, a looping song</td>
     <td align="center" valign="top"><img src="docs/images/demo/settings.png" width="380" alt="Settings"><br><b>Settings</b> — the drop-in settings menu: volumes, rebinding, display</td>
   </tr>
   <tr>
@@ -249,7 +248,7 @@ Every subsystem has a design doc that describes it exactly as it is in the code.
 | Shaders | [Slang](https://shader-slang.org/) → SPIR-V | Compiled by `dotnet build` (`slangc`); committed SPIR-V as the fallback |
 | Game UI | [RmlUi](https://github.com/mikke89/RmlUi) 6.3 + [FreeType](https://freetype.org/) | Through `mfrmlui`, an in-house C ABI shim, and a Vulkan renderer |
 | Physics | [Jitter2](https://github.com/notgiven688/jitterphysics2) 2.9 (3D) · [Box2D.NET](https://github.com/ikpil/Box2D.NET) 3.1 (2D) | Behind `PhysicsServer3D` / `PhysicsServer2D` |
-| Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding; [ZzFX](https://github.com/KilledByAPixel/ZzFX) synthesis |
+| Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding |
 | Networking | [ENet-CSharp](https://github.com/nxrighthere/ENet-CSharp) 2.4 | ENet natives built in-house |
 | Code generation | Roslyn source generator | Node/resource registration, replication and RPCs: no reflection |
 | Localization | [GetText.NET](https://github.com/perpetualKid/GetText.NET) 10.0 + `mf-l10n` | `.po` → `.mo` compiled at build time |

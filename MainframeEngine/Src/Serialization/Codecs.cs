@@ -344,6 +344,9 @@ public static class Codecs
             if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty("res", out var key))
                 throw new JsonException($"Expected a resource reference {{\"res\": \"key\"}} for {typeof(TResource).Name}.");
             var resource = context.GetResource(key.GetString()!);
+            // An unknown type (removed or not loaded yet) leaves the member empty; the resource table already warned.
+            if (resource is MissingResource && !typeof(TResource).IsAssignableFrom(typeof(MissingResource)))
+                return null;
             return resource as TResource
                    ?? throw new JsonException($"Resource '{key.GetString()}' is a {resource.GetType().Name}, not a {typeof(TResource).Name}.");
         }

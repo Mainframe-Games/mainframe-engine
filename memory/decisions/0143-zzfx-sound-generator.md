@@ -1,7 +1,7 @@
 # ADR 0143 — ZzFX as the engine's sound generator
 
 - **Date:** 2026-10-08
-- **Status:** accepted (proposal [sound-designer.md](../../docs/design/future/sound-designer.md), phase 1: engine)
+- **Status:** superseded by [ADR 0304](0304-remove-zzfx.md) (was accepted: proposal [sound-designer.md](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/sound-designer.md), phase 1: engine)
 
 ## Context
 

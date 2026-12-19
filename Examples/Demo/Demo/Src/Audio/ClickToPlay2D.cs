@@ -4,7 +4,7 @@ using Silk.NET.Input;
 
 namespace Demo;
 
-/// <summary>Click anywhere: plays a ZzFX blip at the click position and drops a fading ring.</summary>
+/// <summary>Click anywhere: plays a recorded blip at the click position and drops a fading ring.</summary>
 public sealed class ClickToPlay2D : Node2D
 {
     private static AudioStream? s_blip;
@@ -16,11 +16,12 @@ public sealed class ClickToPlay2D : Node2D
         AddChild(new FadingMarker(s_blip ??= Blip()) { Position = CanvasInput.WindowToCanvas(this, click.Position) });
     }
 
-    // A ZzFX blip (ZzfxPresets.Blip): synthesised on first play, a slightly different pitch every click.
-    private static ZzfxStream Blip() => new()
+    // A Kenney CC0 click (Assets/Audio/SOURCES.md), a slightly different pitch every click.
+    internal static AudioStream Blip() => new()
     {
         ResourceName = "Blip",
-        Parameters = ZzfxPresets.Blip(new Random(7)) with { Randomness = 0.1f },
+        File = "Assets/Audio/click_blip.ogg",
+        PitchRandomness = 0.1f,
     };
 
     /// <summary>The ring, and the positional blip that plays from its centre (AudioServer one-shots are 3D-only).</summary>

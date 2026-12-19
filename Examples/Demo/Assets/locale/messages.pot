@@ -68,7 +68,7 @@ msgstr ""
 #. RML <span>
 #: Examples/Demo/Assets/AdaptiveMusic/panel.rml:26
 #: Examples/Demo/Assets/Audio/panel2d.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
 msgid "Music"
 msgstr ""
 
@@ -127,8 +127,6 @@ msgstr ""
 #. RML <button>
 #: Examples/Demo/Assets/Animation3D/panel.rml:18
 #: Examples/Demo/Assets/Shaders/panel.rml:13
-#: Examples/Demo/Assets/SoundFx/panel.rml:23
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:127
 msgid "Hit"
 msgstr ""
 
@@ -558,10 +556,8 @@ msgstr ""
 #. RML <button>
 #. RML <option>
 #: Examples/Demo/Assets/Paths3D/panel.rml:13
-#: Examples/Demo/Assets/SoundFx/panel.rml:24
 #: Examples/Demo/Assets/Spine/panel.rml:15
 #: Examples/Demo/Assets/Sprites2D/panel.rml:14
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:128
 msgid "Jump"
 msgstr ""
 
@@ -787,72 +783,6 @@ msgstr ""
 #: Examples/Demo/Assets/SkyClouds/panel.rml:13
 #: MainframeEngine/Assets/UI/settings/settings.rml:102
 msgid "Shadows"
-msgstr ""
-
-#. RML <h1>
-#: Examples/Demo/Assets/SoundFx/panel.rml:17
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
-msgid "Sound FX"
-msgstr ""
-
-#. RML <p>
-#: Examples/Demo/Assets/SoundFx/panel.rml:18
-msgid "ZzFX sounds are synthesised at run time from a few numbers. Play a preset, or make a new sound."
-msgstr ""
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:20
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:124
-msgid "Coin"
-msgstr ""
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:21
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:125
-msgid "Laser"
-msgstr ""
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:22
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:126
-msgid "Explosion"
-msgstr ""
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:25
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:129
-msgid "Blip"
-msgstr ""
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:26
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:130
-msgid "Power-up"
-msgstr ""
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:27
-msgid "Randomize"
-msgstr ""
-
-#. RML <button>
-#: Examples/Demo/Assets/SoundFx/panel.rml:28
-msgid "Mutate"
-msgstr ""
-
-#. RML <span>
-#: Examples/Demo/Assets/SoundFx/panel.rml:30
-msgid "Pitch randomness"
-msgstr ""
-
-#. RML <p>
-#: Examples/Demo/Assets/SoundFx/panel.rml:33
-msgid "Paste the line into the editor's sound designer or the ZzFX web designer."
-msgstr ""
-
-#. RML <span>
-#: Examples/Demo/Assets/SoundFx/panel.rml:34
-msgid "Music (a song from the music editor)"
 msgstr ""
 
 #. RML <h1>
@@ -1121,7 +1051,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/panel.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:269
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
 msgid "World UI"
 msgstr ""
 
@@ -1217,7 +1147,7 @@ msgid "Audio"
 msgstr ""
 
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:241
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
 msgid "UI"
 msgstr ""
 
@@ -1272,14 +1202,6 @@ msgstr ""
 
 #: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:188
 msgid "Unreadable"
-msgstr ""
-
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:131
-msgid "Random sound"
-msgstr ""
-
-#: Examples/Demo/Demo/Src/SoundFx/SoundFxPanel.cs:132
-msgid "Mutation"
 msgstr ""
 
 #. project.mfproj input action "drop"

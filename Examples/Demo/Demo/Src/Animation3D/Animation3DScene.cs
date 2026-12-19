@@ -167,7 +167,7 @@ public static class Animation3DScene
         {
             Path = "Chime",
             Times = [2.3f],
-            Streams = [new ZzfxStream { ResourceName = "Chime", Parameters = ZzfxPresets.Coin(new Random(7)) }],
+            Streams = [new AudioStream { ResourceName = "Chime", File = "Assets/Audio/chime.ogg" }], // Kenney CC0, Assets/Audio/SOURCES.md
             StartOffsets = [0f],
         });
         var library = new AnimationLibrary();

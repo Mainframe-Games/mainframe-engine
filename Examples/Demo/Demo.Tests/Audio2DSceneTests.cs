@@ -72,6 +72,20 @@ public sealed class Audio2DSceneTests : IDisposable
     }
 
     [Fact]
+    public void ClickPlaysRecordedBlipWithPitchRandomness()
+    {
+        _tree.ChangeScene(Audio2DScene.Build());
+        var clicks = Scene.GetNode<ClickToPlay2D>("Clicks");
+        _tree.PushInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = true, Position = new Vector2(100, 100) });
+        Tick();
+        var blip = Assert.IsType<AudioPlayer2D>(clicks.GetChild(0).GetChild(0));
+        Assert.True(blip.Playing);
+        Assert.Equal("Assets/Audio/click_blip.ogg", blip.Stream!.File);
+        Assert.Equal(0.1f, blip.Stream.PitchRandomness);
+        Assert.True(blip.Stream.Preload(), blip.Stream.LoadError); // the recording decodes
+    }
+
+    [Fact]
     public void TheBusFadersReturnToTheirLevelsWhenTheSceneLeaves()
     {
         _audio.Master.VolumeDb = -3f;

@@ -316,22 +316,16 @@
         "Path": "Chime",
         "Times": [2.3],
         "Streams": [
-          { "res": "ZzfxStream_rjv46" }
+          { "res": "AudioStream_rjv46" }
         ],
         "StartOffsets": [0]
       }
     },
-    "ZzfxStream_rjv46": {
-      "type": "ZzfxStream",
+    "AudioStream_rjv46": {
+      "type": "AudioStream",
       "props": {
         "ResourceName": "Chime",
-        "Frequency": 1646,
-        "Shape": "Triangle",
-        "Attack": 0.0132,
-        "Sustain": 0.0268,
-        "ReleaseTime": 0.142,
-        "PitchJump": 422,
-        "PitchJumpTime": 0.0338
+        "File": "Assets/Audio/chime.ogg"
       }
     }
   },

@@ -118,7 +118,7 @@ all of it.
 ## The Demo
 
 [Examples/Demo](../Examples/Demo) is a standalone game project (`project.mfproj`, a node library and its desktop
-project) with one scene per feature: Basic 3D and 2D, Audio 2D and 3D, Sound FX, UI, Physics 2D and 3D, and Spine. A
+project) with one scene per feature: Basic 3D and 2D, Audio 2D and 3D, UI, Physics 2D and 3D, and Spine. A
 navigation bar switches scenes and every scene has a small RmlUi panel with its controls. Press F12 in the Demo (or in
 any game) to open the developer overlay: frame, renderer, shadow-map, GPU, audio, physics and network panels, plus
 light and axis gizmo toggles ([Developer overlay](design/dev-overlay.md)). Its scenes, localization catalogs and tests
@@ -258,8 +258,9 @@ car.AddChild(hum);                                          // attenuated and pa
 Servers.Get<AudioServer>()!.PlayOneShot(click, bus: "UI");  // fire and forget
 ```
 
-`ZzfxStream` is a sound made from a ZzFX line (`ZzfxStream.FromLine("zzfx(...[…])")`, `ZzfxPresets` for coins,
-lasers, explosions…) and synthesised on first play; the editor's sound designer edits it. See [Audio](design/audio.md).
+The engine ships no sound effects and no synthesiser: bring recordings (`.ogg`, `.wav`, `.mp3`, `.flac`) from CC0
+packs such as [Kenney's](https://kenney.nl/assets) or Freesound filtered to CC0, and set `PitchRandomness` on a stream
+played often so it does not repeat. See [Audio](design/audio.md#sounds-and-generators).
 
 ### Localization
 

@@ -23,7 +23,7 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `AudioBus` | [Audio/AudioBus.cs](../../MainframeEngine/Src/Audio/AudioBus.cs) | live fader / player volume (`UserVolume`) / low-pass cutoff (`LowPassHz`) / mute / solo / meter |
 | `AudioBusLayout`, `AudioBusInfo`, `AudioEffect` (+ `LowPass`, `HighPass`, `Reverb` (engine Freeverb), `Compressor`) | [Audio/AudioBusLayout.cs](../../MainframeEngine/Src/Audio/AudioBusLayout.cs) | `.mfres` resources |
 | `AudioStream`, `AudioLoadMode` | [Audio/AudioStream.cs](../../MainframeEngine/Src/Audio/AudioStream.cs) | the sound resource; `.mfmeta` import settings; `PitchRandomness` |
-| `Zzfx`, `ZzfxParameters`, `ZzfxShape`, `ZzfxStream`, `ZzfxPresets` | [Audio/Synthesis/](../../MainframeEngine/Src/Audio/Synthesis/) | ZzFX 1.4.0 synthesiser, line format, the generated-sound resource, random recipes |
+| `AudioStreamGenerator`, `AudioStreamGeneratorPlayback` | [Audio/Synthesis/AudioStreamGenerator.cs](../../MainframeEngine/Src/Audio/Synthesis/AudioStreamGenerator.cs) | samples pushed while a stream plays |
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
 | `AudioPlayer`, `AudioPlayer2D`, `AudioPlayer3D`, `AudioListener3D` | [Audio/Nodes/](../../MainframeEngine/Src/Audio/Nodes/) | nodes |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
@@ -154,7 +154,7 @@ generated PCM (procedural audio, the QA melody, tests). `AudioImporter` makes so
 the file directly, as an imported asset (path + `aud_` UID) like a texture. Loading happens on first use or `Preload()`; a failure is
 logged once and the stream stays silent (`LoadError`). Subclasses inside the engine produce their source through
 the `private protected virtual CreateSource()` hook (the file branch is the base implementation) and drop it with
-`Invalidate()`; `ZzfxStream` is the one generator.
+`Invalidate()`; `AudioStreamGenerator` is the one generator.
 
 | Load mode | What happens | Used for |
 |---|---|---|
@@ -200,33 +200,19 @@ voices close their file two frames later (after the stop fade).
 - `AudioServer.PlayOneShot(stream, bus, volumeDb, pitchScale, position, priority, processMode)` plays without a
   node; with a position it uses inverse attenuation (unit size 1) and full panning.
 - **Pitch randomness:** every voice start (players and `PlayOneShot`) multiplies the voice's pitch by
-  `1 + stream.PitchRandomness × (2u − 1)` for a uniform `u` in [0, 1) — ZzFX's `randomness` as `ZZFXSound.play` uses
-  it, and Godot's randomizer pitch for imported footsteps or impacts. The variation is kept for the voice's life:
+  `1 + stream.PitchRandomness × (2u − 1)` for a uniform `u` in [0, 1) — Godot's randomizer pitch, so a recorded
+  footstep or impact played often does not sound repeated. The variation is kept for the voice's life:
   each frame's pitch (`PitchScale` × doppler) is multiplied by it and clamped to 0.01–16. The random source is a
   server-owned xorshift32 on the game thread (no allocation); `AudioOptions.RandomSeed` (internal) fixes it for tests.
 
-## Synthesis (ZzFX)
+## Sounds and generators
 
-`Zzfx.Generate(in ZzfxParameters)` is a line-for-line port of `ZZFX.buildSamples` from
-[ZzFX](https://github.com/KilledByAPixel/ZzFX) 1.4.0 (MIT, Frank Force; ADR 0143): 44.1 kHz mono floats, maths in
-`double` as JavaScript does, ZzFX's master volume (0.3) baked in so pasted sounds are as loud as in the browser, no
-clamping. Parameters are widened from `float` through their shortest decimal form (0.04f → 0.04), so sample counts and
-envelope edges match the browser. ZzFX's `randomness` is not synthesised (the result is deterministic); it becomes
-the stream's `PitchRandomness`. Sounds longer than `Zzfx.MaxSeconds` (10 s) throw; non-finite parameters take ZzFX's
-defaults (warned once).
+The engine ships no sound synthesis (ADR 0304, which removed the ZzFX port of ADR 0143): games bring recorded sounds —
+CC0 packs such as Kenney's, Freesound filtered to CC0, or the Sonniss GDC bundle in a game's own repo — and play them
+as `AudioStream`s. `PitchRandomness` on the stream keeps a sound played often from repeating. A scene or resource
+that still names the removed `ZzfxStream` loads: the resource table keeps it as a `MissingResource` with a warning, and
+the member that referenced it is left empty, so the player is silent until it points at a recording.
 
-- **`ZzfxParameters`** — the 21 values in ZzFX order with ZzFX's defaults (`record struct`; indexer and `With(index,
-  value)` in ZzFX order). `TryParse` accepts `zzfx(...[…])`, `zzfx(…)`, `[…]` or a bare list (empty slots and missing
-  trailing values are defaults; invariant culture, `.3` or `0.3`; NaN/∞ rejected); `ToLine()` writes the designer's
-  shortest form (`zzfx(...[,,925,.04,.3,.6,1,.3,,6.27,-184,.09,.17])`).
-- **`ZzfxStream : AudioStream`** — one `[Export]` per parameter in groups Sound / Envelope / Pitch / Effects (ZzFX
-  defaults, so the `.mfres` stores only what differs; `PitchRandomness` defaults to ZzFX's 0.05; ZzFX's `release` is
-  `ReleaseTime` because `Resource.Release()` exists). `Parameters` gets/sets all of them, `FromLine`/`ToLine` convert.
-  `CreateSource` synthesises on first use (players preload when they enter the tree) into an `AudioClipData`; every
-  setter invalidates it, and playing voices keep the samples they started with. Not for per-frame changes: each change
-  re-synthesises (and allocates) on the next play. Over-long sounds are a `LoadError`, logged once.
-- **`ZzfxPresets`** — sfxr-style recipes taking a `System.Random`: `Pickup`/`Coin`, `Laser`, `Explosion`, `Hit`,
-  `Jump`, `Blip`, `PowerUp`, `Randomize`, and `Mutate` (±10 % on non-default continuous values, shape kept).
 - **`AudioStreamGenerator : AudioStream`** (Godot's) — samples pushed while it plays (procedural audio, the editor's
   song engine). `BufferSeconds` (0.5) and `MixRate` (44 100 Hz) are exports; frames are interleaved stereo. Each play
   creates its own `AudioStreamGeneratorPlayback` ring (the `Play` path swaps the stream's template source for a per-play
@@ -239,8 +225,26 @@ defaults (warned once).
 - **`AudioStream.DecodedSamples`** — the interleaved samples of a memory-loaded stream, for tools that mix sounds
   themselves (the editor's song engine). **`AssetDatabase.WriteMeta`** writes a `.mfmeta` (the song render's loop points).
 - **`WavWriter`** — writes interleaved floats as 16-bit PCM (× 32768, saturating, the decoder's inverse) or 32-bit float.
-- **Tests:** `build/zzfx-reference.mjs` (Node, run by hand) evaluates the vendored 1.4.0 `buildSamples` over 16 cases
-  into `Tests/Assets/Audio/zzfx-reference.json`; `ZzfxTests` compares the port within 1e-5.
+- **Tests:** `ZzfxRemovalTests` loads a scene that names `ZzfxStream` and checks no engine, Demo or test file names ZzFX.
+
+### Placeholder sounds (`mfe sfx`)
+
+When a project needs a stand-in before it has recordings, `mfe sfx` (in `Tools/MainframeEngine.Cli`, a build-time tool,
+not the runtime) renders one into a `.wav` the game commits and plays like any recording:
+
+```bash
+just mfe sfx list                                       # blip, coin, hit, jump, laser, explosion, power-up
+just mfe sfx render coin -o Assets/Audio/placeholder/coin.wav --seed 7
+just mfe sfx render --all -o Assets/Audio/placeholder/
+```
+
+`SfxRenderer` builds each `SfxRecipe` from SoundFlow's own components on the engine's device-less `NullAudioEngine`
+(`InternalsVisibleTo` `mfe`): an `Oscillator` (sine, square, sawtooth, triangle) or a seeded noise `SoundComponent`
+(SoundFlow's noise oscillator cannot be seeded), a low-pass `Filter` modifier whose cutoff sweeps over the sound, and an
+`EnvelopeGenerator` ADSR. Pitch and cutoff move once per 64-sample block (exponential sweeps, an optional pitch jump).
+Output is 44.1 kHz mono 16-bit through `WavWriter`; the same recipe and seed (default 1) give the same bytes, and the
+seed also detunes by up to ±6 % so another seed is another take. Game code still never calls SoundFlow. Tests:
+`MfeSfxTests`.
 
 ## Spatialization
 
@@ -362,7 +366,7 @@ Games play music authored in the editor's song editor as sections, layers, param
   disposed under it.
 - SoundFlow 1.4.1 reports the miniaudio backend through an enum that is off by one; the engine names backends by
   native value.
-- Editor integration: previews and the ZzFX sound designer are in [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews)
+- Editor integration: previews are in [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews)
   (edit mode is silent: audio nodes ignore `Play`/`Autoplay` and the listener while `SceneTree.EditMode`); range
   handles are still open.
 
