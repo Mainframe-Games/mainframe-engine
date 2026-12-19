@@ -221,6 +221,16 @@ public class TaaTests
         Assert.True(flickering <= pixels / 1000, $"{flickering} of {pixels} pixels flicker by more than {FlickerThreshold} under glass and a still camera (worst {worst}).");
     }
 
+    [Fact]
+    public void LeavingAGlassSceneForOneWithoutGeometryDrawsNoFreedGlass()
+    {
+        // The new scene prepares no mesh draws: TAA's glass depth and velocity pass once drew the last frame's, whose pane
+        // the scene change had freed (a null descriptor set, then a NullReferenceException in MeshRenderer.BindMesh).
+        var result = HostRunner.Run("taa-glass-scene-change", Output("taa-glass-scene-change"), "--size", Size, "--capture", "20", "--hidden");
+        Gates.AssertValidationClean(result);
+        Assert.NotNull(Capture(result, 20));
+    }
+
     // Pixels whose colour changes by more than FlickerThreshold between any two consecutive frames.
     private static int Flickering(PngImage[] images, out int worst)
     {

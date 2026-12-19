@@ -1362,9 +1362,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         DrawDepthAndVelocity(view, view.Transparent, view.Opaque.Count, translucent: true, cb);
 
     /// <summary>Whether <see cref="DrawTranslucentDepthAndVelocity"/> has anything to draw this frame.</summary>
-    public static bool HasTranslucentDepthAndVelocity(MeshViewDraws view)
+    public bool HasTranslucentDepthAndVelocity(MeshViewDraws view)
     {
-        if (!view.Prepassed)
+        if (!view.Prepassed || IsStale(view))
             return false;
         for (var k = 0; k < view.Transparent.Count; k++)
         {
@@ -1375,9 +1375,13 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         return false;
     }
 
+    // A view keeps the draws of the last frame that prepared it, and a node freed since (a scene change into a world without
+    // geometry, which prepares nothing) has released their meshes and materials: only this frame's draws are recorded.
+    private bool IsStale(MeshViewDraws view) => view.PreparedFrame != CurrentFrame;
+
     private void DrawDepthAndVelocity(MeshViewDraws view, DrawList<MeshDrawItem> list, int instanceOffset, bool translucent, CommandBuffer cb)
     {
-        if (list.Count == 0 || !view.Prepassed)
+        if (list.Count == 0 || !view.Prepassed || IsStale(view))
             return;
         ResetStatsIfNewFrame();
         EnsureInstances(view);
@@ -1475,7 +1479,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     private void DrawList(MeshViewDraws view, DrawList<MeshDrawItem> list, int instanceOffset, CommandBuffer cb, ShaderSetId shaders)
     {
-        if (list.Count == 0)
+        if (list.Count == 0 || IsStale(view))
             return;
         ResetStatsIfNewFrame();
         EnsureInstances(view);

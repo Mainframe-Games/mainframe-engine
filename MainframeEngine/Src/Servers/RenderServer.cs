@@ -1080,7 +1080,7 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     bool ITranslucentDepthAndVelocity.HasTranslucentDraws =>
-        Meshes is not null && _prepassFrame == Vulkan?.FrameNumber && MeshRenderer.HasTranslucentDepthAndVelocity(_mainDraws);
+        _prepassFrame == Vulkan?.FrameNumber && _meshes?.HasTranslucentDepthAndVelocity(_mainDraws) == true;
 
     void ITranslucentDepthAndVelocity.DrawTranslucent(CommandBuffer cb) => Meshes!.DrawTranslucentDepthAndVelocity(_mainDraws, cb);
 

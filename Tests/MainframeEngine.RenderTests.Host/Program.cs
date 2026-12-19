@@ -209,6 +209,7 @@ RenderTestGame game = options.Scene switch
     "taa-ghost-glass" => new TaaGhostScene(options) { Glass = true },
     "taa-flicker" => new TaaFlickerScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
     "taa-flicker-glass" => new TaaFlickerScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }) { Glass = true },
+    "taa-glass-scene-change" => new TaaGlassSceneChangeScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
     "taa-foliage" => new FoliageWindScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
     "ssao" => new SsaoScene(options),
     "probes" => new ProbesScene(options),
