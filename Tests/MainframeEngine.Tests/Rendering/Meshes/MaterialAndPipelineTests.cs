@@ -112,6 +112,27 @@ public sealed class MaterialAndPipelineTests
     }
 
     [Fact]
+    public void GlassOutputsItsDepthAndVelocityByDefault()
+    {
+        // #293: blended, depth-tested surfaces write their own depth and motion vectors before TAA, and blend without
+        // TAA's presence mark; turning it off keys a different (marked) pipeline. Opaque surfaces and no-depth-test tags
+        // are unaffected.
+        var glass = new StandardMaterial3D { Transparency = AlphaMode.Blend };
+        Assert.True(glass.OutputDepthAndVelocity);
+        Assert.True(glass.RenderState.OutputsDepthAndVelocity);
+        var marked = new StandardMaterial3D { Transparency = AlphaMode.Blend, OutputDepthAndVelocity = false };
+        Assert.False(marked.RenderState.OutputsDepthAndVelocity);
+        Assert.True(PipelineKey.ForMaterial(ShaderSetId.MeshLit, glass.RenderState, false, ScenePass).DepthAndVelocity);
+        Assert.NotEqual(PipelineKey.ForMaterial(ShaderSetId.MeshLit, glass.RenderState, false, ScenePass),
+            PipelineKey.ForMaterial(ShaderSetId.MeshLit, marked.RenderState, false, ScenePass));
+
+        Assert.False(new StandardMaterial3D().RenderState.OutputsDepthAndVelocity);
+        Assert.False(new StandardMaterial3D { Transparency = AlphaMode.Blend, NoDepthTest = true }.RenderState.OutputsDepthAndVelocity);
+        Assert.Equal(PipelineKey.ForMaterial(ShaderSetId.MeshLit, new StandardMaterial3D().RenderState, false, ScenePass),
+            PipelineKey.ForMaterial(ShaderSetId.MeshLit, new StandardMaterial3D { OutputDepthAndVelocity = false }.RenderState, false, ScenePass));
+    }
+
+    [Fact]
     public void EqualStatesHashToTheSameKeyAndDifferentStatesDoNot()
     {
         var a = new StandardMaterial3D { AlbedoColor = Color.Red, Specular = 1f };

@@ -220,7 +220,10 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
   with `frame.prevWind`/`prevWindParams`/`temporal.x`, so swaying leaves and grass have real motion vectors.
 - **The sky**: camera rotation only (`PrepassSky.vk.frag`: the pixel's ray projected by last frame's view-projection as
   a direction).
-- Not covered: what the prepass does not draw (Spine, the grid, transparent surfaces, water, particles) shows the
+- **Glass** (ADR 0303, #293): blended `StandardMaterial3D`s with `OutputDepthAndVelocity` (the default) write their
+  depth and velocity just before TAA resolves (see [Glass](#taa) below), not in the prepass: the effects before TAA
+  still see what is behind them.
+- Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces, water, particles) shows the
   velocity of what is behind it; sub-viewports have no velocity.
 
 `FrameData` (set 0, binding 0) is 816 bytes (with ADR 0165's AO parameters, ADR 0170's probe volume, ADR 0174's
@@ -301,8 +304,23 @@ edge, so the resolve keeps ≈ 0.31 of the history there: the ripples and the re
 screen-space reflection's jittered march (interleaved gradient noise shifted per jitter sample) still averages over a few
 frames (`water-ssr --count 1` checks the reflection survives). Waterfalls and spray cards blend with `AlphaReactive`.
 
-**Glass (the presence mark).** Other blended meshes in the main scene pass (transparent `StandardMaterial3D`s: glass)
-blend with `BlendMode.AlphaMarked`: straight alpha for the colour, `a = dst · (1 − 1/64)` from a blend constant
+**Glass (its own depth and velocity, ADR 0303).** TAA's `OnRecord` first calls
+`PostEffectContext.RecordTranslucentDepthAndVelocity`: the renderer opens `ScenePrepass.TranslucentPass` (the scene depth
+and velocity loaded, compatible with the prepass, so prepass pipelines and its framebuffer serve) and the render server
+draws the main view's blended surfaces whose material `TranslucentPrepassable` (a blended, depth-tested
+`StandardMaterial3D` with `OutputDepthAndVelocity`, the default) with the prepass shaders (`MeshRenderer.DrawTranslucentDepthAndVelocity`:
+depth GREATER with writes, wherever the surface covers; last frame's model matrices follow the transparent instances at
+binding 3 too). Such glass blends with plain `BlendMode.Alpha` (no mark). TAA then reprojects it by its own motion, its
+same-depth test drops a moving pane's trail, and its edges and what shows through it keep the temporal moments: the
+Demo's glass block over the checker pillar (#293) moved 49 of 255 a frame on its edge, 5.4 now (0.3 without
+anti-aliasing); `taa-flicker-glass` (strips through a pane under a still camera) 712 flickering pixels with the mark, 18
+now (`GlassUnderAStillCameraDoesNotFlicker`). Volumetric clouds and fog, SSR's history and depth of field run before it
+and see what is behind the glass; light shafts run after it and treat glass as solid (turn the flag off for a window the
+sun should shine through). The alternatives were a softer mask (the moments kept under glass: the shake went, a moving
+pane's trail came back) and drawing glass after TAA (no anti-aliased edges).
+
+**Glass without depth and velocity (the presence mark).** Other blended meshes in the main scene pass (transparent
+`StandardMaterial3D`s with `OutputDepthAndVelocity` off, spatial shaders) blend with `BlendMode.AlphaMarked`: straight alpha for the colour, `a = dst · (1 − 1/64)` from a blend constant
 (`PipelineBuilder.PresenceMark`), whatever their own alpha. They write no depth or motion vectors either, so the
 same-depth test and the temporal moments judged them by the opaque surface behind: after the moments landed, the glass's
 colour stayed in the clip box of the pixels it had just left and its edges smeared into the background while the camera

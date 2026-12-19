@@ -110,6 +110,10 @@ public enum ShaderSetId : byte
 /// The user shader the pipeline runs (ADR 0205: a spatial <see cref="Shader"/>'s dense id in the mesh renderer, from 1), 0
 /// for the engine's shader sets. User-shader pipelines key by it with the same state fields as the built-in ones.
 /// </param>
+/// <param name="DepthAndVelocity">
+/// A blended surface that writes its own depth and motion vectors before TAA (<see cref="MaterialRenderState.OutputsDepthAndVelocity"/>):
+/// it blends without TAA's presence mark.
+/// </param>
 public readonly record struct PipelineKey(
     ShaderSetId Shaders,
     VertexLayoutId VertexLayout,
@@ -121,7 +125,8 @@ public readonly record struct PipelineKey(
     bool ExtraPass = false,
     bool Prepassed = false,
     bool NoDepthTest = false,
-    int UserShader = 0)
+    int UserShader = 0,
+    bool DepthAndVelocity = false)
 {
     /// <summary>
     /// The key for drawing a material's surfaces with <paramref name="shaders"/> into <paramref name="renderPass"/>.
@@ -155,7 +160,7 @@ public readonly record struct PipelineKey(
             _ => VertexLayoutId.MeshInstanced,
         };
         return new PipelineKey(shaders, layout, alpha, state.EffectiveCull, mirrored, depthWrite, renderPass.Handle, extraPass, prepassed,
-            noDepthTest, userShader);
+            noDepthTest, userShader, state.OutputsDepthAndVelocity && alpha == AlphaMode.Blend);
     }
 
     /// <summary>True for the depth prepass's shader sets (ADR 0163).</summary>

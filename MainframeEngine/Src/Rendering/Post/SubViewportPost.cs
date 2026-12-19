@@ -381,6 +381,11 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
 
     RenderPass IPostOutput.LdrPass => EnsureLdr(0).RenderPass;
 
+    // shortcut: sub-viewports' glass keeps the opaque surface's depth and velocity; add it if a TAA sub-viewport shows glass.
+    void IPostOutput.RecordTranslucentDepthAndVelocity(CommandBuffer cb)
+    {
+    }
+
     void IPostOutput.BeginLdrPass(CommandBuffer cb) => EnsureLdr(_ldrWrite).Begin(cb, default);
 
     void IPostOutput.EndLdrPass(CommandBuffer cb)

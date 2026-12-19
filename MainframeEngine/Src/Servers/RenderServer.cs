@@ -27,7 +27,7 @@ internal interface IRenderResourceOwner
 /// blended meshes back to front, then blended visuals that draw themselves (<see cref="GpuParticles3D"/>, ADR 0206).</para>
 /// <para>The per-frame paths are allocation-free (picking requests allocate when made).</para>
 /// </remarks>
-public sealed class RenderServer : IServer
+public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
 {
     private readonly HashSet<IRenderResourceOwner> _owners = [];
     private readonly MeshViewDraws _mainDraws = new();
@@ -1035,6 +1035,7 @@ public sealed class RenderServer : IServer
         }
 
         host.SetMainCamera(camera);
+        host.TranslucentDraws = this;
         var prepass = _mainDraws.Prepassed && camera is not null;
         host.BeginPostFrame(prepass);
         if (!prepass)
@@ -1060,6 +1061,11 @@ public sealed class RenderServer : IServer
         _prepassFrame = vk.FrameNumber;
         host.RecordAfterPrepass();
     }
+
+    bool ITranslucentDepthAndVelocity.HasTranslucentDraws =>
+        Meshes is not null && _prepassFrame == Vulkan?.FrameNumber && MeshRenderer.HasTranslucentDepthAndVelocity(_mainDraws);
+
+    void ITranslucentDepthAndVelocity.DrawTranslucent(CommandBuffer cb) => Meshes!.DrawTranslucentDepthAndVelocity(_mainDraws, cb);
 
     /// <summary>
     /// Draws <paramref name="viewport"/>'s world inside the main (HDR scene) render pass: writes the frame's shared

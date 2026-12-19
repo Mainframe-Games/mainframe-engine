@@ -170,6 +170,45 @@ public class TaaTests
     private const int FlickerThreshold = 24;
 
     [Fact]
+    public void GlassUnderAStillCameraDoesNotFlicker()
+    {
+        // TaaFlickerScene with a pane of glass over the middle of the strips (#293). Glass writes its own depth and motion
+        // vectors before the resolve, so the strips through it and the pane's edges keep the temporal moments; with only
+        // the scene alpha's mark they had none there and flickered (the Demo's glass block over the checker pillar swung by
+        // 49 of 255 a frame).
+        const int first = 60, count = 9;
+        var frames = string.Join(",", Enumerable.Range(first, count));
+        var result = HostRunner.Run("taa-flicker-glass", Output("taa-flicker-glass"), "--size", Size, "--capture", frames, "--hidden");
+        Gates.AssertValidationClean(result);
+
+        var flickering = Flickering(Enumerable.Range(first, count).Select(f => Capture(result, (uint)f)).ToArray(), out var worst);
+        var pixels = Capture(result, first).Pixels.Length / 4;
+        TestContext.Current.SendDiagnosticMessage($"Glass, still camera: {flickering} of {pixels} pixels change by more than {FlickerThreshold} between frames, worst {worst}");
+        Assert.True(flickering <= pixels / 1000, $"{flickering} of {pixels} pixels flicker by more than {FlickerThreshold} under glass and a still camera (worst {worst}).");
+    }
+
+    // Pixels whose colour changes by more than FlickerThreshold between any two consecutive frames.
+    private static int Flickering(PngImage[] images, out int worst)
+    {
+        int flickering = 0;
+        worst = 0;
+        for (var i = 0; i < images[0].Pixels.Length; i += 4)
+        {
+            var change = 0;
+            for (var f = 1; f < images.Length; f++)
+            {
+                for (var c = 0; c < 3; c++)
+                    change = Math.Max(change, Math.Abs(images[f].Pixels[i + c] - images[f - 1].Pixels[i + c]));
+            }
+
+            worst = Math.Max(worst, change);
+            flickering += change > FlickerThreshold ? 1 : 0;
+        }
+
+        return flickering;
+    }
+
+    [Fact]
     public void TaaAllocatesNothingPerFrame()
     {
         const int warmup = 60, measured = 240;

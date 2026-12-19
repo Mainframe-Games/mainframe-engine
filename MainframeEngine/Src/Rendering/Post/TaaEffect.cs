@@ -145,6 +145,7 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
 
     protected override void OnRecord(PostEffectContext context)
     {
+        context.RecordTranslucentDepthAndVelocity(); // #293: glass is reprojected by its own motion
         var scene = context.Scene;
         // No motion vectors (a frame without the prepass) or no camera: nothing to resolve; the history lapses.
         if (!scene.HasPrepass || scene.Velocity.Handle == 0 || !context.HasCamera)
