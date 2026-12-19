@@ -2,13 +2,13 @@
 summary: >-
   #293, the shake on the Demo's checker pillar: the glass block on the banner, whose edge lines up with the pillar's
   side, flickered under TAA because #295's presence mark turned #292's temporal moments off under glass. Glass now
-  writes its own depth and motion vectors just before TAA resolves (Unreal's "Output Depth and Velocity", ADR 0303,
+  writes its own depth and motion vectors just before TAA resolves (Unreal's "Output Depth and Velocity", ADR 0305,
   StandardMaterial3D.OutputDepthAndVelocity, on by default), so it needs no mark. Demo glass edge 49 → 5.4.
 ---
 
 # 2026-12-19: Glass writes its own depth and motion vectors before TAA
 
-Branch `fix/taa-glass-depth-velocity`. Plan: `memory/plans/2026-12-19-taa-glass-depth-velocity.md`. ADR 0303.
+Branch `fix/taa-glass-depth-velocity`. Plan: `memory/plans/2026-12-19-taa-glass-depth-velocity.md`. ADR 0305.
 
 ## How it was found
 
@@ -60,3 +60,7 @@ Branch `fix/taa-glass-depth-velocity`. Plan: `memory/plans/2026-12-19-taa-glass-
   It needs detail behind the glass that aliases with the jitter: the checker pillar in the Demo, the strips in the test.
 - Flagging glass moments as usable only near glass (x13) failed at 45.9, because the gate kept them out. Removing the
   gate cut the shake (7.8) but reopened the trail risk.
+
+## State changes
+
+None.

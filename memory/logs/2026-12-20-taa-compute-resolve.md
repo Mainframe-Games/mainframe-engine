@@ -42,3 +42,7 @@ neighbourhood.
 
 - The 2x history's cost in ADR 0304, its plan, `post-processing.md` and the 2026-12-19 log: 1.6 → 6.6 ms at 1440p
   (about four times), not 4.5 → 15.3.
+
+## State changes
+
+None.

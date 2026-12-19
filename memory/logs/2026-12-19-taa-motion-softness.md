@@ -71,3 +71,7 @@ I built it: `rendering.taaSupersampledHistory`, the history at 2× (plan `2026-1
   base TAA cost is next.
 - `JobSchedulerTests.TheFirstBlockedEntryToTheLockAllocatesNothing` failed once in a full `just test` run and passed
   3/3 alone: flaky under load (not this change).
+
+## State changes
+
+None.

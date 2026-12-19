@@ -220,7 +220,7 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
   with `frame.prevWind`/`prevWindParams`/`temporal.x`, so swaying leaves and grass have real motion vectors.
 - **The sky**: camera rotation only (`PrepassSky.vk.frag`: the pixel's ray projected by last frame's view-projection as
   a direction).
-- **Glass** (ADR 0303, #293): blended `StandardMaterial3D`s with `OutputDepthAndVelocity` (the default) write their
+- **Glass** (ADR 0305, #293): blended `StandardMaterial3D`s with `OutputDepthAndVelocity` (the default) write their
   depth and velocity just before TAA resolves (see [Glass](#taa) below), not in the prepass: the effects before TAA
   still see what is behind them.
 - Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces, water, particles) shows the
@@ -318,7 +318,7 @@ edge, so the resolve keeps ≈ 0.31 of the history there: the ripples and the re
 screen-space reflection's jittered march (interleaved gradient noise shifted per jitter sample) still averages over a few
 frames (`water-ssr --count 1` checks the reflection survives). Waterfalls and spray cards blend with `AlphaReactive`.
 
-**Glass (its own depth and velocity, ADR 0303).** TAA's `OnRecord` first calls
+**Glass (its own depth and velocity, ADR 0305).** TAA's `OnRecord` first calls
 `PostEffectContext.RecordTranslucentDepthAndVelocity`: the renderer opens `ScenePrepass.TranslucentPass` (the scene depth
 and velocity loaded, compatible with the prepass, so prepass pipelines and its framebuffer serve) and the render server
 draws the main view's blended surfaces whose material `TranslucentPrepassable` (a blended, depth-tested

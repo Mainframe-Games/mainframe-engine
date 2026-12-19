@@ -1,4 +1,4 @@
-# ADR 0303 — Glass writes its own depth and motion vectors before TAA
+# ADR 0305 — Glass writes its own depth and motion vectors before TAA
 
 - **Date:** 2026-12-19
 - **Status:** accepted
