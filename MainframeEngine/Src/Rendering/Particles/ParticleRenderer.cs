@@ -20,6 +20,9 @@ internal sealed class ParticleDrawState
 
     public int[] Order = [];
     public float[] Keys = [];
+
+    /// <summary>The emitter's GPU simulation (ADR 0303), while it simulates there; null on the CPU path.</summary>
+    public ParticleGpuEmitter? Gpu;
 }
 
 /// <summary>The push constants of <c>Particles/Particle.vk.*</c> (<c>include/particle_common.slang</c>, 128 bytes).</summary>
@@ -96,6 +99,8 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     private readonly MaterialDescriptorAllocator _sets;
     private readonly GpuTexture _white;
     private readonly ParticleInstanceRing _instances;
+    private ulong _indirectFrame;
+    private int _indirectDraws;
     private readonly Dictionary<int, Pipeline> _pipelines = [];
     private readonly Dictionary<Mesh, MeshEntry> _meshes = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<StandardMaterial3D, MaterialEntry> _materials = new(ReferenceEqualityComparer.Instance);
@@ -117,10 +122,17 @@ internal sealed unsafe class ParticleRenderer : IDisposable
         _sets = new MaterialDescriptorAllocator(ctx, _setLayout, samplers: 1, images: 2);
         _white = GpuTexture.Create2D(ctx, 1, 1, [255, 255, 255, 255], TextureColorSpace.Srgb, TextureSampling.LinearClamp);
         _instances = new ParticleInstanceRing(ctx);
+        Simulator = new ParticleSimulator(ctx);
     }
 
-    /// <summary>Instances written this frame (tests, diagnostics).</summary>
+    /// <summary>The GPU simulation of every <see cref="ParticleSimulationTarget.Gpu"/> emitter (ADR 0303).</summary>
+    public ParticleSimulator Simulator { get; }
+
+    /// <summary>Instances written on the CPU this frame (tests, diagnostics).</summary>
     public int InstancesThisFrame => _instances.UsedThisFrame;
+
+    /// <summary>Indirect draws (GPU-simulated surfaces) recorded this frame (tests, diagnostics).</summary>
+    public int IndirectDrawsThisFrame => _indirectFrame == _ctx.FrameNumber ? _indirectDraws : 0;
 
     /// <summary>Draw pass meshes and materials resident (tests).</summary>
     public (int Meshes, int Materials) Resident => (_meshes.Count, _materials.Count);
@@ -130,7 +142,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     /// <paramref name="materialOverride"/>, else <see cref="DefaultMaterial"/>) and uploads what changed. Call before the
     /// frame records (the emitter's <c>OnProcess</c>): uploads then join the frame. Allocates only when something changes.
     /// </summary>
-    public void Prepare(ParticleDrawState state, Mesh? mesh, Material? materialOverride, int amount)
+    public void Prepare(ParticleDrawState state, Mesh? mesh, Material? materialOverride)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         mesh ??= DefaultQuad;
@@ -171,7 +183,11 @@ internal sealed unsafe class ParticleRenderer : IDisposable
             state.Blended |= current.Blended;
             state.Mixed |= current.Mixed;
         }
+    }
 
+    /// <summary>Sizes the CPU path's ordering scratch for <paramref name="amount"/> particles (allocates only when it changes).</summary>
+    public static void EnsureCpuScratch(ParticleDrawState state, int amount)
+    {
         if (state.Order.Length != amount && amount >= 0)
         {
             state.Order = new int[amount];
@@ -179,9 +195,39 @@ internal sealed unsafe class ParticleRenderer : IDisposable
         }
     }
 
+    /// <summary>
+    /// The emitter's GPU simulation state for <paramref name="amount"/> slots, created or resized, with its draw arguments
+    /// following the draw pass's surfaces. Call after <see cref="Prepare"/>. Allocates only when something changes.
+    /// </summary>
+    public ParticleGpuEmitter PrepareGpu(ParticleDrawState state, int amount)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var surfaces = state.MeshEntry?.Gpu.Surfaces ?? [];
+        var gpu = state.Gpu = Simulator.Ensure(state.Gpu, amount, surfaces.Length);
+        Span<uint> args = stackalloc uint[Math.Min(surfaces.Length, 12) * 5];
+        for (var s = 0; s < args.Length / 5; s++)
+        {
+            args[s * 5] = surfaces[s].IndexCount;
+            args[s * 5 + 2] = surfaces[s].FirstIndex;
+            args[s * 5 + 3] = (uint)surfaces[s].VertexOffset;
+        }
+
+        ParticleSimulator.SetArgs(gpu, args);
+        return gpu;
+    }
+
+    /// <summary>Frees the emitter's GPU simulation (it went back to the CPU path, or left the tree).</summary>
+    public void ReleaseGpu(ParticleDrawState state)
+    {
+        if (state.Gpu is { } gpu)
+            Simulator.Release(gpu);
+        state.Gpu = null;
+    }
+
     /// <summary>Returns an emitter's references (it left the tree or was freed).</summary>
     public void Release(ParticleDrawState state)
     {
+        ReleaseGpu(state);
         ReleaseMesh(state.MeshEntry);
         state.MeshEntry = null;
         state.Mesh = null;
@@ -192,17 +238,21 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws <paramref name="node"/>'s live particles into the current scene pass for <paramref name="camera"/>: culled by
-    /// its visibility box, ordered, written into this frame's instance ring, one instanced draw per surface.
+    /// Draws <paramref name="node"/>'s live particles into the current scene pass for <paramref name="camera"/>, culled by
+    /// its visibility box, one instanced draw per surface. A GPU-simulated emitter draws the instances this frame's
+    /// <see cref="ParticleSimulator.Dispatch"/> appended, through its indirect arguments; otherwise the live particles are
+    /// ordered and written into this frame's instance ring.
     /// </summary>
     public void Draw(ParticleDrawState state, GpuParticles3D node, ICamera camera)
     {
         if (_disposed || !_ctx.FrameStarted || state.MeshEntry is not { } meshEntry || !meshEntry.Gpu.HasGeometry ||
             meshEntry.Gpu.Vertices is not { } vertices || meshEntry.Gpu.Indices is not { } indices || state.Materials.Length == 0)
             return;
+        var gpu = state.Gpu;
+        if (gpu is not null && (gpu.WrittenFrame != _ctx.FrameNumber || gpu.Instances is null || gpu.Args is null || gpu.ArgsCount <= 0))
+            return; // culled (or not simulated) this frame
         var simulation = node.Simulation;
-        var live = simulation.LiveCount;
-        if (live == 0 || state.Order.Length < simulation.Particles.Length)
+        if (gpu is null && (simulation.LiveCount == 0 || state.Order.Length < simulation.Particles.Length))
             return;
 
         var model = node.ModelMatrix;
@@ -213,19 +263,24 @@ internal sealed unsafe class ParticleRenderer : IDisposable
 
         var local = node.LocalCoords;
         var toWorld = local ? model : Matrix4x4.Identity;
-        // The camera's forward from the view matrix (row-vector: its columns are the camera's axes, +Z pointing back).
-        var forward = -new Vector3(view.M13, view.M23, view.M33);
-        var cameraPosition = camera.Position;
-        var order = node.DrawOrder == GpuParticles3D.DrawOrderEnum.ViewDepth && !state.Mixed
-            ? GpuParticles3D.DrawOrderEnum.Index // additive and opaque passes need no back-to-front order
-            : node.DrawOrder;
-
-        var destination = _instances.Allocate(live, out var buffer, out var first);
-        var count = ParticleInstances.Write(simulation.Particles, simulation.Tables, node.Lifetime, node.InterpolationFraction,
-            order, toWorld, cameraPosition, forward, state.Order, state.Keys, destination);
-        if (count == 0)
-            return;
-
+        GpuBuffer buffer;
+        uint first = 0;
+        var count = 0;
+        if (gpu is not null)
+        {
+            buffer = gpu.Instances!;
+            if (_indirectFrame != _ctx.FrameNumber)
+            {
+                _indirectFrame = _ctx.FrameNumber;
+                _indirectDraws = 0;
+            }
+        }
+        else
+        {
+            count = WriteCpuInstances(state, node, simulation, camera, view, toWorld, out buffer, out first);
+            if (count == 0)
+                return;
+        }
         var vk = _ctx.Vk;
         var cb = _ctx.CurrentCommandBuffer;
         var frame = _ctx.Frame;
@@ -265,9 +320,34 @@ internal sealed unsafe class ParticleRenderer : IDisposable
             push.Model = toWorld;
             push.Flags |= processFlags;
             vk.CmdPushConstants(cb, _layout, FrameContext.PushConstantStages, 0, (uint)sizeof(ParticlePush), &push);
+            if (gpu is not null)
+            {
+                if (s < gpu.ArgsCount)
+                {
+                    vk.CmdDrawIndexedIndirect(cb, gpu.Args!.Handle, (ulong)(s * ParticleSimulator.ArgsStride), 1, ParticleSimulator.ArgsStride);
+                    _indirectDraws++;
+                }
+
+                continue;
+            }
+
             var range = surfaces[s];
             vk.CmdDrawIndexed(cb, range.IndexCount, (uint)count, range.FirstIndex, range.VertexOffset, first);
         }
+    }
+
+    // The CPU path: the live particles ordered (back to front only when a surface mixes) into this frame's instance ring.
+    private int WriteCpuInstances(ParticleDrawState state, GpuParticles3D node, ParticleSimulation3D simulation, ICamera camera,
+        in Matrix4x4 view, in Matrix4x4 toWorld, out GpuBuffer buffer, out uint first)
+    {
+        // The camera's forward from the view matrix (row-vector: its columns are the camera's axes, +Z pointing back).
+        var forward = -new Vector3(view.M13, view.M23, view.M33);
+        var order = node.DrawOrder == GpuParticles3D.DrawOrderEnum.ViewDepth && !state.Mixed
+            ? GpuParticles3D.DrawOrderEnum.Index // additive and opaque passes need no back-to-front order
+            : node.DrawOrder;
+        var destination = _instances.Allocate(simulation.LiveCount, out buffer, out first);
+        return ParticleInstances.Write(simulation.Particles, simulation.Tables, node.Lifetime, node.InterpolationFraction,
+            order, toWorld, camera.Position, forward, state.Order, state.Keys, destination);
     }
 
     // ── Meshes and materials ───────────────────────────────────────────────────
@@ -491,6 +571,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
         _materials.Clear();
         _sets.Dispose();
         _instances.Dispose();
+        Simulator.Dispose();
         _white.Dispose();
         var deletions = _ctx.Deletions;
         foreach (var pipeline in _pipelines.Values)

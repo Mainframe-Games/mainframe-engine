@@ -414,16 +414,22 @@ internal sealed class ParticleSimulation3D
         // Godot's particle_process_material: the two angles' directions combined, then turned onto the direction.
         var zFactor = c2 / MathF.Max(1e-4f, MathF.Sqrt(MathF.Abs(c2)));
         var local = new Vector3(s1 * zFactor, s2, c1 * zFactor);
-        var forward = direction.LengthSquared() > 0f ? Vector3.Normalize(direction) : Vector3.UnitZ;
-        var binormal = Vector3.Cross(Vector3.UnitY, forward);
-        binormal = binormal.LengthSquared() < 1e-8f ? Vector3.UnitZ : Vector3.Normalize(binormal);
-        var normal = Vector3.Cross(forward, binormal);
+        var (forward, binormal, normal) = SpreadBasis(direction);
         var turned = binormal * local.X + normal * local.Y + forward * local.Z;
         return turned.LengthSquared() > 0f ? Vector3.Normalize(turned) : forward;
     }
 
-    // Two unit vectors perpendicular to `axis` and to each other.
-    private static (Vector3 U, Vector3 W) Perpendiculars(Vector3 axis)
+    /// <summary>The spread's basis for <paramref name="direction"/>: the unit direction and the two axes the angles turn about.</summary>
+    internal static (Vector3 Forward, Vector3 Binormal, Vector3 Normal) SpreadBasis(Vector3 direction)
+    {
+        var forward = direction.LengthSquared() > 0f ? Vector3.Normalize(direction) : Vector3.UnitZ;
+        var binormal = Vector3.Cross(Vector3.UnitY, forward);
+        binormal = binormal.LengthSquared() < 1e-8f ? Vector3.UnitZ : Vector3.Normalize(binormal);
+        return (forward, binormal, Vector3.Cross(forward, binormal));
+    }
+
+    /// <summary>Two unit vectors perpendicular to <paramref name="axis"/> and to each other.</summary>
+    internal static (Vector3 U, Vector3 W) Perpendiculars(Vector3 axis)
     {
         var helper = MathF.Abs(axis.X) > 0.9f ? Vector3.UnitY : Vector3.UnitX;
         var u = Vector3.Normalize(Vector3.Cross(axis, helper));

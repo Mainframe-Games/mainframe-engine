@@ -121,6 +121,33 @@ public class ParticleTests
             $"(an almost empty scene: {empty.AverageFrameMs:0.00} ms; 8.33 ms is 120 fps).");
     }
 
+    private static void AssertSceneChecks(HostResult result)
+    {
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Gates.AssertValidationClean(result);
+    }
+
+    // ADR 0303: the GPU target simulates the CPU target's specification (Scenes/ParticleGpuScenes.cs checks every slot).
+    [Fact]
+    public void GpuSimulationMatchesCpuReference() =>
+        AssertSceneChecks(HostRunner.Run("particles-gpu-match", Output("particles-gpu-match"), "--frames", "96", "--hidden"));
+
+    [Fact]
+    public void GpuPreprocessMatchesCpu() =>
+        AssertSceneChecks(HostRunner.Run("particles-gpu-preprocess", Output("particles-gpu-preprocess"), "--frames", "10", "--hidden"));
+
+    [Fact]
+    public void GpuParticlesDrawIndirectAndCulledEmittersKeepSimulating() =>
+        AssertSceneChecks(HostRunner.Run("particles-gpu-draw", Output("particles-gpu-draw"), "--frames", "34", "--hidden"));
+
+    [Fact]
+    public void GpuEmitterResizesOnAmountChange() =>
+        AssertSceneChecks(HostRunner.Run("particles-gpu-resize", Output("particles-gpu-resize"), "--frames", "84", "--hidden"));
+
+    [Fact]
+    public void GpuOneShotFinishesFromReadbackAndRestartClears() =>
+        AssertSceneChecks(HostRunner.Run("particles-gpu-oneshot", Output("particles-gpu-oneshot"), "--frames", "114", "--hidden"));
+
     // Bright, warm (red > blue) pixels: the flames.
     private static int WarmBrightPixels(PngImage image)
     {

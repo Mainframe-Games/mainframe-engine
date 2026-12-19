@@ -432,6 +432,9 @@ public sealed class RenderServer : IServer
         var camera = GetRenderCamera(root, vk.SwapchainExtent);
         SelectLights(world, camera);
         BeginTextureRequests(root, camera);
+        _particles?.Simulator.BeginViews(); // ADR 0303: GPU emitters write instances only where a view sees them
+        if (camera is not null)
+            _particles?.Simulator.AddView(world, camera);
         if (world.GeometryList.Count > 0 && camera is not null)
             Meshes!.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
         if (world.LabelList.Count > 0)
@@ -448,6 +451,8 @@ public sealed class RenderServer : IServer
             EnsureResources(sub.World3D);
             var subCamera = GetRenderCamera(sub, Extent(sub));
             SelectLights(sub.World3D, subCamera);
+            if (subCamera is not null && ShouldRender(sub))
+                _particles?.Simulator.AddView(sub.World3D, subCamera);
             if (sub.World3D.GeometryList.Count > 0 && subCamera is not null)
                 Meshes!.Prepare(EnsureTargets(sub).Draws, sub.World3D, subCamera, collectCasters: ReferenceEquals(sub, _shadowView), Extent(sub).Height);
             if (sub.World3D.LabelList.Count > 0)
@@ -513,6 +518,18 @@ public sealed class RenderServer : IServer
             using var zone = vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuSkinning);
             meshes.DispatchSkinning(vk.CurrentCommandBuffer);
         }
+    }
+
+    /// <summary>
+    /// Records the GPU simulation of every <see cref="ParticleSimulationTarget.Gpu"/> emitter the frame queued (ADR 0303):
+    /// their simulate and instance-write dispatches and their draw arguments, which the scene passes then draw. Call after
+    /// <see cref="SkinMeshes"/> with no render pass active, before the <see cref="ComputeStage.BeforeShadows"/> passes
+    /// (<see cref="Engine"/> does).
+    /// </summary>
+    public void SimulateParticles()
+    {
+        if (Vulkan is { FrameStarted: true } vk && !_disposed && _particles is { } particles)
+            particles.Simulator.Dispatch(vk.CurrentCommandBuffer);
     }
 
     /// <summary>Skinned instances the last <see cref="SkinMeshes"/> dispatched (diagnostics, tests).</summary>
