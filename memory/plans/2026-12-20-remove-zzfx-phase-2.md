@@ -28,7 +28,7 @@ from SoundFlow's own components, the same bytes for the same recipe and seed.
   by: all pass.
 - [x] 4. Docs: `docs/design/audio.md` "Placeholder sounds (`mfe sfx`)", `AGENTS.md` (CLI line, `just mfe`). Verified by:
   `just docs-build` succeeds.
-- [ ] 5. Gates, shared with phase 1 (its step 8). Verified by: each exits 0.
+- [x] 5. Gates, shared with phase 1 (its step 8). Verified by: each exits 0.
 
 ## Done when
 

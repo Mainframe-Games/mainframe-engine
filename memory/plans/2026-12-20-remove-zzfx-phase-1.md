@@ -62,7 +62,7 @@ mention ZzFX as an engine feature.
   docs-build` succeeds.
 - [x] 7. Record the decision: a new ADR (next free number at merge time, 0304 today) "ZzFX removed; games bring
   recordings", superseding ADR 0143; mark 0143 superseded. Verified by: `just workflow-check` passes.
-- [ ] 8. Gates: `just build`, Release `dotnet build MainframeEngine.slnx -c Release -warnaserror
+- [x] 8. Gates (`just test-render` skipped: audio-only change, owner decision): `just build`, Release `dotnet build MainframeEngine.slnx -c Release -warnaserror
   -p:CompileShaders=false`, `just test`, `just test-render`, `just format-check`, `just shaders-check`,
   `just workflow-check`, `just template-smoke`, `just bench-allocations`. Verified by: each exits 0.
 
