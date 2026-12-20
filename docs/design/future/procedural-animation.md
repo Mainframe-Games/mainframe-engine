@@ -605,6 +605,22 @@ ships a `limp` style; stairs stay in G1g.2.
    when a game asks for walking people (ADR 0290: a game's issue starts engine features), or sooner if the owner wants
    it for a showcase. *Decided:* MOTH asks (#347); G1g.1 is next.
 
+## Build log
+
+- **2026-12-21, G1g.1c (the node).** Dead ends:
+  - A swing re-aimed on its landing frame with a whole swing time left put the foot far ahead. Swing progress is now
+    monotonic and lands at 1, re-aimed only while the timing is in swing.
+  - Re-aiming during an in-place turn step bypassed the `TurnStepAngle` clamp (49° steps). The clamp is now applied
+    to every aim, relative to the step's start yaw.
+  - A swing leg near straight then bent in one frame spiked the knee past 1500°/s. The swing reach is capped below
+    full length, and the pelvis height is smoothed with only planted feet as a hard limit.
+  - Starting the cycle at the first foot's lift let the body leave the standing foot behind before it lifted (a
+    0.11 m slide on the robot). The clock now starts 40 % into the first swing.
+  - With `DriveBody`, steering from `body.Velocity` read back `MoveAndSlide`'s slope-clipped velocity and the body
+    stalled at the foot of a 15° ramp. The node steers its own commanded velocity.
+  - Test ground: a thin rotated box lets a capsule slip under its edge; ramps are solid wedges. Godot's
+    `RotationDegrees.X = +θ` lowers the +Z end.
+
 ## Related
 
 - [Animation and skinning](../animation.md): `Skeleton3D`, `AnimationPlayer`, root motion, the G1c humanoid map,

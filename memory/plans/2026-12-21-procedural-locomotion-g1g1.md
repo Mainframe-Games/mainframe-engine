@@ -63,19 +63,21 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
 
 ### Phase c: the node (PR 3)
 
-- [ ] c1. `ProceduralLocomotion3D` (`Src/Scene/Nodes3D/`): `Body`, `Skeleton` or `JointsRoot` + the `Joints` NodePath
+- [x] c1. `ProceduralLocomotion3D` (`Src/Scene/Nodes3D/`): `Body`, `Skeleton` or `JointsRoot` + the `Joints` NodePath
   group + `LegEndOffset`, `Styles`, `Request(string)`/`Request(Gait)`, `SetDirection`, `SetSpeed`, `TurnTo`, `MoveTo`,
   `Stop`, `AutoGait`, `DriveBody`, `Enabled`, `Weight`, `WriteMask`, `HurtLeg`, read-outs, `ProcessPriority` 900,
   configuration warnings. Verified by: `UnmappedRigWarnsAndDoesNothing` (skeleton and node rig).
-- [ ] c2. Foot planting: stance feet world-locked, swing arcs, one downward probe per step at lift-off (+ mid-swing
+- [x] c2. Foot planting: stance feet world-locked, swing arcs, one downward probe per step at lift-off (+ mid-swing
   re-probe on a direction change) through `DirectSpaceState`, catch-up steps out of reach, pelvis from the feet, leg IK
   with `TwoBoneIk.SolveMid` (knees forward), foot pitch to the ground normal where a foot joint exists, masked 0 B
   writes. Signals `FootPlanted`, `GaitChanged`, `Stopped`, `Arrived`. Verified by (headless physics, fixed step):
   `GaitFollowsBodySpeed`, `FeetPlantOnSlopeAndBumps`, `TurnWhileWalkingLeansIntoTheTurn`, `TurnOnTheSpotKeepsAFootDown`,
   `StopEndsOnBothFeet`, `FootPlantedFiresOncePerStep`, `MoveToArrivesAndStops`, `WalkToRunKeepsPhaseAndHasNoSpike`
   (spike measured from the written bones), `RobotOfNodesWalksWithFeetPlanted`, `WriteMaskLeavesTheRestToTheGame`,
-  `LimpFavoursTheHurtLeg`.
-- [ ] c3. Docs: `docs/design/animation.md` section for the node (API, frame order, node rigs). PR 3.
+  `LimpFavoursTheHurtLeg`. Built: the leg solve is analytic in the node (law of cosines, knee towards the foot's
+  forward) rather than `TwoBoneIk.SolveMid`, and a planted foot out of reach is dragged in rather than given a
+  catch-up step (`shortcut:` in the code).
+- [x] c3. Docs: `docs/design/animation.md` section for the node (API, frame order, node rigs). PR 3.
 
 ### Phase d: recording, gates, showcase (PR 4)
 
@@ -91,8 +93,10 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
 - [ ] d4. Render test `procedural-walk` (skinned character and node robot mid-stride on flat ground and the ramp,
   shadows on, self-check that planted soles touch the surface), goldens `moltenvk` (local) and `lavapipe` (from CI with
   `just goldens-from-ci`). Verified by: `just test-render-filter ProceduralWalk`, PNGs inspected.
-- [ ] d5. Demo scene `procedural_locomotion` (skinned walker, box robot of nodes, a limper, one following the mouse
+- [x] d5. Demo scene `procedural_locomotion` (skinned walker, box robot of nodes, a limper, one following the mouse
   with `MoveTo`, ramp and bumps); `just demo-screenshots`. Verified by: the Demo's scene tests and its screenshot.
+  Moved into PR 3 at the owner's ask (to see it). Built with routes walked by `MoveTo` (walker with stops, limper,
+  runner, robot) instead of a mouse follower, so the screenshot is stable.
 - [ ] d6. Docs: move the shipped G1g.1 part of the proposal into `docs/design/animation.md` with "Changes from the
   proposal", landing page and README features, AGENTS.md project structure, `memory/logs/` entry. State changes in the
   PR: G1g row 🚧 G1g.1 done. PR 4.

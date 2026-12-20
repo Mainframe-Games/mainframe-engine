@@ -1,0 +1,1110 @@
+using System.Numerics;
+
+namespace MainframeEngine;
+
+/// <summary>The parts of a humanoid <see cref="ProceduralLocomotion3D"/> writes (<see cref="ProceduralLocomotion3D.WriteMask"/>).</summary>
+[Flags]
+public enum LocomotionParts : byte
+{
+    None = 0,
+
+    /// <summary>Upper and lower legs, feet, toes.</summary>
+    Legs = 1,
+
+    /// <summary>The hips (rotation and position).</summary>
+    Pelvis = 2,
+
+    /// <summary>Spine, chest, upper chest.</summary>
+    Spine = 4,
+
+    /// <summary>Neck and head.</summary>
+    Head = 8,
+
+    /// <summary>Shoulders, arms, hands.</summary>
+    Arms = 16,
+
+    All = Legs | Pelvis | Spine | Head | Arms,
+}
+
+/// <summary>
+/// Procedural locomotion for a humanoid (G1g.1): walks, runs, sneaks and limps a <see cref="Skeleton3D"/> or a rig of
+/// <see cref="Node3D"/> joints from intent (a direction, a speed, a point to reach) with no clips. Feet plant where a
+/// ray finds the ground and stay there until they lift, so they never slide; the pelvis sits as high as both legs reach;
+/// the legs are solved to the feet. A child of the character's body (<see cref="Body"/>, the parent by default).
+/// </summary>
+/// <remarks>
+/// <para>With <see cref="DriveBody"/> the node steers a <see cref="CharacterBody3D"/>'s horizontal velocity and turns the
+/// body to face its travel, in its own physics step (the body's <c>MoveAndSlide</c> uses it the next step, as with root
+/// motion; gravity stays the game's). Without it, game code moves the body and the gait follows whatever the body does.</para>
+/// <para>The pose is written each frame from the body's render pose at <see cref="Node.ProcessPriority"/> 900 (after an
+/// <see cref="AnimationPlayer"/>, before a <see cref="PhysicalBoneSimulator3D"/>), through <see cref="HumanoidRig"/>,
+/// only the <see cref="WriteMask"/> parts, blended by <see cref="Weight"/>. Allocates nothing per frame.</para>
+/// <para>A rig the node cannot map writes nothing: <see cref="ConfigurationWarning"/> says why (and the log once).</para>
+/// </remarks>
+[EditorIcon("walk", Family = EditorIconFamily.Space3D)]
+public sealed class ProceduralLocomotion3D : Node3D
+{
+    private const float Gravity = 9.81f;
+    private const float Rad = MathF.PI / 180f;
+    private const float Deg = 180f / MathF.PI;
+    private const float StartSpeed = 0.15f; // m/s: the cycle starts above this
+    private const float StopSpeed = 0.08f; // and ends below this
+
+    private struct FootState
+    {
+        public bool Planted;
+        public Vector3 Position; // world: the contact (ankle above it by the ankle height); in swing, with the lift
+        public Vector3 Normal;
+        public float Yaw; // world, radians (0 = +Z)
+        public Vector3 From;
+        public float FromYaw;
+        public Vector3 Target;
+        public Vector3 TargetNormal;
+        public float TargetYaw;
+        public float Progress; // 0–1 in swing
+        public float Duration; // step mode: seconds for the swing
+    }
+
+    private readonly FootState[] _feet = new FootState[2];
+    private readonly HumanoidPose _pose = new();
+    private readonly Vector3[] _hipOffset = new Vector3[2];
+    private readonly float[] _ankleHeight = new float[2];
+    private readonly float[] _upperLength = new float[2];
+    private readonly float[] _lowerLength = new float[2];
+    private readonly bool[] _virtualFoot = new bool[2];
+
+    private HumanoidRig? _rig;
+    private Node3D? _body;
+    private CharacterBody3D? _character;
+    private GaitStyle[] _builtIns = [];
+    private GaitStyle? _requested;
+    private GaitStyle? _active;
+    private ulong _mask;
+    private Vector3 _restHips;
+    private float _legLength;
+    private bool _ready;
+    private bool _initialised;
+
+    // Intent.
+    private Vector3 _direction;
+    private float _speed = -1f;
+    private Vector3? _turnTo;
+    private Vector3? _moveTarget;
+    private Vector3 _drive;
+    private float _stopDistance;
+
+    // The body's motion (render pose).
+    private Vector3 _lastPosition;
+    private Vector3 _velocity;
+    private Vector3 _acceleration;
+    private float _heading;
+    private float _yawRate;
+
+    // The gait.
+    private GaitCore _core;
+    private GaitSample _sample;
+    private bool _cycling;
+    private bool _moved;
+    private float _cycleWeight;
+    private float _leanPitch;
+    private float _leanRoll;
+    private float _hipsY;
+    private bool _hipsSet;
+    private int _lastStepped = -1;
+
+    public ProceduralLocomotion3D()
+    {
+        ProcessPriority = 900; // after the AnimationPlayer, before the physical bone simulator (1000)
+    }
+
+    /// <summary>The character's body (a <see cref="CharacterBody3D"/> to drive; empty: the parent).</summary>
+    [Export]
+    public NodePath Body { get; set; } = new();
+
+    /// <summary>A humanoid <see cref="Skeleton3D"/> to animate (or leave empty and set <see cref="JointsRoot"/>).</summary>
+    [Export]
+    public NodePath Skeleton { get; set; } = new();
+
+    /// <summary>The style requested by name (<see cref="Request(string)"/>): <c>walk</c>, <c>run</c>, <c>sneak</c>, <c>limp</c> or one of <see cref="Styles"/>.</summary>
+    [Export]
+    public string Style { get; set; } = "walk";
+
+    /// <summary>Styles to pick by name besides the built-in four (a style named like a built-in replaces it).</summary>
+    [Export]
+    public GaitStyle[] Styles { get; set; } = [];
+
+    /// <summary>When the body's speed leaves the style's range, use the faster (or slower) style of <see cref="Styles"/> whose range holds it.</summary>
+    [Export]
+    public bool AutoGait { get; set; } = true;
+
+    /// <summary>The node sets the body's horizontal velocity and turns it (false: game code moves the body).</summary>
+    [Export]
+    public bool DriveBody { get; set; } = true;
+
+    /// <summary>Off: the node writes nothing and leaves the body alone.</summary>
+    [Export]
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>How much of the procedural pose is written over what is already there (0–1).</summary>
+    [Export(Range = "0,1,0.01")]
+    public float Weight
+    {
+        get;
+        set => field = Math.Clamp(value, 0f, 1f);
+    } = 1f;
+
+    /// <summary>The parts the node writes; the rest stay the game's (the legs are solved for the node's own pelvis).</summary>
+    [Export]
+    public LocomotionParts WriteMask
+    {
+        get;
+        set
+        {
+            field = value;
+            _mask = MaskOf(value);
+        }
+    } = LocomotionParts.All;
+
+    /// <summary>The leg a style's <see cref="GaitStyle.Asymmetry"/> favours.</summary>
+    [Export]
+    public Foot HurtLeg { get; set; } = Foot.Right;
+
+    /// <summary>The root of a rig of <see cref="Node3D"/> joints (when <see cref="Skeleton"/> is empty).</summary>
+    [ExportGroup("Joints")]
+    [Export]
+    public NodePath JointsRoot { get; set; } = new();
+
+    /// <summary>Where a leg without a foot joint ends, in its lower leg's local space (zero: the upper leg's length on).</summary>
+    [Export]
+    public Vector3 LegEndOffset { get; set; }
+
+    [Export] public NodePath Hips { get; set; } = new();
+    [Export] public NodePath Spine { get; set; } = new();
+    [Export] public NodePath Chest { get; set; } = new();
+    [Export] public NodePath Head { get; set; } = new();
+    [Export] public NodePath LeftUpperLeg { get; set; } = new();
+    [Export] public NodePath LeftLowerLeg { get; set; } = new();
+    [Export] public NodePath LeftFoot { get; set; } = new();
+    [Export] public NodePath RightUpperLeg { get; set; } = new();
+    [Export] public NodePath RightLowerLeg { get; set; } = new();
+    [Export] public NodePath RightFoot { get; set; } = new();
+    [Export] public NodePath LeftUpperArm { get; set; } = new();
+    [Export] public NodePath LeftLowerArm { get; set; } = new();
+    [Export] public NodePath RightUpperArm { get; set; } = new();
+    [Export] public NodePath RightLowerArm { get; set; } = new();
+
+    /// <summary>A foot touched down: the foot, its contact point and the ground's normal (world).</summary>
+    [Signal] public event Action<Foot, Vector3, Vector3>? FootPlanted;
+
+    /// <summary>The style in use changed (a request, or <see cref="AutoGait"/>): its name.</summary>
+    [Signal] public event Action<string>? GaitChanged;
+
+    /// <summary>The body came to rest with both feet down.</summary>
+    [Signal] public event Action? Stopped;
+
+    /// <summary>A <see cref="MoveTo"/> point was reached.</summary>
+    [Signal] public event Action? Arrived;
+
+    /// <summary>Why the node does nothing (an unmappable rig, a missing body), or null.</summary>
+    public string? ConfigurationWarning { get; private set; }
+
+    /// <summary>The rig the node animates, once ready (null when it cannot map one).</summary>
+    public HumanoidRig? Rig => _rig;
+
+    /// <summary>The style in use (after <see cref="AutoGait"/>).</summary>
+    public GaitStyle? CurrentStyle => _active;
+
+    /// <summary>Where in the cycle (0–1; the left foot touches down at 0).</summary>
+    public float Phase => _core.Phase;
+
+    /// <summary>The body's horizontal speed (m/s, from its render pose).</summary>
+    public float CurrentSpeed => _velocity.Length();
+
+    /// <summary>The gait is cycling (moving), not standing or stepping in place.</summary>
+    public bool IsMoving => _cycling;
+
+    /// <summary>The parameters in use (blended).</summary>
+    public GaitParameters Parameters => _core.Current;
+
+    /// <summary>The body's lean applied this frame (degrees: forward, and into a turn to the left).</summary>
+    public (float Pitch, float Roll) Lean => (_leanPitch, _leanRoll);
+
+    /// <summary>The foot is down.</summary>
+    public bool IsFootPlanted(Foot foot) => _feet[(int)foot].Planted;
+
+    /// <summary>Where the foot is down (world contact point), or where it is in its swing.</summary>
+    public Vector3 PlantedPosition(Foot foot) => _feet[(int)foot].Position;
+
+    /// <summary>The ankle (or leg end) position the leg is solved to this frame (world).</summary>
+    public Vector3 FootTarget(Foot foot) => _feet[(int)foot].Position + _feet[(int)foot].Normal * _ankleHeight[(int)foot];
+
+    // ── Requests ──────────────────────────────────────────────────────────
+
+    /// <summary>Uses the style named <paramref name="style"/> (a built-in or one of <see cref="Styles"/>); unknown names are logged and ignored.</summary>
+    public void Request(string style)
+    {
+        Style = style;
+        if (_ready)
+            Resolve(style);
+    }
+
+    /// <summary>Uses a built-in style.</summary>
+    public void Request(Gait gait) => Request(gait switch
+    {
+        Gait.Run => "run",
+        Gait.Sneak => "sneak",
+        Gait.Limp => "limp",
+        _ => "walk",
+    });
+
+    /// <summary>Moves in <paramref name="direction"/> (world, flattened; zero stops). Cancels a <see cref="MoveTo"/>.</summary>
+    public void SetDirection(Vector3 direction)
+    {
+        _moveTarget = null;
+        _direction = Flat(direction);
+        if (_direction != Vector3.Zero)
+            _turnTo = null;
+    }
+
+    /// <summary>The speed to move at (m/s; 0 or less: the style's <see cref="GaitStyle.DefaultSpeed"/>).</summary>
+    public void SetSpeed(float speed) => _speed = speed;
+
+    /// <summary>Turns on the spot to face <paramref name="direction"/> (world, flattened), stepping (needs <see cref="DriveBody"/>).</summary>
+    public void TurnTo(Vector3 direction)
+    {
+        var flat = Flat(direction);
+        _turnTo = flat == Vector3.Zero ? null : flat;
+    }
+
+    /// <summary>Walks to <paramref name="point"/> and stops within <paramref name="stopDistance"/> of it (needs <see cref="DriveBody"/>); <see cref="Arrived"/> fires there.</summary>
+    public void MoveTo(Vector3 point, float stopDistance = 0.3f)
+    {
+        _moveTarget = point;
+        _stopDistance = MathF.Max(stopDistance, 0.01f);
+        _turnTo = null;
+    }
+
+    /// <summary>Stops on both feet.</summary>
+    public void Stop()
+    {
+        _moveTarget = null;
+        _direction = Vector3.Zero;
+    }
+
+    // ── Setup ─────────────────────────────────────────────────────────────
+
+    protected override void OnReady()
+    {
+        base.OnReady();
+        _mask = MaskOf(WriteMask);
+        _builtIns = [GaitStyle.Create(Gait.Walk), GaitStyle.Create(Gait.Run), GaitStyle.Create(Gait.Sneak), GaitStyle.Create(Gait.Limp)];
+        ConfigurationWarning = Bind();
+        if (ConfigurationWarning is { } warning)
+        {
+            Log.Warning($"[Animation] ProceduralLocomotion3D '{Name}': {warning}");
+            _rig = null;
+            return;
+        }
+
+        Measure();
+        _ready = true;
+        Resolve(Style);
+    }
+
+    private string? Bind()
+    {
+        _body = Body.IsEmpty ? ParentNode3D : GetNodeOrNull<Node3D>(Body);
+        if (_body is null)
+            return "it needs a Node3D body (Body, or the parent).";
+        _character = _body as CharacterBody3D;
+
+        try
+        {
+            if (!Skeleton.IsEmpty)
+            {
+                if (GetNodeOrNull<Skeleton3D>(Skeleton) is not { } skeleton)
+                    return $"no Skeleton3D at '{Skeleton}'.";
+                var map = HumanoidMap.Detect(skeleton, null, out _);
+                if (Missing(map, feet: true) is { } missing)
+                    return $"the skeleton has no {missing}.";
+                _rig = new HumanoidRig(skeleton, map);
+                return null;
+            }
+
+            if (JointsRoot.IsEmpty || GetNodeOrNull<Node3D>(JointsRoot) is not { } root)
+                return JointsRoot.IsEmpty ? "set Skeleton or JointsRoot." : $"no Node3D at '{JointsRoot}'.";
+            var overrides = new Dictionary<string, string>();
+            foreach (var (bone, path) in JointPaths())
+            {
+                if (path.IsEmpty)
+                    continue;
+                if (GetNodeOrNull<Node3D>(path) is not { } joint)
+                    return $"no joint node at '{path}' ({bone}).";
+                overrides[bone.ToString()] = root.GetPathTo(joint).ToString();
+            }
+
+            var jointMap = HumanoidMap.Detect(root, overrides, out _);
+            if (Missing(jointMap, feet: false) is { } absent)
+                return $"the joints have no {absent}.";
+            _rig = new HumanoidRig(root, jointMap, LegEndOffset == Vector3.Zero ? null : LegEndOffset);
+            return null;
+        }
+        catch (ArgumentException e)
+        {
+            return e.Message;
+        }
+    }
+
+    private static string? Missing(HumanoidMap map, bool feet)
+    {
+        string? missing = null;
+        foreach (var bone in RequiredBones)
+        {
+            if (!feet && bone is HumanoidBone.LeftFoot or HumanoidBone.RightFoot)
+                continue;
+            if (map.Get(bone) is null)
+                missing = missing is null ? bone.ToString() : $"{missing}, {bone}";
+        }
+
+        return missing;
+    }
+
+    private static readonly HumanoidBone[] RequiredBones =
+    [
+        HumanoidBone.Hips, HumanoidBone.LeftUpperLeg, HumanoidBone.LeftLowerLeg, HumanoidBone.LeftFoot,
+        HumanoidBone.RightUpperLeg, HumanoidBone.RightLowerLeg, HumanoidBone.RightFoot,
+    ];
+
+    private IEnumerable<(HumanoidBone, NodePath)> JointPaths()
+    {
+        yield return (HumanoidBone.Hips, Hips);
+        yield return (HumanoidBone.Spine, Spine);
+        yield return (HumanoidBone.Chest, Chest);
+        yield return (HumanoidBone.Head, Head);
+        yield return (HumanoidBone.LeftUpperLeg, LeftUpperLeg);
+        yield return (HumanoidBone.LeftLowerLeg, LeftLowerLeg);
+        yield return (HumanoidBone.LeftFoot, LeftFoot);
+        yield return (HumanoidBone.RightUpperLeg, RightUpperLeg);
+        yield return (HumanoidBone.RightLowerLeg, RightLowerLeg);
+        yield return (HumanoidBone.RightFoot, RightFoot);
+        yield return (HumanoidBone.LeftUpperArm, LeftUpperArm);
+        yield return (HumanoidBone.LeftLowerArm, LeftLowerArm);
+        yield return (HumanoidBone.RightUpperArm, RightUpperArm);
+        yield return (HumanoidBone.RightLowerArm, RightLowerArm);
+    }
+
+    // The leg geometry in canonical space, from the rest pose (the hips' T-pose is their rest).
+    private void Measure()
+    {
+        var rig = _rig!;
+        _restHips = rig.RestCanonicalPosition(HumanoidBone.Hips);
+        _legLength = rig.Proportions.LegLength;
+        for (var s = 0; s < 2; s++)
+        {
+            var (upper, lower, foot) = Leg((Foot)s);
+            var hip = rig.RestCanonicalPosition(upper);
+            var knee = rig.RestCanonicalPosition(lower);
+            var ankle = rig.RestCanonicalPosition(foot);
+            _hipOffset[s] = hip - _restHips;
+            _upperLength[s] = Vector3.Distance(hip, knee);
+            _lowerLength[s] = Vector3.Distance(knee, ankle);
+            _virtualFoot[s] = rig.IsVirtual(foot);
+            _ankleHeight[s] = _virtualFoot[s] ? 0f : MathF.Max(ankle.Y, 0f);
+        }
+    }
+
+    private void Resolve(string name)
+    {
+        var style = Find(name);
+        if (style is null)
+        {
+            Log.Warning($"[Animation] ProceduralLocomotion3D '{Name}': no gait style named '{name}'.");
+            return;
+        }
+
+        _requested = style;
+        SetActive(style);
+    }
+
+    private GaitStyle? Find(string name)
+    {
+        foreach (var style in Styles)
+            if (style is not null && string.Equals(style.ResourceName, name, StringComparison.OrdinalIgnoreCase))
+                return style;
+        foreach (var style in _builtIns)
+            if (string.Equals(style.ResourceName, name, StringComparison.OrdinalIgnoreCase))
+                return style;
+        return null;
+    }
+
+    private void SetActive(GaitStyle style)
+    {
+        if (ReferenceEquals(style, _active))
+            return;
+        _active = style;
+        GaitChanged?.Invoke(style.ResourceName);
+    }
+
+    private static (HumanoidBone Upper, HumanoidBone Lower, HumanoidBone Foot) Leg(Foot foot) => foot == Foot.Left
+        ? (HumanoidBone.LeftUpperLeg, HumanoidBone.LeftLowerLeg, HumanoidBone.LeftFoot)
+        : (HumanoidBone.RightUpperLeg, HumanoidBone.RightLowerLeg, HumanoidBone.RightFoot);
+
+    private static ulong MaskOf(LocomotionParts parts)
+    {
+        var mask = 0UL;
+        void Add(params HumanoidBone[] bones)
+        {
+            foreach (var bone in bones)
+                mask |= 1UL << (int)bone;
+        }
+
+        if ((parts & LocomotionParts.Pelvis) != 0)
+            Add(HumanoidBone.Hips);
+        if ((parts & LocomotionParts.Legs) != 0)
+            Add(HumanoidBone.LeftUpperLeg, HumanoidBone.LeftLowerLeg, HumanoidBone.LeftFoot, HumanoidBone.LeftToes,
+                HumanoidBone.RightUpperLeg, HumanoidBone.RightLowerLeg, HumanoidBone.RightFoot, HumanoidBone.RightToes);
+        if ((parts & LocomotionParts.Spine) != 0)
+            Add(HumanoidBone.Spine, HumanoidBone.Chest, HumanoidBone.UpperChest);
+        if ((parts & LocomotionParts.Head) != 0)
+            Add(HumanoidBone.Neck, HumanoidBone.Head);
+        if ((parts & LocomotionParts.Arms) != 0)
+            Add(HumanoidBone.LeftShoulder, HumanoidBone.LeftUpperArm, HumanoidBone.LeftLowerArm, HumanoidBone.LeftHand,
+                HumanoidBone.RightShoulder, HumanoidBone.RightUpperArm, HumanoidBone.RightLowerArm, HumanoidBone.RightHand);
+        return mask;
+    }
+
+    // ── Driving the body ─────────────────────────────────────────────────
+
+    protected override void OnPhysicsProcess(float delta)
+    {
+        if (!_ready || !Enabled || !DriveBody || _character is not { } body || _active is not { } style || delta <= 0f)
+            return;
+        if (Tree is { EditMode: true } && !IsSimulated)
+            return;
+
+        var position = body.GlobalPosition;
+        var direction = _direction;
+        var wanted = _speed > 0f ? _speed : (_requested ?? style).DefaultSpeed;
+        if (_moveTarget is { } target)
+        {
+            var to = Flat3(target - position);
+            var distance = to.Length();
+            if (distance <= _stopDistance)
+            {
+                _moveTarget = null;
+                _direction = Vector3.Zero;
+                direction = Vector3.Zero;
+                Arrived?.Invoke();
+            }
+            else
+            {
+                direction = to / distance;
+                wanted = MathF.Min(wanted, MathF.Sqrt(2f * style.Deceleration * MathF.Max(distance - _stopDistance * 0.5f, 0f)));
+            }
+        }
+
+        // The commanded velocity, not the body's: MoveAndSlide clips that against slopes and steps.
+        var velocity = body.Velocity;
+        var horizontal = _drive;
+        var speed = horizontal.Length();
+        var facing = Facing();
+        var turnRate = style.TurnRate * Rad;
+
+        if (direction != Vector3.Zero)
+        {
+            var heading = speed > 0.05f ? horizontal / speed : facing;
+            // From a standstill facing away, turn on the spot first.
+            if (speed < 0.3f && Vector3.Dot(facing, direction) < 0.5f)
+            {
+                wanted = 0f;
+                heading = facing;
+            }
+
+            heading = TurnTowards(heading, direction, turnRate * delta);
+            var rate = wanted > speed ? style.Acceleration : style.Deceleration;
+            speed = MoveTowards(speed, wanted, rate * delta);
+            horizontal = heading * speed;
+        }
+        else
+        {
+            var slower = MoveTowards(speed, 0f, style.Deceleration * delta);
+            horizontal = speed > 1e-5f ? horizontal * (slower / speed) : Vector3.Zero;
+            speed = slower;
+        }
+
+        _drive = horizontal;
+        body.Velocity = new Vector3(horizontal.X, velocity.Y, horizontal.Z);
+
+        // Face the travel; standing, face TurnTo (or the direction about to be walked) in steps the feet can follow.
+        Vector3? face = speed > 0.05f ? horizontal / speed : _turnTo ?? (direction != Vector3.Zero ? direction : null);
+        if (face is { } wantFace)
+        {
+            var inPlace = speed < 0.3f;
+            var rate = inPlace ? style.TurnStepAngle * Rad / (2f * StepDuration()) : turnRate;
+            var angle = SignedAngle(facing, wantFace);
+            var turn = Math.Clamp(angle, -rate * delta, rate * delta);
+            if (MathF.Abs(turn) > 1e-6f)
+                body.Rotation = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn) * body.Rotation);
+            if (_turnTo is not null && MathF.Abs(angle - turn) < 0.2f * Rad)
+                _turnTo = null;
+        }
+    }
+
+    // ── Each frame ───────────────────────────────────────────────────────
+
+    protected override void OnProcess(in GameTime gameTime)
+    {
+        if (!_ready || !Enabled || _body is null || _active is null)
+            return;
+        if (Tree is { EditMode: true } && !IsSimulated)
+            return;
+        var delta = gameTime.DeltaTime;
+        if (!_initialised)
+        {
+            Initialise();
+            return;
+        }
+
+        if (delta <= 0f)
+            return;
+        TrackBody(delta);
+        ChooseStyle();
+        StepFeet(delta);
+        WritePose(delta);
+    }
+
+    private void Initialise()
+    {
+        _initialised = true;
+        _lastPosition = _body!.GlobalPosition;
+        _heading = YawOf(Facing());
+        var p = _active!.Evaluate(0f, _legLength);
+        for (var s = 0; s < 2; s++)
+        {
+            var (spot, normal) = RestSpot(s, p.TrackWidth);
+            ref var foot = ref _feet[s];
+            foot.Planted = true;
+            foot.Position = spot;
+            foot.Normal = normal;
+            foot.Yaw = _heading + ToeOut(s, p.ToeOut);
+        }
+
+        _core.Reset();
+        _sample = _core.Step(p, 0f, default, HurtLeg);
+        WritePose(0f);
+    }
+
+    private void TrackBody(float delta)
+    {
+        var position = _body!.GlobalPosition;
+        var moved = Flat3(position - _lastPosition);
+        _lastPosition = position;
+        if (moved.Length() > 2f)
+            moved = Vector3.Zero; // a teleport
+        var raw = moved / delta;
+        var previous = _velocity;
+        _velocity = Vector3.Lerp(_velocity, raw, Blend(delta, 0.05f));
+        _acceleration = Vector3.Lerp(_acceleration, (_velocity - previous) / delta, Blend(delta, 0.1f));
+        var speed = _velocity.Length();
+        if (speed > 0.2f)
+        {
+            var heading = YawOf(_velocity);
+            var turned = WrapAngle(heading - _heading);
+            _heading = heading;
+            _yawRate += (turned / delta - _yawRate) * Blend(delta, 0.08f);
+        }
+        else
+        {
+            _heading = YawOf(Facing());
+            _yawRate += (0f - _yawRate) * Blend(delta, 0.08f);
+        }
+    }
+
+    private void ChooseStyle()
+    {
+        if (!AutoGait || _requested is not { } requested)
+            return;
+        var speed = CurrentSpeed;
+        var active = _active!;
+        if (!ReferenceEquals(active, requested))
+        {
+            // Back to the requested style once well inside its range.
+            if ((speed < requested.MaxSpeed - 0.1f && speed > requested.MinSpeed + 0.1f) || !Holds(active, speed, 0.1f))
+                SetActive(Holds(requested, speed, 0.1f) ? requested : PickFor(requested, speed) ?? requested);
+            return;
+        }
+
+        if (speed > requested.MaxSpeed + 0.05f || speed < requested.MinSpeed - 0.05f)
+            SetActive(PickFor(requested, speed) ?? requested);
+    }
+
+    // A style whose range holds the speed, faster than the requested one when above it, slower when below.
+    private GaitStyle? PickFor(GaitStyle requested, float speed)
+    {
+        var faster = speed > requested.MaxSpeed;
+        foreach (var style in Styles)
+            if (Fits(style))
+                return style;
+        foreach (var style in _builtIns)
+            if (Fits(style))
+                return style;
+        return null;
+
+        bool Fits(GaitStyle? style) => style is not null && !ReferenceEquals(style, requested) && style.Asymmetry <= 0f &&
+                                       Holds(style, speed, 0f) &&
+                                       (faster ? style.MinSpeed >= requested.MaxSpeed - 0.01f : style.MaxSpeed <= requested.MinSpeed + 0.01f);
+    }
+
+    private static bool Holds(GaitStyle style, float speed, float margin) =>
+        speed >= style.MinSpeed - margin && speed <= style.MaxSpeed + margin;
+
+    // ── Feet ─────────────────────────────────────────────────────────────
+
+    private void StepFeet(float delta)
+    {
+        var style = _active!;
+        var speed = CurrentSpeed;
+        var travel = speed > 1e-3f ? _velocity / speed : Facing();
+        var incline = Incline(travel);
+        var target = style.Evaluate(speed, _legLength, incline);
+        var motion = new GaitMotion(speed, Vector3.Dot(_acceleration, travel), _yawRate);
+
+        if (!_cycling && speed > StartSpeed)
+            StartCycle(target, travel);
+        else if (_cycling && speed < StopSpeed)
+            _cycling = false;
+
+        KeepInReach();
+        if (_cycling)
+        {
+            _sample = _core.Step(target, delta, motion, HurtLeg);
+            _cycleWeight = MathF.Min(1f, _cycleWeight + delta / GaitCore.BlendTime);
+            for (var s = 0; s < 2; s++)
+                CycleFoot(s, _sample.Of((Foot)s), delta);
+        }
+        else
+        {
+            // Standing: the clock blends to the standing parameters; the feet step to their rest spots one at a time.
+            _sample = _core.Step(target, delta, motion, HurtLeg);
+            _cycleWeight = MathF.Max(0f, _cycleWeight - delta / GaitCore.BlendTime);
+            StandingFeet(delta);
+        }
+    }
+
+    // A planted foot the leg can no longer reach (a shove, a body that jumps to speed) is dragged after the hip, so the
+    // leg never pulls away from it. shortcut: drags instead of a catch-up step; G1g.3's stagger replaces it.
+    private void KeepInReach()
+    {
+        var facing = Facing();
+        var left = Left(facing);
+        var body = _body!.GlobalPosition;
+        for (var s = 0; s < 2; s++)
+        {
+            ref var foot = ref _feet[s];
+            if (!foot.Planted)
+                continue;
+            var hip = body + left * ((s == 0 ? 0.5f : -0.5f) * _core.Current.TrackWidth);
+            var away = Flat3(foot.Position - hip);
+            var limit = (_upperLength[s] + _lowerLength[s]) * 0.9f;
+            var distance = away.Length();
+            if (distance > limit)
+                foot.Position -= away * ((distance - limit) / distance);
+        }
+    }
+
+    private void StartCycle(in GaitParameters target, Vector3 travel)
+    {
+        _cycling = true;
+        _moved = true;
+        // The first foot to step: one already swinging; else the one away from the direction of travel, or the one further back.
+        int first;
+        if (!_feet[0].Planted)
+            first = 0;
+        else if (!_feet[1].Planted)
+            first = 1;
+        else
+        {
+            var side = Vector3.Dot(travel, Left(Facing()));
+            if (MathF.Abs(side) > 0.2f)
+                first = side > 0f ? 1 : 0;
+            else
+            {
+                var behind = Vector3.Dot(_feet[0].Position - _feet[1].Position, travel);
+                first = behind < -0.01f ? 0 : 1;
+            }
+        }
+
+        // The left foot lifts at phase = duty, the right at duty − 0.5 (no limp: the strikes are half a cycle apart). The
+        // clock starts 40 % into the first foot's swing, so the standing foot lifts before the body leaves it behind; the
+        // swing itself still starts from the ground (its progress catches up).
+        var duty = target.DutyFactor;
+        _core.Current = target;
+        _core.Reset((first == 0 ? duty : duty - 0.5f) + 0.4f * (1f - duty));
+    }
+
+    private void CycleFoot(int s, in FootTiming timing, float delta)
+    {
+        ref var foot = ref _feet[s];
+        var p = _core.Current;
+        if (foot.Planted && !timing.InStance)
+            Lift(ref foot);
+        if (foot.Planted)
+            return;
+
+        // The swing never jumps: its progress follows the clock's, forward only and at most 2.5× its pace, so a change of
+        // duty factor (walk to run) or a late lift-off finishes the swing instead of snapping the foot.
+        var swingTime = MathF.Max(timing.SwingTime, 0.05f);
+        var wanted = timing.InStance ? 1f : timing.SwingProgress;
+        foot.Progress = MathF.Min(MathF.Max(foot.Progress, MathF.Min(wanted, foot.Progress + 2.5f * delta / swingTime)), 1f);
+        if (foot.Progress >= 1f)
+        {
+            Land(s, ref foot);
+            return;
+        }
+
+        // Re-aim the landing every frame on the body's arc, probed.
+        if (!timing.InStance)
+        {
+            var timeToLand = (1f - foot.Progress) * swingTime;
+            var meanStance = p.Cadence > 1e-5f ? p.DutyFactor / p.Cadence : 0f;
+            var lateral = (s == 0 ? 0.5f : -0.5f) * p.TrackWidth;
+            var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing());
+            (foot.Target, foot.TargetNormal) = Probe(landing);
+            foot.TargetYaw = _heading + _yawRate * timeToLand + ToeOut(s, p.ToeOut);
+        }
+
+        Swing(ref foot, p.SwingHeight * MathF.Sin(MathF.PI * foot.Progress));
+    }
+
+    private void StandingFeet(float delta)
+    {
+        var p = _core.Current;
+        var anySwinging = false;
+        for (var s = 0; s < 2; s++)
+        {
+            ref var foot = ref _feet[s];
+            if (foot.Planted)
+                continue;
+            anySwinging = true;
+            (foot.Target, foot.TargetNormal) = RestSpot(s, p.TrackWidth);
+            var stepLimit = _active!.TurnStepAngle * Rad;
+            foot.TargetYaw = foot.FromYaw + Math.Clamp(WrapAngle(YawOf(Facing()) + ToeOut(s, p.ToeOut) - foot.FromYaw), -stepLimit, stepLimit);
+            if (foot.Duration <= 0f)
+                foot.Duration = MathF.Max((1f - foot.Progress) * StepDuration(), 0.1f) / MathF.Max(1f - foot.Progress, 0.05f);
+            foot.Progress = MathF.Min(1f, foot.Progress + delta / foot.Duration);
+            if (foot.Progress >= 1f)
+            {
+                Land(s, ref foot);
+                continue;
+            }
+
+            Swing(ref foot, _active!.SwingHeight * 0.6f * (_legLength / GaitStyle.ReferenceLegLength) * MathF.Sin(MathF.PI * foot.Progress));
+        }
+
+        if (anySwinging)
+            return;
+
+        // Step the foot furthest from its rest spot (alternating on a tie), one at a time.
+        var worst = -1;
+        var worstError = 0f;
+        var facingYaw = YawOf(Facing());
+        for (var s = 0; s < 2; s++)
+        {
+            var (spot, _) = RestSpot(s, p.TrackWidth);
+            var offset = Flat3(spot - _feet[s].Position).Length();
+            var yaw = MathF.Abs(WrapAngle(facingYaw + ToeOut(s, p.ToeOut) - _feet[s].Yaw));
+            var error = MathF.Max(offset / 0.03f, yaw / (12f * Rad));
+            if (error > 1f && (error > worstError + 0.25f || worst >= 0 && s != _lastStepped && error > worstError - 0.25f))
+            {
+                worst = s;
+                worstError = error;
+            }
+        }
+
+        if (worst >= 0)
+        {
+            ref var foot = ref _feet[worst];
+            Lift(ref foot);
+            foot.Duration = StepDuration();
+            // No step turns a foot further than the style's step angle.
+            var limit = _active!.TurnStepAngle * Rad;
+            var wantYaw = facingYaw + ToeOut(worst, p.ToeOut);
+            foot.TargetYaw = foot.Yaw + Math.Clamp(WrapAngle(wantYaw - foot.Yaw), -limit, limit);
+            _lastStepped = worst;
+            return;
+        }
+
+        if (_moved && CurrentSpeed < 0.05f && _turnTo is null)
+        {
+            _moved = false;
+            Stopped?.Invoke();
+        }
+    }
+
+    private static void Lift(ref FootState foot)
+    {
+        foot.Planted = false;
+        foot.From = foot.Position;
+        foot.FromYaw = foot.Yaw;
+        foot.Target = foot.Position;
+        foot.TargetNormal = foot.Normal;
+        foot.TargetYaw = foot.Yaw;
+        foot.Progress = 0f;
+        foot.Duration = 0f;
+    }
+
+    private static void Swing(ref FootState foot, float lift)
+    {
+        var t = foot.Progress;
+        var ease = t * t * (3f - 2f * t);
+        foot.Position = Vector3.Lerp(foot.From, foot.Target, ease) + Vector3.UnitY * lift;
+        foot.Yaw = foot.FromYaw + WrapAngle(foot.TargetYaw - foot.FromYaw) * ease;
+        foot.Normal = Vector3.Normalize(Vector3.Lerp(Vector3.UnitY, foot.TargetNormal, ease));
+    }
+
+    private void Land(int s, ref FootState foot)
+    {
+        foot.Planted = true;
+        foot.Position = foot.Target;
+        foot.Normal = foot.TargetNormal;
+        foot.Yaw = foot.FromYaw + WrapAngle(foot.TargetYaw - foot.FromYaw);
+        foot.Progress = 0f;
+        FootPlanted?.Invoke((Foot)s, foot.Position, foot.Normal);
+    }
+
+    // Where a standing foot goes: beside the body at half the track width, on the ground.
+    private (Vector3 Position, Vector3 Normal) RestSpot(int s, float trackWidth)
+    {
+        var left = Left(Facing());
+        var spot = _body!.GlobalPosition + left * ((s == 0 ? 0.5f : -0.5f) * trackWidth);
+        return Probe(spot);
+    }
+
+    // The ground under a point: one ray from hip height to half a leg below the rig's origin.
+    private (Vector3 Position, Vector3 Normal) Probe(Vector3 at)
+    {
+        var ground = _rig!.SpaceTransform.Origin.Y;
+        var from = new Vector3(at.X, ground + _legLength * 1.1f, at.Z);
+        var to = new Vector3(at.X, ground - _legLength * 0.5f, at.Z);
+        var mask = _character?.CollisionMask ?? CollisionLayers.All;
+        if (GetWorld3D() is { DirectSpaceState: { } space } && space.RayCast(from, to, out var hit, mask, _character) && hit.Normal.Y > 0.2f)
+            return (hit.Position, Vector3.Normalize(hit.Normal));
+        return (new Vector3(at.X, ground, at.Z), Vector3.UnitY);
+    }
+
+    // Degrees of slope along the travel (positive uphill), from the planted feet's ground.
+    private float Incline(Vector3 travel)
+    {
+        var normal = Vector3.Zero;
+        for (var s = 0; s < 2; s++)
+            if (_feet[s].Planted)
+                normal += _feet[s].Normal;
+        if (normal.LengthSquared() < 1e-6f)
+            return 0f;
+        normal = Vector3.Normalize(normal);
+        return MathF.Atan2(-Vector3.Dot(normal, travel), normal.Y) * Deg;
+    }
+
+    private float StepDuration() => 0.25f * MathF.Sqrt(MathF.Max(_legLength, 0.1f) / GaitStyle.ReferenceLegLength);
+
+    // ── The pose ─────────────────────────────────────────────────────────
+
+    private void WritePose(float delta)
+    {
+        var rig = _rig!;
+        var p = _core.Current;
+        var w = _cycleWeight;
+        var pose = _pose;
+
+        // Lean: towards the acceleration and into the turn, eased so it never jumps.
+        var ease = delta > 0f ? Blend(delta, 0.08f) : 1f;
+        _leanPitch += (_sample.LeanPitch - _leanPitch) * ease;
+        _leanRoll += (_sample.LeanRoll - _leanRoll) * ease;
+
+        var hipsYaw = _sample.PelvisYaw * w;
+        var hipsRoll = _sample.PelvisRoll * w + _leanRoll;
+        var hips = new HipsPose(default, hipsYaw, _leanPitch, hipsRoll);
+        var hipsRotation = HumanoidRig.HipsRotation(hips);
+
+        // World → the rig's canonical space.
+        var space = rig.SpaceTransform;
+        var toSpace = space.AffineInverse();
+        var toCanonical = Quaternion.Normalize(Quaternion.Conjugate(rig.CharacterRotation) * Quaternion.Conjugate(Quaternion.Normalize(space.Basis.GetRotation())));
+        var facingYaw = YawOf(Facing());
+
+        Span<Vector3> ankle = stackalloc Vector3[2];
+        Span<Vector3> groundAnkle = stackalloc Vector3[2];
+        Span<Vector3> normal = stackalloc Vector3[2];
+        Span<float> footYaw = stackalloc float[2];
+        for (var s = 0; s < 2; s++)
+        {
+            ref readonly var foot = ref _feet[s];
+            normal[s] = Vector3.Normalize(Vector3.Transform(foot.Normal, toCanonical));
+            var height = _ankleHeight[s];
+            ankle[s] = rig.ToCharacterSpace(toSpace.TransformPoint(foot.Position)) + normal[s] * height;
+            var ground = foot.Planted ? foot.Position : Vector3.Lerp(foot.From, foot.Target, foot.Progress);
+            groundAnkle[s] = rig.ToCharacterSpace(toSpace.TransformPoint(ground)) + normal[s] * height;
+            footYaw[s] = WrapAngle(foot.Yaw - facingYaw);
+        }
+
+        // The pelvis: as high as both legs reach from the ground under the feet (a swinging foot's ground point moves from
+        // lift-off to landing), less the bend, plus the bob; followed smoothly, but never higher than a planted foot allows.
+        var sway = _sample.PelvisSway * w;
+        var soft = float.PositiveInfinity;
+        var hard = float.PositiveInfinity;
+        for (var s = 0; s < 2; s++)
+        {
+            var offset = Vector3.Transform(_hipOffset[s], hipsRotation);
+            var reach = (_upperLength[s] + _lowerLength[s]) * 0.995f;
+            var dx = groundAnkle[s].X - (_restHips.X + sway + offset.X);
+            var dz = groundAnkle[s].Z - (_restHips.Z + offset.Z);
+            var horizontal = dx * dx + dz * dz;
+            var hipY = groundAnkle[s].Y + (horizontal < reach * reach ? MathF.Sqrt(reach * reach - horizontal) : 0f) - offset.Y;
+            soft = MathF.Min(soft, hipY);
+            if (_feet[s].Planted)
+                hard = MathF.Min(hard, hipY - 0.002f);
+        }
+
+        var wantY = Math.Clamp(MathF.Min(soft - p.PelvisDrop + _sample.PelvisBob * w, soft - 0.002f), _restHips.Y - 0.5f * _legLength, _restHips.Y);
+        _hipsY = delta > 0f && _hipsSet ? _hipsY + (wantY - _hipsY) * Blend(delta, 0.05f) : wantY;
+        _hipsSet = true;
+        _hipsY = MathF.Max(MathF.Min(_hipsY, hard), _restHips.Y - 0.5f * _legLength);
+        var hipsPosition = new Vector3(_restHips.X + sway, _hipsY, _restHips.Z);
+        pose.Hips = hips with { Offset = hipsPosition - _restHips };
+
+        // Legs: an analytic two-bone solve in the hips' frame, the knee towards the foot's facing.
+        var hipsInverse = Quaternion.Conjugate(hipsRotation);
+        for (var s = 0; s < 2; s++)
+        {
+            var (upper, lower, footBone) = Leg((Foot)s);
+            var l1 = _upperLength[s];
+            var l2 = _lowerLength[s];
+            var hipJoint = hipsPosition + Vector3.Transform(_hipOffset[s], hipsRotation);
+            var toAnkle = ankle[s] - hipJoint;
+            if (!_feet[s].Planted)
+            {
+                // A swinging leg stays bent (most in mid-swing), so the knee never passes through straight in a swing.
+                var cap = (l1 + l2) * (0.995f - 0.13f * MathF.Sin(MathF.PI * _feet[s].Progress));
+                var distance = toAnkle.Length();
+                if (distance > cap)
+                    toAnkle *= cap / distance;
+            }
+
+            var reachTo = Vector3.Transform(toAnkle, hipsInverse);
+            var length = Math.Clamp(reachTo.Length(), MathF.Abs(l1 - l2) + 1e-4f, (l1 + l2) * 0.9999f);
+            var cos = Math.Clamp((length * length - l1 * l1 - l2 * l2) / (2f * l1 * l2), -1f, 1f);
+            var knee = MathF.Acos(cos) * Deg;
+            var kneeRotation = HumanoidRig.JointRotation(lower, new JointAngles(knee));
+            var chain = HumanoidBones.GetDirection(upper) * l1 + Vector3.Transform(HumanoidBones.GetDirection(lower) * l2, kneeRotation);
+            var footForward = new Vector3(MathF.Sin(footYaw[s]), 0f, MathF.Cos(footYaw[s]));
+            var pole = Vector3.Transform(footForward, hipsInverse);
+            var hipRotation = Aim(chain, Vector3.UnitZ, reachTo, pole);
+            pose[upper] = HumanoidRig.JointAnglesOf(upper, hipRotation);
+            pose[lower] = new JointAngles(knee);
+
+            // The foot: level with the ground, turned to its yaw, pitched by the gait (not for a leg end).
+            var lowerGlobal = hipsRotation * hipRotation * kneeRotation;
+            var pitch = _virtualFoot[s] ? 0f : _sample.Of((Foot)s).Pitch * w;
+            var footGlobal = TwoBoneIk.FromTo(Vector3.UnitY, normal[s]) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, footYaw[s]) *
+                             Quaternion.CreateFromAxisAngle(Vector3.UnitX, -pitch * Rad);
+            pose[footBone] = HumanoidRig.JointAnglesOf(footBone, Quaternion.Conjugate(lowerGlobal) * footGlobal);
+            pose[s == 0 ? HumanoidBone.LeftToes : HumanoidBone.RightToes] = default;
+        }
+
+        // Spine: counter the pelvis' twist and level the chest against its roll, over spine and chest.
+        var chestTwist = _sample.ChestYaw * w;
+        var level = -_sample.PelvisRoll * w;
+        pose[HumanoidBone.Spine] = new JointAngles(0f, level * 0.5f, chestTwist * 0.5f);
+        pose[HumanoidBone.Chest] = new JointAngles(0f, level * 0.5f, chestTwist * 0.5f);
+        pose[HumanoidBone.UpperChest] = default;
+        pose[HumanoidBone.Neck] = default;
+        // The head keeps its facing and looks level against the lean.
+        var stabilise = _sample.HeadStabilisation;
+        pose[HumanoidBone.Head] = new JointAngles(-_leanPitch * stabilise * 0.5f, 0f, -(hipsYaw + chestTwist) * stabilise);
+
+        // Arms: down by the sides (the stand pose), swinging against the legs.
+        var spread = -80f + _sample.ArmSpread;
+        var elbow = MathF.Max(10f, _sample.ElbowBend);
+        pose[HumanoidBone.LeftShoulder] = default;
+        pose[HumanoidBone.RightShoulder] = default;
+        pose[HumanoidBone.LeftUpperArm] = new JointAngles(_sample.LeftArmFlex * w, spread);
+        pose[HumanoidBone.RightUpperArm] = new JointAngles(_sample.RightArmFlex * w, spread);
+        pose[HumanoidBone.LeftLowerArm] = new JointAngles(elbow);
+        pose[HumanoidBone.RightLowerArm] = new JointAngles(elbow);
+
+        rig.ApplyPose(pose, _mask, Weight);
+    }
+
+    // The rotation taking `from` to `to`, with `fromUp`'s side of `from` turned towards `toUp`'s side of `to`.
+    private static Quaternion Aim(Vector3 from, Vector3 fromUp, Vector3 to, Vector3 toUp)
+    {
+        var source = Frame(from, fromUp);
+        var target = Frame(to, toUp);
+        return Quaternion.Normalize((target * source.Inverse()).GetRotation());
+    }
+
+    private static Basis Frame(Vector3 forward, Vector3 up)
+    {
+        var u = Vector3.Normalize(forward);
+        var v = up - Vector3.Dot(up, u) * u;
+        if (v.LengthSquared() < 1e-8f)
+        {
+            v = Vector3.UnitZ - Vector3.Dot(Vector3.UnitZ, u) * u;
+            if (v.LengthSquared() < 1e-8f)
+                v = Vector3.UnitX - Vector3.Dot(Vector3.UnitX, u) * u;
+        }
+
+        v = Vector3.Normalize(v);
+        return new Basis(u, v, Vector3.Cross(u, v));
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────
+
+    // The character's facing (world, flattened): the rig's canonical forward.
+    private Vector3 Facing()
+    {
+        var space = _rig!.SpaceTransform;
+        var forward = space.Basis * Vector3.Transform(Vector3.UnitZ, _rig.CharacterRotation);
+        var flat = Flat(forward);
+        return flat == Vector3.Zero ? Vector3.UnitZ : flat;
+    }
+
+    private static float ToeOut(int s, float degrees) => (s == 0 ? 1f : -1f) * degrees * Rad;
+
+    private static Vector3 Left(Vector3 facing) => Vector3.Cross(Vector3.UnitY, facing);
+
+    private static float YawOf(Vector3 v) => MathF.Atan2(v.X, v.Z);
+
+    private static Vector3 Flat3(Vector3 v) => new(v.X, 0f, v.Z);
+
+    private static Vector3 Flat(Vector3 v)
+    {
+        v.Y = 0f;
+        return v.LengthSquared() > 1e-8f ? Vector3.Normalize(v) : Vector3.Zero;
+    }
+
+    private static float WrapAngle(float radians)
+    {
+        radians %= 2f * MathF.PI;
+        if (radians > MathF.PI)
+            radians -= 2f * MathF.PI;
+        else if (radians < -MathF.PI)
+            radians += 2f * MathF.PI;
+        return radians;
+    }
+
+    // From a to b about +Y (radians, positive turns left).
+    private static float SignedAngle(Vector3 a, Vector3 b) => WrapAngle(YawOf(b) - YawOf(a));
+
+    private static Vector3 TurnTowards(Vector3 from, Vector3 to, float maxRadians)
+    {
+        var angle = SignedAngle(from, to);
+        var turn = Math.Clamp(angle, -maxRadians, maxRadians);
+        return Vector3.Normalize(Vector3.Transform(from, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)));
+    }
+
+    private static float MoveTowards(float from, float to, float step) =>
+        from < to ? MathF.Min(from + step, to) : MathF.Max(from - step, to);
+
+    private static float Blend(float delta, float timeConstant) => 1f - MathF.Exp(-delta / timeConstant);
+}
