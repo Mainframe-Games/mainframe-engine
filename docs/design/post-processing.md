@@ -584,7 +584,8 @@ ignores the SSAO settings (`PostProcessSettings.WithoutSsao`): SSAO alone does n
 `PostProcessProfile` ([ADR 0169](../../memory/decisions/0169-post-processing-profile-and-editor-preview.md)) is a
 `Resource` with Godot's property names in export groups: **Tonemap** (`Tonemapper`, `TonemapExposure`, `TonemapWhite`),
 **Auto Exposure**, **Glow** (with `GlowQuality`, `GlowMode`/`GlowPhysicalIntensity`: the threshold-free bloom, [ADR 0295](../../memory/decisions/0295-physical-glow-mode.md), and `GlowMap`/`GlowMapStrength`: lens dirt, ADR 0277), **Light Shafts**, **SSAO**, **Adjustments** (brightness, contrast,
-saturation, `AdjustmentColorCorrection` LUT and its strength). `WorldEnvironment.PostProcess` references it, from a
+saturation, `AdjustmentColorCorrection` LUT, its strength and `AdjustmentColorCorrectionSpace`: display or scene-log,
+[colour-pipeline](color-pipeline.md#colour-grading-luts), #307). `WorldEnvironment.PostProcess` references it, from a
 `.mfres` shared by scenes or inline; null is the engine default (its own tonemap, no effects).
 
 ```csharp

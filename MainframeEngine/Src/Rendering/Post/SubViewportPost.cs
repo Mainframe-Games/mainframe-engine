@@ -437,8 +437,8 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
 /// <summary>
 /// The post tonemap pass of a <see cref="SubViewportPost"/> (ADR 0124's <c>TonemapPost</c>, as the main view records it in
 /// <c>VulkanRenderer.BeginOverlayPass</c>): the HDR scene with glow, auto exposure and light shafts composited, into an
-/// LDR image (always shader-encoded sRGB). Two descriptor sets: one with a placeholder for the shafts, one written when
-/// they exist; neither is rewritten afterwards.
+/// LDR image (always shader-encoded sRGB), with the scene-log LUT (#307) at set 2. Two descriptor sets: one with a
+/// placeholder for the shafts, one written when they exist; neither is rewritten afterwards.
 /// </summary>
 internal sealed unsafe class PostTonemapPass : IDisposable
 {
@@ -449,6 +449,7 @@ internal sealed unsafe class PostTonemapPass : IDisposable
     private readonly Pipeline _pipeline;
     private readonly Sampler _sceneSampler;
     private readonly GlowMapSets _glowMap;
+    private readonly LutSets _lut;
     private DescriptorSet _set;
     private DescriptorSet _shaftsSet;
 
@@ -466,7 +467,9 @@ internal sealed unsafe class PostTonemapPass : IDisposable
         _pool = PipelineBuilder.CreatePool(ctx, 2,
             [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 2 * (3 + GlowEffect.LevelCount) }], "sub-viewport post tonemap");
         _glowMap = new GlowMapSets(ctx, "sub-viewport post tonemap");
-        _layout = PipelineBuilder.CreateLayout(ctx, [_setLayout, _glowMap.Layout], (uint)sizeof(PostPush), ShaderStageFlags.FragmentBit, "sub-viewport post tonemap");
+        _lut = new LutSets(ctx, "sub-viewport post tonemap");
+        _layout = PipelineBuilder.CreateLayout(ctx, [_setLayout, _glowMap.Layout, _lut.Layout], (uint)sizeof(PostPush),
+            ShaderStageFlags.FragmentBit, "sub-viewport post tonemap");
         // Every LDR target (the view's image, the AfterTonemap ping-pong) has the same format: one compatible pipeline.
         _pipeline = PipelineBuilder.Create(ctx, new PipelineState(), _layout, ldrPass,
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/TonemapPost.vk.frag.spv", [], [], "sub-viewport post tonemap");
@@ -505,10 +508,12 @@ internal sealed unsafe class PostTonemapPass : IDisposable
         var vk = _ctx.Vk;
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _pipeline);
         var glowMapStrength = post.GlowMaxLevel >= 0 ? Math.Clamp(post.GlowMapStrength, 0f, 1f) : 0f;
-        var sets = stackalloc DescriptorSet[2];
+        var useLut = post.SceneLogLutEnabled;
+        var sets = stackalloc DescriptorSet[3];
         sets[0] = shafts > 0f && _shaftsSet.Handle != 0 ? _shaftsSet : _set;
         sets[1] = _glowMap.For(_ctx.FrameNumber, post.GlowMap, ref glowMapStrength);
-        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _layout, 0, 2, sets, 0, null);
+        sets[2] = _lut.For(_ctx.FrameNumber, post.AdjustmentColorCorrection, ref useLut, out var lutSize);
+        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _layout, 0, 3, sets, 0, null);
         var push = new PostPush
         {
             Exposure = exposure,
@@ -523,6 +528,8 @@ internal sealed unsafe class PostTonemapPass : IDisposable
             AutoExposureScale = post.AutoExposureScale,
             Shafts = _shaftsSet.Handle != 0 ? shafts : 0f,
             GlowMapStrength = glowMapStrength,
+            LutStrength = useLut ? Math.Clamp(post.AdjustmentColorCorrectionStrength, 0f, 1f) : 0f,
+            LutMax = lutSize - 1f,
         };
         post.GetGlowWeights(new Span<float>(push.GlowWeights, GlowEffect.LevelCount));
         if (post.GlowQuality == GlowQuality.High)
@@ -573,6 +580,8 @@ internal sealed unsafe class PostTonemapPass : IDisposable
         public float AutoExposureScale;
         public float Shafts;
         public float GlowMapStrength;
+        public float LutStrength;
+        public float LutMax;
     }
 
     public void Dispose()
@@ -584,5 +593,6 @@ internal sealed unsafe class PostTonemapPass : IDisposable
         deletions.Enqueue(GpuDeletion.Of(_setLayout));
         deletions.Enqueue(GpuDeletion.Of(_sceneSampler));
         _glowMap.Retire();
+        _lut.Retire();
     }
 }

@@ -245,6 +245,7 @@ public sealed class CinematicPostTests
         Assert.Equal((1f, 1f, 1f), (s.AdjustmentBrightness, s.AdjustmentContrast, s.AdjustmentSaturation));
         Assert.Null(s.AdjustmentColorCorrection);
         Assert.Equal(1f, s.AdjustmentColorCorrectionStrength);
+        Assert.Equal(LutSpace.Display, s.AdjustmentColorCorrectionSpace);
         Assert.False(s.DofBlurFarEnabled || s.DofBlurNearEnabled);
         Assert.Equal((10f, 5f, 2f, 1f, 0.1f), (s.DofBlurFarDistance, s.DofBlurFarTransition, s.DofBlurNearDistance, s.DofBlurNearTransition, s.DofBlurAmount));
         Assert.Equal((0f, 1f, 0f, 1.5f, 0f), (s.VignetteIntensity, s.VignetteRoundness, s.FilmGrainIntensity, s.FilmGrainSize, s.ChromaticAberrationIntensity));
@@ -309,6 +310,8 @@ public sealed class CinematicPostTests
         Settings(s => s with { AdjustmentContrast = 1.1f }, grade, false); // Godot: adjustments only when enabled
         Settings(s => s with { AdjustmentEnabled = true, AdjustmentColorCorrection = CubeLut.Identity(2).ToTexture3D() }, grade, true);
         Settings(s => s with { AdjustmentEnabled = true, AdjustmentColorCorrection = new Texture3D() }, grade, false); // empty
+        // #307: a scene-log LUT is the tonemap's, not the grade's.
+        Settings(s => s with { AdjustmentEnabled = true, AdjustmentColorCorrection = CubeLut.Identity(2).ToTexture3D(), AdjustmentColorCorrectionSpace = LutSpace.SceneLog }, grade, false);
         Settings(s => s with { VignetteIntensity = 0.2f }, grade, true);
         Settings(s => s with { FilmGrainIntensity = 0.01f }, grade, true);
         Settings(s => s with { ChromaticAberrationIntensity = 1f }, grade, true);
@@ -356,6 +359,7 @@ public sealed class CinematicPostTests
                 AdjustmentContrast = 1.1f,
                 AdjustmentSaturation = 0.9f,
                 AdjustmentColorCorrectionStrength = 0.7f,
+                AdjustmentColorCorrectionSpace = LutSpace.SceneLog,
             },
             CameraAttributes = new CameraAttributesPractical { DofBlurFarEnabled = true, DofBlurFarDistance = 30f, DofQuality = DepthOfFieldQuality.High, VignetteIntensity = 0.2f, FilmGrainIntensity = 0.015f },
         };
@@ -370,6 +374,59 @@ public sealed class CinematicPostTests
         Assert.Equal(environment.PostProcessSettings, env.PostProcessSettings);
         Assert.Equal(30f, env.CameraAttributes!.DofBlurFarDistance);
         Assert.Equal(1.5f, ((Camera3D)copy.GetChild(1)).Attributes!.ChromaticAberrationIntensity);
+    }
+
+    // ── Scene-log LUT (#307) ─────────────────────────────────────────────────
+
+    [Fact]
+    public void AcesCctMatchesTheSpecAndRoundTrips()
+    {
+        Assert.Equal(0.4135884f, ColorSpace.LinearToAcesCct(0.18f), 1e-6f); // middle grey
+        Assert.Equal(0.0729055f, ColorSpace.LinearToAcesCct(0f), 1e-6f);    // the toe's offset
+        Assert.Equal(0.1552511f, ColorSpace.LinearToAcesCct(0.0078125f), 1e-6f); // the toe meets the log curve
+        Assert.Equal(1f, ColorSpace.LinearToAcesCct(222.86094f), 1e-5f);    // the top of the LUT's cube
+        Assert.Equal(65504f, ColorSpace.AcesCctToLinear(2f));                // capped at half's largest
+        foreach (var x in new[] { -0.005f, 0f, 0.001f, 0.0078125f, 0.05f, 0.18f, 1f, 16f, 200f })
+            Assert.Equal(x, ColorSpace.AcesCctToLinear(ColorSpace.LinearToAcesCct(x)), MathF.Max(1e-6f, x * 1e-5f));
+
+        // The primaries round-trip, keep white white and keep greys grey.
+        var c = new Vector3(0.7f, 0.2f, 0.05f);
+        Assert.True(Vector3.Distance(c, ColorSpace.Ap1ToRec709(ColorSpace.Rec709ToAp1(c))) < 1e-5f);
+        Assert.True(Vector3.Distance(Vector3.One, ColorSpace.Rec709ToAp1(Vector3.One)) < 1e-6f);
+        var grey = ColorSpace.LinearToAcesCct(new Vector3(0.18f));
+        Assert.Equal(0.4135884f, grey.X, 1e-5f);
+        Assert.Equal(grey.X, grey.Z, 1e-5f);
+        Assert.True(Vector3.Distance(c, ColorSpace.AcesCctToLinear(ColorSpace.LinearToAcesCct(c))) < 1e-5f);
+    }
+
+    [Fact]
+    public void TheLutSpaceDecidesWhichPassAppliesTheLut()
+    {
+        var lut = CubeLut.Identity(2).ToTexture3D();
+        var display = PostProcessSettings.Default with { AdjustmentEnabled = true, AdjustmentColorCorrection = lut };
+        Assert.True(display.DisplayLutEnabled);
+        Assert.False(display.SceneLogLutEnabled);
+        Assert.True(display.ColorGradeEnabled);
+
+        var sceneLog = display with { AdjustmentColorCorrectionSpace = LutSpace.SceneLog };
+        Assert.False(sceneLog.DisplayLutEnabled);
+        Assert.True(sceneLog.SceneLogLutEnabled);
+        Assert.False(sceneLog.ColorGradeEnabled); // nothing left after the tonemap
+        Assert.True(new PostEffectSettings(sceneLog, AntiAliasing.None, RenderDebugView.None).PostTonemap);
+        Assert.True((sceneLog with { AdjustmentContrast = 1.2f }).ColorGradeEnabled); // display adjustments stay after it
+
+        Assert.False((sceneLog with { AdjustmentEnabled = false }).SceneLogLutEnabled);
+        Assert.False((sceneLog with { AdjustmentColorCorrectionStrength = 0f }).SceneLogLutEnabled);
+        Assert.False((sceneLog with { AdjustmentColorCorrection = new Texture3D() }).SceneLogLutEnabled);
+        Assert.False((sceneLog with { AdjustmentColorCorrection = null }).LutEnabled);
+    }
+
+    [Fact]
+    public void TheProfileExportsTheLutSpace()
+    {
+        var profile = new PostProcessProfile { AdjustmentColorCorrectionSpace = LutSpace.SceneLog };
+        Assert.Equal(LutSpace.SceneLog, profile.Settings.AdjustmentColorCorrectionSpace);
+        Assert.Contains(nameof(PostProcessProfile.AdjustmentColorCorrectionSpace), PostProcessProfile.MovedPropertyNames);
     }
 
     private sealed class Vector4Comparer(float tolerance) : IEqualityComparer<Vector4>

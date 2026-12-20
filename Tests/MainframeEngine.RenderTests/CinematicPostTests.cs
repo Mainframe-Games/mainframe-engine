@@ -50,6 +50,34 @@ public class CinematicPostTests
     }
 
     [Fact]
+    public void ASceneLogIdentityLutLeavesTheImageUnchanged()
+    {
+        var plain = Capture(Grade(0), 3);
+        var graded = Capture(Grade(5), 3);
+        ForEachPatch(plain, graded, (input, actual) => AssertNear(input, actual, 1, "scene-log identity LUT"));
+    }
+
+    [Theory]
+    [InlineData(6, 1f)]
+    [InlineData(7, 0.5f)]
+    public void ASceneLogLutGradesSceneColourInAcesCct(int count, float strength)
+    {
+        var plain = Capture(Grade(0), 3);
+        var graded = Capture(Grade(count), 3);
+        var settings = PostGradeScene.Settings(count);
+        var table = PostGradeScene.StopDownLut();
+        ForEachPatch(plain, graded, (input, actual) =>
+        {
+            // The tonemap's gradeSceneLog: ACEScct on AP1, the LUT on the clamped coordinates, blended in ACEScct.
+            var cct = ColorSpace.LinearToAcesCct(ColorSpace.SrgbToLinear(input / 255f));
+            var lut = table.Sample(cct);
+            var hdr = ColorSpace.AcesCctToLinear(Vector3.Lerp(cct, lut, strength));
+            var display = Vector3.Clamp(TonemapCurves.Apply(settings, hdr), Vector3.Zero, Vector3.One);
+            AssertNear(ColorSpace.LinearToSrgb(display) * 255f, actual, 2, $"scene-log LUT at strength {strength}");
+        });
+    }
+
+    [Fact]
     public void AdjustmentsFollowGodotsFormula()
     {
         var plain = Capture(Grade(0), 3);

@@ -137,7 +137,9 @@ target will be another.
   average (≤ 16 anywhere) and frame 60 is within 0.5 of frame 30 (converged). `--count 2` swings the camera ±12°: 0 B
   per frame (allocation gate).
 - `post-grade`, `post-dof`, `post-film` and `glow --count 3|4` (ADR 0168, `CinematicPostTests`): an identity LUT leaves the
-  colour chart within ±1, a channel-rotation LUT gives the rotated colours (±2; at strength 0.5 their mix), the
+  colour chart within ±1, a channel-rotation LUT gives the rotated colours (±2; at strength 0.5 their mix), a scene-log
+  identity LUT (`post-grade --count 5`, #307) leaves it within ±1 and a scene-log "one stop down in ACEScct" LUT
+  (`--count 6`, 7 at strength 0.5) matches the C# mirror (±2), the
   adjustments follow Godot's formula, every tonemapper matches `TonemapCurves` (±2; AgX golden), far DoF blurs the far wall
   (contrast < 0.6×) and leaves the subject (≤ 1 mean difference; golden), near DoF blurs the box's edge and leaves the
   wall, tilt-shift (`post-dof --count 4`) blurs the wall's top and bottom eighths (contrast < 0.6×) and leaves the band's
@@ -359,7 +361,7 @@ The film look, all of it off by default ([ADR 0168](../../memory/decisions/0168-
 flowchart LR
     S["Scene pass (HDR)"] --> D["DoF (BeforeTonemap 75, before TAA; ADR 0174)<br/>½ prefilter → ½ golden-angle gather → full composite<br/>→ CopyToSceneColor"]
     D --> G["auto exposure · glow (Standard / High) · shafts"]
-    G --> T["Post tonemap<br/>engine ACES · Godot ACES · linear · Reinhard · filmic · AgX"]
+    G --> T["Post tonemap<br/>(scene-log LUT, #307) → engine ACES · Godot ACES · linear · Reinhard · filmic · AgX"]
     T --> F["FXAA (AfterTonemap 100)"] --> C["Colour grade (AfterTonemap 150)<br/>aberration → adjustments → 3D LUT → vignette → grain"]
     C --> O["Overlay"]
 ```
@@ -382,6 +384,43 @@ the engine's `AdjustmentColorCorrectionStrength` (1). LUTs are `.cube` files (`C
 2–256, 1D tables and other domains resampled to 33³), stored as `R16G16B16A16_SFLOAT` 3D images
 (`GpuTexture.Create3D`). The grade reads the stage's LDR image after FXAA (so the grain is not smoothed away) and writes
 the swapchain (decoding first on an sRGB view).
+
+### Colour-grading LUTs
+
+`AdjustmentColorCorrectionSpace` (#307, [ADR 0312](../../memory/decisions/0312-scene-log-lut-in-acescct.md)) says where
+the LUT applies:
+
+| `LutSpace` | Where | The LUT's input |
+|---|---|---|
+| `Display` (default) | the colour grade, after the tonemap and FXAA | the display-encoded sRGB value, 0–1 |
+| `SceneLog` | the post tonemap, after exposure, glow and light shafts, before the curve | ACEScct on ACES AP1 primaries |
+
+A display LUT cannot bring back what the tonemap clipped, and its grade shifts with exposure (it sees the curve's
+output). A scene-log LUT grades scene-referred colour, as Unreal and film grading do: `TonemapPost`'s `gradeSceneLog`
+converts linear Rec.709 to AP1 (Bradford to the ACES white), encodes each channel with ACEScct (Academy S-2016-001:
+`(log2(x) + 9.72) / 17.52` above 2⁻⁷, a straight toe below), looks the result up, blends input and result in ACEScct by
+`AdjustmentColorCorrectionStrength`, decodes and converts back; then the tonemap curve runs. ACEScct's 0–1 covers
+about −0.0069 to 222.9 linear (middle grey 0.18 at 0.4136, about 9.7 stops below and 10.3 above it), so the cube spans
+everything but extreme highlights, which clamp to its top face. Because exposure applies first, a grade looks the same
+at every exposure.
+
+Shaper choice: ACEScct is what grading applications export, so a `.cube` from DaVinci Resolve with ACEScct in and out (an
+ACEScct timeline, or Resolve's ACES "LUT ACEScct to ACEScct") applies as graded. Unreal's own LUT shaper (a pure log2
+over 14 stops around 0.18) has no tool that writes it. A grade written in linear terms becomes a scene-log LUT with
+`ColorSpace.LinearToAcesCct`/`AcesCctToLinear` (C# mirrors of the shader's curve and matrices):
+
+```csharp
+var lut = CubeLut.FromFunction(33, c => ColorSpace.LinearToAcesCct(MyGrade(ColorSpace.AcesCctToLinear(c))));
+profile.AdjustmentEnabled = true;
+profile.AdjustmentColorCorrection = lut.ToTexture3D();
+profile.AdjustmentColorCorrectionSpace = LutSpace.SceneLog;
+```
+
+The tonemap fetches the eight texels and interpolates with full-precision weights rather than the sampler's: some GPUs
+filter with 8-bit weights, and AP1 → Rec.709's cancellation turned that ACEScct error into several 8-bit codes on a
+saturated colour's near-zero channel (pure green's red read 5 instead of 0 through an identity LUT). The LUT rides at
+the post tonemap's set 2 (`LutSets`, the ring the colour grade's set 1 uses too); brightness, contrast and saturation stay
+display adjustments after the tonemap in either space. Sub-viewports with their own post settings apply it the same way.
 
 **Glow quality.** `GlowQuality.Standard` is Godot's chain, bit for bit. `High` (Jimenez 2014) fills the same images
 differently: `temp[k]` = the 13-tap downsample of the level above (bilinear taps at 0, ±1, ±2 source texels; on level 0

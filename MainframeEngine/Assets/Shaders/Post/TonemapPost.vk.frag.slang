@@ -1,6 +1,6 @@
 // The tonemap pass with a world's PostProcessSettings (ADR 0124): light shafts added to the scene (ADR 0160), exposure,
 // then Godot 4.7's glow (every blend mode but
-// soft light before the curve), the tonemap curve (the engine's ACES fit, Godot 4.7's ACES, or Godot 4.4's linear,
+// soft light before the curve), a scene-log colour-correction LUT (#307: ACEScct, LutSpace.SceneLog), the tonemap curve (the engine's ACES fit, Godot 4.7's ACES, or Godot 4.4's linear,
 // Reinhard, filmic and AgX: ADR 0168), soft-light glow after it, then sRGB encoding. Ported from Godot 4.7's and 4.4's
 // tonemap.glsl (MIT). Tonemap.vk.frag stays the pass for the default settings and for SubViewports.
 #include "common.slang"
@@ -10,6 +10,7 @@
 [[vk::binding(2, 0)]] Sampler2D adaptedLuminance; // ADR 0154: 1 × 1 R32F, AutoExposureAdapt
 [[vk::binding(3, 0)]] Sampler2D lightShafts;      // ADR 0160: half resolution, bilinear; read when shafts > 0
 [[vk::binding(0, 1)]] Sampler2D glowMap;          // ADR 0277: Godot's glow_map (lens dirt); 1 × 1 white without one
+[[vk::binding(0, 2)]] Sampler3D sceneLut;         // #307: the LutSpace.SceneLog LUT, indexed by ACEScct; a 2³ identity without one
 
 struct Post
 {
@@ -26,6 +27,8 @@ struct Post
     float autoExposureScale;
     float shafts;          // ADR 0160: intensity × fade, 0 when no shafts were drawn
     float glowMapStrength; // ADR 0277: Godot's glow_map_strength, 0 without a map
+    float lutStrength;     // #307: the scene-log LUT's strength, 0 without one
+    float lutMax;          // the LUT's last texel index, N − 1
 };
 
 [[vk::push_constant]] ConstantBuffer<Post> pc;
@@ -119,6 +122,61 @@ float3 tonemap(float3 color)
     return clamp(mul(rrtAndOdtFit(mul(color, kAcesInput)), kAcesOutput), 0.0, 1.0); // Tonemap.vk.frag's acesFitted
 }
 
+// ── Scene-log LUT (#307): ACEScct on AP1, mirrored by ColorSpace.LinearToAcesCct / AcesCctToLinear ─────
+
+// Linear Rec.709 (D65) → ACES AP1 (Bradford to the ACES white), and back. Rows here are the matrices' columns.
+static const float3x3 kRec709ToAp1 = float3x3(
+    0.6130974024, 0.0701937225, 0.0206155929,
+    0.3395231462, 0.9163538791, 0.1095697729,
+    0.0473794514, 0.0134523985, 0.8698146342);
+
+static const float3x3 kAp1ToRec709 = float3x3(
+     1.7050509927, -0.1302564175, -0.0240033568,
+    -0.6217921207,  1.1408047366, -0.1289689761,
+    -0.0832588720, -0.0105483191,  1.1529723329);
+
+// ACEScct (S-2016-001): log2 above 2^-7, a straight toe below it.
+float3 linearToAcesCct(float3 x)
+{
+    float3 logPart = (log2(max(x, float3(1e-10))) + 9.72) / 17.52;
+    return select(x <= float3(0.0078125), 10.5402377416545 * x + 0.0729055341958355, logPart);
+}
+
+float3 acesCctToLinear(float3 c)
+{
+    float3 lin = select(c <= float3(0.155251141552511), (c - 0.0729055341958355) / 10.5402377416545, exp2(c * 17.52 - 9.72));
+    return min(lin, float3(65504.0));
+}
+
+// Trilinear between the eight texels around t (texel units) with full-precision weights: the sampler's filtering
+// weights (8 bits on some GPUs) move ACEScct enough for AP1 → Rec.709's cancellation to lift a saturated colour's near-zero
+// channel by several 8-bit codes.
+float3 sampleLut(float3 t)
+{
+    int3 i = min(int3(t), int3(int(pc.lutMax) - 1));
+    float3 f = t - float3(i);
+    float3 c000 = sceneLut.Load(int4(i, 0)).rgb;
+    float3 c100 = sceneLut.Load(int4(i + int3(1, 0, 0), 0)).rgb;
+    float3 c010 = sceneLut.Load(int4(i + int3(0, 1, 0), 0)).rgb;
+    float3 c110 = sceneLut.Load(int4(i + int3(1, 1, 0), 0)).rgb;
+    float3 c001 = sceneLut.Load(int4(i + int3(0, 0, 1), 0)).rgb;
+    float3 c101 = sceneLut.Load(int4(i + int3(1, 0, 1), 0)).rgb;
+    float3 c011 = sceneLut.Load(int4(i + int3(0, 1, 1), 0)).rgb;
+    float3 c111 = sceneLut.Load(int4(i + int3(1, 1, 1), 0)).rgb;
+    float3 y0 = lerp(lerp(c000, c100, f.x), lerp(c010, c110, f.x), f.y);
+    float3 y1 = lerp(lerp(c001, c101, f.x), lerp(c011, c111, f.x), f.y);
+    return lerp(y0, y1, f.z);
+}
+
+// Looks scene colour up in the LUT on its ACEScct coordinates (clamped to the cube; beyond 222.9 is its top face) and
+// blends in ACEScct by the strength.
+float3 gradeSceneLog(float3 color)
+{
+    float3 cct = linearToAcesCct(mul(color, kRec709ToAp1));
+    float3 graded = sampleLut(saturate(cct) * pc.lutMax);
+    return mul(acesCctToLinear(lerp(cct, graded, pc.lutStrength)), kAp1ToRec709);
+}
+
 // ── Glow gather: Godot's bicubic B-spline sampling of each level ─────────────────────────
 
 float w0(float a) { return (1.0 / 6.0) * (a * (a * (-a + 3.0) - 3.0) + 1.0); }
@@ -202,6 +260,9 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
         float3 g = gatherGlow(uv) * pc.glowIntensity;
         color = pc.glowMode == kMix ? color * (1.0 - pc.glowIntensity) + g : applyGlow(color, g, pc.white);
     }
+
+    if (pc.lutStrength > 0.0)
+        color = gradeSceneLog(color);
 
     color = tonemap(color);
 

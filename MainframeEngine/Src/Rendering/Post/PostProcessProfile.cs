@@ -586,6 +586,17 @@ public class PostProcessProfile : Resource
     }
 
     /// <summary>
+    /// Where the LUT applies (#307): after the tonemap on display values (the default), or before it on ACEScct-encoded
+    /// scene colour (<see cref="LutSpace.SceneLog"/>).
+    /// </summary>
+    [Export]
+    public LutSpace AdjustmentColorCorrectionSpace
+    {
+        get => _settings.AdjustmentColorCorrectionSpace;
+        set => Set(_settings with { AdjustmentColorCorrectionSpace = value });
+    }
+
+    /// <summary>
     /// The names of the <see cref="WorldEnvironment"/> properties a scene saved before ADR 0169 held, which load into an
     /// inline profile (<see cref="WorldEnvironment"/>'s version 1 → 2 migration): exactly this type's exported members.
     /// </summary>
@@ -606,6 +617,6 @@ public class PostProcessProfile : Resource
         nameof(SsaoSharpness), nameof(SsaoLightAffect), nameof(SsaoAoChannelAffect),
         nameof(SsrEnabled), nameof(SsrRoughnessCutoff), nameof(SsrMaxDistance), // ADR 0299: none in version 1 either
         nameof(AdjustmentEnabled), nameof(AdjustmentBrightness), nameof(AdjustmentContrast), nameof(AdjustmentSaturation),
-        nameof(AdjustmentColorCorrection), nameof(AdjustmentColorCorrectionStrength),
+        nameof(AdjustmentColorCorrection), nameof(AdjustmentColorCorrectionStrength), nameof(AdjustmentColorCorrectionSpace),
     ];
 }

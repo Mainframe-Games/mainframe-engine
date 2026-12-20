@@ -56,4 +56,51 @@ public static class ColorSpace
             -0.00327f * v.X - 0.07276f * v.Y + 1.07602f * v.Z);
         return Vector3.Clamp(o, Vector3.Zero, Vector3.One);
     }
+    // ACEScct (Academy S-2016-001): a pure log2 curve with a linear toe below 2^-7.
+    private const float CctLinearSlope = 10.5402377416545f;
+    private const float CctLinearOffset = 0.0729055341958355f;
+    private const float CctToeLinear = 0.0078125f;    // 2^-7
+    private const float CctToeEncoded = 0.155251141552511f; // the curve at 2^-7
+    private const float CctMaxEncoded = 1.46799631204472f;  // the curve at 65504 (half's largest)
+
+    /// <summary>
+    /// The ACEScct encoding of one linear value (S-2016-001, the scene-log LUT's shaper, #307): <c>(log2(x) + 9.72) /
+    /// 17.52</c> above 2^-7, a straight toe below it. Middle grey 0.18 encodes to 0.4136; 0–1 covers about −0.0069 to 222.9.
+    /// Mirrors <c>Post/TonemapPost.vk.frag</c>.
+    /// </summary>
+    public static float LinearToAcesCct(float x) =>
+        x <= CctToeLinear ? CctLinearSlope * x + CctLinearOffset : (MathF.Log2(x) + 9.72f) / 17.52f;
+
+    /// <summary>The inverse of <see cref="LinearToAcesCct(float)"/>, capped at 65504.</summary>
+    public static float AcesCctToLinear(float c) =>
+        c <= CctToeEncoded ? (c - CctLinearOffset) / CctLinearSlope
+        : c < CctMaxEncoded ? MathF.Pow(2f, c * 17.52f - 9.72f)
+        : 65504f;
+
+    /// <summary>Linear Rec.709/sRGB primaries (D65) → ACES AP1 (ACEScg, Bradford-adapted to the ACES white).</summary>
+    public static Vector3 Rec709ToAp1(Vector3 c) => new(
+        0.6130974024f * c.X + 0.3395231462f * c.Y + 0.0473794514f * c.Z,
+        0.0701937225f * c.X + 0.9163538791f * c.Y + 0.0134523985f * c.Z,
+        0.0206155929f * c.X + 0.1095697729f * c.Y + 0.8698146342f * c.Z);
+
+    /// <summary>ACES AP1 → linear Rec.709/sRGB primaries (the inverse of <see cref="Rec709ToAp1"/>).</summary>
+    public static Vector3 Ap1ToRec709(Vector3 c) => new(
+        1.7050509927f * c.X - 0.6217921207f * c.Y - 0.0832588720f * c.Z,
+        -0.1302564175f * c.X + 1.1408047366f * c.Y - 0.0105483191f * c.Z,
+        -0.0240033568f * c.X - 0.1289689761f * c.Y + 1.1529723329f * c.Z);
+
+    /// <summary>
+    /// Scene-linear Rec.709 → ACEScct (AP1 primaries, then <see cref="LinearToAcesCct(float)"/> per channel): the
+    /// coordinates a <see cref="LutSpace.SceneLog"/> LUT is indexed by. Build such a LUT from a grade written in linear
+    /// terms with <c>CubeLut.FromFunction(33, c =&gt; ColorSpace.LinearToAcesCct(grade(ColorSpace.AcesCctToLinear(c))))</c>.
+    /// </summary>
+    public static Vector3 LinearToAcesCct(Vector3 linearRec709)
+    {
+        var ap1 = Rec709ToAp1(linearRec709);
+        return new Vector3(LinearToAcesCct(ap1.X), LinearToAcesCct(ap1.Y), LinearToAcesCct(ap1.Z));
+    }
+
+    /// <summary>ACEScct → scene-linear Rec.709 (the inverse of <see cref="LinearToAcesCct(Vector3)"/>).</summary>
+    public static Vector3 AcesCctToLinear(Vector3 cct) =>
+        Ap1ToRec709(new Vector3(AcesCctToLinear(cct.X), AcesCctToLinear(cct.Y), AcesCctToLinear(cct.Z)));
 }

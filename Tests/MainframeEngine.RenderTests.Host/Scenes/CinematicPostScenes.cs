@@ -53,7 +53,8 @@ public static class ColorChart
 /// The colour grade and tonemappers (ADR 0168) on the <see cref="ColorChart"/>. <c>--count</c>:
 /// 0 the baseline (adjustments on with nothing to do, linear tonemapper, exposure 1: each patch shows its albedo);
 /// 1 an identity 33³ LUT (parsed from <c>.cube</c> text); 2 the channel-rotation LUT <see cref="Rotate"/> (17³);
-/// 3 brightness 1.1, contrast 1.2, saturation 0.5; 4 the rotation LUT at strength 0.5;
+/// 3 brightness 1.1, contrast 1.2, saturation 0.5; 4 the rotation LUT at strength 0.5; 5 an identity 33³ LUT in
+/// <see cref="LutSpace.SceneLog"/> (#307); 6 the scene-log LUT <see cref="StopDown"/> (17³); 7 it at strength 0.5;
 /// 10–15 tonemapper <c>count − 10</c> (<see cref="Tonemapper"/>) at exposure <see cref="TonemapExposure"/>.
 /// </summary>
 public sealed class PostGradeScene(HostOptions host) : RenderTestGame(host)
@@ -63,6 +64,22 @@ public sealed class PostGradeScene(HostOptions host) : RenderTestGame(host)
 
     /// <summary>The known LUT: output (b, r, g) for input (r, g, b) (linear, so trilinear filtering reproduces it exactly).</summary>
     public static Vector3 Rotate(Vector3 c) => new(c.Z, c.X, c.Y);
+
+    /// <summary>
+    /// The known scene-log LUT (#307): one stop down in ACEScct (1 / 17.52 lower), which halves every linear value above
+    /// ACEScct's toe; linear in its input, so trilinear filtering reproduces it exactly.
+    /// </summary>
+    public static Vector3 StopDown(Vector3 cct) => cct - new Vector3(1f / 17.52f);
+
+    /// <summary>
+    /// <see cref="StopDown"/> as the 17³ table the GPU holds: entries rounded to half floats, as the texture stores them, so
+    /// <see cref="CubeLut.Sample"/> on it is what the tonemap computes.
+    /// </summary>
+    public static CubeLut StopDownLut() => CubeLut.FromFunction(17, static c =>
+    {
+        var v = StopDown(c);
+        return new Vector3((float)(Half)v.X, (float)(Half)v.Y, (float)(Half)v.Z);
+    }, "stop down");
 
     /// <summary>The world settings of mode <paramref name="count"/> (the test recomputes the expected colours from them).</summary>
     public static PostProcessSettings Settings(int count)
@@ -74,6 +91,14 @@ public sealed class PostGradeScene(HostOptions host) : RenderTestGame(host)
             2 => settings with { AdjustmentColorCorrection = CubeLut.FromFunction(17, Rotate, "rotate").ToTexture3D() },
             3 => settings with { AdjustmentBrightness = Brightness, AdjustmentContrast = Contrast, AdjustmentSaturation = Saturation },
             4 => settings with { AdjustmentColorCorrection = CubeLut.FromFunction(17, Rotate, "rotate").ToTexture3D(), AdjustmentColorCorrectionStrength = 0.5f },
+            5 => settings with { AdjustmentColorCorrection = CubeLut.Identity().ToTexture3D(), AdjustmentColorCorrectionSpace = LutSpace.SceneLog },
+            6 => settings with { AdjustmentColorCorrection = StopDownLut().ToTexture3D(), AdjustmentColorCorrectionSpace = LutSpace.SceneLog },
+            7 => settings with
+            {
+                AdjustmentColorCorrection = StopDownLut().ToTexture3D(),
+                AdjustmentColorCorrectionSpace = LutSpace.SceneLog,
+                AdjustmentColorCorrectionStrength = 0.5f,
+            },
             >= 10 and <= 15 => PostProcessSettings.Default with { Tonemapper = (Tonemapper)(count - 10), TonemapExposure = TonemapExposure },
             _ => settings,
         };
