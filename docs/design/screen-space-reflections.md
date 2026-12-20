@@ -62,8 +62,10 @@ The depth source is a Slang interface (`IHizDepth.depthAt(texel, level)`), so bo
 Water traces its scene copy's alpha, the linear view depth after the opaques (ADR 0173). The copy is a full chain,
 down to 1 texel (11 levels at 3024 × 1898). Refraction still blurs over the first six levels (`RefractionLevels`), so
 its look is unchanged. The reflected colour is the copy's at level `1 + 4 · roughness`, so water reflects this frame's
-opaques. Its fades are the edge of the screen, the last 20 % of the budget or of the distance cap, and roughness from
-0.3 to 0.6. The trace runs per water pixel in the resumed scene pass (frame step 6). [Water](water.md#screen-space-reflections)
+opaques. Its fades are the edge of the screen, the last 20 % of the budget or of the distance cap, and the material's
+own roughness from 0.3 to 0.6. The roughness the water is lit with, which an ocean widens far away by the slope variance
+filtering drops (Toksvig), only blurs the colour: fading by it left a distant sea only the sky's reflection (issue
+#298). The trace runs per water pixel in the resumed scene pass (frame step 6). [Water](water.md#screen-space-reflections)
 has the details and the strategy-distance diagnosis.
 
 ## Opaque PBR
@@ -172,7 +174,8 @@ rays, which leaves the trace at 1.55–1.85 ms.
 ## Tests
 
 - `WaterSsrFarTests` (`water-ssr-far`): shore objects reflect at 260 m and 1000 m at 48°, a tall tower's top at 20°
-  (capped at 60 m it is gone), a canopy's back face does not smear, and the trace allocates 0 B per frame.
+  (capped at 60 m it is gone), a canopy's back face does not smear, a lagoon of the ocean's default material mirrors a
+  lit tower from a camera 30 m up (issue #298), and the trace allocates 0 B per frame.
 - `SsrOpaqueTests` (`ssr-opaque`): a glossy metal floor reflects a glowing slab with SSR on (golden) and not with it
   off; a rough strip keeps the sky; the frame SSR turns on keeps the sky (no history) and three frames later reflects;
   a sub-viewport reflects its own world (its own history); 0 B per frame with TAA and a moving camera.

@@ -302,9 +302,13 @@ marched in equal steps before):
   (`dot(N, R) < 0`), fading in over `−dot(N, R)` 0 … 0.15. Rays back towards the camera that land on a camera-facing wall
   keep their reflection (ADR 0173's `facing` fade, view z 0 … 0.4, removed them: the lower third of a 48° strategy
   view had no SSR); rays that would need a back face (a canopy's underside) miss and keep the sky.
-- **Colour and confidence.** The colour comes from the copy at level `1 + 4 · roughness` (5 at most). Confidence fades
-  over the last 15 % towards the screen edges, the last 20 % of the iteration budget, the last 20 % of a capped ray,
-  and roughness 0.3 … 0.6; misses keep the sky's radiance.
+- **Colour and confidence.** The colour comes from the copy at level `1 + 4 · roughness` (5 at most), with the lit
+  roughness. Confidence fades over the last 15 % towards the screen edges, the last 20 % of the iteration budget, the
+  last 20 % of a capped ray, and the material's own `Roughness` 0.3 … 0.6; misses keep the sky's radiance. The fade
+  does not use the lit roughness: an ocean export (`waterOcean()`) adds the slope variance its waves and ripples lose to
+  filtering far away (Toksvig, about 0.5 beyond 150 m from a camera 30 m up), and fading by it left a distant sea only
+  the sky's reflection (issue #298). That variance blurs the reflected scene instead. Unreal fades its SSR by the
+  G-buffer's (the material's) roughness, too.
 
 Quality is `RenderServer.WaterSsr` (`rendering.waterSsr`, the editor viewport follows the project): `Off` (sky only),
 `Low` or `High` (the Forest). It runs per water pixel at full resolution against the half-resolution level, rather

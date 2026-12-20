@@ -74,17 +74,18 @@ float sceneNoise(float2 pixel)
 // Screen-space reflection (ADR 0173, ADR 0299): the reflected ray from `viewPos` along `R` (view space, unit) is traced
 // hierarchically (hiz.slang) over the copy's minimum-depth chain, from level 1 (half resolution) up, to the screen edge
 // or `waterScene.ssr.z` metres, within `waterScene.ssr.x` iterations, from a per-pixel jittered start. rgb = the
-// reflected scene colour (blurrier with roughness), a = confidence: 0 for a miss, a surface's back face or a ray below
-// the horizon, fading at grazing hits, towards the screen edges, at the end of the budget or the distance, and on rough
-// surfaces.
+// reflected scene colour (blurrier with `roughness`, the lit roughness), a = confidence: 0 for a miss, a surface's back
+// face or a ray below the horizon, fading at grazing hits, towards the screen edges, at the end of the budget or the
+// distance, and with `fadeRoughness`, the material's own roughness (issue #298): the slope variance the ocean adds to
+// the lit roughness far away (Toksvig) blurs the reflection, but fading by it left a distant sea only the sky's.
 struct SceneCopyDepth : IHizDepth
 {
     float depthAt(int2 texel, int level) { return sceneDepthAt(texel, level); }
 };
 
-float4 sceneReflection(float3 viewPos, float3 R, float roughness, float2 pixel)
+float4 sceneReflection(float3 viewPos, float3 R, float roughness, float fadeRoughness, float2 pixel)
 {
-    float rough = 1.0 - smoothstep(0.3, 0.6, roughness);
+    float rough = 1.0 - smoothstep(0.3, 0.6, fadeRoughness);
     // A ray a wave turns below the horizon heads into the water: what the copy holds there is under it (a sea floor),
     // not a reflection. It fades out over ±0.02 of world up.
     float above = smoothstep(-0.02, 0.02, mul(R, (float3x3)frame.invViewRotation).y);
