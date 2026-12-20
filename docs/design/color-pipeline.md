@@ -140,7 +140,8 @@ target will be another.
   colour chart within ±1, a channel-rotation LUT gives the rotated colours (±2; at strength 0.5 their mix), the
   adjustments follow Godot's formula, every tonemapper matches `TonemapCurves` (±2; AgX golden), far DoF blurs the far wall
   (contrast < 0.6×) and leaves the subject (≤ 1 mean difference; golden), near DoF blurs the box's edge and leaves the
-  wall, the vignette follows its formula and darkens outwards, grain keeps the mean (±1), varies frame to frame and is
+  wall, tilt-shift (`post-dof --count 4`) blurs the wall's top and bottom eighths (contrast < 0.6×) and leaves the band's
+  rows and the box (≤ 1 mean difference), the vignette follows its formula and darkens outwards, grain keeps the mean (±1), varies frame to frame and is
   the same on every run, aberration fringes the bars and leaves flat grey grey (golden), glow High bleeds only above the
   threshold (golden); 0 B per frame with the whole chain on, and a resize.
 - `glow --count 6–9` (ADR 0295, `GlowTests.PhysicalGlow*`): the physical bloom under auto exposure lights the floor next
@@ -405,6 +406,16 @@ current camera's replaces the environment's, as a whole). Depth of field with Go
 (`DofBlurFarEnabled`, `DofBlurFarDistance` 10, `DofBlurFarTransition` 5, `DofBlurNearEnabled`, `DofBlurNearDistance` 2,
 `DofBlurNearTransition` 1, `DofBlurAmount` 0.1) and engine film effects (`DofQuality` 16/32 taps, `VignetteIntensity`,
 `VignetteRoundness`, `FilmGrainIntensity`, `FilmGrainSize`, `ChromaticAberrationIntensity`).
+
+**Tilt-shift** (#306, for city builders): `DofMode = DepthOfFieldMode.TiltShift` replaces the near and far planes with a
+horizontal band of focus on screen, `DofTiltBandCentre` (0.5, 0 top to 1 bottom of the image), `DofTiltBandHeight`
+(0.3 of the image height, fully sharp) and `DofTiltFalloff` (0.2 of the image height from each band edge to the full
+`DofBlurAmount` blur; 0 is a hard edge). The blur ignores depth, as a photographed miniature's does: a tall building in
+the band stays sharp. Same three passes; only the circle of confusion changes
+(`PostProcessSettings.DofTiltBlur(y)`, `circleOfConfusion(depth, y)` in `include/dof.slang`, flag 4). Both sides of
+the band get a positive ("far") circle, so the gather's background rule keeps the blurrier rows from smearing over the
+band. A focal plane tilted with the camera (the other half of the issue) is not built: the screen band is what city
+builders use, and the game's workaround (planes faded by pitch) covers the rest.
 
 | Effect | How |
 |---|---|

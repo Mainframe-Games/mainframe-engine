@@ -248,6 +248,7 @@ public sealed class CinematicPostTests
         Assert.False(s.DofBlurFarEnabled || s.DofBlurNearEnabled);
         Assert.Equal((10f, 5f, 2f, 1f, 0.1f), (s.DofBlurFarDistance, s.DofBlurFarTransition, s.DofBlurNearDistance, s.DofBlurNearTransition, s.DofBlurAmount));
         Assert.Equal((0f, 1f, 0f, 1.5f, 0f), (s.VignetteIntensity, s.VignetteRoundness, s.FilmGrainIntensity, s.FilmGrainSize, s.ChromaticAberrationIntensity));
+        Assert.Equal((DepthOfFieldMode.Distance, 0.5f, 0.3f, 0.2f), (s.DofMode, s.DofTiltBandCentre, s.DofTiltBandHeight, s.DofTiltFalloff));
         Assert.False(s.DofEnabled);
         Assert.False(s.ColorGradeEnabled);
         Assert.Equal(s, new CameraAttributesPractical().ApplyTo(s)); // a default lens changes nothing: the goldens hold
@@ -267,6 +268,24 @@ public sealed class CinematicPostTests
         Assert.Equal(12.8f, s.DofMaxRadius(2160f), 1e-4f);
         Assert.Equal(16, DepthOfFieldEffect.Taps(DepthOfFieldQuality.Standard));
         Assert.Equal(32, DepthOfFieldEffect.Taps(DepthOfFieldQuality.High));
+    }
+
+    [Fact]
+    public void TiltShiftBlursAboveAndBelowTheBandWhateverThePlanes()
+    {
+        var s = PostProcessSettings.Default with { DofMode = DepthOfFieldMode.TiltShift };
+        Assert.True(s.DofEnabled); // no plane needed
+        Assert.False((s with { DofBlurAmount = 0f }).DofEnabled);
+        Assert.Equal(0f, s.DofTiltBlur(0.5f)); // sharp from 0.35 to 0.65
+        Assert.Equal(0f, s.DofTiltBlur(0.36f));
+        Assert.Equal(0.5f, s.DofTiltBlur(0.25f), 1e-6f); // halfway down the 0.2 falloff
+        Assert.Equal(0.5f, s.DofTiltBlur(0.75f), 1e-6f);
+        Assert.Equal(1f, s.DofTiltBlur(0f));
+        Assert.Equal(1f, s.DofTiltBlur(1f));
+        Assert.Equal(1f, (s with { DofTiltFalloff = 0f }).DofTiltBlur(0.66f)); // a hard edge
+        var lens = new CameraAttributesPractical { DofMode = DepthOfFieldMode.TiltShift, DofTiltBandCentre = 0.6f, DofTiltBandHeight = 0.2f, DofTiltFalloff = 0.1f };
+        var applied = lens.ApplyTo(PostProcessSettings.Default);
+        Assert.Equal((DepthOfFieldMode.TiltShift, 0.6f, 0.2f, 0.1f), (applied.DofMode, applied.DofTiltBandCentre, applied.DofTiltBandHeight, applied.DofTiltFalloff));
     }
 
     [Fact]

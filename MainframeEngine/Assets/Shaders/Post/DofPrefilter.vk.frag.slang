@@ -19,7 +19,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     float nearest = 1e9, farthest = -1e9;
     for (int i = 0; i < 4; i++)
     {
-        coc[i] = circleOfConfusion(sceneDepth.Load(int3(texels[i], 0)));
+        coc[i] = circleOfConfusion(sceneDepth.Load(int3(texels[i], 0)), (float(texels[i].y) + 0.5) / float(h));
         nearest = min(nearest, coc[i]);
         farthest = max(farthest, coc[i]);
     }
