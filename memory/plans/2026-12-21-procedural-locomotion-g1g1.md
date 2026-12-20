@@ -103,7 +103,7 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
   Moved into PR 3 at the owner's ask (to see it). Built with routes walked by `MoveTo` (walker with stops, limper,
   runner, robot) instead of a mouse follower, so the screenshot is stable.
 - [x] d6. Docs: move the shipped G1g.1 part of the proposal into `docs/design/animation.md` with "Changes from the
-  proposal", landing page and README features, AGENTS.md project structure, `memory/logs/` entry. State changes in the
+  proposal", landing page and README features, AGENTS.md project structure (no log: the workflow writes none since #351). State changes in the
   PR: G1g row 🚧 G1g.1 done. PR 4.
 
 ## Done when
