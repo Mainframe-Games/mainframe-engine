@@ -1,12 +1,12 @@
 // Volumetric clouds (ADR 0297), pass 3 of 3: the composite at full resolution, blended into the HDR scene colour
 // (BlendMode.PremultipliedKeepAlpha: rgb = in-scatter + scene × transmittance, the scene's alpha kept). The four
-// quarter-resolution texels around the pixel are weighted bilinearly × by how close their view depth is to the pixel's,
+// half-resolution history texels around the pixel are weighted bilinearly × by how close their view depth is to the pixel's,
 // as VolumetricFogComposite does (the clouds do not bleed across silhouettes); when none is close, the closest one is
 // used. Where one bilinear tap shows the four texels empty (clear sky, the ground below the horizon) it returns before the
 // depth reads, and a sky pixel among sky texels takes that tap as it is. Writes the in-scatter and the opacity, so no copy of the scene colour is read or written back.
 #include "depth.slang"
 
-[[vk::binding(0, 0)]] Sampler2D clouds;             // quarter resolution, linear (rgb in-scatter, a transmittance)
+[[vk::binding(0, 0)]] Sampler2D clouds;             // the history, half resolution, linear (rgb in-scatter, a transmittance)
 [[vk::binding(1, 0)]] Sampler2D<float> sceneDepth;  // point
 
 struct Composite
