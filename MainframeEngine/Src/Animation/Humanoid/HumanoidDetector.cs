@@ -48,6 +48,16 @@ internal static class HumanoidDetector
     private sealed class Skeleton
     {
         public required string[] Names;
+
+        // The names to classify: the node name for a rig of nodes, whose Names are paths from its root.
+        public required string[] Leaves;
+
+        // Bones in a leg at least: a skeleton's leg has a foot (3); a rig of nodes may end at the knee (2, no ankle).
+        public required int MinLegBones;
+
+        // The facing assumed when the feet have no toes to tell: +Z for a skeleton (glTF), −Z for a rig of nodes (a
+        // Node3D's forward).
+        public required float FacingZ;
         public required int[] Parents;
         public required Vector3[] Positions;
         public required List<int>[] Children;
@@ -58,9 +68,16 @@ internal static class HumanoidDetector
     }
 
     public static HumanoidMap Detect(Skeleton3D skeleton3D, IReadOnlyDictionary<string, string>? overrides,
+        out HumanoidMapReport report) =>
+        Detect(Read(skeleton3D), overrides, out report);
+
+    public static HumanoidMap Detect(Node3D jointsRoot, IReadOnlyDictionary<string, string>? overrides,
+        out HumanoidMapReport report) =>
+        Detect(Read(jointsRoot), overrides, out report);
+
+    private static HumanoidMap Detect(Skeleton skeleton, IReadOnlyDictionary<string, string>? overrides,
         out HumanoidMapReport report)
     {
-        var skeleton = Read(skeleton3D);
         var notes = new List<string>();
         var map = new int[HumanoidBones.Count];
         var sources = new HumanoidMapSource[HumanoidBones.Count];
@@ -126,14 +143,49 @@ internal static class HumanoidDetector
         var names = new string[count];
         var parents = new int[count];
         var positions = new Vector3[count];
-        var children = new List<int>[count];
         for (var i = 0; i < count; i++)
         {
             names[i] = skeleton3D.GetBoneName(i);
             parents[i] = skeleton3D.GetBoneParent(i);
             positions[i] = skeleton3D.GetBoneGlobalRest(i).Origin;
-            children[i] = [];
         }
+
+        return Build(names, names, parents, positions, minLegBones: 3, facingZ: 1f);
+    }
+
+    // A rig of nodes: every descendant whose type is exactly Node3D is a joint (meshes, bodies, lights and cameras hung on
+    // the joints are not), named by its path from the root, positioned in the root's space.
+    private static Skeleton Read(Node3D root)
+    {
+        var nodes = new List<Node3D>();
+        var parents = new List<int>();
+        var positions = new List<Vector3>();
+        void Walk(Node node, int parent, Transform3D parentGlobal)
+        {
+            foreach (var child in node.Children)
+            {
+                if (child is not Node3D joint || child.GetType() != typeof(Node3D))
+                    continue;
+                var global = parentGlobal * joint.Transform;
+                nodes.Add(joint);
+                parents.Add(parent);
+                positions.Add(global.Origin);
+                Walk(joint, nodes.Count - 1, global);
+            }
+        }
+
+        Walk(root, -1, Transform3D.Identity);
+        return Build([.. nodes.Select(n => root.GetPathTo(n).ToString())], [.. nodes.Select(n => n.Name)], [.. parents],
+            [.. positions], minLegBones: 2, facingZ: -1f);
+    }
+
+    private static Skeleton Build(string[] names, string[] leaves, int[] parents, Vector3[] positions, int minLegBones,
+        float facingZ)
+    {
+        var count = names.Length;
+        var children = new List<int>[count];
+        for (var i = 0; i < count; i++)
+            children[i] = [];
 
         var depth = new int[count];
         for (var i = 0; i < count; i++)
@@ -155,6 +207,9 @@ internal static class HumanoidDetector
         return new Skeleton
         {
             Names = names,
+            Leaves = leaves,
+            MinLegBones = minLegBones,
+            FacingZ = facingZ,
             Parents = parents,
             Positions = positions,
             Children = children,
@@ -354,7 +409,7 @@ internal static class HumanoidDetector
     {
         var candidates = new Candidate[skeleton.Count];
         for (var i = 0; i < skeleton.Count; i++)
-            candidates[i] = Classify(skeleton.Names[i]);
+            candidates[i] = Classify(skeleton.Leaves[i]);
 
         // Bones named without a side (a lone "Thigh") take the side of their position.
         var hips = structure[(int)HumanoidBone.Hips];
@@ -606,7 +661,7 @@ internal static class HumanoidDetector
                 {
                     var ca = children[a];
                     var cb = children[b];
-                    if (skeleton.SubtreeSize[ca] != skeleton.SubtreeSize[cb] || skeleton.SubtreeSize[ca] < 3)
+                    if (skeleton.SubtreeSize[ca] != skeleton.SubtreeSize[cb] || skeleton.SubtreeSize[ca] < skeleton.MinLegBones)
                         continue;
                     var origin = skeleton.Positions[bone];
                     var endA = skeleton.Positions[Chain(skeleton, ca)[^1]];
@@ -732,7 +787,7 @@ internal static class HumanoidDetector
         {
             var lateral = skeleton.Positions[legs[0]] - skeleton.Positions[legs[1]];
             forward = Vector3.Cross(lateral, up);
-            if (forward.Z < 0)
+            if (forward.Z * skeleton.FacingZ < 0)
                 forward = -forward;
         }
 

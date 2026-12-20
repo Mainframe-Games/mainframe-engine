@@ -104,4 +104,17 @@ public sealed class HumanoidMap
         ArgumentNullException.ThrowIfNull(skeleton);
         return HumanoidDetector.Detect(skeleton, overrides, out report);
     }
+
+    /// <summary>
+    /// Maps a rig of <see cref="Node3D"/> joints under <paramref name="jointsRoot"/> (G1g: MOTH's robots), the way
+    /// <see cref="Detect(Skeleton3D, IReadOnlyDictionary{string, string}?, out HumanoidMapReport)"/> maps a skeleton. The joints are
+    /// the descendants whose type is exactly <see cref="Node3D"/>; the map's names are their paths from the root, and
+    /// <paramref name="overrides"/> take paths too. Names are matched on each node's own name.
+    /// </summary>
+    public static HumanoidMap Detect(Node3D jointsRoot, IReadOnlyDictionary<string, string>? overrides,
+        out HumanoidMapReport report)
+    {
+        ArgumentNullException.ThrowIfNull(jointsRoot);
+        return HumanoidDetector.Detect(jointsRoot, overrides, out report);
+    }
 }
