@@ -51,6 +51,36 @@ public sealed class CloudFieldTests
     }
 
     [Fact]
+    public void NoCriticalPointSitsOnAGrid()
+    {
+        // Issue #299: value noise on aligned lattices has zero slope at every vertex of every octave, so the field was flat
+        // at each point of the scale grid, with straight contours through it (a wedge). The slope at the points of the
+        // grid (and of the half grid) must be like the slope anywhere.
+        static float Slope(Vector2 p)
+        {
+            const float e = 1e-3f;
+            return new Vector2(CloudField.Noise(p + new Vector2(e, 0f)) - CloudField.Noise(p - new Vector2(e, 0f)),
+                CloudField.Noise(p + new Vector2(0f, e)) - CloudField.Noise(p - new Vector2(0f, e))).Length() / (2f * e);
+        }
+
+        var random = new Random(299);
+        var anywhere = 0f;
+        for (var i = 0; i < 4096; i++)
+            anywhere += Slope(new Vector2(random.NextSingle(), random.NextSingle()) * CloudField.Period);
+        anywhere /= 4096;
+        foreach (var spacing in new[] { 1f, 0.5f })
+        {
+            var onGrid = 0f;
+            var count = 0;
+            for (var y = 0f; y < CloudField.Period; y += spacing)
+                for (var x = 0f; x < CloudField.Period; x += spacing, count++)
+                    onGrid += Slope(new Vector2(x, y));
+            onGrid /= count;
+            Assert.True(onGrid > 0.5f * anywhere, $"the slope on the {spacing} grid is {onGrid / anywhere:F3} × the mean slope");
+        }
+    }
+
+    [Fact]
     public void FieldTilesEveryPeriod()
     {
         for (var i = 0; i < 50; i++)

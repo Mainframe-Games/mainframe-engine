@@ -8,9 +8,11 @@ namespace MainframeEngine;
 /// hash and float arithmetic, so the CPU and the shaders agree (tests, the Volumetric tier's baked weather texture).
 /// </summary>
 /// <remarks>
-/// <para><b>Noise.</b> Three octaves of tiling value noise (smoothstep interpolation) in units of
-/// <see cref="Sky.CloudScale"/>: lattice periods 8, 16 and 32 cells at frequencies 1, 2 and 4, so the field repeats every
-/// 8 × scale. The sum is stretched by <see cref="Stretch"/> to spread FBM's bunched values over 0..1.</para>
+/// <para><b>Noise.</b> Three octaves of tiling gradient noise in units of <see cref="Sky.CloudScale"/>: base cells 2 units
+/// wide, then octaves at about 2 × and 4 × the frequency on lattices rotated 26.6° and 14° and shifted, so the field
+/// repeats every 8 × scale and no lattice line or vertex is shared (a value noise on aligned lattices pinned a critical
+/// point with straight, axis-aligned contours to every vertex: issue #299's wedges). The sum is stretched by
+/// <see cref="Stretch"/> to spread FBM's bunched values over 0..1.</para>
 /// <para><b>Coverage.</b> <c>density = saturate((n − (1.1 − 1.2 c)) / 0.25)</c>: 0 draws nothing, about c of the sky is
 /// covered, and 1 is a closed overcast (every point at least 0.4).</para>
 /// <para><b>Shadow</b> of a directional light at p: follow the light to the layer's middle, take the density there,
@@ -29,10 +31,10 @@ public static class CloudField
     public const float EdgeWidth = 0.25f;
 
     /// <summary>
-    /// The stretch of the FBM sum to 0..1 (<c>smoothstep(StretchLow, StretchHigh, n)</c>): FBM of value noise bunches
-    /// around 0.5, so the covered fraction would otherwise lag the coverage.
+    /// The stretch of the FBM sum (about −0.7..0.7, bunched around 0) to 0..1
+    /// (<c>smoothstep(StretchLow, StretchHigh, n)</c>), chosen so about the coverage's fraction of the sky is covered.
     /// </summary>
-    public const float StretchLow = 0.22f, StretchHigh = 0.78f;
+    public const float StretchLow = -0.25f, StretchHigh = 0.25f;
 
     /// <summary>The PCG hash (<c>pcgHash</c> in the shaders).</summary>
     public static uint Hash(uint v)
@@ -42,38 +44,61 @@ public static class CloudField
         return (w >> 22) ^ w;
     }
 
-    // A lattice value in 0..1 at integer cell (x, y) of a lattice wrapping every `period` cells (a power of two: the
-    // wrap is a mask, as in the shaders, negative cells included).
-    private static float Lattice(int x, int y, int period, uint seed)
+    // One octave: gradient noise on the lattice q = ½ M p + Shift, with M = [[A, B], [−B, A]] a scaled rotation by
+    // atan(B / A) (frequency ½ √(A² + B²) cells per scale unit). Integer A and B keep the field tiling every Period: a
+    // period moves q by 4 M e, which maps lattice cells to cells.
+    private readonly record struct Octave(int A, int B, float ShiftX, float ShiftY, uint Seed, float Weight);
+
+    // Base cells 2 scale units wide (a gradient noise's blobs are half a value noise's), then octaves at about 2 × and
+    // 4 × the frequency, each rotated (26.6°, 14°) and shifted, so no two octaves share a lattice line or vertex (issue #299).
+    private static readonly Octave[] s_octaves =
+    [
+        new(1, 0, 0.31f, 0.67f, 0x9e3779b9u, 0.5f),
+        new(2, 1, 0.53f, 0.19f, 0x85ebca6bu, 0.25f),
+        new(4, 1, 0.77f, 0.41f, 0xc2b2ae35u, 0.125f),
+    ];
+
+    // The unit gradient at lattice cell (x, y) of an octave: hashed from the cell's place in one period of the field, so
+    // the gradients tile with it. adj(M) (x, y) = det · M⁻¹ (x, y) is the cell in p, × det / 2; a period is 4 det there.
+    private static Vector2 Gradient(int x, int y, in Octave o)
     {
-        var h = Hash(unchecked((uint)(x & (period - 1)) + Hash((uint)(y & (period - 1)) ^ seed)));
-        return (h & 0xffffu) / 65535f;
+        var det = o.A * o.A + o.B * o.B;
+        var wrap = 4 * det;
+        var i = Wrap(o.A * x - o.B * y, wrap);
+        var j = Wrap(o.B * x + o.A * y, wrap);
+        var h = Hash(unchecked((uint)i + Hash((uint)j ^ o.Seed)));
+        var (sin, cos) = MathF.SinCos((h & 0xffffu) * (MathF.Tau / 65536f));
+        return new Vector2(cos, sin);
+
+        static int Wrap(int v, int n) => ((v % n) + n) % n;
     }
 
-    /// <summary>Tiling value noise at <paramref name="p"/> (lattice units), wrapping every <paramref name="period"/> cells.</summary>
-    public static float ValueNoise(Vector2 p, int period, uint seed)
+    // Gradient noise (Perlin's, quintic fade) of one octave at p (scale units): about −0.7..0.7, 0 at the octave's own
+    // vertices but with a random slope there, so the sum has no critical point pinned to a lattice vertex.
+    private static float GradientNoise(Vector2 p, in Octave o)
     {
-        var fx = MathF.Floor(p.X);
-        var fy = MathF.Floor(p.Y);
+        var q = 0.5f * new Vector2(o.A * p.X + o.B * p.Y, -o.B * p.X + o.A * p.Y) + new Vector2(o.ShiftX, o.ShiftY);
+        var fx = MathF.Floor(q.X);
+        var fy = MathF.Floor(q.Y);
         int x = (int)fx, y = (int)fy;
-        float tx = p.X - fx, ty = p.Y - fy;
-        tx = tx * tx * (3f - 2f * tx);
-        ty = ty * ty * (3f - 2f * ty);
-        var a = Lattice(x, y, period, seed);
-        var b = Lattice(x + 1, y, period, seed);
-        var c = Lattice(x, y + 1, period, seed);
-        var d = Lattice(x + 1, y + 1, period, seed);
-        var bottom = a + (b - a) * tx;
-        var top = c + (d - c) * tx;
-        return bottom + (top - bottom) * ty;
+        float tx = q.X - fx, ty = q.Y - fy;
+        var a = Vector2.Dot(Gradient(x, y, o), new Vector2(tx, ty));
+        var b = Vector2.Dot(Gradient(x + 1, y, o), new Vector2(tx - 1f, ty));
+        var c = Vector2.Dot(Gradient(x, y + 1, o), new Vector2(tx, ty - 1f));
+        var d = Vector2.Dot(Gradient(x + 1, y + 1, o), new Vector2(tx - 1f, ty - 1f));
+        var ux = tx * tx * tx * (tx * (tx * 6f - 15f) + 10f);
+        var uy = ty * ty * ty * (ty * (ty * 6f - 15f) + 10f);
+        var bottom = a + (b - a) * ux;
+        var top = c + (d - c) * ux;
+        return bottom + (top - bottom) * uy;
     }
 
     /// <summary>The stretched FBM (0..1) at <paramref name="p"/>, in units of the cloud scale.</summary>
     public static float Noise(Vector2 p)
     {
-        var n = 0.5f * ValueNoise(p, Period, 0x9e3779b9u)
-              + 0.25f * ValueNoise(p * 2f, Period * 2, 0x85ebca6bu)
-              + 0.125f * ValueNoise(p * 4f, Period * 4, 0xc2b2ae35u);
+        var n = 0f;
+        foreach (ref readonly var octave in s_octaves.AsSpan())
+            n += octave.Weight * GradientNoise(p, octave);
         return Stretch(n / 0.875f);
     }
 

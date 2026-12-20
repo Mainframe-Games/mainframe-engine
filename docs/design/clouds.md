@@ -65,8 +65,12 @@ the wind and the shadow strength.
 tests, the CPU). They are kept in step: `CloudShadowTests.ShaderMatchesCloudField` compares the shadow the `clouds`
 scene draws with `CloudField.Shadow` at the same points.
 
-- **Noise.** `CloudField.Noise`: three octaves of tiling value noise (a PCG hash on lattices of period 8, 16 and 32 in
-  units of `CloudScale`, weights ½, ¼, ⅛), stretched by `smoothstep(0.22, 0.78, n)` to use the whole 0..1 range.
+- **Noise.** `CloudField.Noise`: three octaves of tiling gradient (Perlin) noise with a quintic fade, weights ½, ¼, ⅛.
+  The base octave's cells are 2 `CloudScale` units wide; the others run at about 2 × and 4 × its frequency on lattices
+  rotated 26.6° and 14° (`q = ½ M p + shift`, `M` = [[2, 1], [−1, 2]] and [[4, 1], [−1, 4]]) and shifted, so no two
+  octaves share a lattice line or vertex. Integer rotations keep the field tiling every 8 units: each octave's
+  gradients are hashed (PCG) from the cell's place in one period (`adj(M) · cell mod 4 det M`). The sum is stretched by
+  `smoothstep(−0.25, 0.25, n / 0.875)` to use the whole 0..1 range, so about `coverage` of the sky is covered.
 - **The baked field.** The noise is baked once per process over one period into a 512² `R16_UNORM` texture
   (`CloudField.Texels`; one texel is `CloudScale / 64`, 62.5 m at the default) and bound at **set 0, binding 12**
   (`FrameContext.CloudFieldBinding`, `cloudFieldMap`) with a linear, repeating sampler, in every frame set and in the
@@ -198,10 +202,10 @@ Issue #297: the clouds' edges were stepped blocks that did not settle. Two cause
   the layer's top and near-vertical sides. The dome profile above rounds the tops, as Schneider's Nubis clouds round
   theirs by raising the coverage threshold with height.
 
-A gap between clouds can still show small steps along diagonals: the field's value noise draws its contours along its
-lattice's axes (the finest octave's cell is `CloudScale` / 4), in both tiers and in the shadows ([Known
-issues](#known-issues)). A domain warp of the march's field lookup by the detail volume (±⅛ of the scale) was tried
-and did not remove it.
+The value noise the field used until issue #299 drew its contours along its lattice's axes, which showed as small
+steps along the diagonal edges of gaps between clouds. A domain warp of the march's field lookup by the detail volume
+(±⅛ of the scale) was tried and did not remove them; the gradient noise on rotated lattices ([The cloud
+field](#the-cloud-field)) did.
 
 ## The lighting capture
 
@@ -261,11 +265,13 @@ and 0.69–0.76 ms (mean 0.74) after.
 ## Testing
 
 - **Unit tests** (`Tests/MainframeEngine.Tests/Rendering/CloudTests.cs`): `CloudField` (noise range, coverage remap,
-  the shadow path, the low-sun clamp, the above-layer fade, the offset wrap, the baked field against the noise), the
+  the shadow path, the low-sun clamp, the above-layer fade, the offset wrap, the baked field against the noise; no
+  critical point on a grid: the noise's mean slope at the points of the scale grid and the half grid over half its mean
+  slope anywhere, where value noise gave 0.003, `NoCriticalPointSitsOnAGrid`, issue #299), the
   `Sky` exports' round trip, the packed rows (off and on other sky types), the capture key's quantization, the
   `DayNightCycle`'s moon, the wind integration, the `cloudQuality` setting, which tier runs.
 - **Render tests** (`Tests/MainframeEngine.RenderTests/CloudTests.cs`; the `clouds` scene in the Layer tier,
-  `clouds-volumetric` in the Volumetric tier, 21 variants each): noon, sunset and night goldens per tier with colour
+  `clouds-volumetric` in the Volumetric tier, 22 variants each): noon, sunset and night goldens per tier with colour
   checks (noon clouds brighter and whiter than the sky, sunset's R/B over 1.5 × noon's, moonlit clouds above the clear
   night and under a quarter of noon), coverage 0 against no clouds, the Layer tier hiding the layer from above and the
   march drawing it, inside the layer, the capture's re-bakes under drift, overcast dimming the sun and the ambient,
@@ -276,7 +282,10 @@ and 0.69–0.76 ms (mean 0.74) after.
   it was 2.7 % before the footprint jitter), the march's texel grid not showing in the clouds' edges
   (`TheMarchGridDoesNotShow`: issue #297's small low cumulus from 150 m, variant 20, without TAA at 640 × 360; the share
   of the luminance's curvature on the pixel phases where a 4 × bilinear upsample bends, minus the other phases, must
-  stay under 0.1: it was 0.44 before the reconstruction and is 0.002 after), and 0 B per frame in both tiers with
+  stay under 0.1: it was 0.44 before the reconstruction and is 0.002 after), the shadow's edges not pivoting on the
+  scale grid (`ShadowEdgesDoNotPivotOnTheScaleGrid`: variant 21, top-down at a 60 m scale, about 480 grid points in the
+  frame; the shadow's mean slope at their pixels must be over 0.4 × its mean slope: it was 0.016 with value noise,
+  issue #299), and 0 B per frame in both tiers with
   coverage, wind and the cycle animating.
 
 ## Changes from the proposal
@@ -288,8 +297,13 @@ The proposal was `docs/design/future/volumetric-clouds.md` (PR #266). What chang
   milliseconds in the sky and in every lit pixel, so the noise is baked into a 512² `R16_UNORM` texture and read with
   one bilinear tap. Its single channel is the coverage noise: the Volumetric tier's detail comes from the fog's 3D noise,
   so the proposal's second (detail) channel was not needed.
-- **Value noise, not Perlin–Worley.** Three octaves of tiling value noise with a smoothstep stretch gave the cumulus
-  shapes the scenes needed; the baked texture makes the choice cheap to revisit.
+- **Gradient noise on rotated lattices, not value noise (issue #299).** The first field was three octaves of value
+  noise on aligned lattices (periods 8, 16 and 32). Value noise with a smoothstep fade has zero slope at every vertex
+  of its lattice, and aligned octaves share the coarsest one's vertices, so the sum had a critical point at every
+  point of the scale grid, its Hessian diagonal there: a saddle near the coverage threshold drew a gap between clouds
+  as two straight, axis-aligned sides meeting at a point, fixed in the world (the City game's noon wedge at 900 m
+  scale). Gradient noise has a random slope at its vertices, and rotated, shifted octaves share none. The baked texture
+  meant only `CloudField` changed: the shaders sample it as before. Perlin–Worley stays for a game that asks for it.
 - **Coverage remap.** `saturate((n − (1.1 − 1.2 c)) / 0.25)` instead of `saturate((n − (1 − c)) / c)`: the proposal's
   remap had a hard edge at low coverage and grew the clouds' edges with the coverage.
 - **Six frame rows (816 bytes), not four (784).** The sun's and the moon's directions ride with their illuminance, so
@@ -313,9 +327,6 @@ The proposal was `docs/design/future/volumetric-clouds.md` (PR #266). What chang
 - The screen-space light shafts (ADR 0160) see the Layer tier's clouds but not the Volumetric tier's.
 - Light probes are baked for one sun and do not follow the clouds.
 - One global coverage: no authored weather map (a storm front over one region).
-- The field's value noise draws contours along its lattice's axes, which show as small steps along the diagonal edges of
-  gaps between clouds, more in the Volumetric tier (issue #297's residue). A noise without axis-aligned structure
-  (Perlin–Worley, or a rotated lattice per octave) would change the field the shadows and the Layer tier share.
 
 Later, each on a game's request: a cloud shadow map rendered from the volume (the 3D detail in the shadows), clouds in
 the light shafts' mask, a `CloudWeatherMap`.
