@@ -257,6 +257,96 @@ public class RigidBody3D : PhysicsBody3D
         }
     }
 
+    // Ragdoll drives (ADR 0311): while a ragdoll part simulates, its node belongs to physics, and a write to its own
+    // position or rotation (code, an AnimationPlayer) is kept as its animated pose, the drives' target, instead of moving
+    // the body. The ragdoll puts the physics pose back before the next step and before drawing (RestorePhysicsPose).
+    private bool _keepsAnimatedPose, _localWrite, _restorePending;
+    private Vector3 _animatedPosition, _physicsPosition;
+    private Quaternion _animatedRotation = Quaternion.Identity, _physicsRotation = Quaternion.Identity;
+    private Transform3D _physicsGlobal;
+
+    /// <summary>
+    /// Writes to the body's own position or rotation set <see cref="AnimatedPosition"/> and <see cref="AnimatedRotation"/>
+    /// instead of moving it (not saved): a simulating <see cref="Ragdoll3D"/> part (ADR 0311). Turning it on starts the
+    /// animated pose at the current one; turning it off puts the physics pose back first.
+    /// </summary>
+    internal bool KeepsAnimatedPose
+    {
+        get => _keepsAnimatedPose;
+        set
+        {
+            if (_keepsAnimatedPose == value)
+                return;
+            RestorePhysicsPose();
+            _keepsAnimatedPose = value;
+            TrackLocalTransformChanges(value);
+            if (!value)
+                return;
+            _animatedPosition = _physicsPosition = Position;
+            _animatedRotation = _physicsRotation = Rotation;
+            _physicsGlobal = GlobalTransform;
+        }
+    }
+
+    /// <summary>The position (relative to the parent) last written to the node while <see cref="KeepsAnimatedPose"/>.</summary>
+    internal Vector3 AnimatedPosition => _animatedPosition;
+
+    /// <summary>The rotation (relative to the parent) last written to the node while <see cref="KeepsAnimatedPose"/>.</summary>
+    internal Quaternion AnimatedRotation => _animatedRotation;
+
+    /// <summary>
+    /// After a write was kept as the animated pose, puts back the pose physics last wrote. If the parent moved meanwhile,
+    /// the body is teleported with it, as without <see cref="KeepsAnimatedPose"/>.
+    /// </summary>
+    internal void RestorePhysicsPose()
+    {
+        if (!_restorePending)
+            return;
+        _restorePending = false;
+        _localWrite = false;
+        SetLocalPoseSilently(_physicsPosition, _physicsRotation);
+        var global = GlobalTransform;
+        if (Record is { } record && (Vector3.DistanceSquared(global.Origin, _physicsGlobal.Origin) > 1e-10f || global.Basis != _physicsGlobal.Basis))
+        {
+            _physicsGlobal = global;
+            record.Space.MarkTransformDirty(record);
+        }
+    }
+
+    private protected override void OnLocalTransformChanged()
+    {
+        if (!_keepsAnimatedPose || ApplyingPose)
+            return;
+        // A component still equal to what physics wrote was not written (a rotation-only track): keep its animated value.
+        if (Position != _physicsPosition)
+            _animatedPosition = Position;
+        if (Rotation != _physicsRotation)
+            _animatedRotation = Rotation;
+        _localWrite = true;
+        _restorePending = true;
+    }
+
+    private protected override void OnGlobalTransformInvalidated()
+    {
+        if (_localWrite)
+        {
+            _localWrite = false; // kept as the animated pose, not a move
+            return;
+        }
+
+        base.OnGlobalTransformInvalidated();
+    }
+
+    private protected override void OnPhysicsPoseApplied()
+    {
+        if (!_keepsAnimatedPose)
+            return;
+        _physicsPosition = Position;
+        _physicsRotation = Rotation;
+        _physicsGlobal = GlobalTransform;
+        _localWrite = _restorePending = false;
+    }
+
     // Godot: a body frozen or let go starts at rest.
     private void OnFrozenChanged()
     {
