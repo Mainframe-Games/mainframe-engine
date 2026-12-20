@@ -34,6 +34,10 @@ public class WaterSsrFarTests
     [Fact]
     public void BackFacesFallBackToTheSky() => Run(4, "water-ssr-far-canopy");
 
+    // Issue #298: a lagoon of the ocean's default material mirrors a lit tower from a low camera.
+    [Fact]
+    public void TheLagoonMirrorsTheShore() => Run(5, "water-ssr-far-lagoon");
+
     [Fact]
     public void TheTraceAllocatesNothingPerFrame()
     {

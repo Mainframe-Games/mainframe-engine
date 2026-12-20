@@ -18,6 +18,10 @@ using Color = System.Drawing.Color;
 /// both towers' mirror images are red at frame 20; under the canopy, whose mirror image would show its underside (a back
 /// face, not on screen), the water is not red; nothing is red at frame 40. <c>--count 10</c> to <c>13</c> hold Off,
 /// Low, High and High capped at 400 m at Walkaway's default view (2300 m at 48°) for the cost runs (<c>--profile</c>).
+/// <c>--count 5</c> is issue #298's lagoon: the ocean's default material (waves in the normals only, 0.8 m), a physical
+/// sky with a sun and opaque SSR on, the camera 30 m up and 200 m out, pitched 4° down, and the tower lit, not glowing.
+/// The distant sea's filtered slope variance turned the water's roughness past SSR's fade, so its mirror image was
+/// mostly the sky's; at frame 20 it is red to 25 m. <c>ReflectionStrength</c> is 5, as in the issue, to make hits obvious.
 /// With <c>--alloc</c> the camera sways with High held.
 /// </summary>
 public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
@@ -52,6 +56,9 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
 
     private bool HasCanopy => Host.Count == 4;
 
+    // Issue #298: a low camera over a lagoon of the ocean's default material.
+    private bool Lagoon => Host.Count == 5;
+
     // The near tower's front face (z), on the water seen NearDepression below the horizon.
     private float NearZ
     {
@@ -79,10 +86,18 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
         scene.AddChild(new WorldEnvironment
         {
             Name = "Environment",
-            Sky = new Sky { Mode = SkyEnvironmentType.Procedural },
+            Sky = new Sky { Mode = Lagoon ? SkyEnvironmentType.Physical : SkyEnvironmentType.Procedural },
             AmbientSource = AmbientSource.Sky,
             ReflectedLightSource = ReflectedLightSource.Sky,
+            PostProcess = Lagoon ? new PostProcessProfile { SsrEnabled = true } : null,
         });
+        if (Lagoon)
+        {
+            // The sun behind the camera, low, lighting the tower's face.
+            var sun = new DirectionalLight3D { Name = "Sun" };
+            sun.LookAt(Vector3.Normalize(new Vector3(0.3f, -0.5f, -1f)));
+            scene.AddChild(sun);
+        }
 
         // The shore: land rising 2° inland from the waterline (z = 0), a cliff below the water.
         var shore = new Node3D { Name = "Shore", RotationDegrees = new Vector3(2f, 0f, 0f) };
@@ -106,7 +121,7 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
             Name = "Tower",
             Mesh = new BoxMesh { Size = new Vector3(TowerWidth, TowerHeight + 4f, TowerDepth) },
             Position = new Vector3(0f, (TowerHeight - 4f) * 0.5f, -TowerDepth * 0.5f),
-            MaterialOverride = Glowing(),
+            MaterialOverride = Lagoon ? new StandardMaterial3D { AlbedoColor = Color.FromArgb(255, 210, 30, 20), Roughness = 0.9f } : Glowing(),
         });
         if (HasNearTower)
         {
@@ -131,7 +146,7 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
             });
         }
 
-        _material = new WaterMaterial3D
+        _material = Lagoon ? LagoonMaterial() : new WaterMaterial3D
         {
             RefractionEnabled = true,
             Absorption = new Vector3(4f, 4f, 4f),
@@ -147,9 +162,31 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
         Tree.ChangeScene(scene);
     }
 
-    // The camera at the view's distance and pitch from the tower's foot, turned `yaw` radians about it.
+    // The ocean's default material as solarpunk-colonysim's lagoon sets it (issue #298): waves in the normals only.
+    private static WaterMaterial3D LagoonMaterial()
+    {
+        var water = Ocean3D.CreateDefaultMaterial();
+        water.WaveHeight = 0.8f;
+        water.WaveDisplacement = false;
+        water.Absorption = new Vector3(1.2f, 0.2f, 0.12f);
+        water.ScatterColor = Color.FromArgb(255, 15, 70, 110);
+        water.ScatterStrength = 1.2f;
+        water.ScreenSpaceReflections = true;
+        water.ReflectionStrength = 5f; // as the issue, to make hits obvious
+        return water;
+    }
+
+    // The camera at the view's distance and pitch from the tower's foot, turned `yaw` radians about it (the lagoon's
+    // camera is fixed: 30 m up, 200 m out, 4° down).
     private void PlaceCamera(float yaw)
     {
+        if (Lagoon)
+        {
+            _camera.Position = new Vector3(0f, 30f, 200f);
+            _camera.RotationDegrees = new Vector3(-4f, 0f, 0f);
+            return;
+        }
+
         var (distance, pitch) = View;
         var p = pitch * MathF.PI / 180f;
         var flat = distance * MathF.Cos(p);
@@ -207,7 +244,7 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
 
         var what = _frame switch { EdgeFrame => "High", CapFrame => $"High capped at {Cap:0} m", _ => "Off" };
         var (distance, pitch) = View;
-        Log.Info($"Water SSR far ({distance:0} m, {pitch:0}°, {what}):{line}");
+        Log.Info(Lagoon ? $"Water SSR lagoon (30 m up, 4° down, {what}):{line}" : $"Water SSR far ({distance:0} m, {pitch:0}°, {what}):{line}");
         Check(tower, near, canopy);
     }
 
@@ -235,6 +272,10 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
             Fail($"{label}, at 48° the tower's whole mirror image should be red (lowest redness {tower.Min():0}).");
         if (HasNearTower && _frame == EdgeFrame && !(near[1] > Red && near[2] > Red))
             Fail($"{label}, the near tower's mirror image in the lower third of the screen is not red (redness {near[1]:0}, {near[2]:0}).");
+        // The lagoon before the fix: 35, 23 and 11 (the sky's reflection with a little red), after it about 108, 90, 73.
+        const float LagoonRed = 50f;
+        if (Lagoon && _frame == EdgeFrame && !(tower[0] > LagoonRed && tower[1] > LagoonRed && tower[2] > LagoonRed))
+            Fail($"{label}, the lagoon's mirror image of the lit tower is not red to 25 m (redness {tower[0]:0}, {tower[1]:0}, {tower[2]:0}): issue #298.");
         if (HasCanopy && canopy.Max() > NotRed)
             Fail($"{label}, the water under the canopy reflects its top (redness {canopy.Max():0}): rays meeting a back face must fall back to the sky.");
     }

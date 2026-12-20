@@ -11,7 +11,8 @@
 //     world XZ, × the bed's sun shadow, × the sunlight left after its path through the water, faded out with depth.
 //  4. Beer-Lambert absorption per channel over the refracted path length, in-scattering where light is absorbed.
 //  5. Reflection: screen-space against the copy's half-resolution level, falling back to the sky's radiance by the
-//     reflection's confidence; Schlick Fresnel; GGX glints of every light as before.
+//     reflection's confidence (faded by the material's roughness, not the ocean's filtered one); Schlick Fresnel; GGX
+//     glints of every light as before.
 //  6. Foam, soft edges (towards the unbent copy), fog.
 #include "water.slang"
 #include "water_scene.slang"
@@ -133,7 +134,8 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     if (waterScene.caustics.w > 0.0)
     {
         float3 viewR = normalize(mul(float4(R, 0.0), frame.view).xyz);
-        float4 ssr = sceneReflection(viewP, viewR, roughness, fragCoord.xy);
+        // Faded by the material's roughness, blurred by the lit one (issue #298).
+        float4 ssr = sceneReflection(viewP, viewR, roughness, clamp(waterRoughness(), 0.02, 1.0), fragCoord.xy);
         reflected = lerp(reflected, ssr.rgb, ssr.a);
     }
 
