@@ -258,6 +258,17 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     }
 
     /// <summary>
+    /// How far the light may turn (degrees, default 0) before a staggered cascade re-renders early: a day–night cycle that
+    /// turns the sun every frame keeps the cache with a small tolerance such as 0.05° (#302). Cascades still re-render on
+    /// their schedule with the current direction.
+    /// </summary>
+    public float CacheDirectionToleranceDegrees
+    {
+        get => _planner.CacheDirectionToleranceDegrees;
+        set => _planner.CacheDirectionToleranceDegrees = value;
+    }
+
+    /// <summary>
     /// Re-renders every cached cascade and the far shadow next frame (ADR 0167): call it after a camera cut, a teleport or
     /// an edit to static casters the far shadow should see.
     /// </summary>

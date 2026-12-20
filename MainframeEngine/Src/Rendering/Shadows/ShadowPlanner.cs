@@ -64,12 +64,12 @@ internal sealed class ShadowPlanner
         public Vector3 Center;
         public float Radius;
         public float DepthRange;
+        public Vector3 Direction; // the light's direction when it rendered
     }
 
     private readonly CachedCascade[] _cache = new CachedCascade[ShaderLimits.MaxShadowCascades];
     private readonly float[] _cacheSplits = new float[ShaderLimits.MaxShadowCascades];
     private DirectionalLight? _cacheLight;
-    private Vector3 _cacheDirection;
     private int _cacheResolution, _cacheCount, _cacheLayers;
     private bool _cacheStable;
     private ulong _frame;
@@ -130,6 +130,17 @@ internal sealed class ShadowPlanner
     /// slice's sphere by its distance ahead of the camera, so far cascades need more room than translation alone.
     /// </summary>
     public float CacheMaxTurnRate { get; set; } = 60f;
+
+    /// <summary>
+    /// How far the light may turn (degrees) before a staggered cascade re-renders early (#302). Each cascade compares the
+    /// light's direction with the one it rendered with; cascades still re-render on their schedule, so a sun turned by a
+    /// day–night cycle keeps the cache while each cascade's error stays below this. Default 0: any turn re-renders.
+    /// </summary>
+    public float CacheDirectionToleranceDegrees
+    {
+        get;
+        set => field = Math.Clamp(value, 0f, 180f);
+    }
 
     /// <summary>Whether contact shadows may be used (<see cref="ShadowSystem.ContactShadows"/>).</summary>
     public bool ContactShadows { get; set; } = true;
@@ -413,7 +424,6 @@ internal sealed class ShadowPlanner
         {
             Array.Clear(_cache);
             _cacheLight = light;
-            _cacheDirection = light.Direction;
             _cacheResolution = resolution;
             _cacheCount = count;
             _cacheLayers = CascadeLayers;
@@ -449,9 +459,11 @@ internal sealed class ShadowPlanner
             if (staggered)
             {
                 // Reused while the slice's sphere stays inside the one rendered (which was grown by the camera's travel
-                // and turn over the cascade's interval: a constant, so the texel grid stays put between renders).
+                // and turn over the cascade's interval: a constant, so the texel grid stays put between renders), and while
+                // the light has turned by no more than the tolerance since it rendered.
                 var inside = Vector3.Distance(center, cached.Center) + radius <= cached.Radius;
-                if (cached.Valid && inside && !ShadowCacheSchedule.IsDue(c, count, _frame))
+                if (cached.Valid && inside && !ShadowCacheSchedule.IsDue(c, count, _frame) &&
+                    ShadowCacheSchedule.WithinTurn(cached.Direction, light.Direction, CacheDirectionToleranceDegrees))
                 {
                     var data = cached.Data;
                     data.Params = new Vector4(data.Params.X, 0f, light.ShadowBias, light.ShadowNormalBias);
@@ -480,7 +492,16 @@ internal sealed class ShadowPlanner
             var depthRange = texel * resolution + pullback;
             Uniforms.CascadeDepthRange[c] = depthRange;
             if (staggered)
-                cached = new CachedCascade { Valid = true, Enabled = true, Data = mapData, Center = center, Radius = radius, DepthRange = depthRange };
+                cached = new CachedCascade
+                {
+                    Valid = true,
+                    Enabled = true,
+                    Data = mapData,
+                    Center = center,
+                    Radius = radius,
+                    DepthRange = depthRange,
+                    Direction = light.Direction,
+                };
             RenderedCascadeCount++;
             AddPass(new ShadowPass
             {
@@ -506,7 +527,7 @@ internal sealed class ShadowPlanner
 
     private bool CacheMatches(DirectionalLight light, int resolution, int count, int layers, ReadOnlySpan<float> splits)
     {
-        if (!ReferenceEquals(_cacheLight, light) || _cacheDirection != light.Direction || _cacheResolution != resolution ||
+        if (!ReferenceEquals(_cacheLight, light) || _cacheResolution != resolution ||
             _cacheCount != count || _cacheLayers != layers || _cacheStable != StableCascades)
             return false;
         for (var c = 0; c < count; c++)

@@ -211,6 +211,52 @@ public sealed class ShadowQualityTests
     }
 
     [Fact]
+    public void ASunTurningWithinTheToleranceKeepsTheSchedule()
+    {
+        // #302: a day–night cycle turns the sun 0.01° every frame; with a 0.05° tolerance the cascades keep their schedule
+        // (the slowest renders every 4 frames, so it is never more than 0.04° out) instead of all re-rendering every frame.
+        var planner = new ShadowPlanner { CacheDirectionToleranceDegrees = 0.05f };
+        var sun = Sun();
+        var lights = Lights(sun);
+        var camera = Camera();
+        Frame(planner, lights, camera, Valley);
+        var step = Quaternion.CreateFromAxisAngle(Vector3.UnitX, float.DegreesToRadians(0.01f));
+        for (var f = 0; f < 32; f++)
+        {
+            sun.Direction = Vector3.Transform(sun.Direction, step);
+            Frame(planner, lights, camera, Valley);
+            Assert.True(planner.RenderedCascadeCount <= 2, $"frame {f}: {planner.RenderedCascadeCount} cascades rendered while the sun turns");
+            Assert.True(planner.CachedCascadeCount >= 2, $"frame {f}: {planner.CachedCascadeCount} cascades cached");
+        }
+
+        // A turn beyond the tolerance re-renders every cascade.
+        sun.Direction = Vector3.Transform(sun.Direction, Quaternion.CreateFromAxisAngle(Vector3.UnitX, float.DegreesToRadians(0.1f)));
+        Frame(planner, lights, camera, Valley);
+        Assert.Equal(4, planner.RenderedCascadeCount);
+
+        // The default (0) keeps the exact comparison: the same small turn re-renders every cascade.
+        var exact = new ShadowPlanner();
+        Frame(exact, lights, camera, Valley);
+        sun.Direction = Vector3.Transform(sun.Direction, step);
+        Frame(exact, lights, camera, Valley);
+        Assert.Equal(4, exact.RenderedCascadeCount);
+    }
+
+    [Theory]
+    [InlineData(0f, 0f, true)]
+    [InlineData(0.001f, 0f, false)]
+    [InlineData(0.04f, 0.05f, true)]
+    [InlineData(0.06f, 0.05f, false)]
+    public void TheTurnToleranceIsAnAngle(float turnDegrees, float tolerance, bool within)
+    {
+        var rendered = Vector3.Normalize(new Vector3(-0.4f, -1f, -0.6f));
+        var current = Vector3.Transform(rendered, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, float.DegreesToRadians(turnDegrees)));
+        Assert.Equal(within, ShadowCacheSchedule.WithinTurn(rendered, turnDegrees == 0f ? rendered : current, tolerance));
+        if (tolerance > 0f)
+            Assert.Equal(within, ShadowCacheSchedule.WithinTurn(rendered * 3f, current, tolerance)); // lengths do not matter
+    }
+
+    [Fact]
     public void ACascadeWithoutCastersStaysDisabledWhileCached()
     {
         var planner = new ShadowPlanner();

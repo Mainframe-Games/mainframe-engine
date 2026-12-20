@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace MainframeEngine;
 
 /// <summary>How a directional light's cascades are re-rendered (<see cref="DirectionalLight.CacheMode"/>, ADR 0167).</summary>
@@ -10,7 +12,8 @@ public enum ShadowCacheMode
     /// Cascade 0 renders every frame, the others on a fixed schedule (<see cref="ShadowCacheSchedule"/>: 60 / 30 / 15 / 15 Hz
     /// at 60 fps with four cascades), at most two cascade passes per frame. A cascade between its renders keeps the map and
     /// the matrix it rendered with; its sphere is grown by the camera's travel over its interval, and it re-renders early
-    /// when the camera leaves it anyway, when the light turns, or after <see cref="ShadowSystem.InvalidateShadowCache"/>.
+    /// when the camera leaves it anyway, when the light turns by more than
+    /// <see cref="ShadowSystem.CacheDirectionToleranceDegrees"/>, or after <see cref="ShadowSystem.InvalidateShadowCache"/>.
     /// </summary>
     Staggered,
 }
@@ -66,6 +69,19 @@ public static class ShadowCacheSchedule
         if (count <= 3)
             return frame % 2 == 1;
         return cascade == 2 ? frame % 4 == 1 : frame % 4 == 3;
+    }
+
+    /// <summary>
+    /// Whether light direction <paramref name="current"/> is within <paramref name="toleranceDegrees"/> of
+    /// <paramref name="rendered"/>, the one a cached cascade rendered with; a tolerance of 0 needs the exact direction.
+    /// </summary>
+    public static bool WithinTurn(Vector3 rendered, Vector3 current, float toleranceDegrees)
+    {
+        if (rendered == current)
+            return true;
+        // atan2(|a × b|, a · b): a dot product alone cannot resolve hundredths of a degree in float.
+        return toleranceDegrees > 0f &&
+               MathF.Atan2(Vector3.Cross(rendered, current).Length(), Vector3.Dot(rendered, current)) <= float.DegreesToRadians(toleranceDegrees);
     }
 
     /// <summary>
