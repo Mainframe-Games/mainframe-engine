@@ -26,6 +26,9 @@ public abstract class Light
 
     public Vector3 Position { get; set; }
 
+    /// <summary>The quality caps already logged for this light (<see cref="ShadowPlanner"/>: each one once, issue #303).</summary>
+    internal ShadowCaps LoggedShadowCaps { get; set; }
+
     /// <summary>Light colour as authored (sRGB, like a colour picker); lighting uses <see cref="LinearColor"/>.</summary>
     public Vector3 Color
     {

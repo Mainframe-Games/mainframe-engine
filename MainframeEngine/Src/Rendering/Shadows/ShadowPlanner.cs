@@ -275,6 +275,7 @@ internal sealed class ShadowPlanner
             if (!light.CastsShadows || light.Range <= 0f)
                 continue;
             resolution = Math.Max(resolution, Math.Clamp(Math.Min(light.ShadowResolutionPow2, ResolutionLimit), MinCubeResolution, MaxCubeResolution));
+            ReportCaps(light, light.ShadowResolutionPow2 > ResolutionLimit ? ShadowCaps.Resolution : ShadowCaps.None);
             n++;
         }
 
@@ -310,6 +311,50 @@ internal sealed class ShadowPlanner
             CascadeResolution > 0 ? 1f / CascadeResolution : 0f, AtlasSize > 0 ? 1f / AtlasSize : 0f);
     }
 
+    // The primary directional light's settings the quality limits override.
+    private ShadowCaps CapsOf(DirectionalLight light)
+    {
+        var caps = ShadowCaps.None;
+        if (light.ShadowResolutionPow2 > ResolutionLimit)
+            caps |= ShadowCaps.Resolution;
+        if (light.CascadeCount > CascadeLimit)
+            caps |= ShadowCaps.Cascades;
+        if (light.AngularDistance > 0f && Filter != ShadowFilter.Pcss)
+            caps |= ShadowCaps.SoftShadows;
+        if (light.ContactShadows && !ContactShadows)
+            caps |= ShadowCaps.ContactShadows;
+        return caps;
+    }
+
+    // Logs the caps not yet logged for this light: once each, so a game sees why a setting does nothing (issue #303).
+    private void ReportCaps(Light light, ShadowCaps caps)
+    {
+        var fresh = caps & ~light.LoggedShadowCaps;
+        if (fresh == ShadowCaps.None)
+            return;
+        light.LoggedShadowCaps |= fresh;
+        Log.Warning($"The shadow quality (rendering.shadows, Camera3D.ShadowQualityLimit) caps a {light.GetType().Name}: {DescribeCaps(light, fresh)}");
+    }
+
+    /// <summary>What <paramref name="caps"/> override on <paramref name="light"/>, for the log line.</summary>
+    internal string DescribeCaps(Light light, ShadowCaps caps)
+    {
+        var parts = new List<string>(4);
+        if ((caps & ShadowCaps.Resolution) != 0)
+            parts.Add($"ShadowResolution {light.ShadowResolutionPow2} is limited to {ResolutionLimit}");
+        if (light is DirectionalLight sun)
+        {
+            if ((caps & ShadowCaps.Cascades) != 0)
+                parts.Add($"CascadeCount {sun.CascadeCount} is limited to {CascadeLimit}");
+            if ((caps & ShadowCaps.SoftShadows) != 0)
+                parts.Add($"AngularDistance {sun.AngularDistance:0.##} needs the Pcss filter (it is {Filter})");
+            if ((caps & ShadowCaps.ContactShadows) != 0)
+                parts.Add("ContactShadows are turned off (High allows them)");
+        }
+
+        return string.Join("; ", parts);
+    }
+
     private static bool TryGetView(ICamera camera, out Matrix4x4 projection, out Matrix4x4 inverseView, out float near, out float far)
     {
         projection = camera.ProjectionMatrix;
@@ -329,7 +374,9 @@ internal sealed class ShadowPlanner
         _atlasIsDirectional[k] = directional;
         // A secondary directional light gets one tile of half its resolution (the primary's resolution is per cascade,
         // four of them): a 2048 sun as fill light costs a 1024 tile.
-        var resolution = Math.Min(directional ? light.ShadowResolutionPow2 / 2 : light.ShadowResolutionPow2, ResolutionLimit);
+        var requested = directional ? light.ShadowResolutionPow2 / 2 : light.ShadowResolutionPow2;
+        ReportCaps(light, requested > ResolutionLimit ? ShadowCaps.Resolution : ShadowCaps.None);
+        var resolution = Math.Min(requested, ResolutionLimit);
         _atlasRequests[k] = Math.Clamp(resolution, MinAtlasTile, Math.Max(MinAtlasTile, MaxAtlasSize / 2));
         if (directional)
             Uniforms.DirCodes[index] = k + 2;
@@ -380,6 +427,7 @@ internal sealed class ShadowPlanner
     private void PlanCascades(DirectionalLight light, bool haveCamera, in Matrix4x4 projection, in Matrix4x4 inverseView,
         float near, float far, in Aabb casterBounds)
     {
+        ReportCaps(light, CapsOf(light));
         var rotation = ShadowMath.LightRotation(light.Direction);
         var resolution = Math.Clamp(Math.Min(light.ShadowResolutionPow2, ResolutionLimit), MinCascadeResolution, MaxCascadeResolution);
         Span<float> splits = stackalloc float[ShaderLimits.MaxShadowCascades];

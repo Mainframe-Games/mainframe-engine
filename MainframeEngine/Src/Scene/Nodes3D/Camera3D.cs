@@ -61,6 +61,22 @@ public class Camera3D : Node3D, ICurrentCamera
     [Export]
     public CameraAttributesPractical? Attributes { get; set; }
 
+    /// <summary>
+    /// The highest shadow quality this camera's view renders with (issue #303; default <see cref="ShadowQuality.High"/>: the
+    /// project's <see cref="RenderServer.ShadowQuality"/>). Lower it for a far or overview camera: while this camera's view
+    /// draws the frame's shadows, the shadow system uses the lower of the two levels. Changing the level the shadow pass
+    /// uses re-creates the maps whose size changes, once. <see cref="ShadowQuality.Off"/> is not allowed (the shadow
+    /// system cannot be removed per view).
+    /// </summary>
+    [Export]
+    public ShadowQuality ShadowQualityLimit
+    {
+        get;
+        set => field = value is ShadowQuality.Low or ShadowQuality.Medium or ShadowQuality.High
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "A camera's shadow quality limit is Low, Medium or High.");
+    } = ShadowQuality.High;
+
     /// <summary>True while this is the viewport's active camera.</summary>
     public bool IsActive => ReferenceEquals(GetViewport()?.ActiveCamera3D, this);
 

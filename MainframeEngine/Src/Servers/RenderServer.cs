@@ -198,6 +198,7 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
             {
                 _shadows = new ShadowSystem(vk);
                 _shadows.Apply(ShadowQualitySettings.For(ShadowQuality));
+                _appliedShadowQuality = ShadowQuality;
             }
 
             return _shadows;
@@ -220,10 +221,24 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
                 throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown shadow quality.");
             ShadowsEnabled = value != ShadowQuality.Off; // throws (unchanged) when toggling after visuals exist
             field = value;
-            if (value != ShadowQuality.Off)
-                _shadows?.Apply(ShadowQualitySettings.For(value));
+            if (value != ShadowQuality.Off && _shadows is not null)
+            {
+                _shadows.Apply(ShadowQualitySettings.For(value));
+                _appliedShadowQuality = value;
+            }
         }
     } = ShadowQuality.High;
+
+    // The level last applied to the shadow system: the project's, or lower for a view (Camera3D.ShadowQualityLimit).
+    private ShadowQuality _appliedShadowQuality = ShadowQuality.High;
+
+    /// <summary>
+    /// The shadow quality a view renders with (issue #303): <paramref name="project"/> (<see cref="ShadowQuality"/>), or
+    /// <paramref name="camera"/>'s <see cref="Camera3D.ShadowQualityLimit"/> when lower. A view only lowers the project's
+    /// level: a player's choice stays the ceiling.
+    /// </summary>
+    internal static ShadowQuality ViewShadowQuality(ShadowQuality project, Camera3D? camera) =>
+        camera is not null && camera.ShadowQualityLimit < project ? camera.ShadowQualityLimit : project;
 
     /// <summary>
     /// Screen-space reflections of refracting water (ADR 0173, <c>rendering.waterSsr</c>; default
@@ -613,19 +628,27 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
             return;
         if (viewport.World3D.VisualList.Count == 0 && ReferenceEquals(viewport, _root) && _shadowView is { IsInsideTree: true } sub)
         {
-            if (RenderShadows(vk, sub.World3D, GetRenderCamera(sub, Extent(sub)), EnsureTargets(sub).Draws))
+            if (RenderShadows(vk, sub, sub.World3D, GetRenderCamera(sub, Extent(sub)), EnsureTargets(sub).Draws))
                 _shadowViewRenderedFrame = vk.FrameNumber;
             return;
         }
 
-        RenderShadows(vk, viewport.World3D, GetRenderCamera(viewport, vk.SwapchainExtent), _mainDraws);
+        RenderShadows(vk, viewport, viewport.World3D, GetRenderCamera(viewport, vk.SwapchainExtent), _mainDraws);
     }
 
-    // Records the shadow maps for world as seen by camera; false when there was nothing to do.
-    private bool RenderShadows(IVulkanContext vk, World3D world, ICamera? camera, MeshViewDraws draws)
+    // Records the shadow maps for world as seen by camera (view's); false when there was nothing to do.
+    private bool RenderShadows(IVulkanContext vk, SceneViewport view, World3D world, ICamera? camera, MeshViewDraws draws)
     {
         if (world.VisualList.Count == 0 || Shadows is not { } shadows)
             return false;
+
+        // The view's camera may lower the quality (issue #303); the shadow system changes only when the level does.
+        var quality = ViewShadowQuality(ShadowQuality, view.CameraOverride is null ? view.ActiveCamera3D : null);
+        if (quality != _appliedShadowQuality)
+        {
+            shadows.Apply(ShadowQualitySettings.For(quality));
+            _appliedShadowQuality = quality;
+        }
 
         EnsureResources(world);
         MeshRenderer? meshes = null;
