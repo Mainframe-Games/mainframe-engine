@@ -47,6 +47,9 @@ public struct MeshDrawStats
     /// <summary>Instances outside their visibility range (<see cref="GeometryInstance3D.VisibilityRangeBegin"/>/End).</summary>
     public int OutOfRange;
 
+    /// <summary>Surface instances drawn dithered in a visibility-range fade band (#309, <see cref="VisibilityRangeFadeMode.Self"/>).</summary>
+    public int FadingSurfaceInstances;
+
     /// <summary><see cref="MultiMesh"/> instances in the surface draws submitted (summed over surfaces).</summary>
     public int MultiMeshInstances;
 
@@ -97,6 +100,13 @@ internal struct MeshDrawItem
 
     /// <summary>A GPU instance source's last-frame instances (the prepass's binding 3), else null.</summary>
     public GpuBuffer? PreviousInstances;
+
+    /// <summary>
+    /// The instance dithers in a visibility-range fade band (#309): its draws use the fade pipelines and push
+    /// <see cref="Fade"/>, (fadeIn, fadeOut) of <see cref="GeometryInstance3D.VisibilityFade"/>.
+    /// </summary>
+    public bool Fades;
+    public Vector2 Fade;
 }
 
 /// <summary>One surface of one shadow caster.</summary>
@@ -138,6 +148,10 @@ internal struct ShadowCasterItem
 
     /// <summary>The passes it casts into (ADR 0167): <see cref="MeshRenderer.FinePasses"/>, <see cref="MeshRenderer.CoarsePasses"/> or both.</summary>
     public byte Passes;
+
+    /// <summary>The caster dithers as its lit surface does (#309, <see cref="MeshDrawItem.Fades"/>).</summary>
+    public bool Fades;
+    public Vector2 Fade;
 }
 
 /// <summary>A run of caster instances drawn with one instanced draw in one shadow pass.</summary>
@@ -158,6 +172,10 @@ internal struct ShadowCasterRun
 
     /// <summary>A GPU instance source's commands, else null (an instanced draw of <see cref="InstanceCount"/>).</summary>
     public GpuBuffer? Indirect;
+
+    /// <summary>A fading caster (#309): the fade pipeline, <see cref="Fade"/> pushed at <see cref="ShadowSystem.CasterFadePushOffset"/>.</summary>
+    public bool Fades;
+    public Vector2 Fade;
 }
 
 /// <summary>The sorted draws of one view (main viewport, an offscreen view) for the current frame.</summary>
@@ -910,29 +928,41 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     /// <summary>The pipeline for drawing <paramref name="gpu"/>'s surfaces (cached on the material).</summary>
     /// <param name="prepassed">A scene-pass draw of a surface the depth prepass drew (ADR 0163).</param>
+    /// <param name="fade">
+    /// A fading instance's draw (#309): the fade variant of the <see cref="PipelineKey.SupportsFade"/> sets, looked up in the
+    /// cache rather than on the material (fading instances are few).
+    /// </param>
     private PipelineEntry GetPipeline(MaterialGpu gpu, ShaderSetId shaders, bool mirrored, bool extraPass = false, bool streams = false,
-        bool prepassed = false)
+        bool prepassed = false, bool fade = false)
     {
         // Only the lit shaders (and their prepass) have a variant for the second stream (foliage always reads it; outlines
         // and ids never do).
         streams &= shaders is ShaderSetId.MeshLit or ShaderSetId.MeshDepth;
+        if (fade && PipelineKey.SupportsFade(shaders))
+            return Pipelines.GetOrCreate(MaterialKey(gpu, shaders, mirrored, extraPass, streams, prepassed) with { Fade = true });
         ref var entry = ref gpu.Pipelines[MaterialGpu.PipelineIndex(shaders, extraPass, mirrored, streams, prepassed)];
         if (entry.Pipeline.Handle == 0)
-        {
-            var pass = shaders switch
-            {
-                ShaderSetId.MeshObjectId or ShaderSetId.MeshObjectIdSpatial => _idPassPrototype,
-                ShaderSetId.MeshDepth or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshDepthImpostor or ShaderSetId.MeshDepthSkinned
-                    or ShaderSetId.MeshDepthSpatial => PrepassRenderPass,
-                _ => _ctx.RenderPass,
-            };
-            // A spatial material's own shaders (ADR 0205) key by its shader; the shared ID shaders do not.
-            var userShader = shaders is ShaderSetId.MeshSpatial or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshObjectIdSpatial ? gpu.UserShader : 0;
-            entry = Pipelines.GetOrCreate(PipelineKey.ForMaterial(shaders, gpu.State, mirrored, pass, extraPass, streams, prepassed, userShader));
-        }
-
+            entry = Pipelines.GetOrCreate(MaterialKey(gpu, shaders, mirrored, extraPass, streams, prepassed));
         return entry;
     }
+
+    private PipelineKey MaterialKey(MaterialGpu gpu, ShaderSetId shaders, bool mirrored, bool extraPass, bool streams, bool prepassed)
+    {
+        var pass = shaders switch
+        {
+            ShaderSetId.MeshObjectId or ShaderSetId.MeshObjectIdSpatial => _idPassPrototype,
+            ShaderSetId.MeshDepth or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshDepthImpostor or ShaderSetId.MeshDepthSkinned
+                or ShaderSetId.MeshDepthSpatial => PrepassRenderPass,
+            _ => _ctx.RenderPass,
+        };
+        // A spatial material's own shaders (ADR 0205) key by its shader; the shared ID shaders do not.
+        var userShader = shaders is ShaderSetId.MeshSpatial or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshObjectIdSpatial ? gpu.UserShader : 0;
+        return PipelineKey.ForMaterial(shaders, gpu.State, mirrored, pass, extraPass, streams, prepassed, userShader);
+    }
+
+    /// <summary>Pushes a fading instance's pair (#309) at offset 0 of the scene layouts' push range (<c>MeshFadePush</c>).</summary>
+    private void PushFade(CommandBuffer cb, Vector2 fade) =>
+        _ctx.Vk.CmdPushConstants(cb, _pipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(Vector2), &fade);
 
     // The renderer's depth prepass render pass (ADR 0163; created on first use).
     private RenderPass PrepassRenderPass => (_ctx as IPostProcessHost)?.PrepassRenderPass
@@ -1054,13 +1084,17 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     LodSelection.MaxScale(model), MeshLodThreshold, node.LodBias)
                 : 0f;
             var inRange = node.IsInVisibilityRange(cameraPosition, bounds);
+            // #309: a single instance in a fade band dithers (its multimesh-free StandardMaterial3D surfaces), shadows too.
+            var fade = inRange && multiInstances is null ? node.GetVisibilityFade(cameraPosition, bounds) : new Vector2(1f, 0f);
+            var fades = fade.X < 1f || fade.Y > 0f;
             if (collectCasters && node.CastShadows)
             {
                 // Casters cast where they are drawn, or over their own shadow range (ADR 0179); a coarse caster (a tree's
                 // coarse shadow level, an impostor) also casts into the coarse passes from any distance.
                 var passes = CasterPasses(node.ShadowCasterLod, node.HasShadowRange ? node.IsInShadowRange(cameraPosition, bounds) : inRange);
                 if (passes != 0)
-                    AddCasters(view, node, model, mesh, mirrored, bounds, multiInstances, multiCount, gpuSource, passes, allowedError);
+                    AddCasters(view, node, model, mesh, mirrored, bounds, multiInstances, multiCount, gpuSource, passes, allowedError,
+                        fades && !node.HasShadowRange, fade);
             }
 
             if (!inRange)
@@ -1094,9 +1128,12 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     continue;
                 var lod = gpuSource?.LodOf(s) ?? LodSelection.Select(lods[s], allowedError);
                 nodeLod = Math.Max(nodeLod, lod);
-                var pipeline = GetPipeline(material, material.ColorShaders, mirrored, streams: surfaces[s].HasStreams);
+                var surfaceFades = fades && PipelineKey.SupportsFade(material.ColorShaders);
+                var pipeline = GetPipeline(material, material.ColorShaders, mirrored, streams: surfaces[s].HasStreams, fade: surfaceFades);
                 var item = new MeshDrawItem
                 {
+                    Fades = surfaceFades,
+                    Fade = surfaceFades ? fade : default,
                     Node = node,
                     Model = model,
                     Mesh = mesh,
@@ -1123,6 +1160,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 }
 
                 Stats.SurfaceInstances++;
+                if (surfaceFades)
+                    Stats.FadingSurfaceInstances++;
                 if (lod != 0)
                     Stats.LodSurfaceInstances++;
                 Stats.MultiMeshInstances += (int)multiCount;
@@ -1137,9 +1176,13 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 var material = extra.Material;
                 if (material.NeedsStreams)
                     mesh.EnsureStreams();
-                var pipeline = GetPipeline(material, material.ColorShaders, mirrored, extraPass: true, streams: surfaces[extra.Surface].HasStreams);
+                var extraFades = fades && PipelineKey.SupportsFade(material.ColorShaders);
+                var pipeline = GetPipeline(material, material.ColorShaders, mirrored, extraPass: true, streams: surfaces[extra.Surface].HasStreams,
+                    fade: extraFades);
                 var item = new MeshDrawItem
                 {
+                    Fades = extraFades,
+                    Fade = extraFades ? fade : default,
                     Node = node,
                     Model = model,
                     Mesh = mesh,
@@ -1201,7 +1244,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     // One caster item per shadow-casting surface of node.
     private static void AddCasters(MeshViewDraws view, GeometryInstance3D node, in Matrix4x4 model, MeshGpu mesh, bool mirrored, in Aabb bounds,
-        GpuBuffer? multiInstances, uint multiCount, MultiMeshGpu? gpuSource, byte passes, float allowedError)
+        GpuBuffer? multiInstances, uint multiCount, MultiMeshGpu? gpuSource, byte passes, float allowedError, bool fades, Vector2 fade)
     {
         var materials = node.GpuMaterials;
         var surfaces = mesh.Surfaces;
@@ -1219,7 +1262,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             var spatial = m.SpatialCaster; // ADR 0205: its vertex() and alpha scissor run in the shadow pass
             var cutout = m.State.Alpha == AlphaMode.Cutout || foliage || impostor || spatial ? m : null;
             var lod = gpuSource?.LodOf(s) ?? LodSelection.Select(lods[s], allowedError);
-            view.Casters.Add(CasterKey(cull, mirrored, cutout?.Id ?? 0, mesh.Id, s, lod),
+            var surfaceFades = fades && PipelineKey.SupportsFade(m.ColorShaders); // as its lit surface (#309)
+            view.Casters.Add(CasterKey(cull, mirrored, cutout?.Id ?? 0, mesh.Id, s, lod, surfaceFades),
                 new ShadowCasterItem
                 {
                     Node = node,
@@ -1238,6 +1282,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     InstanceCount = multiCount,
                     Indirect = gpuSource?.Indirect,
                     Passes = passes,
+                    Fades = surfaceFades,
+                    Fade = surfaceFades ? fade : default,
                 });
             casts = true;
         }
@@ -1263,11 +1309,11 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     };
 
     /// <summary>
-    /// Caster sort key: <c>[cull 2][mirrored 1][cutout material 20][mesh 20][surface 12][lod 3]</c>: opaque casters
-    /// (material 0) first, so pipelines and material sets change as rarely as possible.
+    /// Caster sort key: <c>[fade 1][cull 2][mirrored 1][cutout material 20][mesh 20][surface 12][lod 3]</c>: opaque casters
+    /// (material 0) first, so pipelines and material sets change as rarely as possible; fading casters (#309) last.
     /// </summary>
-    internal static ulong CasterKey(CullMode cull, bool mirrored, int cutoutMaterialId, int meshId, int surface, int lod = 0) =>
-        ((ulong)cull & 0x3) << 56 | (mirrored ? 1ul << 55 : 0ul) | ((ulong)(uint)cutoutMaterialId & 0xFFFFF) << 35 |
+    internal static ulong CasterKey(CullMode cull, bool mirrored, int cutoutMaterialId, int meshId, int surface, int lod = 0, bool fades = false) =>
+        (fades ? 1ul << 58 : 0ul) | ((ulong)cull & 0x3) << 56 | (mirrored ? 1ul << 55 : 0ul) | ((ulong)(uint)cutoutMaterialId & 0xFFFFF) << 35 |
         ((ulong)(uint)meshId & 0xFFFFF) << 15 | ((ulong)(uint)surface & 0xFFF) << 3 | ((ulong)(uint)lod & 0x7);
 
     internal static float Determinant3(in Matrix4x4 m) =>
@@ -1390,6 +1436,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var frame = _ctx.Frame;
         PipelineBuilder.SetViewport(vk, cb, frame.Extent, flipY: true);
         frame.Bind(cb, _pipelineLayout, _shadowDescriptors);
+        PushFade(cb, new Vector2(1f, 0f)); // #309: Mesh(Depth).vk.frag read the pair under kFade, which validation counts as a use
 
         var instanceHandle = instanceBuffer.Handle;
         var zero = 0ul;
@@ -1422,7 +1469,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             // ADR 0207: a skinned instance's previous pose comes from last frame's skinned vertices (binding 5).
             var skinned = item.Mesh.Skin is not null && !range.HasStreams && material.DepthShaders == ShaderSetId.MeshDepth;
             var pipeline = GetPipeline(material, skinned ? ShaderSetId.MeshDepthSkinned : material.DepthShaders, item.Mirrored,
-                streams: range.HasStreams).Pipeline;
+                streams: range.HasStreams, fade: item.Fades).Pipeline;
             if (pipeline.Handle != boundPipeline.Handle)
             {
                 vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
@@ -1465,6 +1512,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 boundPrevious = previousInstances;
             }
 
+            if (item.Fades)
+                PushFade(cb, item.Fade);
             if (item.Indirect is not null)
                 DrawIndirect(vk, cb, item.Indirect, item.Surface);
             else if (item.Instances is not null)
@@ -1488,6 +1537,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var frame = _ctx.Frame;
         PipelineBuilder.SetViewport(vk, cb, frame.Extent, flipY: true);
         frame.Bind(cb, _pipelineLayout, _shadowDescriptors);
+        PushFade(cb, new Vector2(1f, 0f)); // #309: Mesh(Depth).vk.frag read the pair under kFade, which validation counts as a use
 
         var instanceHandle = instanceBuffer.Handle;
         var zero = 0ul;
@@ -1521,7 +1571,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             var pipeline = shaders == ShaderSetId.MeshObjectId ? GetPipeline(item.Material, item.Material.IdShaders, item.Mirrored).Pipeline
                 : sceneShaders == ShaderSetId.MeshWaterScene ? GetPipeline(item.Material, sceneShaders, item.Mirrored, extraPass: item.Extra).Pipeline
                 : view.Prepassed && !item.Extra && item.Material.Prepassable
-                    ? GetPipeline(item.Material, item.Material.ColorShaders, item.Mirrored, streams: item.Mesh.Surfaces[item.Surface].HasStreams, prepassed: true).Pipeline
+                    ? GetPipeline(item.Material, item.Material.ColorShaders, item.Mirrored, streams: item.Mesh.Surfaces[item.Surface].HasStreams, prepassed: true,
+                        fade: item.Fades).Pipeline
                     : item.Pipeline.Pipeline;
             if (pipeline.Handle != boundPipeline.Handle)
             {
@@ -1579,6 +1630,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
             var range = item.Mesh.Range(item.Surface, item.Lod);
             var drawInstances = item.Instances is not null ? item.InstanceCount : (uint)(end - i);
+            if (item.Fades && shaders != ShaderSetId.MeshObjectId)
+                PushFade(cb, item.Fade);
             if (item.Indirect is not null)
                 DrawIndirect(vk, cb, item.Indirect, item.Surface);
             else if (item.Instances is not null)
@@ -1636,7 +1689,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     private static bool SameDraw(ref MeshDrawItem a, ref MeshDrawItem b) =>
         a.Instances is null && b.Instances is null && ReferenceEquals(a.Mesh, b.Mesh) && a.Surface == b.Surface && a.Lod == b.Lod && ReferenceEquals(a.Material, b.Material) &&
-        a.Pipeline.Pipeline.Handle == b.Pipeline.Pipeline.Handle && a.Extra == b.Extra;
+        a.Pipeline.Pipeline.Handle == b.Pipeline.Pipeline.Handle && a.Extra == b.Extra && a.Fades == b.Fades && a.Fade == b.Fade;
 
     /// <summary>
     /// Culls the view's casters against one shadow pass (its light frustum, and the light's sphere when it has a range)
@@ -1727,6 +1780,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 FirstInstance = own ? 0 : first + (uint)written,
                 InstanceCount = own ? item.InstanceCount : 1,
                 Indirect = own ? item.Indirect : null,
+                Fades = item.Fades,
+                Fade = item.Fade,
             };
             Stats.ShadowInstances += own ? (int)item.InstanceCount : 1;
             if (!own)
@@ -1787,7 +1842,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             var spatial = run.Spatial ? run.Cutout?.Spatial : null;
             var pipeline = spatial is not null
                 ? SpatialCasterPipeline(spatial.Shader, point, run.Cull, run.Mirrored)
-                : _shadows.GetInstancedCasterPipeline(point, run.Cull, run.Mirrored, run.Cutout is not null, run.Foliage, run.Impostor);
+                : _shadows.GetInstancedCasterPipeline(point, run.Cull, run.Mirrored, run.Cutout is not null, run.Foliage, run.Impostor, run.Fades);
             if (pipeline.Handle != bound.Handle)
             {
                 vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
@@ -1816,6 +1871,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 boundMesh = run.Mesh;
             }
 
+            if (run.Fades) // #309: the caster layouts of a kind share the range that holds the pair
+                _shadows.PushCasterFade(cb, point, run.Fade);
+
             var range = run.Mesh.Range(run.Surface, run.Lod);
             if (run.Indirect is not null)
                 DrawIndirect(vk, cb, run.Indirect, run.Surface);
@@ -1827,7 +1885,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     private static bool SameCaster(ref ShadowCasterItem a, ref ShadowCasterItem b) =>
         a.Instances is null && b.Instances is null && ReferenceEquals(a.Mesh, b.Mesh) && a.Surface == b.Surface && a.Lod == b.Lod && a.Cull == b.Cull && a.Mirrored == b.Mirrored &&
-        ReferenceEquals(a.Cutout, b.Cutout);
+        ReferenceEquals(a.Cutout, b.Cutout) && a.Fades == b.Fades && a.Fade == b.Fade;
 
     // ── IPipelineFactory ───────────────────────────────────────────────────────
 
@@ -1852,7 +1910,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             DepthTest = !key.NoDepthTest,
             DepthWrite = key.DepthWrite,
             // ADR 0163: a prepassed surface lands on its own prepass depth; a cutout only where the prepass kept it.
-            DepthCompare = key.Prepassed ? key.Alpha == AlphaMode.Cutout ? CompareOp.Equal : DepthConvention.CloserOrEqual
+            // #309: a prepassed fading surface likewise lands only where the prepass's dither kept it (and still discards).
+            DepthCompare = key.Prepassed ? key.Alpha == AlphaMode.Cutout || key.Fade ? CompareOp.Equal : DepthConvention.CloserOrEqual
                 : key.ExtraPass ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
             Blend = key.Alpha != AlphaMode.Blend || key.Shaders == ShaderSetId.MeshObjectId ? BlendMode.Opaque
                 // ADR 0173: refracting water composes the scene behind it itself; its alpha marks TAA's reactivity.
@@ -1872,13 +1931,23 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         // keeps early depth testing on); 1: multiply the albedo by the vertex colour (Mesh.vk.frag, second-stream surfaces).
         var streams = key.VertexLayout == VertexLayoutId.MeshInstancedExt;
         var alphaMode = key.Prepassed && key.Alpha == AlphaMode.Cutout ? AlphaMode.Opaque : key.Alpha;
-        var constants = stackalloc int[2] { (int)alphaMode, streams ? 1 : 0 };
-        var entries = stackalloc SpecializationMapEntry[2]
+        // 2 (Mesh.vk.frag, fade pipelines only): dither by the pushed fade pair (#309). Prepassed ones keep the discard
+        // as well as the EQUAL test: a stand-in coplanar with the instance it replaces has the same depth.
+        var fadeConstant = key.Fade;
+        var constants = stackalloc int[3] { (int)alphaMode, streams ? 1 : 0, 1 };
+        var entries = stackalloc SpecializationMapEntry[3]
         {
             new() { ConstantID = 0, Offset = 0, Size = sizeof(int) },
             new() { ConstantID = 1, Offset = sizeof(int), Size = sizeof(int) },
+            new() { ConstantID = 2, Offset = 2 * sizeof(int), Size = sizeof(int) },
         };
-        var specialization = new SpecializationInfo { MapEntryCount = 2, PMapEntries = entries, DataSize = 2 * sizeof(int), PData = constants };
+        var specialization = new SpecializationInfo
+        {
+            MapEntryCount = fadeConstant ? 3u : 2u,
+            PMapEntries = entries,
+            DataSize = (fadeConstant ? 3u : 2u) * sizeof(int),
+            PData = constants,
+        };
         var fragment = key.Shaders switch
         {
             ShaderSetId.MeshObjectId => "Shaders/Mesh/MeshId.vk.frag.spv",
@@ -1919,7 +1988,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             : streams ? VertexLayouts.MeshInstancedExtBindings : VertexLayouts.MeshInstancedBindings;
         return PipelineBuilder.Create(_ctx, state, LayoutFor(key.Shaders), new RenderPass(key.RenderPass),
             vertex, fragment, bindings, attributes,
-            $"mesh ({key.Shaders}, {key.Alpha}, cull {key.Cull}{(key.Mirrored ? ", mirrored" : "")}{(key.ExtraPass ? ", extra pass" : "")}{(streams ? ", streams" : "")}{(key.Prepassed ? ", prepassed" : "")})",
+            $"mesh ({key.Shaders}, {key.Alpha}, cull {key.Cull}{(key.Mirrored ? ", mirrored" : "")}{(key.ExtraPass ? ", extra pass" : "")}{(streams ? ", streams" : "")}{(key.Prepassed ? ", prepassed" : "")}{(key.Fade ? ", fade" : "")})",
             &specialization);
     }
 
@@ -1946,13 +2015,21 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var impostor = key.Shaders == ShaderSetId.MeshDepthImpostor;
         var skinned = key.Shaders == ShaderSetId.MeshDepthSkinned; // ADR 0207: last frame's skinned position at binding 5
         var streams = key.VertexLayout == VertexLayoutId.MeshInstancedExt;
-        var constants = stackalloc int[2] { (int)key.Alpha, streams ? 1 : 0 };
-        var entries = stackalloc SpecializationMapEntry[2]
+        // 2 (MeshDepth.vk.frag, fade pipelines only): dither by the pushed fade pair (#309).
+        var constants = stackalloc int[3] { (int)key.Alpha, streams ? 1 : 0, 1 };
+        var entries = stackalloc SpecializationMapEntry[3]
         {
             new() { ConstantID = 0, Offset = 0, Size = sizeof(int) },
             new() { ConstantID = 1, Offset = sizeof(int), Size = sizeof(int) },
+            new() { ConstantID = 2, Offset = 2 * sizeof(int), Size = sizeof(int) },
         };
-        var specialization = new SpecializationInfo { MapEntryCount = 2, PMapEntries = entries, DataSize = 2 * sizeof(int), PData = constants };
+        var specialization = new SpecializationInfo
+        {
+            MapEntryCount = key.Fade ? 3u : 2u,
+            PMapEntries = entries,
+            DataSize = (key.Fade ? 3u : 2u) * sizeof(int),
+            PData = constants,
+        };
         var vertex = foliage ? "Shaders/Foliage/FoliageDepth.vk.vert.spv"
             : impostor ? "Shaders/Impostor/ImpostorDepth.vk.vert.spv"
             : skinned ? "Shaders/Mesh/MeshDepthSkinned.vk.vert.spv"
@@ -1967,7 +2044,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         return PipelineBuilder.Create(_ctx, state, _pipelineLayout, new RenderPass(key.RenderPass), vertex, fragment,
             foliage ? VertexLayouts.DepthFoliageBindings : skinned ? VertexLayouts.DepthSkinnedBindings
                 : streams ? VertexLayouts.DepthExtBindings : VertexLayouts.DepthBindings, attributes,
-            $"mesh prepass ({key.Shaders}, {key.Alpha}, cull {key.Cull}{(key.Mirrored ? ", mirrored" : "")}{(streams ? ", streams" : "")})",
+            $"mesh prepass ({key.Shaders}, {key.Alpha}, cull {key.Cull}{(key.Mirrored ? ", mirrored" : "")}{(streams ? ", streams" : "")}{(key.Fade ? ", fade" : "")})",
             &specialization);
     }
 

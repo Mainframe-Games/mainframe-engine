@@ -1,7 +1,8 @@
 // StandardMaterial3D (Blinn-Phong, unshaded or PBR): set 0 frame + lights + sky lighting, set 1 shadows, set 2 material.
 // Linear HDR output, fogged (fog.slang). Opaque and cutout surfaces take the screen-space AO (ADR 0165; exactly 1
 // without SSAO); blended ones are not in the depth prepass, so the AO under them belongs to what is behind. Opaque and
-// cutout surfaces apply the decals of their instance's mask (decals.slang, G6.5) before lighting.
+// cutout surfaces apply the decals of their instance's mask (decals.slang, G6.5) before lighting. Fading instances
+// dither out (kFade, visibility_fade.slang).
 #include "frame.slang"
 #include "shadows.slang"
 #define MF_SCREEN_REFLECTIONS // ADR 0299
@@ -10,6 +11,7 @@
 #include "fog.slang"
 #include "terrain_macro.slang"
 #include "decals.slang"
+#include "alpha_dither.slang"
 
 // AlphaMode of the pipeline: opaque pipelines never discard (early depth test stays on).
 [vk::constant_id(0)] const int kAlphaMode = kAlphaOpaque;
@@ -17,6 +19,12 @@
 // Surfaces with the second vertex stream (MeshExt.vk.vert): the albedo is multiplied by the vertex colour. Without it
 // the colour input is a constant white that is never read, so other surfaces shade bit-exactly as before.
 [vk::constant_id(1)] const bool kVertexColor = false;
+
+// A fading instance's pipeline (#309, visibility_fade.slang): its pixels dither by the pushed fade pair, prepassed or
+// not (the same threshold as the prepass: a coplanar stand-in passes the EQUAL test on the other's pixels too).
+[vk::constant_id(2)] const bool kFade = false;
+
+[[vk::push_constant]] ConstantBuffer<MeshFadePush> meshFade;
 
 struct FsIn
 {
@@ -30,6 +38,8 @@ struct FsIn
 [shader("fragment")]
 float4 main(FsIn input, float4 fragCoord : SV_Position, bool frontFacing : SV_IsFrontFace) : SV_Target0
 {
+    if (kFade && !visibilityFadeKeeps(meshFade.fade, ditherThreshold(fragCoord.xy)))
+        discard;
     float2 uv = materialUv(input.inUV);
     float2 duvdx = materialGrad(ddx(uv)); // ADR 0174: the output resolution's mip under upscaling
     float2 duvdy = materialGrad(ddy(uv));

@@ -114,6 +114,12 @@ public enum ShaderSetId : byte
 /// A blended surface that writes its own depth and motion vectors before TAA (<see cref="MaterialRenderState.OutputsDepthAndVelocity"/>):
 /// it blends without TAA's presence mark.
 /// </param>
+/// <param name="Fade">
+/// A fading instance's draw (#309, <see cref="VisibilityRangeFadeMode.Self"/>; <see cref="SupportsFade"/> shader sets):
+/// the fragment shader dithers by the pushed fade pair (<c>include/visibility_fade.slang</c>). A prepassed one also tests
+/// EQUAL, like a prepassed cutout, but keeps its discard: a stand-in coplanar with the instance it replaces has the same
+/// depth, so EQUAL alone would let it cover the other's pixels.
+/// </param>
 public readonly record struct PipelineKey(
     ShaderSetId Shaders,
     VertexLayoutId VertexLayout,
@@ -126,8 +132,16 @@ public readonly record struct PipelineKey(
     bool Prepassed = false,
     bool NoDepthTest = false,
     int UserShader = 0,
-    bool DepthAndVelocity = false)
+    bool DepthAndVelocity = false,
+    bool Fade = false)
 {
+    /// <summary>
+    /// True for the shader sets with a fade variant (#309): those of <c>Mesh.vk.frag</c> (lit, unshaded, outlines) and
+    /// <c>MeshDepth.vk.frag</c> (their prepass). Other sets switch at the outer edges of the fade bands.
+    /// </summary>
+    public static bool SupportsFade(ShaderSetId shaders) =>
+        shaders is ShaderSetId.MeshLit or ShaderSetId.MeshOutline or ShaderSetId.MeshDepth or ShaderSetId.MeshDepthSkinned;
+
     /// <summary>
     /// The key for drawing a material's surfaces with <paramref name="shaders"/> into <paramref name="renderPass"/>.
     /// The object-ID shaders never blend (integer target) and always write depth, so blended materials share the
