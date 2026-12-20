@@ -137,7 +137,9 @@ internal sealed class InputRouter : IDisposable
 
     private void OnMouseMove(IMouse mouse, Vector2 position)
     {
-        _mouseMotion.Relative = _lastMousePosition is { } last ? position - last : Vector2.Zero;
+        // Captured but unfocused (InputState.AppliedMouseMode is Visible): a pointer moving over the window is not mouse look.
+        var suspended = _tree.Input.MouseMode == MouseMode.Captured && !_tree.Input.IsWindowFocused;
+        _mouseMotion.Relative = _lastMousePosition is { } last && !suspended ? position - last : Vector2.Zero;
         _mouseMotion.Position = position;
         _lastMousePosition = position;
         _pointerPosition = mouse.Cursor.CursorMode is CursorMode.Raw or CursorMode.Disabled ? null : position;

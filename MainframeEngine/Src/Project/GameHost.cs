@@ -576,6 +576,10 @@ public class GameHost : Engine
         };
     }
 
+    /// <summary>Whether the game asks for focus as it starts: an interactive run (not <c>--hidden</c>, no <c>--max-frames</c>) whose window does not have it.</summary>
+    internal static bool ShouldGrabFocusAtStart(GameHostOptions options, bool focused) =>
+        !focused && !options.Hidden && options.MaxFrames == 0;
+
     /// <summary>
     /// Whether a <c>--record</c> run that ended with <paramref name="result"/> must exit non-zero: only an offline run
     /// (a capture script or CI job whose whole purpose is the file) whose recording ended with an error, or whose
@@ -622,6 +626,10 @@ public class GameHost : Engine
         {
             _startPending = false;
             DiscardFrameDelta();
+            // #314: a game started from a shell that is not in front opens behind it; ask to come forward once (not for
+            // hidden or frame-limited runs, which are automation and must not steal focus).
+            if (ShouldGrabFocusAtStart(HostOptions, Tree.Input.IsWindowFocused))
+                Tree.Window?.GrabFocus();
             if (!StartCommandLineRecording())
             {
                 Quit(ExitCode.Error);

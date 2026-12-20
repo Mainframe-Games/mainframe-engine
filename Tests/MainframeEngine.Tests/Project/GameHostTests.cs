@@ -5,6 +5,16 @@ namespace MainframeEngine.Tests.Project;
 public sealed class GameHostUiOptionsTests
 {
     [Fact]
+    public void AnInteractiveRunWithoutFocusAsksForItAtStart()
+    {
+        // #314: only a player's run grabs focus; automation (hidden, frame-limited) never steals it.
+        Assert.True(GameHost.ShouldGrabFocusAtStart(new GameHostOptions(), focused: false));
+        Assert.False(GameHost.ShouldGrabFocusAtStart(new GameHostOptions(), focused: true));
+        Assert.False(GameHost.ShouldGrabFocusAtStart(new GameHostOptions { Hidden = true }, focused: false));
+        Assert.False(GameHost.ShouldGrabFocusAtStart(new GameHostOptions { MaxFrames = 10 }, focused: false));
+    }
+
+    [Fact]
     public void HotReloadWatchesTheGameAssembliesContentSource()
     {
         // The test assembly carries no MainframeContentSource; the engine assembly does in Debug.

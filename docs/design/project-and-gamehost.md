@@ -391,6 +391,14 @@ maximize or restore. Silk.NET 2.23's own `WindowState.Fullscreen` is exclusive (
 `WindowState.Normal` only restores, which does not leave fullscreen. The `Fullscreen` shortcut means borderless.
 `IWindowControl.VSync` forwards to `IRenderer.VSync` and `IWindowControl.MaxFps` to `Engine.MaxFPS`.
 
+**Focus (#314).** `IWindowControl.GrabFocus()` raises the window and asks for keyboard focus (`SDL_RaiseWindow`, which
+activates the app on macOS) and `RequestAttention()` flashes it until it is focused (`SDL_FlashWindow`: the Dock icon
+bounces, the taskbar button flashes). `GameHost` calls `GrabFocus` once on its first update when the window does not
+have focus and the run is a player's (not `--hidden`, no `--max-frames`), so a game started from a shell that is not in
+front comes forward. macOS 14+ may refuse an app that is not in front (cooperative activation), so the window can
+still open behind; then capture waits for focus ([Cameras & input → Window focus](cameras-and-input.md#input)).
+Games hear focus changes through `SceneTree.WindowFocusChanged` and read `Input.IsWindowFocused`.
+
 **Files dropped from the OS.** `SceneTree.FilesDropped` (Godot's `Window.files_dropped`) is raised once per drop with
 every path and the pointer's position in window points (`FilesDroppedEvent`). It comes from SDL's `DROPFILE` events,
 which Silk.NET collects until `DROPCOMPLETE` and raises as `IWindow.FileDrop`; SDL gives no position, so the engine reads

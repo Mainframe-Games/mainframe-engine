@@ -515,6 +515,9 @@ public abstract class Engine : IDisposable
         Action<bool>? confineMouse = Tree.Window is SilkWindowControl windowControl ? windowControl.SetMouseConfined : null;
         _inputRouter = new InputRouter(InputContext, Tree, confineMouse);
         Tree.Input.MouseModeChanged = _inputRouter.ApplyMouseMode; // ADR 0125
+        // #314: focus state for games; capture waits for focus (a window opened behind another app starts unfocused).
+        Tree.Input.SetWindowFocused(Tree.Window is not SilkWindowControl focusSource || focusSource.HasInputFocus);
+        Window.FocusChanged += Tree.NotifyWindowFocusChanged;
         foreach (var keyboard in InputContext.Keyboards)
             keyboard.KeyDown += OnEngineKeyDown;
 
@@ -861,6 +864,8 @@ public abstract class Engine : IDisposable
         if (!_quitRequested && !(EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames))
             Tree.NotifyCloseRequested(); // the user closed the window: the game's last chance to save (Godot's close request; not on Quit)
         Tree.Input.MouseModeChanged = null;
+        if (Window is not null)
+            Window.FocusChanged -= Tree.NotifyWindowFocusChanged;
         _inputRouter?.Dispose();
         _inputRouter = null;
         if (InputContext is not null)

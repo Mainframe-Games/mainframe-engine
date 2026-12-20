@@ -184,6 +184,12 @@ public sealed class InputState
     /// keeps it in the window and reports unbounded relative motion (<see cref="InputEventMouseMotion.Relative"/>), for
     /// mouse look; the game UI ignores the mouse meanwhile. The engine applies the mode to the window's mice.
     /// </summary>
+    /// <remarks>
+    /// Capture holds only while the window has focus (<see cref="IsWindowFocused"/>, as in Godot): without it the OS
+    /// cursor is shown and free, and mouse motion reports no relative motion, but this property keeps reading
+    /// <see cref="MouseMode.Captured"/>. Capture comes back when the window regains focus (a click into it, or switching
+    /// back to it), so a game that captures in <see cref="Node.OnReady"/> never traps the cursor over another app.
+    /// </remarks>
     public MouseMode MouseMode
     {
         get => _mouseMode;
@@ -192,12 +198,39 @@ public sealed class InputState
             if (_mouseMode == value)
                 return;
             _mouseMode = value;
-            MouseModeChanged?.Invoke(value);
+            MouseModeChanged?.Invoke(AppliedMouseMode);
         }
     }
 
-    /// <summary>Raised when <see cref="MouseMode"/> changes; the engine sets the OS cursor mode from it.</summary>
+    /// <summary>
+    /// Whether the window has keyboard focus (Godot's <c>Window.has_focus</c>); true without a window. Changes raise
+    /// <see cref="SceneTree.WindowFocusChanged"/>. Losing focus releases everything held (<see cref="ReleaseAll"/>) and
+    /// suspends <see cref="MouseMode.Captured"/> until focus returns.
+    /// </summary>
+    public bool IsWindowFocused { get; private set; } = true;
+
+    /// <summary>The mode the OS cursor is in: <see cref="MouseMode"/>, except Visible while capture waits for focus.</summary>
+    internal MouseMode AppliedMouseMode => _mouseMode == MouseMode.Captured && !IsWindowFocused ? MouseMode.Visible : _mouseMode;
+
+    /// <summary>Raised with <see cref="AppliedMouseMode"/> when it may have changed; the engine sets the OS cursor mode from it.</summary>
     internal Action<MouseMode>? MouseModeChanged { get; set; }
+
+    /// <summary>
+    /// Records whether the window has focus (<see cref="SceneTree.NotifyWindowFocusChanged"/>; the engine at load). On
+    /// loss nothing stays held: a key released in another app never sends its key-up here (Godot's
+    /// <c>release_pressed_events</c>). False when nothing changed.
+    /// </summary>
+    internal bool SetWindowFocused(bool focused)
+    {
+        if (IsWindowFocused == focused)
+            return false;
+        IsWindowFocused = focused;
+        if (!focused)
+            ReleaseAll();
+        if (_mouseMode == MouseMode.Captured)
+            MouseModeChanged?.Invoke(AppliedMouseMode);
+        return true;
+    }
 
     private MouseMode _mouseMode;
 
@@ -474,6 +507,9 @@ public static class Input
                 state.MouseMode = value;
         }
     }
+
+    /// <summary>Whether the window has keyboard focus (see <see cref="InputState.IsWindowFocused"/>). True outside a running engine.</summary>
+    public static bool IsWindowFocused => Current?.IsWindowFocused ?? true;
 
     public static void ActionPress(string action, float strength = 1f) => Current?.ActionPress(action, strength);
 

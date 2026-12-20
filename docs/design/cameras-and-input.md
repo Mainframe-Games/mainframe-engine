@@ -131,6 +131,19 @@ Silk's `CursorMode.Raw` (SDL relative mode; Silk accumulates SDL's `xrel`/`yrel`
 mode releases it. Every change resets the router's last position, so the first motion after a switch reports no jump. The game
 UI already ignores the mouse in Raw mode (`UiServer.MouseIsRaw`).
 
+**Window focus (#314).** `InputState.IsWindowFocused` (static `Input.IsWindowFocused`; true without a window) follows
+SDL's keyboard focus, read from the window flags at load and then from `IWindow.FocusChanged`;
+`SceneTree.WindowFocusChanged` raises each change. As in Godot, losing focus releases everything held
+(`InputState.ReleaseAll`, Godot's `release_pressed_events`: a key released in another app never sends its key-up here)
+and frees a captured cursor, while `MouseMode` keeps reading `Captured`: the engine applies
+`InputState.AppliedMouseMode`, which is `Visible` while capture waits for focus, and mouse motion over the unfocused
+window reports no `Relative`. Capture comes back when focus does (a click into the window, or switching back to it), so
+a game that captures in `OnReady` cannot trap the cursor over another app, even when its window opens behind one. A
+game shows its own "click to play" with `Input.MouseMode == MouseMode.Captured && !Input.IsWindowFocused`. Godot and
+Unreal re-capture on focus-in rather than on the next click; on macOS the click that activates a window is not
+delivered to it (SDL's `SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH` is off), so waiting for a click would take two. The click
+that focuses a window on Windows reaches the game, captured; Unreal consumes it, the engine does not.
+
 ### Rebinding (G4.4)
 
 Players rebind actions at run time through `InputMap` (the running map is `Input.Map`; keep a `Clone()` of the
