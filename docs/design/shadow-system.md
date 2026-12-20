@@ -129,8 +129,17 @@ matrix, its depth range and whether it had casters (`ShadowPlanner`'s cache), an
   5.6 m for a sphere 80 m ahead over 4 frames); never cascade 0. The margin is a constant per cascade, so the texel grid
   stays put between renders (no shimmer).
 - **Early re-render.** A cascade renders before it is due when the current slice's sphere leaves the one it rendered
-  (a faster camera, a cut, a teleport), and every cascade re-renders when the light turns, the resolution, cascade count,
-  splits or layers change, or after `ShadowSystem.InvalidateShadowCache()`.
+  (a faster camera, a cut, a teleport), or when the light has turned since it rendered by more than
+  `ShadowSystem.CacheDirectionToleranceDegrees`; every cascade re-renders when the resolution, cascade count, splits or
+  layers change, or after `ShadowSystem.InvalidateShadowCache()`.
+- **A turning sun (#302).** Each cached cascade keeps the light direction it rendered with and is compared with the
+  current one (`ShadowCacheSchedule.WithinTurn`: `atan2(|a × b|, a · b)`, which resolves hundredths of a degree where a
+  float dot product cannot). The tolerance defaults to 0, so any turn re-renders every cascade. With a small tolerance
+  such as 0.05° a day–night cycle that turns the sun every frame keeps the schedule: cascades still re-render on it
+  with the current direction, so a cascade is out by at most the sun's turn over its interval (4 frames), and only
+  one left past the tolerance re-renders early. Unreal's virtual shadow maps drop the whole directional cache on any
+  turn (Fortnite turns directional caching off instead); stepping the sun is the usual workaround. The tolerance does
+  that per cascade, in the engine.
 - **GPU.** Cascade layers get one barrier each: only the layers that render are discarded (`Undefined`) and written; the
   others stay in `DEPTH_STENCIL_READ_ONLY_OPTIMAL`.
 - **Stale casters.** A moving caster lags in a cached cascade by up to its interval (67 ms for cascades 2–3: wind sway
@@ -450,6 +459,7 @@ Shadows are optional:
 | `MaxAtlasSize` | 4096 | power of two, ≥ 512 |
 | `ContactShadows` | true | lights may use contact shadows (`High`) |
 | `CacheMaxSpeed`, `CacheMaxTurnRate` | 10, 60 | camera speed (m/s) and turn rate (°/s) a staggered cascade's margin allows for |
+| `CacheDirectionToleranceDegrees` | 0 | how far the light may turn before a staggered cascade re-renders early (0.05° for a day–night cycle) |
 | `InvalidateShadowCache()` | — | re-render the cached cascades and the far shadow (camera cuts, static edits) |
 | `RenderedCascades`, `CachedCascades`, `FarShadowRendered` | — | the last frame's staggered schedule |
 | `CascadeLimit` | 4 | caps each directional light's `CascadeCount` (1–4) |
