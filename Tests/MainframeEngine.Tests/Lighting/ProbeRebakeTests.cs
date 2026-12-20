@@ -62,10 +62,11 @@ public class ProbeRebakeTests
 
     private static void Run(ProbeRebaker rebaker)
     {
-        for (var i = 0; i < 100_000 && !rebaker.IsIdle; i++)
+        // Each frame waits for its batch, so the loop ends on progress, not on how fast the runner's workers are.
+        for (var i = 0; i < 10_000 && !rebaker.IsIdle; i++)
         {
             rebaker.Frame();
-            Thread.Yield();
+            rebaker.WaitForBatch();
         }
 
         Assert.True(rebaker.IsIdle);

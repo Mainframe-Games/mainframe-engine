@@ -229,6 +229,9 @@ internal sealed class ProbeRebaker : IJobChunk
         _handle = _jobs.Schedule(count, this, default, Marker);
     }
 
+    /// <summary>Waits for the batch in flight (helping trace it), so the next <see cref="Frame"/> moves on. Tests.</summary>
+    internal void WaitForBatch() => _handle.Complete();
+
     /// <summary>Finishes the batch in flight and drops the work set (the probes it had not published keep their values). Main thread.</summary>
     public void Complete()
     {
