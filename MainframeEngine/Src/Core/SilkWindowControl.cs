@@ -111,6 +111,22 @@ internal sealed unsafe class SilkWindowControl(IWindow window, Engine? engine = 
         }
     }
 
+    public void GrabFocus()
+    {
+        if (TryGetSdl(out var sdl, out var handle))
+            sdl.RaiseWindow(handle);
+    }
+
+    public void RequestAttention()
+    {
+        if (TryGetSdl(out var sdl, out var handle) && sdl.FlashWindow(handle, FlashOperation.UntilFocused) != 0)
+            Log.Warning($"[Window] Could not request attention: {sdl.GetErrorS()}");
+    }
+
+    /// <summary>Whether SDL says the window has keyboard focus now; true without SDL (no way to tell).</summary>
+    internal bool HasInputFocus =>
+        !TryGetSdl(out var sdl, out var handle) || (sdl.GetWindowFlags(handle) & (uint)WindowFlags.InputFocus) != 0;
+
     /// <summary>
     /// Keeps the OS pointer inside the window (SDL's window mouse grab) for <see cref="MouseMode.Confined"/> and
     /// <see cref="MouseMode.ConfinedHidden"/>. SDL applies the grab only while the window has input focus: it lets go

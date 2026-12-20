@@ -500,4 +500,12 @@ internal sealed class FakeWindow : IWindowControl
     public bool VSync { get; set; } = true;
 
     public int MaxFps { get; set; }
+
+    public void GrabFocus()
+    {
+    }
+
+    public void RequestAttention()
+    {
+    }
 }

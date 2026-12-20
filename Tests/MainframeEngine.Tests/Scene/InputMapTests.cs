@@ -395,6 +395,64 @@ public sealed class InputMapTests
     }
 
     [Fact]
+    public void LosingWindowFocusReleasesHeldInputAndSuspendsCaptureUntilFocusReturns()
+    {
+        // #314, Godot's behaviour: the requested mode stays Captured, the OS cursor is freed while unfocused.
+        var tree = Tree(Map());
+        var applied = new List<MouseMode>();
+        var focusEvents = new List<bool>();
+        tree.Input.MouseModeChanged = applied.Add;
+        tree.WindowFocusChanged += focusEvents.Add;
+        Assert.True(tree.Input.IsWindowFocused); // no window: focused
+
+        tree.Input.MouseMode = MouseMode.Captured;
+        Key(tree, Silk.NET.Input.Key.Space, true);
+        Tick(tree);
+        Assert.True(tree.Input.IsActionPressed("jump"));
+
+        tree.NotifyWindowFocusChanged(false);
+        Assert.False(tree.Input.IsWindowFocused);
+        Assert.False(tree.Input.IsActionPressed("jump"));          // the key-up went to the other app
+        Assert.Equal(MouseMode.Captured, tree.Input.MouseMode);   // the game's request is kept
+        Assert.Equal(MouseMode.Visible, tree.Input.AppliedMouseMode);
+        tree.NotifyWindowFocusChanged(false);                     // no change, no event
+
+        tree.NotifyWindowFocusChanged(true);
+        Assert.Equal(MouseMode.Captured, tree.Input.AppliedMouseMode);
+        Assert.Equal([MouseMode.Captured, MouseMode.Visible, MouseMode.Captured], applied);
+        Assert.Equal([false, true], focusEvents);
+
+        // Captured while unfocused (a window opened behind another app): the OS cursor waits for focus.
+        tree.Input.MouseMode = MouseMode.Visible;
+        tree.NotifyWindowFocusChanged(false);
+        applied.Clear();
+        tree.Input.MouseMode = MouseMode.Captured;
+        Assert.Equal([MouseMode.Visible], applied);
+        tree.NotifyWindowFocusChanged(true);
+        Assert.Equal([MouseMode.Visible, MouseMode.Captured], applied);
+
+        // Other modes are not suspended (SDL already drops a confined grab while unfocused).
+        tree.Input.MouseMode = MouseMode.Hidden;
+        applied.Clear();
+        tree.NotifyWindowFocusChanged(false);
+        Assert.Empty(applied);
+        Assert.Equal(MouseMode.Hidden, tree.Input.AppliedMouseMode);
+
+        var previous = Input.Current;
+        try
+        {
+            Input.Current = tree.Input;
+            Assert.False(Input.IsWindowFocused);
+            Input.Current = null;
+            Assert.True(Input.IsWindowFocused); // outside a running engine
+        }
+        finally
+        {
+            Input.Current = previous;
+        }
+    }
+
+    [Fact]
     public void TheMouseMapsThroughTheStretchAndCanvasTransformsAndAxesReadRaw()
     {
         var tree = Tree(Map());

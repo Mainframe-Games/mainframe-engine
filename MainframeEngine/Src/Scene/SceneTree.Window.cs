@@ -52,6 +52,19 @@ public interface IWindowControl
 
     /// <summary>The frame cap (<see cref="Engine.MaxFPS"/>); 0 = unlimited. Has no effect while <see cref="VSync"/> is on.</summary>
     int MaxFps { get; set; }
+
+    /// <summary>
+    /// Brings the window to the front and gives it keyboard focus (SDL's <c>SDL_RaiseWindow</c>, Godot's
+    /// <c>Window.grab_focus</c>). The OS may refuse: macOS 14+ lets an app that is not in front activate itself only when
+    /// the user just acted on it, so ask from a click or keep <see cref="RequestAttention"/> as the fallback.
+    /// </summary>
+    void GrabFocus();
+
+    /// <summary>
+    /// Asks the user to look at the window without taking focus (SDL's <c>SDL_FlashWindow</c> until it is focused,
+    /// Godot's <c>request_attention</c>): the Dock icon bounces on macOS, the taskbar button flashes on Windows.
+    /// </summary>
+    void RequestAttention();
 }
 
 public sealed partial class SceneTree
@@ -66,6 +79,20 @@ public sealed partial class SceneTree
     public event Action? CloseRequested;
 
     internal void NotifyCloseRequested() => CloseRequested?.Invoke();
+
+    /// <summary>
+    /// Raised when the window gains (true) or loses (false) keyboard focus (Godot's <c>NOTIFICATION_APPLICATION_FOCUS_IN</c>
+    /// and <c>_OUT</c>), on the main thread while the frame's events are processed, after <see cref="InputState"/> has
+    /// released held input and suspended or restored mouse capture. <see cref="InputState.IsWindowFocused"/> is the state.
+    /// </summary>
+    public event Action<bool>? WindowFocusChanged;
+
+    /// <summary>Records a focus change and raises <see cref="WindowFocusChanged"/> (the engine, from the window; tests). Nothing happens when focus did not change.</summary>
+    internal void NotifyWindowFocusChanged(bool focused)
+    {
+        if (Input.SetWindowFocused(focused))
+            WindowFocusChanged?.Invoke(focused);
+    }
 
     /// <summary>
     /// Raised when files or folders are dragged from the OS (Finder, Explorer, a file manager) and dropped on the window
