@@ -31,7 +31,7 @@ just publish-local    # the Demo zip and the NuGet packages like the release wor
 just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/design/game-export.md)
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
-just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render`; `mfe sfx list|render`)
+just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`)
 just l10n-engine      # the engine's own strings (settings menu, input names) → Assets/UI/settings/settings.pot
 just docs             # the docs site (Astro Starlight, docs-site/) with live reload; just docs-build = the Pages build
 ```
@@ -173,7 +173,11 @@ repo's `just forest` runs `Forest Demo.app`).
   `PoseBaker` (sparse cubic keys, refinement), `ClipSampler`, `AnimationHash` → `Animation.BakedHash`, `PoseLibrary`
   (library `.mfres` write and the `.mfmeta` `libraries` link the importer reads); G1.14: `ClipDescriber` (clips read back
   in canonical terms), `PoseEditScript` + `PoseScriptParser.ParseEdit`, `PoseEditor` (edits on top of the keys), `TrackKeys`; G1.15: `AnimationChecks` (ground, foot slide, range, flips,
-  spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances));
+  spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances)); `Procedural/` (G1g.1:
+  `GaitStyle` (built-ins `walk`, `run`, `sneak`, `limp` in code), `GaitCore` (phase clock, foot timing, landing
+  prediction; structs), `LocomotionRecorder` (node output → clip for the checks and `mfe anim gait`)) with
+  `Scene/Nodes3D/ProceduralLocomotion3D.cs` (clip-free walking on skeletons and `Node3D` joint rigs: planted, rolling feet,
+  `DriveBody`, `MoveTo`, `WriteMask`); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);
   `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
   glTF/FBX import (ADR 0208). See `docs/design/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
@@ -259,7 +263,7 @@ repo's `just forest` runs `Forest Demo.app`).
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
   submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
-  authoring, docs/design/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
+  authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/design/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
   G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/design/audio.md#placeholder-sounds-mfe-sfx)
 - `Tools/MainframeEngine.L10n/` — `mf-l10n` localization tool (extract, update, pseudo, `.po` → `.mo`)
 - `Tools/MainframeEngine.Export/` + `.Export.Cli/` — the shared game `ExportRunner` (File › Export in the editor) and `mf-export`

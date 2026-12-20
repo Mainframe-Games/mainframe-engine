@@ -15,7 +15,7 @@ internal static class MfeCli
     public const string Usage = """
         mfe — Mainframe Engine command-line tool
 
-          mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render
+          mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
           mfe help                This text; `mfe anim help` and `mfe sfx help` list each group's commands
 

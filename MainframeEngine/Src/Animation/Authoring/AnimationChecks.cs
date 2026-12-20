@@ -366,12 +366,16 @@ public static class AnimationChecks
                     if (contact || start < 0)
                         continue;
 
+                    // A foot rolling on its heel or ball keeps one of the ankle and the toes still: the less of their slides.
                     var anchor = Horizontal(_samples[start].Points[(int)foot]);
+                    var toesAnchor = Horizontal(_samples[start].Points[(int)toes]);
                     var worst = 0f;
                     var worstTime = _samples[start].Time;
                     for (var j = start; j < i; j++)
                     {
                         var slide = Vector2.Distance(anchor, Horizontal(_samples[j].Points[(int)foot]));
+                        if (!float.IsNaN(toesAnchor.X))
+                            slide = MathF.Min(slide, Vector2.Distance(toesAnchor, Horizontal(_samples[j].Points[(int)toes])));
                         if (slide > worst)
                             (worst, worstTime) = (slide, _samples[j].Time);
                     }

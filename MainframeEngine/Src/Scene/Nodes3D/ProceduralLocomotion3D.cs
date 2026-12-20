@@ -69,6 +69,17 @@ public sealed class ProceduralLocomotion3D : Node3D
     private readonly HumanoidPose _pose = new();
     private readonly Vector3[] _hipOffset = new Vector3[2];
     private readonly float[] _ankleHeight = new float[2];
+    private readonly float[] _toeReach = new float[2]; // ankle to the ball of the foot (the toes joint), horizontally
+    private readonly float[] _toeDrop = new float[2]; // ankle down to the ball of the foot
+    private readonly Vector3[] _roll = new Vector3[2]; // the ankle's rise from rolling on the ball or heel (world)
+    private readonly float[] _pitch = new float[2]; // the foot's pitch last frame (degrees)
+    private readonly float[] _liftPitch = new float[2]; // its pitch when it left the ground
+    private readonly bool[] _wasPlanted = new bool[2];
+    private bool _pitchSet;
+    private float _flightTime = -1f; // seconds since a run's take-off (−1: on the ground)
+    private float _flightStartY;
+    private float _flightLength;
+    private const float MaxPitchRate = 600f; // degrees per second
     private readonly float[] _upperLength = new float[2];
     private readonly float[] _lowerLength = new float[2];
     private readonly bool[] _virtualFoot = new bool[2];
@@ -211,6 +222,12 @@ public sealed class ProceduralLocomotion3D : Node3D
     /// <summary>The rig the node animates, once ready (null when it cannot map one).</summary>
     public HumanoidRig? Rig => _rig;
 
+    /// <summary>
+    /// The skeleton's humanoid map, when the names alone do not find it (tools pass the model's <c>.mfmeta</c> map); null:
+    /// detected from the bone names. Read when the node enters the tree.
+    /// </summary>
+    public HumanoidMap? Map { get; set; }
+
     /// <summary>The style in use (after <see cref="AutoGait"/>).</summary>
     public GaitStyle? CurrentStyle => _active;
 
@@ -236,7 +253,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     public Vector3 PlantedPosition(Foot foot) => _feet[(int)foot].Position;
 
     /// <summary>The ankle (or leg end) position the leg is solved to this frame (world).</summary>
-    public Vector3 FootTarget(Foot foot) => _feet[(int)foot].Position + _feet[(int)foot].Normal * _ankleHeight[(int)foot];
+    public Vector3 FootTarget(Foot foot) =>
+        _feet[(int)foot].Position + _feet[(int)foot].Normal * _ankleHeight[(int)foot] + _roll[(int)foot];
 
     // ── Requests ──────────────────────────────────────────────────────────
 
@@ -324,7 +342,7 @@ public sealed class ProceduralLocomotion3D : Node3D
             {
                 if (GetNodeOrNull<Skeleton3D>(Skeleton) is not { } skeleton)
                     return $"no Skeleton3D at '{Skeleton}'.";
-                var map = HumanoidMap.Detect(skeleton, null, out _);
+                var map = Map ?? HumanoidMap.Detect(skeleton, null, out _);
                 if (Missing(map, feet: true) is { } missing)
                     return $"the skeleton has no {missing}.";
                 _rig = new HumanoidRig(skeleton, map);
@@ -410,6 +428,10 @@ public sealed class ProceduralLocomotion3D : Node3D
             _lowerLength[s] = Vector3.Distance(knee, ankle);
             _virtualFoot[s] = rig.IsVirtual(foot);
             _ankleHeight[s] = _virtualFoot[s] ? 0f : MathF.Max(ankle.Y, 0f);
+            var toes = s == 0 ? HumanoidBone.LeftToes : HumanoidBone.RightToes;
+            var reach = rig.GetRigBone(toes) >= 0 ? rig.RestCanonicalPosition(toes) - ankle : Vector3.Zero;
+            _toeReach[s] = MathF.Max(MathF.Sqrt(reach.X * reach.X + reach.Z * reach.Z), 1.2f * _ankleHeight[s]);
+            _toeDrop[s] = reach == Vector3.Zero ? _ankleHeight[s] : Math.Clamp(-reach.Y, 0f, _ankleHeight[s]);
         }
     }
 
@@ -696,6 +718,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     private void KeepInReach()
     {
         var facing = Facing();
+        var facingYaw = YawOf(facing);
         var left = Left(facing);
         var body = _body!.GlobalPosition;
         for (var s = 0; s < 2; s++)
@@ -709,8 +732,25 @@ public sealed class ProceduralLocomotion3D : Node3D
             var distance = away.Length();
             if (distance > limit)
                 foot.Position -= away * ((distance - limit) / distance);
+
+            // Stepping, a planted foot pivots on its ball as the body turns past it, so the leg never twists past
+            // MaxPlantedTwist (standing turns step instead).
+            if (!_cycling)
+                continue;
+            var want = facingYaw + ToeOut(s, _core.Current.ToeOut);
+            var off = WrapAngle(foot.Yaw - want);
+            if (MathF.Abs(off) > MaxPlantedTwist)
+            {
+                var yaw = want + MathF.CopySign(MaxPlantedTwist, off);
+                var ball = foot.Position + new Vector3(MathF.Sin(foot.Yaw), 0f, MathF.Cos(foot.Yaw)) * _toeReach[s];
+                foot.Position = ball + Vector3.Transform(foot.Position - ball, Quaternion.CreateFromAxisAngle(Vector3.UnitY, WrapAngle(yaw - foot.Yaw)));
+                foot.Yaw = yaw;
+            }
         }
     }
+
+    /// <summary>The most a planted foot's yaw stays away from the facing (radians) before it pivots on its ball.</summary>
+    private const float MaxPlantedTwist = 30f * Rad;
 
     private void StartCycle(in GaitParameters target, Vector3 travel)
     {
@@ -770,10 +810,14 @@ public sealed class ProceduralLocomotion3D : Node3D
             var lateral = (s == 0 ? 0.5f : -0.5f) * p.TrackWidth;
             var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing());
             (foot.Target, foot.TargetNormal) = Probe(landing);
-            foot.TargetYaw = _heading + _yawRate * timeToLand + ToeOut(s, p.ToeOut);
+            // Along the travel, but never more than MaxPlantedTwist from where the body will face (backwards or sideways
+            // the feet stay with the body).
+            var facingThen = YawOf(Facing()) + _yawRate * timeToLand;
+            var along = _heading + _yawRate * timeToLand;
+            foot.TargetYaw = facingThen + Math.Clamp(WrapAngle(along - facingThen), -MaxPlantedTwist, MaxPlantedTwist) + ToeOut(s, p.ToeOut);
         }
 
-        Swing(ref foot, p.SwingHeight * MathF.Sin(MathF.PI * foot.Progress));
+        Swing(ref foot, p.SwingHeight * Lift(foot.Progress));
     }
 
     private void StandingFeet(float delta)
@@ -798,7 +842,7 @@ public sealed class ProceduralLocomotion3D : Node3D
                 continue;
             }
 
-            Swing(ref foot, _active!.SwingHeight * 0.6f * (_legLength / GaitStyle.ReferenceLegLength) * MathF.Sin(MathF.PI * foot.Progress));
+            Swing(ref foot, _active!.SwingHeight * 0.6f * (_legLength / GaitStyle.ReferenceLegLength) * Lift(foot.Progress));
         }
 
         if (anySwinging)
@@ -852,6 +896,9 @@ public sealed class ProceduralLocomotion3D : Node3D
         foot.Progress = 0f;
         foot.Duration = 0f;
     }
+
+    // The swing's height over its progress.
+    private static float Lift(float progress) => MathF.Sin(MathF.PI * progress);
 
     private static void Swing(ref FootState foot, float lift)
     {
@@ -945,35 +992,69 @@ public sealed class ProceduralLocomotion3D : Node3D
             var ground = foot.Planted ? foot.Position : Vector3.Lerp(foot.From, foot.Target, foot.Progress);
             groundAnkle[s] = rig.ToCharacterSpace(toSpace.TransformPoint(ground)) + normal[s] * height;
             footYaw[s] = WrapAngle(foot.Yaw - facingYaw);
+
         }
 
         // The pelvis: as high as both legs reach from the ground under the feet (a swinging foot's ground point moves from
         // lift-off to landing), less the bend, plus the bob; followed smoothly, but never higher than a planted foot allows.
+        // A foot behind the hips may roll on its ball and one ahead on its heel, as feet do in double support, so the
+        // pelvis dips little between steps: up to 30° and 15° for the height it seeks, 45° and 25° for the planted limit.
         var sway = _sample.PelvisSway * w;
         var soft = float.PositiveInfinity;
         var hard = float.PositiveInfinity;
         for (var s = 0; s < 2; s++)
         {
             var offset = Vector3.Transform(_hipOffset[s], hipsRotation);
-            var reach = (_upperLength[s] + _lowerLength[s]) * 0.995f;
-            var dx = groundAnkle[s].X - (_restHips.X + sway + offset.X);
-            var dz = groundAnkle[s].Z - (_restHips.Z + offset.Z);
-            var horizontal = dx * dx + dz * dz;
-            var hipY = groundAnkle[s].Y + (horizontal < reach * reach ? MathF.Sqrt(reach * reach - horizontal) : 0f) - offset.Y;
-            soft = MathF.Min(soft, hipY);
+            var reach = (_upperLength[s] + _lowerLength[s]) * (_virtualFoot[s] ? 0.995f : 0.985f);
+            var hipXz = new Vector3(_restHips.X + sway + offset.X, 0f, _restHips.Z + offset.Z);
+            var flat = TwoBoneIk.FromTo(Vector3.UnitY, normal[s]) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, footYaw[s]);
+            var forward = Vector3.Transform(Vector3.UnitZ, flat);
+            var ahead = (groundAnkle[s].X - hipXz.X) * forward.X + (groundAnkle[s].Z - hipXz.Z) * forward.Z > 0f;
+            var hipY = HipHeight(groundAnkle[s], hipXz, reach) - offset.Y;
+            var softY = hipY;
+            var hardY = hipY;
+            if (!_virtualFoot[s])
+            {
+                // Never above the straight leg over a flat foot: a foot under the hips stands flat.
+                var straight = groundAnkle[s].Y + reach - offset.Y;
+                softY = MathF.Max(hipY, MathF.Min(straight, HipHeight(groundAnkle[s] + Rolled(s, ahead ? 15f : -30f, flat), hipXz, reach) - offset.Y));
+                hardY = MathF.Max(hipY, MathF.Min(straight, HipHeight(groundAnkle[s] + Rolled(s, ahead ? 25f : -45f, flat), hipXz, reach) - offset.Y));
+            }
+
+            soft = MathF.Min(soft, softY);
             if (_feet[s].Planted)
-                hard = MathF.Min(hard, hipY - 0.002f);
+                hard = MathF.Min(hard, hardY - 0.002f);
         }
 
         var wantY = Math.Clamp(MathF.Min(soft - p.PelvisDrop + _sample.PelvisBob * w, soft - 0.002f), _restHips.Y - 0.5f * _legLength, _restHips.Y);
         _hipsY = delta > 0f && _hipsSet ? _hipsY + (wantY - _hipsY) * Blend(delta, 0.05f) : wantY;
+        // In a run's flight (both feet up) the body is a projectile: from take-off the hips rise and fall under gravity
+        // over the clock's flight time, so a run's apex is where physics puts it.
+        if (p.DutyFactor < 0.5f && p.Cadence > 1e-5f && _cycling && !_feet[0].Planted && !_feet[1].Planted && _hipsSet)
+        {
+            if (_flightTime < 0f)
+            {
+                // The flight lasts until the leading foot lands: what is left of its swing.
+                var swingTime = (1f - p.DutyFactor) / p.Cadence;
+                _flightLength = (1f - MathF.Max(_feet[0].Progress, _feet[1].Progress)) * swingTime;
+                (_flightTime, _flightStartY) = (0f, _hipsY);
+            }
+
+            _flightTime += delta;
+            var t = MathF.Min(_flightTime, _flightLength);
+            _hipsY = _flightStartY + w * (0.5f * Gravity * t * (_flightLength - t));
+        }
+        else
+        {
+            _flightTime = -1f;
+        }
+
         _hipsSet = true;
         _hipsY = MathF.Max(MathF.Min(_hipsY, hard), _restHips.Y - 0.5f * _legLength);
         var hipsPosition = new Vector3(_restHips.X + sway, _hipsY, _restHips.Z);
         pose.Hips = hips with { Offset = hipsPosition - _restHips };
 
         // Legs: an analytic two-bone solve in the hips' frame, the knee towards the foot's facing.
-        var hipsInverse = Quaternion.Conjugate(hipsRotation);
         for (var s = 0; s < 2; s++)
         {
             var (upper, lower, footBone) = Leg((Foot)s);
@@ -983,33 +1064,61 @@ public sealed class ProceduralLocomotion3D : Node3D
             var toAnkle = ankle[s] - hipJoint;
             if (!_feet[s].Planted)
             {
-                // A swinging leg stays bent (most in mid-swing), so the knee never passes through straight in a swing.
-                var cap = (l1 + l2) * (0.995f - 0.13f * MathF.Sin(MathF.PI * _feet[s].Progress));
+                // A swinging leg stays bent (most in mid-swing), so the knee never passes through straight in a swing; the
+                // bend comes in as sin², so a straight trailing leg does not fold at once when it lifts.
+                var bend = MathF.Sin(MathF.PI * _feet[s].Progress);
+                var cap = (l1 + l2) * (0.995f - 0.13f * bend * bend);
                 var distance = toAnkle.Length();
                 if (distance > cap)
                     toAnkle *= cap / distance;
             }
 
-            var reachTo = Vector3.Transform(toAnkle, hipsInverse);
-            var length = Math.Clamp(reachTo.Length(), MathF.Abs(l1 - l2) + 1e-4f, (l1 + l2) * 0.9999f);
-            var cos = Math.Clamp((length * length - l1 * l1 - l2 * l2) / (2f * l1 * l2), -1f, 1f);
-            var knee = MathF.Acos(cos) * Deg;
-            var kneeRotation = HumanoidRig.JointRotation(lower, new JointAngles(knee));
-            var chain = HumanoidBones.GetDirection(upper) * l1 + Vector3.Transform(HumanoidBones.GetDirection(lower) * l2, kneeRotation);
-            var footForward = new Vector3(MathF.Sin(footYaw[s]), 0f, MathF.Cos(footYaw[s]));
-            var pole = Vector3.Transform(footForward, hipsInverse);
-            var hipRotation = Aim(chain, Vector3.UnitZ, reachTo, pole);
+            // A foot rolls on the ground: toes down about the ball (heel-off, toe-off) or toes up about the heel (heel
+            // strike), as the gait pitches it. A planted foot rolls further where its leg asks: on the ball once the ankle
+            // reaches its working dorsiflexion (the heel rises as the body passes over it, rather than the knee folding),
+            // on the heel or ball when the leg is out of reach.
+            var flatFoot = TwoBoneIk.FromTo(Vector3.UnitY, normal[s]) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, footYaw[s]);
+            var pitch = _virtualFoot[s] ? 0f : _sample.Of((Foot)s).Pitch * w;
+            if (_feet[s].Planted && !_virtualFoot[s])
+            {
+                pitch = PlantedPitch(s, pitch, toAnkle, flatFoot, footYaw[s], hipsRotation);
+            }
+            else if (!_virtualFoot[s])
+            {
+                // A lifting foot leaves the ground at the pitch it rolled to, then takes the swing's over its first third.
+                if (_wasPlanted[s])
+                    _liftPitch[s] = _pitch[s];
+                var t = Math.Clamp(_feet[s].Progress / 0.35f, 0f, 1f);
+                pitch = _liftPitch[s] + (pitch - _liftPitch[s]) * t * t * (3f - 2f * t);
+            }
+
+            // The roll never snaps (a lift-off, a heel rising as the body passes over it): at most MaxPitchRate.
+            if (delta > 0f && _pitchSet)
+                pitch = _pitch[s] + Math.Clamp(pitch - _pitch[s], -MaxPitchRate * delta, MaxPitchRate * delta);
+            _pitch[s] = pitch;
+            _wasPlanted[s] = _feet[s].Planted;
+            var roll = Rolled(s, pitch, flatFoot);
+            ankle[s] += roll;
+            toAnkle += roll;
+            _roll[s] = Vector3.Transform(roll, Quaternion.Conjugate(toCanonical));
+
+            var (hipRotation, knee) = SolveLeg(s, toAnkle, hipsRotation, footYaw[s]);
             pose[upper] = HumanoidRig.JointAnglesOf(upper, hipRotation);
             pose[lower] = new JointAngles(knee);
 
-            // The foot: level with the ground, turned to its yaw, pitched by the gait (not for a leg end).
-            var lowerGlobal = hipsRotation * hipRotation * kneeRotation;
-            var pitch = _virtualFoot[s] ? 0f : _sample.Of((Foot)s).Pitch * w;
-            var footGlobal = TwoBoneIk.FromTo(Vector3.UnitY, normal[s]) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, footYaw[s]) *
-                             Quaternion.CreateFromAxisAngle(Vector3.UnitX, -pitch * Rad);
-            pose[footBone] = HumanoidRig.JointAnglesOf(footBone, Quaternion.Conjugate(lowerGlobal) * footGlobal);
+            // The foot: level with the ground, turned to its yaw, pitched as above (not for a leg end). A swinging foot
+            // stays within the ankle's range; a planted one lies on the ground, whatever that asks.
+            var footAngles = FootAngles(s, hipsRotation, hipRotation, knee, flatFoot, pitch);
+            // Up on its ball a foot follows the shin sideways (its contact is near its long axis).
+            pose[footBone] = _feet[s].Planted
+                ? pitch < -10f ? footAngles with { Twist = Clamp(footAngles.Twist, HumanoidLimits.Get(footBone, JointComponent.Twist)) } : footAngles
+                : new JointAngles(Clamp(footAngles.Flex, HumanoidLimits.Get(footBone, JointComponent.Flex)),
+                    Clamp(footAngles.Abduct, HumanoidLimits.Get(footBone, JointComponent.Abduct)),
+                    Clamp(footAngles.Twist, HumanoidLimits.Get(footBone, JointComponent.Twist)));
             pose[s == 0 ? HumanoidBone.LeftToes : HumanoidBone.RightToes] = default;
         }
+
+        _pitchSet = true;
 
         // Spine: counter the pelvis' twist and level the chest against its roll, over spine and chest.
         var chestTwist = _sample.ChestYaw * w;
@@ -1068,6 +1177,95 @@ public sealed class ProceduralLocomotion3D : Node3D
         var flat = Flat(forward);
         return flat == Vector3.Zero ? Vector3.UnitZ : flat;
     }
+
+    // The hip joint's height that puts the ankle at reach (or level with it when it is farther away).
+    private static float HipHeight(Vector3 ankle, Vector3 hipXz, float reach)
+    {
+        var dx = ankle.X - hipXz.X;
+        var dz = ankle.Z - hipXz.Z;
+        var horizontal = dx * dx + dz * dz;
+        return ankle.Y + (horizontal < reach * reach ? MathF.Sqrt(reach * reach - horizontal) : 0f);
+    }
+
+    // The ankle's move when the foot rolls by pitch (degrees; < 0 toes down about the ball, > 0 toes up about the heel), in
+    // the space of flatFoot (the foot lying on the ground).
+    private Vector3 Rolled(int s, float pitch, Quaternion flatFoot)
+    {
+        if (pitch == 0f)
+            return Vector3.Zero;
+        var pivot = pitch < 0f ? new Vector3(0f, -_toeDrop[s], _toeReach[s]) : new Vector3(0f, -_ankleHeight[s], 0f);
+        return Vector3.Transform(pivot - Vector3.Transform(pivot, Quaternion.CreateFromAxisAngle(Vector3.UnitX, -pitch * Rad)), flatFoot);
+    }
+
+    /// <summary>The ankle dorsiflexion (degrees) past which a planted foot behind the hips lifts its heel (on flat ground).</summary>
+    private const float HeelRiseDorsiflexion = 12f;
+
+    // The two-bone solve in the hips' frame, the knee towards the foot's facing: the upper leg's rotation and the knee.
+    private (Quaternion Hip, float Knee) SolveLeg(int s, Vector3 toAnkle, Quaternion hipsRotation, float footYaw)
+    {
+        var (upper, lower, _) = Leg((Foot)s);
+        var l1 = _upperLength[s];
+        var l2 = _lowerLength[s];
+        var hipsInverse = Quaternion.Conjugate(hipsRotation);
+        var reachTo = Vector3.Transform(toAnkle, hipsInverse);
+        var length = Math.Clamp(reachTo.Length(), MathF.Abs(l1 - l2) + 1e-4f, (l1 + l2) * 0.9999f);
+        var cos = Math.Clamp((length * length - l1 * l1 - l2 * l2) / (2f * l1 * l2), -1f, 1f);
+        var knee = MathF.Acos(cos) * Deg;
+        var kneeRotation = HumanoidRig.JointRotation(lower, new JointAngles(knee));
+        var chain = HumanoidBones.GetDirection(upper) * l1 + Vector3.Transform(HumanoidBones.GetDirection(lower) * l2, kneeRotation);
+        var pole = Vector3.Transform(new Vector3(MathF.Sin(footYaw), 0f, MathF.Cos(footYaw)), hipsInverse);
+        return (Aim(chain, Vector3.UnitZ, reachTo, pole), knee);
+    }
+
+    private static JointAngles FootAngles(int s, Quaternion hipsRotation, Quaternion hipRotation, float knee, Quaternion flatFoot, float pitch)
+    {
+        var (_, lower, foot) = Leg((Foot)s);
+        var lowerGlobal = hipsRotation * hipRotation * HumanoidRig.JointRotation(lower, new JointAngles(knee));
+        var footGlobal = flatFoot * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -pitch * Rad);
+        return HumanoidRig.JointAnglesOf(foot, Quaternion.Conjugate(lowerGlobal) * footGlobal);
+    }
+
+    // A planted foot's pitch: the gait's, or more in the same direction until the leg reaches its ankle (the heel for a
+    // foot ahead of the hips, the ball for one behind) and, on the ball, the ankle is within HeelRiseDorsiflexion; at most
+    // 25° on the heel and 45° on the ball. Rolling further only helps both, so a bisection finds the least roll.
+    private float PlantedPitch(int s, float gaitPitch, Vector3 toAnkle, Quaternion flatFoot, float footYaw, Quaternion hipsRotation)
+    {
+        var reach = (_upperLength[s] + _lowerLength[s]) * 0.985f;
+        var forward = Vector3.Transform(Vector3.UnitZ, flatFoot);
+        var ahead = toAnkle.X * forward.X + toAnkle.Z * forward.Z > 0f; // horizontally: a slope tilts forward
+        // Uphill a flat foot already takes the slope in dorsiflexion.
+        var heelRise = HeelRiseDorsiflexion + MathF.Max(0f, MathF.Asin(Math.Clamp(forward.Y, -1f, 1f)) * Deg);
+        var sign = gaitPitch != 0f ? MathF.Sign(gaitPitch) : ahead ? 1f : -1f;
+        if (Fits(gaitPitch))
+            return gaitPitch;
+        var low = MathF.Abs(gaitPitch);
+        var high = sign < 0f ? 45f : 25f;
+        if (!Fits(sign * high))
+            return sign * high;
+        for (var i = 0; i < 10; i++)
+        {
+            var mid = 0.5f * (low + high);
+            if (Fits(sign * mid))
+                high = mid;
+            else
+                low = mid;
+        }
+
+        return sign * high;
+
+        bool Fits(float pitch)
+        {
+            var to = toAnkle + Rolled(s, pitch, flatFoot);
+            if (to.Length() > reach)
+                return false;
+            if (ahead || pitch > 0f)
+                return true;
+            var (hip, knee) = SolveLeg(s, to, hipsRotation, footYaw);
+            return FootAngles(s, hipsRotation, hip, knee, flatFoot, pitch).Flex <= heelRise;
+        }
+    }
+
+    private static float Clamp(float value, AngleRange range) => Math.Clamp(value, range.Min, range.Max);
 
     private static float ToeOut(int s, float degrees) => (s == 0 ? 1f : -1f) * degrees * Rad;
 

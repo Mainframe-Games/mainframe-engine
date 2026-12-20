@@ -148,6 +148,8 @@ public sealed class HumanoidRig
     /// <summary>The root of a rig of nodes, or null for a skeleton rig.</summary>
     public Node3D? JointsRoot => (_joints as NodeJoints)?.Root;
 
+    internal RigJoints Joints => _joints;
+
     /// <summary>The joint node of a mapped canonical bone on a rig of nodes, or null (unmapped, a virtual leg end, a skeleton).</summary>
     public Node3D? GetJointNode(HumanoidBone bone) =>
         _joints is NodeJoints nodes && _rigIndex[(int)bone] >= 0 ? nodes.GetNode(_rigIndex[(int)bone]) : null;

@@ -2,7 +2,9 @@
 
 **Status:** approved by the owner on 2026-12-21, open questions settled ([Open questions](#open-questions)). Plan:
 [2026-12-21-procedural-locomotion-g1g1](../../../memory/plans/2026-12-21-procedural-locomotion-g1g1.md).
-Nothing here is built.
+**G1g.1 is built** (2026-12-21): what shipped, how feet roll, recording and checking, measured costs and the changes
+from this proposal are in [Animation and skinning › Procedural locomotion](../animation.md#procedural-locomotion-g1g).
+The design below stays as the base G1g.2 to G1g.4 extend; G1g.1's recording section and scenarios moved out.
 **Milestone:** G1g Procedural locomotion, a row under [3D animation](../../milestones.md#3d-animation-).
 **Pulled by:** MOTH's robots (#347): box-limbed humanoids on `Node3D` joint chains that walk, turn, stop and limp after
 a knee hit (#313). That is why G1g.1 drives node chains as well as skeletons, and has a `limp` style.
@@ -352,18 +354,8 @@ stateDiagram-v2
 
 ### Recording, checks and contact sheets
 
-`LocomotionRecorder` samples the node's output (every mapped bone, the hips with the body's world motion folded in,
-as G1c's `root: "motion"` clips) into an ordinary `Animation` at 60 Hz through `TrackKeys`. So:
-
-- The recorder allocates (it builds an `Animation`); it is for tests and `mfe`, never on during play.
-- `AnimationChecks.Run(clip, rig, skeletonPath, new AnimationCheckOptions { Root = PoseRootMode.Motion })` checks
-  generated motion with the same rules as baked clips: `footSlide`, `ground`, `range`, `flip`, `spike`.
-- `mfe anim gait <model> --style walk --speed 1.4 --seconds 4 [--terrain steps|slope|flat] -o <library>` records a clip on
-  a scripted course; `mfe anim render` draws its contact sheet. That is how an agent tunes a `GaitStyle` without seeing a
-  running game, and later how phase 4 can build a synthetic database.
-
-The `ground` check measures against the rest pose's lowest foot, so it only works on flat ground. G1g.2 gives
-`AnimationCheckOptions` a ground function (a height per XZ, sampled from the course) for slopes and stairs.
+Built in G1g.1: [Recording and checking](../animation.md#recording-and-checking). G1g.2 gives `AnimationCheckOptions` a
+ground function (a height per XZ, sampled from the course) for slopes and stairs, and `mfe anim gait` a `steps` course.
 
 ### Threads and crowds
 
@@ -408,48 +400,9 @@ start from the recorder's synthetic clips and `mfe`-baked clips, then take captu
 
 ### G1g.1 Walk, run and turn on uneven ground
 
-- Given a humanoid `CharacterBody3D` with a `ProceduralLocomotion3D` on flat ground, when game code calls
-  `Request("walk")` and `SetDirection(+Z)` for 10 s with `DriveBody`, then the body reaches the walk style's default
-  speed (`DefaultSpeed`, 1.4 m/s) within its acceleration limit, and the recorded clip passes `AnimationChecks` (Motion
-  root) with no `footSlide`, `ground`, `range`, `flip` or `spike` finding. Test:
-  `ProceduralWalkOnFlatGroundPassesChecks`.
-- Given the same character, when the request changes from `walk` to `run` mid-stride, then the phase is continuous (no
-  jump larger than one frame's advance), the duty factor goes below 0.5 within one cycle (a flight phase appears), and
-  no bone's angular speed passes the `spike` limit. Test: `WalkToRunKeepsPhaseAndHasNoSpike`.
-- Given a body moved by game code (`DriveBody = false`, `Request("walk")`, `AutoGait` on) at 0.5, 1.4, 3 and 5 m/s, when
-  the node runs, then it walks at the first two speeds and runs at the last two, its cadence × stride matches the
-  body's speed within 5 % at each, and planted feet move less than 2 cm. Test: `GaitFollowsBodySpeed`.
-- Given a 15° ramp and a field of 10 cm bumps, when the character walks across, then every planted foot is within 2 cm
-  of the collider surface below it (probed after the fact), its sole is within 10° of the surface normal, and the
-  pelvis drops so neither leg straightens past its reach. Test: `FeetPlantOnSlopeAndBumps`.
-- Given a walking character, when game code calls `SetDirection` 90° to the left, then the body turns at the style's turn
-  rate, the landing spots follow the curve, and the spine leans into the turn by atan(a / g) within 2°. Test:
-  `TurnWhileWalkingLeansIntoTheTurn`.
-- Given an idle character, when `TurnTo` a direction 120° away, then it reaches that facing within 3° in steps no larger
-  than the style's step angle, with one foot planted at every moment. Test: `TurnOnTheSpotKeepsAFootDown`.
-- Given a walking character, when `Stop()` is called, then it stops within one cycle, both feet end planted at the
-  track width, and `Stopped` fires once. Test: `StopEndsOnBothFeet`.
-- Given two rigs (the test character, and a second generated rig 1.3× taller with an A-pose rest and VRM bone names),
-  when both walk with the same style, the taller at √1.3 × the speed (the same Froude number), then both pass the
-  checks of the first scenario and the taller one's stride is longer by the leg-length ratio ± 5 %. Test:
-  `OneStyleFitsTwoRigs`.
-- Given a skeleton `HumanoidMap.Detect` cannot map, or a `Joints` root missing a required joint, when the node enters
-  the tree, then it reports a configuration warning naming the missing bones or joints and writes no pose. Test:
-  `UnmappedRigWarnsAndDoesNothing`.
-- Given a MOTH-shaped robot (a `CharacterBody3D` with `Node3D` joints Pelvis, Torso, Head, Shoulder/Elbow and Hip/Knee
-  per side, no ankles, forward −Z) bound through `Joints` with `LegEndOffset` set, when it walks with `DriveBody = false`
-  at 1.6 m/s for 10 s on flat ground and across the ramp, then each planted end point moves less than 2 cm, lies within
-  2 cm of the surface below it, and no joint leaves `HumanoidLimits`. Test: `RobotOfNodesWalksWithFeetPlanted`.
-- Given that robot with `WriteMask = Legs | Pelvis`, when game code writes the torso, head and shoulders every frame,
-  then those nodes keep the game's writes and the legs and pelvis follow the gait. Test: `WriteMaskLeavesTheRestToTheGame`.
-- Given `Request("limp")` and `HurtLeg = Right` at the style's speed, when the character walks for 10 s, then the right
-  foot's stance is shorter than the left's by at least 25 % and the left (healthy) foot's step is shorter than the right's
-  by at least 20 % (the healthy leg swings through quickly to unload the hurt one, as in an antalgic gait), cadence × mean
-  stride matches the body's speed within 5 %, and planted feet still move less than 2 cm. Test: `LimpFavoursTheHurtLeg`.
-- Given a walking character, when each foot lands, then `FootPlanted` fires once with the planted position and the
-  ground normal. Test: `FootPlantedFiresOncePerStep`.
-- Given `MoveTo(p, 0.3)` on a point 6 m away, when the character arrives, then it stops within 0.3 m of p and `Arrived`
-  fires once. Test: `MoveToArrivesAndStops`.
+Built: each scenario is a test of the same name in `Tests/MainframeEngine.Tests/Animation/Procedural/`
+(`ProceduralLocomotionTests`, `LocomotionCheckTests`, `ProceduralLocomotionAllocationTests`), and the render test
+`procedural-walk`.
 
 ### G1g.2 Steps, stairs, starts, stops and layers
 
@@ -511,7 +464,7 @@ clips, when the trajectory asks for a walk, then the matched motion passes the s
 - **Demo:** a `procedural_locomotion` scene: characters walk a path over a ramp and bumps (a skinned one, a box robot of
   nodes and a limping one), one follows the mouse with `MoveTo` (G1g.1); stairs join with G1g.2 and a character to shove with G1g.3. `just demo-screenshots` captures it.
 
-### Costs per character (estimates; G1g.1's benchmark replaces them)
+### Costs per character (estimates; G1g.1's measured costs are in [Costs](../animation.md#costs))
 
 | Work | Per frame | Notes |
 |---|---|---|
@@ -556,14 +509,14 @@ That is roughly 5–10 µs per full-detail character on one core, so 100 charact
 
 ## Task list
 
-- [ ] **G1g.1 Walk, run and turn on uneven ground** (≈ 2 weeks)
+- [x] **G1g.1 Walk, run and turn on uneven ground** (≈ 2 weeks)
   - [x] a. `HumanoidRig.ApplyPose`/`ReadPose` 0 B overloads; `HumanoidPose` reused; the rig over `Node3D` joints
         (rest frames, end points, writes).
   - [x] b. `GaitStyle` + built-in `walk`, `run`, `sneak`, `limp` (asymmetry); `GaitCore` (phase, footsteps, pelvis,
         upper body) with unit tests.
-  - [ ] c. `ProceduralLocomotion3D`: requests, `DriveBody`, probes, foot planting, leg IK, turns in place, stop,
+  - [x] c. `ProceduralLocomotion3D`: requests, `DriveBody`, probes, foot planting, leg IK, turns in place, stop,
         `MoveTo`, signals, warnings, `Joints` binding, `WriteMask`, `HurtLeg`.
-  - [ ] d. `LocomotionRecorder`, the `TallCharacter` test rig, checks in tests, `mfe anim gait`; allocation gate,
+  - [x] d. `LocomotionRecorder`, the `TallCharacter` test rig, checks in tests, `mfe anim gait`; allocation gate,
         benchmark, `procedural-walk` golden (flat, ramp), Demo scene (ramp, bumps, `MoveTo`); `docs/design/animation.md`
         section, landing page and README.
 - [ ] **G1g.2 Steps, stairs, starts, stops, layers, crowds** (≈ 2–3 weeks): step-up/down and stairs, lead-foot starts
@@ -620,6 +573,26 @@ ships a `limp` style; stairs stay in G1g.2.
     stalled at the foot of a 15° ramp. The node steers its own commanded velocity.
   - Test ground: a thin rotated box lets a capsule slip under its edge; ramps are solid wedges. Godot's
     `RotationDegrees.X = +θ` lowers the +Z end.
+- **2026-12-21, G1g.1d (recording, gates, showcase).** Dead ends:
+  - A foot pitched about its ankle put the toes 5 cm under the ground at heel-off. Feet roll about the ball or the heel.
+  - Rolling the foot only for the gait's pitch let the ankle pass 30° of dorsiflexion as the body moved over a planted
+    foot (the knee folded to 56°). The heel now rises once the ankle reaches 12°.
+  - Letting the rolled feet raise the pelvis above a straight leg made mid-stance feet roll for no reason. The rocker
+    allowance is capped at the straight-leg height.
+  - Clamping planted feet to the ankle's range broke the slope and bump tests (a foot on a 15° ramp needs more). Only
+    swinging feet, and a foot's twist up on its ball, are clamped.
+  - A 90° turn at walking speed twisted the stance foot past its range at the end of stance. A planted foot pivots
+    about its ball past 30° while walking (only while walking: standing, it broke the in-place turn's capped steps), the
+    landing yaw stays within 30° of the body's facing, and the walk turns at 150°/s. Sharper turns at speed are G1g.2's
+    turn steps.
+  - Knee spikes past 1500°/s at lift-off: the foot's pitch snapped from its planted roll to the swing's (3 cm of ankle
+    drop in a frame), and the swing's reach cap shortened the leg by 3 % at once. The pitch now carries over and is
+    rate-limited, and the cap comes in as `sin²`. A `sin²` swing height looked better on paper but kept the sneak's foot
+    low enough to count as sliding.
+  - The checks saw a 1 cm ground error that was the capsule's collision margin (the body hovers 1 cm). `mfe anim gait`
+    stands the model on the floor; the tests give the ground tolerance that slack.
+  - The "tall" rig at `unitsPerMetre: 1.3` was the same 1 m character in different units (Froude scaling saw no change).
+    It is a centimetre rig scaled to 1.3×.
 
 ## Related
 

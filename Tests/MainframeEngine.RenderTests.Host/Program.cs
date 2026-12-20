@@ -127,6 +127,7 @@ RenderTestGame game = options.Scene switch
     "tiles-seam" => new TilesScene(options, seam: true),
     "skinned" => new SkinnedScene(options),
     "skinned-crowd" => new SkinnedCrowdScene(options),
+    "procedural-walk" => new ProceduralWalkScene(options),
     "compute-readback" => new ComputeReadbackScene(options, chain: false),
     "compute-chain" => new ComputeReadbackScene(options, chain: true),
     "compute-dispose" => new ComputeDisposeScene(options),
@@ -250,7 +251,7 @@ RenderTestGame game = options.Scene switch
     }),
     _ => throw new ArgumentException(
         $"Unknown scene '{options.Scene}'. Known: lit-shapes, multi-light, mouse-look, spine, spine-no-shadows, spine-small-scale, spine-2d, spine-shadow, spine-shadow-quads, spine-shadow-spot, spine-shadow-omni, spine-billboard, spine-billboard-yaw, showcase, color-pipeline, " +
-        "physics, physics-debug, physics-joints, sky-grid, materials, outline, subviewport-capture, viewport-material, gltf, instances, picking, ui-hud, ui-markers, ui-effects, ui-widgets, ui-text, ui-region, ui-preload, ui-scaling, loading-screen, ui-settings-menu, ui-crash-prompt, device-lost, " +
+        "physics, physics-debug, physics-joints, procedural-walk, sky-grid, materials, outline, subviewport-capture, viewport-material, gltf, instances, picking, ui-hud, ui-markers, ui-effects, ui-widgets, ui-text, ui-region, ui-preload, ui-scaling, loading-screen, ui-settings-menu, ui-crash-prompt, device-lost, " +
         "csm, shadow-pcf, shadow-opacity, glow, shadow-lights, light-selection, clustered-lights, shadow-cutout, sprite-billboard, spatial-shaders, spatial-shaders-taa, spatial-cull, spatial-cull-taa, label3d, label3d-layout, label3d-batch, label3d-exposure, particles-campfire, particles-rain, particles-stress, particles-gpu-match, particles-gpu-preprocess, particles-gpu-draw, particles-gpu-resize, particles-gpu-oneshot, particles-gpu-sort, particles-gpu-emit, particles-million, particles-sorted-smoke, particles-2d, particles-2d-match, particles-2d-draw, shadow-shimmer, shadow-pcss, contact-shadows, shadow-staggered, far-shadow, " +
         "sky-physical, fxaa, auto-exposure, auto-exposure-histogram, auto-exposure-average, pbr, fog, vertex-colors, multimesh, multimesh-motion, " +
         "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, volumetric-fog-high, velocity, post-copy, taa-edges, taa-edges-drift, taa-ghost, taa-ghost-glass, taa-flicker, taa-flicker-glass, taa-foliage, taau, fsr1, taau-foliage, ssao, " +

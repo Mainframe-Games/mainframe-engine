@@ -1,6 +1,6 @@
 # Plan: Procedural locomotion G1g.1: walk, run, turn and limp on uneven ground, on skeletons and node rigs
 
-**Status:** in progress
+**Status:** done (four PRs open; the lavapipe golden comes from PR 4's CI run)
 **Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21),
 [Animation and skinning](../../docs/design/animation.md), [ADR 0281](../decisions/0281-humanoid-map-and-canonical-angles.md),
 [ADR 0311](../decisions/0311-ragdoll-drives-from-node-writes.md); issue #347 (MOTH's robots)
@@ -81,23 +81,28 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
 
 ### Phase d: recording, gates, showcase (PR 4)
 
-- [ ] d1. `LocomotionRecorder` (bone tracks for skeletons, node tracks for node rigs; hips with the body's motion
+- [x] d1. `LocomotionRecorder` (bone tracks for skeletons, node tracks for node rigs; hips with the body's motion
   folded in) and the `TallCharacter` test rig (1.3×, A-pose, VRM names; committed with a generator check). Verified by:
   `ProceduralWalkOnFlatGroundPassesChecks`, `OneStyleFitsTwoRigs` (`AnimationChecks`, Motion root, no findings).
-- [ ] d2. `mfe anim gait <model> --style --speed --seconds --terrain flat|slope -o <library>`. Verified by: a CLI test
+  Built: the tall rig is `SyntheticHumanoid` (VRoid, A-pose, bone frames, centimetres scaled to 1.3×), not a committed
+  asset; the walk has a 45° turn and a stop. Fixing what the checks found: rolling feet, heel rise, ball pivot,
+  lift-off continuity (docs/design/animation.md#feet-on-the-ground).
+- [x] d2. `mfe anim gait <model> --style --speed --seconds --terrain flat|slope -o <library>`. Verified by: a CLI test
   that records a clip and `mfe anim check` passes on it; contact sheets for walk, run, sneak, limp rendered with
-  `mfe anim render` and attached to the PR.
-- [ ] d3. Gates: `ProceduralLocomotionAllocatesNothing` (100 characters, skeleton and node rigs, walking, turning,
+  `mfe anim render` and attached to the PR. Built: `GaitRecordsAProceduralWalkThatPassesTheChecks` (walk, run, sneak,
+  limp, slope walk); a run's flight and a slope draw `physics` warnings the test allows.
+- [x] d3. Gates: `ProceduralLocomotionAllocatesNothing` (100 characters, skeleton and node rigs, walking, turning,
   stopping, 600 frames, 0 B after warm-up); `ProceduralLocomotionBenchmarks` (1, 100, 1 000 characters) added to
-  `baseline.json` only on the quiet Mac. Verified by: the gate test passes; `just bench-allocations` passes.
-- [ ] d4. Render test `procedural-walk` (skinned character and node robot mid-stride on flat ground and the ramp,
+  `baseline.json` only on the quiet Mac. Verified by: the gate test passes; `just bench-allocations` passes. Built: the
+  benchmark ran allocations-only (0 B at all three sizes); not added to `baseline.json` (not a quiet machine).
+- [x] d4. Render test `procedural-walk` (skinned character and node robot mid-stride on flat ground and the ramp,
   shadows on, self-check that planted soles touch the surface), goldens `moltenvk` (local) and `lavapipe` (from CI with
   `just goldens-from-ci`). Verified by: `just test-render-filter ProceduralWalk`, PNGs inspected.
 - [x] d5. Demo scene `procedural_locomotion` (skinned walker, box robot of nodes, a limper, one following the mouse
   with `MoveTo`, ramp and bumps); `just demo-screenshots`. Verified by: the Demo's scene tests and its screenshot.
   Moved into PR 3 at the owner's ask (to see it). Built with routes walked by `MoveTo` (walker with stops, limper,
   runner, robot) instead of a mouse follower, so the screenshot is stable.
-- [ ] d6. Docs: move the shipped G1g.1 part of the proposal into `docs/design/animation.md` with "Changes from the
+- [x] d6. Docs: move the shipped G1g.1 part of the proposal into `docs/design/animation.md` with "Changes from the
   proposal", landing page and README features, AGENTS.md project structure, `memory/logs/` entry. State changes in the
   PR: G1g row 🚧 G1g.1 done. PR 4.
 

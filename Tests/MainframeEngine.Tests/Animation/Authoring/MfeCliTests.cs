@@ -218,6 +218,47 @@ public sealed class MfeCliTests : IDisposable
         Assert.Equal(2, Mfe("anim", "check", Library, "squat", "--model", Model, "--tolerance", "slide=1"));
     }
 
+    [Theory]
+    [InlineData("walk", "flat")]
+    [InlineData("walk", "slope")]
+    [InlineData("run", "flat")]
+    [InlineData("sneak", "flat")]
+    [InlineData("limp", "flat")]
+    public void GaitRecordsAProceduralWalkThatPassesTheChecks(string style, string terrain)
+    {
+        Assert.True(Mfe("anim", "gait", Model, "-o", Library, "--style", style, "--terrain", terrain, "--seconds", "3", "--json") == 0, Output);
+        using (var json = JsonDocument.Parse(Output))
+        {
+            Assert.Equal(style, json.RootElement.GetProperty("clip").GetString());
+            Assert.True(json.RootElement.GetProperty("linked").GetBoolean());
+        }
+
+        // The clip read back from the library passes the same checks. Warnings too, but for two the checks cannot judge: a
+        // slope (their ground is flat, so the climb reads as a flight) and a run's flight (they take a heel strike, toes
+        // up, for the air, and the run's landing still pulls the hips down hard: G1g.2).
+        Assert.Equal(0, Mfe("anim", "check", Library, style, "--model", Model, "--root", "motion", "--json"));
+        using var check = JsonDocument.Parse(Output);
+        Assert.Equal(0, check.RootElement.GetProperty("errors").GetInt32());
+        var warnings = check.RootElement.GetProperty("findings").EnumerateArray()
+            .Where(f => f.GetProperty("severity").GetString() == "warning")
+            .Where(f => !(f.GetProperty("check").GetString() == "physics" && (terrain == "slope" || style == "run")))
+            .ToList();
+        Assert.True(warnings.Count == 0, Output);
+        Assert.Equal(0, Mfe("anim", "list", Library));
+        Assert.Contains(style, Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GaitOptionsAreChecked()
+    {
+        Assert.Equal(2, Mfe("anim", "gait", Model));
+        Assert.Contains("-o <library> is required", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--style", "hop"));
+        Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--terrain", "stairs"));
+        Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--seconds", "-1"));
+        Assert.False(File.Exists(Path.Combine(_root, Library)));
+    }
+
     [Fact]
     public void RenderOptionsAreCheckedBeforeAnythingRenders()
     {

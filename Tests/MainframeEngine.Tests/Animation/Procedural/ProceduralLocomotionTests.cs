@@ -30,7 +30,8 @@ internal sealed class GaitScene : IDisposable
 {
     public const float Dt = PhysicsHarness3D.Step;
 
-    public GaitScene(bool robot = false, Action<PhysicsHarness3D>? ground = null, Action<ProceduralLocomotion3D>? setup = null)
+    public GaitScene(bool robot = false, Action<PhysicsHarness3D>? ground = null, Action<ProceduralLocomotion3D>? setup = null,
+        Func<Skeleton3D>? skeleton = null, float yawDegrees = 0f)
     {
         Harness = new PhysicsHarness3D();
         if (ground is null)
@@ -38,39 +39,47 @@ internal sealed class GaitScene : IDisposable
         else
             ground(Harness);
 
-        Body = new GaitBody { Name = "Body" };
-        Body.AddChild(new CollisionShape3D { Position = new Vector3(0, 0.9f, 0), Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f } });
-        Legs = new ProceduralLocomotion3D { Name = "Locomotion" };
-        if (robot)
-        {
-            Body.AddChild(NodeRobot.Build());
-            Legs.JointsRoot = "../Robot";
-            Legs.LegEndOffset = NodeRobot.LegEnd;
-            Legs.Hips = "../Robot/Body/Pelvis";
-            Legs.Spine = "../Robot/Body/Pelvis/Torso";
-            Legs.Head = "../Robot/Body/Pelvis/Torso/Head";
-            Legs.LeftUpperLeg = "../Robot/Body/Pelvis/HipL";
-            Legs.LeftLowerLeg = "../Robot/Body/Pelvis/HipL/Knee";
-            Legs.RightUpperLeg = "../Robot/Body/Pelvis/HipR";
-            Legs.RightLowerLeg = "../Robot/Body/Pelvis/HipR/Knee";
-            Legs.LeftUpperArm = "../Robot/Body/Pelvis/Torso/ShoulderL";
-            Legs.LeftLowerArm = "../Robot/Body/Pelvis/Torso/ShoulderL/Elbow";
-            Legs.RightUpperArm = "../Robot/Body/Pelvis/Torso/ShoulderR";
-            Legs.RightLowerArm = "../Robot/Body/Pelvis/Torso/ShoulderR/Elbow";
-        }
-        else
-        {
-            var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
-            skeleton.Name = "Skeleton";
-            Body.AddChild(skeleton);
-            Legs.Skeleton = "../Skeleton";
-        }
-
-        Body.AddChild(Legs);
+        (Body, Legs) = Character("Body", robot, skeleton);
+        Body.RotationDegrees = new Vector3(0f, yawDegrees, 0f);
         setup?.Invoke(Legs);
         Legs.FootPlanted += (foot, position, normal) => Plants.Add((Time, foot, position, normal));
         Harness.Add(Body);
         Harness.Run(30); // settle on the ground
+    }
+
+    /// <summary>A body with a capsule and a humanoid (a skeleton, or the robot of nodes) and its locomotion node, not yet in a tree.</summary>
+    public static (GaitBody Body, ProceduralLocomotion3D Legs) Character(string name, bool robot = false, Func<Skeleton3D>? skeleton = null)
+    {
+        var body = new GaitBody { Name = name };
+        body.AddChild(new CollisionShape3D { Position = new Vector3(0, 0.9f, 0), Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f } });
+        var legs = new ProceduralLocomotion3D { Name = "Locomotion" };
+        if (robot)
+        {
+            body.AddChild(NodeRobot.Build());
+            legs.JointsRoot = "../Robot";
+            legs.LegEndOffset = NodeRobot.LegEnd;
+            legs.Hips = "../Robot/Body/Pelvis";
+            legs.Spine = "../Robot/Body/Pelvis/Torso";
+            legs.Head = "../Robot/Body/Pelvis/Torso/Head";
+            legs.LeftUpperLeg = "../Robot/Body/Pelvis/HipL";
+            legs.LeftLowerLeg = "../Robot/Body/Pelvis/HipL/Knee";
+            legs.RightUpperLeg = "../Robot/Body/Pelvis/HipR";
+            legs.RightLowerLeg = "../Robot/Body/Pelvis/HipR/Knee";
+            legs.LeftUpperArm = "../Robot/Body/Pelvis/Torso/ShoulderL";
+            legs.LeftLowerArm = "../Robot/Body/Pelvis/Torso/ShoulderL/Elbow";
+            legs.RightUpperArm = "../Robot/Body/Pelvis/Torso/ShoulderR";
+            legs.RightLowerArm = "../Robot/Body/Pelvis/Torso/ShoulderR/Elbow";
+        }
+        else
+        {
+            var rig = skeleton?.Invoke() ?? SyntheticHumanoid.Build(RigFamily.Mixamo);
+            rig.Name = "Skeleton";
+            body.AddChild(rig);
+            legs.Skeleton = "../Skeleton";
+        }
+
+        body.AddChild(legs);
+        return (body, legs);
     }
 
     public PhysicsHarness3D Harness { get; }
@@ -80,7 +89,11 @@ internal sealed class GaitScene : IDisposable
     public float Time { get; private set; }
     public List<(float Time, Foot Foot, Vector3 Position, Vector3 Normal)> Plants { get; } = [];
 
-    /// <summary>The worst distance a planted foot's solved end moved while it stayed planted.</summary>
+    /// <summary>
+    /// The worst distance a planted foot slid while it stayed planted: over its stance, each frame's least move of its ankle,
+    /// heel and toes, summed (a foot rolls on its heel and then its ball, so one of them stays put each frame; a rig of nodes
+    /// has no heel or toes). Horizontal: a roll lifts them.
+    /// </summary>
     public float WorstSlide { get; private set; }
 
     /// <summary>The worst distance between a planted foot's solved end and where the node aimed it.</summary>
@@ -90,6 +103,24 @@ internal sealed class GaitScene : IDisposable
     public int FramesInTheAir { get; private set; }
 
     private readonly Vector3?[] _plantedAt = new Vector3?[2];
+    private readonly Vector3?[] _lastToes = new Vector3?[2];
+    private readonly Vector3?[] _lastHeel = new Vector3?[2];
+    private readonly Vector3?[] _lastEnd = new Vector3?[2];
+    private readonly float[] _slid = new float[2];
+
+    /// <summary>The heel: under the ankle along the foot's up, by the rest ankle height (world).</summary>
+    public Vector3 Heel(Foot foot)
+    {
+        var bone = foot == Foot.Left ? HumanoidBone.LeftFoot : HumanoidBone.RightFoot;
+        var up = Vector3.Normalize(Rig.SpaceTransform.Basis * Rig.CurrentDirection(bone, Vector3.UnitY));
+        return End(foot) - up * Rig.RestCanonicalPosition(bone).Y;
+    }
+
+    /// <summary>Where the toes joint is now (world), or null on a rig without toes.</summary>
+    public Vector3? Toes(Foot foot) =>
+        Rig.GetRigBone(foot == Foot.Left ? HumanoidBone.LeftToes : HumanoidBone.RightToes) is var toes and >= 0
+            ? Rig.SpaceTransform.TransformPoint(Rig.GetJointGlobalPose(toes).Origin)
+            : null;
 
     /// <summary>Where the leg's end (ankle, or a rig of nodes' leg end) is now (world).</summary>
     public Vector3 End(Foot foot) =>
@@ -110,13 +141,27 @@ internal sealed class GaitScene : IDisposable
                 if (!Legs.IsFootPlanted(foot))
                 {
                     _plantedAt[s] = null;
+                    _lastEnd[s] = _lastHeel[s] = _lastToes[s] = null;
+                    _slid[s] = 0f;
                     continue;
                 }
 
                 any = true;
                 var end = End(foot);
                 _plantedAt[s] ??= end;
-                WorstSlide = MathF.Max(WorstSlide, Vector3.Distance(end, _plantedAt[s]!.Value));
+                var toes = Toes(foot);
+                var heel = toes is null ? end : Heel(foot);
+                if (_lastEnd[s] is { } lastEnd)
+                {
+                    var step = Flat(end - lastEnd);
+                    if (toes is { } t && _lastToes[s] is { } lastToes)
+                        step = MathF.Min(step, MathF.Min(Flat(t - lastToes), Flat(heel - _lastHeel[s]!.Value)));
+                    _slid[s] += step;
+                }
+
+                (_lastEnd[s], _lastHeel[s], _lastToes[s]) = (end, heel, toes);
+                var slide = _slid[s];
+                WorstSlide = MathF.Max(WorstSlide, slide);
                 WorstReachMiss = MathF.Max(WorstReachMiss, Vector3.Distance(end, Legs.FootTarget(foot)));
             }
 
@@ -125,6 +170,8 @@ internal sealed class GaitScene : IDisposable
             each?.Invoke();
         }
     }
+
+    private static float Flat(Vector3 v) => MathF.Sqrt(v.X * v.X + v.Z * v.Z);
 
     public void ResetMeasures()
     {
@@ -235,12 +282,12 @@ public class ProceduralLocomotionTests
                 var contact = scene.Legs.PlantedPosition(foot);
                 Assert.True(scene.Harness.Query.RayCast(contact + Vector3.UnitY, contact - Vector3.UnitY, out var hit, CollisionLayers.All, scene.Body));
                 worstHeight = MathF.Max(worstHeight, MathF.Abs(contact.Y - hit.Position.Y));
-                // The sole against the surface, flat in mid-stance.
+                // The sole against the surface: it may roll on its heel or ball, never tip to a side (its across axis lies
+                // in the surface).
                 var bone = foot == Foot.Left ? HumanoidBone.LeftFoot : HumanoidBone.RightFoot;
-                var up = Vector3.Normalize(scene.Rig.SpaceTransform.Basis * scene.Rig.CurrentDirection(bone, Vector3.UnitY));
-                var tilt = MathF.Acos(Math.Clamp(Vector3.Dot(up, hit.Normal), -1f, 1f)) * (180f / MathF.PI);
-                if (Midstance(scene, foot))
-                    worstTilt = MathF.Max(worstTilt, tilt);
+                var across = Vector3.Normalize(scene.Rig.SpaceTransform.Basis * scene.Rig.CurrentDirection(bone, Vector3.UnitX));
+                var tilt = MathF.Asin(Math.Clamp(MathF.Abs(Vector3.Dot(across, hit.Normal)), 0f, 1f)) * (180f / MathF.PI);
+                worstTilt = MathF.Max(worstTilt, tilt);
             }
         });
         var landings = scene.Plants.Count;
@@ -442,7 +489,8 @@ public class ProceduralLocomotionTests
     [Fact]
     public void RobotOfNodesWalksWithFeetPlanted()
     {
-        using var scene = new GaitScene(robot: true, ground: h => Ground(h, "ramp"), setup: legs => legs.DriveBody = false);
+        // Turned to face +Z, up the ramp (the robot faces −Z).
+        using var scene = new GaitScene(robot: true, ground: h => Ground(h, "ramp"), setup: legs => legs.DriveBody = false, yawDegrees: 180f);
         scene.Body.Walk = new Vector3(0, 0, 1.6f);
         var read = new HumanoidPose();
         var worstHeight = 0f;
@@ -578,19 +626,6 @@ public class ProceduralLocomotionTests
 
         for (var i = 0; i < 12; i++)
             harness.AddStaticBox(new Vector3(0, 0, 1f + i * 0.6f), new Vector3(4, 0.1414f, 0.1414f), new Vector3(45f, 0, 0), $"Ridge{i}");
-    }
-
-    private static bool Midstance(GaitScene scene, Foot foot)
-    {
-        if (!scene.Legs.IsMoving)
-            return true;
-        var phase = scene.Legs.Phase;
-        var p = scene.Legs.Parameters;
-        // The left foot is down from 0 to duty, the right from 0.5 (no limp): flat from 15 % to 70 % of that.
-        var local = foot == Foot.Left ? phase : phase - 0.5f;
-        local -= MathF.Floor(local);
-        var t = local / p.DutyFactor;
-        return t is > 0.2f and < 0.65f;
     }
 
     private static bool Same(Quaternion a, Quaternion b) => MathF.Abs(Quaternion.Dot(a, b)) > 0.99999f;

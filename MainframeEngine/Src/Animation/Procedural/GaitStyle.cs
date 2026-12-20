@@ -145,7 +145,7 @@ public sealed class GaitStyle : Resource
     [Export(Range = "0.1,30,0.1")] public float Deceleration { get; set; } = 4f;
 
     /// <summary>How fast the body turns while moving (degrees per second).</summary>
-    [Export(Range = "10,1080,1")] public float TurnRate { get; set; } = 240f;
+    [Export(Range = "10,1080,1")] public float TurnRate { get; set; } = 150f;
 
     /// <summary>The largest turn of one step when turning on the spot (degrees).</summary>
     [Export(Range = "5,180,1")] public float TurnStepAngle { get; set; } = 45f;

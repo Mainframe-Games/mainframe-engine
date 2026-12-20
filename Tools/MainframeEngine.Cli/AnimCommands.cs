@@ -9,7 +9,7 @@ namespace MainframeEngine.Cli;
 /// <c>mfe anim …</c> (G1c animation authoring, docs/design/animation.md#the-mfe-cli): rig a model, list the canonical bones
 /// and named poses, bake pose and edit scripts into library clips, read clips back, check them, list a library.
 /// </summary>
-internal static class AnimCommands
+internal static partial class AnimCommands
 {
     public const string Usage = """
         mfe anim — animation authoring on rigged humanoids (docs/design/animation.md#the-mfe-cli)
@@ -35,6 +35,11 @@ internal static class AnimCommands
                 A contact sheet to look at: the clip posed at its key times (or n even times, or one large frame) from
                 each view, a trajectory strip (hips, feet and hands heights, feet contacts) and the check report. Needs a
                 GPU and a display.
+          gait <model> -o <library> [--style walk|run|sneak|limp|<style.mfres>] [--speed m/s] [--seconds 4]
+                [--terrain flat|slope] [--name <clip>] [--replace] [--no-link] [--tolerance …]
+                Walk the model with ProceduralLocomotion3D (G1g) in headless physics, straight ahead after a second's
+                warm-up (slope: a 10° incline from 2 m), and record --seconds of it at 60 Hz into a clip with root
+                motion, then run the checks. --speed 0 (the default) is the style's own speed.
 
         Paths to models and libraries are project paths (Assets/…); the script is a file path. Every command takes
         --project <dir> and --json.
@@ -60,7 +65,8 @@ internal static class AnimCommands
             "check" => WithProject(projectOption, project => Check(project, command, json, output)),
             "list" => WithProject(projectOption, project => List(project, command, json, output)),
             "render" => WithProject(projectOption, project => Render(project, command, json, output, error)),
-            _ => throw new UsageException($"unknown anim command '{args[0]}' (rig, poses, bake, describe, check, list, render)"),
+            "gait" => WithProject(projectOption, project => Gait(project, command, json, output)),
+            _ => throw new UsageException($"unknown anim command '{args[0]}' (rig, poses, bake, describe, check, list, render, gait)"),
         };
     }
 
