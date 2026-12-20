@@ -140,6 +140,10 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - **Light probe relight** ([Lighting](lighting.md#relighting-with-the-daynight-cycle), ADR 0300): a relightable
   `LightProbeVolume` schedules its frame's z slices (one chunk per row, marker `Probes: relight`) and, per sun step, a
   one-chunk sky job; it completes them the next frame and never waits on the sky.
+- **Light probe re-bake** ([Lighting](lighting.md#re-baking-changed-geometry), ADR 0310): `LightProbeVolume.Invalidate`
+  traces its work set in batches of `RebakeProbesPerFrame` probes (one chunk per probe, marker `Probes: re-bake`), one
+  batch in flight; a batch not done by the next frame is left running (waited for only with no workers). The bake scene
+  it traces is built on a task, not a job.
 - **Texture streaming** ([Texture streaming → Swapping an image](texture-streaming.md#swapping-an-image), ADR 0302):
   one job a frame of level reads (one chunk per piece of at most 4 MiB, marker `Texture streaming: read`) into mapped
   staging; the next frame completes it before uploading.

@@ -238,11 +238,11 @@ internal static class ProbeBaker
     }
 
     // The unoccluded visibility set: c0 = 4π·Y0 (the cosine-convolved value is 1 everywhere).
-    private static float OpenSky(int k) => k == 0 ? 4f * MathF.PI * SphericalHarmonics.Y0 : 0f;
+    internal static float OpenSky(int k) => k == 0 ? 4f * MathF.PI * SphericalHarmonics.Y0 : 0f;
 
     // ── Passes ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private static bool Visibility(ProbeBakeScene scene, Vector3 position, int probe, int count, ProbeBakeSettings settings,
+    internal static bool Visibility(ProbeBakeScene scene, Vector3 position, int probe, int count, ProbeBakeSettings settings,
         Span<float> output, ProbeTraceContext ctx)
     {
         var rotation = RandomRotation(settings.Seed, probe, 0);
@@ -276,7 +276,7 @@ internal static class ProbeBaker
         return back <= settings.InvalidBackFaceFraction * count;
     }
 
-    private static long Bounce(ProbeBakeScene scene, ProbeGrid grid, float[] ground, float[] source, Vector3 position, int probe,
+    internal static long Bounce(ProbeBakeScene scene, ProbeGrid grid, float[] ground, float[] source, Vector3 position, int probe,
         int pass, int count, ProbeBakeSettings settings, bool probeValid, Span<float> output, ProbeTraceContext ctx)
     {
         output.Clear();
@@ -405,10 +405,8 @@ internal static class ProbeBaker
         var probes = grid.ProbeCount;
         var count = settings.ResolvedRelightRays;
         var (rise, set) = path.Daylight();
-        var keyDirections = new Vector3[ProbeSunPath.Keys];
+        var keyDirections = KeyDirections(path, rise, set);
         var daylight = set > rise;
-        for (var k = 0; k < ProbeSunPath.Keys; k++)
-            keyDirections[k] = path.SunDirection(rise + (set - rise) * k / (ProbeSunPath.Keys - 1));
         var hits = new ulong[(long)probes * count];
         var keys = new ulong[(long)probes * count];
         var masks = new ulong[probes];
@@ -417,72 +415,12 @@ internal static class ProbeBaker
         long traced = 0;
         Parallel.For(0, blocks, options, () => new ProbeTraceContext(scene.InstanceCount), (b, _, ctx) =>
         {
-            Span<float> visibility = stackalloc float[ProbeSunPath.Keys];
             var end = Math.Min(probes, (b + 1) * block);
             long local = 0;
             for (var p = b * block; p < end; p++)
-            {
-                if (!valid[p])
-                    continue;
-                var position = positions[p];
-                var rotation = RandomRotation(settings.Seed, p, ProbeRelightData.RecordPass);
-                ulong mask = 0;
-                for (var r = 0; r < count; r++)
-                {
-                    var dir = Vector3.Transform(SphericalHarmonics.FibonacciDirection(r, count), rotation);
-                    var far = scene.ExitDistance(position, dir);
-                    var hit = new ProbeHit { T = far };
-                    var solid = scene.TraceSolid(position, dir, ref hit, ctx);
-                    local++;
-                    var u = Random01(settings.Seed, p, ProbeRelightData.RecordPass * 65536 + r);
-                    var eventTau = -MathF.Log(1f - u * 0.999999f);
-                    var eventT = -1f;
-                    var tree = -1;
-                    scene.Canopy(position, dir, solid ? hit.T : far, eventTau, ref eventT, ref tree, ctx, tauLimit: eventTau);
-                    ulong packed;
-                    Vector3 point, normal;
-                    bool leaf;
-                    if (eventT >= 0f && tree >= 0)
-                    {
-                        var (albedo, transmission) = scene.Leaf(tree);
-                        packed = ProbeRelightData.PackHit(eventT, -dir, albedo, leaf: true, transmission);
-                        point = position + dir * ProbeRelightData.HitDistance(packed);
-                        normal = -dir;
-                        leaf = true;
-                    }
-                    else if (solid && !hit.BackFace)
-                    {
-                        packed = ProbeRelightData.PackHit(hit.T, hit.Normal, hit.Albedo, leaf: false, 0f);
-                        normal = ProbeRelightData.HitNormal(packed);
-                        point = position + dir * ProbeRelightData.HitDistance(packed) + normal * 0.02f;
-                        leaf = false;
-                    }
-                    else
-                    {
-                        continue;
-                    }
-
-                    // The sun at each key, from the point the relight will light (the packed distance and normal).
-                    visibility.Clear();
-                    if (daylight)
-                    {
-                        for (var k = 0; k < ProbeSunPath.Keys; k++)
-                        {
-                            if (!leaf && Vector3.Dot(normal, keyDirections[k]) <= 0f)
-                                continue; // facing away: the relight multiplies by N·L = 0
-                            visibility[k] = scene.SunTransmittance(point, keyDirections[k], ctx);
-                            local++;
-                        }
-                    }
-
-                    mask |= 1ul << r;
-                    hits[(long)p * count + r] = packed;
-                    keys[(long)p * count + r] = ProbeRelightData.PackKeys(visibility);
-                }
-
-                masks[p] = mask;
-            }
-
+                if (valid[p])
+                    masks[p] = RecordProbe(scene, positions[p], p, count, settings.Seed, keyDirections, daylight,
+                        hits.AsSpan((int)((long)p * count), count), keys.AsSpan((int)((long)p * count), count), ctx, ref local);
             Interlocked.Add(ref traced, local);
             return ctx;
         }, static _ => { });
@@ -531,6 +469,82 @@ internal static class ProbeBaker
             Bounces = Math.Max(1, settings.Bounces),
             Blur = settings.Blur,
         };
+    }
+
+    /// <summary>The sun's direction at each key of <paramref name="path"/> between <paramref name="rise"/> and <paramref name="set"/>.</summary>
+    internal static Vector3[] KeyDirections(ProbeSunPath path, float rise, float set)
+    {
+        var directions = new Vector3[ProbeSunPath.Keys];
+        for (var k = 0; k < ProbeSunPath.Keys; k++)
+            directions[k] = path.SunDirection(rise + (set - rise) * k / (ProbeSunPath.Keys - 1));
+        return directions;
+    }
+
+    /// <summary>
+    /// One valid probe's relight rays (rotation pass <see cref="ProbeRelightData.RecordPass"/>): the hit of ray r into
+    /// <paramref name="hits"/>[r] and the sun's visibility from it at every key into <paramref name="keys"/>[r]; returns
+    /// which rays hit. Allocation-free (the bake and the incremental re-bake, #311).
+    /// </summary>
+    internal static ulong RecordProbe(ProbeBakeScene scene, Vector3 position, int p, int count, int seed, Vector3[] keyDirections,
+        bool daylight, Span<ulong> hits, Span<ulong> keys, ProbeTraceContext ctx, ref long traced)
+    {
+        Span<float> visibility = stackalloc float[ProbeSunPath.Keys];
+        var rotation = RandomRotation(seed, p, ProbeRelightData.RecordPass);
+        ulong mask = 0;
+        for (var r = 0; r < count; r++)
+        {
+            var dir = Vector3.Transform(SphericalHarmonics.FibonacciDirection(r, count), rotation);
+            var far = scene.ExitDistance(position, dir);
+            var hit = new ProbeHit { T = far };
+            var solid = scene.TraceSolid(position, dir, ref hit, ctx);
+            traced++;
+            var u = Random01(seed, p, ProbeRelightData.RecordPass * 65536 + r);
+            var eventTau = -MathF.Log(1f - u * 0.999999f);
+            var eventT = -1f;
+            var tree = -1;
+            scene.Canopy(position, dir, solid ? hit.T : far, eventTau, ref eventT, ref tree, ctx, tauLimit: eventTau);
+            ulong packed;
+            Vector3 point, normal;
+            bool leaf;
+            if (eventT >= 0f && tree >= 0)
+            {
+                var (albedo, transmission) = scene.Leaf(tree);
+                packed = ProbeRelightData.PackHit(eventT, -dir, albedo, leaf: true, transmission);
+                point = position + dir * ProbeRelightData.HitDistance(packed);
+                normal = -dir;
+                leaf = true;
+            }
+            else if (solid && !hit.BackFace)
+            {
+                packed = ProbeRelightData.PackHit(hit.T, hit.Normal, hit.Albedo, leaf: false, 0f);
+                normal = ProbeRelightData.HitNormal(packed);
+                point = position + dir * ProbeRelightData.HitDistance(packed) + normal * 0.02f;
+                leaf = false;
+            }
+            else
+            {
+                continue;
+            }
+
+            // The sun at each key, from the point the relight will light (the packed distance and normal).
+            visibility.Clear();
+            if (daylight)
+            {
+                for (var k = 0; k < ProbeSunPath.Keys; k++)
+                {
+                    if (!leaf && Vector3.Dot(normal, keyDirections[k]) <= 0f)
+                        continue; // facing away: the relight multiplies by N·L = 0
+                    visibility[k] = scene.SunTransmittance(point, keyDirections[k], ctx);
+                    traced++;
+                }
+            }
+
+            mask |= 1ul << r;
+            hits[r] = packed;
+            keys[r] = ProbeRelightData.PackKeys(visibility);
+        }
+
+        return mask;
     }
 
     // ── Fix-up and filtering ─────────────────────────────────────────────────────────────────────────────────────

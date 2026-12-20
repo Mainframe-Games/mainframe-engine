@@ -25,6 +25,11 @@ using Color = System.Drawing.Color;
 /// (frame <see cref="RelightNoonFrame"/>), stepped to 17:00, settled again (frame <see cref="RelightEveningFrame"/>, the
 /// golden); with the path turned so the evening sun lights the red wall's face, the floor by the red wall is redder at
 /// 17:00 than at noon. 7 the relight with the cycle stepping every frame and the sweep running (the allocation run).
+/// 8 no sun, and a tower placed beside the open floor at frame <see cref="RebakeTowerFrame"/> with
+/// <see cref="LightProbeVolume.Invalidate"/> (#311, ADR 0310): by frame <see cref="RebakeAfterFrame"/> the re-bake is done,
+/// the floor beside the tower is darker than before it by <see cref="RebakeDarkening"/> and its ratio to the open floor
+/// matches the re-baked probes' prediction ± 10 %. 9 the sun and probes with the tower placed at frame 2 and the re-bake
+/// running four probes a batch through the window (the allocation run).
 /// </summary>
 public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 {
@@ -52,7 +57,22 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     /// <summary>How much larger the red share of the floor by the red wall must be at 17:00 than at noon (<c>--count 6</c>).</summary>
     public const float RelightRedShift = 0.01f;
 
+    /// <summary><c>--count 8</c>: the frame captured before the tower (the floor beside it under open sky).</summary>
+    public const uint RebakeBeforeFrame = 10;
+
+    /// <summary><c>--count 8</c>: the frame the tower is placed and invalidated.</summary>
+    public const uint RebakeTowerFrame = 11;
+
+    /// <summary><c>--count 8</c>: the frame captured with the re-bake done.</summary>
+    public const uint RebakeAfterFrame = 200;
+
+    /// <summary>How much darker the floor beside the tower must be once re-baked (relative, <c>--count 8</c>).</summary>
+    public const float RebakeDarkening = 0.1f;
+
     private static readonly Color Tint = Color.FromArgb(255, 120, 220, 90);
+    private static readonly Vector3 TowerCentre = new(4.2f, 1.5f, 1.5f);
+    private static readonly Vector3 TowerSize = new(1f, 3f, 3f);
+    private static readonly Vector3 BesideTower = new(3.2f, 0f, 1.5f);
 
     private static readonly Vector3 CameraPosition = new(-1.5f, 6f, 10.5f);
     private static readonly Vector3 CameraTarget = new(-1.8f, 0.6f, -2f);
@@ -69,8 +89,11 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     private DayNightCycle? _cycle;
     private float _noonRed = float.NaN;
     private uint _captureFrame;
+    private Node3D _scene = null!;
+    private Material _plaster = null!;
+    private float _beforeTower = float.NaN;
 
-    private bool Sun => Host.Count is 0 or 3 or 5;
+    private bool Sun => Host.Count is 0 or 3 or 5 or 9;
 
     private bool Probes => Host.Count != 2;
 
@@ -78,12 +101,14 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 
     private bool Relit => Host.Count is 6 or 7;
 
+    private bool Rebake => Host.Count is 8 or 9;
+
     /// <summary>The bake the scene made at load (tests).</summary>
     public ProbeBakeResult? Bake { get; private set; }
 
     protected override void LoadScene()
     {
-        var scene = new Node3D { Name = nameof(ProbesScene) };
+        var scene = _scene = new Node3D { Name = nameof(ProbesScene) };
         if (Host.Count is 5 or 6 && Servers.Render is { } render)
             render.DebugView = RenderDebugView.IndirectLight;
         _camera = new Camera3D { Name = "Camera", Position = CameraPosition };
@@ -91,6 +116,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         scene.AddChild(_camera);
 
         var plaster = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(255, 200, 196, 188), Specular = 0f };
+        _plaster = plaster;
         var red = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(255, 210, 40, 30), Specular = 0f };
         scene.AddChild(new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(40f, 40f) }, MaterialOverride = plaster });
         void Box(string name, Vector3 position, Vector3 size, Material material) =>
@@ -180,7 +206,18 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 
         if (Host.Count == 6 && gameTime.FrameCount == RelightNoonFrame + 1)
             _cycle!.TimeOfDay = 17f;
-        _checking = Host.Count is not (3 or 7) && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
+        if (Rebake && gameTime.FrameCount == (Host.Count == 8 ? RebakeTowerFrame : 2u))
+        {
+            // #311: a tower beside the open floor, and the probes near it re-baked.
+            _scene.AddChild(new MeshInstance3D { Name = "Tower", Position = TowerCentre, Mesh = new BoxMesh { Size = TowerSize }, MaterialOverride = _plaster });
+            _volume.RebakeProbesPerFrame = Host.Count == 9 ? 4 : 64;
+            _volume.Invalidate(new Aabb(TowerCentre - TowerSize * 0.5f, TowerCentre + TowerSize * 0.5f));
+        }
+
+        // The allocation run measures frames 60…300: the re-bake must be tracing through them.
+        if (Host.Count == 9 && gameTime.FrameCount is 70 or 290 && _volume.Rebaker is not { IsIdle: false })
+            Fail($"Frame {gameTime.FrameCount}: the re-bake is not running.");
+        _checking = Host.Count is not (3 or 7 or 9) && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
         if (_checking)
             _captureFrame = (uint)gameTime.FrameCount;
     }
@@ -195,6 +232,12 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         if (Host.Count == 6)
         {
             CheckRelight(capture);
+            return;
+        }
+
+        if (Host.Count == 8)
+        {
+            CheckRebake(capture);
             return;
         }
 
@@ -266,6 +309,33 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
             Fail($"At frame {_captureFrame} the relight is at {relighter.Hour:F2} h, not 17:00.");
         if (!(red > _noonRed + RelightRedShift))
             Fail($"The floor by the red wall is not redder at 17:00 (red share {red:F3}) than at noon ({_noonRed:F3}).");
+    }
+
+    // #311: before the tower, the floor beside it; after, the re-bake is done, the floor there darker and as predicted.
+    private void CheckRebake(FrameCapture capture)
+    {
+        var beside = Linear(capture, BesideTower);
+        if (_captureFrame == RebakeBeforeFrame)
+        {
+            _beforeTower = Luminance(beside);
+            return;
+        }
+
+        if (_volume.IsRebaking)
+        {
+            Fail($"Frame {_captureFrame}: the re-bake is not done.");
+            return;
+        }
+
+        var outside = Linear(capture, Outside);
+        var ratio = Luminance(beside) / MathF.Max(Luminance(outside), 1e-5f);
+        var expected = Luminance(Predicted(BesideTower)) / Luminance(Predicted(Outside));
+        Log.Info($"Probes re-bake: beside the tower {Luminance(beside):F4} (before {_beforeTower:F4}), ratio to open floor {ratio:F3}, " +
+                 $"predicted {expected:F3}; {_volume.Rebaker?.BatchesScheduled} batches");
+        if (MathF.Abs(ratio - expected) > RatioTolerance * expected)
+            Fail($"Beside the tower / open floor {ratio:F3}, the re-baked probes predict {expected:F3} (± {RatioTolerance:P0}).");
+        if (!(Luminance(beside) < (1f - RebakeDarkening) * _beforeTower))
+            Fail($"The floor beside the tower ({Luminance(beside):F4}) is not {RebakeDarkening:P0} darker than before it ({_beforeTower:F4}).");
     }
 
     // The floor next to the sunlit red wall is redder than open floor: the bake's bounce light.

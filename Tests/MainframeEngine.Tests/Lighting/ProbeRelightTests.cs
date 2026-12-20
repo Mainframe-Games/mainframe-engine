@@ -577,7 +577,8 @@ public class ProbeRelightTests
 
         Assert.Equal(17f, volume.Relighter.Hour);
         Assert.NotEqual(noon, volume.Data.Coefficients.ToArray());
-        Assert.True(volume.TakeRelitSlices(out var z0, out var z1));
+        Assert.True(volume.TakeDirtySlices(out var z0, out var z1, out var visibility));
+        Assert.False(visibility); // the relight changes only the bounce
         Assert.Equal((0, volume.Data.CountZ), (z0, z1));
         tree.Shutdown();
     }

@@ -18,6 +18,8 @@ namespace MainframeEngine;
 /// with <see cref="LightProbeData.Save"/> (a <c>.mfres</c> plus a <c>.mfprobes</c> file). A bake is for one sun direction;
 /// moving the sun far, or a boulder, makes it stale. With <see cref="Relight"/> the bounce follows a
 /// <see cref="MainframeEngine.DayNightCycle"/> instead (ADR 0300).</para>
+/// <para><b>Changed geometry.</b> <see cref="Invalidate"/> re-bakes only the probes near a region that changed (a building
+/// placed or removed), in the background and spread over frames (#311, ADR 0310).</para>
 /// <para><b>Stale bakes.</b> <see cref="LightProbeData.BakeHash"/> hashes everything the bake read. With
 /// <see cref="BakeWhenStale"/>, a volume whose data is missing or does not match the scene bakes in the background when
 /// it is ready (generated levels, like the Forest's valley). A stale bake keeps rendering until the new one replaces it;
@@ -42,6 +44,12 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     private MainframeEngine.DayNightCycle? _cycle;
     private long _cycleSteps = -1;
     private int _dirtyZ0 = int.MaxValue, _dirtyZ1 = int.MinValue;
+    private bool _dirtyVisibility;
+    private ProbeRebaker? _rebaker;
+    private readonly List<Aabb> _invalidated = [];
+    private Task<ProbeBakeScene>? _rebakeScene;
+    private ProbeBakeSettings? _rebakeSettings;
+    private bool _wasRebaking;
 
     /// <summary>The box the probes fill, centred on the node (metres).</summary>
     [Export]
@@ -138,8 +146,49 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     [Export]
     public bool BakeWhenStale { get; set; }
 
+    /// <summary>
+    /// <see cref="Invalidate"/>: probes traced per batch on the job workers, a batch at most every frame (the next waits
+    /// for the last, so a slow batch stretches over frames instead of stalling one).
+    /// </summary>
+    [Export(Range = "1,65536,1")]
+    public int RebakeProbesPerFrame { get; set; } = 64;
+
     /// <summary>A bake in the background is running.</summary>
     public bool IsBaking => _pending is { IsCompleted: false };
+
+    /// <summary>An <see cref="Invalidate"/>d region has probes not yet re-baked.</summary>
+    public bool IsRebaking => _invalidated.Count > 0 || _rebakeScene is not null || _rebaker is { IsIdle: false } || _rebaker is { MarkedCount: > 0 };
+
+    /// <summary>Raised on the main thread when every <see cref="Invalidate"/>d region is re-baked.</summary>
+    [Signal]
+    public event Action? Rebaked;
+
+    /// <summary>
+    /// Geometry changed inside <paramref name="region"/> (world space; a building placed, removed or moved: call for its old
+    /// and new bounds): re-bake the probes near it (#311, ADR 0310). The volume takes the probes inside the region grown
+    /// by its height (where it can shade the sky down to 45°) plus one probe spacing (the blur and the trilinear filter)
+    /// on every side, captures the scene on its next process, builds the bake's scene on a task and traces those probes on
+    /// the job workers, <see cref="RebakeProbesPerFrame"/> at a time: sky visibility first (published as soon as it is
+    /// done), then the bounce passes. Regions that arrive meanwhile wait for the next capture. A volume with no
+    /// <see cref="Data"/> ignores it (its first bake sees the geometry); one with a bake in the background re-bakes after
+    /// it lands. With <see cref="Relight"/> the region's relight rays are re-recorded and the relight takes over. The
+    /// <see cref="LightProbeData.BakeHash"/> is kept: a re-bake is not a full bake, so the data stays stale for the editor.
+    /// </summary>
+    public void Invalidate(Aabb region)
+    {
+        _invalidated.Add(region);
+        SetProcess(true);
+    }
+
+    /// <summary>The probes <see cref="Invalidate"/>(<paramref name="region"/>) re-bakes are those inside this box.</summary>
+    public static Aabb RebakeRegion(Aabb region, ProbeGrid grid)
+    {
+        var spacing = MathF.Max(grid.Spacing.X, grid.Spacing.Z);
+        if (grid.Layout == ProbeLayout.Box)
+            spacing = MathF.Max(spacing, grid.Spacing.Y);
+        var reach = new Vector3(MathF.Max(region.Max.Y - region.Min.Y, spacing) + spacing);
+        return new Aabb(region.Min - reach, region.Max + reach);
+    }
 
     /// <summary>Progress of the running bake, 0 … 1.</summary>
     public float BakeProgress { get; private set; }
@@ -361,6 +410,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     {
         CancelBake();
         StopRelight();
+        StopRebake();
         _world?.RemoveProbeVolume(this);
         _world = null;
         ReleaseGpu();
@@ -409,11 +459,12 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
             }
         }
 
+        UpdateRebake();
         if (Relight)
             UpdateRelight();
         else if (_relighter is not null)
             StopRelight();
-        if (_pending is null && (!BakeWhenStale || _checked) && !Relight)
+        if (_pending is null && (!BakeWhenStale || _checked) && !Relight && !IsRebaking)
             SetProcess(false);
     }
 
@@ -422,6 +473,71 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
 
     /// <summary>The relighter while relighting (tests).</summary>
     internal ProbeRelighter? Relighter => _relighter;
+
+    /// <summary>The re-baker once a region was invalidated (tests).</summary>
+    internal ProbeRebaker? Rebaker => _rebaker;
+
+    // #311 (ADR 0310): start a scene for the invalidated regions when the re-baker is free, begin its work set once the
+    // scene is built, run this frame's batch and collect what it published.
+    private void UpdateRebake()
+    {
+        if (_rebaker is not null && !ReferenceEquals(_rebaker.Probes, Data))
+            StopRebake(); // a new bake replaced the data
+        if (_rebakeScene is { IsCompleted: true } built)
+        {
+            _rebakeScene = null;
+            if (built.IsCompletedSuccessfully && _rebaker is not null)
+                _rebaker.Begin(built.Result, _rebakeSettings!);
+            else if (built.Exception is { } e)
+                Log.Error($"[Probes] '{Name}': the re-bake's scene failed: {e.InnerException?.Message ?? e.Message}");
+        }
+
+        if (_invalidated.Count > 0 && _pending is null && _rebakeScene is null)
+        {
+            if (Data is not { HasData: true } data)
+            {
+                _invalidated.Clear(); // nothing baked to update: the first bake sees the geometry
+            }
+            else if (_rebaker is null || _rebaker.IsIdle)
+            {
+                _rebaker ??= new ProbeRebaker(data);
+                foreach (var region in _invalidated)
+                    _rebaker.Mark(RebakeRegion(region, data.Grid));
+                _invalidated.Clear();
+                if (_rebaker.MarkedCount > 0)
+                {
+                    var inputs = CaptureInputs(ResolveGrid(), out _);
+                    var settings = _rebakeSettings = ResolveSettings();
+                    var name = Name;
+                    _rebakeScene = Task.Run(() => BuildScene(inputs, name, settings.SunPath is not null));
+                }
+            }
+        }
+
+        if (_rebaker is not null)
+        {
+            _rebaker.ProbesPerFrame = RebakeProbesPerFrame;
+            _rebaker.Frame();
+            if (_rebaker.TakeDirty(out var z0, out var z1, out var visibility))
+            {
+                _dirtyZ0 = Math.Min(_dirtyZ0, z0);
+                _dirtyZ1 = Math.Max(_dirtyZ1, z1);
+                _dirtyVisibility |= visibility;
+            }
+        }
+
+        var rebaking = IsRebaking;
+        if (_wasRebaking && !rebaking)
+            Rebaked?.Invoke();
+        _wasRebaking = rebaking;
+    }
+
+    private void StopRebake()
+    {
+        _rebaker?.Complete();
+        _rebaker = null;
+        _rebakeScene = null; // a scene still building is dropped when it lands
+    }
 
     // Relight (#261, ADR 0300): follow the cycle's sun steps, run this frame's slices, collect what was published.
     private void UpdateRelight()
@@ -464,17 +580,20 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         _relighter?.Complete();
         _relighter = null;
         _cycle = null;
-        _dirtyZ0 = int.MaxValue;
-        _dirtyZ1 = int.MinValue;
     }
 
-    /// <summary>The render server: the z slices the relight published since the last upload (false: none).</summary>
-    internal bool TakeRelitSlices(out int z0, out int z1)
+    /// <summary>
+    /// The render server: the z slices the relight and the re-bake published since the last upload, and whether their sky
+    /// visibility changed too (the re-bake) or only the bounce (false: none).
+    /// </summary>
+    internal bool TakeDirtySlices(out int z0, out int z1, out bool visibility)
     {
         z0 = _dirtyZ0;
         z1 = _dirtyZ1;
+        visibility = _dirtyVisibility;
         _dirtyZ0 = int.MaxValue;
         _dirtyZ1 = int.MinValue;
+        _dirtyVisibility = false;
         return z1 > z0;
     }
 
