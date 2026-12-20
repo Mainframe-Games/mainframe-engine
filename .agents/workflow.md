@@ -3,7 +3,6 @@ decisions: memory/decisions
 decision_naming: numbered
 proposals: docs/design/future
 plans: memory/plans
-logs: memory/logs
 state: memory/context/current-state.md
 milestones: docs/milestones.md
 state_max_lines: 100
@@ -34,11 +33,11 @@ Commands that must pass before shipping. Rendering changes need a GPU and a disp
 
 `move`
 
-When a proposal in `docs/design/future/` ships, move its content into the current-state doc in `docs/design/`, add a "Changes from the proposal" section, repoint links, and put the tick of its `docs/milestones.md` row in the log's State changes ([State sync](#state-sync)).
+When a proposal in `docs/design/future/` ships, move its content into the current-state doc in `docs/design/`, add a "Changes from the proposal" section, repoint links, and put the tick of its `docs/milestones.md` row in the PR description's State changes ([State sync](#state-sync)).
 
 Update the `docs/design/` doc for any subsystem a change touches, and `AGENTS.md` when the project structure changes. `docs-site/` is generated from `docs/`.
 
-`memory/context/progress-log.md` is history. New entries go in `memory/logs/`.
+`memory/context/progress-log.md` is history. Work writes no log: the per-work logs that were in `memory/logs/` are in the git history.
 
 ## State sync
 
