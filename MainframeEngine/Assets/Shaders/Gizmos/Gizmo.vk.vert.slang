@@ -1,5 +1,5 @@
-// Editor gizmos (GizmoDrawList): world-space triangles, and lines expanded here into screen-space quads with a width in
-// pixels. Drawn with the shared set 0 camera (frame.viewProjection, frame.viewport).
+// Gizmos and world lines (GizmoDrawList): world-space triangles, and lines expanded here into screen-space quads with a
+// width in pixels or metres. Drawn with the shared set 0 camera (frame.viewProjection, frame.projection, frame.viewport).
 #include "frame.slang"
 
 struct VsOut
@@ -8,8 +8,9 @@ struct VsOut
     [[vk::location(0)]] float4 color;
     [[vk::location(1)]] float2 uv;
     // Lines: x = along the segment from its lexicographically first end (pixels), y = across it (pixels), z = half the
-    // width, w = the segment's length in pixels. Triangles: (0, 0, large, 0), full coverage.
+    // width (pixels, may be under half a pixel), w = the segment's length in pixels. Triangles: (0, 0, large, 0), full coverage.
     [[vk::location(2)]] noperspective float4 segment;
+    [[vk::location(3)]] nointerpolation float ignoreExposure; // 1: the fragment divides by the view's exposure
 };
 
 bool lexLess(float3 u, float3 v)
@@ -22,11 +23,13 @@ VsOut main([[vk::location(0)]] float3 inPosition,
            [[vk::location(1)]] float3 inOther,  // the other end of this vertex's line
            [[vk::location(2)]] float4 inColor,  // sRGB, straight alpha
            [[vk::location(3)]] float2 inUv,
-           [[vk::location(4)]] float2 inLine)   // x = side (±1), y = width (pixels); 0 = a triangle vertex
+           [[vk::location(4)]] float4 inLine)   // x = side (±1), y = width, z = 1: metres (else pixels), w = 1: ignore
+                                                // exposure; 0 = a triangle vertex
 {
     VsOut o;
     o.color = inColor;
     o.uv = inUv;
+    o.ignoreExposure = inLine.w;
     float4 p = mul(float4(inPosition, 1.0), frame.viewProjection);
     if (inLine.y <= 0.0)
     {
@@ -61,8 +64,13 @@ VsOut main([[vk::location(0)]] float3 inPosition,
     float len = length(delta);
     float2 dir = len > 1e-4 ? delta / len : float2(1.0, 0.0);
     float2 normal = float2(-dir.y, dir.x);
+    // A width in metres becomes pixels at this end's distance (projection[1][1]·height/2 pixels per metre at w = 1; an
+    // orthographic w is 1). It is 1/w, so linear in screen space: interpolated noperspective it is exact along the
+    // segment. The fragment shader keeps a line under a pixel one pixel wide and fades it (Persson's phone-wire AA).
     float halfWidth = inLine.y * 0.5;
-    float ext = halfWidth + 1.0; // one more pixel for the anti-aliased edge
+    if (inLine.z > 0.5)
+        halfWidth *= frame.projection[1][1] * frame.viewport.y * 0.5 / p.w;
+    float ext = max(halfWidth, 0.5) + 1.0; // one more pixel for the anti-aliased edge
     float2 offset = normal * (inLine.x * ext) + dir * (first ? -ext : ext);
 
     o.position = float4((ps + offset) / halfSize * p.w, p.z, p.w);

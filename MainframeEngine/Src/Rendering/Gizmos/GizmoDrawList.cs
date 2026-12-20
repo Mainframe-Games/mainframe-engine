@@ -65,17 +65,31 @@ public sealed class GizmoDrawList
     }
 
     /// <summary>A segment <paramref name="widthPixels"/> wide (framebuffer pixels) with round caps.</summary>
-    public void Line(Vector3 a, Vector3 b, Vector4 color, float widthPixels)
+    public void Line(Vector3 a, Vector3 b, Vector4 color, float widthPixels) =>
+        Line(a, b, color, widthPixels, LineWidthUnit.Pixels);
+
+    /// <summary>
+    /// A segment <paramref name="width"/> wide in <paramref name="unit"/>s, with round caps, facing the camera. A
+    /// <see cref="LineWidthUnit.Meters"/> line narrows with distance like the world around it; once it would be thinner
+    /// than a pixel it stays one pixel wide and fades instead, so a far line does not break into dashes.
+    /// <paramref name="ignoreExposure"/>: the line shows its authored colour whatever the view's exposure (ADR 0257),
+    /// so guides stay the same brightness at night under auto exposure.
+    /// </summary>
+    public void Line(Vector3 a, Vector3 b, Vector4 color, float width, LineWidthUnit unit, bool ignoreExposure = false)
     {
         if (!Reserve(6))
             return;
         var white = WhiteUv;
-        var w = MathF.Max(widthPixels, 0.5f);
+        var w = unit == LineWidthUnit.Meters ? MathF.Max(width, 0f) : MathF.Max(width, 0.5f);
+        if (w <= 0f)
+            w = 1e-6f; // still a line (y > 0), faded to nothing by the shader
+        var u = unit == LineWidthUnit.Meters ? 1f : 0f;
+        var flags = ignoreExposure ? 1f : 0f;
         // Each end carries the other end and a side (the shader expands both ends in one frame for the segment).
-        var a0 = new GizmoVertex(a, b, color, white, new Vector2(1f, w));
-        var a1 = new GizmoVertex(a, b, color, white, new Vector2(-1f, w));
-        var b0 = new GizmoVertex(b, a, color, white, new Vector2(1f, w));
-        var b1 = new GizmoVertex(b, a, color, white, new Vector2(-1f, w));
+        var a0 = new GizmoVertex(a, b, color, white, new Vector4(1f, w, u, flags));
+        var a1 = new GizmoVertex(a, b, color, white, new Vector4(-1f, w, u, flags));
+        var b0 = new GizmoVertex(b, a, color, white, new Vector4(1f, w, u, flags));
+        var b1 = new GizmoVertex(b, a, color, white, new Vector4(-1f, w, u, flags));
         _vertices[_count++] = a0;
         _vertices[_count++] = a1;
         _vertices[_count++] = b1;
@@ -85,12 +99,21 @@ public sealed class GizmoDrawList
     }
 
     /// <summary>Consecutive segments through <paramref name="points"/> (and back to the first when closed).</summary>
-    public void Polyline(ReadOnlySpan<Vector3> points, Vector4 color, float widthPixels, bool closed = false)
+    public void Polyline(ReadOnlySpan<Vector3> points, Vector4 color, float widthPixels, bool closed = false) =>
+        Polyline(points, color, widthPixels, LineWidthUnit.Pixels, closed);
+
+    /// <summary>
+    /// Consecutive segments through <paramref name="points"/> (and back to the first when closed), each like
+    /// <see cref="Line(Vector3, Vector3, Vector4, float, LineWidthUnit, bool)"/>. The round caps overlap at the joints,
+    /// which shows only on translucent lines.
+    /// </summary>
+    public void Polyline(ReadOnlySpan<Vector3> points, Vector4 color, float width, LineWidthUnit unit, bool closed = false,
+        bool ignoreExposure = false)
     {
         for (var i = 0; i + 1 < points.Length; i++)
-            Line(points[i], points[i + 1], color, widthPixels);
+            Line(points[i], points[i + 1], color, width, unit, ignoreExposure);
         if (closed && points.Length > 2)
-            Line(points[^1], points[0], color, widthPixels);
+            Line(points[^1], points[0], color, width, unit, ignoreExposure);
     }
 
     /// <summary>A circle in the plane of the unit axes <paramref name="u"/>, <paramref name="v"/>.</summary>
@@ -292,16 +315,27 @@ public sealed class GizmoDrawList
     }
 }
 
+/// <summary>How a <see cref="GizmoDrawList"/> line's width is measured.</summary>
+public enum LineWidthUnit
+{
+    /// <summary>Framebuffer pixels: the same width at any distance.</summary>
+    Pixels,
+
+    /// <summary>World units (metres): the line narrows with distance, and fades once it is under a pixel.</summary>
+    Meters,
+}
+
 /// <summary>
 /// A gizmo vertex: position, the other end of its line (lines only), sRGB colour with straight alpha, atlas UV and the
-/// line parameters (x = side ±1, y = width in pixels; 0 for triangles). 56 bytes.
+/// line parameters (x = side ±1, y = width, z = 1 when the width is in metres (else pixels), w = 1 when the line ignores
+/// exposure; all 0 for triangles). 64 bytes.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct GizmoVertex(Vector3 position, Vector3 other, Vector4 color, Vector2 uv, Vector2 line)
+internal readonly struct GizmoVertex(Vector3 position, Vector3 other, Vector4 color, Vector2 uv, Vector4 line)
 {
     public readonly Vector3 Position = position;
     public readonly Vector3 Other = other;
     public readonly Vector4 Color = color;
     public readonly Vector2 Uv = uv;
-    public readonly Vector2 Line = line;
+    public readonly Vector4 Line = line;
 }

@@ -97,6 +97,7 @@ RenderTestGame game = options.Scene switch
     "label3d-exposure" => new Label3DExposureScene(options),
     "gizmos" => new GizmoScene(options),
     "grid-analytic" => new GridAnalyticScene(options),
+    "world-lines" => new WorldLinesScene(options),
     "gizmos-taa" => new GizmoScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
     "particles-campfire" => new ParticleCampfireScene(options),
     "particles-rain" => new ParticleRainScene(options),

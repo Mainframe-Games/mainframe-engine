@@ -38,6 +38,29 @@ public sealed class GizmoDrawListTests
     }
 
     [Fact]
+    public void AWorldLineCarriesItsWidthInMetersAndWhetherItIgnoresExposure()
+    {
+        var list = new GizmoDrawList();
+        list.Line(Vector3.Zero, Vector3.UnitX, Red, 0.02f, LineWidthUnit.Meters, ignoreExposure: true);
+        list.Line(Vector3.Zero, Vector3.UnitX, Red, 0.2f); // pixels: at least half a pixel, as before
+        var vertices = list.Vertices.ToArray();
+        Assert.Equal(12, vertices.Length);
+        Assert.All(vertices[..6], v => Assert.Equal(new Vector3(0.02f, 1f, 1f), new Vector3(v.Line.Y, v.Line.Z, v.Line.W)));
+        Assert.All(vertices[6..], v => Assert.Equal(new Vector3(0.5f, 0f, 0f), new Vector3(v.Line.Y, v.Line.Z, v.Line.W)));
+
+        // A zero-wide metre line is still a line (y > 0; the shader fades it out), never a triangle.
+        list.Clear();
+        list.Line(Vector3.Zero, Vector3.UnitX, Red, 0f, LineWidthUnit.Meters);
+        Assert.All(list.Vertices.ToArray(), v => Assert.True(v.Line.Y > 0f));
+
+        // A closed polyline: one segment per edge, each in metres.
+        var polyline = new GizmoDrawList();
+        polyline.Polyline([Vector3.Zero, Vector3.UnitX, Vector3.UnitY], Red, 0.1f, LineWidthUnit.Meters, closed: true);
+        Assert.Equal(18, polyline.VertexCount);
+        Assert.All(polyline.Vertices.ToArray(), v => Assert.Equal(1f, v.Line.Z));
+    }
+
+    [Fact]
     public void SolidsKeepOnlyTheFacesTowardTheCameraAndAreShaded()
     {
         // A box seen from a corner shows three faces (6 triangles) and six silhouette edges; from the front, one face and
