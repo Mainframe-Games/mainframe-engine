@@ -287,10 +287,12 @@
       "name": "Blue",
       "parent": "Lights",
       "type": "OmniLight3D",
+      "v": 2,
       "props": {
         "Position": [-3, 2.5, 3],
         "Color": [0.35, 0.55, 1],
         "Energy": 2.5,
+        "CastsShadows": true,
         "Range": 7
       }
     },
@@ -298,11 +300,13 @@
       "name": "WarmSpot",
       "parent": "Lights",
       "type": "SpotLight3D",
+      "v": 2,
       "props": {
         "Position": [6.5, 6, -1],
         "RotationDegrees": [133.724, 67.457, 180],
         "Color": [1, 0.6, 0.3],
         "Energy": 18,
+        "CastsShadows": true,
         "Range": 18,
         "InnerConeAngle": 16,
         "OuterConeAngle": 26
@@ -312,11 +316,13 @@
       "name": "MintSpot",
       "parent": "Lights",
       "type": "SpotLight3D",
+      "v": 2,
       "props": {
         "Position": [-6.5, 6, 0],
         "RotationDegrees": [129.429, -72.3, 180],
         "Color": [0.4, 1, 0.75],
         "Energy": 15,
+        "CastsShadows": true,
         "Range": 18,
         "InnerConeAngle": 14,
         "OuterConeAngle": 24

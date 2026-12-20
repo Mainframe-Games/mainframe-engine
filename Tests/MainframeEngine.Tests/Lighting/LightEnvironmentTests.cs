@@ -44,8 +44,8 @@ public class LightEnvironmentTests
         // G8e.1 (ADR 0275): RenderDebugView.IndirectLight writes no lights: counts 0 and every slot zeroed, the header kept.
         var env = new LightEnvironment { AmbientColor = new Vector3(0.5f, 0.4f, 0.3f) };
         env.AddLight(new DirectionalLight { Intensity = 2f });
-        env.AddLight(new PointLight { Position = new Vector3(1f, 2f, 3f), Range = 5f });
-        env.AddLight(new SpotLight { Position = new Vector3(0f, 4f, 0f), Range = 8f });
+        env.AddLight(new PointLight { CastsShadows = true, Position = new Vector3(1f, 2f, 3f), Range = 5f });
+        env.AddLight(new SpotLight { CastsShadows = true, Position = new Vector3(0f, 4f, 0f), Range = 8f });
         var camera = new Vector3(1f, 2f, 3f);
         var full = new byte[LightEnvironment.UboSize];
         var indirect = new byte[LightEnvironment.UboSize];
@@ -65,9 +65,9 @@ public class LightEnvironmentTests
     {
         var env = new LightEnvironment();
         env.AddLight(new DirectionalLight());
-        env.AddLight(new PointLight());
-        env.AddLight(new PointLight());
-        env.AddLight(new SpotLight());
+        env.AddLight(new PointLight { CastsShadows = true });
+        env.AddLight(new PointLight { CastsShadows = true });
+        env.AddLight(new SpotLight { CastsShadows = true });
 
         Assert.Single(env.DirectionalLights);
         Assert.Equal(2, env.PointLights.Count);
@@ -81,9 +81,9 @@ public class LightEnvironmentTests
     {
         var env = new LightEnvironment { AmbientColor = new Vector3(0.1f, 0.2f, 0.3f) };
         env.AddLight(new DirectionalLight());
-        env.AddLight(new PointLight());
-        env.AddLight(new SpotLight());
-        env.AddLight(new SpotLight());
+        env.AddLight(new PointLight { CastsShadows = true });
+        env.AddLight(new SpotLight { CastsShadows = true });
+        env.AddLight(new SpotLight { CastsShadows = true });
 
         var (f, i) = Pack(env, new Vector3(4, 5, 6));
 
@@ -98,9 +98,10 @@ public class LightEnvironmentTests
     {
         var env = new LightEnvironment();
         env.AddLight(new DirectionalLight { Direction = new Vector3(0, -1, 0), Intensity = 0.5f, Color = new Vector3(1, 0.5f, 0.25f), ShadowOpacity = 0.45f });
-        env.AddLight(new PointLight { Position = new Vector3(1, 2, 3), Range = 7, Color = new Vector3(0.1f, 0.2f, 0.3f), Intensity = 2 });
+        env.AddLight(new PointLight { CastsShadows = true, Position = new Vector3(1, 2, 3), Range = 7, Color = new Vector3(0.1f, 0.2f, 0.3f), Intensity = 2 });
         env.AddLight(new SpotLight
         {
+            CastsShadows = true,
             Position = new Vector3(-1, 4, 2),
             Range = 15,
             Direction = new Vector3(0, -1, 0),

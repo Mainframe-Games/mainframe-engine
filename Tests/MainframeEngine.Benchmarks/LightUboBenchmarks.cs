@@ -20,9 +20,9 @@ public class LightUboBenchmarks
         for (var i = 0; i < LightEnvironment.MaxDirectional; i++)
             _full.AddLight(new DirectionalLight { Intensity = i });
         for (var i = 0; i < LightEnvironment.MaxPoint; i++)
-            _full.AddLight(new PointLight { Position = new Vector3(i, 1, 0) });
+            _full.AddLight(new PointLight { Position = new Vector3(i, 1, 0), CastsShadows = true });
         for (var i = 0; i < LightEnvironment.MaxSpot; i++)
-            _full.AddLight(new SpotLight { Position = new Vector3(0, 1, i) });
+            _full.AddLight(new SpotLight { Position = new Vector3(0, 1, i), CastsShadows = true });
     }
 
     [Benchmark(Baseline = true)]

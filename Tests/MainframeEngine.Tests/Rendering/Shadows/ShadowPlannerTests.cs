@@ -26,9 +26,10 @@ public sealed class ShadowPlannerTests
         Range = 12f,
         OuterConeAngle = 30f,
         ShadowResolution = resolution,
+        CastsShadows = true,
     };
 
-    private static PointLight Point(float x) => new() { Position = new Vector3(x, 2, 0), Range = 8f };
+    private static PointLight Point(float x) => new() { Position = new Vector3(x, 2, 0), Range = 8f, CastsShadows = true };
 
     private static LightEnvironment Lights(params Light[] lights)
     {

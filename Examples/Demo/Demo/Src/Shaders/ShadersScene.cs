@@ -30,7 +30,7 @@ public static class ShadersScene
         Add(root, root, new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
         var sun = Add(root, root, new DirectionalLight3D { Name = "Sun", Color = new Vector3(1f, 0.95f, 0.86f), Energy = 1.4f, CastsShadows = true });
         sun.RotationDegrees = new Vector3(-50, -35, 0);
-        Add(root, root, new OmniLight3D { Name = "Lamp", Color = new Vector3(1f, 0.6f, 0.3f), Energy = 3f, Range = 6f, Position = new Vector3(2.6f, 1.6f, 2.4f) });
+        Add(root, root, new OmniLight3D { Name = "Lamp", Color = new Vector3(1f, 0.6f, 0.3f), Energy = 3f, Range = 6f, Position = new Vector3(2.6f, 1.6f, 2.4f), CastsShadows = true });
 
         // The ground: one material whose albedo is a function of the world position only.
         Add(root, root, new MeshInstance3D

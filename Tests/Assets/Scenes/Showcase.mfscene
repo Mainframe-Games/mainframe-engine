@@ -541,10 +541,12 @@
       "name": "BlueLamp",
       "parent": ".",
       "type": "OmniLight3D",
+      "v": 2,
       "props": {
         "Position": [4.5, 1.5, 2],
         "Color": [0.2, 0.5, 1],
         "Energy": 0.8,
+        "CastsShadows": true,
         "Range": 8
       }
     },
@@ -552,11 +554,13 @@
       "name": "WarmSpot",
       "parent": ".",
       "type": "SpotLight3D",
+      "v": 2,
       "props": {
         "Position": [-3, 4, 3],
         "RotationDegrees": [-54.735615, -45, 0],
         "Color": [1, 0.6, 0.4],
         "Energy": 0.9,
+        "CastsShadows": true,
         "Range": 15,
         "InnerConeAngle": 12,
         "OuterConeAngle": 25
@@ -566,11 +570,13 @@
       "name": "GreenSpot",
       "parent": ".",
       "type": "SpotLight3D",
+      "v": 2,
       "props": {
         "Position": [3, 4, -2],
         "RotationDegrees": [114.09485, 26.565062, 180],
         "Color": [0.5, 1, 0.6],
         "Energy": 0.7,
+        "CastsShadows": true,
         "Range": 12,
         "OuterConeAngle": 28
       }

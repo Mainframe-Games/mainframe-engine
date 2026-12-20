@@ -35,9 +35,9 @@ public sealed class SpineShadowLightsScene(HostOptions host, bool omni) : Shadow
         scene.AddChild(new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(24, 24) }, MaterialOverride = Plain(215, 210, 200) });
         var position = new Vector3(0.6f, 3.2f, 2.5f);
         if (omni)
-            scene.AddChild(new OmniLight3D { Name = "Torch", Position = position, Color = new Vector3(1f, 0.85f, 0.6f), Energy = 2.5f, Range = 14f });
+            scene.AddChild(new OmniLight3D { Name = "Torch", Position = position, Color = new Vector3(1f, 0.85f, 0.6f), Energy = 2.5f, Range = 14f, CastsShadows = true });
         else
-            scene.AddChild(Aim(new SpotLight3D { Name = "Spot", Position = position, Color = new Vector3(1f, 0.9f, 0.75f), Energy = 2.5f, Range = 16f, InnerConeAngle = 35f, OuterConeAngle = 50f },
+            scene.AddChild(Aim(new SpotLight3D { Name = "Spot", Position = position, Color = new Vector3(1f, 0.9f, 0.75f), Energy = 2.5f, Range = 16f, InnerConeAngle = 35f, OuterConeAngle = 50f, CastsShadows = true },
                 new Vector3(-0.15f, -0.8f, -1f)));
         scene.AddChild(SpineShadowScenes.Boy(Host.Count == 1 ? 0f : SpineNode.DefaultShadowAlphaThreshold));
     }

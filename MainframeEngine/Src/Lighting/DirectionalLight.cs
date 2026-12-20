@@ -31,7 +31,7 @@ public class DirectionalLight : Light
     private int _coarseCascades;
     private float _farShadowDistance;
 
-    public DirectionalLight() : base(DefaultShadowResolution)
+    public DirectionalLight() : base(DefaultShadowResolution, castsShadowsByDefault: true)
     {
     }
 

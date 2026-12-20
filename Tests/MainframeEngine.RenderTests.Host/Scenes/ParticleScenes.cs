@@ -229,7 +229,7 @@ public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(hos
             Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.14f, 0.16f) },
             MaterialOverride = bark,
         });
-        scene.AddChild(new OmniLight3D { Name = "Firelight", Position = new Vector3(0f, 0.6f, 0.1f), Color = new Vector3(1f, 0.55f, 0.25f), Energy = 3f, Range = 6f });
+        scene.AddChild(new OmniLight3D { Name = "Firelight", Position = new Vector3(0f, 0.6f, 0.1f), Color = new Vector3(1f, 0.55f, 0.25f), Energy = 3f, Range = 6f, CastsShadows = true });
 
         var sprite = ParticleFx.SoftDisc();
         var fire = new Node3D { Name = "Campfire", Position = new Vector3(0f, 0.2f, 0f) };

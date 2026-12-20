@@ -36,7 +36,7 @@ public sealed class SpatialShaderScene(HostOptions host) : ShadowSceneBase(host)
         Camera.Position = new Vector3(0, 4.2f, 8.5f);
         Camera.LookAt(new Vector3(0, 0.6f, 0));
         scene.AddChild(Sun(new Vector3(-0.45f, -1f, -0.55f), energy: 1.0f));
-        scene.AddChild(new OmniLight3D { Name = "Omni", Position = new Vector3(2.8f, 1.2f, 2.6f), Color = new Vector3(1f, 0.55f, 0.25f), Energy = 2.5f, Range = 4.5f });
+        scene.AddChild(new OmniLight3D { Name = "Omni", Position = new Vector3(2.8f, 1.2f, 2.6f), Color = new Vector3(1f, 0.55f, 0.25f), Energy = 2.5f, Range = 4.5f, CastsShadows = true });
 
         // Ground: one material, the albedo entirely from the world position.
         var ground = new ShaderMaterial { Shader = Shader.Load(ContentPaths.Resolve("Assets/Shaders/spatial_ground.slang")) };
