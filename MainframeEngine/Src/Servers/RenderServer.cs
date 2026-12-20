@@ -1254,9 +1254,15 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         var generation = volume.Gpu.Generation;
         if (!volume.Gpu.Update() || volume.Gpu.Gpu is not { } gpu)
             return null;
-        // The relight's published slices (#261): their bounce slabs, unless the whole volume was just uploaded.
-        if (volume.TakeRelitSlices(out var z0, out var z1) && volume.Gpu.Generation == generation)
-            volume.Gpu.UploadRegion(data.CountY, 3 * data.CountY, z0, z1);
+        // The relight's (#261) published slices: their bounce slabs; the re-bake's (#311): the whole slices (its visibility
+        // changed too; whole slices upload straight from the texels). Unless the whole volume was just uploaded.
+        if (volume.TakeDirtySlices(out var z0, out var z1, out var visibility) && volume.Gpu.Generation == generation)
+        {
+            if (visibility)
+                volume.Gpu.UploadRegion(0, ProbeGrid.Slabs * data.CountY, z0, z1);
+            else
+                volume.Gpu.UploadRegion(data.CountY, 3 * data.CountY, z0, z1);
+        }
         return ProbeVolumeBinding.For(data, gpu, volume.Gpu.Generation, volume.Energy, volume.SkyOcclusion, volume.OcclusionTintLinear);
     }
 

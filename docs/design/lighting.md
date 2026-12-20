@@ -227,7 +227,7 @@ canopy loses most of the sky and takes the colour of what surrounds it, and refl
 
 | Type | What |
 |---|---|
-| `LightProbeVolume` (node, `[Tool]`) | `Size` (32 × 16 × 32 m, centred on the node, axis-aligned), `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `GroundHeight` (code only: `(x, z) → y`, wins over a terrain), `Terrain` (empty: the first `Terrain3D`), `RaysPerProbe` (256), `Bounces` (3), `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without a volume), `OcclusionTint` (white), `Data`, `BakeWhenStale` (false), `Relight` (false), `RelightRays` (32, 8–64), `RelightProbesPerFrame` (1024), `DayNightCycle` (empty: the first one). `Bake()`, `BakeInBackground()`, `CancelBake()`, `IsBakeCurrent()`, `CurrentBakeHash()`, the `Baked` signal |
+| `LightProbeVolume` (node, `[Tool]`) | `Size` (32 × 16 × 32 m, centred on the node, axis-aligned), `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `GroundHeight` (code only: `(x, z) → y`, wins over a terrain), `Terrain` (empty: the first `Terrain3D`), `RaysPerProbe` (256), `Bounces` (3), `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without a volume), `OcclusionTint` (white), `Data`, `BakeWhenStale` (false), `Relight` (false), `RelightRays` (32, 8–64), `RelightProbesPerFrame` (1024), `DayNightCycle` (empty: the first one), `RebakeProbesPerFrame` (64). `Bake()`, `BakeInBackground()`, `CancelBake()`, `IsBakeCurrent()`, `CurrentBakeHash()`, `Invalidate(Aabb)`, `IsRebaking`, `RebakeRegion(Aabb, ProbeGrid)`, the `Baked` and `Rebaked` signals |
 | `LightProbeData` (resource) | the bake: the grid (`ProbeGrid`), `BakeHash`, `RaysPerProbe`, `Bounces`, and a `.mfprobes` binary next to the `.mfres` (`DataFile`; float32 ground heights, float16 coefficients, LFS). `Save(path)`, `Sample(position, coefficients)` (the shaders' trilinear lookup on the CPU), `ToTexture()` |
 | `ProbeBakeSettings`, `ProbeBakeResult` | rays, bounces, bounce rays, seed, the back-face fraction that marks a probe invalid (25 %), blur, threads; the result's data, time, probe, invalid-probe and ray counts |
 | `GeometryInstance3D.GIMode` | Godot's `gi_mode`: `Static` (default) instances occlude and bounce in the bake; `Disabled` and `Dynamic` do not. Every lit surface samples the probes whatever its mode |
@@ -399,6 +399,46 @@ validation and allocation gates (0 B per frame over 240 frames of a stepping sun
 - **The sky's SH** is taken the frame after its job ends (never waited on), and one chunk per (z, y) row, not per z.
 - `ProbeSunPath` is a public type (the path is part of a relightable bake's identity).
 
+#### Re-baking changed geometry
+
+[ADR 0310](../../memory/decisions/0310-incremental-probe-rebake.md) (#311). A builder adds and removes buildings all
+the time; `LightProbeVolume.Invalidate(Aabb region)` re-bakes only the probes near a region that changed, in the
+background and spread over frames:
+
+```csharp
+probes.Invalidate(building.WorldBounds); // placed, removed or moved: call for the old and the new bounds
+```
+
+- **Which probes.** Those inside the region grown by its height (a wall shades the sky down to 45°) plus one probe
+  spacing (the blur and the trilinear filter) on every side: `LightProbeVolume.RebakeRegion`. A caller that wants more
+  reach passes a bigger box.
+- **When.** The volume's next process takes every region invalidated so far, marks their probes and captures the scene
+  (main thread, cheap); the bake scene is built on a task (one long build would hold a shared worker); then
+  `ProbeRebaker` traces the marked probes on the shared job workers, `RebakeProbesPerFrame` (64) a batch, one batch in
+  flight: a batch not done by the next frame is left running, never waited for, so a slow one stretches over frames
+  instead of stalling one. Regions invalidated meanwhile wait for the next capture. With a background bake running the
+  re-bake waits for it; a volume without data ignores the call (its first bake sees the geometry). `Rebaked` fires when
+  every region is done; `IsRebaking` says one is pending.
+- **The passes** are the bake's on the work set: sky visibility and validity (the same rays per probe as a full bake),
+  the fix-up of probes now inside geometry from their six neighbours (every probe outside the set counts as filled),
+  then `Bounces` bounce passes whose nearest-probe lookups read the volume's current probes, so the set converges with
+  its surroundings. Each pass ends on the main thread: the work set is blurred like the bake (the product of the [1 2 1]
+  axis weights over the 27 probes around) and written into `LightProbeData` and its texture's texels in place; the
+  render server uploads the touched z slices whole, straight from the texels. Visibility shows within one pass.
+- **Relightable volumes** (ADR 0300) re-record the work set's relight hits and sun keys instead of bouncing and swap in
+  a new `ProbeRelightData` (new arrays: the relighter in flight keeps reading the old); the volume starts a new relighter
+  from it, which re-integrates every bounce at the current hour. Only the visibility is published by the re-bake.
+- **The hash stays.** `BakeHash` is not updated: a re-bake approximates a full bake, so the editor still calls the data
+  stale.
+
+**Accuracy:** the work set's interior (probes whose 27 neighbours were all re-baked) matches a full bake's visibility
+within 10⁻³ and its bounce towards a new tower within 25 % (`ProbeRebakeTests`); every probe outside the set keeps its
+value exactly. A static bake keeps no raw coefficients, so the re-bake starts from the published (blurred) ones and the
+probes at the edge of a set blur their untouched neighbours twice; a relightable bake has its raw coefficients and does
+not. The `probes` render test's `probes-rebake` run places a tower after the bake: the floor beside it darkens (0.160 →
+0.131 linear) and its ratio to open floor matches the re-baked probes (0.854, predicted 0.860); `probes-rebake-alloc`
+keeps a re-bake of four probes a batch running through 240 measured frames at 0 B.
+
 #### Debugging the probes
 
 G8e.1's inspection tools ([ADR 0275](../../memory/decisions/0275-indirect-light-view-and-probe-overlay.md)):
@@ -559,8 +599,9 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 - Directional gizmo arrows are not projected through the camera.
 - PBR has no `MetallicSpecular`, per-material `AoLightAffect` or multi-scattering energy compensation yet; without a
   probe volume specular occlusion comes only from SSAO (not from the material's AO) and there is no bent normal.
-- Light probes (ADR 0170) are static: one sun direction per bake; a moved boulder or a sun far from the baked one makes
-  the bake stale (it keeps rendering, or re-bakes with `BakeWhenStale`). `Relight` (ADR 0300) follows only a
+- Light probes (ADR 0170) are static: one sun direction per bake; a sun far from the baked one makes the bake stale (it
+  keeps rendering, or re-bakes with `BakeWhenStale`); moved geometry re-bakes only where the game calls `Invalidate`
+  (ADR 0310: nothing detects it). `Relight` (ADR 0300) follows only a
   `DayNightCycle`'s path, not a freely moved sun; its data is not saved (a relightable volume bakes at load); a new
   latitude, day or north re-bakes; at night the bounce has no moon. The probe overlay draws crosses
   near the camera, not SH spheres, and cannot show invalid probes (ADR 0275); the volume is axis-aligned (rotation ignored); the sky irradiance stays a cube (the SH L2 move is

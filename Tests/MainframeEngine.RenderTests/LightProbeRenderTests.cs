@@ -94,4 +94,27 @@ public class LightProbeRenderTests
             $"The probe relight with the sun stepping every frame allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
     }
+    [Fact]
+    public void ATowerPlacedAfterTheBakeDarkensTheFloorBesideIt()
+    {
+        // #311 (ADR 0310): the tower is invalidated at frame 11; by frame 200 its probes are re-baked, the floor beside it
+        // darker than before and matching the re-baked probes. The re-bake's visibility uploads are validation-clean.
+        var before = Host.Scenes.ProbesScene.RebakeBeforeFrame;
+        var after = Host.Scenes.ProbesScene.RebakeAfterFrame;
+        var result = HostRunner.Run("probes", Output("probes-rebake"), "--capture", $"{before},{after}", "--count", "8", "--hidden");
+        Gates.AssertValidationClean(result);
+        AssertSelfChecks(result);
+    }
+
+    [Fact]
+    public void ReBakingAfterATowerAllocatesNothingPerFrame()
+    {
+        const int warmup = 60, measured = 240;
+        var result = HostRunner.Run("probes", Output("probes-rebake-alloc"), "--count", "9", "--alloc", $"{warmup}:{measured}", "--hidden");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0,
+            $"The probe re-bake allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        Gates.AssertValidationClean(result);
+        AssertSelfChecks(result); // the re-bake ran through the window
+    }
 }

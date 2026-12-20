@@ -271,6 +271,27 @@ public sealed class LightProbeData : Resource
     }
 
     /// <summary>
+    /// The incremental re-bake's published probe (#311, ADR 0310): coefficients [<paramref name="offset"/>, + its length) of
+    /// probe <paramref name="probe"/> into the coefficients and, once built, the texture's CPU texels (in place, like
+    /// <see cref="WriteBounce"/>; the render server uploads the probe's z slice). Main thread.
+    /// </summary>
+    internal void WriteProbe(int probe, int offset, ReadOnlySpan<float> values)
+    {
+        values.CopyTo(_coefficients!.AsSpan(probe * CoefficientsPerProbe + offset, values.Length));
+        if (_texture is not { } texture)
+            return;
+        var texels = MemoryMarshal.Cast<byte, Half>(texture.TexelsInPlace);
+        var grid = Grid;
+        grid.Coordinates(probe, out var x, out var y, out var z);
+        int w = grid.CountX, layers = grid.CountY, h = layers * ProbeGrid.Slabs;
+        for (var k = 0; k < values.Length; k++)
+        {
+            var slab = (offset + k) >> 2;
+            texels[(int)((((long)z * h + slab * layers + y) * w + x) * 4 + ((offset + k) & 3))] = (Half)values[k];
+        }
+    }
+
+    /// <summary>
     /// The probes as a <see cref="Texture3D"/> (built once and kept; null without data). See the class remarks for the
     /// layout. Half floats, trilinear, clamp to edge.
     /// </summary>

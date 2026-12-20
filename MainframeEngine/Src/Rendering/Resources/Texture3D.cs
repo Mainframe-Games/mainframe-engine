@@ -193,6 +193,13 @@ internal sealed class Texture3DGpu(IVulkanContext ctx, Texture3D texture) : IDis
         var rowBytes = Texture.Width * texel;
         var sliceBytes = rows * rowBytes;
         var bytes = sliceBytes * (z1 - z0);
+        if (y0 == 0 && rows == Texture.Height)
+        {
+            // Whole slices are contiguous in the texels: no staging copy (and no staging array to grow).
+            ctx.Uploads.UploadImageRegion(gpu.Image, 0, 0, z0, (uint)Texture.Width, (uint)rows, (uint)(z1 - z0), Texture.Texels.Slice(z0 * sliceBytes, bytes));
+            return;
+        }
+
         if (_region.Length < bytes)
             _region = new byte[bytes];
         var texels = Texture.Texels;
