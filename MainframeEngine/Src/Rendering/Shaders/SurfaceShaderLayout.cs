@@ -46,10 +46,29 @@ public sealed record SurfaceShaderLayout(
     /// </summary>
     public int MaterialBinding => Uniforms.Count > 0 && Uniforms.All(u => u.IsSampler) ? 1 : 0;
 
+    /// <summary>
+    /// The fields of the shader's <c>struct Globals</c> (ADR 0308: scalars and vectors) with their std140 offsets in its
+    /// globals block; empty without one.
+    /// </summary>
+    public IReadOnlyList<ShaderUniform> Globals { get; init; } = [];
+
+    /// <summary>Bytes of the globals block (std140, a multiple of 16; 0 without globals).</summary>
+    public int GlobalBlockSize { get; init; }
+
+    /// <summary>
+    /// The material-set binding of the globals block (<see cref="SpatialShaderProgram.GlobalsBinding"/>): after the
+    /// textures, which sit at 1….
+    /// </summary>
+    public int GlobalsBinding => 1 + Uniforms.Count(u => u.IsSampler);
+
     /// <summary>The spatial program (meshes) of a <see cref="SurfaceShaderKind.Spatial"/> layout.</summary>
     public SpatialShaderProgram ToSpatial(string name) => new(name, Uniforms, UniformBlockSize, HasVertexFunction, HasFragmentFunction,
         Modes.Alpha, Modes.Cull, (SpatialBlendMode)Modes.Blend, Modes.DepthDraw, Modes.NoDepthTest, Modes.Unshaded, Modes.BlinnPhong,
-        Modes.WorldVertexCoords, Modes.NoFog);
+        Modes.WorldVertexCoords, Modes.NoFog)
+    {
+        Globals = Globals,
+        GlobalBlockSize = GlobalBlockSize,
+    };
 
     /// <summary>The canvas program (2D items) of a <see cref="SurfaceShaderKind.Canvas"/> layout.</summary>
     public CanvasShaderProgram ToCanvas() =>
@@ -81,31 +100,18 @@ public sealed record SurfaceShaderLayout(
             w.WriteEndObject();
             w.WriteStartArray("uniforms");
             foreach (var u in Uniforms)
+                WriteUniform(w, u);
+            w.WriteEndArray();
+            // Only a shader with globals (ADR 0308) has them, so every other shader's layout keeps its bytes (and its lock).
+            if (Globals.Count > 0)
             {
-                w.WriteStartObject();
-                w.WriteString("name", u.Name);
-                w.WriteString("type", u.Type.ToString());
-                w.WriteNumber("arrayLength", u.ArrayLength);
-                w.WriteNumber("offset", u.Offset);
-                w.WriteNumber("size", u.Size);
-                w.WriteNumber("stride", u.Stride);
-                if (u.Default is { } d)
-                {
-                    w.WriteStartArray("default");
-                    foreach (var v in d)
-                        w.WriteNumberValue(v);
-                    w.WriteEndArray();
-                }
-
-                w.WriteBoolean("color", u.SourceColor);
-                w.WriteNumber("binding", u.Binding);
-                w.WriteString("filter", u.Filter.ToString());
-                w.WriteString("repeat", u.Repeat.ToString());
-                w.WriteString("defaultTexture", u.TextureHint.ToString());
-                w.WriteEndObject();
+                w.WriteNumber("globalBlockSize", GlobalBlockSize);
+                w.WriteStartArray("globals");
+                foreach (var u in Globals)
+                    WriteUniform(w, u);
+                w.WriteEndArray();
             }
 
-            w.WriteEndArray();
             w.WriteStartArray("varyings");
             foreach (var v in Varyings)
             {
@@ -123,6 +129,31 @@ public sealed record SurfaceShaderLayout(
         }
 
         return Encoding.UTF8.GetString(stream.ToArray()).ReplaceLineEndings("\n") + "\n";
+
+        static void WriteUniform(Utf8JsonWriter w, ShaderUniform u)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", u.Name);
+            w.WriteString("type", u.Type.ToString());
+            w.WriteNumber("arrayLength", u.ArrayLength);
+            w.WriteNumber("offset", u.Offset);
+            w.WriteNumber("size", u.Size);
+            w.WriteNumber("stride", u.Stride);
+            if (u.Default is { } d)
+            {
+                w.WriteStartArray("default");
+                foreach (var v in d)
+                    w.WriteNumberValue(v);
+                w.WriteEndArray();
+            }
+
+            w.WriteBoolean("color", u.SourceColor);
+            w.WriteNumber("binding", u.Binding);
+            w.WriteString("filter", u.Filter.ToString());
+            w.WriteString("repeat", u.Repeat.ToString());
+            w.WriteString("defaultTexture", u.TextureHint.ToString());
+            w.WriteEndObject();
+        }
     }
 
     /// <summary>Reads a layout <see cref="Write"/> wrote.</summary>
@@ -136,11 +167,10 @@ public sealed record SurfaceShaderLayout(
             if (root.GetProperty("format").GetInt32() != 1)
                 throw new FormatException($"{name}: layout format {root.GetProperty("format").GetInt32().ToString(CultureInfo.InvariantCulture)} is not supported; rebuild the shader.");
             var modes = root.GetProperty("modes");
-            var uniforms = new List<ShaderUniform>();
-            foreach (var u in root.GetProperty("uniforms").EnumerateArray())
+            static ShaderUniform ReadUniform(JsonElement u)
             {
                 float[]? value = u.TryGetProperty("default", out var d) ? [.. d.EnumerateArray().Select(e => e.GetSingle())] : null;
-                uniforms.Add(new ShaderUniform(
+                return new ShaderUniform(
                     u.GetProperty("name").GetString()!,
                     Enum.Parse<ShaderUniformType>(u.GetProperty("type").GetString()!),
                     u.GetProperty("arrayLength").GetInt32(),
@@ -152,8 +182,11 @@ public sealed record SurfaceShaderLayout(
                     u.GetProperty("binding").GetInt32(),
                     Enum.Parse<CanvasTextureFilter>(u.GetProperty("filter").GetString()!),
                     Enum.Parse<CanvasTextureRepeat>(u.GetProperty("repeat").GetString()!),
-                    Enum.Parse<ShaderTextureHint>(u.GetProperty("defaultTexture").GetString()!)));
+                    Enum.Parse<ShaderTextureHint>(u.GetProperty("defaultTexture").GetString()!));
             }
+
+            var uniforms = root.GetProperty("uniforms").EnumerateArray().Select(ReadUniform).ToList();
+            var globals = root.TryGetProperty("globals", out var g) ? g.EnumerateArray().Select(ReadUniform).ToList() : [];
 
             var varyings = root.GetProperty("varyings").EnumerateArray().Select(v => new SurfaceVarying(
                 v.GetProperty("name").GetString()!, v.GetProperty("type").GetString()!, v.GetProperty("location").GetInt32(),
@@ -175,7 +208,11 @@ public sealed record SurfaceShaderLayout(
                     modes.GetProperty("noFog").GetBoolean(),
                     modes.GetProperty("blinnPhong").GetBoolean()),
                 root.GetProperty("vertex").GetBoolean(),
-                root.GetProperty("fragment").GetBoolean());
+                root.GetProperty("fragment").GetBoolean())
+            {
+                Globals = globals,
+                GlobalBlockSize = root.TryGetProperty("globalBlockSize", out var size) ? size.GetInt32() : 0,
+            };
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
         {

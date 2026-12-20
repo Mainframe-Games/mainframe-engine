@@ -101,6 +101,7 @@ internal sealed unsafe class MaterialDescriptorAllocator : IDisposable
     private readonly int _images;
     private readonly int _combined;
     private readonly int _storage;
+    private readonly int _uniforms;
     private readonly List<PoolEntry> _pools = [];
     private readonly Queue<(ulong Frame, PoolEntry Pool, DescriptorSet Set)> _pendingFrees = new();
     private bool _disposed;
@@ -109,9 +110,11 @@ internal sealed unsafe class MaterialDescriptorAllocator : IDisposable
     /// <param name="images">Sampled-image descriptors per set.</param>
     /// <param name="combined">Combined image-sampler descriptors per set (a spatial shader's samplers, ADR 0205).</param>
     /// <param name="storage">Storage-buffer descriptors per set (batched label records, ADR 0258).</param>
+    /// <param name="uniforms">Uniform-buffer descriptors per set (a spatial shader with globals has two, ADR 0308).</param>
     public MaterialDescriptorAllocator(IVulkanContext ctx, DescriptorSetLayout layout, int samplers = 1, int images = 4, int combined = 0,
-        int storage = 0)
+        int storage = 0, int uniforms = 1)
     {
+        _uniforms = uniforms;
         _storage = storage;
         _ctx = ctx;
         _layout = layout;
@@ -197,7 +200,7 @@ internal sealed unsafe class MaterialDescriptorAllocator : IDisposable
         // Only the descriptor types the layout has (a pool size of 0 is invalid).
         var sizes = stackalloc DescriptorPoolSize[5];
         var count = 0u;
-        sizes[count++] = new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = SetsPerPool };
+        sizes[count++] = new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = (uint)(SetsPerPool * _uniforms) };
         if (_samplers > 0)
             sizes[count++] = new DescriptorPoolSize { Type = DescriptorType.Sampler, DescriptorCount = (uint)(SetsPerPool * _samplers) };
         if (_images > 0)

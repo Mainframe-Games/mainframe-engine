@@ -316,7 +316,9 @@ pass (the contract, built-ins and passes are in [Shaders → Surface shaders](sh
 keeps it apart from the built-in materials:
 
 - **Per shader** (`SpatialShaderGpu`, created on first use, kept until the renderer is disposed): a set layout (b0 the
-  uniform block, b1…n combined image samplers; vertex and fragment stages), a pipeline layout from
+  uniform block, b1…n combined image samplers, then b(n+1) the globals block when the shader has `struct Globals`; vertex
+  and fragment stages), the globals block itself (a device-local UBO rewritten from `GlobalShaderParameters.Write` when
+  `RenderServer`'s global values change, ADR 0308; every material set of the shader binds it), a pipeline layout from
   `Frame.CreatePipelineLayout(shadows, [that layout])` (sets 0 and 1 and the push range equal the mesh layout's, so they
   stay bound), two caster layouts (`ShadowSystem.CreateMaterialCasterLayout`: set 0 the light matrix, set 1 this set, the
   cutout layouts' push range), a `MaterialDescriptorAllocator` and its caster pipelines (`ShadowSystem.BuildCasterPipeline`,

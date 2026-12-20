@@ -183,7 +183,145 @@ public sealed class SurfaceShaderTests
     public void AGlobalParameterIsAnError()
     {
         var e = Assert.Throws<FormatException>(() => Load("global_parameter"));
-        Assert.Equal("global_parameter.slang: 'strength' is a global shader parameter; material parameters go in `struct Material` (ADR 0237).", e.Message);
+        Assert.Equal("global_parameter.slang: 'strength' is a global shader parameter; material parameters go in `struct Material` and global ones in `struct Globals` (ADRs 0237, 0308).", e.Message);
+    }
+
+    // ── Global shader parameters (issue #312, ADR 0308) ──────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void GlobalsTakeAnyPositionAmongTheOptionalParameters()
+    {
+        var s = SurfaceShaderSource.Parse(Fixture("globals.slang"), "globals.slang");
+        Assert.True(s.HasGlobals);
+        Assert.Equal(new SurfaceShaderSource.EntryParameters(Material: true, Varyings: false, VaryingsFirst: false, GlobalsPosition: 0), s.Fragment);
+        Assert.Equal([1f, 1f, 1f], s.GlobalDefaults["tint"]);
+        Assert.False(s.GlobalDefaults.ContainsKey("lift"));
+        Assert.Empty(s.Defaults.Keys.Intersect(["lift"]));
+
+        const string Head = "import mainframe.spatial;\nstruct Material { float a; };\nstruct Globals { float g; };\nstruct Varyings { float v; };\n";
+        var middle = SurfaceShaderSource.Parse(Head + "void fragment(inout SurfaceFragment s, Varyings i, Globals g, Material m) {}", "m.slang");
+        Assert.Equal(new SurfaceShaderSource.EntryParameters(true, true, true, 1), middle.Fragment);
+        var last = SurfaceShaderSource.Parse(Head + "void vertex(inout SurfaceVertex v, Material m, out Varyings o, Globals g) {}", "l.slang");
+        Assert.Equal(new SurfaceShaderSource.EntryParameters(true, true, false, 2), last.Vertex);
+        var layout = new SurfaceShaderLayout(SurfaceShaderKind.Spatial, [], 16, [], new SurfaceRenderModes(), true, true);
+        Assert.Contains("    vertex(v, mf_material, mf_vary, mf_globals);\n", SurfaceShaderCompiler.SpatialVertex(last, layout, "l.slang", SpatialPass.Color), StringComparison.Ordinal);
+        Assert.Contains("    fragment(s, input.mf_varyings, mf_globals, mf_material);\n",
+            SurfaceShaderCompiler.SpatialFragment(middle, layout, "m.slang", SpatialPass.Color), StringComparison.Ordinal);
+        Assert.False(SurfaceShaderSource.Parse(Fixture("kitchen_sink.slang"), "k.slang").Vertex!.Globals);
+    }
+
+    [Theory]
+    [InlineData("import mainframe.canvas;\nstruct Globals { float g; };\n", "c.slang: struct Globals (global shader parameters) is for spatial shaders only (ADR 0308).")]
+    [InlineData("import mainframe.spatial;\nvoid fragment(inout SurfaceFragment s, Globals g) {}\n", "c.slang: vertex()/fragment() take Globals, but the shader declares no struct Globals.")]
+    public void GlobalsAreSpatialAndDeclared(string source, string expected) =>
+        Assert.Equal(expected, Assert.Throws<FormatException>(() => SurfaceShaderSource.Parse(source, "c.slang")).Message);
+
+    [Fact]
+    public void GlobalsReflectIntoTheirOwnStd140BlockAfterTheTextures()
+    {
+        var (source, layout) = Load("globals");
+        Assert.Equal([("base", 0)], layout.Uniforms.Where(u => !u.IsSampler).Select(u => (u.Name, u.Offset)));
+        Assert.Equal([("lift", ShaderUniformType.Float, 0, false), ("tint", ShaderUniformType.Vec3, 16, true)],
+            layout.Globals.Select(u => (u.Name, u.Type, u.Offset, u.SourceColor)));
+        Assert.Equal([1f, 1f, 1f], layout.Globals[1].Default!);
+        Assert.Equal(32, layout.GlobalBlockSize);
+        Assert.Equal(2, layout.GlobalsBinding); // the texture is at 1
+        var program = layout.ToSpatial("globals.slang");
+        Assert.Equal((2, 32, 2), (program.Globals.Count, program.GlobalBlockSize, program.GlobalsBinding));
+
+        // Every pass declares the block in its material set: 2, and 1 in the shadow casters.
+        foreach (var pass in SpatialShaderProgram.Passes)
+        {
+            var set = pass is SpatialPass.Shadow or SpatialPass.ShadowPoint ? 1 : 2;
+            var declaration = $"[[vk::binding(2, {set})]] ConstantBuffer<Globals> mf_globals;";
+            Assert.Contains(declaration, SurfaceShaderCompiler.SpatialVertex(source, layout, "globals.slang", pass), StringComparison.Ordinal);
+            Assert.Contains(declaration, SurfaceShaderCompiler.SpatialFragment(source, layout, "globals.slang", pass), StringComparison.Ordinal);
+            Assert.Contains("    vertex(v, mf_globals, mf_material);\n", SurfaceShaderCompiler.SpatialVertex(source, layout, "globals.slang", pass), StringComparison.Ordinal);
+        }
+
+        Assert.Contains("[[vk::binding(0, 3)]] ConstantBuffer<Globals> mf_globals;", SurfaceShaderCompiler.Probe(source, "globals.slang"), StringComparison.Ordinal);
+        // A shader without globals generates what it did before (its lock stays current).
+        var (plain, plainLayout) = Load("kitchen_sink");
+        Assert.DoesNotContain("mf_globals", SurfaceShaderCompiler.SpatialFragment(plain, plainLayout, "k", SpatialPass.Color), StringComparison.Ordinal);
+        Assert.DoesNotContain("globals", plainLayout.Write(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GlobalsAreScalarsAndVectors()
+    {
+        var json = Edit("globals.reflection.json", j => j["parameters"]![1]!["type"]!["elementType"]!["fields"]![0]!["type"] =
+            JsonNode.Parse("{\"kind\": \"matrix\", \"rowCount\": 4, \"columnCount\": 4, \"elementType\": {\"kind\": \"scalar\", \"scalarType\": \"float32\"}}"));
+        var source = SurfaceShaderSource.Parse(Fixture("globals.slang"), "globals.slang");
+        var e = Assert.Throws<FormatException>(() => SlangReflection.Read(json, source));
+        Assert.Equal("globals.slang: Globals.lift: global parameters are scalars and vectors (bool, int, uint, float and their vectors).", e.Message);
+    }
+
+    [Fact]
+    public void GlobalsLayoutRoundTrips()
+    {
+        var layout = Load("globals").Layout;
+        var text = layout.Write();
+        var read = SurfaceShaderLayout.Read(text, "globals.slang");
+        Assert.Equal(text, read.Write());
+        Assert.Equal(32, read.GlobalBlockSize);
+        Assert.Equal(layout.Globals.Select(u => (u.Name, u.Type, u.Offset, u.SourceColor)), read.Globals.Select(u => (u.Name, u.Type, u.Offset, u.SourceColor)));
+    }
+
+    [Fact]
+    public void GlobalBlocksTakeSetValuesOverDefaultsAndLinearizeColours()
+    {
+        ShaderUniform[] globals =
+        [
+            new("night", ShaderUniformType.Float, 0, 0, 4, 4, null, false, -1, default, default),
+            new("count", ShaderUniformType.Int, 0, 4, 4, 4, [3f], false, -1, default, default),
+            new("tint", ShaderUniformType.Vec3, 0, 16, 12, 12, [0.5f, 0.5f, 0.5f], true, -1, default, default),
+            new("wind", ShaderUniformType.Vec2, 0, 32, 8, 8, null, false, -1, default, default),
+        ];
+        var store = new GlobalShaderParameters();
+        var block = new byte[48];
+        var f = MemoryMarshal.Cast<byte, float>(block);
+        store.Write(globals, block);
+        Assert.Equal(0f, f[0]); // unset without a default: 0
+        Assert.Equal(3, MemoryMarshal.Cast<byte, int>(block)[1]); // an int's default, as an int
+        Assert.Equal(ColorSpace.SrgbToLinear(0.5f), f[4], 5);
+
+        var version = store.Version;
+        store.Set("night", new Vector4(0.75f, 0, 0, 0));
+        store.Set("count", new Vector4(7, 0, 0, 0));
+        store.Set("tint", new Vector4(1f, 0.5f, 0f, 1f));
+        store.Set("wind", new Vector4(2f, -1f, 9f, 9f)); // components the field lacks are ignored
+        store.Set("unused", Vector4.One);
+        Assert.Equal(version + 5, store.Version);
+        store.Set("night", new Vector4(0.75f, 0, 0, 0)); // the same value: no new version
+        Assert.Equal(version + 5, store.Version);
+        store.Write(globals, block);
+        Assert.Equal(0.75f, f[0]);
+        Assert.Equal(7, MemoryMarshal.Cast<byte, int>(block)[1]);
+        Assert.Equal((1f, ColorSpace.SrgbToLinear(0.5f), 0f), (f[4], f[5], f[6]));
+        Assert.Equal((2f, -1f, 0f), (f[8], f[9], f[10]));
+
+        Assert.True(store.Remove("night"));
+        Assert.False(store.Remove("night"));
+        store.Write(globals, block);
+        Assert.Equal(0f, f[0]);
+    }
+
+    [Fact]
+    public void SettingAnExistingGlobalAllocatesNothing()
+    {
+        var store = new GlobalShaderParameters();
+        ShaderUniform[] globals = [new("night", ShaderUniformType.Float, 0, 0, 4, 4, null, false, -1, default, default)];
+        var block = new byte[16];
+        store.Set("night", Vector4.Zero);
+        store.Write(globals, block);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            store.Set("night", new Vector4(i, 0, 0, 0));
+            store.Write(globals, block);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     [Fact]

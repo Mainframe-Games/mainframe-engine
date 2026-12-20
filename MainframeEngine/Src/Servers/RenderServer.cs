@@ -51,6 +51,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     private SceneViewport? _root;
     private bool _disposed;
     private ComputeScheduler? _compute;
+    private readonly GlobalShaderParameters _globals = new();
 
     public RenderServer(IRenderer renderer)
     {
@@ -64,6 +65,40 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             _ => RenderDebugView.None,
         };
     }
+
+    /// <summary>
+    /// Sets the global shader parameter <paramref name="name"/> (Godot's <c>global uniform</c>, ADR 0308): every spatial
+    /// shader whose <c>struct Globals</c> has a field of that name reads it from the next frame, in every pass. Setting a
+    /// value that exists allocates nothing, so a game can move one every frame (a night amount, a wind gust).
+    /// </summary>
+    public void SetGlobalShaderParameter(string name, float value) => _globals.Set(name, new Vector4(value, 0f, 0f, 0f));
+
+    /// <inheritdoc cref="SetGlobalShaderParameter(string, float)"/>
+    public void SetGlobalShaderParameter(string name, int value) => _globals.Set(name, new Vector4(value, 0f, 0f, 0f));
+
+    /// <inheritdoc cref="SetGlobalShaderParameter(string, float)"/>
+    public void SetGlobalShaderParameter(string name, bool value) => _globals.Set(name, new Vector4(value ? 1f : 0f, 0f, 0f, 0f));
+
+    /// <inheritdoc cref="SetGlobalShaderParameter(string, float)"/>
+    public void SetGlobalShaderParameter(string name, Vector2 value) => _globals.Set(name, new Vector4(value, 0f, 0f));
+
+    /// <inheritdoc cref="SetGlobalShaderParameter(string, float)"/>
+    public void SetGlobalShaderParameter(string name, Vector3 value) => _globals.Set(name, new Vector4(value, 0f));
+
+    /// <inheritdoc cref="SetGlobalShaderParameter(string, float)"/>
+    public void SetGlobalShaderParameter(string name, Vector4 value) => _globals.Set(name, value);
+
+    /// <summary>
+    /// Sets a colour global, as authored (sRGB): a <c>[color] float3</c>/<c>float4</c> field converts it to linear, as a
+    /// material's <c>[color]</c> parameter does.
+    /// </summary>
+    public void SetGlobalShaderParameter(string name, Color value) => _globals.Set(name, new Vector4(value.R, value.G, value.B, value.A));
+
+    /// <summary>The value last set for <paramref name="name"/> (unused components 0), or false when it has none.</summary>
+    public bool TryGetGlobalShaderParameter(string name, out Vector4 value) => _globals.TryGet(name, out value);
+
+    /// <summary>Removes <paramref name="name"/>'s value: shaders read their own default for it (or 0) again.</summary>
+    public bool RemoveGlobalShaderParameter(string name) => _globals.Remove(name);
 
     /// <summary>Set to <c>velocity</c>, <c>ao</c> or <c>indirect</c> to start with that <see cref="DebugView"/> (tuning, QA).</summary>
     public const string DebugViewVariable = "MAINFRAME_DEBUG_VIEW";
@@ -367,7 +402,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_meshes is null && Vulkan is { } vk)
             {
-                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold, Compute = Compute };
+                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold, Compute = Compute, Globals = _globals };
                 _meshes.Streamer.Enabled = TextureStreaming;
                 _meshes.Streamer.BudgetBytes = (ulong)TextureBudgetMB << 20;
             }
