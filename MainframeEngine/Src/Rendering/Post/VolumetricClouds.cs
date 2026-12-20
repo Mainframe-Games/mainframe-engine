@@ -20,12 +20,14 @@ internal readonly record struct VolumetricCloudSettings(bool Active, float Plane
 /// the planet's centre at the layer's base and top), from the camera below, inside or above it, ending at the scene's
 /// surface. Each texel's ray goes through a point of its 4 × 4 footprint that moves every frame (an R2 sequence shifted
 /// per texel, through the unjittered projection), so the history averages the footprint: the far clouds, whose rays cross
-/// kilometres of field within one texel, are filtered instead of point-sampled. <see cref="Steps"/> jittered steps of the baked cloud field × a height profile × eroding 3D detail, each lit
+/// kilometres of field within one texel, are filtered instead of point-sampled. <see cref="Steps"/> jittered steps of the baked cloud field × a dome-shaped height profile × eroding 3D detail, each lit
 /// by the sun and the moon through <see cref="LightTaps"/> taps towards them and by the sky's ambient light, then faded
 /// with distance and fogged by the analytic fog at the clouds' mean depth. RGBA16F: in-scatter (rgb), transmittance (a).</item>
-/// <item><c>Post/VolumetricCloudsTemporal</c>: the previous result reprojected from the texel's centre ray, variance-clipped
-/// (<see cref="ClipGamma"/>) and blended (<see cref="TemporalAmount"/>).</item>
-/// <item><c>Post/VolumetricCloudsComposite</c>: a depth-aware upsample blended into the scene colour in a render pass
+/// <item><c>Post/VolumetricCloudsTemporal</c> at half resolution (issue #297): each history texel gathers the march samples
+/// around it weighted by the distance from their footprint points to its centre, so the history holds the clouds at twice
+/// the march's resolution instead of each footprint's mean; the previous result reprojected from the texel's centre ray,
+/// variance-clipped (<see cref="ClipGamma"/>) and blended (<see cref="TemporalAmount"/>, scaled by the gather's weight).</item>
+/// <item><c>Post/VolumetricCloudsComposite</c>: a depth-aware 2 × upsample of the history blended into the scene colour in a render pass
 /// that loads it (<see cref="BlendMode.PremultipliedKeepAlpha"/>: <c>colour · T + in-scatter</c>, the scene's alpha kept),
 /// so no copy is read or written back.</item>
 /// </list>
@@ -59,11 +61,17 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
     /// </summary>
     public const float ClipGamma = 2f;
 
-    /// <summary>The temporal history pair.</summary>
-    internal static readonly PostTargetDesc HistoryDesc = new("volumetric clouds", Format.R16G16B16A16Sfloat, PostTargetScale.Quarter);
+    /// <summary>
+    /// The temporal history pair, half resolution: the temporal pass places each march sample at its point in the
+    /// footprint, so the history holds the clouds at twice the march's resolution (issue #297).
+    /// </summary>
+    internal static readonly PostTargetDesc HistoryDesc = new("volumetric clouds", Format.R16G16B16A16Sfloat, PostTargetScale.Half);
 
     /// <summary>Scene pixels per texel of the march.</summary>
     public const int Scale = 4;
+
+    /// <summary>Scene pixels per texel of the history (what the composite upsamples).</summary>
+    public const int HistoryScale = 2;
 
     private IVulkanContext _ctx = null!;
     private RenderTarget _march = null!;
@@ -192,12 +200,13 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
         sets[0] = ctx.Frame.SetFor(context.View);
         sets[1] = _temporalSets[ReferenceEquals(_history.Previous, _first) ? 0 : 1];
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _temporalLayout, 0, 2, sets, 0, null);
-        var temporalPush = new VolumetricFogEffect.TemporalPush
+        var temporalPush = new TemporalPush
         {
             Params = new Vector4(valid ? TemporalAmount : 0f, ClipGamma, target.Extent.Width, target.Extent.Height),
             Scene = new Vector4(sceneExtent.Width, sceneExtent.Height, ReprojectionDistance, Scale),
+            March = new Vector4(marchPush.Ray.Y, _march.Extent.Width, _march.Extent.Height, HistoryScale),
         };
-        vk.CmdPushConstants(cb, _temporalLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(VolumetricFogEffect.TemporalPush), &temporalPush);
+        vk.CmdPushConstants(cb, _temporalLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(TemporalPush), &temporalPush);
         PipelineBuilder.SetViewport(vk, cb, target.Extent, flipY: false);
         vk.CmdDraw(cb, 3, 1, 0, 0);
         target.End(cb);
@@ -213,7 +222,7 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
         var compositePush = new VolumetricFogEffect.CompositePush
         {
             Depth = new Vector4(projection.M33, projection.M43, projection.M34, projection.M44),
-            Params = new Vector4(1f, _march.Extent.Width, _march.Extent.Height, Scale),
+            Params = new Vector4(1f, target.Extent.Width, target.Extent.Height, HistoryScale),
         };
         // Earlier passes sampled the scene colour: the blend waits for them (and later reads wait for it: MoltenVK does not
         // wait on a render pass's outgoing dependency between encoders, SceneColorCopy).
@@ -392,6 +401,19 @@ internal sealed unsafe class VolumetricCloudsEffect() : PostEffect("volumetric c
     {
         var barrier = new MemoryBarrier { SType = StructureType.MemoryBarrier, SrcAccessMask = src, DstAccessMask = dst };
         vk.CmdPipelineBarrier(cb, srcStage, dstStage, 0, 1, &barrier, 0, null, 0, null);
+    }
+
+    /// <summary>VolumetricCloudsTemporal.vk.frag's push block (48 bytes; within the frame layout's 128).</summary>
+    internal struct TemporalPush
+    {
+        /// <summary>x = the history's weight (0: none), y = clip gamma, zw = the history's size.</summary>
+        public Vector4 Params;
+
+        /// <summary>xy = the scene's size, z = the sky's reprojection distance (m), w = scene pixels per march texel.</summary>
+        public Vector4 Scene;
+
+        /// <summary>x = the march's noise frame, yz = the march's size, w = scene pixels per history texel.</summary>
+        public Vector4 March;
     }
 
     /// <summary>VolumetricCloudsMarch.vk.frag's push block (48 bytes; within the frame layout's 128).</summary>

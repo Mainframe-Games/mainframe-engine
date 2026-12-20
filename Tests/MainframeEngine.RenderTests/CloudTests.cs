@@ -106,6 +106,36 @@ internal static class CloudShots
     public static int Count(bool[] mask) => mask.Count(b => b);
 
     /// <summary>
+    /// How much the quarter-resolution march's texel grid shows in the upper <paramref name="rows"/> of an image the scene
+    /// was rendered into at its own size: the luminance's second differences along rows and columns, summed by pixel phase
+    /// modulo 4. A 4 × bilinear upsample bends only between pixels 4k + 1 and 4k + 2 (its texel centres), so its edges put
+    /// their curvature at phases 1 and 2; a 2 × upsample and the clouds themselves spread it over all four. Returns
+    /// (phases 1 + 2 − phases 0 + 3) / all: about 0 without the grid, towards 1 with it.
+    /// </summary>
+    public static double MarchGridShare(PngImage image, float rows)
+    {
+        var width = image.Width;
+        var height = (int)(rows * image.Height);
+        float L(int x, int y)
+        {
+            var i = (y * width + x) * 4;
+            return 0.2126f * image.Pixels[i] + 0.7152f * image.Pixels[i + 1] + 0.0722f * image.Pixels[i + 2];
+        }
+
+        Span<double> phase = stackalloc double[4];
+        for (var y = 1; y < height - 1; y++)
+            for (var x = 1; x < width - 1; x++)
+            {
+                var c = 2f * L(x, y);
+                phase[x & 3] += Math.Abs(L(x - 1, y) - c + L(x + 1, y));
+                phase[y & 3] += Math.Abs(L(x, y - 1) - c + L(x, y + 1));
+            }
+
+        var all = phase[0] + phase[1] + phase[2] + phase[3];
+        return all > 0 ? (phase[1] + phase[2] - phase[0] - phase[3]) / all : 0;
+    }
+
+    /// <summary>
     /// The percentage of pixels in the upper <paramref name="rows"/> of consecutive frames that differ from the mean of their
     /// neighbouring frames by more than <paramref name="levels"/> (8-bit, any channel): flicker, with smooth motion cancelled.
     /// </summary>
@@ -409,6 +439,24 @@ public class VolumetricCloudsTests
         TestContext.Current.SendDiagnosticMessage($"cloud masks: layer {CloudShots.Count(a)}, volumetric {CloudShots.Count(b)}, overlap {overlap:F2}");
         Assert.True(overlap > 0.5f, $"the tiers' clouds overlap only {overlap:F2} of the sky they cover");
     }
+
+    [Fact]
+    public void TheMarchGridDoesNotShow()
+    {
+        // Issue #297: small low cumulus from 150 m, still, without TAA. When the temporal pass averaged each quarter-resolution
+        // texel's footprint and the composite upsampled that 4 ×, the cloud edges were stepped blocks of the march's texels.
+        // The history now holds the samples at their points, at half resolution.
+        var result = HostRunner.Run(Scene, Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "clouds-volumetric-grid"),
+            "--capture", "120", "--count", "20", "--aa", "none", "--size", "640x360", "--scale", "1", "--hidden");
+        Gates.AssertValidationClean(result);
+        var image = Png.ReadRgba8(result.Captures.Single(c => c.Frame == 120).Path);
+        var share = CloudShots.MarchGridShare(image, rows: 0.3f);
+        TestContext.Current.SendDiagnosticMessage($"the march grid's share of the clouds' edges: {share:F3}");
+        Assert.True(share < GridShareLimit, $"the march's texel grid shows in the clouds: {share:F3} of their edges' curvature sits on it");
+    }
+
+    /// <summary>The <see cref="TheMarchGridDoesNotShow"/> limit.</summary>
+    private const double GridShareLimit = 0.1;
 
     [Fact]
     public void StillFramesConverge()

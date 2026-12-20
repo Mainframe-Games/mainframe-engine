@@ -33,11 +33,15 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
 
         /// <summary>1.7 m up, looking west and 3° up: the distant clouds down to the horizon.</summary>
         Horizon,
+
+        /// <summary>150 m up, looking west and 12° down: the clouds fill the top third (issue #297's view).</summary>
+        Sea,
     }
 
     /// <summary>One <c>--count</c>.</summary>
     public readonly record struct Variant(float Hours, float Coverage, View View = View.Ground, bool Enabled = true,
-        bool Fog = false, bool NoShadowMaps = false, bool Animate = false, bool Drift = false, float Scale = 0f, bool Pan = false);
+        bool Fog = false, bool NoShadowMaps = false, bool Animate = false, bool Drift = false, float Scale = 0f, bool Pan = false,
+        float Base = 0f, float Thickness = 0f);
 
     /// <summary>The variants by <c>--count</c>.</summary>
     public static readonly Variant[] Variants =
@@ -62,6 +66,7 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
         new(SunsetHours, 0.5f, View.Above),                     // 17 above the layer at sunset
         new(NoonHours, 0.4f, View.Horizon, Scale: 700f),        // 18 the Demo's clouds down to the horizon (stability)
         new(NoonHours, 0.4f, View.Horizon, Scale: 700f, Pan: true), // 19 the same, panning 2°/s with a 40 m/s wind (the Demo's)
+        new(NoonHours, 0.4f, View.Sea, Scale: 900f, Base: 1900f, Thickness: 700f), // 20 small low cumulus from 150 m (edges, #297)
     ];
 
     /// <summary>The fixed drift offset of every still variant (m).</summary>
@@ -116,6 +121,10 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
             case View.Horizon:
                 camera.Position = new Vector3(0f, 1.7f, 0f);
                 camera.Rotation = Look(new Vector3(-MathF.Cos(float.DegreesToRadians(3f)), MathF.Sin(float.DegreesToRadians(3f)), 0f));
+                break;
+            case View.Sea:
+                camera.Position = new Vector3(0f, 150f, 0f);
+                camera.Rotation = Look(new Vector3(-MathF.Cos(float.DegreesToRadians(12f)), -MathF.Sin(float.DegreesToRadians(12f)), 0f));
                 break;
             default:
                 camera.Position = new Vector3(0f, 1.7f, 0f);
@@ -188,6 +197,8 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
             CloudWindSpeed = v.Animate ? 30f : v.Pan ? 40f : 0f,
             CloudOffset = Offset,
             CloudScale = v.Scale > 0f ? v.Scale : topDown ? TopDownScale : 4000f,
+            CloudBaseHeight = v.Base > 0f ? v.Base : 1500f,
+            CloudThickness = v.Thickness > 0f ? v.Thickness : 1500f,
         };
         _environment = new WorldEnvironment
         {

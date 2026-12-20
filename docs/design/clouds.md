@@ -144,8 +144,8 @@ The capture keeps drawing the Layer tier: it is cheap, and the ambient light it 
 | Pass | Target | What |
 |---|---|---|
 | March | `volumetric clouds march`, ¼ res, `RGBA16F` | `Post/VolumetricCloudsMarch.vk.frag`, below. rgb = in-scatter, a = transmittance. |
-| Temporal | `volumetric clouds` history pair, ¼ res | `Post/VolumetricCloudsTemporal.vk.frag`: reprojects each texel's centre ray (unjittered) at a fixed 4 km (the clouds' distance) through `prevViewProjection`, samples the history there (its texel centres are the footprints' centres, so a still view reads it exactly), clips to the 3 × 3 neighbourhood's variance box (γ = 2) and blends 0.95. |
-| Composite | the scene colour, full res, blended | `Post/VolumetricCloudsComposite.vk.frag`: a depth-aware upsample of the march (as the fog's composite), blended into the scene colour in a render pass that loads it (`BlendMode.PremultipliedKeepAlpha`: `rgb = in-scatter + scene · T`, the scene's alpha, TAA's reactive mask, kept), so no copy is read or written back. Where one bilinear tap shows the four texels empty it returns before the depth reads, and a sky pixel among sky texels takes that tap as it is. |
+| Temporal | `volumetric clouds` history pair, ½ res | `Post/VolumetricCloudsTemporal.vk.frag`, a temporal reconstruction ([below](#temporal-reconstruction)): each history texel gathers the 2 × 2 march samples on its side of its home texel, weighted by the distance from each sample's point in its footprint to the texel's centre and by depth agreement; reprojects its centre ray (unjittered) at a fixed 4 km (the clouds' distance) through `prevViewProjection`, samples the history there, clips to the march neighbourhood's variance box (γ = 2) and blends 0.05 × the gather's weight (at most 1). Where none of the 3 × 3 march texels holds cloud it writes empty before any depth read. |
+| Composite | the scene colour, full res, blended | `Post/VolumetricCloudsComposite.vk.frag`: a depth-aware 2 × upsample of the history (as the fog's composite), blended into the scene colour in a render pass that loads it (`BlendMode.PremultipliedKeepAlpha`: `rgb = in-scatter + scene · T`, the scene's alpha, TAA's reactive mask, kept), so no copy is read or written back. Where one bilinear tap shows the four texels empty it returns before the depth reads, and a sky pixel among sky texels takes that tap as it is. |
 
 The march, per texel:
 
@@ -160,9 +160,12 @@ The march, per texel:
 - **Steps.** 32 steps over that stretch, offset by interleaved gradient noise that turns each frame (the temporal pass
   averages it); the march stops when the transmittance drops under 0.01. Up to 64 steps on long rays (a step capped at
   400 m) was measured and did not steady the horizon: the footprint, not the step, was the cause.
-- **Density.** The baked field (one bilinear tap through a linear, repeating sampler) × a height profile (a quick rise
-  from the base, tops that grow with the field's density) eroded by the fog's 32³ detail noise (period 1.8 km,
-  strength 0.35). The height is measured above the curved ground.
+- **Density.** The baked field (one bilinear tap through a linear, repeating sampler) × a height profile eroded by the
+  fog's 32³ detail noise (period 1.8 km, strength 0.35). The profile is a dome: a height signal runs from 0 where the
+  noise crosses the coverage threshold to 1 at the field's peak (`(n − t) / (1 − t)`, at least the Layer tier's edge
+  width), and the cloud stands where it exceeds h² (h the relative height), so tops are rounded at √signal and of every
+  height, sides steep at the base: `saturate(10 h) · saturate(4 (signal − h²))`. The height is measured above the
+  curved ground.
 - **Light.** The sun and the moon through `cloudLightFrom` (as the Layer tier), with the optical depth towards each
   from 4 taps of the profile along the light (at 6, 18, 40 and 75 % of the thickness); the sky's ambient from the
   irradiance cube's zenith (`iblDiffuse(up)`), brighter towards the top. Integrated with albedo 1 as Hillaire (2015)
@@ -172,6 +175,33 @@ The march, per texel:
   the hills.
 
 The march reads the field through the frame set (binding 12); its set 1 holds the scene depth and the detail volume. `RenderServer.VolumetricCloudsGpuMilliseconds` reads its GPU zone, "volumetric clouds".
+
+### Temporal reconstruction
+
+Issue #297: the clouds' edges were stepped blocks that did not settle. Two causes, both fixed:
+
+- **The upsample.** The temporal pass used to average each quarter-resolution texel's whole footprint (the right answer
+  for far clouds, whose rays cross kilometres of field) and the composite upsampled that 4 ×: a bilinear 4 × upsample of
+  an edge between opaque cloud and sky shows the texel grid as soft blocks, at any window size (the blocks were 5.3
+  pixels with TAAU at 0.75, and the same with the march at full resolution was clean). The march now writes where each
+  sample was taken (`cloudSubTexel` in `include/cloud_samples.slang`, shared by both passes), and the history is at half
+  resolution: each history texel weights the 2 × 2 march samples nearest it (the others are at least 3 pixels away,
+  where the weight is at most 0.14) by a Gaussian (σ = 0.75 history texels) of the distance from their footprint points
+  to its centre, skipping samples whose depth disagrees with its own (sky against a surface, surfaces more than 5 %
+  apart). The blend weight is 0.05 × the gather's total weight (at most 1; about 0.85 on average), so a still view
+  converges as before, to the clouds at half resolution instead of each footprint's mean. This is the reconstruction
+  Unreal's volumetric render target does by default (trace at ¼, reconstruct at ½, upsample) and the idea of Horizon
+  Zero Dawn's clouds (each frame updates a fraction of the pixels; the history holds the full resolution). The composite
+  then upsamples 2 ×, with its depth weights as before.
+- **The shape.** The old profile, `saturate(10 h) · saturate(4 (d − 0.9 h))` on the Layer tier's density `d`, used a
+  density that saturates within a quarter of the noise's range: every cloud core became a column with a flat lid at
+  the layer's top and near-vertical sides. The dome profile above rounds the tops, as Schneider's Nubis clouds round
+  theirs by raising the coverage threshold with height.
+
+A gap between clouds can still show small steps along diagonals: the field's value noise draws its contours along its
+lattice's axes (the finest octave's cell is `CloudScale` / 4), in both tiers and in the shadows ([Known
+issues](#known-issues)). A domain warp of the march's field lookup by the detail volume (±⅛ of the scale) was tried
+and did not remove it.
 
 ## The lighting capture
 
@@ -187,8 +217,9 @@ capture's cloud rows join the bake key; the per-slot camera blocks are rewritten
 
 - The Layer tier adds no pass: the sheet is in the sky draw (step 6, `RenderMain`, first) and in the capture
   (`RenderOffscreen`); the shadow is in the lit shaders.
-- The Volumetric tier adds three passes at the head of the `BeforeTonemap` stage (step 7), at render resolution, before
-  the fog and TAA. TAA then smooths the edges they upsample.
+- The Volumetric tier adds three passes at the head of the `BeforeTonemap` stage (step 7), before the fog and TAA: the
+  march at ¼ of the render resolution, the temporal reconstruction at ½, the composite at full. TAA then smooths the
+  edges they upsample.
 
 ## Cost
 
@@ -219,6 +250,10 @@ composite and a copy (−0.5 ms), the composite's early-outs (−0.6 ms), 32 ste
 (a smaller gain). A re-measure on a quiet machine is a human check; a `Medium` tier (⅛ resolution) and a half-resolution
 composite are the next levers if Walkaway's budget needs them.
 
+The half-resolution reconstruction (issue #297) costs about 0.1 ms: variants 0 and 20 of `clouds-volumetric` at
+1920 × 1080 with TAA, 300 frames, two runs each on a shared GPU, gave "volumetric clouds" 0.68–0.80 ms before and
+0.83–0.95 ms after (0.90–1.06 ms when the gather read all 3 × 3 march texels).
+
 The footprint jitter and the clouds' own temporal pass cost nothing measurable: the `clouds-volumetric` horizon variant
 (18) at 1920 × 1080 with TAA, three runs of 240 frames each, gave "volumetric clouds" 0.71–0.81 ms (mean 0.76) before
 and 0.69–0.76 ms (mean 0.74) after.
@@ -230,7 +265,7 @@ and 0.69–0.76 ms (mean 0.74) after.
   `Sky` exports' round trip, the packed rows (off and on other sky types), the capture key's quantization, the
   `DayNightCycle`'s moon, the wind integration, the `cloudQuality` setting, which tier runs.
 - **Render tests** (`Tests/MainframeEngine.RenderTests/CloudTests.cs`; the `clouds` scene in the Layer tier,
-  `clouds-volumetric` in the Volumetric tier, 20 variants each): noon, sunset and night goldens per tier with colour
+  `clouds-volumetric` in the Volumetric tier, 21 variants each): noon, sunset and night goldens per tier with colour
   checks (noon clouds brighter and whiter than the sky, sunset's R/B over 1.5 × noon's, moonlit clouds above the clear
   night and under a quarter of noon), coverage 0 against no clouds, the Layer tier hiding the layer from above and the
   march drawing it, inside the layer, the capture's re-bakes under drift, overcast dimming the sun and the ambient,
@@ -238,8 +273,11 @@ and 0.69–0.76 ms (mean 0.74) after.
   tiers' shadows identical and their clouds in the same places, still frames converging, the distant clouds holding
   steady (`DistantCloudsHoldSteady`: the Demo's sky down to the horizon, still and panning 2°/s under a 40 m/s wind,
   without TAA; under 0.6 % of the sky may differ by more than 3 levels from the mean of its neighbouring frames, where
-  it was 2.7 % before the footprint jitter), and 0 B per frame in both tiers with coverage, wind and the cycle
-  animating.
+  it was 2.7 % before the footprint jitter), the march's texel grid not showing in the clouds' edges
+  (`TheMarchGridDoesNotShow`: issue #297's small low cumulus from 150 m, variant 20, without TAA at 640 × 360; the share
+  of the luminance's curvature on the pixel phases where a 4 × bilinear upsample bends, minus the other phases, must
+  stay under 0.1: it was 0.44 before the reconstruction and is 0.002 after), and 0 B per frame in both tiers with
+  coverage, wind and the cycle animating.
 
 ## Changes from the proposal
 
@@ -275,6 +313,9 @@ The proposal was `docs/design/future/volumetric-clouds.md` (PR #266). What chang
 - The screen-space light shafts (ADR 0160) see the Layer tier's clouds but not the Volumetric tier's.
 - Light probes are baked for one sun and do not follow the clouds.
 - One global coverage: no authored weather map (a storm front over one region).
+- The field's value noise draws contours along its lattice's axes, which show as small steps along the diagonal edges of
+  gaps between clouds, more in the Volumetric tier (issue #297's residue). A noise without axis-aligned structure
+  (Perlin–Worley, or a rotated lattice per octave) would change the field the shadows and the Layer tier share.
 
 Later, each on a game's request: a cloud shadow map rendered from the volume (the 3D detail in the shadows), clouds in
 the light shafts' mask, a `CloudWeatherMap`.

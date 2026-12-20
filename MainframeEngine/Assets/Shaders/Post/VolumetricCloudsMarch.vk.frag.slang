@@ -2,9 +2,9 @@
 // two spheres about the planet's centre (straight below the camera), at the layer's base and top: the view ray crosses it
 // from a camera below, inside or above it, and ends at the scene's surface (or the ground, or pc.ray.w). The ray goes
 // through a point of the texel's 4 × 4 footprint that moves every frame (unjittered by TAA); pc.ray.x steps through it,
-// offset by interleaved gradient noise that turns each frame: the temporal pass averages both. Per step: the
-// baked cloud field (clouds.slang's, one tap) × a height profile (a quick rise from the base, tops that grow with the
-// field) eroded by a 32³ detail noise; lit by the sun and the moon through kLightTaps taps of the profile towards them
+// offset by interleaved gradient noise that turns each frame: the temporal pass accumulates both. Per step: the
+// baked cloud field (clouds.slang's, one tap) × a height profile (a quick rise from the base, rounded tops as high as
+// the field is above the coverage threshold) eroded by a 32³ detail noise; lit by the sun and the moon through kLightTaps taps of the profile towards them
 // (clouds.slang's cloudLightFrom, as the Layer tier lights its sheet) and by the sky's ambient light (brighter at the
 // top), integrated as Hillaire (2015) does with albedo 1. The result fades with the clouds' mean distance (as the Layer
 // tier's sheet does) and takes the analytic fog's aerial perspective there. Writes rgb = in-scatter, a = transmittance.
@@ -12,6 +12,7 @@
 #include "volumetric_fog.slang"
 #include "environment.slang"
 #include "clouds.slang"
+#include "cloud_samples.slang"
 #include "fog.slang"
 
 [[vk::binding(0, 1)]] Sampler2D<float> sceneDepth;  // point
@@ -35,26 +36,37 @@ float interleavedNoise(float2 pixel)
     return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
 }
 
-// The field's relative density (0..1) at world xz: clouds.slang's cloudDensity, from the baked texture.
-float fieldDensity(float2 xz)
+// The field's noise value (0..1) at world xz: clouds.slang's, from the baked texture.
+float fieldNoise(float2 xz)
 {
-    return cloudDensity(xz);
+    return cloudFieldAt((xz - frame.cloudField.xy) * frame.cloudField.z);
 }
 
-// The height profile at relative height h (0 at the base, 1 at the top) for field density d: a quick rise from the base
-// and a top that grows with the field, so dense patches tower and thin ones stay flat.
-float profile(float h, float d)
+// The coverage threshold: the noise value where the Layer tier's density starts (clouds.slang's cloudCoverage).
+float coverageThreshold()
 {
-    return saturate(h * 10.0) * saturate((d - 0.9 * h) * 4.0);
+    return 1.1 - 1.2 * frame.cloudLayer.z;
+}
+
+// The shape (0..1) at relative height h (0 at the base, 1 at the top) above a point of noise value n: a dome. The height
+// signal runs from 0 where the cloud starts (n at the threshold) to 1 at the field's peak, over the whole range above
+// the threshold (not the Layer tier's narrow edge, which saturates in the cores), and the cloud stands where it exceeds
+// h²: tops at √signal, rounded and of every height, sides steep at the base, never a flat lid at the layer's top
+// (issue #297: a saturated density with a linear threshold drew flat-topped, straight-sided blocks).
+float profile(float h, float n)
+{
+    float t = coverageThreshold();
+    float signal = (n - t) / max(1.0 - t, kCloudEdgeWidth);
+    return saturate(h * 10.0) * saturate((signal - h * h) * 4.0);
 }
 
 // The cloud's relative density at a point: the profile eroded by the detail noise.
 float densityAt(float3 p, float h)
 {
-    float d = fieldDensity(p.xz);
-    if (d <= 0.0)
+    float n = fieldNoise(p.xz);
+    if (n <= coverageThreshold())
         return 0.0;
-    float shape = profile(h, d);
+    float shape = profile(h, n);
     if (shape <= 0.0)
         return 0.0;
     float erosion = pc.detail.y * detailVolume.SampleLevel(float3(p.x - frame.cloudField.x, p.y, p.z - frame.cloudField.y) * pc.detail.x, 0.0).r;
@@ -75,7 +87,7 @@ float opticalDepthTowards(float3 p, float h, float3 L, float thickness, float si
         float hq = h + (s * L.y) / thickness;
         if (hq > 1.0)
             break;
-        depth += profile(hq, fieldDensity(q.xz)) * (s - previous);
+        depth += profile(hq, fieldNoise(q.xz)) * (s - previous);
         previous = s;
     }
     return depth * sigma;
@@ -113,12 +125,11 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     float scale = pc.detail.z;
     int2 pixel = volumetricPixel(int2(fragCoord.xy), sceneSize, int(scale));
     float depth = sceneDepth.Load(int3(pixel, 0));
-    // The ray goes through a point of the texel's footprint that moves every frame (an R2 sequence: the temporal pass
-    // averages the footprint, so far clouds are filtered, not point-sampled), through the unjittered projection. Each
-    // texel's sequence is shifted by its own noise, so a neighbourhood holds the footprint's spread and the temporal
-    // pass's clip box keeps the history.
-    float2 shift = float2(interleavedNoise(fragCoord.xy + float2(71.0, 13.0)), interleavedNoise(fragCoord.yx + float2(37.0, 11.0)));
-    float2 subTexel = frac(shift + pc.ray.y * float2(0.7548776662, 0.5698402910));
+    // The ray goes through a point of the texel's footprint that moves every frame (cloudSubTexel: the temporal pass
+    // places each sample at its point in a half-resolution history, so far clouds are filtered, not point-sampled, and
+    // edges keep their shape), through the unjittered projection. Each texel's sequence is shifted by its own noise, so a
+    // neighbourhood holds the footprint's spread and the temporal pass's clip box keeps the history.
+    float2 subTexel = cloudSubTexel(fragCoord.xy, pc.ray.y);
     float3 origin, dir;
     volumetricUnjitteredRay((floor(fragCoord.xy) + subTexel) * scale, sceneSize, origin, dir);
     float reach = pc.ray.w;
