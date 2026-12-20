@@ -141,8 +141,7 @@ internal static class ShaderValues
     public static void Write(ShaderUniform u, object value, Span<byte> target)
     {
         var components = ShaderUniform.Components(u.Type);
-        var isInt = u.Type is ShaderUniformType.Int or ShaderUniformType.UInt or ShaderUniformType.Bool or ShaderUniformType.IVec2
-            or ShaderUniformType.IVec3 or ShaderUniformType.IVec4;
+        var isInt = IsInteger(u.Type);
         Span<float> scratch = stackalloc float[16];
         if (u.ArrayLength > 0)
         {
@@ -171,7 +170,12 @@ internal static class ShaderValues
         }
     }
 
-    private static void Store(Span<byte> target, ReadOnlySpan<float> values, bool isInt)
+    /// <summary>True for the types std140 stores as 32-bit integers (bool, int, uint and their vectors).</summary>
+    public static bool IsInteger(ShaderUniformType type) => type is ShaderUniformType.Int or ShaderUniformType.UInt or ShaderUniformType.Bool
+        or ShaderUniformType.IVec2 or ShaderUniformType.IVec3 or ShaderUniformType.IVec4;
+
+    /// <summary>Stores <paramref name="values"/> as floats or, for <paramref name="isInt"/>, as 32-bit integers.</summary>
+    public static void Store(Span<byte> target, ReadOnlySpan<float> values, bool isInt)
     {
         var words = MemoryMarshal.Cast<byte, uint>(target);
         for (var i = 0; i < values.Length && i < words.Length; i++)

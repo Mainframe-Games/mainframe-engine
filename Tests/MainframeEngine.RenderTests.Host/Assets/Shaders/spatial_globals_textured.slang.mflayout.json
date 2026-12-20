@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "kind": "spatial",
+  "vertex": true,
+  "fragment": true,
+  "blockSize": 16,
+  "modes": {
+    "blend": 0,
+    "cull": "Back",
+    "depthDraw": "Opaque",
+    "alpha": "Opaque",
+    "noDepthTest": false,
+    "unshaded": false,
+    "lightOnly": false,
+    "worldVertexCoords": false,
+    "noFog": false,
+    "blinnPhong": false
+  },
+  "uniforms": [
+    {
+      "name": "base",
+      "type": "Vec3",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 12,
+      "stride": 12,
+      "default": [
+        1,
+        1,
+        1
+      ],
+      "color": true,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    },
+    {
+      "name": "pattern",
+      "type": "Sampler2D",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 0,
+      "stride": 0,
+      "color": false,
+      "binding": 1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    }
+  ],
+  "globalBlockSize": 32,
+  "globals": [
+    {
+      "name": "lift",
+      "type": "Float",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 4,
+      "stride": 4,
+      "color": false,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    },
+    {
+      "name": "tint",
+      "type": "Vec3",
+      "arrayLength": 0,
+      "offset": 16,
+      "size": 12,
+      "stride": 12,
+      "default": [
+        1,
+        1,
+        1
+      ],
+      "color": true,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    }
+  ],
+  "varyings": []
+}

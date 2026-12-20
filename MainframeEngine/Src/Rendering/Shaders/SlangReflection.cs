@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// <summary>
 /// Reads slangc's <c>-reflection-json</c> of a surface shader's probe compile (<see cref="SurfaceShaderCompiler.Probe"/>)
 /// into its <see cref="SurfaceShaderLayout"/> (ADR 0237): <c>struct Material</c>'s fields with their offsets, bindings and
-/// attributes, the struct's render-mode attributes, and <c>struct Varyings</c>' fields with their locations. The only
+/// attributes, the struct's render-mode attributes, <c>struct Globals</c>' fields (ADR 0308), and <c>struct Varyings</c>' fields with their locations. The only
 /// reader of Slang's JSON: if slangc changes it, this class and its fixtures change.
 /// </summary>
 public static class SlangReflection
@@ -21,18 +21,34 @@ public static class SlangReflection
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var uniforms = new List<ShaderUniform>();
+        var globals = new List<ShaderUniform>();
         var blockSize = 0;
+        var globalBlockSize = 0;
         var modes = new SurfaceRenderModes();
         foreach (var parameter in Array(root, "parameters"))
         {
             var parameterName = parameter.GetProperty("name").GetString();
+            if (parameterName == SurfaceShaderCompiler.GlobalsParameter)
+            {
+                foreach (var field in parameter.GetProperty("type").GetProperty("elementType").GetProperty("fields").EnumerateArray())
+                {
+                    var global = Uniform(field, source, "Globals", source.GlobalDefaults, ref globalBlockSize);
+                    if (global.IsSampler || global.ArrayLength > 0 || global.Type is ShaderUniformType.Mat2 or ShaderUniformType.Mat3 or ShaderUniformType.Mat4)
+                        throw new FormatException(
+                            $"{name}: Globals.{global.Name}: global parameters are scalars and vectors (bool, int, uint, float and their vectors).");
+                    globals.Add(global);
+                }
+
+                continue;
+            }
+
             if (parameterName != SurfaceShaderCompiler.MaterialParameter)
                 throw new FormatException(
-                    $"{name}: '{parameterName}' is a global shader parameter; material parameters go in `struct Material` (ADR 0237).");
+                    $"{name}: '{parameterName}' is a global shader parameter; material parameters go in `struct Material` and global ones in `struct Globals` (ADRs 0237, 0308).");
             var material = parameter.GetProperty("type").GetProperty("elementType");
             modes = RenderModes(material, source.Kind);
             foreach (var field in material.GetProperty("fields").EnumerateArray())
-                uniforms.Add(Uniform(field, source, ref blockSize));
+                uniforms.Add(Uniform(field, source, "Material", source.Defaults, ref blockSize));
         }
 
         // A material of textures only: the probe's buffer (at binding 0) holds no data, so slangc put the first texture at 0.
@@ -75,13 +91,18 @@ public static class SlangReflection
         }
 
         return new SurfaceShaderLayout(source.Kind, uniforms, (blockSize + 15) / 16 * 16, varyings, modes, source.Vertex is not null,
-            source.Fragment is not null);
+            source.Fragment is not null)
+        {
+            Globals = globals,
+            GlobalBlockSize = (globalBlockSize + 15) / 16 * 16,
+        };
     }
 
-    private static ShaderUniform Uniform(JsonElement field, SurfaceShaderSource source, ref int blockSize)
+    private static ShaderUniform Uniform(JsonElement field, SurfaceShaderSource source, string structName,
+        IReadOnlyDictionary<string, float[]> defaults, ref int blockSize)
     {
         var fieldName = field.GetProperty("name").GetString()!;
-        var at = $"{source.Name}: Material.{fieldName}";
+        var at = $"{source.Name}: {structName}.{fieldName}";
         var type = field.GetProperty("type");
         var binding = field.GetProperty("binding");
         bool color = false;
@@ -126,7 +147,7 @@ public static class SlangReflection
         var stride = arrayLength > 0 ? binding.GetProperty("elementStride").GetInt32() : size;
         blockSize = Math.Max(blockSize, offset + size);
         float[]? value = null;
-        if (source.Defaults.TryGetValue(fieldName, out var literal))
+        if (defaults.TryGetValue(fieldName, out var literal))
         {
             var components = ShaderUniform.Components(uniformType);
             if (literal.Length == 1 && components > 1)

@@ -17,6 +17,9 @@ public static class SurfaceShaderCompiler
     /// <summary>The material's global in every entry (and in the probe's reflection).</summary>
     public const string MaterialParameter = "mf_material";
 
+    /// <summary>The globals block's global in every spatial entry (and in the probe's reflection; ADR 0308).</summary>
+    public const string GlobalsParameter = "mf_globals";
+
     /// <summary>The fragment stage's varyings input (and the probe's).</summary>
     public const string VaryingsParameter = "mf_varyings";
 
@@ -31,8 +34,9 @@ public static class SurfaceShaderCompiler
     public static int FirstVaryingLocation(SurfaceShaderKind kind) => kind == SurfaceShaderKind.Spatial ? LocFirstVarying : CanvasLocFirstVarying;
 
     /// <summary>
-    /// The entry compiled only for its reflection: the material (if any) at its binding and a fragment input of the
-    /// varyings (if any), with nothing else, so every reflected parameter but the material is the user's.
+    /// The entry compiled only for its reflection: the material (if any) at its binding, the globals block (if any) in a set
+    /// of its own, and a fragment input of the varyings (if any), with nothing else, so every other reflected parameter is
+    /// the user's.
     /// </summary>
     public static string Probe(SurfaceShaderSource source, string module)
     {
@@ -41,6 +45,8 @@ public static class SurfaceShaderCompiler
         Header(o, source, module, "reflection probe");
         if (source.HasMaterial)
             o.Append(CultureInfo.InvariantCulture, $"[[vk::binding(0, {(source.Kind == SurfaceShaderKind.Spatial ? 2 : 1)})]] ConstantBuffer<Material> {MaterialParameter};\n");
+        if (source.HasGlobals)
+            o.Append(CultureInfo.InvariantCulture, $"[[vk::binding(0, 3)]] ConstantBuffer<Globals> {GlobalsParameter};\n");
         o.Append("[shader(\"fragment\")]\nfloat4 main(");
         if (source.HasVaryings)
             o.Append(CultureInfo.InvariantCulture, $"[[vk::location({FirstVaryingLocation(source.Kind)})]] Varyings {VaryingsParameter}");
@@ -58,13 +64,18 @@ public static class SurfaceShaderCompiler
     // The user function's call: its optional parameters in the order it declares them.
     private static string Call(string function, string builtins, SurfaceShaderSource.EntryParameters p, string varyings)
     {
-        var call = new StringBuilder(function).Append('(').Append(builtins);
+        var optional = new List<string>(3);
         if (p.Varyings && p.VaryingsFirst)
-            call.Append(", ").Append(varyings);
+            optional.Add(varyings);
         if (p.Material)
-            call.Append(", ").Append(MaterialParameter);
+            optional.Add(MaterialParameter);
         if (p.Varyings && !p.VaryingsFirst)
-            call.Append(", ").Append(varyings);
+            optional.Add(varyings);
+        if (p.Globals)
+            optional.Insert(p.GlobalsPosition, GlobalsParameter);
+        var call = new StringBuilder(function).Append('(').Append(builtins);
+        foreach (var argument in optional)
+            call.Append(", ").Append(argument);
         return call.Append(");\n").ToString();
     }
 
@@ -110,6 +121,10 @@ public static class SurfaceShaderCompiler
 
         if (source.HasMaterial)
             o.Append(CultureInfo.InvariantCulture, $"[[vk::binding({layout.MaterialBinding}, {MaterialSet(pass)})]] ConstantBuffer<Material> {MaterialParameter};\n");
+
+        // ADR 0308: the shader's own globals block after its textures, in the material set of every pass.
+        if (source.HasGlobals)
+            o.Append(CultureInfo.InvariantCulture, $"[[vk::binding({layout.GlobalsBinding}, {MaterialSet(pass)})]] ConstantBuffer<Globals> {GlobalsParameter};\n");
     }
 
     // The built-ins from the view: the frame (set 0) in the colour, depth and ID passes; the caster push block otherwise,

@@ -92,6 +92,11 @@ RenderTestGame game = options.Scene switch
     // Issue #262: back faces of an opaque Cull.Disabled spatial shader, with and without the depth prepass.
     "spatial-cull" => new SpatialCullScene(options),
     "spatial-cull-taa" => new SpatialCullScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
+    // Issue #312 (ADR 0308): global shader parameters in every pass; the TAA variant adds the depth prepass, the alloc one
+    // sets a global every frame.
+    "spatial-globals" => new SpatialGlobalsScene(options),
+    "spatial-globals-taa" => new SpatialGlobalsScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }),
+    "spatial-globals-alloc" => new SpatialGlobalsScene(options with { AntiAliasing = options.AntiAliasing ?? AntiAliasing.Taa }, animate: true),
     "label3d" => new Label3DScene(options),
     "label3d-layout" => new Label3DLayoutScene(options),
     "label3d-batch" => new Label3DBatchScene(options),

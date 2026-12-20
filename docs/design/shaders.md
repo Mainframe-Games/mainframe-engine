@@ -207,10 +207,11 @@ void fragment(inout SurfaceFragment s, Material m, Varyings i)
 | `import mainframe.spatial;` / `import mainframe.canvas;` | The first statement (after comments): the file is a shader, and of that kind |
 | `struct Material` | Optional. Its fields are the material parameters, its attributes the render modes ([below](#material-parameters)) |
 | `struct Varyings` | Optional. What `vertex` passes to `fragment`; integer fields are flat, others take `nointerpolation` to be |
-| `void vertex(inout SurfaceVertex v[, Material m][, out Varyings o])` | Optional; the material and varyings in either order. Without it the mesh's own vertices draw |
-| `void fragment(inout SurfaceFragment s[, Material m][, Varyings i])` | Optional. Without it the surface is white (canvas: the vertex colour × the texture) |
+| `struct Globals` | Optional, spatial only. Its fields are global shader parameters, set by name for every shader at once ([below](#global-parameters)) |
+| `void vertex(inout SurfaceVertex v[, Material m][, out Varyings o][, Globals g])` | Optional; the material, varyings and globals in any order. Without it the mesh's own vertices draw |
+| `void fragment(inout SurfaceFragment s[, Material m][, Varyings i][, Globals g])` | Optional. Without it the surface is white (canvas: the vertex colour × the texture) |
 | Canvas | `CanvasVertex` / `CanvasFragment`, the same optional parameters |
-| Anything else | Helper functions, `static const`s, structs, `import`s of the project's modules (next to the shader or below it). A global shader parameter (`uniform float x;`, a global `Sampler2D`) is a build error: parameters go in `Material` |
+| Anything else | Helper functions, `static const`s, structs, `import`s of the project's modules (next to the shader or below it). A global shader variable (`uniform float x;`, a global `Sampler2D`) is a build error: parameters go in `Material`, global ones in `Globals` |
 
 mf-shaders reads only the first statement, which optional parameters each function declares, the literal defaults and
 whether the code names `normalMap`, `lightVertex`, `alpha` or `alphaScissorThreshold`; slangc checks everything else.
@@ -258,6 +259,49 @@ broadcasts), `bool on = true;`. mf-shaders reads them from the text and checks t
 anything computed (`0.5 * 2.0`, `PI`) is a build error, as are array defaults for now. Slang's reflection reports no
 initializers (its C API, scalars only), so this is the one place mf-shaders reads values from the source.
 
+### Global parameters
+
+Godot's `global uniform` ([ADR 0308](../../memory/decisions/0308-global-shader-parameters.md), issue #312): a value every
+spatial shader reads, such as a night amount for windows and lamp heads, set once instead of on each material. A shader
+declares the ones it reads in `struct Globals` and takes `Globals g` in `vertex()` and/or `fragment()`:
+
+```slang
+import mainframe.spatial;
+
+struct Globals
+{
+    float night;                                    // 0 until set
+    [color] float3 window_glow = float3(1.0, 0.8, 0.5); // the default until set
+};
+
+void fragment(inout SurfaceFragment s, Globals g)
+{
+    s.emission = g.window_glow * g.night * 4.0;
+}
+```
+
+```csharp
+var render = Tree.Servers.Render!;
+render.SetGlobalShaderParameter("night", nightAmount);                      // every frame if it moves: 0 B
+render.SetGlobalShaderParameter("window_glow", new Color(1f, 0.75f, 0.4f)); // sRGB, linearised by [color]
+```
+
+- **Values** are set by name on the `RenderServer`: `SetGlobalShaderParameter(name, value)` for a `float`, `int`, `bool`,
+  `Vector2`/`3`/`4` or `Color`; `TryGetGlobalShaderParameter`, `RemoveGlobalShaderParameter` (back to the shaders'
+  defaults). A field reads its name's value (components it does not have are ignored), else its literal default, else 0.
+  A value change reaches every pass from the next frame. Setting a value that exists allocates nothing. The prepass runs
+  last frame's `vertex()` with this frame's globals, so displacement by a global that jumps has no motion vector for
+  that frame (TAA settles it over a few frames); move such a value smoothly, or drive motion with `time`.
+- **Fields** are scalars and vectors (`bool`, `int`, `uint`, `float` and their vectors) with the `Material` rules for
+  `[color]` (an sRGB value converted to linear) and literal defaults. Textures, matrices and arrays are build errors.
+  Canvas shaders reject `struct Globals` (spatial only for now).
+- **Layout**: each shader's `Globals` is its own std140 block (`x.slang.mflayout.json`'s `globals`), at the binding after
+  its textures in the material set (set 2; set 1 in the casters), so every pass reads it and set 0 gains no binding. The
+  renderer keeps one block per shader and rewrites it when a value changes. Two shaders may declare different fields; a
+  name means the same value in all of them. Unreal's Material Parameter Collections bake one layout into every material
+  that uses them (adding a parameter rebuilds them all); a per-shader block keeps prebuilt SPIR-V independent of the
+  project's other globals, and Godot's project-wide list of globals is not needed.
+
 ### Render modes
 
 Attributes on `struct Material` (an empty `struct Material {}` carries them for a shader without parameters), typed by the
@@ -293,7 +337,8 @@ get an invariant position (`SpirvInvariance`). Next passes and overlays draw wit
 (another vertex module reaches the surface by other instructions, a rounding step apart). `Varyings` sit from location 12
 (canvas: 2) up to 31.
 
-**Not yet:** `light()`, instance and global parameters, POSITION/DEPTH writes, tangents. Use `SampleLevel` in `vertex`.
+**Not yet:** `light()`, instance parameters, global textures (and globals in canvas shaders), POSITION/DEPTH writes,
+tangents. Use `SampleLevel` in `vertex`.
 
 ### Building
 
@@ -309,7 +354,7 @@ The SPIR-V is built ahead of time (no runtime compiler) and committed next to th
    finishes the pass. Each fragment stage compiles first; its vertex stage then writes only the inputs that stage kept
    (`SpirvInputs`; Slang drops unread fragment inputs). Ten slangc runs in parallel for a spatial shader;
 3. writes `x.slang.mflayout.json` (the layout in the engine's own format, so nothing reads Slang's JSON at run time) and
-   `x.slang.mfspvlock`: its first line hashes the shader, its layout and its generated entries (what `Shader.Load` checks,
+   `x.slang.mfspvlock` (a shader without `Globals` writes the same layout and entries as before ADR 0308): its first line hashes the shader, its layout and its generated entries (what `Shader.Load` checks,
    warning when stale); each further line hashes a file slangc's `-depfile` listed (`include:frame.slang`,
    `include:mainframe/spatial.slang`, an imported `noise.slang`), which `check` verifies too. The depfile names files by
    their real path (slangc resolves symbolic links: macOS's temp folder `/var/…` is `/private/var/…`), so the build

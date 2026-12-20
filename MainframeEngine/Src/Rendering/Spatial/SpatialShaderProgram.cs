@@ -49,7 +49,7 @@ public enum SpatialDepthDraw : byte
 /// A spatial surface shader's material interface (<c>import mainframe.spatial;</c>, ADR 0237 over ADR 0205's passes): its
 /// parameters and render modes, built by mf-shaders from slangc's reflection and read back from the shader's
 /// <c>x.slang.mflayout.json</c>. Parameters are one std140 block at binding 0 of the material set (set 2; set 1 in the shadow
-/// casters) and up to <see cref="MaxSamplers"/> textures at bindings 1….
+/// casters) and up to <see cref="MaxSamplers"/> textures at bindings 1…, then the <see cref="Globals"/> block (ADR 0308).
 /// </summary>
 public sealed record SpatialShaderProgram(
     string Name,
@@ -74,6 +74,18 @@ public sealed record SpatialShaderProgram(
     public const int MaxSamplers = 4;
 
     public int SamplerCount => Uniforms.Count(u => u.IsSampler);
+
+    /// <summary>
+    /// The fields of the shader's <c>struct Globals</c> (ADR 0308): global shader parameters it reads by name, set with
+    /// <see cref="RenderServer.SetGlobalShaderParameter(string, float)"/>. Empty without one.
+    /// </summary>
+    public IReadOnlyList<ShaderUniform> Globals { get; init; } = [];
+
+    /// <summary>Bytes of the shader's globals block (std140, a multiple of 16).</summary>
+    public int GlobalBlockSize { get; init; }
+
+    /// <summary>The material-set binding of the globals block: after the textures (1…<see cref="SamplerCount"/>).</summary>
+    public int GlobalsBinding => 1 + SamplerCount;
 
     /// <summary>The pipeline state the shader's render modes ask for (part of the pipeline key).</summary>
     public MaterialRenderState RenderState =>

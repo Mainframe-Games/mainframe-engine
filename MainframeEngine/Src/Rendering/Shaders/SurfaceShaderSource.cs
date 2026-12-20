@@ -14,7 +14,7 @@ public enum SurfaceShaderKind : byte
 /// <summary>
 /// What mf-shaders reads from a surface shader's text (ADR 0237); slangc and its reflection give the rest. This is the
 /// first statement (the kind), which optional parameters <c>vertex()</c> and <c>fragment()</c> take, the literal
-/// initializers of <c>struct Material</c> (its parameters' defaults), and whether the code names <c>normalMap</c> and
+/// initializers of <c>struct Material</c> and <c>struct Globals</c> (their parameters' defaults), and whether the code names <c>normalMap</c> and
 /// <c>lightVertex</c> (the colour pass applies them only then).
 /// </summary>
 public sealed partial class SurfaceShaderSource
@@ -42,8 +42,17 @@ public sealed partial class SurfaceShaderSource
     /// <summary>True when the shader declares <c>struct Varyings</c> (what <c>vertex()</c> passes to <c>fragment()</c>).</summary>
     public bool HasVaryings { get; private init; }
 
+    /// <summary>
+    /// True when the shader declares <c>struct Globals</c>: the global shader parameters it reads (spatial only, ADR 0308),
+    /// set by name with <see cref="RenderServer.SetGlobalShaderParameter(string, float)"/>.
+    /// </summary>
+    public bool HasGlobals { get; private init; }
+
     /// <summary>The literal defaults of <c>struct Material</c>'s fields, flattened (true = 1); fields without one are absent.</summary>
     public IReadOnlyDictionary<string, float[]> Defaults { get; private init; } = new Dictionary<string, float[]>();
+
+    /// <summary>The literal defaults of <c>struct Globals</c>' fields, as <see cref="Defaults"/>: what the shader reads until a value is set.</summary>
+    public IReadOnlyDictionary<string, float[]> GlobalDefaults { get; private init; } = new Dictionary<string, float[]>();
 
     /// <summary>True when the code names <c>normalMap</c> (the colour pass then bends the normal by it).</summary>
     public bool UsesNormalMap { get; private init; }
@@ -57,8 +66,15 @@ public sealed partial class SurfaceShaderSource
     /// <summary>True when the code names <c>alphaScissorThreshold</c> (a warning unless the material is a cutout).</summary>
     public bool UsesAlphaScissor { get; private init; }
 
-    /// <summary>The optional parameters of an entry function: the material and the varyings, and which comes first.</summary>
-    public sealed record EntryParameters(bool Material, bool Varyings, bool VaryingsFirst);
+    /// <summary>
+    /// The optional parameters of an entry function: the material and the varyings, and which comes first; and where
+    /// <c>Globals</c> sits among the optional parameters (0-based), or -1 without it.
+    /// </summary>
+    public sealed record EntryParameters(bool Material, bool Varyings, bool VaryingsFirst, int GlobalsPosition = -1)
+    {
+        /// <summary>True when the function takes <c>Globals</c>.</summary>
+        public bool Globals => GlobalsPosition >= 0;
+    }
 
     /// <summary>The kind of surface shader <paramref name="source"/> is, or null when its first statement is neither import.</summary>
     public static SurfaceShaderKind? KindOf(string source)
@@ -80,13 +96,22 @@ public sealed partial class SurfaceShaderSource
         var code = StripComments(source);
         var kind = KindOf(source) ?? throw new FormatException(
             $"{name}(1): a surface shader starts with `import mainframe.spatial;` or `import mainframe.canvas;` (ADR 0237).");
+        var vertex = Entry(code, "vertex", name);
+        var fragment = Entry(code, "fragment", name);
+        var hasGlobals = GlobalsStructRegex().IsMatch(code);
+        if (kind == SurfaceShaderKind.Canvas && (hasGlobals || vertex?.Globals == true || fragment?.Globals == true))
+            throw new FormatException($"{name}: struct Globals (global shader parameters) is for spatial shaders only (ADR 0308).");
+        if (!hasGlobals && (vertex?.Globals == true || fragment?.Globals == true))
+            throw new FormatException($"{name}: vertex()/fragment() take Globals, but the shader declares no struct Globals.");
         return new SurfaceShaderSource(name, kind)
         {
-            Vertex = Entry(code, "vertex", name),
-            Fragment = Entry(code, "fragment", name),
+            Vertex = vertex,
+            Fragment = fragment,
             HasMaterial = MaterialStructRegex().IsMatch(code),
             HasVaryings = VaryingsStructRegex().IsMatch(code),
-            Defaults = ReadDefaults(code, name),
+            HasGlobals = hasGlobals,
+            Defaults = ReadDefaults(code, name, MaterialStructRegex(), "Material"),
+            GlobalDefaults = ReadDefaults(code, name, GlobalsStructRegex(), "Globals"),
             UsesNormalMap = NormalMapRegex().IsMatch(code),
             UsesLightVertex = LightVertexRegex().IsMatch(code),
             WritesAlpha = AlphaWriteRegex().IsMatch(code),
@@ -94,7 +119,7 @@ public sealed partial class SurfaceShaderSource
         };
     }
 
-    // The parameters after the first (inout SurfaceVertex v / SurfaceFragment s): any of Material, Varyings, in either order.
+    // The parameters after the first (inout SurfaceVertex v / SurfaceFragment s): any of Material, Varyings, Globals, in any order.
     private static EntryParameters? Entry(string code, string function, string name)
     {
         var matches = EntryRegex().Matches(code).Where(m => m.Groups["name"].Value == function).ToList();
@@ -105,19 +130,22 @@ public sealed partial class SurfaceShaderSource
         var parameters = matches[0].Groups["params"].Value;
         var material = MaterialParamRegex().Match(parameters);
         var varyings = VaryingsParamRegex().Match(parameters);
-        return new EntryParameters(material.Success, varyings.Success, varyings.Success && (!material.Success || varyings.Index < material.Index));
+        var globals = GlobalsParamRegex().Match(parameters);
+        var position = !globals.Success ? -1
+            : (material.Success && material.Index < globals.Index ? 1 : 0) + (varyings.Success && varyings.Index < globals.Index ? 1 : 0);
+        return new EntryParameters(material.Success, varyings.Success, varyings.Success && (!material.Success || varyings.Index < material.Index), position);
     }
 
-    private static Dictionary<string, float[]> ReadDefaults(string code, string name)
+    private static Dictionary<string, float[]> ReadDefaults(string code, string name, Regex structRegex, string structName)
     {
         var defaults = new Dictionary<string, float[]>(StringComparer.Ordinal);
-        var m = MaterialStructRegex().Match(code);
+        var m = structRegex.Match(code);
         if (!m.Success)
             return defaults;
         var open = m.Index + m.Length - 1;
         var close = MatchingBrace(code, open);
         if (close < 0)
-            throw new FormatException($"{name}({LineOf(code, open)}): struct Material is not closed.");
+            throw new FormatException($"{name}({LineOf(code, open)}): struct {structName} is not closed.");
         var start = open + 1;
         var depth = 0;
         for (var i = start; i < close; i++)
@@ -146,8 +174,8 @@ public sealed partial class SurfaceShaderSource
             var fieldName = field.Groups["name"].Value;
             var at = $"{name}({LineOf(code, offset + text.Length - text.TrimStart().Length)})";
             if (field.Groups["array"].Success)
-                throw new FormatException($"{at}: Material.{fieldName}: array parameters can't have defaults yet.");
-            defaults[fieldName] = ParseLiteral(field.Groups["init"].Value.Trim(), $"{at}: Material.{fieldName}");
+                throw new FormatException($"{at}: {structName}.{fieldName}: array parameters can't have defaults yet.");
+            defaults[fieldName] = ParseLiteral(field.Groups["init"].Value.Trim(), $"{at}: {structName}.{fieldName}");
         }
     }
 
@@ -242,6 +270,12 @@ public sealed partial class SurfaceShaderSource
 
     [GeneratedRegex(@"\bVaryings\b")]
     private static partial Regex VaryingsParamRegex();
+
+    [GeneratedRegex(@"\bGlobals\b")]
+    private static partial Regex GlobalsParamRegex();
+
+    [GeneratedRegex(@"\bstruct\s+Globals\b[^{;]*\{")]
+    private static partial Regex GlobalsStructRegex();
 
     [GeneratedRegex(@"\bstruct\s+Material\b[^{;]*\{")]
     private static partial Regex MaterialStructRegex();

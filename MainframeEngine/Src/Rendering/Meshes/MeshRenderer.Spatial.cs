@@ -20,6 +20,12 @@ internal sealed class SpatialShaderGpu(Shader shader, SpatialShaderProgram progr
     /// <summary>The SPIR-V is missing: materials using the shader draw with the default material.</summary>
     public bool Missing;
 
+    /// <summary>The shader's globals block (ADR 0308; null without <c>struct Globals</c>), bound by every material set of it.</summary>
+    public GpuBuffer? Globals;
+
+    /// <summary>The <see cref="GlobalShaderParameters.Version"/> <see cref="Globals"/> holds.</summary>
+    public int GlobalsVersion = -1;
+
     public DescriptorSetLayout SetLayout;
     public PipelineLayout Layout;
     public PipelineLayout CasterLayout2D;
@@ -58,6 +64,9 @@ internal sealed unsafe partial class MeshRenderer
     private GpuTexture? _spatialBlack;
     private GpuTexture? _spatialTransparent;
 
+    /// <summary>The render server's global shader parameters (ADR 0308), which spatial shaders' globals blocks are written from.</summary>
+    internal GlobalShaderParameters Globals { get; init; } = new();
+
     // The shader's GPU entry, created on first use; null (once warned) when its SPIR-V is missing.
     private SpatialShaderGpu? SpatialShaderFor(Shader shader)
     {
@@ -82,15 +91,21 @@ internal sealed unsafe partial class MeshRenderer
     private void CreateSpatialLayouts(SpatialShaderGpu entry)
     {
         var samplers = entry.Program.SamplerCount;
-        var bindings = stackalloc DescriptorSetLayoutBinding[1 + samplers];
+        var globals = entry.Program.Globals.Count > 0 ? 1 : 0;
+        var count = 1 + samplers + globals;
+        var bindings = stackalloc DescriptorSetLayoutBinding[count];
         const ShaderStageFlags stages = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit;
         bindings[0] = new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, StageFlags = stages };
         for (var i = 0; i < samplers; i++)
             bindings[1 + i] = new DescriptorSetLayoutBinding { Binding = (uint)(1 + i), DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = stages };
+        if (globals > 0) // ADR 0308: after the textures
+            bindings[1 + samplers] = new DescriptorSetLayoutBinding { Binding = (uint)entry.Program.GlobalsBinding, DescriptorType = DescriptorType.UniformBuffer, DescriptorCount = 1, StageFlags = stages };
         var name = entry.Program.Name;
-        entry.SetLayout = PipelineBuilder.CreateSetLayout(_ctx, new ReadOnlySpan<DescriptorSetLayoutBinding>(bindings, 1 + samplers), $"spatial set 2 ({name})");
+        entry.SetLayout = PipelineBuilder.CreateSetLayout(_ctx, new ReadOnlySpan<DescriptorSetLayoutBinding>(bindings, count), $"spatial set 2 ({name})");
         entry.Layout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [entry.SetLayout], $"mesh (spatial {name})");
-        entry.Sets = new MaterialDescriptorAllocator(_ctx, entry.SetLayout, samplers: 0, images: 0, combined: samplers);
+        entry.Sets = new MaterialDescriptorAllocator(_ctx, entry.SetLayout, samplers: 0, images: 0, combined: samplers, uniforms: 1 + globals);
+        if (globals > 0)
+            entry.Globals = GpuBuffer.Create(_ctx, (ulong)Math.Max(entry.Program.GlobalBlockSize, 16), BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.DeviceLocal);
         if (_shadows is not null)
         {
             entry.CasterLayout2D = _shadows.CreateMaterialCasterLayout(point: false, entry.SetLayout, $"shadow 2D (spatial {name})");
@@ -141,6 +156,16 @@ internal sealed unsafe partial class MeshRenderer
             spatial.Params.Upload(block); // device-local: recorded by the upload queue at the next frame's start
         }
 
+        // ADR 0308: the shader's globals block, rewritten once (whichever of its materials comes first) when a value moved.
+        if (shader.Globals is { } globals && shader.GlobalsVersion != Globals.Version)
+        {
+            shader.GlobalsVersion = Globals.Version;
+            var size = Math.Max(shader.Program.GlobalBlockSize, 16);
+            Span<byte> block = size <= 2048 ? stackalloc byte[size] : new byte[size];
+            Globals.Write(shader.Program.Globals, block);
+            globals.Upload(block);
+        }
+
         if (rewrite)
             WriteSpatialSet(spatial);
     }
@@ -180,7 +205,7 @@ internal sealed unsafe partial class MeshRenderer
         }
 
         var buffer = spatial.Params!.Descriptor(0, (ulong)Math.Max(entry.Program.UniformBlockSize, 16));
-        var writes = stackalloc WriteDescriptorSet[2];
+        var writes = stackalloc WriteDescriptorSet[3];
         writes[0] = new WriteDescriptorSet
         {
             SType = StructureType.WriteDescriptorSet,
@@ -199,7 +224,24 @@ internal sealed unsafe partial class MeshRenderer
             DescriptorType = DescriptorType.CombinedImageSampler,
             PImageInfo = images,
         };
-        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, samplers > 0 ? 2u : 1u, writes, 0, null);
+        var count = 1u;
+        if (samplers > 0)
+            count++;
+        var globals = entry.Globals?.Descriptor(0, (ulong)Math.Max(entry.Program.GlobalBlockSize, 16)) ?? default;
+        if (entry.Globals is not null)
+        {
+            writes[count++] = new WriteDescriptorSet
+            {
+                SType = StructureType.WriteDescriptorSet,
+                DstSet = spatial.Set,
+                DstBinding = (uint)entry.Program.GlobalsBinding,
+                DescriptorCount = 1,
+                DescriptorType = DescriptorType.UniformBuffer,
+                PBufferInfo = &globals,
+            };
+        }
+
+        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, count, writes, 0, null);
     }
 
     // What an unset texture samples ([defaultTexture(…)]; Normal: a flat normal).
@@ -338,6 +380,7 @@ internal sealed unsafe partial class MeshRenderer
             if (entry.Missing)
                 continue;
             entry.Sets.Dispose();
+            entry.Globals?.Dispose();
             foreach (var pipeline in entry.Casters.Values)
                 _ctx.Deletions.Enqueue(GpuDeletion.Of(pipeline));
             _ctx.Deletions.Enqueue(GpuDeletion.Of(entry.Layout));

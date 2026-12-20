@@ -184,7 +184,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `Rendering/Shaders/` + `Assets/Shaders/include/mainframe/` — game shaders are Slang surface shaders (ADR 0237: `.slang`
   files starting `import mainframe.spatial;` or `…canvas;`; `SurfaceShaderCompiler` generates every pass, `SlangReflection`
   reads `struct Material` into `x.slang.mflayout.json`, `SurfaceShaderBuild` builds them: `just canvas-shaders`, checked by
-  `just shaders-check`); spatial ones draw as `ShaderMaterial`s on meshes (ADR 0205, `MeshRenderer.Spatial.cs`)
+  `just shaders-check`); spatial ones draw as `ShaderMaterial`s on meshes (ADR 0205, `MeshRenderer.Spatial.cs`) and read
+  global parameters from `struct Globals` (ADR 0308: `RenderServer.SetGlobalShaderParameter`, `GlobalShaderParameters`)
 - `MainframeEngine/Src/Servers/` — `ServerRegistry`, `RenderServer`
 - `MainframeEngine/Src/Audio/` — `AudioServer` (SoundFlow; null device when there is no audio device), buses,
   `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`); adaptive music in `Music/` (`MusicDirector`,
