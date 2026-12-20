@@ -37,3 +37,7 @@ hidden them, so the tests now measure the way the checks do (heel, ankle and toe
 - A run's flight still draws `physics` warnings: its landing pulls the hips down hard (the foot lands far ahead). G1g.2.
 - The checks' ground is flat: slopes read as flight. G1g.2's ground function.
 - The lavapipe golden comes from CI (`just goldens-from-ci`).
+
+## State changes
+
+- milestones G1g: 🚧 (G1g.1 done: ProceduralLocomotion3D walks, runs, sneaks and limps on skeletons and node rigs; G1g.2 next)
