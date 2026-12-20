@@ -101,6 +101,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     private Pipeline _postPipeline;
     private DescriptorSet _postShaftsSet; // _postSet with binding 3 = the shafts (_postSet binds a placeholder there)
     private GlowMapSets? _postGlowMap; // set 1: the glow map ring (ADR 0277)
+    private LutSets? _postLut;         // set 2: the scene-log LUT ring (#307)
 
     // The AfterTonemap stage (ADR 0154 FXAA, ADR 0163): the tonemap pipelines above draw into the swapchain; these into
     // the LDR ping-pong the stage's effects read, the last of which draws into the swapchain.
@@ -724,7 +725,9 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         _postSet = PipelineBuilder.AllocateSet(this, _postPool, _postSetLayout, "post tonemap");
         WritePostSet();
         _postGlowMap = new GlowMapSets(this, "post tonemap");
-        _postLayout = PipelineBuilder.CreateLayout(this, [_postSetLayout, _postGlowMap.Layout], (uint)sizeof(PostPush), ShaderStageFlags.FragmentBit, "post tonemap");
+        _postLut = new LutSets(this, "post tonemap");
+        _postLayout = PipelineBuilder.CreateLayout(this, [_postSetLayout, _postGlowMap.Layout, _postLut.Layout], (uint)sizeof(PostPush),
+            ShaderStageFlags.FragmentBit, "post tonemap");
         _postPipeline = PipelineBuilder.Create(this, new PipelineState(), _postLayout, _presentPass,
             "Shaders/Post/Fullscreen.vk.vert.spv", "Shaders/Post/TonemapPost.vk.frag.spv", [], [], "post tonemap");
     }
@@ -813,6 +816,8 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         public float AutoExposureScale;
         public float Shafts;
         public float GlowMapStrength;
+        public float LutStrength;
+        public float LutMax;
     }
 
     private struct TonemapPush
@@ -934,10 +939,12 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         {
             vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, afterTonemap ? _postLdrPipeline : _postPipeline);
             var glowMapStrength = post.GlowMaxLevel >= 0 ? Math.Clamp(post.GlowMapStrength, 0f, 1f) : 0f;
-            var postSets = stackalloc DescriptorSet[2];
+            var useLut = post.SceneLogLutEnabled;
+            var postSets = stackalloc DescriptorSet[3];
             postSets[0] = shafts > 0f ? _postShaftsSet : _postSet;
             postSets[1] = _postGlowMap!.For(_frameNumber, post.GlowMap, ref glowMapStrength);
-            vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _postLayout, 0, 2, postSets, 0, null);
+            postSets[2] = _postLut!.For(_frameNumber, post.AdjustmentColorCorrection, ref useLut, out var lutSize);
+            vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _postLayout, 0, 3, postSets, 0, null);
             var postPush = new PostPush
             {
                 Exposure = exposure,
@@ -952,6 +959,8 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
                 AutoExposureScale = post.AutoExposureScale,
                 Shafts = shafts,
                 GlowMapStrength = glowMapStrength,
+                LutStrength = useLut ? Math.Clamp(post.AdjustmentColorCorrectionStrength, 0f, 1f) : 0f,
+                LutMax = lutSize - 1f,
             };
             post.GetGlowWeights(new Span<float>(postPush.GlowWeights, GlowEffect.LevelCount));
             if (post.GlowQuality == GlowQuality.High)
@@ -1143,6 +1152,8 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
             vk.DestroyDescriptorSetLayout(_device, _postSetLayout, null);
             _postGlowMap?.Dispose();
             _postGlowMap = null;
+            _postLut?.Dispose();
+            _postLut = null;
             _postPipeline = default;
             _postShaftsSet = default;
         }

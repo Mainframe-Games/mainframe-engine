@@ -29,6 +29,27 @@ public enum Tonemapper
     Agx,
 }
 
+/// <summary>
+/// Where the colour-correction LUT (<see cref="PostProcessSettings.AdjustmentColorCorrection"/>) applies (#307, ADR 0312;
+/// docs/design/color-pipeline.md#colour-grading-luts).
+/// </summary>
+public enum LutSpace
+{
+    /// <summary>
+    /// After the tonemap, on the display-encoded sRGB image (Godot's <c>adjustment_color_correction</c>, ADR 0168): the
+    /// LUT's input is the 0–1 display value. Clipped highlights stay clipped, and a grade looks different at each exposure.
+    /// </summary>
+    Display,
+
+    /// <summary>
+    /// Before the tonemap, on scene-referred colour after exposure and glow: linear Rec.709 → ACES AP1 → ACEScct
+    /// (S-2016-001), looked up, then back. ACEScct's 0–1 covers about −0.007 to 222.9 linear (middle grey 0.18 at
+    /// 0.4136); brighter values clamp to the LUT's top face. A <c>.cube</c> exported from DaVinci Resolve with ACEScct in
+    /// and out (an ACEScct timeline) applies as graded; <see cref="ColorSpace.LinearToAcesCct"/> builds one in code.
+    /// </summary>
+    SceneLog,
+}
+
 /// <summary>What auto exposure measures (ADR 0177; Unreal's metering modes).</summary>
 public enum AutoExposureMode
 {
@@ -222,6 +243,12 @@ public readonly record struct PostProcessSettings
 
     /// <summary>How much of the LUT's result replaces the input (engine; 0–1, 1 = the LUT alone).</summary>
     public float AdjustmentColorCorrectionStrength { get; init; } = 1f;
+
+    /// <summary>
+    /// Where the LUT applies (#307): <see cref="LutSpace.Display"/> after the tonemap (the default), or
+    /// <see cref="LutSpace.SceneLog"/> before it, on ACEScct-encoded scene colour, where the strength blends in ACEScct.
+    /// </summary>
+    public LutSpace AdjustmentColorCorrectionSpace { get; init; }
 
     /// <summary>Blur what lies beyond <see cref="DofBlurFarDistance"/> (Godot's <c>CameraAttributesPractical.dof_blur_far_enabled</c>).</summary>
     public bool DofBlurFarEnabled { get; init; }
@@ -506,11 +533,20 @@ public readonly record struct PostProcessSettings
     private static float Ramp(float beyond, float transition) =>
         transition > 0f ? Math.Clamp(beyond / transition, 0f, 1f) : beyond > 0f ? 1f : 0f;
 
-    /// <summary>True when the colour-grade pass has something to do: adjustments, a LUT, vignette, grain or aberration.</summary>
+    /// <summary>True when adjustments are on with a non-empty LUT at a strength above 0, in either space.</summary>
+    public bool LutEnabled =>
+        AdjustmentEnabled && AdjustmentColorCorrection is { IsEmpty: false } && AdjustmentColorCorrectionStrength > 0f;
+
+    /// <summary>True when the colour grade applies the LUT after the tonemap (<see cref="LutSpace.Display"/>).</summary>
+    public bool DisplayLutEnabled => LutEnabled && AdjustmentColorCorrectionSpace != LutSpace.SceneLog;
+
+    /// <summary>True when the post tonemap applies the LUT before the curve (<see cref="LutSpace.SceneLog"/>, #307).</summary>
+    public bool SceneLogLutEnabled => LutEnabled && AdjustmentColorCorrectionSpace == LutSpace.SceneLog;
+
+    /// <summary>True when the colour-grade pass has something to do: adjustments, a display LUT, vignette, grain or aberration.</summary>
     public bool ColorGradeEnabled =>
-        (AdjustmentEnabled && (AdjustmentBrightness != 1f || AdjustmentContrast != 1f || AdjustmentSaturation != 1f ||
-                               (AdjustmentColorCorrection is { IsEmpty: false } && AdjustmentColorCorrectionStrength > 0f))) ||
-        VignetteIntensity > 0f || FilmGrainIntensity > 0f || ChromaticAberrationIntensity > 0f;
+        (AdjustmentEnabled && (AdjustmentBrightness != 1f || AdjustmentContrast != 1f || AdjustmentSaturation != 1f)) ||
+        DisplayLutEnabled || VignetteIntensity > 0f || FilmGrainIntensity > 0f || ChromaticAberrationIntensity > 0f;
 
     /// <summary>The fraction of the gap to the measured luminance that auto exposure closes over <paramref name="deltaTime"/> seconds.</summary>
     public float AutoExposureBlend(float deltaTime) =>
