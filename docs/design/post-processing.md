@@ -497,7 +497,7 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
 
 | Pass | Shader | Target (pool) | What |
 |---|---|---|---|
-| March | `Post/VolumetricFogMarch` | `volumetric fog march`, ½, `RGBA16F` | per texel, along its centre ray (below): 24 steps (`VolumetricFogEffect.Steps`) from the camera to the surface or the length, ends at `(i/n)^spread`, offset by interleaved gradient noise; extinction = density × the height fog's profile × the 32³ wind-drifted noise; in-scatter = albedo × extinction × (sun × one cascade comparison tap × Henyey–Greenstein + sky ambient × ambient inject × the light probes' open sky, ADR 0170) + emission × extinction, Hillaire's per-step integral. rgb = in-scatter, a = transmittance |
+| March | `Post/VolumetricFogMarch` | `volumetric fog march`, ½, `RGBA16F` | per texel, along its centre ray (below): 24 steps (`VolumetricFogEffect.Steps`) from the camera (with a start height, #310: from where the ray drops below it, `fogVolumeEntry`) to the surface or the length further, ends at `(i/n)^spread`, offset by interleaved gradient noise; extinction = density × the height fog's profile × the 32³ wind-drifted noise; in-scatter = albedo × extinction × (sun × one cascade comparison tap × Henyey–Greenstein + sky ambient × ambient inject × the light probes' open sky, ADR 0170) + emission × extinction, Hillaire's per-step integral. rgb = in-scatter, a = transmittance |
 | Temporal | `Post/VolumetricFogTemporal` | `volumetric fog` history pair, ½, `RGBA16F` | the point on the texel's centre ray at its surface's distance (the sky: at the length) through last frame's view-projection; the history (bilinear, at the history's own texel coordinates) clipped to the 3 × 3 variance box (γ 1.5) and blended by `VolumetricFogTemporalReprojectionAmount`. Only with temporal reprojection |
 | Composite | `Post/VolumetricFogComposite` | `volumetric fog composite`, full, `RGBA16F` | 4-tap depth-aware upsample, `colour · T + in-scatter` (sky pixels × `SkyAffect`), the scene alpha kept; then `CopyToSceneColor` |
 
@@ -509,7 +509,12 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
 - **The sun** is the directional light with the cascades (`dirCodes` = 1), else the first, unshadowed; a view without
   shadow maps (`lights.counts.w`) is lit everywhere. Beyond the last cascade the far shadow (ADR 0167) shadows it.
 - **The analytic fog** starts at the length in a view that runs the march (`fogColor.a` = 1 + start;
-  `WorldEnvironment.GetFrameEnvironment`), so the air is counted once.
+  `WorldEnvironment.GetFrameEnvironment`), so the air is counted once. With a start height (#310,
+  `frame.fogStartHeight`, the old `upscalePad1` slot: `FrameData` keeps its size; `float.MaxValue` without one)
+  `fog.slang`'s `fogAmount` leaves out the march's stretch of each ray, `[entry, entry + length)`, and integrates the air
+  before and after it; the particles' additive fade uses the same function. The `volumetric-fog-high` render scene
+  (`AStrategyCameraMarchesTheHazeNearTheGround`): 1500 m up with the analytic fog off, the march draws the haze from a
+  start height (≈ 11 levels over no fog on moltenvk) and nothing from the camera (0.0).
 - **Texels.** A fog texel stands for the view ray through its centre, full-resolution position `(texel + 0.5) × scale`
   through the unjittered projection (`volumetricUnjitteredRay`), and reads the depth of the full-resolution pixel at
   `texel × scale` (`volumetricPixel`). The march ends that ray at that pixel's surface distance, the temporal pass

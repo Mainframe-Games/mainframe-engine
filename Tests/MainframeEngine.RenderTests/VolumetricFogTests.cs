@@ -104,6 +104,27 @@ public class VolumetricFogTests
         Gates.AssertValidationClean(result);
     }
 
+    [Fact]
+    public void AStrategyCameraMarchesTheHazeNearTheGround()
+    {
+        // #310: from 1500 m up the march starts where each ray drops below the start height, so its length covers the
+        // ground haze; without one it spends it all in the empty air under the camera (the analytic fog is off here).
+        var start = HostRunner.Run("volumetric-fog-high", Output("volumetric-fog-high"), "--capture", "30", "--hidden");
+        var camera = HostRunner.Run("volumetric-fog-high", Output("volumetric-fog-high-camera"), "--capture", "30", "--count", "1", "--hidden");
+        var off = HostRunner.Run("volumetric-fog-high", Output("volumetric-fog-high-off"), "--capture", "30", "--count", "2", "--hidden");
+
+        Gates.AssertValidationClean(start);
+        Gates.AssertValidationClean(camera);
+        Gates.AssertValidationClean(off);
+        Gates.AssertMatchesGolden(start, 30);
+
+        var (haze, _) = Difference(Capture(start, 30), Capture(off, 30));
+        var (missed, _) = Difference(Capture(camera, 30), Capture(off, 30));
+        TestContext.Current.SendDiagnosticMessage($"Volumetric fog from 1500 m: with a start height {haze:F2} levels from none, from the camera {missed:F2}");
+        Assert.True(haze > 8.0, $"with a start height the march should draw the ground haze ({haze:F2} levels from no fog)");
+        Assert.True(missed < 1.0, $"from the camera the march should miss the haze ({missed:F2} levels from no fog)");
+    }
+
     // The mean luminance of five rows around `row` (a fraction of the height), its peak and where it is (fraction of the
     // width), and the mean of the outer eighths.
     private static (float Peak, float PeakAt, float Edges) RowProfile(PngImage image, float row)

@@ -106,8 +106,11 @@ public struct FrameData
     /// </summary>
     public float FogAerial;
 
-    /// <summary>Padding to the block's 16-byte size.</summary>
-    public float UpscalePad1;
+    /// <summary>
+    /// The volumetric fog's start height (#310, <see cref="FrameEnvironment.FogStartHeight"/>): the analytic fog leaves
+    /// out the march's stretch from where each ray drops below it. <see cref="float.MaxValue"/> without one.
+    /// </summary>
+    public float FogStartHeight;
 
     /// <summary>
     /// The world's terrain macro texture at set 0 binding 7 (ADR 0175, <see cref="Terrain3D.MacroTexture"/>): xy = the
@@ -204,6 +207,7 @@ public struct FrameData
             FogColor = environment.FogColor,
             FogParams = environment.FogParams,
             FogAerial = environment.FogAerial,
+            FogStartHeight = environment.FogStartHeight,
             PreviousViewProjection = temporal.PreviousViewProjection,
             Jitter = new Vector4(temporal.Jitter, temporal.PreviousJitter.X, temporal.PreviousJitter.Y),
             Temporal = new Vector4(temporal.PreviousTime, temporal.HistoryValid ? 1f : 0f, temporal.JitterIndex, 0f),
@@ -266,10 +270,11 @@ public struct ReflectionProbeRows
 
 /// <summary>
 /// The wind, fog and cloud parts of <see cref="FrameData"/>, packed for the shaders (see <c>include/frame.slang</c>).
-/// Default: no wind, no fog, no clouds.
+/// Default: no wind, no fog, no clouds. <c>FogStartHeight</c> is the volumetric fog's start height while the view runs it
+/// (#310, <see cref="WorldEnvironment.VolumetricFogStartHeight"/>), <see cref="float.MaxValue"/> otherwise.
 /// </summary>
 public readonly record struct FrameEnvironment(Vector4 Wind, Vector4 WindParams, Vector4 FogColor, Vector4 FogParams,
-    float FogAerial = 0f, CloudFrameData Clouds = default);
+    float FogAerial = 0f, CloudFrameData Clouds = default, float FogStartHeight = float.MaxValue);
 
 /// <summary>
 /// The temporal part of <see cref="FrameData"/> (ADR 0163): last frame's unjittered view-projection, time and wind, and

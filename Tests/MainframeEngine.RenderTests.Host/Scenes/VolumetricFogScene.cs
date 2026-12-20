@@ -68,3 +68,55 @@ public sealed class VolumetricFogScene(HostOptions host) : ShadowSceneBase(host)
         Camera.RotationDegrees = new Vector3(Camera.RotationDegrees.X, yaw, 0f);
     }
 }
+
+/// <summary>
+/// Volumetric fog from a strategy camera (#310): 1500 m up, looking down at a ground haze that thins above 0 m (height
+/// density 0.01/m), with a 400 m march and the analytic fog off, so only the march draws fog. Tall pillars cast shadow
+/// shafts through the haze from a low sun that is off screen. <c>--count</c>: 0 the march starts below 250 m (it covers
+/// the haze); 1 no start height (the march spends its length in the empty air under the camera); 2 no volumetric fog.
+/// </summary>
+public sealed class VolumetricFogHighScene(HostOptions host) : ShadowSceneBase(host)
+{
+    protected override bool HasSky => true;
+
+    protected override void Build(Node3D scene)
+    {
+        Camera.Far = 6000f;
+        Camera.Fov = 50f;
+        Camera.Position = new Vector3(0f, 1500f, 700f);
+        Camera.LookAt(Vector3.Zero);
+
+        scene.AddChild(new MeshInstance3D { Name = "Ground", Mesh = new PlaneMesh { Size = new Vector2(6000, 6000) }, MaterialOverride = Plain(60, 70, 55, 0f) });
+        var pillar = Plain(90, 90, 90, 0f);
+        for (var i = 0; i < 5; i++)
+        {
+            var x = -400f + 200f * i;
+            var z = -150f + 75f * (i % 2);
+            scene.AddChild(new MeshInstance3D
+            {
+                Name = $"Pillar{i}",
+                Position = new Vector3(x, 150f, z),
+                Mesh = new BoxMesh { Size = new Vector3(24f, 300f, 24f) },
+                MaterialOverride = pillar,
+            });
+        }
+
+        // A low sun from behind the camera's left: long shadows through the haze, never on screen.
+        var sun = Sun(new Vector3(0.6f, -0.45f, -0.5f), energy: 6f);
+        sun.ShadowMaxDistance = 3000f;
+        scene.AddChild(sun);
+
+        Environment.AmbientSource = AmbientSource.Sky;
+        Environment.FogEnabled = false; // the march alone: count 1 shows what it misses
+        Environment.FogHeight = 0f;
+        Environment.FogHeightDensity = 0.01f;
+        Environment.VolumetricFogEnabled = Host.Count != 2;
+        Environment.VolumetricFogDensity = 0.004f;
+        Environment.VolumetricFogAnisotropy = 0.4f;
+        Environment.VolumetricFogLength = 400f;
+        Environment.VolumetricFogDetailSpread = 1f;
+        Environment.VolumetricFogAmbientInject = 0.3f;
+        Environment.VolumetricFogStartHeightEnabled = Host.Count == 0;
+        Environment.VolumetricFogStartHeight = 250f;
+    }
+}

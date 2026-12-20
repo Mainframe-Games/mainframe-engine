@@ -43,7 +43,7 @@ struct FrameData
     float mipBias;            // log2(render scale): -0.42 at 0.75; 0 at native and in every other view
     float mipScale;           // exp2(mipBias): the factor on UV gradients (materialGrad)
     float fogAerial;          // WorldEnvironment.FogAerialPerspective (fog.slang fogLight): 0 = fogColor, 1 = the sky radiance
-    float upscalePad1;
+    float fogStartHeight;     // the volumetric fog starts below this height (m, #310, fog.slang fogVolumeEntry); float max without one
     // The world's terrain macro texture at binding 7 (ADR 0175, terrain_macro.slang; all 0 without one).
     float4 terrainMacroRect;   // xy = world XZ of the texture's corner (texel 0's edge), zw = 1 / its world size (1/m)
     float4 terrainMacroHeight; // x = the height of code 0 (m), y = metres per height code step, z = texels per side, w = 1 when bound

@@ -1,5 +1,6 @@
 // Volumetric fog (ADR 0171, G8e.3), pass 1 of 3: the ray march at half resolution. Along the texel's centre ray
-// (volumetric_fog.slang) from the camera to the surface the scene pass drew (or the fog's length) in pc.ray.z steps that crowd towards the camera (step i ends at (i / n)^spread of
+// (volumetric_fog.slang) from the camera (or where it drops below the start height, #310) to the surface the scene pass
+// drew (or the fog's length further) in pc.ray.z steps that crowd towards its start (step i ends at (i / n)^spread of
 // the ray), each sampled at an interleaved-gradient-noise offset (per frame with temporal reprojection, which averages
 // it). Per step: the extinction = density × the height fog's profile × a wind-drifted noise; the sun's visibility from
 // one comparison tap of its shadow cascade (or the far shadow); in-scattered light = albedo × extinction × (the sun ×
@@ -12,6 +13,7 @@
 #include "probes.slang"
 #include "shadows.slang"
 #include "clouds.slang"
+#include "fog.slang"
 
 [[vk::binding(0, 2)]] Sampler2D<float> sceneDepth; // point
 [[vk::binding(1, 2)]] Sampler3D noiseVolume;        // 32³, tiling, trilinear
@@ -21,7 +23,7 @@ struct March
     float4 scattering; // rgb = albedo × density (1/m), a = density (extinction, 1/m)
     float4 emission;   // rgb = emission × density, a = Henyey–Greenstein g
     float4 ray;        // x = length (m), y = detail spread, z = steps, w = noise frame (< 0: fixed per pixel)
-    float4 height;     // x = fog height (m), y = height density (1/m), z = ambient inject, w = 0
+    float4 height;     // x = fog height (m), y = height density (1/m), z = ambient inject, w = start height (m, #310; float max: none)
     float4 noise;      // x = 1 / noise scale (1/m), y = noise strength, z = scene pixels per target texel (2 or 4)
     float4 sizes;      // xy = this target's size, zw = the scene's (pixels)
 };
@@ -98,9 +100,15 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     // The texel's centre ray: the temporal pass reprojects it and the composite upsamples about it.
     float3 origin, dir;
     volumetricUnjitteredRay((floor(fragCoord.xy) + 0.5) * scale, sceneSize, origin, dir);
-    float rayLength = pc.ray.x;
+    // #310: the march starts where the ray drops below the start height (at the camera without one, or from below it)
+    // and covers the fog's length from there, up to the surface.
+    float rayStart = fogVolumeEntry(origin.y, dir.y, pc.height.w);
+    float rayEnd = rayStart + pc.ray.x;
     if (!isSky(depth))
-        rayLength = min(rayLength, length(volumetricWorldPosition(pixel, depth, sceneSize) - origin));
+        rayEnd = min(rayEnd, length(volumetricWorldPosition(pixel, depth, sceneSize) - origin));
+    if (rayEnd <= rayStart)
+        return float4(0.0, 0.0, 0.0, 1.0); // the surface is before the fog's volume, or the ray never reaches it
+    float rayLength = rayEnd - rayStart;
 
     // The sun: the directional light with the cascades (code 1), else the first one, unshadowed.
     int dirCount = min(lights.counts.x, MAX_DIR_LIGHTS);
@@ -146,7 +154,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     {
         float end = rayLength * pow(float(s + 1) / float(steps), pc.ray.y);
         float ds = end - previous;
-        float t = previous + ds * jitter;
+        float t = rayStart + previous + ds * jitter;
         previous = end;
         float3 p = origin + dir * t;
         float extinction = pc.scattering.a * densityAt(p, drift);
