@@ -36,6 +36,11 @@ public enum OceanTest
     Cracks,
     /// <summary>Ocean3D: the camera flies and zooms from 50 m to 3 km (allocation and validation gates).</summary>
     Fly,
+    /// <summary>
+    /// Ocean3D without wave displacement, from 300 m pitched 25° down over the coast, equals a flat plane drawn with the
+    /// same material (#296: no stripes where a level meets the next).
+    /// </summary>
+    Seams,
 }
 
 /// <summary>
@@ -125,6 +130,7 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
         {
             OceanTest.TodaysTiling or OceanTest.EdgeBands or OceanTest.StrategyToday => TodaysSea(),
             OceanTest.Waves or OceanTest.Fly => Ocean3D.CreateDefaultMaterial(),
+            OceanTest.Seams => SeamsSea(),
             OceanTest.Queries => QueriesSea(),
             OceanTest.Cracks => new WaterMaterial3D
             {
@@ -148,12 +154,18 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
             _sea.MacroVariation = 0f;
         }
 
-        if (test is OceanTest.Waves or OceanTest.Queries or OceanTest.Cracks or OceanTest.Fly)
+        if (test is OceanTest.Waves or OceanTest.Queries or OceanTest.Cracks or OceanTest.Fly or OceanTest.Seams)
         {
             _ocean = new Ocean3D { Name = "Ocean", Material = _sea };
             scene.AddChild(_ocean);
         }
-        else
+
+        if (test is OceanTest.Seams)
+        {
+            _plane = new MeshInstance3D { Name = "Sea", Mesh = new PlaneMesh { Size = new Vector2(40_000f, 40_000f) }, MaterialOverride = _sea };
+            scene.AddChild(_plane);
+        }
+        else if (_ocean is null)
         {
             Mesh mesh = test == OceanTest.Coverage ? FoamPlane() : new PlaneMesh { Size = new Vector2(40_000f, 40_000f) };
             _plane = new MeshInstance3D { Name = "Sea", Mesh = mesh, MaterialOverride = _sea };
@@ -201,6 +213,17 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
         var mesh = new ArrayMesh();
         mesh.AddSurface(new MeshSurface(positions, normals, uvs, [0, 2, 1, 1, 2, 3]) { Custom0 = [foam, foam, foam, foam] });
         return mesh;
+    }
+
+    // The game's sea from #296, held still between frames: no displacement, no wind (the ripples do not drift), no
+    // animated surf or shore foam.
+    private static WaterMaterial3D SeamsSea()
+    {
+        var sea = Ocean3D.CreateDefaultMaterial();
+        sea.WaveDisplacement = false;
+        sea.SurfFoamDepth = 0f;
+        sea.ShoreFoamDistance = 0f;
+        return sea;
     }
 
     private static WaterMaterial3D QueriesSea()
@@ -332,6 +355,18 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 _camera.Position = new Vector3(f * 0.37f, 3f, 0f);
                 _camera.LookAt(_camera.Position + new Vector3(0.3f, -0.12f, 1f));
                 break;
+            case OceanTest.Seams:
+                // Frame 10 draws the Ocean3D, frame 20 the plane, from the same still camera under a held clock (the
+                // ripples and wave normals as they were). The far plane hides both edges (the grid's is past 20 km).
+                Tree.AdvanceShaderTime(-gameTime.DeltaTime);
+                _environment.WindStrength = 0f;
+                _camera.Near = 1f;
+                _camera.Far = 15_000f;
+                _camera.Position = new Vector3(0f, 300f, -600f);
+                _camera.LookAt(_camera.Position + new Vector3(0f, -MathF.Sin(25f * MathF.PI / 180f), MathF.Cos(25f * MathF.PI / 180f)));
+                _ocean!.Visible = f <= 10;
+                _plane!.Visible = f > 10;
+                break;
             case OceanTest.Fly:
                 var t = f % 240 / 240f;
                 var height = 50f * MathF.Pow(60f, MathF.Sin(t * MathF.PI)); // 50 m → 3 km → 50 m
@@ -394,6 +429,9 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 break;
             case OceanTest.Cracks:
                 CheckCracks(capture);
+                break;
+            case OceanTest.Seams when _frame == 20:
+                CheckSeams();
                 break;
         }
     }
@@ -575,6 +613,28 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
 
         if (red > 0)
             Fail($"Frame {_frame}: {red} red pixels below the horizon (cracks in the ocean grid).");
+    }
+
+    private void CheckSeams()
+    {
+        // The skirts of #296 drew stripes across the whole sea, one band per level. Interpolation differs between a
+        // 2-triangle plane and the grid only in the last bit.
+        var ocean = _captures[10];
+        var plane = _captures[20];
+        var different = 0;
+        for (var i = 0; i < ocean.Pixels.Length; i += 4)
+        {
+            var d = 0;
+            for (var c = 0; c < 3; c++)
+                d = Math.Max(d, Math.Abs(ocean.Pixels[i + c] - plane.Pixels[i + c]));
+            if (d > 4)
+                different++;
+        }
+
+        var share = different / (float)(ocean.Width * ocean.Height);
+        Log.Info($"Ocean seams: {share:P2} of the pixels differ from the flat plane by more than 4");
+        if (share > 0.001f)
+            Fail($"Ocean3D differs from a flat plane with the same material on {share:P2} of the pixels (seams between levels).");
     }
 
     protected override void DisposeScene()

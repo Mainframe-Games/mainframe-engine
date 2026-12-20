@@ -178,6 +178,7 @@ RenderTestGame game = options.Scene switch
     "ocean-queries" => new OceanScene(options, OceanTest.Queries),
     "ocean-cracks" => new OceanScene(options, OceanTest.Cracks),
     "ocean-fly" => new OceanScene(options, OceanTest.Fly),
+    "ocean-seams" => new OceanScene(options, OceanTest.Seams),
     "terrain-splat" => new TerrainSplatScene(options),
     "terrain-splat-compressed" => new TerrainSplatScene(options, compressed: true),
     "terrain-faceted" => new TerrainFacetedScene(options),

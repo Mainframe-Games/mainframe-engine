@@ -519,9 +519,13 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
   meshes: a full patch (the first drawn level) and four ring variants, each drawn as instances of one `MultiMesh` by an
   internal, unowned `MultiMeshInstance3D` child that is never saved. `UpdateGrid` (each `OnProcess`) rewrites only the
   instance transforms that moved and hides a variant no level uses (0 B per frame, tested).
-- **Seams:** one-cell skirts hang from every level's outer edge and every ring's hole edge, facing the camera inside
-  them. Where a coarser level's edge, which cannot follow the finer waves, stands above the finer one, the hole's
-  skirt fills the step; the outer skirt closes the horizon.
+- **Seams:** no skirts. Each level morphs into the next towards its outer edge, as Crest's `lodAlpha` does: a patch
+  vertex's normal is (0, 1 + w, 0), w rising from 0 a little past the hole's edge (half the ring's half size + 2
+  cells) to 1 at the outer edge, and the water vertex shader filters the waves at `length(normal)` cells (clamped to
+  1–2; unit normals, every other mesh, are unchanged). The outer edge's odd vertices move onto their even neighbour,
+  a vertex of the coarser grid. So both sides of a seam are the same vertices displaced by the same waves: no crack
+  and no step. Skirts showed through the blended, depth-write-free water as stripes that moved with the camera (#296).
+  The grid's outermost edge is open; it lies past `Extent`.
 - **Skipping levels:** levels whose cells are under a quarter of a pixel straight below the camera (× `LodBias`) are
   skipped, and the first drawn level is the full patch (two levels skipped at 2300 m).
 - **Queries:** `TrySample` answers within ±`Extent` of the grid's centre. `SurfaceHeight` is sea level + the
@@ -541,8 +545,11 @@ queue instead of creating a new one (the grid moves every frame the camera cross
 
 - **Rings, not GPU Gems blocks:** four ring variants and a full patch replace the 12 blocks, fix-ups and L-shaped trim;
   the last level is not stretched to `Extent` (levels are added until a ring reaches it).
-- **Skirts on the hole's edge too:** outer skirts alone left cracks where a coarser ring stood above the finer level;
-  `OceanGridHasNoCracks` now sees the red floor through them and fails without the hole skirts.
+- **No skirts (#296):** the first grid hung skirts from every outer and hole edge to hide the cracks between levels,
+  but the water is blended without depth writes, so a skirt under a coarser level was drawn through it: a band of
+  short streaks at each ring edge from a strategy camera. The levels now morph into each other at their edges (Crest's
+  `lodAlpha`; Losasso and Hoppe's geometry clipmaps blend their transition regions the same way), and
+  `OceanGridHasNoCracks` sees no red floor without skirts.
 - **Vertex fade also by grid cell** (2–4 cells), not only by pixel: a 0.25 m grid cannot carry a 1.6 m wave at a
   grazing angle.
 - **`WindResponse` defaults to 0** (question 2), so a new sea is not flat because `WindStrength` is 0.
@@ -638,7 +645,7 @@ Ocean (ADR 0298): `OceanWavesTests` (Hs within 10 % over 10,000 points and 60 s,
 directions follow the wind, the tables equal the shader's, whole turns per hour and no looping crests, `HeightAt`
 within 5 mm over 400 points, clock periods dividing the hour, `SceneTree.ShaderTime` advancing and wrapping),
 `Ocean3DTests` (every level drawn once under a low camera, two skipped at 2300 m, levels nesting without gaps or
-overlaps, a patch's hole and inward skirts, the grid not saved, wave-height queries, 0 B while the camera flies and
+overlaps, a patch's hole, no skirts and its outer edge equal to the coarser level's hole edge, the grid not saved, wave-height queries, 0 B while the camera flies and
 zooms), `WaterMaterial3DTests` (ocean exports off by default and round-tripping, their packing, the foam-coverage table
 equal to the texture's and the shader's). Render ([`OceanRenderTests`](../../Tests/MainframeEngine.RenderTests/OceanRenderTests.cs),
 host scenes `ocean-*`; an island with a beach, a lagoon and a reef, a 40 km plane or an `Ocean3D`): goldens of the
@@ -650,7 +657,8 @@ at 2300 m within ±25 % of that at 70 m (`ocean-surf`: straight above the reef, 
 and ten sub-pixel camera offsets at 2300 m; 0 with the fp16 depth, −33 % to +78 % with unfiltered bands); foam
 coverage within ±25 % from 5 m and
 2300 m; no edge bands with `RibbonEdgeFoam` off; queries matching the rendered surface; no cracks over 120 frames of
-flight; 0 B per frame while flying and zooming (after one fly cycle uploads every variant); no validation warnings
+flight; `Ocean3D` without displacement from 300 m pitched 25° down equal to a flat plane with the same material under
+a held clock (`ocean-seams`: under 0.1 % of the pixels differ by more than 4, 2.9 % with the skirts of #296); 0 B per frame while flying and zooming (after one fly cycle uploads every variant); no validation warnings
 through a resize. The existing water and terrain goldens did not move. The `ocean` goldens were re-recorded when the
 copy's level-0 depth became fp32: continuous bands at 70 m, no depth-step rows in the lagoon at 260 m and no stepped
 rungs over the reef at 2300 m (the band filter moves them by a pixel or two); the other water goldens did not move.
