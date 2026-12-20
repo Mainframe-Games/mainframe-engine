@@ -43,6 +43,25 @@ public class CameraAttributesPractical : Resource
     [Export]
     public DepthOfFieldQuality DofQuality { get; set; }
 
+    /// <summary>
+    /// <see cref="DepthOfFieldMode.Distance"/>: the near and far planes; <see cref="DepthOfFieldMode.TiltShift"/>: a
+    /// horizontal band of focus on screen, the top and bottom blurred whatever the depth (engine; #306).
+    /// </summary>
+    [Export]
+    public DepthOfFieldMode DofMode { get; set; }
+
+    /// <summary>Tilt-shift: the band's middle as a fraction of the image height, 0 top to 1 bottom.</summary>
+    [Export(Range = "0,1,0.001")]
+    public float DofTiltBandCentre { get; set; } = 0.5f;
+
+    /// <summary>Tilt-shift: the fully sharp band's height as a fraction of the image height.</summary>
+    [Export(Range = "0,1,0.001")]
+    public float DofTiltBandHeight { get; set; } = 0.3f;
+
+    /// <summary>Tilt-shift: the fraction of the image height from each edge of the band to the full blur.</summary>
+    [Export(Range = "0,1,0.001")]
+    public float DofTiltFalloff { get; set; } = 0.2f;
+
     /// <summary>Darkens towards the corners (0 = off).</summary>
     [ExportGroup("Film")]
     [Export(Range = "0,1,0.001")]
@@ -75,6 +94,10 @@ public class CameraAttributesPractical : Resource
         DofBlurNearTransition = DofBlurNearTransition,
         DofBlurAmount = DofBlurAmount,
         DofQuality = DofQuality,
+        DofMode = DofMode,
+        DofTiltBandCentre = DofTiltBandCentre,
+        DofTiltBandHeight = DofTiltBandHeight,
+        DofTiltFalloff = DofTiltFalloff,
         VignetteIntensity = VignetteIntensity,
         VignetteRoundness = VignetteRoundness,
         FilmGrainIntensity = FilmGrainIntensity,

@@ -122,6 +122,33 @@ public class CinematicPostTests
     }
 
     [Fact]
+    public void TiltShiftBlursTheTopAndBottomButNotTheBand()
+    {
+        var on = HostRunner.Run("post-dof", Output("post-dof-tilt"), "--capture", "5", "--count", "4", "--hidden");
+        var off = HostRunner.Run("post-dof", Output("post-dof-tilt-off"), "--capture", "5", "--count", "1", "--hidden");
+        Gates.AssertValidationClean(on);
+        Gates.AssertValidationClean(off);
+        var blurred = Capture(on, 5);
+        var sharp = Capture(off, 5);
+        int w = sharp.Width, h = sharp.Height;
+        // The wall's stripes in the top and bottom eighths (fully blurred: beyond the band and its falloff) and in a strip
+        // in the middle of the band, left of the box.
+        var top = (w / 32, 0, w / 4, h / 8);
+        var bottom = (w / 32, h - h / 8, w / 4, h - 1);
+        var band = (w / 32, h / 2 - h / 16, w / 4, h / 2 + h / 16);
+        var (topOn, topOff) = (Contrast(blurred, top), Contrast(sharp, top));
+        var (bottomOn, bottomOff) = (Contrast(blurred, bottom), Contrast(sharp, bottom));
+        var inBand = MeanDifference(blurred, sharp, band);
+        var subject = MeanDifference(blurred, sharp, SubjectRegion(sharp));
+        TestContext.Current.SendDiagnosticMessage(
+            $"Tilt-shift: top contrast {topOn:F1} (sharp {topOff:F1}), bottom {bottomOn:F1} (sharp {bottomOff:F1}); band differs by {inBand:F2}, box by {subject:F2}");
+        Assert.True(topOn < 0.6f * topOff, $"the top is not blurred (contrast {topOn} vs {topOff})");
+        Assert.True(bottomOn < 0.6f * bottomOff, $"the bottom is not blurred (contrast {bottomOn} vs {bottomOff})");
+        Assert.True(inBand <= 1f, $"the band changed (mean difference {inBand})");
+        Assert.True(subject <= 1f, $"the box in the band changed (mean difference {subject})");
+    }
+
+    [Fact]
     public void VignetteDarkensTowardsTheCorners()
     {
         var plain = HostRunner.Run("post-film", Output("post-film-plain"), "--capture", "5", "--count", "0", "--hidden");

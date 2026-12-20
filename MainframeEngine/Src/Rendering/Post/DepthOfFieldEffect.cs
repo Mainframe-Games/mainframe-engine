@@ -9,7 +9,8 @@ namespace MainframeEngine;
 /// by <see cref="PostProcessSettings.DofEnabled"/>.
 /// Three raster passes from the scene's own colour and depth (no prepass needed):
 /// <list type="number">
-/// <item><c>DofPrefilter</c>, half resolution: 2 × 2 colour mean + the signed circle of confusion of the nearest depth.</item>
+/// <item><c>DofPrefilter</c>, half resolution: 2 × 2 colour mean + the signed circle of confusion of the nearest depth
+/// (in <see cref="DepthOfFieldMode.TiltShift"/>, of the texel's height on screen instead).</item>
 /// <item><c>DofGather</c>, half resolution: a scatter-as-gather over a golden-angle disc of 16 or 32 taps
 /// (<see cref="PostProcessSettings.DofQuality"/>), near and far in one pass (background samples cannot cover a sharper
 /// foreground).</item>
@@ -116,8 +117,12 @@ internal sealed unsafe class DepthOfFieldEffect() : PostEffect("depth of field",
             NearDistance = settings.DofBlurNearDistance,
             NearTransition = settings.DofBlurNearTransition,
             MaxRadius = settings.DofMaxRadius(context.Scene.Extent.Height),
-            Flags = (settings.DofBlurFarEnabled ? 1u : 0u) | (settings.DofBlurNearEnabled ? 2u : 0u),
+            Flags = (settings.DofBlurFarEnabled ? 1u : 0u) | (settings.DofBlurNearEnabled ? 2u : 0u) |
+                    (settings.DofMode == DepthOfFieldMode.TiltShift ? 4u : 0u),
             Taps = (uint)Taps(settings.DofQuality),
+            TiltCentre = settings.DofTiltBandCentre,
+            TiltHalfHeight = 0.5f * MathF.Max(settings.DofTiltBandHeight, 0f),
+            TiltFalloff = settings.DofTiltFalloff,
         };
         var cb = context.CommandBuffer;
         Pass(cb, _prefilter, _prefilterPipeline, _prefilterSet, in push);
@@ -185,6 +190,10 @@ internal sealed unsafe class DepthOfFieldEffect() : PostEffect("depth of field",
         public float MaxRadius;
         public uint Flags;
         public uint Taps;
-        public float Pad;
+        public float TiltCentre;
+        public float TiltHalfHeight;
+        public float TiltFalloff;
+        public float Pad0;
+        public float Pad1;
     }
 }

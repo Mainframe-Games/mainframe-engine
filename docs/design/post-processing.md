@@ -79,7 +79,8 @@ the resolved image), then auto exposure, glow and light shafts, which
 the post tonemap pass composites (their outputs are bound in its set); they run whenever the world's settings are not
 the default (`PostEffectSettings.PostTonemap`), exactly as before ADR 0163. Depth of field (`DepthOfFieldEffect`,
 ADR 0168) runs after the fog and before TAA (ADR 0174: at render resolution) when the lens asks for it, from the scene
-pass's own colour and depth (no prepass), and writes the scene colour back. While the view upscales, the upscale (TAAU,
+pass's own colour and depth (no prepass), and writes the scene colour back; its tilt-shift mode (#306,
+`DepthOfFieldMode.TiltShift`) blurs by height on screen instead of distance ([colour pipeline](color-pipeline.md)). While the view upscales, the upscale (TAAU,
 or `SpatialUpscaleEffect`) comes right after TAA's slot and everything after it runs at the output resolution
 ([Render and output resolution](#render-and-output-resolution)). An effect that produces a new HDR image
 (TAA, depth of field) writes it back with `PostEffectContext.CopyToSceneColor(view)`: one fullscreen pass over the scene

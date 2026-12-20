@@ -84,6 +84,19 @@ public enum GlowMode
     Physical,
 }
 
+/// <summary>What decides each pixel's depth-of-field blur (engine setting; ADR 0168, #306).</summary>
+public enum DepthOfFieldMode
+{
+    /// <summary>Distance from the camera: the near and far blur planes (Godot's depth of field).</summary>
+    Distance,
+
+    /// <summary>
+    /// Height on screen: a horizontal band of focus, blurring the top and bottom of the image whatever the depth, so a
+    /// scene seen from above reads as a miniature (city builders). The near and far planes are ignored.
+    /// </summary>
+    TiltShift,
+}
+
 /// <summary>Bokeh depth of field gather taps (engine setting; ADR 0168).</summary>
 public enum DepthOfFieldQuality
 {
@@ -236,6 +249,20 @@ public readonly record struct PostProcessSettings
 
     /// <summary>Gather taps (engine): 16, or 32 for screenshots.</summary>
     public DepthOfFieldQuality DofQuality { get; init; } = DepthOfFieldQuality.Standard;
+
+    /// <summary>Blur by distance (the near and far planes, the default) or by height on screen (engine; #306).</summary>
+    public DepthOfFieldMode DofMode { get; init; } = DepthOfFieldMode.Distance;
+
+    /// <summary>Tilt-shift: the middle of the band of focus as a fraction of the image height, 0 top to 1 bottom (0.5).</summary>
+    public float DofTiltBandCentre { get; init; } = 0.5f;
+
+    /// <summary>Tilt-shift: the height of the fully sharp band as a fraction of the image height (0.3).</summary>
+    public float DofTiltBandHeight { get; init; } = 0.3f;
+
+    /// <summary>
+    /// Tilt-shift: the fraction of the image height from each edge of the band to the full blur (0.2; 0 is a hard edge).
+    /// </summary>
+    public float DofTiltFalloff { get; init; } = 0.2f;
 
     /// <summary>Darkens the image towards its corners (engine; 0 = off; at 1 the corners are black).</summary>
     public float VignetteIntensity { get; init; }
@@ -451,8 +478,9 @@ public readonly record struct PostProcessSettings
         return (density / taps, MathF.Pow(decay, 16f / taps));
     }
 
-    /// <summary>True when depth of field blurs anything (a plane enabled and a non-zero amount).</summary>
-    public bool DofEnabled => (DofBlurFarEnabled || DofBlurNearEnabled) && DofBlurAmount > 0f;
+    /// <summary>True when depth of field blurs anything (tilt-shift or a plane enabled, and a non-zero amount).</summary>
+    public bool DofEnabled =>
+        (DofMode == DepthOfFieldMode.TiltShift || DofBlurFarEnabled || DofBlurNearEnabled) && DofBlurAmount > 0f;
 
     /// <summary>The full bokeh radius in pixels for an image <paramref name="height"/> pixels tall (<c>amount × 64</c> at 1080).</summary>
     public float DofMaxRadius(float height) => Math.Clamp(DofBlurAmount, 0f, 1f) * 64f * height / 1080f;
@@ -466,10 +494,17 @@ public readonly record struct PostProcessSettings
         var far = DofBlurFarEnabled ? Ramp(distance - DofBlurFarDistance, DofBlurFarTransition) : 0f;
         var near = DofBlurNearEnabled ? Ramp(DofBlurNearDistance - distance, DofBlurNearTransition) : 0f;
         return MathF.Max(far, near);
-
-        static float Ramp(float beyond, float transition) =>
-            transition > 0f ? Math.Clamp(beyond / transition, 0f, 1f) : beyond > 0f ? 1f : 0f;
     }
+
+    /// <summary>
+    /// The tilt-shift blur of a pixel <paramref name="y"/> down the image (0 top, 1 bottom), 0 (sharp) to 1: 0 inside the
+    /// band, linear over <see cref="DofTiltFalloff"/> beyond its edges (include/dof.slang's <c>circleOfConfusion</c>).
+    /// </summary>
+    public float DofTiltBlur(float y) =>
+        Ramp(MathF.Abs(y - DofTiltBandCentre) - 0.5f * MathF.Max(DofTiltBandHeight, 0f), DofTiltFalloff);
+
+    private static float Ramp(float beyond, float transition) =>
+        transition > 0f ? Math.Clamp(beyond / transition, 0f, 1f) : beyond > 0f ? 1f : 0f;
 
     /// <summary>True when the colour-grade pass has something to do: adjustments, a LUT, vignette, grain or aberration.</summary>
     public bool ColorGradeEnabled =>

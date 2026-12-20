@@ -117,13 +117,17 @@ public sealed class PostGradeScene(HostOptions host) : RenderTestGame(host)
 /// m, about 5 pixels at 640 × 480). <c>--count</c>: 0 far blur (from 8 m, full by 12 m, amount 0.15, 32 taps); 1 no depth
 /// of field; 2 near blur (sharp from 20 m on, full by 10 m, amount 0.3: the box blurs, the wall stays sharp); 3 the allocation run:
 /// everything ADR 0168 adds at once (far and near blur, AgX, high-quality glow, adjustments, a LUT at strength 0.3,
-/// vignette, grain, aberration, FXAA) with the camera swaying.
+/// vignette, grain, aberration, FXAA) with the camera swaying; 4 tilt-shift (#306: band centre 0.5, height
+/// <see cref="TiltBandHeight"/>, falloff <see cref="TiltFalloff"/>, amount 0.3: the top and bottom of the wall blur, the
+/// middle rows stay sharp).
 /// </summary>
 public sealed class PostDofScene(HostOptions host) : RenderTestGame(host)
 {
     public const float BoxDistance = 3f;
     public const float WallDistance = 40f;
     public const float StripeWidth = 0.5f;
+    public const float TiltBandHeight = 0.3f;
+    public const float TiltFalloff = 0.15f;
 
     private Camera3D _camera = null!;
 
@@ -186,6 +190,12 @@ public sealed class PostDofScene(HostOptions host) : RenderTestGame(host)
                 post.AdjustmentColorCorrection = CubeLut.FromFunction(17, static c => new Vector3(c.Z, c.X, c.Y)).ToTexture3D();
                 post.AdjustmentColorCorrectionStrength = 0.3f;
                 Vulkan.AntiAliasing = AntiAliasing.Fxaa;
+                break;
+            case 4:
+                lens.DofMode = DepthOfFieldMode.TiltShift;
+                lens.DofTiltBandHeight = TiltBandHeight;
+                lens.DofTiltFalloff = TiltFalloff;
+                lens.DofBlurAmount = 0.3f;
                 break;
         }
 

@@ -14,7 +14,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     hdrScene.GetDimensions(0u, w, h, levels);
     int2 pixel = int2(fragCoord.xy);
     float4 sharp = hdrScene.Load(int3(pixel, 0));
-    float coc = abs(circleOfConfusion(sceneDepth.Load(int3(pixel, 0))));
+    float coc = abs(circleOfConfusion(sceneDepth.Load(int3(pixel, 0)), fragCoord.y / float(h)));
     float4 blurred = bokeh.SampleLevel(fragCoord.xy / float2(float(w), float(h)), 0.0);
     float blend = smoothstep(0.5, 1.5, max(coc, blurred.a));
     return float4(lerp(sharp.rgb, blurred.rgb, blend), sharp.a);
