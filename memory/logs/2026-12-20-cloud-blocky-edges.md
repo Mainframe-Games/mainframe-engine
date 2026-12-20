@@ -38,6 +38,8 @@ new `clouds` variant 20. Experiments, each a host capture:
 - Cost: "volumetric clouds" 0.68–0.80 ms before, 0.83–0.95 ms after at 1920 × 1080 (shared GPU); a 3 × 3 gather was
   0.90–1.06 ms, so the gather reads only the 2 × 2 texels on the history texel's side.
 - The moltenvk goldens for the Volumetric noon, sunset and night shots, re-recorded and inspected: edges rounded.
+- The lavapipe goldens for the three Volumetric shots: recorded from the PR's first CI run (`just goldens-from-ci`) and
+  compared with the moltenvk ones.
 
 ## Dead ends
 
@@ -48,8 +50,6 @@ new `clouds` variant 20. Experiments, each a host capture:
 
 ## Not done
 
-- The lavapipe goldens for the three Volumetric shots: removed here (they show the old edges); CI records the new frames
-  without a golden, then `just goldens-from-ci <run-id>` (phase 2).
 - σ was not tuned: 0.5 would be sharper and noisier.
 
 ## State changes
