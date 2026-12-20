@@ -27,7 +27,7 @@ internal interface IRenderResourceOwner
 /// blended meshes back to front, then blended visuals that draw themselves (<see cref="GpuParticles3D"/>, ADR 0206).</para>
 /// <para>The per-frame paths are allocation-free (picking requests allocate when made).</para>
 /// </remarks>
-public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
+public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 {
     private readonly HashSet<IRenderResourceOwner> _owners = [];
     private readonly MeshViewDraws _mainDraws = new();
@@ -708,13 +708,15 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
         using var zone = vk.GpuProfiler.Zone(cb, EngineMarkers.GpuOffscreen); // G10: skies' LUTs, sub-viewports, picking
         root.World3D.Environment?.PrepareSky(this, cb); // ADR 0154: the physical sky's LUTs, before any pass draws a sky
 
-        // Sky lighting first (ADR 0150): every view of a world binds its captured sky.
+        // Sky lighting first (ADR 0150): every view of a world binds its captured sky, then its reflection probes (ADR 0307).
         root.World3D.Environment?.UpdateSkyLighting(this, cb);
+        UpdateReflectionProbes(vk, cb, root.World3D);
         foreach (var sub in _subViewports)
         {
             if (!ShouldRender(sub)) continue;
             sub.World3D.Environment?.PrepareSky(this, cb); // the physical sky's LUTs before its capture and its view
             sub.World3D.Environment?.UpdateSkyLighting(this, cb);
+            UpdateReflectionProbes(vk, cb, sub.World3D);
         }
 
         // G11.5: world-space UI panels render into their textures before any view samples them (this frame's UI).
@@ -740,6 +742,12 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
             // Immediate mode, as in RenderMain: the frame's lines are consumed, or dropped when the view did not render.
             sub.ClearDebugVisuals();
         }
+
+        // ADR 0307: one reflection probe face per world a frame, in the next free view.
+        view += CaptureReflectionProbe(vk, cb, root.World3D, view);
+        foreach (var sub in _subViewports)
+            if (ShouldRender(sub))
+                view += CaptureReflectionProbe(vk, cb, sub.World3D, view);
 
         vk.Frame.SetView(0, default);
 
@@ -948,6 +956,7 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
             frame.ResetView(overlayView);
             frame.EnvironmentMaps = null;
             frame.Probes = null;
+            frame.ReflectionProbes = null;
             frame.Decals = null;
             frame.Begin(camera, null, shadows: false);
             used = 1;
@@ -1184,7 +1193,10 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
         frame.Decals = draws.Decals;
         var environment = world.Environment;
         var maps = environment?.SkyLightingMaps;
-        frame.EnvironmentMaps = maps;
+        // ADR 0307: with captured reflection probes, binding 2 is their atlas (cube 0 the sky) instead of the sky's cube.
+        var reflections = world.ReflectionAtlas is { Count: > 0 } atlas ? atlas : null;
+        frame.EnvironmentMaps = reflections?.Maps ?? maps;
+        frame.ReflectionProbes = reflections;
         frame.Probes = ProbeBinding(world);
         frame.TerrainMacro = MacroBinding(world);
         world.Lights.AmbientEnergy = environment?.AmbientEnergy ?? 1f;

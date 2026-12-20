@@ -16,6 +16,7 @@ decals are documented here in full; the other parts have their own pages.
 | G6.5 Decals | ✅ ADR 0246 | [below](#decals-g65) |
 | G6.6 SSAO (GTAO) | ✅ ADR 0165 | [Post-processing → SSAO](post-processing.md#ssao) |
 | Screen-space reflections (water and opaque PBR, Hi-Z; issue #259) | ✅ ADR 0299 | [Screen-space reflections](screen-space-reflections.md) |
+| Reflection probes (`ReflectionProbe3D`, box projection, relit on a sun step; issue #308) | ✅ ADR 0307 | [Reflection probes](reflection-probes.md) |
 
 ## Binding budget
 
@@ -25,7 +26,7 @@ and ≤ 4 descriptor sets (MoltenVK and the Android baseline profile, [mobile.md
 
 | Fragment stage | Images | Samplers |
 |---|---|---|
-| Set 0 (frame): radiance and irradiance cubes, BRDF LUT, screen-space AO, probe volume, decal atlas, cloud field (combined; binding 12, ADR 0297); terrain macro and the SSR chain (sampled images, no sampler; ADR 0299) | 9 | 7 |
+| Set 0 (frame): radiance cube array (the sky and the reflection probes, ADR 0307) and irradiance cube, BRDF LUT, screen-space AO, probe volume, decal atlas, cloud field (combined; binding 12, ADR 0297); terrain macro and the SSR chain (sampled images, no sampler; ADR 0299) | 9 | 7 |
 | Set 1 (shadows): cascade array, atlas, the point cube array (ADR 0285) | 3 | 4 |
 | Set 2 (`StandardMaterial3D`): albedo, normal, emission, ORM | 4 | 1 |
 | **Total** | **16** | **12** |

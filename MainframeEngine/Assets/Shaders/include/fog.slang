@@ -30,7 +30,7 @@ float3 fogLight(float3 viewDir)
     {
         // Mip 0, the sharp sky just above the horizon: what the sky pass fogs toward (Sky.Physical's fogSky), so far
         // geometry meets the horizon without a seam. A rough mip averages in the dark ground below the horizon.
-        float3 sky = radianceMap.SampleLevel(float3(viewDir.x, max(viewDir.y, 0.05), viewDir.z), 0.0).rgb;
+        float3 sky = radianceMap.SampleLevel(float4(viewDir.x, max(viewDir.y, 0.05), viewDir.z, 0.0), 0.0).rgb;
         color = lerp(color, sky, frame.fogAerial);
     }
 #endif

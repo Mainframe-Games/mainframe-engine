@@ -231,7 +231,8 @@ default is 256) sizes the source and radiance cubes; changing it rebuilds the wo
 (`HdrImage.DecodeHalf`) into an `R16G16B16A16_SFLOAT` image instead of the sRGB `R8G8B8A8` one, so a sun of radiance 60 in
 the file lights and reflects at 60. LDR panoramas still work. Render test: `pbr-ibl-hdr`.
 
-**Binding.** Set 0 (`FrameContext`), per frame slot and view: b2 radiance cube, b3 irradiance cube, b4 BRDF LUT, one
+**Binding.** Set 0 (`FrameContext`), per frame slot and view: b2 radiance cube array (cube 0 the sky; a world with
+[reflection probes](reflection-probes.md) binds their atlas, whose cube 0 is a copy of the sky's, ADR 0307), b3 irradiance cube, b4 BRDF LUT, one
 linear mipmapped clamp sampler. Before each view's `Begin` the render server sets `FrameContext.EnvironmentMaps` to its
 world's captured cubes (or null: a black 1×1 cube); the set is rewritten only when that changes. The lights UBO tells
 the shaders what to use (`ambientColor.w` = `AmbientEnergy`, `cameraPosition.w` = flags; [Lighting](lighting.md#lights-ubo)).

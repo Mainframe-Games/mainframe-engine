@@ -54,4 +54,7 @@ internal static class ShaderLimits
 
     /// <summary>Light indices in one view's cluster lists, every cluster together (ADR 0306).</summary>
     public const int MaxClusterItems = 65536;
+
+    /// <summary>Reflection probes one world binds (cubes 1..N of the radiance array at set 0 binding 2; bits of FrameData's box-projection mask, ADR 0307).</summary>
+    public const int MaxReflectionProbes = 8;
 }

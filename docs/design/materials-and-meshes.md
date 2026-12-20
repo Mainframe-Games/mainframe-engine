@@ -575,7 +575,7 @@ closer-or-equal, and cutouts compare EQUAL with specialization constant 0 = opaq
 
 | Set | Contents | Owner |
 |---|---|---|
-| 0 | b0 camera (`FrameData`, 576 B), b1 lights UBO, b2 radiance cube, b3 irradiance cube, b4 BRDF LUT (the sky's image-based lighting, [Sky](sky.md#image-based-lighting)), b5 screen-space ambient occlusion (white 1×1 without SSAO, [Post-processing](post-processing.md#ambient-occlusion-binding)), b6 light probe volume, b7 terrain macro texture, b8 the view's decal UBO, b9 the decal atlas ([Rendering features → Decals](rendering-features.md#decals-g65)) | `FrameContext` (per frame slot and view) |
+| 0 | b0 camera (`FrameData`, 576 B), b1 lights UBO, b2 radiance cube array (the sky, then the [reflection probes](reflection-probes.md), ADR 0307), b3 irradiance cube, b4 BRDF LUT (the sky's image-based lighting, [Sky](sky.md#image-based-lighting)), b5 screen-space ambient occlusion (white 1×1 without SSAO, [Post-processing](post-processing.md#ambient-occlusion-binding)), b6 light probe volume, b7 terrain macro texture, b8 the view's decal UBO, b9 the decal atlas ([Rendering features → Decals](rendering-features.md#decals-g65)) | `FrameContext` (per frame slot and view) |
 | 1 | shadow uniforms + maps (`ShadowSystem` or the fallback) | shadows |
 | 2 | material: b0 parameters UBO (96 B, device-local), b1 one `sampler`, b2–b5 albedo/normal/emission/ORM `texture2D` (1×1 fallbacks; the ORM one is linear white) | `MaterialGpu` |
 | 2 (spatial shader) | b0 the shader's std140 uniform block, b1…n (≤ 4) combined image samplers, vertex + fragment stages (ADR 0205) | `SpatialMaterialGpu` (`MaterialGpu.Spatial`) |

@@ -201,18 +201,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     }
 
     /// <summary>The cycle the relight follows: <see cref="DayNightCycle"/>, else the first in the scene (null: none).</summary>
-    internal MainframeEngine.DayNightCycle? FindCycle() =>
-        DayNightCycle.IsEmpty ? FirstCycle(SceneRoot()) : GetNodeOrNull<MainframeEngine.DayNightCycle>(DayNightCycle);
-
-    private static MainframeEngine.DayNightCycle? FirstCycle(Node node)
-    {
-        if (node is MainframeEngine.DayNightCycle cycle)
-            return cycle;
-        foreach (var child in node.Children)
-            if (FirstCycle(child) is { } found)
-                return found;
-        return null;
-    }
+    internal MainframeEngine.DayNightCycle? FindCycle() => MainframeEngine.DayNightCycle.Find(this, DayNightCycle);
 
     /// <summary>
     /// The bake scene of this volume's tree (its root's descendants) and the hash a current bake would have. Reads nodes:

@@ -50,11 +50,14 @@ internal sealed unsafe class SkyRadiance : IDisposable
     /// <summary>Pixels across a face of the irradiance cube.</summary>
     public const uint IrradianceSize = 32;
 
+    /// <summary>GGX samples per texel of the radiance prefilter (the reflection probes' too).</summary>
+    internal const uint PrefilterSamples = 128;
+
     /// <summary>The fewest frames between two bakes of the same sky (its parameters keep changing: a moving sun).</summary>
     public const int MinFramesBetweenBakes = 4;
 
-    private const Format CubeFormat = Format.R16G16B16A16Sfloat;
-    private const uint PrefilterSamples = 128;
+    /// <summary>The format of every image-based-lighting cube (the sky's, the reflection probes').</summary>
+    internal const Format CubeFormat = Format.R16G16B16A16Sfloat;
     private const uint IrradianceSamples = 256;
 
     private readonly IVulkanContext _ctx;
@@ -95,7 +98,8 @@ internal sealed unsafe class SkyRadiance : IDisposable
         _sourceMips = SupportsLinearBlit(ctx) ? GpuImageDesc.FullMipChain(Size, Size) : 1u;
         const ImageUsageFlags target = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit;
         _source = CreateCube(ctx, Size, _sourceMips, target | (_sourceMips > 1 ? ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit : 0));
-        _radiance = CreateCube(ctx, Size, RadianceMips, target);
+        // ADR 0307: a one-cube array view (binding 2 is the radiance array), copied into a probe atlas's cube 0.
+        _radiance = CreateCube(ctx, Size, RadianceMips, target | ImageUsageFlags.TransferSrcBit, ImageViewType.TypeCubeArray);
         _irradiance = CreateCube(ctx, IrradianceSize, 1, target);
         Maps = new EnvironmentMaps(_radiance.View, _irradiance.View);
 
@@ -136,7 +140,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
             var set = PipelineBuilder.AllocateSet(ctx, _pool, frame.SetLayout, "sky capture frame");
             PipelineBuilder.WriteUniformBuffer(ctx, set, 0, _cameras.Descriptor((ulong)face * stride, FrameData.Size));
             PipelineBuilder.WriteUniformBuffer(ctx, set, 1, _cameras.Descriptor(lightsOffset, LightEnvironment.UboSize));
-            PipelineBuilder.WriteImage(ctx, set, 2, frame.FallbackCubeDescriptor);
+            PipelineBuilder.WriteImage(ctx, set, 2, frame.FallbackRadianceDescriptor);
             PipelineBuilder.WriteImage(ctx, set, 3, frame.FallbackCubeDescriptor);
             PipelineBuilder.WriteImage(ctx, set, 4, frame.BrdfLutDescriptor);
             PipelineBuilder.WriteImage(ctx, set, FrameContext.AmbientOcclusionBinding, frame.NoOcclusionDescriptor);
@@ -180,8 +184,11 @@ internal sealed unsafe class SkyRadiance : IDisposable
     /// <summary>True once a bake has been recorded (the maps hold a sky).</summary>
     public bool IsBaked => _bakedSky is not null;
 
-    /// <summary>Bakes recorded since creation (diagnostics, tests).</summary>
+    /// <summary>Bakes recorded since creation (diagnostics, tests; a probe atlas copies cube 0 again when it changes).</summary>
     public int BakeCount { get; private set; }
+
+    /// <summary>The prefiltered radiance cube (<see cref="RadianceMips"/> mips, in <c>SHADER_READ_ONLY_OPTIMAL</c> once baked).</summary>
+    internal GpuImage RadianceImage => _radiance;
 
     /// <summary>The 90° projection of a capture face (aspect 1).</summary>
     public static Matrix4x4 FaceProjection => Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 2f, 1f, 0.1f, 10f);
@@ -435,13 +442,15 @@ internal sealed unsafe class SkyRadiance : IDisposable
             SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, baseMip, mips, 0, 6),
         };
 
-    private static GpuImage CreateCube(IVulkanContext ctx, uint size, uint mips, ImageUsageFlags usage) =>
+    /// <summary><paramref name="cubes"/> cubes of <paramref name="size"/>² and <paramref name="mips"/> mips.</summary>
+    internal static GpuImage CreateCube(IVulkanContext ctx, uint size, uint mips, ImageUsageFlags usage,
+        ImageViewType viewType = ImageViewType.TypeCube, uint cubes = 1) =>
         GpuImage.Create(ctx, new GpuImageDesc(size, size, CubeFormat, usage)
         {
-            ArrayLayers = 6,
+            ArrayLayers = 6 * cubes,
             MipLevels = mips,
             Flags = ImageCreateFlags.CreateCubeCompatibleBit,
-            ViewType = ImageViewType.TypeCube,
+            ViewType = viewType,
         });
 
     private Framebuffer CreateFramebuffer(GpuImage image, uint face, uint mip, uint size)
@@ -463,7 +472,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
 
     // One RGBA16F colour attachment kept in COLOR_ATTACHMENT_OPTIMAL: the bake's barriers do every transition, and every
     // pass covers its whole attachment (nothing to load).
-    private static RenderPass CreateRenderPass(IVulkanContext ctx)
+    internal static RenderPass CreateRenderPass(IVulkanContext ctx)
     {
         var attachment = new AttachmentDescription
         {
@@ -495,7 +504,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
         return renderPass;
     }
 
-    private static bool SupportsLinearBlit(IVulkanContext ctx)
+    internal static bool SupportsLinearBlit(IVulkanContext ctx)
     {
         ctx.Vk.GetPhysicalDeviceFormatProperties(ctx.PhysicalDevice, CubeFormat, out var props);
         const FormatFeatureFlags needed = FormatFeatureFlags.BlitSrcBit | FormatFeatureFlags.BlitDstBit |
@@ -529,9 +538,9 @@ internal sealed unsafe class SkyRadiance : IDisposable
         _irradiance.Dispose();
     }
 
-    // ibl_bake.slang's BakePush (std430).
+    // ibl_bake.slang's BakePush (std430); the reflection probes' prefilter pushes it too.
     [StructLayout(LayoutKind.Sequential)]
-    private struct BakePush
+    internal struct BakePush
     {
         public uint Face;
         public float Roughness;

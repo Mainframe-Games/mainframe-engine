@@ -16,6 +16,7 @@
     { "shader": "CLUSTER_GRID_X", "csharp": "ClusterGridX", "value": 16, "summary": "Light cluster columns: the view's NDC x split evenly (ADR 0306)." },
     { "shader": "CLUSTER_GRID_Y", "csharp": "ClusterGridY", "value": 9, "summary": "Light cluster rows: the view's NDC y split evenly (ADR 0306)." },
     { "shader": "CLUSTER_GRID_Z", "csharp": "ClusterGridZ", "value": 24, "summary": "Light cluster depth slices, spaced logarithmically between the near and far planes (ADR 0306)." },
-    { "shader": "MAX_CLUSTER_ITEMS", "csharp": "MaxClusterItems", "value": 65536, "summary": "Light indices in one view's cluster lists, every cluster together (ADR 0306)." }
+    { "shader": "MAX_CLUSTER_ITEMS", "csharp": "MaxClusterItems", "value": 65536, "summary": "Light indices in one view's cluster lists, every cluster together (ADR 0306)." },
+    { "shader": "MAX_REFLECTION_PROBES", "csharp": "MaxReflectionProbes", "value": 8, "summary": "Reflection probes one world binds (cubes 1..N of the radiance array at set 0 binding 2; bits of FrameData's box-projection mask, ADR 0307)." }
   ]
 }
