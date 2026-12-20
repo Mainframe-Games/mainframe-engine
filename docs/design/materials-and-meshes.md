@@ -42,7 +42,7 @@ Decisions: [ADR 0013 Assimp for import](../../memory/decisions/0013-assimp-for-m
 | `OrmPacker` | [OrmPacker.cs](../../MainframeEngine/Src/Rendering/Resources/OrmPacker.cs) | Separate occlusion/roughness/metallic maps → one linear ORM texture (ADR 0158) |
 | `Texture2DArray`, `Texture2DArrayGpu` (internal) | [Texture2DArray.cs](../../MainframeEngine/Src/Rendering/Resources/Texture2DArray.cs) | Layers of one size on a `2D_ARRAY` image (ADR 0151) |
 | `MultiMesh` | [MultiMesh.cs](../../MainframeEngine/Src/Rendering/Resources/MultiMesh.cs) | Many transforms of one mesh (ADR 0151) |
-| `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D` | [Scene/Nodes3D/GeometryInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/GeometryInstance3D.cs) | Nodes; `MaterialOverride`, `CastShadows`, `ObjectId`, `VisibilityRangeBegin/End`, `CustomAabb` |
+| `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D` | [Scene/Nodes3D/GeometryInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/GeometryInstance3D.cs) | Nodes; `MaterialOverride`, `CastShadows`, `ObjectId`, `VisibilityRangeBegin/End` (+ margins, fade mode), `CustomAabb` |
 | `MultiMeshInstance3D`, `MultiMeshGpu` (internal) | [MultiMeshInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/MultiMeshInstance3D.cs), [MultiMeshGpu.cs](../../MainframeEngine/Src/Rendering/Meshes/MultiMeshGpu.cs) | Draws a `MultiMesh` from a persistent instance buffer |
 | `MeshVertex`, `MeshVertexExt`, `MeshInstanceData`, `VertexLayouts` | [Rendering/Meshes/MeshVertex.cs](../../MainframeEngine/Src/Rendering/Meshes/MeshVertex.cs) | 32-byte vertex; 20-byte second stream; 84-byte instance (G6.5's decal mask); vertex input layouts |
 | `Aabb`, `Frustum` | [Aabb.cs](../../MainframeEngine/Src/Rendering/Meshes/Aabb.cs) | Bounds, transformed bounds, frustum culling |
@@ -397,7 +397,9 @@ layers (wave 2):
 
 Every `GeometryInstance3D` has Godot's **visibility range** (`VisibilityRangeBegin`, `VisibilityRangeEnd`, 0 =
 unbounded): the instance draws, in the main pass and the shadow passes, only while the distance from the view's
-camera to the centre of its world AABB is in [begin, end). Margins and fading are not implemented. The counter
+camera to the centre of its world AABB is in [begin, end). `VisibilityRangeFadeMode.Self` with
+`VisibilityRangeBeginMargin`/`EndMargin` dithers the instance in and out over a band of ± the margin around each end
+([Rendering features: visibility-range fade](rendering-features.md#visibility-range-fade-309)). The counter
 `MeshDrawStats.OutOfRange` counts the skipped instances.
 
 `GeometryInstance3D.CustomAabb` (Godot's `custom_aabb`, runtime only) replaces the node's local bounds — the mesh's, or a
@@ -793,7 +795,9 @@ pipelines draw the view like any mesh; the prepass uses `MeshDepthSkinned` for t
 - Only `StandardMaterial3D`, `OutlineMaterial3D`, `FoliageMaterial3D`, `WaterMaterial3D`, `TerrainSplatMaterial3D`, `TerrainMaterial3D` and spatial
   `ShaderMaterial`s are rendered. Spatial surface shaders have no `light()`, instance parameters or more than 4 textures yet (ADRs 0205, 0237).
 - Foliage wind does not bend normals, and the object-ID pass draws foliage unswayed.
-- Visibility ranges have no margins or fade.
+- The visibility-range fade covers single `StandardMaterial3D`/`OutlineMaterial3D` instances only; multimeshes, foliage,
+  terrain, water, impostors and spatial shaders switch at the outer edges of the bands, and margins do nothing with
+  `VisibilityRangeFadeMode.Disabled` (no hysteresis).
 - Spine, the grid and the sky do not appear in the object-ID pass.
 - Each `Sprite3D` owns its quad mesh and material, so sprites are not batched together. To batch many, share a
   `MeshInstance3D` with a `QuadMesh` and one material.

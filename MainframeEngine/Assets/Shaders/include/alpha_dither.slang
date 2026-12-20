@@ -6,6 +6,7 @@
 // it is the plain test (alpha >= cutoff), so other frames and materials are unchanged. Call it in uniform control flow
 // (fwidth). Include frame.slang and material.slang first.
 #pragma once
+#include "visibility_fade.slang"
 
 // Jimenez's interleaved gradient noise in [0, 1), shifted per jitter sample so the pattern changes each frame.
 float interleavedGradientNoise(float2 pixel, float frameIndex)
@@ -21,9 +22,7 @@ float ditherThreshold(float2 pixel)
     float2 p = floor(pixel);
     if (frame.jitter.x != 0.0 || frame.jitter.y != 0.0)
         return interleavedGradientNoise(p, frame.temporal.z);
-    uint2 q = uint2(p) & 3u;
-    static const float kBayer[16] = { 0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0 };
-    return (kBayer[q.y * 4u + q.x] + 0.5) / 16.0;
+    return bayerThreshold(p);
 }
 
 // True when the cutout keeps the fragment at `pixel` (SV_Position.xy) with `alpha` against `cutoff`.

@@ -563,6 +563,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
 
         var vpSet = _vpSet;
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, pass.IsPoint ? _layoutPoint : _layout2D, 0, 1, &vpSet, 1, &offset);
+        PushCasterFade(cb, pass.IsPoint, new Vector2(1f, 0f)); // #309: whole until a fading caster pushes its own
         draw(state, cb, pass);
     }
 
@@ -1067,21 +1068,43 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         vk.UpdateDescriptorSets(device, 1, &write, 0, null);
     }
 
+    /// <summary>
+    /// Offset of a fading caster's fade pair in the caster layouts' push ranges (#309, <c>include/visibility_fade.slang</c>
+    /// <c>CasterFadePush</c>): push 8 bytes with <see cref="CasterFadeStages"/>.
+    /// </summary>
+    internal const uint CasterFadePushOffset = 80;
+
+    /// <summary>The stages a push of the fade pair names: the point layouts' one range, or the 2D layouts' fragment range.</summary>
+    internal static ShaderStageFlags CasterFadeStages(bool point) =>
+        point ? ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit : ShaderStageFlags.FragmentBit;
+
+    /// <summary>
+    /// Pushes a caster fade pair (#309). Every pass pushes (1, 0) first: the caster fragment shaders read the pair under a
+    /// specialization constant, which validation still counts as a use.
+    /// </summary>
+    internal void PushCasterFade(CommandBuffer cb, bool point, Vector2 fade) =>
+        _ctx.Vk.CmdPushConstants(cb, point ? _layoutPoint : _layout2D, CasterFadeStages(point), CasterFadePushOffset, (uint)sizeof(Vector2), &fade);
+
     private PipelineLayout CreateCasterLayout(bool point, DescriptorSetLayout material, string what)
     {
         var sets = stackalloc DescriptorSetLayout[2];
         sets[0] = _vpSetLayout;
         sets[1] = material;
-        var push = point
-            ? new PushConstantRange { StageFlags = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, Offset = 0, Size = 80 }
+        // A fading caster's pair past the model and the point light (#309, CasterFadePushOffset): the point layouts' range
+        // grows to hold it, the 2D layouts get a fragment-only range, so their tree-less casters' vertex pushes stay valid.
+        // Every caster layout of a kind has the same ranges, so they stay compatible.
+        var push = stackalloc PushConstantRange[2];
+        push[0] = point
+            ? new PushConstantRange { StageFlags = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, Offset = 0, Size = CasterFadePushOffset + 16 }
             : new PushConstantRange { StageFlags = ShaderStageFlags.VertexBit, Offset = 0, Size = 64 };
+        push[1] = new PushConstantRange { StageFlags = ShaderStageFlags.FragmentBit, Offset = CasterFadePushOffset, Size = 16 };
         var info = new PipelineLayoutCreateInfo
         {
             SType = StructureType.PipelineLayoutCreateInfo,
             SetLayoutCount = material.Handle == 0 ? 1u : 2u,
             PSetLayouts = sets,
-            PushConstantRangeCount = 1,
-            PPushConstantRanges = &push,
+            PushConstantRangeCount = point ? 1u : 2u,
+            PPushConstantRanges = push,
         };
         _ctx.Vk.CreatePipelineLayout(_ctx.Device, in info, null, out var layout).Check($"vkCreatePipelineLayout ({what})");
         return layout;
@@ -1153,26 +1176,34 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         BuildPipeline(vertexPath, fragmentPath, cull, mirrored, layout, bindings, attributes, what);
 
     private Pipeline BuildPipeline(CasterShaders shaders, CullMode cull, bool mirrored, PipelineLayout layout,
-        VertexInputBindingDescription[] bindings, VertexInputAttributeDescription[] attributes, string what)
+        VertexInputBindingDescription[] bindings, VertexInputAttributeDescription[] attributes, string what, bool fade = false)
     {
         var (vertexPath, fragmentPath) = ShaderPaths(shaders);
-        return BuildPipeline(vertexPath, fragmentPath, cull, mirrored, layout, bindings, attributes, what);
+        return BuildPipeline(vertexPath, fragmentPath, cull, mirrored, layout, bindings, attributes, what, fade);
     }
 
     // Geometry is authored counter-clockwise (front faces CCW, right-handed). The main pass flips Y with a
     // negative-height viewport, which keeps CCW = front; shadow passes use a standard viewport, which mirrors the
     // winding, so geometric front faces (facing the light) arrive clockwise: FrontFace = Clockwise, back faces culled,
     // mirrored instances counter-clockwise. Depth bias is dynamic (set per pass).
+    // fade: the fragment shader's constant 0 (kFade, #309): a fading caster dithers by its pushed pair.
     private Pipeline BuildPipeline(string vertexPath, string fragmentPath, CullMode cull, bool mirrored, PipelineLayout layout,
-        VertexInputBindingDescription[] bindings, VertexInputAttributeDescription[] attributes, string what)
+        VertexInputBindingDescription[] bindings, VertexInputAttributeDescription[] attributes, string what, bool fade = false)
     {
         var entryPoint = (byte*)SilkMarshal.StringToPtr("main");
         try
         {
+            var fadeConstant = 1;
+            var fadeEntry = new SpecializationMapEntry { ConstantID = 0, Offset = 0, Size = sizeof(int) };
+            var fadeSpecialization = new SpecializationInfo { MapEntryCount = 1, PMapEntries = &fadeEntry, DataSize = sizeof(int), PData = &fadeConstant };
             var stages = stackalloc PipelineShaderStageCreateInfo[]
             {
                 new() { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.VertexBit, Module = _ctx.Shaders.Get(vertexPath), PName = entryPoint },
-                new() { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.FragmentBit, Module = _ctx.Shaders.Get(fragmentPath), PName = entryPoint },
+                new()
+                {
+                    SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.FragmentBit, Module = _ctx.Shaders.Get(fragmentPath), PName = entryPoint,
+                    PSpecializationInfo = fade ? &fadeSpecialization : null,
+                },
             };
 
             fixed (VertexInputBindingDescription* pBindings = bindings)
@@ -1363,12 +1394,14 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     /// <see cref="ShadowPointLayout"/> layouts; point batches push the light position and range at offset 64. Built on
     /// first use. <paramref name="foliage"/> casters (always <paramref name="cutout"/>) sway in the wind
     /// (<see cref="FoliageMaterial3D"/>): they read the second vertex stream and the wind pushed at offset 0.
+    /// <paramref name="fade"/> plain and cutout casters (#309) dither by the pair pushed at <see cref="CasterFadePushOffset"/>.
     /// </summary>
     internal Pipeline GetInstancedCasterPipeline(bool point, CullMode cull, bool mirrored, bool cutout = false, bool foliage = false,
-        bool impostor = false)
+        bool impostor = false, bool fade = false)
     {
         cutout |= foliage || impostor;
-        var key = (point ? 1 : 0) | ((int)cull << 1) | (mirrored ? 8 : 0) | (cutout ? 16 : 0) | (foliage ? 32 : 0) | (impostor ? 64 : 0);
+        fade &= !foliage && !impostor;
+        var key = (point ? 1 : 0) | ((int)cull << 1) | (mirrored ? 8 : 0) | (cutout ? 16 : 0) | (foliage ? 32 : 0) | (impostor ? 64 : 0) | (fade ? 128 : 0);
         if (_instancedPipelines.TryGetValue(key, out var pipeline))
             return pipeline;
         if (cutout && _materialLayout.Handle == 0)
@@ -1382,9 +1415,10 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
                 VertexLayouts.ShadowFoliageInstancedBindings, VertexLayouts.ShadowFoliageInstancedAttributes, "shadow (instanced, foliage)")
             : cutout
             ? BuildPipeline(point ? CasterShaders.CutoutPoint : CasterShaders.Cutout2D, cull, mirrored, CutoutLayout(point),
-                VertexLayouts.ShadowInstancedBindings, VertexLayouts.ShadowCutoutInstancedAttributes, "shadow (instanced, cutout)")
+                VertexLayouts.ShadowInstancedBindings, VertexLayouts.ShadowCutoutInstancedAttributes,
+                fade ? "shadow (instanced, cutout, fade)" : "shadow (instanced, cutout)", fade)
             : BuildPipeline(point ? CasterShaders.InstancedPoint : CasterShaders.Instanced2D, cull, mirrored, point ? _layoutPoint : _layout2D,
-                VertexLayouts.ShadowInstancedBindings, VertexLayouts.ShadowInstancedAttributes, "shadow (instanced)");
+                VertexLayouts.ShadowInstancedBindings, VertexLayouts.ShadowInstancedAttributes, fade ? "shadow (instanced, fade)" : "shadow (instanced)", fade);
         _instancedPipelines[key] = pipeline;
         return pipeline;
     }

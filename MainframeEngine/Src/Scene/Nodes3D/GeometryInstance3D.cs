@@ -50,6 +50,30 @@ public abstract class GeometryInstance3D : VisualInstance3D
     public float VisibilityRangeEnd { get; set; }
 
     /// <summary>
+    /// Half the width of the fade band around <see cref="VisibilityRangeBegin"/> (Godot's <c>visibility_range_begin_margin</c>):
+    /// with <see cref="VisibilityRangeFadeMode.Self"/> the instance dithers in from <c>begin − margin</c> and is whole
+    /// from <c>begin + margin</c>. Ignored with <see cref="VisibilityRangeFadeMode.Disabled"/>.
+    /// </summary>
+    [Export(Range = "0,100000,0.01")]
+    public float VisibilityRangeBeginMargin { get; set; }
+
+    /// <summary>
+    /// Half the width of the fade band around <see cref="VisibilityRangeEnd"/> (Godot's <c>visibility_range_end_margin</c>):
+    /// with <see cref="VisibilityRangeFadeMode.Self"/> the instance is whole until <c>end − margin</c> and gone from
+    /// <c>end + margin</c>. A stand-in whose <see cref="VisibilityRangeBegin"/> and margin match fills exactly the pixels
+    /// this one leaves (give both the same <see cref="CustomAabb"/> so they measure the same distance).
+    /// </summary>
+    [Export(Range = "0,100000,0.01")]
+    public float VisibilityRangeEndMargin { get; set; }
+
+    /// <summary>
+    /// How the instance crosses its visibility range's ends (Godot's <c>visibility_range_fade_mode</c>; default
+    /// <see cref="VisibilityRangeFadeMode.Disabled"/>, a switch in one frame).
+    /// </summary>
+    [Export]
+    public VisibilityRangeFadeMode VisibilityRangeFadeMode { get; set; }
+
+    /// <summary>
     /// True when <paramref name="distance"/> lies in [<paramref name="begin"/>, <paramref name="end"/>), a bound of 0
     /// (or less) being open.
     /// </summary>
@@ -57,15 +81,50 @@ public abstract class GeometryInstance3D : VisualInstance3D
         (begin <= 0f || distance >= begin) && (end <= 0f || distance < end);
 
     /// <summary>
+    /// The fade of an instance at <paramref name="distance"/> with fade bands of ±<paramref name="beginMargin"/> around
+    /// <paramref name="begin"/> and ±<paramref name="endMargin"/> around <paramref name="end"/> (a bound or margin of 0
+    /// has no band): a fragment whose dither threshold <c>t</c> (0..1) satisfies <c>t &lt; X &amp;&amp; t ≥ Y</c> is
+    /// drawn, so (1, 0) draws it whole. The incoming and outgoing instances at one distance keep complementary pixels
+    /// (<c>include/visibility_fade.slang</c>, as the foliage cross-fade, ADR 0172).
+    /// </summary>
+    public static Vector2 VisibilityFade(float distance, float begin, float end, float beginMargin, float endMargin)
+    {
+        var fadeIn = begin > 0f && beginMargin > 0f ? Math.Clamp((distance - (begin - beginMargin)) / (2f * beginMargin), 0f, 1f) : 1f;
+        var fadeOut = end > 0f && endMargin > 0f ? Math.Clamp((distance - (end - endMargin)) / (2f * endMargin), 0f, 1f) : 0f;
+        return new Vector2(fadeIn, fadeOut);
+    }
+
+    // The distances the instance draws between: the begin and end pushed out by their margins while it fades (0 = open).
+    private (float Begin, float End) DrawnRange => VisibilityRangeFadeMode == VisibilityRangeFadeMode.Self
+        ? (MathF.Max(VisibilityRangeBegin - MathF.Max(VisibilityRangeBeginMargin, 0f), 0f),
+            VisibilityRangeEnd > 0f ? VisibilityRangeEnd + MathF.Max(VisibilityRangeEndMargin, 0f) : 0f)
+        : (VisibilityRangeBegin, VisibilityRangeEnd);
+
+    /// <summary>
     /// Whether the instance is drawn for a camera at <paramref name="cameraPosition"/>, given its world bounds: the
-    /// distance to their centre is in [<see cref="VisibilityRangeBegin"/>, <see cref="VisibilityRangeEnd"/>). Instanced
-    /// tree levels that choose their trees per instance override it (ADR 0172).
+    /// distance to their centre is in [<see cref="VisibilityRangeBegin"/>, <see cref="VisibilityRangeEnd"/>), widened by
+    /// the margins with <see cref="VisibilityRangeFadeMode.Self"/>. Instanced tree levels that choose their trees per
+    /// instance override it (ADR 0172).
     /// </summary>
     public virtual bool IsInVisibilityRange(Vector3 cameraPosition, in Aabb worldBounds)
     {
         if (VisibilityRangeBegin <= 0f && VisibilityRangeEnd <= 0f)
             return true;
-        return IsInVisibilityRange(Vector3.Distance(cameraPosition, worldBounds.Center), VisibilityRangeBegin, VisibilityRangeEnd);
+        var (begin, end) = DrawnRange;
+        return IsInVisibilityRange(Vector3.Distance(cameraPosition, worldBounds.Center), begin, end);
+    }
+
+    /// <summary>
+    /// The instance's fade for a camera at <paramref name="cameraPosition"/> (<see cref="VisibilityFade"/>): (1, 0), whole,
+    /// unless <see cref="VisibilityRangeFadeMode.Self"/> and the distance is inside a band.
+    /// </summary>
+    internal Vector2 GetVisibilityFade(Vector3 cameraPosition, in Aabb worldBounds)
+    {
+        if (VisibilityRangeFadeMode != VisibilityRangeFadeMode.Self || (VisibilityRangeBeginMargin <= 0f && VisibilityRangeEndMargin <= 0f)
+            || (VisibilityRangeBegin <= 0f && VisibilityRangeEnd <= 0f))
+            return new Vector2(1f, 0f);
+        return VisibilityFade(Vector3.Distance(cameraPosition, worldBounds.Center), VisibilityRangeBegin, VisibilityRangeEnd,
+            VisibilityRangeBeginMargin, VisibilityRangeEndMargin);
     }
 
     /// <summary>
@@ -157,6 +216,23 @@ public abstract class GeometryInstance3D : VisualInstance3D
         RenderServer?.ReleaseGeometry(this); // also the instance buffer of a MultiMeshInstance3D
         base.ReleaseRenderResources();
     }
+}
+
+/// <summary>
+/// How a <see cref="GeometryInstance3D"/> crosses the ends of its visibility range (Godot's <c>VisibilityRangeFadeMode</c>).
+/// </summary>
+public enum VisibilityRangeFadeMode : byte
+{
+    /// <summary>Appears and disappears in one frame; the margins are ignored.</summary>
+    Disabled,
+
+    /// <summary>
+    /// Dithers in and out over ±the margins around each end, in the scene, the depth prepass and the shadow maps (TAA
+    /// turns the dither into a fade). <see cref="StandardMaterial3D"/> surfaces of single instances only: multimeshes,
+    /// foliage (its own <see cref="FoliageMaterial3D.InstanceVisibility"/>), terrain, water, impostors and spatial shaders
+    /// switch at the outer edges of the bands.
+    /// </summary>
+    Self,
 }
 
 /// <summary>How a <see cref="GeometryInstance3D"/> takes part in baked lighting (Godot's <c>GIMode</c>).</summary>
