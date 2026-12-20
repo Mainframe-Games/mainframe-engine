@@ -363,6 +363,53 @@ public class CloudShadowTests
         Assert.True(worst <= 2, $"the shader's cloud shadow differs from CloudField by up to {worst} codes");
     }
 
+    [Fact]
+    public void ShadowEdgesDoNotPivotOnTheScaleGrid()
+    {
+        // Issue #299: a value noise on aligned lattices was flat at every point of the scale grid (all its octaves'
+        // vertices), so a gap between clouds could have two straight sides meeting there. Top-down, sun overhead, white
+        // ground: the frame is the shadow. Its slope at the grid's points is compared with its slope everywhere.
+        var result = CloudShots.Shot(Scene, 21);
+        Gates.AssertValidationClean(result);
+        var image = CloudShots.Image(Scene, 21);
+        var offset = CloudField.WrapOffset(CloudsScene.Offset, CloudsScene.LatticeScale);
+        var tanHalf = MathF.Tan(float.DegreesToRadians(CloudsScene.TopDownFov) * 0.5f);
+        var aspect = (float)image.Width / image.Height;
+        var metresPerPixel = 2f * tanHalf * CloudsScene.TopDownHeight / image.Height;
+        float Slope(int x, int y) => MathF.Abs(Shadow(x + 1, y) - Shadow(x - 1, y)) + MathF.Abs(Shadow(x, y + 1) - Shadow(x, y - 1));
+        float Shadow(int x, int y) => CloudShots.ToLinear(image.Pixels[(y * image.Width + x) * 4 + 1]);
+
+        double everywhere = 0;
+        var pixels = 0;
+        for (var y = 2; y < image.Height - 2; y++)
+            for (var x = 2; x < image.Width - 2; x++)
+            {
+                everywhere += Slope(x, y);
+                pixels++;
+            }
+
+        double onGrid = 0;
+        var points = 0;
+        var halfWidth = tanHalf * aspect * CloudsScene.TopDownHeight;
+        var halfHeight = tanHalf * CloudsScene.TopDownHeight;
+        for (var k = MathF.Ceiling((-halfWidth - offset.X) / CloudsScene.LatticeScale); offset.X + k * CloudsScene.LatticeScale < halfWidth; k++)
+            for (var j = MathF.Ceiling((-halfHeight - offset.Y) / CloudsScene.LatticeScale); offset.Y + j * CloudsScene.LatticeScale < halfHeight; j++)
+            {
+                // World (x, z) → pixel: the camera looks down −Y with −Z up the frame.
+                var x = (int)MathF.Round((offset.X + k * CloudsScene.LatticeScale + halfWidth) / metresPerPixel - 0.5f);
+                var y = (int)MathF.Round((offset.Y + j * CloudsScene.LatticeScale + halfHeight) / metresPerPixel - 0.5f);
+                if (x < 2 || y < 2 || x >= image.Width - 2 || y >= image.Height - 2)
+                    continue;
+                onGrid += Slope(x, y);
+                points++;
+            }
+
+        var ratio = onGrid / points / (everywhere / pixels);
+        TestContext.Current.SendDiagnosticMessage($"{points} grid points: their slope is {ratio:F3} × the mean slope");
+        Assert.True(points > 200, $"only {points} grid points in the frame");
+        Assert.True(ratio > 0.4, $"the shadow is flat at the scale grid's points ({ratio:F3} × the mean slope): its edges pivot there");
+    }
+
     private static float ToSrgb(float v)
     {
         v = Math.Clamp(v, 0f, 1f);

@@ -67,6 +67,7 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
         new(NoonHours, 0.4f, View.Horizon, Scale: 700f),        // 18 the Demo's clouds down to the horizon (stability)
         new(NoonHours, 0.4f, View.Horizon, Scale: 700f, Pan: true), // 19 the same, panning 2°/s with a 40 m/s wind (the Demo's)
         new(NoonHours, 0.4f, View.Sea, Scale: 900f, Base: 1900f, Thickness: 700f), // 20 small low cumulus from 150 m (edges, #297)
+        new(NoonHours, 0.5f, View.TopDown, Scale: LatticeScale),  // 21 the shadow over many scale units (no wedges, #299)
     ];
 
     /// <summary>The fixed drift offset of every still variant (m).</summary>
@@ -77,6 +78,9 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
 
     /// <summary>The <see cref="View.TopDown"/> variant's cloud scale (m): finer than the default, so the frame shows edges.</summary>
     public const float TopDownScale = 250f;
+
+    /// <summary>Variant 21's cloud scale (m): about 25 scale units across the <see cref="View.TopDown"/> frame.</summary>
+    public const float LatticeScale = 60f;
 
     /// <summary>Frames of the <see cref="Variant.Drift"/> run and the drift over them (m).</summary>
     public const int DriftFrames = 300;

@@ -1,7 +1,7 @@
 // The cloud field (ADR 0297), shared by every cloud tier and by every directional light's shadow. Its C# mirror is
 // CloudField (same arithmetic: keep them in step; CloudShadowTests compares them). Reads frame.slang's cloud rows; with
 // them zero (no clouds, another sky type) cloudsActive() is false and every function returns before its tap.
-//   noise:    CloudField.Noise (three octaves of tiling value noise in units of the cloud scale, stretched to 0..1), baked
+//   noise:    CloudField.Noise (three octaves of tiling gradient noise in units of the cloud scale, stretched to 0..1), baked
 //             over one period into set 0 binding 12 and sampled bilinearly (cloudFieldAt)
 //   density:  saturate((n − (1.1 − 1.2 coverage)) / 0.25), × cloudLayer.w per metre
 //   shadow:   follow the light to the layer's middle, T = exp(−density · σ · thickness / max(L.y, 0.05)), × strength
