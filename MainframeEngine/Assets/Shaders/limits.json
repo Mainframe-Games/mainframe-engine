@@ -11,6 +11,11 @@
     { "shader": "MAX_SHADOW_ATLAS_MAPS", "csharp": "MaxShadowAtlasMaps", "value": 11, "summary": "Atlas tiles: secondary directional lights (MAX_SHADOW_DIR - 1) plus spot lights (MAX_SHADOW_SPOT)." },
     { "shader": "MAX_CANVAS_LIGHTS", "csharp": "MaxCanvasLights", "value": 32, "summary": "2D lights in one canvas frame (bits of a batch's uint light mask, ADR 0186)." },
     { "shader": "MAX_CANVAS_LIGHT_TEXTURES", "csharp": "MaxCanvasLightTextures", "value": 8, "summary": "Distinct 2D light textures in one canvas frame (the light texture array, ADR 0186)." },
-    { "shader": "MAX_DECALS", "csharp": "MaxDecals", "value": 32, "summary": "Decals one view applies (the nearest visible ones; bits of an instance's uint decal mask, G6.5)." }
+    { "shader": "MAX_DECALS", "csharp": "MaxDecals", "value": 32, "summary": "Decals one view applies (the nearest visible ones; bits of an instance's uint decal mask, G6.5)." },
+    { "shader": "MAX_CLUSTERED_LIGHTS", "csharp": "MaxClusteredLights", "value": 2048, "summary": "Unshadowed point and spot lights one view bins into its light clusters (the visible ones; 16-bit indices, ADR 0306)." },
+    { "shader": "CLUSTER_GRID_X", "csharp": "ClusterGridX", "value": 16, "summary": "Light cluster columns: the view's NDC x split evenly (ADR 0306)." },
+    { "shader": "CLUSTER_GRID_Y", "csharp": "ClusterGridY", "value": 9, "summary": "Light cluster rows: the view's NDC y split evenly (ADR 0306)." },
+    { "shader": "CLUSTER_GRID_Z", "csharp": "ClusterGridZ", "value": 24, "summary": "Light cluster depth slices, spaced logarithmically between the near and far planes (ADR 0306)." },
+    { "shader": "MAX_CLUSTER_ITEMS", "csharp": "MaxClusterItems", "value": 65536, "summary": "Light indices in one view's cluster lists, every cluster together (ADR 0306)." }
   ]
 }

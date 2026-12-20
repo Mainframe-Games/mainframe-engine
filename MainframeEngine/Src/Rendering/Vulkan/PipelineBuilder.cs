@@ -410,7 +410,14 @@ internal static unsafe class PipelineBuilder
     }
 
     /// <summary>Points a uniform-buffer binding at a buffer range.</summary>
-    public static void WriteUniformBuffer(IVulkanContext ctx, DescriptorSet set, uint binding, in DescriptorBufferInfo info)
+    public static void WriteUniformBuffer(IVulkanContext ctx, DescriptorSet set, uint binding, in DescriptorBufferInfo info) =>
+        WriteBuffer(ctx, set, binding, info, DescriptorType.UniformBuffer);
+
+    /// <summary>Points a storage-buffer binding at a buffer range.</summary>
+    public static void WriteStorageBuffer(IVulkanContext ctx, DescriptorSet set, uint binding, in DescriptorBufferInfo info) =>
+        WriteBuffer(ctx, set, binding, info, DescriptorType.StorageBuffer);
+
+    private static void WriteBuffer(IVulkanContext ctx, DescriptorSet set, uint binding, in DescriptorBufferInfo info, DescriptorType type)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         fixed (DescriptorBufferInfo* p = &info)
@@ -420,7 +427,7 @@ internal static unsafe class PipelineBuilder
                 SType = StructureType.WriteDescriptorSet,
                 DstSet = set,
                 DstBinding = binding,
-                DescriptorType = DescriptorType.UniformBuffer,
+                DescriptorType = type,
                 DescriptorCount = 1,
                 PBufferInfo = p,
             };

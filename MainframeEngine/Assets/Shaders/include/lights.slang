@@ -7,6 +7,8 @@
 // Light probes (ADR 0170): with a LightProbeVolume bound (probesActive()), the ambient term is the sky around the bent
 // normal × the probes' sky visibility + their bounce light, and reflections are occluded by the visibility
 // (include/indirect.slang); without one, every path below is the one before ADR 0170.
+// Clustered lights (ADR 0306): after the UBO's lights (the shadowed ones), every loop adds the view's unshadowed point and
+// spot lights from the fragment's cluster (light_clusters.slang); none while the view has no clustered lights.
 // Cloud shadows (ADR 0297): every directional light is × cloudShadow (clouds.slang), its own factor after the shadow
 // opacity and outside the shadow-map test, so it holds without shadow maps and for the moon; 1 without clouds.
 #pragma once
@@ -18,6 +20,7 @@
 #endif
 
 #include "lights_data.slang"
+#include "light_clusters.slang"
 #include "environment.slang"
 #include "ambient_occlusion.slang"
 #include "indirect.slang"
@@ -76,6 +79,29 @@ float3 calcSpot(SpotLight l, float3 N, float3 V, float3 pos, float3 base, float 
     return l.colorInner.xyz * l.directionIntensity.w * (diff + spec * specular) * spot * atten * base * shadow;
 }
 
+// The view's clustered lights at worldPos (ADR 0306, light_clusters.slang): unshadowed, × `directAo`.
+float3 clusteredLightsBlinnPhong(float3 N, float3 V, float3 worldPos, float3 base, float specular, float shininess, float directAo)
+{
+    float3 result = float3(0.0);
+    uint2 range = clusterAt(worldPos);
+    for (uint k = 0u; k < range.y; k++)
+    {
+        SpotLight l = clusteredLight(range.x + k);
+        if (clusteredIsSpot(l))
+        {
+            result += calcSpot(l, N, V, worldPos, base, directAo, specular, shininess);
+        }
+        else
+        {
+            PointLight p;
+            p.positionRange = l.positionRange;
+            p.colorIntensity = float4(l.colorInner.xyz, l.directionIntensity.w);
+            result += calcPoint(p, N, V, worldPos, base, directAo, specular, shininess);
+        }
+    }
+    return result;
+}
+
 // Ambient + every light, each shadowed by its map when it has one (ShadowSystem decides which lights cast).
 // `specular` scales the Blinn-Phong highlight of exponent `shininess` (materials: StandardMaterial3D). `Ngeo` is the
 // geometric normal, used for the shadow receivers' normal offset (a normal-mapped N would make it noisy). The ambient
@@ -121,6 +147,8 @@ float3 shadeLightsBlinnPhong(float3 base, float3 N, float3 Ngeo, float3 worldPos
         shadow = lerp(1.0, shadow, lights.spot[i].outerPad.y) * directAo;
         result += calcSpot(lights.spot[i], N, V, worldPos, base, shadow, specular, shininess);
     }
+
+    result += clusteredLightsBlinnPhong(N, V, worldPos, base, specular, shininess, directAo);
 
     if (shadowsOn)
         result *= shadowCascadeTint(worldPos);
@@ -192,6 +220,26 @@ float3 pbrLight(PbrSurface s, float3 F0, float a2, float3 V, float NdotV, float3
     float3 diffuse  = s.albedo * (1.0 - s.metallic) * (1.0 - F);
     float3 specular = PI * pbrDistribution(NdotH, a2) * pbrVisibility(NdotV, NdotL, a2) * F;
     return (diffuse + specular) * radiance * NdotL;
+}
+
+// The view's clustered lights at worldPos for a PBR surface (ADR 0306): the UBO loops' attenuation and cone, no shadow,
+// × `directAo`. The water's light loop (water.slang) calls it too.
+float3 clusteredLightsPbr(PbrSurface s, float3 F0, float a2, float3 V, float NdotV, float3 worldPos, float directAo)
+{
+    float3 result = float3(0.0);
+    uint2 range = clusterAt(worldPos);
+    for (uint k = 0u; k < range.y; k++)
+    {
+        SpotLight l = clusteredLight(range.x + k);
+        float3 toLight = l.positionRange.xyz - worldPos;
+        float  dist    = length(toLight);
+        float3 L       = toLight / max(dist, 1e-4);
+        float  atten   = attenuate(dist, l.positionRange.w);
+        if (clusteredIsSpot(l))
+            atten *= spotCone(l, L);
+        result += pbrLight(s, F0, a2, V, NdotV, L, l.colorInner.xyz * l.directionIntensity.w * atten * directAo);
+    }
+    return result;
 }
 
 // Cook-Torrance (GGX, Smith height-correlated, Schlick Fresnel with F0 = lerp(0.04, albedo, metallic)) + Lambert ×
@@ -275,6 +323,8 @@ float3 shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos, float diffuseA
         float  atten    = attenuate(dist, l.positionRange.w) * spotCone(l, L);
         result += pbrLight(s, F0, a2, V, NdotV, L, l.colorInner.xyz * l.directionIntensity.w * atten * shadow);
     }
+
+    result += clusteredLightsPbr(s, F0, a2, V, NdotV, worldPos, directAo);
 
     if (shadowsOn)
         result *= shadowCascadeTint(worldPos);

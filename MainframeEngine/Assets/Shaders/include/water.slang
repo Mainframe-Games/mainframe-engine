@@ -193,6 +193,8 @@ float3 waterLights(float3 N, float3 Ngeo, float3 V, float3 worldPos, float rough
         result += pbrLight(s, F0, a2, V, NdotV, L, l.colorInner.xyz * l.directionIntensity.w * atten * shadow);
     }
 
+    result += clusteredLightsPbr(s, F0, a2, V, NdotV, worldPos, 1.0); // ADR 0306
+
     if (shadowsOn)
         result *= shadowCascadeTint(worldPos);
     return result;

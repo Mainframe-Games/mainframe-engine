@@ -39,4 +39,19 @@ internal static class ShaderLimits
 
     /// <summary>Decals one view applies (the nearest visible ones; bits of an instance's uint decal mask, G6.5).</summary>
     public const int MaxDecals = 32;
+
+    /// <summary>Unshadowed point and spot lights one view bins into its light clusters (the visible ones; 16-bit indices, ADR 0306).</summary>
+    public const int MaxClusteredLights = 2048;
+
+    /// <summary>Light cluster columns: the view's NDC x split evenly (ADR 0306).</summary>
+    public const int ClusterGridX = 16;
+
+    /// <summary>Light cluster rows: the view's NDC y split evenly (ADR 0306).</summary>
+    public const int ClusterGridY = 9;
+
+    /// <summary>Light cluster depth slices, spaced logarithmically between the near and far planes (ADR 0306).</summary>
+    public const int ClusterGridZ = 24;
+
+    /// <summary>Light indices in one view's cluster lists, every cluster together (ADR 0306).</summary>
+    public const int MaxClusterItems = 65536;
 }

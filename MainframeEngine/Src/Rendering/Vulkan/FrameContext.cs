@@ -325,7 +325,8 @@ internal struct ViewHistory
 /// <see cref="BrdfLut"/>; binding 5 the screen-space occlusion of the main view (ADR 0163, 0170:
 /// <c>include/ambient_occlusion.slang</c>: AO, the contact shadow, GTAO's bent normal; <see cref="SetAmbientOcclusion"/>,
 /// else a white 1×1 image); binding 6 the view's world's light probe volume (ADR 0170, <c>include/probes.slang</c>:
-/// <see cref="Probes"/>, else a 1×1×1 zero volume). Set 1 is the shadow
+/// <see cref="Probes"/>, else a 1×1×1 zero volume); binding 11 the view's clustered lights (ADR 0306,
+/// <c>include/light_clusters.slang</c>: a storage buffer <see cref="LightClusters"/> fills, else a zero header). Set 1 is the shadow
 /// set (<see cref="ShadowSystem"/> or the renderer's fallback); per-material data is set 2 and per-instance data
 /// comes from the instance buffer (or push constants).
 /// </summary>
@@ -375,6 +376,12 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly ulong[] _decalBuffers = new ulong[Slots * MaxViews]; // decal UBO bound at binding 8 (G6.5)
     private readonly long[] _decalAtlasIds = new long[Slots * MaxViews];  // decal atlas id bound at binding 9 (-1 = the fallback)
     private readonly GpuBuffer _noDecals;
+    // ADR 0306: the clustered lights per slot and view, allocated the first time the view has any; else _noClusters.
+    private readonly GpuBuffer?[] _clusterBuffers = new GpuBuffer?[Slots * MaxViews];
+    private readonly GpuBuffer _noClusters;
+    private readonly LightClusters _clusters = new();
+    private readonly Matrix4x4[] _clusterView = new Matrix4x4[MaxViews];       // the view and (jittered) projection
+    private readonly Matrix4x4[] _clusterProjection = new Matrix4x4[MaxViews]; // WriteCamera wrote this frame
     private readonly ViewHistory[] _history = new ViewHistory[MaxViews];
     private readonly GpuImage _blackCube;
     private readonly GpuImage _brdfLut;
@@ -426,6 +433,7 @@ public sealed unsafe class FrameContext : IDisposable
             new() { Binding = DecalAtlasBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = ScreenReflectionBinding, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = CloudFieldBinding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = ClusteredLightsBinding, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         SetLayout = PipelineBuilder.CreateSetLayout(ctx, bindings, "frame set 0");
         Span<DescriptorSetLayoutBinding> leanBindings = stackalloc DescriptorSetLayoutBinding[bindings.Length - SampledImageBindings];
@@ -442,6 +450,7 @@ public sealed unsafe class FrameContext : IDisposable
             new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = UniformBindings * sets },
             new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = ImageBindings * sets },
             new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = SampledImageBindings * sets },
+            new DescriptorPoolSize { Type = DescriptorType.StorageBuffer, DescriptorCount = sets },
         ], "frame set 0");
 
         // Image-based lighting: one linear, mipmapped, clamped sampler for the cubes and the LUT.
@@ -482,6 +491,9 @@ public sealed unsafe class FrameContext : IDisposable
         // Binding 8 without decals: a zeroed UBO (count 0; no instance has a decal bit). Binding 9: the white image.
         _noDecals = GpuBuffer.Create(ctx, DecalSelection.UboSize, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.Dynamic);
         _noDecals.MappedSpan.Clear();
+        // Binding 11 without clustered lights: a header whose light count is 0 (the shaders read nothing else).
+        _noClusters = GpuBuffer.Create(ctx, LightClusters.HeaderSize, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.Dynamic);
+        _noClusters.MappedSpan.Clear();
 
         for (var slot = 0; slot < Slots; slot++)
         {
@@ -507,6 +519,7 @@ public sealed unsafe class FrameContext : IDisposable
                     PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
                     PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
+                    PipelineBuilder.WriteStorageBuffer(ctx, set, ClusteredLightsBinding, _noClusters.Descriptor(0, LightClusters.HeaderSize));
                 }
                 _decalBuffers[index] = _noDecals.Handle.Handle;
                 _decalAtlasIds[index] = -1;
@@ -591,9 +604,16 @@ public sealed unsafe class FrameContext : IDisposable
     /// <summary>
     /// Set 0's cloud field binding (<c>cloudFieldMap</c> in <c>include/clouds.slang</c>, ADR 0297): <see cref="CloudField.Texels"/>
     /// with a linear, repeating sampler, so the cloud shadow and the sky's layer cost one hardware bilinear tap instead of
-    /// the noise. Binding 10 is the screen-space reflections' (ADR 0299); 11 is free.
+    /// the noise. Binding 10 is the screen-space reflections' (ADR 0299); 11 the clustered lights' (ADR 0306).
     /// </summary>
     public const uint CloudFieldBinding = 12;
+
+    /// <summary>
+    /// Set 0's clustered lights binding (<c>clusterData</c> in <c>include/light_clusters.slang</c>, ADR 0306): a storage
+    /// buffer with the view's unshadowed point and spot lights binned into froxels (<see cref="LightClusters"/>), or a
+    /// header with no lights.
+    /// </summary>
+    public const uint ClusteredLightsBinding = 11;
 
     /// <summary>The baked cloud field bound at <see cref="CloudFieldBinding"/> (every set 0, the sky captures' too).</summary>
     internal DescriptorImageInfo CloudFieldDescriptor => _cloudField.Descriptor;
@@ -1002,6 +1022,10 @@ public sealed unsafe class FrameContext : IDisposable
         }
         _buffers[_ctx.FrameSlot].Write(data, (ulong)CurrentView * _viewStride);
         _cameraFrame[index] = _ctx.FrameNumber;
+        _clusterView[current] = view;
+        _clusterProjection[current] = data.Projection;
+        if (_clusterBuffers[index] is { } clusters)
+            LightClusters.WriteEmpty(clusters.MappedSpan); // until WriteLights bins this frame's lights for this camera
     }
 
     /// <summary>Writes the lights block for this frame and view.</summary>
@@ -1018,6 +1042,31 @@ public sealed unsafe class FrameContext : IDisposable
         var offset = (int)((ulong)CurrentView * _viewStride + _lightsOffset);
         lights.WriteUbo(_buffers[_ctx.FrameSlot].MappedSpan.Slice(offset, LightEnvironment.UboSize), cameraPosition, shadows, directLights);
         _lightsFrame[Index] = _ctx.FrameNumber;
+        WriteClusters(lights, directLights);
+    }
+
+    // ADR 0306: bins the unshadowed lights for the camera WriteCamera wrote this frame. The view's buffer is made (and
+    // bound at binding 11) the first time it has any; the slot's earlier frame has finished, so the set is not in use.
+    private void WriteClusters(LightEnvironment lights, bool directLights)
+    {
+        var index = Index;
+        var buffer = _clusterBuffers[index];
+        var camera = _cameraFrame[index] == _ctx.FrameNumber;
+        if (buffer is null)
+        {
+            if (!directLights || !camera || !LightClusters.HasCandidates(lights))
+                return;
+            buffer = GpuBuffer.Create(_ctx, LightClusters.BufferSize, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.Dynamic);
+            _clusterBuffers[index] = buffer;
+            PipelineBuilder.WriteStorageBuffer(_ctx, _sets[index], ClusteredLightsBinding, buffer.Descriptor(0, LightClusters.BufferSize));
+            PipelineBuilder.WriteStorageBuffer(_ctx, _leanSets[index], ClusteredLightsBinding, buffer.Descriptor(0, LightClusters.BufferSize));
+        }
+
+        var view = CurrentView;
+        if (directLights && camera)
+            _clusters.Build(lights, _clusterView[view], _clusterProjection[view], buffer.MappedSpan);
+        else
+            LightClusters.WriteEmpty(buffer.MappedSpan);
     }
 
     /// <summary>Writes the camera block unless something already did this frame (for the current view).</summary>
@@ -1095,6 +1144,9 @@ public sealed unsafe class FrameContext : IDisposable
         _noMacro.Dispose();
         _cloudField.Dispose();
         _noDecals.Dispose();
+        _noClusters.Dispose();
+        foreach (var clusters in _clusterBuffers)
+            clusters?.Dispose();
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_iblSampler));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_pool));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(SetLayout));
