@@ -4,7 +4,8 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Two-bone IK (G1c): an upper bone and a hinge (thigh and shin, upper arm and forearm) reaching for a target, the middle
-/// joint kept in the plane of the root, the target and a pole. Shared by the pose baker and, later, the editor's IK handles.
+/// joint kept in the plane of the root, the target and a pole. Shared by the pose baker and the runtime
+/// <see cref="TwoBoneIk3D"/> node.
 /// </summary>
 public static class TwoBoneIk
 {

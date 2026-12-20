@@ -174,7 +174,7 @@ repo's `just forest` runs `Forest Demo.app`).
   (library `.mfres` write and the `.mfmeta` `libraries` link the importer reads); G1.14: `ClipDescriber` (clips read back
   in canonical terms), `PoseEditScript` + `PoseScriptParser.ParseEdit`, `PoseEditor` (edits on top of the keys), `TrackKeys`; G1.15: `AnimationChecks` (ground, foot slide, range, flips,
   spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances));
-  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D}.cs`; compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
+  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
   glTF/FBX import (ADR 0208). See `docs/design/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;
@@ -201,7 +201,7 @@ repo's `just forest` runs `Forest Demo.app`).
   nodes (`StaticBody*`, `RigidBody*`, `CharacterBody*`, `Area*`), `CollisionShape*`, shape resources, queries; joints
   (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; `Generic6DofJoint3D` on the engine's own Jitter2
   constraints in `3D/Constraints/`, ADR 0234) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
-  `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212, `docs/design/physics-joints.md`)
+  `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/design/physics-joints.md`)
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)

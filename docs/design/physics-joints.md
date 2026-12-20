@@ -4,7 +4,8 @@ The current state of G9 ([milestones](../milestones.md#physics-and-paths-)): joi
 (2D) with limits, motors, springs and breaking; their debug draw and editor gizmo; rigid-part ragdolls
 (`Ragdoll3D`); skeleton ragdolls (`PhysicalBone3D`, `PhysicalBoneSimulator3D`) and the editor's Create physical
 skeleton; limit handles in the editor's viewport (G9.7); `MotorJoint2D` (G9.10a); `Generic6DofJoint3D` on the engine's
-own Jitter2 constraints (G9.10b); active ragdolls (G9.10c). G9 is complete. Decisions: [ADR 0201](../../memory/decisions/0201-2d-joints-on-box2d.md) (the first 2D joints),
+own Jitter2 constraints (G9.10b); active ragdolls (G9.10c); drives and partial simulation on `Ragdoll3D` (issue #313,
+[ADR 0311](../../memory/decisions/0311-ragdoll-drives-from-node-writes.md)). G9 is complete. Decisions: [ADR 0201](../../memory/decisions/0201-2d-joints-on-box2d.md) (the first 2D joints),
 [ADR 0211](../../memory/decisions/0211-3d-joints-on-jitter2.md) (3D joints, the other 2D joints, breaking, editor) and
 [ADR 0212](../../memory/decisions/0212-ragdolls-and-physical-bones.md) (ragdolls); the limit handles use the G7.3 handle
 API ([ADR 0213](../../memory/decisions/0213-viewport-tools-gizmo-resources-handles.md)). [ADR 0234](../../memory/decisions/0234-engine-owned-jitter2-constraints.md) records the custom constraints and
@@ -224,17 +225,54 @@ siblings because a parent's physics pose write teleports body children. Visuals 
 
 | Member | Notes |
 |---|---|
-| `Simulating` | Off: the parts are held kinematic and follow their nodes (an `AnimationPlayer` or code moves them; they push what they touch). Saved |
+| `Simulating` | Some parts are dynamic. Off: the parts are held kinematic and follow their nodes (an `AnimationPlayer` or code moves them; they push what they touch). Setting it starts or stops every part. Saved |
 | `ExcludePartCollisions` | Default true: the parts never collide with each other, joined or not |
-| `StartSimulation()` | Parts dynamic, each with the velocity of its last kinematic move; `SimulationStarted` |
-| `StopSimulation()` | Parts held kinematic where they are; `SimulationStopped` |
+| `StartSimulation()`, `StartSimulation(parts)` | Every part (or the listed ones) dynamic, each with the velocity of its last kinematic move; `SimulationStarted` when the first parts start |
+| `StopSimulation()`, `StopSimulation(parts)` | Every part (or the listed ones) held kinematic where it is; `SimulationStopped` when the last ones stop |
+| `IsPartSimulating(part)` | |
 | `ApplyImpulse(part, impulse, position)`, `GetParts(list)` | |
+| "Drive" group | `DriveStrength`, `HoldStrength`, `HoldPart` and their frequencies and caps: [Ragdoll drives](#ragdoll-drives-and-partial-simulation) |
 
 Holding is run-time state (`RigidBody3D.HeldKinematic`, internal): the parts' saved `Mode` is untouched. Held bodies are
 not interpolated, so moving their nodes every frame becomes exact kinematic velocities. Joints between two held parts
 wait and come back, at their authored frames, when the simulation starts. Exclusion is a group id shared by the parts
 (`CollisionObject3D.ExclusionGroup`), checked by the broad-phase filter. A part that leaves the ragdoll (removed,
 reparented: a dismembered arm) drops both and is an ordinary body again; one that is added picks them up.
+
+### Ragdoll drives and partial simulation
+
+Issue #313 ([ADR 0311](../../memory/decisions/0311-ragdoll-drives-from-node-writes.md)), for hit reactions on box-limbed
+characters with no `Skeleton3D`: shot in the knee, one leg goes limp and the body drops onto it, then the leg recovers;
+shot in the shoulder, the arm swings back and returns. Unreal's physical animation component is the model (orientation
+strength, max torque, a strength multiplier, simulating the bodies below a bone).
+
+| `Ragdoll3D` ("Drive" group) | Default | Notes |
+|---|---|---|
+| `DriveStrength` | 0 | 0–1: every joint between two parts pulls their relative rotation towards the animated one. 0 is a passive ragdoll |
+| `DriveFrequency`, `DriveDampingRatio`, `DriveMaxTorque` | 30 Hz, 1, 200 N·m | At full strength |
+| `HoldStrength` | 0 | 0–1: `HoldPart`, while it simulates, towards its animated world pose |
+| `HoldPart` | empty | The held part (empty: the first part) |
+| `HoldFrequency`, `HoldDampingRatio`, `HoldMaxForce`, `HoldMaxTorque` | 15 Hz, 1, 2 000 N, 500 N·m | At full strength |
+
+- **Partial simulation:** `StartSimulation([shin, foot])` simulates one leg while the others stay kinematic and keep
+  following their nodes; the drive at the knee then works against the animated thigh.
+- **The animated pose** of a simulating part is what code or an `AnimationPlayer` last wrote to its own node: while a
+  part simulates, a write to its position or rotation does not move the body (it is not a teleport, as it was before
+  ADR 0311). `RigidBody3D.KeepsAnimatedPose` (internal) keeps it, per component (a rotation-only track leaves the position
+  as it was), and `RestorePhysicsPose` puts the physics pose back: the ragdoll calls it before each step and in
+  `OnProcess` at `ProcessPriority` 1000 (after the `AnimationPlayer`), so what is drawn is the body. Code that must move a
+  simulating part calls `RigidBody3D.Teleport`. A kinematic part's animated pose is its node's.
+- **Drives:** one internal `BoneDrive3D` per joint between two parts (anchored at the joint, frames from the ready pose;
+  no owner: not saved) and one hold, created when the ragdoll is ready (not in the editor's edit mode). Every step while
+  some part simulates, each drive's target is the parts' animated relative rotation (they are siblings, so no world
+  transform is needed) and the hold's target is the held part's animated pose times the ragdoll's transform. A drive
+  between two held parts is off. Strengths are read every step: fade `DriveStrength` to 0 and back to buckle and recover.
+- **Stiffness** follows the bodies, as for physical bones: a hold's is the held part's mass × (2π·frequency)², so a light
+  held part lets a long limb sag (the tests hold a 10 kg torso).
+- **Moving the ragdoll node** still teleports its simulating parts, even when a part's node was also written that frame
+  (the restore compares the parent's pose and teleports).
+- **Not done:** per-part drive strengths (simulate only the limb you want driven instead), a physics blend weight (the
+  parts are the visuals: there is no separate animated pose to blend with).
 
 ### `PhysicalBone3D` and `PhysicalBoneSimulator3D`
 
@@ -342,7 +380,9 @@ nothing.
   limits, per-axis angular limits, an angular motor, a spring's period, a live mode change, breaking, a round trip, and a
   multi-threaded deterministic scene that steps the same twice), `JointBreakTests`, `Physics2DJointTests` (every 2D type, `Enabled`, pin
   springs; the motor joint's offsets, world-axes velocity, friction, hertz 0, live offset, `Enabled` and breaking),
-  `Ragdoll3DTests`, `PhysicalBonesTests`, `DebugDrawTests` (`DebugDrawJoints`, the motor joint's target), and allocation
+  `Ragdoll3DTests`, `RagdollDriveTests` (one limb simulated against the animated rest, buckle and recover, writes that
+  are targets not teleports, a held torso, the ragdoll moved the frame a part was written, and a 0 B gate),
+  `PhysicalBonesTests`, `DebugDrawTests` (`DebugDrawJoints`, the motor joint's target), and allocation
   gates (`JointAllocationTests`: 370 3D joints, 50 of them 6-DOF; the 2D gate has one joint of each type, the motor joint's offset changed
   every frame).
 - **Editor** (`JointEditorTests`, the 6-DOF handles in `JointHandleTests`): warnings, body-only pickers, Swap A/B undo, Rebuild, Create physical skeleton as one

@@ -59,6 +59,31 @@ Code: [`Src/Animation/`](../../MainframeEngine/Src/Animation/) (`Animation`, tra
   ragdolls (G9.10c, ADR 0235) pull the simulated bodies towards the animated pose with drives and holds, so the
   character keeps its pose under physics ([Active ragdolls](physics-joints.md#active-ragdolls)).
 
+## Runtime IK: `TwoBoneIk3D`
+
+Issue #313 ([ADR 0311](../../memory/decisions/0311-ragdoll-drives-from-node-writes.md)), Godot's `TwoBoneIK3D`: a node
+that, every frame after the animation, turns a chain's root and middle joint so its end reaches a target, the middle
+joint bending towards a pole. It plants a foot while kneeling or on stairs, or reaches a hand for a rail.
+
+| Member | Notes |
+|---|---|
+| `Target` | The node the end reaches for (its global position) |
+| `Pole` | The node the middle joint bends towards; empty keeps the bend of the animated pose |
+| `Influence` | 0–1: the animated pose (0) to the solved one (1) |
+| `UseTargetRotation` | The end also takes the target's rotation (a planted foot staying flat) |
+| `Root`, `Middle`, `End` ("Nodes") | A chain of `Node3D`s, each below the one before (other nodes may sit between): box-limbed characters without a skeleton |
+| `RootBone`, `MiddleBone`, `EndBone` ("Skeleton") | Bones, when the node is a child of a `Skeleton3D` (used instead of the nodes) |
+| `DistanceToTarget`, `Solve()` | How far the end was left from the target (out of reach); `Solve` runs it now |
+
+- **Math:** `TwoBoneIk.SolveMid` (G1c's pose baker's), then each joint turns by the shortest arc (its own twist is kept),
+  the middle joint after the root has moved; `Influence` takes that fraction of each turn. A target out of reach
+  straightens the chain towards it.
+- **No feedback:** a joint whose rotation still equals what the last solve wrote was not re-posed by the animation (no
+  track, a paused player), so it is solved from its stored animated rotation, as `PhysicalBoneSimulator3D` keeps its
+  animated poses. A partial influence is then stable frame after frame.
+- **Order:** `ProcessPriority` 900, after the `AnimationPlayer` and before a `PhysicalBoneSimulator3D` (1000); in the
+  editor only inside a running Simulate. 0 B per frame.
+
 ## AnimationPlayer
 
 `Animation` (resource; name = `ResourceName`): `Length`, `LoopMode` (`None`, `Linear`, `PingPong`), `Step` (the
@@ -507,6 +532,9 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
   values, cubic and transitions, loop wrap, bezier, method keys across loops, backwards and ping-pong, deferred and
   immediate, audio keys, blend times, sync state, value crossfades, `.mfres` round trip, 0 B over 1 000 nodes). Generator:
   `AnimationMethodsGetInvokersAndInvalidOnesAreReported` (MFG011). Benchmark: `AnimationBenchmarks`.
+- **Runtime IK** (`TwoBoneIk3DTests`): a node chain reaching its target with the knee towards the pole and the bones'
+  lengths kept, a target out of reach, a partial influence that does not feed on itself and a re-posed hip, influence 0
+  and the target's rotation, skeleton bones, and 0 B a frame.
 - **Authoring** (`Tests/MainframeEngine.Tests/Animation/Authoring/`, G1c): `PoseScriptParserTests`, `TwoBoneIkTests`,
   `PoseBakerTests`, `PoseLibraryTests` (G1.13), `ClipDescriberTests` (the baked jump's angles, contacts, eases and partial
   keys read back; a hand-made clip; the text), `PoseEditScriptParserTests` (every edit error names its path) and
@@ -541,7 +569,7 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 
 ## Known issues
 
-- No blend trees, IK or morph targets ([Animation graph](future/animation-graph.md),
+- No blend trees, IK beyond the two-bone `TwoBoneIk3D` or morph targets ([Animation graph](future/animation-graph.md),
   [Animation authoring](future/animation-authoring.md)).
 - The panel has no curve view for bezier tracks (their handles are edited as data), no copy/paste or duplicate of keys,
   no play-backwards button and no track filter; tracks are added from the inspector's key buttons, K and the method and
