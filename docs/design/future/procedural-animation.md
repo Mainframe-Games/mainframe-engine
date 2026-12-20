@@ -257,9 +257,10 @@ MOTH's robots and the `Ragdoll3D` mannequin are humanoids whose joints are `Node
 A `Resource` (`.mfres`) of numbers, in canonical units (metres, degrees, seconds), scaled by the rig's leg length so one
 style fits a child and an adult (Froude scaling: cadence ∝ √(g / leg length)):
 
-- **Speed range**, **`DefaultSpeed`** (walk 1.4 m/s, run 3.5, sneak 0.8 for a 0.9 m leg) and, as curves over speed:
-  **stride length** and **cadence** (they multiply to the speed, so a curve for one gives the other); **duty factor**
-  (fraction of the cycle a foot is down: above 0.5 a walk with double support, below 0.5 a run with a flight phase).
+- **Speed range**, **`DefaultSpeed`** (walk 1.4 m/s, run 3.5, sneak 0.8 for a 0.9 m leg) and, over speed: **cadence**
+  (`Cadence · (speed / DefaultSpeed)^CadenceExponent`) and so the **cycle length** (speed / cadence: they always multiply
+  to the speed); **duty factor** from `DutyFactorAtMin` to `DutyFactorAtMax` across the range (fraction of the cycle a
+  foot is down: above 0.5 a walk with double support, below 0.5 a run with a flight phase).
 - **Foot:** swing height, heel-strike pitch, toe-off pitch, the swing curve's ease, foot spacing (track width), toe-out.
 - **Pelvis:** height (from leg length), bob (twice per cycle, phase-locked to mid-stance), sway (once per cycle), yaw
   and roll ranges, forward tilt by speed.
@@ -270,12 +271,13 @@ style fits a child and an adult (Froude scaling: cadence ∝ √(g / leg length)
   and a descent shorter and held back, not only the same walk with IK on it (Rockstar's horse team found IK alone looked
   wrong on slopes; see [Research](#how-rockstar-does-it)).
 - **Limits:** acceleration, deceleration, turn rate, and turn-on-spot step angle.
-- **Asymmetry** (0–1, default 0): favours the node's `HurtLeg`. At 1 that leg's stance is half as long as the other's,
-  its step half as long, its knee bend in stance halved (held stiff), and the pelvis drops towards it in its swing; the
-  body slows to keep stride × cadence equal to speed. The built-in `limp` style is a slow walk at asymmetry 0.6.
+- **Asymmetry** (0–1, default 0): favours the node's `HurtLeg`. The hurt foot touches down 0.25 × asymmetry of a cycle
+  late, so its stance is shorter (under half the other's at 1) and the healthy leg's step is short and quick; the hurt
+  knee stays stiff in stance (`KneeStiffness`) and the pelvis dips onto it while it bears weight. Stride × cadence stays
+  the speed. The built-in `limp` style is a slow walk at asymmetry 0.6.
 
-Every angle stays inside `HumanoidLimits`. Built-in `walk`, `run`, `sneak` and `limp` styles ship with the engine
-content.
+Every angle stays inside `HumanoidLimits`. Built-in `walk`, `run`, `sneak` and `limp` styles are made in code
+(`GaitStyle.Create(Gait)`); a game saves its own as `.mfres`.
 
 ### Each frame
 
@@ -441,8 +443,9 @@ start from the recorder's synthetic clips and `mfe`-baked clips, then take captu
 - Given that robot with `WriteMask = Legs | Pelvis`, when game code writes the torso, head and shoulders every frame,
   then those nodes keep the game's writes and the legs and pelvis follow the gait. Test: `WriteMaskLeavesTheRestToTheGame`.
 - Given `Request("limp")` and `HurtLeg = Right` at the style's speed, when the character walks for 10 s, then the right
-  foot's stance is shorter than the left's by at least 25 % and its step shorter by at least 20 %, cadence × mean stride
-  matches the body's speed within 5 %, and planted feet still move less than 2 cm. Test: `LimpFavoursTheHurtLeg`.
+  foot's stance is shorter than the left's by at least 25 % and the left (healthy) foot's step is shorter than the right's
+  by at least 20 % (the healthy leg swings through quickly to unload the hurt one, as in an antalgic gait), cadence × mean
+  stride matches the body's speed within 5 %, and planted feet still move less than 2 cm. Test: `LimpFavoursTheHurtLeg`.
 - Given a walking character, when each foot lands, then `FootPlanted` fires once with the planted position and the
   ground normal. Test: `FootPlantedFiresOncePerStep`.
 - Given `MoveTo(p, 0.3)` on a point 6 m away, when the character arrives, then it stops within 0.3 m of p and `Arrived`
@@ -554,9 +557,9 @@ That is roughly 5–10 µs per full-detail character on one core, so 100 charact
 ## Task list
 
 - [ ] **G1g.1 Walk, run and turn on uneven ground** (≈ 2 weeks)
-  - [ ] a. `HumanoidRig.ApplyPose`/`ReadPose` 0 B overloads; `HumanoidPose` reused; the rig over `Node3D` joints
+  - [x] a. `HumanoidRig.ApplyPose`/`ReadPose` 0 B overloads; `HumanoidPose` reused; the rig over `Node3D` joints
         (rest frames, end points, writes).
-  - [ ] b. `GaitStyle` + built-in `walk`, `run`, `sneak`, `limp` (asymmetry); `GaitCore` (phase, footsteps, pelvis,
+  - [x] b. `GaitStyle` + built-in `walk`, `run`, `sneak`, `limp` (asymmetry); `GaitCore` (phase, footsteps, pelvis,
         upper body) with unit tests.
   - [ ] c. `ProceduralLocomotion3D`: requests, `DriveBody`, probes, foot planting, leg IK, turns in place, stop,
         `MoveTo`, signals, warnings, `Joints` binding, `WriteMask`, `HurtLeg`.

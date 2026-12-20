@@ -27,38 +27,39 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
 
 ### Phase a: the rig (PR 1)
 
-- [ ] a1. `HumanoidRig` reads and writes through an internal joint source (count, parent, rest local and global, find,
+- [x] a1. `HumanoidRig` reads and writes through an internal joint source (count, parent, rest local and global, find,
   pose get/set, global scale, save/restore): `SkeletonJoints` (today's behaviour) and `NodeJoints`. No behaviour change
   for skeletons. Verified by: every existing `Tests/MainframeEngine.Tests/Animation/Humanoid` and `Authoring` test passes
   unchanged.
-- [ ] a2. 0 B `ApplyPose(HumanoidPose)` and `ReadPose(HumanoidPose into)`: scratch arrays owned by the rig, no lambdas.
+- [x] a2. 0 B `ApplyPose(HumanoidPose)` and `ReadPose(HumanoidPose into)`: scratch arrays owned by the rig, no lambdas.
   Verified by: `HumanoidRigAllocationTests.ApplyAndReadPoseAllocateNothing` (`AllocationGate.SmallestWindow`), and the
   old `ReadPose()` returns the same angles as the new overload.
-- [ ] a3. `HumanoidRig(Node3D jointsRoot, HumanoidNodeMap map)`: joints are the mapped nodes and their ancestors up to
+- [x] a3. `HumanoidRig(Node3D jointsRoot, HumanoidNodeMap map)`: joints are the mapped nodes and their ancestors up to
   the root; rest = local transforms at construction; a leg with no `Foot` node gets a virtual end joint at
   `LegEndOffset` (lower-leg local; default the upper leg's length along hip→knee) whose writes are dropped. Required:
   hips, both upper and lower legs. Verified by: `NodeRigTests` on a MOTH-shaped `NodeRobot` built in code
   (`Tests/MainframeEngine.Tests/TestAssets/NodeRobot.cs`): proportions (leg length 0.86 m ± 1 cm), a canonical pose
   applied then read back within 0.5° per joint, a knee flex of 60° bends the `Knee` node 60° about its hinge, and a
   missing required joint throws naming it.
-- [ ] a4. `HumanoidMap` detection over a node hierarchy (`HumanoidMap.Detect(Node3D root, …)`: the detector's names,
+- [x] a4. `HumanoidMap` detection over a node hierarchy (`HumanoidMap.Detect(Node3D root, …)`: the detector's names,
   parents and positions read from `Node3D`s, keyed by path relative to the root). Verified by:
   `NodeRigTests.DetectsTheNodeRobotsLegsByStructure` (hips, upper and lower legs found on `NodeRobot`).
-- [ ] a5. Docs: `docs/design/animation.md` (humanoid rigs of nodes), AGENTS.md if a file moves. PR 1.
+- [x] a5. Docs: `docs/design/animation.md` (humanoid rigs of nodes), AGENTS.md if a file moves. PR 1.
 
 ### Phase b: the gait core (PR 2)
 
-- [ ] b1. `Src/Animation/Procedural/`: `Foot`, `GaitStyle` (`Resource`, `.mfres`; speed range, `DefaultSpeed`, stride and
+- [x] b1. `Src/Animation/Procedural/`: `Foot`, `GaitStyle` (`Resource`, `.mfres`; speed range, `DefaultSpeed`, stride and
   cadence over speed, duty factor, foot, pelvis, upper body, slope, limits, `Asymmetry`), built-in `walk`, `run`,
-  `sneak`, `limp` under `MainframeEngine/Assets/Animation/Gaits/`. Verified by: `GaitStyleTests` (round-trip through
+  `sneak`, `limp` under `MainframeEngine/Assets/Animation/Gaits/` (built in code instead, `GaitStyle.Create(Gait)`: no
+  content path to resolve, and a game saves its own `.mfres`). Verified by: `GaitStyleTests` (round-trip through
   `ResourceSaver`/`ResourceLoader`, the built-ins load, stride × cadence = speed within 1 %).
-- [ ] b2. `GaitCore` (structs only, no nodes): phase, stance windows per foot with asymmetry, style blend by speed at the
+- [x] b2. `GaitCore` (structs only, no nodes): phase, stance windows per foot with asymmetry, style blend by speed at the
   same phase, Froude scaling by leg length, landing prediction (velocity × swing time turned by the yaw rate + track
   offset), pelvis height/bob/sway/lean (atan(a / g)), spine counter-rotation, arm swing, head stabilisation, all clamped
   to `HumanoidLimits`. Verified by: `GaitCoreTests` (phase continuous across a walk→run change; duty factor < 0.5 within
   one run cycle; leg-length scaling ±5 %; landing point on a turn; lean within 2° of atan(a / g); limp stance and step
   ratios), and a 0 B check of `GaitCore.Step`.
-- [ ] b3. Docs: proposal task list ticks only (the design page comes with the node). PR 2.
+- [x] b3. Docs: proposal task list ticks only (the design page comes with the node). PR 2.
 
 ### Phase c: the node (PR 3)
 
