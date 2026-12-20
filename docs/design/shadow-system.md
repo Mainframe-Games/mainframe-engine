@@ -493,6 +493,24 @@ The limits cap the per-light settings below; they never raise them.
 any time (the planner re-packs the atlas and re-creates maps whose size changed); `Off` must be chosen before visuals
 create GPU resources, like `ShadowsEnabled`.
 
+**Per view (issue #303).** `Camera3D.ShadowQualityLimit` (default `High`, exported) lowers the level for the view the
+shadow pass draws for: `RenderServer.RenderShadows` applies `ViewShadowQuality(ShadowQuality, camera)`, the lower of
+the project's level and the limit of that view's current camera (a `SceneViewport.CameraOverride`, the editor's, has
+none). A camera only lowers the level, so the player's settings-menu choice stays the ceiling; `Off` is refused (the
+shadow system cannot be removed per view). The shadow system changes only when the applied level does, so settings
+changed by hand on `RenderServer.Shadows` are kept until then. Unreal has no per-camera shadow level (its scalability
+groups, `sg.ShadowQuality` with `r.Shadow.MaxResolution` and `r.Shadow.CSM.MaxCascades`, are global); HDRP's per-camera
+frame settings, which can only turn off what the pipeline asset allows, are the model for "a view lowers, never raises".
+A switch costs what a `ShadowQuality` change costs: the filter, cascade count and contact shadows change in place, maps
+whose size changes are re-created once.
+
+**Capped settings are logged (issue #303).** When a limit overrides a light's setting, the planner logs one warning
+naming the light type, the setting, its value and the limit: `ShadowResolution` above `ResolutionLimit` (every light;
+half the resolution for a secondary directional light), and for the cascaded sun `CascadeCount` above `CascadeLimit`,
+an `AngularDistance` without the `Pcss` filter, and `ContactShadows` while `ShadowSystem.ContactShadows` is off. Each
+cap is logged once per light (`Light.LoggedShadowCaps`), also when it comes from a default (a default sun's 4 cascades
+under `Medium`); per-kind size clamps (cube faces, cascade layers) are not quality caps and are not logged.
+
 Per-light settings live on `Light`, exported on `Light3D` and saved in scenes when they differ from the defaults:
 
 | Setting | Lights | Default | Range |
@@ -605,6 +623,9 @@ Before M4, 116 MiB was allocated whatever the lights.
 - Offscreen views (`SubViewport`) of other worlds have no shadows, except one view with `SubViewport.Shadows` while the
   main world has no visuals (the editor): `RenderServer.RenderShadows` then plans and draws the maps for that view's
   world and camera instead.
+- Shadow quality changes per view (`Camera3D.ShadowQualityLimit`) but not with distance inside one view: a game that
+  wants a coarser level far from the scene sets the camera's limit from its distance (with a margin, so maps are not
+  re-created back and forth).
 - Point lights past the fourth shadowed one, and atlas tiles that do not fit at the minimum size, light without a
   shadow (no warning).
 - PCSS reads the stored depth with the raster slope bias: at a caster's steep side faces the blockers look nearer the
