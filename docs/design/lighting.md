@@ -29,10 +29,17 @@ that wrap these light objects and register them with their world's `LightEnviron
 | `MaxDirectional` | 4 |
 | `MaxPoint` | 16 |
 | `MaxSpot` | 8 |
+| `ShaderLimits.MaxClusteredLights` | 2048 (unshadowed lights in view, [clustered](#clustered-lights)) |
 
 - `AddLight(Light)` routes the light by its runtime type. Unknown subclasses are ignored.
   `RemoveLight(Light)` removes it (light nodes do both on enter/exit); `Count` counts every light.
 - Lists (`DirectionalLights`, `PointLights`, `SpotLights`) are `internal`.
+- **Shadowed lights in the UBO, unshadowed ones clustered**
+  ([ADR 0306](../../memory/decisions/0306-clustered-lights.md)): the UBO and the shadow planner take only lit lights
+  with `CastsShadows`. Lit point and spot lights with `CastsShadows = false` are shaded through the
+  [light clusters](#clustered-lights), as many as are in view, and never take a UBO slot. The selection below ranks the
+  casters only; the UBO prefix is kept right even without a selection (`ShadedPointCount` moves the lights the UBO cannot
+  hold after the ones it can, each in its order).
 - **Nearest-light selection** ([ADR 0217](../../memory/decisions/0217-nearest-light-selection.md)): when a world has
   more point or spot lights than `MaxPoint`/`MaxSpot`, `SelectLights(cameraPosition)` reorders that list in place so
   the lights nearest the camera come first; the UBO and the shadow planner take the first `MaxPoint`/`MaxSpot`, so they
@@ -81,6 +88,65 @@ the shading loops from `include/lights.slang`. The render server sets `LightEnvi
 | 48 | `DirLight dir[4]` | `{dir.xyz, intensity}`, `{color.xyz, shadowOpacity}` |
 | 176 | `PointLight point[16]` | `{pos.xyz, range}`, `{color.xyz, intensity}` |
 | 688 | `SpotLight spot[8]` | `{pos.xyz, range}`, `{dir.xyz, intensity}`, `{color.xyz, cos(inner)}`, `{cos(outer), shadowOpacity, pad×2}` |
+
+## Clustered lights
+
+[ADR 0306](../../memory/decisions/0306-clustered-lights.md), issue #301. Unshadowed point and spot lights are binned per
+view into a froxel grid, so a pixel shades only the lights whose volume reaches its cluster: hundreds to thousands of small
+lights (street lamps, headlights, signs) cost what the ones on screen cost, not the total. Shadowed lights keep the UBO.
+
+| Part | Where |
+|---|---|
+| Binning (CPU) | `LightClusters` ([LightClusters.cs](../../MainframeEngine/Src/Lighting/LightClusters.cs)), one per `FrameContext` |
+| Buffer | set 0 binding 11 (`FrameContext.ClusteredLightsBinding`), a storage buffer per frame slot and view, made the first time the view has clustered lights; else a 128-byte header with no lights |
+| Shaders | `include/light_clusters.slang` (`clusterAt`, `clusteredLight`); the loops `clusteredLightsBlinnPhong` and `clusteredLightsPbr` in `include/lights.slang`, called by both shading models and the water's light loop |
+| Limits | `limits.json`: `MAX_CLUSTERED_LIGHTS` 2048, `CLUSTER_GRID_X/Y/Z` 16 × 9 × 24, `MAX_CLUSTER_ITEMS` 65536 |
+
+How it works:
+
+- **Grid.** 16 × 9 × 24 clusters (Doom 2016's 16 × 8 × 24, one more row for 16:9). x and y split the view's NDC evenly
+  (about 120 px tiles at 1080p); z splits view depth logarithmically between the near plane and the far plane (capped at
+  `LightClusters.MaxSliceDepth`, 10 km: the last slice then reaches to the far plane).
+- **Bounds.** A point light's sphere is its range; a spot light's is the smallest sphere around its cone (Wronski, "Cull
+  that cone"). For each depth slice the sphere reaches, the widest cross-section inside the slice gives a view-space box
+  whose 8 corners, projected with the view's jittered projection, give the tiles (Persson's per-slice bounds). The box is
+  conservative, so a fragment a light reaches always finds it in its cluster (`LightClusterTests` checks this against the
+  shader's lookup). The same code works for orthographic cameras.
+- **Lists.** A counting sort: pass 1 gives each visible light its index and data and counts the lights per cluster, a
+  prefix sum gives the offsets, pass 2 writes 16-bit indices. Each cluster record is `offset | count << 20`.
+  Allocation-free (`ABuildAllocatesNothing`, the render test's allocation gate).
+- **Lookup.** The shaders find a fragment's cluster from its world position with the header's view-projection and depth
+  row, so no shading function takes a screen position. A view without clustered lights reads a count of 0 and skips the
+  loop: its frames are the ones before.
+- **Shading.** The UBO loops' terms: `attenuate`, `spotCone`, Blinn-Phong `calcPoint`/`calcSpot` or PBR `pbrLight`, no
+  shadow, × the direct-light AO (`ssaoDirect`). The water's specular glints include them.
+- **When.** `FrameContext.WriteCamera` keeps the view's matrices; `WriteLights` (from `Begin`) bins with them, so every
+  view (sub-viewports, sky captures) has its own lists. Binning costs about 8 projections per light per depth slice it
+  covers, on the main thread.
+
+Buffer layout (bytes): 0 the view-projection (16 floats, row-major), 64 the depth row (view depth = dot(world, 1)), 80
+(log2 slice scale, bias, 0, 0), 96 the light count (uint); 128 the lights, 64 bytes each in the `SpotLight` layout
+(`outerPad.y` = 1 for a spot light); 131 200 the cluster records (uint each, cluster (x, y, z) at (z · 9 + y) · 16 + x);
+145 024 the index list (two 16-bit indices per uint). 276 096 bytes per slot and view.
+
+### How other engines do it
+
+- **Doom 2016** (idTech 6, SIGGRAPH 2016): clustered forward over 16 × 8 × 24 froxels with log depth slices, one list per
+  cluster of lights, decals and probes.
+- **Avalanche / Just Cause 3** (Persson, "Practical Clustered Shading", SIGGRAPH 2013): the same grid built on the CPU,
+  per-slice sphere bounds, offset + count per cluster into one index list. The build here follows it.
+- **Unreal** (`LightGridInjection.usf`): a compute pass culls local lights into 64-pixel cells × 32 log depth slices, at
+  most 32 lights per cell (`r.Forward.LightGridPixelSize`, `r.Forward.LightGridSizeZ`, `r.Forward.MaxCulledLightsPerCell`);
+  directional lights stay outside the grid.
+- **Godot 4 Forward+** (`ClusterBuilderRD`): rasterizes light proxy shapes on the GPU into per-tile bitmasks with depth
+  ranges, 512 clustered elements by default; shadowed lights share it.
+
+### Changes from the proposal
+
+- The proposal (`docs/design/future/clustered-lights.md`) shipped as written. Added on the way: `ShadedPointCount` /
+  `ShadedSpotCount` partition the list (casters first) when no selection ran, so tree-less code that adds an unshadowed
+  light before a caster keeps the caster in the UBO; `WriteCamera` clears the view's light count until `WriteLights` bins
+  for that camera, so a view whose lights are not written this frame never reads another camera's lists.
 
 ## Shading model
 
@@ -468,13 +534,18 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 ## Invariants
 
 - The light limits come from `Assets/Shaders/limits.json` (generated `ShaderLimits` / `include/limits.slang`).
+- The clustered-light buffer layout in `LightClusters` must match `include/light_clusters.slang`'s offsets, and the
+  shader's cluster lookup (`clusterAt`) must match `LightClusters`' tile and slice functions.
 - The UBO layout must match the shader `LightsUBO` struct byte for byte.
 
 ## Known issues
 
 - A `DirectionalLight3D` added to the world before a `DayNightCycle` becomes the physical sky's sun and takes the shadow
   cascades; the cycle only warns once when it is ready. Add the cycle first.
-- Over the limits, the lights far from the camera are dropped (ADR 0217) with no warning, and a dropped lamp still
+- Clustered lights (ADR 0306) cast no shadows, and the volumetric fog does not see them. Past 2048 visible ones, or
+  65 536 cluster entries, the rest are dropped in list order (one warning), not the farthest first. Binning runs on the
+  main thread (not the job system).
+- Over the limits, the shadow-casting lights far from the camera are dropped (ADR 0217) with no warning, and a dropped lamp still
   disappears at once rather than fading out when it leaves the selection. Point-light shadow cubes go to the first
   four shadow-casting lights of the selection in the order added, not to the nearest four.
 - Point lights ignore `ShadowOpacity` (their UBO entry has no free slot; ADR 0123).

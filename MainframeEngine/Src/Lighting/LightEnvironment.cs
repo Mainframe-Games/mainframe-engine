@@ -103,7 +103,8 @@ public class LightEnvironment
     /// <see cref="SelectionMarginDistance"/>), so lights at the cutoff do not flicker. The selected lights stay in the order
     /// they were added, as an under-limit list does: their UBO slots and which of them cast shadows do not change as the
     /// camera moves. A list within its limit is left alone (in the order added). Lights at zero intensity go after the lit
-    /// ones and are not shaded (<see cref="ShadedPointCount"/>): a switched-off lamp costs nothing. Directional lights are
+    /// ones and are not shaded (<see cref="ShadedPointCount"/>): a switched-off lamp costs nothing. Lights that cast no
+    /// shadows go after the casters too, and are not ranked: the light clusters shade them (ADR 0306). Directional lights are
     /// never reordered.
     /// Allocation-free.
     /// </remarks>
@@ -116,10 +117,10 @@ public class LightEnvironment
     private static void SelectNearest<T>(List<T> list, int max, Vector3 cameraPosition, ref bool reordered) where T : Light
     {
         var lights = CollectionsMarshal.AsSpan(list);
-        var lit = 0;
+        var lit = 0; // lit shadow casters: the lights the UBO can hold (the unshadowed ones are clustered, ADR 0306)
         foreach (var light in lights)
         {
-            if (light.Intensity != 0f)
+            if (InUbo(light))
                 lit++;
         }
 
@@ -134,13 +135,13 @@ public class LightEnvironment
         for (var n = 0; n < lights.Length; n++)
         {
             var light = lights[n];
-            if (light.Intensity == 0f)
+            if (!InUbo(light))
             {
-                light.SelectionKey = float.PositiveInfinity; // dark: after every lit light, never shaded
+                light.SelectionKey = float.PositiveInfinity; // dark or unshadowed: after every lit caster, never in the UBO
                 continue;
             }
 
-            if (lights.Length <= max)
+            if (lit <= max)
             {
                 light.SelectionKey = 0f; // every lit light fits: they keep the order added
                 continue;
@@ -176,12 +177,48 @@ public class LightEnvironment
 
     private static int ShadedCount<T>(List<T> list, int max) where T : Light
     {
+        Partition(CollectionsMarshal.AsSpan(list));
         var count = Math.Min(list.Count, max);
         var n = 0;
-        while (n < count && list[n].Intensity != 0f)
+        while (n < count && InUbo(list[n]))
             n++;
         return n;
     }
+
+    // Moves the lights the UBO cannot hold (dark, unshadowed) after the ones it can, each group in its order, so the UBO
+    // prefix is right without a SelectLights (tree-less code, a light switched since). SelectLights leaves the list
+    // partitioned, so this only scans. Allocation-free.
+    private static void Partition<T>(Span<T> lights) where T : Light
+    {
+        for (var n = 1; n < lights.Length; n++)
+        {
+            var light = lights[n];
+            if (!InUbo(light) || InUbo(lights[n - 1]))
+                continue;
+            var m = n - 1;
+            for (; m >= 0 && !InUbo(lights[m]); m--)
+                lights[m + 1] = lights[m];
+            lights[m + 1] = light;
+        }
+    }
+
+    /// <summary>
+    /// A light the lights UBO holds: lit and casting shadows. Lit lights that cast none are clustered instead
+    /// (<see cref="IsClustered"/>, ADR 0306).
+    /// </summary>
+    private static bool InUbo(Light light) => light.Intensity != 0f && light.CastsShadows;
+
+    /// <summary>
+    /// A point or spot light shaded through the light clusters (<see cref="LightClusters"/>, ADR 0306) rather than the
+    /// UBO: lit, with a range, and casting no shadows.
+    /// </summary>
+    internal static bool IsClustered(Light light) => light.Intensity != 0f && !light.CastsShadows && light.SelectionRange > 0f;
+
+    /// <summary>
+    /// The views' light clusters (ADR 0306) were last built with this many lights: the clustered lights in view, at most
+    /// <see cref="ShaderLimits.MaxClusteredLights"/>. Written by <see cref="LightClusters.Build"/>; for tests and stats.
+    /// </summary>
+    internal int ClusteredLightCount { get; set; }
 
     private static bool Precedes(Light a, Light b) =>
         a.SelectionKey < b.SelectionKey || (a.SelectionKey == b.SelectionKey && a.RegistrationOrder < b.RegistrationOrder);

@@ -12,3 +12,8 @@
 #define MAX_CANVAS_LIGHTS 32 // 2D lights in one canvas frame (bits of a batch's uint light mask, ADR 0186).
 #define MAX_CANVAS_LIGHT_TEXTURES 8 // Distinct 2D light textures in one canvas frame (the light texture array, ADR 0186).
 #define MAX_DECALS 32 // Decals one view applies (the nearest visible ones; bits of an instance's uint decal mask, G6.5).
+#define MAX_CLUSTERED_LIGHTS 2048 // Unshadowed point and spot lights one view bins into its light clusters (the visible ones; 16-bit indices, ADR 0306).
+#define CLUSTER_GRID_X 16 // Light cluster columns: the view's NDC x split evenly (ADR 0306).
+#define CLUSTER_GRID_Y 9 // Light cluster rows: the view's NDC y split evenly (ADR 0306).
+#define CLUSTER_GRID_Z 24 // Light cluster depth slices, spaced logarithmically between the near and far planes (ADR 0306).
+#define MAX_CLUSTER_ITEMS 65536 // Light indices in one view's cluster lists, every cluster together (ADR 0306).

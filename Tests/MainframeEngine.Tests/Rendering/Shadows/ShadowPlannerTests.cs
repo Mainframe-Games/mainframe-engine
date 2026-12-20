@@ -213,7 +213,8 @@ public sealed class ShadowPlannerTests
         ((PointLight)lights[1]).CastsShadows = false;
         planner.Plan(Lights(lights), Camera(), Aabb.Empty);
 
-        Assert.Equal([1, 0, 2, 3, 4, 0], ToArray(planner.Uniforms.PointCodes)[..6]);
+        // ADR 0306: the unshadowed light leaves the UBO (it is clustered), so the casters close up: 0, 2, 3, 4, 5, then 1.
+        Assert.Equal([1, 2, 3, 4, 0, 0], ToArray(planner.Uniforms.PointCodes)[..6]);
         Assert.Equal(24, planner.PassCount);
     }
 
