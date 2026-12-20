@@ -799,7 +799,7 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
                 DrawWorld(world, camera, meshes, targets.Draws, cb, targets.Hdr!, ref targets.WaterScene, ViewExposure(vk, post),
                     afterPost: post is not null);
                 if (post is null)
-                    DrawLines(vk, sub, camera);
+                    DrawLines(vk, sub, camera, ViewExposure(vk, null));
             }
 
             targets.Hdr.End(cb); // explicit barrier: the compositor's tonemap samples the HDR image
@@ -1137,7 +1137,7 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
 
             DrawWorld(world, camera, meshes, _mainDraws, vk.CurrentCommandBuffer, vk.SceneTarget, ref _mainWater,
                 viewport.IsTreeRoot ? MainExposure(vk) : vk.Exposure);
-            DrawLines(vk, viewport, camera);
+            DrawLines(vk, viewport, camera, viewport.IsTreeRoot ? MainExposure(vk) : vk.Exposure);
             if (viewport.IsTreeRoot && (ShowLightGizmos || ShowAxisGizmo))
             {
                 var size = new Vector2(vk.SwapchainExtent.Width, vk.SwapchainExtent.Height);
@@ -1213,18 +1213,19 @@ public sealed class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     // The viewport's debug lines and gizmos (depth-tested), then its overlay lines and gizmos (always on top).
-    private void DrawLines(IVulkanContext vk, SceneViewport viewport, ICamera camera)
+    // exposure: the view's effective exposure (gizmo lines that ignore exposure divide by it, ADR 0257).
+    private void DrawLines(IVulkanContext vk, SceneViewport viewport, ICamera camera, float exposure)
     {
         if (!viewport.HasDebugVisuals)
             return;
         if (viewport.DebugLines.LineCount > 0)
             (_debugLines ??= new DebugLinesRenderer(vk)).Draw(viewport.DebugLines, camera);
         if (viewport.Gizmos.VertexCount > 0)
-            (_gizmos ??= new GizmoRenderer(vk)).Draw(viewport.Gizmos, camera, overlay: false);
+            (_gizmos ??= new GizmoRenderer(vk)).Draw(viewport.Gizmos, camera, overlay: false, exposure);
         if (viewport.OverlayLines.LineCount > 0)
             (_debugLines ??= new DebugLinesRenderer(vk)).Draw(viewport.OverlayLines, camera, overlay: true);
         if (viewport.OverlayGizmos.VertexCount > 0)
-            (_gizmos ??= new GizmoRenderer(vk)).Draw(viewport.OverlayGizmos, camera, overlay: true);
+            (_gizmos ??= new GizmoRenderer(vk)).Draw(viewport.OverlayGizmos, camera, overlay: true, exposure);
     }
 
     // afterPost: a post-processed sub-viewport, whose debug visuals (DrawsAfterPost) draw after its effects instead.

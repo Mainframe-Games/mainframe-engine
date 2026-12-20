@@ -350,4 +350,5 @@ view (`Disable3D`) shows the previous frame. G11.5 generalised the borrow path a
 ## Related
 
 [Game UI](game-ui.md) (layers, documents, data models), [2D canvas](canvas.md) (canvas text), [Localization](localization.md)
-(`Atr`, font fallback), [Physics](physics.md) (queries), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md), [Demo](demo.md).
+(`Atr`, font fallback), [Physics](physics.md) (queries), [Gizmos → World lines](gizmos.md#world-lines-for-games)
+(grids and guides as lines in metres), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md), [Demo](demo.md).

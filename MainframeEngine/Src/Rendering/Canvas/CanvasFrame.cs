@@ -432,7 +432,8 @@ public sealed class CanvasFrame
             if (length < 1e-4f)
                 continue;
             var dir = delta / length;
-            var half = v.Line.Y * 0.5f;
+            // A width in metres is in the list's own units (canvas units in 2D), scaled like the points.
+            var half = v.Line.Y * 0.5f * (v.Line.Z > 0f ? MathF.Sqrt(MathF.Abs(transform.Determinant())) : 1f);
             a -= dir * half;
             b += dir * half;
             var normal = new Vector2(-dir.Y, dir.X);

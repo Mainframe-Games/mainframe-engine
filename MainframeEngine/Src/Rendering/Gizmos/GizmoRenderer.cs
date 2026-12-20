@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
@@ -54,9 +55,12 @@ internal sealed class GizmoRenderer : IDisposable
         }
     }
 
-    /// <summary>Records the list into the HDR scene pass; <paramref name="overlay"/> draws it without depth testing.</summary>
-    public void Draw(GizmoDrawList list, ICamera camera, bool overlay) =>
-        Draw(list, camera, overlay ? _overlayPipeline : _pipeline);
+    /// <summary>
+    /// Records the list into the HDR scene pass; <paramref name="overlay"/> draws it without depth testing.
+    /// <paramref name="exposure"/> is the view's effective exposure, which lines that ignore exposure divide by (ADR 0257).
+    /// </summary>
+    public void Draw(GizmoDrawList list, ICamera camera, bool overlay, float exposure = 1f) =>
+        Draw(list, camera, overlay ? _overlayPipeline : _pipeline, exposure);
 
     /// <summary>Records the list into a post-processed sub-viewport's overlay pass (ADR 0169), after its effects.</summary>
     public void DrawAfterPost(GizmoDrawList list, ICamera camera, RenderPass renderPass, bool overlay)
@@ -75,10 +79,11 @@ internal sealed class GizmoRenderer : IDisposable
             _afterPostPass = renderPass;
         }
 
-        Draw(list, camera, overlay ? _afterPostOverlayPipeline : _afterPostPipeline);
+        // After post the colours are display values as authored: exposure does not apply.
+        Draw(list, camera, overlay ? _afterPostOverlayPipeline : _afterPostPipeline, 1f);
     }
 
-    private unsafe void Draw(GizmoDrawList list, ICamera camera, Pipeline pipeline)
+    private unsafe void Draw(GizmoDrawList list, ICamera camera, Pipeline pipeline, float exposure)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(list);
@@ -110,6 +115,8 @@ internal sealed class GizmoRenderer : IDisposable
         _ctx.Frame.Bind(cb, _pipelineLayout);
         var set = AtlasSet(list.Atlas);
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _pipelineLayout, 1, 1, &set, 0, null);
+        var push = new GizmoPush { Params = new System.Numerics.Vector4(exposure > 1e-6f ? 1f / exposure : 1f, 0f, 0f, 0f) };
+        vk.CmdPushConstants(cb, _pipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(GizmoPush), &push);
         vk.CmdDraw(cb, (uint)vertices.Length, 1, 0, 0);
     }
 
@@ -158,7 +165,7 @@ internal sealed class GizmoRenderer : IDisposable
             new() { Location = 1, Binding = 0, Format = Format.R32G32B32Sfloat, Offset = 12 },
             new() { Location = 2, Binding = 0, Format = Format.R32G32B32A32Sfloat, Offset = 24 },
             new() { Location = 3, Binding = 0, Format = Format.R32G32Sfloat, Offset = 40 },
-            new() { Location = 4, Binding = 0, Format = Format.R32G32Sfloat, Offset = 48 },
+            new() { Location = 4, Binding = 0, Format = Format.R32G32B32A32Sfloat, Offset = 48 },
         ];
 
         var state = new PipelineState
@@ -202,6 +209,13 @@ internal sealed class GizmoRenderer : IDisposable
             _ctx.Deletions.Enqueue(GpuDeletion.Of(_pipelineLayout));
         if (_atlasLayout.Handle != 0)
             _ctx.Deletions.Enqueue(GpuDeletion.Of(_atlasLayout));
+    }
+
+    // Gizmo.vk.frag's push constants (the scene layout's shared range, offset 0).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GizmoPush
+    {
+        public System.Numerics.Vector4 Params; // x = 1 / exposure
     }
 
     /// <summary>An atlas texture (sRGB, linear clamp) and its descriptor set from a pool of its own.</summary>
