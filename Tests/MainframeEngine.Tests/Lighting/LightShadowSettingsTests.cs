@@ -11,6 +11,11 @@ public sealed class LightShadowSettingsTests
     public void DefaultsDependOnTheLightType()
     {
         Assert.True(new DirectionalLight().CastsShadows);
+        Assert.False(new SpotLight().CastsShadows); // #304: Godot's shadow_enabled default; a point light's is six passes
+        Assert.False(new PointLight().CastsShadows);
+        Assert.True(new DirectionalLight3D().CastsShadows);
+        Assert.False(new SpotLight3D().CastsShadows);
+        Assert.False(new OmniLight3D().CastsShadows);
         Assert.Equal(2048, new DirectionalLight().ShadowResolution);
         Assert.Equal(1024, new SpotLight().ShadowResolution);
         Assert.Equal(512, new PointLight().ShadowResolution);
@@ -102,6 +107,26 @@ public sealed class LightShadowSettingsTests
 
         copy.Free();
         root.Free();
+    }
+
+    [Theory]
+    [InlineData("OmniLight3D", "", "", true)] // version 1, every property at its default (no "props")
+    [InlineData("SpotLight3D", "", """, "props": { "Range": 5 }""", true)] // version 1, other props
+    [InlineData("OmniLight3D", "", """, "props": { "CastsShadows": false }""", false)] // version 1, explicit
+    [InlineData("SpotLight3D", """, "v": 2""", "", false)] // version 2: the new default
+    [InlineData("OmniLight3D", """, "v": 2""", """, "props": { "CastsShadows": true }""", true)]
+    public void VersionOneOmniAndSpotLightsKeepTheirShadows(string type, string version, string props, bool expected)
+    {
+        var json = $$"""{ "format": 1, "root": { "type": "{{type}}", "name": "Lamp"{{version}}{{props}} } }""";
+        var light = PackedScene.Parse(System.Text.Encoding.UTF8.GetBytes(json)).Instantiate<Light3D>();
+        try
+        {
+            Assert.Equal(expected, light.CastsShadows);
+        }
+        finally
+        {
+            light.Free();
+        }
     }
 
     [Fact]

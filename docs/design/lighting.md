@@ -16,7 +16,7 @@ that wrap these light objects and register them with their world's `LightEnviron
 
 | Type | File | Fields (defaults) |
 |---|---|---|
-| `Light` (abstract) | [Light.cs](../../MainframeEngine/Src/Lighting/Light.cs) | `Position`, `Color = (1,1,1)` (sRGB; `LinearColor` is converted when set), `Intensity = 1`; shadows: `CastsShadows = true`, `ShadowResolution` (per type), `ShadowBias = 0.5`, `ShadowNormalBias = 1.5` (texels), `ShadowOpacity = 1` (Godot's `shadow_opacity`, ADR 0123) |
+| `Light` (abstract) | [Light.cs](../../MainframeEngine/Src/Lighting/Light.cs) | `Position`, `Color = (1,1,1)` (sRGB; `LinearColor` is converted when set), `Intensity = 1`; shadows: `CastsShadows` (true for directional lights, false for point and spot lights, #304), `ShadowResolution` (per type), `ShadowBias = 0.5`, `ShadowNormalBias = 1.5` (texels), `ShadowOpacity = 1` (Godot's `shadow_opacity`, ADR 0123) |
 | `DirectionalLight` | [DirectionalLight.cs](../../MainframeEngine/Src/Lighting/DirectionalLight.cs) | `Direction = normalize(-0.5,-1,-0.3)`. `Position` is used only by the gizmo. `ShadowResolution = 2048` (per cascade), `CascadeCount = 4`, `CascadeSplitLambda = 0.75`, `MaxShadowDistance = 100`, `CascadeBlend = 0.1` |
 | `PointLight` | [PointLight.cs](../../MainframeEngine/Src/Lighting/PointLight.cs) | `Range = 10`, `ShadowResolution = 512` (cube face) |
 | `SpotLight` | [SpotLight.cs](../../MainframeEngine/Src/Lighting/SpotLight.cs) | `Direction = -Y`, `Range = 20`, `InnerConeAngle = 15°`, `OuterConeAngle = 30°` (half-angles), `ShadowResolution = 1024` (atlas tile) |
@@ -502,7 +502,14 @@ scene.AddChild(new DayNightCycle { TimeOfDay = 10.5f, DayLengthSeconds = 24f * 6
 
 ## Shadows
 
-Every light casts shadows unless `CastsShadows` is false. The shadow system decides which map each light gets:
+A light casts shadows when `CastsShadows` is true: by default directional lights do and point and spot lights do not
+(Godot's `shadow_enabled`; #304). A point light's shadow is a cube map, six passes a frame, so lamps opt in. Scenes
+written before the change (`OmniLight3D`/`SpotLight3D` version 1) omitted the old default, and their migration writes
+`CastsShadows: true` back when it is absent, so they keep their shadows. A game type deriving from `OmniLight3D` or
+`SpotLight3D` has its own version and no such migration: its lights lose shadows unless it sets `CastsShadows`. Lights
+built in code follow the new default; set `CastsShadows = true` on the ones that should cast.
+
+The shadow system decides which map each shadowed light gets:
 
 - the first shadowed directional light: cascades (a light that is hidden and shown again is appended to the end of its
   list, so re-showing a directional light can change which one gets the cascades);

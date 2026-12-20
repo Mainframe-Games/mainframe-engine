@@ -151,7 +151,7 @@ public sealed class LightClusterTests
     public void ShadowedAndDarkLightsAreNotClustered()
     {
         var env = new LightEnvironment();
-        env.AddLight(new PointLight { Position = new Vector3(0, 1, -10), Range = 6f }); // casts shadows: the UBO's
+        env.AddLight(new PointLight { Position = new Vector3(0, 1, -10), Range = 6f, CastsShadows = true }); // casts shadows: the UBO's
         env.AddLight(new PointLight { Position = new Vector3(2, 1, -10), Range = 6f, CastsShadows = false, Intensity = 0f });
         env.AddLight(Lamp(-2, -10));
         var (_, _, count) = Build(env, Camera());
@@ -165,7 +165,7 @@ public sealed class LightClusterTests
     {
         var env = new LightEnvironment();
         var unshadowed = Lamp(0, 0);
-        var caster = new PointLight { Position = new Vector3(5, 1, 0), Range = 6f };
+        var caster = new PointLight { Position = new Vector3(5, 1, 0), Range = 6f, CastsShadows = true };
         env.AddLight(unshadowed);
         env.AddLight(caster);
 

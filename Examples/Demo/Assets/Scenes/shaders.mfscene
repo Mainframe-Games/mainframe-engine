@@ -187,10 +187,12 @@
       "name": "Lamp",
       "parent": ".",
       "type": "OmniLight3D",
+      "v": 2,
       "props": {
         "Position": [2.6, 1.6, 2.4],
         "Color": [1, 0.6, 0.3],
         "Energy": 3,
+        "CastsShadows": true,
         "Range": 6
       }
     },

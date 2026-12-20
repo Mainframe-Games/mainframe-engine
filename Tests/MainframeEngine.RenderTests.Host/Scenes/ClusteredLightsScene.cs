@@ -87,7 +87,7 @@ public sealed class ClusteredLightsScene(HostOptions host) : ShadowSceneBase(hos
             spot.LookAt(new Vector3(x, 0f, 10f), Vector3.UnitZ);
         }
 
-        scene.AddChild(new OmniLight3D { Name = "Shadowed", Position = new Vector3(0f, 3f, 14f), Color = new Vector3(1f, 1f, 1f), Energy = 2f, Range = 10f });
+        scene.AddChild(new OmniLight3D { Name = "Shadowed", Position = new Vector3(0f, 3f, 14f), Color = new Vector3(1f, 1f, 1f), Energy = 2f, Range = 10f, CastsShadows = true });
     }
 
     private static Vector3 LampPosition(int n, ulong frame)

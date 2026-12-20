@@ -515,7 +515,7 @@ Per-light settings live on `Light`, exported on `Light3D` and saved in scenes wh
 
 | Setting | Lights | Default | Range |
 |---|---|---|---|
-| `CastsShadows` | all | true | |
+| `CastsShadows` | all | true (directional) / false (spot, point; #304) | |
 | `ShadowResolution` | all | 2048 / 1024 / 512 | 64–8192 |
 | `ShadowBias` | all | 0.5 texels | 0–16 |
 | `ShadowNormalBias` | all | 1.5 texels | 0–16 |

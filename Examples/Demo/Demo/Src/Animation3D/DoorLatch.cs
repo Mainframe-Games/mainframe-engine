@@ -45,7 +45,7 @@ public sealed class DoorLatch : Node3D
     /// <summary>The latch's look in its locked state.</summary>
     public static void Build(Node root, DoorLatch latch)
     {
-        DemoBuild.Add(root, latch, new OmniLight3D { Name = "Indicator", Color = new Vector3(Locked.R / 255f, Locked.G / 255f, Locked.B / 255f), Energy = 1.2f, Range = 1.5f, Position = new Vector3(0, 0.05f, 0.1f) });
+        DemoBuild.Add(root, latch, new OmniLight3D { Name = "Indicator", Color = new Vector3(Locked.R / 255f, Locked.G / 255f, Locked.B / 255f), Energy = 1.2f, Range = 1.5f, Position = new Vector3(0, 0.05f, 0.1f), CastsShadows = true });
         DemoBuild.Add(root, latch, new MeshInstance3D
         {
             Name = "Bulb",

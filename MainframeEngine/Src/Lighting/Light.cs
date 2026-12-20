@@ -19,9 +19,10 @@ public abstract class Light
     private float _shadowNormalBias = DefaultShadowNormalBias;
     private float _shadowOpacity = 1f;
 
-    private protected Light(int defaultShadowResolution)
+    private protected Light(int defaultShadowResolution, bool castsShadowsByDefault)
     {
         _shadowResolution = defaultShadowResolution;
+        CastsShadows = castsShadowsByDefault;
     }
 
     public Vector3 Position { get; set; }
@@ -45,8 +46,12 @@ public abstract class Light
 
     public float Intensity { get; set; } = 1f;
 
-    /// <summary>Whether the light gets a shadow map (default true). A light without one lights everything it reaches.</summary>
-    public bool CastsShadows { get; set; } = true;
+    /// <summary>
+    /// Whether the light gets a shadow map. A light without one lights everything it reaches. Directional lights default
+    /// to true; point and spot lights to false, as Godot's <c>shadow_enabled</c> (a point light's shadow is a cube map,
+    /// six passes a frame).
+    /// </summary>
+    public bool CastsShadows { get; set; }
 
     /// <summary>
     /// Shadow map size in texels: per cascade for the primary directional light, the atlas tile for spot lights (half

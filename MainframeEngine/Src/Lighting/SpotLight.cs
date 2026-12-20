@@ -7,7 +7,7 @@ public class SpotLight : Light
     /// <summary>Default <see cref="Light.ShadowResolution"/>: a 1024² atlas tile.</summary>
     public const int DefaultShadowResolution = 1024;
 
-    public SpotLight() : base(DefaultShadowResolution)
+    public SpotLight() : base(DefaultShadowResolution, castsShadowsByDefault: false)
     {
     }
 

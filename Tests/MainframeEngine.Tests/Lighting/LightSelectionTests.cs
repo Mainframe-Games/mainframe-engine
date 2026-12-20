@@ -19,7 +19,7 @@ public sealed class LightSelectionTests
         var added = new PointLight[count];
         for (var n = 0; n < count; n++)
         {
-            added[n] = new PointLight { Position = new Vector3(n * 10f, 0, 0), Range = range };
+            added[n] = new PointLight { Position = new Vector3(n * 10f, 0, 0), Range = range, CastsShadows = true };
             env.AddLight(added[n]);
         }
 
@@ -45,7 +45,7 @@ public sealed class LightSelectionTests
         var (env, added) = Points(LightEnvironment.MaxPoint);
         var spots = new SpotLight[LightEnvironment.MaxSpot];
         for (var n = 0; n < spots.Length; n++)
-            env.AddLight(spots[n] = new SpotLight { Position = new Vector3(n * 10f, 5, 0) });
+            env.AddLight(spots[n] = new SpotLight { CastsShadows = true, Position = new Vector3(n * 10f, 5, 0) });
 
         env.SelectLights(new Vector3(1000, 0, 0)); // nearest the last-added lights
 
@@ -85,8 +85,8 @@ public sealed class LightSelectionTests
         var env = new LightEnvironment();
         var near = new PointLight[LightEnvironment.MaxPoint];
         for (var n = 0; n < near.Length; n++)
-            env.AddLight(near[n] = new PointLight { Position = new Vector3(5, 0, 0), Range = 1f }); // 4 units out of range
-        var wide = new PointLight { Position = new Vector3(-50, 0, 0), Range = 60f };                  // far, but reaches the camera
+            env.AddLight(near[n] = new PointLight { CastsShadows = true, Position = new Vector3(5, 0, 0), Range = 1f }); // 4 units out of range
+        var wide = new PointLight { CastsShadows = true, Position = new Vector3(-50, 0, 0), Range = 60f };                  // far, but reaches the camera
         env.AddLight(wide);
 
         env.SelectLights(Vector3.Zero);
@@ -102,10 +102,10 @@ public sealed class LightSelectionTests
         var env = new LightEnvironment();
         var far = new SpotLight[LightEnvironment.MaxSpot];
         for (var n = 0; n < far.Length; n++)
-            env.AddLight(far[n] = new SpotLight { Position = new Vector3(0, 100, 0), Range = 5f }); // all the same distance
+            env.AddLight(far[n] = new SpotLight { CastsShadows = true, Position = new Vector3(0, 100, 0), Range = 5f }); // all the same distance
         var near = new SpotLight[LightEnvironment.MaxSpot - 2];
         for (var n = 0; n < near.Length; n++)
-            env.AddLight(near[n] = new SpotLight { Position = new Vector3(0, 30, 0), Range = 5f });
+            env.AddLight(near[n] = new SpotLight { CastsShadows = true, Position = new Vector3(0, 30, 0), Range = 5f });
 
         env.SelectLights(Vector3.Zero);
 
@@ -119,9 +119,9 @@ public sealed class LightSelectionTests
         var env = new LightEnvironment();
         var ring = new PointLight[LightEnvironment.MaxPoint];
         for (var n = 0; n < ring.Length; n++)
-            env.AddLight(ring[n] = new PointLight { Position = new Vector3(10, 0, 0), Range = 0f }); // all exactly 10 away
+            env.AddLight(ring[n] = new PointLight { CastsShadows = true, Position = new Vector3(10, 0, 0), Range = 0f }); // all exactly 10 away
 
-        var challenger = new PointLight { Position = new Vector3(0, 9.5f, 0), Range = 0f };
+        var challenger = new PointLight { CastsShadows = true, Position = new Vector3(0, 9.5f, 0), Range = 0f };
         env.AddLight(challenger);
 
         // 9.5 against 10: nearer, but within the margin (10 − 0.25 − 10% = 8.75).
@@ -174,7 +174,7 @@ public sealed class LightSelectionTests
         var (env, added) = Points(24);
         var spots = new SpotLight[LightEnvironment.MaxSpot + 6];
         for (var n = 0; n < spots.Length; n++)
-            env.AddLight(spots[n] = new SpotLight { Position = new Vector3(n * 10f, 5, 0), Direction = -Vector3.UnitY, Range = 8f });
+            env.AddLight(spots[n] = new SpotLight { Position = new Vector3(n * 10f, 5, 0), Direction = -Vector3.UnitY, Range = 8f, CastsShadows = true });
         var camera = new PerspectiveCamera
         {
             Position = new Vector3(230, 3, 8),
@@ -214,7 +214,7 @@ public sealed class LightSelectionTests
         added[4].Intensity = 0f;
         var spots = new SpotLight[3];
         for (var n = 0; n < spots.Length; n++)
-            env.AddLight(spots[n] = new SpotLight { Position = new Vector3(n * 10f, 5, 0), Intensity = n == 0 ? 0f : 1f });
+            env.AddLight(spots[n] = new SpotLight { CastsShadows = true, Position = new Vector3(n * 10f, 5, 0), Intensity = n == 0 ? 0f : 1f });
 
         env.SelectLights(Vector3.Zero);
 
@@ -277,7 +277,7 @@ public sealed class LightSelectionTests
     {
         var (env, _) = Points(40);
         for (var n = 0; n < 20; n++)
-            env.AddLight(new SpotLight { Position = new Vector3(n * 20f, 5, 0) });
+            env.AddLight(new SpotLight { CastsShadows = true, Position = new Vector3(n * 20f, 5, 0) });
         env.SelectLights(Vector3.Zero);
 
         var bytes = AllocationGate.SmallestWindow(() =>

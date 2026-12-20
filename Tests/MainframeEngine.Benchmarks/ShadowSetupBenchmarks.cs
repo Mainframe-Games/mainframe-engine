@@ -36,9 +36,9 @@ public class ShadowSetupBenchmarks
         _allTypes.AddLight(new DirectionalLight { Direction = direction });
         _allTypes.AddLight(new DirectionalLight { Direction = Vector3.Normalize(new Vector3(0.8f, -1f, 0.3f)) });
         for (var i = 0; i < 3; i++)
-            _allTypes.AddLight(new SpotLight { Position = new Vector3(i * 3f, 5, 0), Direction = -Vector3.UnitY, Range = 12f });
+            _allTypes.AddLight(new SpotLight { Position = new Vector3(i * 3f, 5, 0), Direction = -Vector3.UnitY, Range = 12f, CastsShadows = true });
         for (var i = 0; i < 2; i++)
-            _allTypes.AddLight(new PointLight { Position = new Vector3(i * 4f, 2, 1), Range = 8f });
+            _allTypes.AddLight(new PointLight { Position = new Vector3(i * 4f, 2, 1), Range = 8f, CastsShadows = true });
     }
 
     // The camera moves a little every call, as in a game (the atlas stays packed: its requests do not change).

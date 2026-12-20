@@ -35,6 +35,7 @@ public sealed class MultiLightScene(HostOptions host) : LitShapesScene(host)
             Range = 14f,
             InnerConeAngle = 22f,
             OuterConeAngle = 34f,
+            CastsShadows = true,
         }, new Vector3(0.6f, -1f, -0.45f));
         var point = new OmniLight3D
         {
@@ -43,6 +44,7 @@ public sealed class MultiLightScene(HostOptions host) : LitShapesScene(host)
             Color = new Vector3(0.35f, 0.6f, 1f),
             Energy = 1.2f,
             Range = 8f,
+            CastsShadows = true,
         };
 
         scene.AddChild(dir);

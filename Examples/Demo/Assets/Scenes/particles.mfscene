@@ -359,10 +359,12 @@
       "name": "Firelight",
       "parent": ".",
       "type": "OmniLight3D",
+      "v": 2,
       "props": {
         "Position": [0, 0.6, 0.1],
         "Color": [1, 0.55, 0.25],
         "Energy": 3,
+        "CastsShadows": true,
         "Range": 7
       }
     },

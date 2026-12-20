@@ -142,6 +142,7 @@ public static class ShowcaseSceneBuilder
             Color = new Vector3(0.2f, 0.5f, 1f),
             Energy = 0.8f,
             Range = 8,
+            CastsShadows = true,
         });
         Add(root, Aim(new SpotLight3D
         {
@@ -152,6 +153,7 @@ public static class ShowcaseSceneBuilder
             Range = 15f,
             InnerConeAngle = 12f,
             OuterConeAngle = 25f,
+            CastsShadows = true,
         }, new Vector3(0.5f, -1, -0.5f)));
         Add(root, Aim(new SpotLight3D
         {
@@ -162,6 +164,7 @@ public static class ShowcaseSceneBuilder
             Range = 12f,
             InnerConeAngle = 15f,
             OuterConeAngle = 28f,
+            CastsShadows = true,
         }, new Vector3(-0.2f, -1, 0.4f)));
 
         return root;

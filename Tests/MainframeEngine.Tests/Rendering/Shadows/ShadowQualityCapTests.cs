@@ -78,9 +78,9 @@ public sealed class ShadowQualityCapTests
     [Fact]
     public void SpotAndPointResolutionsAreCheckedToo()
     {
-        var spot = new SpotLight { Position = new Vector3(0, 5, 0), Direction = -Vector3.UnitY, Range = 12f, ShadowResolution = 2048 };
-        var point = new PointLight { Position = new Vector3(3, 2, 0), Range = 8f, ShadowResolution = 2048 };
-        var small = new PointLight { Position = new Vector3(-3, 2, 0), Range = 8f, ShadowResolution = 512 };
+        var spot = new SpotLight { Position = new Vector3(0, 5, 0), Direction = -Vector3.UnitY, Range = 12f, ShadowResolution = 2048, CastsShadows = true };
+        var point = new PointLight { Position = new Vector3(3, 2, 0), Range = 8f, ShadowResolution = 2048, CastsShadows = true };
+        var small = new PointLight { Position = new Vector3(-3, 2, 0), Range = 8f, ShadowResolution = 512, CastsShadows = true };
         Planner(ShadowQuality.Low).Plan(Lights(spot, point, small), Camera(), Aabb.Empty);
 
         Assert.Equal(ShadowCaps.Resolution, spot.LoggedShadowCaps);

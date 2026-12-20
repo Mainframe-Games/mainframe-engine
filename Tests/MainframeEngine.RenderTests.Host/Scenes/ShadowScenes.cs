@@ -179,11 +179,11 @@ public sealed class ShadowLightsScene(HostOptions host) : ShadowSceneBase(host)
 
         Environment.AmbientColor = new Vector3(0.1f, 0.1f, 0.12f);
         scene.AddChild(Sun(new Vector3(-0.6f, -1f, -0.35f), energy: 0.35f));
-        scene.AddChild(Aim(new SpotLight3D { Name = "SpotRed", Position = new Vector3(-4f, 4.5f, 3f), Color = new Vector3(1f, 0.45f, 0.35f), Energy = 1.2f, Range = 14f, InnerConeAngle = 20f, OuterConeAngle = 32f }, new Vector3(0.7f, -1f, -0.5f)));
-        scene.AddChild(Aim(new SpotLight3D { Name = "SpotGreen", Position = new Vector3(4f, 4.5f, 2.5f), Color = new Vector3(0.45f, 1f, 0.5f), Energy = 1.1f, Range = 14f, InnerConeAngle = 18f, OuterConeAngle = 30f, ShadowResolution = 512 }, new Vector3(-0.8f, -1f, -0.4f)));
-        scene.AddChild(Aim(new SpotLight3D { Name = "SpotBlue", Position = new Vector3(0f, 5f, -4.5f), Color = new Vector3(0.45f, 0.6f, 1f), Energy = 1.1f, Range = 14f, InnerConeAngle = 20f, OuterConeAngle = 34f }, new Vector3(0f, -1f, 0.75f)));
-        scene.AddChild(new OmniLight3D { Name = "LampWarm", Position = new Vector3(-1.2f, 1.4f, 1.6f), Color = new Vector3(1f, 0.75f, 0.4f), Energy = 1.2f, Range = 6f });
-        scene.AddChild(new OmniLight3D { Name = "LampCool", Position = new Vector3(1.6f, 1.2f, -0.2f), Color = new Vector3(0.4f, 0.7f, 1f), Energy = 1.2f, Range = 6f, ShadowResolution = 256 });
+        scene.AddChild(Aim(new SpotLight3D { Name = "SpotRed", Position = new Vector3(-4f, 4.5f, 3f), Color = new Vector3(1f, 0.45f, 0.35f), Energy = 1.2f, Range = 14f, InnerConeAngle = 20f, OuterConeAngle = 32f, CastsShadows = true }, new Vector3(0.7f, -1f, -0.5f)));
+        scene.AddChild(Aim(new SpotLight3D { Name = "SpotGreen", Position = new Vector3(4f, 4.5f, 2.5f), Color = new Vector3(0.45f, 1f, 0.5f), Energy = 1.1f, Range = 14f, InnerConeAngle = 18f, OuterConeAngle = 30f, ShadowResolution = 512, CastsShadows = true }, new Vector3(-0.8f, -1f, -0.4f)));
+        scene.AddChild(Aim(new SpotLight3D { Name = "SpotBlue", Position = new Vector3(0f, 5f, -4.5f), Color = new Vector3(0.45f, 0.6f, 1f), Energy = 1.1f, Range = 14f, InnerConeAngle = 20f, OuterConeAngle = 34f, CastsShadows = true }, new Vector3(0f, -1f, 0.75f)));
+        scene.AddChild(new OmniLight3D { Name = "LampWarm", Position = new Vector3(-1.2f, 1.4f, 1.6f), Color = new Vector3(1f, 0.75f, 0.4f), Energy = 1.2f, Range = 6f, CastsShadows = true });
+        scene.AddChild(new OmniLight3D { Name = "LampCool", Position = new Vector3(1.6f, 1.2f, -0.2f), Color = new Vector3(0.4f, 0.7f, 1f), Energy = 1.2f, Range = 6f, ShadowResolution = 256, CastsShadows = true });
     }
 
     protected override void OnRenderMainPass(in GameTime gameTime)
@@ -293,7 +293,7 @@ public sealed class ShadowCutoutScene(HostOptions host) : ShadowSceneBase(host)
         });
         scene.AddChild(Sun(new Vector3(0.15f, -0.9f, 1f)));
         // A dim lamp behind the fence: its cube faces render the fence through the point-light cutout pipeline.
-        scene.AddChild(new OmniLight3D { Name = "Lamp", Position = new Vector3(2.2f, 1.2f, -2.2f), Color = new Vector3(1f, 0.8f, 0.6f), Energy = 0.4f, Range = 7f });
+        scene.AddChild(new OmniLight3D { Name = "Lamp", Position = new Vector3(2.2f, 1.2f, -2.2f), Color = new Vector3(1f, 0.8f, 0.6f), Energy = 0.4f, Range = 7f, CastsShadows = true });
     }
 }
 

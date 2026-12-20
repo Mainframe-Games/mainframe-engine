@@ -67,7 +67,7 @@ public static class ParticlesScene
             Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.14f, 0.16f) },
             MaterialOverride = bark,
         });
-        Add(root, root, new OmniLight3D { Name = "Firelight", Position = new Vector3(0, 0.6f, 0.1f), Color = new Vector3(1f, 0.55f, 0.25f), Energy = 3f, Range = 7f });
+        Add(root, root, new OmniLight3D { Name = "Firelight", Position = new Vector3(0, 0.6f, 0.1f), Color = new Vector3(1f, 0.55f, 0.25f), Energy = 3f, Range = 7f, CastsShadows = true });
 
         var sprite = ResourceLoader.Load<Texture2D>(SpritePath);
         var fire = Add(root, root, new Node3D { Name = "Campfire", Position = new Vector3(0, 0.2f, 0) });

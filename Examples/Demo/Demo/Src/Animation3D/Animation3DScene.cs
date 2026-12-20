@@ -61,6 +61,7 @@ public static class Animation3DScene
                 Color = new Vector3(1f, 0.62f, 0.25f),
                 Energy = 1.6f,
                 Range = 3f,
+                CastsShadows = true,
             });
 
             // Root motion (ADR 0210): a body walking the circle clip and jumping forward, facing −X at the start.
@@ -135,7 +136,7 @@ public static class Animation3DScene
         });
         var latch = Add(root, workshop, new DoorLatch { Name = "Latch", Position = new Vector3(1.7f, 1.1f, 0.62f) });
         DoorLatch.Build(root, latch);
-        Add(root, workshop, new OmniLight3D { Name = "Lamp", Position = new Vector3(0.5f, 2.2f, 0.2f), Energy = 1.5f, Range = 4f, Color = new Vector3(1f, 0.85f, 0.6f) });
+        Add(root, workshop, new OmniLight3D { Name = "Lamp", Position = new Vector3(0.5f, 2.2f, 0.2f), Energy = 1.5f, Range = 4f, Color = new Vector3(1f, 0.85f, 0.6f), CastsShadows = true });
         Add(root, workshop, new AudioPlayer3D { Name = "Chime", Position = new Vector3(0.5f, 1.5f, 0f) });
 
         var animation = new MainframeEngine.Animation { ResourceName = "workshop", Length = WorkshopLength, LoopMode = AnimationLoopMode.Linear };

@@ -38,7 +38,10 @@ public abstract class Light3D : Node3D
         set => Light.Intensity = value;
     }
 
-    /// <summary>Whether the light casts shadows (default true; see <see cref="MainframeEngine.Light.CastsShadows"/>).</summary>
+    /// <summary>
+    /// Whether the light casts shadows (default true for <see cref="DirectionalLight3D"/>, false for
+    /// <see cref="OmniLight3D"/> and <see cref="SpotLight3D"/>; see <see cref="MainframeEngine.Light.CastsShadows"/>).
+    /// </summary>
     [ExportGroup("Shadow")]
     [Export]
     public bool CastsShadows
@@ -129,6 +132,13 @@ public abstract class Light3D : Node3D
 
     /// <summary>Copies the global transform into <see cref="Light"/>.</summary>
     private protected abstract void SyncTransform();
+
+    /// <summary>The omni and spot v1 → v2 migration: files that omitted <see cref="CastsShadows"/> meant true.</summary>
+    private protected static void KeepV1ShadowDefault(Serialization.PropertyBag properties)
+    {
+        if (!properties.Contains(nameof(CastsShadows)))
+            properties.SetBoolean(nameof(CastsShadows), true);
+    }
 }
 
 /// <summary>A sun-like light shining along the node's <c>-Z</c> axis (wraps <see cref="DirectionalLight"/>).</summary>
@@ -251,13 +261,24 @@ public class DirectionalLight3D : Light3D
     }
 }
 
-/// <summary>A point light with a range (Godot's <c>OmniLight3D</c>; wraps <see cref="PointLight"/>).</summary>
+/// <summary>
+/// A point light with a range (Godot's <c>OmniLight3D</c>; wraps <see cref="PointLight"/>). Casts no shadow unless
+/// <see cref="Light3D.CastsShadows"/> is set (version 2; version 1 files load with shadows, the old default).
+/// </summary>
 [EditorIcon("bulb")]
+[SerializedVersion(2)]
 public class OmniLight3D : Light3D
 {
     private readonly PointLight _light = new();
 
     public override Light Light => _light;
+
+    /// <summary>
+    /// Version 1 files were written when omni lights cast shadows by default and omitted it: a missing
+    /// <see cref="Light3D.CastsShadows"/> becomes true, which the next save writes.
+    /// </summary>
+    [SerializedMigration(1)]
+    internal static void KeepShadowDefault(Serialization.PropertyBag properties) => KeepV1ShadowDefault(properties);
 
     [Export(Range = "0,4096,0.01")]
     public float Range
@@ -269,13 +290,24 @@ public class OmniLight3D : Light3D
     private protected override void SyncTransform() => _light.Position = GlobalPosition;
 }
 
-/// <summary>A cone light shining along the node's <c>-Z</c> axis (wraps <see cref="SpotLight"/>).</summary>
+/// <summary>
+/// A cone light shining along the node's <c>-Z</c> axis (wraps <see cref="SpotLight"/>). Casts no shadow unless
+/// <see cref="Light3D.CastsShadows"/> is set (version 2; version 1 files load with shadows, the old default).
+/// </summary>
 [EditorIcon("lamp")]
+[SerializedVersion(2)]
 public class SpotLight3D : Light3D
 {
     private readonly SpotLight _light = new();
 
     public override Light Light => _light;
+
+    /// <summary>
+    /// Version 1 files were written when spot lights cast shadows by default and omitted it: a missing
+    /// <see cref="Light3D.CastsShadows"/> becomes true, which the next save writes.
+    /// </summary>
+    [SerializedMigration(1)]
+    internal static void KeepShadowDefault(Serialization.PropertyBag properties) => KeepV1ShadowDefault(properties);
 
     [Export(Range = "0,4096,0.01")]
     public float Range
