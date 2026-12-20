@@ -145,6 +145,7 @@ RenderTestGame game = options.Scene switch
     "auto-exposure-histogram" => new AutoExposureHistogramScene(options, histogram: true),
     "auto-exposure-average" => new AutoExposureHistogramScene(options, histogram: false),
     "pbr" => new PbrSpheresScene(options),
+    "reflection-probe" => new ReflectionProbeScene(options),
     "lod" => new LodScene(options),
     "visibility-fade" => new VisibilityFadeScene(options),
     "visibility-fade-taa" => new VisibilityFadeScene(options, taa: true),

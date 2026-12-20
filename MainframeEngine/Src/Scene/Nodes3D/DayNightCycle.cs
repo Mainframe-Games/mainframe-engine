@@ -36,6 +36,31 @@ public class DayNightCycle : Node
         AddChild(Moon);
     }
 
+    /// <summary>
+    /// The cycle a node follows (the light probes' relight, a reflection probe's <c>SunStep</c> updates): the node at
+    /// <paramref name="path"/> from <paramref name="from"/>, or with an empty path the first cycle in
+    /// <paramref name="from"/>'s scene (its topmost ancestor below the viewport). Null: none.
+    /// </summary>
+    internal static DayNightCycle? Find(Node from, NodePath path)
+    {
+        if (!path.IsEmpty)
+            return from.GetNodeOrNull<DayNightCycle>(path);
+        Node root = from;
+        while (root.Parent is { } parent and not SceneViewport)
+            root = parent;
+        return First(root);
+    }
+
+    private static DayNightCycle? First(Node node)
+    {
+        if (node is DayNightCycle cycle)
+            return cycle;
+        foreach (var child in node.Children)
+            if (First(child) is { } found)
+                return found;
+        return null;
+    }
+
     /// <summary>The sun light (the world's first directional light).</summary>
     public DirectionalLight3D Sun { get; }
 

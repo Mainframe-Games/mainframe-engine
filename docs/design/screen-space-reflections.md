@@ -11,7 +11,8 @@ Screen-space reflections (SSR) show what is on screen in reflective surfaces. Tw
 - **Opaque PBR surfaces** smoother than a roughness cut-off, opt-in per world through `PostProcessProfile.SsrEnabled`.
 
 Both trace the reflected ray hierarchically over a minimum-depth (Hi-Z) chain, `include/hiz.slang`. A miss keeps the
-reflection the surface had without SSR: the sky's radiance cube, occluded by the light probes when a volume is baked.
+reflection the surface had without SSR: the sky's radiance cube, occluded by the light probes when a volume is baked,
+or inside a [reflection probe](reflection-probes.md)'s box that probe's capture (ADR 0307).
 
 ## Settings
 

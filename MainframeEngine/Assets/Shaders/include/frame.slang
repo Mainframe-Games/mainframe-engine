@@ -1,4 +1,4 @@
-// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 848 bytes).
+// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 1248 bytes).
 // Binding 1 of the same set is the lights UBO (lights.slang, default LIGHTS_SET 0 / LIGHTS_BINDING 1), bindings 2-4 the
 // sky lighting (environment.slang), binding 5 the screen-space occlusion (ambient_occlusion.slang: AO, contact shadow,
 // bent normal), binding 6 the light probe volume (probes.slang, ADR 0170), binding 7 the terrain macro texture
@@ -57,6 +57,11 @@ struct FrameData
     // Opaque screen-space reflections at binding 10 (ADR 0299, ssr.slang; all 0 without them).
     float4 screenReflections;     // x = iterations, y = thickness (m), z = distance cap (m, 0 = screen edge), w = chain levels
     float4 screenReflectionsFade; // x = the roughness the fade starts at, y = the roughness cutoff
+    // The world's reflection probes (ADR 0307, environment.slang reflectionProbe; count 0 without them), smaller boxes
+    // first. Probe i is rows 3i..3i+2: xyz = box min, w = its cube in radianceMap; xyz = box max, w = blend distance (m);
+    // xyz = capture position, w = intensity.
+    float4 reflectionProbeInfo;   // x = probes, y = the mask of box-projected probes (bit i: probe i)
+    float4 reflectionProbes[3 * MAX_REFLECTION_PROBES];
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;

@@ -129,16 +129,21 @@ float3 waterRipplesOcean(float2 xz, float2 dx, float2 dy, WaterFlow fl, float fo
 
 // The sky the water reflects along R (G8e.6, ADR 0279): the sky's radiance, or with light probes (ADR 0170) the sky only
 // where the probes see it along R (widened with roughness, as lit surfaces' specular occlusion) and their bounce light
-// where they do not, so water under a canopy stops mirroring the bright sky on screen-space misses.
+// where they do not, so water under a canopy stops mirroring the bright sky on screen-space misses; inside a reflection
+// probe's box, the probe's capture (ADR 0307).
 float3 waterSkyReflection(float3 P, float3 N, float3 Ng, float3 V, float3 R, float roughness)
 {
     float3 sky = iblSpecular(R, roughness);
-    if (!probesActive())
-        return sky;
-    ProbeSample p = sampleProbes(probeSamplePosition(P, Ng, V));
-    float along = probeApplyStrength(probeSkyVisibilityAlong(p, R));
-    float occlusion = saturate(lerp(along, probeApplyStrength(probeSkyVisibility(p, N)), saturate(roughness)));
-    return sky * occlusion + probeBounce(p, R) * (1.0 - occlusion);
+    if (probesActive())
+    {
+        ProbeSample p = sampleProbes(probeSamplePosition(P, Ng, V));
+        float along = probeApplyStrength(probeSkyVisibilityAlong(p, R));
+        float occlusion = saturate(lerp(along, probeApplyStrength(probeSkyVisibility(p, N)), saturate(roughness)));
+        sky = sky * occlusion + probeBounce(p, R) * (1.0 - occlusion);
+    }
+    // ADR 0307: a reflection probe's capture where the water is inside one (it holds its own occlusion).
+    float4 local = reflectionProbe(P, R, roughness);
+    return lerp(sky, local.rgb, local.a);
 }
 
 // Specular glints of every light (GGX, F0 = 0.02), shadowed like the PBR light loop. `sunShadow` returns the first

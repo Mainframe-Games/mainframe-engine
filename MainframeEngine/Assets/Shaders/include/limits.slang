@@ -17,3 +17,4 @@
 #define CLUSTER_GRID_Y 9 // Light cluster rows: the view's NDC y split evenly (ADR 0306).
 #define CLUSTER_GRID_Z 24 // Light cluster depth slices, spaced logarithmically between the near and far planes (ADR 0306).
 #define MAX_CLUSTER_ITEMS 65536 // Light indices in one view's cluster lists, every cluster together (ADR 0306).
+#define MAX_REFLECTION_PROBES 8 // Reflection probes one world binds (cubes 1..N of the radiance array at set 0 binding 2; bits of FrameData's box-projection mask, ADR 0307).

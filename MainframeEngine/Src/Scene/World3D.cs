@@ -13,6 +13,7 @@ public sealed class World3D
     private readonly List<GeometryInstance3D> _geometry = [];
     private readonly List<WorldEnvironment> _environments = [];
     private readonly List<LightProbeVolume> _probeVolumes = [];
+    private readonly List<ReflectionProbe3D> _reflectionProbes = [];
     private readonly List<Decal> _decals = [];
     private readonly List<Terrain3D> _terrains = [];
     private readonly List<Label3D> _labels = [];
@@ -101,6 +102,23 @@ public sealed class World3D
     }
 
     internal void RemoveProbeVolume(LightProbeVolume volume) => _probeVolumes.Remove(volume);
+
+    /// <summary>The reflection probes in this world (ADR 0307), in the order they entered.</summary>
+    public IReadOnlyList<ReflectionProbe3D> ReflectionProbes => _reflectionProbes;
+
+    internal List<ReflectionProbe3D> ReflectionProbeList => _reflectionProbes;
+
+    /// <summary>The GPU atlas of the probes' captures (the render server's; null without probes or a renderer).</summary>
+    internal ReflectionProbeAtlas? ReflectionAtlas { get; set; }
+
+    internal void AddReflectionProbe(ReflectionProbe3D probe)
+    {
+        _reflectionProbes.Add(probe);
+        if (_reflectionProbes.Count == ShaderLimits.MaxReflectionProbes + 1)
+            Log.Warning($"World has more than {ShaderLimits.MaxReflectionProbes} reflection probes; the first {ShaderLimits.MaxReflectionProbes} are used.");
+    }
+
+    internal void RemoveReflectionProbe(ReflectionProbe3D probe) => _reflectionProbes.Remove(probe);
 
     /// <summary>
     /// The terrain whose macro texture this world's surfaces blend towards (ADR 0175,

@@ -267,6 +267,8 @@ float3 shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos, float diffuseA
         ProbeLighting probes = probeLighting(worldPos, s.N, Ngeo, V, R, roughness);
         float3 diffuseAlbedo = s.albedo * (1.0 - s.metallic);
         float3 reflection = iblSpecular(R, roughness) * probes.specularOcclusion + probes.occludedSpecular * (1.0 - probes.specularOcclusion);
+        float4 local = reflectionProbe(worldPos, R, roughness); // ADR 0307: the capture holds its own occlusion
+        reflection = lerp(reflection, local.rgb, local.a);
 #ifdef MF_SCREEN_REFLECTIONS
         if (frame.screenReflections.w > 0.0)
         {
@@ -280,6 +282,8 @@ float3 shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos, float diffuseA
     else
     {
         float3 reflection = iblSpecular(R, roughness);
+        float4 local = reflectionProbe(worldPos, R, roughness); // ADR 0307
+        reflection = lerp(reflection, local.rgb, local.a);
 #ifdef MF_SCREEN_REFLECTIONS
         if (frame.screenReflections.w > 0.0)
         {

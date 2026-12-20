@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
-/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 848 bytes).</summary>
+/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 1248 bytes).</summary>
 /// <remarks>
 /// With a projection jitter (TAA, ADR 0163) <see cref="Projection"/>, <see cref="ViewProjection"/> and
 /// <see cref="InverseProjection"/> are the jittered matrices the view rasterises with; <see cref="PreviousViewProjection"/>
@@ -151,8 +151,18 @@ public struct FrameData
     /// <summary>x = the roughness the reflections start fading out at, y = the roughness they are gone at; zw unused.</summary>
     public Vector4 ScreenReflectionsFade;
 
+    /// <summary>
+    /// The world's reflection probes (ADR 0307, <c>reflectionProbe</c> in <c>environment.slang</c>): x = the probes in
+    /// <see cref="ReflectionProbes"/>, y = the mask of box-projected ones (bit i: probe i); zw unused. Zero without probes
+    /// and in a probe's own capture. Set from <see cref="FrameContext.ReflectionProbes"/>.
+    /// </summary>
+    public Vector4 ReflectionProbeInfo;
+
+    /// <summary>Three rows per probe, smaller boxes first (<see cref="ReflectionProbeRows"/>).</summary>
+    public ReflectionProbeRows ReflectionProbes;
+
     /// <summary>Bytes in the std140 block.</summary>
-    public const int Size = 6 * 64 + 29 * 16;
+    public const int Size = 6 * 64 + 30 * 16 + ReflectionProbeRows.Size;
 
     /// <summary>Fills the block from a camera's matrices.</summary>
     public static FrameData From(in Matrix4x4 view, in Matrix4x4 projection, Vector3 cameraPosition, Extent2D extent,
@@ -228,6 +238,30 @@ public struct FrameData
         var f = projection.M43 / projection.M33;
         return (f - 1f / projection.M33, f);
     }
+}
+
+/// <summary>
+/// <see cref="FrameData.ReflectionProbes"/>: probe i is rows 3i (xyz = box min, w = its cube in the radiance array),
+/// 3i + 1 (xyz = box max, w = blend distance) and 3i + 2 (xyz = capture position, w = intensity); <c>frame.slang</c>'s
+/// <c>reflectionProbes</c>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Size = Size)]
+public struct ReflectionProbeRows
+{
+    /// <summary>Rows per probe.</summary>
+    public const int RowsPerProbe = 3;
+
+    /// <summary>Rows in the block.</summary>
+    public const int Rows = RowsPerProbe * ShaderLimits.MaxReflectionProbes;
+
+    /// <summary>Bytes in the block.</summary>
+    public const int Size = Rows * 16;
+
+    private Vector4 _first;
+
+    /// <summary>The rows.</summary>
+    [System.Diagnostics.CodeAnalysis.UnscopedRef]
+    public Span<Vector4> AsSpan() => MemoryMarshal.CreateSpan(ref _first, Rows);
 }
 
 /// <summary>
@@ -384,6 +418,7 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly Matrix4x4[] _clusterProjection = new Matrix4x4[MaxViews]; // WriteCamera wrote this frame
     private readonly ViewHistory[] _history = new ViewHistory[MaxViews];
     private readonly GpuImage _blackCube;
+    private readonly ImageView _blackCubeArray; // binding 2's view of it (ADR 0307: the radiance is a cube array)
     private readonly GpuImage _brdfLut;
     private readonly GpuImage _white;
     private readonly GpuTexture _noProbes;
@@ -473,6 +508,7 @@ public sealed unsafe class FrameContext : IDisposable
             ViewType = ImageViewType.TypeCube,
         });
         ctx.Uploads.UploadImage(_blackCube, new byte[6 * 8]);
+        _blackCubeArray = _blackCube.CreateView(ImageViewType.TypeCubeArray, 0, 6);
         _brdfLut = GpuImage.Create(ctx, new GpuImageDesc(BrdfLut.Size, BrdfLut.Size, Format.R16G16Sfloat,
             ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit));
         ctx.Uploads.UploadImage(_brdfLut, BrdfLut.ToHalfPixels());
@@ -511,7 +547,7 @@ public sealed unsafe class FrameContext : IDisposable
                     var baseOffset = (ulong)view * _viewStride;
                     PipelineBuilder.WriteUniformBuffer(ctx, set, 0, _buffers[slot].Descriptor(baseOffset, FrameData.Size));
                     PipelineBuilder.WriteUniformBuffer(ctx, set, 1, _buffers[slot].Descriptor(baseOffset + _lightsOffset, LightEnvironment.UboSize));
-                    PipelineBuilder.WriteImage(ctx, set, 2, FallbackCubeDescriptor);
+                    PipelineBuilder.WriteImage(ctx, set, 2, FallbackRadianceDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, 3, FallbackCubeDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, 4, BrdfLutDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, AmbientOcclusionBinding, NoOcclusionDescriptor);
@@ -787,13 +823,31 @@ public sealed unsafe class FrameContext : IDisposable
     /// </summary>
     internal EnvironmentMaps? EnvironmentMaps { get; set; }
 
-    /// <summary>The black 1×1 cube bound when a view has no sky lighting.</summary>
+    /// <summary>The black 1×1 cube bound at binding 3 (irradiance) when a view has no sky lighting.</summary>
     internal DescriptorImageInfo FallbackCubeDescriptor => new()
     {
         Sampler = _iblSampler,
         ImageView = _blackCube.View,
         ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
     };
+
+    /// <summary>The black cube as a one-cube array, bound at binding 2 (the radiance array, ADR 0307) without sky lighting.</summary>
+    internal DescriptorImageInfo FallbackRadianceDescriptor => new()
+    {
+        Sampler = _iblSampler,
+        ImageView = _blackCubeArray,
+        ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
+    };
+
+    /// <summary>The black cube's view (a reflection probe atlas's irradiance in a world without sky lighting).</summary>
+    internal ImageView FallbackCubeView => _blackCube.View;
+
+    /// <summary>
+    /// The reflection probes the next camera writes put in <see cref="FrameData.ReflectionProbes"/> for the current view
+    /// (null: none). The render server sets it from the view's world before each <c>Begin</c>, with
+    /// <see cref="EnvironmentMaps"/> holding the atlas they index (ADR 0307); null in a probe's own capture.
+    /// </summary>
+    internal ReflectionProbeAtlas? ReflectionProbes { get; set; }
 
     /// <summary>The split-sum BRDF table (<see cref="BrdfLut"/>, binding 4).</summary>
     internal DescriptorImageInfo BrdfLutDescriptor => new()
@@ -937,7 +991,8 @@ public sealed unsafe class FrameContext : IDisposable
         var images = stackalloc DescriptorImageInfo[2];
         if (maps is null)
         {
-            images[0] = images[1] = FallbackCubeDescriptor;
+            images[0] = FallbackRadianceDescriptor;
+            images[1] = FallbackCubeDescriptor;
         }
         else
         {
@@ -1026,6 +1081,11 @@ public sealed unsafe class FrameContext : IDisposable
         {
             data.TerrainMacroRect = macro.Rect;
             data.TerrainMacroHeight = macro.Height;
+        }
+        if (ReflectionProbes is { Count: > 0 } reflections)
+        {
+            data.ReflectionProbeInfo = reflections.Info;
+            data.ReflectionProbes = reflections.Rows;
         }
         _buffers[_ctx.FrameSlot].Write(data, (ulong)CurrentView * _viewStride);
         _cameraFrame[index] = _ctx.FrameNumber;
