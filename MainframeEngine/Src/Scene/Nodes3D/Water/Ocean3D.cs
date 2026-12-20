@@ -13,9 +13,10 @@ namespace MainframeEngine;
 /// each level snapped to twice its spacing around the viewport's active camera. A ring's hole sits at one of four
 /// one-cell offsets from its centre (the inner level's snap), so the grid is four ring meshes and one full patch (the
 /// first drawn level), each drawn as instances of one <see cref="MultiMesh"/> by internal, unowned
-/// <see cref="MultiMeshInstance3D"/> children that are never saved. Each level's outer edge and each ring's hole edge
-/// have a skirt hanging one cell down, facing the camera inside them, which hides the seams where a finer level meets a
-/// coarser one. Levels run until the grid reaches
+/// <see cref="MultiMeshInstance3D"/> children that are never saved. There are no skirts (the water is blended without
+/// depth writes, so a skirt under a coarser level shows through it, #296): a level morphs into the next towards its
+/// outer edge, whose odd vertices sit on the coarser grid's and whose waves are filtered at the coarser cell, so the
+/// levels meet without a crack or a step. Levels run until the grid reaches
 /// <see cref="Extent"/>; levels whose cells are under a quarter of a pixel straight below the camera are skipped.</para>
 /// <para>Queries answer within ±<see cref="Extent"/> of the grid's centre: the unfiltered wave height (the render drops
 /// waves under a few pixels, a sub-pixel difference), <see cref="FallbackDepth"/> as the column (the ocean knows no bed)
@@ -323,50 +324,44 @@ public class Ocean3D : Node3D, IWaterBody3D
     /// <summary>
     /// A patch of <paramref name="cells"/>² unit cells centred on the origin at y = 0, without the
     /// <paramref name="cells"/> / 2 square hole starting at cell (<paramref name="holeX"/>, <paramref name="holeZ"/>)
-    /// (−1: no hole), with one-cell skirts down from its outer edge and from the hole's edge, both facing the centre.
-    /// The camera is always inside the finest level, so it sees every seam from the inside: where a coarser ring's
-    /// edge stands above the finer level's, the hole's skirt fills the step; the outer skirt closes the horizon.
+    /// (−1: no hole). The patch morphs into the next coarser level towards its outer edge (as Crest's lodAlpha): each
+    /// vertex's normal is (0, 1 + w, 0), w rising from 0 at a quarter of the way out past the hole's edge to 1 at the
+    /// outer edge, and the water vertex shader filters the waves at (1 + w) cells, so the outer edge's waves are the
+    /// coarser level's at its hole edge (w = 0 there). The outer edge's odd vertices move onto their even neighbour, a
+    /// vertex of the coarser grid (the level is snapped to twice its spacing), so both sides of a seam are the same
+    /// vertices displaced by the same waves: no crack, no step, and no skirt to show through the blended water (#296).
     /// </summary>
     internal static ArrayMesh BuildPatch(int cells, int holeX, int holeZ, float column)
     {
         var side = cells + 1;
         var hole = cells / 2;
-        var outer = 4 * cells;
-        var inner = holeX >= 0 ? 4 * hole : 0;
-        var vertexCount = side * side + 2 * (outer + inner);
+        var vertexCount = side * side;
         var positions = new Vector3[vertexCount];
         var normals = new Vector3[vertexCount];
         var uvs = new Vector2[vertexCount];
         var custom = new Vector4[vertexCount];
-        var half = cells / 2f;
+        var half = cells / 2;
+        var morphStart = half / 2 + 2f; // past the hole's edge, which is up to a cell off centre
         for (var j = 0; j < side; j++)
         {
             for (var i = 0; i < side; i++)
-                positions[j * side + i] = new Vector3(i - half, 0f, j - half);
+            {
+                var x = i - half;
+                var z = j - half;
+                var w = Math.Clamp((Math.Max(Math.Abs(x), Math.Abs(z)) - morphStart) / (half - morphStart), 0f, 1f);
+                if ((j == 0 || j == cells) && (i & 1) != 0)
+                    x--;
+                if ((i == 0 || i == cells) && (j & 1) != 0)
+                    z--;
+                var v = j * side + i;
+                positions[v] = new Vector3(x, 0f, z);
+                normals[v] = new Vector3(0f, 1f + w, 0f);
+                uvs[v] = new Vector2(0.5f, 0f); // no ribbon-edge band
+                custom[v] = new Vector4(column, 0f, 0f, 0f);
+            }
         }
 
-        // The outer edge and the hole's, each walked counter-clockwise seen from above (−Z edge along +X, then +X edge,
-        // …): a skirt vertex pair (top, one cell below) per edge point.
-        var ring = new int[outer + inner];
-        Walk(ring.AsSpan(0, outer), side, 0, 0, cells);
-        if (inner > 0)
-            Walk(ring.AsSpan(outer), side, holeX, holeZ, hole);
-        var skirtBase = side * side;
-        for (var k = 0; k < ring.Length; k++)
-        {
-            var top = positions[ring[k]];
-            positions[skirtBase + 2 * k] = top;
-            positions[skirtBase + 2 * k + 1] = top - Vector3.UnitY;
-        }
-
-        for (var v = 0; v < vertexCount; v++)
-        {
-            normals[v] = Vector3.UnitY;
-            uvs[v] = new Vector2(0.5f, 0f); // no ribbon-edge band
-            custom[v] = new Vector4(column, 0f, 0f, 0f);
-        }
-
-        var indices = new List<int>(cells * cells * 6 + ring.Length * 6);
+        var indices = new List<int>(cells * cells * 6);
         for (var j = 0; j < cells; j++)
         {
             for (var i = 0; i < cells; i++)
@@ -382,35 +377,8 @@ public class Ocean3D : Node3D, IWaterBody3D
             }
         }
 
-        // Skirt quads between consecutive points of each loop: the walks are counter-clockwise from above, so (top k,
-        // bottom k, top k+1) faces into the loop, towards the camera at the grid's centre.
-        AddSkirt(indices, skirtBase, 0, outer);
-        AddSkirt(indices, skirtBase, outer, inner);
-
         var mesh = new ArrayMesh();
         mesh.AddSurface(new MeshSurface(positions, normals, uvs, [.. indices]) { Custom0 = custom });
         return mesh;
-    }
-
-    // The grid points around the square of `size` cells from cell (x, z), counter-clockwise seen from above.
-    private static void Walk(Span<int> loop, int side, int x, int z, int size)
-    {
-        var n = 0;
-        for (var i = 0; i < size; i++) loop[n++] = z * side + x + i;
-        for (var j = 0; j < size; j++) loop[n++] = (z + j) * side + x + size;
-        for (var i = size; i > 0; i--) loop[n++] = (z + size) * side + x + i;
-        for (var j = size; j > 0; j--) loop[n++] = (z + j) * side + x;
-    }
-
-    private static void AddSkirt(List<int> indices, int skirtBase, int first, int count)
-    {
-        for (var k = 0; k < count; k++)
-        {
-            var t0 = skirtBase + 2 * (first + k);
-            var b0 = t0 + 1;
-            var t1 = skirtBase + 2 * (first + (k + 1) % count);
-            var b1 = t1 + 1;
-            indices.AddRange([t0, b0, t1, t1, b0, b1]);
-        }
     }
 }

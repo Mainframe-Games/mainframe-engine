@@ -78,6 +78,9 @@ public class OceanRenderTests
     }
 
     [Fact]
+    public void OceanGridHasNoSeamsOverBlendedWater() => AssertChecks(Run("ocean-seams", "--capture", "10,20"));
+
+    [Fact]
     public void OceanFramesAllocateNothingWhileTheCameraFliesAndZooms()
     {
         const int warmup = 240, measured = 240; // one whole fly cycle first: every ring variant's mesh is uploaded

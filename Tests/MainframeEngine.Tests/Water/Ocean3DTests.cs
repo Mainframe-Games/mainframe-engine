@@ -127,36 +127,55 @@ public sealed class Ocean3DTests : IDisposable
     }
 
     [Fact]
-    public void APatchHasAHoleAndInwardSkirts()
+    public void APatchHasAHoleAndMeetsTheCoarserLevelWithoutSkirts()
     {
-        const int cells = 16;
+        const int cells = 16, half = cells / 2, hole = cells / 2;
         var full = Ocean3D.BuildPatch(cells, -1, -1, 50f).GetSurface(0);
         var ring = Ocean3D.BuildPatch(cells, cells / 4 + 1, cells / 4, 50f).GetSurface(0);
-        var outer = 4 * cells * 2;
-        var inner = 4 * (cells / 2) * 2;
-        Assert.Equal(cells * cells * 2 + outer, full.Indices.Length / 3);
-        Assert.Equal((cells * cells - cells / 2 * (cells / 2)) * 2 + outer + inner, ring.Indices.Length / 3);
+        Assert.Equal(cells * cells * 2, full.Indices.Length / 3);
+        Assert.Equal((cells * cells - hole * hole) * 2, ring.Indices.Length / 3);
         Assert.All(full.Custom0!, c => Assert.Equal(new Vector4(50f, 0f, 0f, 0f), c));
 
-        // Every triangle faces up (the surface) or towards the centre of the loop it hangs from: the patch's for the
-        // outer skirt, the hole's (cells 5..12 in X, 4..11 in Z, centred at (1, 0)) for the inner one.
-        foreach (var (surface, holeCentre) in new[] { (full, Vector3.Zero), (ring, new Vector3(1f, 0f, 0f)) })
+        // No skirts (#296): every vertex is on the surface and no triangle faces down.
+        foreach (var surface in new[] { full, ring })
         {
+            Assert.All(surface.Positions, v => Assert.Equal(0f, v.Y));
             var p = surface.Positions;
             for (var t = 0; t < surface.Indices.Length; t += 3)
             {
-                var a = p[surface.Indices[t]];
-                var b = p[surface.Indices[t + 1]];
-                var c = p[surface.Indices[t + 2]];
-                var normal = Vector3.Cross(b - a, c - a); // the engine's counter-clockwise front face
-                var centre = (a + b + c) / 3f;
-                var onHole = MathF.Max(MathF.Abs(centre.X - holeCentre.X), MathF.Abs(centre.Z - holeCentre.Z)) < cells / 4f + 0.01f &&
-                             !ReferenceEquals(surface, full);
-                var target = onHole ? holeCentre : Vector3.Zero;
-                Assert.True(normal.Y > 1e-4f || Vector3.Dot(normal, target - new Vector3(centre.X, 0f, centre.Z)) > 1e-4f,
-                    $"triangle {t / 3} faces away");
+                var normal = Vector3.Cross(p[surface.Indices[t + 1]] - p[surface.Indices[t]], p[surface.Indices[t + 2]] - p[surface.Indices[t]]);
+                Assert.True(normal.Y >= 0f, $"triangle {t / 3} faces down");
             }
         }
+
+        // The outer edge is the coarser level's grid (even cells), filtered as the coarser level (normal length 2); the
+        // hole's edge is this level's own (normal length 1).
+        static bool OnOuterEdge(Vector3 v) => MathF.Max(MathF.Abs(v.X), MathF.Abs(v.Z)) == half;
+        for (var v = 0; v < full.Positions.Length; v++)
+        {
+            if (!OnOuterEdge(full.Positions[v]))
+                continue;
+            Assert.Equal(0f, full.Positions[v].X % 2f);
+            Assert.Equal(0f, full.Positions[v].Z % 2f);
+            Assert.Equal(2f, full.Normals[v].Length());
+        }
+
+        // The finer level in the ring's hole (cells 5..12 in X, 4..11 in Z: centred at (1, 0), half the scale): its
+        // outer edge's vertices are the hole edge's, so the seam has no crack and both sides get the same waves.
+        var holeCentre = new Vector3(1f, 0f, 0f);
+        var holeEdge = new HashSet<Vector3>();
+        for (var v = 0; v < ring.Positions.Length; v++)
+        {
+            var d = ring.Positions[v] - holeCentre;
+            if (MathF.Max(MathF.Abs(d.X), MathF.Abs(d.Z)) != hole / 2f)
+                continue;
+            holeEdge.Add(ring.Positions[v]);
+            Assert.Equal(1f, ring.Normals[v].Length());
+        }
+
+        var fineEdge = full.Positions.Where(OnOuterEdge).Select(v => v / 2f + holeCentre).ToHashSet();
+        Assert.Equal(4 * hole, holeEdge.Count);
+        Assert.True(holeEdge.SetEquals(fineEdge), "the finer level's outer edge is not the hole's edge");
     }
 
     [Fact]

@@ -46,10 +46,11 @@ VsOut main(VsIn input)
     if (waterWaveDisplacement() && waterWaveHeight() > 0.0)
     {
         // Waves under 4-8 pixels or 2-4 grid cells (the instance's scale: Ocean3D's patches are in cells) are left to the
-        // fragment stage's normals: the displacement is a continuous function of position and camera within a level.
+        // fragment stage's normals. Ocean3D's normals are (0, 1 + w, 0): towards a level's outer edge w morphs the cell
+        // to the next level's (twice it), so a seam's two sides get the same waves (#296). Unit normals leave it as is.
         float pixel = 2.0 / (frame.projection[1][1] * frame.viewport.y); // one pixel's footprint per unit of view depth
         float footprint = frame.projection[2][3] == 0.0 ? pixel : pixel * distance(worldPos.xyz, frame.cameraPosition.xyz);
-        float cell = length(m[0]);
+        float cell = length(m[0]) * clamp(length(input.inNormal), 1.0, 2.0);
         OceanSum w = oceanWaves(worldPos.xz, frame.clip.z, 4.0 * footprint, 8.0 * footprint, 2.0 * cell, 4.0 * cell);
         worldPos.xyz += w.offset;
     }
