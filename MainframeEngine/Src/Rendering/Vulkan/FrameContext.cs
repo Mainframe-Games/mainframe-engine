@@ -450,7 +450,7 @@ public sealed unsafe class FrameContext : IDisposable
             new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = UniformBindings * sets },
             new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = ImageBindings * sets },
             new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = SampledImageBindings * sets },
-            new DescriptorPoolSize { Type = DescriptorType.StorageBuffer, DescriptorCount = sets },
+            new DescriptorPoolSize { Type = DescriptorType.StorageBuffer, DescriptorCount = StorageBindings * sets },
         ], "frame set 0");
 
         // Image-based lighting: one linear, mipmapped, clamped sampler for the cubes and the LUT.
@@ -519,7 +519,7 @@ public sealed unsafe class FrameContext : IDisposable
                     PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
                     PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
-                    PipelineBuilder.WriteStorageBuffer(ctx, set, ClusteredLightsBinding, _noClusters.Descriptor(0, LightClusters.HeaderSize));
+                    PipelineBuilder.WriteStorageBuffer(ctx, set, ClusteredLightsBinding, NoClustersDescriptor);
                 }
                 _decalBuffers[index] = _noDecals.Handle.Handle;
                 _decalAtlasIds[index] = -1;
@@ -529,8 +529,9 @@ public sealed unsafe class FrameContext : IDisposable
 
     /// <summary>
     /// Layout of set 0 (binding 0 camera, binding 1 lights, bindings 2–4 image-based lighting, binding 5 screen-space
-    /// occlusion, binding 6 the light probe volume, binding 7 the terrain macro texture, binding 8 the view's decals and
-    /// binding 9 the decal atlas).
+    /// occlusion, binding 6 the light probe volume, binding 7 the terrain macro texture, binding 8 the view's decals,
+    /// binding 9 the decal atlas, binding 10 the SSR chain, binding 11 the clustered lights (ADR 0306), binding 12 the
+    /// cloud field).
     /// </summary>
     public DescriptorSetLayout SetLayout { get; }
 
@@ -614,6 +615,12 @@ public sealed unsafe class FrameContext : IDisposable
     /// header with no lights.
     /// </summary>
     public const uint ClusteredLightsBinding = 11;
+
+    /// <summary>Storage-buffer bindings of set 0: the clustered lights.</summary>
+    internal const int StorageBindings = 1;
+
+    /// <summary>The header with no lights bound at <see cref="ClusteredLightsBinding"/> without clustered lights.</summary>
+    internal DescriptorBufferInfo NoClustersDescriptor => _noClusters.Descriptor(0, LightClusters.HeaderSize);
 
     /// <summary>The baked cloud field bound at <see cref="CloudFieldBinding"/> (every set 0, the sky captures' too).</summary>
     internal DescriptorImageInfo CloudFieldDescriptor => _cloudField.Descriptor;

@@ -7,8 +7,9 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 /// ADR 0217: 24 point lights, more than the lights UBO holds (16), in three groups of eight along a floor — red at
 /// x = −24, green at 0, blue at +24, the first light of each casting shadows. The camera looks at the red group until
 /// frame <see cref="TeleportFrame"/>, then at the blue one (added last: before nearest-light selection it never lit).
-/// Self-checks on the capture frames that the two groups nearest the camera fill the UBO and that the shadow cubes
-/// belong to them.
+/// Since ADR 0306 the unshadowed lamps are clustered and the UBO holds only the three casters (well under 16): the
+/// self-checks on the capture frames check that split, and that each caster has its cube. The nearest-first order past
+/// the UBO limit is unit-tested (<c>LightSelectionTests</c>).
 /// </summary>
 public sealed class LightSelectionScene(HostOptions host) : ShadowSceneBase(host)
 {
@@ -19,7 +20,6 @@ public sealed class LightSelectionScene(HostOptions host) : ShadowSceneBase(host
     private static readonly float[] GroupX = [-24f, 0f, 24f];
     private static readonly Vector3[] GroupColor = [new(1f, 0.35f, 0.25f), new(0.35f, 1f, 0.4f), new(0.3f, 0.5f, 1f)];
 
-    private readonly List<PointLight>[] _groups = [[], [], []];
     private int _checks;
 
     protected override bool HasSky => false;
@@ -46,7 +46,6 @@ public sealed class LightSelectionScene(HostOptions host) : ShadowSceneBase(host
                     CastsShadows = n == 0,
                 };
                 scene.AddChild(light);
-                _groups[g].Add((PointLight)light.Light);
             }
         }
     }
@@ -66,22 +65,23 @@ public sealed class LightSelectionScene(HostOptions host) : ShadowSceneBase(host
     protected override void OnRenderMainPass(in GameTime gameTime)
     {
         base.OnRenderMainPass(gameTime);
-        if (gameTime.FrameCount == RedFrame)
-            Check(near: 0, dropped: 2);
-        else if (gameTime.FrameCount == BlueFrame)
-            Check(near: 2, dropped: 0);
+        if (gameTime.FrameCount == RedFrame || gameTime.FrameCount == BlueFrame)
+            Check();
     }
 
-    // The near group and the middle one are the 16 lights in the UBO; the far group's are not, nor are its shadows.
-    private void Check(int near, int dropped)
+    // The three casters are the lights in the UBO, each with its cube; the other 21 lamps are clustered (ADR 0306).
+    private void Check()
     {
         _checks++;
-        var lights = Root.World3D.Lights.PointLights;
-        var selected = lights.Take(LightEnvironment.MaxPoint).ToHashSet();
-        foreach (var group in new[] { near, 1 })
-            foreach (var light in _groups[group])
-                if (!selected.Contains(light))
-                    Fail(string.Create(CultureInfo.InvariantCulture, $"group {group} light at {light.Position} is not in the lights UBO"));
+        var environment = Root.World3D.Lights;
+        var lights = environment.PointLights;
+        if (environment.ShadedPointCount != 3)
+            Fail(string.Create(CultureInfo.InvariantCulture, $"the lights UBO holds {environment.ShadedPointCount} point lights, expected the 3 casters"));
+        for (var i = 0; i < Math.Min(3, lights.Count); i++)
+            if (!lights[i].CastsShadows)
+                Fail(string.Create(CultureInfo.InvariantCulture, $"UBO slot {i} holds an unshadowed light at {lights[i].Position}"));
+        if (environment.ClusteredLightCount < 7)
+            Fail(string.Create(CultureInfo.InvariantCulture, $"the clusters hold {environment.ClusteredLightCount} lights, expected at least the near group's 7 unshadowed lamps"));
 
         if (Shadows is not { } shadows)
         {
@@ -95,12 +95,12 @@ public sealed class LightSelectionScene(HostOptions host) : ShadowSceneBase(host
             if (pass.Kind != ShadowPassKind.CubeFace)
                 continue;
             faces++;
-            if (_groups[dropped].Contains(lights[pass.LightIndex]) || pass.LightIndex >= LightEnvironment.MaxPoint)
-                Fail(string.Create(CultureInfo.InvariantCulture, $"cube face pass {pass.Index} shadows light {pass.LightIndex}, which is not selected"));
+            if (pass.LightIndex >= 3 || !lights[pass.LightIndex].CastsShadows)
+                Fail(string.Create(CultureInfo.InvariantCulture, $"cube face pass {pass.Index} shadows light {pass.LightIndex}, which is not a caster in the UBO"));
         }
 
-        if (faces != 12)
-            Fail(string.Create(CultureInfo.InvariantCulture, $"expected 12 cube faces (the two selected casters), got {faces}"));
+        if (faces != 18)
+            Fail(string.Create(CultureInfo.InvariantCulture, $"expected 18 cube faces (the three casters), got {faces}"));
     }
 
     protected override void DisposeScene()

@@ -3,7 +3,8 @@
 // sky lighting (environment.slang), binding 5 the screen-space occlusion (ambient_occlusion.slang: AO, contact shadow,
 // bent normal), binding 6 the light probe volume (probes.slang, ADR 0170), binding 7 the terrain macro texture
 // (terrain_macro.slang, ADR 0175: a sampled image without a sampler of its own), bindings 8-9 the decals, binding 10 the
-// opaque screen-space reflection chain (ssr.slang, ADR 0299: a sampled image read with Load).
+// opaque screen-space reflection chain (ssr.slang, ADR 0299: a sampled image read with Load), binding 11 the view's
+// clustered lights (light_clusters.slang, ADR 0306: a storage buffer), binding 12 the cloud field (clouds.slang).
 // With TAA (ADR 0163) projection, viewProjection and invProjection are jittered; prevViewProjection is last frame's
 // unjittered matrix and jitter holds both frames' offsets (unjitterClip, velocityFromClip below).
 // Matrices are the C# System.Numerics values (row-major layout): transform with mul(v, M).

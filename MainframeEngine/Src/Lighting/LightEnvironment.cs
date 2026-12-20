@@ -103,7 +103,8 @@ public class LightEnvironment
     /// <see cref="SelectionMarginDistance"/>), so lights at the cutoff do not flicker. The selected lights stay in the order
     /// they were added, as an under-limit list does: their UBO slots and which of them cast shadows do not change as the
     /// camera moves. A list within its limit is left alone (in the order added). Lights at zero intensity go after the lit
-    /// ones and are not shaded (<see cref="ShadedPointCount"/>): a switched-off lamp costs nothing. Directional lights are
+    /// ones and are not shaded (<see cref="ShadedPointCount"/>): a switched-off lamp costs nothing. Lights that cast no
+    /// shadows go after the casters too, and are not ranked: the light clusters shade them (ADR 0306). Directional lights are
     /// never reordered.
     /// Allocation-free.
     /// </remarks>

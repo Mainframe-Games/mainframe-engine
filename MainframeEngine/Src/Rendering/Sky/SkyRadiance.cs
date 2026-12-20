@@ -128,6 +128,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
             new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = 6 * slots * FrameContext.UniformBindings },
             new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 6 * slots * FrameContext.ImageBindings + 1 },
             new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = FrameContext.SampledImageBindings * 6 * slots },
+            new DescriptorPoolSize { Type = DescriptorType.StorageBuffer, DescriptorCount = FrameContext.StorageBindings * 6 * slots },
         ], "sky radiance");
         var frame = ctx.Frame;
         for (var face = 0; face < 6 * slots; face++)
@@ -142,6 +143,7 @@ internal sealed unsafe class SkyRadiance : IDisposable
             PipelineBuilder.WriteImage(ctx, set, FrameContext.ProbeVolumeBinding, frame.NoProbesDescriptor);
             PipelineBuilder.WriteSampledImage(ctx, set, FrameContext.TerrainMacroBinding, frame.NoMacroDescriptor);
             PipelineBuilder.WriteImage(ctx, set, FrameContext.CloudFieldBinding, frame.CloudFieldDescriptor); // ADR 0297
+            PipelineBuilder.WriteStorageBuffer(ctx, set, FrameContext.ClusteredLightsBinding, frame.NoClustersDescriptor); // ADR 0306: none
             _faceSets[face] = set;
         }
 
