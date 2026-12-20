@@ -324,6 +324,7 @@ effect and its passes: [Post-processing → Volumetric fog](post-processing.md#v
 | `VolumetricFogEmission` × `EmissionEnergy` | black × 1 | light the fog emits (an infinitely deep fog shows this colour) |
 | `VolumetricFogAnisotropy` | 0.2 | Henyey–Greenstein g (−0.9..0.9): positive glows towards the sun |
 | `VolumetricFogLength` | 64 m | how far the march reaches; the analytic fog takes over from there |
+| `VolumetricFogStartHeightEnabled` / `StartHeight` (engine, #310) | off / 100 m | the march starts where each ray drops below the height and covers the length from there |
 | `VolumetricFogDetailSpread` | 2 | step i of n ends at (i/n)^spread of the ray: finer steps near the camera |
 | `VolumetricFogAmbientInject` | 0 | how much the sky's ambient light (the irradiance up and down) lights the fog |
 | `VolumetricFogSkyAffect` | 1 | how much of the fog covers the sky |
@@ -335,6 +336,15 @@ smooths it with the image), auto exposure (which adapts to the fogged scene), gl
 (`applyFog`, `applySkyFog`) starts its integral at the length in a view that runs the march (`FogColor.a` = 1 + the
 start), so distant hills keep their aerial perspective and nothing is counted twice; other views (sub-viewports without
 post-processing) keep the whole integral.
+
+**A start height** (#310). From a strategy camera high above a ground haze, a march from the camera spends its length
+in empty air. `VolumetricFogStartHeightEnabled` starts each ray's march where it drops below
+`VolumetricFogStartHeight` (at once from a camera below it; never for a ray that stays above it), so the length and the
+steps cover the layer near the ground. Use a height where the height fog is already thin: the analytic fog counts the
+air above it, in front of the march (`fogAmount` adds that segment to the one after the march, so it is fogged once but
+composited behind the march's in-scatter: right while that air is thin). Unreal's volumetric fog has a camera *Start
+Distance* instead, the froxel grid's near plane; a height suits a per-pixel march, whose rays each enter the layer at
+their own distance, and a camera that changes height.
 
 **Light shafts with volumetric fog.** The screen-space shafts (ADR 0160) stay a separate `PostProcessProfile` effect;
 they still work with volumetric fog on, but add a second, radial set of streaks and their bloom on top of the real

@@ -199,6 +199,19 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     public float VolumetricFogLength { get; set; } = 64f;
 
     /// <summary>
+    /// The march starts where its ray drops below <see cref="VolumetricFogStartHeight"/> (#310, an engine addition) and
+    /// covers <see cref="VolumetricFogLength"/> from there, so a camera high above the fog spends its steps on the layer
+    /// near the ground, not on the empty air above it. Off: the march starts at the camera. The analytic fog counts the
+    /// air above the start height; put it where the height fog is already thin.
+    /// </summary>
+    [Export]
+    public bool VolumetricFogStartHeightEnabled { get; set; }
+
+    /// <summary>The world height the march starts below while <see cref="VolumetricFogStartHeightEnabled"/> (m).</summary>
+    [Export(Range = "-1024,8192,0.1")]
+    public float VolumetricFogStartHeight { get; set; } = 100f;
+
+    /// <summary>
     /// How the march's steps crowd towards the camera (Godot's <c>volumetric_fog_detail_spread</c>): step i of n ends at
     /// (i / n)^spread of the ray; 1 = even steps.
     /// </summary>
@@ -238,7 +251,8 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     /// <summary>
     /// <see cref="FrameEnvironment"/>; with <paramref name="volumetricFog"/> (the view runs the volumetric fog, ADR 0171)
     /// the analytic fog starts at <see cref="VolumetricFogLength"/> (fog colour alpha = 1 + the start distance), so the
-    /// two never count the same air twice.
+    /// two never count the same air twice; with a start height (#310) <see cref="FrameEnvironment.FogStartHeight"/> moves
+    /// that start per pixel to where the ray enters the march's volume.
     /// </summary>
     /// <param name="volumetricFog">The view runs the volumetric fog: the analytic fog starts where it ends.</param>
     /// <param name="volumetricClouds">The view runs the Volumetric cloud tier (ADR 0297): the cloud rows say so
@@ -250,14 +264,17 @@ public class WorldEnvironment : Node, IRenderResourceOwner
             clouds = clouds with { Sun = clouds.Sun with { W = 1f } };
         var dir = WindDirection.LengthSquared() > 1e-8f ? Vector3.Normalize(WindDirection) : Vector3.UnitX;
         var fog = ColorSpace.SrgbToLinear(FogLightColor);
-        var start = volumetricFog && VolumetricFogSettings.Active ? VolumetricFogSettings.Length : 0f;
+        var volumetric = VolumetricFogSettings;
+        var running = volumetricFog && volumetric.Active;
+        var start = running ? volumetric.Length : 0f;
         return new FrameEnvironment(
             new Vector4(dir, WindStrength),
             new Vector4(WindFrequency, WindTurbulence, 24f, Math.Clamp(WindGusts, 0f, 1f)),
             new Vector4(fog, FogEnabled ? 1f + start : 0f),
             new Vector4(FogDensity, FogHeight, FogHeightDensity, FogSunScatter),
             Math.Clamp(FogAerialPerspective, 0f, 1f),
-            clouds);
+            clouds,
+            running ? volumetric.PackedStartHeight : float.MaxValue);
     }
 
     /// <summary>
@@ -317,7 +334,10 @@ public class WorldEnvironment : Node, IRenderResourceOwner
         MathF.Max(VolumetricFogNoiseScale, 0.01f),
         Math.Clamp(VolumetricFogNoiseStrength, 0f, 1f),
         FogHeight,
-        MathF.Max(FogHeightDensity, 0f));
+        MathF.Max(FogHeightDensity, 0f))
+    {
+        StartHeight = VolumetricFogStartHeightEnabled ? VolumetricFogStartHeight : null,
+    };
 
     /// <summary>
     /// The packed post-processing settings this environment asks the renderer for (ADR 0124, ADR 0165, ADR 0168, ADR 0169):

@@ -31,6 +31,23 @@ internal readonly record struct VolumetricFogSettings(
 
     /// <summary>The march's resolution and steps (the render server's <see cref="RenderServer.VolumetricFogQuality"/>, ADR 0276).</summary>
     public VolumetricFogQuality Quality { get; init; } = VolumetricFogQuality.High;
+
+    /// <summary>
+    /// The world height the march starts below (#310, <see cref="WorldEnvironment.VolumetricFogStartHeight"/>); null: at
+    /// the camera.
+    /// </summary>
+    public float? StartHeight { get; init; }
+
+    /// <summary><see cref="StartHeight"/> for the shaders: <see cref="float.MaxValue"/> without one (every camera is below it).</summary>
+    public float PackedStartHeight => StartHeight ?? float.MaxValue;
+
+    /// <summary>
+    /// Where a ray from height <paramref name="originY"/> with unit direction y <paramref name="directionY"/> enters the
+    /// march's volume, the air below <paramref name="startHeight"/>: 0 from inside it, ∞ for a ray that never reaches it
+    /// (what <c>fogVolumeEntry</c> in <c>fog.slang</c> computes).
+    /// </summary>
+    public static float Entry(float originY, float directionY, float startHeight) =>
+        originY <= startHeight ? 0f : directionY < 0f ? (originY - startHeight) / -directionY : float.PositiveInfinity;
 }
 
 /// <summary>
@@ -40,8 +57,9 @@ internal readonly record struct VolumetricFogSettings(
 /// scene depth (no prepass needed):
 /// <list type="number">
 /// <item><c>Post/VolumetricFogMarch</c> at half resolution (quarter at <see cref="VolumetricFogQuality.Medium"/>, ADR
-/// 0276): along each texel's centre ray (unjittered) from the camera to the surface (or
-/// <see cref="VolumetricFogSettings.Length"/>), <see cref="Steps"/> steps
+/// 0276): along each texel's centre ray (unjittered) from the camera (or, with a
+/// <see cref="VolumetricFogSettings.StartHeight"/>, from where the ray drops below it: #310) to the surface (or
+/// <see cref="VolumetricFogSettings.Length"/> further), <see cref="Steps"/> steps
 /// (<see cref="MediumSteps"/> at Medium) spaced by the detail spread and offset per pixel
 /// (and per frame, with temporal reprojection) by interleaved gradient noise. Per step the height fog's density × the
 /// density × a wind-drifted 32³ noise; the sun's visibility from one comparison tap of its cascade (or the far shadow);
@@ -302,7 +320,7 @@ internal sealed unsafe class VolumetricFogEffect() : PostEffect("volumetric fog"
         Scattering = new Vector4(settings.Albedo * settings.Density, settings.Density),
         Emission = new Vector4(settings.Emission * settings.Density, settings.Anisotropy),
         Ray = new Vector4(settings.Length, settings.DetailSpread, StepsFor(settings.Quality), frame is { } f ? f % 64 : -1f),
-        Height = new Vector4(settings.Height, settings.HeightDensity, settings.AmbientInject, 0f),
+        Height = new Vector4(settings.Height, settings.HeightDensity, settings.AmbientInject, settings.PackedStartHeight),
         Noise = new Vector4(1f / settings.NoiseScale, settings.NoiseStrength, ScaleFor(settings.Quality), 0f),
         Sizes = new Vector4(march.Width, march.Height, scene.Width, scene.Height),
     };
@@ -481,7 +499,8 @@ internal sealed unsafe class VolumetricFogEffect() : PostEffect("volumetric fog"
         /// <summary>x = length (m), y = detail spread, z = steps, w = noise frame (−1: fixed per pixel).</summary>
         public Vector4 Ray;
 
-        /// <summary>x = fog height (m), y = height density (1/m), z = ambient inject, w = 0.</summary>
+        /// <summary>x = fog height (m), y = height density (1/m), z = ambient inject, w = the start height (m; #310,
+        /// <see cref="float.MaxValue"/> without one).</summary>
         public Vector4 Height;
 
         /// <summary>x = 1 / noise scale (1/m), y = noise strength.</summary>

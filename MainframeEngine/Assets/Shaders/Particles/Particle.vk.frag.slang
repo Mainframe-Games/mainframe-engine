@@ -20,31 +20,6 @@ struct FsIn
     [[vk::location(3)]] float4 inColor; // linear RGBA particle colour
 };
 
-// How much fog covers worldPos (0..1): applyFog's amount (fog.slang), for additive particles that fade out instead.
-float fogAmount(float3 worldPos)
-{
-    if (frame.fogColor.a == 0.0)
-        return 0.0;
-    float3 toPoint = worldPos - frame.cameraPosition.xyz;
-    float dist = length(toPoint);
-    float start = fogStartDistance();
-    if (dist < 1e-4 || dist <= start)
-        return 0.0;
-    float density = frame.fogParams.x;
-    float height = frame.fogParams.y;
-    float heightDensity = frame.fogParams.z;
-    float y0 = frame.cameraPosition.y + toPoint.y * (start / dist);
-    float segment = dist - start;
-    float dy = worldPos.y - y0;
-    float depth;
-    if (abs(dy) > 1e-3)
-        depth = segment * (fogHeightIntegral(worldPos.y, density, height, heightDensity) -
-                           fogHeightIntegral(y0, density, height, heightDensity)) / dy;
-    else
-        depth = segment * density * exp(-heightDensity * max(y0 - height, 0.0));
-    return 1.0 - exp(-max(depth, 0.0));
-}
-
 [shader("fragment")]
 float4 main(FsIn input) : SV_Target0
 {

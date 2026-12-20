@@ -76,6 +76,39 @@ public sealed class VolumetricFogTests
     }
 
     [Fact]
+    public void TheStartHeightIsOffByDefaultAndPacksForTheMarchAndTheFrame()
+    {
+        // #310: a strategy camera's march starts where its rays drop below the start height.
+        var env = new WorldEnvironment { FogEnabled = true, VolumetricFogEnabled = true, VolumetricFogLength = 300f };
+        Assert.False(env.VolumetricFogStartHeightEnabled);
+        Assert.Equal(100f, env.VolumetricFogStartHeight);
+        Assert.Null(env.VolumetricFogSettings.StartHeight);
+        Assert.Equal(float.MaxValue, env.VolumetricFogSettings.PackedStartHeight);
+        Assert.Equal(float.MaxValue, env.GetFrameEnvironment(volumetricFog: true).FogStartHeight);
+        Assert.Null(default(VolumetricFogSettings).StartHeight); // default(…) has none either
+
+        env.VolumetricFogStartHeightEnabled = true;
+        env.VolumetricFogStartHeight = 400f;
+        Assert.Equal(400f, env.VolumetricFogSettings.StartHeight);
+        Assert.Equal(400f, VolumetricFogEffect.MarchParams(env.VolumetricFogSettings, default, default, null).Height.W);
+        Assert.Equal(400f, env.GetFrameEnvironment(volumetricFog: true).FogStartHeight);
+        Assert.Equal(float.MaxValue, env.FrameEnvironment.FogStartHeight); // a view without the march: the whole integral
+        env.VolumetricFogDensity = 0f;
+        Assert.Equal(float.MaxValue, env.GetFrameEnvironment(volumetricFog: true).FogStartHeight); // the march is inactive
+    }
+
+    [Theory]
+    [InlineData(1500f, -1f, 400f, 1100f)]               // straight down from a strategy camera: enters 1100 m below
+    [InlineData(1500f, -0.5f, 400f, 2200f)]             // a slanted ray enters further away
+    [InlineData(300f, -1f, 400f, 0f)]                   // a camera inside the volume starts at once
+    [InlineData(300f, 1f, 400f, 0f)]                    // also looking up
+    [InlineData(1500f, -1f, float.MaxValue, 0f)]        // no start height: always at the camera
+    [InlineData(1500f, 0.2f, 400f, float.PositiveInfinity)] // a ray above the horizon never reaches it
+    [InlineData(1500f, 0f, 400f, float.PositiveInfinity)]
+    public void TheMarchEntersTheVolumeWhereTheRayDropsBelowTheStartHeight(float y, float directionY, float startHeight, float expected) =>
+        Assert.Equal(expected, VolumetricFogSettings.Entry(y, directionY, startHeight), 3);
+
+    [Fact]
     public void TheEffectRunsFirstBeforeTheTonemapWithoutAPrepass()
     {
         using var effect = new VolumetricFogEffect();
@@ -197,7 +230,7 @@ public sealed class VolumetricFogTests
         Assert.Equal(new Vector4(0.04f, 0.04f, 0.04f, 0.04f), push.Scattering);
         Assert.Equal(0.6f, push.Emission.W);
         Assert.Equal(new Vector4(50f, 2f, VolumetricFogEffect.Steps, 70 % 64), push.Ray);
-        Assert.Equal(new Vector4(3f, 0.1f, 0.5f, 0f), push.Height);
+        Assert.Equal(new Vector4(3f, 0.1f, 0.5f, float.MaxValue), push.Height); // w: no start height (#310)
         Assert.Equal(new Vector4(0.1f, 0.4f, 2f, 0f), push.Noise); // z = scene pixels per march texel
         Assert.Equal(new Vector4(960, 540, 1920, 1080), push.Sizes);
         Assert.Equal(-1f, VolumetricFogEffect.MarchParams(env.VolumetricFogSettings, default, default, null).Ray.W); // fixed noise
@@ -245,6 +278,8 @@ public sealed class VolumetricFogTests
             VolumetricFogTemporalReprojectionAmount = 0.85f,
             VolumetricFogNoiseScale = 12f,
             VolumetricFogNoiseStrength = 0.4f,
+            VolumetricFogStartHeightEnabled = true,
+            VolumetricFogStartHeight = 250f,
         };
         root.AddChild(env);
         env.Owner = root;
