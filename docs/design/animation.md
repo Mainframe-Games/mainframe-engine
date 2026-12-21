@@ -603,7 +603,7 @@ A change of level is a switch through the inertializer, the legs and pelvis incl
 Coming back from `Off` blends from the pose the rig still shows. A walker outside the view but within
 `FullDetailDistance` stays `Full`: one just behind the camera would otherwise blend in from a stale pose as the camera
 turns. A pushed walker is `Full` until the push is spent, so its catching steps get every frame and probed landings
-(`AShovedWalkerIsFullDetailUntilThePushIsSpent`); a walker that falls leaves the crowd while it is down. `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
+(`AShovedWalkerIsFullDetailUntilThePushIsSpent`). Only a walker with a `Simulator` falls, and it is never in a crowd. `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
 second frame) and checks that a walker coming back from `Off` has no `spike`.
 
 ### Recording and checking
