@@ -1,4 +1,4 @@
-# ADR 0316 — Streamed worlds, frustum culling and occlusion culling are 2.0 scope
+# ADR 0318 — Streamed worlds, frustum culling and occlusion culling are 2.0 scope
 
 - **Date:** 2026-12-21
 - **Status:** accepted

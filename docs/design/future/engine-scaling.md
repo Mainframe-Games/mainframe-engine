@@ -2,7 +2,7 @@
 
 **Status:** proposed (2026-12-21). Accepted so far: world streaming in cells, frustum culling and occlusion culling are
 2.0 scope, and worlds of any size use cell plus offset coordinates ([ADR
-0316](../../../memory/decisions/0316-streamed-worlds-and-culling-in-2-0.md)). The other decisions in [Risks, decisions
+0316](../../../memory/decisions/0318-streamed-worlds-and-culling-in-2-0.md)). The other decisions in [Risks, decisions
 and open questions](#risks-decisions-and-open-questions) are open.
 **Milestone:** "Scaling: streaming, culling and the frame" on GitHub, one issue per step (S0–S10).
 **Pulled by:** the owner's direction for 2.0 (large, complex games at maximum performance, in C#, in engine-owned code)
@@ -391,7 +391,7 @@ change in flight per lane, and each step has a benchmark gate.
 | Rebasing physics far from the origin causes a hitch | Rebase only past a few km, during a quiet frame, measured in the streaming tests |
 | Streaming cells need export-time HLOD baking, which slows exports | Bake per cell, cache by content hash as `TextureCache` does |
 
-**Decided by the owner (2026-12-21, ADR 0316)**
+**Decided by the owner (2026-12-21, ADR 0318)**
 
 - [x] World streaming in cells, frustum culling and occlusion culling are 2.0 scope.
 - [x] Worlds can be any size: cell plus offset coordinates, camera-relative rendering, single-precision physics with
