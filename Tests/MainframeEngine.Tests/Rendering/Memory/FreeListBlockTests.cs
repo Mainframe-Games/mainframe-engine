@@ -214,7 +214,7 @@ public sealed class FreeListBlockTests
 
         Assert.True(regions >= UiGeometryArena.ChunkRegions - 1, $"Only {regions} regions: the test no longer fragments the block.");
         Assert.Equal(0, allocated);
-        block.Validate();
+        blocks[next - 1].Validate();
     }
 
     // Allocates ranges back to back, frees every other one (each leaves a gap), and returns the regions in use.

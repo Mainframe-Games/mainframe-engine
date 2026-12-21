@@ -37,6 +37,20 @@ internal static class AllocationGate
         return smallest;
     }
 
+    /// <summary>
+    /// For an event that happens once (a thread's first blocking wait): runs <paramref name="scenario"/>, which sets the
+    /// event up afresh and returns the bytes it measured around it, until one run reports 0, at most
+    /// <see cref="MaxWindows"/> times, and returns the smallest.
+    /// </summary>
+    public static long SmallestScenario(Func<long> scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        var smallest = long.MaxValue;
+        for (var attempt = 0; attempt < MaxWindows && smallest != 0; attempt++)
+            smallest = Math.Min(smallest, scenario());
+        return smallest;
+    }
+
     private static long Counted(Func<long>? elsewhere, Func<long>? excluded) =>
         GC.GetAllocatedBytesForCurrentThread() + (elsewhere?.Invoke() ?? 0) - (excluded?.Invoke() ?? 0);
 }

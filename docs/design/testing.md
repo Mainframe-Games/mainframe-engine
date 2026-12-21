@@ -511,8 +511,9 @@ the gate: `AllocationGateTests.EveryZeroByteGateMeasuresThroughTheGate` fails a 
 `GC.GetAllocatedBytesForCurrentThread` itself (the three unit gates that failed CI on 2026-12-21, `Ocean3DTests`,
 `RmlBindingTests` and `RagdollDriveAllocationTests`, each measured one window; no test on the gate did). The gate takes
 two optional running totals: `elsewhere` adds bytes other threads allocated (`JobScheduler.WorkerAllocatedBytes`) and
-`excluded` removes a library's own (`PhysicsSpace3D.LibraryAllocatedBytes`). A measurement that cannot repeat (a
-thread's first blocking wait) or that checks a budget rather than 0 says why on its line with `// alloc-direct:`.
+`excluded` removes a library's own (`PhysicsSpace3D.LibraryAllocatedBytes`). A measurement of an event that happens once (a
+thread's first blocking wait) repeats the whole scenario instead, through `AllocationGate.SmallestScenario`, and one that
+checks a budget rather than 0 says why on its line with `// alloc-direct:`.
 `AllocationGateTests` also checks the gate: bytes in one window are ignored, 24 B in every window fail.
 
 Localization (M9) has its suites under [`Localization/`](../../Tests/MainframeEngine.Tests/Localization/) (collection
