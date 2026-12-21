@@ -1,7 +1,7 @@
 # Plan: global shader parameters (#312)
 
 **Status:** done
-**Docs:** [Shaders → Global parameters](../../docs/design/shaders.md#global-parameters),
+**Docs:** [Shaders → Global parameters](../../docs/shaders/shaders.md#global-parameters),
 [ADR 0308](../decisions/0308-global-shader-parameters.md)
 **Started:** 2026-12-20
 
@@ -30,7 +30,7 @@ lamp heads, solarpunk-colonysim#39). Medium work; the owner pre-approved the pla
 3. Render test `spatial-globals` (`spatial_globals.slang`, two shaders: one with `Material` + a texture, one with
    `Globals` only): defaults, then a tint and a vertex lift set through the API (colour, pick, shadow); an alloc variant
    that sets a global every frame. Verify: `just test-render-filter SpatialShader`, `…SpatialGlobals`.
-4. Docs: `docs/design/shaders.md` (contract, a Global parameters section, Not yet), materials-and-meshes pointer,
+4. Docs: `docs/shaders/shaders.md` (contract, a Global parameters section, Not yet), materials-and-meshes pointer,
    README + landing, log with State changes, ADR 0308.
 5. Gates: `just build`, Release build, `just test`, `just format-check`, `just shaders-check`.
 
@@ -39,4 +39,4 @@ lamp heads, solarpunk-colonysim#39). Medium work; the owner pre-approved the pla
 - A spatial shader with `struct Globals` builds and reads values set with `RenderServer.SetGlobalShaderParameter` in all
   five passes (render test green, validation clean, 0 B with a value set every frame).
 - Existing surface shaders' locks stay current (`just shaders-check` without rebuilding them).
-- `docs/design/shaders.md` documents it; ADR 0308 records the per-shader block.
+- `docs/shaders/shaders.md` documents it; ADR 0308 records the per-shader block.

@@ -4,7 +4,7 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Paths (G13, docs/design/paths.md): closest-point queries on a ~10 km closed rail baked every 0.2 m (about 50 000
+/// Paths (G13, docs/navigation/paths.md): closest-point queries on a ~10 km closed rail baked every 0.2 m (about 50 000
 /// segments): the grid, the hinted query and the full scan they replace; and one tick of 1 000 followers.
 /// </summary>
 [MemoryDiagnoser]

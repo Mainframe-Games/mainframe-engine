@@ -21,7 +21,7 @@ public sealed class CrashPromptOptions
 }
 
 /// <summary>
-/// The player's next-launch prompt (G15, docs/design/crash-reporting.md#next-launch-prompt-games): "{game} closed
+/// The player's next-launch prompt (G15, docs/tools/crash-reporting.md#next-launch-prompt-games): "{game} closed
 /// unexpectedly last time", the report's one-line summary, and Open folder (desktop), Copy report, Send report (only with a
 /// <c>crash.upload.url</c>), Close, and "Always send reports". Every choice marks the shown report — and the earlier ones
 /// it mentions — handled (<see cref="CrashReporter.MarkHandled"/>), so a report is offered once. <see cref="GameHost"/>

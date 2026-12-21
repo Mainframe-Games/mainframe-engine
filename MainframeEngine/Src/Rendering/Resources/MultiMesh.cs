@@ -83,7 +83,7 @@ public sealed class MultiMesh : Resource
     /// <summary>
     /// Instances a compute pass writes on the GPU, drawn instead of <see cref="Transforms"/> (and <see cref="InstanceCount"/>,
     /// <see cref="VisibleInstanceCount"/>, <see cref="CustomAabb"/>): the source's own count, bounds and level
-    /// (docs/design/compute.md#gpu-instance-sources). Null (the default) draws the transforms. Runtime only: not saved.
+    /// (docs/shaders/compute.md#gpu-instance-sources). Null (the default) draws the transforms. Runtime only: not saved.
     /// </summary>
     public GpuInstanceSource? GpuInstances { get; set; }
 

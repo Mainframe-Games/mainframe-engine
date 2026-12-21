@@ -1,0 +1,45 @@
+# Rendering
+
+The renderer is Vulkan 1.2 (through MoltenVK on macOS). Scenes are lit with physically based materials in a forward
+pass into an HDR target, then post-processed and tonemapped. Lights and the sky are nodes, shadows come from cascades,
+an atlas and cube maps, and many small lights are binned into clusters. Around that sit the features a 3D game
+expects: particles, reflections, clouds, level of detail, decals and texture streaming.
+
+## Pages
+
+| Page | What it covers |
+|---|---|
+| [Vulkan renderer](vulkan-renderer.md) | The device, swapchain, frame, passes and shared GPU services |
+| [GPU resources](gpu-resources.md) | Memory allocation, buffers, images, uploads and deferred deletion |
+| [Materials and meshes](materials-and-meshes.md) | Meshes, `StandardMaterial3D`, textures, batching and model import |
+| [Lighting](lighting.md) | Directional, point and spot lights, light clusters, light probes, fog and the day and night cycle |
+| [Shadow system](shadow-system.md) | Cascades, the shadow atlas and point-light cube shadows |
+| [Sky](sky.md) | The procedural and physical sky, panoramas and image-based lighting |
+| [Clouds](clouds.md) | Volumetric clouds and cloud shadows |
+| [Colour pipeline](color-pipeline.md) | sRGB and linear colour, HDR, exposure and tonemapping |
+| [Post-processing](post-processing.md) | The effect stack: depth prepass, ambient occlusion, TAA, glow, light shafts and FXAA |
+| [Reflection probes](reflection-probes.md) | Captured cube maps for local reflections |
+| [Screen-space reflections](screen-space-reflections.md) | Hi-Z traced reflections for water and opaque surfaces |
+| [Rendering features](rendering-features.md) | Mesh levels of detail, visibility-range fade, decals and HDR sky panoramas |
+| [Texture streaming](texture-streaming.md) | Loading texture detail on demand under a memory budget |
+| [Particles](particles-3d.md) | CPU and GPU particles in 2D and 3D |
+| [Gizmos](gizmos.md) | Anti-aliased lines, solids and icons for tools |
+| [Scene grid](scene-grid.md) | The infinite reference grid |
+
+## Planned
+
+Proposals for work that is not built yet, or that records how a shipped feature was designed.
+
+- [GPU-driven rendering](../proposals/gpu-driven-rendering.md): GPU instances, culling and occlusion
+- [Rendering backend abstraction](../proposals/rendering-backend-abstraction.md): D3D12 and WebGPU beside Vulkan
+- [Speed and image quality](../proposals/speed-and-image-quality.md): renderer architecture and photoreal lighting
+- [Reflection probes](../proposals/reflection-probes.md): the proposal behind probes that follow the time of day
+- [Texture streaming](../proposals/texture-streaming.md): the proposal behind streaming and its later phases
+- [TAA resolve in compute](../proposals/taa-compute-resolve.md): tried, measured and dropped
+
+## Related
+
+- [Shaders](../shaders/README.md): writing shaders and compute kernels
+- [Terrain and worlds](../worlds/README.md): terrain, water and trees
+- [2D canvas](../2d/canvas.md): how 2D draws
+- [World-space UI](../ui/world-space-ui.md): text and panels in the 3D scene

@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-08
 - **Status:** accepted
-- **Docs:** [docs/design/future/editor-phase-out.md](../../docs/design/future/editor-phase-out.md),
-  [docs/design/making-games-without-the-editor.md](../../docs/design/making-games-without-the-editor.md),
+- **Docs:** [docs/proposals/editor-phase-out.md](../../docs/proposals/editor-phase-out.md),
+  [docs/engine/making-games-without-the-editor.md](../../docs/engine/making-games-without-the-editor.md),
   [ADR 0289](0289-editor-and-showcase-repos.md), [ADR 0290](0290-game-pulled-engine-scope.md)
 
 ## Context

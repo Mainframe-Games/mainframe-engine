@@ -3,7 +3,7 @@
 - **Date:** 2026-11-05
 - **Status:** accepted
 - **Milestone:** G13 (part: G13.2, G13.4, G13.7)
-- **Docs:** docs/design/paths.md, docs/design/future/paths.md, memory/plans/2026-11-05-paths-2d.md
+- **Docs:** docs/navigation/paths.md, docs/design/future/paths.md, memory/plans/2026-11-05-paths-2d.md
 
 ## Context
 

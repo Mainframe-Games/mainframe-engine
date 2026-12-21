@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-07
 - **Status:** accepted
-- **Docs:** [Crash reporting → Symbols](../../docs/design/crash-reporting.md#symbols), [ADR 0259](0259-native-aot-exports.md),
+- **Docs:** [Crash reporting → Symbols](../../docs/tools/crash-reporting.md#symbols), [ADR 0259](0259-native-aot-exports.md),
   [ADR 0221](0221-native-crash-capture-in-house.md)
 
 ## Context

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-03
 - **Status:** accepted
-- **Docs:** docs/design/physics-joints.md#custom-constraints, docs/design/future/physics-joints-g9-10.md
+- **Docs:** docs/physics/physics-joints.md#custom-constraints, docs/design/future/physics-joints-g9-10.md
 
 ## Context
 

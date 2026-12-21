@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Rendering.Streaming;
 
-/// <summary>ADR 0302, texture streaming phase 1: the CPU mip request maths (docs/design/texture-streaming.md scenarios).</summary>
+/// <summary>ADR 0302, texture streaming phase 1: the CPU mip request maths (docs/rendering/texture-streaming.md scenarios).</summary>
 public sealed class TextureMipRequestTests
 {
     // A 90° camera with a 1024-px-tall render: half the height × cot(45°) pixels per metre at 1 m.

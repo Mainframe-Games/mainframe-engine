@@ -3,8 +3,8 @@
 - **Date:** 2026-10-08
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G8d (G8d.13 audio, subset), forest slice wave 3 lane K
-- **Spec:** docs/design/forest.md (Audio), docs/design/future/water.md (Audio); current state in
-  docs/design/forest.md#audio
+- **Spec:** docs/tools/forest.md (Audio), docs/proposals/water.md (Audio); current state in
+  docs/tools/forest.md#audio
 
 ## Context
 

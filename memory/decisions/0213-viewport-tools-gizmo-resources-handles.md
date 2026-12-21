@@ -4,7 +4,7 @@
 - **Status:** accepted
 - **Milestone:** G7.1–G7.3 (editor viewport tools)
 - **Docs:** docs/design/editor.md (Viewport tools: Multi-node gizmo, Resource actions, Range handles and the handle API),
-  docs/design/scene-serialization.md (`Handle` hint)
+  docs/assets/scene-serialization.md (`Handle` hint)
 
 ## Context
 

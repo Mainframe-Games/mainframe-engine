@@ -1,9 +1,9 @@
 # Plan: Procedural locomotion G1g.3: shoves, staggers, falls and get-up, aware of injury
 
 **Status:** in progress
-**Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21;
-Physical reactions (G1g.3) and its three scenarios), [Animation and skinning › Procedural locomotion](../../docs/design/animation.md#procedural-locomotion-g1g),
-[Physics joints and ragdolls › Ragdoll drives](../../docs/design/physics-joints.md#ragdoll-drives-and-partial-simulation)
+**Docs:** [Procedural animation proposal](../../docs/proposals/procedural-animation.md) (approved 2026-12-21;
+Physical reactions (G1g.3) and its three scenarios), [Animation and skinning › Procedural locomotion](../../docs/animation/animation.md#procedural-locomotion-g1g),
+[Physics joints and ragdolls › Ragdoll drives](../../docs/physics/physics-joints.md#ragdoll-drives-and-partial-simulation)
 (G9.10c, ADR 0235, ADR 0311), [G1g.2 plan](2026-12-21-procedural-locomotion-g1g2.md); issue #313 (MOTH's knee hits)
 **Started:** 2026-12-21
 
@@ -62,7 +62,7 @@ developing, the full `just test-render` before each push.
   no jump. Verified by: `ActiveUpperBodyTakesTheHitAndComesBack` (the struck body moves away from the hit, the
   simulation stops after the reaction time, and the recorded clip has no `spike`).
 - [x] a5. 0 B: `ProceduralLocomotionAllocationTests` shoves its characters. Docs: the shove in
-  `docs/design/animation.md`, the proposal's build log, README/landing feature line.
+  `docs/animation/animation.md`, the proposal's build log, README/landing feature line.
   Built (a1–a5): the push is supported when its capture point is no further off the feet than the body itself (walking,
   the body is off its support between steps). The struck body takes 1.5× the body's speed change (2× folded the torso).
   Local drives alone let the test rig's spine sag 30° under gravity, so the chest needs a hold (`HoldStrength` 0.5 on its
@@ -105,7 +105,7 @@ developing, the full `just test-render` before each push.
   gait switches to `limp` on that leg through the inertializer. Verified by: `LegHitStartsALimp` (no `spike`).
 - [x] c3. The Demo's Procedural Walk: click a character to shove it from the camera's side (a leg click injures the leg);
   one character on the ramp. Verified by: Demo tests pass, `just demo-screenshots`; a recorded MP4 in the PR.
-- [x] c4. Docs: the shipped G1g.3 part of the proposal moves into `docs/design/animation.md` with "Changes from the
+- [x] c4. Docs: the shipped G1g.3 part of the proposal moves into `docs/animation/animation.md` with "Changes from the
   proposal"; AGENTS.md, README, landing page. State changes in the PR: the G1g row gains G1g.3 done.
 
   Built (c1–c4), with changes: the injury that counts is the leg's on the side the push goes to (planted or not), and

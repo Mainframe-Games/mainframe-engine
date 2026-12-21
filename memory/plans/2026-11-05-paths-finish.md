@@ -1,8 +1,8 @@
 # Plan: finish G13 (platforms, 3D curve tool, closest-point grid, rails)
 
 **Status:** done (written while building: the steps follow the accepted proposal's G13.1, G13.5, G13.6 and G13.8)
-**Docs:** [Paths](../../docs/design/paths.md) (the proposal's content moved there), [ADR 0242](../decisions/0242-path2d-and-the-curve-tool.md),
-[ADR 0243](../decisions/0243-moving-platforms-and-the-3d-curve-tool.md), [Physics](../../docs/design/physics.md)
+**Docs:** [Paths](../../docs/navigation/paths.md) (the proposal's content moved there), [ADR 0242](../decisions/0242-path2d-and-the-curve-tool.md),
+[ADR 0243](../decisions/0243-moving-platforms-and-the-3d-curve-tool.md), [Physics](../../docs/physics/physics.md)
 **Started:** 2026-11-05
 
 ## Goal

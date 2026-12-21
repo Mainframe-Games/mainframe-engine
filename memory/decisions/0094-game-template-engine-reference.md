@@ -7,7 +7,7 @@
 ## Context
 
 `dotnet new mfgame` should create a project that builds today, but the NuGet packages
-([distribution plan](../../docs/design/distribution-nuget.md)) are future work.
+([distribution plan](../../docs/export/distribution-nuget.md)) are future work.
 
 ## Decision
 

@@ -7,7 +7,7 @@
 # The working tree (tracked + untracked, not ignored; LFS content as checked out) is copied into a cached volume, built
 # Release with -warnaserror and tested. Every checkout shares that volume, one run at a time (a second run waits for the
 # first). Results land in artifacts/linux/: TestResults/*.trx and render-tests/ (frames without a lavapipe golden under
-# render-tests/new-goldens/lavapipe/). See docs/design/testing.md#linux-tests-in-docker.
+# render-tests/new-goldens/lavapipe/). See docs/tools/testing.md#linux-tests-in-docker.
 set -euo pipefail
 export COPYFILE_DISABLE=1 # no AppleDouble ._ files in the tar streams (bsdtar on macOS)
 

@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G3b (part: G3.11)
-- **Docs:** docs/design/navigation.md#3d-grids-g311, memory/plans/2026-11-07-navigation-3d-grids-g3-11.md
+- **Docs:** docs/navigation/navigation.md#3d-grids-g311, memory/plans/2026-11-07-navigation-3d-grids-g3-11.md
 
 ## Context
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    mf-l10n: the engine's localization tool (docs/design/localization.md). Extracts translatable text from RML
+    mf-l10n: the engine's localization tool (docs/localization/localization.md). Extracts translatable text from RML
     documents and scenes into a .pot, merges it with the GetText.NET extractor's C# template, updates .po files,
     generates the qps pseudo-locale and compiles .po to GNU .mo in C#, so builds never need GNU gettext.
     Built by build/Localization.targets for projects that compile catalogs; run with `just l10n-extract` /

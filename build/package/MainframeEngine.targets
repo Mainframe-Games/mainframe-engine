@@ -1,6 +1,6 @@
 <Project>
   <!--
-    buildTransitive/MainframeEngine.targets of the MainframeEngine package (docs/design/distribution-nuget.md), imported
+    buildTransitive/MainframeEngine.targets of the MainframeEngine package (docs/export/distribution-nuget.md), imported
     after the project body. For app projects (Exe/WinExe, test projects, or MainframeEngineCopyContent=true; a game
     library does not need them, and its executable would get them twice):
 

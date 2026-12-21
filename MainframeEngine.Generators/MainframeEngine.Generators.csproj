@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Roslyn incremental source generator (docs/design/scene-serialization.md#source-generator). Projects that
+    Roslyn incremental source generator (docs/assets/scene-serialization.md#source-generator). Projects that
     declare node or resource types reference it as an analyzer:
       <ProjectReference Include="..\MainframeEngine.Generators\MainframeEngine.Generators.csproj"
                         OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

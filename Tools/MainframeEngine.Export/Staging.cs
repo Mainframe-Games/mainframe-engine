@@ -63,7 +63,7 @@ public static class NativesPruner
 }
 
 /// <summary>
-/// The <c>project.mfproj</c> an export ships (docs/design/game-export.md#exported-project-file): the project's settings
+/// The <c>project.mfproj</c> an export ships (docs/export/game-export.md#exported-project-file): the project's settings
 /// with the presets and the pack key removed (output paths, signing identities and the key are not the player's
 /// business), <c>isDemo</c> and the version set from the preset, and Steam's app ids zeroed when the preset has Steam off.
 /// </summary>

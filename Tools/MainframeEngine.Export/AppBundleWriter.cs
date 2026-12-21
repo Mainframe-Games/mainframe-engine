@@ -13,7 +13,7 @@ namespace MainframeEngine.Export;
 public sealed record AppBundleInfo(string Name, string Executable, string BundleId, string Version, string Copyright, bool HasIcon);
 
 /// <summary>
-/// Lays out a game's <c>.app</c> (docs/design/release.md#macos-bundle-layout): the apphost alone in <c>Contents/MacOS</c>
+/// Lays out a game's <c>.app</c> (docs/export/release.md#macos-bundle-layout): the apphost alone in <c>Contents/MacOS</c>
 /// (only Mach-O code may be there for <c>codesign --verify --strict</c>), the rest of the publish in
 /// <c>Contents/MonoBundle</c> (the app's base directory: assemblies, the runtime's and the engine's dylibs, content), the
 /// icon in <c>Contents/Resources</c>, and an XML Info.plist with the keys the old <c>package-game.sh</c> wrote.

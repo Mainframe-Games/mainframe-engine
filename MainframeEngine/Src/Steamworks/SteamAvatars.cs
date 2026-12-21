@@ -15,7 +15,7 @@ public enum SteamAvatarSize
     Large,
 }
 
-// Avatars (issue #58; docs/design/steamworks.md#avatars). Kept apart from Steam.cs: Shutdown and RunCallbacks call in here.
+// Avatars (issue #58; docs/networking/steamworks.md#avatars). Kept apart from Steam.cs: Shutdown and RunCallbacks call in here.
 public static partial class Steam
 {
     private static readonly Lock AvatarSync = new();

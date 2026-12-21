@@ -1,8 +1,8 @@
 # Plan: GPU instance sources (GPU-driven rendering, phase 2)
 
 **Status:** done (2026-12-08; engine PR open)
-**Docs:** [GPU-driven rendering proposal](../../docs/design/future/gpu-driven-rendering.md) (phase 2 and its scenarios),
-[Compute](../../docs/design/compute.md) (phase 1), [Materials and meshes](../../docs/design/materials-and-meshes.md),
+**Docs:** [GPU-driven rendering proposal](../../docs/proposals/gpu-driven-rendering.md) (phase 2 and its scenarios),
+[Compute](../../docs/shaders/compute.md) (phase 1), [Materials and meshes](../../docs/rendering/materials-and-meshes.md),
 [ADR 0285](../decisions/0285-s6-vulkan-1-1-baseline.md) (no `drawIndirectFirstInstance`, no `multiDrawIndirect`).
 **Started:** 2026-12-08
 

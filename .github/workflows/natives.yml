@@ -4,7 +4,7 @@
 #
 # Refreshing committed binaries: run this workflow, download the `natives-all` artifact, unzip it at the repository
 # root (it contains MainframeEngine/runtimes/** and the matching Native/natives.lock) and commit. See
-# docs/design/natives.md.
+# docs/export/natives.md.
 name: natives
 
 on:

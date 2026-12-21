@@ -5,7 +5,7 @@
     <link type="text/rcss" href="settings.rcss"/>
 </head>
 <!--
-  The engine's drop-in settings menu (SettingsMenu, docs/design/game-ui.md#settings-menu). Games can copy this file into
+  The engine's drop-in settings menu (SettingsMenu, docs/ui/game-ui.md#settings-menu). Games can copy this file into
   their own Assets/ and set SettingsMenuOptions.Source; the "settings" data model below is the contract:
 
   tab (string: audio | controls | display), showAudio, showControls, showDisplay (bool)

@@ -16,7 +16,7 @@ helpers build the URL (`DemoRelease`), extract and validate the zip (`DemoArchiv
 GitHub Actions. Reuses the editor self-update plumbing merged in #11 (`MainframeEngine.Editor/Src/Updates/`): its
 shared `HttpClient` and the `StubHandler` test double (`Tests/MainframeEngine.Editor.Tests/Updates/ReleaseFixtures.cs`).
 
-**Spec:** [`docs/design/future/demo-download.md`](../../design/future/demo-download.md)
+**Spec:** [`docs/proposals/demo-download.md`](../../proposals/demo-download.md)
 
 **Plan series:** [D1](2026-10-06-d1-demo-project.md) → [D2](2026-10-06-d2-remove-imgui.md) →
 [D3](2026-10-06-d3-project-icons.md) → D4 (this). Needs D1 (`Examples/Demo`). Branch `demo-and-polish`.
@@ -1149,7 +1149,7 @@ release with the Demo zip exists). Expected: progress bar, then the Demo opens a
 - [ ] **Step 7: Docs, commit**
 
 `docs/design/editor.md#projects`: the Download Demo dialog (URL rules, safety, engine path, cancel).
-`docs/design/release.md`: the two Demo assets, `build/package-demo.sh`, the `demo` job. `CLAUDE.md` Build & Run: no
+`docs/export/release.md`: the two Demo assets, `build/package-demo.sh`, the `demo` job. `CLAUDE.md` Build & Run: no
 change unless a `just` recipe was added. Mark D4 ✅ in `docs/milestones.md` and the spec status ✅; with D1–D4 done,
 mark the "Demo & polish" milestone ✅.
 

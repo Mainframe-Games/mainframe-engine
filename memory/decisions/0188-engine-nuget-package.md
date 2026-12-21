@@ -3,7 +3,7 @@
 - **Date:** 2026-10-12
 - **Status:** accepted (supersedes the "package mode is future" part of ADR 0094)
 - **Milestone:** distribution
-- **Docs:** docs/design/distribution-nuget.md
+- **Docs:** docs/export/distribution-nuget.md
 
 ## Context
 

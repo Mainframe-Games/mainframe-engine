@@ -2,7 +2,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Read-only content mounted over a directory with <see cref="ContentFiles.Mount"/>: an export's pack, an in-memory
-/// source in tests, a platform's asset store (docs/design/asset-pipeline.md#content-file-system).
+/// source in tests, a platform's asset store (docs/assets/asset-pipeline.md#content-file-system).
 /// </summary>
 /// <remarks>
 /// Every path a source receives is relative to <see cref="Root"/>, <c>'/'</c>-separated, without a leading separator,

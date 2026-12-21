@@ -861,7 +861,7 @@ internal sealed class TweenPropertyPath
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2073", Justification =
-        "Tweening a plain C# object reads the properties its own code keeps; a trimmed one fails in Parse with its name (docs/design/protected-exports.md#nativeaot-phase-4).")]
+        "Tweening a plain C# object reads the properties its own code keeps; a trimmed one fails in Parse with its name (docs/export/protected-exports.md#nativeaot-phase-4).")]
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
     private static Type OtherType(object target) => target.GetType();
 

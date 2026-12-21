@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace MainframeEngine.Tests.Core;
 
-// Render on demand (docs/design/engine-lifecycle.md#render-on-demand): the loop's scheduling decision, with a test clock.
+// Render on demand (docs/engine/engine-lifecycle.md#render-on-demand): the loop's scheduling decision, with a test clock.
 public class FrameRequestsTests
 {
     private long _now = 1_000_000;

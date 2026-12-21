@@ -50,7 +50,7 @@ public struct EngineOptions()
     /// Renders only on demand (tools, not games): between frames the loop blocks on window events unless something asked
     /// for a frame through <see cref="SceneTree.Frames"/>. Every input and window event still produces a frame, and the
     /// game UI asks for its own (transitions, the caret blink). Off by default. See
-    /// <c>docs/design/engine-lifecycle.md#render-on-demand</c>.
+    /// <c>docs/engine/engine-lifecycle.md#render-on-demand</c>.
     /// </summary>
     public bool RenderOnDemand;
 
@@ -738,7 +738,7 @@ public abstract class Engine : IDisposable
             using (EngineMarkers.Particles.Auto())
             {
                 Servers.Render?.SimulateParticles();
-                Servers.Render?.RecordCompute(ComputeStage.BeforeShadows); // docs/design/compute.md: games' compute passes
+                Servers.Render?.RecordCompute(ComputeStage.BeforeShadows); // docs/shaders/compute.md: games' compute passes
                 crumbs?.EndPassMark(GpuPass.Skinning);
             }
 

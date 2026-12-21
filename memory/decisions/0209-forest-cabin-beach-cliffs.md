@@ -3,8 +3,8 @@
 - **Date:** 2026-10-26
 - **Status:** accepted
 - **Milestone:** G8e (the Forest)
-- **Docs:** docs/design/forest.md#the-edges-the-beach-and-the-mountains, docs/design/forest.md#the-log-cabin,
-  docs/design/terrain.md (twelve splat layers)
+- **Docs:** docs/tools/forest.md#the-edges-the-beach-and-the-mountains, docs/tools/forest.md#the-log-cabin,
+  docs/worlds/terrain.md (twelve splat layers)
 
 ## Context
 

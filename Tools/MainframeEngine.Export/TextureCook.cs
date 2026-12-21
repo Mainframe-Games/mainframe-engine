@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MainframeEngine.Export;
 
 /// <summary>
-/// The export's texture cook (ADR 0301, docs/design/game-export.md#texture-cook): every staged image whose
+/// The export's texture cook (ADR 0301, docs/export/game-export.md#texture-cook): every staged image whose
 /// <c>.mfmeta</c> asks for <c>compression</c> gets its encoded chain written next to it as
 /// <c>&lt;image&gt;.&lt;slot&gt;.ktx2</c> (<see cref="Texture2D.CookedFileName"/>), one per slot the project's scenes and
 /// resources use it in, and the source image is removed from the stage (its <c>.mfmeta</c> stays) unless something other

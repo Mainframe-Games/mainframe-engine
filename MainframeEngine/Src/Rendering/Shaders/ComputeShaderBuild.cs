@@ -5,7 +5,7 @@ using System.Text;
 namespace MainframeEngine;
 
 /// <summary>
-/// Builds a game's compute kernel ahead of time (docs/design/compute.md; the compute counterpart of
+/// Builds a game's compute kernel ahead of time (docs/shaders/compute.md; the compute counterpart of
 /// <see cref="SurfaceShaderBuild"/>, run by mf-shaders): one slangc run of <c>x.comp.slang</c> writes
 /// <c>x.comp.slang.spv</c>, and its <c>-reflection-json</c> gives <c>x.comp.slang.mflayout.json</c>
 /// (<see cref="ComputeShaderLayout"/>). <c>x.comp.slang.mfspvlock</c>'s first line hashes the kernel and its layout (what

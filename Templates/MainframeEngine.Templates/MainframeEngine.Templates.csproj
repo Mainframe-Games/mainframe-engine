@@ -2,7 +2,7 @@
 
   <!--
     dotnet new templates for games, published to nuget.org with the engine at the same version
-    (docs/design/distribution-nuget.md; the published editor ships a copy too). Use the package with
+    (docs/export/distribution-nuget.md; the published editor ships a copy too). Use the package with
     "dotnet new install MainframeEngine.Templates" then "dotnet new mfgame -n MyGame": the packed template.json defaults
     the engine version to this package's version (below), so the game references the MainframeEngine package of the
     same release. From source: "dotnet new install Templates/MainframeEngine.Templates/content/mfgame" with the

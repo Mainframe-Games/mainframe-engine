@@ -2,11 +2,11 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/game-export.md
+- **Docs:** docs/export/game-export.md
 
 ## Context
 
-The G5 proposal (docs/design/game-export.md, formerly future/) left six questions open. Each takes the proposal's
+The G5 proposal (docs/export/game-export.md, formerly future/) left six questions open. Each takes the proposal's
 recommendation where it gave one, else the option that adds nothing new until someone needs it.
 
 ## Decision

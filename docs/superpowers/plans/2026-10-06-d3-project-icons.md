@@ -13,7 +13,7 @@ Project Manager rows bind it to an `<img>` with the folder glyph as fallback. Th
 **Tech Stack:** C# / .NET 10, RmlUi via the `mfrmlui` shim (function-pointer callbacks), xUnit v3, the editor's
 headless test harness.
 
-**Spec:** [`docs/design/future/project-icons.md`](../../design/future/project-icons.md)
+**Spec:** [`docs/proposals/project-icons.md`](../../proposals/project-icons.md)
 
 **Plan series:** [D1](2026-10-06-d1-demo-project.md) → [D2](2026-10-06-d2-remove-imgui.md) → D3 (this) →
 [D4 Demo download](2026-10-06-d4-demo-download.md). Branch `demo-and-polish`.
@@ -541,7 +541,7 @@ how that RML template renders other per-kind extras; the binding goes through th
 - [ ] **Step 6: Docs, commit**
 
 `docs/design/editor.md#projects`: rows show `window.icon`; template default; `ProjectIconResolver` rules.
-`docs/design/game-ui.md`: absolute `src` paths are supported (JoinPath rule). Mark D3 ✅ in `docs/milestones.md` and the
+`docs/ui/game-ui.md`: absolute `src` paths are supported (JoinPath rule). Mark D3 ✅ in `docs/milestones.md` and the
 spec status ✅.
 
 ```bash

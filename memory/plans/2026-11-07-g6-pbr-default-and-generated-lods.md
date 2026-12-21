@@ -1,11 +1,11 @@
 # Plan: G6 close-out — PBR by default, generated LODs through meshoptimizer
 
 **Status:** in progress
-**Docs:** [Rendering features](../../docs/design/rendering-features.md) (Changes from the proposal "PBR stays opt-in",
-Open questions 1 and 2), [Materials & meshes](../../docs/design/materials-and-meshes.md#standardmaterial3d),
-[Asset pipeline → PBR materials](../../docs/design/asset-pipeline.md#pbr-materials-g61),
-[Scene serialization](../../docs/design/scene-serialization.md) (versions and migrations),
-[Native libraries](../../docs/design/natives.md), [ADR 0150](../decisions/0150-pbr-shading-and-sky-ibl.md),
+**Docs:** [Rendering features](../../docs/rendering/rendering-features.md) (Changes from the proposal "PBR stays opt-in",
+Open questions 1 and 2), [Materials & meshes](../../docs/rendering/materials-and-meshes.md#standardmaterial3d),
+[Asset pipeline → PBR materials](../../docs/assets/asset-pipeline.md#pbr-materials-g61),
+[Scene serialization](../../docs/assets/scene-serialization.md) (versions and migrations),
+[Native libraries](../../docs/export/natives.md), [ADR 0150](../decisions/0150-pbr-shading-and-sky-ibl.md),
 [ADR 0245](../decisions/0245-mesh-lod-by-projected-error.md)
 **Started:** 2026-11-07
 

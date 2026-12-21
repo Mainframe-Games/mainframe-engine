@@ -75,7 +75,7 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
         NormalStrength = 0.3f,
     };
 
-    /// <summary>Today's sea with the ocean exports of docs/design/water.md (G8c.10).</summary>
+    /// <summary>Today's sea with the ocean exports of docs/worlds/water.md (G8c.10).</summary>
     public static WaterMaterial3D OceanSea()
     {
         var sea = TodaysSea();

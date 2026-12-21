@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Does a change touch code? Reads changed paths (one per line, repo-relative) on stdin and prints code=true or
 # code=false, the output CI's `changes` job hands to the build, test, render and template jobs (ci.yml,
-# docs/design/build-and-platforms.md#ci).
+# docs/export/build-and-platforms.md#ci).
 #
 # code=false only when every path is documentation: docs/** (except docs/images/brand/**, which the editor icon, the
 # NuGet package icons and the release packaging read), docs-site/**, memory/**, the workflow's .agents/** and

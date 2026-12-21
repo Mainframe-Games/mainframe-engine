@@ -1,4 +1,4 @@
-// Obsidian syntax for the docs (docs/design/docs-site.md#obsidian-syntax): the text-level half that sync-docs.mjs runs
+// Obsidian syntax for the docs (docs/tools/docs-site.md#obsidian-syntax): the text-level half that sync-docs.mjs runs
 // on every page, so a note written in Obsidian renders on the site. Pure functions over strings; the caller resolves
 // link targets (it knows the routes). Covered here: properties (frontmatter), callouts, comments, highlights, inline
 // tags, block identifiers, inline math and the parsing of wikilinks and embeds. Nothing here touches code: the caller
@@ -264,9 +264,10 @@ export function linkText({ target, heading, block, alias }) {
 /**
  * Resolves wikilink targets the way Obsidian's "shortest path" setting does: by file name, or by the end of a path,
  * ignoring case; a note also answers to its aliases. `files` are repository-relative paths; `aliases` maps an alias to
- * one. Of several matches the one beside the linking note wins, then the shortest path.
+ * one. Of several matches the one beside the linking note wins, then the shortest path, then a note `isSecondary`
+ * does not name (the docs pass their proposals, so `[[water]]` is the page about water as it is, not its proposal).
  */
-export function createVault(files, aliases = new Map()) {
+export function createVault(files, aliases = new Map(), isSecondary = () => false) {
   const byName = new Map();
   const add = (key, rel) => {
     key = key.toLowerCase();
@@ -297,6 +298,7 @@ export function createVault(files, aliases = new Map()) {
           Number(b.startsWith(dir) && !b.slice(dir.length).includes('/')) -
             Number(a.startsWith(dir) && !a.slice(dir.length).includes('/')) ||
           a.split('/').length - b.split('/').length ||
+          Number(isSecondary(a)) - Number(isSecondary(b)) ||
           a.length - b.length ||
           (a < b ? -1 : 1),
       )[0];

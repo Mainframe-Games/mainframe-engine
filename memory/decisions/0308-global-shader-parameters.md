@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-20
 - **Status:** accepted
-- **Docs:** docs/design/shaders.md (Global parameters), docs/design/materials-and-meshes.md (ShaderMaterial),
+- **Docs:** docs/shaders/shaders.md (Global parameters), docs/rendering/materials-and-meshes.md (ShaderMaterial),
   memory/plans/2026-12-20-global-shader-parameters.md; issue #312 (solarpunk-colonysim#39)
 
 ## Context

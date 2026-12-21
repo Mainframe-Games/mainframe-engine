@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted
-- **Docs:** docs/design/screen-space-reflections.md, docs/design/water.md#screen-space-reflections,
-  docs/design/post-processing.md
+- **Docs:** docs/rendering/screen-space-reflections.md, docs/worlds/water.md#screen-space-reflections,
+  docs/rendering/post-processing.md
 
 ## Context
 

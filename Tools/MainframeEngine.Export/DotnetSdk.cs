@@ -17,7 +17,7 @@ public sealed record DotnetSdkInfo(string? DotnetPath, IReadOnlyList<string> Ver
 /// <summary>
 /// Finds the <c>dotnet</c> host and checks that a .NET SDK of <see cref="RequiredMajor"/> or newer is installed. The
 /// editor itself is self-contained, but creating a game (<c>dotnet new</c>) and building it for Play
-/// (<c>dotnet build</c>) need the SDK (docs/design/release.md). An editor started from Finder or a desktop shortcut gets
+/// (<c>dotnet build</c>) need the SDK (docs/export/release.md). An editor started from Finder or a desktop shortcut gets
 /// a minimal PATH, so the well-known install folders are searched too.
 /// </summary>
 public static class DotnetSdk

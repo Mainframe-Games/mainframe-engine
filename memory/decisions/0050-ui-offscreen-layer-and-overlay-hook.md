@@ -3,7 +3,7 @@
 - **Date:** 2026-10-05
 - **Status:** accepted
 - **Milestone:** M8 (W4 lane m8)
-- **Spec:** docs/design/game-ui.md#rendering-vulkanuirenderer
+- **Spec:** docs/ui/game-ui.md#rendering-vulkanuirenderer
 
 ## Context
 

@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-20
 - **Status:** accepted
-- **Docs:** docs/design/reflection-probes.md, docs/design/future/reflection-probes.md, docs/design/sky.md,
-  docs/design/rendering-features.md (Binding budget), memory/plans/2026-12-20-reflection-probes.md; issue #308
+- **Docs:** docs/rendering/reflection-probes.md, docs/proposals/reflection-probes.md, docs/rendering/sky.md,
+  docs/rendering/rendering-features.md (Binding budget), memory/plans/2026-12-20-reflection-probes.md; issue #308
 
 ## Context
 

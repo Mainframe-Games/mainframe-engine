@@ -3,7 +3,7 @@
 - **Date:** 2026-10-19
 - **Status:** accepted
 - **Milestone:** —
-- **Docs:** docs/design/asset-pipeline.md, docs/design/project-and-gamehost.md, docs/design/editor.md
+- **Docs:** docs/assets/asset-pipeline.md, docs/engine/project-and-gamehost.md, docs/design/editor.md
 
 ## Context
 

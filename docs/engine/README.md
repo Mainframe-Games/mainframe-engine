@@ -1,0 +1,29 @@
+# Engine core
+
+A game is a project (`project.mfproj`) with a library of nodes that `GameHost` runs. Nodes live in one scene tree, as
+in Godot, and reach engine systems (rendering, physics, audio, UI) through servers. Each frame runs fixed-step physics,
+then node processing, then rendering. Heavy work runs on a job system with dedicated worker threads.
+
+## Pages
+
+| Page | What it covers |
+|---|---|
+| [Architecture overview](architecture-overview.md) | Layers, assemblies, dependencies and who owns what |
+| [Engine lifecycle](engine-lifecycle.md) | Startup, the frame loop and shutdown |
+| [Scene graph and nodes](scene-graph-and-nodes.md) | `Node`, `SceneTree`, transforms, groups, signals and servers |
+| [Projects and GameHost](project-and-gamehost.md) | `project.mfproj`, `GameHost` and its flags, the editor link and code reload |
+| [Jobs](jobs.md) | The job system: scheduling, dependencies and worker threads |
+| [Making games without the editor](making-games-without-the-editor.md) | Creating, running, debugging and exporting a game with the engine alone |
+| [Repository split](repo-split.md) | Why the editor and the showcase games live in their own repositories |
+
+## Planned
+
+Proposals for work that is not built yet, or that records how a shipped feature was designed.
+
+- [Editor phase-out](../proposals/editor-phase-out.md): the plan for the editor's Game, Music and Video modes
+- [Project icons](../proposals/project-icons.md): icons in the Project Manager
+
+## Related
+
+- [Getting started](../getting-started.md): install, build and make a first game
+- [Scene and resource serialization](../assets/scene-serialization.md): how scenes are saved and loaded

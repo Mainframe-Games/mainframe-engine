@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** accepted
-- **Docs:** docs/design/lighting.md#daynight-cycle, docs/design/sky.md#night, docs/design/sky.md#parameters
+- **Docs:** docs/rendering/lighting.md#daynight-cycle, docs/rendering/sky.md#night, docs/rendering/sky.md#parameters
 
 ## Context
 

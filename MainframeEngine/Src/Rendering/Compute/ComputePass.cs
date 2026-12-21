@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace MainframeEngine;
 
-/// <summary>Where in the frame a <see cref="ComputePass"/> runs (docs/design/compute.md#stages).</summary>
+/// <summary>Where in the frame a <see cref="ComputePass"/> runs (docs/shaders/compute.md#stages).</summary>
 public enum ComputeStage
 {
     /// <summary>After the upload queue and the skinning pass, before the shadow passes: work that draws read.</summary>
@@ -56,7 +56,7 @@ public sealed class ComputeBindings : IEnumerable<KeyValuePair<string, ComputeBi
 }
 
 /// <summary>
-/// One compute dispatch per frame (docs/design/compute.md): a <see cref="Kernel"/>, its <see cref="Bindings"/> with
+/// One compute dispatch per frame (docs/shaders/compute.md): a <see cref="Kernel"/>, its <see cref="Bindings"/> with
 /// declared access, push data and a dispatch size. Add it with <see cref="RenderServer.AddComputePass"/>; passes run in
 /// the order added, each in a GPU profiler zone named <see cref="Name"/>, with the barriers their declared access needs.
 /// Setters may be called any time on the main thread; the next frame uses the new values.

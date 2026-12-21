@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted
-- **Docs:** docs/design/lighting.md#relighting-with-the-daynight-cycle,
-  docs/design/lighting.md#terrain-following-over-any-heightfield
+- **Docs:** docs/rendering/lighting.md#relighting-with-the-daynight-cycle,
+  docs/rendering/lighting.md#terrain-following-over-any-heightfield
 
 ## Context
 

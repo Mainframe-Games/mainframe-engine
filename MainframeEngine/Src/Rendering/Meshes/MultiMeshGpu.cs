@@ -15,7 +15,7 @@ namespace MainframeEngine;
 /// unchanged rewrites the buffer through the upload queue (0 B: the copy is recorded after earlier frames' reads);
 /// otherwise it creates a new buffer and retires the old one through the deletion queue.
 /// With a <see cref="MultiMesh.GpuInstances"/> source it draws the source's buffers instead, with one indirect command
-/// per surface that it owns (<see cref="Indirect"/>; docs/design/compute.md#gpu-instance-sources).
+/// per surface that it owns (<see cref="Indirect"/>; docs/shaders/compute.md#gpu-instance-sources).
 /// With <see cref="MultiMesh.KeepPreviousTransforms"/> a rebuild in consecutive frames writes the other buffer of a pair
 /// and keeps last frame's as <see cref="PreviousInstances"/>, so moving instances write their own motion (Unreal's
 /// per-instance previous transforms).

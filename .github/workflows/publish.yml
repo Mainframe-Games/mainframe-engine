@@ -8,7 +8,7 @@ name: publish
 # repository's publish.yml in the "release" environment; NuGet/login exchanges the job's OIDC token for a 1-hour key.
 # NUGET_USER below is the nuget.org username (not a secret) of the organization member who created that policy.
 # The editor releases from its own repository, Mainframe-Games/mainframe-editor (ADR 0289).
-# See docs/design/release.md and docs/design/distribution-nuget.md.
+# See docs/export/release.md and docs/export/distribution-nuget.md.
 on:
   workflow_dispatch:
     inputs:
@@ -144,7 +144,7 @@ jobs:
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
           ls -l release
-          # GitHub's generated notes, "What's Changed" grouped by PR title prefix (docs/design/release.md#release-notes).
+          # GitHub's generated notes, "What's Changed" grouped by PR title prefix (docs/export/release.md#release-notes).
           build/release-notes.sh "v${VERSION}" "${GITHUB_SHA}" > "${RUNNER_TEMP}/notes.md"
           cat "${RUNNER_TEMP}/notes.md" >> "$GITHUB_STEP_SUMMARY"
           gh release create "v${VERSION}" release/* nuget/*.nupkg \

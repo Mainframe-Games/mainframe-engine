@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G1c (part: G1.12)
-- **Docs:** docs/design/future/animation-authoring.md, memory/plans/2026-11-07-g1c-humanoid-map.md
+- **Docs:** docs/proposals/animation-authoring.md, memory/plans/2026-11-07-g1c-humanoid-map.md
 
 ## Context
 

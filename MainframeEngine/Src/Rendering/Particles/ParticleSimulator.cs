@@ -246,7 +246,7 @@ internal sealed class ParticleGpuEmitter
 }
 
 /// <summary>
-/// The GPU particle simulation (ADR 0303, docs/design/particles-3d.md#gpu-simulation), built like
+/// The GPU particle simulation (ADR 0303, docs/rendering/particles-3d.md#gpu-simulation), built like
 /// <see cref="MeshSkinner"/>: emitters queue their runs of fixed steps from <c>OnProcess</c>; after skinning and before
 /// the <see cref="ComputeStage.BeforeShadows"/> passes, <see cref="Dispatch"/> records every queued emitter phase by
 /// phase with one barrier per phase across all of them: zero the counters and write the draw arguments, simulate

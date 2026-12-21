@@ -11,7 +11,7 @@
         <IsAotCompatible>true</IsAotCompatible>
     </PropertyGroup>
 
-    <!-- The MainframeEngine NuGet package (docs/design/distribution-nuget.md; layout under "Package contents" below). -->
+    <!-- The MainframeEngine NuGet package (docs/export/distribution-nuget.md; layout under "Package contents" below). -->
     <PropertyGroup>
         <IsPackable>true</IsPackable>
         <PackageId>MainframeEngine</PackageId>
@@ -79,7 +79,7 @@
     </ItemGroup>
 
     <!--
-      Steamworks (docs/design/steamworks.md#layers): Facepunch.Steamworks through the MainframeEngine.Steamworks shim,
+      Steamworks (docs/networking/steamworks.md#layers): Facepunch.Steamworks through the MainframeEngine.Steamworks shim,
       built once against Facepunch's Windows assembly and once against its macOS/Linux one, under one assembly name. The
       engine compiles against the Posix build, but neither is copied next to the app (Private=false) or listed in its
       deps.json: both go to steamworks/{win64,posix}/ with their Facepunch assembly, where SteamworksLoader picks this
@@ -127,7 +127,7 @@
     </ItemGroup>
 
     <!--
-      Native libraries (docs/design/natives.md): runtimes/<rid>/native/ holds the binaries we build (Native/,
+      Native libraries (docs/export/natives.md): runtimes/<rid>/native/ holds the binaries we build (Native/,
       natives.yml), laid out the way NuGet expects so a future engine package carries them as RID-specific native
       assets. Project references cannot express RID-specific native assets (deps.json only lists package assets),
       so for builds the files are copied flat next to the app, where the runtime's default probing finds them:

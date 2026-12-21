@@ -11,7 +11,7 @@ namespace MainframeEngine;
 /// loaders and game code record without a tree. Records only while a consumer holds it (<see cref="Acquire"/>: the F12
 /// overlay's Profiler section, the editor's Profiler tab, <c>--profile</c>); otherwise a scope is one static load and a
 /// branch. Setting the <c>AppContext</c> switch <see cref="DisabledSwitch"/> compiles scopes out (<see cref="IsAvailable"/>).
-/// See docs/design/profiler.md.
+/// See docs/tools/profiler.md.
 /// </summary>
 /// <remarks>
 /// Frames are bounded by the engine (<see cref="BeginFrame"/>/<see cref="EndFrame"/> on the main thread). Other threads

@@ -1,8 +1,8 @@
 # Plan: Open ocean (G8c.10, G8c.11)
 
 **Status:** done (PR pending review)
-**Docs:** [Water § Open ocean](../../docs/design/water.md#open-ocean), [proposal](../../docs/design/future/water.md#open-ocean) (owner decision 2026-12-15: a
-12-wave Gerstner sum), [water](../../docs/design/water.md), [ADR 0149](../decisions/0149-terrain-trees-water-engine-features.md),
+**Docs:** [Water § Open ocean](../../docs/worlds/water.md#open-ocean), [proposal](../../docs/proposals/water.md#open-ocean) (owner decision 2026-12-15: a
+12-wave Gerstner sum), [water](../../docs/worlds/water.md), [ADR 0149](../decisions/0149-terrain-trees-water-engine-features.md),
 issue #258
 **Started:** 2026-12-15
 

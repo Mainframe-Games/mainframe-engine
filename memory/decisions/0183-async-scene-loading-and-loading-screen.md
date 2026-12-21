@@ -3,9 +3,9 @@
 - **Date:** 2026-10-10
 - **Status:** accepted
 - **Milestone:** Forest vertical slice (playtest feedback)
-- **Docs:** docs/design/project-and-gamehost.md#async-loading-and-the-loading-screen-adr-0183,
-  docs/design/scene-serialization.md#asynchronous-loading-adr-0183, docs/design/game-ui.md#loading-screen-adr-0183,
-  docs/design/forest.md#loading-screen-adr-0183
+- **Docs:** docs/engine/project-and-gamehost.md#async-loading-and-the-loading-screen-adr-0183,
+  docs/assets/scene-serialization.md#asynchronous-loading-adr-0183, docs/ui/game-ui.md#loading-screen-adr-0183,
+  docs/tools/forest.md#loading-screen-adr-0183
 
 ## Context
 

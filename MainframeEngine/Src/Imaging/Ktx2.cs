@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// The KTX2 subset the engine reads and writes (Khronos KTX 2.0; docs/design/texture-compression.md#ktx2-reader):
+/// The KTX2 subset the engine reads and writes (Khronos KTX 2.0; docs/assets/texture-compression.md#ktx2-reader):
 /// <list type="bullet">
 /// <item><c>vkFormat</c> BC1 (RGB and RGBA), BC3, BC4, BC5, BC7 (UNORM and SRGB) or <c>R8G8B8A8_UNORM</c>/<c>_SRGB</c>;</item>
 /// <item>2D images and 2D arrays: no cube maps (<c>faceCount</c> 1), no 3D (<c>pixelDepth</c> 0);</item>

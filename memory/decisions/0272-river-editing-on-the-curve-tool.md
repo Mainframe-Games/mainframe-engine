@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8c (G8c.4)
-- **Docs:** docs/design/water.md#editor, docs/design/paths.md#editor, memory/plans/2026-11-07-river-tool.md
+- **Docs:** docs/worlds/water.md#editor, docs/navigation/paths.md#editor, memory/plans/2026-11-07-river-tool.md
 
 ## Context
 

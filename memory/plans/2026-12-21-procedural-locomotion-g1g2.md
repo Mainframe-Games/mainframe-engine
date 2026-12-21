@@ -1,8 +1,8 @@
 # Plan: Procedural locomotion G1g.2: steps, stairs, starts, stops, layers and crowds
 
 **Status:** done (phase d in PR 8)
-**Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21; G1g.2
-scenarios, Threads and crowds, Each frame), [Animation and skinning › Procedural locomotion](../../docs/design/animation.md#procedural-locomotion-g1g)
+**Docs:** [Procedural animation proposal](../../docs/proposals/procedural-animation.md) (approved 2026-12-21; G1g.2
+scenarios, Threads and crowds, Each frame), [Animation and skinning › Procedural locomotion](../../docs/animation/animation.md#procedural-locomotion-g1g)
 (what G1g.1 shipped), [G1g.1 plan](2026-12-21-procedural-locomotion-g1g1.md), [ADR 0293](../decisions/0293-job-system.md)
 (jobs); issue #347 (MOTH's robots)
 **Started:** 2026-12-21
@@ -148,7 +148,7 @@ and d (they change renders), filtered render tests in the others.
   Built: the gate runs a scheduler of its own (its workers' bytes counted) and a camera in a corner so all four levels
   are in use (24 s in Debug). Benchmark, short run on a loaded M5: 1 000 walkers 22.5 ms on the main thread, 20.5 ms with
   jobs (physics about 16 ms of it), 0 B; `baseline.json` untouched (the machine was not quiet).
-- [x] d4. Docs: the shipped G1g.2 part of the proposal moves into `docs/design/animation.md` with "Changes from the
+- [x] d4. Docs: the shipped G1g.2 part of the proposal moves into `docs/animation/animation.md` with "Changes from the
   proposal"; proposal build log and task list; AGENTS.md, README and landing page features. State changes in the PR:
   G1g row 🚧 G1g.2 done.
   Built: `animation.md` › Crowds (G1g.2d), G1g.2's changes, costs; the proposal's crowd section and G1g.2 scenarios point

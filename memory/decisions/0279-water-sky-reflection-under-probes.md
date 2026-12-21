@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8e (G8e.6 rest)
-- **Docs:** docs/design/water.md#reflections-under-probes, memory/plans/2026-11-07-water-probe-reflections.md
+- **Docs:** docs/worlds/water.md#reflections-under-probes, memory/plans/2026-11-07-water-probe-reflections.md
 
 ## Context
 

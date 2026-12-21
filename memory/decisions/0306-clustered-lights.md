@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-20
 - **Status:** accepted
-- **Docs:** docs/design/lighting.md (Clustered lights), memory/plans/2026-12-20-clustered-lights.md; issue #301
+- **Docs:** docs/rendering/lighting.md (Clustered lights), memory/plans/2026-12-20-clustered-lights.md; issue #301
   (from Mainframe-Games/solarpunk-colonysim#28)
 
 ## Context

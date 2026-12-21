@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packed export smoke test (`just export-smoke`, G19, docs/design/game-export.md#packed-content): captures the Demo's
+# Packed export smoke test (`just export-smoke`, G19, docs/export/game-export.md#packed-content): captures the Demo's
 # scenes from its Release build (loose files), exports the Demo for this machine with mf-export (packed into
 # Assets.mfpak and encrypted, the defaults), runs the export on the same scenes and compares each pair of screenshots with ImageMagick.
 # Fails when the export ships an Assets/ folder or a loose project.mfproj, logs an error, misses a screenshot, or a

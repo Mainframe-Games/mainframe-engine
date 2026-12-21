@@ -91,7 +91,7 @@ public readonly record struct TextureStreamingStats(ulong BudgetBytes, ulong Res
     ulong InFlightBytes, int PendingReads, int BudgetBias, bool OverBudget, int StreamedTextures);
 
 /// <summary>
-/// Texture streaming phase 2 (ADR 0302, docs/design/texture-streaming.md): keeps every streamed entry's resident levels
+/// Texture streaming phase 2 (ADR 0302, docs/rendering/texture-streaming.md): keeps every streamed entry's resident levels
 /// where <see cref="TextureResidencyPlanner"/> says. Once a frame, after the views are prepared (<see cref="Update"/>):
 /// lands last frame's level reads (uploads from the staging buffer), plans, starts swaps (a new image with the kept
 /// levels copied from the old one on the GPU; a drop lands at once), and schedules this frame's reads on

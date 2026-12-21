@@ -3,7 +3,7 @@
 - **Date:** 2026-10-10
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G8 (G8e look-dev, after G8e.7's art pass, ADR 0175, and histogram exposure, ADR 0177)
-- **Spec:** docs/design/forest.md → Look-dev (ADR 0178)
+- **Spec:** docs/tools/forest.md → Look-dev (ADR 0178)
 
 ## Context
 

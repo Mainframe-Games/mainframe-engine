@@ -256,7 +256,7 @@ if [ "${HEADLESS_ONLY:-0}" != "1" ]; then
     exit 1
   fi
 fi
-# Player export (G5, docs/design/game-export.md): a preset for this machine's RID in project.mfproj (the template has
+# Player export (G5, docs/export/game-export.md): a preset for this machine's RID in project.mfproj (the template has
 # none; its last section ends the file), exported with mf-export --preset as File › Export would, unpacked and run headless.
 case "$(uname -s)-$(uname -m)" in
   Darwin-x86_64) export_rid=osx-x64 export_platform=macos ;;

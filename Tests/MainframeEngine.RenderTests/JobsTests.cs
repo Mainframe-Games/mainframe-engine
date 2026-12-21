@@ -3,7 +3,7 @@ using MainframeEngine.RenderTests.Host;
 namespace MainframeEngine.RenderTests;
 
 /// <summary>
-/// The job system in a rendering game (#242, docs/design/jobs.md): a chain scheduled in the physics step and completed in
+/// The job system in a rendering game (#242, docs/engine/jobs.md): a chain scheduled in the physics step and completed in
 /// process gives the right values, and allocates nothing per frame on the main thread or the job workers. The scene checks
 /// itself (<c>Scenes/JobsScene.cs</c>).
 /// </summary>

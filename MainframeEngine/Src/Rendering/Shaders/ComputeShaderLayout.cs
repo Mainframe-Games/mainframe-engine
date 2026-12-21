@@ -11,7 +11,7 @@ namespace MainframeEngine;
 public sealed record ComputeBufferSlot(string Name, int Binding, bool ReadOnly);
 
 /// <summary>
-/// What the engine needs about a built compute kernel without slangc (docs/design/compute.md): its storage buffers, its
+/// What the engine needs about a built compute kernel without slangc (docs/shaders/compute.md): its storage buffers, its
 /// push block's size and its thread-group size. mf-shaders writes it next to the SPIR-V as
 /// <c>x.comp.slang.mflayout.json</c> (<see cref="Write"/>); <see cref="ComputeShader"/> reads it (<see cref="Read"/>).
 /// </summary>

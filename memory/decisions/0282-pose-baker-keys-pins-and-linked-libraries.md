@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G1c (part: G1.13)
-- **Docs:** docs/design/animation.md#pose-scripts-and-baking-g1c, docs/design/future/animation-authoring.md,
+- **Docs:** docs/animation/animation.md#pose-scripts-and-baking-g1c, docs/proposals/animation-authoring.md,
   memory/plans/2026-11-07-g1c-pose-baker.md
 
 ## Context

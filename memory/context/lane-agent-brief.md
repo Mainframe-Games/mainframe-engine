@@ -5,12 +5,12 @@ You are one lane of the autonomous M0→M10 build. The orchestrator integrates l
 ## Setup
 - You are in an isolated git worktree. Create your branch first: `git checkout -b lane/<id>` (id given in your prompt), based on the current `feature/m0-m10` HEAD (`git reset --hard feature/m0-m10` if your worktree started elsewhere — check with `git log -1`).
 - Init submodules you need: `git submodule update --init Plugins/Spine` (native submodules only if your lane needs them).
-- Read: `AGENTS.md`, `memory/context/m0-m10-plan.md` (esp. Step 3 Definition of Done and the "Defaults for open questions"), `memory/context/progress-log.md`, `docs/design/testing.md`, `docs/design/build-and-platforms.md`, plus the design docs named in your prompt.
+- Read: `AGENTS.md`, `memory/context/m0-m10-plan.md` (esp. Step 3 Definition of Done and the "Defaults for open questions"), `memory/context/progress-log.md`, `docs/tools/testing.md`, `docs/export/build-and-platforms.md`, plus the design docs named in your prompt.
 
 ## Rules
 - Build is warnings-as-errors with central package management (`Directory.Packages.props`). Approved NuGet packages only (see plan); anything else → stop and report.
 - Never modify `Plugins/Spine` (vendored).
-- Use `just` recipes (`just build`, `just test`, `just test-render`, `just shaders`, `just shaders-check`, `just format`, `just qa`). Shaders are Slang (ADR 0144): `mul(v, M)` with the C# matrices, `SV_VulkanVertexID`, `glsl_mod`, and a vertex shader writes only what its fragment shader reads (`docs/design/shaders.md#writing-shaders`). After any shader edit run `just shaders` and commit the regenerated `.spv` + `shaders.lock`.
+- Use `just` recipes (`just build`, `just test`, `just test-render`, `just shaders`, `just shaders-check`, `just format`, `just qa`). Shaders are Slang (ADR 0144): `mul(v, M)` with the C# matrices, `SV_VulkanVertexID`, `glsl_mod`, and a vertex shader writes only what its fragment shader reads (`docs/shaders/shaders.md#writing-shaders`). After any shader edit run `just shaders` and commit the regenerated `.spv` + `shaders.lock`.
 - High performance: zero managed allocations per steady-state frame (the render-test allocation gate enforces it); no LINQ/closures/boxing in hot paths; `Span`/`stackalloc` (bounded)/pooling where appropriate; avoid `QueueWaitIdle` in frame paths.
 - Rock solid: check every Vulkan `Result`, dispose deterministically, no `!` nullable-suppression spam, guard public API args.
 - TDD: write tests alongside every feature (unit tests in `Tests/MainframeEngine.Tests`; rendering → render tests with goldens in `Tests/MainframeEngine.RenderTests`, regenerate `moltenvk` goldens with `just golden-update` and LOOK at the PNGs with the Read tool). Validation layers must stay at 0 warnings/errors.
@@ -26,7 +26,7 @@ You are one lane of the autonomous M0→M10 build. The orchestrator integrates l
 4. Final report (<400 words): branch, commits (SHA + title), what shipped vs the design doc, deviations + why, tests added, gate results, API changes other lanes must know, risks/follow-ups.
 
 ## Mobile-ready plumbing (do when touching these areas)
-Mobile (M12, `docs/design/future/mobile.md#mobile-ready-plumbing-checklist`, ADR 0100) is additive only if lanes stop adding desktop-only assumptions. When your lane touches one of these areas, follow the rule (no extra work elsewhere):
+Mobile (M12, `docs/proposals/mobile.md#mobile-ready-plumbing-checklist`, ADR 0100) is additive only if lanes stop adding desktop-only assumptions. When your lane touches one of these areas, follow the rule (no extra work elsewhere):
 - **Renderer/surface:** surfaces and swapchains can disappear and come back (Android) — keep create/teardown paired in one place; a surface-format change must rebuild present pipelines, not throw. No GPU work may be assumed while the app is backgrounded.
 - **Lifecycle:** subsystems with threads or devices (audio, logging, editor link, streaming) expose `Suspend/Resume`; route new pause/focus logic through engine lifecycle hooks (`OnApplicationPause/Resume/LowMemory` once they exist), and clamp the frame delta after a gap.
 - **Input:** new pointer-like events carry a `PointerId` + device kind and framebuffer-pixel positions; never assume one pointer, hover or a right button; `InputMap` bindings stay `kind:args` data.
@@ -41,7 +41,7 @@ Mobile (M12, `docs/design/future/mobile.md#mobile-ready-plumbing-checklist`, ADR
 - **Platform integrations** are optional servers behind a seam with a null implementation; per-user files only via `UserDataPaths`.
 
 ## Console-ready plumbing (do when touching these areas)
-Consoles (PS5 + Xbox Series, `docs/design/future/consoles.md#console-ready-plumbing-checklist`, ADR 0143) extend the mobile rules above. This repo is public: never commit, log or name anything learnt under a console NDA.
+Consoles (PS5 + Xbox Series, `docs/proposals/consoles.md#console-ready-plumbing-checklist`, ADR 0143) extend the mobile rules above. This repo is public: never commit, log or name anything learnt under a console NDA.
 - **Rendering:** no new raw `Vk` calls outside the renderer backend (use `IVulkanContext.Pipelines`/`Uploads`/`Deletions`, later `IGpuDevice`); pipelines come from a finite, enumerable set and are never first created mid-frame; no runtime shader compilation; shaders stay portable (≤ 4 bind groups, ≤ 128 B push data, no target-specific features without a fallback).
 - **Users and input:** code that needs "the player" takes a user (`IUserPlatform` once it exists); game-facing UI is fully gamepad-usable; button prompts use glyphs, never baked "A"/"X" images or text.
 - **I/O:** saves only through `ISaveStorage`; sockets only through `ITransport`; no `Process.Start`, direct URL opening or behaviour from environment variables in runtime code; caches have size limits and show up in the dev overlay.

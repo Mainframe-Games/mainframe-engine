@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-02
 - **Status:** accepted
-- **Docs:** .agents/workflow.md, docs/design/build-and-platforms.md, https://github.com/Mainframe-Games/workflow
+- **Docs:** .agents/workflow.md, docs/export/build-and-platforms.md, https://github.com/Mainframe-Games/workflow
 
 ## Context
 

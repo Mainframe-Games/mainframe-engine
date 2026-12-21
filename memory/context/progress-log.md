@@ -9,13 +9,13 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
   G19 phases 2–4 (phase 4 placement is an owner call), G8a–e rest (logs `2026-11-05-keyframe-animation-g1a.md`).
 
 - **Forest: the cabin muffles the valley (2026-11-01).** Branch `forest-cabin-indoor-audio`. `CabinInterior.Enclosure`
-  sweeps the Ambience and Water buses to a 450 Hz low-pass and −9 dB (`docs/design/forest.md#indoors`); the fire moved to
+  sweeps the Ambience and Water buses to a 450 Hz low-pass and −9 dB (`docs/tools/forest.md#indoors`); the fire moved to
   a new Interior bus that follows the ambience slider. Bus effects had no live parameters, so the engine gained
   `AudioBus.LowPassHz` (`SetBusLowPass`; at `AudioEffectLowPass.OpenHz` the filter passes everything). Tuned by numbers
   only: nobody has listened to it yet.
 
 - **Neon: AAA city and cyberpunk menu (2026-11-01).** Branch `neon-city-and-menu`, Examples/Neon and docs only
-  (ADR 0231, `docs/design/neon.md`). Grain off, rain 30 %, facades rebuilt (interior mapping, faked city light), kit with
+  (ADR 0231, `docs/tools/neon.md`). Grain off, rain 30 %, facades rebuilt (interior mapping, faked city light), kit with
   near/far towers and a props kit, street mirror, crowd, lanterns, `NeonMenu` over `UserSettings`. Then: bed turned,
   a quarter of the apartment's faces were flipped by `recalc_face_normals` (removed), racks rebuilt with `rack.gdshader`,
   `build_resident.py` + `NeonResident`; then she was rebuilt as an MPFB character (ADR 0232, `fetch_mpfb_packs.py`) and switched off for now
@@ -45,8 +45,8 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
   - Next ADR number: 0233.
 
 - **Neon showcase (2026-10-27/28).** Branch `neon-demo` (one PR): `Examples/Neon`, a cyberpunk loft 20 floors up
-  (ADR 0218, `docs/design/neon.md`), plus the three engine features it needed: `Path3D`/`PathFollow3D` and closed
-  `Curve3D` (ADR 0215, `docs/design/paths.md`), sub-viewport textures on 3D materials (ADR 0216), nearest-light
+  (ADR 0218, `docs/tools/neon.md`), plus the three engine features it needed: `Path3D`/`PathFollow3D` and closed
+  `Curve3D` (ADR 0215, `docs/navigation/paths.md`), sub-viewport textures on 3D materials (ADR 0216), nearest-light
   selection (ADR 0217). Built in phases N1–N6 with parallel sessions and worktree agents (N1 skeleton, N3 city, N5 audio)
   cherry-picked on. Reference shots N1–N8 in `docs/images/neon`; 187 Neon tests. Not in CI (like the Forest).
 
@@ -60,7 +60,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
   tests `spine-shadow[-quads|-spot|-omni]`, `spine-billboard[-yaw]` (moltenvk goldens; lavapipe to record), `spine`
   golden re-recorded.
 - **3D particles (2026-10-25, issue #120).** `GpuParticles3D` on the shared `ParticleProcessMaterial` (ADR 0206,
-  `docs/design/particles-3d.md`): CPU `ParticleSimulation3D`, its own `ParticleRenderer` (not `MeshRenderer`), campfire
+  `docs/rendering/particles-3d.md`): CPU `ParticleSimulation3D`, its own `ParticleRenderer` (not `MeshRenderer`), campfire
   and rain render tests (moltenvk goldens; lavapipe goldens still to record), allocation and frame-rate gates,
   `ParticleBenchmarks` (not in `baseline.json` yet).
 
@@ -93,7 +93,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 
 - **Editor recording hooks (Phase 3 of the Cutback integration): implemented, local only (2026-10-13).** Branch
   `feature/editor-recording` (worktree `.claude/worktrees/editor-recording`), **stacked on PR #62**
-  (`feature/gameplay-recorder`, Phase 1), not pushed, no PR of its own. Docs: `docs/design/recording.md` ("Recording from
+  (`feature/gameplay-recorder`, Phase 1), not pushed, no PR of its own. Docs: `docs/tools/recording.md` ("Recording from
   the editor"), `editor.md` (Play table, F10), `project-and-gamehost.md` (editor link v4). Plan and spec live in the
   Cutback repo (`docs/superpowers/plans/2026-10-13-phase3-editor-hooks.md`, the integration spec amended with the as-built
   deviations).
@@ -126,7 +126,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 
 - **Gameplay recorder (Phase 1 of the Cutback integration): implemented, local only (2026-10-13).** Branch
   `feature/gameplay-recorder` (worktree `.claude/worktrees/gameplay-recorder`), not pushed, no PR. ADR 0190; docs
-  `docs/design/recording.md` (the renderer and audio halves are in `vulkan-renderer.md` and `audio.md`). Plan and spec live
+  `docs/tools/recording.md` (the renderer and audio halves are in `vulkan-renderer.md` and `audio.md`). Plan and spec live
   in the Cutback repo (`docs/superpowers/specs/2026-10-12-mainframe-engine-integration-design.md`, amended with the
   as-built deviations).
   - What exists: `--record <file.mp4>` (live; offline with `--fixed-fps`), `--record-scale`, `--ffmpeg`; `SceneTree.Recorder`
@@ -143,7 +143,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 
 - **G4 Save games and settings: implemented, local only (2026-10-11).** Branch `claude/save-games-settings-35b203`
   (worktree `.claude/worktrees/save-games-settings-35b203`), not pushed, no PR. Proposal
-  `docs/design/future/save-and-settings.md` is marked shipped with an "As built" section listing the deviations.
+  `docs/proposals/save-and-settings.md` is marked shipped with an "As built" section listing the deviations.
   - G4.1 (shared migrations, `DurableFile`, `userDataName`) was done in the main session. G4.2+G4.7 (`SaveServer`,
     cloud seam), G4.3 (`ConfigFile`, `UserSettings`, `UserVolume`, window modes, `UserScale`) and G4.4 (rebinding,
     `InputRebinder`) each ran as their own lane. G4.5 (`SettingsMenu`, `.tabs`, `settings.pot`, golden) was done in the
@@ -175,7 +175,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
     - shadows are 2 × 1024² to 60 m;
     - the R1 shafts are a little milky.
   - **Queued by Brogan, 2026-10-08:** SSAO and TAA, then the "Unreal look" phases 1–8 (G8e proposal:
-    `docs/design/future/forest-visual-quality.md` (since removed; [Forest → Visual quality](../../docs/design/forest.md#visual-quality-g8e)), ADR 0164, written by lane Q).
+    `docs/design/future/forest-visual-quality.md` (since removed; [Forest → Visual quality](../../docs/tools/forest.md#visual-quality-g8e)), ADR 0164, written by lane Q).
     - Waves:
       - W4: lane P, the post-processing system + depth prepass + motion vectors + jitter (ADR 0163). **Merged**
         (538d271; gates green: 1819 engine, 769 editor, 141 Forest, 101 render). The G8e proposal is merged too (ADR 0164).
@@ -333,7 +333,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 - Known: SteamSocketsTransport stub, Steam avatars not implemented (no Steam natives — user action); no client prediction.
 
 ### 2026-10-05 — publish workflow (47c3413)
-- `publish.yml` (guard main+brogan89 → reuse ci.yml via workflow_call → matrix publish editor osx-arm64/win-x64/linux-x64 → `gh release create vX.Y.Z`), `build/next-version.sh`, `build/package-editor.sh`, `just publish-local`/`next-version`, `docs/design/release.md`, `docs/design/future/distribution-nuget.md`. Editor project path assumed `MainframeEngine.Editor/MainframeEngine.Editor.csproj` (M10 must create it with that name, exe `MainframeEngine.Editor`).
+- `publish.yml` (guard main+brogan89 → reuse ci.yml via workflow_call → matrix publish editor osx-arm64/win-x64/linux-x64 → `gh release create vX.Y.Z`), `build/next-version.sh`, `build/package-editor.sh`, `just publish-local`/`next-version`, `docs/export/release.md`, `docs/design/future/distribution-nuget.md`. Editor project path assumed `MainframeEngine.Editor/MainframeEngine.Editor.csproj` (M10 must create it with that name, exe `MainframeEngine.Editor`).
 
 ### 2026-10-05 — Lane M7 audio (integrated)
 - AudioServer (SoundFlow 1.4.1, null-device fallback), buses (.mres layout), lock-free command ring, AudioPlayer/2D/3D/Listener3D, WAV/OGG(NVorbis)/MP3/FLAC, engine panning (no SurroundPlayer — ADR 0031), own allocation-free reverb, `--qa-audio` verified on MacBook speakers. ADRs 0030–0035. Review findings fixed.
@@ -362,7 +362,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 - Logo: user chose C3 "Circuit" (see Claude memory brand-logo-c3); m10a lane commits assets to docs/images/brand/, editor splash, window/app icons, README title.
 
 ### User request: migrate to .slnx (do after m10a/m10b/ci-final land, before final PR)
-- `dotnet sln MainframeEngine.sln migrate` → `MainframeEngine.slnx`, delete .sln; update refs: .github/workflows/ci.yml, justfile (`solution`), CLAUDE.md, README.md, docs/design/build-and-platforms.md, Tests ShaderLimitsTests.cs + ModelImportTests.cs (repo-root probe), plus anything new (publish.yml, template CI job, m10 docs). Verify `dotnet build/test/format` on .slnx, CI green.
+- `dotnet sln MainframeEngine.sln migrate` → `MainframeEngine.slnx`, delete .sln; update refs: .github/workflows/ci.yml, justfile (`solution`), CLAUDE.md, README.md, docs/export/build-and-platforms.md, Tests ShaderLimitsTests.cs + ModelImportTests.cs (repo-root probe), plus anything new (publish.yml, template CI job, m10 docs). Verify `dotnet build/test/format` on .slnx, CI green.
 
 ### CI follow-ups (do in final CI pass)
 - 10k-instance 60 fps assertion fails on lavapipe (51 ms CPU raster) → on CPU-type devices assert CPU frame-build time only.
@@ -375,7 +375,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 - `EngineOptions.ContentScale` → render tests fixed pixel size on any display (host `--scale`, mac 2 / else 1).
 - M10a editor (E1–E3) + C3 brand/icons (Dock icon ABGR fix, macOS icon grid), splash, README logo; editor Output = ILogSink; project.mfproj discovery; SubViewport shadows. ADRs 0080–0084. CI green run 37238375239.
 - Gates: engine 1162 + editor 155 tests ×3, render 43 ×2, all checks clean; editor 8.3 ms avg frame.
-- Mobile design: docs/design/future/mobile.md (M12), mobile-services.md (M13), ADR 0100 (amends 0011 for exports), plumbing checklist in lane brief.
+- Mobile design: docs/proposals/mobile.md (M12), mobile-services.md (M13), ADR 0100 (amends 0011 for exports), plumbing checklist in lane brief.
 
 ### 2026-10-05 — v1.0.0 + lock step; M10c-icons integrated (local only)
 - a631d0d: first release v1.0.0; engine/editor/generator share one version (verified 1.0.0+sha in all three); editor startup lock-step check.
@@ -500,7 +500,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 ### 2026-10-06 — D2 Remove ImGui (ADR 0115)
 - RmlUi `DevOverlay` (F12, built-in panels, `AddPanel`) and Vulkan `ScreenGizmos` (light + axis gizmos) replace ImGui;
   ImGui.NET, `cimgui`, `VulkanImGuiController`, `OnImGui` and the ImGui texture registry are gone. Overlay hidden by
-  default (render tests opt in); goldens re-recorded. Docs: `docs/design/dev-overlay.md` (replaces imgui-and-debug-tools).
+  default (render tests opt in); goldens re-recorded. Docs: `docs/tools/dev-overlay.md` (replaces imgui-and-debug-tools).
 
 ### 2026-10-06 — Spine 4.3, canvas SpineSprite, 2D sub-viewports (ADR 0116, port E11/E7)
 - `Plugins/Spine` → fork branch `4.3` (upstream spine-runtimes 4.3 @ 9e09846); SpineBoy test/Demo assets re-exported 4.3.
@@ -772,7 +772,7 @@ Plan: [m0-m10-plan.md](m0-m10-plan.md). Branch: `feature/m0-m10`. Final PR → `
 
 ### 2026-10-11 — 2D skeletal animation design (G17, docs only)
 - Brogan asked for an engine-owned 2D skeletal system inspired by Spine, authored in the editor; design docs only.
-- Branch `design/skeleton-2d` (local commit, not pushed). Proposals: `docs/design/future/skeleton-2d.md` (runtime,
+- Branch `design/skeleton-2d` (local commit, not pushed). Proposals: `docs/proposals/skeleton-2d.md` (runtime,
   format, rendering, import, integrations, `mfe skel`), `skeleton-2d-editor.md` (Skeleton tab), `animation-graph.md`
   (state machine shared with 3D); mockups `docs/images/skeleton-editor-{setup,animate,mesh}.svg`,
   `animation-graph-editor.svg`; ADR 0184; milestones G17a–G17g (G9–G16 were taken by a parallel session's

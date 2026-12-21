@@ -5,7 +5,7 @@
   `.mfshader` and `.gdshader` no longer load)
 - **Supersedes:** the file extension in [ADR 0113](0113-canvas-shaders-godot-language.md) and [ADR 0205](0205-spatial-shaders.md)
   (their shading language stays)
-- **Docs:** docs/design/shaders.md#surface-shaders, docs/design/canvas.md#canvas-shaders
+- **Docs:** docs/shaders/shaders.md#surface-shaders, docs/2d/canvas.md#canvas-shaders
 
 ## Context
 
@@ -35,7 +35,7 @@ every other engine format has an engine prefix (`.mscene`, `.mres`, `.msave`, `.
 - A hard cut (only `.mfshader` loads): game projects with `.gdshader` files would break on the next engine version
   with "no importer" and nothing pointing at the rename. The fallback is a few lines.
 - Keeping `.gdshader` for editor syntax highlighting: `files.associations` in an editor's settings maps `*.mfshader` to
-  a Godot shader language mode (docs/design/shaders.md).
+  a Godot shader language mode (docs/shaders/shaders.md).
 
 ## Consequences
 

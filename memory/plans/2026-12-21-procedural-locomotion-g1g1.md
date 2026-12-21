@@ -1,8 +1,8 @@
 # Plan: Procedural locomotion G1g.1: walk, run, turn and limp on uneven ground, on skeletons and node rigs
 
 **Status:** done (four PRs open; the lavapipe golden comes from PR 4's CI run)
-**Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21),
-[Animation and skinning](../../docs/design/animation.md), [ADR 0281](../decisions/0281-humanoid-map-and-canonical-angles.md),
+**Docs:** [Procedural animation proposal](../../docs/proposals/procedural-animation.md) (approved 2026-12-21),
+[Animation and skinning](../../docs/animation/animation.md), [ADR 0281](../decisions/0281-humanoid-map-and-canonical-angles.md),
 [ADR 0311](../decisions/0311-ragdoll-drives-from-node-writes.md); issue #347 (MOTH's robots)
 **Started:** 2026-12-21
 
@@ -44,7 +44,7 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
 - [x] a4. `HumanoidMap` detection over a node hierarchy (`HumanoidMap.Detect(Node3D root, …)`: the detector's names,
   parents and positions read from `Node3D`s, keyed by path relative to the root). Verified by:
   `NodeRigTests.DetectsTheNodeRobotsLegsByStructure` (hips, upper and lower legs found on `NodeRobot`).
-- [x] a5. Docs: `docs/design/animation.md` (humanoid rigs of nodes), AGENTS.md if a file moves. PR 1.
+- [x] a5. Docs: `docs/animation/animation.md` (humanoid rigs of nodes), AGENTS.md if a file moves. PR 1.
 
 ### Phase b: the gait core (PR 2)
 
@@ -77,7 +77,7 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
   `LimpFavoursTheHurtLeg`. Built: the leg solve is analytic in the node (law of cosines, knee towards the foot's
   forward) rather than `TwoBoneIk.SolveMid`, and a planted foot out of reach is dragged in rather than given a
   catch-up step (`shortcut:` in the code).
-- [x] c3. Docs: `docs/design/animation.md` section for the node (API, frame order, node rigs). PR 3.
+- [x] c3. Docs: `docs/animation/animation.md` section for the node (API, frame order, node rigs). PR 3.
 
 ### Phase d: recording, gates, showcase (PR 4)
 
@@ -86,7 +86,7 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
   `ProceduralWalkOnFlatGroundPassesChecks`, `OneStyleFitsTwoRigs` (`AnimationChecks`, Motion root, no findings).
   Built: the tall rig is `SyntheticHumanoid` (VRoid, A-pose, bone frames, centimetres scaled to 1.3×), not a committed
   asset; the walk has a 45° turn and a stop. Fixing what the checks found: rolling feet, heel rise, ball pivot,
-  lift-off continuity (docs/design/animation.md#feet-on-the-ground).
+  lift-off continuity (docs/animation/animation.md#feet-on-the-ground).
 - [x] d2. `mfe anim gait <model> --style --speed --seconds --terrain flat|slope -o <library>`. Verified by: a CLI test
   that records a clip and `mfe anim check` passes on it; contact sheets for walk, run, sneak, limp rendered with
   `mfe anim render` and attached to the PR. Built: `GaitRecordsAProceduralWalkThatPassesTheChecks` (walk, run, sneak,
@@ -102,7 +102,7 @@ Four phases, one PR each, in order (each builds on the last). Every phase passes
   with `MoveTo`, ramp and bumps); `just demo-screenshots`. Verified by: the Demo's scene tests and its screenshot.
   Moved into PR 3 at the owner's ask (to see it). Built with routes walked by `MoveTo` (walker with stops, limper,
   runner, robot) instead of a mouse follower, so the screenshot is stable.
-- [x] d6. Docs: move the shipped G1g.1 part of the proposal into `docs/design/animation.md` with "Changes from the
+- [x] d6. Docs: move the shipped G1g.1 part of the proposal into `docs/animation/animation.md` with "Changes from the
   proposal", landing page and README features, AGENTS.md project structure (no log: the workflow writes none since #351). State changes in the
   PR: G1g row 🚧 G1g.1 done. PR 4.
 

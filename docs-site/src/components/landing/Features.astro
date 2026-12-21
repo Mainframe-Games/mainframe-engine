@@ -29,7 +29,7 @@ const features: Feature[] = [
     text: 'PBR materials, thousands of lights, soft shadows, volumetric fog and a full post-processing stack, on macOS, Windows and Linux.',
     media: 'forest/readme-glade.jpg',
     alt: 'A sunlit forest glade with fog shafts between the trees',
-    doc: 'vulkan-renderer',
+    doc: 'rendering',
   },
   {
     icon: 'mountain',
@@ -38,7 +38,7 @@ const features: Feature[] = [
     text: 'Sculpted terrain, procedural trees, rivers, ponds and an open ocean, with reflections, refraction and caustics.',
     media: 'forest/readme-fall.jpg',
     alt: 'A stream falling into a clear pool between rocks and trees',
-    doc: 'terrain',
+    doc: 'worlds',
   },
   {
     icon: 'run',
@@ -68,7 +68,7 @@ const features: Feature[] = [
     media: 'clips/tiles_2d.mp4',
     poster: 'demo/tiles_2d.png',
     alt: 'A top-down tile map with paths, trees, water and a character',
-    doc: 'canvas',
+    doc: '2d',
   },
   {
     icon: 'route',
@@ -88,7 +88,7 @@ const features: Feature[] = [
     media: 'clips/particles.mp4',
     poster: 'demo/particles.png',
     alt: 'A campfire with sparks and smoke in the rain',
-    doc: 'particles-3d',
+    doc: 'rendering/particles-3d',
   },
   {
     icon: 'app-window',
@@ -98,7 +98,7 @@ const features: Feature[] = [
     media: 'clips/world_ui.mp4',
     poster: 'demo/world_ui.png',
     alt: 'Signs, nameplates and an in-world terminal panel in a 3D scene',
-    doc: 'game-ui',
+    doc: 'ui',
   },
   {
     icon: 'volume',
@@ -107,7 +107,7 @@ const features: Feature[] = [
     text: '2D and 3D sound on a bus mixer, and music that changes layers and sections with the game, on the beat.',
     media: 'demo/adaptive_music.png',
     alt: 'The adaptive music demo: sections and layers of a song as bars',
-    doc: 'adaptive-music',
+    doc: 'audio',
   },
 ];
 
@@ -140,7 +140,7 @@ const isVideo = (p: string) => /\.(mp4|webm)$/.test(p);
             </p>
             <h3>{f.title}</h3>
             <p>{f.text}</p>
-            <a class="mf-highlight__more" href={`${base}docs/design/${f.doc}/`}>
+            <a class="mf-highlight__more" href={`${base}docs/${f.doc}/`}>
               Read the doc →
             </a>
           </div>

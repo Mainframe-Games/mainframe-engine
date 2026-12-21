@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
-/// <summary>Shared setup of the compute scenes (docs/design/compute.md): a lit box to render, and the test kernels.</summary>
+/// <summary>Shared setup of the compute scenes (docs/shaders/compute.md): a lit box to render, and the test kernels.</summary>
 public abstract class ComputeSceneBase(HostOptions host) : RenderTestGame(host)
 {
     public const int Count = 1024;
@@ -246,7 +246,7 @@ public sealed class ComputeDisposeScene(HostOptions host) : ComputeSceneBase(hos
 }
 
 /// <summary>
-/// <c>compute-resize</c> (docs/design/compute.md#resize-and-copy): <c>Fill</c> writes <c>5 + 3 i</c> into 1024 values of
+/// <c>compute-resize</c> (docs/shaders/compute.md#resize-and-copy): <c>Fill</c> writes <c>5 + 3 i</c> into 1024 values of
 /// <c>state</c> and <c>Double</c> reads them into <c>out</c> (<c>2 state[i] + 1</c>). In frame 6 <c>Fill</c> stops and
 /// both buffers grow to 2048 with no rebinding; the new tail of <c>state</c> is set to <c>1000 + i</c>. The readbacks of
 /// <c>state</c> (frame 6) and <c>out</c> (frame 7) show the old contents survived and <c>Double</c> ran over the grown

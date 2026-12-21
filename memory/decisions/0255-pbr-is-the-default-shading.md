@@ -3,8 +3,8 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G6 (part: G6.1)
-- **Docs:** docs/design/rendering-features.md, docs/design/materials-and-meshes.md#standardmaterial3d,
-  docs/design/asset-pipeline.md#pbr-materials-g61, memory/plans/2026-11-07-g6-pbr-default-and-generated-lods.md
+- **Docs:** docs/rendering/rendering-features.md, docs/rendering/materials-and-meshes.md#standardmaterial3d,
+  docs/assets/asset-pipeline.md#pbr-materials-g61, memory/plans/2026-11-07-g6-pbr-default-and-generated-lods.md
 
 ## Context
 

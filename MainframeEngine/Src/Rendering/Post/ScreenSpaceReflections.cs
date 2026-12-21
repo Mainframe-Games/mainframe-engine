@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// A view's opaque screen-space reflection chain (ADR 0299, docs/design/screen-space-reflections.md): one two-layer
+/// A view's opaque screen-space reflection chain (ADR 0299, docs/rendering/screen-space-reflections.md): one two-layer
 /// <c>R16G16B16A16_SFLOAT</c> array at half the render resolution with every level down to 1 texel, bound at set 0
 /// binding 10 (<see cref="FrameContext.ScreenReflectionBinding"/>) for the lit PBR shaders (<c>include/ssr.slang</c>).
 /// <list type="bullet">

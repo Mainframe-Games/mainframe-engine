@@ -1,9 +1,9 @@
 # Plan: Texture mip streaming under a budget (texture streaming phases 2 and 3)
 
 **Status:** done
-**Docs:** [Texture streaming proposal](../../docs/design/future/texture-streaming.md) (phases 2–3),
-[Texture streaming](../../docs/design/texture-streaming.md) (phase 1), [Texture compression](../../docs/design/texture-compression.md),
-[Terrain](../../docs/design/terrain.md), [Dev overlay](../../docs/design/dev-overlay.md), issue #264, ADR 0302
+**Docs:** [Texture streaming proposal](../../docs/proposals/texture-streaming.md) (phases 2–3),
+[Texture streaming](../../docs/rendering/texture-streaming.md) (phase 1), [Texture compression](../../docs/assets/texture-compression.md),
+[Terrain](../../docs/worlds/terrain.md), [Dev overlay](../../docs/tools/dev-overlay.md), issue #264, ADR 0302
 **Started:** 2026-12-15
 
 ## Goal
@@ -41,7 +41,7 @@ per-layer KTX2 files, and `LayerTextureSize` reaches 8192 while streaming.
 - [x] 7. Allocation gate scene `texture-streaming-walk` (moving camera, small budget: swaps and drops in gated
   frames). Verified by: 0 B on main thread and workers, no validation messages.
 - [x] 8. M5 measurement: 8K terrain layers in first person against the budget. Numbers in the design page and PR.
-- [x] 9. Docs: proposal phases 2–3 move into `docs/design/texture-streaming.md` with Changes from the proposal; ADR
+- [x] 9. Docs: proposal phases 2–3 move into `docs/rendering/texture-streaming.md` with Changes from the proposal; ADR
   0302 amended; asset pipeline, terrain, dev overlay, project keys; landing page and README; log.
 - [x] 10. Gates, then one push and the PR (depends on #280).
 

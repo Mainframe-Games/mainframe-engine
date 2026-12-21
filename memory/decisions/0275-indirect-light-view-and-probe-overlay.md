@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8e (G8e.1 rest)
-- **Docs:** docs/design/lighting.md#debugging-the-probes, docs/design/post-processing.md, docs/design/editor.md,
+- **Docs:** docs/rendering/lighting.md#debugging-the-probes, docs/rendering/post-processing.md, docs/design/editor.md,
   memory/plans/2026-11-07-probe-debug-views.md
 
 ## Context

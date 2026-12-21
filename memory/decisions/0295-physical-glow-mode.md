@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted
-- **Docs:** docs/design/color-pipeline.md (Glow mode: physical bloom), docs/design/post-processing.md#the-profile
+- **Docs:** docs/rendering/color-pipeline.md (Glow mode: physical bloom), docs/rendering/post-processing.md#the-profile
 
 ## Context
 

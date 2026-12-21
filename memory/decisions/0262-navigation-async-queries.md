@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G3b (part: G3.10)
-- **Docs:** docs/design/navigation.md#async-queries-g310, memory/plans/2026-11-07-navigation-async-queries-g3-10.md
+- **Docs:** docs/navigation/navigation.md#async-queries-g310, memory/plans/2026-11-07-navigation-async-queries-g3-10.md
 
 ## Context
 

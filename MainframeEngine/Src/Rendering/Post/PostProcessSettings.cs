@@ -31,7 +31,7 @@ public enum Tonemapper
 
 /// <summary>
 /// Where the colour-correction LUT (<see cref="PostProcessSettings.AdjustmentColorCorrection"/>) applies (#307, ADR 0312;
-/// docs/design/color-pipeline.md#colour-grading-luts).
+/// docs/rendering/color-pipeline.md#colour-grading-luts).
 /// </summary>
 public enum LutSpace
 {

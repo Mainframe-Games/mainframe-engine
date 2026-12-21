@@ -3,8 +3,8 @@
 - **Date:** 2026-10-10
 - **Status:** accepted
 - **Milestone:** Forest slice follow-up (G8e), generalising ADR 0096
-- **Spec:** docs/design/release.md → macOS app name → Game executables; docs/design/project-and-gamehost.md → App name
-  and icon; docs/design/forest.md → App name and icon
+- **Spec:** docs/export/release.md → macOS app name → Game executables; docs/engine/project-and-gamehost.md → App name
+  and icon; docs/tools/forest.md → App name and icon
 
 ## Context
 

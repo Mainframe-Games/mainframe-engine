@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted
-- **Docs:** docs/design/texture-streaming.md, docs/design/future/texture-streaming.md (phase 4),
+- **Docs:** docs/rendering/texture-streaming.md, docs/proposals/texture-streaming.md (phase 4),
   memory/plans/2026-12-15-texture-mip-requests.md, memory/plans/2026-12-15-texture-streaming.md
 - **Amended:** 2026-12-16, phases 2 and 3 (below)
 

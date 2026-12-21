@@ -28,7 +28,7 @@ just template-smoke   # dotnet new mfgame against this checkout, build it, run i
 just template-smoke-package  # the same against this checkout packed as the MainframeEngine package; also publishes
 just pack [version]   # NuGet: MainframeEngine + MainframeEngine.Templates → artifacts/nuget (build/pack-nuget.sh; nuget.org on release)
 just publish-local    # the Demo zip and the NuGet packages like the release workflow (artifacts/release, artifacts/nuget)
-just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/design/game-export.md)
+just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/export/game-export.md)
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
 just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`)
@@ -46,7 +46,7 @@ Gates before committing anything substantial: `just build`, Release `dotnet buil
 Build settings live in `Directory.Build.props` / `Directory.Packages.props` (central package
 versions — never put `Version` on a `PackageReference`); the SDK is pinned in `global.json`.
 
-Shaders are **Slang** (ADR 0144; rules in `docs/design/shaders.md#writing-shaders`: `mul(v, M)` with the C#
+Shaders are **Slang** (ADR 0144; rules in `docs/shaders/shaders.md#writing-shaders`: `mul(v, M)` with the C#
 matrices, `SV_VulkanVertexID`, `glsl_mod`). They compile during `dotnet build` (`build/Shaders.targets`: `slangc
 -target spirv -profile spirv_1_3 -matrix-layout-row-major -I Assets/Shaders/include`, incremental; without slangc
 the build warns and ships the committed `.spv`). The committed `.spv` files are that fallback, so after any shader or
@@ -72,7 +72,7 @@ properties); a suppression says why the warning cannot happen. Games export with
 with `build/steamworks/*.rd.xml`); `just template-smoke-aot`, `just template-smoke-aot-linux`.
 
 Every file extension the engine, editor, video library or tools define starts with `.mf` (`.mfscene`, `.mfres`,
-`.mfmeta`, …; ADR 0249, `docs/design/asset-pipeline.md#file-extensions`). Add new ones to `FileExtensions`;
+`.mfmeta`, …; ADR 0249, `docs/assets/asset-pipeline.md#file-extensions`). Add new ones to `FileExtensions`;
 `FileExtensionRuleTests` fails on an extension constant without the prefix. The legacy names (`.mscene`, `.mres`,
 `.meta`, …) are read only through `FileExtensions` and renamed by the editor's `FileExtensionMigration`.
 
@@ -82,7 +82,7 @@ Render tests are tiered: run your subsystem's with `just test-render-filter <exp
 goldens from the branch's CI run with `just goldens-from-ci <run-id>` rather than a local Docker run.
 
 Rendering changes must keep the render tests green; if output changes intentionally, run
-`just golden-update`, inspect the PNGs and commit them (see `docs/design/testing.md`). Per-frame code
+`just golden-update`, inspect the PNGs and commit them (see `docs/tools/testing.md`). Per-frame code
 must not allocate (allocation gate) and must produce no validation warnings.
 
 ### macOS
@@ -107,16 +107,16 @@ repo's `just forest` runs `Forest Demo.app`).
 ## Project Structure
 
 - `MainframeEngine/Src/Core/` — `Engine` base class, `GameTime`, `FPSCounter`, `Time` (ticks, Unix time); `Content/` — `ContentFiles`,
-  the read-only content file system with `IContentSource` mounts (G19, `docs/design/asset-pipeline.md#content-file-system`),
+  the read-only content file system with `IContentSource` mounts (G19, `docs/assets/asset-pipeline.md#content-file-system`),
   and `.mfpak` packs (`PackWriter`, `PackReader`, `PackContentSource`, AES-256-CTR `PackCipher`; exports ship an encrypted
   `Assets.mfpak`, which `GameHost` mounts with the key the generator compiled into the game from `-p:MainframePackKey`,
-  `PackKeys`; the project's `packKey`, format 6; `docs/design/asset-pipeline.md#packs`, ADRs 0240, 0247)
+  `PackKeys`; the project's `packKey`, format 6; `docs/assets/asset-pipeline.md#packs`, ADRs 0240, 0247)
 - `MainframeEngine/Src/Math/` — 2D value types from GodotSharp (MIT): `Mathf`, `Vector2I`, `Rect2I`, `Color`/`Colors`, Godot's
-  `Vector2` members as extensions on `System.Numerics.Vector2` (the one 2D vector). See `docs/design/math.md`
+  `Vector2` members as extensions on `System.Numerics.Vector2` (the one 2D vector). See `docs/math/math.md`
 - `MainframeEngine/Src/Scene/` — Godot-style node tree: `Node`, `SceneTree`, `Node3D`/`Node2D`, transforms, `NodePath`,
   camera/light/sky/grid nodes (`Nodes3D/`, `Nodes2D/`), input events
 - `MainframeEngine/Src/Nodes/` — drawable/network nodes: `SpineNode`, `NetworkNode` (meshes: `Scene/Nodes3D/GeometryInstance3D.cs`)
-- Rendering features (G6, `docs/design/rendering-features.md`): mesh levels of detail (ADR 0245: `MeshLod` in
+- Rendering features (G6, `docs/rendering/rendering-features.md`): mesh levels of detail (ADR 0245: `MeshLod` in
   `Rendering/Resources/Mesh.cs`, `Rendering/Meshes/LodSelection.cs`, authored `_LODn` import in
   `Resources/Import/ModelLods.cs`), forward decals (ADR 0246: `Scene/Nodes3D/Decal.cs`, `Rendering/Meshes/DecalSelection.cs`
   and `DecalAtlas.cs`, `Assets/Shaders/include/decals.slang`, set 0 bindings 8 and 9), `.hdr` sky panoramas
@@ -126,9 +126,9 @@ repo's `just forest` runs `Forest Demo.app`).
   `Rendering/Streaming/` `TextureMipRequest`, `TextureResidencyPlanner` (pure policy), `TextureStreamer` (job reads into
   mapped staging, one-level swaps) and `TextureReport`, `Core/Content/ContentFileHandle.cs` (positional reads, packs
   included), `Rendering/Meshes/MeshRenderer.TextureRequests.cs`, `TerrainLayerPacker.Streaming.cs` (terrain arrays from
-  per-layer KTX2, up to 8192), `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/design/texture-streaming.md`); clouds and cloud shadows
+  per-layer KTX2, up to 8192), `TerrainData.ChunkLayerMask`, the dev overlay's Textures panel; `docs/rendering/texture-streaming.md`); clouds and cloud shadows
   on the physical sky (ADR 0297: `Rendering/Sky/CloudField.cs`, `Assets/Shaders/include/clouds.slang`, the baked field at set 0 binding 12,
-  `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/design/clouds.md`)
+  `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/rendering/clouds.md`)
 - Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, the CPU
   target of both nodes (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
   `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`),
@@ -136,20 +136,20 @@ repo's `just forest` runs `Forest Demo.app`).
   own pipelines, not `MeshRenderer`; `ParticleSimulator`: the GPU target's compute kernels
   `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/`ParticleSort` (bitonic) with `include/particles.slang`,
   GPU `EmitParticle`, and indirect draws; 2D draws in the canvas, `Canvas/CanvasParticle.vk.vert`, one
-  `vkCmdDrawIndirect` per emitter); see `docs/design/particles-3d.md`
+  `vkCmdDrawIndirect` per emitter); see `docs/rendering/particles-3d.md`
 - Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`Path3D`, `PathFollow3D`: progress, rotation modes, `Speed`;
   `PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
   `Resources/CurveBaker.cs`; moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
-  `docs/design/paths.md`
-- Water (G8c, `docs/design/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
+  `docs/navigation/paths.md`
+- Water (G8c, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
   `WaterQueries`; `Ocean3D`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
   with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
 - `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,
   `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (one dependency, `Complete` helps), `IJobChunk` (thread
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
-  gates); navigation's async queries run on it; see `docs/design/jobs.md`
+  gates); navigation's async queries run on it; see `docs/engine/jobs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
@@ -164,7 +164,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `Baking/GridPhysicsBaker3D` (G3.11, ADR 0263: grids on the XZ plane, the 2D grid code shared); `Meshes3D/`
   (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D` — the only DotRecast callers) with
   `Nodes3D/NavigationRegion3D`; see
-  `docs/design/navigation.md`
+  `docs/navigation/navigation.md`
 - `MainframeEngine/Src/Animation/` — `Animation` (transform, value, bezier, method, audio and event tracks; cubic, transitions),
   `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `PropertyBinding`/`AnimationValueOps` (typed property writes),
   `[AnimationMethod]` (generated invokers, MFG011); `Humanoid/` (G1c, ADR 0281: `HumanoidBone` (VRM set), `JointAngles`,
@@ -187,10 +187,10 @@ repo's `just forest` runs `Forest Demo.app`).
   `DriveBody`, `MoveTo`, `WriteMask` with clip layers handed over both ways, `LookAt`; `UseJobs` and `Detail`
   (`LocomotionDetail`: Full, Reduced, Far, Off by camera distance); `ApplyImpulse`: staggers, sway, the upper body active through `Simulator`, falls and get-up; `Injure`/`GetInjury`: per-leg injury, limps); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);
   `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
-  glTF/FBX import (ADR 0208). See `docs/design/animation.md`
+  glTF/FBX import (ADR 0208). See `docs/animation/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;
-  block compression (ADR 0301, `docs/design/texture-compression.md`): `Src/Imaging/` (`TextureCompression` over `mfbcn`,
+  block compression (ADR 0301, `docs/assets/texture-compression.md`): `Src/Imaging/` (`TextureCompression` over `mfbcn`,
   `Ktx2`, `CompressedImage`), `Rendering/Resources/CompressedTextures.cs`, `Resources/Import/TextureCache.cs` (per
   machine), the terrain's `TerrainLayerPacker.PackCompressed`, the export's `Tools/MainframeEngine.Export/TextureCook.cs`;
   `Rendering/Shaders/` + `Assets/Shaders/include/mainframe/` — game shaders are Slang surface shaders (ADR 0237: `.slang`
@@ -205,15 +205,15 @@ repo's `just forest` runs `Forest Demo.app`).
   `AdaptiveMusicPlayer` node, `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free
   rings + streaming in `Threading/`, decoders in `Decoding/`. Game code never calls SoundFlow: it goes through
-  `AudioServer` (commands to the audio thread). See `docs/design/audio.md`
+  `AudioServer` (commands to the audio thread). See `docs/audio/audio.md`
 - `MainframeEngine/Src/Recording/` — gameplay recording (ADR 0190): `GameRecorder` (`SceneTree.Recorder`: `Start`/`Stop`/`Mark`/`Keep`/`Skip`),
   an ffmpeg child process for the encode and mux (the engine never links an encoder), a float WAV, and the `.mfcap.json` sidecar
-  Cutback reads; fed by the renderer's `IFrameStreamSource` and the audio server's capture tap. See `docs/design/recording.md`
+  Cutback reads; fed by the renderer's `IFrameStreamSource` and the audio server's capture tap. See `docs/tools/recording.md`
 - `MainframeEngine/Src/Physics/` — M6 physics: `PhysicsServer3D` (Jitter2) / `PhysicsServer2D` (Box2D.NET), spaces, body
   nodes (`StaticBody*`, `RigidBody*`, `CharacterBody*`, `Area*`), `CollisionShape*`, shape resources, queries; joints
   (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; `Generic6DofJoint3D` on the engine's own Jitter2
   constraints in `3D/Constraints/`, ADR 0234) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
-  `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/design/physics-joints.md`)
+  `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/physics/physics-joints.md`)
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)
@@ -221,11 +221,11 @@ repo's `just forest` runs `Forest Demo.app`).
   name (`Win64/`, `Posix/`, against Facepunch's two builds), copied to `<output>/steamworks/{win64,posix}/`
 - `MainframeEngine/Src/Rendering/` — Vulkan renderer, meshes/materials/textures, camera math, sky, shadows, scene grids,
   Spine renderer, `DebugLines`, `Gizmos/` (`GizmoDrawList`: the editor's pixel-wide anti-aliased lines, shaded solids and
-  SVG icons, `docs/design/gizmos.md`; `ScreenGizmos`: light + axis gizmos), `Post/` (ADR 0163: `PostEffect` stages and
-  stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/design/post-processing.md`),
+  SVG icons, `docs/rendering/gizmos.md`; `ScreenGizmos`: light + axis gizmos), `Post/` (ADR 0163: `PostEffect` stages and
+  stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/rendering/post-processing.md`),
   screen-space reflections (ADR 0299: `include/hiz.slang`'s Hi-Z trace for water and opaque PBR, `Post/ScreenSpaceReflections.cs`
-  and `include/ssr.slang`, set 0 binding 10; `docs/design/screen-space-reflections.md`)
-- World-space UI (G11, `docs/design/world-space-ui.md`): `Scene/Nodes3D/Label3D.cs` (multi-line, fallbacks, `FixedSize` via
+  and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`)
+- World-space UI (G11, `docs/ui/world-space-ui.md`): `Scene/Nodes3D/Label3D.cs` (multi-line, fallbacks, `FixedSize` via
   `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking shared with `Label2D`), `Text/LocaleFallbackFonts.cs`,
   `UI/World/` (`UiMarker3D`, `UiMarkerHost` + `Assets/UI/markers/`, ADR 0254; `UiPanel3D` + `UiPanelTarget`, ADRs
   0252/0253), `UI/IUiContextHost.cs` (layers and panels own contexts), `UI/UiServer.Panels.cs` (gating, ray input),
@@ -241,18 +241,18 @@ repo's `just forest` runs `Forest Demo.app`).
   lights UBO keeps the shadow casters); `Probes/` (light probe
   volumes, ADR 0170; `ProbeRelighter`: the bounce follows a `DayNightCycle`, ADR 0300; `ReflectionProbe3D`, ADR 0307: captured
   by `Rendering/Sky/ReflectionProbeAtlas.cs` one face a frame from `Servers/RenderServer.ReflectionProbes.cs`, bound at set 0
-  binding 2 as cubes 1..N after the sky's cube 0; `docs/design/reflection-probes.md`)
+  binding 2 as cubes 1..N after the sky's cube 0; `docs/rendering/reflection-probes.md`)
 - `MainframeEngine/Src/Networking/` — messages, transports, `MultiplayerApi` replication (`[Replicated]`/`[Rpc]`, generated by `MainframeEngine.Generators`)
 - `MainframeEngine/Src/Steamworks/` — Steam API wrappers over Facepunch.Steamworks via the `MainframeEngine.Steamworks` shim
-  (`SteamworksLoader` loads this OS's shim build; see `docs/design/steamworks.md`)
+  (`SteamworksLoader` loads this OS's shim build; see `docs/networking/steamworks.md`)
 - `MainframeEngine/Src/Debugging/` — `Log` + `ILogSink` sinks (console, rotating file, memory ring); `DevOverlay/` — the F12 developer
-  overlay (RmlUi panels; games add panels with `DevOverlay.AddPanel`; see `docs/design/dev-overlay.md`)
+  overlay (RmlUi panels; games add panels with `DevOverlay.AddPanel`; see `docs/tools/dev-overlay.md`)
 - `MainframeEngine/Src/Debugging/Profiling/` — the G10 frame profiler: static `Profiler` (consumers via `Acquire`/`Release`;
   `ProfilerMarker`/`ProfilerScope`/`ProfilerCounter`, 0 B recording; other threads record once `SetThreadName`d), history ring
   + spikes (`ProfilerSnapshot`), trace export (`ChromeTraceWriter`, `--profile`/`--profile-trace`/`--profile-frames`),
   `EngineMarkers`/`EngineCounters`; GPU zones in `Rendering/Vulkan/GpuProfiler.cs` (the one timestamp pool, debug-utils labels;
   pass-level timing always on); the overlay's Profiler section (`DevOverlay/DevOverlayProfiler.cs`); the editor's Profiler tab
-  reads it over the editor link. See `docs/design/profiler.md`
+  reads it over the editor link. See `docs/tools/profiler.md`
 - `MainframeEngine/Src/Localization/` — `Tr` (gettext catalogs, locale switching), RML text contract, font fallback
 - `MainframeEngine/Src/Saves/` — G4 save games: `SaveServer` (slots, `.mfsave` header + payload, worker, durable writes with
   backups, recovery, thumbnails), `SaveSchema<T>` (game `JsonTypeInfo` + `JsonMigration`s; trim/AOT analyzers are errors
@@ -264,15 +264,15 @@ repo's `just forest` runs `Forest Demo.app`).
   (the editor ships a copy too; defaults to the `MainframeEngine` package of its own version, `--engine-source project`
   for a checkout; `build/template-smoke.sh`)
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
-  `docs/design/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
-- `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/design/demo.md`
+  `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
+- `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/tools/demo.md`
 - The Forest and Neon showcases are not here: they live in `Mainframe-Games/mainframe-engine-showcase` with the engine as a
   submodule (ADR 0289); `build/check-moved-paths.sh` (CI) fails on a project, script, recipe or workflow that names them
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
   submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
-  authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/design/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
-  G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/design/audio.md#placeholder-sounds-mfe-sfx)
+  authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/animation/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
+  G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx)
 - `Tools/MainframeEngine.L10n/` — `mf-l10n` localization tool (extract, update, pseudo, `.po` → `.mo`)
 - `Tools/MainframeEngine.Export/` + `.Export.Cli/` — the shared game `ExportRunner` (File › Export in the editor) and `mf-export`
   (presets in `project.mfproj`, publish, macOS bundle/signing, archives, `nativeAot`; replaces `package-game.sh`; ADRs
@@ -282,31 +282,31 @@ repo's `just forest` runs `Forest Demo.app`).
 - `Plugins/Facepunch.Steamworks/` — Facepunch.Steamworks 2.4.1 Win64/Posix builds (vendored, do not modify; Valve's
   matching `steam_api` natives are in `MainframeEngine/runtimes/<rid>/native`)
 - `Tests/` — shared test assets (`Tests/Content`: showcase fixture scene, glTF/Spine/sky/audio, render-test catalogs), unit tests, render tests (+ host; goldens per driver in
-  `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`); see `docs/design/testing.md`
+  `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`); see `docs/tools/testing.md`
 - `Native/` — in-house native shims and their sources (`mfrmlui` over RmlUi + FreeType, `mfsvg` over ThorVG, `mfmeshopt`
   over meshoptimizer, `mfbcn` over bc7enc_rdo, ENet), built per platform by
   `.github/workflows/natives.yml`; the binaries are committed under `MainframeEngine/runtimes/<rid>/native`
-  (`Native/natives.lock`, `docs/design/natives.md`)
+  (`Native/natives.lock`, `docs/export/natives.md`)
 - `build/` — scripts shared by `justfile` and CI: `shaders.sh` (+ `Shaders.targets`), `Localization.targets`,
   `template-smoke.sh`, `package-example.sh` / `pack-nuget.sh` / `next-version.sh` (release), `linux/` (the Docker Linux test
   environment), `macos/` (the dev `.app` bundles; release bundles: `BundleAppHost.targets` + `sign-app.sh`, the apphost
-  alone in `Contents/MacOS` and the app in `Contents/MonoBundle`, `docs/design/release.md#macos-bundle-layout`),
+  alone in `Contents/MacOS` and the app in `Contents/MonoBundle`, `docs/export/release.md#macos-bundle-layout`),
   `brand/`
 - `.github/workflows/` — `ci.yml` (build-test on 3 OSes, format, shaders, lavapipe render tests, template smoke, a NativeAOT export per OS;
   `ci-success` is the required check; docs-only PRs skip the heavy jobs, `build/ci-changes.sh`), `publish.yml` (releases), `natives.yml` (native shims), `docs.yml` (docs site → Pages after each release)
 - `docs/images/brand/` — the logo (SVG sources, PNG/ICO/ICNS; `just brand` regenerates); app copies in `MainframeEngine/Assets/Brand/`
-- `docs/` — design docs (`docs/design/`, one topic per file) and the roadmap (`docs/milestones.md`); update the matching doc when changing a subsystem
+- `docs/` — design docs, one folder per engine area (`docs/audio/`, `docs/rendering/`, `docs/physics/`, …; each has a `README.md` overview that lists its pages, one topic per file), proposals in `docs/proposals/`, and the roadmap (`docs/milestones.md`); update the matching doc when changing a subsystem
 - `docs-site/` — the engine's website (Astro Starlight, editor theme): a landing page at `/` (`src/pages/index.astro`,
   `src/components/landing/`: the key features as screenshots, an Editor card linking to the editor repo) and the docs under `/docs/`, whose
-  pages `scripts/sync-docs.mjs` generates from `docs/` (never edit `src/content/docs`; title = latest release tag; `docs/` can be written as an Obsidian vault: wikilinks, embeds, callouts, properties and tags render, `scripts/obsidian.mjs`, `docs/design/docs-site.md#obsidian-syntax`); `.github/workflows/docs.yml` deploys it to GitHub Pages only
-  after a release (`publish.yml`; PRs build it) (`docs/design/docs-site.md`)
+  pages `scripts/sync-docs.mjs` generates from `docs/` (never edit `src/content/docs`; title = latest release tag; `docs/` can be written as an Obsidian vault: wikilinks, embeds, callouts, properties and tags render, `scripts/obsidian.mjs`, `docs/tools/docs-site.md#obsidian-syntax`); `.github/workflows/docs.yml` deploys it to GitHub Pages only
+  after a release (`publish.yml`; PRs build it) (`docs/tools/docs-site.md`)
 
 ## Key Patterns
 
 ### Extending the Engine
 
 **Game projects (M10):** no `Engine` subclass. Games reference the `MainframeEngine` NuGet package (engine, generator,
-natives, content; `docs/design/distribution-nuget.md`). `dotnet new mfgame -n MyGame --engine-version X.Y.Z` (or
+natives, content; `docs/export/distribution-nuget.md`). `dotnet new mfgame -n MyGame --engine-version X.Y.Z` (or
 `--engine-source project --engine-path <checkout>`; template in `Templates/`, `just template-smoke[-package]`) creates
 `MyGame` (node library + generator), `MyGame.Desktop`
 (`return GameHost.Run(args, typeof(SomeNode).Assembly);`) and `project.mfproj` (`ProjectSettings`: main scene, window,
@@ -314,11 +314,11 @@ physics, input map, audio, localization, rendering, Steam, autoloads; versioned 
 builds: `isDemo` in `project.mfproj` (or `-p:MainframeDemo=true`) defines `DEMO` for game code (`#if DEMO`) through
 `build/MainframeGame.props`, which the template's `Directory.Build.props` imports; `GameHost.IsDemo` at run time. `GameHost` flags:
 `--scene`, `--editor-port`, `--max-frames`, `--hidden`, `--fixed-fps`, `--time-scale` (`SceneTree.TimeScale`), `--headless` (`HeadlessHost`: dedicated servers, no window/Vulkan/audio device),
-`--record <file.mp4>` (gameplay recording through the user's ffmpeg, with `--record-scale <n>` and `--ffmpeg <path>`; the editor records with F10 and passes `--frame-capture` on every launch; `docs/design/recording.md`). Input actions: `Input.IsActionPressed("jump")`
+`--record <file.mp4>` (gameplay recording through the user's ffmpeg, with `--record-scale <n>` and `--ffmpeg <path>`; the editor records with F10 and passes `--frame-capture` on every launch; `docs/tools/recording.md`). Input actions: `Input.IsActionPressed("jump")`
 / `SceneTree.Input`. Logs are `LogEntry`s routed to `ILogSink`s (`Log.AddSink`; console, `FileLogSink`,
 `MemoryLogSink`); filtered `Log.X($"...")` costs nothing. Editor-facing: `EditorLinkServer`/`EditorLinkClient`,
 `GameAssemblyLoader` (collectible, GC-verified unload — never keep game objects in locals of the unloading method).
-See `docs/design/project-and-gamehost.md`.
+See `docs/engine/project-and-gamehost.md`.
 
 **Engine subclass (the editor, tests):** subclass `Engine` (not an interface) and put nodes in the engine-owned `SceneTree` (Godot model);
 the tree processes and renders them. Behaviour is node subclasses (`OnReady`, `OnProcess`,
@@ -357,7 +357,7 @@ Serialized members are `[Export]` (public/internal, read-write) and signals are 
 project declaring node/resource types references `MainframeEngine.Generators` as an analyzer
 (`OutputItemType="Analyzer" ReferenceOutputAssembly="false"`). Scenes are `.mfscene` JSON
 (`SceneSaver.Save`, `ResourceLoader.Load<PackedScene>`, `Instantiate()`); see
-`docs/design/scene-serialization.md`. Regenerate the Demo scenes with
+`docs/assets/scene-serialization.md`. Regenerate the Demo scenes with
 `dotnet run --project Examples/Demo/Demo.Desktop -- --write-scenes Examples/Demo/Assets/Scenes`.
 `MainframeEngine.Timer` (the Godot node) shadows `System.Threading.Timer` inside `MainframeEngine.*`
 namespaces — qualify the latter.
@@ -370,7 +370,7 @@ Bodies are nodes with `CollisionShape3D/2D` children holding `Shape3D/2D` resour
 `CharacterBody*.MoveAndSlide()` from `OnPhysicsProcess`; query through `GetWorld3D().DirectSpaceState`. Moving bodies'
 transforms are interpolated render poses outside `OnPhysicsProcess`. Signals fire after the step on the main thread.
 Keep every Jitter2/Box2D call inside `Src/Physics` (pinned versions; APIs change between minors). Box2D.NET allocates
-inside its own step; engine code must not. See `docs/design/physics.md`.
+inside its own step; engine code must not. See `docs/physics/physics.md`.
 
 ### Frame Order
 
@@ -396,10 +396,10 @@ inside its own step; engine code must not. See `docs/design/physics.md`.
    exposure, glow, light shafts), the tonemap, the `AfterTonemap` stage (FXAA; the last effect draws into the swapchain),
    then the overlay pass draws in `OverlayOrder`: the 2D canvas, the screen gizmos (`RenderServer.ScreenGizmos`), the UI
    layers (sRGB, exact) and, on top, the dev overlay (an RmlUi layer, `DevOverlayVisible`, F12; panels via
-   `DevOverlay.AddPanel`). Post effects: `docs/design/post-processing.md`
+   `DevOverlay.AddPanel`). Post effects: `docs/rendering/post-processing.md`
 
 Colours authored by people (lights, shapes, sky, clear colour) are sRGB; the engine converts them to linear.
-Exposure: `IVulkanContext.Exposure`. See `docs/design/color-pipeline.md`.
+Exposure: `IVulkanContext.Exposure`. See `docs/rendering/color-pipeline.md`.
 
 Shadow pass and main pass only run when `IVulkanContext.FrameStarted` (a frame can be skipped while the
 swapchain is rebuilt; while minimised the engine renders nothing and blocks on window events).
@@ -414,7 +414,7 @@ GPU memory comes from `IVulkanContext.Allocator` through `GpuBuffer`/`GpuImage`/
 through `IVulkanContext.Uploads` (recorded at frame start — never `vkQueueWaitIdle`), and `Dispose`
 hands objects to `IVulkanContext.Deletions` (never `vkDeviceWaitIdle`). Create pipelines through
 `IVulkanContext.Pipelines` and shader modules through `IVulkanContext.Shaders`
-(`docs/design/gpu-resources.md`).
+(`docs/rendering/gpu-resources.md`).
 
 ### Game UI (RmlUi, M8)
 
@@ -424,7 +424,7 @@ afterwards — and call `Model.Dirty(name)` when values change. `GetElementById(
 Input reaches the UI before `OnInput` (`IInputServer`); a consumed event never reaches nodes. Author sizes in `dp`;
 link `/Assets/UI/widgets/widgets.rcss` for the widget library; HUD bodies use `class="hud"` (`pointer-events: none`).
 RmlUi is process-global and single-threaded (`UiServer` owns it; tests use the `SerialRmlUi` collection). F8 toggles the
-RmlUi debugger; Debug builds hot-reload `.rml`/`.rcss` from the project's `Assets/`. See `docs/design/game-ui.md`.
+RmlUi debugger; Debug builds hot-reload `.rml`/`.rcss` from the project's `Assets/`. See `docs/ui/game-ui.md`.
 
 ### Shadow Pass
 
@@ -443,7 +443,7 @@ immediately; `SetAnimation` replaces track 0 (`QueueAnimation` appends). Shadows
 Player-facing strings go through `Tr` (`Tr._("…")`, `Tr.P(ctx, "…")`, `Tr.N(singular, plural, n)`) with string
 literals at the call site (the extractor only sees literals). Scene text uses `[Export(Translatable = true)]` and is
 shown with `Atr(...)` in `OnReady` and `OnLocaleChanged`. After changing strings: `just l10n-extract`, translate the
-`.po`, `just l10n-compile` (commit the `.po` and `.mo`). See `docs/design/localization.md`.
+`.po`, `just l10n-compile` (commit the `.po` and `.mo`). See `docs/localization/localization.md`.
 
 ## Rendering Backend
 
@@ -481,7 +481,7 @@ Do not add NuGet packages without discussing the dependency first. Versions are 
 - Releases: `publish.yml` (manual, `main` only, actor `brogan89`) tags `vX.Y.Z` (patch bump), attaches
   the Demo zip and the `MainframeEngine` + `MainframeEngine.Templates` packages, then pushes them to
   nuget.org via Trusted Publishing (OIDC, policy owned by the `Mainframe-Games` org; no secrets, `NUGET_USER` in the
-  workflow is the policy creator). Never bump versions in files. See `docs/design/release.md`.
+  workflow is the policy creator). Never bump versions in files. See `docs/export/release.md`.
 
 ## Workflow
 
@@ -502,7 +502,7 @@ Engine scope (ADR 0290): a new engine feature starts from a game's issue naming 
 system moves into the engine when a second game needs it.
 
 Animation clips for rigged humanoids are made with the `animate` skill (`.claude/skills/animate/`, G1c): pose scripts
-baked, checked and rendered by `just mfe anim …` (docs/design/animation.md#the-mfe-cli).
+baked, checked and rendered by `just mfe anim …` (docs/animation/animation.md#the-mfe-cli).
 
 ## Project memory
 

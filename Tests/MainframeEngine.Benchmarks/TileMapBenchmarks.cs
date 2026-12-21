@@ -4,7 +4,7 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// G2b's tile map frame cost (docs/design/tile-maps.md): three full-screen layers of 16 px tiles (a 512 × 512 ground, a
+/// G2b's tile map frame cost (docs/2d/tile-maps.md): three full-screen layers of 16 px tiles (a 512 × 512 ground, a
 /// sparse decoration layer, a y-sorted object layer) in a 1920 × 1080 view, scrolled every frame.
 /// <see cref="TileMapLayerFrameBuild"/> is one canvas frame build: chunk culling, the y-sort and the CPU vertex transform
 /// of every visible tile (about 8 200 per full layer).

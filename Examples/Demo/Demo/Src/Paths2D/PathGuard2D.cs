@@ -4,7 +4,7 @@ using MainframeEngine;
 namespace Demo;
 
 /// <summary>
-/// A guard walking a patrol route by the "carrot" recipe (docs/design/paths.md): each frame the route's
+/// A guard walking a patrol route by the "carrot" recipe (docs/navigation/paths.md): each frame the route's
 /// <see cref="Carrot"/> follower is put <see cref="LookAhead"/> pixels past the guard's closest point on the curve, and
 /// the guard steps toward it. It joins the route from wherever it starts and never needs code of its own for the shape.
 /// </summary>

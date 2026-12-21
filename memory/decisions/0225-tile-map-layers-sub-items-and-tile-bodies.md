@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/tile-maps.md (from the proposal docs/design/future/2d-content.md, G2b)
+- **Docs:** docs/2d/tile-maps.md (from the proposal docs/design/future/2d-content.md, G2b)
 
 ## Context
 

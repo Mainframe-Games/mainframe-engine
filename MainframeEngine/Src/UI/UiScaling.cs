@@ -16,7 +16,7 @@ public enum UiScalingMode
 }
 
 /// <summary>
-/// The UI scale a game runs with (ADR 0181, docs/design/game-ui.md#scaling): the dp ratio of every
+/// The UI scale a game runs with (ADR 0181, docs/ui/game-ui.md#scaling): the dp ratio of every
 /// <see cref="UiScaleMode.Project"/> <see cref="UiLayer"/> (the default), the developer overlay and the RmlUi debugger.
 /// <see cref="UiScalingMode.ScaleWithScreenSize"/> is Unity's "Scale With Screen Size": at the reference resolution
 /// 1 dp is one pixel, at twice its size two. It is computed from framebuffer <b>pixels</b>, so a Retina window of

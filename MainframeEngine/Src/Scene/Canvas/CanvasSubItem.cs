@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// nodes): a <see cref="TileMapLayer"/> chunk or y-sorted row. The culler treats an item's sub-items as extra entries
 /// that draw right after the item's own commands and before its node children, each culled on its own bounds; under
 /// y-sort they are sorted by their own origin with the item's children. Modulate, material, light mask and texture
-/// state come from the owner. Engine-internal (docs/design/tile-maps.md).
+/// state come from the owner. Engine-internal (docs/2d/tile-maps.md).
 /// </summary>
 internal sealed class CanvasSubItem
 {

@@ -27,4 +27,4 @@ lights alike, after the cascade fade.
 - With the default 1 the shader computes `mix(1, s, 1) = s` exactly: every existing golden is unchanged.
 - Render test `ShadowTests.ShadowOpacityLightensTheUmbraLikeGodot` (scene `shadow-opacity`): the umbra at 0.45 is
   lighter than at 1, darker than the lit floor, and 0 leaves no shadow; golden `shadow-opacity_frame0008`.
-- Known issue: point-light shadow opacity (documented in `docs/design/lighting.md`).
+- Known issue: point-light shadow opacity (documented in `docs/rendering/lighting.md`).

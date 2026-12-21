@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8b (part: G8b.3)
-- **Docs:** docs/design/procedural-trees.md#inspector
+- **Docs:** docs/worlds/procedural-trees.md#inspector
 
 ## Context
 

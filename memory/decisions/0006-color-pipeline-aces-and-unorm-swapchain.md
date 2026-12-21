@@ -6,7 +6,7 @@
 
 ## Context
 
-The proposal (now [docs/design/color-pipeline.md](../../docs/design/color-pipeline.md)) left open: ACES
+The proposal (now [docs/rendering/color-pipeline.md](../../docs/rendering/color-pipeline.md)) left open: ACES
 or AgX, bloom or not, and how ImGui (authored in sRGB) is composited once the swapchain is sRGB. The
 user asked for ImGui to look identical to before.
 

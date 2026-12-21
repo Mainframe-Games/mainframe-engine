@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- BenchmarkDotNet suite; run with "just bench" (Release build, see docs/design/testing.md). -->
+  <!-- BenchmarkDotNet suite; run with "just bench" (Release build, see docs/tools/testing.md). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- BenchmarkDotNet generates and builds its own project per run; keep ours optimised and quiet. -->

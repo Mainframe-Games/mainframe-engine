@@ -1,5 +1,5 @@
 /*
- * Mainframe Engine shared widget library (docs/design/game-ui.md#widget-library).
+ * Mainframe Engine shared widget library (docs/ui/game-ui.md#widget-library).
  *
  * Link it from a document:  <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
  * Panel windows also need:  <link type="text/template" href="/Assets/UI/widgets/panel.rml"/>

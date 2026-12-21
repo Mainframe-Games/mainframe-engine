@@ -1,8 +1,8 @@
 # Plan: Procedural hit reactions: Ragdoll3D drives and partial simulation, runtime two-bone IK (#313)
 
 **Status:** done
-**Docs:** [Ragdoll drives](../../docs/design/physics-joints.md#ragdoll-drives-and-partial-simulation),
-[Runtime IK](../../docs/design/animation.md#runtime-ik-twoboneik3d), [ADR 0311](../decisions/0311-ragdoll-drives-from-node-writes.md)
+**Docs:** [Ragdoll drives](../../docs/physics/physics-joints.md#ragdoll-drives-and-partial-simulation),
+[Runtime IK](../../docs/animation/animation.md#runtime-ik-twoboneik3d), [ADR 0311](../decisions/0311-ragdoll-drives-from-node-writes.md)
 **Started:** 2026-12-20
 
 ## Goal

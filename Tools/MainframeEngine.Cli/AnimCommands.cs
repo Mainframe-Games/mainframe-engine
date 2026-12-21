@@ -6,13 +6,13 @@ using MainframeEngine.Cli.ContactSheet;
 namespace MainframeEngine.Cli;
 
 /// <summary>
-/// <c>mfe anim …</c> (G1c animation authoring, docs/design/animation.md#the-mfe-cli): rig a model, list the canonical bones
+/// <c>mfe anim …</c> (G1c animation authoring, docs/animation/animation.md#the-mfe-cli): rig a model, list the canonical bones
 /// and named poses, bake pose and edit scripts into library clips, read clips back, check them, list a library.
 /// </summary>
 internal static partial class AnimCommands
 {
     public const string Usage = """
-        mfe anim — animation authoring on rigged humanoids (docs/design/animation.md#the-mfe-cli)
+        mfe anim — animation authoring on rigged humanoids (docs/animation/animation.md#the-mfe-cli)
 
           rig <model> [--write-meta]
                 Load the model and print its bone tree, the humanoid map (each bone's source and confidence), unmapped

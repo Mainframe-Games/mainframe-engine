@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as obsidian from './obsidian.mjs';
 import { transform } from './sync-docs.mjs';
 
-const page = (body, rel = 'docs/design/water.md') => {
+const page = (body, rel = 'docs/worlds/water.md') => {
   const warnings = [];
   const tags = new Set();
   const out = transform(rel, body, warnings, tags);
@@ -21,9 +21,9 @@ test('properties: title, description, aliases, tags, publish', () => {
 });
 
 test('wikilinks resolve by name to pages, headings and GitHub', () => {
-  const { body, warnings } = page('[[shaders]] [[shaders#Writing shaders|rules]] [[future/mobile]] [[#Here]] [[milestones]]\n\n## Here\n');
-  assert.match(body, /\[shaders\]\(\/docs\/design\/shaders\/\)/);
-  assert.match(body, /\[rules\]\(\/docs\/design\/shaders\/#writing-shaders\)/);
+  const { body, warnings } = page('[[shaders]] [[shaders#Writing shaders|rules]] [[proposals/mobile]] [[#Here]] [[milestones]]\n\n## Here\n');
+  assert.match(body, /\[shaders\]\(\/docs\/shaders\/shaders\/\)/);
+  assert.match(body, /\[rules\]\(\/docs\/shaders\/shaders\/#writing-shaders\)/);
   assert.match(body, /\[mobile\]\(\/docs\/proposals\/mobile\/\)/);
   assert.match(body, /\[Here\]\(#here\)/);
   assert.match(body, /\[milestones\]\(\/docs\/milestones\/\)/);
@@ -83,12 +83,14 @@ test('a page takes its title and tags from its properties', () => {
 
 test('vault: the note beside the linking one wins, then the shortest path; aliases and case', () => {
   const vault = obsidian.createVault(
-    ['docs/README.md', 'docs/images/brand/README.md', 'docs/design/water.md', 'docs/design/future/water.md'],
-    new Map([['The Ocean', 'docs/design/water.md']]));
-  assert.equal(vault.resolve('readme', 'docs/design/water.md'), 'docs/README.md');
+    ['docs/README.md', 'docs/images/brand/README.md', 'docs/worlds/water.md', 'docs/proposals/water.md',
+      'docs/rendering/probes.md', 'docs/proposals/probes.md'],
+    new Map([['The Ocean', 'docs/worlds/water.md']]), (rel) => rel.startsWith('docs/proposals/'));
+  assert.equal(vault.resolve('readme', 'docs/worlds/water.md'), 'docs/README.md');
   assert.equal(vault.resolve('README', 'docs/images/brand/logo.md'), 'docs/images/brand/README.md');
-  assert.equal(vault.resolve('water', 'docs/design/future/mobile.md'), 'docs/design/future/water.md');
-  assert.equal(vault.resolve('future/water', 'docs/README.md'), 'docs/design/future/water.md');
-  assert.equal(vault.resolve('the ocean', 'docs/README.md'), 'docs/design/water.md');
+  assert.equal(vault.resolve('water', 'docs/proposals/mobile.md'), 'docs/proposals/water.md');
+  assert.equal(vault.resolve('proposals/water', 'docs/README.md'), 'docs/proposals/water.md');
+  assert.equal(vault.resolve('probes', 'docs/README.md'), 'docs/rendering/probes.md');
+  assert.equal(vault.resolve('the ocean', 'docs/README.md'), 'docs/worlds/water.md');
   assert.equal(vault.resolve('nothing', 'docs/README.md'), null);
 });

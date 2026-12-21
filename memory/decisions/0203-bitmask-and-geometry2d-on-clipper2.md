@@ -3,7 +3,7 @@
 - **Date:** 2026-10-20
 - **Status:** accepted
 - **Milestone:** — (Godot compatibility for the Buy My Snake Oil port, mainframe-engine#112)
-- **Docs:** docs/design/math.md#2d-helpers
+- **Docs:** docs/math/math.md#2d-helpers
 
 ## Context
 

@@ -1,10 +1,10 @@
 # Plan: Procedural locomotion G1g.4: motion matching
 
 **Status:** in progress (approved 2026-12-21 with the four suggested decisions)
-**Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21;
-Motion matching (G1g.4) and its scenarios), [Animation and skinning › Procedural locomotion](../../docs/design/animation.md#procedural-locomotion-g1g),
+**Docs:** [Procedural animation proposal](../../docs/proposals/procedural-animation.md) (approved 2026-12-21;
+Motion matching (G1g.4) and its scenarios), [Animation and skinning › Procedural locomotion](../../docs/animation/animation.md#procedural-locomotion-g1g),
 [G1g.2 plan](2026-12-21-procedural-locomotion-g1g2.md), [G1g.3 plan](2026-12-21-procedural-locomotion-g1g3.md),
-[Jobs](../../docs/design/jobs.md)
+[Jobs](../../docs/engine/jobs.md)
 **Started:** 2026-12-21
 
 ## Goal

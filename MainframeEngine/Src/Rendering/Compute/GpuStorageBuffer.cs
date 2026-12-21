@@ -18,7 +18,7 @@ public enum GpuBufferUsage
     Indirect = 2,
 }
 
-/// <summary>How a <see cref="ComputePass"/> uses a buffer; the engine derives the barriers from it (docs/design/compute.md).</summary>
+/// <summary>How a <see cref="ComputePass"/> uses a buffer; the engine derives the barriers from it (docs/shaders/compute.md).</summary>
 public enum ComputeAccess : byte
 {
     Read,
@@ -32,7 +32,7 @@ public readonly record struct ComputeBinding(GpuStorageBuffer Buffer, ComputeAcc
 public delegate void ReadbackCallback<T>(ReadOnlySpan<T> data) where T : unmanaged;
 
 /// <summary>
-/// GPU memory for compute passes (docs/design/compute.md): device-local, from the engine's allocator, freed through the
+/// GPU memory for compute passes (docs/shaders/compute.md): device-local, from the engine's allocator, freed through the
 /// deletion queue. The Vulkan buffer is created when a pass using it is added to the render server (or the frame after
 /// it is bound); <see cref="GpuStorageBuffer{T}.SetData"/> before then is kept and uploaded at creation.
 /// <see cref="GpuStorageBuffer{T}.Resize"/> replaces the Vulkan buffer, keeping its contents on the GPU; the passes and

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Collects the managed symbols of a publish folder (G15.8, docs/design/crash-reporting.md#symbols): every portable PDB
+# Collects the managed symbols of a publish folder (G15.8, docs/tools/crash-reporting.md#symbols): every portable PDB
 # with the assembly it belongs to (mf-symbolicate matches a crash report's frames to an assembly by its MVID, then reads
 # that assembly's PDB), keeping the folder layout.
 # Usage: build/collect-symbols.sh <publish-dir> <out-dir> [--move]

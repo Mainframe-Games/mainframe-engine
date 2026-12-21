@@ -29,7 +29,7 @@ internal sealed class CrashHandledFile
 }
 
 /// <summary>
-/// The unclean-exit sentinel (docs/design/crash-reporting.md#the-unclean-exit-sentinel): at start the process writes
+/// The unclean-exit sentinel (docs/tools/crash-reporting.md#the-unclean-exit-sentinel): at start the process writes
 /// <c>session-&lt;pid&gt;.json</c> and holds <c>session-&lt;pid&gt;.lock</c> open with no sharing; a clean shutdown
 /// deletes both. On the next start a sentinel whose lock can be taken belongs to a process that is gone; unless it wrote
 /// a report, it becomes an <see cref="CrashKind.UncleanExit"/> report with the tail of its log. It notices native faults,

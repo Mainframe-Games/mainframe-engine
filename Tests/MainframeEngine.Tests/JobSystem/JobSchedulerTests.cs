@@ -5,7 +5,7 @@ using MainframeEngine.Tests.Profiling;
 namespace MainframeEngine.Tests.JobSystem;
 
 /// <summary>
-/// The job system (#242, docs/design/jobs.md): chunks, dependencies, completion on the caller, failures, handles, the
+/// The job system (#242, docs/engine/jobs.md): chunks, dependencies, completion on the caller, failures, handles, the
 /// thread index and the allocation gate. Each test runs a private <see cref="JobScheduler"/>.
 /// </summary>
 public sealed class JobSchedulerTests

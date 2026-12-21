@@ -75,12 +75,12 @@ foreach (var folder in args.Skip(1))
     {
         if (Shader.IsGodotSyntax(file))
         {
-            Console.Error.WriteLine($"error: {file}: Godot-syntax shaders were removed (ADR 0237); port it to a Slang surface shader (docs/design/shaders.md#porting-from-godot).");
+            Console.Error.WriteLine($"error: {file}: Godot-syntax shaders were removed (ADR 0237); port it to a Slang surface shader (docs/shaders/shaders.md#porting-from-godot).");
             failures++;
             continue;
         }
 
-        // Compute kernels (x.comp.slang, docs/design/compute.md): one slangc run each.
+        // Compute kernels (x.comp.slang, docs/shaders/compute.md): one slangc run each.
         if (ComputeShaderBuild.IsComputeShader(file))
         {
             checkedCount++;

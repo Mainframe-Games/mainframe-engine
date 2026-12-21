@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8e (G8e.5 rest)
-- **Docs:** docs/design/materials-and-meshes.md (Wind), docs/design/procedural-trees.md#hierarchical-wind,
+- **Docs:** docs/rendering/materials-and-meshes.md (Wind), docs/worlds/procedural-trees.md#hierarchical-wind,
   memory/plans/2026-11-07-wind-gusts.md
 
 ## Context

@@ -20,7 +20,7 @@ public interface ICrashUploader
 }
 
 /// <summary>
-/// The crash service's uploader (the only crash code that opens a connection, docs/design/crash-reporting.md#upload-opt-in):
+/// The crash service's uploader (the only crash code that opens a connection, docs/tools/crash-reporting.md#upload-opt-in):
 /// the BCL <see cref="HttpClient"/>, no SDK. <see cref="CrashUploadFormat.SentryEnvelope"/> POSTs a
 /// <see cref="SentryEnvelope"/> to the DSN's envelope endpoint with <c>X-Sentry-Auth</c>;
 /// <see cref="CrashUploadFormat.Zip"/> POSTs <c>multipart/form-data</c> with <c>report</c> (report.json) and

@@ -3,7 +3,7 @@
 **Status:** done
 **Docs:** Keyframe animation proposal (moved into animation.md when G1a shipped; § Animation resource, Evaluation,
 Binding properties, Method tracks, Audio tracks, AnimationPlayer, Editor: the Animation panel, Shared timeline, Task list
-G1.1–G1.7), [Animation and skinning](../../docs/design/animation.md) (what shipped: ADR 0207, 0208, 0210)
+G1.1–G1.7), [Animation and skinning](../../docs/animation/animation.md) (what shipped: ADR 0207, 0208, 0210)
 **Started:** 2026-11-05
 
 ## Goal

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/crash-reporting.md
+- **Docs:** docs/tools/crash-reporting.md
 
 ## Context
 

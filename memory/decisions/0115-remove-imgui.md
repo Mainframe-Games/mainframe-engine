@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-06
 - **Status:** accepted
-- **Milestone:** Demo & polish — D2 (spec: `docs/design/future/remove-imgui.md`)
+- **Milestone:** Demo & polish — D2 (spec: `docs/proposals/remove-imgui.md`)
 
 ## Context
 

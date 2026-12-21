@@ -54,7 +54,7 @@ public sealed class TreeGeneratorTests(ITestOutputHelper output)
     [Fact]
     public void ReusedGeneratorAllocatesOnlyItsOutputArrays()
     {
-        // Budget (docs/design/procedural-trees.md): on a reused generator and skeleton, Oak Medium with three Realistic
+        // Budget (docs/worlds/procedural-trees.md): on a reused generator and skeleton, Oak Medium with three Realistic
         // levels of detail allocates its output arrays plus at most 16 KB.
         var parameters = Preset("Oak Medium");
         var generator = new TreeGenerator();

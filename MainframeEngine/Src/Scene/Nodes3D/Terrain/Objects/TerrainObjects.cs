@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace MainframeEngine;
 
 /// <summary>
-/// One kind of object scattered on a terrain (G8a.9, docs/design/terrain.md#objects): rocks, stumps, trees, crates — things
+/// One kind of object scattered on a terrain (G8a.9, docs/worlds/terrain.md#objects): rocks, stumps, trees, crates — things
 /// that need collision, scripts or removal. List it in <see cref="TerrainData.ObjectTypes"/> (append new ones at the end:
 /// instances store the index). Each instance is one of <see cref="Scenes"/> (variant = a hash of its id), placed on the
 /// ground by its terrain. The placement fields steer the Terrain dock's Scatter brush; changing them moves nothing that is

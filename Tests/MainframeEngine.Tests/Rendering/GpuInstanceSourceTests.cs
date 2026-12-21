@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>
-/// <see cref="GpuInstanceSource"/>'s checks without a GPU (docs/design/compute.md#gpu-instance-sources): the instance
+/// <see cref="GpuInstanceSource"/>'s checks without a GPU (docs/shaders/compute.md#gpu-instance-sources): the instance
 /// lists are vertex buffers, the count index is inside the count buffer, the level is not negative; and
 /// <see cref="MeshInstanceData"/> keeps the 84-byte layout kernels write.
 /// </summary>

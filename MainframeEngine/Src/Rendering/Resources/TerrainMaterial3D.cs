@@ -47,7 +47,7 @@ public sealed class TerrainSurface : Resource
 }
 
 /// <summary>
-/// The Faceted terrain look (G8a.4, docs/design/terrain.md#faceted-look): every cell of the terrain's surface map drawn in
+/// The Faceted terrain look (G8a.4, docs/worlds/terrain.md#faceted-look): every cell of the terrain's surface map drawn in
 /// its surface's flat palette colour on the exact face normal of the triangle under it (flat facets on shared vertices),
 /// with optional two-tone bands and a user-channel tint. A Faceted <see cref="Terrain3D"/> without a material draws with
 /// its own default instance (<see cref="CreateDefault"/>); assigning one links it to the terrain (<see cref="Terrain"/>).

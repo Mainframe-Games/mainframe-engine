@@ -159,7 +159,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
 
     /// <summary>
     /// Formats <see cref="SupportsSampledFormat"/> reports unsupported whatever the device says: tests force the
-    /// CPU-decode fallback of block-compressed textures with it (docs/design/texture-compression.md).
+    /// CPU-decode fallback of block-compressed textures with it (docs/assets/texture-compression.md).
     /// </summary>
     internal static HashSet<Format> ForcedUnsupportedFormats { get; } = [];
 

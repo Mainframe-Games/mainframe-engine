@@ -3,7 +3,7 @@
 - **Date:** 2026-10-10
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G8 (G8e, a fix after Brogan's playtest of ADR 0178's look)
-- **Spec:** docs/design/shadow-system.md → Coarse casters; docs/design/forest.md → Sun
+- **Spec:** docs/rendering/shadow-system.md → Coarse casters; docs/tools/forest.md → Sun
 
 ## Context
 

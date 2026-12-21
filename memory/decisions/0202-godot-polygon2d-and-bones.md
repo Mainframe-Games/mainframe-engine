@@ -3,7 +3,7 @@
 - **Date:** 2026-10-20
 - **Status:** accepted
 - **Milestone:** — (a Godot-compatibility set ahead of G17)
-- **Docs:** docs/design/canvas.md#polygons-and-bones-adr-0202, docs/design/future/skeleton-2d.md
+- **Docs:** docs/2d/canvas.md#polygons-and-bones-adr-0202, docs/proposals/skeleton-2d.md
 
 ## Context
 

@@ -3,7 +3,7 @@
 - **Date:** 2026-10-25
 - **Status:** accepted; its CPU simulation is superseded by [ADR 0303](0303-gpu-particle-simulation.md)
 - **Milestone:** G6.3 (Crash Site Defense's move to 3D, issue #120)
-- **Docs:** docs/design/particles-3d.md, docs/design/future/rendering-features.md#3d-particles
+- **Docs:** docs/rendering/particles-3d.md, docs/design/future/rendering-features.md#3d-particles
 
 ## Context
 

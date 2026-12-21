@@ -3,7 +3,7 @@
 - **Date:** 2026-10-10
 - **Status:** accepted
 - **Milestone:** G8 forest showcase (G8d follow-up)
-- **Spec:** docs/design/forest.md#pause-menu
+- **Spec:** docs/tools/forest.md#pause-menu
 
 ## Context
 

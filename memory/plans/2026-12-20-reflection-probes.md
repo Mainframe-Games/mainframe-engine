@@ -1,8 +1,8 @@
 # Plan: reflection probes that can be relit through the day (#308)
 
 **Status:** done
-**Docs:** [Reflection probes proposal](../../docs/design/future/reflection-probes.md),
-[Reflection probes](../../docs/design/reflection-probes.md), [ADR 0307](../decisions/0307-reflection-probe-atlas-in-binding-2.md)
+**Docs:** [Reflection probes proposal](../../docs/proposals/reflection-probes.md),
+[Reflection probes](../../docs/rendering/reflection-probes.md), [ADR 0307](../decisions/0307-reflection-probe-atlas-in-binding-2.md)
 **Started:** 2026-12-20
 
 ## Goal
@@ -27,7 +27,7 @@ The proposal's non-goals: several probes per pixel, rotated boxes, probe ambient
   `just shaders-check`, `just canvas-shaders`.
 - [x] 5. Render tests `ReflectionProbeTests` (a probe's reflection vs. the sky, a recapture after `Update()`, 0 B per
   frame); goldens recorded and inspected. Verified by: `just test-render-filter ReflectionProbe`.
-- [x] 6. Docs (`docs/design/reflection-probes.md`, rendering-features binding table, AGENTS.md, README, landing), ADR,
+- [x] 6. Docs (`docs/rendering/reflection-probes.md`, rendering-features binding table, AGENTS.md, README, landing), ADR,
   log. Verified by: `just docs-build`.
 - [x] 7. Gates: `just build`, Release build, `just test`, `just format-check`, `just shaders-check`. Verified by: each
   exits 0.

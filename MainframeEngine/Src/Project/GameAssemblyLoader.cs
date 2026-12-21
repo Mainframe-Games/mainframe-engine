@@ -15,7 +15,7 @@ namespace MainframeEngine;
 /// can overwrite them while they are loaded.
 /// </summary>
 /// <remarks>
-/// <para>Reload cycle (docs/design/project-and-gamehost.md): serialize open scenes → free every node of game types and
+/// <para>Reload cycle (docs/engine/project-and-gamehost.md): serialize open scenes → free every node of game types and
 /// drop every reference to game types/instances → <see cref="Unload"/> (unregisters the types, forgets cached
 /// resources of them, drops game handlers left on <see cref="Localization.Tr.LocaleChanged"/> and scene-tree events and
 /// UI data models still bound to game code, unloads the context and waits until the GC has collected it) → <see cref="Load"/> → re-instantiate.

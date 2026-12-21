@@ -3,7 +3,7 @@
 - **Date:** 2026-10-11
 - **Status:** accepted
 - **Milestone:** Crash Site Defense art polish (a vertical-slice look for a 2D game)
-- **Docs:** docs/design/canvas.md#post-processing-adr-0185
+- **Docs:** docs/2d/canvas.md#post-processing-adr-0185
 
 ## Context
 

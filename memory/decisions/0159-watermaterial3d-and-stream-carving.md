@@ -3,8 +3,8 @@
 - **Date:** 2026-10-08
 - **Status:** accepted (implemented on `forest/h`, forest slice wave 2)
 - **Milestone:** Gameplay toolkit G8 (G8c.1, G8c.4 and G8c.7 subsets)
-- **Spec:** docs/design/future/water.md; plan docs/superpowers/plans/2026-10-08-forest-vertical-slice.md
-- **Docs:** docs/design/water.md, docs/design/terrain.md, docs/design/materials-and-meshes.md
+- **Spec:** docs/proposals/water.md; plan docs/superpowers/plans/2026-10-08-forest-vertical-slice.md
+- **Docs:** docs/worlds/water.md, docs/worlds/terrain.md, docs/rendering/materials-and-meshes.md
 
 ## Context
 
@@ -57,7 +57,7 @@ deferred, so the material is the proposal's fallback look: no refraction, absorp
 ## Consequences
 
 - The forest's stream can be generated, fitted, carved and drawn as water in code; the editor tool, falls, pond joins,
-  audio and the Faceted palette sheet remain (docs/design/water.md, "Not yet").
+  audio and the Faceted palette sheet remain (docs/worlds/water.md, "Not yet").
 - Without refraction the bed is not tinted per channel (straight alpha has one coverage value: the bed is attenuated by
   the mean transmittance); `SceneTextures` will replace the blend with a composed refraction.
 - Pond surfaces are full resolution at every terrain LOD; far, coarse chunks may let the bed poke through the surface.

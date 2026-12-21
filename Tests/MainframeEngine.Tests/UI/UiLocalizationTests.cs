@@ -4,7 +4,7 @@ using MainframeEngine.Tests.Localization;
 namespace MainframeEngine.Tests.UI;
 
 /// <summary>
-/// M9 × M8: the UI server translates documents through <see cref="Tr"/> (docs/design/localization.md#game-ui-rmlui) —
+/// M9 × M8: the UI server translates documents through <see cref="Tr"/> (docs/localization/localization.md#game-ui-rmlui) —
 /// text nodes via <c>TranslateString</c>, attributes and <c>no-tr</c> via <see cref="RmlLocalization.PrepareDocument(string)"/>
 /// on every <c>.rml</c> the file interface serves — and reloads its documents after a locale change.
 /// </summary>
