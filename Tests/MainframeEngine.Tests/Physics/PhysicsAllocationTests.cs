@@ -65,16 +65,16 @@ public sealed class PhysicsAllocationTests
         PhysicsSpace3D.MeasureLibraryAllocations = multiThreaded;
         try
         {
-            var library = h.Space.LibraryAllocatedBytes;
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 120; i++)
-                Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            library = h.Space.LibraryAllocatedBytes - library;
+            // Single-threaded, nothing is excluded: the library's bytes are only counted when it steps multi-threaded.
+            var allocated = AllocationGate.SmallestWindow(
+                () =>
+                {
+                    for (var i = 0; i < 120; i++)
+                        Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
+                },
+                excluded: () => h.Space.LibraryAllocatedBytes);
 
-            Assert.True(allocated - library == 0, $"steady-state 3D physics frames allocated {allocated} bytes ({library} inside Jitter2's step)");
-            if (!multiThreaded)
-                Assert.Equal(0, allocated);
+            Assert.True(allocated == 0, $"steady-state 3D physics frames allocated {allocated} bytes outside Jitter2's step");
         }
         finally
         {
@@ -122,10 +122,11 @@ public sealed class JointAllocationTests
         // Warm-up: bodies settle, lists and pools reach their size, everything is JIT-compiled.
         for (var i = 0; i < 240; i++)
             Frame();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 300; i++)
-            Frame();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 300; i++)
+                Frame();
+        });
         Assert.Equal(0, allocated);
         Assert.True(float.IsFinite(sum));
         Assert.Equal(joints.Count, h.Space.JointCount);

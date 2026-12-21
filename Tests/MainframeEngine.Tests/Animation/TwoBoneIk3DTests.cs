@@ -140,13 +140,13 @@ public sealed class TwoBoneIk3DTests : IDisposable
     {
         AddLeg(influence: 0.7f);
         Frame(30);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 60; i++)
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
-            _target.Position = new Vector3(0.3f * MathF.Sin(i * 0.1f), 0.3f, 0.2f);
-            Frame();
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var i = 0; i < 60; i++)
+            {
+                _target.Position = new Vector3(0.3f * MathF.Sin(i * 0.1f), 0.3f, 0.2f);
+                Frame();
+            }
+        }));
     }
 }

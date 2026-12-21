@@ -52,9 +52,7 @@ public sealed class CanvasPrimitivesTests
         }
 
         Draw(); // grows the arrays
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        Draw();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationGate.SmallestWindow(Draw));
     }
 
     [Fact]

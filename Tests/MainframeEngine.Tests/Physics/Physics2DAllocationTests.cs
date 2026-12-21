@@ -90,14 +90,15 @@ public sealed class Physics2DAllocationTests
             for (var i = 0; i < 240; i++)
                 Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
 
-            var libraryBefore = h.Space.LibraryAllocatedBytes;
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 120; i++)
-                Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
-            var total = GC.GetAllocatedBytesForCurrentThread() - before;
-            var library = h.Space.LibraryAllocatedBytes - libraryBefore;
+            var allocated = AllocationGate.SmallestWindow(
+                () =>
+                {
+                    for (var i = 0; i < 120; i++)
+                        Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
+                },
+                excluded: () => h.Space.LibraryAllocatedBytes);
 
-            Assert.True(total - library == 0, $"2D frames allocated {total} bytes, {library} of them inside b2World_Step");
+            Assert.True(allocated == 0, $"2D frames allocated {allocated} bytes outside b2World_Step");
         }
         finally
         {

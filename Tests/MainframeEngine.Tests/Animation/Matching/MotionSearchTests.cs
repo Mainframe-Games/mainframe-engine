@@ -147,9 +147,10 @@ public class MotionSearchTests
         var database = Synthetic(2000);
         var query = database.FeaturesOf(500).ToArray();
         database.Search(query, out _, "random", 490, 510);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
-            database.Search(query, out _, "random", 490, 510);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 100; i++)
+                database.Search(query, out _, "random", 490, 510);
+        }));
     }
 }

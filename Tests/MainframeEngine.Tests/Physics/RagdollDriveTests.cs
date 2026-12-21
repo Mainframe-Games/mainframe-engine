@@ -196,9 +196,10 @@ public sealed class RagdollDriveAllocationTests
 
         for (var i = 0; i < 240; i++)
             Frame();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 240; i++)
-            Frame();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 240; i++)
+                Frame();
+        }));
     }
 }

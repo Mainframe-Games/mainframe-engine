@@ -151,9 +151,9 @@ public sealed class JobSchedulerTests
             var handle = jobs.Schedule(1, slow, default, default);
             while (!Volatile.Read(ref slow.Started))
                 Thread.Yield();
-            var before = GC.GetAllocatedBytesForCurrentThread();
+            var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a thread's first block happens once
             handle.Complete(); // the worker has the only chunk: the caller blocks
-            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same single event
         });
         caller.Start();
         Assert.True(caller.Join(Timeout));
@@ -182,12 +182,12 @@ public sealed class JobSchedulerTests
         });
         holder.Start();
         holding.Wait(Timeout, TestContext.Current.CancellationToken);
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a lock's first blocked entry happens once
         lock (gate)
         {
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same single event
         Assert.True(holder.Join(Timeout));
         Assert.Equal(0, allocated);
     }

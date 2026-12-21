@@ -504,6 +504,17 @@ count: with many test threads running, a window occasionally reported a few KB (
 quantum) that instrumentation placed in code that cannot allocate, and that never appears when the test runs alone. A
 real per-frame allocation repeats in every window, so it still fails the gate.
 
+The limit is 0 bytes and stays there. A byte threshold was considered and rejected: the noise is 2 to 7 KB, real
+regressions have been as small as 120 B (a lock's first wait event), so a threshold wide enough for the noise passes
+the leaks the gates exist for. What separates the two is repetition, not size. Every 0-byte gate therefore goes through
+the gate: `AllocationGateTests.EveryZeroByteGateMeasuresThroughTheGate` fails a unit test that reads
+`GC.GetAllocatedBytesForCurrentThread` itself (the three unit gates that failed CI on 2026-12-21, `Ocean3DTests`,
+`RmlBindingTests` and `RagdollDriveAllocationTests`, each measured one window; no test on the gate did). The gate takes
+two optional running totals: `elsewhere` adds bytes other threads allocated (`JobScheduler.WorkerAllocatedBytes`) and
+`excluded` removes a library's own (`PhysicsSpace3D.LibraryAllocatedBytes`). A measurement that cannot repeat (a
+thread's first blocking wait) or that checks a budget rather than 0 says why on its line with `// alloc-direct:`.
+`AllocationGateTests` also checks the gate: bytes in one window are ignored, 24 B in every window fail.
+
 Localization (M9) has its suites under [`Localization/`](../../Tests/MainframeEngine.Tests/Localization/) (collection
 `LocalizationState`, since `Tr` is process-wide), with a fixture project (RML, scenes, a C# file) copied to the test
 output: `TrTests` (catalogs, fallback chain, contexts, Polish/Russian plurals, format safety, interpolation, 0-byte

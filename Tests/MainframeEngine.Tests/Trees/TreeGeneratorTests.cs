@@ -62,9 +62,9 @@ public sealed class TreeGeneratorTests(ITestOutputHelper output)
         var lods = TreeGenerator.DefaultLods(parameters, TreeStyle.Realistic);
         Run(); // warm up: lists and scratch buffers reach their size
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a byte budget over one run, not a 0 B gate
         var meshes = Run();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same budget
 
         long arrays = 0;
         foreach (var mesh in meshes)
