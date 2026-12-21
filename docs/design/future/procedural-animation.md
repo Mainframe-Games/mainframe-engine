@@ -1,10 +1,14 @@
 # Proposal: Procedural character animation (G1g)
 
-**Status:** draft, for owner review. Nothing here is built.
-**Milestone:** G1g Procedural locomotion, a new row under [3D animation](../../milestones.md#3d-animation-) (listed in
-the PR's State changes; this PR does not edit the milestones).
+**Status:** approved by the owner on 2026-12-21, open questions settled ([Open questions](#open-questions)). Plan:
+[2026-12-21-procedural-locomotion-g1g1](../../../memory/plans/2026-12-21-procedural-locomotion-g1g1.md).
+Nothing here is built.
+**Milestone:** G1g Procedural locomotion, a row under [3D animation](../../milestones.md#3d-animation-).
+**Pulled by:** MOTH's robots (#347): box-limbed humanoids on `Node3D` joint chains that walk, turn, stop and limp after
+a knee hit (#313). That is why G1g.1 drives node chains as well as skeletons, and has a `limp` style.
 **Depends on:** G1b skeletons and skinning, G1c's humanoid map and `TwoBoneIk`, G1e root motion, G9.10c active ragdolls,
-the job system (#242). All of them have shipped.
+ADR 0311 (`TwoBoneIk3D` on node chains and skeletons; `Ragdoll3D` drives and partial simulation), the job system (#242).
+All of them have shipped.
 **Related:** [Animation and skinning](../animation.md), [Animation authoring](animation-authoring.md),
 [Animation graph](animation-graph.md) (G17f), [Physics joints and ragdolls](../physics-joints.md),
 [Jobs](../jobs.md).
@@ -16,9 +20,10 @@ A game on the engine that wants a person walking around has two ways to get ther
 - **Hand-made or `mfe`-baked clips** played by an `AnimationPlayer`. Every motion is a clip someone made: walk, run,
   each turn, each start and stop, each step height. Clips are made for flat ground at one speed, so the feet slide when
   the body moves at another speed, and float or sink on slopes and stairs. Hiding that needs a blend space per gait, a
-  state machine (G17f, not built) and IK at run time (G1c's `TwoBoneIk` is an authoring tool today); neither exists for
-  3D yet.
-- **Code that sets bone rotations itself.** Every game writes its own.
+  state machine (G17f, not built) and IK at run time (`TwoBoneIk3D`, ADR 0311, places one limb; nothing decides where
+  feet go).
+- **Code that sets bone or joint rotations itself.** Every game writes its own. MOTH's robots do: a sine phase swings the
+  hips and bends the knees, the feet slide at every speed but one and float on slopes, and the limp is half speed.
 
 The owner wants characters that move like a Rockstar open-world game without keyframe authoring: game code asks for a
 motion ("walk", "run", "turn", "stop", "climb steps") and the engine produces it at run time, on any humanoid rig, on any
@@ -28,8 +33,9 @@ ground, at any speed, for one hero or a crowd.
 
 - **Ask for a motion, get it.** `locomotion.Request("walk")`, `Request("run")`, `TurnTo(direction)`, `Stop()`. The engine
   makes the pose every frame. No clips are needed for locomotion.
-- **Any humanoid rig.** Built on G1c's canonical space (`HumanoidRig`, `JointAngles`, `HumanoidLimits`): one gait works on
-  every rig `HumanoidMap.Detect` maps, at its own proportions.
+- **Any humanoid rig, skinned or built of nodes.** Built on G1c's canonical space (`HumanoidRig`, `JointAngles`,
+  `HumanoidLimits`): one gait works on every rig `HumanoidMap.Detect` maps, at its own proportions, and on a humanoid
+  made of `Node3D` joints (MOTH's robots, the `Ragdoll3D` mannequin) with no `Skeleton3D`.
 - **Grounded.** Feet plant and stay planted (no slide), land on the real ground (slopes, bumps, steps, stairs), and the
   pelvis, spine and arms move with the gait. The body leans into acceleration and turns.
 - **Body-led.** A `CharacterBody3D` moves (by game code or by the node), and the animation follows its velocity. Control
@@ -195,9 +201,10 @@ public sealed class Npc : CharacterBody3D
 }
 ```
 
-- **`ProceduralLocomotion3D : Node3D`**, a child of a `CharacterBody3D` (its `Body`, the parent by default) with a
-  `Skeleton` path to a humanoid `Skeleton3D`. On ready it builds a `HumanoidRig` (the `.mfmeta` `humanoid` overrides
-  apply) and reports a rig it cannot map through `GetConfigurationWarnings`, like other nodes.
+- **`ProceduralLocomotion3D : Node3D`**, a child of a `CharacterBody3D` (its `Body`, the parent by default) with either
+  a `Skeleton` path to a humanoid `Skeleton3D` or a `Joints` root of `Node3D` joints ([Rigs of nodes](#rigs-of-nodes)).
+  On ready it builds a `HumanoidRig` (the `.mfmeta` `humanoid` overrides apply to skeletons) and reports a rig it cannot
+  map through `GetConfigurationWarnings`, like other nodes.
 - **Requests:** `Request(string gait)` picks a `GaitStyle` from `Styles` by name (`walk`, `run` and `sneak` built in;
   games add their own `.mfres`); `Request(Gait)` takes `Gait`, an enum of the built-in three. `SetDirection(Vector3)`
   and `SetSpeed(float)` steer (no `SetSpeed`: the style's `DefaultSpeed`). `TurnTo(Vector3)` turns on the spot.
@@ -212,10 +219,38 @@ public sealed class Npc : CharacterBody3D
   `MoveAndSlide` uses the velocity set in the previous step: one step late, as with root motion, nothing lost. With
   false, game code moves the body and the node reads `GetRealVelocity()`; the gait follows whatever the body does
   (pushed, on a platform, sliding).
-- **Signals:** `FootPlanted(foot, position, normal)` (footstep sounds, decals, dust), `GaitChanged`, `Stopped`,
+- **Signals:** `FootPlanted(foot, position, normal)` (`Foot`, a new enum: `Left`, `Right`; footstep sounds, decals, dust), `GaitChanged`, `Stopped`,
   `Arrived`; `Blocked` (a step too high, G1g.2) and `Fallen` (G1g.3).
 - **Read-outs:** `Phase` (0–1 per cycle), `CurrentSpeed`, `IsFootPlanted(foot)`, `PlantedPosition(foot)`.
 - **`Enabled`, `Weight`** (0–1, blends the procedural pose over whatever else wrote the skeleton this frame).
+- **`WriteMask`** (`LocomotionParts` flags: `Legs`, `Pelvis`, `Spine`, `Head`, `Arms`; default all): the parts the node
+  writes. The rest are left to game code or an `AnimationPlayer`; MOTH writes its own torso, head and arms for aiming and
+  kneeling and sets `Legs | Pelvis`. The gait still computes the masked parts' motion for its balance (the pelvis lean),
+  it only does not write them.
+- **`HurtLeg`** (`Foot.Left` or `Foot.Right`, default `Right`): the leg a style's `Asymmetry` favours (the `limp` style).
+
+### Rigs of nodes
+
+MOTH's robots and the `Ragdoll3D` mannequin are humanoids whose joints are `Node3D`s with meshes hung under them: no
+`Skeleton3D`, no skinning. `HumanoidRig` gets a second source for its rest frames and its writes:
+
+- **Binding.** The node's `Joints` group has one `NodePath` per canonical joint it uses (`Hips`, `Spine`, `Chest`,
+  `Head`, and per side `UpperLeg`, `LowerLeg`, `Foot`, `UpperArm`, `LowerArm`), like `TwoBoneIk3D`'s `Root`/`Middle`/`End`.
+  Paths left empty are found by `HumanoidMap`'s name rules over the node hierarchy under `JointsRoot`; an explicit path
+  always wins. MOTH binds `Pelvis` → `Hips`, `Torso` → `Spine`, `HipL` → `LeftUpperLeg`, `HipL/Knee` → `LeftLowerLeg`.
+- **Required:** hips and both upper and lower legs, as for skeletons. Everything else is optional: an unmapped spine or
+  arm gets no upper-body motion.
+- **Rest pose.** The joints' local transforms when the node becomes ready (MOTH's elbows rest bent 15°). The character
+  frame comes from them as for a skeleton: up from the feet to the hips, left from the right to the left upper leg.
+- **Legs without an ankle.** When a side has no `Foot` joint, its foot is an end point: `LegEndOffset` in the lower
+  leg's local space (default: the upper leg's length along the hip-to-knee direction; MOTH sets `(0, -0.44, 0)`). The
+  end point plants and is solved by the leg IK like an ankle, and the foot gets no pitch to the ground.
+- **Writes.** Local rotations, plus the hips' local position, set on the joints' `Node3D`s through the same 0 B path as
+  bone writes. `RigidBody3D` parts of a simulating `Ragdoll3D` take these writes as their drive targets (ADR 0311), so
+  G1g.3's reactions work on node rigs the same way.
+- **Recording.** `LocomotionRecorder` writes node tracks (rotations, the hips' position) instead of bone tracks. The
+  checks need a `HumanoidRig` over a skeleton, so node-rig tests measure the planted end points themselves (as the ramp
+  scenario does).
 
 ### `GaitStyle` resource
 
@@ -235,8 +270,12 @@ style fits a child and an adult (Froude scaling: cadence ∝ √(g / leg length)
   and a descent shorter and held back, not only the same walk with IK on it (Rockstar's horse team found IK alone looked
   wrong on slopes; see [Research](#how-rockstar-does-it)).
 - **Limits:** acceleration, deceleration, turn rate, and turn-on-spot step angle.
+- **Asymmetry** (0–1, default 0): favours the node's `HurtLeg`. At 1 that leg's stance is half as long as the other's,
+  its step half as long, its knee bend in stance halved (held stiff), and the pelvis drops towards it in its swing; the
+  body slows to keep stride × cadence equal to speed. The built-in `limp` style is a slow walk at asymmetry 0.6.
 
-Every angle stays inside `HumanoidLimits`. Built-in `walk`, `run` and `sneak` styles ship with the engine content.
+Every angle stays inside `HumanoidLimits`. Built-in `walk`, `run`, `sneak` and `limp` styles ship with the engine
+content.
 
 ### Each frame
 
@@ -305,7 +344,8 @@ stateDiagram-v2
 - `MainframeEngine/Src/Scene/Nodes3D/ProceduralLocomotion3D.cs`: the node.
 - `MainframeEngine/Src/Animation/Humanoid/HumanoidRig.cs`: a 0 B `ApplyPose` overload. Today's `ApplyPose` allocates a
   `Quaternion[]` per call and its canonical globals; the overload writes through scratch the rig owns. `ReadPose` gets
-  the same treatment for the recorder.
+  the same treatment for the recorder. A second constructor over `Node3D` joints ([Rigs of nodes](#rigs-of-nodes)); the
+  rest-frame maths is shared, reads and writes go through an internal seam with a skeleton and a node implementation.
 - `Tools/MainframeEngine.Cli`: `mfe anim gait` (G1g.1d).
 
 ### Recording, checks and contact sheets
@@ -391,8 +431,18 @@ start from the recorder's synthetic clips and `mfe`-baked clips, then take captu
   when both walk with the same style, the taller at √1.3 × the speed (the same Froude number), then both pass the
   checks of the first scenario and the taller one's stride is longer by the leg-length ratio ± 5 %. Test:
   `OneStyleFitsTwoRigs`.
-- Given a skeleton `HumanoidMap.Detect` cannot map, when the node enters the tree, then it reports a configuration
-  warning naming the missing bones and writes no pose. Test: `UnmappedRigWarnsAndDoesNothing`.
+- Given a skeleton `HumanoidMap.Detect` cannot map, or a `Joints` root missing a required joint, when the node enters
+  the tree, then it reports a configuration warning naming the missing bones or joints and writes no pose. Test:
+  `UnmappedRigWarnsAndDoesNothing`.
+- Given a MOTH-shaped robot (a `CharacterBody3D` with `Node3D` joints Pelvis, Torso, Head, Shoulder/Elbow and Hip/Knee
+  per side, no ankles, forward −Z) bound through `Joints` with `LegEndOffset` set, when it walks with `DriveBody = false`
+  at 1.6 m/s for 10 s on flat ground and across the ramp, then each planted end point moves less than 2 cm, lies within
+  2 cm of the surface below it, and no joint leaves `HumanoidLimits`. Test: `RobotOfNodesWalksWithFeetPlanted`.
+- Given that robot with `WriteMask = Legs | Pelvis`, when game code writes the torso, head and shoulders every frame,
+  then those nodes keep the game's writes and the legs and pelvis follow the gait. Test: `WriteMaskLeavesTheRestToTheGame`.
+- Given `Request("limp")` and `HurtLeg = Right` at the style's speed, when the character walks for 10 s, then the right
+  foot's stance is shorter than the left's by at least 25 % and its step shorter by at least 20 %, cadence × mean stride
+  matches the body's speed within 5 %, and planted feet still move less than 2 cm. Test: `LimpFavoursTheHurtLeg`.
 - Given a walking character, when each foot lands, then `FootPlanted` fires once with the planted position and the
   ground normal. Test: `FootPlantedFiresOncePerStep`.
 - Given `MoveTo(p, 0.3)` on a point 6 m away, when the character arrives, then it stops within 0.3 m of p and `Arrived`
@@ -437,8 +487,9 @@ clips, when the trajectory asks for a walk, then the matched motion passes the s
 ## Testing
 
 - **Unit (headless, no GPU), `Tests/MainframeEngine.Tests/Animation/Procedural/`:** the scenarios above, on the test
-  character (`SkinnedCharacter`, 31 bones) and a second rig the same generator writes (`TallCharacter`: 1.3× the height,
-  A-pose rest, VRM names; committed with a `TheCommittedCharacterMatchesTheGenerator`-style check), with physics through
+  character (`SkinnedCharacter`, 31 bones), a second rig the same generator writes (`TallCharacter`: 1.3× the height,
+  A-pose rest, VRM names; committed with a `TheCommittedCharacterMatchesTheGenerator`-style check) and a MOTH-shaped
+  robot of `Node3D` joints built in code (`NodeRobot`, no asset), with physics through
   `HeadlessHost` and a fixed step so runs repeat exactly. `GaitCoreTests` cover the pure math (phase, duty factor,
   Froude scaling, landing prediction, lean) without nodes.
 - **Checks:** every locomotion scenario records its motion with `LocomotionRecorder` and runs `AnimationChecks` (Motion
@@ -454,8 +505,8 @@ clips, when the trajectory asks for a walk, then the matched motion passes the s
   touches the surface. Goldens for `moltenvk` and `lavapipe`.
 - **Contact sheets:** `mfe anim gait` + `mfe anim render` for `walk`, `run`, `sneak`, attached to the PR for a person
   to look at.
-- **Demo:** a `procedural_locomotion` scene: characters walk a path over a ramp and bumps, one follows the mouse with
-  `MoveTo` (G1g.1); stairs join with G1g.2 and a character to shove with G1g.3. `just demo-screenshots` captures it.
+- **Demo:** a `procedural_locomotion` scene: characters walk a path over a ramp and bumps (a skinned one, a box robot of
+  nodes and a limping one), one follows the mouse with `MoveTo` (G1g.1); stairs join with G1g.2 and a character to shove with G1g.3. `just demo-screenshots` captures it.
 
 ### Costs per character (estimates; G1g.1's benchmark replaces them)
 
@@ -486,24 +537,29 @@ That is roughly 5–10 µs per full-detail character on one core, so 100 charact
 - **Crowd cost.** Estimates, not measurements. Mitigation: G1g.1's benchmark and allocation gate, the level of detail
   table and the job path in G1g.2.
 - **Active ragdolls are expensive** (2 substeps, ~20 bodies). Mitigation: only near or hit characters simulate.
+- **Node rigs have less to work with.** No ankle means no foot pitch, and box limbs show any knee or hip error at once.
+  Mitigation: the `NodeRobot` scenarios and the Demo's box robot; MOTH can add ankle joints if the human check wants
+  feet that roll.
 - **Allocation in today's G1c code.** `HumanoidRig.ApplyPose` allocates per call. Mitigation: G1g.1a adds the 0 B
   overloads first; the allocation gate covers them.
 
 ## Human checklist
 
 - [ ] Walk, run and sneak look like a person, not a robot, at 1×, ½× and 2× speed (owner, on the Demo scene).
+- [ ] The limp reads as hurt, and MOTH's box robots walk well in the game (owner, in MOTH).
 - [ ] Turns and stops feel responsive with a gamepad; no visible foot slide or float on the ramp and stairs.
 - [ ] The shove and fall read as physical (G1g.3).
 - [ ] Contact sheets of each style look right on both test rigs.
 
 ## Task list
 
-- [ ] **G1g.1 Walk, run and turn on uneven ground** (≈ 1–2 weeks)
-  - [ ] a. `HumanoidRig.ApplyPose`/`ReadPose` 0 B overloads; `HumanoidPose` reused.
-  - [ ] b. `GaitStyle` + built-in `walk`, `run`, `sneak`; `GaitCore` (phase, footsteps, pelvis, upper body) with unit
-        tests.
+- [ ] **G1g.1 Walk, run and turn on uneven ground** (≈ 2 weeks)
+  - [ ] a. `HumanoidRig.ApplyPose`/`ReadPose` 0 B overloads; `HumanoidPose` reused; the rig over `Node3D` joints
+        (rest frames, end points, writes).
+  - [ ] b. `GaitStyle` + built-in `walk`, `run`, `sneak`, `limp` (asymmetry); `GaitCore` (phase, footsteps, pelvis,
+        upper body) with unit tests.
   - [ ] c. `ProceduralLocomotion3D`: requests, `DriveBody`, probes, foot planting, leg IK, turns in place, stop,
-        `MoveTo`, signals, warnings.
+        `MoveTo`, signals, warnings, `Joints` binding, `WriteMask`, `HurtLeg`.
   - [ ] d. `LocomotionRecorder`, the `TallCharacter` test rig, checks in tests, `mfe anim gait`; allocation gate,
         benchmark, `procedural-walk` golden (flat, ramp), Demo scene (ramp, bumps, `MoveTo`); `docs/design/animation.md`
         section, landing page and README.
@@ -517,7 +573,9 @@ That is roughly 5–10 µs per full-detail character on one core, so 100 charact
 
 ## Open questions
 
-Each with the recommended answer, taken as the working assumption until the owner says otherwise.
+Settled with the owner on 2026-12-21: every recommended answer below is the decision. Also decided then: MOTH's robots
+pull the work (#347), so G1g.1 drives `Node3D` joint chains as well as skeletons ([Rigs of nodes](#rigs-of-nodes)) and
+ships a `limp` style; stairs stay in G1g.2.
 
 1. **Is capture-quality motion (G1g.4) on the roadmap, accepting it needs data?** Pure procedural motion will not reach
    GTA VI's look: Rockstar's comes from hundreds of thousands of clips. *Recommended:* yes, as an optional last phase,
@@ -542,7 +600,7 @@ Each with the recommended answer, taken as the working assumption until the owne
    velocity) and the requested style (one byte). Phases may differ between peers; nobody can see two screens at once.
 9. **Where in the roadmap?** *Recommended:* a G1g row under 3D animation, after the rendering work in flight; G1g.1 next
    when a game asks for walking people (ADR 0290: a game's issue starts engine features), or sooner if the owner wants
-   it for a showcase.
+   it for a showcase. *Decided:* MOTH asks (#347); G1g.1 is next.
 
 ## Related
 

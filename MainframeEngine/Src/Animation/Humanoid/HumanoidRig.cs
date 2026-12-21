@@ -25,7 +25,9 @@ public readonly record struct HumanoidProportions(float Height, float HipHeight,
 
 /// <summary>
 /// A <see cref="HumanoidMap"/> bound to one skeleton's rest pose (G1c, ADR 0281): turns canonical joint angles into the rig's
-/// local bone rotations and back. Built once per skeleton (the frames depend only on the rest pose).
+/// local bone rotations and back. Built once per skeleton (the frames depend only on the rest pose). A rig can also be
+/// made of <see cref="Node3D"/> joints with no skeleton (G1g): see the <see cref="HumanoidRig(Node3D, HumanoidMap, Vector3?)"/>
+/// constructor.
 /// </summary>
 /// <remarks>
 /// <para>The rig's character frame <see cref="CharacterRotation"/> maps the canonical axes (Y up, +Z forward, +X left) into
@@ -50,15 +52,38 @@ public sealed class HumanoidRig
     private readonly int[] _order;
     private readonly Quaternion _c;
     private readonly Quaternion _cInverse;
+    private readonly RigJoints _joints;
+
+    // Scratch for the 0 B whole-pose paths.
+    private readonly Quaternion[] _rigGlobal;
+    private readonly Quaternion[] _canonicalGlobal = new Quaternion[HumanoidBones.Count];
 
     public HumanoidRig(Skeleton3D skeleton, HumanoidMap map)
+        : this(new SkeletonJoints(skeleton ?? throw new ArgumentNullException(nameof(skeleton))), map, map)
     {
-        ArgumentNullException.ThrowIfNull(skeleton);
+    }
+
+    /// <summary>
+    /// A rig of <see cref="Node3D"/> joints under <paramref name="jointsRoot"/> (G1g: MOTH's robots, the <c>Ragdoll3D</c>
+    /// mannequin), for a <paramref name="map"/> whose names are node paths relative to the root. Hips and both upper and
+    /// lower legs are required. A leg with no <see cref="HumanoidBone.LeftFoot"/>/<see cref="HumanoidBone.RightFoot"/> ends
+    /// at a virtual joint <paramref name="legEndOffset"/> from its lower leg (lower-leg local space; default: the upper leg's
+    /// length along the hip-to-knee direction), which takes no writes. The rest pose is the joints' local transforms now;
+    /// whole-pose writes set only mapped joints, so unmapped ancestors (a game's body node) stay the game's.
+    /// </summary>
+    public HumanoidRig(Node3D jointsRoot, HumanoidMap map, Vector3? legEndOffset = null)
+        : this(NodeJointsFor(jointsRoot, map, legEndOffset, out var lookup), map, lookup)
+    {
+    }
+
+    private HumanoidRig(RigJoints joints, HumanoidMap map, HumanoidMap lookup)
+    {
         ArgumentNullException.ThrowIfNull(map);
-        Skeleton = skeleton;
+        _joints = joints;
         Map = map;
 
-        var count = skeleton.GetBoneCount();
+        var count = joints.Count;
+        _rigGlobal = new Quaternion[count];
         _canonicalOf = new HumanoidBone?[count];
         _restLocal = new Quaternion[count];
         _restGlobal = new Quaternion[count];
@@ -67,13 +92,13 @@ public sealed class HumanoidRig
         var depth = new int[count];
         for (var i = 0; i < count; i++)
         {
-            var rest = skeleton.GetBoneRest(i);
+            var rest = joints.GetRest(i);
             _restLocal[i] = rest.Basis.GetRotation();
             _restLocalPosition[i] = rest.Origin;
-            var global = skeleton.GetBoneGlobalRest(i);
+            var global = joints.GetGlobalRest(i);
             _restGlobal[i] = global.Basis.GetRotation();
             _restPosition[i] = global.Origin;
-            for (var p = skeleton.GetBoneParent(i); p >= 0; p = skeleton.GetBoneParent(p))
+            for (var p = joints.GetParent(i); p >= 0; p = joints.GetParent(p))
                 depth[i]++;
         }
 
@@ -81,7 +106,7 @@ public sealed class HumanoidRig
 
         foreach (var bone in HumanoidBones.All)
         {
-            var index = map.Get(bone) is { } name ? skeleton.FindBone(name) : -1;
+            var index = lookup.Get(bone) is { } name ? joints.Find(name) : -1;
             _rigIndex[(int)bone] = index;
             if (index >= 0)
                 _canonicalOf[index] = bone;
@@ -97,7 +122,7 @@ public sealed class HumanoidRig
                 throw new ArgumentException($"The humanoid map has no {required} on this skeleton.", nameof(map));
         }
 
-        MetresPerUnit = MeasureScale(skeleton);
+        MetresPerUnit = joints.MetresPerUnit;
         _c = CharacterFrame();
         _cInverse = Quaternion.Conjugate(_c);
 
@@ -116,8 +141,19 @@ public sealed class HumanoidRig
         Proportions = MeasureProportions();
     }
 
-    /// <summary>The skeleton the rig is bound to.</summary>
-    public Skeleton3D Skeleton { get; }
+    /// <summary>The skeleton the rig is bound to. Throws for a rig of nodes (<see cref="JointsRoot"/>).</summary>
+    public Skeleton3D Skeleton =>
+        (_joints as SkeletonJoints)?.Skeleton ?? throw new InvalidOperationException("This rig is made of Node3D joints, not a skeleton.");
+
+    /// <summary>The root of a rig of nodes, or null for a skeleton rig.</summary>
+    public Node3D? JointsRoot => (_joints as NodeJoints)?.Root;
+
+    /// <summary>The joint node of a mapped canonical bone on a rig of nodes, or null (unmapped, a virtual leg end, a skeleton).</summary>
+    public Node3D? GetJointNode(HumanoidBone bone) =>
+        _joints is NodeJoints nodes && _rigIndex[(int)bone] >= 0 ? nodes.GetNode(_rigIndex[(int)bone]) : null;
+
+    /// <summary>A rig joint's current transform in the rig's space (the skeleton's, or the joints root's).</summary>
+    public Transform3D GetJointGlobalPose(int rigJoint) => _joints.GetGlobalPose(rigJoint);
 
     /// <summary>The map the rig uses.</summary>
     public HumanoidMap Map { get; }
@@ -172,7 +208,7 @@ public sealed class HumanoidRig
     public Vector3 CurrentDirection(HumanoidBone bone, Vector3 canonicalDirection)
     {
         var index = RequireRigBone(bone);
-        var global = Skeleton.GetBoneGlobalPose(index).Basis.GetRotation();
+        var global = _joints.GetGlobalPose(index).Basis.GetRotation();
         var canonical = Quaternion.Normalize(_cInverse * global * Quaternion.Conjugate(_k[(int)bone]));
         return Vector3.Transform(Vector3.Transform(canonicalDirection, canonical), _c);
     }
@@ -187,9 +223,9 @@ public sealed class HumanoidRig
     // the unmapped bones below it, or the rest when no ancestor is mapped.
     private Quaternion ParentFrame(int index)
     {
-        var parent = Skeleton.GetBoneParent(index);
+        var parent = _joints.GetParent(index);
         var chain = Quaternion.Identity;
-        for (var at = parent; at >= 0; at = Skeleton.GetBoneParent(at))
+        for (var at = parent; at >= 0; at = _joints.GetParent(at))
         {
             if (_canonicalOf[at] is { } mapped)
                 return _c * _k[(int)mapped] * chain;
@@ -207,114 +243,102 @@ public sealed class HumanoidRig
     // ── Whole poses ─────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Poses <see cref="Skeleton"/> as <paramref name="pose"/>: every mapped bone's rotation, the hips' position, every other
-    /// bone at its rest. Canonical bones the rig lacks pass their rotation on to their mapped children.
+    /// Poses the rig as <paramref name="pose"/>: every mapped bone's rotation, the hips' position, every other bone at its
+    /// rest (a rig of nodes leaves its unmapped joints alone). Canonical bones the rig lacks pass their rotation on to their
+    /// mapped children. Allocates nothing.
     /// </summary>
     public void ApplyPose(HumanoidPose pose)
     {
         ArgumentNullException.ThrowIfNull(pose);
-        var global = CanonicalGlobals(pose);
-        var count = Skeleton.GetBoneCount();
-        var rigGlobal = new Quaternion[count];
+        var global = CanonicalGlobals(pose, _canonicalGlobal);
+        var rigGlobal = _rigGlobal;
+        var writesUnmapped = _joints.WritesUnmapped;
         foreach (var i in _order)
         {
-            var parent = Skeleton.GetBoneParent(i);
+            var parent = _joints.GetParent(i);
             var parentGlobal = parent >= 0 ? rigGlobal[parent] : Quaternion.Identity;
-            rigGlobal[i] = _canonicalOf[i] is { } bone
+            var mapped = _canonicalOf[i];
+            rigGlobal[i] = mapped is { } bone
                 ? Quaternion.Normalize(_c * global[(int)bone] * _k[(int)bone])
                 : parentGlobal * _restLocal[i];
-            Skeleton.SetBonePoseRotation(i, Quaternion.Normalize(Quaternion.Conjugate(parentGlobal) * rigGlobal[i]));
-            Skeleton.SetBonePosePosition(i, _restLocalPosition[i]);
+            if (mapped is null && !writesUnmapped)
+                continue;
+            _joints.SetPoseRotation(i, Quaternion.Normalize(Quaternion.Conjugate(parentGlobal) * rigGlobal[i]));
+            _joints.SetPosePosition(i, _restLocalPosition[i]);
         }
 
         var hips = _rigIndex[(int)HumanoidBone.Hips];
-        var hipsParent = Skeleton.GetBoneParent(hips);
+        var hipsParent = _joints.GetParent(hips);
         var position = _restPosition[hips] + Vector3.Transform(pose.Hips.Offset, _c) / MetresPerUnit;
         if (hipsParent >= 0)
-            position = Skeleton.GetBoneGlobalRest(hipsParent).AffineInverse().TransformPoint(position);
-        Skeleton.SetBonePosePosition(hips, position);
+            position = _joints.GetGlobalRest(hipsParent).AffineInverse().TransformPoint(position);
+        _joints.SetPosePosition(hips, position);
     }
 
-    /// <summary>Reads <see cref="Skeleton"/>'s current pose as a canonical pose (unmapped canonical bones read as zero).</summary>
+    /// <summary>Reads the rig's current pose as a canonical pose (unmapped canonical bones read as zero).</summary>
     public HumanoidPose ReadPose()
     {
-        var count = Skeleton.GetBoneCount();
-        var rigGlobal = new Quaternion[count];
+        var pose = new HumanoidPose();
+        ReadPose(pose);
+        return pose;
+    }
+
+    /// <summary>Reads the rig's current pose into <paramref name="into"/> (unmapped canonical bones read as zero). Allocates nothing.</summary>
+    public void ReadPose(HumanoidPose into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        var rigGlobal = _rigGlobal;
         foreach (var i in _order)
         {
-            var parent = Skeleton.GetBoneParent(i);
-            var local = Skeleton.GetBonePoseRotation(i);
+            var parent = _joints.GetParent(i);
+            var local = _joints.GetPoseRotation(i);
             rigGlobal[i] = parent >= 0 ? rigGlobal[parent] * local : local;
         }
 
-        var pose = new HumanoidPose();
-        var global = new Quaternion[HumanoidBones.Count];
-        foreach (var bone in HumanoidBones.All)
+        var global = _canonicalGlobal;
+        for (var b = 0; b < HumanoidBones.Count; b++)
         {
+            var bone = (HumanoidBone)b;
             var parentGlobal = HumanoidBones.GetParent(bone) is { } parent ? global[(int)parent] : Quaternion.Identity;
-            var index = _rigIndex[(int)bone];
+            var index = _rigIndex[b];
             if (index < 0)
             {
-                global[(int)bone] = parentGlobal;
+                global[b] = parentGlobal;
+                into[bone] = default;
                 continue;
             }
 
-            global[(int)bone] = Quaternion.Normalize(_cInverse * rigGlobal[index] * Quaternion.Conjugate(_k[(int)bone]));
+            global[b] = Quaternion.Normalize(_cInverse * rigGlobal[index] * Quaternion.Conjugate(_k[b]));
             if (bone == HumanoidBone.Hips)
                 continue;
-            pose[bone] = JointAnglesOf(bone, Quaternion.Conjugate(parentGlobal) * global[(int)bone]);
+            into[bone] = JointAnglesOf(bone, Quaternion.Conjugate(parentGlobal) * global[b]);
         }
 
         var hips = _rigIndex[(int)HumanoidBone.Hips];
         var hipsAngles = HipsAnglesOf(global[(int)HumanoidBone.Hips]);
-        var offset = Vector3.Transform(Skeleton.GetBoneGlobalPose(hips).Origin - _restPosition[hips], _cInverse) * MetresPerUnit;
-        pose.Hips = new HipsPose(offset, hipsAngles.Yaw, hipsAngles.Pitch, hipsAngles.Roll);
-        return pose;
+        var offset = Vector3.Transform(_joints.GetGlobalPose(hips).Origin - _restPosition[hips], _cInverse) * MetresPerUnit;
+        into.Hips = new HipsPose(offset, hipsAngles.Yaw, hipsAngles.Pitch, hipsAngles.Roll);
     }
 
     /// <summary>The rig's own rest pose as a canonical pose (the <c>rest</c> named pose).</summary>
     public HumanoidPose RestPose()
     {
-        var saved = SavePose();
-        Skeleton.ResetBonePoses();
+        var saved = _joints.SavePoses();
+        _joints.ResetPoses();
         var pose = ReadPose();
-        RestorePose(saved);
+        _joints.RestorePoses(saved);
         return pose;
     }
 
-    private (Vector3 Position, Quaternion Rotation, Vector3 Scale)[] SavePose()
+    // Global rotations of every canonical bone (canonical space) for a pose, into global.
+    private static Quaternion[] CanonicalGlobals(HumanoidPose pose, Quaternion[] global)
     {
-        var count = Skeleton.GetBoneCount();
-        var saved = new (Vector3, Quaternion, Vector3)[count];
-        for (var i = 0; i < count; i++)
-            saved[i] = (Skeleton.GetBonePosePosition(i), Skeleton.GetBonePoseRotation(i), Skeleton.GetBonePoseScale(i));
-        return saved;
-    }
-
-    private void RestorePose((Vector3 Position, Quaternion Rotation, Vector3 Scale)[] saved)
-    {
-        for (var i = 0; i < saved.Length; i++)
+        global[0] = HipsRotation(pose.Hips);
+        for (var b = 1; b < HumanoidBones.Count; b++)
         {
-            Skeleton.SetBonePosePosition(i, saved[i].Position);
-            Skeleton.SetBonePoseRotation(i, saved[i].Rotation);
-            Skeleton.SetBonePoseScale(i, saved[i].Scale);
-        }
-    }
-
-    // Global rotations of every canonical bone (canonical space) for a pose.
-    private static Quaternion[] CanonicalGlobals(HumanoidPose pose)
-    {
-        var global = new Quaternion[HumanoidBones.Count];
-        foreach (var bone in HumanoidBones.All)
-        {
-            if (bone == HumanoidBone.Hips)
-            {
-                global[0] = HipsRotation(pose.Hips);
-                continue;
-            }
-
+            var bone = (HumanoidBone)b;
             var parent = HumanoidBones.GetParent(bone)!.Value;
-            global[(int)bone] = Quaternion.Normalize(global[(int)parent] * JointRotation(bone, pose[bone]));
+            global[b] = Quaternion.Normalize(global[(int)parent] * JointRotation(bone, pose[bone]));
         }
 
         return global;
@@ -377,22 +401,24 @@ public sealed class HumanoidRig
         // A left-handed axis set turns into a right-handed one by flipping the third axis (and its angle).
         var sign = Vector3.Dot(first, Vector3.Cross(second, third)) < 0f ? -1f : 1f;
         var e2 = third * sign;
-        Vector3[] basis = [first, second, e2];
-        float M(int i, int j) => Vector3.Dot(basis[i], Vector3.Transform(basis[j], q));
+        // M(i, j) = basis[i] · (q basis[j]); no array or closure, so the whole-pose paths stay at 0 B.
+        var q0 = Vector3.Transform(first, q);
+        var q1 = Vector3.Transform(second, q);
+        var q2 = Vector3.Transform(e2, q);
 
         // M = Rx(x)·Ry(y)·Rz(z) in the basis.
-        var m02 = Math.Clamp(M(0, 2), -1f, 1f);
+        var m02 = Math.Clamp(Vector3.Dot(first, q2), -1f, 1f);
         var y = MathF.Asin(m02);
         float x, z;
         if (MathF.Abs(m02) < 0.999999f)
         {
-            x = MathF.Atan2(-M(1, 2), M(2, 2));
-            z = MathF.Atan2(-M(0, 1), M(0, 0));
+            x = MathF.Atan2(-Vector3.Dot(second, q2), Vector3.Dot(e2, q2));
+            z = MathF.Atan2(-Vector3.Dot(first, q1), Vector3.Dot(first, q0));
         }
         else
         {
             x = 0f;
-            z = MathF.Atan2(M(1, 0), M(1, 1));
+            z = MathF.Atan2(Vector3.Dot(second, q0), Vector3.Dot(second, q1));
         }
 
         const float toDegrees = 180f / MathF.PI;
@@ -418,10 +444,63 @@ public sealed class HumanoidRig
 
     // ── Measuring the rest ──────────────────────────────────────────────────
 
-    private static float MeasureScale(Skeleton3D skeleton)
+    // The joints of a rig of nodes: the map's nodes, plus a virtual end under each lower leg that has no foot node; the
+    // lookup map names those ends as the feet.
+    private static NodeJoints NodeJointsFor(Node3D jointsRoot, HumanoidMap map, Vector3? legEndOffset, out HumanoidMap lookup)
     {
-        var scale = skeleton.GlobalTransform.Basis.X.Length();
-        return scale > 1e-6f && float.IsFinite(scale) ? scale : 1f;
+        ArgumentNullException.ThrowIfNull(jointsRoot);
+        ArgumentNullException.ThrowIfNull(map);
+        var missing = new List<HumanoidBone>();
+        foreach (var required in new[]
+                 {
+                     HumanoidBone.Hips, HumanoidBone.LeftUpperLeg, HumanoidBone.RightUpperLeg, HumanoidBone.LeftLowerLeg,
+                     HumanoidBone.RightLowerLeg,
+                 })
+            if (!map.Has(required))
+                missing.Add(required);
+        if (missing.Count > 0)
+            throw new ArgumentException($"The humanoid map has no {string.Join(", ", missing)} on these joints.", nameof(map));
+
+        var names = map.ToDictionary().ToDictionary(e => e.Key, e => e.Value);
+        var ends = new List<(string, string, Vector3)>();
+        foreach (var (upper, lower, foot) in new[]
+                 {
+                     (HumanoidBone.LeftUpperLeg, HumanoidBone.LeftLowerLeg, HumanoidBone.LeftFoot),
+                     (HumanoidBone.RightUpperLeg, HumanoidBone.RightLowerLeg, HumanoidBone.RightFoot),
+                 })
+        {
+            if (map.Has(foot))
+                continue;
+            var lowerPath = map.Get(lower)!;
+            var offset = legEndOffset ?? DefaultLegEnd(jointsRoot, map.Get(upper)!, lowerPath);
+            var name = $"{lowerPath}#{foot}";
+            ends.Add((name, lowerPath, offset));
+            names[foot] = name;
+        }
+
+        lookup = new HumanoidMap(names);
+        return new NodeJoints(jointsRoot, map.ToDictionary().Values, ends);
+    }
+
+    // The upper leg's length along the hip-to-knee direction, in the lower leg's local space.
+    private static Vector3 DefaultLegEnd(Node3D root, string upperPath, string lowerPath)
+    {
+        var upper = root.GetNodeOrNull<Node3D>(upperPath)
+                    ?? throw new ArgumentException($"The joint '{upperPath}' is not a Node3D under '{root.Name}'.", nameof(upperPath));
+        var lower = root.GetNodeOrNull<Node3D>(lowerPath)
+                    ?? throw new ArgumentException($"The joint '{lowerPath}' is not a Node3D under '{root.Name}'.", nameof(lowerPath));
+        var upperGlobal = InRoot(upper, root);
+        var lowerGlobal = InRoot(lower, root);
+        var thigh = lowerGlobal.Origin - upperGlobal.Origin;
+        return lowerGlobal.Basis.Inverse().Transform(thigh);
+    }
+
+    private static Transform3D InRoot(Node3D node, Node3D root)
+    {
+        var transform = node.Transform;
+        for (var at = node.Parent as Node3D; at is not null && at != root; at = at.Parent as Node3D)
+            transform = at.Transform * transform;
+        return transform;
     }
 
     private Vector3 RestPositionOf(HumanoidBone bone) => _restPosition[_rigIndex[(int)bone]];

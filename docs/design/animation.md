@@ -347,7 +347,19 @@ The first step of [animation authoring](future/animation-authoring.md) (G1.12, A
   T-pose rig); every other bone keeps its rest relation to its parent, so feet stay flat and the torso keeps its
   posture. `ToBoneRotation`/`FromBoneRotation` convert one bone; `ApplyPose`/`ReadPose` a whole body (canonical bones
   the rig lacks pass their rotation on to the next mapped bone); `RestKind` (T, A, other), `RestArmAngle`,
-  `Proportions` (metres) and `MetresPerUnit` describe the rig.
+  `Proportions` (metres) and `MetresPerUnit` describe the rig. `ApplyPose(pose)` and `ReadPose(into)` allocate nothing
+  (scratch owned by the rig), so a gait can run them every frame (G1g.1).
+- **Rigs of nodes (G1g.1):** `HumanoidRig(jointsRoot, map, legEndOffset)` binds a humanoid made of `Node3D` joints with
+  no `Skeleton3D` (MOTH's robots, #347): the map's names are node paths from the root, the joints are the mapped nodes
+  and their ancestors, and the rest pose is their local transforms at construction. Hips and both upper and lower legs
+  are required. A leg with no foot node ends at a virtual joint `legEndOffset` from its lower leg (lower-leg local space;
+  default the upper leg's length along the hip-to-knee direction), which takes no writes. Whole-pose writes set only
+  mapped joints, so an unmapped ancestor (a game's body node, its bob or crouch) stays the game's. `JointsRoot`,
+  `GetJointNode` and `GetJointGlobalPose` read the joints; `Skeleton` throws on such a rig, so the skeleton-only
+  authoring tools (baker, describe, checks) refuse it. `HumanoidMap.Detect(jointsRoot, overrides, out report)` detects
+  one: the joints are the descendants whose type is exactly `Node3D` (meshes and bodies hung on them are not), names are
+  matched on each node's own name, legs may end at the knee, and a rig with no toes to tell is taken to face −Z (a
+  `Node3D`'s forward; skeletons are taken to face +Z, glTF's).
 - **Singularity:** at abduct ±90° (an arm straight up from the T-pose) twist and flex share an axis; reading the angles
   back then gives twist 0.
 
@@ -535,6 +547,10 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 - **Runtime IK** (`TwoBoneIk3DTests`): a node chain reaching its target with the knee towards the pole and the bones'
   lengths kept, a target out of reach, a partial influence that does not feed on itself and a re-posed hip, influence 0
   and the target's rotation, skeleton bones, and 0 B a frame.
+- **Rigs of nodes** (`NodeRigTests`, `HumanoidRigAllocationTests`, G1g.1): the `NodeRobot` test asset (MOTH's
+  robot shape, built in code) measured, posed and read back within 0.5°, a knee flex bending its node backwards, the rest
+  pose restoring every joint, unmapped joints left to the game, missing joints named, detection of its hips and legs, and
+  0 B `ApplyPose`/`ReadPose(into)` on a skeleton and on nodes.
 - **Authoring** (`Tests/MainframeEngine.Tests/Animation/Authoring/`, G1c): `PoseScriptParserTests`, `TwoBoneIkTests`,
   `PoseBakerTests`, `PoseLibraryTests` (G1.13), `ClipDescriberTests` (the baked jump's angles, contacts, eases and partial
   keys read back; a hand-made clip; the text), `PoseEditScriptParserTests` (every edit error names its path) and
