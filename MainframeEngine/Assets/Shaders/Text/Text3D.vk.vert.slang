@@ -26,7 +26,10 @@ TextVsOut main(VsIn input, uint vertexId : SV_VulkanVertexID)
 
     TextVsOut output;
     output.position = mul(world, frame.viewProjection);
-#ifndef TEXT3D_OBJECT_ID
+#if defined(TEXT3D_VELOCITY)
+    output.current = unjitterClip(output.position);
+    output.previous = mul(mul(float4(p, 0.0, 1.0), record.previousModel), frame.prevViewProjection);
+#elif !defined(TEXT3D_OBJECT_ID)
     output.worldPos = world.xyz;
 #endif
     output.uv = uv;

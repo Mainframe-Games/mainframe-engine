@@ -1146,10 +1146,16 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         host.RecordAfterPrepass();
     }
 
+    // Glass (#293) and the main view's batched labels: a world may hold either without the other, or no meshes at all.
     bool ITranslucentDepthAndVelocity.HasTranslucentDraws =>
-        _prepassFrame == Vulkan?.FrameNumber && _meshes?.HasTranslucentDepthAndVelocity(_mainDraws) == true;
+        _prepassFrame == Vulkan?.FrameNumber &&
+        (_meshes?.HasTranslucentDepthAndVelocity(_mainDraws) == true || _text3D?.HasDepthAndVelocity == true);
 
-    void ITranslucentDepthAndVelocity.DrawTranslucent(CommandBuffer cb) => Meshes!.DrawTranslucentDepthAndVelocity(_mainDraws, cb);
+    void ITranslucentDepthAndVelocity.DrawTranslucent(CommandBuffer cb)
+    {
+        _meshes?.DrawTranslucentDepthAndVelocity(_mainDraws, cb); // nothing from a stale view
+        _text3D?.DrawDepthAndVelocity(cb);
+    }
 
     /// <summary>
     /// Draws <paramref name="viewport"/>'s world inside the main (HDR scene) render pass: writes the frame's shared
@@ -1380,7 +1386,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         // ADR 0258: the batched labels last (cutouts, blended back to front, then no-depth-test ones on top).
         if (world.LabelList.Count > 0)
-            Text3D?.Draw(world, camera, cb, exposure);
+            Text3D?.Draw(world, camera, cb, exposure, mainView: ReferenceEquals(draws, _mainDraws) && draws.Prepassed);
     }
 
     // ── Picking ────────────────────────────────────────────────────────────────
