@@ -93,16 +93,16 @@ Every image is the engine rendering in real time.
 ### The Demo
 
 The [Demo](Examples/Demo) has one scene per feature, switched from its nav bar; F12 opens the developer overlay in any
-game.
+game. The moving pictures are recorded without the nav bar and the scene's panel.
 
 <table>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/basic_3d.png" width="380" alt="Basic 3D"><br><b>Basic 3D</b> — primitives, glTF, sky, cascaded and spot shadows</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/basic_3d.gif" width="380" alt="Basic 3D"><br><b>Basic 3D</b> — primitives, glTF, sky, cascaded and spot shadows</td>
     <td align="center" valign="top"><img src="docs/images/demo/basic_2d.png" width="380" alt="Basic 2D"><br><b>Basic 2D</b> — canvas items, gradients, sprites</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/physics_3d.png" width="380" alt="Physics 3D"><br><b>Physics 3D</b> — Jitter2, joints, a 6-DOF gimbal and drawer, a ragdoll, save slots</td>
-    <td align="center" valign="top"><img src="docs/images/demo/physics_2d.png" width="380" alt="Physics 2D"><br><b>Physics 2D</b> — Box2D, a chain, a car, a breakable bridge, a lift</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/physics_3d.gif" width="380" alt="Physics 3D"><br><b>Physics 3D</b> — Jitter2, joints, a 6-DOF gimbal and drawer, a ragdoll, save slots</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/physics_2d.gif" width="380" alt="Physics 2D"><br><b>Physics 2D</b> — Box2D, a chain, a car, a breakable bridge, a lift</td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/images/demo/audio_3d.png" width="380" alt="Audio 3D"><br><b>Audio 3D</b> — attenuation, low-pass, doppler</td>
@@ -116,18 +116,18 @@ game.
     <td align="center" valign="top"><img src="docs/images/demo/settings.png" width="380" alt="Settings"><br><b>Settings</b> — the drop-in settings menu: volumes, rebinding, display</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/particles.png" width="380" alt="Particles"><br><b>Particles</b> — a campfire's glowing flames and smoke, rain</td>
-    <td align="center" valign="top"><img src="docs/images/demo/animation_3d.png" width="380" alt="Animation 3D"><br><b>Animation 3D</b> — a skinned glTF character: clips, crossfades, events, a torch on its hand, a ragdoll that can stay active; a body walked and jumped by root motion; a workshop lift, door, lamp and chime on keyframe tracks</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/particles.gif" width="380" alt="Particles"><br><b>Particles</b> — a campfire's glowing flames and smoke, rain</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/animation_3d.gif" width="380" alt="Animation 3D"><br><b>Animation 3D</b> — a skinned glTF character: clips, crossfades, events, a torch on its hand, a ragdoll that can stay active; a body walked and jumped by root motion; a workshop lift, door, lamp and chime on keyframe tracks</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/procedural_locomotion.png" width="380" alt="Procedural Walk"><br><b>Procedural Walk</b> — characters with no walk clips walk, run and limp over a hill and ridges: feet planted on the ground, legs solved to them; a robot of plain nodes walks the same way; click one to shove it</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/procedural_locomotion.gif" width="380" alt="Procedural Walk"><br><b>Procedural Walk</b> — characters with no walk clips walk, run and limp over a hill and ridges: feet planted on the ground, legs solved to them; a robot of plain nodes walks the same way; click one to shove it</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/shaders.png" width="380" alt="Shaders"><br><b>Shaders</b> — Slang surface shaders: a procedural ground, swaying stalks, dissolving props</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/shaders.gif" width="380" alt="Shaders"><br><b>Shaders</b> — Slang surface shaders: a procedural ground, swaying stalks, dissolving props</td>
     <td align="center" valign="top"><img src="docs/images/demo/sprites_2d.png" width="380" alt="Sprites 2D"><br><b>Sprites 2D</b> — AnimatedSprite2D flipbooks sliced from one sprite sheet: idle, run, jump, spinning coins</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/tiles_2d.png" width="380" alt="Tiles 2D"><br><b>Tiles 2D</b> — TileMapLayers with collision and custom data; a hero walks behind and in front of y-sorted trees while a shadow chases it on a grid read from the walls; click to add walls</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/tiles_2d.gif" width="380" alt="Tiles 2D"><br><b>Tiles 2D</b> — TileMapLayers with collision and custom data; a hero walks behind and in front of y-sorted trees while a shadow chases it on a grid read from the walls; click to add walls</td>
     <td align="center" valign="top"><img src="docs/images/demo/navigation_2d.png" width="380" alt="Navigation 2D"><br><b>Navigation 2D</b> — a baked grid, mud, and twelve chasers walking to the clicked point, steering round each other and a rolling boulder; click to add walls</td>
   </tr>
   <tr>
@@ -136,15 +136,15 @@ game.
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/images/demo/paths_3d.png" width="380" alt="Paths 3D: a capsule riding an orange lift beside a landing, a ferry between two pads, a turntable and a green guard on a dotted patrol route"><br><b>Paths 3D</b> — moving platforms on Path3D followers carry a capsule: a lift, a ferry, a turntable; a guard on patrol, a camera rail</td>
-    <td align="center" valign="top"><img src="docs/images/demo/world_ui.png" width="380" alt="World UI: a street with Label3D shop signs, walkers with nameplate markers and health bars, a press-E prompt, a gate waypoint and a gate-control terminal panel"><br><b>World UI</b> — Label3D signs in the scene; nameplates, a prompt and an edge-clamped waypoint as UiMarker3D rows on one HUD document; a UiPanel3D terminal that opens the gate</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/world_ui.gif" width="380" alt="World UI: a street with Label3D shop signs, walkers with nameplate markers and health bars, a press-E prompt, a gate waypoint and a gate-control terminal panel"><br><b>World UI</b> — Label3D signs in the scene; nameplates, a prompt and an edge-clamped waypoint as UiMarker3D rows on one HUD document; a UiPanel3D terminal that opens the gate</td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="docs/images/demo/navmesh_2d.png" width="380" alt="Navigation Mesh 2D: a navigation mesh baked round slanted walls, pillars and a pond, chasers on funnel paths crossing a river by two ferry links"><br><b>Navigation Mesh 2D</b> — polygons baked round slanted walls, pillars and a carved pond; funnel paths and two ferries the chasers hop across</td>
     <td align="center" valign="top"><img src="docs/images/demo/navigation_3d.png" width="380" alt="Navigation 3D: capsules walking round walls on a grid baked on the floor, the solid cells drawn in red"><br><b>Navigation 3D</b> — a grid baked on the floor from the walls; capsules with NavigationAgent3D walk to the clicked point</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><img src="docs/images/demo/navmesh_3d.png" width="380" alt="Navigation Mesh 3D: a Recast navigation mesh over a floor, a ramp up to a terrace and stairs up to a deck, capsules walking on it"><br><b>Navigation Mesh 3D</b> — a navigation mesh baked with Recast; capsules climb the ramp and the stairs to the clicked surface</td>
-    <td align="center" valign="top"><img src="docs/images/demo/sky_clouds.png" width="380" alt="Sky and Clouds: cumulus clouds over a wide grey plain with pillars, their shadows on the ground"><br><b>Sky &amp; Clouds</b> — the physical sky's clouds and their shadows; sliders for the hour, the coverage, the wind and the shadows</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/navmesh_3d.gif" width="380" alt="Navigation Mesh 3D: a Recast navigation mesh over a floor, a ramp up to a terrace and stairs up to a deck, capsules walking on it"><br><b>Navigation Mesh 3D</b> — a navigation mesh baked with Recast; capsules climb the ramp and the stairs to the clicked surface</td>
+    <td align="center" valign="top"><img src="docs/images/demo/gif/sky_clouds.gif" width="380" alt="Sky and Clouds: cumulus clouds over a wide grey plain with pillars, their shadows on the ground"><br><b>Sky &amp; Clouds</b> — the physical sky's clouds and their shadows; sliders for the hour, the coverage, the wind and the shadows</td>
   </tr>
 </table>
 

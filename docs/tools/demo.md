@@ -159,6 +159,19 @@ on a HiDPI display), so the script then scales every PNG to 1280 × 720 (`sips`,
 grid shows them all at one size, beside the Forest's 16:9 shots. The scene PNGs (`docs/images/demo/`, Git LFS) form the
 README's Showcase gallery; re-take them when a scene changes visibly. They need the display awake (`caffeinate -u`).
 
+The website's feature clips (`docs/images/clips/`, `docs-site`'s landing page) are recorded with `--record` and the
+Demo's own `++ --clean` argument (`DemoNavLayer.CleanArg`), which hides the nav bar and the scene's info panel so only the
+scene is in the frame:
+
+```bash
+dotnet run --project Examples/Demo/Demo.Desktop -c Release -- --scene Assets/Scenes/physics_3d.mfscene \
+  --record physics_3d.mp4 --fixed-fps 60 --max-frames 540 ++ --clean
+```
+
+Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's Demo table shows the same clips as GIFs
+(`docs/images/demo/gif/<id>.gif`, made from the clips with ffmpeg's `palettegen`/`paletteuse` at 400 to 480 px and 10 to
+12 fps, each under 2 MB). Re-record a clip, its poster and its GIF together when its scene changes visibly.
+
 ## Tests and CI
 
 - `Demo.Tests` (`dotnet test Examples/Demo/Demo.Tests`): the scene registry (order, categories in contiguous runs,
