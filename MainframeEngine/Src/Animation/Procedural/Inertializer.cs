@@ -24,6 +24,7 @@ public sealed class Inertializer
     private readonly float[] _t1 = new float[Channels];
     private float _time;
     private float _duration;
+    private Vector3 _hipsAxis; // the hips' rotation offset turns about this canonical axis (channel H + 3, degrees)
 
     /// <param name="blendTime">Seconds for an offset to reach zero.</param>
     public Inertializer(float blendTime = 0.25f) => BlendTime = blendTime;
@@ -76,9 +77,28 @@ public sealed class Inertializer
         Channel(H, hipsOn, h.Offset.X, hb.Offset.X, ht.Offset.X, delta, t1Max, angle: false);
         Channel(H + 1, hipsOn, h.Offset.Y, hb.Offset.Y, ht.Offset.Y, delta, t1Max, angle: false);
         Channel(H + 2, hipsOn, h.Offset.Z, hb.Offset.Z, ht.Offset.Z, delta, t1Max, angle: false);
-        Channel(H + 3, hipsOn, h.Yaw, hb.Yaw, ht.Yaw, delta, t1Max);
-        Channel(H + 4, hipsOn, h.Pitch, hb.Pitch, ht.Pitch, delta, t1Max);
-        Channel(H + 5, hipsOn, h.Roll, hb.Roll, ht.Roll, delta, t1Max);
+        // The hips' rotation as one turn about one axis, not yaw, pitch and roll apart: lying down the hips are near pitch
+        // ±90°, where yaw and roll trade places and blending them apart swings the body round.
+        var toInverse = Quaternion.Conjugate(HumanoidRig.HipsRotation(ht));
+        var offset = TurnOf(HumanoidRig.HipsRotation(h) * toInverse);
+        var offsetBefore = TurnOf(HumanoidRig.HipsRotation(hb) * toInverse);
+        var angle = offset.Length();
+        _hipsAxis = angle > 1e-6f ? offset / angle : Vector3.UnitY;
+        Channel(H + 3, hipsOn, angle, Vector3.Dot(offsetBefore, _hipsAxis), 0f, delta, t1Max, angle: false);
+        _t1[H + 4] = _t1[H + 5] = 0f;
+    }
+
+    // A rotation as its rotation vector (axis × degrees), the shorter way round.
+    private static Vector3 TurnOf(Quaternion q)
+    {
+        q = Quaternion.Normalize(q);
+        if (q.W < 0f)
+            q = Quaternion.Negate(q);
+        var sin = MathF.Sqrt(q.X * q.X + q.Y * q.Y + q.Z * q.Z);
+        if (sin < 1e-7f)
+            return Vector3.Zero;
+        var degrees = 2f * MathF.Atan2(sin, q.W) * (180f / MathF.PI);
+        return new Vector3(q.X, q.Y, q.Z) * (degrees / sin);
     }
 
     /// <summary>Moves the decay on by <paramref name="delta"/> seconds.</summary>
@@ -106,8 +126,12 @@ public sealed class Inertializer
 
         const int H = HumanoidBones.Count * 3;
         var hips = pose.Hips;
-        pose.Hips = new HipsPose(hips.Offset + new Vector3(Offset(H), Offset(H + 1), Offset(H + 2)),
-            hips.Yaw + Offset(H + 3), hips.Pitch + Offset(H + 4), hips.Roll + Offset(H + 5));
+        var turn = Offset(H + 3);
+        var (yaw, pitch, roll) = (hips.Yaw, hips.Pitch, hips.Roll);
+        if (turn != 0f)
+            (yaw, pitch, roll) = HumanoidRig.HipsAnglesOf(
+                Quaternion.CreateFromAxisAngle(_hipsAxis, turn * (MathF.PI / 180f)) * HumanoidRig.HipsRotation(hips));
+        pose.Hips = new HipsPose(hips.Offset + new Vector3(Offset(H), Offset(H + 1), Offset(H + 2)), yaw, pitch, roll);
     }
 
     /// <summary>Drops any offset.</summary>

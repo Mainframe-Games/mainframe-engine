@@ -152,6 +152,19 @@ public sealed class ProceduralLocomotion3D : Node3D
     private string[] _reactionBones = [];
     private float _reactionLeft = -1f; // seconds the upper body still simulates (−1: not)
 
+    // Falls and get-up (G1g.3b).
+    private enum Down : byte { Standing, Fallen, Aligning, GettingUp }
+    private Down _down;
+    private float _downTime; // seconds in the state
+    private float _restTime; // seconds the ragdoll has been still
+    private bool _faceDown;
+    private float _driveStrength;
+    private float _holdStrength;
+    private Vector3 _alignedAt;
+    private Transform3D[] _lying = []; // the ragdoll's bodies where they lay, put back after the body moves under them
+    private bool _putBack; // where the body is moving under the lying hips
+    private float _groundFit; // the hips' height offset that puts the lowest part on the ground (metres, canonical)
+
     public ProceduralLocomotion3D()
     {
         ProcessPriority = 900; // after the AnimationPlayer, before the physical bone simulator (1000)
@@ -308,6 +321,12 @@ public sealed class ProceduralLocomotion3D : Node3D
     /// <summary>A <see cref="MoveTo"/> point was reached.</summary>
     [Signal] public event Action? Arrived;
 
+    /// <summary>A shove too big to catch knocked the character down: it is a passive ragdoll (needs a <see cref="Simulator"/>).</summary>
+    [Signal] public event Action? Fallen;
+
+    /// <summary>The character stood up again after a fall, and walks on.</summary>
+    [Signal] public event Action? GotUp;
+
     /// <summary>Why the node does nothing (an unmappable rig, a missing body), or null.</summary>
     public string? ConfigurationWarning { get; private set; }
 
@@ -343,6 +362,15 @@ public sealed class ProceduralLocomotion3D : Node3D
 
     /// <summary>The velocity a shove still adds to the body (m/s, world, horizontal).</summary>
     public Vector3 PushVelocity => _push;
+
+    /// <summary>Down after a fall: a ragdoll, or getting up.</summary>
+    public bool IsDown => _down != Down.Standing;
+
+    /// <summary>Getting up after a fall, and from lying face down (else face up).</summary>
+    public bool IsGettingUp => _down == Down.GettingUp;
+
+    /// <summary>The last get-up started from lying face down.</summary>
+    public bool GotUpFromFaceDown => _faceDown;
 
     /// <summary>The upper body is simulated after a hit (<see cref="Simulator"/>).</summary>
     public bool IsReacting => _reactionLeft >= 0f;
@@ -428,6 +456,16 @@ public sealed class ProceduralLocomotion3D : Node3D
     {
         if (!_ready || _body is null)
             return;
+        if (_down == Down.Fallen)
+        {
+            // A ragdoll on the ground: the nearest body takes it, and it lies longer.
+            Nearest(position)?.ApplyImpulse(impulse * (1.5f * Nearest(position)!.Mass / Mass), position);
+            _restTime = 0f;
+            return;
+        }
+
+        if (_down != Down.Standing)
+            return;
         var change = new Vector3(impulse.X, 0f, impulse.Z) / Mass;
         if (DriveBody && _character is not null)
             _push += change;
@@ -444,19 +482,26 @@ public sealed class ProceduralLocomotion3D : Node3D
                 simulator.PhysicalBonesStartSimulation(_reactionBones);
             _reactionLeft = ReactionTime;
             // The struck body takes 1.5 times the body's change of speed: it moves before the rest of the body follows.
-            PhysicalBone3D? struck = null;
-            var nearest = float.MaxValue;
-            foreach (var bone in simulator.PhysicalBones)
-            {
-                if (!bone.IsSimulatingPhysics)
-                    continue;
-                var distance = Vector3.DistanceSquared(bone.GlobalPosition, position);
-                if (distance < nearest)
-                    (nearest, struck) = (distance, bone);
-            }
-
-            struck?.ApplyImpulse(impulse * (1.5f * struck.Mass / Mass), position);
+            if (Nearest(position) is { } struck)
+                struck.ApplyImpulse(impulse * (1.5f * struck.Mass / Mass), position);
         }
+    }
+
+    // The simulated body nearest a point.
+    private PhysicalBone3D? Nearest(Vector3 position)
+    {
+        PhysicalBone3D? struck = null;
+        var nearest = float.MaxValue;
+        foreach (var bone in _simulator!.PhysicalBones)
+        {
+            if (!bone.IsSimulatingPhysics)
+                continue;
+            var distance = Vector3.DistanceSquared(bone.GlobalPosition, position);
+            if (distance < nearest)
+                (nearest, struck) = (distance, bone);
+        }
+
+        return struck;
     }
 
     /// <summary>The most a hit bends the upper body (degrees, each way).</summary>
@@ -714,6 +759,11 @@ public sealed class ProceduralLocomotion3D : Node3D
             return;
         if (Tree is { EditMode: true } && !IsSimulated)
             return;
+        if (_down != Down.Standing)
+        {
+            Lie(body, delta);
+            return;
+        }
 
         var position = body.GlobalPosition;
         var direction = _direction;
@@ -815,6 +865,85 @@ public sealed class ProceduralLocomotion3D : Node3D
             _push = Vector3.Zero;
         _capture = Balance.CaptureOffset(_push, omega);
         _staggering = !supported && _capture.Length() > StaggerOffset;
+        // No step reaches a capture point a leg's length beyond the feet: with a ragdoll, it falls.
+        if (outside > _legLength && _simulator is not null)
+            Fall();
+    }
+
+    // Every body simulates, its drives and holds fade out, and the push goes to the bodies by their height (the feet keep
+    // their footing, the upper body goes over).
+    private void Fall()
+    {
+        var simulator = _simulator!;
+        if (_reactionLeft < 0f)
+            (_driveStrength, _holdStrength) = (simulator.DriveStrength, simulator.HoldStrength);
+        _reactionLeft = -1f;
+        simulator.PhysicalBonesStartSimulation();
+        var feet = _body!.GlobalPosition.Y;
+        foreach (var bone in simulator.PhysicalBones)
+            bone.LinearVelocity += _push * Math.Clamp((bone.GlobalPosition.Y - feet) / _legLength, 0f, 1.5f);
+        _push = _capture = _drive = Vector3.Zero;
+        _staggering = false;
+        _sway = _swayRate = Vector2.Zero;
+        (_down, _downTime, _restTime) = (Down.Fallen, 0f, 0f);
+        Fallen?.Invoke();
+    }
+
+    /// <summary>Seconds the drives and holds take to fade out in a fall.</summary>
+    private const float FallFade = 0.3f;
+
+    /// <summary>A ragdoll lies at least this long (s), and still (every body under <see cref="RestSpeed"/> m/s) for <see cref="RestFor"/>.</summary>
+    private const float LieTime = 1f;
+
+    private const float RestSpeed = 0.2f;
+    private const float RestFor = 0.4f;
+
+    /// <summary>A ragdoll still moving gets up after this long (s) anyway.</summary>
+    private const float MaxLie = 4f;
+
+    // Down: the body stands still. Fallen, the drives fade and the ragdoll comes to rest; then the body moves under its
+    // hips, facing the way it will stand, while the bodies still simulate (so the pose the rig shows stays where it lies).
+    private void Lie(CharacterBody3D body, float delta)
+    {
+        body.Velocity = new Vector3(0f, body.Velocity.Y, 0f);
+        if (_down == Down.Fallen && _simulator is { PhysicalBones.Length: > 0 } simulator)
+        {
+            _downTime += delta;
+            var fade = MathF.Max(0f, 1f - _downTime / FallFade);
+            simulator.DriveStrength = _driveStrength * fade;
+            simulator.HoldStrength = _holdStrength * fade;
+            // The pelvis at rest is the body at rest (hands and feet of a limp ragdoll keep twitching).
+            var still = simulator.PhysicalBones[0].LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
+            _restTime = still ? _restTime + delta : 0f;
+            if (_downTime >= LieTime && (_restTime >= RestFor || _downTime >= MaxLie))
+                Align(body);
+        }
+    }
+
+    private void Align(CharacterBody3D body)
+    {
+        var rig = _rig!;
+        var space = rig.SpaceTransform;
+        Vector3 At(HumanoidBone bone) => space.TransformPoint(rig.GetJointGlobalPose(rig.GetRigBone(bone)).Origin);
+        var hips = At(HumanoidBone.Hips);
+        var head = At(rig.GetRigBone(HumanoidBone.Head) >= 0 ? HumanoidBone.Head : HumanoidBone.Spine);
+        var chest = rig.GetRigBone(HumanoidBone.Chest) >= 0 ? HumanoidBone.Chest : HumanoidBone.Spine;
+        _faceDown = (space.Basis * rig.CurrentDirection(chest, Vector3.UnitZ)).Y < 0f;
+        // Face down it stands facing where its head lay; face up, sitting up, it faces its feet.
+        var facing = Flat(_faceDown ? head - hips : hips - head);
+        var (ground, _) = Probe(hips);
+        // The bodies are nodes under the character body and move with it: keep where they lie.
+        var bones = _simulator!.PhysicalBones;
+        if (_lying.Length != bones.Length)
+            _lying = new Transform3D[bones.Length];
+        for (var i = 0; i < bones.Length; i++)
+            _lying[i] = bones[i].GlobalTransform;
+        _putBack = false;
+        _alignedAt = new Vector3(hips.X, ground.Y, hips.Z);
+        body.GlobalPosition = _alignedAt;
+        body.Rotation = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, SignedAngle(Facing(), facing)) * body.Rotation);
+        body.Velocity = Vector3.Zero;
+        (_down, _downTime) = (Down.Aligning, 0f);
     }
 
     private float Outside(Vector3 point) =>
@@ -837,11 +966,115 @@ public sealed class ProceduralLocomotion3D : Node3D
 
         if (delta <= 0f)
             return;
+        if (_down != Down.Standing)
+        {
+            GetUp(delta);
+            return;
+        }
+
         EndReaction(delta);
         TrackBody(delta);
         ChooseStyle();
         StepFeet(delta);
         WritePose(delta);
+    }
+
+    // Aligned, the ragdoll is held again and the node takes the whole pose from what the rig shows into the get-up, fitted
+    // to the ground; at its end it stands on both feet and the gait takes over, both through the inertializer.
+    private void GetUp(float delta)
+    {
+        if (_down == Down.Fallen)
+            return;
+        var rig = _rig!;
+        if (_down == Down.Aligning)
+        {
+            // A character body moves to a set position over the next physics step and renders interpolated: hand over once it
+            // shows there, so the pose read from the ragdoll is relative to where the body is.
+            _downTime += delta;
+            var space = rig.SpaceTransform;
+            var shown = space.TransformPoint(rig.GetJointGlobalPose(rig.GetRigBone(HumanoidBone.Hips)).Origin);
+            if (Flat3(_body!.GlobalPosition - _alignedAt).LengthSquared() > 1e-4f)
+                return;
+            if (!_putBack)
+            {
+                var bones = _simulator!.PhysicalBones;
+                for (var i = 0; i < bones.Length && i < _lying.Length; i++)
+                    bones[i].Teleport(_lying[i]);
+                _putBack = true;
+                return;
+            }
+
+            if (Flat3(shown - _alignedAt).LengthSquared() > 0.01f && _downTime < 0.5f)
+                return;
+            _simulator!.PhysicalBonesStopSimulation();
+            (_simulator.DriveStrength, _simulator.HoldStrength) = (_driveStrength, _holdStrength);
+            (_down, _downTime) = (Down.GettingUp, 0f);
+            _groundFit = float.NaN;
+            _takeOver = _mask;
+            _switchPending = true;
+        }
+
+        _downTime += delta;
+        var length = GetUpMotion.Length(_faceDown);
+        if (_downTime >= length)
+        {
+            Stand(delta);
+            return;
+        }
+
+        GetUpMotion.Sample(_faceDown, _downTime, _pose);
+        // The hips as high as puts the lowest part on the ground (not on the switch's frame: the rig still shows the
+        // ragdoll the inertializer starts from).
+        if (!_switchPending)
+        {
+            _pose.Hips = _pose.Hips with { Offset = new Vector3(0f, float.IsNaN(_groundFit) ? 0f : _groundFit, 0f) };
+            rig.ApplyPose(_pose, _mask, 1f);
+            var lift = LowestAboveGround();
+            _groundFit = (float.IsNaN(_groundFit) ? 0f : _groundFit) - lift;
+        }
+
+        _pose.Hips = _pose.Hips with { Offset = new Vector3(0f, float.IsNaN(_groundFit) ? -0.8f * _restHips.Y : _groundFit, 0f) };
+        Show(rig, delta);
+    }
+
+    // How far the lowest part of the body (a foot's sole, a knee, a hand, the torso's surface) is above the ground (m).
+    private float LowestAboveGround()
+    {
+        var rig = _rig!;
+        var space = rig.SpaceTransform;
+        var ground = _body!.GlobalPosition.Y;
+        var lowest = float.MaxValue;
+        foreach (var (bone, radius) in GroundParts)
+            if (rig.GetRigBone(bone) is var index and >= 0)
+            {
+                var r = bone is HumanoidBone.LeftFoot or HumanoidBone.RightFoot ? _ankleHeight[bone == HumanoidBone.LeftFoot ? 0 : 1] : radius;
+                lowest = MathF.Min(lowest, space.TransformPoint(rig.GetJointGlobalPose(index).Origin).Y - r);
+            }
+
+        return lowest == float.MaxValue ? 0f : lowest - ground;
+    }
+
+    private static readonly (HumanoidBone Bone, float Radius)[] GroundParts =
+    [
+        (HumanoidBone.LeftFoot, 0f), (HumanoidBone.RightFoot, 0f), (HumanoidBone.LeftToes, 0.02f), (HumanoidBone.RightToes, 0.02f),
+        (HumanoidBone.LeftLowerLeg, 0.06f), (HumanoidBone.RightLowerLeg, 0.06f), (HumanoidBone.LeftHand, 0.03f),
+        (HumanoidBone.RightHand, 0.03f), (HumanoidBone.Hips, 0.1f), (HumanoidBone.Chest, 0.12f), (HumanoidBone.Head, 0.1f),
+    ];
+
+    // Standing again: both feet planted at their rest spots, the gait from its standing pose.
+    private void Stand(float delta)
+    {
+        _down = Down.Standing;
+        _lastPosition = _body!.GlobalPosition;
+        _velocity = _acceleration = Vector3.Zero;
+        _cycling = false;
+        _cycleWeight = 0f;
+        _hipsSet = false;
+        PlantFeet();
+        _takeOver = _mask;
+        _switchPending = true;
+        WritePose(delta);
+        GotUp?.Invoke();
     }
 
     // After ReactionTime the simulated upper body is held again, and the node takes it back from the pose it shows.
@@ -862,6 +1095,12 @@ public sealed class ProceduralLocomotion3D : Node3D
     {
         _initialised = true;
         _lastPosition = _body!.GlobalPosition;
+        PlantFeet();
+        WritePose(0f);
+    }
+
+    private void PlantFeet()
+    {
         _heading = YawOf(Facing());
         var p = _active!.Evaluate(0f, _legLength);
         for (var s = 0; s < 2; s++)
@@ -876,7 +1115,6 @@ public sealed class ProceduralLocomotion3D : Node3D
 
         _core.Reset();
         _sample = _core.Step(p, 0f, default, HurtLeg);
-        WritePose(0f);
     }
 
     private void TrackBody(float delta)
