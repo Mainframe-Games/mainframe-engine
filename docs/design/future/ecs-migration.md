@@ -9,6 +9,15 @@
 [Scene serialization](../scene-serialization.md), [GPU-driven rendering](gpu-driven-rendering.md),
 [Procedural animation](procedural-animation.md), [Editor phase-out](editor-phase-out.md).
 
+## Problem
+
+The owner's next games are large and complex, and the node tree caps how far they scale. Every object is a heap class
+reached through pointers, so the per-frame loops (process callbacks, transform propagation, culling, animation) miss the
+cache and run on one thread. Games already work around it: the solarpunk-colonysim crowd spike kept its 1M citizens
+outside the tree ([GPU-driven rendering](gpu-driven-rendering.md)), and the Crowd game ran its own worker pool before
+[ADR 0293](../../../memory/decisions/0293-job-system.md). Each workaround is a second pattern per game, which agents
+then have to learn again.
+
 ## Summary and recommendation
 
 Move the engine to an archetype ECS written in-house (`MainframeEngine.Ecs`), in C#, on the existing `Jobs` workers and source generator, and migrate one subsystem at a time behind node facades until the node tree can be deleted. Start with render extraction and culling, then transforms, then animation and procedural locomotion, because those are the per-entity hot loops that big worlds multiply.
@@ -204,6 +213,24 @@ The facades let games and the showcase repo bump the engine at every phase witho
 - `Tests/MainframeEngine.Benchmarks` gains an `Ecs` group: the Doraku cases, 100k and 1M entity loops, creation from prefabs, propagation, extraction, culling, locomotion at 1,000 characters.
 - Each phase records old and new numbers side by side in its PR and updates `baseline.json` from the M5 only (the 3070 Ti desktop is an optional NVIDIA check, not a target).
 - `just bench-allocations` keeps every ECS benchmark at 0 B.
+
+## Scenarios
+
+- Given 1M entities with `LocalTransform` and `Velocity`, when the `FixedUpdate` integrate system runs on the M5 with
+  all workers, then it finishes in ≤ 0.15 ms and allocates 0 B. Benchmark: `EcsBenchmarks.Integrate1M`.
+- Given 100k visible mesh entities, when culling and the draw-list build run, then the draw list equals the node path's
+  draw list and builds in ≤ 600 µs on the M5. Test: `RenderExtractionMatchesNodePath`.
+- Given two systems that write the same component, when the scheduler builds its graph, then they never run at the same
+  time, and the world state after 600 frames is identical with 0, 1 and 9 workers. Test:
+  `SchedulerIsDeterministicAcrossWorkerCounts`.
+- Given a format 2 Demo scene, when `mfe scene upgrade` converts it and the Demo loads the result, then its screenshot
+  matches the format 2 scene's pixel for pixel. Test: `SceneUpgradeKeepsDemoScenesIdentical`.
+- Given 1,000 characters with procedural locomotion, when one frame runs, then the gait and pose systems finish in
+  ≤ 1 ms on the M5 and the recorded clips pass `AnimationChecks` as they do on the node path. Benchmark:
+  `ProceduralLocomotionBenchmarks.Frame1k`.
+- Given a game written only with `[System]` methods and components, when it is published with NativeAOT and run
+  headless for 600 frames, then the build has no trim or AOT warnings and its final state equals the JIT build's. CI:
+  the template's NativeAOT smoke.
 
 ## Risks, open questions and decisions
 
