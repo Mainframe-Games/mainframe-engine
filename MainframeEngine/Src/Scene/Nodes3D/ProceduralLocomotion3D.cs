@@ -971,7 +971,8 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         body.MaxStepHeight = style.StepHeight * (_legLength / GaitStyle.ReferenceLegLength);
         var ahead = direction != Vector3.Zero && wanted > 0f ? StepTooHigh(body, direction, style) : float.PositiveInfinity;
         var steep = direction != Vector3.Zero && wanted > 0f ? SteepSpeed(body, direction, style) : float.PositiveInfinity;
-        _steep = float.IsFinite(steep) || (MatchLegs && _core.Current.StrikeShift != 0f && direction != Vector3.Zero && EdgeAhead(body, direction));
+        _steep = float.IsFinite(steep) || (MatchLegs && (_core.Current.StrikeShift != 0f || _lengthAsymmetry != 0f) && direction != Vector3.Zero &&
+                                           (EdgeAhead(body, direction) || (LegsStrength > 1f && EdgeAhead(body, direction, 1.7f))));
         wanted = MathF.Min(wanted, steep);
         if (float.IsFinite(ahead))
             wanted = MathF.Min(wanted, MathF.Sqrt(2f * style.Deceleration * MathF.Max(ahead - BlockedGap * _legLength, 0f)));
@@ -1103,10 +1104,11 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     }
 
     // A step's edge within two leg lengths ahead (the top of stairs, a kerb): the ground there is off the line through the
-    // ground here and half as far. Seen early enough for uneven steps to even out before the feet reach it.
-    private bool EdgeAhead(CharacterBody3D body, Vector3 direction)
+    // ground here and half as far. Seen early enough for uneven steps to even out before the feet reach it (further, by
+    // reach, for steps a strength over 1 made more uneven).
+    private bool EdgeAhead(CharacterBody3D body, Vector3 direction, float reach = 1f)
     {
-        var travel = Flat(direction);
+        var travel = Flat(direction) * reach;
         var here = body.GlobalPosition;
         var floor = GroundY(here, here.Y);
         var mid = GroundY(here + travel * (0.9f * _legLength), floor);
@@ -1601,8 +1603,21 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         // A matched clip's uneven steps (a limp) time the node's own clock (G1g.4g); the core eases it between clips. Not
         // on stairs: their steps are a tread each, fitted for even timing.
         // shortcut: stairs are known from the body's drive only, a walker following another body keeps uneven steps on them; upgrade when one needs it.
+        // The step lengths likewise (a shorter step on one side); both scaled by MatchLegsStrength (G1g.4h).
+        var lengthAsymmetry = 0f;
         if (LegsFromClip && !_steep)
-            target.StrikeShift = Database!.StepAsymmetry((int)_matchCursor) * _matchWeight;
+        {
+            var strength = LegsStrength * _matchWeight;
+            // More uneven than the clip, the leg with the longer stance still swings no faster than MaxSwingSpeed (its
+            // swing covers a stride in what is left of the cycle; faster, its hip spins to make the landing): a fast walk's
+            // steps stay as uneven as the clip's.
+            var clip = Database!.StepAsymmetry((int)_matchCursor) * _matchWeight;
+            var most = MathF.Max(MathF.Abs(clip), Math.Clamp(1f - target.DutyFactor - speed / MaxSwingSpeed, 0f, MaxStrikeShift));
+            target.StrikeShift = Math.Clamp(clip * LegsStrength, -most, most);
+            lengthAsymmetry = Math.Clamp(Database.StepLengthAsymmetry((int)_matchCursor) * strength, -0.8f, 0.8f);
+        }
+
+        _lengthAsymmetry = MoveTowards(_lengthAsymmetry, lengthAsymmetry, MathF.Max(delta, 0f));
 
         if (!_cycling && speed > StartSpeed)
             StartCycle(target, travel);
@@ -1749,6 +1764,19 @@ public sealed partial class ProceduralLocomotion3D : Node3D
             meanStance *= RunLanding + (1f - RunLanding) * Math.Clamp((p.DutyFactor - 0.4f) / 0.15f, 0f, 1f);
             var lateral = (s == 0 ? 0.5f : -0.5f) * p.TrackWidth;
             var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing()) + _captureShown;
+            // A clip's uneven step lengths: the uneven strikes already make the steps 2·StrikeShift uneven; the rest comes
+            // from landing the right foot further ahead and the left as much further back (or the other way).
+            if (_lengthAsymmetry != 0f && p.Cadence > 1e-5f)
+            {
+                var speed = CurrentSpeed;
+                var stride = speed / p.Cadence;
+                // The longer step stays within MaxStep of the leg, or the standing foot is dragged after the hip.
+                var reach = MathF.Max(2f * MaxStep * _legLength / MathF.Max(stride, 1e-3f) - 1f, MathF.Abs(2f * p.StrikeShift));
+                var ahead = (Math.Clamp(_lengthAsymmetry, -reach, reach) - 2f * p.StrikeShift) * 0.25f * stride;
+                var most = MaxStepOffset * _legLength;
+                landing += (speed > 1e-3f ? Flat3(_velocity) / speed : Facing()) * (Math.Clamp(ahead, -most, most) * (s == 1 ? 1f : -1f));
+            }
+
             (foot.Target, foot.TargetNormal) = Probe(landing);
             // Along the travel, but never more than MaxPlantedTwist from where the body will face (backwards or sideways
             // the feet stay with the body).
@@ -1763,7 +1791,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         fromClip = fromClip && MathF.Abs(foot.Target.Y - foot.From.Y) <= 0.03f && ClipSwing(s, foot.Progress);
         SwingOver(s, ref foot, p.SwingHeight, fromClip ? _clipRaise[s] : -1f);
         if (fromClip)
-            foot.Position += _clipSide[s] * _matchWeight;
+            foot.Position += _clipSide[s] * MathF.Min(_matchWeight * LegsStrength, 0.2f * _legLength / MathF.Max(_clipSide[s].Length(), 1e-4f));
         KeepToItsSide(s, ref foot, p.TrackWidth);
     }
 
@@ -1902,7 +1930,13 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         var lift = Lift(t);
         var raise = height * lift;
         if (clipRaise >= 0f)
-            raise += (clipRaise - raise) * _matchWeight;
+        {
+            // A strength over 1 exaggerates the clip's swing against the gait's mid-swing only: at lift-off and landing
+            // it is the clip's own, or the foot snaps down from the exaggerated height.
+            var strength = LegsStrength;
+            strength = strength > 1f ? 1f + (strength - 1f) * lift : strength;
+            raise = Math.Clamp(raise + (clipRaise - raise) * _matchWeight * strength, 0f, MathF.Max(0.35f * _legLength, raise));
+        }
         Swing(ref foot, raise);
         var rise = foot.Target.Y - foot.From.Y;
         if (MathF.Abs(rise) > 0.03f)
@@ -2168,7 +2202,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         if (LegsFromClip)
         {
             var ground = MathF.Min(groundAnkle[0].Y - _ankleHeight[0] * normal[0].Y, groundAnkle[1].Y - _ankleHeight[1] * normal[1].Y);
-            var clipY = Math.Clamp(ground + _restHips.Y + _matchedHipsY, wantY - MaxClipDrop * _legLength, wantY);
+            var clipY = Math.Clamp(wantY + (ground + _restHips.Y + _matchedHipsY - wantY) * LegsStrength, wantY - MaxClipDrop * _legLength, wantY);
             clipY = MathF.Max(clipY, _restHips.Y - 0.5f * _legLength);
             wantY += (clipY - wantY) * _matchWeight;
         }

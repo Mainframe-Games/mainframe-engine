@@ -304,6 +304,32 @@ the other seven takes to 0. In the video's run the share of the time each foot i
 different step length per leg, and the clip's cadence and duty. A one-sided style mirrored under the same tag limps on
 both sides in turn, so build such a style unmirrored.
 
+### Phase h: leg style strength and step length per leg (#475)
+
+The owner watched phase g's video and the limp pair still looked the same. He chose a strength dial and step length
+per leg, with a video at 1x, 2x and 3x to pick from.
+
+- `MotionDatabase.StepLengthAsymmetry(frame)`: per clip, measured at load from the ankle features at each strike, over
+  the cycles the timing uses. The file format is unchanged, so existing databases load and gain it.
+- `ProceduralLocomotion3D.MatchLegsStrength` (0–3, default 1 = as measured): scales the timing asymmetry, the step
+  length asymmetry, the clip's swing height and side offset, and the pelvis drop.
+- Step lengths: each landing moves along the travel, one foot ahead and one back, for what the timing does not already
+  give.
+- Limits so feet never slide or leave reach: strike shift ±0.25 and a swing speed cap above the clip's own value;
+  landing offset 0.18 leg lengths; longer step one leg length; swing rise 0.35 leg lengths. Stairs, steep ground and
+  an edge ahead keep even steps; above 1 the edge is seen 1.7 times as far ahead.
+- `mfe anim motiondb build --mirror` warns on clips with a step asymmetry of 0.05 or more.
+- Tests: `LegStyleGrowsWithTheStrength`; the ramp, bumps, stairs, shove and crowd cases at strength 3.
+- Video (local, not committed): `~/Desktop/g1g4-limp-strength.mp4`, four LimpRight walkers (upper body only, 1x, 2x,
+  3x), flat then the 9° ramp.
+
+Built (phase h): in the video's run, foot down left/right and step left/right on the flat: upper body only 0.637/0.669,
+0.260/0.259 m; 1x 0.762/0.549, 0.348/0.171 m; 2x 0.831/0.482, 0.405/0.108 m; 3x 0.848/0.472, 0.383/0.118 m. On the ramp:
+0.659/0.654, 0.256/0.256 m; 0.756/0.559, 0.342/0.172 m; 0.837/0.473, 0.406/0.111 m; 0.899/0.409, 0.432/0.086 m. 2x and
+3x are close because the limits saturate. Dead end: at strength 3 without the swing speed cap, the hip of the leg with
+the short swing turned at 1785°/s on a 1.4 m/s walk; and extra swing height that did not follow the lift curve broke
+the ankle range at landing.
+
 Total: about 6–7 weeks of work, plus the owner's review of phase e's video.
 
 ## Decisions for Brogan

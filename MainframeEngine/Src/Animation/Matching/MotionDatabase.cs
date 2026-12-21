@@ -29,6 +29,7 @@ public sealed class MotionDatabase : Resource
 
     /// <summary>The most <see cref="StepAsymmetry"/> is (the built-in limp's at full <see cref="GaitStyle.Asymmetry"/> is 0.25).</summary>
     private const float MaxStepAsymmetry = 0.2f;
+    private const float MaxStepLengthAsymmetry = 0.6f;
 
     private MotionClip[] _clips = [];
     private float[]? _poses;
@@ -37,6 +38,7 @@ public sealed class MotionDatabase : Resource
     private MotionSearchBounds? _bounds;
     private float[] _phase = []; // per frame: the gait's phase from the contacts (left touch-down = 0), NaN without a cycle
     private float[] _stepAsymmetry = []; // per clip: how much later than half a cycle after the left the right foot touches down
+    private float[] _stepLengthAsymmetry = []; // per clip: (right step − left step) / (right step + left step)
     private float[] _rootYaw = []; // per frame: the root's yaw (degrees, the hips' smoothed over ±0.5 s, unwrapped per clip)
     private readonly float[] _mean = new float[MotionFeatures.Count];
     private readonly float[] _scale = new float[MotionFeatures.Count];
@@ -208,6 +210,17 @@ public sealed class MotionDatabase : Resource
         return _stepAsymmetry[ClipAt(frame)];
     }
 
+    /// <summary>
+    /// How uneven the step lengths of <paramref name="frame"/>'s clip are: (right step − left step) over their sum, a
+    /// step being how far ahead of the other foot a foot touches down (the median over the clip's cycles; −0.6 to 0.6).
+    /// 0 for even steps, and for a clip too short or too unsteady to say, as <see cref="StepAsymmetry"/>.
+    /// </summary>
+    public float StepLengthAsymmetry(int frame)
+    {
+        EnsureLoaded();
+        return _stepLengthAsymmetry[ClipAt(frame)];
+    }
+
     /// <summary>The root's yaw at <paramref name="frame"/> (degrees, positive turns left): the hips' yaw smoothed over ±0.5 s, as the features' root.</summary>
     public float RootYaw(int frame)
     {
@@ -233,8 +246,10 @@ public sealed class MotionDatabase : Resource
         _rootYaw = new float[frames];
         var radius = (int)MathF.Round(0.5f * _frameRate);
         _stepAsymmetry = new float[_clips.Length];
+        _stepLengthAsymmetry = new float[_clips.Length];
         var touchDowns = new List<int>();
         var shifts = new List<float>();
+        var lengths = new List<float>();
         for (var c = 0; c < _clips.Length; c++)
         {
             var clip = _clips[c];
@@ -259,7 +274,7 @@ public sealed class MotionDatabase : Resource
                 _phase[f] = phase - MathF.Floor(phase);
             }
 
-            _stepAsymmetry[c] = StepAsymmetryOf(touchDowns, clip.Start, end, shifts);
+            (_stepAsymmetry[c], _stepLengthAsymmetry[c]) = StepAsymmetryOf(touchDowns, clip.Start, end, shifts, lengths);
 
             // The hips' yaw, unwrapped and smoothed as the builder smoothed the root.
             var unwrapped = new float[clip.Count];
@@ -283,10 +298,12 @@ public sealed class MotionDatabase : Resource
     // How much later than half a cycle after the left the right foot touches down: the median over the cycles (left
     // touch-down to left touch-down) with exactly one right touch-down, so a contact that flickers costs a cycle, not the
     // measure. 0 unless the clip says so clearly: at least 8 such cycles, half of all its cycles, and three in four of
-    // them uneven the same way (turns on the spot and runs with poor contacts say nothing).
-    private float StepAsymmetryOf(List<int> leftTouchDowns, int start, int end, List<float> shifts)
+    // them uneven the same way (turns on the spot and runs with poor contacts say nothing). The step lengths likewise, over
+    // the same cycles: each foot's ankle ahead of the other's at its touch-down (root space, from the features).
+    private (float Timing, float Length) StepAsymmetryOf(List<int> leftTouchDowns, int start, int end, List<float> shifts, List<float> lengths)
     {
         shifts.Clear();
+        lengths.Clear();
         var right = start + 1;
         for (var k = 0; k + 1 < leftTouchDowns.Count; k++)
         {
@@ -295,15 +312,31 @@ public sealed class MotionDatabase : Resource
             for (right = Math.Max(right, a + 1); right < b; right++)
                 if ((_contacts[right] & 2) != 0 && (_contacts[right - 1] & 2) == 0)
                     (count, at) = (count + 1, right);
-            if (count == 1)
-                shifts.Add((at - a) / (float)(b - a) - 0.5f);
+            if (count != 1)
+                continue;
+            shifts.Add((at - a) / (float)(b - a) - 0.5f);
+            var (rightStep, leftStep) = (AnkleAhead(at, 1) - AnkleAhead(at, 0), AnkleAhead(b, 0) - AnkleAhead(b, 1));
+            if (rightStep + leftStep > 0.05f)
+                lengths.Add((rightStep - leftStep) / (rightStep + leftStep));
         }
 
         if (shifts.Count < 8 || shifts.Count * 2 < leftTouchDowns.Count - 1)
-            return 0f;
-        shifts.Sort();
-        var (low, median, high) = (shifts[shifts.Count / 4], shifts[shifts.Count / 2], shifts[shifts.Count * 3 / 4]);
-        return low * high > 0f ? Math.Clamp(median, -MaxStepAsymmetry, MaxStepAsymmetry) : 0f;
+            return (0f, 0f);
+        return (Clear(shifts, MaxStepAsymmetry), lengths.Count * 2 >= shifts.Count ? Clear(lengths, MaxStepLengthAsymmetry) : 0f);
+
+        static float Clear(List<float> values, float most)
+        {
+            values.Sort();
+            var (low, median, high) = (values[values.Count / 4], values[values.Count / 2], values[values.Count * 3 / 4]);
+            return low * high > 0f ? Math.Clamp(median, -most, most) : 0f;
+        }
+    }
+
+    // A foot's ankle ahead of the root at a frame (metres: its feature un-normalised).
+    private float AnkleAhead(int frame, int foot)
+    {
+        var i = 14 + foot * 3;
+        return _features[frame * MotionFeatures.Count + i] * _scale[i] + _mean[i];
     }
 
     /// <summary>The clip holding <paramref name="frame"/> (its index in <see cref="Clips"/>).</summary>
@@ -359,9 +392,9 @@ public sealed class MotionDatabase : Resource
         _features = features.ToArray();
         _contacts = contacts.ToArray();
         _bounds = new MotionSearchBounds(_features);
-        Derive();
         mean.CopyTo(_mean);
         scale.CopyTo(_scale);
+        Derive(); // after the mean and scale: the step lengths read the features in metres
         _weights = weights;
         _loadFailed = false;
         EmitChanged();
