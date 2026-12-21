@@ -147,6 +147,9 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - **Texture streaming** ([Texture streaming → Swapping an image](texture-streaming.md#swapping-an-image), ADR 0302):
   one job a frame of level reads (one chunk per piece of at most 4 MiB, marker `Texture streaming: read`) into mapped
   staging; the next frame completes it before uploading.
+- **Procedural locomotion** ([Animation › Crowds](animation.md#crowds-g1g2d), G1g.2d): the walkers of a tree with
+  `UseJobs` solve their poses as one job a frame, 8 walkers a chunk (marker `Locomotion: poses`), between the feet and
+  probes and the rig writes, both on the main thread; it is completed at once, so the poses are the same with jobs off.
 - Long background work stays on threads of its own: the scene loader, saves, image prefetch, the recorder. A long job on
   the shared workers would delay every frame job behind it.
 - Jitter2 keeps its own worker pool (all Jitter2 calls stay in `Src/Physics`). The physics step runs on the main thread
