@@ -141,6 +141,17 @@ public sealed class ProceduralLocomotion3D : Node3D
     private ulong _takeOver; // bones the node starts writing: their switch starts from what the rig shows
     private float _weight = -1f; // the weight applied, easing to Weight
 
+    // Reactions (G1g.3): the velocity a shove left on the body, its capture offset, the upper body's sway, and the
+    // simulated upper body.
+    private Vector3 _push;
+    private Vector3 _capture;
+    private bool _staggering;
+    private Vector2 _sway; // degrees: bend towards the facing, towards the left
+    private Vector2 _swayRate;
+    private PhysicalBoneSimulator3D? _simulator;
+    private string[] _reactionBones = [];
+    private float _reactionLeft = -1f; // seconds the upper body still simulates (−1: not)
+
     public ProceduralLocomotion3D()
     {
         ProcessPriority = 900; // after the AnimationPlayer, before the physical bone simulator (1000)
@@ -229,6 +240,38 @@ public sealed class ProceduralLocomotion3D : Node3D
     [Export]
     public Foot HurtLeg { get; set; } = Foot.Right;
 
+    /// <summary>The character's mass (kg): a shove's impulse over it is the speed it gives the body (<see cref="ApplyImpulse"/>).</summary>
+    [Export(Range = "1,500,1")]
+    public float Mass
+    {
+        get;
+        set => field = MathF.Max(value, 1f);
+    } = 70f;
+
+    /// <summary>
+    /// An optional <see cref="PhysicalBoneSimulator3D"/> on the skeleton: a hit simulates its spine, neck, head and arm
+    /// bodies for <see cref="ReactionTime"/>, pulled by its drives (set its <see cref="PhysicalBoneSimulator3D.DriveStrength"/>)
+    /// towards the pose this node writes, then hands them back through the inertializer. Give the chest's body a
+    /// <see cref="PhysicalBone3D.HoldStrength"/> (0.5) and the simulator a <see cref="PhysicalBoneSimulator3D.HoldStrength"/>:
+    /// local drives alone sag under gravity. Put its bodies on a layer the character's body neither collides with nor
+    /// masks.
+    /// </summary>
+    [Export]
+    public NodePath Simulator
+    {
+        get;
+        set
+        {
+            field = value;
+            if (_ready)
+                BindSimulator();
+        }
+    } = new();
+
+    /// <summary>Seconds a hit keeps the upper body simulated (<see cref="Simulator"/>).</summary>
+    [Export(Range = "0.1,5,0.05")]
+    public float ReactionTime { get; set; } = 1f;
+
     /// <summary>The root of a rig of <see cref="Node3D"/> joints (when <see cref="Skeleton"/> is empty).</summary>
     [ExportGroup("Joints")]
     [Export]
@@ -294,6 +337,18 @@ public sealed class ProceduralLocomotion3D : Node3D
 
     /// <summary>The body's lean applied this frame (degrees: forward, and into a turn to the left).</summary>
     public (float Pitch, float Roll) Lean => (_leanPitch, _leanRoll);
+
+    /// <summary>A shove's capture point is outside the feet: they step towards it.</summary>
+    public bool IsStaggering => _staggering;
+
+    /// <summary>The velocity a shove still adds to the body (m/s, world, horizontal).</summary>
+    public Vector3 PushVelocity => _push;
+
+    /// <summary>The upper body is simulated after a hit (<see cref="Simulator"/>).</summary>
+    public bool IsReacting => _reactionLeft >= 0f;
+
+    /// <summary>The upper body's sway from hits (degrees): bend towards the facing, and towards the character's left.</summary>
+    public Vector2 Sway => _sway;
 
     /// <summary>The foot is down.</summary>
     public bool IsFootPlanted(Foot foot) => _feet[(int)foot].Planted;
@@ -363,6 +418,65 @@ public sealed class ProceduralLocomotion3D : Node3D
         _direction = Vector3.Zero;
     }
 
+    /// <summary>
+    /// A hit or shove of <paramref name="impulse"/> (N·s, world) at <paramref name="position"/> (world). Its horizontal
+    /// part over <see cref="Mass"/> pushes the body (with <see cref="DriveBody"/>), and the feet step towards where that
+    /// push would come to rest (its capture point) until they catch it: a stagger. Above the hips it bends the upper body
+    /// away from the hit, and with a <see cref="Simulator"/> the upper body takes it as an active ragdoll.
+    /// </summary>
+    public void ApplyImpulse(Vector3 impulse, Vector3 position)
+    {
+        if (!_ready || _body is null)
+            return;
+        var change = new Vector3(impulse.X, 0f, impulse.Z) / Mass;
+        if (DriveBody && _character is not null)
+            _push += change;
+
+        // Higher hits bend the upper body more: none at the hips, all of it at the shoulders.
+        var hipsY = _body.GlobalPosition.Y + _legLength;
+        var height = Math.Clamp((position.Y - hipsY) / (0.6f * _legLength), 0f, 1f);
+        var facing = Facing();
+        _swayRate += new Vector2(Vector3.Dot(change, facing), Vector3.Dot(change, Left(facing))) * (SwayKick * height);
+
+        if (_simulator is { } simulator && height > 0f && _reactionBones.Length > 0)
+        {
+            if (_reactionLeft < 0f)
+                simulator.PhysicalBonesStartSimulation(_reactionBones);
+            _reactionLeft = ReactionTime;
+            // The struck body takes 1.5 times the body's change of speed: it moves before the rest of the body follows.
+            PhysicalBone3D? struck = null;
+            var nearest = float.MaxValue;
+            foreach (var bone in simulator.PhysicalBones)
+            {
+                if (!bone.IsSimulatingPhysics)
+                    continue;
+                var distance = Vector3.DistanceSquared(bone.GlobalPosition, position);
+                if (distance < nearest)
+                    (nearest, struck) = (distance, bone);
+            }
+
+            struck?.ApplyImpulse(impulse * (1.5f * struck.Mass / Mass), position);
+        }
+    }
+
+    /// <summary>The most a hit bends the upper body (degrees, each way).</summary>
+    private const float MaxSway = 35f;
+
+    // The canonical spine's flex bends it forward and its abduct to the character's left (ShoveSwaysTheUpperBody).
+    private const float SwayFlexSign = 1f;
+    private const float SwayAbductSign = 1f;
+
+    /// <summary>Degrees per second of upper-body bend per m/s of shove at the shoulders.</summary>
+    private const float SwayKick = 160f;
+
+    /// <summary>The sway spring: natural frequency (rad/s) and damping ratio.</summary>
+    private const float SwayFrequency = 7f;
+
+    private const float SwayDamping = 0.55f;
+
+    /// <summary>A capture offset this long (m) or more, outside the support, makes the feet step.</summary>
+    private const float StaggerOffset = 0.08f;
+
     // ── Setup ─────────────────────────────────────────────────────────────
 
     protected override void OnReady()
@@ -379,6 +493,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         }
 
         Measure();
+        BindSimulator();
         _ready = true;
         Resolve(Style);
     }
@@ -426,6 +541,44 @@ public sealed class ProceduralLocomotion3D : Node3D
             return e.Message;
         }
     }
+
+    // The simulator and the bones a hit simulates, by their skeleton names.
+    private void BindSimulator()
+    {
+        if (_reactionLeft >= 0f)
+            _simulator?.PhysicalBonesStopSimulation();
+        _reactionLeft = -1f;
+        _simulator = null;
+        _reactionBones = [];
+        if (Simulator.IsEmpty)
+            return;
+        _simulator = GetNodeOrNull<PhysicalBoneSimulator3D>(Simulator);
+        if (_simulator is null || _rig?.JointsRoot is not null)
+        {
+            Log.Warning($"[Animation] ProceduralLocomotion3D '{Name}': no PhysicalBoneSimulator3D on its skeleton at '{Simulator}'.");
+            _simulator = null;
+            return;
+        }
+
+        if (_simulator.DriveStrength <= 0f)
+            Log.Warning($"[Animation] ProceduralLocomotion3D '{Name}': the simulator's DriveStrength is 0, so a hit leaves the upper body limp.");
+        // The spine and every bone under it (arms, head, fingers): a held body jointed to a simulated one would fight it.
+        var skeleton = _rig!.Skeleton;
+        var spine = _rig.GetRigBone(HumanoidBone.Spine);
+        var names = new List<string>();
+        for (var bone = 0; bone < skeleton.GetBoneCount() && spine >= 0; bone++)
+        {
+            var up = bone;
+            while (up >= 0 && up != spine)
+                up = skeleton.GetBoneParent(up);
+            if (up == spine)
+                names.Add(skeleton.GetBoneName(bone));
+        }
+
+        _reactionBones = [.. names];
+    }
+
+    private static readonly ulong ReactionMask = MaskOf(LocomotionParts.Spine | LocomotionParts.Head | LocomotionParts.Arms);
 
     private static string? Missing(HumanoidMap map, bool feet)
     {
@@ -613,7 +766,8 @@ public sealed class ProceduralLocomotion3D : Node3D
         }
 
         _drive = horizontal;
-        body.Velocity = new Vector3(horizontal.X, velocity.Y, horizontal.Z);
+        Settle(position, delta);
+        body.Velocity = new Vector3(horizontal.X + _push.X, velocity.Y, horizontal.Z + _push.Z);
 
         // A new TurnTo: the foot on the turn's side steps first; from 135° on, it is a half turn in two pivot steps.
         if (_turnTo is { } turnGoal && !_turnStarted)
@@ -645,6 +799,27 @@ public sealed class ProceduralLocomotion3D : Node3D
         }
     }
 
+    // A shove's push decays as the planted feet catch it (its capture point on their support), and carries on while it is
+    // outside it: the feet then step there (RestSpot and the landings aim at the capture point).
+    private void Settle(Vector3 position, float delta)
+    {
+        if (_push == Vector3.Zero)
+            return;
+        var omega = Balance.Omega(_legLength);
+        var capture = Balance.CaptureOffset(_push, omega);
+        var outside = Outside(position + capture);
+        // Walking, the body is itself off its support between steps: what counts is how far the push takes it further.
+        var supported = outside <= Outside(position) + 0.02f;
+        _push = Balance.Settle(_push, omega, supported, delta);
+        if (_push.LengthSquared() < 1e-4f)
+            _push = Vector3.Zero;
+        _capture = Balance.CaptureOffset(_push, omega);
+        _staggering = !supported && _capture.Length() > StaggerOffset;
+    }
+
+    private float Outside(Vector3 point) =>
+        Balance.Outside(point, _feet[0].Position, _feet[0].Planted, _feet[1].Position, _feet[1].Planted, Balance.FootRadius, out _);
+
     // ── Each frame ───────────────────────────────────────────────────────
 
     protected override void OnProcess(in GameTime gameTime)
@@ -662,10 +837,25 @@ public sealed class ProceduralLocomotion3D : Node3D
 
         if (delta <= 0f)
             return;
+        EndReaction(delta);
         TrackBody(delta);
         ChooseStyle();
         StepFeet(delta);
         WritePose(delta);
+    }
+
+    // After ReactionTime the simulated upper body is held again, and the node takes it back from the pose it shows.
+    private void EndReaction(float delta)
+    {
+        if (_reactionLeft < 0f)
+            return;
+        _reactionLeft -= delta;
+        if (_reactionLeft > 0f)
+            return;
+        _reactionLeft = -1f;
+        _simulator?.PhysicalBonesStopSimulation();
+        _takeOver |= ReactionMask & _mask;
+        _switchPending = true;
     }
 
     private void Initialise()
@@ -841,6 +1031,9 @@ public sealed class ProceduralLocomotion3D : Node3D
     /// <summary>How far a pivoting foot lags the body (radians).</summary>
     private const float PivotTwist = 10f * Rad;
 
+    /// <summary>A stagger step's duration, as a share of a standing step's.</summary>
+    private const float StaggerStep = 0.6f;
+
     private float PivotStepDuration() => 2.2f * StepDuration(); // the body turns under the checks' 180°/s
 
     private void StartCycle(in GaitParameters target, Vector3 travel)
@@ -903,7 +1096,7 @@ public sealed class ProceduralLocomotion3D : Node3D
             // pelvis would drop to it at touch-down); the walk under the hips at mid-stance.
             meanStance *= RunLanding + (1f - RunLanding) * Math.Clamp((p.DutyFactor - 0.4f) / 0.15f, 0f, 1f);
             var lateral = (s == 0 ? 0.5f : -0.5f) * p.TrackWidth;
-            var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing());
+            var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing()) + _capture;
             (foot.Target, foot.TargetNormal) = Probe(landing);
             // Along the travel, but never more than MaxPlantedTwist from where the body will face (backwards or sideways
             // the feet stay with the body).
@@ -960,12 +1153,16 @@ public sealed class ProceduralLocomotion3D : Node3D
         var worst = -1;
         var worstError = 0f;
         var facingYaw = YawOf(Facing());
+        var left0 = Left(Facing());
         for (var s = 0; s < 2; s++)
         {
             var (spot, _) = RestSpot(s, p.TrackWidth);
             var offset = Flat3(spot - _feet[s].Position).Length();
             var yaw = MathF.Abs(WrapAngle(facingYaw + ToeOut(s, p.ToeOut) - _feet[s].Yaw));
             var error = MathF.Max(offset / 0.03f, yaw / (12f * Rad));
+            // A stagger steps with the foot on the push's side first.
+            if (_staggering && Vector3.Dot(_capture, left0) * (s == 0 ? 1f : -1f) > 0f)
+                error += 0.5f;
             if (error > 1f && (error > worstError + 0.25f || worst >= 0 && s != _lastStepped && error > worstError - 0.25f))
             {
                 worst = s;
@@ -996,7 +1193,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         {
             ref var foot = ref _feet[worst];
             Lift(ref foot);
-            foot.Duration = _pivotTurn ? PivotStepDuration() : StepDuration();
+            foot.Duration = _pivotTurn ? PivotStepDuration() : _staggering ? StaggerStep * StepDuration() : StepDuration();
             // No step turns a foot further than the style's step angle (a pivot step's for a half turn).
             var limit = _pivotTurn ? PivotStepAngle + 10f * Rad : _active!.TurnStepAngle * Rad;
             var wantYaw = facingYaw + ToeOut(worst, p.ToeOut);
@@ -1050,7 +1247,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     private (Vector3 Position, Vector3 Normal) RestSpot(int s, float trackWidth)
     {
         var left = Left(Facing());
-        var spot = _body!.GlobalPosition + left * ((s == 0 ? 0.5f : -0.5f) * trackWidth);
+        var spot = _body!.GlobalPosition + _capture + left * ((s == 0 ? 0.5f : -0.5f) * trackWidth);
         return Probe(spot);
     }
 
@@ -1260,11 +1457,19 @@ public sealed class ProceduralLocomotion3D : Node3D
 
         _pitchSet = true;
 
-        // Spine: counter the pelvis' twist and level the chest against its roll, over spine and chest.
+        // Spine: counter the pelvis' twist and level the chest against its roll, over spine and chest; a hit's sway bends both.
+        if (delta > 0f && (_sway != Vector2.Zero || _swayRate != Vector2.Zero))
+        {
+            _swayRate += (-SwayFrequency * SwayFrequency * _sway - 2f * SwayDamping * SwayFrequency * _swayRate) * delta;
+            _sway = Vector2.Clamp(_sway + _swayRate * delta, new Vector2(-MaxSway), new Vector2(MaxSway));
+            if (_sway.LengthSquared() < 1e-4f && _swayRate.LengthSquared() < 1e-2f)
+                _sway = _swayRate = Vector2.Zero;
+        }
+
         var chestTwist = _sample.ChestYaw * w;
         var level = -_sample.PelvisRoll * w;
-        pose[HumanoidBone.Spine] = new JointAngles(0f, level * 0.5f, chestTwist * 0.5f);
-        pose[HumanoidBone.Chest] = new JointAngles(0f, level * 0.5f, chestTwist * 0.5f);
+        pose[HumanoidBone.Spine] = new JointAngles(_sway.X * SwayFlexSign * 0.5f, level * 0.5f + _sway.Y * SwayAbductSign * 0.5f, chestTwist * 0.5f);
+        pose[HumanoidBone.Chest] = new JointAngles(_sway.X * SwayFlexSign * 0.5f, level * 0.5f + _sway.Y * SwayAbductSign * 0.5f, chestTwist * 0.5f);
         pose[HumanoidBone.UpperChest] = default;
         pose[HumanoidBone.Neck] = default;
         // The head keeps its facing and looks level against the lean.

@@ -3,7 +3,7 @@ using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Animation.Procedural;
 
-/// <summary>G1g.1d: a crowd of procedural walkers allocates nothing per frame once warm.</summary>
+/// <summary>G1g.1d: a crowd of procedural walkers allocates nothing per frame once warm, shoves (G1g.3) included.</summary>
 public sealed class ProceduralLocomotionAllocationTests
 {
     [Fact]
@@ -21,7 +21,7 @@ public sealed class ProceduralLocomotionAllocationTests
             walkers[i] = legs;
         }
 
-        // A window of 600 frames: walk, turn, speed up into a run (the style switches), slow, stop, start again.
+        // A window of 600 frames: walk, turn, speed up into a run (the style switches), slow, stop, start again; shoves.
         var frame = 0;
         void Window()
         {
@@ -44,6 +44,13 @@ public sealed class ProceduralLocomotionAllocationTests
                         walker.SetSpeed(leg == 1 ? 3.5f : 1.3f);
                     }
                 }
+
+                if (frame % 150 == 70)
+                    for (var i = 0; i < walkers.Length; i += 3)
+                    {
+                        var at = walkers[i].ParentNode3D!.GlobalPosition;
+                        walkers[i].ApplyImpulse(new Vector3(100f, 0f, 0f), at + new Vector3(-0.2f, 1.35f, 0f));
+                    }
 
                 harness.Run(1);
             }

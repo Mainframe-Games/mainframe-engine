@@ -5,6 +5,10 @@
 **G1g.1 is built** (2026-12-21): what shipped, how feet roll, recording and checking, measured costs and the changes
 from this proposal are in [Animation and skinning › Procedural locomotion](../animation.md#procedural-locomotion-g1g).
 The design below stays as the base G1g.2 to G1g.4 extend; G1g.1's recording section and scenarios moved out.
+**G1g.3 comes before G1g.2b to d** (the owner, 2026-12-21: reactions first, on the node tree, no ECS). Plan:
+[2026-12-21-procedural-locomotion-g1g3](../../../memory/plans/2026-12-21-procedural-locomotion-g1g3.md), which adds
+reactions that depend on injury. G1g.3a (shoves, the capture-point stagger, sway, the active upper body) is built:
+[Shoves and staggers](../animation.md#shoves-and-staggers-g1g3a).
 **Milestone:** G1g Procedural locomotion, a row under [3D animation](../../milestones.md#3d-animation-).
 **Pulled by:** MOTH's robots (#347): box-limbed humanoids on `Node3D` joint chains that walk, turn, stop and limp after
 a knee hit (#313). That is why G1g.1 drives node chains as well as skeletons, and has a `limp` style.

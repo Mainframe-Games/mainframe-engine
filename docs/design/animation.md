@@ -444,6 +444,32 @@ quarter of `BlendTime`.
 - **Turns at speed:** the walk's 90° turn passes the checks on both test rigs: landings on the arc, swings kept to
   their side and the knee's rate keep the hips inside their ranges.
 
+### Shoves and staggers (G1g.3a)
+
+`ApplyImpulse(impulse, position)` hits or shoves the character ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g3.md)).
+Its horizontal part over `Mass` (70 kg) becomes a push velocity the node adds to the body's driven velocity (with
+`DriveBody` and a `CharacterBody3D`). `Balance` (`Animation/Procedural/`, pure math) treats the body as a linear
+inverted pendulum on a leg as long as the hips are high: the push's capture point, where the weight would come to rest,
+is the push over ω = √(g / h) ahead of the body. While it lies on the support of the planted feet (their contacts, and the
+segment between two, grown by 10 cm) the feet catch the push and it decays at ω; outside it carries on (a quarter of
+that) until a foot lands under it. So the feet step there: standing, the rest spots move by the capture offset, the foot
+on the push's side steps first and stagger steps take 60 % of a standing step; walking, every landing moves by it. The
+shove of the proposal (100 N·s on the chest from the side) puts the capture point 0.43 m out: a step or two, then the
+walk goes on (`ShoveCausesAStagger`, on a skeleton and on the robot of nodes).
+
+Above the hips a hit also bends the upper body away from it: the shove's speed change, scaled by the hit's height (none
+at the hips, all of it at the shoulders), kicks a damped spring (7 rad/s, damping 0.55, at most 35°) whose bend goes to
+the spine and chest. It peaks in about 0.2 s and settles within a second (`ShoveSwaysTheUpperBody`).
+
+With `Simulator`, a `PhysicalBoneSimulator3D` on the skeleton, the upper body is an active ragdoll for `ReactionTime`
+(1 s): a hit simulates the spine and every bone under it (a held body jointed to a simulated one would fight it), the
+body nearest the hit takes 1.5 times the body's change of speed (it moves before the rest follows), and the simulator's
+drives pull the bodies to the pose this node writes, sway included. Then they are held again and the node takes those
+parts back through the inertializer, from the pose the rig shows (`ActiveUpperBodyTakesTheHitAndComesBack`). Local drives
+alone sag under gravity (30° on the test rig): give the chest's body a `HoldStrength` (0.5) and the simulator a
+`HoldStrength`. Put the bodies on a layer the character's capsule neither collides with nor masks. Robots of nodes
+stagger and sway but have no simulated upper body yet.
+
 ### Recording and checking
 
 `LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks
