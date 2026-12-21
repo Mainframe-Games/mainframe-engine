@@ -1,7 +1,7 @@
 /*
  * mfsvg: a flat C ABI over ThorVG 1.0.3 (the copy Godot 4.7.2 vendors, thirdparty/thorvg) that rasterises SVG documents
  * exactly as Godot's ImageLoaderSVG does: ThorVG's software canvas, straight-alpha RGBA8 (ABGR8888S), the picture
- * resized to round(size × scale). Part of Mainframe Engine (docs/export/natives.md, memory/decisions/0112-svg-via-thorvg.md).
+ * resized to round(size × scale). Part of Mainframe Engine (docs/design/natives.md, memory/decisions/0112-svg-via-thorvg.md).
  */
 #ifndef MFSVG_H
 #define MFSVG_H
