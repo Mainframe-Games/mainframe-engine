@@ -1,4 +1,4 @@
-# ADR 0313 — Procedural sound returns to the runtime: modal impacts and granular textures
+# ADR 0315 — Procedural sound returns to the runtime: modal impacts and granular textures
 
 - **Date:** 2026-12-21
 - **Status:** accepted

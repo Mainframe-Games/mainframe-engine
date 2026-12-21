@@ -4,9 +4,9 @@
 still lands as its own PR with its gates.
 **Milestone:** [Audio 2.0](https://github.com/Mainframe-Games/mainframe-engine/milestone/12), issues #400–#407, one per step.
 **Pulled by:** MOTH (impacts and footsteps, procedural sound first); the owner's larger 2.0 games (emitter counts).
-**Related:** [Audio](../audio.md), [Adaptive music](../adaptive-music.md), [ECS migration](ecs-migration.md),
+**Related:** [Audio](../audio.md), [Adaptive music](../adaptive-music.md), [ECS migration](https://github.com/Mainframe-Games/mainframe-engine/pull/355),
 [Physics](../physics.md), [Procedural animation](procedural-animation.md), [Remove ZzFX](remove-zzfx.md),
-ADRs [0313](../../../memory/decisions/0313-procedural-sound-in-the-runtime.md) and
+ADRs [0315](../../../memory/decisions/0315-procedural-sound-in-the-runtime.md) and
 [0314](../../../memory/decisions/0314-steam-audio-acoustics.md).
 
 ## Summary
@@ -19,7 +19,7 @@ crowds, footsteps). None of it replaces SoundFlow as the mixer, the lock-free co
 written against the ECS from the start, with node facades until ECS phase 7.
 
 Procedural sound reverses the runtime half of [ADR 0304](../../../memory/decisions/0304-remove-zzfx.md) under its own
-revisit clause (a game needs sounds whose parameters change per play); [ADR 0313](../../../memory/decisions/0313-procedural-sound-in-the-runtime.md)
+revisit clause (a game needs sounds whose parameters change per play); [ADR 0315](../../../memory/decisions/0315-procedural-sound-in-the-runtime.md)
 records it. The difference from ZzFX is the source material: modal impacts resynthesise measured resonances, and
 granular textures are cut from real recordings.
 
@@ -177,7 +177,7 @@ source position; game parameters move density, grain length, pitch, filter and g
 
 ## ECS mapping
 
-Audio keeps its server, as physics does in the [ECS migration](ecs-migration.md): components hold what a game edits,
+Audio keeps its server, as physics does in the [ECS migration](https://github.com/Mainframe-Games/mainframe-engine/pull/355): components hold what a game edits,
 systems turn them into one batch of voice updates a frame.
 
 | Component | Written by | Holds |
@@ -228,6 +228,25 @@ and state change), seeded output hashes, and a benchmark in `baseline.json`. New
 audibility and selection (< 0.2 ms on the M5), 96 occlusion rays, one modal and one granular voice per 10 ms block, and
 Steam Audio per-voice cost.
 
+## Scenarios
+
+- Given 10,000 looping emitters spread over the loaded cells and an SFX pool of 64, when a frame runs on the M5, then
+  audibility and selection finish in ≤ 0.2 ms, allocate 0 B, and at most 64 voices mix. Benchmark:
+  `AudioBenchmarks.VirtualVoices10k`.
+- Given a looping emitter that lost its voice while the listener was far away, when the listener walks back into range,
+  then it is heard again at the position it would have reached, with no step in the output above 0.005 per sample.
+  Test: `VirtualVoiceResumesAtVirtualPosition`.
+- Given an emitter behind a wall on the `AudioOccluder` layer, when the listener stands on the other side, then its gain
+  falls by the wall's `TransmissionDb` and its cutoff reaches `TransmissionLowPassHz` within 150 ms. Test:
+  `OcclusionAppliesMaterialTransmission`.
+- Given an `ImpactSound` and a fixed seed, when two bodies collide with twice the impulse, then the rendered hit is
+  louder and has more energy above 2 kHz, and the same seed and impulse give the same bytes. Test:
+  `ModalImpactFollowsImpulse`.
+- Given a `GranularSound` wind with its speed parameter swept from 0 to 1, when 10 s render, then the audio thread
+  allocates 0 B and the output hash matches the recorded one for that seed. Test: `GranularSweepIsDeterministic`.
+- Given a project with Steam Audio turned off, when the Demo's audio scenes render on the null device, then the output
+  matches the 1.x panner's sample for sample. Test: `EnginePannerUnchangedWithoutSteamAudio`.
+
 ## Decisions
 
 Decided by the owner on 2026-12-21:
@@ -236,7 +255,7 @@ Decided by the owner on 2026-12-21:
 - Occlusion by physics ray casts within a per-frame budget; portals only if a game needs them.
 - Modal and granular synthesis in the core runtime, authoring views in the DAW package.
 - MOTH drives procedural sound first (impacts and footsteps).
-- Two ADRs: [0313](../../../memory/decisions/0313-procedural-sound-in-the-runtime.md) (supersedes ADR 0304's runtime
+- Two ADRs: [0315](../../../memory/decisions/0315-procedural-sound-in-the-runtime.md) (supersedes ADR 0304's runtime
   half) and [0314](../../../memory/decisions/0314-steam-audio-acoustics.md) (Steam Audio as a dependency, in 2.0).
 
 ## Open questions
