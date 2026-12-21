@@ -1,4 +1,4 @@
-// RmlUi geometry (game UI, docs/design/game-ui.md). Vertices are Rml::Vertex: position in context pixels, premultiplied
+// RmlUi geometry (game UI, docs/ui/game-ui.md). Vertices are Rml::Vertex: position in context pixels, premultiplied
 // sRGB-encoded RGBA8 colour, texture coordinate. The transform is projection (pixels → clip, y down, no flip) times the
 // element's RCSS transform, computed on the CPU (row-major: mul(v, transform)).
 struct UiPush

@@ -1,7 +1,7 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// The engine's job system (#242, docs/design/jobs.md): a parallel-for over chunk indices on one shared set of worker
+/// The engine's job system (#242, docs/engine/jobs.md): a parallel-for over chunk indices on one shared set of worker
 /// threads, with handles and dependencies. Schedule early, do other work, <see cref="JobHandle.Complete"/> before reading
 /// the results. Allocation-free once warm: keep the body (an <see cref="Action{T}"/> or an <see cref="IJobChunk"/>) in a
 /// field, never a capturing lambda made per call. Works without an engine (tests, tools, <see cref="HeadlessHost"/>).

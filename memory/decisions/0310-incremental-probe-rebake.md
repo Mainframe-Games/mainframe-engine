@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-20
 - **Status:** accepted
-- **Docs:** docs/design/lighting.md#re-baking-changed-geometry, docs/design/jobs.md#engine-users
+- **Docs:** docs/rendering/lighting.md#re-baking-changed-geometry, docs/engine/jobs.md#engine-users
 
 ## Context
 

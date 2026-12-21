@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/animated-sprites.md#editor, docs/design/editor.md
+- **Docs:** docs/2d/animated-sprites.md#editor, docs/design/editor.md
 
 ## Context
 

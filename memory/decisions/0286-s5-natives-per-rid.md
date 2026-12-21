@@ -2,8 +2,8 @@
 
 - **Date:** 2026-11-29
 - **Status:** accepted
-- **Docs:** docs/design/future/mobile.md#platform-layer-and-project-structure, docs/design/future/mobile.md#m120--spikes,
-  docs/design/natives.md, memory/plans/2026-11-29-m12-0-spikes.md
+- **Docs:** docs/proposals/mobile.md#platform-layer-and-project-structure, docs/proposals/mobile.md#m120--spikes,
+  docs/export/natives.md, memory/plans/2026-11-29-m12-0-spikes.md
 
 ## Context
 

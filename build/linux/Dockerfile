@@ -1,5 +1,5 @@
 # CI's Linux test environment (ubuntu-24.04 runner, x86_64) for running the unit and lavapipe render tests
-# locally: `just test-linux` / `just render-tests-linux` (build/linux/run.sh, docs/design/testing.md#linux-tests-in-docker).
+# locally: `just test-linux` / `just render-tests-linux` (build/linux/run.sh, docs/tools/testing.md#linux-tests-in-docker).
 # Same apt packages as .github/workflows/ci.yml (render-tests + build-test gettext), plus what the runner image already
 # has: libasound2t64 (ALSA), unzip, clang and zlib1g-dev (NativeAOT exports link with
 # them, G19 phase 4: build/linux/run.sh aot). .NET SDK pinned by global.json.

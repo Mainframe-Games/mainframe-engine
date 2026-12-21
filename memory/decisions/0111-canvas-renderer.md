@@ -3,7 +3,7 @@
 - **Date:** 2026-10-05
 - **Status:** accepted
 - **Milestone:** port of Crash Site Defense (Godot 4.7) — PM1 / E2–E3 (the game's `docs/porting.md`); design doc
-  [canvas.md](../../docs/design/canvas.md)
+  [canvas.md](../../docs/2d/canvas.md)
 
 ## Context
 

@@ -1,7 +1,7 @@
 # Plan: Shader files are `.mfshader`
 
 **Status:** in progress
-**Docs:** [ADR 0236](../decisions/0236-mfshader-extension.md), docs/design/shaders.md, docs/design/canvas.md
+**Docs:** [ADR 0236](../decisions/0236-mfshader-extension.md), docs/shaders/shaders.md, docs/2d/canvas.md
 **Started:** 2026-11-03
 
 ## Goal

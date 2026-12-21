@@ -12,7 +12,7 @@ namespace MainframeEngine.L10n;
 internal static class L10nCli
 {
     public const string Usage = """
-        mf-l10n — Mainframe Engine localization tool (docs/design/localization.md)
+        mf-l10n — Mainframe Engine localization tool (docs/localization/localization.md)
 
         Locale folders: <dir>/<locale>/LC_MESSAGES/<domain>.po|.mo (domain "messages" unless --domain).
 

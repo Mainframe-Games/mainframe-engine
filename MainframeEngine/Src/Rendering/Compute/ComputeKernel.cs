@@ -131,7 +131,7 @@ internal sealed unsafe class ComputeKernel : IDisposable
 }
 
 /// <summary>
-/// The compute barriers (docs/design/compute.md#barriers): core <c>vkCmdPipelineBarrier</c> with one global memory barrier,
+/// The compute barriers (docs/shaders/compute.md#barriers): core <c>vkCmdPipelineBarrier</c> with one global memory barrier,
 /// no synchronization2 (ADR 0285's baseline). One call each, no allocation.
 /// </summary>
 internal static unsafe class ComputeBarriers

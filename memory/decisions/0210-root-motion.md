@@ -3,7 +3,7 @@
 - **Date:** 2026-10-27
 - **Status:** accepted
 - **Milestone:** G1e (task G1.20), resolves keyframe animation open question 3
-- **Docs:** docs/design/animation.md#root-motion, docs/design/physics.md, docs/design/future/animation-authoring.md
+- **Docs:** docs/animation/animation.md#root-motion, docs/physics/physics.md, docs/proposals/animation-authoring.md
 
 ## Context
 

@@ -36,7 +36,7 @@ loader is dlopened by name.
 
 **Project configuration:** every project targets `net11.0` with nullable reference types, implicit usings and unsafe
 code enabled (required for Vulkan buffer/matrix operations); content files (shaders, textures) are copied to the build
-output. See [Build & platforms](design/build-and-platforms.md).
+output. See [Build & platforms](export/build-and-platforms.md).
 
 ## Make a game
 
@@ -70,20 +70,20 @@ dotnet new mfgame -n MyGame --engine-source project --engine-path "$PWD/mainfram
 This creates `MyGame/` (your node types — start from `Src/Spinner.cs`), `MyGame.Desktop/`
 (`GameHost.Run(args, ...)`), `project.mfproj` (main scene, window, physics, input actions, autoloads, …) and
 `Assets/Scenes/Main.mfscene`. Read input through actions (`Input.IsActionPressed("spin_faster")`), and see
-[Projects & GameHost](design/project-and-gamehost.md) for the project file, `GameHost` flags
+[Projects & GameHost](engine/project-and-gamehost.md) for the project file, `GameHost` flags
 (`--scene`, `--max-frames`, `--hidden`, `--editor-port`) and the editor link, and
-[Distribution via NuGet](design/distribution-nuget.md) for the packages.
+[Distribution via NuGet](export/distribution-nuget.md) for the packages.
 
 ### In the editor
 
 The editor opens game projects, makes new ones from the same `mfgame` template, plays them in their own process over
 the editor link and reloads their C# code. See the
 [editor's docs](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md).
-Run › Play and Record (F10) records the game to MP4 ([Gameplay recording](design/recording.md)).
+Run › Play and Record (F10) records the game to MP4 ([Gameplay recording](tools/recording.md)).
 
 ### Animate a character
 
-Skeletal animation follows Godot 4 ([Animation and skinning](design/animation.md)):
+Skeletal animation follows Godot 4 ([Animation and skinning](animation/animation.md)):
 
 1. **In Blender**, rig the mesh to an armature and make one action per move (`idle`, `run`, `swing`, …). To loop a clip
    or mark a moment, give the action custom properties: `loop` (a bool) and `events` (a group of name → seconds, e.g.
@@ -110,7 +110,7 @@ hand.AddChild(tool);                                         // the tool and a t
 For clips that travel (a walk that covers ground, a leap), let the clip move the body: set the player's
 `RootMotionTrack` to the skeleton (`"Armature"`), `RootMotionBone` to the hips (or a `root` bone above them) and
 `CallbackModeProcess` to `Physics`, put the character under a `CharacterBody3D`, and call `ApplyRootMotion(player)`
-before `MoveAndSlide()` in its `OnPhysicsProcess` ([Root motion](design/animation.md#root-motion)).
+before `MoveAndSlide()` in its `OnPhysicsProcess` ([Root motion](animation/animation.md#root-motion)).
 
 Skinned meshes cast shadows, take outline overlays and are picked in their pose. The Demo's **Animation 3D** scene shows
 all of it.
@@ -121,7 +121,7 @@ all of it.
 project) with one scene per feature: Basic 3D and 2D, Audio 2D and 3D, UI, Physics 2D and 3D, and Spine. A
 navigation bar switches scenes and every scene has a small RmlUi panel with its controls. Press F12 in the Demo (or in
 any game) to open the developer overlay: frame, renderer, shadow-map, GPU, audio, physics and network panels, plus
-light and axis gizmo toggles ([Developer overlay](design/dev-overlay.md)). Its scenes, localization catalogs and tests
+light and axis gizmo toggles ([Developer overlay](tools/dev-overlay.md)). Its scenes, localization catalogs and tests
 live in the project, so it is also the reference for how a game is laid out. Its Spine example is Esoteric Software's,
 not MIT (and the sky panorama is CC0): see its [NOTICE.md](../Examples/Demo/NOTICE.md). The editor's Project Manager
 has **Demo…** (Download Demo Project): it fetches the Demo zip of its engine version from this repo's GitHub Releases.
@@ -136,7 +136,7 @@ Two larger games live in [mainframe-engine-showcase](https://github.com/Mainfram
 through a generated valley (Esc opens a pause menu with live graphics, audio and control settings and its cameras: a
 fly-over, the reference shots R1–R8 and a free camera), and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Neon), a cyberpunk loft 20 floors up in a rainy
 city (E uses things, Esc pauses). The editor's Download menu fetches either; `just forest` and `just neon` run them in
-that repository. See [Demo](design/demo.md), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/neon.md).
+that repository. See [Demo](tools/demo.md), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md) and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/neon.md).
 
 ## A tour of the code
 
@@ -180,7 +180,7 @@ The frame loop order is:
 5. Main pass — the render server draws the sky and visuals into the HDR target, then `OnRenderMainPass`
 6. Overlay — tonemap, 2D canvas, screen gizmos, game UI, then the dev overlay on top
 
-See [Engine lifecycle](design/engine-lifecycle.md).
+See [Engine lifecycle](engine/engine-lifecycle.md).
 
 ### Nodes and scenes
 
@@ -212,14 +212,14 @@ non-default values. `[Export]` members are registered by the `MainframeEngine.Ge
 reflection). **`NetworkNode`** manages the ENet library lifecycle and wraps the server and client message buses as a
 node; it polls them every frame in `OnProcess` (or call `Poll()`). **`NodeId`** is a runtime-unique node identifier
 (starts at 1; 0 = invalid); `SceneTree.Find(id)` looks a node up. See
-[Scene graph & nodes](design/scene-graph-and-nodes.md) and [Scene serialization](design/scene-serialization.md).
+[Scene graph & nodes](engine/scene-graph-and-nodes.md) and [Scene serialization](assets/scene-serialization.md).
 
 ### Multiplayer
 
 Server-authoritative multiplayer over ENet (UDP) or in-process loopback: `[Replicated]` members are sent as delta
 snapshots and interpolated on clients, `[Rpc]` methods are checked against per-node authority, and the generator writes
 the change detection, serialization and RPC dispatch (0 bytes allocated per network tick). See
-[Networking](design/networking.md).
+[Networking](networking/networking.md).
 
 ```csharp
 public sealed class Ship : Node3D
@@ -260,7 +260,7 @@ Servers.Get<AudioServer>()!.PlayOneShot(click, bus: "UI");  // fire and forget
 
 The engine ships no sound effects and no synthesiser: bring recordings (`.ogg`, `.wav`, `.mp3`, `.flac`) from CC0
 packs such as [Kenney's](https://kenney.nl/assets) or Freesound filtered to CC0, and set `PitchRandomness` on a stream
-played often so it does not repeat. See [Audio](design/audio.md#sounds-and-generators).
+played often so it does not repeat. See [Audio](audio/audio.md#sounds-and-generators).
 
 ### Localization
 
@@ -278,14 +278,14 @@ Tr.SetLocale("es");                                       // runtime switch: nod
 - `just l10n-extract` (C# via the GetText.NET extractor, RML documents and `[Export(Translatable)]` scene strings →
   `messages.pot` → every `.po` + the `qps` pseudo-locale), `just l10n-compile`, `just l10n-check`, `just l10n-stats`.
 
-See [Localization](design/localization.md).
+See [Localization](localization/localization.md).
 
 ### Logging
 
 `Log` — severity levels (Debug, Info, Warning, Error, Fatal); every message becomes a structured `LogEntry` (UTC time,
 `[Category]`, message, call site) routed to `ILogSink`s: colored console (default), a rotating `FileLogSink` in the
 per-user data folder, a `MemoryLogSink` ring for tools, and the editor link. Filtered-out messages — including
-interpolated `$"..."` ones — allocate nothing. See [Projects & GameHost](design/project-and-gamehost.md).
+interpolated `$"..."` ones — allocate nothing. See [Projects & GameHost](engine/project-and-gamehost.md).
 
 ## Repository layout
 
@@ -325,17 +325,17 @@ mainframe-engine/
 └── Plugins/Spine/               # Spine C# runtime (vendored submodule)
 ```
 
-The layers, assemblies and who owns what are in [Architecture overview](design/architecture-overview.md).
+The layers, assemblies and who owns what are in [Architecture overview](engine/architecture-overview.md).
 
 **Shaders** are Slang sources in `MainframeEngine/Assets/Shaders/` (mesh instances and the object-ID pass, lit Spine,
 the skies, shadow depth passes, the scene grid, screen gizmos and the post-processing stack), compiled to SPIR-V by
 `dotnet build` (`slangc`, with shared includes in `include/`; the committed `.spv` files are the fallback when the
 Vulkan SDK is missing) and loaded at run time through `ContentPaths`. Light/shadow limits come from `limits.json`. After
-editing one, `just shaders` refreshes the committed SPIR-V. See [Shaders](design/shaders.md).
+editing one, `just shaders` refreshes the committed SPIR-V. See [Shaders](shaders/shaders.md).
 
 **Spine:** `Plugins/Spine` is the Spine C# runtime (skeleton data in JSON or binary, skeletal transforms and IK,
 region and mesh attachments, the animation state machine, skins and slots); `SpineNode` draws it
-([Spine](design/spine.md)). It is under the Spine Runtimes License, not MIT (see the README's licence section).
+([Spine](2d/spine.md)). It is under the Spine Runtimes License, not MIT (see the README's licence section).
 
 ## Testing and CI
 
@@ -354,7 +354,7 @@ CI ([`ci.yml`](../.github/workflows/ci.yml)) builds with warnings as errors and 
 Linux, Windows and macOS, `dotnet format`, a shader check (committed SPIR-V matches its sources), the render tests on
 Mesa's lavapipe under Xvfb, and a template smoke test (`dotnet new mfgame`, build, run headless). Docs-only pull
 requests skip all of that (`build/ci-changes.sh`). `ci-success` is the single required check on `main`. See
-[Testing](design/testing.md) and [Build & platforms](design/build-and-platforms.md).
+[Testing](tools/testing.md) and [Build & platforms](export/build-and-platforms.md).
 
 ## Releases and versioning
 
@@ -362,10 +362,10 @@ The version lives only in git tags (`vX.Y.Z`, SemVer, first release **v1.0.0**).
 [`publish.yml`](../.github/workflows/publish.yml) (manual, `main` only) re-runs CI, bumps the patch of the latest
 tag, attaches the Demo zip and the packages to a GitHub Release, and pushes the `MainframeEngine` and
 `MainframeEngine.Templates` packages to nuget.org. `just publish-local` builds the same files locally. The editor
-releases from its own repository. See [Release & versioning](design/release.md).
+releases from its own repository. See [Release & versioning](export/release.md).
 
 ## The docs site
 
 These pages are the repository's Markdown in `docs/`, published with the landing page at
 [engine.mainframe.games](https://engine.mainframe.games/). `just docs` serves it
-locally with live reload; see [Docs site](design/docs-site.md).
+locally with live reload; see [Docs site](tools/docs-site.md).

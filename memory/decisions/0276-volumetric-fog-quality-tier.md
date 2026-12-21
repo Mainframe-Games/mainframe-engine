@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8e (G8e.3 rest)
-- **Docs:** docs/design/post-processing.md#volumetric-fog, docs/design/project-and-gamehost.md,
+- **Docs:** docs/rendering/post-processing.md#volumetric-fog, docs/engine/project-and-gamehost.md,
   memory/plans/2026-11-07-volumetric-fog-quality.md
 
 ## Context

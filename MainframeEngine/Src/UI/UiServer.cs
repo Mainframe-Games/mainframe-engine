@@ -106,7 +106,7 @@ public sealed record UiServerOptions
 }
 
 /// <summary>
-/// The game UI server (docs/design/game-ui.md): owns RmlUi (initialise/shutdown, fonts, the system and file
+/// The game UI server (docs/ui/game-ui.md): owns RmlUi (initialise/shutdown, fonts, the system and file
 /// interfaces), the render interface (<see cref="VulkanUiRenderer"/> on the engine's device, or
 /// <see cref="NullUiRenderer"/> headless), one context per <see cref="UiLayer"/>, input routing, hot reload and the
 /// visual debugger. Registered by <see cref="Engine"/>; nodes reach it through <c>Tree.Servers.Get&lt;UiServer&gt;()</c>.
@@ -295,7 +295,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     /// <summary>
     /// Localization hook: RmlUi's <c>TranslateString</c>, called for every text node RmlUi creates (and for data-bound
     /// text whenever its value changes). Set to the <see cref="UiServerOptions.TextTranslator"/>'s
-    /// <c>TryTranslateMarkup</c> by default (docs/design/localization.md#game-ui-rmlui); replace or clear it to opt out.
+    /// <c>TryTranslateMarkup</c> by default (docs/localization/localization.md#game-ui-rmlui); replace or clear it to opt out.
     /// </summary>
     public UiTranslator? Translator
     {

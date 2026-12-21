@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Rendering;
 
-/// <summary>Conventions from docs/design/coordinate-conventions.md: right-handed, +Y up, camera looks
+/// <summary>Conventions from docs/math/coordinate-conventions.md: right-handed, +Y up, camera looks
 /// down −Z, row vectors (clip = v × View × Proj), Vulkan [0, 1] clip depth, reversed (ADR 0288).</summary>
 public class CameraTests
 {

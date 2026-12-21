@@ -1,4 +1,4 @@
-// The engine's website (docs/design/docs-site.md): a landing page at / (src/pages/index.astro) and, under /docs/, Astro
+// The engine's website (docs/tools/docs-site.md): a landing page at / (src/pages/index.astro) and, under /docs/, Astro
 // Starlight over the repository's Markdown, which scripts/sync-docs.mjs turns into src/content/docs. Deployed to GitHub
 // Pages by .github/workflows/docs.yml.
 import { defineConfig } from 'astro/config';
@@ -8,7 +8,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import starlightSiteGraph from 'starlight-site-graph';
 import remarkMermaid from './src/plugins/remark-mermaid.mjs';
-import { base, repoUrl, version } from './scripts/sync-docs.mjs';
+import { base, listAreas, listRedirects, proposalsFolder, repoUrl, version } from './scripts/sync-docs.mjs';
 
 export default defineConfig({
   site: process.env.DOCS_SITE ?? 'https://engine.mainframe.games',
@@ -26,7 +26,13 @@ export default defineConfig({
     build: { chunkSizeWarningLimit: 4096 },
     // The graph's link matcher (picomatch, inside starlight-site-graph) reads these two from Node's `process`, which
     // a browser does not have.
-    define: { 'process.platform': '"browser"', 'process.version': '"v22.0.0"' },
+    // __DOCS_REDIRECTS__: the old addresses src/pages/docs/design/[name].astro forwards (redirects.json, resolved here
+    // because the built page cannot read the repository).
+    define: {
+      'process.platform': '"browser"',
+      'process.version': '"v22.0.0"',
+      __DOCS_REDIRECTS__: JSON.stringify(listRedirects()),
+    },
   },
   integrations: [
     starlight({
@@ -71,8 +77,9 @@ export default defineConfig({
             { label: 'Brand', slug: 'docs/brand' },
           ],
         },
-        { label: 'Design', items: [{ autogenerate: { directory: 'docs/design' } }] },
-        { label: 'Proposals', collapsed: true, items: [{ autogenerate: { directory: 'docs/proposals' } }] },
+        // One section per engine area: a folder of docs/, labelled by its README.md (its Overview page).
+        ...listAreas().map((area) => ({ label: area.label, collapsed: true, items: [{ autogenerate: { directory: area.route } }] })),
+        { label: 'Proposals', collapsed: true, items: [{ autogenerate: { directory: `docs/${proposalsFolder}` } }] },
       ],
     }),
   ],

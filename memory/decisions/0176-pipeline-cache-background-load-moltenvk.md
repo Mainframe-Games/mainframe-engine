@@ -3,7 +3,7 @@
 - **Date:** 2026-10-09
 - **Status:** accepted
 - **Milestone:** Forest vertical slice, wave 6 (lane PC: startup stall fix)
-- **Spec:** docs/design/gpu-resources.md#pipeline-cache
+- **Spec:** docs/rendering/gpu-resources.md#pipeline-cache
 
 ## Context
 

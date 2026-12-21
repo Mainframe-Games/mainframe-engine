@@ -3,7 +3,7 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// The job system (#242, docs/design/jobs.md): a parallel-for over 1M floats in 64 chunks at 0, 1 and the default worker
+/// The job system (#242, docs/engine/jobs.md): a parallel-for over 1M floats in 64 chunks at 0, 1 and the default worker
 /// count, and the cost of scheduling and completing a one-chunk empty job (the floor under any job). All 0 B.
 /// </summary>
 [MemoryDiagnoser]

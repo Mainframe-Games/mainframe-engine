@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 // Adaptive music on the game thread: the music voice slots (AudioBusInfo.MusicVoices), their lane groups and stream
 // channels, and the playing AdaptiveMusicInstances, which the server updates every frame. See MusicVoice for the audio
-// thread and docs/design/adaptive-music.md.
+// thread and docs/audio/adaptive-music.md.
 public sealed partial class AudioServer
 {
     private readonly List<AdaptiveMusicInstance> _musicInstances = new(8);

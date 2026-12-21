@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-21
 - **Status:** accepted
-- **Docs:** docs/design/color-pipeline.md (Colour-grading LUTs), docs/design/post-processing.md (The profile); issue #307
+- **Docs:** docs/rendering/color-pipeline.md (Colour-grading LUTs), docs/rendering/post-processing.md (The profile); issue #307
 
 ## Context
 

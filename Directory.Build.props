@@ -1,7 +1,7 @@
 <Project>
   <!--
     Shared build settings for every project in the repo. Project files only add what is unique to
-    them (TFM, output type, references). See docs/design/build-and-platforms.md.
+    them (TFM, output type, references). See docs/export/build-and-platforms.md.
   -->
 
   <PropertyGroup>
@@ -29,7 +29,7 @@
   </PropertyGroup>
 
   <!--
-    NuGet packages (docs/design/distribution-nuget.md): only the engine (MainframeEngine.csproj) and the templates opt in
+    NuGet packages (docs/export/distribution-nuget.md): only the engine (MainframeEngine.csproj) and the templates opt in
     with IsPackable=true; the generator, spine-csharp and mf-l10n ship inside the engine package.
   -->
   <PropertyGroup>

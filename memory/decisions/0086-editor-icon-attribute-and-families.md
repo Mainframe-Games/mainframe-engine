@@ -3,7 +3,7 @@
 - **Date:** 2026-10-05
 - **Status:** accepted
 - **Milestone:** M10 (lane m10c-icons)
-- **Spec:** docs/design/editor.md#icons, docs/design/scene-serialization.md#source-generator
+- **Spec:** docs/design/editor.md#icons, docs/assets/scene-serialization.md#source-generator
 
 ## Decisions
 

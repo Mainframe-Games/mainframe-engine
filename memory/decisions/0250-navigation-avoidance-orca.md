@@ -3,7 +3,7 @@
 - **Date:** 2026-11-06
 - **Status:** accepted
 - **Milestone:** G3b (part: G3.7)
-- **Docs:** docs/design/navigation.md#avoidance-g37, memory/plans/2026-11-06-navigation-avoidance-g3-7.md
+- **Docs:** docs/navigation/navigation.md#avoidance-g37, memory/plans/2026-11-06-navigation-avoidance-g3-7.md
 
 ## Context
 

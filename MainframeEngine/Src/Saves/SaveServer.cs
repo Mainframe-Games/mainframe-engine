@@ -31,7 +31,7 @@ namespace MainframeEngine;
 /// <para>
 /// Call the methods from the main thread. Storage is touched by one thread at a time (a lock around every call).
 /// <see cref="Process"/> allocates nothing while idle. <see cref="Dispose"/> (engine close) waits up to five seconds for
-/// queued writes, so a quit right after <see cref="SaveAsync{T}"/> still saves. See docs/design/project-and-gamehost.md.
+/// queued writes, so a quit right after <see cref="SaveAsync{T}"/> still saves. See docs/engine/project-and-gamehost.md.
 /// </para>
 /// </remarks>
 public sealed partial class SaveServer : IFrameServer

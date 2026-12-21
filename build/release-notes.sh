@@ -4,7 +4,7 @@
 # fixed order, each bullet "* <title> by @<user> (#<n>)". New Contributors and Full Changelog are kept as generated.
 #   build/release-notes.sh <tag> [target-commitish] [previous-tag]
 # The tag need not exist yet. Without a previous tag GitHub picks the latest release. Repository: $GITHUB_REPOSITORY,
-# else the checkout's. Requires gh (authenticated). See docs/design/release.md#release-notes.
+# else the checkout's. Requires gh (authenticated). See docs/export/release.md#release-notes.
 set -euo pipefail
 
 tag="${1:?usage: build/release-notes.sh <tag> [target-commitish] [previous-tag]}"

@@ -3,8 +3,8 @@
 - **Date:** 2026-10-09
 - **Status:** accepted (implemented on `forest/p`, forest slice: the foundation for SSAO and TAA)
 - **Milestone:** Gameplay toolkit G6.6 / G8d.8 (their shared foundation); ahead of M11
-- **Spec:** docs/design/future/rendering-features.md (G6.6 SSAO), docs/design/forest.md (G8d.8 TAA);
-  current state in docs/design/post-processing.md, color-pipeline.md and vulkan-renderer.md
+- **Spec:** docs/design/future/rendering-features.md (G6.6 SSAO), docs/tools/forest.md (G8d.8 TAA);
+  current state in docs/rendering/post-processing.md, color-pipeline.md and vulkan-renderer.md
 
 ## Context
 
@@ -92,7 +92,7 @@ beyond ±4 on `tree-forest`; equal-depth ties, cutout edge pixels, a code value 
 
 ## Consequences
 
-- SSAO (lane S) and TAA (lane T) are effects on this stack; docs/design/post-processing.md has their integration guide.
+- SSAO (lane S) and TAA (lane T) are effects on this stack; docs/rendering/post-processing.md has their integration guide.
 - Every shader including `frame.slang` was recompiled for the new block layout (goldens unchanged).
 - The fragment stage uses 14 images and 11 samplers (terrain splat: 15 and 12) of MoltenVK's 16.
 - `FxaaPass` became `FxaaEffect`; `AutoExposure`, `GlowEffect` and `LightShafts` derive from `PostEffect`; the renderer

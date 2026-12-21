@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    mf-export (G5, docs/design/game-export.md#headless-export-cli-just-ci): exports a game's project.mfproj presets from
+    mf-export (G5, docs/export/game-export.md#headless-export-cli-just-ci): exports a game's project.mfproj presets from
     the command line (just package-game, CI), with the same ExportRunner as the editor's File › Export. The MainframeEngine
     package carries it in tools/mf-export (managed files + runtimeconfig, like mf-l10n); MainframeExportTool names it.
       dotnet run - -project Tools/MainframeEngine.Export.Cli -c Release - - - -project <dir> - -preset "<name>"

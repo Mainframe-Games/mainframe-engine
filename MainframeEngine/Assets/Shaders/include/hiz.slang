@@ -1,4 +1,4 @@
-// Hierarchical screen-space ray tracing (ADR 0299, docs/design/water.md#screen-space-reflections): a view-space ray is
+// Hierarchical screen-space ray tracing (ADR 0299, docs/worlds/water.md#screen-space-reflections): a view-space ray is
 // projected to the screen and walked over a minimum-depth (Hi-Z) chain of linear view depths in metres. Water traces
 // its scene copy's alpha (water_scene.slang); opaque PBR traces the prepass depth pyramid (ssr.slang). The depth source
 // is generic (IHizDepth), with levels numbered as the water copy's: level 0 is full resolution, level 1 half.

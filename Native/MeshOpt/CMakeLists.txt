@@ -1,7 +1,7 @@
 # mfmeshopt: mesh simplification for generated levels of detail through meshoptimizer 1.3 (external/meshoptimizer,
 # MIT), compiled static and hidden, as ONE shared library:
 #   Windows: mfmeshopt.dll   Linux: libmfmeshopt.so   macOS: libmfmeshopt.dylib
-# Only `mfmeshopt_*` is exported. Public header: include/mfmeshopt.h. Design: docs/design/natives.md, ADR 0256.
+# Only `mfmeshopt_*` is exported. Public header: include/mfmeshopt.h. Design: docs/export/natives.md, ADR 0256.
 cmake_minimum_required(VERSION 3.25)
 
 project(mfmeshopt VERSION 1.0 LANGUAGES C CXX)

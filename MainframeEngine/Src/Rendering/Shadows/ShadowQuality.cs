@@ -2,7 +2,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The shadow budget of a project (<c>project.mfproj</c> <c>rendering.shadows</c>, <see cref="RenderServer.ShadowQuality"/>).
-/// Each level maps to <see cref="ShadowQualitySettings"/> (docs/design/shadow-system.md#quality-levels).
+/// Each level maps to <see cref="ShadowQualitySettings"/> (docs/rendering/shadow-system.md#quality-levels).
 /// </summary>
 public enum ShadowQuality
 {

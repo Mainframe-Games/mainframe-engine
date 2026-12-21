@@ -3,7 +3,7 @@ using MainframeEngine.RenderTests.Host;
 namespace MainframeEngine.RenderTests;
 
 /// <summary>
-/// The public compute API (docs/design/compute.md, GPU-driven rendering phase 1): a pass's results read back on the main
+/// The public compute API (docs/shaders/compute.md, GPU-driven rendering phase 1): a pass's results read back on the main
 /// thread <see cref="IVulkanContext.MaxFramesInFlight"/> frames later; passes that read what earlier ones wrote (in the same
 /// stage and across stages) see it, with the validation gate clean; passes and readback allocate nothing per frame; and a
 /// removed pass's buffers and kernel outlive the frames still using them. The scenes check themselves

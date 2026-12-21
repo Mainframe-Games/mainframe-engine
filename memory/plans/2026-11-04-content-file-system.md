@@ -1,10 +1,10 @@
 # Plan: Content file system (G19 phase 1)
 
 **Status:** done (2026-11-04)
-**Docs:** [Proposal: Protected exports](../../docs/design/protected-exports.md) (accepted 2026-11-04; "Content
+**Docs:** [Proposal: Protected exports](../../docs/export/protected-exports.md) (accepted 2026-11-04; "Content
 file system (phase 1)", phase 1 scenarios and task list), [ADR 0239](../decisions/0239-protected-exports.md),
-[Mobile → platform layer](../../docs/design/future/mobile.md#platform-layer-and-project-structure) (`IContentFileSystem`),
-[Asset pipeline](../../docs/design/asset-pipeline.md), [Testing](../../docs/design/testing.md)
+[Mobile → platform layer](../../docs/proposals/mobile.md#platform-layer-and-project-structure) (`IContentFileSystem`),
+[Asset pipeline](../../docs/assets/asset-pipeline.md), [Testing](../../docs/tools/testing.md)
 **Started:** 2026-11-04
 
 ## Goal
@@ -104,7 +104,7 @@ paths bypass the mounts" becomes "paths outside every mount read the disk" (`Pat
   `SteamworksLoader`), unless the line carries `disk-io:`. The message lists every `file:line`. Verified by: it passes,
   and it fails when a `File.ReadAllBytes` is added to `Texture2D` (checked once by hand, then reverted).
 - [x] **Docs.**
-  - `docs/design/asset-pipeline.md` gets a "Content file system" section: the API, mounts anchored at a directory, the
+  - `docs/assets/asset-pipeline.md` gets a "Content file system" section: the API, mounts anchored at a directory, the
     disk fallthrough, `disk-io:`, and what is not content.
   - AGENTS.md: "Load content with `ContentPaths.Resolve`" becomes "read content through `ContentFiles`", and
     `Src/Core/Content/` goes into Project Structure.

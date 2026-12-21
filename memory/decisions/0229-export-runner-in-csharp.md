@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/game-export.md, docs/design/release.md#games, docs/design/editor.md#export
+- **Docs:** docs/export/game-export.md, docs/export/release.md#games, docs/design/editor.md#export
 
 ## Context
 

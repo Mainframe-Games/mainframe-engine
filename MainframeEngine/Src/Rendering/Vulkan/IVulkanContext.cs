@@ -164,7 +164,7 @@ public interface IVulkanContext
 
     /// <summary>
     /// Exposure multiplier applied to the HDR scene before tonemapping (1 = neutral). See
-    /// docs/design/color-pipeline.md.
+    /// docs/rendering/color-pipeline.md.
     /// </summary>
     float Exposure { get; set; }
 
@@ -235,7 +235,7 @@ public interface IVulkanContext
     /// True when the device samples <paramref name="format"/> with linear filtering in optimal tiling
     /// (<c>SAMPLED_IMAGE</c> and <c>SAMPLED_IMAGE_FILTER_LINEAR</c>), and, for the BC formats, <c>textureCompressionBC</c> is
     /// enabled. Cached per format. Block-compressed textures check this before upload and fall back to RGBA8 decoded on the
-    /// CPU (docs/design/texture-compression.md).
+    /// CPU (docs/assets/texture-compression.md).
     /// </summary>
     bool SupportsSampledFormat(Format format);
 }

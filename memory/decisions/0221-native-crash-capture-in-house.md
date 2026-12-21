@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/crash-reporting.md#native-crashes-on-desktop
+- **Docs:** docs/tools/crash-reporting.md#native-crashes-on-desktop
 
 ## Context
 

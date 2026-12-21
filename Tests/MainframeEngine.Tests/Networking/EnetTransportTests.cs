@@ -77,7 +77,7 @@ public sealed class EnetTransportTests
         }
     }
 
-    // Known issue (docs/design/networking.md): on macOS a host bound to an IPv4 literal never sees the connection,
+    // Known issue (docs/networking/networking.md): on macOS a host bound to an IPv4 literal never sees the connection,
     // with SetHost or SetIP (the native uses dual-stack IPv6 sockets). Kept as a reproduction.
     [Fact(Skip = "Known issue: explicit IPv4 bind address does not accept connections (dual-stack ENet native)")]
     public void AServerBoundToAnExplicitIPv4AddressAcceptsClients()

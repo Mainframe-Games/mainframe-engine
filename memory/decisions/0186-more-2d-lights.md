@@ -3,7 +3,7 @@
 - **Date:** 2026-10-11
 - **Status:** accepted
 - **Milestone:** Crash Site Defense art polish
-- **Docs:** docs/design/canvas.md#lights-adr-0117
+- **Docs:** docs/2d/canvas.md#lights-adr-0117
 
 ## Context
 

@@ -17,7 +17,7 @@ public enum Gait : byte
 }
 
 /// <summary>
-/// How a procedural gait moves (G1g, <c>docs/design/future/procedural-animation.md</c>): numbers in metres, degrees and
+/// How a procedural gait moves (G1g, <c>docs/proposals/procedural-animation.md</c>): numbers in metres, degrees and
 /// seconds for a <see cref="ReferenceLegLength"/> leg, scaled to each rig by Froude similarity (speeds by √(leg / reference),
 /// cadence by √(reference / leg), lengths by leg / reference), so one style fits a child and an adult. A cycle is two steps.
 /// </summary>

@@ -4,7 +4,7 @@ using VkBufferHandle = Silk.NET.Vulkan.Buffer;
 namespace MainframeEngine;
 
 /// <summary>
-/// The render server's compute passes (docs/design/compute.md): per <see cref="ComputeStage"/>, the passes in the order
+/// The render server's compute passes (docs/shaders/compute.md): per <see cref="ComputeStage"/>, the passes in the order
 /// added, their descriptor sets per frame slot, the barriers their declared access needs, and the readback ring.
 /// Main (render) thread only; steady-state frames allocate nothing.
 /// </summary>

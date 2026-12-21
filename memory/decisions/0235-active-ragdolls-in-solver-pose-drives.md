@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-03
 - **Status:** accepted
-- **Docs:** docs/design/physics-joints.md#active-ragdolls, memory/decisions/0234-engine-owned-jitter2-constraints.md
+- **Docs:** docs/physics/physics-joints.md#active-ragdolls, memory/decisions/0234-engine-owned-jitter2-constraints.md
 
 ## Context
 

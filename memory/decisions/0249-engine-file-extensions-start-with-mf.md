@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-06
 - **Status:** accepted
-- **Docs:** docs/design/asset-pipeline.md#file-extensions, memory/plans/2026-11-06-mf-file-extensions.md
+- **Docs:** docs/assets/asset-pipeline.md#file-extensions, memory/plans/2026-11-06-mf-file-extensions.md
 
 ## Context
 

@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Where a texture's block-compressed levels come from when it is uploaded for a slot (ADR 0301,
-/// docs/design/texture-compression.md): a KTX2 file as stored, an export's cooked file for the slot, the per-machine
+/// docs/assets/texture-compression.md): a KTX2 file as stored, an export's cooked file for the slot, the per-machine
 /// <see cref="TextureCache"/>, an encode a scene load already ran on a worker (<see cref="ImagePrefetch"/>), or an encode
 /// now. Null means "upload RGBA8 as before": no compression asked for, the slot cannot hold the format, the encoder is
 /// missing, or the device cannot sample the format and the source pixels are at hand.

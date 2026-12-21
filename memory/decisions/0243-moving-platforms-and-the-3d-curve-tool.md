@@ -3,7 +3,7 @@
 - **Date:** 2026-11-05
 - **Status:** accepted
 - **Milestone:** G13 (G13.1 rest, G13.5, G13.6, G13.8)
-- **Docs:** docs/design/paths.md (the proposal moved into it), docs/design/physics.md
+- **Docs:** docs/navigation/paths.md (the proposal moved into it), docs/physics/physics.md
 
 ## Context
 

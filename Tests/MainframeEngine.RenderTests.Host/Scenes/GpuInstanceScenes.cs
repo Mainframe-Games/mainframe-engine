@@ -6,7 +6,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// <c>gpu-instances</c> (docs/design/compute.md#gpu-instance-sources): a <see cref="MultiMeshInstance3D"/> whose
+/// <c>gpu-instances</c> (docs/shaders/compute.md#gpu-instance-sources): a <see cref="MultiMeshInstance3D"/> whose
 /// <see cref="MultiMesh.GpuInstances"/> a compute pass writes. Ten box slots stand in a row; every frame a pass clears the
 /// count and <c>instances.comp.slang</c> appends slots 1, 4 and 7 (3 of 10) to the list, moved along X by an offset, and
 /// to the previous list by last frame's offset. The scene checks the count read back (3), the indirect draws of the last

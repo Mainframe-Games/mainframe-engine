@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** accepted
-- **Docs:** docs/design/coordinate-conventions.md#depth, memory/plans/2026-12-05-reversed-z.md; supersedes item 3 of
+- **Docs:** docs/math/coordinate-conventions.md#depth, memory/plans/2026-12-05-reversed-z.md; supersedes item 3 of
   [ADR 0004](0004-renderer-stabilization-defaults.md)
 
 ## Context

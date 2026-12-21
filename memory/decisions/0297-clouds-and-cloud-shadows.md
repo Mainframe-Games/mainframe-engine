@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted
-- **Docs:** docs/design/clouds.md, docs/design/sky.md#clouds-adr-0297, docs/design/lighting.md
+- **Docs:** docs/rendering/clouds.md, docs/rendering/sky.md#clouds-adr-0297, docs/rendering/lighting.md
 
 ## Context
 
@@ -11,7 +11,7 @@ The physical sky (ADR 0154) had no clouds, and nothing in the engine could stand
 over an archipelago seen from a high strategy camera, and its storm could only thicken the fog and dim the sun. It asked
 for clouds a game animates from clear to overcast, lit by the sun and the moon, whose shadows move over the ground, and
 that work from the ground and from 2000 m above them. The proposal (PR #266, `docs/design/future/volumetric-clouds.md`,
-now `docs/design/clouds.md`) took two tiers and a shared field; the owner's brief took its recommended answers and set
+now `docs/rendering/clouds.md`) took two tiers and a shared field; the owner's brief took its recommended answers and set
 the cost targets: the Layer tier ≤ 0.1 ms in the sky and ≤ 0.1 ms of shadow, the Volumetric tier ≤ 1.5 ms, on the M5 at
 3024 × 1898.
 
@@ -82,7 +82,7 @@ Facts of the engine that shaped it:
   image (#259, binding 10) brings the images to 16, the baseline's limit: the next set-0 image needs room made first.
 - Every lit shader pays one bilinear tap per directional light while a world has clouds, and nothing without them.
 - The shadow follows the 2D field: it matches the Volumetric tier's coverage, not its 3D detail.
-- The cost targets are not met on the measuring machine (`docs/design/clouds.md#cost`, measured on a GPU shared with
+- The cost targets are not met on the measuring machine (`docs/rendering/clouds.md#cost`, measured on a GPU shared with
   other render runs): the Layer tier adds about 0.5 ms to the sky and 0.35 ms of shadow at 3024 × 1898, the Volumetric
   tier about 2.1–2.5 ms, where one full-resolution pass (the tonemap) measures 0.8–0.9 ms. Each tier is within about a
   pass or two of that floor; a quiet re-measure is a human check. `RenderServer.VolumetricCloudsGpuMilliseconds` reports

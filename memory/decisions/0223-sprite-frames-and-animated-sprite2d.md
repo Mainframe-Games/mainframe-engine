@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/animated-sprites.md (from the proposal docs/design/future/2d-content.md, G2a)
+- **Docs:** docs/2d/animated-sprites.md (from the proposal docs/design/future/2d-content.md, G2a)
 
 ## Context
 

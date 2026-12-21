@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-28
 - **Status:** accepted
-- **Docs:** docs/design/tile-maps.md#editor, docs/design/editor.md
+- **Docs:** docs/2d/tile-maps.md#editor, docs/design/editor.md
 
 ## Context
 

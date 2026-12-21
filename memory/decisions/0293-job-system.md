@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Status:** accepted
-- **Docs:** docs/design/jobs.md, docs/design/navigation.md#async-queries-g310, memory/plans/2026-12-10-job-system.md
+- **Docs:** docs/engine/jobs.md, docs/navigation/navigation.md#async-queries-g310, memory/plans/2026-12-10-job-system.md
 
 ## Context
 

@@ -5,7 +5,7 @@
 //   b3 point-light cubes holding linear distance / range (SamplerCubeShadow[MAX_SHADOW_POINT], immutable comparison)
 //   b4 the cascade array's comparison sampler, b5 its point sampler (PCSS's blocker search; both immutable; ADR 0167)
 // Six images and seven samplers in all (the material adds one sampler, set 0 four or five images): see
-// docs/design/shadow-system.md#descriptor-set for the fragment-stage budget.
+// docs/rendering/shadow-system.md#descriptor-set for the fragment-stage budget.
 // Define SHADOW_SET before including to override the set (default 1: the shared sets are 0 = frame, 1 = shadows).
 // Needs frame.slang (the camera's view matrix selects the cascade); brings in contact_shadows.slang (set 0, binding 6).
 #pragma once

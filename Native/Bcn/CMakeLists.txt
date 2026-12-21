@@ -2,7 +2,7 @@
 # Unlicense: the portable bc7enc, rgbcx and bc7decomp only; its Apache-2.0 bc7e.ispc is not built), compiled static and
 # hidden, as ONE shared library:
 #   Windows: mfbcn.dll   Linux: libmfbcn.so   macOS: libmfbcn.dylib
-# Only `mfbcn_*` is exported. Public header: include/mfbcn.h. Design: docs/design/natives.md, ADR 0301.
+# Only `mfbcn_*` is exported. Public header: include/mfbcn.h. Design: docs/export/natives.md, ADR 0301.
 cmake_minimum_required(VERSION 3.25)
 
 project(mfbcn VERSION 1.0 LANGUAGES C CXX)

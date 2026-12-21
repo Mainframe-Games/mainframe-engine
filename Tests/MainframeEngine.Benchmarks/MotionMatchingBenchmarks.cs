@@ -3,7 +3,7 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Motion matching's search (G1g.4b, docs/design/animation.md#motion-matching-search-g1g4b): one brute-force search
+/// Motion matching's search (G1g.4b, docs/animation/animation.md#motion-matching-search-g1g4b): one brute-force search
 /// (<see cref="MotionDatabase.Search"/>) of a database of 10 k, 100 k and 500 k frames (about 3, 28 and 139 minutes at
 /// 60 Hz), its features drifting smoothly (seeded) like recorded motion's; the query is a frame's features with noise, so early-out
 /// works as it would mid-walk; the search starts from the cost of carrying on (the next frame), as playback's does. The budget is 0.1 ms at 100 k frames.

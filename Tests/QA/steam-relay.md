@@ -1,6 +1,6 @@
 # Steam relay sockets: manual QA
 
-`SteamSocketsTransport` (docs/design/networking.md#steam-relay-sockets) is unit-tested over a fake Steam
+`SteamSocketsTransport` (docs/networking/networking.md#steam-relay-sockets) is unit-tested over a fake Steam
 (`SteamSocketsTransportTests`). A real relay join cannot run in CI or on one machine with one account: one Steam
 account cannot relay-connect to itself. Run this before a release that touches `SteamSocketsTransport`, the
 `SteamworksSockets` shim or `SteamSocketsApi`, and after refreshing Facepunch.Steamworks or the `steam_api` natives.

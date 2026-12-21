@@ -3,8 +3,8 @@
 - **Date:** 2026-10-09
 - **Status:** accepted (implemented on `forest/sh`, forest slice wave 5)
 - **Milestone:** Gameplay toolkit G8e.2 (ADR 0164's plan)
-- **Spec:** docs/design/forest.md#visual-quality-g8e (the proposal, since removed); current state in
-  docs/design/shadow-system.md#shadow-quality-g8e2
+- **Spec:** docs/tools/forest.md#visual-quality-g8e (the proposal, since removed); current state in
+  docs/rendering/shadow-system.md#shadow-quality-g8e2
 
 ## Context
 
@@ -60,7 +60,7 @@ far shadow, within the binding budget and opt-in so existing scenes and goldens 
 
 - `just forest-bench` at 1920 × 1080 (Apple M5, busy machine, interleaved runs): p50 15.4 → 14.1–15.4 ms, p99
   24.2–25.7 → 23.9–28.8 ms, shadow pass 2.1 → 3.7–4.0 ms GPU. The depth prepass the contact shadows turn on pays for
-  PCSS; the frame stays within noise of before (docs/design/forest.md#performance). Every cascade every frame would cost
+  PCSS; the frame stays within noise of before (docs/tools/forest.md#performance). Every cascade every frame would cost
   15 ms of shadows.
 - Defaults unchanged: every existing golden matches; `ShadowFilter.Pcss` without an angular size is the Poisson path.
 - `ShadowUniforms` grows to 1840 B (appended: far map, far params, cascade depth ranges, PCSS, contact); `MaxShadowPasses`

@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// A 3×3 linear transform stored as three column vectors: the images of the X, Y and Z unit axes (rotation
-/// and scale). <c>-Z</c> is forward, <c>+Y</c> is up (see docs/design/coordinate-conventions.md).
+/// and scale). <c>-Z</c> is forward, <c>+Y</c> is up (see docs/math/coordinate-conventions.md).
 /// </summary>
 public struct Basis : IEquatable<Basis>
 {

@@ -3,11 +3,11 @@
 - **Date:** 2026-10-08
 - **Status:** accepted (design only; no code yet)
 - **Milestone:** Gameplay toolkit G8e
-- **Spec:** docs/design/forest.md#visual-quality-g8e (the proposal, since removed); frame diagram docs/images/forest-visual-quality-frame.svg
+- **Spec:** docs/tools/forest.md#visual-quality-g8e (the proposal, since removed); frame diagram docs/images/forest-visual-quality-frame.svg
 
 ## Context
 
-The forest slice ([forest.md](../../docs/design/forest.md), [ADR 0155](0155-curve3d-river3d-forest-project.md)) is
+The forest slice ([forest.md](../../docs/tools/forest.md), [ADR 0155](0155-curve3d-river3d-forest-project.md)) is
 playable. Brogan, 2026-10-08: "I want the forest level to look like it was made in Unreal Engine." Its reference shots
 show flat shade under the canopy (ambient is the sky's irradiance by normal only), 2 × 1024² sun shadows to 60 m with a
 fixed filter, screen-space shafts only from visible sky, single-leaf cards, no refraction or SSR, a ribbon fall, hard

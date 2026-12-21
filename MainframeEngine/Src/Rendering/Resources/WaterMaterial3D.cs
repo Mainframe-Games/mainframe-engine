@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The built-in water material (G8c, ADR 0159): flowing ripples, sky reflection, sun glints, depth colour and foam for
-/// <see cref="River3D"/> ribbons and terrain ponds. By default it is the low-tier look of docs/design/future/water.md: the
+/// <see cref="River3D"/> ribbons and terrain ponds. By default it is the low-tier look of docs/proposals/water.md: the
 /// surface is alpha-blended over what lies behind it and drawn after the opaques. With <see cref="RefractionEnabled"/>
 /// (ADR 0173) it reads the view's scene copy instead: refraction, the true column, caustics and screen-space reflections.
 /// </summary>

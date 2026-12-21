@@ -3,9 +3,9 @@
 - **Date:** 2026-10-09
 - **Status:** accepted (implemented on `forest/fo`, finished on `forest/fo2`, forest slice wave 6)
 - **Milestone:** Gameplay toolkit G8e.5 (ADR 0164's plan)
-- **Spec:** docs/design/forest.md#visual-quality-g8e (the proposal, since removed),
-  docs/design/procedural-trees.md#changes-from-the-proposal (`TreeImpostor`); current state in docs/design/procedural-trees.md#foliage-quality-adr-0172
-  and docs/design/materials-and-meshes.md (FoliageMaterial3D, ImpostorMaterial3D, Texture2D)
+- **Spec:** docs/tools/forest.md#visual-quality-g8e (the proposal, since removed),
+  docs/worlds/procedural-trees.md#changes-from-the-proposal (`TreeImpostor`); current state in docs/worlds/procedural-trees.md#foliage-quality-adr-0172
+  and docs/rendering/materials-and-meshes.md (FoliageMaterial3D, ImpostorMaterial3D, Texture2D)
 
 ## Context
 

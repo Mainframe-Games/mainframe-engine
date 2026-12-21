@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local build of the native libraries (macOS / Linux). Windows: see docs/design/natives.md.
+# Local build of the native libraries (macOS / Linux). Windows: see docs/export/natives.md.
 #
 #   Native/build.sh [--build-dir DIR] [--stage] [cmake args...]
 #
@@ -40,7 +40,7 @@ case "$(uname -s)" in
 		libs=(libenet.so libmfrmlui.so libmfsvg.so libmfmeshopt.so libmfbcn.so)
 		;;
 	*)
-		echo "Unsupported host: $(uname -s). On Windows use the commands in docs/design/natives.md." >&2
+		echo "Unsupported host: $(uname -s). On Windows use the commands in docs/export/natives.md." >&2
 		exit 1
 		;;
 esac

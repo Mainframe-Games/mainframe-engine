@@ -1,9 +1,9 @@
 # Plan: GPU particles, phase 3 — sorting, manual emission, GPU by default
 
 **Status:** in progress
-**Docs:** [GPU particles proposal](../../docs/design/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 3 of its task
-list: "Sorting", "Passes per frame", the phase 3 scenarios), [3D particles](../../docs/design/particles-3d.md),
-[Compute](../../docs/design/compute.md), [ADR 0303](../decisions/0303-gpu-particle-simulation.md)
+**Docs:** [GPU particles proposal](../../docs/rendering/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 3 of its task
+list: "Sorting", "Passes per frame", the phase 3 scenarios), [3D particles](../../docs/rendering/particles-3d.md),
+[Compute](../../docs/shaders/compute.md), [ADR 0303](../decisions/0303-gpu-particle-simulation.md)
 **Started:** 2026-12-20
 **Follows:** [phase 2](2026-12-20-gpu-particles-phase-2.md) (PR #319)
 
@@ -129,8 +129,8 @@ opt-in for emitters gameplay reads.
   L(L + 3) / 2 + 1 for padded sizes from 1,024 to 1,048,576. A pure helper lists the (k, j, mode) passes. Verified
   by: `just test`.
 - [x] 9. **Docs.**
-  - `docs/design/particles-3d.md`: sorting, manual emission and the default, and the new tests.
-  - `docs/design/compute.md`, if it lists the particle phases.
+  - `docs/rendering/particles-3d.md`: sorting, manual emission and the default, and the new tests.
+  - `docs/shaders/compute.md`, if it lists the particle phases.
   - In the proposal's task list, phase 3 as built.
   - The `AGENTS.md` particles line.
 

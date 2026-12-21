@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>
-/// <see cref="ComputePass"/>'s setup checks without a GPU (docs/design/compute.md): every kernel slot bound by name, no
+/// <see cref="ComputePass"/>'s setup checks without a GPU (docs/shaders/compute.md): every kernel slot bound by name, no
 /// unknown names, push data of the kernel's size and at most 128 bytes, and no <see cref="ComputeAccess.Read"/> binding on
 /// a slot the kernel can write.
 /// </summary>

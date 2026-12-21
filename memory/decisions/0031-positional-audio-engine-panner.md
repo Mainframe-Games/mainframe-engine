@@ -6,7 +6,7 @@
 
 ## Context
 
-The proposal (`docs/design/future/audio.md`, now `docs/design/audio.md`) planned each positional voice as a
+The proposal (`docs/design/future/audio.md`, now `docs/audio/audio.md`) planned each positional voice as a
 `SurroundPlayer` with a one-speaker `SurroundConfiguration` at the origin, `ListenerPosition` set from the emitter's
 listener-space direction, `RolloffFactor = 0`, engine attenuation through `Volume`, and listed items to verify:
 whether panning is interpolated and whether recalculation allocates. Measured on SoundFlow 1.4.1 with exactly that

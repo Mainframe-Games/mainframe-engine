@@ -3,7 +3,7 @@
 - **Date:** 2026-10-20
 - **Status:** accepted
 - **Milestone:** —
-- **Docs:** docs/design/physics.md
+- **Docs:** docs/physics/physics.md
 - **Supersedes:** the "areas never detect areas" clause of [ADR 0021](0021-collision-layer-semantics.md)
 
 ## Context

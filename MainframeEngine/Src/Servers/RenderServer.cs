@@ -336,7 +336,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     } = 1f;
 
     /// <summary>
-    /// Texture mip streaming (ADR 0302, docs/design/texture-streaming.md; <c>rendering.textureStreaming</c>; off by
+    /// Texture mip streaming (ADR 0302, docs/rendering/texture-streaming.md; <c>rendering.textureStreaming</c>; off by
     /// default): KTX2 textures with stored mips (their own files, an export's cooked files, the texture cache) and
     /// block-compressed terrain layer arrays load their tail with the scene and stream finer levels as the camera needs
     /// them, under <see cref="TextureBudgetMB"/>. Set it before the scene loads; turned off, streamed textures fill in
@@ -586,7 +586,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     public int SkinnedInstances => _meshes?.Skinner?.LastDispatchCount ?? 0;
 
     /// <summary>
-    /// Adds <paramref name="pass"/> to <paramref name="stage"/> (docs/design/compute.md): it runs every frame after the passes
+    /// Adds <paramref name="pass"/> to <paramref name="stage"/> (docs/shaders/compute.md): it runs every frame after the passes
     /// added before it, until <see cref="RemoveComputePass"/>. Its kernel's pipeline and its buffers are created now. A
     /// later change to its bindings is picked up before the next frame.
     /// </summary>

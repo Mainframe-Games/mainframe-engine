@@ -4,7 +4,7 @@ using MainframeEngine;
 namespace Demo;
 
 /// <summary>
-/// A guard walking a patrol route by the carrot recipe in 3D (docs/design/paths.md): the route's "Carrot" follower is put
+/// A guard walking a patrol route by the carrot recipe in 3D (docs/navigation/paths.md): the route's "Carrot" follower is put
 /// <see cref="LookAhead"/> metres past the guard's closest point, found with the hinted query near where it was last
 /// frame, and the guard (a <see cref="CharacterBody3D"/>) walks toward it with gravity, so it rounds obstacles' corners
 /// and climbs steps a free path would not.

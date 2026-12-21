@@ -45,7 +45,7 @@ internal static class EnetLibrary
                 {
                     throw new DllNotFoundException(
                         $"ENet native library '{NativeFileName}' not found for {RuntimeInformation.RuntimeIdentifier}. " +
-                        "It ships from MainframeEngine/runtimes/<rid>/native (see docs/design/natives.md).", e);
+                        "It ships from MainframeEngine/runtimes/<rid>/native (see docs/export/natives.md).", e);
                 }
 
                 if (!initialized)

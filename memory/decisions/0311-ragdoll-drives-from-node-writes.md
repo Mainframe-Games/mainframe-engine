@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-20
 - **Status:** accepted
-- **Docs:** docs/design/physics-joints.md (Ragdoll drives and partial simulation), docs/design/animation.md (Runtime IK:
+- **Docs:** docs/physics/physics-joints.md (Ragdoll drives and partial simulation), docs/animation/animation.md (Runtime IK:
   `TwoBoneIk3D`), memory/plans/2026-12-20-procedural-hit-reactions.md; issue #313
 
 ## Context

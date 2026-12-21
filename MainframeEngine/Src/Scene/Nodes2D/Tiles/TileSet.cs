@@ -153,7 +153,7 @@ public sealed class TileSet : Resource
 
     /// <summary>
     /// Godot's half-texel UV inset, kept for compatibility; tile edges are protected by
-    /// <see cref="TileSetAtlasSource.UseTexturePadding"/> instead (docs/design/tile-maps.md).
+    /// <see cref="TileSetAtlasSource.UseTexturePadding"/> instead (docs/2d/tile-maps.md).
     /// </summary>
     [Export]
     public bool UvClipping

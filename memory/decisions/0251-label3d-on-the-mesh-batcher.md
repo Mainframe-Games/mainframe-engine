@@ -3,7 +3,7 @@
 - **Date:** 2026-11-06
 - **Status:** accepted
 - **Milestone:** G11 (parts: G11.1, G11.2, G11.3)
-- **Docs:** docs/design/world-space-ui.md, memory/plans/2026-11-06-world-space-ui-g11.md
+- **Docs:** docs/ui/world-space-ui.md, memory/plans/2026-11-06-world-space-ui-g11.md
 
 ## Context
 

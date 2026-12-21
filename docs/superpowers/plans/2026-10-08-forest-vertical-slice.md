@@ -14,10 +14,10 @@
 **Budget:** stop launching new lanes at 50% weekly usage (`get_usage`), finish the lanes in flight, then hand over.
 
 **Specs:**
-- `docs/design/future/terrain.md` (G8a)
-- `docs/design/procedural-trees.md` (G8b; the proposal it was, since removed)
-- `docs/design/future/water.md` (G8c)
-- `docs/design/forest.md` (G8d; the proposal moved there when it shipped)
+- `docs/proposals/terrain.md` (G8a)
+- `docs/worlds/procedural-trees.md` (G8b; the proposal it was, since removed)
+- `docs/proposals/water.md` (G8c)
+- `docs/tools/forest.md` (G8d; the proposal moved there when it shipped)
 - `docs/design/future/rendering-features.md` (G6.1/G6.2)
 - ADR 0149
 

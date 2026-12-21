@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Status:** accepted
-- **Docs:** docs/design/post-processing.md (Motion vectors, TAA: glass), docs/design/materials-and-meshes.md,
+- **Docs:** docs/rendering/post-processing.md (Motion vectors, TAA: glass), docs/rendering/materials-and-meshes.md,
   memory/plans/2026-12-19-taa-glass-depth-velocity.md; issue #293; PRs #292, #295
 
 ## Context

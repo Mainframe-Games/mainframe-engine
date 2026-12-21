@@ -3,7 +3,7 @@
 - **Date:** 2026-10-09
 - **Status:** accepted (built)
 - **Milestone:** Gameplay toolkit G8 (G8d.3 follow-up, the Forest's look)
-- **Spec:** docs/design/color-pipeline.md#histogram-mode-adr-0177, docs/design/post-processing.md#auto-exposure
+- **Spec:** docs/rendering/color-pipeline.md#histogram-mode-adr-0177, docs/rendering/post-processing.md#auto-exposure
 
 ## Context
 

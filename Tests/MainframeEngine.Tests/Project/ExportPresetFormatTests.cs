@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace MainframeEngine.Tests.Project;
 
-/// <summary>The <c>export</c> section of <c>project.mfproj</c> (G5, docs/design/game-export.md#preset-schema-projectmfproj--export).</summary>
+/// <summary>The <c>export</c> section of <c>project.mfproj</c> (G5, docs/export/game-export.md#preset-schema-projectmfproj--export).</summary>
 public sealed class ExportPresetFormatTests
 {
     private static ProjectSettings Parse(string json) => ProjectSettings.Parse(Encoding.UTF8.GetBytes(json), "test.mfproj");

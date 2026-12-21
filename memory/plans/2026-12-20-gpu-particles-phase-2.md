@@ -1,9 +1,9 @@
 # Plan: GPU particles, phase 2 — compute simulation and indirect draws
 
 **Status:** in progress
-**Docs:** [GPU particles proposal](../../docs/design/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 2 of its task
+**Docs:** [GPU particles proposal](../../docs/rendering/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 2 of its task
 list: "GPU buffers per emitter", "Passes per frame", "`ParticleProcessMaterial` on the GPU", "Platforms", the phase 2
-scenarios), [3D particles](../../docs/design/particles-3d.md), [Compute](../../docs/design/compute.md),
+scenarios), [3D particles](../../docs/rendering/particles-3d.md), [Compute](../../docs/shaders/compute.md),
 [ADR 0303](../decisions/0303-gpu-particle-simulation.md), [ADR 0207](../decisions/0207-skeleton3d-animationplayer-compute-pre-skinning.md)
 **Started:** 2026-12-20
 **Follows:** [phase 1](2026-12-19-gpu-particles-phase-1.md) (PR #315)
@@ -160,12 +160,12 @@ These are phases 3 and 4:
   As built: `ParticleSimulatorTests` checks the C# twins' sizes against the kernel layouts (the push block is 112 B) and
   the run queue's limits. The step counts are not unit-tested: `RunGpuSteps` needs a live GPU emitter, and the match
   render tests compare the stepped state itself.
-- [x] 12. **Docs.** In `docs/design/particles-3d.md`:
+- [x] 12. **Docs.** In `docs/rendering/particles-3d.md`:
   - the GPU path: buffers, passes, barriers, the mixed fallback, culling, the readback delay, `EmitParticle` dropped;
   - the node table's `SimulationTarget`, `LiveCount`, `Finished` and `EmitParticle` rows;
   - the new tests.
 
-  Also `docs/design/compute.md` (the second engine compute user), the `AGENTS.md` particles line, and the frame order in
+  Also `docs/shaders/compute.md` (the second engine compute user), the `AGENTS.md` particles line, and the frame order in
   `AGENTS.md`. Verified by: `just workflow-check`, `just docs-build`.
 - [ ] 13. **Gates and ship** through `mf-ship`:
   - `just build`;
@@ -182,7 +182,7 @@ These are phases 3 and 4:
 - [ ] Every phase 2 scenario of the proposal has a passing render test.
 - [ ] `particles-stress` allocates 0 B per frame and every particle render test is validation-clean.
 - [ ] `particles-campfire` and `particles-rain` hold their goldens, or are re-recorded with the diff inspected.
-- [ ] `docs/design/particles-3d.md` describes the GPU path, and `just shaders-check` is clean.
+- [ ] `docs/rendering/particles-3d.md` describes the GPU path, and `just shaders-check` is clean.
 - [ ] All the gates above pass locally, and a PR is open with Auto-fix on.
 
 ## Open questions

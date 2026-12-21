@@ -4102,7 +4102,7 @@ their decision about brogan89/Cutback#7. If #7 is closed, removing the button is
   - Move `docs/design/future/video-editor.md` to `docs/design/video-editor.md`, rewritten as built.
   - Add `memory/decisions/0191-video-editing-mode.md`.
   - `docs/design/editor.md`: an "Editor modes" section and the shortcuts table.
-  - `docs/design/recording.md`: the dialog's buttons.
+  - `docs/tools/recording.md`: the dialog's buttons.
   - `CLAUDE.md` and `memory/context/progress-log.md`.
 
 - [ ] **Step 1: The fixture**
@@ -4232,7 +4232,7 @@ The controller runs this step itself.
   `video-editor.md`.
 - The video shortcuts, added to the keyboard shortcuts table.
 
-`docs/design/recording.md`: the dialog's buttons.
+`docs/tools/recording.md`: the dialog's buttons.
 
 `CLAUDE.md` (engine): one paragraph on the video mode. It covers:
 - `MainframeEngine.Video`: editor-only, MIT, copied from Cutback; its tests never run ffmpeg or load a model;

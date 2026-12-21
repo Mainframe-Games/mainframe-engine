@@ -14,7 +14,7 @@ Spine-under-`Camera2D` render test. Every other job of the Sandbox moves to `Tes
 **Tech Stack:** C# / .NET 10, the engine (`MainframeEngine`, `MainframeEngine.Generators`), RmlUi (RML/RCSS), xUnit v3,
 `just`, GitHub Actions.
 
-**Spec:** [`docs/design/future/demo-project.md`](../../design/future/demo-project.md)
+**Spec:** [`docs/proposals/demo-project.md`](../../proposals/demo-project.md)
 
 **Plan series:** D1 (this) → [D2 Remove ImGui](2026-10-06-d2-remove-imgui.md) →
 [D3 Project icons](2026-10-06-d3-project-icons.md) → [D4 Demo download](2026-10-06-d4-demo-download.md).
@@ -172,10 +172,10 @@ Expected: PASS.
 
 - [ ] **Step 5: Document and commit**
 
-Add a paragraph under "Hot reload" in `docs/design/game-ui.md` naming `HotReloadEnabled` and `HotReloaded`.
+Add a paragraph under "Hot reload" in `docs/ui/game-ui.md` naming `HotReloadEnabled` and `HotReloaded`.
 
 ```bash
-git add MainframeEngine/Src/UI/UiServer.cs Tests/MainframeEngine.Tests/UI/UiServerTests.cs docs/design/game-ui.md
+git add MainframeEngine/Src/UI/UiServer.cs Tests/MainframeEngine.Tests/UI/UiServerTests.cs docs/ui/game-ui.md
 git commit -m "UI: HotReloadEnabled and HotReloaded (fires for stylesheet reloads)"
 ```
 
@@ -295,11 +295,11 @@ Expected: PASS; smoke run exits 0 with a screenshot.
 
 - [ ] **Step 6: Docs and commit**
 
-`docs/design/project-and-gamehost.md`: add "UI hot reload" under GameHost (Debug engine + the template attribute).
+`docs/engine/project-and-gamehost.md`: add "UI hot reload" under GameHost (Debug engine + the template attribute).
 
 ```bash
 git add MainframeEngine/Src/Project/GameHost.cs Templates/MainframeEngine.Templates/content/mfgame/MyGame/MyGame.csproj \
-  Tests/MainframeEngine.Tests/Project docs/design/project-and-gamehost.md
+  Tests/MainframeEngine.Tests/Project docs/engine/project-and-gamehost.md
 git commit -m "GameHost: games hot-reload their source UI in Debug"
 ```
 
@@ -398,10 +398,10 @@ Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
-Document in `docs/design/cameras-and-input.md` (Camera3D section).
+Document in `docs/input/cameras-and-input.md` (Camera3D section).
 
 ```bash
-git add MainframeEngine/Src/Scene/Nodes3D/Camera3D.cs Tests/MainframeEngine.Tests/Scene/Camera3DRayTests.cs docs/design/cameras-and-input.md
+git add MainframeEngine/Src/Scene/Nodes3D/Camera3D.cs Tests/MainframeEngine.Tests/Scene/Camera3DRayTests.cs docs/input/cameras-and-input.md
 git commit -m "Camera3D: ProjectRay / ProjectRayOrigin / ProjectRayNormal"
 ```
 
@@ -717,7 +717,7 @@ public sealed class ProjectFileTests
 }
 ```
 
-(Match the port's property names for stretch settings — `docs/design/canvas.md` / `ProjectSettings.cs` on the
+(Match the port's property names for stretch settings — `docs/2d/canvas.md` / `ProjectSettings.cs` on the
 branch; the test asserts the mode, not the JSON spelling.)
 
 Run: `dotnet test Examples/Demo/Demo.Tests`
@@ -1081,7 +1081,7 @@ public sealed class SceneFilesTests
 ```
 
 (`DemoRoot` walks from `Demo.Tests/bin/<cfg>/net10.0/` up to `Examples/Demo`. Match the scene JSON's uid key name
-from `docs/design/scene-serialization.md` (format 2). The tab-switch test builds scenes in a server-less tree: if a
+from `docs/assets/scene-serialization.md` (format 2). The tab-switch test builds scenes in a server-less tree: if a
 node throws without its server (audio, physics, UI), register the same servers `Tests/MainframeEngine.Tests/Physics/PhysicsHarness.cs`
 and `UiTestTree` use — null audio device, `PhysicsServer2D/3D`, headless `UiServer` — in a small `DemoTestTree`
 helper rather than weakening the assertion.)
@@ -2590,7 +2590,7 @@ public sealed class SpinePanel : UiDocument
 }
 ```
 
-(`SpineNode.TimeScale` / `SetAnimation` — use the members `docs/design/spine.md` documents; if there is no time
+(`SpineNode.TimeScale` / `SetAnimation` — use the members `docs/2d/spine.md` documents; if there is no time
 scale, bind `speed` to the node's update-rate member or drop the row.)
 
 `Examples/Demo/Assets/Spine/panel.rml` — `data-model="spine"`, title "Spine", hint "SpineBoy rendered through the
@@ -2757,7 +2757,7 @@ Every screenshot is a scene of the [Demo](Examples/Demo) (`just demo`; `just dem
 ```
 
 Replace the "Sandbox" section with a short "Demo" section (what it is, `just demo`, `--scene`, F12, link to
-`docs/design/demo.md`). Update the "Getting Started" lines (`just sandbox` → `just demo`) and the "Editor" section
+`docs/tools/demo.md`). Update the "Getting Started" lines (`just sandbox` → `just demo`) and the "Editor" section
 (`just editor Examples/Demo`, screenshot source sentence).
 
 - [ ] **Step 6: Commit**
@@ -2830,12 +2830,12 @@ git commit -m "CI: build, test and smoke-run every Demo scene"
 
 **Files:**
 - Delete: `MainframeEngine.Sandbox/`, `Examples/EditorShowcase/`, `docs/design/sandbox.md`, `docs/images/sandbox.png`
-- Create: `docs/design/demo.md`
+- Create: `docs/tools/demo.md`
 - Modify: `MainframeEngine.slnx` (remove the Sandbox project line), `CLAUDE.md`, `README.md`, `THIRD_PARTY_NOTICES.md`,
   `docs/README.md`, `docs/milestones.md` (D1 ✅), `docs/images/architecture-layers.svg`, design docs naming the
   Sandbox, `Tests/MainframeEngine.Editor.Tests/IconTests.cs:154`, comments in `GameHost.cs:14`, `UiFileInterface.cs:8`,
   `ContentPaths.cs:13`
-- Move: `docs/design/future/demo-project.md` → keep as the proposal; `docs/design/demo.md` is the current-state doc
+- Move: `docs/proposals/demo-project.md` → keep as the proposal; `docs/tools/demo.md` is the current-state doc
 
 - [ ] **Step 1: Delete**
 
@@ -2857,7 +2857,7 @@ Build & Run block: `just sandbox` → `just demo`, `just qa` → "Demo screensho
 `THIRD_PARTY_NOTICES.md`: SpineBoy and sky paths now `Tests/Assets/…` and `Examples/Demo/Assets/…`.
 `docs/images/architecture-layers.svg`: label "Game : Engine (MainframeEngine.Sandbox)" → "Game (GameHost, e.g. Examples/Demo)".
 
-- [ ] **Step 3: `docs/design/demo.md`**
+- [ ] **Step 3: `docs/tools/demo.md`**
 
 Write the current-state doc: layout, nav autoload, scene table (id, what it shows, controls), `--write-scenes`, the
 `SceneFilesTests` contract, hot reload, screenshots (`just demo-screenshots`), CI smoke, l10n. Link it from

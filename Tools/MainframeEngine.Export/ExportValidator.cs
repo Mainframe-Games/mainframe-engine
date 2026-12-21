@@ -1,7 +1,7 @@
 namespace MainframeEngine.Export;
 
 /// <summary>
-/// The checks an export runs before anything slow (docs/design/game-export.md#validation). Starts no process: the SDK check
+/// The checks an export runs before anything slow (docs/export/game-export.md#validation). Starts no process: the SDK check
 /// comes from <see cref="ExportEnvironment.Sdk"/>, detected once per session. Thread-safe.
 /// </summary>
 public static class ExportValidator

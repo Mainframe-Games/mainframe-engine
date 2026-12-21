@@ -19,7 +19,7 @@ public sealed class LocaleChangedEventArgs(string previousLocale, string locale)
 /// Translations (gettext): <c>Tr._("Settings")</c>, <c>Tr.P("menu", "Open")</c>, <c>Tr.N("{0} enemy left", "{0} enemies
 /// left", n)</c>. Catalogs are <c>.mo</c> files under <see cref="LocalizationOptions.LocaleDirectory"/>; the current
 /// locale switches at run time with <see cref="SetLocale"/>, which raises <see cref="LocaleChanged"/> and notifies every
-/// scene tree (<see cref="Node.OnLocaleChanged"/>). See docs/design/localization.md.
+/// scene tree (<see cref="Node.OnLocaleChanged"/>). See docs/localization/localization.md.
 /// </summary>
 /// <remarks>
 /// <para>

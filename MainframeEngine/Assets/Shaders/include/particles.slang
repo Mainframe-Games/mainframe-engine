@@ -1,4 +1,4 @@
-// GPU particle simulation (ADR 0303, docs/design/particles-3d.md#gpu-simulation): the specification the CPU target
+// GPU particle simulation (ADR 0303, docs/rendering/particles-3d.md#gpu-simulation): the specification the CPU target
 // follows (ParticleSimulation3D, ParticleRandom, ParticleNoise, ParticleCurveTables), in 32-bit arithmetic, shared by
 // Particles/ParticleSimulate.vk.comp and Particles/ParticleInstances.vk.comp (ParticleSort.vk.comp has its own). Every
 // struct matches its C# twin in

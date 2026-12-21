@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8a (G8a.9)
-- **Docs:** docs/design/terrain.md#objects, docs/design/future/terrain.md#scatterobjecttype-and-iterrainobject,
+- **Docs:** docs/worlds/terrain.md#objects, docs/proposals/terrain.md#scatterobjecttype-and-iterrainobject,
   memory/plans/2026-11-07-terrain-objects.md
 
 ## Context

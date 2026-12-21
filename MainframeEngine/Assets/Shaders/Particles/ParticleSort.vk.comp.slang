@@ -1,4 +1,4 @@
-// GPU particle sort (ADR 0303, docs/design/particles-3d.md#sorting): a bitonic sort of one emitter's (key, slot) pairs,
+// GPU particle sort (ADR 0303, docs/rendering/particles-3d.md#sorting): a bitonic sort of one emitter's (key, slot) pairs,
 // ascending by key, over a power-of-two count of at least 1,024. Shared memory only, no subgroup operations: groups of
 // 128 threads hold blocks of 1,024 pairs (8 KB, inside Vulkan's guaranteed 16 KB and 128 invocations). The simulator
 // records the passes ParticleSimulator.SortPass lists:

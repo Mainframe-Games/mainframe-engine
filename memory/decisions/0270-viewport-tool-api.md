@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8a (G8a.2, G8a.5, G8a.6)
-- **Docs:** docs/design/editor.md#viewport-tool-api, docs/design/terrain.md#editing, docs/design/future/terrain.md,
+- **Docs:** docs/design/editor.md#viewport-tool-api, docs/worlds/terrain.md#editing, docs/proposals/terrain.md,
   memory/plans/2026-11-07-terrain-dock.md
 
 ## Context

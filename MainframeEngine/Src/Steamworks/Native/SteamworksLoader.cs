@@ -4,7 +4,7 @@ using System.Runtime.Loader;
 namespace MainframeEngine;
 
 /// <summary>
-/// Picks this OS's build of <c>MainframeEngine.Steamworks</c> (docs/design/steamworks.md#layers). Both builds share the
+/// Picks this OS's build of <c>MainframeEngine.Steamworks</c> (docs/networking/steamworks.md#layers). Both builds share the
 /// assembly name and sit next to the app in <c>steamworks/win64/</c> and <c>steamworks/posix/</c>, never in the app
 /// directory itself, so the runtime's own probing misses them and asks <see cref="AssemblyLoadContext.Resolving"/>,
 /// which loads the shim and its Facepunch.Steamworks assembly from the right folder.

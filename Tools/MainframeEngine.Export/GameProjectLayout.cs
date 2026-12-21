@@ -1,7 +1,7 @@
 namespace MainframeEngine.Export;
 
 /// <summary>
-/// Where things are in a game project made from the <c>mfgame</c> template (docs/design/project-and-gamehost.md):
+/// Where things are in a game project made from the <c>mfgame</c> template (docs/engine/project-and-gamehost.md):
 /// <c>project.mfproj</c> and the solution at the root, the game library at <c>Name/Name.csproj</c> (the assembly the
 /// editor loads) and the desktop head at <c>Name.Desktop/Name.Desktop.csproj</c> (the executable Play runs; projects made
 /// before the rename have <c>Name.Launcher</c>, still found). Hand-renamed projects are found by looking one folder level

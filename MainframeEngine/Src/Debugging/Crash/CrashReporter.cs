@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace MainframeEngine;
 
 /// <summary>
-/// Crash reporting (G15, docs/design/crash-reporting.md): every fatal managed error writes a report bundle to the crash
+/// Crash reporting (G15, docs/tools/crash-reporting.md): every fatal managed error writes a report bundle to the crash
 /// folder first — the exception chain with its frames, the node and callback it left, versions, OS, GPU and driver, the
 /// scene, frame counts and the last log entries — and an unclean end (a native fault, a kill, power loss) is noticed on
 /// the next start through a session sentinel. The next start lists the bundles (<see cref="PendingReports"/>) for the

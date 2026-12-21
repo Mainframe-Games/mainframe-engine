@@ -4,7 +4,7 @@
     <link type="text/rcss" href="markers.rcss"/>
 </head>
 <!--
-  The engine's marker document (UiMarkerHost, docs/design/world-space-ui.md#markers). Games can copy this file into their
+  The engine's marker document (UiMarkerHost, docs/ui/world-space-ui.md#markers). Games can copy this file into their
   own Assets/ and set the host's Source; the "markers" data model is the contract:
 
   markers: [ { x, y (layer px), scale, opacity, visible, edge (bool: clamped to the screen edge), angle (deg, 0 = right),

@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G11 (G11.9 batched text)
-- **Docs:** docs/design/world-space-ui.md#batched-text-renderer, memory/plans/2026-11-07-world-ui-g11-rest.md
+- **Docs:** docs/ui/world-space-ui.md#batched-text-renderer, memory/plans/2026-11-07-world-ui-g11-rest.md
 - **Builds on:** [ADR 0251](0251-label3d-on-the-mesh-batcher.md) (labels on the mesh batcher, `FixedSize` on the CPU)
 
 ## Context

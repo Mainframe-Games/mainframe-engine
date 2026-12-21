@@ -3,7 +3,7 @@
 - **Date:** 2026-10-05
 - **Status:** accepted (design; implementation starts with the M12.0 spikes)
 - **Milestone:** M12 (mobile core), M13 (mobile platform services)
-- **Spec:** docs/design/future/mobile.md, docs/design/future/mobile-services.md
+- **Spec:** docs/proposals/mobile.md, docs/proposals/mobile-services.md
 
 ## Context
 
@@ -71,7 +71,7 @@ Constraints found while researching (2026-10-05, sources in the design docs):
 
 ## Consequences
 
-- Desktop is unaffected until code lands. The [mobile-ready plumbing checklist](../../docs/design/future/mobile.md#mobile-ready-plumbing-checklist)
+- Desktop is unaffected until code lands. The [mobile-ready plumbing checklist](../../docs/proposals/mobile.md#mobile-ready-plumbing-checklist)
   (also in `memory/context/lane-agent-brief.md`) asks lanes to stop adding mobile-hostile assumptions now: forever
   surfaces, single pointer, file-only content, RGBA8-only textures, JIT-only APIs, `LOAD` ops, Vulkan 1.2-only features.
 - **More natives to build and lock:** SDL2, mfrmlui, enet and mfplatform for android-arm64/x64 and ios/iossimulator;

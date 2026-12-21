@@ -3,7 +3,7 @@
 - **Date:** 2026-10-10
 - **Status:** accepted
 - **Milestone:** M8 game UI follow-up (requested during the Forest slice, G8e)
-- **Spec:** docs/design/game-ui.md → Scaling; docs/design/project-and-gamehost.md → `project.mfproj` (UI)
+- **Spec:** docs/ui/game-ui.md → Scaling; docs/engine/project-and-gamehost.md → `project.mfproj` (UI)
 
 ## Context
 

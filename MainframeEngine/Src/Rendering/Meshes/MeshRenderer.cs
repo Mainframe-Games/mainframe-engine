@@ -592,7 +592,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     internal ComputeScheduler? Compute { get; init; }
 
     /// <summary>
-    /// Records the draw arguments of every GPU instance source the frame prepared (docs/design/compute.md#gpu-instance-sources):
+    /// Records the draw arguments of every GPU instance source the frame prepared (docs/shaders/compute.md#gpu-instance-sources):
     /// their index ranges when they changed, then each source's instance count copied into each surface's command. Call
     /// after the <see cref="ComputeStage.BeforeShadows"/> passes, before any draw, no render pass active.
     /// </summary>

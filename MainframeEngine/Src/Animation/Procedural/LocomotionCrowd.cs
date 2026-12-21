@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The <see cref="ProceduralLocomotion3D"/> walkers of one tree that update together (G1g.2d,
-/// <see cref="ProceduralLocomotion3D.UseJobs"/>, docs/design/animation.md#crowds-g1g2d). The first of them to process
+/// <see cref="ProceduralLocomotion3D.UseJobs"/>, docs/animation/animation.md#crowds-g1g2d). The first of them to process
 /// each frame updates them all: on the main thread the body's motion, the style, the feet and their ground probes
 /// (signals fire there); then the pose maths of every walker as one job, a few walkers a chunk, touching no node; then, on
 /// the main thread again, the rig writes. So a walker's pose is the same with or without the job. Also caches the camera
@@ -12,7 +12,7 @@ namespace MainframeEngine;
 /// </summary>
 internal sealed class LocomotionCrowd : IJobChunk
 {
-    // A walker's pose maths takes a few microseconds: a chunk of 8 is worth a claim (docs/design/jobs.md).
+    // A walker's pose maths takes a few microseconds: a chunk of 8 is worth a claim (docs/engine/jobs.md).
     private const int WalkersPerChunk = 8;
     private static readonly ProfilerMarker PosesMarker = new("Locomotion: poses");
 

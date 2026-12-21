@@ -1,7 +1,7 @@
 # mfsvg: SVG rasterisation through ThorVG 1.0.3 — the exact copy Godot 4.7.2 vendors (thirdparty/thorvg, Godot's patch
 # applied, PNG loader off), built and called as Godot's modules/svg does — as ONE shared library:
 #   Windows: mfsvg.dll   Linux: libmfsvg.so   macOS: libmfsvg.dylib
-# Only `mfsvg_*` is exported. Public header: include/mfsvg.h. Design: docs/design/natives.md, ADR 0112.
+# Only `mfsvg_*` is exported. Public header: include/mfsvg.h. Design: docs/export/natives.md, ADR 0112.
 cmake_minimum_required(VERSION 3.25)
 
 project(mfsvg VERSION 1.0 LANGUAGES C CXX)

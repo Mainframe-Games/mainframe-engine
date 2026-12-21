@@ -17,7 +17,7 @@ namespace Demo;
 /// inertializer) and the robot looks at the camera. A fifth character (G1g.4, labelled) walks a loop just outside the
 /// walker's with motion matching on: its body and arms play frames of <c>walker_motion.mfres</c>, a small database
 /// recorded from the walker itself (<c>mfe anim gait</c> at 1.1, 1.4 and 1.7 m/s, then <c>mfe anim motiondb build
-/// --tag walk --mirror</c>), while its feet stay its own. Games build theirs from 100STYLE (docs/design/animation.md).
+/// --tag walk --mirror</c>), while its feet stay its own. Games build theirs from 100STYLE (docs/animation/animation.md).
 /// </summary>
 public static class ProceduralLocomotionScene
 {

@@ -20,7 +20,7 @@ public sealed record TreeImpostorOptions
 }
 
 /// <summary>
-/// An octahedral impostor of a tree (ADR 0172; <see href="../../docs/design/procedural-trees.md">procedural-trees.md</see>):
+/// An octahedral impostor of a tree (ADR 0172; <see href="../../docs/worlds/procedural-trees.md">procedural-trees.md</see>):
 /// the tree's finest level seen from <see cref="Frames"/>² directions of a (hemi-)octahedral grid
 /// (<see cref="ImpostorOctahedron"/>), each view a cell of three atlases — albedo with coverage alpha (sRGB,
 /// coverage-preserving mips), object-space normal with the depth from the bounding sphere's centre in alpha, and detail

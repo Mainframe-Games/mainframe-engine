@@ -19,7 +19,7 @@ internal enum GpuPass
 }
 
 /// <summary>
-/// Per-pass GPU breadcrumbs (G15, docs/design/crash-reporting.md#gpu-device-loss-and-breadcrumbs): one host-visible,
+/// Per-pass GPU breadcrumbs (G15, docs/tools/crash-reporting.md#gpu-device-loss-and-breadcrumbs): one host-visible,
 /// coherent buffer of <c>uint</c>s, frame slot × pass × {begin, end}. At its start and end each pass writes the frame
 /// number into its cells with <c>vkCmdFillBuffer</c>, which is legal only outside render passes, so the marks sit at pass
 /// boundaries; an end mark waits (an execution barrier) for everything before it, so a pass whose end equals the frame

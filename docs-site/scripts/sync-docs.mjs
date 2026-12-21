@@ -1,15 +1,18 @@
-// Builds the Starlight content from the repository's Markdown (docs/design/docs-site.md):
+// Builds the Starlight content from the repository's Markdown (docs/tools/docs-site.md):
 //   docs/README.md               → /docs/         (the docs overview; / is the landing page, src/pages/index.astro)
 //   docs/getting-started.md      → /docs/getting-started/
 //   docs/milestones.md           → /docs/milestones/
-//   docs/design/*.md             → /docs/design/<name>/
-//   docs/design/future/*.md      → /docs/proposals/<name>/
+//   docs/<area>/README.md        → /docs/<area>/  (the area's overview: audio, rendering, physics, …)
+//   docs/<area>/<name>.md        → /docs/<area>/<name>/
+//   docs/proposals/*.md          → /docs/proposals/<name>/
 //   docs/images/brand/README.md  → /docs/brand/
+// Every folder of docs/ is an engine area with its own sidebar section, except the unpublished ones (docs/notes,
+// docs/superpowers, docs/images). The old /docs/design/<name>/ addresses redirect (redirects.json).
 // Plans (docs/superpowers/) and ADRs (memory/decisions/) are not published; links to them go to GitHub.
 // Each page gets frontmatter (title from its first "# " heading, sidebar label, edit link). Links are rewritten: to
 // another synced page → its route; into docs/images → the copied image; to any other repository file → GitHub.
 // The docs are also an Obsidian vault: wikilinks, embeds, callouts, properties, tags, highlights, comments, block
-// identifiers and math are turned into what Starlight renders (obsidian.mjs; docs/design/docs-site.md#obsidian-syntax).
+// identifiers and math are turned into what Starlight renders (obsidian.mjs; docs/tools/docs-site.md#obsidian-syntax).
 // Generated output (src/content/docs, src/assets: logo, fonts, icons; public/images, public/favicon.svg,
 // public/logo-512.png) is ignored by git. `node scripts/sync-docs.mjs` runs once (`--strict`: a link warning fails
 // it, as CI does); dev.mjs imports `syncAll`/`syncPages` and re-runs them on changes.
@@ -27,7 +30,7 @@ export const branch = 'main';
 export const base = normaliseBase(process.env.DOCS_BASE ?? '/');
 
 /**
- * The engine version the docs describe: the latest release tag (vX.Y.Z, docs/design/release.md) reachable from the
+ * The engine version the docs describe: the latest release tag (vX.Y.Z, docs/export/release.md) reachable from the
  * checked-out commit, or 'dev' without one. DOCS_VERSION overrides it. Needs the tags and the history back to them.
  */
 export const version = process.env.DOCS_VERSION ?? releaseVersion();
@@ -64,10 +67,58 @@ export function routeOf(rel) {
   if (rel === 'docs/getting-started.md') return 'docs/getting-started';
   if (rel === 'docs/milestones.md') return 'docs/milestones';
   if (rel === 'docs/images/brand/README.md') return 'docs/brand';
-  let m;
-  if ((m = /^docs\/design\/future\/([^/]+)\.md$/.exec(rel))) return 'docs/proposals/' + slug(m[1]);
-  if ((m = /^docs\/design\/([^/]+)\.md$/.exec(rel))) return 'docs/design/' + slug(m[1]);
-  return null;
+  const m = /^docs\/([^/]+)\/([^/]+)\.md$/.exec(rel);
+  if (!m || unpublishedFolders.has(m[1])) return null;
+  return m[2] === 'README' ? 'docs/' + slug(m[1]) : `docs/${slug(m[1])}/${slug(m[2])}`;
+}
+
+/** Folders of docs/ that are not on the site: working notes, plans, and the images (copied, not pages). */
+const unpublishedFolders = new Set(['notes', 'superpowers', 'images']);
+/** The folder of proposals: a section of its own, after the areas. */
+export const proposalsFolder = 'proposals';
+
+/** The engine area (the folder under docs/) a source file belongs to, or null: `docs/audio/audio.md` → `audio`. */
+export function areaOf(rel) {
+  const m = /^docs\/([^/]+)\/[^/]+\.md$/.exec(toPosix(rel));
+  return m && !unpublishedFolders.has(m[1]) && m[1] !== proposalsFolder ? m[1] : null;
+}
+
+const isAreaOverview = (rel) => areaOf(rel) !== null && rel.endsWith('/README.md');
+
+/**
+ * The areas for the sidebar, by label: every folder of docs/ with a published page. The label is the title of the
+ * area's README.md, or the folder's name without one.
+ */
+export function listAreas() {
+  const areas = new Map();
+  for (const rel of listSources()) {
+    const area = areaOf(rel);
+    if (area === null) continue;
+    if (!areas.has(area)) areas.set(area, { folder: area, route: 'docs/' + slug(area), label: area[0].toUpperCase() + area.slice(1) });
+    if (isAreaOverview(rel)) areas.get(area).label = titleOf(rel);
+  }
+  return [...areas.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** A note's title: its `title` property, else its first `# ` heading, else its file name. */
+function titleOf(rel) {
+  const note = readNote(rel);
+  return note.properties.title ?? obsidian.headings(note.lines).find((h) => h.level === 1)?.text ?? path.basename(rel, '.md');
+}
+
+/**
+ * The old addresses that still work (redirects.json: old route → the source file that page is now), as
+ * `{ from, to }` routes. A redirect to a file that is gone or unpublished is left out, with a warning.
+ */
+export function listRedirects(warnings = []) {
+  const map = JSON.parse(fs.readFileSync(path.join(siteRoot, 'redirects.json'), 'utf8'));
+  const out = [];
+  for (const [from, rel] of Object.entries(map)) {
+    const to = pageRoute(rel);
+    if (to === null || !fs.existsSync(path.join(repoRoot, rel))) warnings.push(`docs-site/redirects.json: ${from} points at ${rel}, which is not a published page`);
+    else out.push({ from, to });
+  }
+  return out;
 }
 
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
@@ -124,7 +175,7 @@ function getVault() {
   const aliases = new Map();
   for (const rel of files)
     if (rel.endsWith('.md') && routeOf(rel) !== null) for (const alias of readNote(rel).properties.aliases) aliases.set(alias, rel);
-  return (vault = obsidian.createVault(files, aliases));
+  return (vault = obsidian.createVault(files, aliases, (rel) => rel.startsWith(`docs/${proposalsFolder}/`)));
 }
 
 /** The route of a published page, or null (no route, or `publish: false`). */
@@ -351,7 +402,9 @@ export function transform(rel, text, warnings = [], tags = new Set()) {
   const fm = ['---', `title: ${yaml(title)}`];
   if (properties.description) fm.push(`description: ${yaml(properties.description)}`);
   const label = sidebarLabel(route, title);
-  if (label !== title) fm.push('sidebar:', `  label: ${yaml(label)}`);
+  // An area's overview is the first entry of its section.
+  if (isAreaOverview(rel)) fm.push('sidebar:', '  label: "Overview"', '  order: 0');
+  else if (label !== title) fm.push('sidebar:', `  label: ${yaml(label)}`);
   fm.push(`editUrl: ${yaml(`${repoUrl}/edit/${branch}/${rel}`)}`, '---', '');
   return fm.join('\n') + body.join('\n').replace(/^\n+/, '');
 }
@@ -369,11 +422,28 @@ function tagsPage(pagesByTag) {
   return out.join('\n');
 }
 
+/** Warns about an area without an overview, and about a page its area's overview does not link to. */
+function checkOverviews(sources, warnings) {
+  for (const { folder } of listAreas()) {
+    const overview = `docs/${folder}/README.md`;
+    if (!sources.includes(overview)) {
+      warnings.push(`docs/${folder}/: no README.md (the area's overview page)`);
+      continue;
+    }
+    const text = readNote(overview).lines.join('\n').toLowerCase();
+    for (const rel of sources) {
+      if (areaOf(rel) !== folder || rel === overview) continue;
+      const name = path.basename(rel, '.md').toLowerCase();
+      if (!text.includes(`(${name}.md`) && !text.includes(`[[${name}`)) warnings.push(`${overview}: does not link to ${path.basename(rel)}`);
+    }
+  }
+}
+
 // ── Output ──────────────────────────────────────────────────────────────────
 
 function outPath(rel) {
   const route = routeOf(rel);
-  return path.join(contentDir, (route === 'docs' ? 'docs/index' : route) + '.md');
+  return path.join(contentDir, (route === 'docs' || isAreaOverview(toPosix(rel)) ? route + '/index' : route) + '.md');
 }
 
 function writeIfChanged(file, content) {
@@ -408,6 +478,8 @@ export function syncPages(warnings = []) {
       pagesByTag.get(tag).push({ title, route: routeOf(rel) });
     }
   }
+  checkOverviews(sources, warnings);
+  listRedirects(warnings);
   const tags = tagsPage(pagesByTag);
   if (tags !== null) write(path.join(contentDir, 'docs', 'tags.md'), tags, 'tags');
 

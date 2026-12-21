@@ -1,10 +1,10 @@
 # Plan: Clouds and cloud shadows on the physical sky
 
 **Status:** done
-**Docs:** [Clouds](../../docs/design/clouds.md) (the proposal of PR #266 moved there, its recommended answers taken),
-[Sky](../../docs/design/sky.md), [Lighting](../../docs/design/lighting.md),
-[Post-processing → Volumetric fog](../../docs/design/post-processing.md#volumetric-fog),
-[Rendering features → Binding budget](../../docs/design/rendering-features.md#binding-budget)
+**Docs:** [Clouds](../../docs/rendering/clouds.md) (the proposal of PR #266 moved there, its recommended answers taken),
+[Sky](../../docs/rendering/sky.md), [Lighting](../../docs/rendering/lighting.md),
+[Post-processing → Volumetric fog](../../docs/rendering/post-processing.md#volumetric-fog),
+[Rendering features → Binding budget](../../docs/rendering/rendering-features.md#binding-budget)
 **Started:** 2026-12-15
 
 ## Goal

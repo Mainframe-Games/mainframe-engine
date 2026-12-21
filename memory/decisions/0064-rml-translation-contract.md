@@ -30,7 +30,7 @@ and serves documents through `UiFileInterface`; this lane must not touch `Mainfr
 
 ## Consequences
 
-- Exact `no-tr` semantics without changing the native shim. Wired at integration (docs/design/localization.md#game-ui-rmlui):
+- Exact `no-tr` semantics without changing the native shim. Wired at integration (docs/localization/localization.md#game-ui-rmlui):
   `UiServerOptions.TextTranslator` (default `TextTranslator.Current`) feeds `UiFileInterface.DocumentPreprocessor`
   and `UiServer.Translator`; the locale change is applied at the start of `UiServer.Process` (never inside an RmlUi
   callback). Found then: RmlUi also sends data-bound text *after substitution* (`Salud 72`) through `TranslateString` on

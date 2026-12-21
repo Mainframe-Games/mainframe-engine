@@ -3,8 +3,8 @@
 - **Date:** 2026-11-05
 - **Status:** accepted
 - **Milestone:** G1a (G1.1–G1.7)
-- **Docs:** docs/design/animation.md (the Keyframe animation proposal moved into it), docs/design/editor.md,
-  docs/design/scene-serialization.md
+- **Docs:** docs/animation/animation.md (the Keyframe animation proposal moved into it), docs/design/editor.md,
+  docs/assets/scene-serialization.md
 
 ## Context
 

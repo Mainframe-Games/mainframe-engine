@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8b (G8b.7)
-- **Docs:** docs/design/procedural-trees.md#variants-and-scatter-scenes, docs/design/terrain.md#objects,
+- **Docs:** docs/worlds/procedural-trees.md#variants-and-scatter-scenes, docs/worlds/terrain.md#objects,
   memory/plans/2026-11-07-tree-variants.md
 
 ## Context

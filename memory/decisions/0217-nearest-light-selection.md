@@ -3,7 +3,7 @@
 - **Date:** 2026-10-27
 - **Status:** accepted
 - **Milestone:** Neon example (`Examples/Neon`): an apartment with about 25 point and 10 spot lights
-- **Docs:** docs/design/lighting.md (`LightEnvironment`, Known issues)
+- **Docs:** docs/rendering/lighting.md (`LightEnvironment`, Known issues)
 
 ## Context
 

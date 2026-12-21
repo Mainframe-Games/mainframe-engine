@@ -1,6 +1,6 @@
 <Project>
   <!--
-    macOS development app bundle (docs/design/release.md#macos-app-name, ADR 0096, ADR 0182): the editor and every game
+    macOS development app bundle (docs/export/release.md#macos-app-name, ADR 0096, ADR 0182): the editor and every game
     executable (through build/MainframeGame.props).
 
     macOS names a running app (Dock tooltip, bold app menu next to the Apple menu, Cmd+Tab, Activity Monitor) from the

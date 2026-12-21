@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-19
 - **Status:** accepted; built in four phases (PRs #315, #319, #322 and phase 4's), the proposal closed into
-  docs/design/particles-3d.md
-- **Docs:** docs/design/particles-3d.md (its "Changes from the proposal"), docs/design/canvas.md#particles,
+  docs/rendering/particles-3d.md
+- **Docs:** docs/rendering/particles-3d.md (its "Changes from the proposal"), docs/2d/canvas.md#particles,
   memory/plans/2026-12-19-gpu-particles-phase-1.md to memory/plans/2026-12-20-gpu-particles-phase-4.md
 - **Supersedes:** the "Simulated on the CPU" bullet of [ADR 0206](0206-gpuparticles3d.md), and the 2D CPU simulation
   of [ADR 0187](0187-particle-life-features.md)
@@ -11,7 +11,7 @@
 ## Context
 
 ADR 0206 simulated `GpuParticles3D` on the CPU because the engine had no compute pipelines. It has them now
-(docs/design/compute.md). Their only engine user is skinning. Per-particle work on the main thread caps effects at a
+(docs/shaders/compute.md). Their only engine user is skinning. Per-particle work on the main thread caps effects at a
 few thousand particles. The owner said: "I want GPU particles. I never want that stuff on the CPU." Unreal Niagara
 chooses CPU or GPU per emitter, Unity VFX Graph is GPU-only, and Godot 4 is GPU by default with a separate CPU node.
 In all three, the CPU option exists so gameplay can read particles back.

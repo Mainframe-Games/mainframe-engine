@@ -9,7 +9,7 @@ public enum ExportPlatform
     Linux,
 }
 
-/// <summary>What an export does with the managed symbols (PDBs) of the build (G15.8, docs/design/crash-reporting.md#symbols).</summary>
+/// <summary>What an export does with the managed symbols (PDBs) of the build (G15.8, docs/tools/crash-reporting.md#symbols).</summary>
 public enum ExportSymbols
 {
     /// <summary>The PDBs ship next to their assemblies, so crash reports carry files and lines (default).</summary>
@@ -28,7 +28,7 @@ public interface IExportPlatformOptions
 
 /// <summary>
 /// One export preset: the <c>export</c> array of <c>project.mfproj</c>, edited by the editor's File › Export dialog and run
-/// by <c>mf-export</c> (docs/design/game-export.md). Keys common to every platform are here; platform keys are in
+/// by <c>mf-export</c> (docs/export/game-export.md). Keys common to every platform are here; platform keys are in
 /// <see cref="Options"/>. Games parse the section and never use it; exported builds carry no presets.
 /// </summary>
 public sealed class ExportPreset
@@ -98,7 +98,7 @@ public sealed class ExportPreset
 
     /// <summary>
     /// Put the shipped <c>Assets/</c> and <c>project.mfproj</c> in one <c>Assets.mfpak</c> beside the executable (default;
-    /// G19, docs/design/game-export.md#packed-content). False ships them as loose files.
+    /// G19, docs/export/game-export.md#packed-content). False ships them as loose files.
     /// </summary>
     public bool Pack { get; set; } = true;
 

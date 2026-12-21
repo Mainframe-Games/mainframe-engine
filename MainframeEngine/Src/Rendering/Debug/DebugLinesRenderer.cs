@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// Draws a <see cref="DebugLines"/> batch in the HDR scene pass (<see cref="IVulkanContext.RenderPass"/>): a line-list
 /// pipeline (<c>Shaders/Debug/DebugLines</c>) using the per-frame shared set 0 (<see cref="FrameContext"/>) for the
 /// camera, depth-tested but not depth-writing, alpha-blended. Line colours are sRGB-authored; the fragment shader
-/// converts them to linear like every scene colour (docs/design/color-pipeline.md).
+/// converts them to linear like every scene colour (docs/rendering/color-pipeline.md).
 /// </summary>
 /// <remarks>
 /// Vertex buffers are <see cref="GpuMemoryUsage.Dynamic"/> <see cref="GpuBuffer"/>s (persistently mapped, from
@@ -104,7 +104,7 @@ internal sealed class DebugLinesRenderer : IDisposable
         var cb = _ctx.CurrentCommandBuffer;
         // RenderServer.RenderMain already wrote this frame's camera; a no-op then.
         _ctx.Frame.EnsureCamera(camera.ViewMatrix, camera.ProjectionMatrix, camera.Position);
-        // Y-flipped viewport like every main-pass drawable (docs/design/coordinate-conventions.md).
+        // Y-flipped viewport like every main-pass drawable (docs/math/coordinate-conventions.md).
         PipelineBuilder.SetViewport(vk, cb, _ctx.Frame.Extent, flipY: true);
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
         var vb = buffer.Handle;

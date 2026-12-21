@@ -1,7 +1,7 @@
 /*
  * mfbcn: a flat C ABI over bc7enc_rdo (https://github.com/richgel999/bc7enc_rdo, MIT or Unlicense; the portable
  * bc7enc, rgbcx and bc7decomp only, not the Apache-2.0 bc7e.ispc) for the engine's GPU block compression. Part of
- * Mainframe Engine (docs/design/natives.md, docs/design/texture-compression.md, ADR 0301).
+ * Mainframe Engine (docs/export/natives.md, docs/assets/texture-compression.md, ADR 0301).
  *
  * Images are tightly packed RGBA8, `width` x `height` texels, rows top to bottom. Blocks are 4x4 texels, stored row of
  * blocks after row of blocks: ceil(width / 4) blocks per row, ceil(height / 4) rows. BC1 and BC4 blocks are 8 bytes,

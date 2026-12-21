@@ -3,7 +3,7 @@ using StbImageSharp;
 
 namespace MainframeEngine;
 
-/// <summary>How a texture's 8-bit values are interpreted (see docs/design/color-pipeline.md).</summary>
+/// <summary>How a texture's 8-bit values are interpreted (see docs/rendering/color-pipeline.md).</summary>
 public enum TextureColorSpace : byte
 {
     /// <summary>Colour authored in sRGB (albedo, sky, sprites, UI art): <c>R8G8B8A8_SRGB</c>, decoded to linear on sampling.</summary>
@@ -113,7 +113,7 @@ public sealed unsafe class GpuTexture : IDisposable
     /// <summary>
     /// A 2D texture, or a 2D array (<c>2D_ARRAY</c> view) when <paramref name="arrayView"/> is set or the image has several
     /// layers, from levels stored as the GPU takes them (<see cref="CompressedImage"/>: a block format or RGBA8, every mip
-    /// level given; docs/design/texture-compression.md). The image takes <paramref name="levels"/>' format viewed in
+    /// level given; docs/assets/texture-compression.md). The image takes <paramref name="levels"/>' format viewed in
     /// <paramref name="colorSpace"/> (<see cref="FormatInfo.InColorSpace"/>: BC7 and BC1/BC3 have sRGB and UNORM variants,
     /// BC4 and BC5 are UNORM only). Uploaded as stored: no blits. The caller checks the device samples the format
     /// (<see cref="IVulkanContext.SupportsSampledFormat"/>).

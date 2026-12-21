@@ -3,7 +3,7 @@
 - **Date:** 2026-10-28
 - **Status:** accepted
 - **Milestone:** G10 Frame profiler (Gameplay toolkit)
-- **Docs:** docs/design/profiler.md
+- **Docs:** docs/tools/profiler.md
 
 ## Context
 

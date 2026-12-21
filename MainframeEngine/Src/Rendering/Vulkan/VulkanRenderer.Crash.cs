@@ -5,7 +5,7 @@ using Silk.NET.Vulkan.Extensions.EXT;
 
 namespace MainframeEngine;
 
-// G15 (docs/design/crash-reporting.md#gpu-device-loss-and-breadcrumbs): the GPU's identity, per-pass breadcrumbs, and
+// G15 (docs/tools/crash-reporting.md#gpu-device-loss-and-breadcrumbs): the GPU's identity, per-pass breadcrumbs, and
 // VK_EXT_device_fault's report when the device is lost.
 internal sealed unsafe partial class VulkanRenderer
 {

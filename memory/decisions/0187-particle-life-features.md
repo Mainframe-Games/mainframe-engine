@@ -4,7 +4,7 @@
 - **Status:** accepted; its CPU simulation ("on the CPU simulation") is superseded by
   [ADR 0303](0303-gpu-particle-simulation.md): the 2D emitter runs on the shared simulation and GPU kernels
 - **Milestone:** Crash Site Defense art polish
-- **Docs:** docs/design/canvas.md#particles
+- **Docs:** docs/2d/canvas.md#particles
 
 ## Context
 

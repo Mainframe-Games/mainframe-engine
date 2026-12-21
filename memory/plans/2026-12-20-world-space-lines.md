@@ -1,7 +1,7 @@
 # Plan: Anti-aliased world-space lines with a width (#305)
 
 **Status:** done
-**Docs:** [Gizmos](../../docs/design/gizmos.md#world-lines-for-games)
+**Docs:** [Gizmos](../../docs/rendering/gizmos.md#world-lines-for-games)
 **Started:** 2026-12-20
 
 ## Goal
@@ -42,7 +42,7 @@ solarpunk-colonysim#32).
 - [x] 4. Render test scene `gizmos-world` and `WorldLinesTests`: a metre line's width in pixels, a far receding line
   without gaps, exposure ignored against an exposure-1 run, 0 B per frame. Verified by:
   `just test-render-filter WorldLines` and `just test-render-filter Gizmo`.
-- [x] 5. Docs (`docs/design/gizmos.md`), log. Verified by: `just format-check`, `just test`.
+- [x] 5. Docs (`docs/rendering/gizmos.md`), log. Verified by: `just format-check`, `just test`.
 
 ## Done when
 

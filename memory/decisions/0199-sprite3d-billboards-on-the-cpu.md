@@ -3,7 +3,7 @@
 - **Date:** 2026-10-20
 - **Status:** accepted
 - **Milestone:** —
-- **Docs:** docs/design/materials-and-meshes.md#billboards-adr-0199, docs/design/future/rendering-features.md
+- **Docs:** docs/rendering/materials-and-meshes.md#billboards-adr-0199, docs/design/future/rendering-features.md
 
 ## Context
 

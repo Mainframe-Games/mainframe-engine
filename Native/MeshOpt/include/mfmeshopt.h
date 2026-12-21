@@ -1,6 +1,6 @@
 /*
  * mfmeshopt: a flat C ABI over meshoptimizer 1.3 (https://github.com/zeux/meshoptimizer, MIT) for the engine's generated
- * mesh levels of detail. Part of Mainframe Engine (docs/design/natives.md,
+ * mesh levels of detail. Part of Mainframe Engine (docs/export/natives.md,
  * memory/decisions/0256-meshoptimizer-shim-for-generated-lods.md). Indices are 32-bit triangle lists; positions and
  * attributes are float arrays with a byte stride. Every function is thread-safe (no global state).
  */

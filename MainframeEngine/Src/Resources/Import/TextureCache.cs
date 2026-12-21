@@ -5,7 +5,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// The per-machine cache of block-compressed textures (ADR 0301, docs/design/texture-compression.md#cache-and-exports):
+/// The per-machine cache of block-compressed textures (ADR 0301, docs/assets/texture-compression.md#cache-and-exports):
 /// next to the pipeline cache (<c>~/Library/Caches/MainframeEngine/textures</c> on macOS; <see cref="DirectoryVariable"/>
 /// overrides it, "off" disables it), shaped like the tree bakes' cache. An entry is a KTX2 file named by the SHA-256 of
 /// the source's identity (path, size and last write, or its bytes), the import settings, the format, the slot and the

@@ -10,7 +10,7 @@ namespace MainframeEngine;
 /// </summary>
 /// <remarks>
 /// This is the Godot-compatible bone container. G17's Spine-like skeletal animation node is named
-/// <c>SkeletonSprite2D</c> in its proposal (docs/design/future/skeleton-2d.md).
+/// <c>SkeletonSprite2D</c> in its proposal (docs/proposals/skeleton-2d.md).
 /// </remarks>
 [EditorIcon("bone", Family = EditorIconFamily.Space2D)]
 public class Skeleton2D : Node2D

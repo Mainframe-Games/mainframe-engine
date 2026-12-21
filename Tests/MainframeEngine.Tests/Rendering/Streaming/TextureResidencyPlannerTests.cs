@@ -1,6 +1,6 @@
 namespace MainframeEngine.Tests.Rendering.Streaming;
 
-/// <summary>ADR 0302, texture streaming phase 2: the residency policy (docs/design/texture-streaming.md scenarios).</summary>
+/// <summary>ADR 0302, texture streaming phase 2: the residency policy (docs/rendering/texture-streaming.md scenarios).</summary>
 public sealed class TextureResidencyPlannerTests
 {
     private const ulong MiB = 1ul << 20;

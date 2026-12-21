@@ -4,7 +4,7 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Procedural locomotion (G1g.1, docs/design/animation.md#procedural-locomotion-g1g): one frame (one physics step) of 1,
+/// Procedural locomotion (G1g.1, docs/animation/animation.md#procedural-locomotion-g1g): one frame (one physics step) of 1,
 /// 100 and 1 000 skeleton characters walking a square, each a capsule <see cref="CharacterBody3D"/> the node drives, two
 /// ground probes a foot, the gait and the pose written to an 18-bone Mixamo-named skeleton. Physics (single-threaded
 /// Jitter2, the capsules' MoveAndSlide) is in the frame: the node's share is the difference to a crowd without it.

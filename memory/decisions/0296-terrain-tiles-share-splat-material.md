@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted
-- **Docs:** docs/design/terrain.md#tiles-several-terrains-one-material, docs/design/materials-and-meshes.md#terrainsplatmaterial3d-adr-0156
+- **Docs:** docs/worlds/terrain.md#tiles-several-terrains-one-material, docs/rendering/materials-and-meshes.md#terrainsplatmaterial3d-adr-0156
 
 ## Context
 

@@ -7,7 +7,7 @@ namespace MainframeEngine.Localization;
 /// forwards to <see cref="Tr"/>; tests and tools can pass their own implementation to the UI server.
 /// </summary>
 /// <remarks>
-/// Wiring (docs/design/localization.md#game-ui-rmlui):
+/// Wiring (docs/localization/localization.md#game-ui-rmlui):
 /// <list type="number">
 /// <item><b>Document sources</b> — every <c>.rml</c> file the UI file interface serves goes through
 /// <see cref="PrepareDocument"/> (attributes translated, <c>no-tr</c> text marked).</item>

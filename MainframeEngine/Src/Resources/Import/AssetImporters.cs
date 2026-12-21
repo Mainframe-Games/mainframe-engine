@@ -64,7 +64,7 @@ public static class AssetImporters
 }
 
 /// <summary>
-/// Images (PNG, JPEG, TGA, BMP, SVG) and KTX2 files (levels uploaded as stored, docs/design/texture-compression.md) →
+/// Images (PNG, JPEG, TGA, BMP, SVG) and KTX2 files (levels uploaded as stored, docs/assets/texture-compression.md) →
 /// <see cref="Texture2D"/> with <see cref="TextureImportSettings"/>.
 /// </summary>
 public sealed class TextureImporter : IAssetImporter

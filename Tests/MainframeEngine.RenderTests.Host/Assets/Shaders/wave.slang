@@ -1,6 +1,6 @@
 import mainframe.canvas;
 // Render-test canvas shader: a vertex wobble from model-matrix world space, a colour array parameter, a texture
-// parameter and the time/fragCoord/uv built-ins (docs/design/canvas.md, canvas shaders).
+// parameter and the time/fragCoord/uv built-ins (docs/2d/canvas.md, canvas shaders).
 
 struct Material
 {

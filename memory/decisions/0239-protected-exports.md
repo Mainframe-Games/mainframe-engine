@@ -2,8 +2,8 @@
 
 - **Date:** 2026-11-04
 - **Status:** accepted
-- **Docs:** docs/design/protected-exports.md (G19), docs/design/game-export.md,
-  docs/design/future/mobile.md#asset-pipeline
+- **Docs:** docs/export/protected-exports.md (G19), docs/export/game-export.md,
+  docs/proposals/mobile.md#asset-pipeline
 
 ## Context
 

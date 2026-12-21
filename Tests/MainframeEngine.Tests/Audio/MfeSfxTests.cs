@@ -3,7 +3,7 @@ using MainframeEngine.Cli.Sfx;
 
 namespace MainframeEngine.Tests.Audio;
 
-/// <summary><c>mfe sfx</c>: placeholder sounds rendered with SoundFlow into WAV files (docs/design/audio.md#placeholder-sounds-mfe-sfx).</summary>
+/// <summary><c>mfe sfx</c>: placeholder sounds rendered with SoundFlow into WAV files (docs/audio/audio.md#placeholder-sounds-mfe-sfx).</summary>
 public sealed class MfeSfxTests : IDisposable
 {
     private readonly string _scratch = Directory.CreateTempSubdirectory("mf-mfe-sfx").FullName;

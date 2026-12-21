@@ -3,7 +3,7 @@ namespace MainframeEngine.Localization;
 /// <summary>
 /// Where <see cref="Tr"/> finds catalogs and how it falls back. Catalogs are GNU <c>.mo</c> files at
 /// <c>{LocaleDirectory}/{locale}/LC_MESSAGES/{Domain}.mo</c>; compile them from <c>.po</c> with <c>mf-l10n compile</c>
-/// (the build does this, see docs/design/localization.md).
+/// (the build does this, see docs/localization/localization.md).
 /// </summary>
 public sealed record LocalizationOptions
 {

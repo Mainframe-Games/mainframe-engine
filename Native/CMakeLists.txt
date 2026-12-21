@@ -5,7 +5,7 @@
 #   ctest --test-dir Native/build --output-on-failure
 #
 # macOS universal: add -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-# See docs/design/natives.md.
+# See docs/export/natives.md.
 cmake_minimum_required(VERSION 3.25)
 
 project(MainframeNatives LANGUAGES C CXX)

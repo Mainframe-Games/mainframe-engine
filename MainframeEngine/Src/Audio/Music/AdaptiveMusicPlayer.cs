@@ -11,7 +11,7 @@ namespace MainframeEngine;
 /// <remarks>
 /// Like <see cref="AudioPlayer"/> it stops when it leaves the tree, follows its <see cref="Node.ProcessMode"/> against
 /// <see cref="SceneTree.Paused"/> (the music clock stops while paused), and is silent in the editor's edit mode. It
-/// preloads its stems when it enters the tree. See docs/design/adaptive-music.md.
+/// preloads its stems when it enters the tree. See docs/audio/adaptive-music.md.
 /// </remarks>
 [EditorIcon("music", Family = EditorIconFamily.Audio)]
 public class AdaptiveMusicPlayer : Node, IAdaptiveMusicOwner

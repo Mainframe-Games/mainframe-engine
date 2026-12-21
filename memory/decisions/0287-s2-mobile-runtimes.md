@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-30
 - **Status:** accepted
-- **Docs:** docs/design/future/mobile.md#aot-app-size-and-startup, docs/design/future/mobile.md#m120--spikes,
+- **Docs:** docs/proposals/mobile.md#aot-app-size-and-startup, docs/proposals/mobile.md#m120--spikes,
   memory/plans/2026-11-29-m12-0-spikes.md
 
 ## Context

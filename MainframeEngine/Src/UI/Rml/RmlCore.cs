@@ -65,14 +65,14 @@ public static unsafe class RmlCore
             throw new RmlException(
                 $"The RmlUi native library '{RmlNative.Library}' could not be loaded ({e.GetType().Name}: {e.Message}). " +
                 $"It ships in MainframeEngine/runtimes/<rid>/native/ and is copied next to the application at build time " +
-                $"(docs/design/natives.md); this platform's binary may be missing.", e);
+                $"(docs/export/natives.md); this platform's binary may be missing.", e);
         }
 
         if (!IsCompatible(version))
             throw new RmlException(
                 $"mfrmlui ABI {version >> 16}.{version & 0xFFFF} is incompatible with this engine, which needs " +
                 $"{RmlNative.AbiMajor}.{RmlNative.AbiMinor} or a later minor version. Refresh the native binaries " +
-                "(Native/build.sh --stage, or the natives.yml artifacts; see docs/design/natives.md).");
+                "(Native/build.sh --stage, or the natives.yml artifacts; see docs/export/natives.md).");
 
         _loadedAbi = version;
         return version;

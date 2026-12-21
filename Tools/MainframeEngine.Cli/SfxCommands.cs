@@ -7,12 +7,12 @@ namespace MainframeEngine.Cli;
 
 /// <summary>
 /// <c>mfe sfx …</c>: placeholder sound effects rendered offline with SoundFlow into <c>.wav</c> files a game commits and
-/// replaces with recordings later (docs/design/audio.md#placeholder-sounds-mfe-sfx).
+/// replaces with recordings later (docs/audio/audio.md#placeholder-sounds-mfe-sfx).
 /// </summary>
 internal static class SfxCommands
 {
     public const string Usage = """
-        mfe sfx — placeholder sound effects rendered with SoundFlow (docs/design/audio.md#placeholder-sounds-mfe-sfx)
+        mfe sfx — placeholder sound effects rendered with SoundFlow (docs/audio/audio.md#placeholder-sounds-mfe-sfx)
 
           list
                 The recipes.

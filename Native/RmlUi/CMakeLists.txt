@@ -3,7 +3,7 @@
 #   Windows: mfrmlui.dll   Linux: libmfrmlui.so   macOS: libmfrmlui.dylib
 #
 # Only `mfrmlui_*` functions are exported (hidden visibility by default + linker export lists on macOS/Linux,
-# __declspec(dllexport) on Windows). Public header: include/mfrmlui.h. Design: docs/design/natives.md and
+# __declspec(dllexport) on Windows). Public header: include/mfrmlui.h. Design: docs/export/natives.md and
 # memory/decisions/0002-rmlui-native-shim.md.
 cmake_minimum_required(VERSION 3.25)
 

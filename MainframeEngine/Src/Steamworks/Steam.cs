@@ -22,7 +22,7 @@ public enum SteamStatus
 
     /// <summary>
     /// The <c>steam_api</c> native library or the <c>steamworks/</c> folder (Facepunch.Steamworks) is not next to the app;
-    /// both ship with the engine (see docs/design/steamworks.md), so the app was copied without them.
+    /// both ship with the engine (see docs/networking/steamworks.md), so the app was copied without them.
     /// </summary>
     NativeLibraryMissing,
 

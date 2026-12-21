@@ -326,7 +326,7 @@ pre.mermaid[data-processed] {
   }
 }
 
-/* Obsidian syntax (scripts/obsidian.mjs, docs/design/docs-site.md#obsidian-syntax). */
+/* Obsidian syntax (scripts/obsidian.mjs, docs/tools/docs-site.md#obsidian-syntax). */
 /* ==highlight== */
 .sl-markdown-content mark {
   padding: 0.05em 0.2em;

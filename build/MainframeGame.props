@@ -1,7 +1,7 @@
 <Project>
   <!--
     Build settings every project of a Mainframe game imports (the mfgame template's Directory.Build.props; see
-    docs/design/project-and-gamehost.md#demo-builds).
+    docs/engine/project-and-gamehost.md#demo-builds).
 
     Demo builds (a Steam demo of the game): when project.mfproj has "isDemo": true, game code compiles with DEMO defined
     (#if DEMO / #if !DEMO) and every game assembly records the flag (AssemblyMetadata "MainframeDemo"), which GameHost
@@ -41,7 +41,7 @@
   </PropertyGroup>
 
   <!--
-    Player builds (docs/design/game-export.md): mf-export, the exporter the editor's File › Export runs too. The
+    Player builds (docs/export/game-export.md): mf-export, the exporter the editor's File › Export runs too. The
     MainframeEngine package carries it in tools/mf-export (this file is its buildTransitive/MainframeGame.props); a checkout
     has its project. Games ask for the path instead of hard-coding the package cache:
       dotnet "$(dotnet msbuild MyGame.Desktop -getProperty:MainframeExportTool)" - -project . - -preset "Windows"
@@ -54,7 +54,7 @@
   </PropertyGroup>
 
   <!--
-    Surface shaders (docs/design/shaders.md#surface-shaders, ADR 0237): mf-shaders and the engine's shader include folder
+    Surface shaders (docs/shaders/shaders.md#surface-shaders, ADR 0237): mf-shaders and the engine's shader include folder
     (the mainframe.* modules and the includes the generated passes use). The package carries them in tools/mf-shaders and
     mainframe/shaders/include; a checkout has its project and MainframeEngine/Assets/Shaders/include.
       dotnet msbuild MyGame.Desktop -restore -t:MainframeShaders                                   builds stale shaders (needs slangc)
@@ -115,13 +115,13 @@
 
   <!-- Every export (mf-export passes MainframeExport=true): the runtimeconfig sets the AppContext switch
        MainframeEngine.Export, so GameHost knows a player build from a run from source (the crash prompt shows only in
-       exports, docs/design/crash-reporting.md#next-launch-prompt-games). -->
+       exports, docs/tools/crash-reporting.md#next-launch-prompt-games). -->
   <ItemGroup Condition="'$(MainframeExport)' == 'true'">
     <RuntimeHostConfigurationOption Include="MainframeEngine.Export" Value="true" Trim="true" />
   </ItemGroup>
 
   <!-- An export preset with "profiler": false (mf-export passes MainframeProfilerDisabled=true): the runtimeconfig sets the
-       AppContext switch MainframeEngine.Profiler.Disabled, so profiler scopes cost nothing (docs/design/profiler.md). -->
+       AppContext switch MainframeEngine.Profiler.Disabled, so profiler scopes cost nothing (docs/tools/profiler.md). -->
   <ItemGroup Condition="'$(MainframeProfilerDisabled)' == 'true'">
     <RuntimeHostConfigurationOption Include="MainframeEngine.Profiler.Disabled" Value="true" Trim="true" />
   </ItemGroup>
@@ -164,7 +164,7 @@
   </Target>
 
   <!--
-    NativeAOT exports (G19 phase 4, ADR 0259; docs/design/protected-exports.md#nativeaot): an export preset with
+    NativeAOT exports (G19 phase 4, ADR 0259; docs/export/protected-exports.md#nativeaot): an export preset with
     "nativeAot": true makes mf-export publish with -p:MainframeNativeAot=true. That is a global property, so it reaches
     every project of the build; PublishAot itself would also reach the netstandard2.0 generator (NETSDK1207) and the
     tools a game's build references. Here it becomes PublishAot for the game's own projects only (which also turns the

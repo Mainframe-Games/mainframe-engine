@@ -35,7 +35,7 @@ internal class StreamedResidency
 }
 
 /// <summary>
-/// The residency policy of texture streaming phase 2 (ADR 0302, docs/design/texture-streaming.md): pure CPU, unit-tested
+/// The residency policy of texture streaming phase 2 (ADR 0302, docs/rendering/texture-streaming.md): pure CPU, unit-tested
 /// without a device. Every frame it takes each streamed entry's request and residency and the memory figures, and picks
 /// at most one one-level swap per entry:
 /// <list type="number">
