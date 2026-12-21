@@ -1,9 +1,9 @@
 // `just docs` / `npm run dev`: syncs the docs, starts `astro dev` (opening the site in the browser; `--no-open` skips that)
-// and re-syncs a page whenever its source changes, so edits to docs/ show up in the browser without restarting.
+// and re-syncs the pages whenever a source changes, so edits to docs/ show up in the browser without restarting.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { base, repoRoot, siteRoot, syncAll, syncAssets, syncFile, watchRoots } from './sync-docs.mjs';
+import { base, repoRoot, siteRoot, syncAll, syncAssets, syncPages, watchRoots } from './sync-docs.mjs';
 
 // First run, or package-lock.json changed since the last install (a pull): install the locked packages.
 const installed = path.join(siteRoot, 'node_modules', '.package-lock.json');
@@ -37,8 +37,9 @@ for (const root of watchRoots) {
     if (!file) return;
     const rel = root + '/' + file.split(path.sep).join('/');
     if (rel.endsWith('.md')) {
+      // Every page is checked again (a note reaches others through embeds, aliases and tags); only changed ones are written.
       const w = [];
-      if (syncFile(rel, w)) console.log(`docs-site: ${rel}`);
+      for (const changed of syncPages(w).changed) console.log(`docs-site: ${changed}`);
       for (const x of w) console.warn('warning: ' + x);
     } else if (rel.startsWith('docs/images/')) {
       clearTimeout(assetsTimer);

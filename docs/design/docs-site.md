@@ -16,8 +16,10 @@ same palette, fonts, icons and logo. It has two parts:
 release, at `https://engine.mainframe.games/` (a custom domain; `engine.mainframe.games` is a CNAME to
 `mainframe-games.github.io`, set as the repository's Pages custom domain).
 
-The Markdown stays the source of truth. The site is generated from it and adds nothing that GitHub or an IDE would not
-show; links in the Markdown keep working in both places.
+The Markdown stays the source of truth. The site is generated from it; standard Markdown links keep working on GitHub
+and in an IDE. The docs can also be written as an Obsidian vault: the site reads Obsidian's own syntax (wikilinks,
+embeds, callouts, properties, tags and the rest, see [Obsidian syntax](#obsidian-syntax)) and shows backlinks and a graph
+of the pages.
 
 ## Running it
 
@@ -31,7 +33,7 @@ the browser.
 - **Requirements:** Node 22.12 or later.
 - **First run:** it runs `npm ci` in `docs-site/`. It does the same again after `package-lock.json` changes, for
   example after a pull.
-- **Live reload:** changes to `docs/**` re-sync that page and the browser reloads.
+- **Live reload:** changes to `docs/**` re-sync the pages (only changed ones are rewritten) and the browser reloads.
 - **Arguments:** `--no-open` skips opening the browser; anything else passes through to `astro dev`, for example
   `just docs --host`.
 
@@ -46,9 +48,10 @@ That builds `docs-site/dist` exactly as CI does, including the Pagefind search i
 
 | Path | What |
 |---|---|
-| `docs-site/package.json`, `package-lock.json` | Astro, Starlight, `@astrojs/markdown-remark` (Starlight's peer; the unified processor), Mermaid, sharp, pinned exactly |
+| `docs-site/package.json`, `package-lock.json` | Astro, Starlight, `@astrojs/markdown-remark` (Starlight's peer; the unified processor), Mermaid, sharp, `starlight-site-graph` (backlinks and the graph), `remark-math` + `rehype-katex` + KaTeX (math), pinned exactly |
 | `docs-site/astro.config.mjs` | Site, base path, sidebar, theme hooks, Expressive Code settings |
 | `docs-site/scripts/sync-docs.mjs` | Turns the repository's Markdown into `src/content/docs` and copies images, logo and fonts |
+| `docs-site/scripts/obsidian.mjs` | The Obsidian syntax the sync script reads (see [Obsidian syntax](#obsidian-syntax)); `obsidian.test.mjs` tests it (`npm test`) |
 | `docs-site/scripts/dev.mjs` | `just docs`: install if needed, sync, `astro dev`, watch and re-sync |
 | `docs-site/src/styles/theme.css` | The editor theme (see [Theme](#theme)) |
 | `docs-site/src/styles/landing.css` | The landing page's layout and animations |
@@ -89,7 +92,7 @@ Never edit the generated pages: edit the Markdown in `docs/`.
 Not published: the ADRs (`memory/decisions/`), the plans (`docs/superpowers/`) and the working notes
 (`memory/context/`). Links to them go to GitHub.
 
-The sync script does four things to each page:
+The sync script does five things to each page:
 
 1. **Title.** The page's first `# ` heading becomes its frontmatter title and is removed from the body.
 2. **Edit link.** Every page gets an `editUrl` pointing at its source file on GitHub.
@@ -100,8 +103,44 @@ The sync script does four things to each page:
      `tree/main` for folders.
 
    Inline links, reference definitions and HTML `src`/`href` are all handled.
-4. **Missing targets.** A link to a file that does not exist prints `warning: … link to missing …`. The build does not
-   fail, but the warning means the doc has a stale link.
+4. **Obsidian syntax.** Wikilinks, embeds, callouts, properties, tags, highlights, comments, block identifiers and math
+   become what Starlight renders (see [Obsidian syntax](#obsidian-syntax)).
+5. **Missing targets.** A link to a file that does not exist prints `warning: … link to missing …`, and so does a
+   wikilink to a note, heading or block that does not exist. `just docs` and a deploy only warn; a pull request fails
+   on them (`node scripts/sync-docs.mjs --strict` in `docs.yml`).
+
+## Obsidian syntax
+
+`docs/` works as an Obsidian vault (open the repository, or `docs/`, as a vault; `memory/` is already linked into one).
+Everything below is optional: a page written in plain Markdown is unchanged. GitHub shows this syntax as written, so
+a page that should read well there keeps standard Markdown links.
+
+| In the note | On the site |
+|---|---|
+| `[[water]]`, `[[water\|the water doc]]` | A link to the page with that file name, whatever folder it is in (Obsidian's shortest path; case is ignored; `[[future/water]]` picks between two of the same name). A note outside the site (an ADR, a plan) links to GitHub |
+| `[[water#Open ocean]]`, `[[#Theme]]` | A link to that heading, on another page or this one |
+| `[[water#^fall-speed]]` and a paragraph ending ` ^fall-speed` | A link to that block |
+| `![[mockup.svg]]`, `![[mockup.svg\|300]]`, `![[mockup.svg\|300x200]]` | The image, at that width (and height); video and audio files become players |
+| `![[water]]`, `![[water#Open ocean]]`, `![[water#^fall-speed]]` alone on a line | That note, section or block, rendered in place in a panel that links to its source |
+| `> [!note]`, `> [!warning] Title`, any of Obsidian's types, nested | Starlight's asides (note, tip, caution, danger; the other types map onto those four and keep their name as the title). GitHub's `> [!NOTE]` alerts are the same syntax |
+| `> [!tip]- Title`, `> [!tip]+ Title` | A foldable callout, closed or open |
+| Properties (frontmatter): `title`, `description`, `aliases`, `tags`, `publish` | `title` replaces the first heading as the page title; `description` is the page's description; a wikilink can name the page by an alias; the tags show under the title; `publish: false` keeps the page off the site |
+| `#tag`, `#nested/tag` in the text | A chip linking to `/docs/tags/`, which lists every tag and its pages (the page exists once a tag does). `#242` and colours like `#ffd400` are not tags |
+| `==highlight==` | Highlighted text |
+| `%%comment%%`, on one line or several | Left out |
+| `$x^2$`, `$$…$$` | Math (KaTeX). Obsidian's rule for a single dollar applies, so a price like `$99` stays text |
+| Mermaid, footnotes, task lists, tables | As before (Markdown) |
+
+Not supported: Canvas files, Dataview and other community plugins, embedded search results, and `cssclasses`.
+
+In a table a wikilink's pipe is written `\|`, as in Obsidian. Nothing inside code is touched.
+
+**Backlinks and graph.** [starlight-site-graph](https://github.com/Fevol/starlight-site-graph) adds Obsidian's graph
+view and a Backlinks list to the right sidebar of every docs page, from the links in the built pages (so Markdown links
+and wikilinks both count). The whole-vault [starlight-obsidian](https://github.com/HiDeoo/starlight-obsidian) plugin
+was tried and not used: it names pages after their files instead of their headings, generates its own routes (no
+`/docs/proposals/`, no edit links, no GitHub links for source files), renders Mermaid with a headless browser at build
+time and does not regenerate while `just docs` runs.
 
 ### Version
 
@@ -137,6 +176,8 @@ The rest of the editor's look carries over too:
 - **Mockups:** SVGs drawn on white get a framed white panel in the dark theme.
 - **Icons:** the editor's Tabler icons (MIT): the ones the landing page uses are vendored in `src/icons`.
 - **Theme picker:** Starlight's picker (auto, dark, light) stays.
+- **Width:** the reading column fills the space between the two sidebars (Starlight's default is a centred 45rem
+  column); the landing and showcase pages keep their own widths.
 
 ## Landing page
 
