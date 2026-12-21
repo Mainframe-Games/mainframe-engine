@@ -12,7 +12,9 @@ namespace Demo;
 /// character (<c>character.glb</c>) walks and stops at each corner, turning on the spot; a box robot of
 /// <see cref="Node3D"/> joints (no skeleton, as MOTH's) walks the same loop; a second character limps on its right leg;
 /// a third runs a wide loop; a fourth walks a loop over a flight of stairs (G1g.2b: 17 cm risers, 28 cm treads, up to a
-/// landing and down again), stepping onto each tread.
+/// landing and down again), stepping onto each tread. The walker waves on every other leg of its loop (G1g.2c: a clip
+/// baked with <see cref="PoseBaker"/> on an <see cref="AnimationPlayer"/> takes the arms, handed over both ways through the
+/// inertializer) and the robot looks at the camera.
 /// </summary>
 public static class ProceduralLocomotionScene
 {
@@ -51,7 +53,9 @@ public static class ProceduralLocomotionScene
         var model = ResourceLoader.Load<PackedScene>(Animation3DScene.CharacterPath);
         try
         {
-            Character(root, model, "Walker", new Vector3(0, 0, -1), loop, "walk", pause: 0.8f);
+            var walker = Character(root, model, "Walker", new Vector3(0, 0, -1), loop, "walk", pause: 0.8f);
+            walker.WaveWhileWalking = true;
+            WavePlayer(root, walker);
             Character(root, model, "Limper", new Vector3(4, 0, 1), square, "limp", pause: 1.2f);
             Character(root, model, "Runner", new Vector3(10, 0, -2), wide, "run", pause: 0f);
             Character(root, model, "Climber", new Vector3(-10, 0, -1), stairs, "walk", pause: 0.5f);
@@ -61,7 +65,7 @@ public static class ProceduralLocomotionScene
             model.Release();
         }
 
-        Robot(root, new Vector3(-5, 0, 19), loop);
+        Robot(root, new Vector3(-5, 0, 19), loop).LookAtCamera = true;
         return root;
     }
 
@@ -93,17 +97,45 @@ public static class ProceduralLocomotionScene
         return body;
     }
 
-    private static void Character(Node root, PackedScene model, string name, Vector3 at, Node3D route, string style, float pause)
+    // A right-hand wave, looping, baked on the character's own skeleton.
+    private const string Wave = """
+        {
+          "model": "Assets/Models/Character/character.glb",
+          "library": "Assets/Models/Character/character_anims.mfres",
+          "name": "wave",
+          "length": 1.0,
+          "loop": "Linear",
+          "root": "inPlace",
+          "keys": [
+            { "t": 0.0, "pose": "stand", "joints": { "RightUpperArm": { "flex": 15, "abduct": 75, "twist": -25 }, "RightLowerArm": { "flex": 100 } } },
+            { "t": 0.5, "pose": "stand", "joints": { "RightUpperArm": { "flex": 15, "abduct": 75, "twist": 25 }, "RightLowerArm": { "flex": 100 } } },
+            { "t": 1.0, "pose": "stand", "joints": { "RightUpperArm": { "flex": 15, "abduct": 75, "twist": -25 }, "RightLowerArm": { "flex": 100 } } }
+          ]
+        }
+        """;
+
+    private static void WavePlayer(Node root, RouteWalker body)
+    {
+        var skeleton = body.GetNode<Skeleton3D>("Model/Armature");
+        var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
+        var library = new AnimationLibrary();
+        library.Add("wave", PoseBaker.Bake(PoseScriptParser.Parse(Wave), rig, "Model/Armature").Animation);
+        var player = Add(root, body, new AnimationPlayer { Name = "Player" });
+        player.AddAnimationLibrary("", library);
+    }
+
+    private static RouteWalker Character(Node root, PackedScene model, string name, Vector3 at, Node3D route, string style, float pause)
     {
         var body = Body(root, name, at, route, pause, startAt: 1);
         var instance = model.Instantiate<Node3D>();
         instance.Name = "Model";
         Add(root, body, instance);
         Add(root, body, new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Model/Armature", Style = style });
+        return body;
     }
 
     // A box robot of Node3D joints, as MOTH's: origin at the feet, forward −Z, legs ending under the knees.
-    private static void Robot(Node root, Vector3 at, Node3D route)
+    private static RouteWalker Robot(Node root, Vector3 at, Node3D route)
     {
         var body = Body(root, "Robot", at, route, pause: 0f, startAt: 3);
         var shell = Color.FromArgb(70, 130, 180);
@@ -148,6 +180,7 @@ public static class ProceduralLocomotionScene
             RightUpperArm = "../Frame/Body/Pelvis/Torso/ShoulderR",
             RightLowerArm = "../Frame/Body/Pelvis/Torso/ShoulderR/Elbow",
         });
+        return body;
     }
 
     private static Node3D Joint(Node root, Node parent, string name, Vector3 at) => Add(root, parent, new Node3D { Name = name, Position = at });

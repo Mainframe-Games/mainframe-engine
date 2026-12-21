@@ -146,6 +146,29 @@ public sealed class ProceduralLocomotion3D : Node3D
     private ulong _takeOver; // bones the node starts writing: their switch starts from what the rig shows
     private float _weight = -1f; // the weight applied, easing to Weight
 
+    // Layers (G1g.2c): bones out of WriteMask belong to another writer (an AnimationPlayer's clip, game code). The node
+    // reads what it wrote this frame (before its own write) and last frame, so parts taken over start with their velocity,
+    // and parts handed back blend into it: a second inertializer adds the decaying offset to the other writer's pose.
+    private readonly Inertializer _handOff = new();
+    private readonly HumanoidPose _other = new();
+    private readonly HumanoidPose _otherBefore = new();
+    private ulong _watched; // bones _other read last frame (their _otherBefore is valid)
+    private ulong _released; // bones handed back whose offset still decays
+    private ulong _releasing; // bones dropped from the mask since the last frame
+    private ulong _resumed; // bones taken back while their hand-off still decayed
+    private HumanoidPose _handShown = new(); // what the hand-off wrote last frame, and the frame before
+    private HumanoidPose _handShownBefore = new();
+    private readonly HumanoidPose _handSource = new();
+    private readonly HumanoidPose _handSourceBefore = new();
+    private readonly Quaternion[] _handWritten = new Quaternion[HumanoidBones.Count]; // the joints' rotations it wrote
+    private Vector3 _handHips;
+
+    // Look-at (G1g.2c): the point, the turn shown (degrees: yaw to the left, pitch up, from the facing) and how much of it.
+    private Vector3? _lookTarget;
+    private Vector2 _look;
+    private float _lookAmount;
+    private float _lookOn; // 0–1 linear, eased into _lookAmount
+
     // Reactions (G1g.3): the velocity a shove left on the body, its capture offset, the upper body's sway, and the
     // simulated upper body.
     private Vector3 _push;
@@ -214,7 +237,12 @@ public sealed class ProceduralLocomotion3D : Node3D
         set => field = Math.Clamp(value, 0f, 1f);
     } = 1f;
 
-    /// <summary>The parts the node writes; the rest stay the game's (the legs are solved for the node's own pelvis).</summary>
+    /// <summary>
+    /// The parts the node writes; the rest stay the game's or an <see cref="AnimationPlayer"/>'s (an upper-body clip over
+    /// the gait: the player runs first and the node leaves those bones alone). The legs are solved for the node's own
+    /// pelvis. A change hands parts over both ways through the inertializer: parts taken start from the other writer's pose
+    /// and velocity, parts given back blend from the node's pose into the other writer's over <see cref="BlendTime"/>.
+    /// </summary>
     [Export]
     public LocomotionParts WriteMask
     {
@@ -226,7 +254,11 @@ public sealed class ProceduralLocomotion3D : Node3D
             if (_ready && mask != _mask)
             {
                 _takeOver |= mask & ~_mask;
-                _switchPending = true;
+                _switchPending |= (mask & ~_mask) != 0;
+                _releasing |= _mask & ~mask;
+                _releasing &= ~mask;
+                _resumed |= mask & _released; // taken back mid hand-off: from what the hand-off showed
+                _released &= ~mask;
             }
 
             _mask = mask;
@@ -238,7 +270,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     public float BlendTime
     {
         get => _inertializer.BlendTime;
-        set => _inertializer.BlendTime = value;
+        set => _inertializer.BlendTime = _handOff.BlendTime = value;
     }
 
     /// <summary>The leg a style's <see cref="GaitStyle.Asymmetry"/> favours.</summary>
@@ -430,6 +462,25 @@ public sealed class ProceduralLocomotion3D : Node3D
     }
 
     /// <summary>
+    /// Turns the head towards a world point (null: back to the facing): head, neck and chest share the turn, the head most,
+    /// each within its <see cref="HumanoidLimits"/> (a point behind is as far round as they go). Eased in and out and
+    /// followed at a person's speed; a rig of nodes with only a head (and a spine) turns those. Not
+    /// <see cref="Node3D.LookAt(Vector3, Vector3?)"/>, which turns the node itself.
+    /// </summary>
+    public void LookAt(Vector3? point) => _lookTarget = point;
+
+    /// <summary>The point <see cref="LookAt(Vector3?)"/> was given, or null.</summary>
+    public Vector3? LookTarget => _lookTarget;
+
+    /// <summary>How much of the turn towards <see cref="LookAt(Vector3?)"/>'s point is shown (0–1).</summary>
+    [Export(Range = "0,1,0.01")]
+    public float LookAtWeight
+    {
+        get;
+        set => field = Math.Clamp(value, 0f, 1f);
+    } = 1f;
+
+    /// <summary>
     /// A hit or shove of <paramref name="impulse"/> (N·s, world) at <paramref name="position"/> (world). Its horizontal
     /// part over <see cref="Mass"/> pushes the body (with <see cref="DriveBody"/>), and the feet step towards where that
     /// push would come to rest (its capture point) until they catch it: a stagger. Above the hips it bends the upper body
@@ -589,7 +640,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         _reactionBones = [.. names];
     }
 
-    private static readonly ulong ReactionMask = MaskOf(LocomotionParts.Spine | LocomotionParts.Head | LocomotionParts.Arms);
+    private static readonly ulong ReactionMask = BuildMask(LocomotionParts.Spine | LocomotionParts.Head | LocomotionParts.Arms);
 
     private static string? Missing(HumanoidMap map, bool feet)
     {
@@ -691,9 +742,22 @@ public sealed class ProceduralLocomotion3D : Node3D
         ? (HumanoidBone.LeftUpperLeg, HumanoidBone.LeftLowerLeg, HumanoidBone.LeftFoot)
         : (HumanoidBone.RightUpperLeg, HumanoidBone.RightLowerLeg, HumanoidBone.RightFoot);
 
-    private static readonly ulong SolvedBones = MaskOf(LocomotionParts.Legs | LocomotionParts.Pelvis);
+    private static readonly ulong SolvedBones = BuildMask(LocomotionParts.Legs | LocomotionParts.Pelvis);
 
-    private static ulong MaskOf(LocomotionParts parts)
+    // Every mask, built once: WriteMask can change each frame.
+    private static readonly ulong[] Masks = BuildMasks();
+
+    private static ulong MaskOf(LocomotionParts parts) => Masks[(int)(parts & LocomotionParts.All)];
+
+    private static ulong[] BuildMasks()
+    {
+        var masks = new ulong[(int)LocomotionParts.All + 1];
+        for (var i = 0; i < masks.Length; i++)
+            masks[i] = BuildMask((LocomotionParts)i);
+        return masks;
+    }
+
+    private static ulong BuildMask(LocomotionParts parts)
     {
         var mask = 0UL;
         void Add(params HumanoidBone[] bones)
@@ -1726,6 +1790,8 @@ public sealed class ProceduralLocomotion3D : Node3D
         var stabilise = _sample.HeadStabilisation;
         pose[HumanoidBone.Head] = new JointAngles(-_leanPitch * stabilise * 0.5f, 0f, -(hipsYaw + chestTwist) * stabilise);
 
+        Look(pose, delta, hipsYaw, toSpace);
+
         // Arms: down by the sides (the stand pose), swinging against the legs.
         var spread = -80f + _sample.ArmSpread;
         var elbow = MathF.Max(10f, _sample.ElbowBend);
@@ -1739,39 +1805,127 @@ public sealed class ProceduralLocomotion3D : Node3D
         Show(rig, delta);
     }
 
+    /// <summary>The look's fastest turn, degrees per second (a person's head turns at 300–400°/s).</summary>
+    private const float LookRate = 300f;
+
+    private static readonly HumanoidBone[] LookChain = [HumanoidBone.Head, HumanoidBone.Neck, HumanoidBone.Chest];
+    private static readonly float[] LookShare = [0.5f, 0.3f, 0.2f];
+
+    // The head, neck and chest turned towards the look's point on top of the gait's upper body: the turn left between the
+    // head's facing and the point, shared out and clamped to each joint's range, what one cannot take going to the others.
+    private void Look(HumanoidPose pose, float delta, float hipsYaw, Transform3D toSpace)
+    {
+        var rig = _rig!;
+        // In and out over twice BlendTime, eased at both ends (a head turn starts and ends at rest).
+        var on = _lookTarget is null ? 0f : 1f;
+        _lookOn = delta <= 0f ? on : MoveTowards(_lookOn, on, delta / (2f * BlendTime));
+        var wasLooking = _lookAmount >= 1e-3f;
+        _lookAmount = LookAtWeight * _lookOn * _lookOn * (3f - 2f * _lookOn);
+        if (_lookTarget is { } target)
+        {
+            var head = rig.RestCanonicalPosition(HumanoidBone.Head) + pose.Hips.Offset;
+            var to = rig.ToCharacterSpace(toSpace.TransformPoint(target)) - head;
+            var want = new Vector2(MathF.Atan2(to.X, to.Z) * Deg, MathF.Atan2(to.Y, MathF.Sqrt(to.X * to.X + to.Z * to.Z)) * Deg);
+            if (!wasLooking || delta <= 0f)
+                _look = want;
+            else
+            {
+                var step = (want - _look) * Blend(delta, 0.08f);
+                var length = step.Length();
+                _look += length > LookRate * delta ? step * (LookRate * delta / length) : step;
+            }
+        }
+
+        if (_lookAmount < 1e-3f)
+            return;
+
+        // What the chain shows now (from the facing): the hips' and spine's turn and lean, and its own.
+        var yaw = hipsYaw + pose[HumanoidBone.Spine].Twist;
+        var flex = _leanPitch + pose[HumanoidBone.Spine].Flex;
+        foreach (var bone in LookChain)
+        {
+            yaw += pose[bone].Twist;
+            flex += pose[bone].Flex;
+        }
+
+        Spread(pose, rig, _lookAmount * (_look.X - yaw), JointComponent.Twist);
+        Spread(pose, rig, _lookAmount * (-_look.Y - flex), JointComponent.Flex);
+    }
+
+    private static void Spread(HumanoidPose pose, HumanoidRig rig, float turn, JointComponent component)
+    {
+        // A rig without a chest turns its spine instead.
+        var chest = rig.GetRigBone(HumanoidBone.Chest) >= 0 ? HumanoidBone.Chest : HumanoidBone.Spine;
+        var total = 0f;
+        for (var i = 0; i < LookChain.Length; i++)
+            total += rig.GetRigBone(i == 2 ? chest : LookChain[i]) >= 0 ? LookShare[i] : 0f;
+        if (total <= 0f)
+            return;
+        var left = turn;
+        for (var pass = 0; pass < 2 && MathF.Abs(left) > 1e-4f; pass++)
+        {
+            var share = left;
+            for (var i = 0; i < LookChain.Length; i++)
+            {
+                var bone = i == 2 ? chest : LookChain[i];
+                if (rig.GetRigBone(bone) < 0)
+                    continue;
+                var angles = pose[bone];
+                var now = component == JointComponent.Twist ? angles.Twist : angles.Flex;
+                var range = HumanoidLimits.Get(bone, component);
+                var next = Math.Clamp(now + (pass == 0 ? share * LookShare[i] / total : left), range.Min, range.Max);
+                left -= next - now;
+                pose[bone] = component == JointComponent.Twist ? angles with { Twist = next } : angles with { Flex = next };
+            }
+        }
+    }
+
     // Writes the pose through the inertializer: a switch this frame starts an offset from what was shown (carried on by
-    // its velocity) or, for parts the node takes over, from what the rig shows; the offset decays over BlendTime.
+    // its velocity) or, for parts the node takes over, from what the other writer shows (with its velocity when the node
+    // watched it last frame); the offset decays over BlendTime. Parts handed back are written as the other writer's pose
+    // plus the hand-off's decaying offset until it ends.
     private void Show(HumanoidRig rig, float delta)
     {
         _inertializer.Advance(delta);
+        _handOff.Advance(delta);
+        ReadOther(rig);
         if (_switchPending && delta > 0f)
         {
             _switchPending = false;
             var fresh = _hasLast ? _takeOver : ulong.MaxValue;
-            if (fresh != 0)
-                rig.ReadPose(_source);
             if (_hasLast)
             {
-                // Bones the node already wrote start from their own motion, the rest from the rig's pose at rest.
+                // Bones the node already wrote start from their own motion; bones taken over from the other writer's
+                // pose, moving as it moved (or at rest when the node did not watch it), or from the hand-off's.
                 for (var b = 0; b < HumanoidBones.Count; b++)
                 {
-                    if ((fresh & (1UL << b)) != 0)
+                    var bone = (HumanoidBone)b;
+                    var bit = 1UL << b;
+                    if ((fresh & bit) == 0)
                     {
-                        _sourceBefore[(HumanoidBone)b] = _source[(HumanoidBone)b];
-                        continue;
+                        _source[bone] = _last[bone];
+                        _sourceBefore[bone] = _beforeLast[bone];
                     }
-
-                    _source[(HumanoidBone)b] = _last[(HumanoidBone)b];
-                    _sourceBefore[(HumanoidBone)b] = _beforeLast[(HumanoidBone)b];
+                    else if ((_resumed & bit) != 0)
+                    {
+                        _source[bone] = _handShown[bone];
+                        _sourceBefore[bone] = _handShownBefore[bone];
+                    }
+                    else
+                    {
+                        _source[bone] = _other[bone];
+                        _sourceBefore[bone] = (_watched & bit) != 0 ? _otherBefore[bone] : _other[bone];
+                    }
                 }
 
-                var hipsFresh = (fresh & (1UL << (int)HumanoidBone.Hips)) != 0;
-                if (!hipsFresh)
-                    _source.Hips = _last.Hips;
-                _sourceBefore.Hips = hipsFresh ? _source.Hips : _beforeLast.Hips;
+                var hipsFresh = (fresh & 1UL) != 0;
+                (_source.Hips, _sourceBefore.Hips) = !hipsFresh ? (_last.Hips, _beforeLast.Hips)
+                    : (_resumed & 1UL) != 0 ? (_handShown.Hips, _handShownBefore.Hips)
+                    : (_other.Hips, (_watched & 1UL) != 0 ? _otherBefore.Hips : _other.Hips);
             }
             else
             {
+                rig.ReadPose(_source);
                 _source.CopyTo(_sourceBefore);
             }
 
@@ -1781,16 +1935,101 @@ public sealed class ProceduralLocomotion3D : Node3D
             _takeOver = 0;
         }
 
+        _resumed = 0;
         _pose.CopyTo(_shown);
         _inertializer.Apply(_shown);
         _weight = _weight < 0f || delta <= 0f ? Weight : _weight + (Weight - _weight) * Blend(delta, BlendTime * 0.25f);
         rig.ApplyPose(_shown, _mask, _weight);
+        HandBack(rig, delta);
         (_last, _beforeLast) = (_beforeLast, _last);
         _shown.CopyTo(_last);
         if (!_hasLast)
             _shown.CopyTo(_beforeLast);
         _hasLast = true;
     }
+
+    // What the other writers show this frame, before the node writes, for the bones out of the mask, those being taken over
+    // and those handed back. A handed-back bone nobody wrote since (it still shows the hand-off's write) keeps its target.
+    private void ReadOther(HumanoidRig rig)
+    {
+        var watch = (~_mask | _takeOver | _releasing) & AllBones;
+        if (watch == 0)
+        {
+            _watched = 0;
+            return;
+        }
+
+        _other.CopyTo(_otherBefore);
+        rig.ReadPose(_other);
+        for (var b = 0; b < HumanoidBones.Count; b++)
+        {
+            var bit = 1UL << b;
+            var bone = (HumanoidBone)b;
+            if ((_watched & bit) == 0)
+                _otherBefore[bone] = _other[bone];
+            else if ((_released & bit) != 0 && rig.GetRigBone(bone) is var joint and >= 0 && rig.PoseRotation(joint) == _handWritten[b])
+                _other[bone] = _otherBefore[bone];
+        }
+
+        var hips = rig.GetRigBone(HumanoidBone.Hips);
+        if ((_watched & 1UL) == 0)
+            _otherBefore.Hips = _other.Hips;
+        else if ((_released & 1UL) != 0 && rig.PoseRotation(hips) == _handWritten[0] && rig.PosePosition(hips) == _handHips)
+            _other.Hips = _otherBefore.Hips;
+        _watched = watch;
+    }
+
+    // Parts dropped from the mask: from what the node showed, carried on by its velocity, into the other writer's pose
+    // (bones still decaying from an earlier hand-off restart from what it showed).
+    private void HandBack(HumanoidRig rig, float delta)
+    {
+        if (_releasing != 0 && delta > 0f && _hasLast)
+        {
+            var earlier = _handOff.IsActive ? _released : 0UL;
+            for (var b = 0; b < HumanoidBones.Count; b++)
+            {
+                var bone = (HumanoidBone)b;
+                var (from, before) = (earlier & (1UL << b)) != 0 ? (_handShown, _handShownBefore) : (_last, _beforeLast);
+                _handSource[bone] = from[bone];
+                _handSourceBefore[bone] = before[bone];
+            }
+
+            var hipsEarlier = (earlier & 1UL) != 0;
+            _handSource.Hips = hipsEarlier ? _handShown.Hips : _last.Hips;
+            _handSourceBefore.Hips = hipsEarlier ? _handShownBefore.Hips : _beforeLast.Hips;
+            _released = earlier | _releasing;
+            _handOff.Begin(_handSource, _handSourceBefore, _other, delta, _released);
+        }
+
+        _releasing = 0;
+        if (_released == 0)
+            return;
+        if (!_handOff.IsActive)
+        {
+            _released = 0;
+            return;
+        }
+
+        // The handed-back bones on top of what is now on the rig: the node's pose for its own bones, the other writer's
+        // for the rest (ApplyPose aims each bone in the frame of its canonical parents).
+        // shortcut: the offset starts from the pose before Weight's blend; exact at Weight 1, the common case.
+        (_handShown, _handShownBefore) = (_handShownBefore, _handShown);
+        var pose = _handShown;
+        _other.CopyTo(pose);
+        _handOff.Apply(pose);
+        for (var b = 0; b < HumanoidBones.Count; b++)
+            if ((_mask & (1UL << b)) != 0)
+                pose[(HumanoidBone)b] = _shown[(HumanoidBone)b];
+        if ((_mask & 1UL) != 0)
+            pose.Hips = _shown.Hips;
+        rig.ApplyPose(pose, _released, 1f);
+        for (var b = 0; b < HumanoidBones.Count; b++)
+            if ((_released & (1UL << b)) != 0 && rig.GetRigBone((HumanoidBone)b) is var joint and >= 0)
+                _handWritten[b] = rig.PoseRotation(joint);
+        _handHips = rig.PosePosition(rig.GetRigBone(HumanoidBone.Hips));
+    }
+
+    private static readonly ulong AllBones = HumanoidBones.Count >= 64 ? ulong.MaxValue : (1UL << HumanoidBones.Count) - 1;
 
     // The rotation taking `from` to `to`, with `fromUp`'s side of `from` turned towards `toUp`'s side of `to`.
     private static Quaternion Aim(Vector3 from, Vector3 fromUp, Vector3 to, Vector3 toUp)
