@@ -31,6 +31,9 @@ internal abstract class RigJoints
 
     public abstract Transform3D GetGlobalPose(int joint);
 
+    /// <summary>A joint's current local position.</summary>
+    public abstract Vector3 GetPosePosition(int joint);
+
     public abstract void SetPoseRotation(int joint, Quaternion rotation);
 
     public abstract void SetPosePosition(int joint, Vector3 position);
@@ -74,6 +77,8 @@ internal sealed class SkeletonJoints(Skeleton3D skeleton) : RigJoints
     public override Quaternion GetPoseRotation(int joint) => Skeleton.GetBonePoseRotation(joint);
 
     public override Transform3D GetGlobalPose(int joint) => Skeleton.GetBoneGlobalPose(joint);
+
+    public override Vector3 GetPosePosition(int joint) => Skeleton.GetBonePosePosition(joint);
 
     public override void SetPoseRotation(int joint, Quaternion rotation) => Skeleton.SetBonePoseRotation(joint, rotation);
 
@@ -230,6 +235,8 @@ internal sealed class NodeJoints : RigJoints
         if (joint < _nodes.Length)
             _nodes[joint].Rotation = rotation;
     }
+
+    public override Vector3 GetPosePosition(int joint) => joint < _nodes.Length ? _nodes[joint].Position : Vector3.Zero;
 
     public override void SetPosePosition(int joint, Vector3 position)
     {

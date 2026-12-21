@@ -247,33 +247,72 @@ public sealed class HumanoidRig
     /// rest (a rig of nodes leaves its unmapped joints alone). Canonical bones the rig lacks pass their rotation on to their
     /// mapped children. Allocates nothing.
     /// </summary>
-    public void ApplyPose(HumanoidPose pose)
+    public void ApplyPose(HumanoidPose pose) => ApplyPose(pose, ulong.MaxValue, 1f, full: true);
+
+    /// <summary>
+    /// Poses only the mapped canonical bones whose bit is set in <paramref name="writeMask"/> (bit <c>1 &lt;&lt; bone</c>),
+    /// blended from their current rotation by <paramref name="weight"/> (0–1); every other joint keeps what it has, and the
+    /// hips' position is written only with the hips. Allocates nothing.
+    /// </summary>
+    internal void ApplyPose(HumanoidPose pose, ulong writeMask, float weight) => ApplyPose(pose, writeMask, weight, full: false);
+
+    private void ApplyPose(HumanoidPose pose, ulong writeMask, float weight, bool full)
     {
         ArgumentNullException.ThrowIfNull(pose);
         var global = CanonicalGlobals(pose, _canonicalGlobal);
         var rigGlobal = _rigGlobal;
-        var writesUnmapped = _joints.WritesUnmapped;
+        var writesUnmapped = full && _joints.WritesUnmapped;
         foreach (var i in _order)
         {
             var parent = _joints.GetParent(i);
             var parentGlobal = parent >= 0 ? rigGlobal[parent] : Quaternion.Identity;
             var mapped = _canonicalOf[i];
-            rigGlobal[i] = mapped is { } bone
+            var writes = mapped is { } b ? (writeMask & (1UL << (int)b)) != 0 : writesUnmapped;
+            if (!writes)
+            {
+                // A whole-pose write keeps unmapped joints at rest; a masked one leaves every unwritten joint as it is.
+                rigGlobal[i] = parentGlobal * (full ? _restLocal[i] : _joints.GetPoseRotation(i));
+                continue;
+            }
+
+            var target = mapped is { } bone
                 ? Quaternion.Normalize(_c * global[(int)bone] * _k[(int)bone])
                 : parentGlobal * _restLocal[i];
-            if (mapped is null && !writesUnmapped)
-                continue;
-            _joints.SetPoseRotation(i, Quaternion.Normalize(Quaternion.Conjugate(parentGlobal) * rigGlobal[i]));
-            _joints.SetPosePosition(i, _restLocalPosition[i]);
+            var local = Quaternion.Normalize(Quaternion.Conjugate(parentGlobal) * target);
+            if (weight < 1f)
+            {
+                local = Quaternion.Normalize(Quaternion.Slerp(_joints.GetPoseRotation(i), local, Math.Max(weight, 0f)));
+                target = parentGlobal * local;
+            }
+
+            rigGlobal[i] = target;
+            _joints.SetPoseRotation(i, local);
+            if (full)
+                _joints.SetPosePosition(i, _restLocalPosition[i]);
         }
 
         var hips = _rigIndex[(int)HumanoidBone.Hips];
+        if ((writeMask & 1UL) == 0)
+            return;
         var hipsParent = _joints.GetParent(hips);
         var position = _restPosition[hips] + Vector3.Transform(pose.Hips.Offset, _c) / MetresPerUnit;
         if (hipsParent >= 0)
             position = _joints.GetGlobalRest(hipsParent).AffineInverse().TransformPoint(position);
+        if (weight < 1f)
+            position = Vector3.Lerp(_joints.GetPosePosition(hips), position, Math.Max(weight, 0f));
         _joints.SetPosePosition(hips, position);
     }
+
+    // ── For ProceduralLocomotion3D ──────────────────────────────────────────
+
+    /// <summary>A mapped bone's rest position in the character's canonical space (metres, from the rig's origin).</summary>
+    internal Vector3 RestCanonicalPosition(HumanoidBone bone) => ToCharacterSpace(_restPosition[RequireRigBone(bone)]);
+
+    /// <summary>The bone is a rig of nodes' virtual leg end (no node: it takes no writes).</summary>
+    internal bool IsVirtual(HumanoidBone bone) => _joints is NodeJoints nodes && _rigIndex[(int)bone] >= 0 && nodes.GetNode(_rigIndex[(int)bone]) is null;
+
+    /// <summary>The world transform of the rig's space: the skeleton's, or the joints root's.</summary>
+    internal Transform3D SpaceTransform => _joints is NodeJoints nodes ? nodes.Root.GlobalTransform : ((SkeletonJoints)_joints).Skeleton.GlobalTransform;
 
     /// <summary>Reads the rig's current pose as a canonical pose (unmapped canonical bones read as zero).</summary>
     public HumanoidPose ReadPose()

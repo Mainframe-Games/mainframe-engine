@@ -363,6 +363,44 @@ The first step of [animation authoring](future/animation-authoring.md) (G1.12, A
 - **Singularity:** at abduct ±90° (an arm straight up from the T-pose) twist and flex share an axis; reading the angles
   back then gives twist 0.
 
+## Procedural locomotion (G1g)
+
+`ProceduralLocomotion3D` (`Scene/Nodes3D/ProceduralLocomotion3D.cs`, proposal
+[procedural-animation.md](future/procedural-animation.md), plan `memory/plans/` G1g) walks a humanoid with no walk
+clips: a child of a `CharacterBody3D` (`Body`, default the parent) that reads the body's motion and writes the legs,
+pelvis, spine, head and arms through a `HumanoidRig`. The rig is a skinned `Skeleton3D` (`Skeleton`) or `Node3D`
+joints (`JointsRoot` plus the "Joints" paths, which override detection; `LegEndOffset` for legs that end at the knee).
+A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
+
+- **Gait:** `GaitStyle` resources (`Styles`; the four built-ins `walk`, `run`, `sneak`, `limp` are made in code) give
+  cadence, stride, duty factor, swing height, lean, arm swing and turn limits as curves of speed over leg length;
+  `GaitCore` (`Animation/Procedural/`) advances the phase clock and the per-foot timing (G1g.1b). `Request(name)`
+  picks a style; with `AutoGait` it moves to the next faster or slower style with hysteresis (never to `limp`). The
+  phase carries across a change, so walk to run has no pop.
+- **Feet:** each foot lifts when its timing says swing, flies on an arc (`SwingHeight·sin(π·t)`) to a landing
+  predicted from the body's velocity, acceleration and yaw rate (`GaitCore.PredictLanding`), re-aimed while it flies,
+  and plants where a ray down finds the ground (the body's collision mask, the body excluded), aligned to the normal. A
+  planted foot does not move. Standing, the feet step back under the hips one at a time, each turn capped at
+  `TurnStepAngle`. Signals: `FootPlanted(foot, position, normal)`, `GaitChanged(style)`, `Stopped`, `Arrived`.
+- **Body:** the pelvis sits at the height both legs reach (planted feet are a hard limit, the swing foot's ground a
+  soft one, smoothed), leans into acceleration and turns, and swings yaw, pitch and roll with the phase. The legs are
+  an analytic two-bone solve with the knee towards the foot's forward; the spine and chest split the counter-twist, the
+  head holds level; the arms swing against the legs.
+- **Driving the body:** with `DriveBody` the node owns the body's horizontal velocity: `SetDirection`, `SetSpeed`,
+  `TurnTo` and `MoveTo(point, stopDistance)` (slows to arrive, fires `Arrived`) steer it within the style's
+  `Acceleration`, `Deceleration` and `TurnRate`, and the body turns on the spot first when the goal is behind it. The
+  game still adds gravity and calls `MoveAndSlide`. Without it the node follows whatever moves the body.
+- **Sharing a rig:** `WriteMask` (`LocomotionParts`: `Legs`, `Pelvis`, `Spine`, `Head`, `Arms`) and `Weight` limit the
+  writes; the masked parts keep what the game or an `AnimationPlayer` wrote this frame (`HumanoidRig.ApplyPose(pose,
+  mask, weight)`, internal: unwritten joints keep their current local rotation, written ones blend from it). `HurtLeg`
+  picks the leg `limp` favours: shorter stance and a lower, shorter step on it.
+- **Order:** physics drives the body in `OnPhysicsProcess`; the pose is solved in `OnProcess` (`ProcessPriority` 900,
+  after game nodes) from the body's interpolated render pose.
+
+The Demo's Animation › Procedural Walk scene (`Examples/Demo/Demo/Src/ProceduralLocomotion/`) has three skinned
+characters (walk with stops, limp, run) and a box robot of `Node3D` joints walking routes over a 15° hill and a field
+of ridges with `MoveTo`.
+
 ## Pose scripts and baking (G1c)
 
 G1.13 ([animation authoring](future/animation-authoring.md#pose-script)), in `MainframeEngine/Src/Animation/Authoring/`.

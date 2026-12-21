@@ -120,6 +120,9 @@ game.
     <td align="center" valign="top"><img src="docs/images/demo/animation_3d.png" width="380" alt="Animation 3D"><br><b>Animation 3D</b> — a skinned glTF character: clips, crossfades, events, a torch on its hand, a ragdoll that can stay active; a body walked and jumped by root motion; a workshop lift, door, lamp and chime on keyframe tracks</td>
   </tr>
   <tr>
+    <td align="center" valign="top"><img src="docs/images/demo/procedural_locomotion.png" width="380" alt="Procedural Walk"><br><b>Procedural Walk</b> — characters with no walk clips walk, run and limp over a hill and ridges: feet planted on the ground, legs solved to them; a robot of plain nodes walks the same way</td>
+  </tr>
+  <tr>
     <td align="center" valign="top"><img src="docs/images/demo/shaders.png" width="380" alt="Shaders"><br><b>Shaders</b> — Slang surface shaders: a procedural ground, swaying stalks, dissolving props</td>
     <td align="center" valign="top"><img src="docs/images/demo/sprites_2d.png" width="380" alt="Sprites 2D"><br><b>Sprites 2D</b> — AnimatedSprite2D flipbooks sliced from one sprite sheet: idle, run, jump, spinning coins</td>
   </tr>
