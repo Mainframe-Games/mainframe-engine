@@ -26,7 +26,7 @@ just bench-allocations  # 0 B benchmarks in baseline.json still allocate nothing
 just qa-settings      # saves + settings QA on the real Demo (rebind, restart, recover a damaged save) → artifacts/qa-settings
 just template-smoke   # dotnet new mfgame against this checkout, build it, run it headless (CI job "template")
 just template-smoke-package  # the same against this checkout packed as the MainframeEngine package; also publishes
-just pack [version]   # NuGet: MainframeEngine + MainframeEngine.Templates → artifacts/nuget (build/pack-nuget.sh; nuget.org on release)
+just pack [version]   # NuGet: MainframeEngine + MainframeEngine.Templates → artifacts/nuget (build/pack-nuget.sh; fails on an API break against v1.2.3 not in MainframeEngine/CompatibilitySuppressions.xml; nuget.org on release)
 just publish-local    # the Demo zip and the NuGet packages like the release workflow (artifacts/release, artifacts/nuget)
 just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/export/game-export.md)
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)

@@ -104,7 +104,7 @@ The archives are `<Exe>-<version>-osx-arm64.zip` (the `.app`; macOS presets need
 
 ### Packing
 
-`build/pack-nuget.sh [version] [out]` (`just pack`) packs both packages at one version in four steps:
+`build/pack-nuget.sh [version] [out]` (`just pack`) packs both packages at one version in four steps (the engine's pack also checks [API compatibility](#api-compatibility)):
 
 1. It builds `mf-l10n`, `mf-export` and `mf-shaders`. Those projects reference the engine, so the engine's own pack
    cannot build them: the reference would wait on the project instance that is packing.
@@ -128,6 +128,29 @@ In the engine csproj:
 - Symbols ship as a `.snupkg` with SourceLink (`PublishRepositoryUrl`, `EmbedUntrackedSources`).
 - Packing is always Release, so the Debug-only `MainframeContentSource` attribute (UI hot reload from the checkout)
   never reaches a package.
+
+### API compatibility
+
+The engine's pack runs the .NET SDK's package validation (`EnablePackageValidation`, no extra package): it downloads
+the last release named by `PackageValidationBaselineVersion` (1.2.3 for the 1.3 line) from nuget.org and compares the
+public API of every assembly in `lib/`. A removed or changed public member, or a member added to an interface, fails
+`just pack`, CI's `template (package)` job and the release's `package` job with a `CP` error that names the member.
+
+- **An accidental break:** restore the member, or keep the old signature beside the new one.
+- **An intended break:** add it to [`MainframeEngine/CompatibilitySuppressions.xml`](../../MainframeEngine/CompatibilitySuppressions.xml)
+  with `dotnet pack MainframeEngine/MainframeEngine.csproj -c Release -p:ApiCompatGenerateSuppressionFile=true`,
+  review the diff and name the break in the PR description. The file is the list of what a game on 1.2.3 may have to
+  change.
+- **CP0003** (assembly version below the baseline's) is off: only a release stamps the version, and every other pack is
+  `0.0.0-dev`.
+- **After a release:** raise `PackageValidationBaselineVersion` only at a new minor line; from 2.0.0 the baseline is
+  2.0.0.
+
+Breaks between 1.2.3 and 1.3 in the file: the `Zzfx*` types (ADR 0304: the engine ships no sound synthesis),
+`CloudField.ValueNoise`, `FrameData.UpscalePad1`, the constructors of the record structs `FrameEnvironment`,
+`MaterialRenderState`, `PipelineKey` and `SurfaceShaderSource.EntryParameters` (their member lists changed), and the new
+interface members `IVulkanContext.TaaSupersampledHistory`, `IWindowControl.GrabFocus` and
+`IWindowControl.RequestAttention` (they break only a game that implements those interfaces).
 
 ## Versioning and release
 
