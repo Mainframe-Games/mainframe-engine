@@ -42,6 +42,7 @@ exempt list names it with a reason.
 | `.mfsave` | a save slot | `.msave` |
 | `.mfmeta` | an imported asset's sidecar: UID and import settings | `.meta` |
 | `.mfprobes` | a light-probe bake's coefficients (the data file of an `.mfres`) | `.probes` |
+| `.mfmotiondb` | a motion database's frames (the data file of an `.mfres`, G1g.4) | — |
 | `x.slang.mfspvlock` | a surface shader's build lock | `x.slang.spvlock` |
 | `x.slang.mflayout.json` | a surface shader's reflected layout | `x.slang.layout.json` |
 | `.mfproj` | the project file | |

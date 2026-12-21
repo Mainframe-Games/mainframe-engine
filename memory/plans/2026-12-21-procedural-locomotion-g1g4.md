@@ -1,6 +1,6 @@
 # Plan: Procedural locomotion G1g.4: motion matching
 
-**Status:** proposed (plan only: no code until the owner has read it)
+**Status:** in progress (approved 2026-12-21 with the four suggested decisions)
 **Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21;
 Motion matching (G1g.4) and its scenarios), [Animation and skinning › Procedural locomotion](../../docs/design/animation.md#procedural-locomotion-g1g),
 [G1g.2 plan](2026-12-21-procedural-locomotion-g1g2.md), [G1g.3 plan](2026-12-21-procedural-locomotion-g1g3.md),
@@ -172,13 +172,17 @@ Five phases, one PR each, each small enough for one GitHub issue. Each passes th
 
 ### Phase a: `MotionDatabase`, features and `mfe anim motiondb build` (PR 1, ≈ 1 week)
 
-- [ ] a1. `MotionDatabase` resource, `.mfmotiondb` (`FileExtensions.MotionDatabase`), reader and writer through
+- [x] a1. `MotionDatabase` resource, `.mfmotiondb` (`FileExtensions.MotionDatabase`), reader and writer through
   `ContentFiles`. Verified by: a round-trip test; `FileExtensionRuleTests`.
-- [ ] a2. Feature extraction and normalisation from canonical poses. Verified by: exact tests on a synthetic clip
+- [x] a2. Feature extraction and normalisation from canonical poses. Verified by: exact tests on a synthetic clip
   (a straight walk's future trajectory is a straight line; normalised groups have unit spread).
-- [ ] a3. `mfe anim motiondb build|describe` from `.mfres` libraries (clips from `mfe anim gait` and `mfe anim
+- [x] a3. `mfe anim motiondb build|describe` from `.mfres` libraries (clips from `mfe anim gait` and `mfe anim
   bake`), mirroring, tags, credit, `AnimationChecks` gate. Verified by: a CLI test building walk/run/turn clips into a
   database and describing it.
+
+  Built (a1–a3), with changes: the database is an `.mfres` with its frames in a `.mfmotiondb` data file next to it
+  (as light probes), so it loads as a resource; the root is the hips smoothed over ±0.5 s; a foot is planted when its
+  heel or toes are low and still; 100 k frames take about 21 MB.
 
 ### Phase b: search (PR 2, ≈ 1 week)
 
@@ -223,7 +227,8 @@ Total: about 6–7 weeks of work, plus the owner's review of phase e's video.
 ## Decisions for Brogan
 
 Settled (the owner, 2026-12-21): the engine ships no 100STYLE data; games download it and build their own databases;
-the engine's tests and Demo use a database recorded from the procedural walker. Still open:
+the engine's tests and Demo use a database recorded from the procedural walker. The four below were settled on
+2026-12-21 with their suggested answers:
 
 1. **Database size budget** the docs recommend and the benchmarks target (shipped bytes and search cost). *Suggested:*
    ≤ 20 MB and ≤ 100 k frames (about 28 minutes at 60 fps), which brute force should search in well under 0.1 ms.

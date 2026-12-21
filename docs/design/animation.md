@@ -606,6 +606,19 @@ turns. A pushed walker is `Full` until the push is spent, so its catching steps 
 (`AShovedWalkerIsFullDetailUntilThePushIsSpent`). Only a walker with a `Simulator` falls, and it is never in a crowd. `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
 second frame) and checks that a walker coming back from `Off` has no `spike`.
 
+### Motion databases (G1g.4a)
+
+`MotionDatabase` (`Animation/Matching/`, plan [g1g4](../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)) is
+the data motion matching will search: per frame at 60 Hz, a canonical pose (the hips and the body's joint angles,
+fingers left out), each foot's contact (heel or toes low and still), and 27 features in the root's space: the root's
+position and facing 1/3, 2/3 and 1 s ahead, both feet's positions and velocities, the hips' velocity. The root is the
+hips on the ground, averaged over ±0.5 s (one stride), so the pelvis's sway and twist are not read as turns. Each
+feature group is normalised by its spread and weighted (`MotionFeatureWeights`, Holden's defaults). The `.mfres` holds
+the credit; the frames are a binary `.mfmotiondb` next to it (half floats, 211 bytes a frame: 100 k frames ≈ 21 MB).
+`MotionDatabaseBuilder` samples clips on a skeleton rig and can mirror them left to right. `mfe anim motiondb build`
+builds one from library clips (each checked first; a clip with errors is left out), `describe` prints it. The search
+and playback are phases b and c.
+
 ### Recording and checking
 
 `LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks
@@ -802,6 +815,7 @@ the current directory; a game project runs `dotnet run --project <engine checkou
 | `mfe anim check <library> <clip> --model <m> [--root inPlace\|motion] [--start <pose>] [--end <pose>] [--tolerance …]` | `AnimationChecks`. |
 | `mfe anim list <library>` | Each clip's length, loop, tracks, keys and whether it is an untouched bake. |
 | `mfe anim render <library> <clip> --model <m> -o <png> [--frames n] [--views …] [--size px] [--frame t] [--flat]` | A contact sheet ([below](#contact-sheets-g1c)). Takes `check`'s `--root`, `--start`, `--end` and `--tolerance` for its report. |
+| `mfe anim motiondb build <library>[:clip,…]… --model <model> -o <db.mfres> [--tag style] [--mirror] [--credit text]`, `mfe anim motiondb describe <db.mfres>` | Builds a `MotionDatabase` (G1g.4) from checked clips; describes one: frames, clips, tags, size, weights, credit. |
 | `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
 
 - **Project:** `--project <dir>`, else the nearest `project.mfproj` above the working directory. A run points

@@ -197,10 +197,12 @@ public sealed class AssetDatabase
     /// Files generated next to an asset that are part of it, not assets of their own: a surface shader's SPIR-V, layout and
     /// lock (<c>x.slang.vert.spv</c>, <c>x.slang.frag.spv</c>, a spatial shader's other passes such as
     /// <c>x.slang.depth.vert.spv</c>, <c>x.slang.mflayout.json</c> and <c>x.slang.mfspvlock</c>, see <see cref="SurfaceShaderBuild"/>)
-    /// and a light-probe bake's coefficients (<c>x.mfprobes</c>, the data file of <c>x.mfres</c>, see <see cref="LightProbeData"/>).
+    /// and a light-probe bake's coefficients (<c>x.mfprobes</c>, the data file of <c>x.mfres</c>, see <see cref="LightProbeData"/>), and
+    /// a motion database's frames (<c>x.mfmotiondb</c>, see <see cref="MotionDatabase"/>).
     /// </summary>
     public static bool IsBuildOutput(string fileName) =>
         FileExtensions.Matches(fileName, FileExtensions.LightProbes)
+        || fileName.EndsWith(FileExtensions.MotionDatabase, StringComparison.OrdinalIgnoreCase)
         || (fileName.EndsWith(".spv", StringComparison.OrdinalIgnoreCase) && fileName.Contains(Shader.Extension + ".", StringComparison.OrdinalIgnoreCase))
         || IsShaderOutput(fileName, SurfaceShaderBuild.LockExtension)
         || IsShaderOutput(fileName, SurfaceShaderLayout.Extension);

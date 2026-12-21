@@ -1,0 +1,334 @@
+using System.Text;
+
+namespace MainframeEngine;
+
+/// <summary>A clip in a <see cref="MotionDatabase"/>: its frames <c>[Start, Start + Count)</c>.</summary>
+public readonly record struct MotionClip(string Name, string Tag, int Start, int Count, bool Mirrored);
+
+/// <summary>
+/// Motion for motion matching (G1g.4): frames of canonical humanoid poses (<see cref="HumanoidPose"/>: the hips and the
+/// body's joint angles, fingers left out), each foot's contact, and a <see cref="MotionFeatures"/> vector per frame,
+/// normalised (<see cref="FeatureMean"/>, <see cref="FeatureScale"/>) so a search compares like with like. Built by
+/// <see cref="MotionDatabaseBuilder"/> (<c>mfe anim motiondb build</c>). As <see cref="LightProbeData"/>, the <c>.mfres</c>
+/// holds the settings and a binary <c>.mfmotiondb</c> file next to it (<see cref="DataFile"/>) the frames, read on first use.
+/// Poses are canonical, so one database drives any mapped humanoid, skeleton or rig of nodes.
+/// </summary>
+public sealed class MotionDatabase : Resource
+{
+    /// <summary>The bones a frame stores (after the hips): the body, fingers left out.</summary>
+    public const int FirstBone = (int)HumanoidBone.Spine;
+
+    /// <summary>The bones a frame stores: <see cref="FirstBone"/> to <see cref="HumanoidBone.RightHand"/>.</summary>
+    public const int BoneCount = (int)HumanoidBone.RightHand - FirstBone + 1;
+
+    /// <summary>Floats per stored pose: the hips (offset, yaw, pitch, roll) and three angles per bone.</summary>
+    public const int PoseStride = 6 + BoneCount * 3;
+
+    private const ulong FileMagic = 0x313042444D464D; // "MFMDB01" little-endian
+    private const int FileVersion = 1;
+
+    private MotionClip[] _clips = [];
+    private float[]? _poses;
+    private float[] _features = [];
+    private byte[] _contacts = [];
+    private readonly float[] _mean = new float[MotionFeatures.Count];
+    private readonly float[] _scale = new float[MotionFeatures.Count];
+    private MotionFeatureWeights _weights = MotionFeatureWeights.Default;
+    private float _frameRate = 60f;
+    private bool _loadFailed;
+
+    /// <summary>Who to credit for the motion (a dataset's licence line), shown by <c>mfe anim motiondb describe</c>; empty for the project's own.</summary>
+    [Export] public string Credit { get; set; } = string.Empty;
+
+    /// <summary>The frames' file name next to the <c>.mfres</c> (empty: in memory only).</summary>
+    [Export] public string DataFile { get; set; } = string.Empty;
+
+    /// <summary>Frames per second.</summary>
+    public float FrameRate
+    {
+        get
+        {
+            EnsureLoaded();
+            return _frameRate;
+        }
+    }
+
+    /// <summary>The frames.</summary>
+    public int FrameCount
+    {
+        get
+        {
+            EnsureLoaded();
+            return _contacts.Length;
+        }
+    }
+
+    /// <summary>The clips, in frame order.</summary>
+    public IReadOnlyList<MotionClip> Clips
+    {
+        get
+        {
+            EnsureLoaded();
+            return _clips;
+        }
+    }
+
+    /// <summary>Every frame's normalised features, <see cref="MotionFeatures.Count"/> per frame.</summary>
+    public ReadOnlySpan<float> Features
+    {
+        get
+        {
+            EnsureLoaded();
+            return _features;
+        }
+    }
+
+    /// <summary>Each feature's mean over the database.</summary>
+    public ReadOnlySpan<float> FeatureMean
+    {
+        get
+        {
+            EnsureLoaded();
+            return _mean;
+        }
+    }
+
+    /// <summary>Each feature's scale: its group's spread divided by the group's weight.</summary>
+    public ReadOnlySpan<float> FeatureScale
+    {
+        get
+        {
+            EnsureLoaded();
+            return _scale;
+        }
+    }
+
+    /// <summary>The weights the features were normalised with.</summary>
+    public MotionFeatureWeights Weights
+    {
+        get
+        {
+            EnsureLoaded();
+            return _weights;
+        }
+    }
+
+    /// <summary>The normalised features of <paramref name="frame"/>.</summary>
+    public ReadOnlySpan<float> FeaturesOf(int frame) => Features.Slice(frame * MotionFeatures.Count, MotionFeatures.Count);
+
+    /// <summary>Normalises raw features (a query) as the database's are.</summary>
+    public void Normalise(ReadOnlySpan<float> raw, Span<float> into)
+    {
+        EnsureLoaded();
+        for (var i = 0; i < MotionFeatures.Count; i++)
+            into[i] = (raw[i] - _mean[i]) / _scale[i];
+    }
+
+    /// <summary>Writes frame <paramref name="frame"/>'s pose into <paramref name="into"/> (fingers and the hips' parent bones untouched). Allocates nothing.</summary>
+    public void GetPose(int frame, HumanoidPose into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        EnsureLoaded();
+        var p = _poses.AsSpan(frame * PoseStride, PoseStride);
+        into.Hips = new HipsPose(new System.Numerics.Vector3(p[0], p[1], p[2]), p[3], p[4], p[5]);
+        for (var b = 0; b < BoneCount; b++)
+            into[(HumanoidBone)(FirstBone + b)] = new JointAngles(p[6 + b * 3], p[7 + b * 3], p[8 + b * 3]);
+    }
+
+    /// <summary>Whether <paramref name="foot"/> is on the ground at <paramref name="frame"/>.</summary>
+    public bool IsPlanted(int frame, Foot foot)
+    {
+        EnsureLoaded();
+        return (_contacts[frame] & (foot == Foot.Left ? 1 : 2)) != 0;
+    }
+
+    /// <summary>The clip holding <paramref name="frame"/> (its index in <see cref="Clips"/>).</summary>
+    public int ClipAt(int frame)
+    {
+        EnsureLoaded();
+        int lo = 0, hi = _clips.Length - 1;
+        while (lo < hi)
+        {
+            var mid = (lo + hi + 1) / 2;
+            if (_clips[mid].Start <= frame)
+                lo = mid;
+            else
+                hi = mid - 1;
+        }
+
+        return lo;
+    }
+
+    /// <summary>Whether a clip has the tag.</summary>
+    public bool HasTag(string tag)
+    {
+        EnsureLoaded();
+        foreach (var clip in _clips)
+            if (string.Equals(clip.Tag, tag, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    /// <summary>Stores a build's results (copies them).</summary>
+    public void SetData(float frameRate, IReadOnlyList<MotionClip> clips, ReadOnlySpan<float> poses, ReadOnlySpan<float> features, ReadOnlySpan<byte> contacts,
+        ReadOnlySpan<float> mean, ReadOnlySpan<float> scale, MotionFeatureWeights weights)
+    {
+        ArgumentNullException.ThrowIfNull(clips);
+        var frames = contacts.Length;
+        if (poses.Length != frames * PoseStride || features.Length != frames * MotionFeatures.Count)
+            throw new ArgumentException($"{frames} frames need {frames * PoseStride} pose and {frames * MotionFeatures.Count} feature floats.");
+        if (mean.Length != MotionFeatures.Count || scale.Length != MotionFeatures.Count)
+            throw new ArgumentException($"The mean and scale need {MotionFeatures.Count} floats.");
+        var next = 0;
+        foreach (var clip in clips)
+        {
+            if (clip.Start != next || clip.Count <= 0)
+                throw new ArgumentException($"Clip '{clip.Name}' does not follow the previous one.", nameof(clips));
+            next += clip.Count;
+        }
+
+        if (next != frames)
+            throw new ArgumentException($"The clips hold {next} frames, the data {frames}.", nameof(clips));
+        _frameRate = frameRate;
+        _clips = [.. clips];
+        _poses = poses.ToArray();
+        _features = features.ToArray();
+        _contacts = contacts.ToArray();
+        mean.CopyTo(_mean);
+        scale.CopyTo(_scale);
+        _weights = weights;
+        _loadFailed = false;
+        EmitChanged();
+    }
+
+    /// <summary>
+    /// Writes the frames to <paramref name="mresPath"/>'s <c>.mfmotiondb</c> file (same name) and the resource to
+    /// <paramref name="mresPath"/>; returns the resource's UID.
+    /// </summary>
+    public string Save(string mresPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(mresPath);
+        EnsureLoaded();
+        if (_poses is null || _contacts.Length == 0)
+            throw new InvalidOperationException("Nothing to save: the database has no frames.");
+        var full = AssetDatabase.Current.ToAbsolutePath(mresPath);
+        DataFile = Path.GetFileNameWithoutExtension(full) + FileExtensions.MotionDatabase;
+        WriteDataFile(Path.Combine(Path.GetDirectoryName(full)!, DataFile));
+        return ResourceSaver.Save(this, mresPath);
+    }
+
+    /// <summary>The bytes of the frames file (poses and features as half floats).</summary>
+    public byte[] ToBytes()
+    {
+        EnsureLoaded();
+        using var stream = new MemoryStream();
+        using (var w = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(FileMagic);
+            w.Write(FileVersion);
+            w.Write(_contacts.Length);
+            w.Write(_clips.Length);
+            w.Write(PoseStride);
+            w.Write(MotionFeatures.Count);
+            w.Write(_frameRate);
+            w.Write(_weights.Trajectory);
+            w.Write(_weights.Facing);
+            w.Write(_weights.FootPosition);
+            w.Write(_weights.FootVelocity);
+            w.Write(_weights.HipVelocity);
+            foreach (var m in _mean)
+                w.Write(m);
+            foreach (var s in _scale)
+                w.Write(s);
+            foreach (var clip in _clips)
+            {
+                w.Write(clip.Name);
+                w.Write(clip.Tag);
+                w.Write(clip.Start);
+                w.Write(clip.Count);
+                w.Write(clip.Mirrored);
+            }
+
+            foreach (var v in _poses ?? [])
+                w.Write((Half)v);
+            foreach (var v in _features)
+                w.Write((Half)v);
+            w.Write(_contacts);
+        }
+
+        return stream.ToArray();
+    }
+
+    /// <summary>Writes the frames file.</summary>
+    public void WriteDataFile(string path) => ResourceSaver.WriteAtomically(path, ToBytes());
+
+    /// <summary>Reads a frames file (throws <see cref="InvalidDataException"/> on one it cannot read).</summary>
+    public void ReadDataFile(string path) => FromBytes(ContentFiles.ReadAllBytes(path), path);
+
+    /// <summary>Reads frames from <paramref name="bytes"/> (throws <see cref="InvalidDataException"/> on bytes it cannot read).</summary>
+    public void FromBytes(byte[] bytes, string what = "the data")
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        try
+        {
+            using var r = new BinaryReader(new MemoryStream(bytes), Encoding.UTF8);
+            if (r.ReadUInt64() != FileMagic)
+                throw new InvalidDataException($"'{what}' is not a motion database.");
+            var version = r.ReadInt32();
+            if (version != FileVersion)
+                throw new InvalidDataException($"'{what}' is version {version}; this engine reads {FileVersion}.");
+            var frames = r.ReadInt32();
+            var clipCount = r.ReadInt32();
+            var stride = r.ReadInt32();
+            var featureCount = r.ReadInt32();
+            if (stride != PoseStride || featureCount != MotionFeatures.Count || frames < 0 || clipCount < 0)
+                throw new InvalidDataException($"'{what}' has {stride} pose and {featureCount} feature floats a frame; this engine uses {PoseStride} and {MotionFeatures.Count}.");
+            var frameRate = r.ReadSingle();
+            var weights = new MotionFeatureWeights(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            var mean = new float[MotionFeatures.Count];
+            var scale = new float[MotionFeatures.Count];
+            for (var i = 0; i < mean.Length; i++)
+                mean[i] = r.ReadSingle();
+            for (var i = 0; i < scale.Length; i++)
+                scale[i] = r.ReadSingle();
+            var clips = new MotionClip[clipCount];
+            for (var i = 0; i < clipCount; i++)
+                clips[i] = new MotionClip(r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean());
+            var poses = new float[frames * PoseStride];
+            for (var i = 0; i < poses.Length; i++)
+                poses[i] = (float)r.ReadHalf();
+            var features = new float[frames * MotionFeatures.Count];
+            for (var i = 0; i < features.Length; i++)
+                features[i] = (float)r.ReadHalf();
+            var contacts = r.ReadBytes(frames);
+            if (contacts.Length != frames || r.BaseStream.Position != bytes.Length)
+                throw new InvalidDataException($"'{what}' is not {frames} frames long.");
+            SetData(frameRate, clips, poses, features, contacts, mean, scale, weights);
+        }
+        catch (Exception e) when (e is EndOfStreamException or ArgumentException)
+        {
+            throw new InvalidDataException($"'{what}' is damaged: {e.Message}", e);
+        }
+    }
+
+    // Reads DataFile next to the resource the first time the data is needed (once: a missing file is logged once).
+    private void EnsureLoaded()
+    {
+        if (_poses is not null || _loadFailed)
+            return;
+        _loadFailed = true;
+        if (string.IsNullOrEmpty(DataFile) || ResourcePath is not { } resourcePath)
+            return;
+        var folder = Path.GetDirectoryName(AssetDatabase.Current.ToAbsolutePath(resourcePath));
+        var path = folder is null ? DataFile : Path.Combine(folder, DataFile);
+        try
+        {
+            ReadDataFile(path);
+            _loadFailed = false;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Log.Warning($"[Motion] '{resourcePath}': cannot read '{DataFile}' ({e.Message}); the database is empty.");
+        }
+    }
+}
