@@ -87,6 +87,7 @@ Never edit the generated pages: edit the Markdown in `docs/`.
 | `docs/images/brand/README.md` | `/docs/brand/` | Start › Brand |
 | `docs/<area>/README.md` | `/docs/<area>/` | The area's section › Overview (first) |
 | `docs/<area>/<name>.md` | `/docs/<area>/<name>/` | The area's section |
+| `docs/<area>/<sub>/README.md`, `docs/<area>/<sub>/<name>.md` | `/docs/<area>/<sub>/`, `/docs/<area>/<sub>/<name>/` | A group in the area's section (one nested level; dots in `<sub>` become dashes: `docs/upgrade/2.0` → `/docs/upgrade/2-0/`) |
 | `docs/proposals/*.md` | `/docs/proposals/<name>/` | Proposals (collapsed, last; "Proposal:" dropped from labels) |
 
 **Areas.** The docs are grouped by part of the engine, as a game developer looks for them: `docs/audio/`,

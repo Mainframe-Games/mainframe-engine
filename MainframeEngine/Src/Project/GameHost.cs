@@ -642,7 +642,7 @@ public class GameHost : Engine
     /// <summary>The loading screen shown for the start scene (null once it has faded out, or when there is none).</summary>
     public LoadingScreen? LoadingScreen { get; private set; }
 
-    protected override void OnUpdate(in GameTime gameTime)
+    private protected override void OnHostUpdate(in GameTime gameTime)
     {
         if (_startPending)
         {

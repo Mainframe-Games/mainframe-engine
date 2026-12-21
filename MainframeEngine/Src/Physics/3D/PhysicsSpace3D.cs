@@ -812,6 +812,8 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
         Flush(stepping: true);
         PreStep(delta);
+        if (_settings.MultiThreaded)
+            JitterPoolWarmUp.Once(); // the pool's locks block for the first time now, not in a later slow frame
         if (MeasureLibraryAllocations)
         {
             var before = GC.GetAllocatedBytesForCurrentThread();

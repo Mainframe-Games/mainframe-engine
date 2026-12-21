@@ -1,0 +1,10 @@
+{
+  "format": 2,
+  "uid": "res_f0f0a1000002",
+  "type": "StandardMaterial3D",
+  "v": 2,
+  "props": {
+    "AlbedoColor": [0, 0.5, 1, 1],
+    "ShadingMode": "BlinnPhong"
+  }
+}

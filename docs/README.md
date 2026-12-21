@@ -39,6 +39,7 @@ Every area is a folder with a `README.md` (its overview) and one page per topic.
 | [Rendering](rendering/README.md) | The Vulkan renderer, materials, lighting, shadows, sky, post-processing and particles |
 | [Shaders](shaders/README.md) | Slang shaders, surface shaders and compute |
 | [Tools and debugging](tools/README.md) | The developer overlay, profiler, recording, crash reports, testing and the Demo |
+| [Upgrading](upgrade/README.md) | Moving a game to the next engine version: `mfe upgrade`, the 2.0 guide and its `MF2xxx` diagnostics |
 | [User interface](ui/README.md) | Game UI with RmlUi and UI in the 3D world |
 | [Terrain and worlds](worlds/README.md) | Terrain, water and procedural trees |
 

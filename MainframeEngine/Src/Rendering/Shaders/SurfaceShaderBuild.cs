@@ -107,7 +107,7 @@ public static partial class SurfaceShaderBuild
     private static void DeleteLegacyOutputs(string shaderPath)
     {
         foreach (var extension in (ReadOnlySpan<string>)[SurfaceShaderLayout.Extension, LockExtension])
-            if (FileExtensions.LegacyOf(extension) is { } legacy && File.Exists(shaderPath + legacy))
+            if (FileExtensions.LegacyNameOf(extension) is { } legacy && File.Exists(shaderPath + legacy))
                 File.Delete(shaderPath + legacy);
     }
 

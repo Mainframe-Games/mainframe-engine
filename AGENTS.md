@@ -31,7 +31,7 @@ just publish-local    # the Demo zip and the NuGet packages like the release wor
 just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/export/game-export.md)
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
-just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`)
+just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`; `mfe upgrade [--check]`: old files and legacy names brought current, the MF2xxx list)
 just l10n-engine      # the engine's own strings (settings menu, input names) → Assets/UI/settings/settings.pot
 just docs             # the docs site (Astro Starlight, docs-site/) with live reload; just docs-build = the Pages build
 ```
@@ -258,7 +258,8 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Saves/` — G4 save games: `SaveServer` (slots, `.mfsave` header + payload, worker, durable writes with
   backups, recovery, thumbnails), `SaveSchema<T>` (game `JsonTypeInfo` + `JsonMigration`s; trim/AOT analyzers are errors
   here), `ISaveStorage`/`ICloudSaveBackend` (M13 seam). `Src/Serialization/` also holds `JsonMigrations`, `DurableFile`,
-  `ConfigFile`; `Src/UI/Settings/` the drop-in `SettingsMenu`
+  `ConfigFile` and `FileFormats` (#425: every file kind's current version and upgrade steps, shared with `mfe upgrade`; a
+  version bump needs a step and a fixture in `Tests/Assets/Formats/<kind>/v<n>`, `FileFormatFixtureTests`); `Src/UI/Settings/` the drop-in `SettingsMenu`
 - Seeded runs and input replay (#419, #429, `docs/input/input-replay.md`): `Scene/Input/Replay/` (`InputRecorder`, `InputReplay`,
   `InputReplayHeader`: `.mfinput` JSON Lines, format 1, events keyed by fixed tick, 0 B per event), `Project/InputRun.cs` (the
   host's seed, recording or replay), `InputState.DeviceRecorder`/`DevicesIgnored` (read by `InputRouter`),
@@ -277,7 +278,14 @@ repo's `just forest` runs `Forest Demo.app`).
   submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
   authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/animation/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
-  G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx)
+  G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx;
+  `Upgrade/`: `mfe upgrade` (`ProjectUpgrade`, `LegacyFileNames`, `ReadinessScan`), docs/upgrade/2.0/files.md)
+- The 2.0 upgrade path (#425, #426, #428, `docs/upgrade/2.0/`): every change a game must make has an `MF2xxx` id with an
+  entry in `docs/upgrade/2.0/patterns.md` (anchor = the id). `[Obsolete(DiagnosticId, UrlFormat)]` through `Core/UpgradeGuide.cs`
+  only where the replacement exists already (MF2008 legacy `Engine` hooks, MF2009 legacy file names; engine code uses
+  `FileExtensions.LegacyNames`); otherwise an info rule in `MainframeEngine.Generators/UpgradeReadinessAnalyzer.cs`
+  (MF2002–MF2007, never a warning before its replacement ships). A PR that edits `CompatibilitySuppressions.xml` or
+  `Tests/Assets/Formats/` fills in its `## Upgrade impact` section or adds a guide entry (`build/upgrade-impact.sh`, CI)
 - `Tools/MainframeEngine.L10n/` — `mf-l10n` localization tool (extract, update, pseudo, `.po` → `.mo`)
 - `Tools/MainframeEngine.Export/` + `.Export.Cli/` — the shared game `ExportRunner` (File › Export in the editor) and `mf-export`
   (presets in `project.mfproj`, publish, macOS bundle/signing, archives, `nativeAot`; replaces `package-game.sh`; ADRs

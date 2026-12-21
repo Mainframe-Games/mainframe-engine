@@ -579,7 +579,12 @@ public abstract class Engine : IDisposable
         _gameTime.FramesTimeMs = _fps.Ms;
 
         using (EngineMarkers.OnUpdate.Auto())
+        {
+            OnHostUpdate(_gameTime);
+#pragma warning disable MF2008 // the engine calls its own legacy hooks until 2.0 removes them
             OnUpdate(_gameTime);
+#pragma warning restore MF2008
+        }
         _loadingFrame |= Tree.IsLoading; // a load started by the hook (GameHost starts the scene here) makes this a loading frame
         if (_discardDelta)
         {
@@ -746,7 +751,9 @@ public abstract class Engine : IDisposable
             using (EngineMarkers.Shadows.Auto())
             {
                 crumbs?.BeginPassMark(GpuPass.Shadows);
+#pragma warning disable MF2008 // the engine calls its own legacy hooks until 2.0 removes them
                 OnShadowPass(_gameTime);
+#pragma warning restore MF2008
                 Servers.Render?.RenderShadows(Root); // M2: the scene tree's shadow casters
                 crumbs?.EndPassMark(GpuPass.Shadows);
             }
@@ -776,7 +783,9 @@ public abstract class Engine : IDisposable
                     render.RenderMain(Root); // M2: sky, then the scene tree's visuals
                 }
 
+#pragma warning disable MF2008 // the engine calls its own legacy hooks until 2.0 removes them
                 OnRenderMainPass(_gameTime);
+#pragma warning restore MF2008
             }
         }
         else
@@ -828,19 +837,31 @@ public abstract class Engine : IDisposable
     {
     }
 
-    // Legacy per-frame hooks, optional since the scene tree (M2) can drive everything.
+    /// <summary>The host's own per-frame work (GameHost's session, a tool's driver), right before <see cref="OnUpdate"/>.</summary>
+    private protected virtual void OnHostUpdate(in GameTime gameTime)
+    {
+    }
+
+    // Legacy per-frame hooks, optional since the scene tree (M2) can drive everything. Obsolete since 1.3 (MF2008): the
+    // engine still calls them until 2.0 removes them.
 
     /// <summary>Game logic, before the scene tree's tick.</summary>
+    [Obsolete("Engine.OnUpdate is a legacy hook, removed in 2.0: put per-frame logic in a node's OnProcess (an autoload for game-wide logic).",
+        DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
     protected virtual void OnUpdate(in GameTime gameTime)
     {
     }
 
     /// <summary>Depth pre-pass recording (no render pass active), before the scene tree's shadow casters.</summary>
+    [Obsolete("Engine.OnShadowPass is a legacy hook, removed in 2.0: shadow casters are visual nodes, which the render server draws.",
+        DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
     protected virtual void OnShadowPass(in GameTime gameTime)
     {
     }
 
     /// <summary>Main-pass drawing, after the scene tree's sky and visuals.</summary>
+    [Obsolete("Engine.OnRenderMainPass is a legacy hook, removed in 2.0: draw with visual nodes (MeshInstance3D, Sprite3D, ...), which the render server draws.",
+        DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
     protected virtual void OnRenderMainPass(in GameTime gameTime)
     {
     }

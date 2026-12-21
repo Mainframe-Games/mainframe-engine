@@ -22,8 +22,10 @@ internal sealed class SceneExtractor(TranslatablePropertyIndex index, string pro
     private string _currentFile = string.Empty;
 
     /// <summary>File extensions scanned in directories (with their names before ADR 0249, for projects not migrated yet).</summary>
+#pragma warning disable MF2009 // the extractor still reads a project whose files `mfe upgrade` has not renamed yet
     public static readonly string[] Extensions =
         [FileExtensions.Scene, FileExtensions.Resource, FileExtensions.LegacyOf(FileExtensions.Scene)!, FileExtensions.LegacyOf(FileExtensions.Resource)!];
+#pragma warning restore MF2009
 
     /// <summary>Node or resource types found in files that the index does not know (pass <c>--assembly</c>).</summary>
     public SortedSet<string> UnknownTypes { get; } = new(StringComparer.Ordinal);
