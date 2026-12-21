@@ -1,0 +1,391 @@
+{
+  "format": 2,
+  "uid": "scn_327776b004b3",
+  "resources": {
+    "RectangleShape2D_ox1g5": {
+      "type": "RectangleShape2D",
+      "props": {
+        "Size": [900, 20]
+      }
+    },
+    "RectangleShape2D_5oms3": {
+      "type": "RectangleShape2D",
+      "props": {
+        "Size": [900, 20]
+      }
+    },
+    "RectangleShape2D_hq38x": {
+      "type": "RectangleShape2D",
+      "props": {
+        "Size": [20, 480]
+      }
+    },
+    "RectangleShape2D_c04ws": {
+      "type": "RectangleShape2D",
+      "props": {
+        "Size": [20, 480]
+      }
+    },
+    "CircleShape2D_ak3q9": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 16
+      }
+    },
+    "CircleShape2D_tccpk": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 22
+      }
+    },
+    "CircleShape2D_owqfj": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 12
+      }
+    },
+    "CircleShape2D_xvxtc": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 12
+      }
+    },
+    "CircleShape2D_en1bd": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 12
+      }
+    },
+    "PackedScene_yl30z": {
+      "ref": "scn_1f7a84e308d8",
+      "path": "Assets/Scenes/Enemy.mfscene"
+    },
+    "AnimationLibrary_a8nqj": {
+      "type": "AnimationLibrary",
+      "props": {
+        "Animations": [
+          { "res": "Animation_5hh6i" }
+        ]
+      }
+    },
+    "Animation_5hh6i": {
+      "type": "Animation",
+      "props": {
+        "ResourceName": "turn",
+        "Length": 2,
+        "LoopMode": "Linear",
+        "Tracks": [
+          { "res": "ValueTrack_hce1q" }
+        ]
+      }
+    },
+    "ValueTrack_hce1q": {
+      "type": "ValueTrack",
+      "props": {
+        "Path": "Beacon",
+        "Times": [0, 2],
+        "Property": "RotationDegrees",
+        "Values": [0, 360]
+      }
+    }
+  },
+  "nodes": [
+    {
+      "name": "Main",
+      "type": "Game"
+    },
+    {
+      "name": "Camera",
+      "parent": ".",
+      "type": "Camera2D",
+      "props": {
+        "Current": true
+      }
+    },
+    {
+      "name": "Backdrop",
+      "parent": ".",
+      "type": "Box",
+      "props": {
+        "Size": [960, 540],
+        "Color": [0.06, 0.08, 0.14, 1]
+      }
+    },
+    {
+      "name": "Top",
+      "parent": ".",
+      "type": "StaticBody2D",
+      "props": {
+        "Position": [0, -250]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Top",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "RectangleShape2D_ox1g5" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Top",
+      "type": "Box",
+      "props": {
+        "Size": [900, 20],
+        "Color": [0.39, 0.45, 0.55, 1]
+      }
+    },
+    {
+      "name": "Bottom",
+      "parent": ".",
+      "type": "StaticBody2D",
+      "props": {
+        "Position": [0, 250]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Bottom",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "RectangleShape2D_5oms3" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Bottom",
+      "type": "Box",
+      "props": {
+        "Size": [900, 20],
+        "Color": [0.39, 0.45, 0.55, 1]
+      }
+    },
+    {
+      "name": "Left",
+      "parent": ".",
+      "type": "StaticBody2D",
+      "props": {
+        "Position": [-440, 0]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Left",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "RectangleShape2D_hq38x" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Left",
+      "type": "Box",
+      "props": {
+        "Size": [20, 480],
+        "Color": [0.39, 0.45, 0.55, 1]
+      }
+    },
+    {
+      "name": "Right",
+      "parent": ".",
+      "type": "StaticBody2D",
+      "props": {
+        "Position": [440, 0]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Right",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "RectangleShape2D_c04ws" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Right",
+      "type": "Box",
+      "props": {
+        "Size": [20, 480],
+        "Color": [0.39, 0.45, 0.55, 1]
+      }
+    },
+    {
+      "name": "Player",
+      "parent": ".",
+      "type": "Player",
+      "props": {
+        "Position": [-300, 100]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Player",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "CircleShape2D_ak3q9" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Player",
+      "type": "Box",
+      "props": {
+        "Color": [0.27, 0.55, 0.94, 1]
+      }
+    },
+    {
+      "name": "Hurtbox",
+      "parent": "Player",
+      "type": "Area2D"
+    },
+    {
+      "name": "Shape",
+      "parent": "Player/Hurtbox",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "CircleShape2D_tccpk" }
+      }
+    },
+    {
+      "name": "Pickups",
+      "parent": ".",
+      "type": "Node2D"
+    },
+    {
+      "name": "Coin0",
+      "parent": "Pickups",
+      "type": "Pickup",
+      "props": {
+        "Position": [-120, 100]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Pickups/Coin0",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "CircleShape2D_owqfj" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Pickups/Coin0",
+      "type": "Box",
+      "props": {
+        "Size": [18, 18],
+        "Color": [0.98, 0.8, 0.08, 1]
+      }
+    },
+    {
+      "name": "Coin1",
+      "parent": "Pickups",
+      "type": "Pickup",
+      "props": {
+        "Position": [-80, -60]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Pickups/Coin1",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "CircleShape2D_xvxtc" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Pickups/Coin1",
+      "type": "Box",
+      "props": {
+        "Size": [18, 18],
+        "Color": [0.98, 0.8, 0.08, 1]
+      }
+    },
+    {
+      "name": "Coin2",
+      "parent": "Pickups",
+      "type": "Pickup",
+      "props": {
+        "Position": [-340, -60]
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Pickups/Coin2",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "CircleShape2D_en1bd" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Pickups/Coin2",
+      "type": "Box",
+      "props": {
+        "Size": [18, 18],
+        "Color": [0.98, 0.8, 0.08, 1]
+      }
+    },
+    {
+      "name": "Enemies",
+      "parent": ".",
+      "type": "EnemySpawner",
+      "props": {
+        "EnemyScene": { "res": "PackedScene_yl30z" }
+      }
+    },
+    {
+      "name": "Timer",
+      "parent": "Enemies",
+      "type": "Timer",
+      "props": {
+        "WaitTime": 1.5,
+        "Autostart": true
+      }
+    },
+    {
+      "name": "Beacon",
+      "parent": ".",
+      "type": "Node2D",
+      "props": {
+        "Position": [0, -150]
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": "Beacon",
+      "type": "Box",
+      "props": {
+        "Size": [60, 12],
+        "Color": [0.2, 0.83, 0.6, 1]
+      }
+    },
+    {
+      "name": "Animations",
+      "parent": ".",
+      "type": "AnimationPlayer",
+      "props": {
+        "Libraries": [
+          { "res": "AnimationLibrary_a8nqj" }
+        ],
+        "Autoplay": "turn",
+        "CallbackModeProcess": "Physics"
+      }
+    },
+    {
+      "name": "Ui",
+      "parent": ".",
+      "type": "UiLayer",
+      "props": {
+        "Layer": 10
+      }
+    },
+    {
+      "name": "Hud",
+      "parent": "Ui",
+      "type": "Hud"
+    }
+  ]
+}

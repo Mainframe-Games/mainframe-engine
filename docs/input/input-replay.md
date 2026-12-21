@@ -51,6 +51,8 @@ dotnet run --project MyGame.Desktop -- --replay-input runs/bug.mfinput \
 | `--replay-input <file.mfinput>` | replay the file in place of the devices |
 | `--screenshot-at <frames>` | save a PNG at each of these updates (comma-separated, from 1, counted like `--max-frames`); needs a window |
 | `--screenshot-dir <dir>` | where those PNGs go (default `screenshots`), named `frame-000060.png` |
+| `--watch-out <file.jsonl>` | write watched values once per update, and the run's events (scene changes, sounds started, saves written), as JSON Lines |
+| `--watch <file.json>` | the values `--watch-out` writes (default: every moving physics body's position and rotation) |
 
 A replay sets up the run it repeats:
 
@@ -148,9 +150,12 @@ Limits to know:
 | `GameRandom` | the seeded random source (`Src/Core`) |
 | `InputRecorder`, `InputReplay`, `InputReplayHeader` | the file's writer, reader and header (`Src/Scene/Input/Replay`, internal) |
 | `InputRun` | the host's seed, recording or replay for one run (`Src/Project`, internal) |
+| `WatchRun` | `--watch-out`: the watched values and events of one run (`Src/Project`, internal) |
 | `UnseededRandomAnalyzer` | MF2001 (`MainframeEngine.Generators`) |
 
 ## Not built yet
 
-A state hash per tick in the file (to find the first tick two runs differ), a machine-readable run report, a record
+`mfe upgrade baseline` finds the first tick two runs differ from `--watch-out` files
+([Keeping the game the same](../upgrade/2.0/sameness.md#recording-a-baseline)). A state hash per tick in the replay
+file itself, a machine-readable run report, a record
 hotkey in the editor, and driving a running game over the editor link are planned for a later release.

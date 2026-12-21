@@ -1,0 +1,13 @@
+<rml>
+<head>
+    <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
+    <style>
+        body.hud { pointer-events: none; }
+        .bar { position: absolute; left: 16dp; top: 16dp; padding: 10dp 14dp; border-radius: 8dp; background-color: #0b1220d9; color: #e2e8f0; font-size: 18dp; }
+        .bar span { margin-right: 18dp; }
+    </style>
+</head>
+<body class="hud" data-model="hud">
+    <div class="bar"><span>Coins {{coins}} / {{total}}</span><span>Health {{health}}</span><span>Enemies {{enemies}}</span></div>
+</body>
+</rml>

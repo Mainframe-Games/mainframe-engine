@@ -1,0 +1,35 @@
+{
+  "format": 2,
+  "uid": "scn_1f7a84e308d8",
+  "resources": {
+    "CircleShape2D_4temh": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 14
+      }
+    }
+  },
+  "nodes": [
+    {
+      "name": "Enemy",
+      "type": "Enemy"
+    },
+    {
+      "name": "Shape",
+      "parent": ".",
+      "type": "CollisionShape2D",
+      "props": {
+        "Shape": { "res": "CircleShape2D_4temh" }
+      }
+    },
+    {
+      "name": "Visual",
+      "parent": ".",
+      "type": "Box",
+      "props": {
+        "Size": [28, 28],
+        "Color": [0.91, 0.36, 0.25, 1]
+      }
+    }
+  ]
+}

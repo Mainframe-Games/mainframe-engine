@@ -24,6 +24,8 @@ namespace MainframeEngine;
 /// <item><term><c>--seed &lt;n&gt;</c></term><description>seed <see cref="GameRandom"/>, so the run's random numbers repeat (default: the clock, logged)</description></item>
 /// <item><term><c>--record-input &lt;file.mfinput&gt;</c></term><description>record keyboard, mouse and gamepad input by fixed tick (docs/input/input-replay.md)</description></item>
 /// <item><term><c>--replay-input &lt;file.mfinput&gt;</c></term><description>replay a recording instead of the devices: sets <c>--fixed-fps</c>, <c>--seed</c> and <c>--scene</c> from the file unless given, <c>--sync-load</c> and deterministic 3D physics</description></item>
+/// <item><term><c>--watch-out &lt;file.jsonl&gt;</c></term><description>write watched values per update and the run's events (<c>mfe upgrade baseline</c>, docs/upgrade/2.0/sameness.md)</description></item>
+/// <item><term><c>--watch &lt;file.json&gt;</c></term><description>the values <c>--watch-out</c> writes (default: every moving physics body's position and rotation)</description></item>
 /// <item><term><c>--dev-overlay</c></term><description>start with the developer overlay (F12) shown (QA screenshots)</description></item>
 /// <item><term><c>--sync-load</c></term><description>load the start scene synchronously, without the loading screen (ADR 0183; as <c>loading.async</c> false)</description></item>
 /// <item><term><c>--loading-hold &lt;seconds&gt;</c></term><description>keep the loading screen up at least this long before the scene enters (QA of its look)</description></item>
@@ -132,6 +134,12 @@ public sealed record GameHostOptions
 
     /// <summary><c>--replay-input</c>: the <c>.mfinput</c> file to replay instead of the devices (see <see cref="WithInputReplay"/>).</summary>
     public string? ReplayInputPath { get; init; }
+
+    /// <summary><c>--watch-out</c>: the JSON Lines file watched values and events are written to (<see cref="WatchRun"/>).</summary>
+    public string? WatchOutPath { get; init; }
+
+    /// <summary><c>--watch</c>: the watch list (<c>upgrade/watch.json</c>); null watches every moving physics body.</summary>
+    public string? WatchPath { get; init; }
 
     /// <summary>The loaded <see cref="ReplayInputPath"/>, once <see cref="WithInputReplay"/> has read it.</summary>
     internal InputReplay? Replay { get; init; }
@@ -246,6 +254,12 @@ public sealed record GameHostOptions
                 case "--replay-input":
                     options = options with { ReplayInputPath = Value(args, ref i) };
                     break;
+                case "--watch-out":
+                    options = options with { WatchOutPath = Value(args, ref i) };
+                    break;
+                case "--watch":
+                    options = options with { WatchPath = Value(args, ref i) };
+                    break;
                 case "--bake-lighting":
                     options = options with { BakeLighting = true };
                     break;
@@ -295,6 +309,10 @@ public sealed record GameHostOptions
             throw new ArgumentException("--record needs a window: --headless has no renderer to record (drop one of the two).");
         if (options.RecordInputPath is not null && options.ReplayInputPath is not null)
             throw new ArgumentException("--record-input and --replay-input cannot be combined: a replay ignores the devices.");
+        if (options.WatchPath is not null && options.WatchOutPath is null)
+            throw new ArgumentException("--watch names the values to write: it needs --watch-out <file>.");
+        if (options.Headless && options.WatchOutPath is not null)
+            throw new ArgumentException("--watch-out is not written by --headless runs (drop one of the two).");
         if (options.Headless && options.ScreenshotAt.Count > 0)
             throw new ArgumentException("--screenshot-at needs a window: --headless has no renderer (drop one of the two).");
         if (options.ProfileFrames > 0 && options.ProfileTracePath is null)

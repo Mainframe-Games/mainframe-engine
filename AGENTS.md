@@ -32,6 +32,7 @@ just export [args]    # mf-export: a game's export presets from project.mfproj (
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
 just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`; `mfe upgrade [--check]`: old files and legacy names brought current, the MF2xxx list)
+just upgrade-sample   # Examples/UpgradeSample/v1: its `mfe upgrade baseline` recorded and reproduced (CI job "template (demo)"; docs/upgrade/2.0/sameness.md)
 just l10n-engine      # the engine's own strings (settings menu, input names) → Assets/UI/settings/settings.pot
 just docs             # the docs site (Astro Starlight, docs-site/) with live reload; just docs-build = the Pages build
 ```
@@ -272,6 +273,10 @@ repo's `just forest` runs `Forest Demo.app`).
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
   `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/tools/demo.md`
+- `Examples/UpgradeSample/v1/` — the upgrade sample (issue #430): a small complete game on the 1.x node API (character
+  controller, spawner, timer, signals, group loop, `AnimationPlayer`, RmlUi HUD, audio, save) with its replay
+  (`upgrade/replays`), watch list and recorded baseline (`upgrade/baseline`); scenes written by `--write-scenes`;
+  standalone like the Demo (`UpgradeSample.slnx`); `just upgrade-sample`
 - The Forest and Neon showcases are not here: they live in `Mainframe-Games/mainframe-engine-showcase` with the engine as a
   submodule (ADR 0289); `build/check-moved-paths.sh` (CI) fails on a project, script, recipe or workflow that names them
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
@@ -279,7 +284,9 @@ repo's `just forest` runs `Forest Demo.app`).
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
   authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/animation/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
   G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx;
-  `Upgrade/`: `mfe upgrade` (`ProjectUpgrade`, `LegacyFileNames`, `ReadinessScan`), docs/upgrade/2.0/files.md)
+  `Upgrade/`: `mfe upgrade` (`ProjectUpgrade`, `LegacyFileNames`, `ReadinessScan`), docs/upgrade/2.0/files.md, and
+  `mfe upgrade baseline [--check]` (`BaselineCommand`, `Baseline`: a game's watched values, events and screenshots per
+  scene in `upgrade/baseline/`, issue #430, docs/upgrade/2.0/sameness.md#recording-a-baseline))
 - The 2.0 upgrade path (#425, #426, #428, `docs/upgrade/2.0/`): every change a game must make has an `MF2xxx` id with an
   entry in `docs/upgrade/2.0/patterns.md` (anchor = the id). `[Obsolete(DiagnosticId, UrlFormat)]` through `Core/UpgradeGuide.cs`
   only where the replacement exists already (MF2008 legacy `Engine` hooks, MF2009 legacy file names; engine code uses
@@ -328,6 +335,7 @@ builds: `isDemo` in `project.mfproj` (or `-p:MainframeDemo=true`) defines `DEMO`
 `build/MainframeGame.props`, which the template's `Directory.Build.props` imports; `GameHost.IsDemo` at run time. `GameHost` flags:
 `--scene`, `--editor-port`, `--max-frames`, `--hidden`, `--fixed-fps`, `--time-scale` (`SceneTree.TimeScale`), `--headless` (`HeadlessHost`: dedicated servers, no window/Vulkan/audio device),
 `--seed <n>` (`GameRandom`), `--record-input`/`--replay-input <file.mfinput>` and `--screenshot-at <frames>` (seeded runs and input replay, `docs/input/input-replay.md`),
+`--watch-out <file.jsonl>` with `--watch <file.json>` (`WatchRun`: watched values per update and the run's events, for `mfe upgrade baseline`),
 `--record <file.mp4>` (gameplay recording through the user's ffmpeg, with `--record-scale <n>` and `--ffmpeg <path>`; the editor records with F10 and passes `--frame-capture` on every launch; `docs/tools/recording.md`). Input actions: `Input.IsActionPressed("jump")`
 / `SceneTree.Input`. Logs are `LogEntry`s routed to `ILogSink`s (`Log.AddSink`; console, `FileLogSink`,
 `MemoryLogSink`); filtered `Log.X($"...")` costs nothing. Editor-facing: `EditorLinkServer`/`EditorLinkClient`,

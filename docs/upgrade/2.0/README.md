@@ -19,9 +19,10 @@ pull request.
 4. **Read the readiness list.** `mfe upgrade --check` also lists the `MF2002`–`MF2007` diagnostics: node patterns whose
    replacement arrives with 2.0. They are information, never warnings, and nothing has to change on 1.3. The list is the
    size of the port.
-5. **On 2.0 (not available yet):** record a baseline on 1.3, run `mfe upgrade --to 2.0`, port each node type with
-   [Node patterns in 2.0](patterns.md), and run `mfe upgrade verify` until the game matches its baseline
-   ([Keeping the game the same](sameness.md)).
+5. **Record a baseline:** `mfe upgrade baseline` saves what each scene does on 1.3 (watched values per tick, events
+   and screenshots) to `upgrade/baseline/`; commit it ([Keeping the game the same](sameness.md#recording-a-baseline)).
+6. **On 2.0 (not available yet):** run `mfe upgrade --to 2.0`, port each node type with
+   [Node patterns in 2.0](patterns.md), and run `mfe upgrade verify` until the game matches its baseline.
 
 ## Diagnostics
 

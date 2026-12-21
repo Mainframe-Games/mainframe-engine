@@ -12,6 +12,9 @@ internal static class UpgradeCommand
                                   code the 2.0 readiness rules (MF2xxx) flag. Writes nothing. Exit code 1 when a file is old.
           mfe upgrade             Rename and rewrite those files, then write upgrade-report.json at the project root.
 
+          mfe upgrade baseline    Record what the game does (watched values, events, screenshots), or compare with
+                                  --check: `mfe upgrade baseline help`.
+
         Options: --project <dir>, --json (the report on stdout), --force (run on a git tree with uncommitted changes),
         --no-code (skip the build that lists the MF2xxx diagnostics), --solution <file> (the project or solution that build uses;
         default: the only .slnx, .sln or .csproj at the project root).
@@ -21,6 +24,8 @@ internal static class UpgradeCommand
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        if (args.Length > 0 && args[0] == "baseline")
+            return BaselineCommand.Run(args[1..], output, error);
         if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
         {
             output.WriteLine(Usage);

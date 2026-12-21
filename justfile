@@ -192,6 +192,12 @@ format-check:
 mfe *args:
     @dotnet run --project "{{justfile_directory()}}/Tools/MainframeEngine.Cli" -c Release -- {{args}}
 
+# The upgrade sample (Examples/UpgradeSample/v1, issue #430): build it, record its baseline into artifacts/upgrade-sample
+# and reproduce it (CI job "template (demo)"). Against the committed baseline: `just mfe upgrade baseline --check
+# --project Examples/UpgradeSample/v1`
+upgrade-sample:
+    build/upgrade-sample-smoke.sh "{{justfile_directory()}}/artifacts/upgrade-sample"
+
 # --- Localization (docs/localization/localization.md) -------------------------------------------------------------------
 # The Demo's catalogs: Examples/Demo/Assets/locale/messages.pot and <locale>/LC_MESSAGES/messages.po|.mo.
 # (Tests/Assets/locale is the render tests' own Spanish catalog; it is not managed by these recipes.)
