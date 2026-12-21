@@ -72,6 +72,9 @@ internal static partial class AnimCommands
             throw new InputException("No clip passed the checks; nothing was built.");
         var database = builder.Build(credit ?? (xsens ? BvhImport.Credit100Style : string.Empty));
         database.Save(outputPath);
+        // A one-sided style (a limp) mirrored under its own tag: the search picks either side, so the walker limps on each leg in turn.
+        var oneSided = !mirror ? [] : database.Clips.Where(c => !c.Mirrored && MathF.Abs(database.StepAsymmetry(c.Start)) >= 0.05f)
+            .Select(c => $"{c.Name} ({F(database.StepAsymmetry(c.Start), "+0.000;-0.000")})").ToList();
         if (json)
         {
             WriteJson(output, w =>
@@ -81,6 +84,7 @@ internal static partial class AnimCommands
                 WriteDatabase(w, database);
                 WriteStrings(w, "skipped", skipped);
                 WriteStrings(w, "cut", cuts);
+                WriteStrings(w, "oneSidedMirrored", oneSided);
             });
         }
         else
@@ -90,6 +94,8 @@ internal static partial class AnimCommands
                 output.WriteLine($"Skipped: {s}");
             foreach (var c in cuts)
                 output.WriteLine($"Cut (check errors): {c}");
+            if (oneSided.Count > 0)
+                output.WriteLine($"Warning: --mirror on clips with one-sided steps ({string.Join(", ", oneSided)}): with MatchLegs the walker limps on each leg in turn. Build such a style without --mirror.");
         }
 
         return skipped.Count > 0 ? 1 : 0;
@@ -210,7 +216,7 @@ internal static partial class AnimCommands
                          $"foot velocity {F(w.FootVelocity)}, hip velocity {F(w.HipVelocity)}.");
         foreach (var clip in database.Clips)
             output.WriteLine($"  {clip.Name}  [{clip.Tag}]  frames {clip.Start}–{clip.Start + clip.Count - 1} ({F(clip.Count / database.FrameRate, "0.00")} s)" +
-                             $"  step asymmetry {F(database.StepAsymmetry(clip.Start), "+0.000;-0.000;0.000")}");
+                             $"  step asymmetry {F(database.StepAsymmetry(clip.Start), "+0.000;-0.000;0.000")}, length {F(database.StepLengthAsymmetry(clip.Start), "+0.000;-0.000;0.000")}");
         return 0;
     }
 
@@ -232,6 +238,7 @@ internal static partial class AnimCommands
             w.WriteNumber("count", clip.Count);
             w.WriteBoolean("mirrored", clip.Mirrored);
             w.WriteNumber("stepAsymmetry", MathF.Round(database.StepAsymmetry(clip.Start), 3));
+            w.WriteNumber("stepLengthAsymmetry", MathF.Round(database.StepLengthAsymmetry(clip.Start), 3));
             w.WriteEndObject();
         }
 

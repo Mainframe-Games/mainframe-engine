@@ -50,7 +50,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
     /// <summary>Walks recorded off a walker favouring its right leg (not mirrored: a mirror limps on the left), tagged <c>walk</c>.</summary>
     internal static MotionDatabase UnevenDatabase => s_uneven.Value;
 
-    private static GaitScene Matched(Action<PhysicsHarness3D>? ground = null, string matchingStyle = "", bool matchLegs = false, bool uneven = false)
+    private static GaitScene Matched(Action<PhysicsHarness3D>? ground = null, string matchingStyle = "", bool matchLegs = false, bool uneven = false, float strength = 1f)
     {
         var style = GaitStyle.Create(Gait.Walk);
         style.TurnRate = 90f;
@@ -60,6 +60,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
             legs.Database = uneven ? UnevenDatabase : WalkerDatabase;
             legs.MatchingStyle = matchingStyle;
             legs.MatchLegs = matchLegs;
+            legs.MatchLegsStrength = strength;
         });
     }
 
@@ -173,9 +174,11 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
     [InlineData("bumps", true)]
     [InlineData("ramp", true, true)]
     [InlineData("bumps", true, true)]
-    public void MatchedFeetPlantOnSlopeAndBumps(string ground, bool matchLegs, bool uneven = false)
+    [InlineData("ramp", true, true, 3f)]
+    [InlineData("bumps", true, true, 3f)]
+    public void MatchedFeetPlantOnSlopeAndBumps(string ground, bool matchLegs, bool uneven = false, float strength = 1f)
     {
-        using var scene = Matched(h => ProceduralLocomotionTests.Ground(h, ground), matchLegs: matchLegs, uneven: uneven);
+        using var scene = Matched(h => ProceduralLocomotionTests.Ground(h, ground), matchLegs: matchLegs, uneven: uneven, strength: strength);
         scene.Legs.SetDirection(Vector3.UnitZ);
         var worstHeight = 0f;
         var matched = 0;
@@ -204,10 +207,11 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
     [InlineData(false)]
     [InlineData(true)]
     [InlineData(true, true)]
-    public void MatchedWalkClimbsAndDescendsStairs(bool matchLegs, bool uneven = false)
+    [InlineData(true, true, 3f)]
+    public void MatchedWalkClimbsAndDescendsStairs(bool matchLegs, bool uneven = false, float strength = 1f)
     {
         var stairs = new ProceduralStairsTests.Stairs(6);
-        using var scene = Matched(stairs.Build, matchLegs: matchLegs, uneven: uneven);
+        using var scene = Matched(stairs.Build, matchLegs: matchLegs, uneven: uneven, strength: strength);
         scene.Run(0.3f);
         var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
         var origin = scene.Rig.SpaceTransform.Origin;
@@ -262,9 +266,10 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
     [InlineData(false)]
     [InlineData(true)]
     [InlineData(true, true)]
-    public void ShoveStaggersAndReturnsToMatching(bool matchLegs, bool uneven = false)
+    [InlineData(true, true, 3f)]
+    public void ShoveStaggersAndReturnsToMatching(bool matchLegs, bool uneven = false, float strength = 1f)
     {
-        using var scene = Matched(matchLegs: matchLegs, uneven: uneven);
+        using var scene = Matched(matchLegs: matchLegs, uneven: uneven, strength: strength);
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(2.5f);
         Assert.True(scene.Legs.IsMatching);
@@ -385,6 +390,11 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
         Assert.InRange(right, 0.08f, 0.2f);
         Assert.InRange(left, -0.2f, -0.08f);
         Assert.InRange(even, -0.02f, 0.02f);
+        // The steps' lengths are as uneven: the foot that strikes late lands further ahead of the other.
+        var (longRight, longLeft) = (database.StepLengthAsymmetry(database.Clips[0].Start), database.StepLengthAsymmetry(database.Clips[1].Start + 5));
+        output.WriteLine($"step length asymmetry: {longRight:0.000}, mirrored {longLeft:0.000}");
+        Assert.InRange(longRight, 0.1f, 0.6f);
+        Assert.InRange(longLeft, -0.6f, -0.1f);
         // A reload derives it again from the stored contacts: the file format is unchanged.
         var reloaded = new MotionDatabase();
         reloaded.FromBytes(database.ToBytes());
@@ -428,12 +438,64 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
         Assert.True(slide < 0.02f, $"slide {slide:0.000} m");
     }
 
+    /// <summary>
+    /// <see cref="ProceduralLocomotion3D.MatchLegsStrength"/> scales the clip's leg style: on the database recorded off a
+    /// walker favouring its right leg, the left foot's longer time down and the right foot's longer step both grow from 0
+    /// (the gait's even legs) through 1 to 2 and hold at 3 (the limits), and the feet never slide.
+    /// </summary>
+    [Fact]
+    public void LegStyleGrowsWithTheStrength()
+    {
+        (float Stance, float Length) Measure(float strength)
+        {
+            using var scene = Matched(matchLegs: true, uneven: true, strength: strength);
+            scene.Legs.SetDirection(Vector3.UnitZ);
+            scene.Legs.SetSpeed(0.8f); // slow enough for the swing to have time for more uneven steps
+            scene.Run(2f);
+            scene.ResetMeasures();
+            var down = new int[2];
+            var was = new[] { true, true };
+            var steps = new float[2];
+            var count = new int[2];
+            scene.Run(10f, () =>
+            {
+                Assert.True(scene.Legs.IsMatching, "stopped matching");
+                for (var s = 0; s < 2; s++)
+                {
+                    var planted = scene.Legs.IsFootPlanted((Foot)s);
+                    down[s] += planted ? 1 : 0;
+                    if (planted && !was[s])
+                    {
+                        steps[s] += scene.Legs.FootTarget((Foot)s).Z - scene.Legs.FootTarget((Foot)(1 - s)).Z;
+                        count[s]++;
+                    }
+
+                    was[s] = planted;
+                }
+            });
+            Assert.True(scene.WorstSlide < 0.02f, $"strength {strength}: slide {scene.WorstSlide:0.000} m");
+            Assert.Equal(0, scene.FramesInTheAir);
+            var (left, right) = (steps[0] / count[0], steps[1] / count[1]);
+            output.WriteLine($"strength {strength}: down left/right {down[0] / 600f:0.000}/{down[1] / 600f:0.000}, step left/right {left:0.000}/{right:0.000} m, slide {scene.WorstSlide:0.000} m");
+            return ((down[0] - down[1]) / 600f, (right - left) / (right + left));
+        }
+
+        var (none, one, two, three) = (Measure(0f), Measure(1f), Measure(2f), Measure(3f));
+        Assert.InRange(none.Stance, -0.06f, 0.06f);
+        Assert.InRange(none.Length, -0.06f, 0.06f);
+        Assert.True(one.Stance > none.Stance + 0.1f && two.Stance > one.Stance + 0.05f && three.Stance > two.Stance - 0.03f,
+            $"time down, left over right: {none.Stance:0.000}, {one.Stance:0.000}, {two.Stance:0.000}, {three.Stance:0.000}");
+        Assert.True(one.Length > none.Length + 0.1f && two.Length > one.Length + 0.05f && three.Length > two.Length - 0.03f,
+            $"step length, right over left: {none.Length:0.000}, {one.Length:0.000}, {two.Length:0.000}, {three.Length:0.000}");
+    }
+
     /// <summary>200 matched walkers on the job path, every level of detail in use, 600 frames: 0 B.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     [InlineData(true, true)]
-    public void MatchingCrowdAllocatesNothing(bool matchLegs, bool uneven = false)
+    [InlineData(true, true, 3f)]
+    public void MatchingCrowdAllocatesNothing(bool matchLegs, bool uneven = false, float strength = 1f)
     {
         var database = uneven ? UnevenDatabase : WalkerDatabase;
         using var scheduler = new JobScheduler(3, "Test job worker");
@@ -447,6 +509,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
             var (body, legs) = GaitScene.Character($"Walker{i}");
             legs.Database = database;
             legs.MatchLegs = matchLegs;
+            legs.MatchLegsStrength = strength;
             body.Position = new Vector3(i % 16 * 8f - 30f, 0f, i / 16 * 12f - 30f);
             harness.Add(body);
             walkers[i] = legs;
