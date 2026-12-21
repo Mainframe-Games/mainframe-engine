@@ -80,6 +80,7 @@ flowchart LR
 | [Navigation](#navigation-) | 2D/3D grids and navigation meshes, agents, avoidance, async queries (G3) | ✅ |
 | [Shipping games](#shipping-games-) | Save games and settings, export from the editor, protected exports (G4, G5, G19) | ✅ |
 | [Rendering](#rendering-) | PBR, 3D particles, LOD, decals, SSAO, Slang surface shaders (G6, G18) | ✅ |
+| [Speed and image quality](#speed-and-image-quality-) | Fast start, render graph and bindless, GPU-driven scene, Metal; photoreal lighting (G21, G22) | 🚧 |
 | [Developer tools](#developer-tools-) | Editor viewport tools, frame profiler, crash reports (G7, G10, G15) | ✅ |
 | [World building](#world-building-) | Terrain, procedural trees, water (G8a–G8c) | 🚧 |
 | [Showcases](#showcases-) | The Forest and its visual quality pass, Neon (G8d, G8e) | 🚧 |
@@ -228,7 +229,7 @@ editor gizmos follow with M10.
 
 | Feature | Status | Design doc |
 |---|---|---|
-| `PhysicsServer3D` (Jitter2 2.9) + `PhysicsServer2D` (Box2D.NET 3.1) per world | ✅ | [Physics](design/physics.md#servers-and-spaces) |
+| `PhysicsServer3D` (Jitter2 2.15) + `PhysicsServer2D` (Box2D.NET 3.1) per world | ✅ | [Physics](design/physics.md#servers-and-spaces) |
 | Body nodes (static, rigid, character, area) + `CollisionShape` children + shape resources | ✅ | [Physics](design/physics.md#node-model) |
 | Fixed step, `OnPhysicsProcess`, interpolation | ✅ | [Physics](design/physics.md#fixed-timestep-and-interpolation) |
 | Layers/masks, contact and area signals, raycast/shape-cast queries | ✅ | [Physics](design/physics.md#contacts-areas-and-signals) |
@@ -236,7 +237,7 @@ editor gizmos follow with M10.
 
 ## M7 — Audio ✅
 
-Audio nodes on **SoundFlow** 1.4.1 (MIT, miniaudio natives for every desktop platform including osx-arm64):
+Audio nodes on **SoundFlow** 1.4.2 (MIT, miniaudio natives for every desktop platform including osx-arm64):
 - an `AudioServer` with a bus mixer and pooled voices, fed by a batched lock-free command queue;
 - in-memory and streamed sounds (WAV, OGG via NVorbis, MP3, FLAC);
 - positional audio with engine-side attenuation curves, listener orientation, smoothing and optional doppler (the
@@ -251,7 +252,7 @@ Audio nodes on **SoundFlow** 1.4.1 (MIT, miniaudio natives for every desktop pla
 | Positional audio: listener-space projection, attenuation curves, pan smoothing (engine panner, [ADR 0031](../memory/decisions/0031-positional-audio-engine-panner.md)) | ✅ | [Audio](design/audio.md#spatialization) |
 | Voice pool, polyphony, stealing, pause handling | ✅ | [Audio](design/audio.md#voices) |
 | Audio bus panel (the `AudioBusLayout` mixer inspector), audio range spheres in the editor viewport | ✅ (M10) | [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#resource-files-and-custom-inspectors) |
-| Audio preview in the editor (FileSystem/inspector previews, ZzFX sound designer) | ✅ | [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews), [ADR 0144](../memory/decisions/0144-editor-audio-previews-and-silent-edit-mode.md) |
+| Audio preview in the editor (FileSystem/inspector previews, ZzFX sound designer) | ✅; the engine no longer has ZzFX ([ADR 0304](../memory/decisions/0304-remove-zzfx.md)), and the sound designer leaves with the editor | [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews), [ADR 0144](../memory/decisions/0144-editor-audio-previews-and-silent-edit-mode.md) |
 | Music editor: song tab (arrangement, piano roll, mixer, render to WAV) with the built-in ZzFX instrument | ✅ done (2026-10-08): built-in instrument, `mfplughost` helper with Vorbis encoding, VST3 instruments/inserts, MIDI keyboard input and recording; gaps in the proposal's open questions | [Editor → Song tab](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#song-tab-music-editor), [Future: music editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/music-editor.md) |
 | Music editor: built-in wavetable synth (2 wavetable oscillators, unison, 2 filters, envelopes, LFOs, mod matrix, FX chain, presets) | ✅ engine, presets, window, FX panels and goldens (#84, #85, #87, #89) | [Future: wavetable synth](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/wavetable-synth.md), [ADR 0195](../memory/decisions/0195-wavetable-synth.md) |
 | Adaptive music: sections, layers, parameters and quantized transitions authored in the song editor, baked to stems for an `AdaptiveMusicPlayer` node | ✅ A1 logic, A2 runtime, A3 bake, A4 editor + Live preview, A5 Curves pane, transition popover and Baked audition, A6 editor link (protocol 6: the Target menu, reload after a bake), dev overlay Music panel and the Demo's Music scene | [Adaptive music](design/adaptive-music.md), [ADR 0196](../memory/decisions/0196-adaptive-music-baked-stems.md) |
@@ -304,7 +305,7 @@ core, and its UI is built entirely with the M8 game UI stack (RmlUi).
 | E4 editor side: Project Manager (recent projects, .NET SDK check), New Project wizard (`dotnet new mfgame`), Project Settings (every section, input map binding capture, undo), FileSystem panel (tree/list/grid, thumbnails, badges, create/rename/move with UID reference fix-ups, OS trash, drag and drop), Play (F5/F6/F7/F8, build errors and game logs in Output, several instances), code reload into a collectible context with scenes re-created | ✅ | [Editor: projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects) · [Play](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#play) · [FileSystem](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#filesystem-panel) |
 | E5 Polish: signals tab, multi-select editing, 2D editing mode, resource files and `[CustomInspector]` example (audio bus mixer), editor settings (accent, autosave, external code editor), resizable inspector name column | ✅ | [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#signals) |
 | Video editing mode: a Game\|Video toggle; Cutback's trimming (silence, idle gameplay from the recording sidecar), Whisper transcripts and filler-word cuts, edit by transcript, a gapless ffmpeg preview, Precise/Fast export, `.mfcut` projects (replaced by the G20 timeline editor, ADR 0241) | ✅ (2026-10-14) | [Video editing mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md), [ADR 0191](../memory/decisions/0191-video-editing-mode.md) |
-| After M10: remote scene tree, simulate mode, box selection, multi-node gizmo, docking | ⬜ | [Future: editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md) |
+| After M10: remote scene tree, simulate mode, box selection, multi-node gizmo, docking | ⏭ skipped: Game mode is frozen ([ADR 0291](../memory/decisions/0291-editor-game-mode-frozen.md)) | [Future: editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md) |
 
 ## Demo & polish ✅
 
@@ -332,6 +333,7 @@ G1e → the G1a panel → G1d → G1f. What is left is for hand-posing in the ed
 | G1d Character animation editing: bones in the viewport, IK handles, curve view, onion skinning | ⬜ | [Animation authoring](design/future/animation-authoring.md) |
 | G1e Root motion: `AnimationPlayer` root motion track, `CharacterBody3D.ApplyRootMotion` | ✅ (ADR 0210; the baker's `root: "motion"` waits for G1c) | [Animation and skinning](design/animation.md#root-motion) |
 | G1f Non-humanoid rigs (native bone channels, rig profiles) and auto-rigging | ⬜ | [Animation authoring](design/future/animation-authoring.md) |
+| G1g Procedural locomotion: `ProceduralLocomotion3D`, `GaitStyle`, foot planting on uneven ground, stairs, inertialization, active-ragdoll reactions, optional motion matching | ⬜ (the proposal awaits owner review) | [Procedural animation](design/future/procedural-animation.md) |
 
 ## 2D sprites and tile maps ✅
 
@@ -364,8 +366,40 @@ saves extend; G5 lays the export presets that M12.7 extends.
 
 | Feature | Status | Design doc |
 |---|---|---|
-| G6 Rendering features: PBR (metallic/roughness + IBL), 3D particles, LOD, decals, SSAO | ✅ (ADRs 0150, 0165, 0206, 0245, 0246); PBR is the default shading, old content keeps Blinn-Phong through migrations (ADR 0255); generated LODs through meshoptimizer, `Native/MeshOpt` (ADR 0256) | [Rendering features](design/rendering-features.md), [3D particles](design/particles-3d.md) |
+| G6 Rendering features: PBR (metallic/roughness + IBL), 3D particles, LOD, decals, SSAO | ✅ (ADRs 0150, 0165, 0206, 0245, 0246); PBR is the default shading, old content keeps Blinn-Phong through migrations (ADR 0255); generated LODs through meshoptimizer, `Native/MeshOpt` (ADR 0256); `GpuParticles3D` and `GpuParticles2D` simulate, sort and draw on the GPU (ADR 0303, all four phases) | [Rendering features](design/rendering-features.md), [3D particles](design/particles-3d.md) |
 | G18 Slang surface shaders: game shaders are `.slang` files against `import mainframe.spatial;`/`mainframe.canvas;` (entry functions over camelCase built-in structs, `struct Material` read through slangc's reflection, literal defaults), the engine generating every pass; the Godot front end removed, the 19 in-repo shaders ported | ✅ (ADR 0237) | [Shaders → Surface shaders](design/shaders.md#surface-shaders) |
+| G6.7 Clouds and cloud shadows on the physical sky: a cloud layer animated from clear to overcast, Volumetric (a quarter-resolution march) and Layer tiers, shadows on every directional light, clouds in the sky's lighting capture | ✅ (ADR 0297) | [Clouds](design/clouds.md) |
+| #261 Probe bounce follows the day/night cycle (game-pulled, Walkaway) | ✅ `LightProbeVolume.Relight` and `GroundHeight` (ADR 0300) | [Lighting → Relighting with the day/night cycle](design/lighting.md#relighting-with-the-daynight-cycle) |
+| #311 Light probes re-baked near changed geometry (game-pulled): `LightProbeVolume.Invalidate(Aabb)`, budgeted batches over frames | ✅ (ADR 0310) | [Lighting → Re-baking changed geometry](design/lighting.md#re-baking-changed-geometry) |
+| #259 Screen-space reflections: water's Hi-Z trace to the screen edge, opt-in opaque PBR SSR | ✅ (ADR 0299); half resolution, 1.55–1.85 ms on the M5 against a 1.0 ms target | [Screen-space reflections](design/screen-space-reflections.md) |
+| #263 GPU block compression: BC7/BC5/BC4 by `.mfmeta` slot (`mfbcn`), KTX2 loaded as stored, compressed terrain layer arrays, the export's texture cook | ✅ (ADR 0301) | [Texture compression](design/texture-compression.md) |
+| #264 Texture streaming: CPU mip requests and the dev overlay's Textures panel, KTX2 mips under `rendering.textureBudgetMB`, terrain layer arrays streamed whole up to 8192² | ✅ phases 1–3 (ADR 0302); phase 4 (per-layer terrain residency) skipped: the measurement shows it would not help | [Texture streaming](design/texture-streaming.md) |
+| #309 Visibility ranges dither-fade over margin bands (`VisibilityRangeFadeMode.Self`) in the scene, prepass and shadows | ✅ single `StandardMaterial3D`/`OutlineMaterial3D` instances; multimeshes, foliage, terrain, water, impostors and spatial shaders switch at the band edges | [Rendering features → Visibility-range fade](design/rendering-features.md#visibility-range-fade-309) |
+| #312 Global shader parameters for spatial surface shaders: `struct Globals`, `RenderServer.SetGlobalShaderParameter` | ✅ (ADR 0308) | [Shaders → Global parameters](design/shaders.md#global-parameters) |
+
+## Speed and image quality 🚧
+
+The owner's priorities: a fast engine (boot, iteration, frame time at scale) and a photoreal image (G21 architecture,
+G22 photoreal lighting). Recorded for later: the owner places the rows against M11 and the other open rows.
+
+| Feature | Status | Design doc |
+|---|---|---|
+| G21a Fast start | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G21b Render graph and bindless resources | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G21c GPU-driven scene | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G21d Native Metal backend | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G21e Parallel frame | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G21f Platform bindings off Silk.NET (SDL3, Vulkan bindings) | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22a Shading calibration | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22b Relit reflection probes | ✅ `ReflectionProbe3D` (ADR 0307) | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22c Physical units and camera | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22d Ground-truth reference scenes | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22e Clustered forward lighting | ✅ unshadowed omni and spot lights (ADR 0306) | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22f Area lights | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22g Screen-space GI and glossy SSR | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22h Motion blur and film camera | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22i Froxel volumetric fog | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
+| G22j Dynamic diffuse GI | ⬜ | [Speed and image quality](design/future/speed-and-image-quality.md) |
 
 ## Developer tools ✅
 
@@ -387,7 +421,7 @@ row lists what is not built yet.
 |---|---|---|
 | G8a Terrain: `Terrain3D` + `TerrainData` (image layers, chunks, queries, collision), Faceted and Realistic (splat PBR) profiles, Terrain dock (sculpt, paint, foliage, objects, water), `MultiMesh` scatter | 🚧 core, Realistic look, foliage scatter ✅; viewport-tool API and Terrain dock: create, sculpt, paint, water, foliage, objects ✅ (ADR 0270); Faceted `TerrainMaterial3D` ✅; painted foliage density ✅; object scatter (`Nodes` mode) and the Objects mode ✅ ([ADR 0273](../memory/decisions/0273-terrain-objects-list-and-nodes.md)). Not built: sub-rectangle texture uploads (G8a.1/G8a.15), the foliage build radius (G8a.8), the objects' `MultiMesh` mode (dropped: forests are `TreeScatter`'s, ADR 0274), `CollisionMode.NearBodies` (G8a.13), layer thumbnails in the dock (G8a.15), Realistic grass's distance shrink (G8a.16) ⬜ | [Terrain](design/terrain.md), [proposal](design/future/terrain.md) |
 | G8b Procedural trees: Ez Tree port (`TreeGenerator`, `Tree3D`, 15 presets), LowPoly and Realistic styles, `FoliageMaterial3D` wind, impostors | ✅ G8b.1–G8b.7: the port, options and presets, LowPoly and Realistic, `Tree3D` and Bake, the inspector ([ADR 0271](../memory/decisions/0271-tree-inspector-bake-staleness.md)), wind and `FoliageMaterial3D`, impostors (G8e.5, ADR 0172), Bake Variants into colliding tree scenes and a terrain scatter type ([ADR 0274](../memory/decisions/0274-tree-variants-and-scatter-scenes.md)); not built: `RuntimeGeneration` modes, impostors on `Tree3D` and in the bake, the trellis ([Procedural trees → Not yet](design/procedural-trees.md#not-yet)) | [Procedural trees](design/procedural-trees.md) |
-| G8c Water: terrain ponds and lakes, `River3D` streams, `WaterMaterial3D` (flow, refraction, foam), `SceneTextures` | 🚧 ponds, streams, carving, the water material, scene textures, SSR, falls ✅; river editing and carving in the editor (G8c.4) ✅ (ADR 0272); pond joins and plunge pools, the Faceted water look, river audio, underwater shading ⬜ | [Water](design/water.md), [proposal](design/future/water.md) |
+| G8c Water: terrain ponds and lakes, `River3D` streams, `WaterMaterial3D` (flow, refraction, foam), `SceneTextures` | 🚧 ponds, streams, carving, the water material, scene textures, SSR, falls ✅; river editing and carving in the editor (G8c.4) ✅ (ADR 0272); open ocean G8c.10–G8c.11 (`Ocean3D`, Gerstner waves and surf, ADR 0298) ✅; G8c.12 waits for a game; pond joins and plunge pools, the Faceted water look, river audio, underwater shading ⬜ | [Water](design/water.md), [proposal](design/future/water.md) |
 
 ## Showcases 🚧
 
@@ -398,7 +432,7 @@ budget and the owner's sign-offs still open.
 | Feature | Status | Design doc |
 |---|---|---|
 | G8d Forest showcase: `Examples/Forest` first-person walk, physical sky, fog and light shafts, TAA, auto exposure, grading | ✅ G8d.1–G8d.8 (physical sky, height fog, auto exposure, FXAA and the LUT, PCSS, shafts, contact shadows, TAA), the project, controller, valley, vegetation and props, audio, look and reference shots, `--benchmark` and `--autowalk`, the release zip and the editor's example picker, and `forest-mini` goldens on both drivers (G8d.15); not built: a CI step for `Forest.Tests`, `build/forest-smoke.sh`, self-contained player zips, butterflies | [Forest](design/forest.md) |
-| G8e Forest visual quality (the Unreal look): baked probe GI with GTAO, cached soft shadows, volumetric light, cinematic post, Ez Tree cluster foliage and impostors, water SSR/refraction/falls, art pass, TAA upscaling | 🚧 all eight phases built and merged: G8e.1 probe GI ([ADR 0170](../memory/decisions/0170-light-probe-volume.md)) with the indirect-light view and probe overlay (0275), G8e.2 shadows (0167, 0179), G8e.3 volumetric fog (0171) with a Medium tier (0276), G8e.4 cinematic post (0168) with the glow map (0277), G8e.5 Ez Tree foliage and impostors (0172) with grass gusts (0278), G8e.6 water (0173) with probe-occluded sky reflections (0279), G8e.7 art pass (0175, look-dev 0177–0181), G8e.8 TAAU (0174); [changes from the proposal](design/forest.md#visual-quality-g8e). Open (owner): the frame budget (a quiet-machine `forest-bench` at 1440p and an RTX 3060 run; ≈ 21 ms at 1440p on a busy base M5, target 14 ms), sign-off of each phase's shots; not built: wet banks, `rendering.sceneTextures`, `FarShadowResolution`, `rendering.probes` levels, visibility-range fade margins on every node, impostors on `Tree3D`, the macro texture's distant shading | [Forest → Visual quality](design/forest.md#visual-quality-g8e) |
+| G8e Forest visual quality (photoreal look): baked probe GI with GTAO, cached soft shadows, volumetric light, cinematic post, Ez Tree cluster foliage and impostors, water SSR/refraction/falls, art pass, TAA upscaling | 🚧 all eight phases built and merged: G8e.1 probe GI ([ADR 0170](../memory/decisions/0170-light-probe-volume.md)) with the indirect-light view and probe overlay (0275), G8e.2 shadows (0167, 0179), G8e.3 volumetric fog (0171) with a Medium tier (0276), G8e.4 cinematic post (0168) with the glow map (0277), G8e.5 Ez Tree foliage and impostors (0172) with grass gusts (0278), G8e.6 water (0173) with probe-occluded sky reflections (0279), G8e.7 art pass (0175, look-dev 0177–0181), G8e.8 TAAU (0174); [changes from the proposal](design/forest.md#visual-quality-g8e). Open (owner): the frame budget (a quiet-machine `forest-bench` at 1440p and an RTX 3060 run; ≈ 21 ms at 1440p on a busy base M5, target 14 ms), sign-off of each phase's shots; not built: wet banks, `rendering.sceneTextures`, `FarShadowResolution`, `rendering.probes` levels, visibility-range fade margins on every node, impostors on `Tree3D`, the macro texture's distant shading | [Forest → Visual quality](design/forest.md#visual-quality-g8e) |
 | Neon showcase: `Examples/Neon` cyberpunk apartment (interactables, live monitors and terminal, instanced neon city, traffic on paths, synthesised audio) | ✅ (ADR 0218) | [Neon](design/neon.md) |
 
 ## Physics and paths ✅
