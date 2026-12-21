@@ -792,6 +792,14 @@ about 30,000 to 50,000 frames.
 | Neutral only (about 50,000 frames) | 0.14 ms | 0.53 ms |
 | Zombie only (about 21,000 frames) | 0.06 ms | 0.28 ms |
 
+The plan's budget is 0.1 ms a search, and real data misses it:
+
+- Over the whole 132,110-frame database a search takes 0.57 ms, more than five times the budget.
+- Within one style tag it takes 0.14 ms (Neutral) or 0.06 ms (Zombie).
+
+**Search within a style tag**: give each walker a `MatchingStyle` (or a gait style named after a tag). An untagged
+search of a large database costs a frame budget's worth when several walkers search on the same frame.
+
 A walker searches every 0.1 s, so 50 matched Neutral walkers cost about 0.07 ms per frame on average. The block
 bounds prune less on real data than on the synthetic benchmark, which needs 36 µs at 100,000 frames.
 
