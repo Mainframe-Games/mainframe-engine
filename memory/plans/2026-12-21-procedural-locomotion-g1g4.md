@@ -186,10 +186,14 @@ Five phases, one PR each, each small enough for one GitHub issue. Each passes th
 
 ### Phase b: search (PR 2, ≈ 1 week)
 
-- [ ] b1. Brute-force SIMD search with early-out and tag ranges, 0 B. Verified by: `FindsItsOwnFrame` (a query built
+- [x] b1. Brute-force SIMD search with early-out and tag ranges, 0 B. Verified by: `FindsItsOwnFrame` (a query built
   from frame n of a clip returns n), tag-limited searches, scalar and SIMD agree.
-- [ ] b2. `MotionMatchingBenchmarks` at 10 k, 100 k and 500 k frames, with their allocation gate. Verified by: the
+- [x] b2. `MotionMatchingBenchmarks` at 10 k, 100 k and 500 k frames, with their allocation gate. Verified by: the
   numbers go in the PR and `animation.md`; a KD-tree/AABB plan only if over budget.
+
+  Built (b1, b2), with changes: brute force missed the budget at 100 k frames (90 µs searching from a carry-on cost,
+  0.2 ms without), so Holden's block bounding boxes (16 and 128 frames) went in: 36 µs at 100 k. `Search` takes a
+  `maxCost` (the carry-on cost) and a skip range. No KD-tree.
 
 ### Phase c: playback in `ProceduralLocomotion3D`, the procedural layer on top (PR 3, ≈ 2 weeks)
 
@@ -232,6 +236,7 @@ the engine's tests and Demo use a database recorded from the procedural walker. 
 
 1. **Database size budget** the docs recommend and the benchmarks target (shipped bytes and search cost). *Suggested:*
    ≤ 20 MB and ≤ 100 k frames (about 28 minutes at 60 fps), which brute force should search in well under 0.1 ms.
+   *Decided 2026-12-21:* about 21 MB per 100 k frames is fine; the frame format stays as built.
 2. **Source the BVH import targets first:** the original 100STYLE (one licence, our own XSens map) or orangeduck's
    retarget (same licence for the motion, saves the map; its Geno mesh is non-commercial and never used).
    *Suggested:* the original.

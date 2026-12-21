@@ -616,8 +616,36 @@ hips on the ground, averaged over ±0.5 s (one stride), so the pelvis's sway and
 feature group is normalised by its spread and weighted (`MotionFeatureWeights`, Holden's defaults). The `.mfres` holds
 the credit; the frames are a binary `.mfmotiondb` next to it (half floats, 211 bytes a frame: 100 k frames ≈ 21 MB).
 `MotionDatabaseBuilder` samples clips on a skeleton rig and can mirror them left to right. `mfe anim motiondb build`
-builds one from library clips (each checked first; a clip with errors is left out), `describe` prints it. The search
-and playback are phases b and c.
+builds one from library clips (each checked first; a clip with errors is left out), `describe` prints it. Playback is
+phase c. The recommended budget is about 21 MB per 100 k frames (about 28 minutes at 60 Hz), the owner's decision of
+2026-12-21.
+
+### Motion matching search (G1g.4b)
+
+`MotionDatabase.Search(query, out cost, tag, skipFrom, skipTo, maxCost)` returns the frame whose normalised features are
+nearest the query (squared distance), or −1. A tag keeps the search to its clips; `[skipFrom, skipTo)` leaves out the
+frames around the one playing; `maxCost` is the cost of carrying on with the frame playing, so only a better frame is
+returned. It allocates nothing and touches no node, so crowds can run it on the job workers.
+
+`MotionSearch` (`Animation/Matching/`) is the kernel: brute force over the frames with 128-bit SIMD (SSE on x64, NEON on
+arm64; a scalar path elsewhere), dropping a frame as soon as its trajectory part costs more than the best so far.
+`MotionSearchBounds` adds Holden's acceleration: bounding boxes of the features over blocks of 16 and 128 frames, built
+with the database; a block whose box is further than the best so far is skipped. Tests check that the bounded search
+finds the same frame as the brute force (`SimdAndScalarAgree`), that a frame finds itself (`FindsItsOwnFrame`), tags and
+skip ranges, and 0 B (`SearchingAllocatesNothing`).
+
+Measured (`MotionMatchingBenchmarks`, Apple M-series, .NET 11; features drifting like recorded motion, the query a frame
+with noise, the search starting from the carry-on cost as playback's will):
+
+| Frames | Brute force | With block bounds |
+|---|---|---|
+| 10 k | 8.5 µs | 5.1 µs |
+| 100 k | 90 µs | 36 µs |
+| 500 k | 662 µs | 404 µs |
+
+The budget is 0.1 ms at 100 k frames, one search every 0.1 s per character, so one character's search costs about
+0.4 % of a frame's time at 60 Hz. Without a carry-on cost (the first search), 100 k frames take about 0.2 ms: the best
+stays poor until the scan nears the answer, so little is skipped. A KD-tree was not needed.
 
 ### Recording and checking
 

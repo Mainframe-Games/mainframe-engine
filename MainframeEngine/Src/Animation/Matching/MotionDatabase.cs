@@ -31,6 +31,7 @@ public sealed class MotionDatabase : Resource
     private float[]? _poses;
     private float[] _features = [];
     private byte[] _contacts = [];
+    private MotionSearchBounds? _bounds;
     private readonly float[] _mean = new float[MotionFeatures.Count];
     private readonly float[] _scale = new float[MotionFeatures.Count];
     private MotionFeatureWeights _weights = MotionFeatureWeights.Default;
@@ -116,6 +117,41 @@ public sealed class MotionDatabase : Resource
     /// <summary>The normalised features of <paramref name="frame"/>.</summary>
     public ReadOnlySpan<float> FeaturesOf(int frame) => Features.Slice(frame * MotionFeatures.Count, MotionFeatures.Count);
 
+    /// <summary>
+    /// The frame nearest <paramref name="query"/> (normalised features, <see cref="MotionSearch"/> over block bounds), or −1 when the database
+    /// is empty or nothing matches <paramref name="tag"/>. With a tag, only its clips are searched (case ignored); frames in
+    /// <c>[skipFrom, skipTo)</c> are left out (the frames around the one playing). Only a frame cheaper than
+    /// <paramref name="maxCost"/> is returned: pass the cost of carrying on with the frame playing, which also lets the search
+    /// skip most of the database. Allocates nothing.
+    /// </summary>
+    public int Search(ReadOnlySpan<float> query, out float cost, string? tag = null, int skipFrom = 0, int skipTo = 0, float maxCost = float.MaxValue)
+    {
+        EnsureLoaded();
+        var best = maxCost;
+        var found = -1;
+        foreach (var clip in _clips)
+        {
+            if (tag is not null && !string.Equals(clip.Tag, tag, StringComparison.OrdinalIgnoreCase))
+                continue;
+            int start = clip.Start, end = clip.Start + clip.Count;
+            if (skipTo > skipFrom && skipFrom < end && skipTo > start)
+            {
+                found = Better(MotionSearch.Best(_features, _bounds!, query, start, Math.Max(skipFrom - start, 0), ref best), found);
+                var after = Math.Max(skipTo, start);
+                found = Better(MotionSearch.Best(_features, _bounds!, query, after, Math.Max(end - after, 0), ref best), found);
+            }
+            else
+            {
+                found = Better(MotionSearch.Best(_features, _bounds!, query, start, clip.Count, ref best), found);
+            }
+        }
+
+        cost = found >= 0 ? best : float.MaxValue;
+        return found;
+
+        static int Better(int candidate, int found) => candidate >= 0 ? candidate : found;
+    }
+
     /// <summary>Normalises raw features (a query) as the database's are.</summary>
     public void Normalise(ReadOnlySpan<float> raw, Span<float> into)
     {
@@ -194,6 +230,7 @@ public sealed class MotionDatabase : Resource
         _poses = poses.ToArray();
         _features = features.ToArray();
         _contacts = contacts.ToArray();
+        _bounds = new MotionSearchBounds(_features);
         mean.CopyTo(_mean);
         scale.CopyTo(_scale);
         _weights = weights;
