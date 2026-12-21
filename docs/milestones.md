@@ -333,7 +333,7 @@ G1e → the G1a panel → G1d → G1f. What is left is for hand-posing in the ed
 | G1d Character animation editing: bones in the viewport, IK handles, curve view, onion skinning | ⬜ | [Animation authoring](design/future/animation-authoring.md) |
 | G1e Root motion: `AnimationPlayer` root motion track, `CharacterBody3D.ApplyRootMotion` | ✅ (ADR 0210; the baker's `root: "motion"` waits for G1c) | [Animation and skinning](design/animation.md#root-motion) |
 | G1f Non-humanoid rigs (native bone channels, rig profiles) and auto-rigging | ⬜ | [Animation authoring](design/future/animation-authoring.md) |
-| G1g Procedural locomotion: `ProceduralLocomotion3D`, `GaitStyle`, foot planting on uneven ground, stairs, inertialization, active-ragdoll reactions, optional motion matching | ⬜ (the proposal awaits owner review) | [Procedural animation](design/future/procedural-animation.md) |
+| G1g Procedural locomotion: `ProceduralLocomotion3D`, `GaitStyle`, foot planting on uneven ground, stairs, inertialization, active-ragdoll reactions, optional motion matching | 🚧 G1g.1 (proposal approved 2026-12-21): `ProceduralLocomotion3D` walks, runs, sneaks and limps on skeletons and `Node3D` joint rigs (rigs of nodes, 0 B whole-pose writes, `GaitStyle`/`GaitCore`, rolling feet, `LocomotionRecorder`, `mfe anim gait`); G1g.2 next (steps, stairs, starts, layers, crowds) | [Procedural animation](design/future/procedural-animation.md) |
 
 ## 2D sprites and tile maps ✅
 

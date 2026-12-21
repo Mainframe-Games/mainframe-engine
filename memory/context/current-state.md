@@ -3,7 +3,7 @@
 What is true and slow-changing. Only a state sync edits this file (`.agents/workflow.md#state-sync`, ADR 0280):
 changes merged since then are in `just state-pending`.
 
-- **What changed lately:** the newest files in `memory/logs/` (`ls memory/logs | tail`); older history in
+- **What changed lately:** `git log` and the merged PRs (`gh pr list --state merged`); older history in
   `progress-log.md`.
 - **What is open:** `gh pr list`; branches are `feature/<slug>` and `fix/<slug>`.
 - **What is done, per feature:** the status column of `docs/milestones.md` (✅/🚧/⬜, with what remains and what waits
