@@ -143,6 +143,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     private readonly HumanoidPose _sourceBefore = new();
     private bool _hasLast;
     private bool _switchPending;
+    private readonly float[] _injury = new float[2]; // per leg, 0–1 (Injure, leg hits)
     private ulong _blending; // the bones the inertializer's last switch covered
     private ulong _takeOver; // bones the node starts writing: their switch starts from what the rig shows
     private float _weight = -1f; // the weight applied, easing to Weight
@@ -174,6 +175,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     // simulated upper body.
     private Vector3 _push;
     private Vector3 _capture;
+    private Vector3 _captureShown; // the capture offset the feet aim at: follows _capture at CaptureRate
     private bool _staggering;
     private Vector2 _sway; // degrees: bend towards the facing, towards the left
     private Vector2 _swayRate;
@@ -442,6 +444,40 @@ public sealed class ProceduralLocomotion3D : Node3D
             Resolve(style);
     }
 
+    /// <summary>
+    /// How hurt <paramref name="foot"/>'s leg is (0–1): what <see cref="Injure"/> and hits on it added, and at least the
+    /// active style's <see cref="GaitStyle.Asymmetry"/> on <see cref="HurtLeg"/> (a limp's leg is hurt). An injured
+    /// standing leg braces less: a push towards it fades slower and a smaller one knocks the character down.
+    /// </summary>
+    public float GetInjury(Foot foot)
+    {
+        var s = foot == Foot.Left ? 0 : 1;
+        var limp = foot == HurtLeg && _active is { } style ? style.Asymmetry : 0f;
+        return MathF.Max(_injury[s], limp);
+    }
+
+    /// <summary>
+    /// Hurts <paramref name="foot"/>'s leg by <paramref name="amount"/> (0–1, added; negative heals). Past
+    /// <see cref="LimpInjury"/> the character limps on its worst leg (<see cref="HurtLeg"/>, the <c>limp</c> style, blended).
+    /// </summary>
+    public void Injure(Foot foot, float amount)
+    {
+        var s = foot == Foot.Left ? 0 : 1;
+        _injury[s] = Math.Clamp(_injury[s] + amount, 0f, 1f);
+        var worst = _injury[0] >= _injury[1] ? Foot.Left : Foot.Right;
+        if (_injury[worst == Foot.Left ? 0 : 1] < LimpInjury)
+            return;
+        HurtLeg = worst;
+        if (Style != "limp")
+            Request(Gait.Limp);
+    }
+
+    /// <summary>The injury from which a leg makes the character limp (<see cref="Injure"/>).</summary>
+    public const float LimpInjury = 0.4f;
+
+    /// <summary>A hit on a leg of this impulse (N·s, horizontal) injures it fully (<see cref="ApplyImpulse"/>).</summary>
+    private const float LegHitFull = 150f;
+
     /// <summary>Uses a built-in style.</summary>
     public void Request(Gait gait) => Request(gait switch
     {
@@ -537,6 +573,13 @@ public sealed class ProceduralLocomotion3D : Node3D
         var hipsY = _body.GlobalPosition.Y + _legLength;
         var height = Math.Clamp((position.Y - hipsY) / (0.6f * _legLength), 0f, 1f);
         var facing = Facing();
+        // A hit below the hips is on a leg, the one on its side, and hurts it.
+        if (position.Y < hipsY - 0.1f * _legLength)
+        {
+            var side = Vector3.Dot(position - _body.GlobalPosition, Left(facing)) >= 0f ? Foot.Left : Foot.Right;
+            Injure(side, new Vector2(impulse.X, impulse.Z).Length() / LegHitFull);
+        }
+
         _swayRate += new Vector2(Vector3.Dot(change, facing), Vector3.Dot(change, Left(facing))) * (SwayKick * height);
 
         if (_simulator is { } simulator && height > 0f && _reactionBones.Length > 0)
@@ -1028,15 +1071,30 @@ public sealed class ProceduralLocomotion3D : Node3D
         var outside = Outside(position + capture);
         // Walking, the body is itself off its support between steps: what counts is how far the push takes it further.
         var supported = outside <= Outside(position) + 0.02f;
-        _push = Balance.Settle(_push, omega, supported, delta);
+        // The leg on the side the push goes to takes it: injured, it braces less, so the push fades slower and a smaller
+        // one falls.
+        var hurt = GetInjury(Vector3.Dot(_push, Left(Facing())) >= 0f ? Foot.Left : Foot.Right);
+        _push = Balance.Settle(_push, omega * (supported ? 1f - InjuredBrace * hurt : 1f), supported, delta);
         if (_push.LengthSquared() < 1e-4f)
             _push = Vector3.Zero;
         _capture = Balance.CaptureOffset(_push, omega);
         _staggering = !supported && _capture.Length() > StaggerOffset;
-        // No step reaches a capture point a leg's length beyond the feet: with a ragdoll, it falls.
-        if (outside > _legLength && _simulator is not null)
+        // No step reaches a capture point this far from the body, whichever foot is down: with a ragdoll, it falls.
+        if (_capture.Length() > FallReach * _legLength * (1f - InjuredFall * hurt) && _simulator is not null)
             Fall();
     }
+
+    /// <summary>How fast the feet's aim follows the capture point (m/s).</summary>
+    private const float CaptureRate = 3f;
+
+    /// <summary>How much slower a push fades towards a fully injured leg (share of ω).</summary>
+    private const float InjuredBrace = 0.6f;
+
+    /// <summary>The capture offset (leg lengths from the body) past which a step cannot catch the push.</summary>
+    private const float FallReach = 0.9f;
+
+    /// <summary>How much nearer the feet a fully injured leg falls (share of the leg's length).</summary>
+    private const float InjuredFall = 0.5f;
 
     // Every body simulates, its drives and holds fade out, and the push goes to the bodies by their height (the feet keep
     // their footing, the upper body goes over).
@@ -1050,7 +1108,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         var feet = _body!.GlobalPosition.Y;
         foreach (var bone in simulator.PhysicalBones)
             bone.LinearVelocity += _push * Math.Clamp((bone.GlobalPosition.Y - feet) / _legLength, 0f, 1.5f);
-        _push = _capture = _drive = Vector3.Zero;
+        _push = _capture = _captureShown = _drive = Vector3.Zero;
         _staggering = false;
         _sway = _swayRate = Vector2.Zero;
         (_down, _downTime, _restTime) = (Down.Fallen, 0f, 0f);
@@ -1141,6 +1199,10 @@ public sealed class ProceduralLocomotion3D : Node3D
         }
 
         EndReaction(delta);
+        // A swinging foot's landing moves with the capture point, never at once (a shove mid-swing would snap the leg).
+        var towards = _capture - _captureShown;
+        var most = CaptureRate * delta;
+        _captureShown = towards.LengthSquared() > most * most ? _captureShown + Vector3.Normalize(towards) * most : _capture;
         TrackBody(delta);
         ChooseStyle();
         StepFeet(delta);
@@ -1304,7 +1366,9 @@ public sealed class ProceduralLocomotion3D : Node3D
         _lastPosition = position;
         if (moved.Length() > 2f)
             moved = Vector3.Zero; // a teleport
-        var raw = moved / delta;
+        // The gait follows the body's own motion, not a shove's (the capture point's steps take the push): while pushed it
+        // follows the drive (the rendered pose lags the physics step, so the push cannot be taken out of what it shows).
+        var raw = _push != Vector3.Zero && DriveBody && _character is not null ? _drive : moved / delta;
         var previous = _velocity;
         _velocity = Vector3.Lerp(_velocity, raw, Blend(delta, 0.05f));
         _acceleration = Vector3.Lerp(_acceleration, (_velocity - previous) / delta, Blend(delta, 0.1f));
@@ -1514,7 +1578,7 @@ public sealed class ProceduralLocomotion3D : Node3D
             // pelvis would drop to it at touch-down); the walk under the hips at mid-stance.
             meanStance *= RunLanding + (1f - RunLanding) * Math.Clamp((p.DutyFactor - 0.4f) / 0.15f, 0f, 1f);
             var lateral = (s == 0 ? 0.5f : -0.5f) * p.TrackWidth;
-            var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing()) + _capture;
+            var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing()) + _captureShown;
             (foot.Target, foot.TargetNormal) = Probe(landing);
             // Along the travel, but never more than MaxPlantedTwist from where the body will face (backwards or sideways
             // the feet stay with the body).
@@ -1787,7 +1851,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     private (Vector3 Position, Vector3 Normal) RestSpot(int s, float trackWidth)
     {
         var left = Left(Facing());
-        var spot = _body!.GlobalPosition + _capture + left * ((s == 0 ? 0.5f : -0.5f) * trackWidth);
+        var spot = _body!.GlobalPosition + _captureShown + left * ((s == 0 ? 0.5f : -0.5f) * trackWidth);
         return Probe(spot);
     }
 

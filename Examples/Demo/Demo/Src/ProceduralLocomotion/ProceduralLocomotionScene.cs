@@ -66,6 +66,7 @@ public static class ProceduralLocomotionScene
         }
 
         Robot(root, new Vector3(-5, 0, 19), loop).LookAtCamera = true;
+        Add(root, root, new Shover { Name = "Shover" });
         return root;
     }
 
@@ -130,8 +131,46 @@ public static class ProceduralLocomotionScene
         var instance = model.Instantiate<Node3D>();
         instance.Name = "Model";
         Add(root, body, instance);
-        Add(root, body, new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Model/Armature", Style = style });
+        Add(root, body, new ProceduralLocomotion3D
+        {
+            Name = "Locomotion",
+            Skeleton = "../Model/Armature",
+            Style = style,
+            Simulator = "../Model/Armature/PhysicalBoneSimulator3D",
+        });
+        Ragdoll(root, body, instance.GetNode<Skeleton3D>("Armature"));
         return body;
+    }
+
+    private static void Own(Node root, Node node)
+    {
+        foreach (var child in node.Children)
+        {
+            child.Owner = root;
+            Own(root, child);
+        }
+    }
+
+    // An active ragdoll on the skeleton: hits move the upper body, a big shove knocks the character down. Its bodies
+    // collide with the ground (layer 1) only, and the capsule is on layer 3, so neither pushes the other.
+    private static void Ragdoll(Node root, RouteWalker body, Skeleton3D skeleton)
+    {
+        var simulator = PhysicalBoneSimulator3D.Build(skeleton);
+        simulator.DriveStrength = 1f;
+        simulator.HoldStrength = 1f;
+        foreach (var child in simulator.Children)
+            if (child is PhysicalBone3D bone)
+            {
+                bone.CollisionLayer = CollisionLayers.Layer(2);
+                bone.CollisionMask = CollisionLayers.Layer(1);
+                if (bone.BoneName.EndsWith("Spine2", StringComparison.Ordinal))
+                    bone.HoldStrength = 0.5f; // the chest held to its world pose too, or the drives sag under gravity
+            }
+
+        Add(root, skeleton, simulator);
+        Own(root, simulator);
+        body.CollisionLayer = CollisionLayers.Layer(3);
+        body.CollisionMask = CollisionLayers.Layer(1);
     }
 
     // A box robot of Node3D joints, as MOTH's: origin at the feet, forward −Z, legs ending under the knees.

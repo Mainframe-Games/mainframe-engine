@@ -96,17 +96,25 @@ developing, the full `just test-render` before each push.
 
 ### Phase c: reactions that depend on injury, and the Demo (PR 3)
 
-- [ ] c1. `Injury` per leg (0 to 1; the `limp` style starts its hurt leg at 0.6): an injured standing leg braces less
+- [x] c1. `Injury` per leg (0 to 1; the `limp` style starts its hurt leg at 0.6): an injured standing leg braces less
   (the support shrinks on that side, the capture decays slower towards it), so the character staggers further towards
   the bad leg and falls at a smaller shove (the fall threshold scales down). Verified by: `InjuredCharacterStaggersTowardsTheBadLegAndFallsSooner`
   (a limping character shoved towards its hurt leg takes more stagger steps and travels further than a healthy one under
   the same shove, and falls at 250 N·s where the healthy one only staggers).
-- [ ] c2. A hit on a leg (`ApplyImpulse` at a point on the leg, or `Injure(foot, amount)`) adds injury; past 0.4 the
+- [x] c2. A hit on a leg (`ApplyImpulse` at a point on the leg, or `Injure(foot, amount)`) adds injury; past 0.4 the
   gait switches to `limp` on that leg through the inertializer. Verified by: `LegHitStartsALimp` (no `spike`).
-- [ ] c3. The Demo's Procedural Walk: click a character to shove it from the camera's side (a leg click injures the leg);
+- [x] c3. The Demo's Procedural Walk: click a character to shove it from the camera's side (a leg click injures the leg);
   one character on the ramp. Verified by: Demo tests pass, `just demo-screenshots`; a recorded MP4 in the PR.
-- [ ] c4. Docs: the shipped G1g.3 part of the proposal moves into `docs/design/animation.md` with "Changes from the
+- [x] c4. Docs: the shipped G1g.3 part of the proposal moves into `docs/design/animation.md` with "Changes from the
   proposal"; AGENTS.md, README, landing page. State changes in the PR: the G1g row gains G1g.3 done.
+
+  Built (c1–c4), with changes: the injury that counts is the leg's on the side the push goes to (planted or not), and
+  the fall became phase-independent (the capture offset over 0.9 of a leg's length from the body, scaled down by up to
+  half for injury): judged against the planted feet, a walker pushed towards its swinging leg fell at 120 N·s, healthy
+  or not. The test compares the two characters' fall thresholds over a sweep, not at 250 N·s. A leg hit is a hit below
+  the hips, on the leg on its side. The Demo shoves by click (no camera-side rule beyond the click's ray) and has no
+  character on the ramp. Phase a's leftover spike was two bugs: the gait measured the pushed body (heading and foot yaw
+  swung towards the push) and the capture point jumped under a swinging foot; `StandingStaggerHasNoPop` covers both.
 
 ## Done when
 
