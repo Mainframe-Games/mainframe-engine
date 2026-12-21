@@ -6,7 +6,16 @@
 **Milestone:** "Jolt: 3D physics" on GitHub, one issue per phase (J0–J5).
 **Pulled by:** the owner's direction for 2.0 (large, complex games) and the ECS migration's physics edge (phase 5).
 **Related:** [Physics](../physics.md), [Physics joints and ragdolls](../physics-joints.md), [Jobs](../jobs.md),
-[Native libraries](../natives.md), [ECS migration](ecs-migration.md), [Procedural animation](procedural-animation.md).
+[Native libraries](../natives.md), [ECS migration](https://github.com/Mainframe-Games/mainframe-engine/pull/355) (PR #355), [Procedural animation](procedural-animation.md).
+
+## Problem
+
+2.0 is meant for large, complex games: thousands of moving bodies, crowds of characters, many active ragdolls for hit
+reactions, and streamed worlds. 3D physics is Jitter2, a pure C# library. It runs its own worker pool beside the
+engine's `Jobs`, has no height field, character controller or ragdoll stack of its own, is reproducible only on one
+machine and build, and needs engine-written workarounds (sphere contacts, PD springs, 6-DOF and pose-drive
+constraints). Each of those is a limit a large game hits, and 2.0 already changes physics behaviour slightly (ECS
+bodies and bulk sync), so it is the one release where changing the solver costs games no extra upgrade.
 
 ## Summary and recommendation
 
@@ -190,12 +199,30 @@ Jolt changes four lines in the other three docs; nothing in them blocks it.
 
 | Doc | What it says today | Change with Jolt |
 | --- | --- | --- |
-| [ECS migration](ecs-migration.md) (PR #355) | Non-goal: “Replacing Jitter2, Box2D.NET…”; phase 5 syncs into Jitter2; a `Managed<T>` side table holds “a Jitter2 body” | Non-goal narrowed to 2D; phase 5 syncs into Jolt through `mfjolt` (body ids are plain `uint`s in a component, so no managed side table for physics) |
+| [ECS migration](https://github.com/Mainframe-Games/mainframe-engine/pull/355) (PR #355) | Non-goal: “Replacing Jitter2, Box2D.NET…”; phase 5 syncs into Jitter2; a `Managed<T>` side table holds “a Jitter2 body” | Non-goal narrowed to 2D; phase 5 syncs into Jolt through `mfjolt` (body ids are plain `uint`s in a component, so no managed side table for physics) |
 | Scaling (proposal, not yet in the repo) | Jobs v2 measures “Jitter2’s pool against ours”; physics re-centres by moving bodies past a rebase threshold; physics keeps its own spatial tree | J0 runs Jolt’s jobs on the shared pool; decided: single precision with origin shifting, about 8 km per physics simulation, worlds of any size through cells; double precision only when a multiplayer server needs it; Jolt’s broadphase remains the physics index |
 | Upgrade path (proposal, not yet in the repo) | `mfe upgrade --verify` expects a 1.x game to behave the same on 2.0 | Physics-driven values cannot match bit for bit across solvers. Verify compares them with tolerances and outcomes (stack stands, character arrives, ragdoll falls), and the guide gets an MF2xxx entry: “3D physics is Jolt; retune these settings” |
 | Upgrade path, file formats | `project.mfproj` migrations | A settings migration: iterations to Jolt steps, `multiThreaded` and `deterministic` removed with a warning; scenes and shape resources unchanged |
 
 The ECS doc’s open question on rollback determinism gets a better answer with Jolt: cross-platform determinism and state save and restore exist, so rollback becomes a game choice, not an engine rewrite.
+
+## Scenarios
+
+- Given 10,000 mixed shapes falling onto a triangle mesh, when one fixed step runs on the M5 with all workers, then
+  both backends report their step time side by side and the Jolt step allocates 0 B. Benchmark:
+  `PhysicsBenchmarks.Step10kPile3D`.
+- Given two bodies whose layers and masks overlap one way only, when they touch, then they collide on Jolt as on
+  Jitter2 (the OR rule, ADR 0021). Test: the existing layer tests in `Physics3DTests`, run on both backends.
+- Given a `CharacterBody3D` walking up a 30° slope and stopping, when `MoveAndSlide` runs on Jolt, then it neither
+  slides down nor launches, as today. Test: the existing `MoveAndSlide` tests, run on both backends.
+- Given an active ragdoll standing on its drives, when a 400 N·s shove hits its chest, then it falls into a passive
+  ragdoll and `Fallen` fires on both backends. Test: G1g.3's outcome tests.
+- Given the same scene and inputs, when 600 steps run with 0, 1 and 9 workers on macOS and on Linux CI, then the final
+  state hashes are identical. Test: `JoltIsDeterministicAcrossWorkersAndPlatforms`.
+- Given a game published with NativeAOT, when it runs headless for 600 frames with 3D bodies, then the build has no
+  trim or AOT warnings and `mfjolt` loads. CI: the template's NativeAOT smoke.
+- Given a 1.x `project.mfproj` with `solverIterations` and `multiThreaded`, when `mfe upgrade` runs, then the 3D
+  physics settings are rewritten to Jolt's and the removed ones are reported.
 
 ## Risks, decisions and open questions
 
@@ -238,4 +265,4 @@ Fetched 2026-12-21 unless noted.
 - [JoltPhysicsSharp on NuGet](https://packages.nuget.org/packages/JoltPhysicsSharp/): 2.30.0, net10/net11, MIT, via joltc
 - [JoltPhysics.Native on NuGet](https://www.nuget.org/packages/JoltPhysics.Native/): 1.4.0, the joltc binaries
 - [Godot 4.6 release](https://godotengine.org/releases/4.6/): Jolt as the default for new 3D projects
-- Engine sources at `fe3f357`: `docs/design/physics.md`, `physics-joints.md`, `jobs.md`, `natives.md`, `future/procedural-animation.md`, `Src/Physics/`, `Tests/MainframeEngine.Benchmarks/baseline.json` (M5, 2026-12-15); the [ECS proposal](ecs-migration.md) (PR #355)
+- Engine sources at `fe3f357`: `docs/design/physics.md`, `physics-joints.md`, `jobs.md`, `natives.md`, `future/procedural-animation.md`, `Src/Physics/`, `Tests/MainframeEngine.Benchmarks/baseline.json` (M5, 2026-12-15); the [ECS proposal](https://github.com/Mainframe-Games/mainframe-engine/pull/355) (PR #355)
