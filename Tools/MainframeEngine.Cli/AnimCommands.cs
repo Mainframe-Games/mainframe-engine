@@ -36,7 +36,7 @@ internal static partial class AnimCommands
                 each view, a trajectory strip (hips, feet and hands heights, feet contacts) and the check report. Needs a
                 GPU and a display.
           gait <model> -o <library> [--style walk|run|sneak|limp|<style.mfres>] [--speed m/s] [--seconds 4]
-                [--terrain flat|slope] [--name <clip>] [--replace] [--no-link] [--tolerance …]
+                [--terrain flat|slope|steps] [--name <clip>] [--replace] [--no-link] [--tolerance …]
                 Walk the model with ProceduralLocomotion3D (G1g) in headless physics, straight ahead after a second's
                 warm-up (slope: a 10° incline from 2 m), and record --seconds of it at 60 Hz into a clip with root
                 motion, then run the checks. --speed 0 (the default) is the style's own speed.

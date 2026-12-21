@@ -63,24 +63,38 @@ and d (they change renders), filtered render tests in the others.
 
 ### Phase b: ground, kerbs and stairs (PR 6, `feature/procedural-locomotion-stairs`)
 
-- [ ] b1. `AnimationCheckOptions.Ground`: an optional height function (world XZ → Y). `ground`, `footSlide` and
+- [x] b1. `AnimationCheckOptions.Ground`: an optional height function (world XZ → Y). `ground`, `footSlide` and
   `physics` measure against it; null keeps today's flat rest ground. `mfe anim gait` builds it from its course and
   stops noting slope `physics` false positives. Verified by: `AnimationChecksTests` (a clip on a ramp passes with the
   ramp's function and fails `ground` without it), `GaitRecordsAProceduralWalkThatPassesTheChecks` slope case with no
-  warning allowed.
-- [ ] b2. Steps: the landing probe sees a height change. Up to `GaitStyle.StepHeight` (walk 0.35 m) the swing raises
+  warning allowed. Built: the function takes the clip's character-space X, Z (relative to the floor the clip starts
+  on), not world; `AGroundFunctionMeasuresFeetOnARamp`. The read-back `mfe anim check` has no course, so off flat ground
+  the test judges only its errors.
+- [x] b2. Steps: the landing probe sees a height change. Up to `GaitStyle.StepHeight` (walk 0.35 m) the swing raises
   the foot over the edge (the swing curve's apex above the higher surface plus clearance, the foot held back until past
   the edge) and the pelvis follows the higher foot; a landing on an edge (less than 60 % of the foot on the tread)
   shortens or lengthens the step to the tread. Verified by: `StepsUpAKerb` (30 cm; the swing foot stays above the top
   until past the edge), and `ClimbsAndDescendsStairs` (17 cm risers, 28 cm treads; every planted foot ≥ 60 % on a
   tread; pelvis height changes by no more than one frame's motion; the recorded clip passes the checks with the stairs'
-  ground function).
-- [ ] b3. `Blocked` signal: a step higher than `StepHeight` stops the character before it on both feet and fires
-  `Blocked` once. Verified by: `BlockedByAStepTooHigh`.
-- [ ] b4. `mfe anim gait --terrain steps` (a flight of stairs in the course). Verified by: a `MfeCliTests` case.
-- [ ] b5. Stairs in the Demo's Procedural Walk route and in the `procedural-walk` render test (a third character on
+  ground function). Built: an engine addition, `CharacterBody3D.MaxStepHeight` with perching on edges (the capsule
+  could not climb a riser; Unreal's `StepUp`, Jolt's `WalkStairs`; `Physics3DQueryTests`), which the node sets from
+  `StepHeight`. Landings move onto the nearer tread (heel or toe tip 1 cm clear of the edge) and, past a step's height
+  from the standing foot, back towards the body; swings go over the edge first down and up first up, clear by 3 cm plus
+  the drawn toe drop; steps up or down land flat. On steep ground a speed from the step height and a leash on the planted
+  feet keep the body with the feet; the hips keep their world height through the body's step and rise at most
+  1.2 m/s; a planted foot ahead on a higher tread rolls onto its ball within the ankle's range. Every planted foot
+  100 % on its tread, hips under 3 cm a frame (2.7), no findings.
+- [x] b3. `Blocked` signal: a step higher than `StepHeight` stops the character before it on both feet and fires
+  `Blocked` once. Verified by: `BlockedByAStepTooHigh`. Built: only with `DriveBody` (the node owns the speed); a
+  low ray along the travel finds the riser, a chest-height ray that also hits means a wall (no `Blocked`); the body stops
+  0.45 of a leg short.
+- [x] b4. `mfe anim gait --terrain steps` (a flight of stairs in the course). Verified by: a `MfeCliTests` case. Built: twelve
+  17/28 stairs from 2 m; the walk climbs three in its 3 s with no findings.
+- [x] b5. Stairs in the Demo's Procedural Walk route and in the `procedural-walk` render test (a third character on
   stairs; self-check that planted soles touch the treads). Verified by: the render test passes with the updated
-  `moltenvk` golden (inspected), `just demo-screenshots` image updated and looked at; lavapipe golden from CI.
+  `moltenvk` golden (inspected), `just demo-screenshots` image updated and looked at; lavapipe golden from CI. Built: a fourth Demo character walks a loop over eight
+  stairs up to a landing and down (`EveryCharacterWalksItsRouteOnItsOwnFeet` checks it reaches 1.3 m); the render test's
+  climber starts behind the ramp's walker, its planted soles checked heel to toe tip on their treads.
 
 ### Phase c: layers and look-at (PR 7, `feature/procedural-locomotion-layers`)
 

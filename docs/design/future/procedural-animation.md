@@ -611,6 +611,26 @@ ships a `limp` style; stairs stay in G1g.2.
     heading) to landing (ahead, on the new one) passed inside the body. Landings aim at the hips' mid-stance on the arc,
     and a swinging foot keeps to its side. The outstretched trailing leg then folded at lift-off (knee 1761°/s): a
     swinging knee bends at most 900°/s.
+- **2026-12-21, G1g.2b (ground, kerbs and stairs).** Dead ends:
+  - The capsule could not climb a riser at all: `MoveAndSlide` only snapped down. The engine gained
+    `CharacterBody3D.MaxStepHeight` (Unreal's `StepUp`). Without perching, a capsule whose round bottom rested on a
+    nosing read as off the floor for 108 frames of a flight; a rounded edge counts as floor when walkable ground is found
+    just beyond it. A 50 cm block was climbed by perching on its edge until the step's height was measured from the floor
+    the body left.
+  - The foot probe reached half a leg below the body: down stairs it missed the next tread and planted the foot in the
+    air at the body's height. It reaches a leg.
+  - The body ran ahead of feet taking a tread at a time (0.9 m on the way down, the trailing foot dragged 37 cm): a speed
+    from the step height alone was not enough. A leash on the front and back planted feet holds the body to them, also
+    while the feet stand on different levels at the top and bottom of a flight; measuring the grade only ahead released
+    the speed at the top while the trailing foot was still on the stairs.
+  - Clearance from the planned pitch let the toes cut the top tread: the ankle's range draws a trailing foot up to 40°
+    more toes-down than planned. The drawn pitch is the one used, and it carries into the landing (a foot planted from
+    it had jumped 9° of dorsiflexion).
+  - Heel strikes on a tread overbent the ankle by 10°; steps up or down land flat. A planted foot ahead on the higher
+    tread passed its dorsiflexion as the body rose over it: it rolls onto its ball within the ankle's range.
+  - A 4 cm look-ahead past the toe tip held a foot landing just short of a riser 18 cm up, then dropped it; a foot
+    stepping down over an edge in the usual second-half descent crossed the edge in the last frame and dropped 17 cm (knee
+    1580°/s). The look-ahead fades with the lift, and a step down moves over the edge by 70 % of the swing first.
 
 ## Related
 

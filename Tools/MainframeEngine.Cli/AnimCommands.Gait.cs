@@ -19,8 +19,8 @@ internal static partial class AnimCommands
         if (seconds is < 0.5f or > 120f)
             throw new UsageException("--seconds must be between 0.5 and 120");
         var terrain = command.Option("--terrain") ?? "flat";
-        if (terrain is not ("flat" or "slope"))
-            throw new UsageException($"--terrain must be flat or slope, not '{terrain}'");
+        if (terrain is not ("flat" or "slope" or "steps"))
+            throw new UsageException($"--terrain must be flat, slope or steps, not '{terrain}'");
         var replace = command.Flag("--replace");
         var noLink = command.Flag("--no-link");
         var tolerances = Tolerances(command);
@@ -41,9 +41,9 @@ internal static partial class AnimCommands
 
         var model = LoadModel(project, modelPath);
         var rig = model.Rig(); // throws on an incomplete map
-        var clip = RecordGait(model, styleName, custom, speed, seconds, terrain == "slope", name, out var notes);
+        var clip = RecordGait(model, styleName, custom, speed, seconds, terrain, name, out var notes, out var ground);
         var written = PoseLibrary.Write(clip, library, model.Path, replace, link: !noLink, importedClips: model.ImportedClips);
-        var options = new AnimationCheckOptions { Root = PoseRootMode.Motion, Tolerances = tolerances, Gravity = project.Gravity };
+        var options = new AnimationCheckOptions { Root = PoseRootMode.Motion, Tolerances = tolerances, Gravity = project.Gravity, Ground = ground };
         var report = AnimationChecks.Run(clip, rig, model.SkeletonPath, options);
         var allNotes = notes.Concat(written.Notes).ToList();
         if (json)
@@ -84,10 +84,11 @@ internal static partial class AnimCommands
 
     /// <summary>
     /// The model on a capsule in headless physics, walked straight ahead (+Z) by the node: a second of warm-up, then
-    /// <paramref name="seconds"/> recorded at 60 Hz with the root motion folded into the hips.
+    /// <paramref name="seconds"/> recorded at 60 Hz with the root motion folded into the hips. <paramref name="ground"/> is
+    /// the course's height in the clip's character space, for the checks.
     /// </summary>
-    private static Animation RecordGait(Model model, string style, GaitStyle? custom, float speed, float seconds, bool slope, string name,
-        out List<string> notes)
+    private static Animation RecordGait(Model model, string style, GaitStyle? custom, float speed, float seconds, string terrain, string name,
+        out List<string> notes, out Func<float, float, float> ground)
     {
         notes = [];
         var servers = new ServerRegistry();
@@ -98,8 +99,27 @@ internal static partial class AnimCommands
             var scene = new Node3D { Name = "Gait" };
             tree.ChangeScene(scene);
             scene.AddChild(Box("Floor", new Vector3(0, -0.5f, 0), new Vector3(400, 1, 400), default));
-            if (slope)
-                scene.AddChild(Incline(10f, start: 2f));
+            Func<float, float> course = _ => 0f; // the course's height along +Z
+            if (terrain == "slope")
+            {
+                const float start = 2f;
+                var rise = MathF.Tan(10f * MathF.PI / 180f);
+                scene.AddChild(Incline(10f, start));
+                course = z => MathF.Max(0f, z - start) * rise;
+            }
+            else if (terrain == "steps")
+            {
+                // A flight of 12 stairs (17 cm rise, 28 cm tread) up from 2 m, then level.
+                const float start = 2f, rise = 0.17f, tread = 0.28f;
+                const int count = 12;
+                for (var i = 1; i <= count; i++)
+                {
+                    var from = start + (i - 1) * tread;
+                    scene.AddChild(Box($"Step{i}", new Vector3(0, i * rise / 2f, from + 100f), new Vector3(400, i * rise, 200), default));
+                }
+
+                course = z => rise * Math.Clamp(MathF.Floor((z - start) / tread) + 1f, 0f, count);
+            }
 
             var height = MathF.Max(model.Rig().Proportions.Height, 0.5f);
             var radius = 0.17f * height;
@@ -136,6 +156,8 @@ internal static partial class AnimCommands
 
             var recorder = new LocomotionRecorder(legs.Rig!, model.SkeletonPath);
             var frames = (int)MathF.Round(seconds / GaitStep);
+            var origin = legs.Rig!.SpaceTransform.Origin; // the clip's character space starts here, facing +Z
+            ground = (x, z) => course(origin.Z + z) - origin.Y;
             recorder.Capture(0f);
             for (var i = 1; i <= frames; i++)
             {
@@ -144,8 +166,6 @@ internal static partial class AnimCommands
             }
 
             body.RemoveChild(root); // the caller's rig reads the model after the tree is gone
-            if (slope)
-                notes.Add("The checks' ground is flat: on the incline the feet read as off the ground (a physics warning, no contacts).");
             if (legs.CurrentStyle is { } active && speed > 0f && (speed < active.MinSpeed || speed > active.MaxSpeed))
                 notes.Add($"{F(speed)} m/s is outside {active.ResourceName}'s range {F(active.MinSpeed)}…{F(active.MaxSpeed)} m/s.");
             return recorder.ToAnimation(name);
