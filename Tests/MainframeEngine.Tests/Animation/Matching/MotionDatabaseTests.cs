@@ -10,7 +10,7 @@ namespace MainframeEngine.Tests.Animation.Matching;
 public class MotionDatabaseTests
 {
     // Walks for a second to get going, then records: straight ahead (+Z), or turning to the left after half a second.
-    private static (GaitScene Scene, global::MainframeEngine.Animation Clip) Record(string name, bool turn = false, float seconds = 3f)
+    internal static (GaitScene Scene, global::MainframeEngine.Animation Clip) Record(string name, bool turn = false, float seconds = 3f)
     {
         var style = GaitStyle.Create(Gait.Walk);
         style.TurnRate = 90f;

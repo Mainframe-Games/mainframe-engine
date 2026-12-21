@@ -264,6 +264,21 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "MotionMatchingBenchmarks.Search100k",
+      "MeanNs": 36335.0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "MotionMatchingBenchmarks.Search10k",
+      "MeanNs": 5052.0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "MotionMatchingBenchmarks.Search500k",
+      "MeanNs": 403859.0,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "NavigationBenchmarks.Maze256AStar4Way",
       "MeanNs": 2531374.822,
       "AllocatedBytes": 0
