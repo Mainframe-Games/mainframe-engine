@@ -7,10 +7,22 @@ carries the upgrade pieces ([ADR 0316](../../../memory/decisions/0316-upgrade-pa
 ship in 1.3, the rest with the ECS phases.
 **Pulled by:** the owner's games moving to 2.0 (MOTH,
 [#347](https://github.com/Mainframe-Games/mainframe-engine/issues/347), is the first).
-**Related:** [ECS migration](ecs-migration.md) (PR #355), [Editor phase-out](editor-phase-out.md),
+**Related:** [ECS migration](https://github.com/Mainframe-Games/mainframe-engine/pull/355) (`ecs-migration.md`, PR #355), [Editor phase-out](editor-phase-out.md),
 [Scene serialization](../scene-serialization.md), [Project & GameHost](../project-and-gamehost.md),
 [Frame profiler](../profiler.md), [Developer overlay](../dev-overlay.md); the agent tooling, in-game editor and scaling
 proposals (not in the repo yet).
+
+## Problem
+
+2.0 replaces the node tree with an ECS, changes the scene format and removes most of the 1.x gameplay API. The owner's
+games are written by agents on 1.x, and each has to move to 2.0 and stay the same game. Today nothing supports that
+move:
+
+- upgrade steps for files run only in memory when a file loads; no tool rewrites a project's files, and the editor that
+  used to re-save them is frozen;
+- no API says it is going away, and nothing catches an accidental breaking change;
+- there is no guide from node patterns to ECS patterns, and no way to show that a ported game behaves as it did;
+- only UI files hot-reload, so every other asset or code change means a restart.
 
 ## Summary and recommendation
 
@@ -310,4 +322,4 @@ Each step lands with the ECS phase or agent tooling step it depends on. Nothing 
 ## Sources
 
 - Engine `main` at `fe3f357`: `docs/design/scene-serialization.md` (Versioning), `docs/design/project-and-gamehost.md` (code reload, UI hot reload), `docs/design/profiler.md`, `docs/design/dev-overlay.md`, `docs/design/future/editor-phase-out.md`, `Src/Resources/ResourceLoader.Reload.cs`, `Src/Resources/FileExtensions.cs`, `Src/Serialization/SceneDocument.cs`, `Src/Project/GameAssemblyLoader.cs`.
-- [ECS migration proposal](ecs-migration.md) (PR #355), and the agent tooling, scaling and in-game editor proposals (not in the repo yet).
+- [ECS migration proposal](https://github.com/Mainframe-Games/mainframe-engine/pull/355) (PR #355), and the agent tooling, scaling and in-game editor proposals (not in the repo yet).
