@@ -500,6 +500,11 @@ jobs:
         if: matrix.smoke == 'demo'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/demo-smoke.sh "$RUNNER_TEMP/demo-smoke" 10
 
+      # Issue #430: Examples/UpgradeSample/v1's baseline (watched values, events, pictures) recorded and reproduced on lavapipe.
+      - name: Record and reproduce the upgrade sample's baseline
+        if: matrix.smoke == 'demo'
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" build/upgrade-sample-smoke.sh "$RUNNER_TEMP/upgrade-sample"
+
       - name: Upload the smoke games' logs and screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -512,6 +517,7 @@ jobs:
             ${{ runner.temp }}/template-smoke-package/screenshot.png
             ${{ runner.temp }}/demo-smoke/userdata/**/*.log
             ${{ runner.temp }}/demo-smoke/*.png
+            ${{ runner.temp }}/upgrade-sample/baseline/**
           if-no-files-found: warn
 
   native-aot:

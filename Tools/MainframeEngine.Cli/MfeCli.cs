@@ -18,6 +18,7 @@ internal static class MfeCli
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
           mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
+          mfe upgrade baseline    What a game does, recorded per scene to upgrade/baseline; --check compares a new run
           mfe help                This text; `mfe anim help`, `mfe sfx help` and `mfe upgrade help` say more
 
         Options for every command: --project <dir> (default: the nearest project.mfproj above the working directory),
@@ -28,7 +29,7 @@ internal static class MfeCli
     internal static readonly IReadOnlySet<string> Flags = new HashSet<string>(StringComparer.Ordinal)
     {
         "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--mirror", "--help", "-h",
-        "--check", "--force", "--no-code",
+        "--check", "--force", "--no-code", "--no-build",
     };
 
     public static int Run(string[] args, TextWriter output, TextWriter error)

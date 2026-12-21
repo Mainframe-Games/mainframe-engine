@@ -48,6 +48,45 @@ public sealed class JitterPoolWarmUpTests
         }));
     }
 
+    [Fact]
+    public void AnEventNoThreadWaitedOnYetIsWarmedByALaterAttempt()
+    {
+        // The pool's workers have not gone to sleep at the first step: the event has no lock yet.
+        using var gate = new ManualResetEventSlim();
+        var state = JitterPoolWarmUp.First;
+        Assert.False(JitterPoolWarmUp.Event(ref state, gate, firstWaitMs: 20));
+        Assert.Equal(JitterPoolWarmUp.Retrying, state);
+
+        // A later step, still nobody: it looks once and does not wait, whatever the first attempt's wait is.
+        var started = Environment.TickCount64;
+        Assert.False(JitterPoolWarmUp.Event(ref state, gate, firstWaitMs: 60_000));
+        Assert.True(Environment.TickCount64 - started < 5_000, "a retry waited for the lock");
+        Assert.Equal(JitterPoolWarmUp.Retrying, state);
+
+        // The workers sleep; the next step warms the lock, and a Set that blocks on it allocates nothing.
+        var waiter = new Thread(() => gate.Wait()) { IsBackground = true };
+        waiter.Start();
+        var deadline = Environment.TickCount64 + (long)Timeout.TotalMilliseconds;
+        while (EventLockOrNull(gate) is null || (waiter.ThreadState & ThreadState.WaitSleepJoin) == 0)
+        {
+            Assert.True(Environment.TickCount64 < deadline, "the waiter never waited");
+            Thread.Sleep(1);
+        }
+
+        Assert.True(JitterPoolWarmUp.Event(ref state, gate, firstWaitMs: 60_000));
+        Assert.Equal(JitterPoolWarmUp.Done, state);
+        long allocated;
+        using (new HeldLock(EventLock(gate)))
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a lock's first blocked entry happens once
+            gate.Set();
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same single event
+        }
+
+        Assert.True(waiter.Join(Timeout));
+        Assert.Equal(0, allocated);
+    }
+
     // The bytes this thread allocates in a Set that blocks on the event's lock, as the stepping thread's does.
     private static long BlockedSet(bool warm)
     {

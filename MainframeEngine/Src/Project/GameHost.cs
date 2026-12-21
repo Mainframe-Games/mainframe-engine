@@ -59,6 +59,7 @@ public class GameHost : Engine
     private readonly Queue<string> _capturePaths = new(); // one per CaptureFrame the host asked for, in order
     private int _nextScreenshotAt; // index into HostOptions.ScreenshotAt
     private InputRun? _inputRun; // --seed, --record-input, --replay-input
+    private WatchRun? _watchRun; // --watch-out
     private bool _firstFrameLogged;
     private bool _loadedLogged;
 
@@ -475,6 +476,7 @@ public class GameHost : Engine
         try
         {
             _inputRun = InputRun.For(HostOptions, Settings, Tree); // seeds GameRandom before any node is ready
+            _watchRun = WatchRun.For(HostOptions, Settings, Tree, CrashContext.Gpu?.Name ?? "");
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -701,6 +703,7 @@ public class GameHost : Engine
         }
 
         _inputRun?.Update(); // before the tree's tick: the replay's events for the step about to run
+        _watchRun?.Update();
         _updates++;
         var capture = false;
         if (HostOptions.ScreenshotPath is { } screenshot && _updates == HostOptions.ScreenshotFrame)
@@ -814,6 +817,7 @@ public class GameHost : Engine
 
         _profileTrace?.Exit();
         _inputRun?.Dispose();
+        _watchRun?.Dispose();
         Session.Shutdown(CurrentExitCode);
         base.OnClose();
     }
