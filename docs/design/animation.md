@@ -647,6 +647,46 @@ The budget is 0.1 ms at 100 k frames, one search every 0.1 s per character, so o
 0.4 % of a frame's time at 60 Hz. Without a carry-on cost (the first search), 100 k frames take about 0.2 ms: the best
 stays poor until the scan nears the answer, so little is skipped. A KD-tree was not needed.
 
+### Matched playback (G1g.4c)
+
+`ProceduralLocomotion3D.Database` opts a walker in to motion matching. While it moves in a style the database has
+clips for (tagged with the style's name, or `MatchingStyle`), it plays the database:
+
+- **Query.** Every `SearchInterval` (0.1 s; 1.5× at Reduced detail, 3× at Far) it builds a query from three things: the
+  trajectory its intent asks for (the commanded velocity and facing, reached with a 0.3 s time constant, sampled at
+  1/3, 2/3 and 1 s), where the node's own feet are and how they move, and the body's velocity.
+- **Search.** It searches the style's clips, leaving out ±0.25 s around the frame playing. It switches only to a frame
+  cheaper than carrying on by `SwitchMargin`, and never into a clip's last 10 frames; reaching a clip's end forces a
+  search.
+- **What the clip gives.** The pelvis's turn and tilt (relative to the clip's root), the spine, neck and head, and the
+  arms. A hit's sway and `LookAt` still go on top.
+- **What stays the node's.** The feet: planted where the probes find the ground, stepping onto stair treads, catching
+  shoves. So hills, stairs and kerbs work with any database. Stride length is the gait's.
+- **Timing.** The clip plays at the body's speed over its own (0.7–1.4×). A further ±30 % keeps its phase in time with
+  the feet's clock; `MotionDatabase.GaitPhase` derives that phase from the stored contacts, with the left touch-down
+  at 0.
+- **Switches.** A switch of frames goes through the inertializer for the upper body. The pelvis carries a decaying
+  offset instead, because the legs are solved under it and an inertializer offset there would slide the feet.
+  Matching starts and stops by easing a weight over `BlendTime`.
+- **Hand-offs.** Standing, staggering, reacting (`Simulator`), down after a fall, or in a style the database has no clip
+  for, the walker is the procedural gait. An injury's limp counts as such a style unless the database has `limp`
+  clips. It goes back to the database when the condition ends.
+- **Cost.** Matching runs inside `BuildPose`, so a crowd's matching walkers search on the job workers. It allocates
+  nothing (`MatchingCrowdAllocatesNothing`).
+- **Read-outs:** `IsMatching`, `MatchedClip`, `MatchedFrame`, `MatchCost`, `MatchSwitches`.
+
+Why the clock goes this way round: the first version moved the feet's clock to the clip's phase. A foot then stayed
+down while the body walked off it, which slid the feet by 10–12 cm on flat ground and over bumps. Making the clip
+follow the feet keeps them planted. Tests (`MatchedLocomotionTests`):
+
+- the clip checks on a matched walk with a turn
+- the feet on a ramp, bumps and stairs
+- a left turn plays the left-turn clip, and a right turn its mirror
+- a shove hands over to the gait and back
+- an injury limps on the gait
+- a database without the style's tag leaves every pose exactly the gait's
+- 200 matched walkers allocate 0 B
+
 ### Recording and checking
 
 `LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks

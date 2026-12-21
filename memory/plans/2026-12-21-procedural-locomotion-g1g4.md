@@ -197,12 +197,23 @@ Five phases, one PR each, each small enough for one GitHub issue. Each passes th
 
 ### Phase c: playback in `ProceduralLocomotion3D`, the procedural layer on top (PR 3, ≈ 2 weeks)
 
-- [ ] c1. `Database`, `MatchingStyle`, search interval, switch margin, inertialized switches, read-outs.
-- [ ] c2. Stride warping, foot locking from stored contacts, ground and stairs fit through the existing feet.
-- [ ] c3. G1g.3 reactions and injury hand-offs; LOD intervals; the crowd's job path.
+- [x] c1. `Database`, `MatchingStyle`, search interval, switch margin, inertialized switches, read-outs.
+- [x] c2. Stride warping, foot locking from stored contacts, ground and stairs fit through the existing feet.
+- [x] c3. G1g.3 reactions and injury hand-offs; LOD intervals; the crowd's job path.
   Verified by: `MatchedWalkPassesTheGaitChecks` (a database recorded from the walker; the matched walk on hills and
   stairs passes ground/slide/spike/loop), `TurnPicksATurningClip`, `ShoveStaggersAndReturnsToMatching`,
   `MatchingCrowdAllocatesNothing`, `NoDatabaseIsTheGaitUnchanged` (poses identical to today's with `Database` null).
+
+  Built (c1–c3), with these changes:
+  - **The feet stay the node's.** Stride warping became playback warping: the clip plays at the body's speed, and the
+    feet land where the gait's arc puts them. The stored contacts give the clip's phase (`GaitPhase`), and the clip
+    plays a little faster or slower to keep that phase in time with the feet. Driving the feet's clock from the clip
+    slid the feet by 10–12 cm instead.
+  - **What the clip drives.** The pelvis's turn and tilt, the spine, head and arms. The pelvis takes a decaying offset
+    at a switch, not the inertializer.
+  - **No idle clips yet.** Standing is the gait.
+  - **A phase b fix.** A skip range past a clip's end made `Search` throw.
+  - Tests are named for what they check (`MatchedLocomotionTests`).
 
 ### Phase d: BVH import and retarget (PR 4, ≈ 1–1.5 weeks)
 

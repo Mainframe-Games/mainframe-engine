@@ -180,7 +180,8 @@ repo's `just forest` runs `Forest Demo.app`).
   together, the pose maths as one job between main-thread feet and rig writes; the camera for the levels of detail);
   G1g.3: `Balance` (capture point, support), `GetUpMotion` (canonical get-up from face up or down)); `Matching/` (G1g.4a:
   `MotionDatabase` + `.mfmotiondb` frames, `MotionFeatures`, `MotionDatabaseBuilder`; `mfe anim motiondb`; G1g.4b:
-  `MotionSearch` (SIMD brute force) + `MotionSearchBounds` (block boxes), `MotionDatabase.Search`) with
+  `MotionSearch` (SIMD brute force) + `MotionSearchBounds` (block boxes), `MotionDatabase.Search`; G1g.4c:
+  `ProceduralLocomotion3D.Database`, playback in `Scene/Nodes3D/ProceduralLocomotion3D.Matching.cs`) with
   `Scene/Nodes3D/ProceduralLocomotion3D.cs` (clip-free walking on skeletons and `Node3D` joint rigs: planted, rolling feet,
   `DriveBody`, `MoveTo`, `WriteMask` with clip layers handed over both ways, `LookAt`; `UseJobs` and `Detail`
   (`LocomotionDetail`: Full, Reduced, Far, Off by camera distance); `ApplyImpulse`: staggers, sway, the upper body active through `Simulator`, falls and get-up; `Injure`/`GetInjury`: per-leg injury, limps); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);

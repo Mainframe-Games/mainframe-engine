@@ -27,7 +27,10 @@ public static class MotionFeatures
     public const int Count = 27;
 
     /// <summary>The future trajectory samples, in frames at 60 Hz (1/3, 2/3 and 1 s).</summary>
-    public static ReadOnlySpan<int> TrajectoryFrames => [20, 40, 60];
+    public static ReadOnlySpan<int> TrajectoryFrames => s_trajectoryFrames;
+
+    // An array, not a span literal: a span of ints over static data allocates a field stub in unoptimised builds.
+    private static readonly int[] s_trajectoryFrames = [20, 40, 60];
 
     /// <summary>The groups: first float and length.</summary>
     public static IReadOnlyList<(int Start, int Length)> Groups { get; } = [(0, 6), (6, 6), (12, 6), (18, 6), (24, 3)];

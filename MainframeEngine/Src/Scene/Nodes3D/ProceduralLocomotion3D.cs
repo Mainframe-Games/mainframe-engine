@@ -58,7 +58,7 @@ public enum LocomotionDetail : byte
 /// <para>A rig the node cannot map writes nothing: <see cref="ConfigurationWarning"/> says why (and the log once).</para>
 /// </remarks>
 [EditorIcon("walk", Family = EditorIconFamily.Space3D)]
-public sealed class ProceduralLocomotion3D : Node3D
+public sealed partial class ProceduralLocomotion3D : Node3D
 {
     private const float Gravity = 9.81f;
     private const float Rad = MathF.PI / 180f;
@@ -1321,6 +1321,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         _space = _rig!.SpaceTransform;
         _facingYaw = YawOf(Facing());
         _bodyY = _body!.GlobalPosition.Y;
+        CaptureMatching();
     }
 
     // The level of detail from the distance to the viewport's camera (Full while a push lasts). A change blends every written part (legs included:
@@ -1502,6 +1503,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         }
 
         _pitchSet = false;
+        ResetMatching();
 
         _core.Reset();
         _sample = _core.Step(p, 0f, default, HurtLeg);
@@ -2064,6 +2066,13 @@ public sealed class ProceduralLocomotion3D : Node3D
         var hipsYaw = _sample.PelvisYaw * w;
         var hipsRoll = _sample.PelvisRoll * w + _leanRoll;
         var hips = new HipsPose(default, hipsYaw, _leanPitch, hipsRoll);
+        Match(delta);
+        if (_matchWeight > 0f)
+        {
+            hips = MatchedHips(hips);
+            hipsYaw = hips.Yaw;
+        }
+
         var hipsRotation = HumanoidRig.HipsRotation(hips);
 
         // World → the rig's canonical space.
@@ -2268,6 +2277,8 @@ public sealed class ProceduralLocomotion3D : Node3D
         var stabilise = _detail == LocomotionDetail.Full ? _sample.HeadStabilisation : 0f;
         pose[HumanoidBone.Head] = new JointAngles(-_leanPitch * stabilise * 0.5f, 0f, -(hipsYaw + chestTwist) * stabilise);
 
+        if (_matchWeight > 0f)
+            MatchBones(pose, MatchedSpine);
         Look(pose, delta, hipsYaw, toSpace);
 
         // Arms: down by the sides (the stand pose), swinging against the legs.
@@ -2279,6 +2290,8 @@ public sealed class ProceduralLocomotion3D : Node3D
         pose[HumanoidBone.RightUpperArm] = new JointAngles(_sample.RightArmFlex * w, spread);
         pose[HumanoidBone.LeftLowerArm] = new JointAngles(elbow);
         pose[HumanoidBone.RightLowerArm] = new JointAngles(elbow);
+        if (_matchWeight > 0f)
+            MatchBones(pose, MatchedArms);
     }
 
     /// <summary>The look's fastest turn, degrees per second (a person's head turns at 300–400°/s).</summary>
