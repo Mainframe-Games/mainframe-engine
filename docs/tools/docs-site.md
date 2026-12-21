@@ -8,8 +8,6 @@ same palette, fonts, icons and logo. It has two parts:
 - **The landing page** at `/`: the engine at a glance, features, screenshots and an Editor section that links to the
   editor's repository and releases
   (see [Landing page](#landing-page)).
-- **The showcase** at `/showcase/`: the Forest and Neon, the games in the
-  [showcase repository](https://github.com/Mainframe-Games/mainframe-engine-showcase) (see [Showcase page](#showcase-page)).
 - **The docs** under `/docs/`: the repository's Markdown in `docs/`, searchable.
 
 `just docs` serves it locally with live reload. `.github/workflows/docs.yml` deploys it to GitHub Pages with each
@@ -57,13 +55,13 @@ That builds `docs-site/dist` exactly as CI does, including the Pagefind search i
 | `docs-site/src/styles/theme.css` | The editor theme (see [Theme](#theme)) |
 | `docs-site/src/styles/landing.css` | The landing page's layout and animations |
 | `docs-site/src/pages/index.astro` | The landing page (see [Landing page](#landing-page)) |
-| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Showcase`, `WhyMainframe`, `Features`, `Editor`), the showcase games' data (`games.ts`, for `pages/showcase.astro`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
+| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Features`, `WhyMainframe`, `Editor`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
 | `docs-site/src/icons/` | The Tabler icons (MIT, `LICENSE` beside them) the landing page uses, vendored from the editor's set; add one by copying its outline SVG here |
 | `docs-site/src/components/Head.astro` | Starlight's `<head>` plus the Mermaid renderer and the lightbox |
 | `docs-site/src/components/Lightbox.astro` | The lightbox: landing screenshots, docs images and Mermaid diagrams over the whole window (see [Lightbox](#lightbox)) |
 | `docs-site/src/components/Hero.astro` | Starlight's hero, replaced on the landing page by `LandingHero` |
-| `docs-site/src/components/SocialIcons.astro` | The header's **Docs**, **Showcase** and **Editor** links before Starlight's GitHub icon |
-| `docs-site/src/components/Search.astro` | Starlight's search, rendered only under `/docs/` (the landing and showcase pages have none) |
+| `docs-site/src/components/SocialIcons.astro` | The header's **Docs** and **Editor** links before Starlight's GitHub icon |
+| `docs-site/src/components/Search.astro` | Starlight's search, rendered only under `/docs/` (the landing page has none) |
 | `docs-site/src/plugins/remark-mermaid.mjs` | Turns ` ```mermaid ` blocks into `<pre class="mermaid">` |
 | `docs-site/src/content.config.ts` | The Starlight docs collection |
 
@@ -83,7 +81,6 @@ Never edit the generated pages: edit the Markdown in `docs/`.
 | Source | Route | Sidebar |
 |---|---|---|
 | `docs-site/src/pages/index.astro` | `/` (the landing page, no sidebar, not in search) | — |
-| `docs-site/src/pages/showcase.astro` | `/showcase/` (the showcase games, no sidebar) | — |
 | `docs/README.md` | `/docs/` | Start › Overview |
 | `docs/getting-started.md` | `/docs/getting-started/` | Start › Getting started |
 | `docs/milestones.md` | `/docs/milestones/` | Start › Milestones |
@@ -200,14 +197,14 @@ The rest of the editor's look carries over too:
 - **Icons:** the editor's Tabler icons (MIT): the ones the landing page uses are vendored in `src/icons`.
 - **Theme picker:** Starlight's picker (auto, dark, light) stays.
 - **Width:** the reading column fills the space between the two sidebars (Starlight's default is a centred 45rem
-  column); the landing and showcase pages keep their own widths.
+  column); the landing page keeps its own width.
 
 ## Landing page
 
 `src/pages/index.astro` is a `StarlightPage` with the splash template, so it keeps Starlight's header, theme picker and
 fonts (not the search: `Search.astro` shows it only on the docs). Starlight's `Hero` component is overridden: on `/` it renders `LandingHero`, on any other page
 Starlight's own hero. The sections are marked `not-content`, so Starlight's Markdown styles leave them alone. In page
-order: the hero, the showcase, why Mainframe, the features, the Editor section and a closing call to action.
+order: the hero, the features, why Mainframe, the Editor section and a closing call to action.
 
 - **Hero.** A full-width canvas (`grid.ts`) draws the editor's scene grid in perspective: minor and major lines
   scrolling toward the viewer, data pulses running down them, stars above a glowing horizon. The vanishing point
@@ -219,29 +216,19 @@ order: the hero, the showcase, why Mainframe, the features, the Editor section a
   ([mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), ADR 0289), so the page has no downloads of
   its own: one card links to the editor's latest release, and the text links to its repository. The hero's **Get the
   editor** button and the header's **Editor** link scroll to it.
-- **Features.** One card per subsystem in five groups (rendering, worlds, gameplay, audio, tools), each linking to its
-  design doc. A new subsystem gets a card in `Features.astro`.
-- **Why Mainframe**, after the showcase: the README's "Why Mainframe?" as two groups of `Features`-style cards, "The
+- **Features**, first after the hero (the eye-catching section leads, the Editor section comes last): the key features
+  only, about nine rows, each a screenshot or short clip from `docs/images` beside a title, one sentence and a link to
+  its design doc, the picture's side alternating. Show, don't tell: the page is high level, and the full list is the
+  README's Features tables and the docs. A row's `media` in `Features.astro` is an image (a `.gif` too) or an `.mp4`/
+  `.webm`, a muted loop that plays while it is on screen, with the still as its `poster` (the Demo's clips are in
+  `docs/images/clips`, recorded with `--record`). Clicking an image opens it in the [lightbox](#lightbox). A closing line names
+  what has no row and links to the docs.
+- **Why Mainframe**, after the features: the README's "Why Mainframe?" as two groups of `Features`-style cards, "The
   game is the engine" and "Why not Godot?", each card linking to the doc that backs it, and a closing note on the
   trade-offs. Keep it in step with the README section.
-- **Every feature is on the page.** A user-facing engine feature gets its card in `Features` and its row in the
-  README's Features tables (grouped like the cards). Editor features go on the editor's own site.
-- **Showcase**, first after the hero (the eye-catching sections lead, the Editor section comes last): one shot per Demo
-  scene, all from `docs/images`, then a **View the showcase** button to the [showcase page](#showcase-page) for the
-  Forest and Neon. Clicking a shot opens it in the [lightbox](#lightbox).
 - **Motion.** Sections fade and rise into view (`[data-reveal]`, an `IntersectionObserver`); cards light up under the
   pointer. Under `prefers-reduced-motion` nothing animates and the grid is one still frame. The canvas stops drawing
   while it is off screen or the tab is hidden.
-
-## Showcase page
-
-`src/pages/showcase.astro` (`/showcase/`, linked from the header as **Showcase**) is a `StarlightPage` in the splash
-template with Starlight's own hero ("Made with Mainframe", links to the showcase repository and its releases). One
-section per game, from `components/landing/games.ts`: what it is, what it shows, links to its source and its design doc
-in the showcase repository, its six README shots in the large-first layout, then every other shot
-(reference views, menus). A closing call to action points at the editor download: the Project Manager's Download
-button fetches the Forest and Neon as projects. A new showcase game, or a new shot of one, goes in `games.ts`; its
-images must be in this repository's `docs/images`.
 
 ## Lightbox
 

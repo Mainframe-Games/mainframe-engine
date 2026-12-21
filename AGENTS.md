@@ -297,7 +297,7 @@ repo's `just forest` runs `Forest Demo.app`).
 - `docs/images/brand/` — the logo (SVG sources, PNG/ICO/ICNS; `just brand` regenerates); app copies in `MainframeEngine/Assets/Brand/`
 - `docs/` — design docs, one folder per engine area (`docs/audio/`, `docs/rendering/`, `docs/physics/`, …; each has a `README.md` overview that lists its pages, one topic per file), proposals in `docs/proposals/`, and the roadmap (`docs/milestones.md`); update the matching doc when changing a subsystem
 - `docs-site/` — the engine's website (Astro Starlight, editor theme): a landing page at `/` (`src/pages/index.astro`,
-  `src/components/landing/`: every subsystem, screenshots, an Editor card linking to the editor repo) and the docs under `/docs/`, whose
+  `src/components/landing/`: the key features as screenshots, an Editor card linking to the editor repo) and the docs under `/docs/`, whose
   pages `scripts/sync-docs.mjs` generates from `docs/` (never edit `src/content/docs`; title = latest release tag; `docs/` can be written as an Obsidian vault: wikilinks, embeds, callouts, properties and tags render, `scripts/obsidian.mjs`, `docs/tools/docs-site.md#obsidian-syntax`); `.github/workflows/docs.yml` deploys it to GitHub Pages only
   after a release (`publish.yml`; PRs build it) (`docs/tools/docs-site.md`)
 

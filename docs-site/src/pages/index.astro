@@ -4,7 +4,6 @@
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import Editor from '../components/landing/Editor.astro';
 import Features from '../components/landing/Features.astro';
-import Showcase from '../components/landing/Showcase.astro';
 import WhyMainframe from '../components/landing/WhyMainframe.astro';
 ---
 
@@ -22,9 +21,8 @@ import WhyMainframe from '../components/landing/WhyMainframe.astro';
   }}
 >
   <div class="mf-landing">
-    <Showcase />
-    <WhyMainframe />
     <Features />
+    <WhyMainframe />
     <Editor />
     <section class="mf-section mf-cta not-content" data-reveal>
       <h2>Start building</h2>
@@ -52,6 +50,21 @@ import WhyMainframe from '../components/landing/WhyMainframe.astro';
     );
     document.documentElement.classList.add('mf-reveal');
     document.querySelectorAll('[data-reveal]').forEach((el) => seen.observe(el));
+  }
+
+  // Feature clips play only while they are on screen, and not at all under reduced motion (the poster stays).
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    const playing = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const video = entry.target as HTMLVideoElement;
+          if (entry.isIntersecting) void video.play().catch(() => {});
+          else video.pause();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    document.querySelectorAll('.mf-highlight video').forEach((v) => playing.observe(v));
   }
 
   // Cards light up under the pointer (the radial gradient at --mx/--my in landing.css).

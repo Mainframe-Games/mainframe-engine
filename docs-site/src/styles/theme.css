@@ -313,7 +313,7 @@ pre.mermaid[data-processed] {
 }
 
 /* The reading column fills the space between the two sidebars (Starlight caps it at 45rem and centres it). The landing
-   and showcase pages have no sidebar and keep their own widths. */
+   page has no sidebar and keeps its own width. */
 :root[data-has-sidebar] .sl-container {
   max-width: none;
 }
