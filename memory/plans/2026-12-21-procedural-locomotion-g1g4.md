@@ -217,13 +217,20 @@ Five phases, one PR each, each small enough for one GitHub issue. Each passes th
 
 ### Phase d: BVH import and retarget (PR 4, ≈ 1–1.5 weeks)
 
-- [ ] d1. A BVH reader (hierarchy, channels, Euler orders) in `Animation/Import/`, engine code, no dependency.
+- [x] d1. A BVH reader (hierarchy, channels, Euler orders) in `Animation/Import/`, engine code, no dependency.
   Verified by: small committed BVH test files with known poses.
-- [ ] d2. Retarget into canonical humanoid poses through `HumanoidMap`/`HumanoidRig`: a map for the 100STYLE XSens
+- [x] d2. Retarget into canonical humanoid poses through `HumanoidMap`/`HumanoidRig`: a map for the 100STYLE XSens
   skeleton (bone names, rest-pose correction, scale), root motion and foot contacts extracted. Verified by: a
   retargeted test clip passes the G1g.1 checks on the Demo character; `mfe anim render` contact sheet in the PR.
-- [ ] d3. `mfe anim motiondb build` takes BVH inputs (files or a folder, with a `--styles` filter on 100STYLE's folder
+- [x] d3. `mfe anim motiondb build` takes BVH inputs (files or a folder, with a `--styles` filter on 100STYLE's folder
   names), and records the credit in the database when it reads 100STYLE.
+
+Built (phase d): `Animation/Import/BvhFile.cs` and `BvhImport.cs` (`XsensMap`, `Retarget`), `mfe anim bvh`, and
+BVH inputs to `motiondb build` (`--styles`; check errors cut out of long takes, pieces of a second or more kept; the
+100STYLE credit when the XSens skeleton is read). The retarget clamps angles to `HumanoidLimits` and grounds the feet at
+the 5th percentile. It was tried on 8 real 100STYLE takes downloaded to a scratch folder (Brogan's yes, 2026-12-21);
+nothing from them is in the repo. Tests use our own XSens fixture. The d2 check on a retargeted walk on the Demo
+character was run locally on 100STYLE (10 s windows, 0 errors), not as a committed test.
 
 ### Phase e: the Demo, the 100STYLE guide and the owner's video (PR 5, ≈ 1 week)
 
