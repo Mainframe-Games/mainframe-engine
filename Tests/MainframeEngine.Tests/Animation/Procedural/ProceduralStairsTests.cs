@@ -8,7 +8,7 @@ namespace MainframeEngine.Tests.Animation.Procedural;
 public class ProceduralStairsTests(ITestOutputHelper output)
 {
     /// <summary>A flight of <paramref name="count"/> steps up along +Z from z = <paramref name="start"/>, a landing, and the same flight down.</summary>
-    private sealed class Stairs(int count, float rise = 0.17f, float tread = 0.28f, float start = 2f, float landing = 2f)
+    internal sealed class Stairs(int count, float rise = 0.17f, float tread = 0.28f, float start = 2f, float landing = 2f)
     {
         public float Top => count * rise;
         public float End => start + 2f * count * tread + landing;

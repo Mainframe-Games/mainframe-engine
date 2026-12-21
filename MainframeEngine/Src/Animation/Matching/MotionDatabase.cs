@@ -32,6 +32,8 @@ public sealed class MotionDatabase : Resource
     private float[] _features = [];
     private byte[] _contacts = [];
     private MotionSearchBounds? _bounds;
+    private float[] _phase = []; // per frame: the gait's phase from the contacts (left touch-down = 0), NaN without a cycle
+    private float[] _rootYaw = []; // per frame: the root's yaw (degrees, the hips' smoothed over ±0.5 s, unwrapped per clip)
     private readonly float[] _mean = new float[MotionFeatures.Count];
     private readonly float[] _scale = new float[MotionFeatures.Count];
     private MotionFeatureWeights _weights = MotionFeatureWeights.Default;
@@ -136,8 +138,8 @@ public sealed class MotionDatabase : Resource
             int start = clip.Start, end = clip.Start + clip.Count;
             if (skipTo > skipFrom && skipFrom < end && skipTo > start)
             {
-                found = Better(MotionSearch.Best(_features, _bounds!, query, start, Math.Max(skipFrom - start, 0), ref best), found);
-                var after = Math.Max(skipTo, start);
+                found = Better(MotionSearch.Best(_features, _bounds!, query, start, Math.Clamp(skipFrom - start, 0, clip.Count), ref best), found);
+                var after = Math.Min(Math.Max(skipTo, start), end);
                 found = Better(MotionSearch.Best(_features, _bounds!, query, after, Math.Max(end - after, 0), ref best), found);
             }
             else
@@ -176,6 +178,84 @@ public sealed class MotionDatabase : Resource
     {
         EnsureLoaded();
         return (_contacts[frame] & (foot == Foot.Left ? 1 : 2)) != 0;
+    }
+
+    /// <summary>
+    /// The gait's phase at <paramref name="frame"/> (0–1; the left foot touches down at 0, as <see cref="GaitCore.Phase"/>),
+    /// from the stored contacts: linear between the left foot's touch-downs, carried on a cycle's length before the first
+    /// and after the last. NaN in a clip with fewer than two left touch-downs (standing, a single step).
+    /// </summary>
+    public float GaitPhase(int frame)
+    {
+        EnsureLoaded();
+        return _phase[frame];
+    }
+
+    /// <summary>The root's yaw at <paramref name="frame"/> (degrees, positive turns left): the hips' yaw smoothed over ±0.5 s, as the features' root.</summary>
+    public float RootYaw(int frame)
+    {
+        EnsureLoaded();
+        return _rootYaw[frame];
+    }
+
+    /// <summary>How fast the root travels over the second after <paramref name="frame"/> (m/s, from its trajectory feature).</summary>
+    public float RootSpeed(int frame)
+    {
+        EnsureLoaded();
+        var f = frame * MotionFeatures.Count;
+        var x = _features[f + 4] * _scale[4] + _mean[4];
+        var z = _features[f + 5] * _scale[5] + _mean[5];
+        return MathF.Sqrt(x * x + z * z) * _frameRate / MotionFeatures.TrajectoryFrames[2];
+    }
+
+    // The per-frame tables the stored frames imply: the gait's phase from the contacts and the root's yaw.
+    private void Derive()
+    {
+        var frames = _contacts.Length;
+        _phase = new float[frames];
+        _rootYaw = new float[frames];
+        var radius = (int)MathF.Round(0.5f * _frameRate);
+        var touchDowns = new List<int>();
+        foreach (var clip in _clips)
+        {
+            var end = clip.Start + clip.Count;
+            touchDowns.Clear();
+            for (var f = clip.Start + 1; f < end; f++)
+                if ((_contacts[f] & 1) != 0 && (_contacts[f - 1] & 1) == 0)
+                    touchDowns.Add(f);
+            for (var f = clip.Start; f < end; f++)
+            {
+                if (touchDowns.Count < 2)
+                {
+                    _phase[f] = float.NaN;
+                    continue;
+                }
+
+                var k = 0;
+                while (k < touchDowns.Count - 2 && touchDowns[k + 1] <= f)
+                    k++;
+                float a = touchDowns[k], b = touchDowns[k + 1];
+                var phase = (f - a) / (b - a);
+                _phase[f] = phase - MathF.Floor(phase);
+            }
+
+            // The hips' yaw, unwrapped and smoothed as the builder smoothed the root.
+            var unwrapped = new float[clip.Count];
+            for (var i = 0; i < clip.Count; i++)
+            {
+                var yaw = _poses![(clip.Start + i) * PoseStride + 3];
+                unwrapped[i] = i == 0 ? yaw : unwrapped[i - 1] + Mathf.Wrap(yaw - unwrapped[i - 1], -180f, 180f);
+            }
+
+            for (var i = 0; i < clip.Count; i++)
+            {
+                int a = Math.Max(i - radius, 0), b = Math.Min(i + radius, clip.Count - 1);
+                var sum = 0f;
+                for (var j = a; j <= b; j++)
+                    sum += unwrapped[j];
+                _rootYaw[clip.Start + i] = sum / (b - a + 1);
+            }
+        }
     }
 
     /// <summary>The clip holding <paramref name="frame"/> (its index in <see cref="Clips"/>).</summary>
@@ -231,6 +311,7 @@ public sealed class MotionDatabase : Resource
         _features = features.ToArray();
         _contacts = contacts.ToArray();
         _bounds = new MotionSearchBounds(_features);
+        Derive();
         mean.CopyTo(_mean);
         scale.CopyTo(_scale);
         _weights = weights;

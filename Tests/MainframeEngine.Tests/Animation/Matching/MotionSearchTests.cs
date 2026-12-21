@@ -82,6 +82,11 @@ public class MotionSearchTests
             Assert.Equal(-1, database.Search(query, out _, maxCost: 0f));
             Assert.Equal(frame, database.Search(query, out _, maxCost: 1e-3f));
 
+            // A skip range past a clip's end (or the database's) leaves the rest of it searched.
+            var last = database.FrameCount - 1;
+            Assert.Equal(last, database.Search(database.FeaturesOf(last).ToArray(), out _, skipFrom: last + 5, skipTo: last + 40));
+            Assert.True(database.Search(query, out _, skipFrom: last - 5, skipTo: last + 40) >= 0);
+
             var skipped = database.Search(query, out var skipCost, skipFrom: frame - 10, skipTo: frame + 10);
             Assert.True(skipped < frame - 10 || skipped >= frame + 10, $"found {skipped} inside the skipped frames");
             Assert.True(skipCost > 0f);
