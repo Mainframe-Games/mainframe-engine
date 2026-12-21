@@ -5,6 +5,10 @@
 **G1g.1 is built** (2026-12-21): what shipped, how feet roll, recording and checking, measured costs and the changes
 from this proposal are in [Animation and skinning › Procedural locomotion](../animation.md#procedural-locomotion-g1g).
 The design below stays as the base G1g.2 to G1g.4 extend; G1g.1's recording section and scenarios moved out.
+**G1g.2 is built** (2026-12-21, plan
+[2026-12-21-procedural-locomotion-g1g2](../../../memory/plans/2026-12-21-procedural-locomotion-g1g2.md)): switches,
+turns, stairs, layers, look-at and crowds are in [Animation and skinning](../animation.md#procedural-locomotion-g1g),
+with G1g.2's changes from this proposal; its scenarios and the crowd design below moved out.
 **G1g.3 comes before G1g.2b to d** (the owner, 2026-12-21: reactions first, on the node tree, no ECS). Plan:
 [2026-12-21-procedural-locomotion-g1g3](../../../memory/plans/2026-12-21-procedural-locomotion-g1g3.md), which adds
 reactions that depend on injury. G1g.3a (shoves, the capture-point stagger, sway, the active upper body) and G1g.3b
@@ -364,17 +368,8 @@ ground function (a height per XZ, sampled from the course) for slopes and stairs
 
 ### Threads and crowds
 
-G1g.1 updates each node on the main thread in `OnProcess`; its numbers say whether that is enough. G1g.2 adds a batch
-path when a benchmark asks for it: each node's gait state is a struct in a pool, `GaitCore` runs over the pool as an
-`IJobChunk` (per-thread scratch through the thread index), probes are batched before the job, and the skeleton writes
-stay on the main thread after it. A distance level of detail cuts work far away:
-
-| Level | Distance (default) | Work |
-|---|---|---|
-| Full | < 25 m | every frame, probes, leg IK, upper body |
-| Reduced | 25–60 m | every frame; no mid-swing re-probe, no head stabilisation |
-| Far | 60–150 m | every second frame; flat-ground feet from the body's floor, no IK |
-| Off | > 150 m or not visible | the phase advances; no pose writes |
+Built in G1g.2d: [Crowds](../animation.md#crowds-g1g2d) (the job path and the level of detail, with its changes from
+this design in [Changes from the proposal](../animation.md#changes-from-the-proposal)).
 
 ### Physical reactions (G1g.3)
 
@@ -411,24 +406,12 @@ Built: each scenario is a test of the same name in `Tests/MainframeEngine.Tests/
 
 ### G1g.2 Steps, stairs, starts, stops and layers
 
-- Given a staircase of 17 cm risers and 28 cm treads, when the character walks up and then down, then every planted foot
-  lands on a tread (not an edge: at least 60 % of the foot length on it), the pelvis follows the stairs without a step
-  in height larger than one frame's motion, and the recorded clip passes the checks with the stairs' ground function.
-  Test: `ClimbsAndDescendsStairs`.
-- Given a single 30 cm step, when the character walks into it, then it steps up with a raised swing and does not clip
-  the edge (the swing foot stays above the step's top until past its edge). Test: `StepsUpAKerb`.
-- Given a step higher than the style's step height, when the character walks into it, then it stops before it and
-  `Blocked` fires. Test: `BlockedByAStepTooHigh`.
-- Given an idle character, when it starts walking 45° to the left of its facing, then the right foot steps first, and
-  the switch out of the idle pose goes through inertialization with no `spike` finding.
-  Test: `StartLeadsWithTheFootAwayFromTheTurn`.
-- Given a 180° `TurnTo`, when it runs, then it turns in two steps leading with the foot on the turn's side. Test:
-  `HalfTurnInTwoSteps`.
-- Given a `wave` clip played on an `AnimationPlayer` with the upper-body mask, when the character walks, then the arm
-  bones follow the clip and the legs follow the gait, and the switch in and out is inertialized. Test:
-  `UpperBodyClipOverTheGait`.
-- Given 1 000 characters walking with the job path on, when 600 frames run, then the allocation gate reads 0 B and the
-  per-character time is within the benchmark's baseline. Test: `ProceduralCrowdAllocatesNothing` (+ benchmark).
+Built: each scenario is a test of the same name in `Tests/MainframeEngine.Tests/Animation/Procedural/`
+(`ClimbsAndDescendsStairs`, `StepsUpAKerb` and `BlockedByAStepTooHigh` in `ProceduralStairsTests`;
+`StartLeadsWithTheFootAwayFromTheTurn` and `HalfTurnInTwoSteps` in `ProceduralSwitchTests`; `UpperBodyClipOverTheGait`
+in `ProceduralLayerTests`; `ProceduralCrowdAllocatesNothing` in `ProceduralLocomotionAllocationTests`). What shipped:
+[Switches and turns](../animation.md#switches-and-turns), [Steps and stairs](../animation.md#steps-and-stairs),
+[Crowds](../animation.md#crowds-g1g2d).
 
 ### G1g.3 Physical reactions
 
@@ -524,7 +507,7 @@ That is roughly 5–10 µs per full-detail character on one core, so 100 charact
   - [x] d. `LocomotionRecorder`, the `TallCharacter` test rig, checks in tests, `mfe anim gait`; allocation gate,
         benchmark, `procedural-walk` golden (flat, ramp), Demo scene (ramp, bumps, `MoveTo`); `docs/design/animation.md`
         section, landing page and README.
-- [ ] **G1g.2 Steps, stairs, starts, stops, layers, crowds** (≈ 2–3 weeks): step-up/down and stairs, lead-foot starts
+- [x] **G1g.2 Steps, stairs, starts, stops, layers, crowds** (≈ 2–3 weeks): step-up/down and stairs, lead-foot starts
       and two-step turns, `Inertializer`, stairs in the golden and the Demo, upper-body clip layer with a bone mask,
       look-at, checks' ground function, job path and level of detail.
 - [ ] **G1g.3 Physical reactions** (≈ 2–3 weeks): the active ragdoll following the procedural pose, capture-point
@@ -632,6 +615,12 @@ ships a `limp` style; stairs stay in G1g.2.
   - A 4 cm look-ahead past the toe tip held a foot landing just short of a riser 18 cm up, then dropped it; a foot
     stepping down over an edge in the usual second-half descent crossed the edge in the last frame and dropped 17 cm (knee
     1580°/s). The look-ahead fades with the lift, and a step down moves over the edge by 70 % of the swing first.
+- **2026-12-21, G1g.2d (crowds).** Dead ends:
+  - A batch of one walker scheduled as a job took twice the main thread's time (29 µs against 14): waking a worker costs
+    more than one walker's pose. A batch of one chunk runs inline.
+  - The job only took 10 % off a 1 000-walker frame: physics (each capsule's `MoveAndSlide`, single-threaded) is about
+    16 ms of its 20, and the rig writes, kept on the main thread by design, cost more than the pose maths. Moving the
+    inertializer and the rig's canonical-to-local maths into the job is the next step if crowds need it.
 
 ## Related
 

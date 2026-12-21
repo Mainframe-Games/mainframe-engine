@@ -399,7 +399,8 @@ A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
   mask, weight)`, internal: unwritten joints keep their current local rotation, written ones blend from it). `HurtLeg`
   picks the leg `limp` favours: shorter stance and a lower, shorter step on it.
 - **Order:** physics drives the body in `OnPhysicsProcess`; the pose is solved in `OnProcess` (`ProcessPriority` 900,
-  after game nodes) from the body's interpolated render pose.
+  after game nodes) from the body's interpolated render pose; with `UseJobs`, the whole crowd's at the first walker's turn
+  ([Crowds](#crowds-g1g2d)).
 
 The Demo's Animation › Procedural Walk scene (`Examples/Demo/Demo/Src/ProceduralLocomotion/`) has four skinned
 characters (walk with stops, limp, run, and a walk over a flight of stairs) and a box robot of `Node3D` joints walking
@@ -540,6 +541,40 @@ replaces Jitter2 in engine 2.0): a 400 N·s shove knocks it down and it lies on 
 it falls the way it is pushed; standing or walking, it gets up the way it lies, ends with both feet planted and its head
 up, and the recorded get-up has no `spike` (`GetsUpFromFaceUpAndFaceDown`).
 
+### Crowds (G1g.2d)
+
+Walkers with `UseJobs` (the default) update together: the tree's `LocomotionCrowd` (`Animation/Procedural/`, internal)
+holds every walker that enters it, and the first of them to process each frame updates them all, at its own place in
+the frame (priority 900).
+
+1. **Main thread, per walker:** the level of detail, the body's motion, the style, `GaitCore`'s clock, the feet and
+   their ground probes. Signals (`FootPlanted`, `Stopped`, …) fire here, so game code never runs on a worker. The
+   walker then copies what the pose maths reads of the nodes: the rig's world transform, the facing, the body's height.
+2. **Job ([Jobs](jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
+   legs, the feet's roll, spine, head, look-at and arms. It touches no node, and its temporaries are on the stack. A
+   batch of one chunk runs on the main thread, where it costs less than waking a worker.
+3. **Main thread, per walker:** the inertializer and the rig writes (`HumanoidRig.ApplyPose`).
+
+The poses are the same as with `UseJobs` off, each walker in its own `OnProcess`
+(`JobsAndTheMainThreadWriteIdenticalPoses` compares every written joint of twelve walkers over 420 frames). A walker
+with a `Simulator`, and every walker in the editor, updates on its own.
+
+**Level of detail:** `Detail` (`LocomotionDetail`) follows the body's distance to its viewport's active camera, read
+once a frame for the whole crowd. With no camera, every walker is `Full`.
+
+| Level | Distance (default) | Work |
+|---|---|---|
+| `Full` | under `FullDetailDistance` (25 m) | every frame; a flying foot's landing re-probed each frame; the head held level |
+| `Reduced` | under `ReducedDetailDistance` (60 m) | every frame; a landing probed once, at lift-off; the head not held level |
+| `Far` | under `FarDetailDistance` (150 m) | every second frame, half the crowd each frame; flat ground at the body's floor (no probes, the climbing pace without rays); the planted feet's roll not searched |
+| `Off` | beyond, or outside the camera's view beyond `FullDetailDistance` | the clock and the feet go on over flat ground; nothing is written |
+
+A change of level is a switch through the inertializer, the legs and pelvis included (their ground and roll change).
+Coming back from `Off` blends from the pose the rig still shows. A walker outside the view but within
+`FullDetailDistance` stays `Full`: one just behind the camera would otherwise blend in from a stale pose as the camera
+turns. `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
+second frame) and checks that a walker coming back from `Off` has no `spike`.
+
 ### Recording and checking
 
 `LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks
@@ -564,6 +599,14 @@ physics and each capsule's `MoveAndSlide` included; Release, Apple M5, short run
 gates 0 B on 100 walkers (half skeletons, half robots of nodes) walking, turning, running and stopping. The benchmark is
 not in `baseline.json` yet (recorded on a quiet machine only).
 
+G1g.2d gave the benchmark a `UseJobs` parameter (no camera: every walker `Full`). On a loaded Apple M5 (short run, after
+G1g.2's stairs, whose step-up made each capsule's `MoveAndSlide` dearer), one frame of 1, 100 and 1 000 walkers takes
+13.8, 800 and 22 500 µs on the main thread, and 13.8, 717 and 20 500 µs with jobs: about 20 µs a walker at 1 000,
+0 B either way. Physics is most of it (about 16 ms at 1 000, single-threaded Jitter2). Of the node's own 3–4 µs a
+walker, the pose maths on the job is the smaller part; the feet's probes and the rig writes stay on the main thread.
+`ProceduralCrowdAllocatesNothing` gates 0 B, on the main thread and on the workers, for 1 000 walkers on the job path
+over 600 frames, with a camera in a corner of the crowd so all four levels of detail are in use.
+
 ### Changes from the proposal
 
 G1g.1 shipped as [the proposal](future/procedural-animation.md) designed it (approved 2026-12-21), with these changes:
@@ -582,6 +625,30 @@ G1g.1 shipped as [the proposal](future/procedural-animation.md) designed it (app
   committed asset.
 - `footSlide` takes the lesser of the ankle's and the toes' slide (a rolling foot is not sliding).
 - A skeleton rig takes a `Map` (tools pass the model's `.mfmeta` map); in a scene the names are detected.
+
+G1g.2 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g2.md)) shipped with these changes:
+
+- The `Inertializer` uses Bollo's quintic per channel, not a critically damped spring: it ends exactly at `BlendTime`.
+  The pose a switch starts from is carried on by its velocity, so a switch that changes nothing leaves no offset.
+- Gait switches leave the legs and pelvis out of the inertializer (an offset there slides a planted foot); parts taken
+  over from another writer, and changes of level of detail, blend them.
+- A half turn starts at 135°: two 90° pivot steps of 2.2 step durations each, under the checks' 180°/s root yaw rate.
+- The run lands 80 % as far ahead as the walk; the `physics` check counts a foot on its heel as down.
+- The walk's `TurnRate` stays 150°/s; the plan's 240°/s drew the checks' root yaw-rate warning.
+- `AnimationCheckOptions.Ground` takes the clip's character-space X and Z, relative to the floor the clip starts on, not
+  world coordinates.
+- Stairs needed an engine addition: `CharacterBody3D.MaxStepHeight`, with perching on edges (the capsule could not
+  climb a riser).
+- `Blocked` fires only with `DriveBody`, for a step; a chest-height ray that also hits means a wall, the body's business.
+- The look-at eases in and out over twice `BlendTime` and follows the point at up to 300°/s, rather than going through
+  the inertializer: a moving point needs the same smoothing every frame.
+- Crowds: a walker's gait state stays in its node rather than in a pool of structs. The pool is the tree's list of
+  walkers, the first to process each frame updates them all, and the job touches only the node's own fields, never the
+  Node API. `GaitCore` steps with the feet on the main thread (its timing decides lift-offs and probes); the job is the
+  pose maths. Its temporaries are on the stack, so it needs no per-thread scratch. `UseJobs` defaults to true whatever
+  `Jobs.WorkerCount` is: with no workers the job runs on the main thread, with the same poses.
+- Level of detail: "outside the view" turns a walker `Off` only beyond `FullDetailDistance`. `Far`'s "no IK" keeps the
+  analytic leg solve (the legs need it to be drawn at all) and drops the planted feet's roll search, its dearest part.
 
 ## Pose scripts and baking (G1c)
 

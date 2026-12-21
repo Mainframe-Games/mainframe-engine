@@ -26,6 +26,22 @@ public enum LocomotionParts : byte
     All = Legs | Pelvis | Spine | Head | Arms,
 }
 
+/// <summary>How much work a <see cref="ProceduralLocomotion3D"/> does a frame, by its distance to the camera (<see cref="ProceduralLocomotion3D.Detail"/>).</summary>
+public enum LocomotionDetail : byte
+{
+    /// <summary>Every frame: ground probes while a foot flies, the planted feet's roll, the head held level.</summary>
+    Full,
+
+    /// <summary>Every frame; a landing is probed once, at lift-off, and the head is not held level.</summary>
+    Reduced,
+
+    /// <summary>Every second frame; the feet on flat ground at the body's floor (no probes), no foot roll.</summary>
+    Far,
+
+    /// <summary>The gait's clock and feet go on (flat ground); nothing is written. Resumes through the inertializer.</summary>
+    Off,
+}
+
 /// <summary>
 /// Procedural locomotion for a humanoid (G1g.1): walks, runs, sneaks and limps a <see cref="Skeleton3D"/> or a rig of
 /// <see cref="Node3D"/> joints from intent (a direction, a speed, a point to reach) with no clips. Feet plant where a
@@ -64,6 +80,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         public float Progress; // 0–1 in swing
         public float Duration; // step mode: seconds for the swing
         public int TreadSide; // a landing moved off an edge: +1 onto the tread ahead, −1 back, 0 not yet (locked from mid-swing)
+        public bool Aimed; // the landing was probed in this swing (below Full detail it is not re-probed)
     }
 
     private readonly FootState[] _feet = new FootState[2];
@@ -180,6 +197,21 @@ public sealed class ProceduralLocomotion3D : Node3D
     private PhysicalBoneSimulator3D? _simulator;
     private string[] _reactionBones = [];
     private float _reactionLeft = -1f; // seconds the upper body still simulates (−1: not)
+
+    // Crowds (G1g.2d): what the pose job reads instead of nodes (captured on the main thread), and the level of detail.
+    private Transform3D _space;
+    private float _facingYaw;
+    private float _bodyY;
+    private float _frameDelta;
+    private LocomotionDetail _detail;
+    private bool _blendAll; // the next switch blends the legs and pelvis too (a change of detail)
+    private float _skipped; // seconds of frames a Far walker skipped
+    private readonly int _parity = s_parity++ & 1; // the frames a Far walker updates on
+    private static int s_parity;
+    internal int CrowdSlot = -1;
+
+    /// <summary>The seconds this frame's pose covers (a Far walker's skipped frames included).</summary>
+    internal float FrameDelta => _frameDelta;
 
     // Falls and get-up (G1g.3b).
     private enum Down : byte { Standing, Fallen, Aligning, GettingUp }
@@ -508,6 +540,35 @@ public sealed class ProceduralLocomotion3D : Node3D
         get;
         set => field = Math.Clamp(value, 0f, 1f);
     } = 1f;
+
+    /// <summary>
+    /// Solve the pose on the job workers (<see cref="Jobs"/>), batched with every other walker of the tree that does: the
+    /// first of them to process each frame updates them all, probes and signals on the main thread, the pose maths as a
+    /// job, the rig writes on the main thread again. The poses are the same either way. A walker with a
+    /// <see cref="Simulator"/>, and every walker in the editor, updates on its own.
+    /// </summary>
+    [ExportGroup("Crowds")]
+    [Export]
+    public bool UseJobs { get; set; } = true;
+
+    /// <summary>Metres from the camera within which the walker is <see cref="LocomotionDetail.Full"/> detail.</summary>
+    [Export(Range = "0,1000,0.5")]
+    public float FullDetailDistance { get; set; } = 25f;
+
+    /// <summary>Metres from the camera within which the walker is at least <see cref="LocomotionDetail.Reduced"/> detail.</summary>
+    [Export(Range = "0,1000,0.5")]
+    public float ReducedDetailDistance { get; set; } = 60f;
+
+    /// <summary>Metres from the camera within which the walker is at least <see cref="LocomotionDetail.Far"/> detail; beyond, <see cref="LocomotionDetail.Off"/>.</summary>
+    [Export(Range = "0,10000,1")]
+    public float FarDetailDistance { get; set; } = 150f;
+
+    /// <summary>
+    /// The level of detail this frame, by the body's distance to its viewport's camera (<see cref="FullDetailDistance"/>,
+    /// <see cref="ReducedDetailDistance"/>, <see cref="FarDetailDistance"/>); outside the camera's view and beyond
+    /// <see cref="FullDetailDistance"/>, <see cref="LocomotionDetail.Off"/>. Full when there is no camera.
+    /// </summary>
+    public LocomotionDetail Detail => _detail;
 
     /// <summary>
     /// A hit or shove of <paramref name="impulse"/> (N·s, world) at <paramref name="position"/> (world). Its horizontal
@@ -1119,32 +1180,118 @@ public sealed class ProceduralLocomotion3D : Node3D
 
     // ── Each frame ───────────────────────────────────────────────────────
 
+    protected override void OnEnterTree()
+    {
+        base.OnEnterTree();
+        LocomotionCrowd.Of(Tree!).Add(this);
+    }
+
+    protected override void OnExitTree()
+    {
+        Tree?.LocomotionCrowd?.Remove(this);
+        base.OnExitTree();
+    }
+
     protected override void OnProcess(in GameTime gameTime)
     {
+        if (InCrowd && Tree is { } tree)
+        {
+            LocomotionCrowd.Of(tree).Process(gameTime.DeltaTime);
+            return;
+        }
+
+        if (!Prepare(gameTime.DeltaTime))
+            return;
+        BuildPose(_frameDelta);
+        Show(_rig!, _frameDelta);
+    }
+
+    /// <summary>The walker updates with the tree's crowd (<see cref="UseJobs"/>).</summary>
+    internal bool InCrowd => UseJobs && _simulator is null && Tree is { EditMode: false };
+
+    // The frame up to the pose maths, on the main thread: the body's motion, the style, the feet and their probes (signals
+    // fire here), and what the pose maths reads. False when there is no pose to build and write this frame.
+    internal bool Prepare(float delta)
+    {
         if (!_ready || !Enabled || _body is null || _active is null)
-            return;
+            return false;
         if (Tree is { EditMode: true } && !IsSimulated)
-            return;
-        var delta = gameTime.DeltaTime;
+            return false;
         if (!_initialised)
         {
             Initialise();
-            return;
+            return false;
         }
 
         if (delta <= 0f)
-            return;
+            return false;
+        // Down or getting up: on the main thread, written there (a walker with a simulator is not in a crowd anyway).
         if (_down != Down.Standing)
         {
             GetUp(delta);
-            return;
+            return false;
         }
 
+        ChooseDetail();
+        // Far: every second frame, with the time of both.
+        if (_detail == LocomotionDetail.Far && ((long)(Tree?.ProcessFrames ?? 0) & 1) != _parity)
+        {
+            _skipped += delta;
+            return false;
+        }
+
+        delta += _skipped;
+        _skipped = 0f;
         EndReaction(delta);
         TrackBody(delta);
         ChooseStyle();
         StepFeet(delta);
-        WritePose(delta);
+        if (_detail == LocomotionDetail.Off)
+            return false;
+        Capture();
+        _frameDelta = delta;
+        return true;
+    }
+
+    // What the pose maths reads of the nodes, read here on the main thread.
+    private void Capture()
+    {
+        _space = _rig!.SpaceTransform;
+        _facingYaw = YawOf(Facing());
+        _bodyY = _body!.GlobalPosition.Y;
+    }
+
+    // The level of detail from the distance to the viewport's camera. A change blends every written part (legs included:
+    // the feet's ground and roll change); turning Off forgets the pose shown, so coming back blends from the rig's.
+    private void ChooseDetail()
+    {
+        var detail = LocomotionDetail.Full;
+        if (Tree is { } tree && GetViewport() is { } viewport && LocomotionCrowd.Of(tree).CameraOf(viewport, out var camera, out var frustum))
+        {
+            var at = _body!.GlobalPosition;
+            var distance = Vector3.Distance(at, camera);
+            var reach = _legLength;
+            var seen = frustum.Intersects(new Aabb(at - new Vector3(reach, 0f, reach), at + new Vector3(reach, 2.2f * reach, reach)));
+            detail = distance < FullDetailDistance ? LocomotionDetail.Full
+                : !seen || distance >= FarDetailDistance ? LocomotionDetail.Off
+                : distance < ReducedDetailDistance ? LocomotionDetail.Reduced
+                : LocomotionDetail.Far;
+        }
+
+        if (detail == _detail)
+            return;
+        if (detail == LocomotionDetail.Off)
+        {
+            _hasLast = false;
+            _watched = 0;
+        }
+        else if (_detail != LocomotionDetail.Off)
+        {
+            _blendAll = true;
+        }
+
+        _switchPending = true;
+        _detail = detail;
     }
 
     // Aligned, the ragdoll is held again and the node takes the whole pose from what the rig shows into the get-up, fitted
@@ -1505,9 +1652,10 @@ public sealed class ProceduralLocomotion3D : Node3D
             return;
         }
 
-        // Re-aim the landing every frame on the body's arc, probed.
-        if (!timing.InStance)
+        // Re-aim the landing every frame on the body's arc, probed (below Full detail, only at lift-off).
+        if (!timing.InStance && (_detail == LocomotionDetail.Full || !foot.Aimed))
         {
+            foot.Aimed = true;
             var timeToLand = (1f - foot.Progress) * swingTime;
             var meanStance = p.Cadence > 1e-5f ? p.DutyFactor / p.Cadence : 0f;
             // A run lands nearer under the body (a heel far ahead is out of the leg's reach at flight height, and the
@@ -1640,6 +1788,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         foot.Progress = 0f;
         foot.Duration = 0f;
         foot.TreadSide = 0;
+        foot.Aimed = false;
     }
 
     // The swing's height over its progress.
@@ -1696,6 +1845,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     // The ground's height under a point, looking down from a step height above <paramref name="near"/>; −∞ if none.
     private float GroundY(Vector3 at, float near)
     {
+        if (_detail >= LocomotionDetail.Far)
+            return _rig!.SpaceTransform.Origin.Y;
         var top = near + (_active?.StepHeight ?? 0.35f) * (_legLength / GaitStyle.ReferenceLegLength) + 0.05f;
         var mask = _character?.CollisionMask ?? CollisionLayers.All;
         return GetWorld3D() is { DirectSpaceState: { } space } &&
@@ -1795,6 +1946,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     private (Vector3 Position, Vector3 Normal) Probe(Vector3 at)
     {
         var ground = _rig!.SpaceTransform.Origin.Y;
+        if (_detail >= LocomotionDetail.Far)
+            return (new Vector3(at.X, ground, at.Z), Vector3.UnitY);
         var from = new Vector3(at.X, ground + _legLength * 1.1f, at.Z);
         // A leg below: down stairs the next tread can be more than half a leg under the body.
         var to = new Vector3(at.X, ground - _legLength, at.Z);
@@ -1821,7 +1974,17 @@ public sealed class ProceduralLocomotion3D : Node3D
 
     // ── The pose ─────────────────────────────────────────────────────────
 
+    // The whole pose on the main thread (the first frame, standing up after a fall).
     private void WritePose(float delta)
+    {
+        Capture();
+        BuildPose(delta);
+        Show(_rig!, delta);
+    }
+
+    // The pose maths (pelvis, legs, feet, spine, head, arms) into _pose. Touches no node: it may run on a job worker, and
+    // reads what Capture read on the main thread.
+    internal void BuildPose(float delta)
     {
         var rig = _rig!;
         var p = _core.Current;
@@ -1839,10 +2002,10 @@ public sealed class ProceduralLocomotion3D : Node3D
         var hipsRotation = HumanoidRig.HipsRotation(hips);
 
         // World → the rig's canonical space.
-        var space = rig.SpaceTransform;
+        var space = _space;
         var toSpace = space.AffineInverse();
         var toCanonical = Quaternion.Normalize(Quaternion.Conjugate(rig.CharacterRotation) * Quaternion.Conjugate(Quaternion.Normalize(space.Basis.GetRotation())));
-        var facingYaw = YawOf(Facing());
+        var facingYaw = _facingYaw;
 
         Span<Vector3> ankle = stackalloc Vector3[2];
         Span<Vector3> groundAnkle = stackalloc Vector3[2];
@@ -1901,7 +2064,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         var wantY = Math.Clamp(MathF.Min(soft - p.PelvisDrop + _sample.PelvisBob * w, soft - 0.002f), _restHips.Y - 0.5f * _legLength, _restHips.Y);
         // The body climbing a step (or snapping down one) moves the rig at once: the hips stay where they were in the
         // world and ease to their new height below. (A body rising or sinking smoothly carries them.)
-        var bodyY = _body!.GlobalPosition.Y;
+        var bodyY = _bodyY;
         if (_hipsSet && MathF.Abs(bodyY - _lastBodyY) > MaxHipsSpeed * delta)
             _hipsY -= bodyY - _lastBodyY;
         _lastBodyY = bodyY;
@@ -1962,11 +2125,11 @@ public sealed class ProceduralLocomotion3D : Node3D
             // A step up or down lands flat (no heel strike: on a tread the heel has nothing to roll over).
             if (MathF.Abs(_feet[s].Target.Y - _feet[s].From.Y) > 0.03f)
                 pitch = MathF.Min(pitch, 0f);
-            if (_feet[s].Planted && !_virtualFoot[s])
+            if (_feet[s].Planted && !_virtualFoot[s] && _detail < LocomotionDetail.Far)
             {
                 pitch = PlantedPitch(s, pitch, toAnkle, flatFoot, footYaw[s], hipsRotation);
             }
-            else if (!_virtualFoot[s])
+            else if (!_virtualFoot[s] && !_feet[s].Planted)
             {
                 // A lifting foot leaves the ground at the pitch it rolled to, then takes the swing's over its first third.
                 if (_wasPlanted[s])
@@ -2037,7 +2200,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         pose[HumanoidBone.UpperChest] = default;
         pose[HumanoidBone.Neck] = default;
         // The head keeps its facing and looks level against the lean.
-        var stabilise = _sample.HeadStabilisation;
+        var stabilise = _detail == LocomotionDetail.Full ? _sample.HeadStabilisation : 0f;
         pose[HumanoidBone.Head] = new JointAngles(-_leanPitch * stabilise * 0.5f, 0f, -(hipsYaw + chestTwist) * stabilise);
 
         Look(pose, delta, hipsYaw, toSpace);
@@ -2051,8 +2214,6 @@ public sealed class ProceduralLocomotion3D : Node3D
         pose[HumanoidBone.RightUpperArm] = new JointAngles(_sample.RightArmFlex * w, spread);
         pose[HumanoidBone.LeftLowerArm] = new JointAngles(elbow);
         pose[HumanoidBone.RightLowerArm] = new JointAngles(elbow);
-
-        Show(rig, delta);
     }
 
     /// <summary>The look's fastest turn, degrees per second (a person's head turns at 300–400°/s).</summary>
@@ -2134,7 +2295,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     // its velocity) or, for parts the node takes over, from what the other writer shows (with its velocity when the node
     // watched it last frame); the offset decays over BlendTime. Parts handed back are written as the other writer's pose
     // plus the hand-off's decaying offset until it ends.
-    private void Show(HumanoidRig rig, float delta)
+    internal void Show(HumanoidRig rig, float delta)
     {
         _inertializer.Advance(delta);
         _handOff.Advance(delta);
@@ -2181,13 +2342,15 @@ public sealed class ProceduralLocomotion3D : Node3D
 
             // The legs and pelvis are solved to feet that never jump: an offset there would slide a planted foot, so only
             // parts taken over from another writer blend them.
-            // A switch during a blend keeps blending what that one covered (a walk starting as a get-up hands over).
-            var blend = (_mask & ~SolvedBones) | (fresh & _mask);
+            // A switch during a blend keeps blending what that one covered (a walk starting as a get-up hands over); a change of
+            // detail blends every written part.
+            var blend = _blendAll ? _mask : (_mask & ~SolvedBones) | (fresh & _mask);
             if (_inertializer.IsActive)
                 blend |= _blending & _mask;
             _inertializer.Begin(_source, _sourceBefore, _pose, delta, blend);
             _blending = blend;
             _takeOver = 0;
+            _blendAll = false;
         }
 
         _resumed = 0;
