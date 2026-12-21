@@ -73,6 +73,7 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
     public void AClickOnTheChestStaggersOrKnocksDownAndItGetsUp()
     {
         Tick(60 * 3);
+        Assert.NotNull(Scene.GetNodeOrNull<PhysicalBoneSimulator3D>("Walker/Model/Armature/PhysicalBoneSimulator3D")); // built at run time
         var legs = ShoveFromTheSide("Walker", 1.35f);
         Assert.NotNull(legs);
         var reacted = false;

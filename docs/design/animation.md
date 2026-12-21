@@ -560,7 +560,7 @@ capture point at most 3 m/s faster than it moves: measuring the pushed body (who
 turned a standing character's heading towards the push and twisted its stepping knee, and a capture point that jumped
 on a shove mid-swing snapped the swinging leg (`StandingStaggerHasNoPop`).
 
-The Demo's Procedural Walk has the skinned characters on active ragdolls and a `Shover`: a click shoves the character
+The Demo's Procedural Walk has the skinned characters on active ragdolls (built at run time by `ActiveRagdoll`: the ragdoll builder's trigonometry differs in its last digit between arm64 and x64, so a saved copy would not match the scene builder everywhere) and a `Shover`: a click shoves the character
 under it away from the camera (150 N·s), on the chest to stagger it or knock it down, on a leg to hurt the leg.
 
 #### Changes from the proposal
