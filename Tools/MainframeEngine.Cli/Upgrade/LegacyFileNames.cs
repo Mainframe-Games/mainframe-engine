@@ -38,7 +38,7 @@ internal static partial class LegacyFileNames
     /// <summary>The file's name after the rename, or null when it has no legacy extension.</summary>
     public static string? UpgradedName(string fileName)
     {
-        foreach (var (legacy, current) in FileExtensions.Legacy)
+        foreach (var (legacy, current) in FileExtensions.LegacyNames)
         {
             if (!fileName.EndsWith(legacy, StringComparison.OrdinalIgnoreCase))
                 continue;

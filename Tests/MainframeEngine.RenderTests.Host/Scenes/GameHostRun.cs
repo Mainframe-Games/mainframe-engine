@@ -96,9 +96,9 @@ public sealed class GameHostRun : GameHost
         Tree.ChangeScene(scene);
     }
 
-    protected override void OnUpdate(in GameTime gameTime)
+    private protected override void OnHostUpdate(in GameTime gameTime)
     {
-        base.OnUpdate(gameTime); // starts the session on the first update, then GameSession.Update
+        base.OnHostUpdate(gameTime); // starts the session on the first update, then GameSession.Update
         var frame = gameTime.FrameCount;
 
         // Self-check before the measured window: the sound really plays, so the gate measures live audio.

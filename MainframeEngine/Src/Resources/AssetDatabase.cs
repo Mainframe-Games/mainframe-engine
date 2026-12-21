@@ -210,7 +210,7 @@ public sealed class AssetDatabase
     // x.slang + the extension, or + its name before ADR 0249 (x.slang.spvlock, x.slang.layout.json).
     private static bool IsShaderOutput(string fileName, string extension) =>
         fileName.EndsWith(Shader.Extension + extension, StringComparison.OrdinalIgnoreCase)
-        || fileName.EndsWith(Shader.Extension + FileExtensions.LegacyOf(extension), StringComparison.OrdinalIgnoreCase);
+        || fileName.EndsWith(Shader.Extension + FileExtensions.LegacyNameOf(extension), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Loads an <see cref="AssetIndex"/> file.</summary>
     public void LoadIndex(string indexPath)
@@ -331,7 +331,7 @@ public sealed class AssetDatabase
         if (meta.Format is null && FileExtensions.FindExisting(ToAbsolutePath(assetPath), MetaExtension, File.Exists) is null) // disk-io: tools write sidecars on disk
             meta.Format = AssetMeta.CurrentFormat;
         File.WriteAllBytes(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, AssetJsonContext.Default.AssetMeta));
-        if (FileExtensions.LegacyOf(MetaExtension) is { } legacy && File.Exists(ToAbsolutePath(assetPath) + legacy)) // disk-io: tools write sidecars on disk
+        if (FileExtensions.LegacyNameOf(MetaExtension) is { } legacy && File.Exists(ToAbsolutePath(assetPath) + legacy)) // disk-io: tools write sidecars on disk
             File.Delete(ToAbsolutePath(assetPath) + legacy);
         Register(meta.Uid, ToProjectPath(assetPath));
     }
