@@ -1,0 +1,51 @@
+{
+  "format": 2,
+  "uid": "scn_f0f0a1000001",
+  "resources": {
+    "1": {
+      "type": "BoxMesh"
+    },
+    "2": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [1, 0, 0, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "type": "Node3D",
+      "name": "Level"
+    },
+    {
+      "type": "MeshInstance3D",
+      "name": "Crate",
+      "parent": ".",
+      "props": {
+        "Mesh": { "res": "1" },
+        "MaterialOverride": { "res": "2" }
+      },
+      "groups": ["crates"]
+    },
+    {
+      "type": "Node3D",
+      "name": "Marker",
+      "parent": "Crate",
+      "props": {
+        "Position": [0, 1, 0]
+      }
+    },
+    {
+      "type": "OmniLight3D",
+      "v": 2,
+      "name": "Lamp",
+      "parent": ".",
+      "props": {
+        "Range": 8,
+        "CastsShadows": true
+      }
+    }
+  ]
+}

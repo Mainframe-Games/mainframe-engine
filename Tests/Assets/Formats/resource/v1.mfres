@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "uid": "res_f0f0a1000002",
+  "type": "StandardMaterial3D",
+  "props": {
+    "AlbedoColor": [0, 0.5, 1, 1]
+  }
+}
