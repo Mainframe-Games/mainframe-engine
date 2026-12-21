@@ -14,6 +14,9 @@ with G1g.2's changes from this proposal; its scenarios and the crowd design belo
 reactions that depend on injury. G1g.3 is built: [Shoves and staggers](../animation.md#shoves-and-staggers-g1g3a),
 [Falls and getting up](../animation.md#falls-and-getting-up-g1g3b), [Injury](../animation.md#injury-g1g3c) (with the
 changes from this proposal).
+**G1g.4 motion matching is approved** (the owner, 2026-12-21), plan
+[2026-12-21-procedural-locomotion-g1g4](../../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md): the engine
+supports 100STYLE but ships none of it.
 **Milestone:** G1g Procedural locomotion, a row under [3D animation](../../milestones.md#3d-animation-).
 **Pulled by:** MOTH's robots (#347): box-limbed humanoids on `Node3D` joint chains that walk, turn, stop and limp after
 a knee hit (#313). That is why G1g.1 drives node chains as well as skeletons, and has a `limp` style.
@@ -387,14 +390,29 @@ procedural pose as that animated pose:
 Active ragdolls need 2 physics substeps and cost solver time per body, so only characters near the camera or recently
 hit simulate; the rest stay kinematic.
 
-### Motion matching (G1g.4, optional)
+### Motion matching (G1g.4)
 
-If the owner wants capture-quality motion ([open question 1](#open-questions)): a `MotionDatabase` resource (poses,
-velocities and a feature per frame: future trajectory points and facings, foot positions and velocities), searched
-every few frames for the best match to the requested trajectory (KD-tree or brute force over normalised features), the
-switch inertialized, and the procedural layer kept for foot locking, stride warping and ground fit. The database can
-start from the recorder's synthetic clips and `mfe`-baked clips, then take captured data once a source is chosen
-([open question 3](#open-questions)).
+Approved by the owner on 2026-12-21. Plan: [2026-12-21-procedural-locomotion-g1g4](../../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md),
+which has the full design, the phases and the decisions still open. In short:
+
+- **`MotionDatabase`** (`.mfmotiondb`, `FileExtensions.MotionDatabase`): canonical humanoid poses, root motion, foot
+  contacts and a 27-float feature per frame (future trajectory positions and facings at 1/3, 2/3 and 1 s, foot
+  positions and velocities, hip velocity), each group normalised by its spread and weighted; clip ranges tagged by
+  style; the source's credit inside the file.
+- **Built by `mfe anim motiondb build`** from animation libraries (clips recorded with `mfe anim gait`, baked with
+  `mfe anim bake`) and, once the BVH reader and the retarget through `HumanoidRig` exist, from 100STYLE's BVH.
+- **Search:** brute force with SIMD and early-out, measured; a tree only if the measurement misses the budget. 0 B per
+  frame, on the job workers for crowds, less often at lower levels of detail.
+- **Switches** through the existing `Inertializer`.
+- **The procedural layer stays on top:** the body leads, strides are warped to its speed, feet lock from the stored
+  contacts and fit the ground and stairs through the existing feet, G1g.3's shoves, falls and injury hand the legs to
+  the procedural layer and back, and layers and look-at sit on top.
+- **Opt in** with `ProceduralLocomotion3D.Database`; null keeps the gait unchanged.
+- **Data:** the engine supports 100STYLE (CC BY 4.0) but ships none of it (the owner, 2026-12-21). A game downloads it,
+  builds its own database and ships the credit "The 100STYLE Dataset - Ian Mason". The engine's tests and the Demo use a
+  small database recorded from the procedural walker, which cannot look better than the walker: the visible gain comes
+  with captured data.
+- No new NuGet dependency and no ML runtime.
 
 ## Scenarios
 
@@ -423,10 +441,19 @@ in `ProceduralLayerTests`; `ProceduralCrowdAllocatesNothing` in `ProceduralLocom
 - Given a fallen character at rest, when it gets up, then it ends standing in the idle pose with both feet planted and
   no `spike` finding in the recorded transition. Test: `GetsUpFromFaceUpAndFaceDown`.
 
-### G1g.4 Motion matching (if chosen)
+### G1g.4 Motion matching
 
-Scenarios are written when the owner chooses a data source. The first: given a database built from recorded procedural
-clips, when the trajectory asks for a walk, then the matched motion passes the same checks as G1g.1.
+- Given a database built from one recorded clip, when the query is that clip's frame n, then the search returns frame n.
+  Test: `FindsItsOwnFrame`.
+- Given a walker with a database recorded from the procedural walker, when it walks the G1g.1 hills and the G1g.2
+  stairs, then the matched walk passes the ground, slide, spike and loop checks. Test: `MatchedWalkPassesTheGaitChecks`.
+- Given a matching walker walking straight, when it is asked to turn 90°, then it switches to a turning clip within
+  0.2 s with no `spike`. Test: `TurnPicksATurningClip`.
+- Given a matching walker, when a 100 N·s shove hits its chest, then it staggers as in G1g.3 and is matching again
+  within 3 s. Test: `ShoveStaggersAndReturnsToMatching`.
+- Given a crowd of matching walkers, when it walks, then no frame allocates. Test: `MatchingCrowdAllocatesNothing`.
+- Given a walker with no database, then its poses are those of the gait, unchanged. Test:
+  `NoDatabaseIsTheGaitUnchanged`.
 
 ## Testing
 
@@ -510,10 +537,11 @@ That is roughly 5–10 µs per full-detail character on one core, so 100 charact
 - [x] **G1g.2 Steps, stairs, starts, stops, layers, crowds** (≈ 2–3 weeks): step-up/down and stairs, lead-foot starts
       and two-step turns, `Inertializer`, stairs in the golden and the Demo, upper-body clip layer with a bone mask,
       look-at, checks' ground function, job path and level of detail.
-- [ ] **G1g.3 Physical reactions** (≈ 2–3 weeks): the active ragdoll following the procedural pose, capture-point
+- [x] **G1g.3 Physical reactions** (≈ 2–3 weeks): the active ragdoll following the procedural pose, capture-point
       staggers, falls, get-up clips (baked with `mfe anim`), the shove in the Demo scene.
-- [ ] **G1g.4 Motion matching** (optional, ≈ 4–8 weeks plus data): `MotionDatabase`, search, inertialized switches,
-      procedural warping kept.
+- [ ] **G1g.4 Motion matching** (≈ 6–7 weeks, five PRs; [plan](../../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)):
+      `MotionDatabase` and `mfe anim motiondb`, the search, playback under the procedural layer, BVH import and
+      retarget, the Demo and the 100STYLE guide.
 
 ## Open questions
 
