@@ -201,6 +201,8 @@ public static class AnimationChecks
         public required Quaternion[] Locals { get; init; }
 
         public required Vector3[] Points { get; init; } // by HumanoidBone, character space; NaN when unmapped
+
+        public required Vector3[] Heels { get; init; } // left, right: under the ankle along the foot's up (NaN: no foot)
     }
 
     /// <summary>Runs every check on <paramref name="clip"/> (its tracks on <paramref name="skeletonPath"/>).</summary>
@@ -242,10 +244,14 @@ public static class AnimationChecks
         private readonly List<string> _skipped = [];
         private List<Sample> _samples = [];
         private float _ground;
+        private readonly float[] _heelDrop = new float[2]; // the rest ankle's height above the ground
 
         public AnimationCheckReport Run()
         {
             _ground = ClipDescriber.Ground(rig);
+            for (var s = 0; s < 2; s++)
+                if (rig.GetRigBone(s == 0 ? HumanoidBone.LeftFoot : HumanoidBone.RightFoot) is var foot and >= 0)
+                    _heelDrop[s] = MathF.Max(0f, rig.ToCharacterSpace(_skeleton.GetBoneGlobalPose(foot).Origin).Y - _ground);
             _samples = TakeSamples();
             Ground();
             FootSlide();
@@ -280,12 +286,22 @@ public static class AnimationChecks
                 foreach (var bone in GroundBones)
                     if (rig.GetRigBone(bone) is var index and >= 0)
                         points[(int)bone] = rig.ToCharacterSpace(_skeleton.GetBoneGlobalPose(index).Origin);
+                var heels = new Vector3[2];
+                for (var s = 0; s < 2; s++)
+                {
+                    var foot = s == 0 ? HumanoidBone.LeftFoot : HumanoidBone.RightFoot;
+                    heels[s] = rig.GetRigBone(foot) < 0
+                        ? new Vector3(float.NaN)
+                        : points[(int)foot] - Vector3.Normalize(rig.ToCharacterSpace(rig.CurrentDirection(foot, Vector3.UnitY))) * _heelDrop[s];
+                }
+
                 samples.Add(new Sample
                 {
                     Time = time,
                     Pose = rig.ReadPose(),
                     Locals = [.. _mapped.Select(b => _skeleton.GetBonePoseRotation(rig.GetRigBone(b)))],
                     Points = points,
+                    Heels = heels,
                 });
             }
 
@@ -690,9 +706,10 @@ public static class AnimationChecks
             var start = -1;
             for (var i = 0; i <= _samples.Count; i++)
             {
+                // A foot on its heel (toes up at a strike) is down too, though its ankle and toes are above contact height.
                 var flying = i < _samples.Count &&
-                             Low(_samples[i], HumanoidBone.LeftFoot, HumanoidBone.LeftToes) - _ground > _tol.ContactHeight &&
-                             Low(_samples[i], HumanoidBone.RightFoot, HumanoidBone.RightToes) - _ground > _tol.ContactHeight;
+                             MathF.Min(Low(_samples[i], HumanoidBone.LeftFoot, HumanoidBone.LeftToes), _samples[i].Heels[0].Y) - _ground > _tol.ContactHeight &&
+                             MathF.Min(Low(_samples[i], HumanoidBone.RightFoot, HumanoidBone.RightToes), _samples[i].Heels[1].Y) - _ground > _tol.ContactHeight;
                 if (flying && start < 0)
                     start = Math.Max(0, i - 1);
                 if (flying || start < 0)

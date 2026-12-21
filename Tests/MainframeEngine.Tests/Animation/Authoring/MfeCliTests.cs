@@ -233,15 +233,14 @@ public sealed class MfeCliTests : IDisposable
             Assert.True(json.RootElement.GetProperty("linked").GetBoolean());
         }
 
-        // The clip read back from the library passes the same checks. Warnings too, but for two the checks cannot judge: a
-        // slope (their ground is flat, so the climb reads as a flight) and a run's flight (they take a heel strike, toes
-        // up, for the air, and the run's landing still pulls the hips down hard: G1g.2).
+        // The clip read back from the library passes the same checks. Warnings too, but for one the checks cannot judge: a
+        // slope (their ground is flat, so the climb reads as a flight; G1g.2b's ground function).
         Assert.Equal(0, Mfe("anim", "check", Library, style, "--model", Model, "--root", "motion", "--json"));
         using var check = JsonDocument.Parse(Output);
         Assert.Equal(0, check.RootElement.GetProperty("errors").GetInt32());
         var warnings = check.RootElement.GetProperty("findings").EnumerateArray()
             .Where(f => f.GetProperty("severity").GetString() == "warning")
-            .Where(f => !(f.GetProperty("check").GetString() == "physics" && (terrain == "slope" || style == "run")))
+            .Where(f => !(f.GetProperty("check").GetString() == "physics" && terrain == "slope"))
             .ToList();
         Assert.True(warnings.Count == 0, Output);
         Assert.Equal(0, Mfe("anim", "list", Library));

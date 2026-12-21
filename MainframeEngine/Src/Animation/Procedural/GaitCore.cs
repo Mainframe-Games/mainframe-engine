@@ -302,10 +302,11 @@ public struct GaitCore
     }
 
     /// <summary>
-    /// Where a foot lifting off now should land (world, on the body's height): the body's position after
-    /// <paramref name="timeToLand"/> seconds on its current arc (speed and yaw rate held), ahead by half the stance's travel
-    /// so the foot is under the hips at mid-stance, and <paramref name="lateral"/> metres to the left of the direction of
-    /// travel then (negative: right). <paramref name="facing"/> gives the direction when the body is still.
+    /// Where a foot lifting off now should land (world, on the body's height): beside where the hips will be at its
+    /// mid-stance, <paramref name="timeToLand"/> plus half of <paramref name="stanceTime"/> seconds on the body's current arc
+    /// (speed and yaw rate held), <paramref name="lateral"/> metres to the left of the direction of travel then (negative:
+    /// right). On a turn the foot so lands on the arc the hips follow over it, not on the straight line ahead of the touch-down
+    /// (which crosses the legs). <paramref name="facing"/> gives the direction when the body is still.
     /// </summary>
     public static Vector3 PredictLanding(Vector3 position, Vector3 velocity, float yawRate, float timeToLand, float stanceTime,
         float lateral, Vector3 facing)
@@ -314,16 +315,17 @@ public struct GaitCore
         var speed = velocity.Length();
         var direction = speed > 1e-4f ? velocity / speed : Flat(facing);
         var left = Vector3.Cross(Vector3.UnitY, direction);
-        var turn = yawRate * timeToLand;
+        var time = timeToLand + 0.5f * stanceTime;
+        var turn = yawRate * time;
         var (sin, cos) = MathF.SinCos(turn);
         Vector3 travel;
         if (MathF.Abs(yawRate) < 1e-4f)
-            travel = velocity * timeToLand;
+            travel = velocity * time;
         else
             travel = (velocity * sin + Vector3.Cross(Vector3.UnitY, velocity) * (1f - cos)) / yawRate;
         var heading = direction * cos + left * sin;
         var headingLeft = Vector3.Cross(Vector3.UnitY, heading);
-        return position + travel + heading * (speed * stanceTime * 0.5f) + headingLeft * lateral;
+        return position + travel + headingLeft * lateral;
     }
 
     private static Vector3 Flat(Vector3 v)

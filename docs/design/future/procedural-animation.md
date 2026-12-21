@@ -593,6 +593,20 @@ ships a `limp` style; stairs stay in G1g.2.
     stands the model on the floor; the tests give the ground tolerance that slack.
   - The "tall" rig at `unitsPerMetre: 1.3` was the same 1 m character in different units (Froude scaling saw no change).
     It is a centimetre rig scaled to 1.3×.
+- **2026-12-21, G1g.2a (switches, starts, turns, run landing).** Dead ends:
+  - Inertializing every written part slid planted feet (5 cm on the robot): the legs are solved to feet that never
+    jump, and an offset on them moves the foot. Gait switches leave the legs and pelvis out.
+  - Taking the last shown pose as the source left every switch a frame behind (the offset was one frame of motion, decaying
+    as lag). The source is carried on by its velocity, so a switch that changes nothing leaves no offset.
+  - Landing the run 60 % as far ahead left the take-off foot further behind, and the hips dropped 7 cm before take-off;
+    80 % removed both drops. The run's `physics` warnings were mostly the check: it took a heel strike, toes up, for the
+    air. It now counts the heel.
+  - Half-turn steps of 1.5 step durations turned the body at 247°/s, past the checks' root yaw rate; they take 2.2.
+  - The walk's `TurnRate` stays 150°/s (the plan said back to 240): the checks' root yaw rate is 180°/s.
+  - A 90° turn at walking speed crossed the tall rig's legs: the swing's straight line from lift-off (behind, on the old
+    heading) to landing (ahead, on the new one) passed inside the body. Landings aim at the hips' mid-stance on the arc,
+    and a swinging foot keeps to its side. The outstretched trailing leg then folded at lift-off (knee 1761°/s): a
+    swinging knee bends at most 900°/s.
 
 ## Related
 
