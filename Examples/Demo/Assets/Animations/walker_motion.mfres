@@ -1,0 +1,8 @@
+{
+  "format": 2,
+  "uid": "res_d7971e120b47",
+  "type": "MotionDatabase",
+  "props": {
+    "DataFile": "walker_motion.mfmotiondb"
+  }
+}

@@ -521,6 +521,17 @@
         "Height": 1.8
       }
     },
+    "CapsuleShape3D_92d80": {
+      "type": "CapsuleShape3D",
+      "props": {
+        "Radius": 0.3,
+        "Height": 1.8
+      }
+    },
+    "MotionDatabase_pku5p": {
+      "ref": "res_d7971e120b47",
+      "path": "Assets/Animations/walker_motion.mfres"
+    },
     "CapsuleShape3D_1vi4u": {
       "type": "CapsuleShape3D",
       "props": {
@@ -1433,6 +1444,43 @@
       }
     },
     {
+      "name": "Outer",
+      "parent": ".",
+      "type": "Node3D"
+    },
+    {
+      "name": "P0",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [1.3, 0, -2.3]
+      }
+    },
+    {
+      "name": "P1",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [1.3, 0, 20.3]
+      }
+    },
+    {
+      "name": "P2",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [-6.3, 0, 20.3]
+      }
+    },
+    {
+      "name": "P3",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [-6.3, 0, -2.3]
+      }
+    },
+    {
       "name": "Stairs",
       "parent": ".",
       "type": "Node3D"
@@ -1518,6 +1566,18 @@
         "Libraries": [
           { "res": "AnimationLibrary_qucac" }
         ]
+      }
+    },
+    {
+      "name": "Tag",
+      "parent": "Walker",
+      "type": "Label3D",
+      "props": {
+        "Position": [0, 2.15, 0],
+        "Text": "Procedural gait",
+        "FontSize": 40,
+        "OutlineSize": 10,
+        "Billboard": "Enabled"
       }
     },
     {
@@ -1640,6 +1700,59 @@
       "name": "Ragdoll",
       "parent": "Climber",
       "type": "ActiveRagdoll"
+    },
+    {
+      "name": "Matcher",
+      "parent": ".",
+      "type": "RouteWalker",
+      "props": {
+        "Position": [1.3, 0, -2.3],
+        "CollisionLayer": 4,
+        "Route": "../Outer",
+        "StartAt": 1,
+        "Pause": 0.8
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Matcher",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [0, 0.9, 0],
+        "Shape": { "res": "CapsuleShape3D_92d80" }
+      }
+    },
+    {
+      "name": "Model",
+      "parent": "Matcher",
+      "instance": "mdl_c4a2ac7e2000",
+      "path": "Assets/Models/Character/character.glb"
+    },
+    {
+      "name": "Locomotion",
+      "parent": "Matcher",
+      "type": "ProceduralLocomotion3D",
+      "props": {
+        "Database": { "res": "MotionDatabase_pku5p" },
+        "Skeleton": "../Model/Armature"
+      }
+    },
+    {
+      "name": "Ragdoll",
+      "parent": "Matcher",
+      "type": "ActiveRagdoll"
+    },
+    {
+      "name": "Tag",
+      "parent": "Matcher",
+      "type": "Label3D",
+      "props": {
+        "Position": [0, 2.15, 0],
+        "Text": "Motion matching",
+        "FontSize": 40,
+        "OutlineSize": 10,
+        "Billboard": "Enabled"
+      }
     },
     {
       "name": "Robot",

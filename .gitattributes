@@ -36,6 +36,8 @@ Plugins/Facepunch.Steamworks/*.dll -filter -diff -merge binary
 # 3D model data (glTF buffers, binary glTF) are binary
 *.bin binary
 *.glb binary
+# motion database frames (G1g.4) are binary
+*.mfmotiondb binary
 
 # fonts are binary (never EOL-normalised)
 *.ttf binary
