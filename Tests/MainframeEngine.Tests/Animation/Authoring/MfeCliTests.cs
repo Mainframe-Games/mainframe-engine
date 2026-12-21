@@ -278,6 +278,67 @@ public sealed class MfeCliTests : IDisposable
         Assert.NotEqual(0, Mfe("anim", "motiondb", "build", Library + ":hop", "--model", Model, "-o", database));
     }
 
+    // G1g.4d: our own XSens fixture's skeleton with `seconds` of frames gliding forward at 1 m/s, the right elbow
+    // snapping to 120° for one frame at `glitchAt` (a mocap glitch the checks find).
+    private string Take(string folder, string file, float seconds, float glitchAt = -1f)
+    {
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Animation", "Import", "Fixtures", "xsens_fixture.bvh"));
+        var frames = (int)(seconds * 60f);
+        var text = new System.Text.StringBuilder(fixture[..fixture.IndexOf("MOTION", StringComparison.Ordinal)]);
+        text.Append(System.Globalization.CultureInfo.InvariantCulture, $"MOTION\nFrames: {frames}\nFrame Time: 0.016667\n");
+        for (var f = 0; f < frames; f++)
+        {
+            var values = new float[6 + 22 * 3];
+            values[1] = 95f;
+            values[2] = f * 100f / 60f;
+            if (glitchAt >= 0f && f == (int)(glitchAt * 60f))
+                values[6 + 8 * 3] = 120f; // the right elbow's first channel (Yrotation)
+            text.AppendLine(string.Join(' ', values.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        var directory = Directory.CreateDirectory(Path.Combine(_scratch, folder)).FullName;
+        File.WriteAllText(Path.Combine(directory, file), text.ToString());
+        return Path.Combine(directory, file);
+    }
+
+    [Fact]
+    public void BvhTakesRetargetIntoLibrariesAndDatabases()
+    {
+        const string database = "Assets/Characters/hero_mocap.mfres";
+        var take = Take("100STYLE/Hero", "Hero_FW.bvh", 3f);
+        Take("100STYLE/Other", "Other_FW.bvh", 3f);
+        Take("100STYLE/Glitchy", "Glitchy_FW.bvh", 3f, glitchAt: 1.5f);
+
+        Assert.True(Mfe("anim", "bvh", take, "--model", Model, "-o", Library, "--from", "1", "--seconds", "1", "--json") == 0, Output);
+        using (var json = JsonDocument.Parse(Output))
+        {
+            Assert.Equal("Hero_FW", json.RootElement.GetProperty("clip").GetString());
+            Assert.True(json.RootElement.GetProperty("xsens").GetBoolean());
+            Assert.Equal(0, json.RootElement.GetProperty("checks").GetProperty("errors").GetInt32());
+        }
+
+        Assert.Equal(0, Mfe("anim", "list", Library));
+        Assert.Contains("Hero_FW", Output, StringComparison.Ordinal);
+
+        // A folder, kept to two styles; the glitch is cut out and the take either side of it kept.
+        var folder = Path.Combine(_scratch, "100STYLE");
+        Assert.True(Mfe("anim", "motiondb", "build", folder, "--styles", "Hero,Glitchy", "--model", Model, "-o", database, "--json") == 0, Output);
+        using (var json = JsonDocument.Parse(Output))
+        {
+            var root = json.RootElement;
+            var clips = root.GetProperty("clips").EnumerateArray().ToList();
+            Assert.DoesNotContain(clips, c => c.GetProperty("tag").GetString() == "Other");
+            Assert.Single(clips, c => c.GetProperty("tag").GetString() == "Hero");
+            Assert.Equal(2, clips.Count(c => c.GetProperty("tag").GetString() == "Glitchy"));
+            Assert.Single(root.GetProperty("cut").EnumerateArray());
+            Assert.Equal(BvhImport.Credit100Style, root.GetProperty("credit").GetString());
+        }
+
+        Assert.Equal(2, Mfe("anim", "bvh", take, "--model", Model));
+        Assert.NotEqual(0, Mfe("anim", "motiondb", "build", folder, "--styles", "Nobody", "--model", Model, "-o", database));
+        Assert.Contains("no .bvh file of the styles Nobody", _error.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void GaitOptionsAreChecked()
     {

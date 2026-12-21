@@ -67,6 +67,10 @@
     <None Include="..\Assets\**" LinkBase="Assets" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- G1g.4d: a BVH on 100STYLE's XSens skeleton, our own data (BvhImportTests). -->
+  <ItemGroup>
+    <None Include="Animation\Import\Fixtures\**" CopyToOutputDirectory="PreserveNewest" LinkBase="Animation\Import\Fixtures" />
+  </ItemGroup>
   <!-- The recording sidecar contract fixture, byte-identical to Cutback's copy (Recording/CaptureSidecarWriterTests). -->
   <ItemGroup>
     <None Include="Recording\Fixtures\**" CopyToOutputDirectory="PreserveNewest" LinkBase="Recording\Fixtures" />

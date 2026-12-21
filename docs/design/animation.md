@@ -687,6 +687,61 @@ follow the feet keeps them planted. Tests (`MatchedLocomotionTests`):
 - a database without the style's tag leaves every pose exactly the gait's
 - 200 matched walkers allocate 0 B
 
+### BVH import and retargeting (G1g.4d)
+
+Motion capture arrives as BVH files. 100STYLE ships in BVH: 100 locomotion styles on a 23-joint XSens skeleton, at
+60 fps, in centimetres. The engine reads BVH and retargets it onto any humanoid rig, which is how a game builds a
+database from 100STYLE. The engine ships none of 100STYLE: a game downloads it and builds its own database.
+
+- **Reading (`Animation/Import/BvhFile`).** `BvhFile` reads the hierarchy: joints, offsets, channels and End Sites. It
+  also reads the frames. A joint's rotation channels apply in the order they are listed, each about its own axis
+  (`Zrotation Xrotation Yrotation` is Rz·Rx·Ry). Position channels replace the joint's offset. `GuessScale` reads a
+  skeleton over 10 units tall as centimetres. Damaged text throws `InvalidDataException` with the line number. The code
+  has no dependency.
+- **The skeleton.** `BvhImport.ToSkeleton` makes a `Skeleton3D` of the joints at rest, in metres. `ToAnimation` turns
+  the frames into a clip on that skeleton. `Map` gives the humanoid map. When every XSens joint is present, the map is
+  `BvhImport.XsensMap`; otherwise names are detected. Name detection would misread XSens: its `RightShoulder` is the
+  upper arm, its `RightHip` the thigh, and four `ChestN` joints all match "chest". `Chest2` has no canonical bone, so
+  its rotation folds into `Chest3`'s.
+- **Retargeting (`BvhImport.Retarget`).** Each frame is read as a canonical pose off the file's own skeleton
+  (`HumanoidRig.ReadPose`) and written onto the target (`ApplyPose`). `LocomotionRecorder` records the result as an
+  ordinary clip of the target, with root motion.
+  - **Angles.** Joint angles carry over unchanged, so rest-pose differences cancel: a T-pose file plays on an A-pose
+    model. Each angle is clamped to its `HumanoidLimits` range, because mocap toes twist and elbows overextend past it.
+  - **Root.** The root's path is scaled by the ratio of hip heights.
+  - **Ground.** The feet are set on the target's ground: the 5th percentile of each frame's lowest foot point is moved
+    to the rest height. The 5th percentile, not the median, because a run's flight frames would lift the median.
+  - **Contacts.** Foot contacts come from the clip, as for any database clip (`MotionDatabaseBuilder`).
+- **`mfe anim bvh <file.bvh>`** retargets one take, or a window of it (`--from`, `--seconds`), into a library clip and
+  runs the checks. The clip can then be checked, rendered and played like any other.
+- **`mfe anim motiondb build`** takes `.bvh` files and folders alongside libraries.
+  - **Styles.** A folder means every `.bvh` under it. `--styles Neutral,Old` keeps 100STYLE's `Style_XX.bvh` files of
+    those styles. A take's tag is its style.
+  - **Cuts.** A take is minutes long. Its check errors are cut out, with 0.25 s either side, and the pieces of a second
+    or more between them are kept. Examples of errors: a one-frame mocap glitch, a toe through an uneven floor. The
+    cuts are listed, and the build still succeeds.
+  - **Credit.** A build that reads the XSens skeleton writes 100STYLE's credit (`BvhImport.Credit100Style`) unless
+    `--credit` gives another.
+
+What it gave on 100STYLE (Neutral walk, run, idle and turns; Old, Zombie, LimpRight and Strutting walks), on the Demo
+character:
+
+- **Checks.** Every take's 10 s windows pass with no errors. Foot slide warnings are 2–5 cm, from the change of
+  proportions. Under matching the feet are the node's own, so these slides do not show.
+- **Whole takes.** All 8 takes, mirrored, came to 132,110 frames: 26 MB, 36.7 minutes. That is within the 21 MB per
+  100,000 frames budget. Seven cuts of about half a second each were made.
+
+Tests: `BvhImportTests` and `MfeCliTests.BvhTakesRetargetIntoLibrariesAndDatabases`. They use our own 4-frame XSens
+fixture (`Tests/MainframeEngine.Tests/Animation/Import/Fixtures/xsens_fixture.bvh`) and takes generated from it. They
+cover:
+
+- channels, Euler order, centimetres and errors
+- the XSens map
+- angles kept on an A-pose rig
+- clamping and root scale
+- feet on the target's ground
+- style filters, cuts and the credit
+
 ### Recording and checking
 
 `LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks
@@ -883,7 +938,8 @@ the current directory; a game project runs `dotnet run --project <engine checkou
 | `mfe anim check <library> <clip> --model <m> [--root inPlace\|motion] [--start <pose>] [--end <pose>] [--tolerance …]` | `AnimationChecks`. |
 | `mfe anim list <library>` | Each clip's length, loop, tracks, keys and whether it is an untouched bake. |
 | `mfe anim render <library> <clip> --model <m> -o <png> [--frames n] [--views …] [--size px] [--frame t] [--flat]` | A contact sheet ([below](#contact-sheets-g1c)). Takes `check`'s `--root`, `--start`, `--end` and `--tolerance` for its report. |
-| `mfe anim motiondb build <library>[:clip,…]… --model <model> -o <db.mfres> [--tag style] [--mirror] [--credit text]`, `mfe anim motiondb describe <db.mfres>` | Builds a `MotionDatabase` (G1g.4) from checked clips; describes one: frames, clips, tags, size, weights, credit. |
+| `mfe anim motiondb build <library>[:clip,…]\|<file.bvh>\|<folder>… --model <model> -o <db.mfres> [--styles a,b] [--tag style] [--mirror] [--credit text]`, `mfe anim motiondb describe <db.mfres>` | Builds a `MotionDatabase` (G1g.4) from checked clips and retargeted BVH takes (errors cut out); describes one: frames, clips, tags, size, weights, credit. |
+| `mfe anim bvh <file.bvh> --model <model> -o <library> [--from s] [--seconds s] [--name clip] [--replace] [--no-link]` | Retargets a BVH take (100STYLE's XSens skeleton, or bones mapped by name) onto the model into a root-motion library clip, then runs the checks ([BVH import](#bvh-import-and-retargeting-g1g4d)). |
 | `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
 
 - **Project:** `--project <dir>`, else the nearest `project.mfproj` above the working directory. A run points
