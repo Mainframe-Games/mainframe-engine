@@ -21,6 +21,27 @@ public sealed class DemoNavLayer : UiLayer
         AddChild(new DemoNav { Name = "NavBar" });
         if (DemoQa.ModeFromArgs() is { } qa)
             AddChild(new DemoQa(qa) { Name = "Qa" }); // `++ --qa …` (just qa-settings)
+        _clean = GameHost.UserArgs.Contains(CleanArg);
+        if (_clean)
+            Visible = false;
+    }
+
+    /// <summary>
+    /// The Demo's own argument <c>++ --clean</c>: no nav bar and no scene panel, only the scene (the website's clips).
+    /// World-space UI and HUD markers stay, they are the scene.
+    /// </summary>
+    public const string CleanArg = "--clean";
+
+    private bool _clean;
+    private Node? _cleaned;
+
+    protected override void OnProcess(in GameTime gameTime)
+    {
+        base.OnProcess(gameTime);
+        if (!_clean || Tree?.CurrentScene is not { } scene || ReferenceEquals(scene, _cleaned))
+            return;
+        _cleaned = scene;
+        scene.GetNodeOrNull<UiDocument>("Ui/Panel")?.Hide(); // every scene's info panel (DemoScenes)
     }
 }
 
