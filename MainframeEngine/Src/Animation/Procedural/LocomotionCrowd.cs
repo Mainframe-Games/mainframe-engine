@@ -1,0 +1,148 @@
+using System.Numerics;
+
+namespace MainframeEngine;
+
+/// <summary>
+/// The <see cref="ProceduralLocomotion3D"/> walkers of one tree that update together (G1g.2d,
+/// <see cref="ProceduralLocomotion3D.UseJobs"/>, docs/design/animation.md#crowds-g1g2d). The first of them to process
+/// each frame updates them all: on the main thread the body's motion, the style, the feet and their ground probes
+/// (signals fire there); then the pose maths of every walker as one job, a few walkers a chunk, touching no node; then, on
+/// the main thread again, the rig writes. So a walker's pose is the same with or without the job. Also caches the camera
+/// the levels of detail are measured from, once a frame.
+/// </summary>
+internal sealed class LocomotionCrowd : IJobChunk
+{
+    // A walker's pose maths takes a few microseconds: a chunk of 8 is worth a claim (docs/design/jobs.md).
+    private const int WalkersPerChunk = 8;
+    private static readonly ProfilerMarker PosesMarker = new("Locomotion: poses");
+
+    private readonly SceneTree _tree;
+    private readonly List<ProceduralLocomotion3D?> _members = [];
+    private int _holes;
+    private ProceduralLocomotion3D[] _batch = new ProceduralLocomotion3D[16];
+    private int _count;
+    private ulong _frame = ulong.MaxValue;
+    private bool _running;
+
+    private ulong _cameraFrame = ulong.MaxValue;
+    private SceneViewport? _viewport;
+    private bool _hasCamera;
+    private Vector3 _camera;
+    private Frustum _frustum;
+
+    private LocomotionCrowd(SceneTree tree) => _tree = tree;
+
+    /// <summary>The scheduler the pose job runs on (tests use their own); null: the shared <see cref="Jobs"/> workers.</summary>
+    internal JobScheduler? Scheduler { get; set; }
+
+    public static LocomotionCrowd Of(SceneTree tree) => tree.LocomotionCrowd ??= new LocomotionCrowd(tree);
+
+    public void Add(ProceduralLocomotion3D walker)
+    {
+        walker.CrowdSlot = _members.Count;
+        _members.Add(walker);
+    }
+
+    public void Remove(ProceduralLocomotion3D walker)
+    {
+        var slot = walker.CrowdSlot;
+        if (slot < 0 || slot >= _members.Count || !ReferenceEquals(_members[slot], walker))
+            return;
+        _members[slot] = null;
+        walker.CrowdSlot = -1;
+        _holes++;
+    }
+
+    /// <summary>Updates every walker of the crowd that processes this frame, once a frame (the first caller does it).</summary>
+    public void Process(float delta)
+    {
+        if (_running || _frame == _tree.ProcessFrames)
+            return;
+        _frame = _tree.ProcessFrames;
+        Compact();
+        _running = true;
+        try
+        {
+            var paused = _tree.Paused;
+            // Walkers added during the loop (a signal's handler) update too; removed ones leave a hole.
+            for (var i = 0; i < _members.Count; i++)
+            {
+                if (_members[i] is not { } walker || !walker.InCrowd || !ReferenceEquals(walker.Tree, _tree) ||
+                    walker.IsQueuedForDeletion || !walker.WantsProcess || !walker.CanProcess(paused) || !walker.Prepare(delta))
+                    continue;
+                if (_count == _batch.Length)
+                    Array.Resize(ref _batch, _count * 2);
+                _batch[_count++] = walker;
+            }
+
+            if (_count == 0)
+                return;
+            // One chunk is cheaper here than waking a worker for it.
+            var chunks = (_count + WalkersPerChunk - 1) / WalkersPerChunk;
+            if (chunks == 1)
+                ((IJobChunk)this).Execute(0, 0);
+            else
+                (Scheduler ?? Jobs.Shared).Schedule(chunks, this, default, PosesMarker).Complete();
+            for (var i = 0; i < _count; i++)
+            {
+                var walker = _batch[i];
+                walker.Show(walker.Rig!, walker.FrameDelta);
+            }
+        }
+        finally
+        {
+            Array.Clear(_batch, 0, _count);
+            _count = 0;
+            _running = false;
+        }
+    }
+
+    void IJobChunk.Execute(int chunk, int thread)
+    {
+        var end = Math.Min(_count, (chunk + 1) * WalkersPerChunk);
+        for (var i = chunk * WalkersPerChunk; i < end; i++)
+        {
+            var walker = _batch[i];
+            walker.BuildPose(walker.FrameDelta);
+        }
+    }
+
+    /// <summary>The viewport's active camera's position and view frustum this frame; false when it has none.</summary>
+    public bool CameraOf(SceneViewport viewport, out Vector3 position, out Frustum frustum)
+    {
+        if (_cameraFrame != _tree.ProcessFrames || !ReferenceEquals(viewport, _viewport))
+        {
+            _cameraFrame = _tree.ProcessFrames;
+            _viewport = viewport;
+            var camera = viewport.ActiveCamera3D;
+            _hasCamera = camera is not null;
+            if (camera is not null)
+            {
+                _camera = camera.GlobalPosition;
+                _frustum = camera.GetFrustum();
+            }
+        }
+
+        position = _camera;
+        frustum = _frustum;
+        return _hasCamera;
+    }
+
+    // Closes the holes removals left, outside an update.
+    private void Compact()
+    {
+        if (_holes == 0)
+            return;
+        var kept = 0;
+        for (var i = 0; i < _members.Count; i++)
+        {
+            if (_members[i] is not { } walker)
+                continue;
+            walker.CrowdSlot = kept;
+            _members[kept++] = walker;
+        }
+
+        _members.RemoveRange(kept, _members.Count - kept);
+        _holes = 0;
+    }
+}

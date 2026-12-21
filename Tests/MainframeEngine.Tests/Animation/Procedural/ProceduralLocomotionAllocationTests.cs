@@ -74,4 +74,69 @@ public sealed class ProceduralLocomotionAllocationTests
             Assert.True(Vector3.Distance(walkers[i].ParentNode3D!.GlobalPosition, start[i]) > 2f, $"walker {i} did not walk");
         }
     }
+
+    /// <summary>
+    /// G1g.2d: 1 000 walkers on the job path (a scheduler of its own, so its workers' bytes are this test's), a camera in
+    /// a corner of the crowd so every level of detail is in use, 600 frames: 0 B on the main thread and on the workers.
+    /// </summary>
+    [Fact]
+    public void ProceduralCrowdAllocatesNothing()
+    {
+        using var scheduler = new JobScheduler(3, "Test job worker");
+        using var harness = new PhysicsHarness3D();
+        harness.AddFloor(size: 400f);
+        LocomotionCrowd.Of(harness.Tree).Scheduler = scheduler;
+        // Looking along the crowd's diagonal from a corner: walkers from 2 m to beyond 150 m away, and some behind it.
+        harness.Add(new Camera3D { Name = "Camera", Current = true, Position = new Vector3(-70f, 1.7f, -70f), RotationDegrees = new Vector3(0f, -135f, 0f) });
+        var walkers = new ProceduralLocomotion3D[1000];
+        for (var i = 0; i < walkers.Length; i++)
+        {
+            var (body, legs) = GaitScene.Character($"Walker{i}", robot: i % 2 == 1);
+            body.Position = new Vector3(i % 32 * 4f - 62f, 0f, i / 32 * 4f - 62f);
+            harness.Add(body);
+            walkers[i] = legs;
+        }
+
+        var frame = 0;
+        void Window()
+        {
+            for (var f = 0; f < 600; f++, frame++)
+            {
+                if (frame % 150 == 0)
+                {
+                    var leg = frame / 150 % 4;
+                    for (var i = 0; i < walkers.Length; i++)
+                    {
+                        if (leg == 3)
+                        {
+                            walkers[i].Stop();
+                            continue;
+                        }
+
+                        var angle = (leg + i % 4) * MathF.PI / 2f;
+                        walkers[i].SetDirection(new Vector3(MathF.Sin(angle), 0f, MathF.Cos(angle)));
+                        walkers[i].SetSpeed(leg == 1 ? 3.5f : 1.3f);
+                    }
+                }
+
+                harness.Run(1);
+            }
+        }
+
+        var start = walkers.Select(w => w.ParentNode3D!.GlobalPosition).ToArray();
+        Window(); // warm-up: every path and level taken once
+        var levels = walkers.Select(w => w.Detail).Distinct().Count();
+        var allocated = long.MaxValue;
+        for (var attempt = 0; attempt < AllocationGate.MaxWindows && allocated != 0; attempt++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread() + scheduler.WorkerAllocatedBytes;
+            Window();
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() + scheduler.WorkerAllocatedBytes - before);
+        }
+
+        Assert.True(allocated == 0, $"{allocated} B over 600 frames of 1 000 walkers");
+        Assert.Equal(4, levels);
+        for (var i = 0; i < walkers.Length; i += 37)
+            Assert.True(Vector3.Distance(walkers[i].ParentNode3D!.GlobalPosition, start[i]) > 2f, $"walker {i} did not walk");
+    }
 }

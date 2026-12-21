@@ -176,9 +176,12 @@ repo's `just forest` runs `Forest Demo.app`).
   spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances)); `Procedural/` (G1g.1:
   `GaitStyle` (built-ins `walk`, `run`, `sneak`, `limp` in code), `GaitCore` (phase clock, foot timing, landing
   prediction; structs), `LocomotionRecorder` (node output → clip for the checks and `mfe anim gait`); G1g.2: `Inertializer` (switches); stairs through `GaitStyle.StepHeight` and
-  `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; G1g.3: `Balance` (capture point, support)) with
+  `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `LocomotionCrowd` (G1g.2d: a tree's walkers updated
+  together, the pose maths as one job between main-thread feet and rig writes; the camera for the levels of detail);
+  G1g.3: `Balance` (capture point, support)) with
   `Scene/Nodes3D/ProceduralLocomotion3D.cs` (clip-free walking on skeletons and `Node3D` joint rigs: planted, rolling feet,
-  `DriveBody`, `MoveTo`, `WriteMask` with clip layers handed over both ways, `LookAt`; `ApplyImpulse`: staggers, sway, the upper body active through `Simulator`); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);
+  `DriveBody`, `MoveTo`, `WriteMask` with clip layers handed over both ways, `LookAt`; `UseJobs` and `Detail`
+  (`LocomotionDetail`: Full, Reduced, Far, Off by camera distance); `ApplyImpulse`: staggers, sway, the upper body active through `Simulator`); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);
   `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
   glTF/FBX import (ADR 0208). See `docs/design/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;

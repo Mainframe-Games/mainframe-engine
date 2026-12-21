@@ -1,6 +1,6 @@
 # Plan: Procedural locomotion G1g.2: steps, stairs, starts, stops, layers and crowds
 
-**Status:** in progress
+**Status:** done (phase d in PR 8)
 **Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21; G1g.2
 scenarios, Threads and crowds, Each frame), [Animation and skinning › Procedural locomotion](../../docs/design/animation.md#procedural-locomotion-g1g)
 (what G1g.1 shipped), [G1g.1 plan](2026-12-21-procedural-locomotion-g1g1.md), [ADR 0293](../decisions/0293-job-system.md)
@@ -124,19 +124,35 @@ and d (they change renders), filtered render tests in the others.
 
 ### Phase d: crowds (PR 8, `feature/procedural-locomotion-crowds`)
 
-- [ ] d1. Job path: each node's gait state in a pool; landing probes batched on the main thread before the job; `GaitCore`,
+- [x] d1. Job path: each node's gait state in a pool; landing probes batched on the main thread before the job; `GaitCore`,
   pelvis, leg solve and pose build as an `IJobChunk` over the pool (per-thread scratch by thread index); rig writes on
   the main thread after. `ProceduralLocomotion3D.UseJobs` (default true when `Jobs.WorkerCount` > 1). Verified by: the
   existing procedural tests pass with jobs on and off and record identical poses (a determinism test).
-- [ ] d2. Level of detail by distance to the active camera (Full < 25 m, Reduced to 60 m, Far to 150 m every second
+  Built: `LocomotionCrowd`, one per tree: the first walker to process each frame updates them all (feet, probes and
+  signals, then one `IJobChunk` of 8 walkers a chunk for the pose maths, then the inertializer and rig writes). The gait
+  state stays in each node (the pool is the tree's list of walkers; the job touches no Node API); `GaitCore` steps with
+  the feet on the main thread, since its timing decides lift-offs and probes; the job's temporaries are on the stack, so
+  no per-thread scratch. `UseJobs` defaults to true (no workers: the job runs on the main thread); a one-chunk batch runs
+  inline. Walkers with a `Simulator`, and in the editor, update on their own. `JobsAndTheMainThreadWriteIdenticalPoses`
+  (twelve walkers, 420 frames, every written joint equal); the procedural tests pass with the default on and off.
+- [x] d2. Level of detail by distance to the active camera (Full < 25 m, Reduced to 60 m, Far to 150 m every second
   frame with flat feet, Off beyond or not visible), thresholds exported. Verified by: `LevelOfDetailFollowsDistance`
   (levels switch at the thresholds; an Off character's phase still advances and it resumes without a `spike`).
-- [ ] d3. `ProceduralCrowdAllocatesNothing` (1 000 walkers, jobs on, 600 frames, 0 B after warm-up) and
+  Built: `Detail` (`LocomotionDetail`), `FullDetailDistance`, `ReducedDetailDistance`, `FarDetailDistance`; the camera is
+  read once a frame per tree. Not visible counts only beyond `FullDetailDistance` (a walker just behind the camera would
+  blend in from a stale pose as it turns). Far keeps the analytic leg solve and drops the planted feet's roll search;
+  every level change goes through the inertializer, legs included. The test also counts a Far walker's writes.
+- [x] d3. `ProceduralCrowdAllocatesNothing` (1 000 walkers, jobs on, 600 frames, 0 B after warm-up) and
   `ProceduralLocomotionBenchmarks` gains a jobs parameter. Verified by: the gate passes; the benchmark runs
   allocations-only (0 B) and its µs per character is in the PR; `baseline.json` only on a quiet machine.
-- [ ] d4. Docs: the shipped G1g.2 part of the proposal moves into `docs/design/animation.md` with "Changes from the
+  Built: the gate runs a scheduler of its own (its workers' bytes counted) and a camera in a corner so all four levels
+  are in use (24 s in Debug). Benchmark, short run on a loaded M5: 1 000 walkers 22.5 ms on the main thread, 20.5 ms with
+  jobs (physics about 16 ms of it), 0 B; `baseline.json` untouched (the machine was not quiet).
+- [x] d4. Docs: the shipped G1g.2 part of the proposal moves into `docs/design/animation.md` with "Changes from the
   proposal"; proposal build log and task list; AGENTS.md, README and landing page features. State changes in the PR:
   G1g row 🚧 G1g.2 done.
+  Built: `animation.md` › Crowds (G1g.2d), G1g.2's changes, costs; the proposal's crowd section and G1g.2 scenarios point
+  there; `jobs.md` lists the locomotion job.
 
 ## Done when
 
