@@ -120,7 +120,8 @@ Documentation means:
 - a top-level `*.md` such as `README.md` or `CLAUDE.md`.
 
 The `workflow` job always runs, because docs-only pull requests are what add proposals, plans, decisions and logs. It
-runs the workflow's `check.sh`, and `ci-success` needs it.
+runs the workflow's `check.sh` and the [Upgrade impact check](../upgrade/2.0/README.md#the-upgrade-impact-check)
+(`build/upgrade-impact.sh`), and `ci-success` needs it.
 
 [`docs.yml`](../../.github/workflows/docs.yml) still builds the docs site for those PRs. The rule fails toward running
 everything:

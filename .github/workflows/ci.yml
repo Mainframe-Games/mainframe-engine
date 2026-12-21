@@ -615,6 +615,18 @@ jobs:
       - name: No project, script, recipe or workflow names a path that moved out (ADR 0289)
         run: build/check-moved-paths.sh
 
+      # docs/upgrade/2.0/README.md#the-upgrade-impact-check. A step here, not a job: it reads a diff and a description.
+      # Editing the description does not start a run: re-run this job after filling the section in.
+      - name: Upgrade impact (API baseline or file format changes say what a game must do)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          build/upgrade-impact.sh --self-test
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD | build/upgrade-impact.sh
+          fi
+
   ci-success:
     # The single required status check (repo ruleset). Do not rename. Skipped jobs pass only on a docs-only change.
     if: always()

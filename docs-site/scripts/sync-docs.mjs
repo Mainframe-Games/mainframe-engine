@@ -4,6 +4,8 @@
 //   docs/milestones.md           → /docs/milestones/
 //   docs/<area>/README.md        → /docs/<area>/  (the area's overview: audio, rendering, physics, …)
 //   docs/<area>/<name>.md        → /docs/<area>/<name>/
+//   docs/<area>/<sub>/README.md  → /docs/<area>/<sub>/         (one nested level: docs/upgrade/2.0 → /docs/upgrade/2-0/)
+//   docs/<area>/<sub>/<name>.md  → /docs/<area>/<sub>/<name>/
 //   docs/proposals/*.md          → /docs/proposals/<name>/
 //   docs/images/brand/README.md  → /docs/brand/
 // Every folder of docs/ is an engine area with its own sidebar section, except the unpublished ones (docs/notes,
@@ -67,9 +69,11 @@ export function routeOf(rel) {
   if (rel === 'docs/getting-started.md') return 'docs/getting-started';
   if (rel === 'docs/milestones.md') return 'docs/milestones';
   if (rel === 'docs/images/brand/README.md') return 'docs/brand';
-  const m = /^docs\/([^/]+)\/([^/]+)\.md$/.exec(rel);
+  const m = /^docs\/([^/]+)\/(?:([^/]+)\/)?([^/]+)\.md$/.exec(rel);
   if (!m || unpublishedFolders.has(m[1])) return null;
-  return m[2] === 'README' ? 'docs/' + slug(m[1]) : `docs/${slug(m[1])}/${slug(m[2])}`;
+  // A nested folder's dots become dashes ("2.0" → "2-0"): Astro drops them from a folder's slug.
+  const folder = m[2] === undefined ? 'docs/' + slug(m[1]) : `docs/${slug(m[1])}/${slug(m[2]).replaceAll('.', '-')}`;
+  return m[3] === 'README' ? folder : `${folder}/${slug(m[3])}`;
 }
 
 /** Folders of docs/ that are not on the site: working notes, plans, and the images (copied, not pages). */
@@ -84,6 +88,8 @@ export function areaOf(rel) {
 }
 
 const isAreaOverview = (rel) => areaOf(rel) !== null && rel.endsWith('/README.md');
+/** The README.md of a folder inside an area (`docs/upgrade/2.0/README.md`): that folder's overview page. */
+const isNestedOverview = (rel) => /^docs\/[^/]+\/[^/]+\/README\.md$/.test(rel) && rel !== 'docs/images/brand/README.md' && routeOf(rel) !== null;
 
 /**
  * The areas for the sidebar, by label: every folder of docs/ with a published page. The label is the title of the
@@ -403,7 +409,7 @@ export function transform(rel, text, warnings = [], tags = new Set()) {
   if (properties.description) fm.push(`description: ${yaml(properties.description)}`);
   const label = sidebarLabel(route, title);
   // An area's overview is the first entry of its section.
-  if (isAreaOverview(rel)) fm.push('sidebar:', '  label: "Overview"', '  order: 0');
+  if (isAreaOverview(rel) || isNestedOverview(rel)) fm.push('sidebar:', '  label: "Overview"', '  order: 0');
   else if (label !== title) fm.push('sidebar:', `  label: ${yaml(label)}`);
   fm.push(`editUrl: ${yaml(`${repoUrl}/edit/${branch}/${rel}`)}`, '---', '');
   return fm.join('\n') + body.join('\n').replace(/^\n+/, '');
@@ -443,7 +449,7 @@ function checkOverviews(sources, warnings) {
 
 function outPath(rel) {
   const route = routeOf(rel);
-  return path.join(contentDir, (route === 'docs' || isAreaOverview(toPosix(rel)) ? route + '/index' : route) + '.md');
+  return path.join(contentDir, (route === 'docs' || isAreaOverview(toPosix(rel)) || isNestedOverview(toPosix(rel)) ? route + '/index' : route) + '.md');
 }
 
 function writeIfChanged(file, content) {
