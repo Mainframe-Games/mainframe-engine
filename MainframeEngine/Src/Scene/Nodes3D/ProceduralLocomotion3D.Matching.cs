@@ -5,7 +5,9 @@ namespace MainframeEngine;
 // Motion matching (G1g.4c): with a Database, the walker plays the frames whose features best match where it is going and
 // where its feet are, searched every SearchInterval. The feet stay the node's own (planted where the ground is, stepping on
 // stairs, catching shoves), and the clip plays in time with their clock; the clip gives the pelvis's turn and tilt and the
-// upper body. A switch of frames is hidden by the inertializer (the upper body) and a decaying offset (the pelvis, which
+// upper body. With MatchLegs (G1g.4f) the clip drives the legs too: the gait's clock follows the clip's steps (its contact
+// marks), a swinging foot follows the clip's ankle and the pelvis its height, while the node still locks planted feet,
+// probes landings on the real ground and sizes strides to the body's speed. A switch of frames is hidden by the inertializer (the upper body) and a decaying offset (the pelvis, which
 // the legs are solved under). Pure fields and arrays between Capture and Show: it runs on the job workers with the rest of
 // the pose maths, and allocates nothing.
 public sealed partial class ProceduralLocomotion3D
@@ -46,6 +48,9 @@ public sealed partial class ProceduralLocomotion3D
     private Vector3 _wantVelocity; // captured: the velocity the intent asks for (world, horizontal)
     private float _wantYaw; // captured: the facing it asks for (radians, world)
     private Vector3 _bodyPosition; // captured
+    private float _matchedHipsY; // the clip's hips height (canonical offset from rest)
+    private readonly float[] _clipRaise = new float[2]; // a swinging foot's height over its lift-off to landing line, from the clip
+    private readonly Vector3[] _clipSide = new Vector3[2]; // and its sideways step off that line (world)
 
     /// <summary>
     /// A motion database to play (G1g.4; <c>mfe anim motiondb build</c>): while the walker moves in a style the database
@@ -79,6 +84,17 @@ public sealed partial class ProceduralLocomotion3D
     [Export(Range = "0,5,0.01")]
     public float SwitchMargin { get; set; } = 0.1f;
 
+    /// <summary>
+    /// The database drives the legs too (G1g.4f): the steps keep the clip's timing (the gait's clock follows its contact
+    /// marks), a swinging foot follows the clip's ankle (its height and sideways path), and the pelvis takes the clip's
+    /// height where it is lower than the gait's (a crouch, a dip). The node still locks planted feet, lands them on the real
+    /// ground (ramps, kerbs, stairs) and sizes strides to the body's speed and turn; reactions, injury and the Far level of
+    /// detail go back to the gait. Off: the clip drives the pelvis's turn and the upper body only, over the gait's legs.
+    /// Play a database built on this character's model.
+    /// </summary>
+    [Export]
+    public bool MatchLegs { get; set; }
+
     /// <summary>The walker is playing its <see cref="Database"/>.</summary>
     public bool IsMatching => _matching;
 
@@ -102,6 +118,9 @@ public sealed partial class ProceduralLocomotion3D
         _ankleSet = false;
         _hipsMatchOffset = Vector3.Zero;
     }
+
+    // The legs follow the clip this frame.
+    private bool LegsFromClip => MatchLegs && _matching && _matchCursor >= 0f && _detail < LocomotionDetail.Far && Database is not null;
 
     // On the main thread: whether the database may play, and the intent the query's trajectory heads for.
     private void CaptureMatching()
@@ -272,9 +291,62 @@ public sealed partial class ProceduralLocomotion3D
         foreach (var bone in MatchedArms)
             _matched[bone] = Mix(_matchA[bone], _matchB[bone], t);
         var (a, b) = (_matchA.Hips, _matchB.Hips);
+        _matchedHipsY = a.Offset.Y + (b.Offset.Y - a.Offset.Y) * t;
         var yawA = Mathf.Wrap(a.Yaw - database.RootYaw(f0), -180f, 180f);
         var yawB = Mathf.Wrap(b.Yaw - database.RootYaw(f1), -180f, 180f);
         _matched.Hips = new HipsPose(default, yawA + (yawB - yawA) * t, a.Pitch + (b.Pitch - a.Pitch) * t, a.Roll + (b.Roll - a.Roll) * t);
+    }
+
+    // The clip's swing of a foot nearest the cursor (the one under way, or else the closer of the last and the next), sampled
+    // at the node's own swing progress: the clip's ankle against its straight line from lift-off to landing, its height
+    // into _clipRaise and its sideways step into _clipSide (world). Zero at lift-off and landing, so the node's feet land
+    // where it probed. False if the clip has no whole swing near the cursor.
+    private bool ClipSwing(int s, float progress)
+    {
+        var database = Database!;
+        var foot = (Foot)s;
+        var f = (int)_matchCursor;
+        var clip = database.Clips[database.ClipAt(f)];
+        var (start, end) = (clip.Start, clip.Start + clip.Count);
+        var (lift, land) = (f, f);
+        if (database.IsPlanted(f, foot))
+        {
+            // In stance at the cursor: the nearer swing, before or after.
+            var (back, ahead) = (f, f);
+            while (back > start && database.IsPlanted(back, foot))
+                back--;
+            while (ahead < end - 1 && database.IsPlanted(ahead, foot))
+                ahead++;
+            var useBack = !database.IsPlanted(back, foot) && (database.IsPlanted(ahead, foot) || f - back <= ahead - f);
+            if (!useBack && database.IsPlanted(ahead, foot))
+                return false;
+            (lift, land) = useBack ? (back, back) : (ahead, ahead);
+        }
+
+        while (lift > start && !database.IsPlanted(lift, foot))
+            lift--;
+        while (land < end - 1 && !database.IsPlanted(land, foot))
+            land++;
+        if (!database.IsPlanted(lift, foot) || !database.IsPlanted(land, foot) || land - lift < 2)
+            return false;
+
+        var at = lift + progress * (land - lift);
+        var f0 = Math.Min((int)at, land - 1);
+        var now = Vector3.Lerp(Ankle(database, f0, s), Ankle(database, f0 + 1, s), at - f0);
+        var line = Vector3.Lerp(Ankle(database, lift, s), Ankle(database, land, s), progress);
+        _clipRaise[s] = MathF.Max(now.Y - line.Y, 0f);
+        _clipSide[s] = MotionFeatures.ToRoot(new Vector3(now.X - line.X, 0f, 0f), -_facingYaw * Deg);
+        return true;
+    }
+
+    // A foot's ankle at a frame, in the frame's root space (metres: the features un-normalised).
+    private static Vector3 Ankle(MotionDatabase database, int frame, int s)
+    {
+        var features = database.FeaturesOf(frame);
+        var mean = database.FeatureMean;
+        var scale = database.FeatureScale;
+        var i = 12 + s * 3;
+        return new Vector3(features[i] * scale[i] + mean[i], features[i + 1] * scale[i + 1] + mean[i + 1], features[i + 2] * scale[i + 2] + mean[i + 2]);
     }
 
     // The pelvis between the gait's and the clip's (plus a switch's decaying jump), by the matching weight.

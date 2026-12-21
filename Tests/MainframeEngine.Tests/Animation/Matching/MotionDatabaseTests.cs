@@ -10,11 +10,12 @@ namespace MainframeEngine.Tests.Animation.Matching;
 public class MotionDatabaseTests
 {
     // Walks for a second to get going, then records: straight ahead (+Z), or turning to the left after half a second.
-    internal static (GaitScene Scene, global::MainframeEngine.Animation Clip) Record(string name, bool turn = false, float seconds = 3f)
+    internal static (GaitScene Scene, global::MainframeEngine.Animation Clip) Record(string name, bool turn = false, float seconds = 3f, Action<GaitStyle>? style = null)
     {
-        var style = GaitStyle.Create(Gait.Walk);
-        style.TurnRate = 90f;
-        var scene = new GaitScene(setup: legs => legs.Styles = [style]);
+        var gait = GaitStyle.Create(Gait.Walk);
+        gait.TurnRate = 90f;
+        style?.Invoke(gait);
+        var scene = new GaitScene(setup: legs => legs.Styles = [gait]);
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(1.5f);
         var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");

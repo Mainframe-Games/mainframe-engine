@@ -692,6 +692,47 @@ The Demo's Procedural Walk has a matched walker, labelled, beside the labelled g
 and 1.7 m/s, then `mfe anim motiondb build --tag walk --mirror`). It cannot look better than the walker. It shows
 the wiring a game uses with captured data (`TheMatcherPlaysTheWalkerDatabaseWhileTheWalkerDoesNot`).
 
+### Legs from the database (G1g.4f)
+
+With `MatchLegs` (opt-in, off by default) the database drives the legs as well, and the procedural layer corrects
+them.
+
+**From the clip:**
+- **Swing.** A swinging foot follows the clip's ankle: its height over the straight line from lift-off to landing, and
+  its sideways path. These come from the clip's swing nearest the frame playing, sampled at the node's own swing
+  progress, so they are zero at lift-off and at landing. A strut's high step, a shuffle's low one and a limp's swung-out
+  leg come through.
+- **Pelvis height.** The clip's pelvis height over its ground is put over the ground under the walker's lower foot.
+  It is used where it is lower than the gait's (a crouch, a dip), by at most 4 % of the leg. Lower than that, a planted
+  foot under the body bends past the ankle's range.
+
+**From the node:**
+- The step timing: the clip stays locked to the feet's clock, as in [Matched playback](#matched-playback-g1g4c).
+- Planted feet stay locked.
+- Landings are probed on the real ground. A step up or down keeps the gait's swing over the edge, because the clip's
+  swing was over flat ground.
+- Stride lengths come from the body's speed and turn.
+- Reactions, injury and the Far level of detail go back to the gait, as with the upper body.
+
+**Why it is opt-in.** Two reasons:
+- Off, a walker keeps phase c's upper-body matching, which every database built off the walker is tuned for.
+- A database recorded from the gait gains nothing in the legs, so leg styles are what the option is for.
+
+**Not carried: the clip's step timing.** A limp's uneven steps show only as its swing and dip.
+
+Two tries let the clip time the steps, and both slid:
+- Feet lifting and landing on its contact marks: after a search switched clips, a foot planted under the old timing
+  stayed down while the body walked off it (up to 0.2 m).
+- The feet's clock eased towards the clip's phase: toes went 6–8 cm into stair risers.
+
+The phase c note above found the same.
+
+**Tests** (`MatchedLocomotionTests`):
+- `MatchedLegsFollowTheClip`: a database recorded from a 0.22 m high-stepping gait, played by a default walker. With
+  `MatchLegs` the swing reaches 0.20 m with no slide; without it, 0.10 m.
+- Every phase c outcome also runs with `MatchLegs` on: the clip checks with a turn, a ramp and bumps, stairs, the shove
+  handing over and back, and 200 walkers at 0 B on the job path.
+
 ### BVH import and retargeting (G1g.4d)
 
 Motion capture arrives as BVH files. 100STYLE ships in BVH: 100 locomotion styles on a 23-joint XSens skeleton, at
@@ -807,7 +848,9 @@ bounds prune less on real data than on the synthetic benchmark, which needs 36 �
 - Whole-body walks carry well. Tried: Neutral, Old, Zombie and Strutting. Untried, but the same kind: Proud,
   Depressed, Crouched.
 - Under matching the feet are the walker's own, so a style that lives in the legs comes through only in the upper
-  body and pelvis. Examples are LimpRight, HighKnees, Skip and the hops. Use the gait's own `limp` for an injury.
+  body and pelvis. Examples are LimpRight, HighKnees, Skip and the hops. With `MatchLegs` the clip's swing and
+  pelvis height come through as well, but not its uneven step timing ([Legs from the
+  database](#legs-from-the-database-g1g4f)). Use the gait's own `limp` for an injury.
 - Styles that leave the ground (TwoFootJump, Lunge) need the jump and landing the walker does not have.
 
 **Tuning for mocap.** On real data costs run from 1 to 20 rather than the walker database's below 1, and the
@@ -896,7 +939,8 @@ G1g.4 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)) ship
   10–12 cm.
 - **Speed and cadence.** Strides are not warped. Playback runs at the body's speed over the clip's (0.7–1.4×), and a
   phase correction keeps the steps in time.
-- **Legs.** A style that lives in the legs (a limp, a strut's knees) shows only above the hips.
+- **Legs.** By default a style that lives in the legs (a limp, a strut's knees) shows only above the hips. G1g.4f's
+  `MatchLegs` adds the clip's swing and pelvis height. The feet still keep the node's timing.
 - **Ground.** The BVH retarget grounds the feet at the 5th percentile and clamps angles to `HumanoidLimits`. Long takes
   have their check errors cut out rather than being left out whole.
 - **Search cost.** The search costs 0.57 ms on a 132,000-frame database, against 36 µs on the synthetic benchmark,

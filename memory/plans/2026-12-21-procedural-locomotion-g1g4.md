@@ -251,6 +251,32 @@ database (26 MB), search 0.57 ms whole and 0.06–0.14 ms per style, and the own
 did not change the switch rate. Real data wants a `SwitchMargin` of 2–3 (5–9 switches/s at 0.1). That is documented,
 and the default is unchanged.
 
+### Phase f: the database drives the legs too (PR 6, #465; the owner, 2026-12-21)
+
+Phase e's video showed leg styles lost: a limp limps only above the hips. With `MatchLegs` the clip drives the legs as
+well, and the procedural layer corrects them.
+
+- [x] f1. `MatchLegs` (opt-in; off keeps phase c's upper-body matching and its tests). The feet lift and land on the
+  clip's contact marks. The swing's height and sideways path come from the clip's ankle. The pelvis height comes from
+  the clip, capped by what the planted feet reach. The swinging foot's pitch comes from the clip. The procedural layer
+  still does the rest:
+  - planted feet lock;
+  - landings are probed on the real ground, ramps and stairs included;
+  - strides follow the body's speed and turn (playback at the body's speed over the clip's).
+  Reactions, injury and the Far level of detail go back to the gait, as in phase c. Verified by:
+  - `MatchedLegsFollowTheClip`: a database recorded from a high-stepping gait, played by a default walker; the swing
+    is about as high as the clip's, and without `MatchLegs` it is not.
+  - The phase c outcome tests run with `MatchLegs` on as well: the gait checks, ramp and bumps, stairs, the shove's
+    hand-over and back, and 0 B for 200 walkers on the job path.
+- [x] f2. Locally, not committed: a video of upper-body against full-body matching on 100STYLE (Neutral, Old,
+  Zombie, LimpRight, Strutting), on flat ground and then a ramp, with one shove, at `~/Desktop/g1g4-legs.mp4`.
+
+Built (phase f): `MatchLegs` gives the clip's swing (height and sideways path, sampled at the node's swing progress)
+and pelvis height (lower than the gait's only, by at most 4 % of the leg). The step timing stays the feet's clock. Two
+tries at clip-timed steps slid, so the clip's contact marks only find its swings: lifting on its marks left planted
+feet behind after switches (0.2 m), and easing the clock to its phase put toes into stair risers. A limp's uneven
+timing is therefore not carried. Video: `~/Desktop/g1g4-legs.mp4` (40 s).
+
 Total: about 6–7 weeks of work, plus the owner's review of phase e's video.
 
 ## Decisions for Brogan

@@ -31,7 +31,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
     /// <summary>Walks recorded off the walker: "walk", "turn" (left), and their mirrors, all tagged <c>walk</c>.</summary>
     internal static MotionDatabase WalkerDatabase => s_database.Value;
 
-    private static GaitScene Matched(Action<PhysicsHarness3D>? ground = null, string matchingStyle = "")
+    private static GaitScene Matched(Action<PhysicsHarness3D>? ground = null, string matchingStyle = "", bool matchLegs = false)
     {
         var style = GaitStyle.Create(Gait.Walk);
         style.TurnRate = 90f;
@@ -40,6 +40,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
             legs.Styles = [style];
             legs.Database = WalkerDatabase;
             legs.MatchingStyle = matchingStyle;
+            legs.MatchLegs = matchLegs;
         });
     }
 
@@ -107,10 +108,12 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
         Assert.True(worst < 1e-4f, $"the poses differ by {worst}");
     }
 
-    [Fact]
-    public void MatchedWalkPassesTheGaitChecks()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MatchedWalkPassesTheGaitChecks(bool matchLegs)
     {
-        using var scene = Matched();
+        using var scene = Matched(matchLegs: matchLegs);
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(1.5f);
         var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
@@ -145,11 +148,13 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("ramp")]
-    [InlineData("bumps")]
-    public void MatchedFeetPlantOnSlopeAndBumps(string ground)
+    [InlineData("ramp", false)]
+    [InlineData("bumps", false)]
+    [InlineData("ramp", true)]
+    [InlineData("bumps", true)]
+    public void MatchedFeetPlantOnSlopeAndBumps(string ground, bool matchLegs)
     {
-        using var scene = Matched(h => ProceduralLocomotionTests.Ground(h, ground));
+        using var scene = Matched(h => ProceduralLocomotionTests.Ground(h, ground), matchLegs: matchLegs);
         scene.Legs.SetDirection(Vector3.UnitZ);
         var worstHeight = 0f;
         var matched = 0;
@@ -174,11 +179,13 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
         Assert.True(scene.WorstSlide < 0.02f, $"slide {scene.WorstSlide:0.000} m");
     }
 
-    [Fact]
-    public void MatchedWalkClimbsAndDescendsStairs()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MatchedWalkClimbsAndDescendsStairs(bool matchLegs)
     {
         var stairs = new ProceduralStairsTests.Stairs(6);
-        using var scene = Matched(stairs.Build);
+        using var scene = Matched(stairs.Build, matchLegs: matchLegs);
         scene.Run(0.3f);
         var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
         var origin = scene.Rig.SpaceTransform.Origin;
@@ -229,10 +236,12 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
         Assert.True(picked, $"the {(left ? "left" : "right")} turn played {scene.Legs.MatchedClip} frame {scene.Legs.MatchedFrame}");
     }
 
-    [Fact]
-    public void ShoveStaggersAndReturnsToMatching()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShoveStaggersAndReturnsToMatching(bool matchLegs)
     {
-        using var scene = Matched();
+        using var scene = Matched(matchLegs: matchLegs);
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(2.5f);
         Assert.True(scene.Legs.IsMatching);
@@ -269,9 +278,64 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
         Assert.True(scene.Legs.IsMoving);
     }
 
-    /// <summary>200 matched walkers on the job path, every level of detail in use, 600 frames: 0 B.</summary>
+    /// <summary>
+    /// A database recorded off a high-stepping walker (its swing 0.22 m), played by a default one (0.09 m): with
+    /// <see cref="ProceduralLocomotion3D.MatchLegs"/> the swinging feet rise as the clip's do, and the feet still never slide;
+    /// without it they keep the gait's.
+    /// </summary>
     [Fact]
-    public void MatchingCrowdAllocatesNothing()
+    public void MatchedLegsFollowTheClip()
+    {
+        var (recorded, clip) = MotionDatabaseTests.Record("high", seconds: 4f, style: s => s.SwingHeight = 0.22f);
+        MotionDatabase database;
+        using (recorded)
+        {
+            var builder = new MotionDatabaseBuilder(recorded.Rig, "Skeleton");
+            builder.Add(clip, "walk");
+            builder.Add(clip, "walk", mirror: true);
+            database = builder.Build();
+        }
+
+        float Highest(bool matchLegs, out float slide)
+        {
+            using var scene = new GaitScene(setup: legs =>
+            {
+                legs.Styles = [GaitStyle.Create(Gait.Walk)];
+                legs.Database = database;
+                legs.MatchLegs = matchLegs;
+            });
+            scene.Legs.SetDirection(Vector3.UnitZ);
+            scene.Run(1.5f);
+            scene.ResetMeasures();
+            var highest = 0f;
+            scene.Run(4f, () =>
+            {
+                Assert.True(scene.Legs.IsMatching, "stopped matching");
+                for (var s = 0; s < 2; s++)
+                {
+                    if (!scene.Legs.IsFootPlanted((Foot)s))
+                        highest = MathF.Max(highest, scene.Legs.PlantedPosition((Foot)s).Y - scene.Body.GlobalPosition.Y);
+                }
+            });
+            slide = scene.WorstSlide;
+            Assert.Equal(0, scene.FramesInTheAir);
+            return highest;
+        }
+
+        var withLegs = Highest(true, out var slideWithLegs);
+        var without = Highest(false, out _);
+        output.WriteLine($"swing height: legs from the clip {withLegs:0.000} m (slide {slideWithLegs:0.000} m), upper body only {without:0.000} m");
+
+        Assert.True(withLegs > 0.17f, $"legs from the clip swung {withLegs:0.000} m high");
+        Assert.True(without < 0.12f, $"upper body only swung {without:0.000} m high");
+        Assert.True(slideWithLegs < 0.02f, $"slide {slideWithLegs:0.000} m");
+    }
+
+    /// <summary>200 matched walkers on the job path, every level of detail in use, 600 frames: 0 B.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MatchingCrowdAllocatesNothing(bool matchLegs)
     {
         var database = WalkerDatabase;
         using var scheduler = new JobScheduler(3, "Test job worker");
@@ -284,6 +348,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
         {
             var (body, legs) = GaitScene.Character($"Walker{i}");
             legs.Database = database;
+            legs.MatchLegs = matchLegs;
             body.Position = new Vector3(i % 16 * 8f - 30f, 0f, i / 16 * 12f - 30f);
             harness.Add(body);
             walkers[i] = legs;
