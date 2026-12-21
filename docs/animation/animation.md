@@ -762,7 +762,9 @@ shift, so only the rest is added.
 
 **`MatchLegsStrength`** (0–3, default 1) scales the clip's leg style: the uneven timing, the step lengths, the swing's
 height and side offset, and the pelvis drop. 1 is the clip as measured, 0 leaves the gait's own legs, and 2 or 3
-exaggerate a style that reads too weakly on the walker.
+exaggerate a style that reads too weakly on the walker. The default stays 1, so a walker changes only when a game
+sets it. For 100STYLE's LimpRight, 3 read best in the owner's side-by-side check (2026-12-22); on flat ground the limits
+below make 2 and 3 nearly the same.
 
 **Limits** keep the feet planted and in reach at any strength:
 - The strike shift stays within ±0.25 of a cycle. Above the clip's own value it also leaves the foot with the shorter
