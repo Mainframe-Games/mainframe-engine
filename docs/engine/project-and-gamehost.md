@@ -243,6 +243,9 @@ does not load), 2 (bad command line).
 | `--locale <name>` | start in this locale (overrides `localization.defaultLocale`) |
 | `--screenshot <file.png>` | save the frame `--max-frames` ends on (frame 60 without it) as a PNG |
 | `--frame-capture` | allow `SceneTree.CaptureFrame` (a game's own screenshot harness; implied by `--screenshot`) |
+| `--screenshot-at <frames>` · `--screenshot-dir <dir>` | save a PNG at each of these updates (`60,240`) as `<dir>/frame-000060.png` (default `screenshots`); rejected with `--headless` |
+| `--seed <n>` | seed `GameRandom`, the game's random numbers ([Seeded runs & input replay](../input/input-replay.md)) |
+| `--record-input <file.mfinput>` · `--replay-input <file.mfinput>` | record the input devices to a file, or replay one in place of the devices (sets `--fixed-fps`, `--seed`, `--scene` from the file, `--sync-load`, deterministic 3D physics) |
 | `--dev-overlay` | start with the developer overlay (F12) shown (QA captures) |
 | `--sync-load` | load the start scene synchronously, without the loading screen (as `loading.async: false`; before/after timings) |
 | `--loading-hold <s>` | keep the loading screen up at least this long before the scene enters (QA of its look) |

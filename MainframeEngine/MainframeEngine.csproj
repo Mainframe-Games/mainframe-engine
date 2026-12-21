@@ -25,6 +25,15 @@
         <NoWarn>$(NoWarn);CS1591;CS1573;CS0419</NoWarn>
         <!-- NU5100: mainframe/steamworks/ holds assemblies outside lib/ on purpose (two builds of one assembly; the engine loads this OS's, a game must not reference either). -->
         <NoWarn>$(NoWarn);NU5100</NoWarn>
+        <!--
+          API compatibility (docs/export/distribution-nuget.md#api-compatibility): dotnet pack compares the package with
+          the last release and fails on a breaking change. Intended breaks are listed in CompatibilitySuppressions.xml
+          (regenerate: dotnet pack -p:ApiCompatGenerateSuppressionFile=true, then review the diff).
+        -->
+        <EnablePackageValidation>true</EnablePackageValidation>
+        <PackageValidationBaselineVersion>1.2.3</PackageValidationBaselineVersion>
+        <!-- CP0003: only a release stamps the version (publish.yml); local and CI packs are 0.0.0-dev, below the baseline's assembly version. -->
+        <NoWarn>$(NoWarn);CP0003</NoWarn>
         <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_MainframePackReferencedAssemblies</TargetsForTfmSpecificBuildOutput>
         <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_MainframePackContent</TargetsForTfmSpecificContentInPackage>
     </PropertyGroup>
@@ -61,6 +70,7 @@
       <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
       <InternalsVisibleTo Include="MainframeEngine.Benchmarks" />
       <InternalsVisibleTo Include="MainframeEngine.Editor.Tests" />
+      <InternalsVisibleTo Include="Demo.Tests" /> <!-- replays an .mfinput file on a tree without a window (InputRun) -->
       <InternalsVisibleTo Include="mfe" /> <!-- mfe sfx renders on the device-less NullAudioEngine -->
     </ItemGroup>
 

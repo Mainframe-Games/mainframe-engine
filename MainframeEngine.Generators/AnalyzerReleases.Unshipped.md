@@ -17,3 +17,4 @@ MFG009 | MainframeEngine.Networking | Error | Too many [Replicated] members
 MFG010 | MainframeEngine.Serialization | Error | Translatable [Export] is not text
 MFG011 | MainframeEngine.Serialization | Error | Invalid [AnimationMethod] method
 MFG012 | MainframeEngine.Content | Error | Invalid pack key
+MF2001 | MainframeEngine.Determinism | Warning | Random numbers without the run's seed

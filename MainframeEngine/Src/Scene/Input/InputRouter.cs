@@ -103,6 +103,20 @@ internal sealed class InputRouter : IDisposable
         }
     }
 
+    // Every device event: recorded (--record-input) before the tree sees it, dropped while a replay drives the tree.
+    private void Push(InputEvent inputEvent)
+    {
+        var input = _tree.Input;
+        if (input.DevicesIgnored)
+            return;
+        if (input.DeviceRecorder is { } recorder)
+        {
+            recorder.Tick = input.InputTick; // the step this event arrives before
+            recorder.Record(inputEvent);
+        }
+        _tree.PushInput(inputEvent);
+    }
+
     private void OnKeyDown(IKeyboard keyboard, Key key, int scancode) => PushKey(key, scancode, true);
 
     private void OnKeyUp(IKeyboard keyboard, Key key, int scancode) => PushKey(key, scancode, false);
@@ -112,13 +126,13 @@ internal sealed class InputRouter : IDisposable
         _key.Key = key;
         _key.Scancode = scancode;
         _key.Pressed = pressed;
-        _tree.PushInput(_key);
+        Push(_key);
     }
 
     private void OnKeyChar(IKeyboard keyboard, char character)
     {
         _text.Character = character;
-        _tree.PushInput(_text);
+        Push(_text);
     }
 
     private void OnMouseDown(IMouse mouse, MouseButton button) => PushMouseButton(mouse, button, true);
@@ -132,7 +146,7 @@ internal sealed class InputRouter : IDisposable
         // Silk's IMouse.Position is SDL_GetMouseState: where the pointer is after the frame's whole event pump, not where
         // it was at this button. SDL stamps a button event with the last motion's position, so use that one.
         _mouseButton.Position = _pointerPosition ?? mouse.Position;
-        _tree.PushInput(_mouseButton);
+        Push(_mouseButton);
     }
 
     private void OnMouseMove(IMouse mouse, Vector2 position)
@@ -143,7 +157,7 @@ internal sealed class InputRouter : IDisposable
         _mouseMotion.Position = position;
         _lastMousePosition = position;
         _pointerPosition = mouse.Cursor.CursorMode is CursorMode.Raw or CursorMode.Disabled ? null : position;
-        _tree.PushInput(_mouseMotion);
+        Push(_mouseMotion);
     }
 
     /// <summary>
@@ -170,7 +184,7 @@ internal sealed class InputRouter : IDisposable
     private void OnScroll(IMouse mouse, ScrollWheel wheel)
     {
         _mouseWheel.Delta = new Vector2(wheel.X, wheel.Y);
-        _tree.PushInput(_mouseWheel);
+        Push(_mouseWheel);
     }
 
     private void OnGamepadButtonDown(IGamepad gamepad, Button button) => PushGamepadButton(gamepad, button, true);
@@ -182,7 +196,7 @@ internal sealed class InputRouter : IDisposable
         _gamepadButton.Device = gamepad.Index;
         _gamepadButton.Button = button.Name;
         _gamepadButton.Pressed = pressed;
-        _tree.PushInput(_gamepadButton);
+        Push(_gamepadButton);
     }
 
     private void OnThumbstickMoved(IGamepad gamepad, Thumbstick stick)
@@ -190,7 +204,7 @@ internal sealed class InputRouter : IDisposable
         _gamepadAxis.Device = gamepad.Index;
         _gamepadAxis.Axis = stick.Index == 0 ? GamepadAxis.LeftStick : GamepadAxis.RightStick;
         _gamepadAxis.Value = new Vector2(stick.X, stick.Y);
-        _tree.PushInput(_gamepadAxis);
+        Push(_gamepadAxis);
     }
 
     private void OnTriggerMoved(IGamepad gamepad, Trigger trigger)
@@ -198,7 +212,7 @@ internal sealed class InputRouter : IDisposable
         _gamepadAxis.Device = gamepad.Index;
         _gamepadAxis.Axis = trigger.Index == 0 ? GamepadAxis.LeftTrigger : GamepadAxis.RightTrigger;
         _gamepadAxis.Value = new Vector2(trigger.Position, 0);
-        _tree.PushInput(_gamepadAxis);
+        Push(_gamepadAxis);
     }
 
     public void Dispose()

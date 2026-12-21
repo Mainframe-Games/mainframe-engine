@@ -49,6 +49,7 @@ exempt list names it with a reason.
 | `.mfpak` | an export's content pack | |
 | `.mftimeline` | a video timeline | |
 | `.mfcap.json` | a recording's capture sidecar | |
+| `.mfinput` | recorded input for a replay ([Seeded runs & input replay](../input/input-replay.md)) | |
 | `.mftranscript.json` | a media file's cached transcript | |
 
 Third-party formats keep their names (`.slang`, `.spv`, `.rml`, `.rcss`, `.po`/`.mo`, Spine's `.atlas`/`.skel`, media),

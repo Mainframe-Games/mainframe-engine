@@ -231,6 +231,7 @@ The short version. Each row links to the doc that describes that part as it is i
 | [Developer overlay](docs/tools/dev-overlay.md) | F12 in any game: stats panels and a [frame profiler](docs/tools/profiler.md) |
 | [Jobs](docs/engine/jobs.md) | An allocation-free parallel-for on shared worker threads |
 | [Crash reporting](docs/tools/crash-reporting.md) | Report bundles with the scene, the log and symbolicated frames |
+| [Seeded runs & input replay](docs/input/input-replay.md) | `--seed`, and input recorded to a file that replays the same run |
 | [Gameplay recording](docs/tools/recording.md) | Record any game to MP4 through your own ffmpeg |
 | [Quality](docs/tools/testing.md) | Zero warnings, 1 600+ tests, golden-image render tests, a 0-bytes-per-frame gate |
 

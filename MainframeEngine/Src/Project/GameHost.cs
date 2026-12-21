@@ -56,7 +56,9 @@ public class GameHost : Engine
     private bool _startPending;
     private SceneLoad? _startLoad;
     private bool _loadingShotRequested;
-    private string? _capturePath;
+    private readonly Queue<string> _capturePaths = new(); // one per CaptureFrame the host asked for, in order
+    private int _nextScreenshotAt; // index into HostOptions.ScreenshotAt
+    private InputRun? _inputRun; // --seed, --record-input, --replay-input
     private bool _firstFrameLogged;
     private bool _loadedLogged;
 
@@ -264,6 +266,16 @@ public class GameHost : Engine
             return (int)ExitCode.Error;
         }
 
+        try
+        {
+            options = options.WithInputReplay(settings); // --replay-input: the file's fps, seed and scene
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Log.Error($"[GameHost] --replay-input {options.ReplayInputPath}: {e.Message}");
+            return (int)ExitCode.Error;
+        }
+
         // The build decides demo or full game (-p:MainframeDemo may differ from the project file it copied).
         if (BuiltAsDemo([Assembly.GetEntryAssembly(), .. gameAssemblies]) is { } demo)
             settings.IsDemo = demo;
@@ -460,6 +472,16 @@ public class GameHost : Engine
         // scene after its window exists): SDL shows the window after OnLoad, which took ~0.3 s that the first scene's
         // first frame would otherwise lose (process deltas drop what the physics steps cannot cover).
         _startPending = true;
+        try
+        {
+            _inputRun = InputRun.For(HostOptions, Settings, Tree); // seeds GameRandom before any node is ready
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Log.Error($"[Input] {e.Message}");
+            Quit(ExitCode.Error);
+        }
+
         CreateRecorder();
         SetCrashContext();
     }
@@ -671,18 +693,31 @@ public class GameHost : Engine
                 (load.Progress >= 0.5f || load.IsCompleted))
             {
                 _loadingShotRequested = true;
-                _capturePath = loadingShot;
+                _capturePaths.Enqueue(loadingShot);
                 CaptureFrame();
             }
 
             return; // frames count once the game is on screen
         }
 
-        if (HostOptions.ScreenshotPath is { } screenshot && ++_updates == HostOptions.ScreenshotFrame)
+        _inputRun?.Update(); // before the tree's tick: the replay's events for the step about to run
+        _updates++;
+        var capture = false;
+        if (HostOptions.ScreenshotPath is { } screenshot && _updates == HostOptions.ScreenshotFrame)
         {
-            _capturePath = screenshot;
-            CaptureFrame();
+            _capturePaths.Enqueue(screenshot);
+            capture = true;
         }
+
+        var at = HostOptions.ScreenshotAt;
+        if (_nextScreenshotAt < at.Count && at[_nextScreenshotAt] == _updates)
+        {
+            _capturePaths.Enqueue(HostOptions.ScreenshotAtPath(at[_nextScreenshotAt++]));
+            capture = true;
+        }
+
+        if (capture)
+            CaptureFrame();
     }
 
     private void StartAsync()
@@ -736,19 +771,20 @@ public class GameHost : Engine
 
     protected override void OnFrameCaptured(FrameCapture capture)
     {
-        if (_capturePath is not { } path)
-            return;
-        _capturePath = null;
-        try
+        // One capture can answer two requests of the same update (--screenshot and --screenshot-at on one frame).
+        while (_capturePaths.TryDequeue(out var path))
         {
-            if (Path.GetDirectoryName(Path.GetFullPath(path)) is { Length: > 0 } directory)
-                Directory.CreateDirectory(directory);
-            capture.SavePng(path);
-            Log.Info($"[GameHost] Screenshot saved to {Path.GetFullPath(path)} ({capture.Width}x{capture.Height}).");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Error($"[GameHost] Could not save the screenshot '{path}': {e.Message}");
+            try
+            {
+                if (Path.GetDirectoryName(Path.GetFullPath(path)) is { Length: > 0 } directory)
+                    Directory.CreateDirectory(directory);
+                capture.SavePng(path);
+                Log.Info($"[GameHost] Screenshot saved to {Path.GetFullPath(path)} ({capture.Width}x{capture.Height}).");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"[GameHost] Could not save the screenshot '{path}': {e.Message}");
+            }
         }
     }
 
@@ -777,6 +813,7 @@ public class GameHost : Engine
         }
 
         _profileTrace?.Exit();
+        _inputRun?.Dispose();
         Session.Shutdown(CurrentExitCode);
         base.OnClose();
     }
