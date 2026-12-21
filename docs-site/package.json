@@ -8,6 +8,7 @@
   },
   "scripts": {
     "sync": "node scripts/sync-docs.mjs",
+    "test": "node --test scripts/obsidian.test.mjs",
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/sync-docs.mjs && astro build",
     "preview": "astro preview"
@@ -16,7 +17,11 @@
     "@astrojs/markdown-remark": "7.3.2",
     "@astrojs/starlight": "0.42.6",
     "astro": "7.3.8",
+    "katex": "0.19.1",
     "mermaid": "12.1.0",
-    "sharp": "0.35.5"
+    "rehype-katex": "7.0.1",
+    "remark-math": "6.0.0",
+    "sharp": "0.35.5",
+    "starlight-site-graph": "0.5.0"
   }
 }
