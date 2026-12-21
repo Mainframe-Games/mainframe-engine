@@ -384,7 +384,8 @@ A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
   body (in a sharp turn the straight line from lift-off to landing passes inside it). A planted foot does not move.
   Standing, the feet step back under the hips one at a time, each turn capped at `TurnStepAngle`, a turn's first step
   with the foot on its side; a `TurnTo` of 135° or more is a half turn ([Switches and turns](#switches-and-turns)).
-  Signals: `FootPlanted(foot, position, normal)`, `GaitChanged(style)`, `Stopped`, `Arrived`.
+  Signals: `FootPlanted(foot, position, normal)`, `GaitChanged(style)`, `Stopped`, `Arrived`, `Blocked`
+  ([Steps and stairs](#steps-and-stairs)).
 - **Body:** the pelvis sits at the height both legs reach (planted feet are a hard limit, the swing foot's ground a
   soft one, smoothed), leans into acceleration and turns, and swings yaw, pitch and roll with the phase. The legs are
   an analytic two-bone solve with the knee towards the foot's forward; the spine and chest split the counter-twist, the
@@ -400,9 +401,10 @@ A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
 - **Order:** physics drives the body in `OnPhysicsProcess`; the pose is solved in `OnProcess` (`ProcessPriority` 900,
   after game nodes) from the body's interpolated render pose.
 
-The Demo's Animation › Procedural Walk scene (`Examples/Demo/Demo/Src/ProceduralLocomotion/`) has three skinned
-characters (walk with stops, limp, run) and a box robot of `Node3D` joints walking routes over a 15° hill and a field
-of ridges with `MoveTo`.
+The Demo's Animation › Procedural Walk scene (`Examples/Demo/Demo/Src/ProceduralLocomotion/`) has four skinned
+characters (walk with stops, limp, run, and a walk over a flight of stairs) and a box robot of `Node3D` joints walking
+routes with `MoveTo` over a 15° hill, a field of ridges and the stairs (the climber). The `procedural-walk` render test has a walker
+on a ramp, the robot on the flat and a climber on stairs, its planted soles checked on their treads.
 
 ### Feet on the ground
 
@@ -444,6 +446,39 @@ quarter of `BlendTime`.
 - **Turns at speed:** the walk's 90° turn passes the checks on both test rigs: landings on the arc, swings kept to
   their side and the knee's rate keep the hips inside their ranges.
 
+### Steps and stairs
+
+G1g.2b. A style's `StepHeight` (35 cm at the reference leg length, scaled with the leg; `limp` 20 cm) is how high it
+steps; with `DriveBody` the node sets the body's `CharacterBody3D.MaxStepHeight` to it, so the capsule climbs and snaps
+down what the feet do ([physics](physics.md)).
+
+- **Landings on treads:** a landing whose heel and toe tip (0.3 and 1.35 ankle-to-ball lengths behind and ahead of the
+  ankle) are not on the plane under the ankle has the edge found between them (a few rays, bisected) and moves along the
+  foot onto the nearer tread: the toe tip 1 cm short of a riser or the heel 1 cm past a nosing. The side is chosen until
+  mid-swing, then kept, so the target does not jump late. A landing more than a step height above or below the standing
+  foot comes back towards the body, 3 cm at a time, to the first spot within a step with its whole sole on its tread.
+- **Swings over edges:** a swing to another height rises over its first 55 % and moves over the edge after; going down
+  it moves over the edge by 70 % of the swing and drops in the rest. Its sole never goes below the ground under its heel
+  and toe tip (4 cm past the tip in the air, none at touch-down), cleared by 3 cm at full lift plus what the foot's pitch
+  as drawn (past the ankle's range, a trailing shin pitches it toes-down) drops the toes. A step up or down lands flat:
+  no heel strike.
+- **Pace:** on ground steeper than 1 in 5 over a leg length ahead or behind, the commanded speed is what a step rising
+  60 % of `StepHeight` gives at the style's cadence. There and while the feet stand on different levels, a leash slows
+  the body when its front planted foot is more than 0.55 of a leg behind (stopped at 0.85) or its back one more than
+  0.5 (stopped at 0.72): steps a tread at a time never leave a leg out of reach or a hip past its range.
+- **Pelvis:** a body that climbs or snaps down a step in one frame moves the rig at once, so the hips keep their world
+  height and ease to the new one; they rise at most 1.2 m/s (a trailing leg let go at the top of a flight) and sink
+  freely. A landing foot brings its hard limit in over the last 80 % of its swing, so the hips are down to a lower tread
+  at touch-down. A planted foot ahead on a higher tread rolls onto its ball rather than pass the ankle's dorsiflexion.
+- **A step too high:** with `DriveBody`, a ray at a step height (plus 3 cm) along the travel looks for a riser within the
+  stopping distance plus half a leg; a chest-height ray that also hits means a wall, which `MoveAndSlide` handles. The body
+  decelerates to stop 0.45 of a leg short of the riser, and `Blocked` fires once when it has stopped. It is cleared when
+  the way ahead is free again.
+
+`ProceduralStairsTests`: a 30 cm kerb is stepped up with no swinging foot below its top; six 17/28 stairs up to a 2 m
+landing and down again keep every planted foot on its tread, move the hips less than 3 cm a frame and record a clip
+that passes the checks against the stairs' ground; a 60 cm step stops the walk short of it with `Blocked` fired once.
+
 ### Recording and checking
 
 `LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks
@@ -455,8 +490,9 @@ centimetres with an A-pose rest and VRoid names; its cadence is lower, by Froude
 and tools. `mfe anim gait` records a clip on a model with it (the model stands on the floor, not on the capsule's
 collision margin) and `mfe anim render` makes its contact sheet.
 
-The checks' ground is flat: on a slope the feet read as off the ground (a `physics` warning, no contacts; G1g.2b gives
-them a ground function). The `physics` check counts a foot on its heel as down (its heel is under the ankle along the
+The checks' ground is flat unless `AnimationCheckOptions.Ground` gives it: the height at an X, Z of the clip's character
+space, relative to the floor the clip starts on (G1g.2b). `ground`, contacts and `physics` then measure each foot against
+the ground under it; `mfe anim gait` passes its course's. The `physics` check counts a foot on its heel as down (its heel is under the ankle along the
 foot's up, by the rest ankle height), so a run's heel strike is not part of its flight.
 
 ### Costs
@@ -564,7 +600,7 @@ the time range (consecutive failing samples merge), the subject, the worst value
 
 | Check | Measures | Severity |
 |---|---|---|
-| `ground` | Feet, toes, hands and hips (bone origins) below the rest pose's lowest foot or toe | error past 1 cm |
+| `ground` | Feet, toes, hands and hips (bone origins) below the rest pose's lowest foot or toe (on uneven ground, `Ground`: that much above the ground under the joint) | error past 1 cm |
 | `footSlide` | A foot in contact (within 2 cm of the ground, moving up or down slower than 0.1 m/s) sliding from where the contact began: the lesser of the ankle's and the toes' horizontal slide, so a foot rolling on its heel or ball is not sliding | warning past 2 cm |
 | `range` | Every canonical angle against `HumanoidLimits` (hips pitch and roll against `HipsTilt`); abduct or twist on a hinge | error past the limit + 5° |
 | `flip` | Adjacent keys of a rotation track in opposite quaternion hemispheres | error |
@@ -607,7 +643,7 @@ the current directory; a game project runs `dotnet run --project <engine checkou
 | `mfe anim check <library> <clip> --model <m> [--root inPlace\|motion] [--start <pose>] [--end <pose>] [--tolerance …]` | `AnimationChecks`. |
 | `mfe anim list <library>` | Each clip's length, loop, tracks, keys and whether it is an untouched bake. |
 | `mfe anim render <library> <clip> --model <m> -o <png> [--frames n] [--views …] [--size px] [--frame t] [--flat]` | A contact sheet ([below](#contact-sheets-g1c)). Takes `check`'s `--root`, `--start`, `--end` and `--tolerance` for its report. |
-| `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
+| `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
 
 - **Project:** `--project <dir>`, else the nearest `project.mfproj` above the working directory. A run points
   `ContentPaths.ProjectDirectory` and `AssetDatabase.Current` at it and restores both. Models and libraries are project

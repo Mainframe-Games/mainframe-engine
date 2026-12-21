@@ -11,7 +11,8 @@ namespace Demo;
 /// there until they lift; the pelvis sits as high as both legs reach; the legs are solved to the feet. The skinned
 /// character (<c>character.glb</c>) walks and stops at each corner, turning on the spot; a box robot of
 /// <see cref="Node3D"/> joints (no skeleton, as MOTH's) walks the same loop; a second character limps on its right leg;
-/// a third runs a wide loop.
+/// a third runs a wide loop; a fourth walks a loop over a flight of stairs (G1g.2b: 17 cm risers, 28 cm treads, up to a
+/// landing and down again), stepping onto each tread.
 /// </summary>
 public static class ProceduralLocomotionScene
 {
@@ -29,6 +30,15 @@ public static class ProceduralLocomotionScene
         Block(root, ground, "RampUp", new Vector3(0, -1.156f, 5.416f), new Vector3(4, 4, 6), new Vector3(-15, 0, 0), Color.FromArgb(150, 140, 120));
         Block(root, ground, "Top", new Vector3(0, -0.45f, 9.3f), new Vector3(4, 4, 3), default, Color.FromArgb(150, 140, 120));
         Block(root, ground, "RampDown", new Vector3(0, -1.156f, 13.184f), new Vector3(4, 4, 6), new Vector3(15, 0, 0), Color.FromArgb(150, 140, 120));
+        // Stairs along x = −10: eight steps up from z = 2 to a 2 m landing 1.36 m high and eight down (solid boxes).
+        for (var i = 1; i <= 8; i++)
+        {
+            var from = 2f + (i - 1) * 0.28f;
+            var to = 2f + 2f * 8 * 0.28f + 2f - (i - 1) * 0.28f;
+            Block(root, ground, $"Stair{i}", new Vector3(-10, i * 0.17f / 2f, (from + to) / 2f), new Vector3(2.4f, i * 0.17f, to - from), default,
+                i % 2 == 0 ? Color.FromArgb(150, 140, 120) : Color.FromArgb(135, 126, 108));
+        }
+
         // Ridges 10 cm high across the return lane at x = −5.
         for (var i = 0; i < 12; i++)
             Block(root, ground, $"Ridge{i}", new Vector3(-5, 0, 3 + i * 0.8f), new Vector3(3, 0.1414f, 0.1414f), new Vector3(45, 0, 0), Color.FromArgb(120, 110, 96));
@@ -36,6 +46,7 @@ public static class ProceduralLocomotionScene
         var loop = Route(root, "Loop", new Vector3(0, 0, -1), new Vector3(0, 0, 19), new Vector3(-5, 0, 19), new Vector3(-5, 0, -1));
         var square = Route(root, "Square", new Vector3(4, 0, 1), new Vector3(4, 0, 8), new Vector3(7, 0, 8), new Vector3(7, 0, 1));
         var wide = Route(root, "Wide", new Vector3(10, 0, -2), new Vector3(10, 0, 18), new Vector3(14, 0, 18), new Vector3(14, 0, -2));
+        var stairs = Route(root, "Stairs", new Vector3(-10, 0, -1), new Vector3(-10, 0, 13), new Vector3(-13, 0, 13), new Vector3(-13, 0, -1));
 
         var model = ResourceLoader.Load<PackedScene>(Animation3DScene.CharacterPath);
         try
@@ -43,6 +54,7 @@ public static class ProceduralLocomotionScene
             Character(root, model, "Walker", new Vector3(0, 0, -1), loop, "walk", pause: 0.8f);
             Character(root, model, "Limper", new Vector3(4, 0, 1), square, "limp", pause: 1.2f);
             Character(root, model, "Runner", new Vector3(10, 0, -2), wide, "run", pause: 0f);
+            Character(root, model, "Climber", new Vector3(-10, 0, -1), stairs, "walk", pause: 0.5f);
         }
         finally
         {

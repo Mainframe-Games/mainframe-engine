@@ -4,8 +4,9 @@ using MainframeEngine.RenderTests.Host.Scenes;
 namespace MainframeEngine.RenderTests;
 
 /// <summary>
-/// G1g.1: clip-free walking rendered. The skinned character climbs a 15° ramp and a robot of node joints walks the flat,
-/// both driven by <see cref="ProceduralLocomotion3D"/>, under a shadowing sun; planted feet sit on their surfaces.
+/// G1g.1: clip-free walking rendered. The skinned character climbs a 15° ramp, a robot of node joints walks the flat and
+/// (G1g.2b) a second character climbs stairs, all driven by <see cref="ProceduralLocomotion3D"/>, under a shadowing sun;
+/// planted feet sit on their surfaces, a climber's whole sole on its tread.
 /// </summary>
 public class ProceduralWalkTests
 {

@@ -63,6 +63,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         public float TargetYaw;
         public float Progress; // 0–1 in swing
         public float Duration; // step mode: seconds for the swing
+        public int TreadSide; // a landing moved off an edge: +1 onto the tread ahead, −1 back, 0 not yet (locked from mid-swing)
     }
 
     private readonly FootState[] _feet = new FootState[2];
@@ -112,6 +113,8 @@ public sealed class ProceduralLocomotion3D : Node3D
 
     // The body's motion (render pose).
     private Vector3 _lastPosition;
+    private bool _blocked; // Blocked has fired for the step ahead
+    private float _lastBodyY; // the body's height last frame, to keep the hips still in the world when it climbs a step
     private Vector3 _velocity;
     private Vector3 _acceleration;
     private float _heading;
@@ -126,6 +129,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     private float _leanPitch;
     private float _leanRoll;
     private float _hipsY;
+    private const float HipsFollow = 0.05f; // s: the hips' time constant towards the height the legs give
+    private const float MaxHipsSpeed = 1.2f; // m/s: faster body or target moves are steps, not motion
     private bool _hipsSet;
     private int _lastStepped = -1;
 
@@ -264,6 +269,12 @@ public sealed class ProceduralLocomotion3D : Node3D
 
     /// <summary>A <see cref="MoveTo"/> point was reached.</summary>
     [Signal] public event Action? Arrived;
+
+    /// <summary>
+    /// A step higher than the style's <see cref="GaitStyle.StepHeight"/> is ahead: with <see cref="DriveBody"/> the body
+    /// stops before it on both feet. Fires once, when the body has stopped; again only after the way was clear.
+    /// </summary>
+    [Signal] public event Action? Blocked;
 
     /// <summary>Why the node does nothing (an unmappable rig, a missing body), or null.</summary>
     public string? ConfigurationWarning { get; private set; }
@@ -583,6 +594,15 @@ public sealed class ProceduralLocomotion3D : Node3D
             }
         }
 
+        // The body climbs what the gait climbs (CharacterBody3D.MaxStepHeight); a step too high ahead: stop before it, and
+        // say so once stopped.
+        body.MaxStepHeight = style.StepHeight * (_legLength / GaitStyle.ReferenceLegLength);
+        var ahead = direction != Vector3.Zero && wanted > 0f ? StepTooHigh(body, direction, style) : float.PositiveInfinity;
+        if (direction != Vector3.Zero && wanted > 0f)
+            wanted = MathF.Min(wanted, SteepSpeed(body, direction, style));
+        if (float.IsFinite(ahead))
+            wanted = MathF.Min(wanted, MathF.Sqrt(2f * style.Deceleration * MathF.Max(ahead - BlockedGap * _legLength, 0f)));
+
         // The commanded velocity, not the body's: MoveAndSlide clips that against slopes and steps.
         var velocity = body.Velocity;
         var horizontal = _drive;
@@ -614,6 +634,13 @@ public sealed class ProceduralLocomotion3D : Node3D
 
         _drive = horizontal;
         body.Velocity = new Vector3(horizontal.X, velocity.Y, horizontal.Z);
+        if (!float.IsFinite(ahead))
+            _blocked = false;
+        else if (!_blocked && speed < 0.05f)
+        {
+            _blocked = true;
+            Blocked?.Invoke();
+        }
 
         // A new TurnTo: the foot on the turn's side steps first; from 135° on, it is a half turn in two pivot steps.
         if (_turnTo is { } turnGoal && !_turnStarted)
@@ -645,6 +672,82 @@ public sealed class ProceduralLocomotion3D : Node3D
         }
     }
 
+    /// <summary>How far from a step too high the body stops (leg lengths, from its centre).</summary>
+    private const float BlockedGap = 0.45f;
+
+    // On stairs or a steep ramp people take shorter steps, a tread or two each: the speed at which a step rises no more
+    // than 60 % of the style's step height, from the grade over a leg length or so ahead and behind (no limit on gentle ground).
+    private float SteepSpeed(CharacterBody3D body, Vector3 direction, GaitStyle style)
+    {
+        var travel = Flat(direction);
+        var here = body.GlobalPosition;
+        var floor = GroundY(here, here.Y);
+        if (!float.IsFinite(floor))
+            return float.PositiveInfinity;
+        var grade = 0f;
+        // Behind too: on a landing at the top the trailing foot is still on the stairs.
+        for (var i = -1; i <= 2; i++)
+        {
+            if (i == 0)
+                continue;
+            var distance = 0.6f * MathF.Abs(i) * _legLength;
+            var ground = GroundY(here + travel * (i * 0.6f * _legLength), floor);
+            if (float.IsFinite(ground))
+                grade = MathF.Max(grade, MathF.Abs(ground - floor) / distance);
+        }
+
+        // A planted foot on another level than the body (the last tread, leaving stairs) counts as steep for the leash.
+        var split = false;
+        for (var s = 0; s < 2; s++)
+            split |= _feet[s].Planted && MathF.Abs(_feet[s].Position.Y - floor) > 0.05f;
+        if (grade < 0.2f && !split)
+            return float.PositiveInfinity;
+        // At the style's own cadence (the cadence at the capped speed would cap it again, lower).
+        var speed = float.PositiveInfinity;
+        if (grade >= 0.2f)
+            speed = 0.6f * style.StepHeight * (_legLength / GaitStyle.ReferenceLegLength) / grade *
+                2f * MathF.Max(style.Evaluate(style.DefaultSpeed, _legLength).Cadence, 0.5f);
+
+        // A leash: steps one tread at a time can fall behind the body, which then slows until the front planted foot
+        // is no more than 0.55 of a leg behind it (stopped at 0.85), and the back one 0.5 (stopped at 0.72, before the
+        // hip overextends or the leg is out of reach and its foot would drag).
+        float front = float.NegativeInfinity, back = float.PositiveInfinity;
+        for (var s = 0; s < 2; s++)
+            if (_feet[s].Planted)
+            {
+                var lead = Vector3.Dot(Flat3(_feet[s].Position - here), travel);
+                (front, back) = (MathF.Max(front, lead), MathF.Min(back, lead));
+            }
+
+        if (float.IsFinite(front))
+        {
+            var leash = MathF.Min((0.85f * _legLength + front) / (0.3f * _legLength), (0.72f * _legLength + back) / (0.22f * _legLength));
+            speed = MathF.Min(speed, style.DefaultSpeed * Math.Clamp(leash, 0f, 1f));
+        }
+
+        return speed;
+    }
+
+    // The distance to a step higher than the style climbs, ahead along the travel within stopping distance, or infinity:
+    // a ray just over the step height hits it, and one at chest height does not (that is a wall, the body's own business).
+    private float StepTooHigh(CharacterBody3D body, Vector3 direction, GaitStyle style)
+    {
+        if (GetWorld3D() is not { DirectSpaceState: { } space })
+            return float.PositiveInfinity;
+        var scale = _legLength / GaitStyle.ReferenceLegLength;
+        var speed = _drive.Length();
+        var reach = speed * speed / (2f * style.Deceleration) + (BlockedGap + 0.5f) * _legLength;
+        var travel = Flat(direction);
+        var low = body.GlobalPosition + Vector3.UnitY * (style.StepHeight * scale + 0.03f);
+        var mask = body.CollisionMask;
+        if (!space.RayCast(low, low + travel * reach, out var hit, mask, body) || MathF.Abs(hit.Normal.Y) > 0.5f)
+            return float.PositiveInfinity;
+        var chest = body.GlobalPosition + Vector3.UnitY * (1.4f * _legLength);
+        if (space.RayCast(chest, chest + travel * (reach + 0.1f * _legLength), out _, mask, body))
+            return float.PositiveInfinity;
+        return Vector3.Dot(hit.Position - body.GlobalPosition, travel);
+    }
+
     // ── Each frame ───────────────────────────────────────────────────────
 
     protected override void OnProcess(in GameTime gameTime)
@@ -672,6 +775,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     {
         _initialised = true;
         _lastPosition = _body!.GlobalPosition;
+        _lastBodyY = _lastPosition.Y;
         _heading = YawOf(Facing());
         var p = _active!.Evaluate(0f, _legLength);
         for (var s = 0; s < 2; s++)
@@ -910,9 +1014,11 @@ public sealed class ProceduralLocomotion3D : Node3D
             var facingThen = YawOf(Facing()) + _yawRate * timeToLand;
             var along = _heading + _yawRate * timeToLand;
             foot.TargetYaw = facingThen + Math.Clamp(WrapAngle(along - facingThen), -MaxPlantedTwist, MaxPlantedTwist) + ToeOut(s, p.ToeOut);
+            FitTread(s, ref foot);
+            KeepWithinAStep(s, ref foot);
         }
 
-        Swing(ref foot, p.SwingHeight * Lift(foot.Progress));
+        SwingOver(s, ref foot, p.SwingHeight);
         KeepToItsSide(s, ref foot, p.TrackWidth);
     }
 
@@ -950,7 +1056,7 @@ public sealed class ProceduralLocomotion3D : Node3D
                 continue;
             }
 
-            Swing(ref foot, _active!.SwingHeight * 0.6f * (_legLength / GaitStyle.ReferenceLegLength) * Lift(foot.Progress));
+            SwingOver(s, ref foot, _active!.SwingHeight * 0.6f * (_legLength / GaitStyle.ReferenceLegLength));
         }
 
         if (anySwinging)
@@ -1022,6 +1128,7 @@ public sealed class ProceduralLocomotion3D : Node3D
         foot.TargetYaw = foot.Yaw;
         foot.Progress = 0f;
         foot.Duration = 0f;
+        foot.TreadSide = 0;
     }
 
     // The swing's height over its progress.
@@ -1034,6 +1141,125 @@ public sealed class ProceduralLocomotion3D : Node3D
         foot.Position = Vector3.Lerp(foot.From, foot.Target, ease) + Vector3.UnitY * lift;
         foot.Yaw = foot.FromYaw + WrapAngle(foot.TargetYaw - foot.FromYaw) * ease;
         foot.Normal = Vector3.Normalize(Vector3.Lerp(Vector3.UnitY, foot.TargetNormal, ease));
+    }
+
+    // A swing to a different height: going up, the foot rises over the first half of the swing and moves over the edge
+    // after; going down it moves over first and drops in the last 30 %. Its sole (heel to toe tip, and a little ahead of
+    // the toes) never goes below the ground under it, so it never cuts a step's edge.
+    private void SwingOver(int s, ref FootState foot, float height)
+    {
+        var t = foot.Progress;
+        var lift = Lift(t);
+        Swing(ref foot, height * lift);
+        var rise = foot.Target.Y - foot.From.Y;
+        if (MathF.Abs(rise) > 0.03f)
+        {
+            if (rise < 0f)
+            {
+                // Down: over the edge by 70 % of the swing, then down onto the tread.
+                var over = Math.Clamp(t / 0.7f, 0f, 1f);
+                var across = Vector3.Lerp(foot.From, foot.Target, over * over * (3f - 2f * over));
+                (foot.Position.X, foot.Position.Z) = (across.X, across.Z);
+            }
+
+            var share = rise > 0f ? Math.Clamp(t / 0.55f, 0f, 1f) : Math.Clamp((t - 0.7f) / 0.3f, 0f, 1f);
+            foot.Position.Y = foot.From.Y + rise * share * share * (3f - 2f * share) + height * lift;
+        }
+
+        var forward = new Vector3(MathF.Sin(foot.Yaw), 0f, MathF.Cos(foot.Yaw));
+        // Looking 4 cm past the toe tip in the air, none by touch-down (a foot landing just short of a riser).
+        var toe = GroundY(foot.Position + forward * (FootTip * _toeReach[s] + 0.04f * lift), foot.Position.Y);
+        var heel = GroundY(foot.Position - forward * (FootHeel * _toeReach[s]), foot.Position.Y);
+        // Clear by 3 cm at full lift, plus what the foot's pitch about the ankle (toes down, < 0, from toe-off) drops the
+        // toes, whatever the lift: it is 0 by touch-down, where the foot is flat or on its heel.
+        var down = MathF.Max(-_pitch[s] / Deg, 0f);
+        var drop = _toeReach[s] * MathF.Sin(down) + _toeDrop[s] * (1f - MathF.Cos(down)) + (down > 0f ? 0.005f : 0f);
+        var floor = MathF.Max(toe, heel) + 0.03f * lift + drop;
+        if (foot.Position.Y < floor)
+            foot.Position.Y = floor;
+    }
+
+    /// <summary>The foot's toe tip and heel from the contact under the ankle, in ankle-to-ball lengths.</summary>
+    private const float FootTip = 1.35f, FootHeel = 0.3f;
+
+    // The ground's height under a point, looking down from a step height above <paramref name="near"/>; −∞ if none.
+    private float GroundY(Vector3 at, float near)
+    {
+        var top = near + (_active?.StepHeight ?? 0.35f) * (_legLength / GaitStyle.ReferenceLegLength) + 0.05f;
+        var mask = _character?.CollisionMask ?? CollisionLayers.All;
+        return GetWorld3D() is { DirectSpaceState: { } space } &&
+               space.RayCast(new Vector3(at.X, top, at.Z), new Vector3(at.X, near - _legLength, at.Z), out var hit, mask, _character)
+            ? hit.Position.Y
+            : float.NegativeInfinity;
+    }
+
+    // A landing across a step's edge (heel and toe on different treads) moves along the foot onto one tread: the nearer
+    // one, chosen until mid-swing and then kept, so the target does not jump late.
+    private void FitTread(int s, ref FootState foot)
+    {
+        var forward = new Vector3(MathF.Sin(foot.TargetYaw), 0f, MathF.Cos(foot.TargetYaw));
+        var tip = FootTip * _toeReach[s];
+        var back = FootHeel * _toeReach[s];
+        var target = foot.Target;
+        var normal = foot.TargetNormal;
+        var tipOn = OnPlane(target, normal, forward, tip);
+        if (tipOn && OnPlane(target, normal, forward, -back))
+            return;
+
+        // The edge between heel and toe, by bisection: [inside, outside) of the tread the ankle stands on.
+        float a = 0f, b = tipOn ? -back : tip;
+        for (var i = 0; i < 5; i++)
+        {
+            var mid = 0.5f * (a + b);
+            if (OnPlane(target, normal, forward, mid))
+                a = mid;
+            else
+                b = mid;
+        }
+
+        // Whichever side the edge is on: ahead, the heel clears it; behind, the toe tip stays short of it.
+        var edge = 0.5f * (a + b);
+        var shiftAhead = edge + back + 0.01f;
+        var shiftBehind = edge - tip - 0.01f;
+        if (foot.TreadSide == 0 || foot.Progress < 0.5f)
+            foot.TreadSide = MathF.Abs(shiftAhead) < MathF.Abs(shiftBehind) ? 1 : -1;
+        var shift = foot.TreadSide > 0 ? shiftAhead : shiftBehind;
+        (foot.Target, foot.TargetNormal) = Probe(foot.Target + forward * shift);
+    }
+
+    // A landing more than a step height above or below the standing foot comes back towards the body, tread by tread
+    // (3 cm at a time), until it is within one: on stairs taken too fast, a shorter step rather than a leap.
+    private void KeepWithinAStep(int s, ref FootState foot)
+    {
+        ref readonly var stance = ref _feet[1 - s];
+        if (!stance.Planted)
+            return;
+        var limit = _active!.StepHeight * (_legLength / GaitStyle.ReferenceLegLength);
+        var back = Flat3(stance.Position - foot.Target);
+        var length = back.Length();
+        if (length < 1e-3f || MathF.Abs(foot.Target.Y - stance.Position.Y) <= limit)
+            return;
+        back /= length;
+        var forward = new Vector3(MathF.Sin(foot.TargetYaw), 0f, MathF.Cos(foot.TargetYaw));
+        var tip = FootTip * _toeReach[s];
+        var heel = FootHeel * _toeReach[s];
+        for (var moved = 0.03f; moved < length; moved += 0.03f)
+        {
+            // The first spot within a step whose whole sole is on its tread.
+            var (spot, normal) = Probe(foot.Target + back * moved);
+            if (MathF.Abs(spot.Y - stance.Position.Y) <= limit && OnPlane(spot, normal, forward, tip) && OnPlane(spot, normal, forward, -heel))
+            {
+                (foot.Target, foot.TargetNormal) = (spot, normal);
+                return;
+            }
+        }
+    }
+
+    // Whether the ground <paramref name="along"/> metres along the foot is on the plane of the landing under the ankle.
+    private bool OnPlane(Vector3 target, Vector3 normal, Vector3 forward, float along)
+    {
+        var expected = target.Y - along * (normal.X * forward.X + normal.Z * forward.Z) / MathF.Max(normal.Y, 0.2f);
+        return MathF.Abs(GroundY(target + forward * along, target.Y) - expected) < 0.02f;
     }
 
     private void Land(int s, ref FootState foot)
@@ -1059,7 +1285,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     {
         var ground = _rig!.SpaceTransform.Origin.Y;
         var from = new Vector3(at.X, ground + _legLength * 1.1f, at.Z);
-        var to = new Vector3(at.X, ground - _legLength * 0.5f, at.Z);
+        // A leg below: down stairs the next tread can be more than half a leg under the body.
+        var to = new Vector3(at.X, ground - _legLength, at.Z);
         var mask = _character?.CollisionMask ?? CollisionLayers.All;
         if (GetWorld3D() is { DirectSpaceState: { } space } && space.RayCast(from, to, out var hit, mask, _character) && hit.Normal.Y > 0.2f)
             return (hit.Position, Vector3.Normalize(hit.Normal));
@@ -1151,10 +1378,25 @@ public sealed class ProceduralLocomotion3D : Node3D
             soft = MathF.Min(soft, softY);
             if (_feet[s].Planted)
                 hard = MathF.Min(hard, hardY - 0.002f);
+            else
+            {
+                // A foot about to land (down a step, the hips still high) brings its limit in over the last 80 % of its
+                // swing, so the hips are down to it at touch-down instead of dropping on contact.
+                var near = Math.Clamp((_feet[s].Progress - 0.2f) / 0.8f, 0f, 1f);
+                hard = MathF.Min(hard, hardY - 0.002f + (1f - near * near * (3f - 2f * near)) * 0.15f * _legLength);
+            }
         }
 
         var wantY = Math.Clamp(MathF.Min(soft - p.PelvisDrop + _sample.PelvisBob * w, soft - 0.002f), _restHips.Y - 0.5f * _legLength, _restHips.Y);
-        _hipsY = delta > 0f && _hipsSet ? _hipsY + (wantY - _hipsY) * Blend(delta, 0.05f) : wantY;
+        // The body climbing a step (or snapping down one) moves the rig at once: the hips stay where they were in the
+        // world and ease to their new height below. (A body rising or sinking smoothly carries them.)
+        var bodyY = _body!.GlobalPosition.Y;
+        if (_hipsSet && MathF.Abs(bodyY - _lastBodyY) > MaxHipsSpeed * delta)
+            _hipsY -= bodyY - _lastBodyY;
+        _lastBodyY = bodyY;
+        // Rising, at most MaxHipsSpeed: a trailing leg let go (the top of stairs) would otherwise straighten in a jerk.
+        // Sinking is not limited, so the hips never hold a foot off the ground.
+        _hipsY = delta > 0f && _hipsSet ? _hipsY + MathF.Min((wantY - _hipsY) * Blend(delta, HipsFollow), MaxHipsSpeed * delta) : wantY;
         // In a run's flight (both feet up) the body is a projectile: from take-off the hips rise and fall under gravity
         // over the clock's flight time, so a run's apex is where physics puts it.
         if (p.DutyFactor < 0.5f && p.Cadence > 1e-5f && _cycling && !_feet[0].Planted && !_feet[1].Planted && _hipsSet)
@@ -1206,6 +1448,9 @@ public sealed class ProceduralLocomotion3D : Node3D
             // on the heel or ball when the leg is out of reach.
             var flatFoot = TwoBoneIk.FromTo(Vector3.UnitY, normal[s]) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, footYaw[s]);
             var pitch = _virtualFoot[s] ? 0f : _sample.Of((Foot)s).Pitch * w;
+            // A step up or down lands flat (no heel strike: on a tread the heel has nothing to roll over).
+            if (MathF.Abs(_feet[s].Target.Y - _feet[s].From.Y) > 0.03f)
+                pitch = MathF.Min(pitch, 0f);
             if (_feet[s].Planted && !_virtualFoot[s])
             {
                 pitch = PlantedPitch(s, pitch, toAnkle, flatFoot, footYaw[s], hipsRotation);
@@ -1250,9 +1495,14 @@ public sealed class ProceduralLocomotion3D : Node3D
             // stays within the ankle's range; a planted one lies on the ground, whatever that asks.
             var footAngles = FootAngles(s, hipsRotation, hipRotation, knee, flatFoot, pitch);
             // Up on its ball a foot follows the shin sideways (its contact is near its long axis).
+            var swingFlex = Clamp(footAngles.Flex, HumanoidLimits.Get(footBone, JointComponent.Flex));
+            // A swinging foot past the ankle's range is drawn pitched by the excess (toes down, < 0): its pitch is what is
+            // drawn, so its toes clear the ground and its landing rolls on from it.
+            if (!_feet[s].Planted)
+                _pitch[s] += swingFlex - footAngles.Flex;
             pose[footBone] = _feet[s].Planted
                 ? pitch < -10f ? footAngles with { Twist = Clamp(footAngles.Twist, HumanoidLimits.Get(footBone, JointComponent.Twist)) } : footAngles
-                : new JointAngles(Clamp(footAngles.Flex, HumanoidLimits.Get(footBone, JointComponent.Flex)),
+                : new JointAngles(swingFlex,
                     Clamp(footAngles.Abduct, HumanoidLimits.Get(footBone, JointComponent.Abduct)),
                     Clamp(footAngles.Twist, HumanoidLimits.Get(footBone, JointComponent.Twist)));
             pose[s == 0 ? HumanoidBone.LeftToes : HumanoidBone.RightToes] = default;
@@ -1428,9 +1678,14 @@ public sealed class ProceduralLocomotion3D : Node3D
         var ahead = toAnkle.X * forward.X + toAnkle.Z * forward.Z > 0f; // horizontally: a slope tilts forward
         // Uphill a flat foot already takes the slope in dorsiflexion.
         var heelRise = HeelRiseDorsiflexion + MathF.Max(0f, MathF.Asin(Math.Clamp(forward.Y, -1f, 1f)) * Deg);
+        // Ahead, the ankle's own range: the body rising over a foot on the tread above lifts its heel.
+        var (_, _, footBone) = Leg((Foot)s);
+        var dorsiflexion = HumanoidLimits.Get(footBone, JointComponent.Flex).Max - 1f;
         var sign = gaitPitch != 0f ? MathF.Sign(gaitPitch) : ahead ? 1f : -1f;
         if (Fits(gaitPitch))
             return gaitPitch;
+        if (sign > 0f && ahead && Reaches(0f) && !Fits(0f))
+            sign = -1f;
         var low = MathF.Abs(gaitPitch);
         var high = sign < 0f ? 45f : 25f;
         if (!Fits(sign * high))
@@ -1446,15 +1701,17 @@ public sealed class ProceduralLocomotion3D : Node3D
 
         return sign * high;
 
+        bool Reaches(float pitch) => (toAnkle + Rolled(s, pitch, flatFoot)).Length() <= reach;
+
         bool Fits(float pitch)
         {
             var to = toAnkle + Rolled(s, pitch, flatFoot);
             if (to.Length() > reach)
                 return false;
-            if (ahead || pitch > 0f)
+            if (pitch > 0f)
                 return true;
             var (hip, knee) = SolveLeg(s, to, hipsRotation, footYaw);
-            return FootAngles(s, hipsRotation, hip, knee, flatFoot, pitch).Flex <= heelRise;
+            return FootAngles(s, hipsRotation, hip, knee, flatFoot, pitch).Flex <= (ahead ? dorsiflexion : heelRise);
         }
     }
 

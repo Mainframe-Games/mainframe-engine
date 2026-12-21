@@ -85,6 +85,21 @@ public class AnimationChecksTests
     }
 
     [Fact]
+    public void AGroundFunctionMeasuresFeetOnARamp()
+    {
+        // The character crouches 20 cm onto a ramp that rises forward 10 cm a metre from 25 cm below the start's floor.
+        var json = Script("""{ "t": 0, "pose": "stand" }, { "t": 1, "hips": { "y": -0.2 } }""");
+        static float Ramp(float x, float z) => -0.25f + 0.1f * z;
+
+        var (flat, _) = Check(json);
+        var (ramp, _) = Check(json, o => o with { Ground = Ramp });
+
+        Assert.Contains(flat.Findings, f => f.Check == "ground");
+        Assert.DoesNotContain(ramp.Findings, f => f.Check == "ground");
+        Assert.False(ramp.HasErrors, ramp.ToText());
+    }
+
+    [Fact]
     public void AFootSlidingOnTheGroundAndHipsDriftAreWarnings()
     {
         var json = Script("""{ "t": 0, "pose": "stand" }, { "t": 1, "hips": { "x": 0.1 } }""");

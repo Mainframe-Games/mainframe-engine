@@ -4,10 +4,11 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 
 /// <summary>
 /// G1g.1: <see cref="ProceduralLocomotion3D"/> rendered. The skinned character (<c>character.glb</c>, no clip playing) walks
-/// up a 15° ramp; a box robot of <see cref="Node3D"/> joints (no skeleton) walks beside it on the flat. A low sun casts
-/// cascaded shadows, so planted feet meet their shadows. Seen from the side at <see cref="WalkFrame"/> (fixed 60 Hz, so
-/// every run shows the same step). Self-checks: both rigs bound, the character climbed onto the ramp, the robot walked,
-/// and every planted foot is on its surface.
+/// up a 15° ramp; a box robot of <see cref="Node3D"/> joints (no skeleton) walks beside it on the flat; behind them a second
+/// character climbs stairs (G1g.2b: 17 cm risers, 28 cm treads). A low sun casts cascaded shadows, so planted feet meet
+/// their shadows. Seen from the side at <see cref="WalkFrame"/> (fixed 60 Hz, so every run shows the same step).
+/// Self-checks: every rig bound, the character climbed onto the ramp, the climber up the stairs, the robot walked, and
+/// every planted foot is on its surface (a climber's sole on its tread).
 /// </summary>
 public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host)
 {
@@ -15,6 +16,11 @@ public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host
 
     private ProceduralLocomotion3D _character = null!;
     private ProceduralLocomotion3D _robot = null!;
+    private ProceduralLocomotion3D _climber = null!;
+
+    // The stairs: a lane at x = −1.8, eight steps up from z = 2.
+    private const float StairsX = -1.8f, StairsHalfWidth = 0.7f, StairsStart = 2f, Rise = 0.17f, Tread = 0.28f;
+    private const int StairCount = 8;
     private Vector3 _robotStart;
     private bool _checked;
 
@@ -28,6 +34,14 @@ public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host
         Block(ground, "Floor", new Vector3(0, -0.5f, 3), new Vector3(14, 1, 16), default, Plain(170, 175, 165));
         // A 15° ramp up from z = 2 under the character's lane (x = 0), a solid wedge as in the Demo's hill.
         Block(ground, "Ramp", new Vector3(0, -1.156f, 5.416f), new Vector3(1.6f, 4, 6), new Vector3(-15, 0, 0), Plain(190, 170, 140));
+        for (var i = 1; i <= StairCount; i++)
+        {
+            var from = StairsStart + (i - 1) * Tread;
+            const float end = 10f;
+            Block(ground, $"Stair{i}", new Vector3(StairsX, i * Rise / 2f, (from + end) / 2f), new Vector3(2f * StairsHalfWidth, i * Rise, end - from),
+                default, Plain(i % 2 == 0 ? 175 : 160, 160, 150));
+        }
+
         scene.AddChild(ground);
 
         var model = ResourceLoader.Load<PackedScene>(SkinnedScene.CharacterPath);
@@ -35,10 +49,17 @@ public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host
         var instance = model.Instantiate<Node3D>();
         instance.Name = "Model";
         walker.AddChild(instance);
-        model.Release();
         _character = new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Model/Armature" };
         walker.AddChild(_character);
         scene.AddChild(walker);
+
+        var climber = Body("Climber", new Vector3(StairsX, 0, 0.6f));
+        var climberModel = model.Instantiate<Node3D>();
+        climberModel.Name = "Model";
+        climber.AddChild(climberModel);
+        _climber = new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Model/Armature" };
+        climber.AddChild(_climber);
+        scene.AddChild(climber);
 
         var robot = Body("Robot", new Vector3(1.4f, 0, -1.8f)); // two metres behind, so neither hides the other
         robot.RotationDegrees = new Vector3(0, 180, 0); // the robot faces −Z: start it facing the walk
@@ -63,6 +84,7 @@ public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host
         robot.AddChild(_robot);
         scene.AddChild(robot);
         _robotStart = robot.Position;
+        model.Release();
     }
 
     private static Walker Body(string name, Vector3 at)
@@ -124,12 +146,13 @@ public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host
         {
             _character.SetDirection(Vector3.UnitZ);
             _robot.SetDirection(Vector3.UnitZ);
+            _climber.SetDirection(Vector3.UnitZ);
         }
 
         if (gameTime.FrameCount != WalkFrame)
             return;
         _checked = true;
-        foreach (var legs in new[] { _character, _robot })
+        foreach (var legs in new[] { _character, _robot, _climber })
         {
             if (legs.ConfigurationWarning is { } warning)
                 Fail($"{legs.ParentNode3D!.Name}: {warning}");
@@ -138,14 +161,27 @@ public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host
                 if (!legs.IsFootPlanted(foot))
                     continue;
                 var planted = legs.PlantedPosition(foot);
-                var surface = planted.Z > 2f && MathF.Abs(planted.X) < 0.8f ? MathF.Min((planted.Z - 2f) * MathF.Tan(15f * MathF.PI / 180f), 1.55f) : 0f;
+                var surface = planted.Z > 2f && MathF.Abs(planted.X) < 0.8f ? MathF.Min((planted.Z - 2f) * MathF.Tan(15f * MathF.PI / 180f), 1.55f)
+                    : MathF.Abs(planted.X - StairsX) < StairsHalfWidth ? StairHeight(planted.Z) : 0f;
                 if (MathF.Abs(planted.Y - surface) > 0.03f)
                     Fail($"{legs.ParentNode3D!.Name}'s planted {foot} foot is at {planted}, {planted.Y - surface:0.000} m off its surface");
+                // A climber's whole sole (heel to toe tip) is on the tread under its ankle.
+                if (legs == _climber && legs.Rig is { } rig)
+                {
+                    var ankle = rig.SpaceTransform.TransformPoint(rig.GetJointGlobalPose(rig.GetRigBone(foot == Foot.Left ? HumanoidBone.LeftFoot : HumanoidBone.RightFoot)).Origin);
+                    var toes = rig.SpaceTransform.TransformPoint(rig.GetJointGlobalPose(rig.GetRigBone(foot == Foot.Left ? HumanoidBone.LeftToes : HumanoidBone.RightToes)).Origin);
+                    var tip = toes + (toes - ankle) * 0.25f;
+                    var heel = ankle - (toes - ankle) * 0.25f;
+                    if (StairHeight(heel.Z) != surface || StairHeight(tip.Z) != surface)
+                        Fail($"the climber's planted {foot} foot spans a step's edge (heel z {heel.Z:0.000}, toe tip z {tip.Z:0.000})");
+                }
             }
         }
 
         if (_character.ParentNode3D!.GlobalPosition.Y < 0.15f)
             Fail($"the character did not climb onto the ramp ({_character.ParentNode3D.GlobalPosition})");
+        if (_climber.ParentNode3D!.GlobalPosition.Y < 2f * Rise - 0.02f)
+            Fail($"the climber did not climb the stairs ({_climber.ParentNode3D.GlobalPosition})");
         if (Vector3.Distance(_robot.ParentNode3D!.GlobalPosition, _robotStart) < 1.5f)
             Fail($"the robot did not walk ({_robot.ParentNode3D.GlobalPosition})");
     }
@@ -155,6 +191,8 @@ public sealed class ProceduralWalkScene(HostOptions host) : ShadowSceneBase(host
         if (!_checked)
             Fail($"the procedural walk self-check did not run (frame {WalkFrame})");
     }
+
+    private static float StairHeight(float z) => Rise * Math.Clamp(MathF.Floor((z - StairsStart) / Tread) + 1f, 0f, StairCount);
 
     // Gravity and the node's commanded velocity, moved and slid every physics step.
     private sealed class Walker : CharacterBody3D
