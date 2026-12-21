@@ -33,28 +33,34 @@ developing, the full `just test-render` before each push.
 
 ### Phase a: active upper body, impulses and the capture-point stagger (PR 1)
 
-- [ ] a1. `ProceduralLocomotion3D.ApplyImpulse(impulse, position)` and `Mass` (kg, default 70). The horizontal part
+- [x] a1. `ProceduralLocomotion3D.ApplyImpulse(impulse, position)` and `Mass` (kg, default 70). The horizontal part
   becomes a push velocity the node adds to the body's driven velocity (needs `DriveBody` and a `CharacterBody3D`). The
   push decays as a linear inverted pendulum would: with the capture offset (push / ω, ω = √(g / hip height)) inside the
   support of the planted feet, the support catches it (it decays at ω); outside, it carries on until a foot lands under
   it. Verified by: `GaitCoreTests`-style unit tests of the pure capture math (`Balance`: capture offset, support
   distance, decay) without nodes.
-- [ ] a2. Stagger steps: when the capture point is outside the support, the foot on the push's side steps (quickly,
+- [x] a2. Stagger steps: when the capture point is outside the support, the foot on the push's side steps (quickly,
   60 % of a normal step) to land at the capture point; a walking foot's landing moves by the capture offset; the
   planted-foot drag of G1g.1 (`KeepInReach`) becomes a step. Verified by: `ShoveCausesAStagger` (the proposal's
   scenario: 100 N·s on the chest from the side of a walking character: at least one step lands towards the capture
   point, it walks on within 2 s, it never leaves the ground or loses the walk), on the skeleton and on the node robot.
-- [ ] a3. Hit sway: the impulse's height above the hips kicks a damped spring on the spine, chest and head (bending away
+- [x] a3. Hit sway: the impulse's height above the hips kicks a damped spring on the spine, chest and head (bending away
   from the hit, back within about 0.6 s), added to the lean. Verified by: `ShoveSwaysTheUpperBody` (the chest leans
   away from the hit, peaks within 0.3 s, returns to within 2° by 1.5 s).
-- [ ] a4. Active upper body: `Simulator`, an optional `PhysicalBoneSimulator3D` on the skeleton. A hit starts the
+- [x] a4. Active upper body: `Simulator`, an optional `PhysicalBoneSimulator3D` on the skeleton. A hit starts the
   simulation of the physical bones of the spine, chest, neck, head and arms (the pelvis and legs stay the gait's), the
   impulse goes to the body nearest the hit, and the drives pull them to the procedural pose the node wrote. After
   `ReactionTime` (default 1 s) the simulation stops and the node takes those parts back through the inertializer, with
   no jump. Verified by: `ActiveUpperBodyTakesTheHitAndComesBack` (the struck body moves away from the hit, the
   simulation stops after the reaction time, and the recorded clip has no `spike`).
-- [ ] a5. 0 B: `ProceduralLocomotionAllocationTests` shoves its characters. Docs: the shove in
+- [x] a5. 0 B: `ProceduralLocomotionAllocationTests` shoves its characters. Docs: the shove in
   `docs/design/animation.md`, the proposal's build log, README/landing feature line.
+  Built (a1–a5): the push is supported when its capture point is no further off the feet than the body itself (walking,
+  the body is off its support between steps). The struck body takes 1.5× the body's speed change (2× folded the torso).
+  Local drives alone let the test rig's spine sag 30° under gravity, so the chest needs a hold (`HoldStrength` 0.5 on its
+  body, the simulator's at 1): documented on `Simulator`, set in the tests. The hand-back test checks spikes on the upper
+  body only; a standing stagger step reached 1 516°/s at the hip once (the 1 500°/s check), left for phase c's tuning.
+  `Simulator` can be set at run time (it re-binds).
 
 ### Phase b: falls and get-up (PR 2)
 
