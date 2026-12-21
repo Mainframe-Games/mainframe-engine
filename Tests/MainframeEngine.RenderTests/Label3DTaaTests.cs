@@ -13,7 +13,10 @@ namespace MainframeEngine.RenderTests;
 /// </summary>
 public class Label3DTaaTests
 {
-    private const string Size = "320x240";
+    // 640x480 framebuffer pixels on every platform: --size is in points, which the canonical scale multiplies (2 on
+    // macOS, 1 elsewhere), and the glyph pixel counts below are for that size.
+    private static readonly string Size = FormattableString.Invariant(
+        $"{(int)(640 / HostOptions.CanonicalScale)}x{(int)(480 / HostOptions.CanonicalScale)}");
     private const int Supersample = 4;
     private const uint Frame = 60;
     private static readonly string[] RowNames = ["blended", "cutout", "no depth test", "cutout mesh"];
