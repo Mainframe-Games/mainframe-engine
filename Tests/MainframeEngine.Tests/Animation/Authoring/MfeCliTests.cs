@@ -221,6 +221,7 @@ public sealed class MfeCliTests : IDisposable
     [Theory]
     [InlineData("walk", "flat")]
     [InlineData("walk", "slope")]
+    [InlineData("walk", "steps")]
     [InlineData("run", "flat")]
     [InlineData("sneak", "flat")]
     [InlineData("limp", "flat")]
@@ -231,18 +232,18 @@ public sealed class MfeCliTests : IDisposable
         {
             Assert.Equal(style, json.RootElement.GetProperty("clip").GetString());
             Assert.True(json.RootElement.GetProperty("linked").GetBoolean());
+            // Its checks measure the course's ground: no errors and no warnings on any terrain.
+            var checks = json.RootElement.GetProperty("checks");
+            Assert.True(checks.GetProperty("errors").GetInt32() == 0 && checks.GetProperty("warnings").GetInt32() == 0, Output);
         }
 
-        // The clip read back from the library passes the same checks. Warnings too, but for one the checks cannot judge: a
-        // slope (their ground is flat, so the climb reads as a flight; G1g.2b's ground function).
+        // The clip read back from the library passes the same checks. `mfe anim check` has no course: off flat ground its
+        // ground is the start's floor, so only its errors are judged there.
         Assert.Equal(0, Mfe("anim", "check", Library, style, "--model", Model, "--root", "motion", "--json"));
         using var check = JsonDocument.Parse(Output);
         Assert.Equal(0, check.RootElement.GetProperty("errors").GetInt32());
-        var warnings = check.RootElement.GetProperty("findings").EnumerateArray()
-            .Where(f => f.GetProperty("severity").GetString() == "warning")
-            .Where(f => !(f.GetProperty("check").GetString() == "physics" && terrain == "slope"))
-            .ToList();
-        Assert.True(warnings.Count == 0, Output);
+        if (terrain == "flat")
+            Assert.True(check.RootElement.GetProperty("warnings").GetInt32() == 0, Output);
         Assert.Equal(0, Mfe("anim", "list", Library));
         Assert.Contains(style, Output, StringComparison.Ordinal);
     }
@@ -253,7 +254,7 @@ public sealed class MfeCliTests : IDisposable
         Assert.Equal(2, Mfe("anim", "gait", Model));
         Assert.Contains("-o <library> is required", _error.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--style", "hop"));
-        Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--terrain", "stairs"));
+        Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--terrain", "ramp"));
         Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--seconds", "-1"));
         Assert.False(File.Exists(Path.Combine(_root, Library)));
     }

@@ -154,6 +154,13 @@ public sealed record AnimationCheckOptions
     /// <summary>Gravity for the physics check (m/s²).</summary>
     public float Gravity { get; init; } = 9.8f;
 
+    /// <summary>
+    /// The ground's height (metres) at an X, Z of the clip's character space (the rig where the clip starts: Y up, +Z
+    /// forward), relative to the floor the clip starts on: a slope or stairs the clip was recorded on. The <c>ground</c>,
+    /// <c>footSlide</c> and <c>physics</c> checks measure against it. Null: flat, at the rest pose's lowest foot.
+    /// </summary>
+    public Func<float, float, float>? Ground { get; init; }
+
     /// <summary>The options a pose script declares: its root mode and its first and last keys' named poses.</summary>
     public static AnimationCheckOptions ForScript(PoseScript script, float gravity = 9.8f, AnimationCheckTolerances? tolerances = null)
     {
@@ -315,6 +322,21 @@ public static class AnimationChecks
             return float.IsNaN(toe) ? y : MathF.Min(y, toe);
         }
 
+        // The ground under a point (character space): the rest's lowest foot, raised by the options' ground function.
+        private float GroundAt(Vector3 point) =>
+            options.Ground is { } ground && !float.IsNaN(point.X) ? _ground + ground(point.X, point.Z) : _ground;
+
+        // How far a point is above the ground under it.
+        private float Above(Vector3 point) => point.Y - GroundAt(point);
+
+        // The lower of the ankle's and the toes' heights above the ground under each.
+        private float LowAbove(Sample sample, HumanoidBone foot, HumanoidBone toes)
+        {
+            var y = Above(sample.Points[(int)foot]);
+            var toe = sample.Points[(int)toes];
+            return float.IsNaN(toe.Y) ? y : MathF.Min(y, Above(toe));
+        }
+
         // ── Runs of failing samples → findings ──────────────────────────────
 
         private sealed class Runs
@@ -348,9 +370,10 @@ public static class AnimationChecks
             {
                 foreach (var bone in GroundBones)
                 {
-                    var y = _samples[i].Points[(int)bone].Y;
-                    if (!float.IsNaN(y) && y < _ground - _tol.Ground)
-                        runs.Add(bone.ToString(), i, _samples[i].Time, _ground - y);
+                    var point = _samples[i].Points[(int)bone];
+                    var below = -Above(point);
+                    if (!float.IsNaN(point.Y) && below > _tol.Ground)
+                        runs.Add(bone.ToString(), i, _samples[i].Time, below);
                 }
             }
 
@@ -407,7 +430,7 @@ public static class AnimationChecks
 
         private bool InContact(int i, HumanoidBone foot, HumanoidBone toes)
         {
-            var height = Low(_samples[i], foot, toes) - _ground;
+            var height = LowAbove(_samples[i], foot, toes);
             if (height > _tol.ContactHeight)
                 return false;
             var a = Math.Max(0, i - 1);
@@ -708,8 +731,8 @@ public static class AnimationChecks
             {
                 // A foot on its heel (toes up at a strike) is down too, though its ankle and toes are above contact height.
                 var flying = i < _samples.Count &&
-                             MathF.Min(Low(_samples[i], HumanoidBone.LeftFoot, HumanoidBone.LeftToes), _samples[i].Heels[0].Y) - _ground > _tol.ContactHeight &&
-                             MathF.Min(Low(_samples[i], HumanoidBone.RightFoot, HumanoidBone.RightToes), _samples[i].Heels[1].Y) - _ground > _tol.ContactHeight;
+                             MathF.Min(LowAbove(_samples[i], HumanoidBone.LeftFoot, HumanoidBone.LeftToes), Above(_samples[i].Heels[0])) > _tol.ContactHeight &&
+                             MathF.Min(LowAbove(_samples[i], HumanoidBone.RightFoot, HumanoidBone.RightToes), Above(_samples[i].Heels[1])) > _tol.ContactHeight;
                 if (flying && start < 0)
                     start = Math.Max(0, i - 1);
                 if (flying || start < 0)

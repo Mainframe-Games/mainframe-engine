@@ -61,7 +61,7 @@ classDiagram
     }
     class CharacterBody3D {
         +Vector3 Velocity, UpDirection
-        +float FloorMaxAngle, FloorSnapLength, SafeMargin
+        +float FloorMaxAngle, FloorSnapLength, MaxStepHeight, SafeMargin
         +bool FloorStopOnSlope
         +MoveAndSlide() bool
         +ApplyRootMotion(AnimationPlayer)
@@ -304,7 +304,16 @@ Neither library ships a character controller, so it is the engine's. Call `MoveA
 4. **Stop on slope**: standing on a floor with no sideways intent (only gravity) doesn't slide down it
    (`FloorStopOnSlope`).
 5. **Snap**: if the body was on the floor, is no longer, and isn't moving up, it is pulled down up to
-   `FloorSnapLength` (0.1 m / 1 px) onto floor geometry — sticks to slopes and small steps down.
+   `FloorSnapLength` (0.1 m / 1 px) onto floor geometry — sticks to slopes and small steps down (3D: up to
+   `MaxStepHeight` when that is longer, so it walks down stairs).
+
+**Steps (3D, G1g.2b):** `CharacterBody3D.MaxStepHeight` (default 0: off) climbs a step up to that height, as Unreal's
+`StepUp`/`MaxStepHeight` and Jolt's `WalkStairs` do. When a slide on (or just off) the floor hits a wall that is not a
+ceiling, the body is swept up (as far as the space above allows), forward by what is left of the move (at least 2 cm),
+and down; it stays there if that lands on walkable floor no higher than `MaxStepHeight` above the floor it left, and
+otherwise slides as before. Landing on a step's edge (the capsule's round bottom touching the nosing) counts as
+floor when walkable ground is found 5 cm further on, away from the body (Unreal's perching): such contacts never flicker
+the body off the floor. A steep slope is not a step: stepping leaves it as it was.
 6. On the floor, vertical velocity gained by sliding along it is dropped (walking up a slope and stopping doesn't
    launch the body); a jump (upward `Velocity`) is kept.
 7. **Settle (3D, ADR 0128)**: when a sweep or the snap found the floor, the body is moved onto exactly one margin from
@@ -400,7 +409,8 @@ sleep; layer/mask semantics (incl. runtime changes on resting bodies); gravity s
 area-vs-area and sleep signals (ordering, main thread, removal and `QueueFree` mid-dispatch); joints and ragdolls
 ([Physics joints → Tests](physics-joints.md#tests)); queries (rays, shape casts, overlaps,
 concave/height-map shapes, every shape type with scale); `MoveAndSlide` (floor, walls, 30° slopes, steep slopes,
-ceilings, snap down a 5 cm step, recovery, pushing crates); interpolation (exact lerp, physics pose in
+ceilings, snap down a 5 cm step, stairs up and down with `MaxStepHeight`, a step too high stays a wall, recovery,
+pushing crates); interpolation (exact lerp, physics pose in
 `OnPhysicsProcess`, teleport, pause); serialization round-trips of every body and shape; server lifecycle; debug
 draw; the fixed-step hooks; allocation gates (3D and 2D). Render tests: `physics` (frames 30 and 150),
 `physics-debug` (collision shapes) and `physics-joints` goldens and a determinism check (deterministic solver, one thread). See
@@ -417,7 +427,8 @@ draw; the fixed-step hooks; allocation gates (3D and 2D). Render tests: `physics
 - Kinematic/character moves made outside `OnPhysicsProcess` reach queries only after the next step.
 - Resting bodies settle up to 1 cm into what they rest on (Jitter2's `ContactData.Contact.AllowedPenetration` is a
   1 cm constant); Godot's margin is about a millimetre.
-- `MoveAndSlide` doesn't climb steps (only snaps down) and has no constant-speed-on-slopes option.
+- `MoveAndSlide` climbs steps only in 3D with `MaxStepHeight` set (2D snaps down only), and has no
+  constant-speed-on-slopes option.
 - `HeightMapShape3D` is a triangle mesh (memory grows with the map). Jitter2's sweeps have a few-millimetre tolerance.
 - `DebugLinesRenderer` draws one batch per frame (one viewport); editor views will need per-call buffer offsets.
 - Spaces of sub-viewports are released once the viewport left the tree and has no bodies.
