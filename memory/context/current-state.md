@@ -25,6 +25,9 @@ changes merged since then are in `just state-pending`.
   12 the cloud field; per-shader global parameters sit in the material set (ADR 0308).
 - **Lights:** unshadowed omni/spot lights are clustered (16×9×24 froxels, CPU-binned; ADR 0306); the lights UBO holds
   the shadow casters. Omni/spot lights default to `CastsShadows = false` (directional true; v1 scenes migrate).
+- **Procedural locomotion (G1g):** walkers update as a crowd on the job workers with a level of detail (`UseJobs`,
+  `Detail`); walkers that can fall (with a `Simulator`) update on their own. Motion matching supports 100STYLE, but
+  the engine ships none of it (games download it and build their own database, about 21 MB per 100k frames).
 - **Particles:** `GpuParticles3D`/`2D` run on the GPU by default; `SimulationTarget.Cpu` is for readback and headless.
 - **Solution:** `MainframeEngine.slnx` (no `.sln`). Everything local goes through `just` (see AGENTS.md).
 - **Tests:** thousands of engine and Demo unit tests (editor and video tests are in the editor repo); ~200 render tests
