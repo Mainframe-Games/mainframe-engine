@@ -4,7 +4,7 @@
 [Decisions for the owner](#decisions-for-the-owner).
 **Milestone:** Studio (2.0); VST3 in Studio VST3 (after 2.0).
 **Related:** In-game editor and Agent-first tooling (proposals, not yet in the repo),
-[ECS migration](ecs-migration.md) (#355), [Editor phase-out](editor-phase-out.md) (ADR 0291),
+ECS migration (#355), [Editor phase-out](editor-phase-out.md) (ADR 0291),
 [Adaptive music](../adaptive-music.md) (ADR 0196), the editor repo's `music-editor.md`, `music-effects.md`,
 `wavetable-synth.md` and ADRs 0145–0148, 0192, 0193, 0195.
 
@@ -31,6 +31,13 @@ is not the main flow (owner, 2026-12-21).
   ships in an export. `MainframeGame.props` references it only in Debug when the project opts in.
 - **It replaces "Mainframe Music"**, the separate app planned in Phase 2 of the editor phase-out. That phase becomes
   "move Music into the package"; Video keeps its own plan.
+
+## Problem
+
+Music for the games is written in Music mode of `mainframe-editor`, a separate app whose Game mode is frozen (ADR 0291)
+and which is being phased out. The phase-out planned a third repo and app, Mainframe Music, just to keep the DAW. The
+owner works through agents now and wants to say "let me work on this song" and have the song open for editing straight
+from the game project, with no separate app or install, and only in projects that want it.
 
 ## What the DAW is today (audit)
 
