@@ -275,7 +275,34 @@ Built (phase f): `MatchLegs` gives the clip's swing (height and sideways path, s
 and pelvis height (lower than the gait's only, by at most 4 % of the leg). The step timing stays the feet's clock. Two
 tries at clip-timed steps slid, so the clip's contact marks only find its swings: lifting on its marks left planted
 feet behind after switches (0.2 m), and easing the clock to its phase put toes into stair risers. A limp's uneven
-timing is therefore not carried. Video: `~/Desktop/g1g4-legs.mp4` (40 s).
+timing is therefore not carried (phase g carries it another way). Video: `~/Desktop/g1g4-legs.mp4` (40 s).
+
+### Phase g: a style's uneven step timing with `MatchLegs` (PR 7, #470; the owner, 2026-12-22)
+
+Phase f's video showed LimpRight with and without `MatchLegs` looking the same: the limp is mostly its uneven steps,
+and phase f did not carry them.
+
+- [x] g1. The database measures each clip's step asymmetry from its contact marks when it loads
+  (`MotionDatabase.StepAsymmetry`): the share of a cycle the right foot strikes later than half a cycle after the left,
+  as the median over the clip's clean cycles. It is 0 unless the clip has 8 clean cycles, half its cycles are clean, and
+  the quartiles agree on the side. The file format is unchanged, since the contacts were already stored.
+  `mfe anim motiondb describe` prints it per clip.
+- [x] g2. With `MatchLegs`, the playing clip's asymmetry becomes the gait's `GaitParameters.StrikeShift`, scaled by the
+  match weight. The core moves it at most 0.3 cycles per cycle, so a switch of clips never restarts a step. The clip's
+  contact marks still do not lift or land feet: the node's clock, foot locks and ground probes are as before.
+- [x] g3. Even timing on stairs: while the drive slows for steep ground, or a step edge is ahead, the shift goes to 0.
+  Uneven steps put toes into risers (phase f found the same with clip-timed steps).
+- [x] g4. Tests, outcomes only: the measure (right, mirrored, even, too short, reload); a database recorded from a
+  limping gait gives uneven time down per leg with `MatchLegs` and even without, with no slide; ramp and bumps, stairs,
+  the shove and the 200-walker 0 B run also run on the uneven database; the core's shift never restarts a step.
+- [x] g5. Locally, not committed: `~/Desktop/g1g4-limp-timing.mp4`, LimpRight upper body only beside LimpRight with
+  `MatchLegs`, flat then a 9° ramp.
+
+Built (phase g): measured on 100STYLE, LimpRight's two clips come to +0.089 and +0.100 (mirrored −0.094, −0.097), and
+the other seven takes to 0. In the video's run the share of the time each foot is down, left/right: with `MatchLegs`
+0.740/0.571 on the flat and 0.755/0.559 on the ramp; upper body only 0.668/0.640 and 0.660/0.654. Not carried: a
+different step length per leg, and the clip's cadence and duty. A one-sided style mirrored under the same tag limps on
+both sides in turn, so build such a style unmirrored.
 
 Total: about 6–7 weeks of work, plus the owner's review of phase e's video.
 

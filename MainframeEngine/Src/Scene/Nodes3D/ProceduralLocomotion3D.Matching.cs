@@ -5,8 +5,8 @@ namespace MainframeEngine;
 // Motion matching (G1g.4c): with a Database, the walker plays the frames whose features best match where it is going and
 // where its feet are, searched every SearchInterval. The feet stay the node's own (planted where the ground is, stepping on
 // stairs, catching shoves), and the clip plays in time with their clock; the clip gives the pelvis's turn and tilt and the
-// upper body. With MatchLegs (G1g.4f) the clip drives the legs too: the gait's clock follows the clip's steps (its contact
-// marks), a swinging foot follows the clip's ankle and the pelvis its height, while the node still locks planted feet,
+// upper body. With MatchLegs (G1g.4f) the clip drives the legs too: the gait's steps are as uneven as the clip's (its measured
+// step asymmetry, G1g.4g), a swinging foot follows the clip's ankle and the pelvis its height, while the node still locks planted feet,
 // probes landings on the real ground and sizes strides to the body's speed. A switch of frames is hidden by the inertializer (the upper body) and a decaying offset (the pelvis, which
 // the legs are solved under). Pure fields and arrays between Capture and Show: it runs on the job workers with the rest of
 // the pose maths, and allocates nothing.
@@ -51,6 +51,7 @@ public sealed partial class ProceduralLocomotion3D
     private float _matchedHipsY; // the clip's hips height (canonical offset from rest)
     private readonly float[] _clipRaise = new float[2]; // a swinging foot's height over its lift-off to landing line, from the clip
     private readonly Vector3[] _clipSide = new Vector3[2]; // and its sideways step off that line (world)
+    private bool _steep; // the drive is slowing for stairs or a steep ramp
 
     /// <summary>
     /// A motion database to play (G1g.4; <c>mfe anim motiondb build</c>): while the walker moves in a style the database
@@ -85,8 +86,8 @@ public sealed partial class ProceduralLocomotion3D
     public float SwitchMargin { get; set; } = 0.1f;
 
     /// <summary>
-    /// The database drives the legs too (G1g.4f): the steps keep the clip's timing (the gait's clock follows its contact
-    /// marks), a swinging foot follows the clip's ankle (its height and sideways path), and the pelvis takes the clip's
+    /// The database drives the legs too (G1g.4f): the steps are as uneven as the clip's (its
+    /// <see cref="MotionDatabase.StepAsymmetry"/> shifts the gait's clock; even on stairs), a swinging foot follows the clip's ankle (its height and sideways path), and the pelvis takes the clip's
     /// height where it is lower than the gait's (a crouch, a dip). The node still locks planted feet, lands them on the real
     /// ground (ramps, kerbs, stairs) and sizes strides to the body's speed and turn; reactions, injury and the Far level of
     /// detail go back to the gait. Off: the clip drives the pelvis's turn and the upper body only, over the gait's legs.

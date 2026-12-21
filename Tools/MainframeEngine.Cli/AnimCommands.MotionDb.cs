@@ -209,7 +209,8 @@ internal static partial class AnimCommands
         output.WriteLine($"Weights: trajectory {F(w.Trajectory)}, facing {F(w.Facing)}, foot position {F(w.FootPosition)}, " +
                          $"foot velocity {F(w.FootVelocity)}, hip velocity {F(w.HipVelocity)}.");
         foreach (var clip in database.Clips)
-            output.WriteLine($"  {clip.Name}  [{clip.Tag}]  frames {clip.Start}–{clip.Start + clip.Count - 1} ({F(clip.Count / database.FrameRate, "0.00")} s)");
+            output.WriteLine($"  {clip.Name}  [{clip.Tag}]  frames {clip.Start}–{clip.Start + clip.Count - 1} ({F(clip.Count / database.FrameRate, "0.00")} s)" +
+                             $"  step asymmetry {F(database.StepAsymmetry(clip.Start), "+0.000;-0.000;0.000")}");
         return 0;
     }
 
@@ -230,6 +231,7 @@ internal static partial class AnimCommands
             w.WriteNumber("start", clip.Start);
             w.WriteNumber("count", clip.Count);
             w.WriteBoolean("mirrored", clip.Mirrored);
+            w.WriteNumber("stepAsymmetry", MathF.Round(database.StepAsymmetry(clip.Start), 3));
             w.WriteEndObject();
         }
 
