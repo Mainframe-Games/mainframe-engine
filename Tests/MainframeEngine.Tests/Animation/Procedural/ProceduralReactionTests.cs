@@ -36,6 +36,8 @@ public class ProceduralReactionTests
         Assert.Equal(MathF.Exp(-omega * Balance.UnsupportedDecay), Balance.Settle(push, omega, false, 1f).X, 1e-5f);
     }
 
+    // Outcomes, not numbers tuned to the solver (the owner, 2026-12-21: Jolt replaces Jitter2 in engine 2.0): a foot steps
+    // towards the push, it recovers within a few steps, it walks on, both feet are never off the ground at once.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -44,30 +46,33 @@ public class ProceduralReactionTests
         using var scene = new GaitScene(robot);
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(2.5f);
-        var walking = scene.Body.Velocity.Z;
+        var walking = scene.Body.Velocity;
         var before = scene.Body.GlobalPosition;
+        var widestBefore = scene.Plants.Max(p => p.Position.X - before.X);
         scene.ResetMeasures();
 
         // From the character's right (−X), at the chest: the push is to its left (+X).
         scene.Legs.ApplyImpulse(new Vector3(Shove, 0f, 0f), before + new Vector3(-0.2f, 1.35f, 0f));
-        var staggered = false;
         var shovedAt = scene.Time;
-        scene.Run(2f, () => staggered |= scene.Legs.IsStaggering);
-        var settled = scene.Body.GlobalPosition;
-        scene.Run(0.5f);
+        var lastStaggering = -1f;
+        scene.Run(3f, () =>
+        {
+            if (scene.Legs.IsStaggering)
+                lastStaggering = scene.Time;
+        });
 
-        // Steps land towards the capture point: the feet planted after the shove reach further left than the walk's track.
-        var plants = scene.Plants.Where(p => p.Time > shovedAt).ToList();
-        var widest = plants.Max(p => p.Position.X - before.X);
-        Assert.True(staggered, "the shove never put the capture point outside the feet");
-        Assert.True(widest > 0.3f, $"no step went towards the push: the widest landing is {widest:0.00} m left of the walk's line");
-        Assert.True(settled.X - before.X > 0.2f, $"the body moved {settled.X - before.X:0.00} m with the shove");
+        // A foot steps towards the push, and the body goes with it.
+        Assert.True(lastStaggering > 0f, "the shove never made the feet step");
+        var widest = scene.Plants.Max(p => p.Position.X - before.X);
+        Assert.True(widest > widestBefore, $"no step went towards the push ({widest:0.00} m, the walk's widest {widestBefore:0.00} m)");
+        Assert.True(scene.Body.GlobalPosition.X > before.X, "the body did not move with the push");
 
-        // Walking on within 2 s: the push is gone and the body walks straight at its old speed, on its feet throughout.
-        Assert.True(scene.Legs.PushVelocity.Length() < 0.05f, $"push still {scene.Legs.PushVelocity.Length():0.00} m/s after 2 s");
+        // It recovers within four steps and walks on the way it was going; never both feet off the ground.
+        var steps = scene.Plants.Count(p => p.Time > shovedAt && p.Time <= lastStaggering);
+        Assert.True(steps <= 4, $"{steps} steps to catch the shove");
         Assert.False(scene.Legs.IsStaggering);
-        Assert.Equal(walking, scene.Body.Velocity.Z, 0.1f);
-        Assert.True(MathF.Abs(scene.Body.Velocity.X) < 0.05f, $"still drifting {scene.Body.Velocity.X:0.00} m/s sideways");
+        var now = scene.Body.Velocity with { Y = 0f };
+        Assert.True(Vector3.Dot(Vector3.Normalize(now), Vector3.Normalize(walking with { Y = 0f })) > 0.95f, $"walking {now} after the shove, {walking} before");
         Assert.Equal(0, scene.FramesInTheAir);
     }
 
@@ -95,9 +100,10 @@ public class ProceduralReactionTests
         });
 
         var start = scene.Time - 1.5f;
-        Assert.True(peak > 0.08f, $"the head moved {peak:0.000} m away from the hit");
-        Assert.True(peakAt - start < 0.3f, $"the sway peaked {peakAt - start:0.00} s after the hit");
-        Assert.True(scene.Legs.Sway.Length() < 2f, $"still swayed {scene.Legs.Sway} degrees after 1.5 s");
+        // The upper body bends away from the hit at once and is upright again within the window.
+        Assert.True(peak > 0.03f, $"the head moved {peak:0.000} m away from the hit");
+        Assert.True(peakAt - start < 0.5f, $"the sway peaked {peakAt - start:0.00} s after the hit");
+        Assert.True(scene.Legs.Sway.Length() < 5f, $"still swayed {scene.Legs.Sway} degrees after 1.5 s");
     }
 
     // The head over the hips in the hips' frame (the pelvis' own lean and the body's move taken out), and the push in it.
@@ -150,9 +156,9 @@ public class ProceduralReactionTests
 
         var swing = 0f;
         scene.Run(0.4f, () => swing = MathF.Max(swing, (chest.GlobalPosition - hipsBody.GlobalPosition - rest).X));
-        Assert.True(swing > 0.05f, $"the struck chest swung {swing:0.000} m with the hit");
+        Assert.True(swing > 0.01f, $"the struck chest swung {swing:0.000} m with the hit"); // it moves with the hit: no size asked
 
-        // Held again after the reaction time, and handed back through the inertializer: no spike.
+        // Held again after the reaction time, and handed back through the inertializer: no visible pop (the checks' spike).
         var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
         scene.Run(scene.Legs.ReactionTime - 0.45f); // to just before the hand-back
         recorder.Capture(scene.Time);

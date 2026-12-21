@@ -26,6 +26,14 @@ an ECS (2026-12-21): the look of the Rockstar games, reactive rather than canned
 - Grabbing a wound, bracing against walls, hands out when falling: a follow-up once the owner has seen phase c.
 - An ECS: the owner, 2026-12-21: the node tree stays.
 
+## Test rule
+
+Engine 2.0 replaces Jitter2 with Jolt (the owner, 2026-12-21), so every G1g.3 test checks an outcome, not a pose or a
+number tuned to the solver: "a foot steps towards the push", "it recovers within four steps", "both feet are never off the
+ground at once", "a shove knocks it down", "it stands with both feet planted after getting up", "no visible pop" (the
+checks' `spike`). No exact joint angles, body positions or tight tolerances. Pure math the engine owns (`Balance`) may be
+tested exactly.
+
 ## Steps
 
 Three phases, one PR each, stacked. Every phase passes the gates in `.agents/workflow.md`; render tests filtered while
