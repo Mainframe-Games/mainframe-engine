@@ -26,7 +26,7 @@ internal static class MfeCli
 
     internal static readonly IReadOnlySet<string> Flags = new HashSet<string>(StringComparer.Ordinal)
     {
-        "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--help", "-h",
+        "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--mirror", "--help", "-h",
     };
 
     public static int Run(string[] args, TextWriter output, TextWriter error)

@@ -32,6 +32,9 @@ public static class FileExtensions
     /// <summary>A light-probe bake's coefficients (<c>x.mfprobes</c>, the data file of <c>x.mfres</c>).</summary>
     public const string LightProbes = ".mfprobes";
 
+    /// <summary>A motion database's frames (<c>x.mfmotiondb</c>, the data file of <c>x.mfres</c>, G1g.4).</summary>
+    public const string MotionDatabase = ".mfmotiondb";
+
     /// <summary>A surface shader's build lock (<c>x.slang.mfspvlock</c>: source hash and dependencies).</summary>
     public const string ShaderLock = ".mfspvlock";
 

@@ -249,6 +249,36 @@ public sealed class MfeCliTests : IDisposable
     }
 
     [Fact]
+    public void MotionDbBuildsFromRecordedGaitsAndDescribesIt()
+    {
+        const string database = "Assets/Characters/hero_motion.mfres";
+        Assert.True(Mfe("anim", "gait", Model, "-o", Library, "--style", "walk", "--seconds", "2") == 0, Output);
+        Assert.True(Mfe("anim", "gait", Model, "-o", Library, "--style", "run", "--seconds", "2") == 0, Output);
+        Assert.True(Mfe("anim", "motiondb", "build", Library + ":walk,run", "--model", Model, "-o", database, "--mirror",
+            "--credit", "Recorded from the procedural walker", "--json") == 0, Output);
+        using (var json = JsonDocument.Parse(Output))
+        {
+            var root = json.RootElement;
+            Assert.Equal(4, root.GetProperty("clips").GetArrayLength()); // walk and run, each mirrored too
+            Assert.True(root.GetProperty("frames").GetInt32() > 4 * 100);
+            Assert.Equal(0, root.GetProperty("skipped").GetArrayLength());
+        }
+
+        Assert.True(File.Exists(Path.Combine(_root, "Assets", "Characters", "hero_motion" + FileExtensions.MotionDatabase)));
+        ResourceLoader.ClearCache();
+        Assert.Equal(0, Mfe("anim", "motiondb", "describe", database));
+        Assert.Contains("Credit: Recorded from the procedural walker", Output, StringComparison.Ordinal);
+        Assert.Contains("walk (mirrored)", Output, StringComparison.Ordinal);
+        Assert.Contains("[walk]", Output, StringComparison.Ordinal);
+        Assert.Contains("[run]", Output, StringComparison.Ordinal);
+
+        Assert.Equal(2, Mfe("anim", "motiondb", "build", Library, "--model", Model));
+        Assert.Equal(2, Mfe("anim", "motiondb", "build", "--model", Model, "-o", database));
+        Assert.Equal(2, Mfe("anim", "motiondb", "fly"));
+        Assert.NotEqual(0, Mfe("anim", "motiondb", "build", Library + ":hop", "--model", Model, "-o", database));
+    }
+
+    [Fact]
     public void GaitOptionsAreChecked()
     {
         Assert.Equal(2, Mfe("anim", "gait", Model));
