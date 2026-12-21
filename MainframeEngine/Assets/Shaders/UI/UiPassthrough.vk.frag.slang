@@ -1,6 +1,6 @@
 // Copies a UI layer (premultiplied, sRGB-encoded) scaled by `factor` (the opacity filter). When compositing onto a
 // swapchain view that encodes sRGB on write, `linearize` converts the colour back to linear so the stored value is
-// unchanged (blending then happens in linear space; see docs/rendering/color-pipeline.md).
+// unchanged (blending then happens in linear space; see docs/design/color-pipeline.md).
 #include "common.slang"
 
 [[vk::binding(0, 0)]] Sampler2D source;

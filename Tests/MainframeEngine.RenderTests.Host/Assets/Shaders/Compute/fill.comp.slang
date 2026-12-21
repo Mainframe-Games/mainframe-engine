@@ -1,4 +1,4 @@
-// Compute render tests (docs/shaders/compute.md): output[i] = seed + 3 i.
+// Compute render tests (docs/design/compute.md): output[i] = seed + 3 i.
 struct Push
 {
     uint count;

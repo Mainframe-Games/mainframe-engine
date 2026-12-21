@@ -1,4 +1,4 @@
-// Canvas items (docs/2d/canvas.md, ADR 0111): the push constants shared by the canvas renderer's default shaders and
+// Canvas items (docs/design/canvas.md, ADR 0111): the push constants shared by the canvas renderer's default shaders and
 // every canvas surface shader (ADR 0237), mirroring Godot 4.7's canvas.glsl data (world/canvas/screen transforms,
 // modulation).
 //

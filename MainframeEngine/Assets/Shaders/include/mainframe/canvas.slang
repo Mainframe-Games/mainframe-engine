@@ -7,7 +7,7 @@
 //
 // `struct Material` (optional) holds the parameters, with their defaults as literal initializers, and the render modes
 // as attributes on the struct; `struct Varyings` (optional) the values vertex passes to fragment. Positions are canvas
-// pixels; matrices are the C# values: transform with mul(v, M). See docs/2d/canvas.md#canvas-shaders.
+// pixels; matrices are the C# values: transform with mul(v, M). See docs/design/canvas.md#canvas-shaders.
 module mainframe_canvas;
 
 __exported import mainframe.math;

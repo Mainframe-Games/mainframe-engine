@@ -1,4 +1,4 @@
-// GPU instance source render tests (docs/shaders/compute.md#gpu-instance-sources): appends every instance i of `all` with
+// GPU instance source render tests (docs/design/compute.md#gpu-instance-sources): appends every instance i of `all` with
 // i % 3 == 1 (3 of 10) to `visible`, moved by `offset` along X, and the same instance moved by `previousOffset` to
 // `previous` at the same slot. counts[0] is the append counter. Instances are MeshInstanceData: 21 words, the
 // translation's X at word 12.

@@ -1,4 +1,4 @@
-// The opaque screen-space reflection trace at half resolution (ADR 0299, docs/rendering/screen-space-reflections.md): per
+// The opaque screen-space reflection trace at half resolution (ADR 0299, docs/design/screen-space-reflections.md): per
 // texel of the chain's layer 0 (ScreenSpaceReflections in C#), the nearest of its 2 × 2 prepass pixels: its view
 // position and its normal rebuilt from the full-precision prepass depth (the neighbours on the side that continues the
 // surface, as GTAO does; normal maps are not seen: the half-float chain is too coarse for normals), the reflected ray

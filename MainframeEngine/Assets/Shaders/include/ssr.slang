@@ -1,4 +1,4 @@
-// Screen-space reflections on opaque PBR surfaces (ADR 0299, docs/rendering/screen-space-reflections.md): the lit shaders'
+// Screen-space reflections on opaque PBR surfaces (ADR 0299, docs/design/screen-space-reflections.md): the lit shaders'
 // half. Set 0 binding 10 is the view's half-resolution two-layer chain (ScreenSpaceReflections in C#): layer 0 rgb last
 // frame's colour, a this frame's nearest linear depth; layer 1 the reflection Post/SsrTrace traced this frame at half
 // resolution (rgb the reflected colour × the confidence, a the confidence), with box-filtered levels for rougher

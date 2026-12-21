@@ -1,4 +1,4 @@
-// WaterMaterial3D (ADR 0159), the fallback look of docs/proposals/water.md (no SceneTextures): set 0 frame + lights
+// WaterMaterial3D (ADR 0159), the fallback look of docs/design/future/water.md (no SceneTextures): set 0 frame + lights
 // + sky lighting, set 1 shadows, set 2 material (the StandardMaterial3D layout: the parameters per MaterialParams.From
 // (WaterMaterial3D) below, the foam mask in the albedo slot, the ripple normals in the normal slot). Alpha-blended over
 // what lies behind (straight alpha): the output colour × alpha is the light the water adds, 1 − alpha the share of the

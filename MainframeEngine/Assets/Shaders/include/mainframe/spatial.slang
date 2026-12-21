@@ -7,7 +7,7 @@
 //
 // `struct Material` (optional) holds the parameters, with their defaults as literal initializers, and the render modes
 // as attributes on the struct; `struct Varyings` (optional) the values vertex passes to fragment. Matrices are the C#
-// values: transform with mul(v, M), as in every engine shader. See docs/shaders/shaders.md#surface-shaders.
+// values: transform with mul(v, M), as in every engine shader. See docs/design/shaders.md#surface-shaders.
 module mainframe_spatial;
 
 __exported import mainframe.math;

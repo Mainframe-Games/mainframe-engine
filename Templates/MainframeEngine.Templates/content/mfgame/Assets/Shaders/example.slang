@@ -1,5 +1,5 @@
 import mainframe.spatial;
-// An example surface shader (docs/shaders/shaders.md#surface-shaders): put it on a mesh with a ShaderMaterial
+// An example surface shader (docs/design/shaders.md#surface-shaders): put it on a mesh with a ShaderMaterial
 // (Shader = Assets/Shaders/example.slang). The engine generates every pass around these two functions; vertex() runs in
 // the shadow and depth passes too, so the surface and its shadow move together.
 //

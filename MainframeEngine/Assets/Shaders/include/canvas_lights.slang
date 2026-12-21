@@ -1,4 +1,4 @@
-// 2D point lights (docs/2d/canvas.md, ADR 0117): Godot 4.7's canvas.glsl positional-light loop without normals or
+// 2D point lights (docs/design/canvas.md, ADR 0117): Godot 4.7's canvas.glsl positional-light loop without normals or
 // shadows. Include after canvas.slang in a fragment stage with CANVAS_LIGHT_SET defined (the set index of the frame's
 // light block). Each light maps a target-pixel vertex to its texture's UV; outside the texture it adds nothing. Lights
 // share MAX_CANVAS_LIGHT_TEXTURES texture slots (ADR 0186): flags.y is the light's slot.

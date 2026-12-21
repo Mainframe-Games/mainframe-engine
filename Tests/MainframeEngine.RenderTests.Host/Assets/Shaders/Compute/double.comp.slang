@@ -1,4 +1,4 @@
-// Compute render tests (docs/shaders/compute.md): output[i] = 2 input[i] + add, reading what an earlier pass wrote.
+// Compute render tests (docs/design/compute.md): output[i] = 2 input[i] + add, reading what an earlier pass wrote.
 struct Push
 {
     uint count;
