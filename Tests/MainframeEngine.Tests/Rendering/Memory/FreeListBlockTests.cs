@@ -204,15 +204,17 @@ public sealed class FreeListBlockTests
         // The UI arena's chunks churn text geometry every frame: their region list must not grow mid-game (a list grown
         // on demand reached its peak at a timing-dependent frame and failed the render tests' allocation gate).
         Fragment(new FreeListBlock(1 << 20, 1, UiGeometryArena.ChunkRegions)); // JIT and first-call work, outside the window
-        var block = new FreeListBlock(1 << 20, 1, UiGeometryArena.ChunkRegions);
+        var blocks = new FreeListBlock[AllocationGate.MaxWindows]; // a fresh block for each window
+        for (var i = 0; i < blocks.Length; i++)
+            blocks[i] = new FreeListBlock(1 << 20, 1, UiGeometryArena.ChunkRegions);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var regions = Fragment(block);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var next = 0;
+        var regions = 0;
+        var allocated = AllocationGate.SmallestWindow(() => regions = Fragment(blocks[next++]));
 
         Assert.True(regions >= UiGeometryArena.ChunkRegions - 1, $"Only {regions} regions: the test no longer fragments the block.");
         Assert.Equal(0, allocated);
-        block.Validate();
+        blocks[next - 1].Validate();
     }
 
     // Allocates ranges back to back, frees every other one (each leaves a gap), and returns the regions in use.

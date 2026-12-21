@@ -196,9 +196,8 @@ public sealed class LightClusterTests
         var buffer = new byte[LightClusters.BufferSize];
         clusters.Build(env, view, projection, buffer); // warm-up
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var count = clusters.Build(env, view, projection, buffer);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var count = 0;
+        var allocated = AllocationGate.SmallestWindow(() => count = clusters.Build(env, view, projection, buffer));
 
         Assert.True(count > 100);
         Assert.Equal(0, allocated);

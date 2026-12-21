@@ -319,13 +319,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
 
         Window();
         var levels = walkers.Select(w => w.Detail).Distinct().Count();
-        var allocated = long.MaxValue;
-        for (var attempt = 0; attempt < AllocationGate.MaxWindows && allocated != 0; attempt++)
-        {
-            var before = GC.GetAllocatedBytesForCurrentThread() + scheduler.WorkerAllocatedBytes;
-            Window();
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() + scheduler.WorkerAllocatedBytes - before);
-        }
+        var allocated = AllocationGate.SmallestWindow(Window, elsewhere: () => scheduler.WorkerAllocatedBytes);
 
         Assert.True(allocated == 0, $"{allocated} B over 600 frames of 200 matched walkers");
         Assert.True(levels >= 3, $"{levels} levels of detail");

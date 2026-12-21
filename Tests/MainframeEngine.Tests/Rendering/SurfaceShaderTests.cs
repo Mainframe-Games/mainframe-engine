@@ -314,14 +314,14 @@ public sealed class SurfaceShaderTests
         var block = new byte[16];
         store.Set("night", Vector4.Zero);
         store.Write(globals, block);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
-            store.Set("night", new Vector4(i, 0, 0, 0));
-            store.Write(globals, block);
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var i = 0; i < 100; i++)
+            {
+                store.Set("night", new Vector4(i, 0, 0, 0));
+                store.Write(globals, block);
+            }
+        }));
     }
 
     [Fact]

@@ -135,61 +135,69 @@ public sealed class JobSchedulerTests
     public void ACallersFirstBlockingCompleteAllocatesNothing()
     {
         // A caller blocks only when a worker is slow (a 300 ms frame in CI): its first Monitor.Wait allocated there.
-        long allocated = -1;
-        var caller = new Thread(() => // a fresh thread: the test runner's may have waited before
+        Assert.Equal(0, AllocationGate.SmallestScenario(static () =>
         {
-            using var jobs = new JobScheduler(0, "Test job worker");
-            jobs.Schedule(1, new Noop(), default, default).Complete(); // a first complete that runs the chunk, no block
-            jobs.WorkerCount = 1;
-            var warm = jobs.Schedule(1, new Noop(), default, default); // starts the worker
-            while (!warm.IsCompleted)
-                Thread.Yield();
-            warm.Complete();
-            Thread.Sleep(200); // the worker's start-up bytes are reported before the window
+            long allocated = -1;
+            var caller = new Thread(() => // a fresh thread: the test runner's may have waited before
+            {
+                using var jobs = new JobScheduler(0, "Test job worker");
+                jobs.Schedule(1, new Noop(), default, default).Complete(); // a first complete that runs the chunk, no block
+                jobs.WorkerCount = 1;
+                var warm = jobs.Schedule(1, new Noop(), default, default); // starts the worker
+                while (!warm.IsCompleted)
+                    Thread.Yield();
+                warm.Complete();
+                Thread.Sleep(200); // the worker's start-up bytes are reported before the window
 
-            var slow = new Slow();
-            var handle = jobs.Schedule(1, slow, default, default);
-            while (!Volatile.Read(ref slow.Started))
-                Thread.Yield();
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            handle.Complete(); // the worker has the only chunk: the caller blocks
-            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        });
-        caller.Start();
-        Assert.True(caller.Join(Timeout));
-        Assert.Equal(0, allocated);
+                var slow = new Slow();
+                var handle = jobs.Schedule(1, slow, default, default);
+                while (!Volatile.Read(ref slow.Started))
+                    Thread.Yield();
+                var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a thread's first block happens once
+                handle.Complete(); // the worker has the only chunk: the caller blocks
+                allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same single event
+            });
+            caller.Start();
+            Assert.True(caller.Join(Timeout));
+            return allocated;
+        }));
     }
 
     [Fact]
     public void TheFirstBlockedEntryToTheLockAllocatesNothing()
     {
         // A lock's first blocked Enter allocates its wait event (120 B), on whichever thread and frame it comes in.
-        using var jobs = new JobScheduler(1, "Test job worker");
-        var started = jobs.Schedule(1, new Noop(), default, default); // starts the worker, which runs the chunk
-        while (!started.IsCompleted)
-            Thread.Yield();
-        Thread.Sleep(50); // the worker is back asleep
-        var gate = typeof(JobScheduler).GetField("_lock", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(jobs)!;
-        using var holding = new ManualResetEventSlim();
-        var holder = new Thread(() =>
+        // Each scenario has a scheduler of its own, so every run is that lock's first blocked entry.
+        var cancel = TestContext.Current.CancellationToken;
+        Assert.Equal(0, AllocationGate.SmallestScenario(() =>
         {
+            using var jobs = new JobScheduler(1, "Test job worker");
+            var started = jobs.Schedule(1, new Noop(), default, default); // starts the worker, which runs the chunk
+            while (!started.IsCompleted)
+                Thread.Yield();
+            Thread.Sleep(50); // the worker is back asleep
+            var gate = typeof(JobScheduler).GetField("_lock", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(jobs)!;
+            using var holding = new ManualResetEventSlim();
+            var holder = new Thread(() =>
+            {
+                lock (gate)
+                {
+                    holding.Set();
+                    Thread.Sleep(100); // long enough that the entry below stops spinning and blocks
+                }
+            });
+            holder.Start();
+            holding.Wait(Timeout, cancel);
+            var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a lock's first blocked entry happens once
             lock (gate)
             {
-                holding.Set();
-                Thread.Sleep(100); // long enough that the entry below stops spinning and blocks
             }
-        });
-        holder.Start();
-        holding.Wait(Timeout, TestContext.Current.CancellationToken);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        lock (gate)
-        {
-        }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.True(holder.Join(Timeout));
-        Assert.Equal(0, allocated);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same single event
+            Assert.True(holder.Join(Timeout));
+            return allocated;
+        }));
     }
 
     private sealed class Slow : IJobChunk

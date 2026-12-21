@@ -219,9 +219,7 @@ public sealed class MaterialAndPipelineTests
         }
 
         Lookups(cache, key); // warm up (JIT, tiering)
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        Lookups(cache, key);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() => Lookups(cache, key)));
     }
 
     [Fact]

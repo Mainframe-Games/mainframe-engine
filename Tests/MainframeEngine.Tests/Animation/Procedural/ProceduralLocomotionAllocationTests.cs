@@ -126,13 +126,7 @@ public sealed class ProceduralLocomotionAllocationTests
         var start = walkers.Select(w => w.ParentNode3D!.GlobalPosition).ToArray();
         Window(); // warm-up: every path and level taken once
         var levels = walkers.Select(w => w.Detail).Distinct().Count();
-        var allocated = long.MaxValue;
-        for (var attempt = 0; attempt < AllocationGate.MaxWindows && allocated != 0; attempt++)
-        {
-            var before = GC.GetAllocatedBytesForCurrentThread() + scheduler.WorkerAllocatedBytes;
-            Window();
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() + scheduler.WorkerAllocatedBytes - before);
-        }
+        var allocated = AllocationGate.SmallestWindow(Window, elsewhere: () => scheduler.WorkerAllocatedBytes);
 
         Assert.True(allocated == 0, $"{allocated} B over 600 frames of 1 000 walkers");
         Assert.Equal(4, levels);

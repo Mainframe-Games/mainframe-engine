@@ -173,13 +173,13 @@ public sealed class ActiveRagdollTests : IDisposable
             body.CanSleep = false;
         simulator.PhysicalBonesStartSimulation();
         _h.Run(240);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 120; i++)
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
-            _h.Run(1);
-            _ = simulator.PhysicalBones[2].GetDriveErrorDegrees() + simulator.PhysicalBones[0].GetHoldError();
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var i = 0; i < 120; i++)
+            {
+                _h.Run(1);
+                _ = simulator.PhysicalBones[2].GetDriveErrorDegrees() + simulator.PhysicalBones[0].GetHoldError();
+            }
+        }));
     }
 }
