@@ -13,20 +13,26 @@ changes merged since then are in `just state-pending`.
 
 - **Milestones:** M0–M10, Demo & polish and most of the gameplay toolkit's milestones (G rows, ADR 0283) are done
   (`docs/milestones.md`).
-- **Engine** (`MainframeEngine`, .NET 10, Vulkan 1.2; MoltenVK bundled on macOS, SDL2 windowing via Silk.NET 2.22):
+- **Engine** (`MainframeEngine`, .NET 11, Vulkan 1.2; MoltenVK bundled on macOS, SDL2 windowing via Silk.NET 2.23):
   the subsystem map is AGENTS.md's Project Structure.
-- **Editor** (`MainframeEngine.Editor`, RmlUi): Game, Music and Video modes (`docs/design/editor.md`).
-- **Showcases:** the Demo (one scene per feature), the Forest (ADR 0209) and Neon (ADR 0218).
-- **Version:** git tags only (engine/editor/generator in lock step; `git describe --tags`). `publish.yml` releases
-  editor builds and the `MainframeEngine` + `MainframeEngine.Templates` NuGet packages.
+- **Editor:** in `Mainframe-Games/mainframe-editor`, with this repo as its `engine/` submodule (ADR 0289). Game mode is
+  frozen; Music and Video move to their own apps, then the editor is archived (ADR 0291).
+- **Showcases:** the Demo is here; the Forest (ADR 0209) and Neon (ADR 0218) are in `mainframe-engine-showcase`.
+- **Version:** git tags only; `MainframeEngineVersion` stamps the engine (the editor has its own version line in its
+  repo). `publish.yml` releases the `MainframeEngine` + `MainframeEngine.Templates` NuGet packages and the Demo zip.
+- **Audio:** the engine ships no sound synthesis: games bring recordings; `mfe sfx` renders placeholder WAVs (ADR 0304).
+- **Rendering:** set 0 binding 2 is a cube array (the sky, then reflection probes, ADR 0307), 11 the clustered lights,
+  12 the cloud field; per-shader global parameters sit in the material set (ADR 0308).
+- **Lights:** unshadowed omni/spot lights are clustered (16×9×24 froxels, CPU-binned; ADR 0306); the lights UBO holds
+  the shadow casters. Omni/spot lights default to `CastsShadows = false` (directional true; v1 scenes migrate).
+- **Particles:** `GpuParticles3D`/`2D` run on the GPU by default; `SimulationTarget.Cpu` is for readback and headless.
 - **Solution:** `MainframeEngine.slnx` (no `.sln`). Everything local goes through `just` (see AGENTS.md).
-- **Tests:** thousands of engine, editor, video and Demo unit tests; ~200 render tests (goldens `moltenvk` + `lavapipe`,
-  validation gate, 0-B allocation gate); benchmarks with `baseline.json`; QA scripts (`just qa`, `qa-editor`,
-  `qa-projects`, `qa-settings`). Lavapipe runs locally in Docker: `just render-tests-linux`.
-- **CI:** `ci.yml` (build-test ×3 OS, format, shaders, render-tests on lavapipe, template smoke, a NativeAOT export
-  per OS, `ci-success`),
-  `publish.yml`, `natives.yml`. Jobs fetch only the LFS files they need, cached by object ID. GitHub Actions
-  minutes are scarce: run things locally (Docker for Linux) first.
+- **Tests:** thousands of engine and Demo unit tests (editor and video tests are in the editor repo); ~200 render tests
+  (goldens `moltenvk` + `lavapipe`, validation gate, 0-B allocation gate); benchmarks with `baseline.json`; QA scripts
+  `just qa`, `qa-settings`. Lavapipe runs locally in Docker: `just render-tests-linux`.
+- **CI:** `ci.yml` (build-test ×3 OS, format, shaders, render-tests on lavapipe, template smoke, a NativeAOT export per
+  OS through `build/template-smoke.sh` with `NATIVE_AOT=1 HEADLESS_ONLY=1`, `ci-success`), `publish.yml`,
+  `natives.yml`. Jobs fetch only the LFS files they need. Actions minutes are scarce: run things locally first.
 - **Workflow:** Mainframe workflow v1.0.0 (ADR 0233): `.agents/workflow.md`, `mf-*` skills, `check.sh` in CI.
 
 ## Known gotchas
@@ -50,7 +56,7 @@ changes merged since then are in `just state-pending`.
 - `ShadowSystem.RenderShadows` once per frame; comparison samplers are immutable (MoltenVK).
 - Shader limits only in `Assets/Shaders/limits.json`; after shader edits `just shaders` (commit `.spv` + `shaders.lock`).
 - Node constructors cheap and side-effect free; node-declaring projects need the generator; `Timer` shadows System's.
-- Physics: Jitter2/Box2D calls stay in `Src/Physics`; the 6-DOF constraints copy Jitter2 2.9.0's constraint header and
+- Physics: Jitter2/Box2D calls stay in `Src/Physics`; the 6-DOF constraints copy Jitter2 2.15.1's constraint header and
   step conventions (ADR 0234: re-check on any upgrade).
 - Box2D worlds are process-global (`SerialBox2D` test collection); render tests use `PhysicsSettings3D.Deterministic`.
 - x64 vs arm64 floats differ after contact (lavapipe vs moltenvk).
@@ -60,6 +66,9 @@ changes merged since then are in `just state-pending`.
   `ReleaseEditorReferences`; never keep game objects in locals of the unloading method (GC-verified unload).
 - Allocation gates: render host runs `DOTNET_TieredCompilation=0`; unit gates use `AllocationGate.SmallestWindow`;
   in-process transports use a private packet pool (never `ArrayPool.Shared` in per-frame code that tests share).
+- Allocation gates read the job workers too: `Jobs` work must not allocate; workers warm up at start (a first
+  `Monitor.Wait` allocates 384 B on .NET 11). A namespace named `Jobs` hides the `Jobs` class.
+- The terrain splat fragment stage is at 16 sampled images (the Android baseline limit).
 - CI builds (`CI=true` → `ContinuousIntegrationBuild`) map `[CallerFilePath]` to `/_/…` in engine/editor assemblies
   (test projects opt out): features that open source files only work in local builds. Lavapipe goldens come from such
   builds (no Output source-link icons).
@@ -78,8 +87,8 @@ changes merged since then are in `just state-pending`.
 
 Priorities, not a feature list: what remains inside each milestone is its rows in `docs/milestones.md`.
 
-1. The Forest frame budget and the owner's sign-offs (G8e): a quiet-machine `forest-bench` at 1440p and an RTX 3060
-   run, then GPU culling for trees (`docs/design/forest.md#visual-quality-g8e`).
+1. The Forest frame budget and the owner's sign-offs (G8e), work in `mainframe-engine-showcase`: a quiet-machine
+   `forest-bench` at 1440p and an RTX 3060 run, then GPU culling for trees.
 2. The gameplay toolkit's open rows (the 🚧 and ⬜ G milestones in `docs/milestones.md`), owner-pending ones first;
    rows the owner does not need become ⏭ skipped.
 3. Re-record `Tests/MainframeEngine.Benchmarks/baseline.json` on a quiet machine (`just bench` prints `NEW` for each
@@ -89,4 +98,3 @@ Priorities, not a feature list: what remains inside each milestone is its rows i
    builds on G19 phase 4's NativeAOT exports, ADR 0259); follow the
    mobile-ready plumbing checklist in `memory/context/lane-agent-brief.md` in any lane meanwhile.
 6. M13 — mobile platform services (`docs/design/future/mobile-services.md`).
-7. User actions: code signing/notarization for the macOS editor build.
