@@ -403,7 +403,9 @@ A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
 
 The Demo's Animation › Procedural Walk scene (`Examples/Demo/Demo/Src/ProceduralLocomotion/`) has four skinned
 characters (walk with stops, limp, run, and a walk over a flight of stairs) and a box robot of `Node3D` joints walking
-routes with `MoveTo` over a 15° hill, a field of ridges and the stairs (the climber). The `procedural-walk` render test has a walker
+routes with `MoveTo` over a 15° hill, a field of ridges and the stairs (the climber). The walker waves on every other
+leg of its loop: a `wave` clip baked with `PoseBaker` plays on an `AnimationPlayer`, and the walker hands it the arms
+through `WriteMask`. The robot looks at the camera. The `procedural-walk` render test has a walker
 on a ramp, the robot on the flat and a climber on stairs, its planted soles checked on their treads.
 
 ### Feet on the ground
@@ -437,6 +439,21 @@ change, `Enabled` turned back on and parts added to `WriteMask`. The legs and pe
 so a gait switch leaves them out (an offset there would slide a planted foot); parts the node takes over from another
 writer (an `AnimationPlayer`, game code) blend from what the rig shows, legs included. A `Weight` change eases in over a
 quarter of `BlendTime`.
+
+- **Layers (G1g.2c):** parts out of `WriteMask` belong to another writer, such as an `AnimationPlayer` playing an
+  upper-body clip over the gait (the player runs first, at priority 0). While any part is out, the node reads that
+  writer's pose each frame before its own write. Parts taken back start from the other writer's pose and velocity.
+  Parts handed back (dropped from `WriteMask`) blend the other way: a second inertializer, from the pose the node showed
+  (carried on by its velocity), adds its decaying offset to what the other writer wrote each frame until `BlendTime`
+  ends. A handed-back joint nobody writes keeps its target rather than gaining the offset twice: its rotation is
+  compared with the one the hand-off wrote.
+- **Look-at (G1g.2c):** `LookAt(Vector3?)` turns the head towards a world point (null: back to the facing), and
+  `LookAtWeight` (0–1) scales it. Not `Node3D.LookAt(target, up)`, which turns the node. Head, neck and chest share the
+  turn left between the gait's head and the point: half to the head, 0.3 to the neck and 0.2 to the chest. Each is
+  clamped to its `HumanoidLimits`, and what one cannot take goes to the others, the head first, so a point behind is
+  as far round as the joints go. Unmapped joints take no share. A rig without a chest turns its spine instead, so a rig
+  of nodes with only a spine and a head turns those. The look eases in and out over twice `BlendTime` and follows a
+  moving point at up to 300°/s.
 
 - **Starts:** the first foot to step is the one away from the direction of travel (moving to the left of the facing:
   the right foot), straight ahead the one further behind.

@@ -98,16 +98,29 @@ and d (they change renders), filtered render tests in the others.
 
 ### Phase c: layers and look-at (PR 7, `feature/procedural-locomotion-layers`)
 
-- [ ] c1. Upper-body clip layer: with `Arms` (or `Spine`, `Head`) out of `WriteMask`, an `AnimationPlayer`'s clip owns
+- [x] c1. Upper-body clip layer: with `Arms` (or `Spine`, `Head`) out of `WriteMask`, an `AnimationPlayer`'s clip owns
   those parts; changing `WriteMask` at run time hands the parts over through the inertializer both ways (the node adds a
   decaying offset to what the player wrote). Verified by: `UpperBodyClipOverTheGait` (a `wave` clip baked with
   `PoseBaker`: arm bones follow the clip, legs follow the gait with no `footSlide`, no `spike` in and out).
-- [ ] c2. `LookAt(Vector3?)` / `LookAtWeight`: head, neck and chest share the turn towards a world point within
+  Built: while any part is out of the mask the node reads the other writer's pose before its own write, so parts taken
+  back start with the clip's velocity; parts handed back go through a second `Inertializer` whose offset sits on what
+  the other writer wrote each frame. A handed-back joint nobody writes (its rotation is still the hand-off's) keeps its
+  target. `MaskOf` is a table now: the `WriteMask` setter allocated `params` arrays. The 0 B gate hands arms over and
+  looks at a point. `UpperBodyClipOverTheGait` fails with the hand-off disabled (the arm jumps 70° in a frame).
+- [x] c2. `LookAt(Vector3?)` / `LookAtWeight`: head, neck and chest share the turn towards a world point within
   `HumanoidLimits` (head most), through the inertializer when the target appears or clears; works on node rigs with
   only a head. Verified by: `LooksAtAPointWithinRange` (head yaw toward a point 60° to the side, inside the limits; a
   point behind is clamped; no `range` finding).
-- [ ] c3. The Demo: the skinned walker waves (the clip layer) and the robot looks at the camera. Verified by: Demo tests
+  Built: eased in and out over 2 × `BlendTime` (smoothstep) and followed at up to 300°/s rather than inertialized: a
+  moving point (the camera) needs the same smoothing every frame, and an ease has no velocity jump at either end. The
+  shares are head 0.5, neck 0.3 and chest 0.2. Each joint is clamped to its limits, and the remainder goes to the
+  others. A rig without a chest turns its spine. `LooksAtAPointWithinRange` runs on the skinned rig and the robot (its
+  `Torso` and `Head`): within 5° at 60°, clamped behind, back to the facing, no `range` or `spike`.
+- [x] c3. The Demo: the skinned walker waves (the clip layer) and the robot looks at the camera. Verified by: Demo tests
   pass; screenshot looked at.
+  Built: `RouteWalker.WaveWhileWalking` (the arms are the clip's on every other leg) and `LookAtCamera`; the wave is
+  baked in `ProceduralLocomotionScene.Build` and saved in the scene. Demo tests 145 pass; the scene's README shot is
+  updated (the walker waves on the hill, the robot looks back over its shoulder).
 
 ### Phase d: crowds (PR 8, `feature/procedural-locomotion-crowds`)
 

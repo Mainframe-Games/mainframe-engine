@@ -492,6 +492,14 @@
         "Height": 1.8
       }
     },
+    "AnimationLibrary_qucac": {
+      "type": "AnimationLibrary",
+      "props": {
+        "Animations": [
+          { "res": "Animation_akl1x" }
+        ]
+      }
+    },
     "CapsuleShape3D_38du9": {
       "type": "CapsuleShape3D",
       "props": {
@@ -714,6 +722,80 @@
       "type": "BoxMesh",
       "props": {
         "Size": [0.13, 0.06, 0.24]
+      }
+    },
+    "Animation_akl1x": {
+      "type": "Animation",
+      "props": {
+        "ResourceName": "wave",
+        "LoopMode": "Linear",
+        "BakedHash": "1ec1a4770d539411",
+        "Tracks": [
+          { "res": "Rotation3DTrack_9d8qj" },
+          { "res": "Rotation3DTrack_05cnv" },
+          { "res": "Rotation3DTrack_wzeoe" },
+          { "res": "Rotation3DTrack_ttgox" }
+        ]
+      }
+    },
+    "Rotation3DTrack_9d8qj": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "UpperArm.L",
+        "Values": [
+          [0, 0, -0.64278764, 0.7660445],
+          [0, 0, -0.64278764, 0.7660445],
+          [0, 0, -0.64278764, 0.7660445]
+        ]
+      }
+    },
+    "Rotation3DTrack_05cnv": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "LowerArm.L",
+        "Values": [
+          [0, -0.08715574, 0, 0.9961947],
+          [0, -0.08715574, 0, 0.9961947],
+          [0, -0.08715574, 0, 0.9961947]
+        ]
+      }
+    },
+    "Rotation3DTrack_wzeoe": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "UpperArm.R",
+        "Values": [
+          [-0.09266824, -0.029534094, -0.6116598, 0.7851195],
+          [0.24781989, 0.23173164, -0.56683373, 0.75072324],
+          [-0.09266824, -0.029534094, -0.6116598, 0.7851195]
+        ]
+      }
+    },
+    "Rotation3DTrack_ttgox": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "LowerArm.R",
+        "Values": [
+          [2.9802326E-08, 0.76604444, -2.9802326E-08, 0.6427877],
+          [2.9802319E-08, 0.7660444, 1.4901159E-08, 0.6427877],
+          [2.9802326E-08, 0.76604444, -2.9802326E-08, 0.6427877]
+        ]
       }
     }
   },
@@ -1395,7 +1477,8 @@
         "Position": [0, 0, -1],
         "Route": "../Loop",
         "StartAt": 1,
-        "Pause": 0.8
+        "Pause": 0.8,
+        "WaveWhileWalking": true
       }
     },
     {
@@ -1419,6 +1502,16 @@
       "type": "ProceduralLocomotion3D",
       "props": {
         "Skeleton": "../Model/Armature"
+      }
+    },
+    {
+      "name": "Player",
+      "parent": "Walker",
+      "type": "AnimationPlayer",
+      "props": {
+        "Libraries": [
+          { "res": "AnimationLibrary_qucac" }
+        ]
       }
     },
     {
@@ -1531,7 +1624,8 @@
       "props": {
         "Position": [-5, 0, 19],
         "Route": "../Loop",
-        "StartAt": 3
+        "StartAt": 3,
+        "LookAtCamera": true
       }
     },
     {
