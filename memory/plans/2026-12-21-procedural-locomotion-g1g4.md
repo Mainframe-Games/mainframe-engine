@@ -256,7 +256,7 @@ and the default is unchanged.
 Phase e's video showed leg styles lost: a limp limps only above the hips. With `MatchLegs` the clip drives the legs as
 well, and the procedural layer corrects them.
 
-- [ ] f1. `MatchLegs` (opt-in; off keeps phase c's upper-body matching and its tests). The feet lift and land on the
+- [x] f1. `MatchLegs` (opt-in; off keeps phase c's upper-body matching and its tests). The feet lift and land on the
   clip's contact marks. The swing's height and sideways path come from the clip's ankle. The pelvis height comes from
   the clip, capped by what the planted feet reach. The swinging foot's pitch comes from the clip. The procedural layer
   still does the rest:
@@ -268,8 +268,14 @@ well, and the procedural layer corrects them.
     is about as high as the clip's, and without `MatchLegs` it is not.
   - The phase c outcome tests run with `MatchLegs` on as well: the gait checks, ramp and bumps, stairs, the shove's
     hand-over and back, and 0 B for 200 walkers on the job path.
-- [ ] f2. Locally, not committed: a video of upper-body against full-body matching on 100STYLE (Neutral, Old,
+- [x] f2. Locally, not committed: a video of upper-body against full-body matching on 100STYLE (Neutral, Old,
   Zombie, LimpRight, Strutting), on flat ground and then a ramp, with one shove, at `~/Desktop/g1g4-legs.mp4`.
+
+Built (phase f): `MatchLegs` gives the clip's swing (height and sideways path, sampled at the node's swing progress)
+and pelvis height (lower than the gait's only, by at most 4 % of the leg). The step timing stays the feet's clock. Two
+tries at clip-timed steps slid, so the clip's contact marks only find its swings: lifting on its marks left planted
+feet behind after switches (0.2 m), and easing the clock to its phase put toes into stair risers. A limp's uneven
+timing is therefore not carried. Video: `~/Desktop/g1g4-legs.mp4` (40 s).
 
 Total: about 6–7 weeks of work, plus the owner's review of phase e's video.
 
