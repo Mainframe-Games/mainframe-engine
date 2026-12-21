@@ -168,6 +168,10 @@ dotnet run --project Examples/Demo/Demo.Desktop -c Release -- --scene Assets/Sce
   --record physics_3d.mp4 --fixed-fps 60 --max-frames 540 ++ --clean
 ```
 
+Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's Demo table shows the same clips as GIFs
+(`docs/images/demo/gif/<id>.gif`, made from the clips with ffmpeg's `palettegen`/`paletteuse` at 400 to 480 px and 10 to
+12 fps, each under 2 MB). Re-record a clip, its poster and its GIF together when its scene changes visibly.
+
 ## Tests and CI
 
 - `Demo.Tests` (`dotnet test Examples/Demo/Demo.Tests`): the scene registry (order, categories in contiguous runs,
