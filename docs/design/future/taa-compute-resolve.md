@@ -2,7 +2,7 @@
 
 **Status:** dropped (2026-12-20). Phase 1 was built and measured: the compute resolve saved about 0.1 ms at 1×
 (within the noise) and 0.5 ms at 2×, far from the 0.9 ms goal, so the owner kept the fragment resolve. Why is in
-[Outcome](#outcome) and the log `memory/logs/2026-12-20-taa-compute-resolve.md`.
+[Outcome](#outcome).
 **Milestone:** none (G21 Speed's spirit: [speed-and-image-quality.md](speed-and-image-quality.md))
 
 ## Problem
