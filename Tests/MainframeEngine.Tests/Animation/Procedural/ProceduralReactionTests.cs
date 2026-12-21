@@ -116,26 +116,27 @@ public class ProceduralReactionTests
         return (Vector3.Transform(head - hips.Origin, toLocal), Vector3.Transform(push, toLocal));
     }
 
-    [Fact]
-    public void ActiveUpperBodyTakesTheHitAndComesBack()
+    // A skinned character whose skeleton has an active ragdoll: drives on, the chest held (or the drives sag), its bodies
+    // on a layer the capsule does not touch.
+    private static GaitScene WithRagdoll(out PhysicalBoneSimulator3D simulator)
     {
-        PhysicalBoneSimulator3D? simulator = null;
-        using var scene = new GaitScene(skeleton: () =>
+        PhysicalBoneSimulator3D? built = null;
+        var scene = new GaitScene(skeleton: () =>
         {
             var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
-            simulator = PhysicalBoneSimulator3D.Build(skeleton);
-            simulator.DriveStrength = 1f;
-            simulator.HoldStrength = 1f;
-            foreach (var child in simulator.Children)
+            built = PhysicalBoneSimulator3D.Build(skeleton);
+            built.DriveStrength = 1f;
+            built.HoldStrength = 1f;
+            foreach (var child in built.Children)
                 if (child is PhysicalBone3D bone)
                 {
                     bone.CollisionLayer = CollisionLayers.Layer(2);
                     bone.CollisionMask = CollisionLayers.Layer(1);
                     if (bone.BoneName.EndsWith("Spine2", StringComparison.Ordinal))
-                        bone.HoldStrength = 0.5f; // the chest held to its world pose too, or the drives sag under gravity
+                        bone.HoldStrength = 0.5f;
                 }
 
-            skeleton.AddChild(simulator);
+            skeleton.AddChild(built);
             return skeleton;
         }, setup: legs =>
         {
@@ -144,9 +145,105 @@ public class ProceduralReactionTests
             body.CollisionLayer = CollisionLayers.Layer(3);
             body.CollisionMask = CollisionLayers.Layer(1);
         });
+        simulator = built!;
+        return scene;
+    }
+
+    private const float BigShove = 400f; // N·s: the proposal's fall
+
+    [Fact]
+    public void LargeShoveFalls()
+    {
+        using var scene = WithRagdoll(out var simulator);
+        scene.Legs.SetDirection(Vector3.UnitZ);
+        scene.Run(2f);
+        var fell = -1f;
+        scene.Legs.Fallen += () => fell = scene.Time;
+        var shovedAt = scene.Time;
+        var at = scene.Body.GlobalPosition;
+        scene.Legs.ApplyImpulse(new Vector3(BigShove, 0f, 0f), at + new Vector3(-0.2f, 1.35f, 0f));
+        scene.Run(2f);
+
+        // It is knocked down at once, and lies on the ground.
+        Assert.True(fell >= 0f && fell - shovedAt < 0.5f, $"Fallen fired at {fell - shovedAt:0.00} s");
+        Assert.True(scene.Legs.IsDown);
+        var hips = simulator.PhysicalBones[0];
+        Assert.True(hips.GlobalPosition.Y - at.Y < 0.4f, $"the hips are {hips.GlobalPosition.Y - at.Y:0.00} m up after 2 s");
+    }
+
+    // Standing, it falls the way it is pushed; walking, the legs can sweep it either way, so the test asks only that it
+    // gets up the way it lies.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void GetsUpFromFaceUpAndFaceDown(bool fromBehind, bool walking)
+    {
+        using var scene = WithRagdoll(out _);
+        if (walking)
+            scene.Legs.SetDirection(Vector3.UnitZ);
+        scene.Run(walking ? 2f : 0.5f);
+        var standingHead = HeadHeight(scene);
+        var got = false;
+        var gotAt = 0f;
+        var planted = false;
+        var headUp = 0f;
+        scene.Legs.GotUp += () =>
+        {
+            (got, gotAt) = (true, scene.Time);
+            planted = scene.Legs.IsFootPlanted(Foot.Left) && scene.Legs.IsFootPlanted(Foot.Right);
+            headUp = HeadHeight(scene);
+        };
+        var push = fromBehind ? Vector3.UnitZ : -Vector3.UnitZ;
+        scene.Legs.ApplyImpulse(push * BigShove, scene.Body.GlobalPosition + new Vector3(0f, 1.35f, 0f) - push * 0.2f);
+        scene.Run(0.1f);
+        Assert.True(scene.Legs.IsDown);
+
+        var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
+        var lyingFaceDown = false;
+        scene.Run(12f, () =>
+        {
+            if (scene.Legs.IsDown && !scene.Legs.IsGettingUp)
+                lyingFaceDown = ChestFacesDown(scene);
+            if (scene.Legs.IsGettingUp || (got && scene.Time - gotAt < 1f))
+                recorder.Capture(scene.Time);
+        });
+        Assert.True(got, "it never got up");
+        Assert.Equal(lyingFaceDown, scene.Legs.GotUpFromFaceDown);
+        if (!walking)
+            Assert.Equal(fromBehind, lyingFaceDown);
+
+        // It stands on both feet with its head up, walks on, and the get-up had no visible pop.
+        Assert.True(planted, "a foot was not planted when it stood up");
+        Assert.True(headUp > 0.9f * standingHead, $"the head was {headUp:0.00} m up, {standingHead:0.00} m standing");
+        Assert.False(scene.Legs.IsDown);
+        var clip = recorder.ToAnimation("getup");
+        scene.Legs.Enabled = false;
+        var report = AnimationChecks.Run(clip, scene.Rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion });
+        var spikes = report.Findings.Where(f => f.Check == "spike").ToList();
+        Assert.True(spikes.Count == 0, string.Join("\n", spikes.Select(f => string.Create(CultureInfo.InvariantCulture, $"{f.Subject} {f.From:0.00}-{f.To:0.00}: {f.Message}"))));
+    }
+
+    private static bool ChestFacesDown(GaitScene scene)
+    {
+        var rig = scene.Rig;
+        return (rig.SpaceTransform.Basis * rig.CurrentDirection(HumanoidBone.Chest, Vector3.UnitZ)).Y < 0f;
+    }
+
+    private static float HeadHeight(GaitScene scene)
+    {
+        var rig = scene.Rig;
+        return rig.SpaceTransform.TransformPoint(rig.GetJointGlobalPose(rig.GetRigBone(HumanoidBone.Head)).Origin).Y - scene.Body.GlobalPosition.Y;
+    }
+
+    [Fact]
+    public void ActiveUpperBodyTakesTheHitAndComesBack()
+    {
+        using var scene = WithRagdoll(out var simulator);
         scene.Run(0.5f);
         Assert.Null(scene.Legs.ConfigurationWarning);
-        var chest = simulator!.PhysicalBones.ToArray().First(b => b.BoneName.EndsWith("Spine2", StringComparison.Ordinal));
+        var chest = simulator.PhysicalBones.ToArray().First(b => b.BoneName.EndsWith("Spine2", StringComparison.Ordinal));
         var hipsBody = simulator.PhysicalBones[0];
         var rest = chest.GlobalPosition - hipsBody.GlobalPosition;
         scene.Legs.ApplyImpulse(new Vector3(Shove, 0f, 0f), chest.GlobalPosition - new Vector3(0.2f, 0f, 0f));

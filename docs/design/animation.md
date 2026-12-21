@@ -522,6 +522,24 @@ alone sag under gravity (30° on the test rig): give the chest's body a `HoldStr
 `HoldStrength`. Put the bodies on a layer the character's capsule neither collides with nor masks. Robots of nodes
 stagger and sway but have no simulated upper body yet.
 
+### Falls and getting up (G1g.3b)
+
+A push whose capture point lands more than a leg's length outside the planted feet cannot be caught by a step: with a
+`Simulator` the character falls (`IsDown`, `Fallen`). Every bone simulates, the push goes to the bodies by height (the
+feet keep their footing, the upper body goes over), and the drives and holds fade out over 0.3 s to a passive ragdoll.
+The capsule stays where it stood. A hit on a lying ragdoll goes to the nearest body. After at least a second, once the
+pelvis's body has been still (under 0.2 m/s) for 0.4 s, or after 4 s whatever it does, the character gets up
+(`IsGettingUp`, `GotUpFromFaceDown`): it reads which way the chest faces, moves the capsule under the hips facing the way
+it will stand (where the head lay face down, towards the feet face up), puts the ragdoll's bodies back where they lay
+(they are nodes under the capsule and moved with it), holds them again and inertializes from the pose they show into
+`GetUpMotion` (`Animation/Procedural/`). That is canonical key poses, eased: face down a push-up, hands and knees, a
+kneel and up (2.6 s); face up sitting up, feet tucked under, a squat and up. The hips' height is fitted each frame so
+the lowest part of the body (feet, knees, hands, pelvis, chest, head) touches the ground. At the end both feet plant at
+their rest spots and the gait takes over (`GotUp`), walking on to any target it had. The tests check outcomes only (Jolt
+replaces Jitter2 in engine 2.0): a 400 N·s shove knocks it down and it lies on the ground (`LargeShoveFalls`); standing,
+it falls the way it is pushed; standing or walking, it gets up the way it lies, ends with both feet planted and its head
+up, and the recorded get-up has no `spike` (`GetsUpFromFaceUpAndFaceDown`).
+
 ### Recording and checking
 
 `LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks

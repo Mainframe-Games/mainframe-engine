@@ -72,17 +72,27 @@ developing, the full `just test-render` before each push.
 
 ### Phase b: falls and get-up (PR 2)
 
-- [ ] b1. Fall: a capture offset beyond what a step can reach (about a leg length from the support), or a lean past the
+- [x] b1. Fall: a capture offset beyond what a step can reach (about a leg length from the support), or a lean past the
   style's limit, fades holds and drives to a passive ragdoll (the whole skeleton through `Simulator`, the robot through
   a `Ragdoll3D`); the node stops writing and fires `Fallen`. Verified by: `LargeShoveFalls` (400 N·s: `Fallen` fires,
   the ragdoll is on the ground within 2 s).
-- [ ] b2. Get-up clips, face up and face down, baked with `mfe anim` from pose scripts and shipped with the engine
+- [x] b2. Get-up clips, face up and face down, baked with `mfe anim` from pose scripts and shipped with the engine
   content (`Assets/Animation/getup.mfres`, checked by `mfe anim check`). Verified by: `mfe anim check` with no errors;
   contact sheets in the PR.
-- [ ] b3. Get-up: when the ragdoll rests, the node picks the clip by the chest's facing, aligns the body to the ragdoll,
+- [x] b3. Get-up: when the ragdoll rests, the node picks the clip by the chest's facing, aligns the body to the ragdoll,
   inertializes from the ragdoll's pose into the clip and from its last frame into the idle stance; `GotUp` fires.
   Verified by: `GetsUpFromFaceUpAndFaceDown` (ends standing in the idle pose, both feet planted, no `spike` in the
   recorded transition).
+
+  Built (b1–b3), with changes: the fall is the capture point a leg's length outside the feet (no lean limit), and only
+  with a `Simulator` (robots of nodes stagger but do not fall yet). The get-up is not a baked clip but `GetUpMotion`:
+  canonical key poses (face down: push-up, hands and knees, kneel; face up: sit up, tuck, squat), eased, fitted to the
+  ground each frame by the lowest part of the body. Canonical poses fit every mapped rig with no asset to import or
+  ship, and the node already writes canonical poses; `mfe anim` clips stay possible later. Found on the way: the
+  inertializer now blends the hips' rotation as one turn (lying, yaw and roll trade places near pitch ±90°); the
+  ragdoll's bodies are nodes under the character body and move with it, so the get-up puts them back after moving the
+  body under the hips; a limp ragdoll's hands keep twitching, so rest is the pelvis's alone, with a 4 s cap. Tests:
+  `LargeShoveFalls`, `GetsUpFromFaceUpAndFaceDown` (standing and walking: it gets up the way it lies).
 
 ### Phase c: reactions that depend on injury, and the Demo (PR 3)
 
