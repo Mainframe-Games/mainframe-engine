@@ -399,6 +399,15 @@ the first step after the terrain enters (and ≈ 0.65 s more over the next secon
 - Steps run on the main thread inside the scene tree's fixed-step loop. Jitter2 uses its process-wide worker pool when
   `MultiThreaded` (steps of several worlds are serialized inside Jitter2); Box2D runs single-threaded (no task
   callbacks).
+- The pool pauses its workers after a step and resumes them at the next through a `ManualResetEventSlim`, whose `Set`
+  takes the event's lock while workers wait on it. The stepping thread finds that lock held only when one step follows
+  another at once (a slow frame with several fixed steps), and a lock's first blocked entry allocates its wait event
+  (120 B, [first-block-allocates](../notes/first-block-allocates.md)): the render gates saw it once in
+  `PhysicsServer3D.FixedStep` on a 450 ms frame. `JitterPoolWarmUp` therefore blocks once on the pool's locks (the
+  event's, the park lock, the pause lock) at the first multi-threaded step, reaching the private fields with
+  `UnsafeAccessor` (trim- and AOT-safe; `JitterPoolWarmUpTests` fails when a Jitter2 or runtime upgrade moves them).
+  Not covered: the locks Jitter2 takes per contact pair in the narrow phase are created with the pair and cannot be
+  warmed.
 - Bodies, queries and nodes are main-thread only. Box2D keeps its worlds in a process-wide table, so 2D worlds must not
   be created or destroyed concurrently (the unit tests that use them share a non-parallel collection).
 
