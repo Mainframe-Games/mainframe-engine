@@ -65,6 +65,16 @@ public sealed class HeadlessHost : IDisposable
 
         Session = new GameSession(Tree, settings, options);
         Session.QuitRequested += Quit;
+        try
+        {
+            _inputRun = InputRun.For(options, settings, Tree); // --seed, --replay-input (no devices to record headless)
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Log.Error($"[Input] {e.Message}");
+            Quit(ExitCode.Error);
+        }
+
         // Godot keeps the project's window size headless: projection, GetVisibleRect and stretch behave as in a window.
         _size = new System.Numerics.Vector2(Math.Max(1, settings.Window.Width), Math.Max(1, settings.Window.Height));
         Tree.Root.SetSize(_size);
@@ -82,6 +92,7 @@ public sealed class HeadlessHost : IDisposable
         _profileTrace = ProfilerTraceRun.For(options, settings.Name, hasGpu: false);
     }
 
+    private readonly InputRun? _inputRun;
     private int _profilerToken;
     private readonly ProfilerTraceRun? _profileTrace;
 
@@ -110,7 +121,7 @@ public sealed class HeadlessHost : IDisposable
             _sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSigterm);
         try
         {
-            if (!Session.Start())
+            if (_quit || !Session.Start())
                 return ExitCode.Error;
             var period = Stopwatch.Frequency / (double)Math.Max(1, FrameRate);
             var last = Stopwatch.GetTimestamp();
@@ -178,6 +189,8 @@ public sealed class HeadlessHost : IDisposable
         }
 
         Session.Update(time);
+        if (!Tree.IsLoading)
+            _inputRun?.Update(); // before the tick: the replay's events for the step about to run
         Tree.Root.SetSize(_size); // recomputes the content scale once the session has applied the project's stretch
         Tree.AdvanceShaderTime(time.DeltaTime); // as Engine: servers and clients query the same waves
         Tree.Tick(time);
@@ -225,6 +238,7 @@ public sealed class HeadlessHost : IDisposable
             return;
         _disposed = true;
         _profileTrace?.Exit();
+        _inputRun?.Dispose();
         Profiler.Release(_profilerToken);
         Session.Shutdown(_exitCode);
         Jobs.CompleteAll(); // no job outlives the nodes it reads

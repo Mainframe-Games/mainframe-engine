@@ -70,6 +70,7 @@
       <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
       <InternalsVisibleTo Include="MainframeEngine.Benchmarks" />
       <InternalsVisibleTo Include="MainframeEngine.Editor.Tests" />
+      <InternalsVisibleTo Include="Demo.Tests" /> <!-- replays an .mfinput file on a tree without a window (InputRun) -->
       <InternalsVisibleTo Include="mfe" /> <!-- mfe sfx renders on the device-less NullAudioEngine -->
     </ItemGroup>
 

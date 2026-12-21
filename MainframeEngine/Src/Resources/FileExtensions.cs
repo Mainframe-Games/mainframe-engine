@@ -56,6 +56,9 @@ public static class FileExtensions
     /// <summary>A media file's cached transcript (<c>media.mp4.mftranscript.json</c>).</summary>
     public const string Transcript = ".mftranscript.json";
 
+    /// <summary>A recorded input replay (<c>x.mfinput</c>, JSON Lines: a header, then one event per line by fixed tick).</summary>
+    public const string InputReplay = ".mfinput";
+
     /// <summary>The names before ADR 0249, each with the extension that replaced it.</summary>
     public static IReadOnlyList<(string Legacy, string Current)> Legacy { get; } =
     [

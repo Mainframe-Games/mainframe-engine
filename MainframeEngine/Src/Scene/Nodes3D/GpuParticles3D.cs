@@ -310,7 +310,7 @@ public class GpuParticles3D : VisualInstance3D
     {
         if (!_seeded)
         {
-            _seed = UseFixedSeed ? Seed : (uint)Random.Shared.Next();
+            _seed = UseFixedSeed ? Seed : (uint)GameRandom.Next();
             _seeded = true;
         }
 
