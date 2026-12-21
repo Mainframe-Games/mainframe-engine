@@ -7,7 +7,7 @@ one per phase.
 **Related:** [Developer overlay](../dev-overlay.md), [Gizmos](../gizmos.md), [Game UI](../game-ui.md),
 [Editor phase-out](editor-phase-out.md) (ADR 0291),
 [ECS migration](https://github.com/Mainframe-Games/mainframe-engine/pull/355), [Remove ImGui](remove-imgui.md)
-(ADR 0115), [ADR 0316](../../../memory/decisions/0316-in-game-editor.md).
+(ADR 0115), [ADR 0317](../../../memory/decisions/0317-in-game-editor.md).
 
 ## Summary and recommendation
 
@@ -325,7 +325,7 @@ the ECS schedule.
 
 ## Decisions for the owner
 
-- [x] RmlUi for the editor UI rather than bringing back Dear ImGui (owner, 2026-12-21; ADR 0316).
+- [x] RmlUi for the editor UI rather than bringing back Dear ImGui (owner, 2026-12-21; ADR 0317).
 - [ ] Default key: F9 plus Ctrl+Shift+E (F12 stays the overlay, F8 the RmlUi debugger, F10 recording).
 - [x] Pause on enter by default: yes (owner, 2026-12-21), with Play, Pause and Step available inside edit mode.
 - [ ] Should a "dev build" export preset (Release optimised, editor included) exist for playtests, or is Debug enough?

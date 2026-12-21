@@ -1,4 +1,4 @@
-# ADR 0316 — An in-game edit mode in the engine package, on RmlUi, in Debug builds only
+# ADR 0317 — An in-game edit mode in the engine package, on RmlUi, in Debug builds only
 
 - **Date:** 2026-12-21
 - **Status:** accepted (direction approved by the owner; each phase lands with its gates)
