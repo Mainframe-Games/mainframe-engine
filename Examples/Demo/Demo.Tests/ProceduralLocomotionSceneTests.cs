@@ -59,4 +59,43 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
         // Up the eight stairs to the landing (1.36 m); reaching its first point, it came down the far side.
         Assert.True(highest > 1.3f, $"the climber got no higher than {highest} m");
     }
+
+    // A ray at the character from 3 m to its left, at the given height.
+    private ProceduralLocomotion3D? ShoveFromTheSide(string name, float height)
+    {
+        var body = Scene.GetNode<RouteWalker>(name);
+        var left = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, -body.GlobalTransform.Basis.Z with { Y = 0f }));
+        var from = body.GlobalPosition + Vector3.UnitY * height + left * 3f;
+        return Scene.GetNode<Shover>("Shover").Shove(from, -left);
+    }
+
+    [Fact]
+    public void AClickOnTheChestStaggersOrKnocksDownAndItGetsUp()
+    {
+        Tick(60 * 3);
+        Assert.NotNull(Scene.GetNodeOrNull<PhysicalBoneSimulator3D>("Walker/Model/Armature/PhysicalBoneSimulator3D")); // built at run time
+        var legs = ShoveFromTheSide("Walker", 1.35f);
+        Assert.NotNull(legs);
+        var reacted = false;
+        for (var i = 0; i < 30; i++)
+        {
+            Tick();
+            reacted |= legs.IsStaggering || legs.IsDown;
+        }
+
+        Assert.True(reacted, "the shove did nothing");
+        Tick(60 * 12);
+        Assert.False(legs.IsDown, "it never got up");
+    }
+
+    [Fact]
+    public void AClickOnALegMakesItLimp()
+    {
+        Tick(60 * 3);
+        var legs = ShoveFromTheSide("Climber", 0.4f);
+        Assert.NotNull(legs);
+        Tick(30);
+        Assert.Equal("limp", legs.Style);
+        Assert.True(legs.GetInjury(legs.HurtLeg) >= ProceduralLocomotion3D.LimpInjury);
+    }
 }

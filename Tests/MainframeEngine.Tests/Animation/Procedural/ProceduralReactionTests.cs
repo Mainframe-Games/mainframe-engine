@@ -231,6 +231,111 @@ public class ProceduralReactionTests
         return (rig.SpaceTransform.Basis * rig.CurrentDirection(HumanoidBone.Chest, Vector3.UnitZ)).Y < 0f;
     }
 
+    // A limping character (its right leg hurt) shoved sideways towards that leg against a healthy one under the same shove.
+    private static (bool Fell, float Travel, float Staggered) ShoveTowardsTheRightLeg(bool limping, float shove)
+    {
+        using var scene = WithRagdoll(out _);
+        if (limping)
+            scene.Legs.Request(Gait.Limp);
+        scene.Legs.SetDirection(Vector3.UnitZ);
+        scene.Run(3f);
+        var before = scene.Body.GlobalPosition;
+        var shovedAt = scene.Time;
+        var lastStaggering = shovedAt;
+        var fell = false;
+        // From its left (+X) at the chest: towards its right leg (−X).
+        scene.Legs.ApplyImpulse(new Vector3(-shove, 0f, 0f), before + new Vector3(0.2f, 1.35f, 0f));
+        scene.Run(3f, () =>
+        {
+            if (scene.Legs.IsStaggering)
+                lastStaggering = scene.Time;
+            fell |= scene.Legs.IsDown;
+        });
+        return (fell, before.X - scene.Body.GlobalPosition.X, lastStaggering - shovedAt);
+    }
+
+    [Fact]
+    public void InjuredCharacterStaggersTowardsTheBadLegAndFallsSooner()
+    {
+        // The same shove the healthy one catches: the limping one is carried further and staggers longer.
+        var healthy = ShoveTowardsTheRightLeg(false, Shove);
+        var limping = ShoveTowardsTheRightLeg(true, Shove);
+        Assert.False(healthy.Fell);
+        Assert.True(limping.Travel > healthy.Travel, $"limping {limping.Travel:0.00} m, healthy {healthy.Travel:0.00} m");
+        Assert.True(limping.Staggered > healthy.Staggered, $"limping {limping.Staggered:0.00} s, healthy {healthy.Staggered:0.00} s");
+
+        // And a smaller shove knocks it down.
+        float Falls(bool limp)
+        {
+            for (var shove = Shove; shove <= BigShove; shove += 25f)
+                if (ShoveTowardsTheRightLeg(limp, shove).Fell)
+                    return shove;
+            return float.PositiveInfinity;
+        }
+
+        var healthyFalls = Falls(false);
+        var limpingFalls = Falls(true);
+        Assert.True(limpingFalls < healthyFalls, $"the limping one falls from {limpingFalls} N·s, the healthy one from {healthyFalls} N·s");
+    }
+
+    [Fact]
+    public void LegHitStartsALimp()
+    {
+        using var scene = new GaitScene();
+        scene.Legs.SetDirection(Vector3.UnitZ);
+        scene.Run(2f);
+        var changed = new List<string>();
+        scene.Legs.GaitChanged += changed.Add;
+        var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
+        recorder.Capture(scene.Time);
+
+        // A kick to the right shin from the side.
+        var at = scene.Body.GlobalPosition;
+        scene.Legs.ApplyImpulse(new Vector3(Shove, 0f, 0f), at + new Vector3(-0.15f, 0.4f, 0f));
+        scene.Run(3f, () => recorder.Capture(scene.Time));
+
+        // It limps on the kicked leg and walks on, and the switch has no visible pop.
+        Assert.Contains("limp", changed);
+        Assert.Equal(Foot.Right, scene.Legs.HurtLeg);
+        Assert.True(scene.Legs.GetInjury(Foot.Right) >= ProceduralLocomotion3D.LimpInjury);
+        Assert.Equal(0f, scene.Legs.GetInjury(Foot.Left));
+        Assert.True(scene.Body.Velocity.Z > 0.2f, $"walking {scene.Body.Velocity.Z:0.00} m/s");
+        var clip = recorder.ToAnimation("kick");
+        scene.Legs.Enabled = false;
+        var report = AnimationChecks.Run(clip, scene.Rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion });
+        var spikes = report.Findings.Where(f => f.Check == "spike").ToList();
+        Assert.True(spikes.Count == 0, string.Join("\n", spikes.Select(f => string.Create(CultureInfo.InvariantCulture, $"{f.Subject} {f.From:0.00}-{f.To:0.00}: {f.Message}"))));
+    }
+
+    // A standing character's stagger steps (phase a's leftover: a hip turned 1516°/s).
+    [Theory]
+    [InlineData(1f, 0f)]
+    [InlineData(-1f, 0f)]
+    [InlineData(0f, 1f)]
+    [InlineData(0f, -1f)]
+    public void StandingStaggerHasNoPop(float x, float z)
+    {
+        using var scene = new GaitScene();
+        scene.Run(0.5f);
+        var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
+        recorder.Capture(scene.Time);
+        var push = new Vector3(x, 0f, z);
+        scene.Legs.ApplyImpulse(push * Shove, scene.Body.GlobalPosition + new Vector3(0f, 1.35f, 0f) - push * 0.2f);
+        var staggered = false;
+        scene.Run(2.5f, () =>
+        {
+            staggered |= scene.Legs.IsStaggering;
+            recorder.Capture(scene.Time);
+        });
+        Assert.True(staggered);
+        Assert.False(scene.Legs.IsStaggering);
+        var clip = recorder.ToAnimation("stagger");
+        scene.Legs.Enabled = false;
+        var report = AnimationChecks.Run(clip, scene.Rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion });
+        var spikes = report.Findings.Where(f => f.Check == "spike").ToList();
+        Assert.True(spikes.Count == 0, string.Join("\n", spikes.Select(f => string.Create(CultureInfo.InvariantCulture, $"{f.Subject} {f.From:0.00}-{f.To:0.00}: {f.Message}"))));
+    }
+
     private static float HeadHeight(GaitScene scene)
     {
         var rig = scene.Rig;

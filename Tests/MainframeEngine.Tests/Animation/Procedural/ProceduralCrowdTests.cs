@@ -89,6 +89,29 @@ public sealed class ProceduralCrowdTests
     }
 
     [Fact]
+    public void AShovedWalkerIsFullDetailUntilThePushIsSpent()
+    {
+        using var scene = new GaitScene();
+        var camera = scene.Harness.Add(new Camera3D { Name = "Camera", Current = true });
+        scene.Legs.SetDirection(Vector3.UnitX);
+        scene.Run(1f);
+        camera.GlobalPosition = scene.Body.GlobalPosition + new Vector3(0f, 1.6f, 200f);
+        scene.Run(2f / 60f);
+        Assert.Equal(LocomotionDetail.Off, scene.Legs.Detail);
+        Assert.True(scene.Legs.InCrowd);
+
+        var planted = 0;
+        scene.Legs.FootPlanted += (_, _, _) => planted++;
+        scene.Legs.ApplyImpulse(new Vector3(0f, 0f, -100f), scene.Body.GlobalPosition + new Vector3(0f, 1.35f, 0.2f));
+        scene.Run(2f / 60f);
+        Assert.Equal(LocomotionDetail.Full, scene.Legs.Detail);
+        scene.Run(4f);
+        Assert.True(planted > 0, "it caught the push without a step");
+        Assert.False(scene.Legs.IsStaggering);
+        Assert.Equal(LocomotionDetail.Off, scene.Legs.Detail);
+    }
+
+    [Fact]
     public void LevelOfDetailFollowsDistance()
     {
         using var scene = new GaitScene();

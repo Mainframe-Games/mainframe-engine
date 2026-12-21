@@ -541,6 +541,36 @@ replaces Jitter2 in engine 2.0): a 400 N·s shove knocks it down and it lies on 
 it falls the way it is pushed; standing or walking, it gets up the way it lies, ends with both feet planted and its head
 up, and the recorded get-up has no `spike` (`GetsUpFromFaceUpAndFaceDown`).
 
+The fall does not depend on which foot is down: a capture offset more than 0.9 of a leg's length from the body is past
+what a step reaches (100 N·s gives 0.43 m, so a healthy walker falls from about 200 N·s).
+
+### Injury (G1g.3c)
+
+Each leg has an injury from 0 to 1 (`GetInjury(foot)`). `Injure(foot, amount)` adds to it, and a hit below the hips
+(`ApplyImpulse` at a point on a leg) injures the leg on that side by the impulse over 150 N·s. The `limp` style counts its
+`HurtLeg` as at least its `Asymmetry` (0.6). Past `LimpInjury` (0.4) the character limps on its worst leg: `HurtLeg`
+moves to it and the style switches to `limp`, through the inertializer. The leg on the side a push goes to takes it, and
+an injured one braces less: the push fades up to 60 % slower, so the character staggers further towards the bad leg,
+and the fall threshold drops by up to half. The same 100 N·s carries a limping walker further and longer than a healthy
+one, and a smaller shove knocks it down (`InjuredCharacterStaggersTowardsTheBadLegAndFallsSooner`, which compares the
+two over a sweep rather than at one impulse); a kick on the right shin makes a walker limp on it with no `spike`
+(`LegHitStartsALimp`).
+
+While a push is on, the gait follows the body's driven velocity rather than the measured one, and the feet aim at the
+capture point at most 3 m/s faster than it moves: measuring the pushed body (whose rendered pose lags the physics step)
+turned a standing character's heading towards the push and twisted its stepping knee, and a capture point that jumped
+on a shove mid-swing snapped the swinging leg (`StandingStaggerHasNoPop`).
+
+The Demo's Procedural Walk has the skinned characters on active ragdolls (built at run time by `ActiveRagdoll`: the ragdoll builder's trigonometry differs in its last digit between arm64 and x64, so a saved copy would not match the scene builder everywhere) and a `Shover`: a click shoves the character
+under it away from the camera (150 N·s), on the chest to stagger it or knock it down, on a leg to hurt the leg.
+
+#### Changes from the proposal
+
+- The get-up is canonical key poses in code (`GetUpMotion`), not `mfe anim` clips shipped as content.
+- No lean-past-a-limit trigger: the fall is the capture offset alone.
+- Robots of nodes stagger and sway but have no ragdoll, so they do not fall.
+- Injury is per leg on the node, not a separate resource; arms are not hurt.
+
 ### Crowds (G1g.2d)
 
 Walkers with `UseJobs` (the default) update together: the tree's `LocomotionCrowd` (`Animation/Procedural/`, internal)
@@ -572,7 +602,8 @@ once a frame for the whole crowd. With no camera, every walker is `Full`.
 A change of level is a switch through the inertializer, the legs and pelvis included (their ground and roll change).
 Coming back from `Off` blends from the pose the rig still shows. A walker outside the view but within
 `FullDetailDistance` stays `Full`: one just behind the camera would otherwise blend in from a stale pose as the camera
-turns. `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
+turns. A pushed walker is `Full` until the push is spent, so its catching steps get every frame and probed landings
+(`AShovedWalkerIsFullDetailUntilThePushIsSpent`). Only a walker with a `Simulator` falls, and it is never in a crowd. `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
 second frame) and checks that a walker coming back from `Off` has no `spike`.
 
 ### Recording and checking

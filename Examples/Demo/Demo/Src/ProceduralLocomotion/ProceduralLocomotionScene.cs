@@ -66,6 +66,7 @@ public static class ProceduralLocomotionScene
         }
 
         Robot(root, new Vector3(-5, 0, 19), loop).LookAtCamera = true;
+        Add(root, root, new Shover { Name = "Shover" });
         return root;
     }
 
@@ -130,7 +131,15 @@ public static class ProceduralLocomotionScene
         var instance = model.Instantiate<Node3D>();
         instance.Name = "Model";
         Add(root, body, instance);
-        Add(root, body, new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Model/Armature", Style = style });
+        Add(root, body, new ProceduralLocomotion3D
+        {
+            Name = "Locomotion",
+            Skeleton = "../Model/Armature",
+            Style = style,
+        });
+        Add(root, body, new ActiveRagdoll { Name = "Ragdoll" });
+        body.CollisionLayer = CollisionLayers.Layer(3); // clear of the ragdoll's bodies (layer 2)
+        body.CollisionMask = CollisionLayers.Layer(1);
         return body;
     }
 

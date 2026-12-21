@@ -1475,6 +1475,7 @@
       "type": "RouteWalker",
       "props": {
         "Position": [0, 0, -1],
+        "CollisionLayer": 4,
         "Route": "../Loop",
         "StartAt": 1,
         "Pause": 0.8,
@@ -1505,6 +1506,11 @@
       }
     },
     {
+      "name": "Ragdoll",
+      "parent": "Walker",
+      "type": "ActiveRagdoll"
+    },
+    {
       "name": "Player",
       "parent": "Walker",
       "type": "AnimationPlayer",
@@ -1520,6 +1526,7 @@
       "type": "RouteWalker",
       "props": {
         "Position": [4, 0, 1],
+        "CollisionLayer": 4,
         "Route": "../Square",
         "StartAt": 1,
         "Pause": 1.2
@@ -1550,11 +1557,17 @@
       }
     },
     {
+      "name": "Ragdoll",
+      "parent": "Limper",
+      "type": "ActiveRagdoll"
+    },
+    {
       "name": "Runner",
       "parent": ".",
       "type": "RouteWalker",
       "props": {
         "Position": [10, 0, -2],
+        "CollisionLayer": 4,
         "Route": "../Wide",
         "StartAt": 1
       }
@@ -1584,11 +1597,17 @@
       }
     },
     {
+      "name": "Ragdoll",
+      "parent": "Runner",
+      "type": "ActiveRagdoll"
+    },
+    {
       "name": "Climber",
       "parent": ".",
       "type": "RouteWalker",
       "props": {
         "Position": [-10, 0, -1],
+        "CollisionLayer": 4,
         "Route": "../Stairs",
         "StartAt": 1,
         "Pause": 0.5
@@ -1616,6 +1635,11 @@
       "props": {
         "Skeleton": "../Model/Armature"
       }
+    },
+    {
+      "name": "Ragdoll",
+      "parent": "Climber",
+      "type": "ActiveRagdoll"
     },
     {
       "name": "Robot",
@@ -1895,6 +1919,11 @@
         "RightUpperArm": "../Frame/Body/Pelvis/Torso/ShoulderR",
         "RightLowerArm": "../Frame/Body/Pelvis/Torso/ShoulderR/Elbow"
       }
+    },
+    {
+      "name": "Shover",
+      "parent": ".",
+      "type": "Shover"
     }
   ]
 }

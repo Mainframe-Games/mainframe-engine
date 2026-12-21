@@ -11,9 +11,9 @@ turns, stairs, layers, look-at and crowds are in [Animation and skinning](../ani
 with G1g.2's changes from this proposal; its scenarios and the crowd design below moved out.
 **G1g.3 comes before G1g.2b to d** (the owner, 2026-12-21: reactions first, on the node tree, no ECS). Plan:
 [2026-12-21-procedural-locomotion-g1g3](../../../memory/plans/2026-12-21-procedural-locomotion-g1g3.md), which adds
-reactions that depend on injury. G1g.3a (shoves, the capture-point stagger, sway, the active upper body) and G1g.3b
-(falls and get-up) are built: [Shoves and staggers](../animation.md#shoves-and-staggers-g1g3a),
-[Falls and getting up](../animation.md#falls-and-getting-up-g1g3b).
+reactions that depend on injury. G1g.3 is built: [Shoves and staggers](../animation.md#shoves-and-staggers-g1g3a),
+[Falls and getting up](../animation.md#falls-and-getting-up-g1g3b), [Injury](../animation.md#injury-g1g3c) (with the
+changes from this proposal).
 **Milestone:** G1g Procedural locomotion, a row under [3D animation](../../milestones.md#3d-animation-).
 **Pulled by:** MOTH's robots (#347): box-limbed humanoids on `Node3D` joint chains that walk, turn, stop and limp after
 a knee hit (#313). That is why G1g.1 drives node chains as well as skeletons, and has a `limp` style.
