@@ -687,6 +687,11 @@ follow the feet keeps them planted. Tests (`MatchedLocomotionTests`):
 - a database without the style's tag leaves every pose exactly the gait's
 - 200 matched walkers allocate 0 B
 
+The Demo's Procedural Walk has a matched walker, labelled, beside the labelled gait walker. It plays
+`walker_motion.mfres`, a 457 KB database of 2,166 frames recorded off the walker itself (`mfe anim gait` at 1.1, 1.4
+and 1.7 m/s, then `mfe anim motiondb build --tag walk --mirror`). It cannot look better than the walker. It shows
+the wiring a game uses with captured data (`TheMatcherPlaysTheWalkerDatabaseWhileTheWalkerDoesNot`).
+
 ### BVH import and retargeting (G1g.4d)
 
 Motion capture arrives as BVH files. 100STYLE ships in BVH: 100 locomotion styles on a 23-joint XSens skeleton, at
@@ -741,6 +746,73 @@ cover:
 - clamping and root scale
 - feet on the target's ground
 - style filters, cuts and the credit
+
+### Using 100STYLE (G1g.4e)
+
+100STYLE (Ian Mason et al.) is the motion capture the engine is set up to use. It has 100 locomotion styles,
+each with forward, backward and sideways walks and runs, idles and turns. It is BVH at 60 fps on an XSens skeleton,
+about 1.5 GB in all, under **CC BY 4.0**: games may ship it, commercial ones included, if they give the credit.
+**The engine ships none of it.** A game downloads it, builds its own database, and commits only the built database.
+
+1. **Download.** Go to https://www.ianxmason.com/100style/. You can take the whole BVH zip, or per-style files such as
+   `Neutral_FW.bvh`, about 5 MB each. The files are named `Style_Type.bvh`. Types:
+   - `FW`, `BW`: forward and backward walk
+   - `FR`, `BR`: forward and backward run
+   - `SW`, `SR`: sideways walk and run
+   - `ID`: idle
+   - `TR1`–`TR3`: turns
+   Keep the download outside the game's repository.
+2. **Build.** Run this in the game's project:
+   ```
+   mfe anim motiondb build <100STYLE folder> --styles Neutral,Old --model Assets/Characters/hero.glb \
+     -o Assets/Characters/hero_motion.mfres --mirror
+   ```
+   It retargets each take onto the model ([BVH import](#bvh-import-and-retargeting-g1g4d)), cuts out check errors,
+   tags each take with its style and writes 100STYLE's credit into the database. To try one take first, run
+   `mfe anim bvh <file.bvh> --model … -o <library>`, then `mfe anim render` on the clip.
+   `mfe anim motiondb describe` prints the frames, clips, size and credit.
+3. **Play.** Set `ProceduralLocomotion3D.Database` to the database. Set `MatchingStyle` to the style's name, for
+   example `Zombie`. Give the gait style the take's walking speed (`GaitStyle.DefaultSpeed`), because the trajectory
+   the walker asks for has to exist in the data. Neutral walks run at about 0.8 m/s and runs at about 1.4 m/s on the
+   Demo character, which is smaller than the actor.
+4. **Credit.** Ship the line **"The 100STYLE Dataset - Ian Mason"**, with a link to
+   https://creativecommons.org/licenses/by/4.0/, in the credits or the licences screen. `MotionDatabase.Credit` holds
+   it.
+
+**Size.** A frame takes about 210 bytes: about **21 MB per 100,000 frames**, which is 28 minutes at 60 fps. All 8
+takes we tried came to 132,110 frames and 26 MB, mirrored: Neutral walk, run, idle and turns, plus the Old, Zombie,
+LimpRight and Strutting walks. Take the styles a game needs. One style's `FW`, `FR`, `ID` and `TR1`, mirrored, is
+about 30,000 to 50,000 frames.
+
+**Search cost.** On the 132,110-frame database (Apple M5, Release):
+
+| Search | Median | p95 |
+| --- | --- | --- |
+| Whole database | 0.57 ms | 1.3 ms |
+| Neutral only (about 50,000 frames) | 0.14 ms | 0.53 ms |
+| Zombie only (about 21,000 frames) | 0.06 ms | 0.28 ms |
+
+The plan's budget is 0.1 ms a search, and real data misses it:
+
+- Over the whole 132,110-frame database a search takes 0.57 ms, more than five times the budget.
+- Within one style tag it takes 0.14 ms (Neutral) or 0.06 ms (Zombie).
+
+**Search within a style tag**: give each walker a `MatchingStyle` (or a gait style named after a tag). An untagged
+search of a large database costs a frame budget's worth when several walkers search on the same frame.
+
+A walker searches every 0.1 s, so 50 matched Neutral walkers cost about 0.07 ms per frame on average. The block
+bounds prune less on real data than on the synthetic benchmark, which needs 36 µs at 100,000 frames.
+
+**Which styles suit locomotion.**
+- Whole-body walks carry well. Tried: Neutral, Old, Zombie and Strutting. Untried, but the same kind: Proud,
+  Depressed, Crouched.
+- Under matching the feet are the walker's own, so a style that lives in the legs comes through only in the upper
+  body and pelvis. Examples are LimpRight, HighKnees, Skip and the hops. Use the gait's own `limp` for an injury.
+- Styles that leave the ground (TwoFootJump, Lunge) need the jump and landing the walker does not have.
+
+**Tuning for mocap.** On real data costs run from 1 to 20 rather than the walker database's below 1, and the
+default `SwitchMargin` of 0.1 switches on almost every search: 5 to 9 times a second. A margin of 2 to 3 brings it
+down to about 3 times a second. The video walkers use 2.
 
 ### Recording and checking
 
@@ -816,6 +888,21 @@ G1g.2 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g2.md)) ship
   `Jobs.WorkerCount` is: with no workers the job runs on the main thread, with the same poses.
 - Level of detail: "outside the view" turns a walker `Off` only beyond `FullDetailDistance`. `Far`'s "no IK" keeps the
   analytic leg solve (the legs need it to be drawn at all) and drops the planted feet's roll search, its dearest part.
+
+G1g.4 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)) shipped with these changes:
+
+- **Feet.** They stay the node's, and the database gives the pelvis, spine, neck, head and arms. The plan locked feet
+  from the stored contacts. The clip's clock follows the feet instead (above), because a foot following the clip slid
+  10–12 cm.
+- **Speed and cadence.** Strides are not warped. Playback runs at the body's speed over the clip's (0.7–1.4×), and a
+  phase correction keeps the steps in time.
+- **Legs.** A style that lives in the legs (a limp, a strut's knees) shows only above the hips.
+- **Ground.** The BVH retarget grounds the feet at the 5th percentile and clamps angles to `HumanoidLimits`. Long takes
+  have their check errors cut out rather than being left out whole.
+- **Search cost.** The search costs 0.57 ms on a 132,000-frame database, against 36 µs on the synthetic benchmark,
+  because the bounds prune less on real data. A walker filters by style, at 0.06–0.14 ms per search.
+- **`SwitchMargin`.** It stays 0.1 for databases recorded off the walker. Mocap wants 2 to 3 ([Using
+  100STYLE](#using-100style-g1g4e)).
 
 ## Pose scripts and baking (G1c)
 

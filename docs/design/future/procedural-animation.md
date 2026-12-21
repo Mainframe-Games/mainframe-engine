@@ -14,9 +14,10 @@ with G1g.2's changes from this proposal; its scenarios and the crowd design belo
 reactions that depend on injury. G1g.3 is built: [Shoves and staggers](../animation.md#shoves-and-staggers-g1g3a),
 [Falls and getting up](../animation.md#falls-and-getting-up-g1g3b), [Injury](../animation.md#injury-g1g3c) (with the
 changes from this proposal).
-**G1g.4 motion matching is approved** (the owner, 2026-12-21), plan
+**G1g.4 motion matching is built** (2026-12-21), plan
 [2026-12-21-procedural-locomotion-g1g4](../../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md): the engine
-supports 100STYLE but ships none of it.
+supports 100STYLE but ships none of it. What shipped is in [Animation and skinning](../animation.md#motion-databases-g1g4a),
+with [Using 100STYLE](../animation.md#using-100style-g1g4e) and G1g.4's changes from this proposal.
 **Milestone:** G1g Procedural locomotion, a row under [3D animation](../../milestones.md#3d-animation-).
 **Pulled by:** MOTH's robots (#347): box-limbed humanoids on `Node3D` joint chains that walk, turn, stop and limp after
 a knee hit (#313). That is why G1g.1 drives node chains as well as skeletons, and has a `limp` style.
@@ -539,7 +540,7 @@ That is roughly 5–10 µs per full-detail character on one core, so 100 charact
       look-at, checks' ground function, job path and level of detail.
 - [x] **G1g.3 Physical reactions** (≈ 2–3 weeks): the active ragdoll following the procedural pose, capture-point
       staggers, falls, get-up clips (baked with `mfe anim`), the shove in the Demo scene.
-- [ ] **G1g.4 Motion matching** (≈ 6–7 weeks, five PRs; [plan](../../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)):
+- [x] **G1g.4 Motion matching** (≈ 6–7 weeks, five PRs; [plan](../../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)):
       `MotionDatabase` and `mfe anim motiondb`, the search, playback under the procedural layer, BVH import and
       retarget, the Demo and the 100STYLE guide.
 

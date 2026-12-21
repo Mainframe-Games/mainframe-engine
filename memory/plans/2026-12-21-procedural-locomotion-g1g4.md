@@ -234,15 +234,22 @@ character was run locally on 100STYLE (10 s windows, 0 errors), not as a committ
 
 ### Phase e: the Demo, the 100STYLE guide and the owner's video (PR 5, ≈ 1 week)
 
-- [ ] e1. The Demo's Procedural Walk gets a matched walker beside a gait walker, on the small database recorded from
+- [x] e1. The Demo's Procedural Walk gets a matched walker beside a gait walker, on the small database recorded from
   the walker (committed, under 1 MB). Verified by: Demo tests; the scene test still matches its builder.
-- [ ] e2. Docs: "Using 100STYLE" in `animation.md` (where to download it, CC BY 4.0, the credit line a game must ship,
+- [x] e2. Docs: "Using 100STYLE" in `animation.md` (where to download it, CC BY 4.0, the credit line a game must ship,
   the `mfe` commands, the size budget, which styles suit locomotion); the shipped G1g.4 part of the proposal moves into
   `animation.md` with "Changes from the proposal"; AGENTS.md, README, landing page.
-- [ ] e3. Locally, not committed: build a database from 100STYLE within the size budget, tune the default feature
+- [x] e3. Locally, not committed: build a database from 100STYLE within the size budget, tune the default feature
   weights on it, and record a side-by-side video (gait vs matched, the same route, a shove) for the owner. Verified
   by: the benchmark at that size in the PR; `git status` shows no 100STYLE file.
   State changes in the PR: the G1g row gains G1g.4 done.
+
+Built (phase e): the Demo's `Matcher` on `walker_motion.mfres` (2,166 frames, 457 KB), "Using 100STYLE" in
+`animation.md` with G1g.4's changes from the proposal, README and the landing page. Locally: the 132,110-frame
+database (26 MB), search 0.57 ms whole and 0.06–0.14 ms per style, and the owner's video
+`~/Desktop/g1g4-100style.mp4` (38 s). Feature weights stayed Holden's: lowering the feet's weight lowered costs but
+did not change the switch rate. Real data wants a `SwitchMargin` of 2–3 (5–9 switches/s at 0.1). That is documented,
+and the default is unchanged.
 
 Total: about 6–7 weeks of work, plus the owner's review of phase e's video.
 

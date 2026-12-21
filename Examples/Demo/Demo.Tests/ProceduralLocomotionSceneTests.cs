@@ -34,7 +34,7 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
     [Fact]
     public void EveryCharacterWalksItsRouteOnItsOwnFeet()
     {
-        var names = new[] { "Walker", "Limper", "Runner", "Robot", "Climber" };
+        var names = new[] { "Walker", "Limper", "Runner", "Robot", "Climber", "Matcher" };
         var start = names.ToDictionary(n => n, n => Scene.GetNode<RouteWalker>(n).GlobalPosition);
         var climber = Scene.GetNode<RouteWalker>("Climber");
         var highest = 0f;
@@ -61,6 +61,31 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
     }
 
     // A ray at the character from 3 m to its left, at the given height.
+    [Fact]
+    public void TheMatcherPlaysTheWalkerDatabaseWhileTheWalkerDoesNot()
+    {
+        var matcher = Scene.GetNode<ProceduralLocomotion3D>("Matcher/Locomotion");
+        var walker = Scene.GetNode<ProceduralLocomotion3D>("Walker/Locomotion");
+        var matched = 0;
+        var frames = new HashSet<int>();
+        for (var i = 0; i < 60 * 8; i++)
+        {
+            Tick();
+            if (matcher.IsMatching)
+            {
+                matched++;
+                frames.Add(matcher.MatchedFrame);
+            }
+
+            Assert.False(walker.IsMatching);
+        }
+
+        Assert.NotNull(matcher.Database);
+        Assert.True(matcher.Database!.FrameCount > 1000);
+        Assert.True(matched > 60 * 4, $"matched {matched} of {60 * 8} frames");
+        Assert.True(frames.Count > 100, $"played {frames.Count} frames"); // it plays through clips, not one frame
+    }
+
     private ProceduralLocomotion3D? ShoveFromTheSide(string name, float height)
     {
         var body = Scene.GetNode<RouteWalker>(name);

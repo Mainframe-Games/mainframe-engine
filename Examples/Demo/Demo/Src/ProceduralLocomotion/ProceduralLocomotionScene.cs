@@ -14,10 +14,15 @@ namespace Demo;
 /// a third runs a wide loop; a fourth walks a loop over a flight of stairs (G1g.2b: 17 cm risers, 28 cm treads, up to a
 /// landing and down again), stepping onto each tread. The walker waves on every other leg of its loop (G1g.2c: a clip
 /// baked with <see cref="PoseBaker"/> on an <see cref="AnimationPlayer"/> takes the arms, handed over both ways through the
-/// inertializer) and the robot looks at the camera.
+/// inertializer) and the robot looks at the camera. A fifth character (G1g.4, labelled) walks a loop just outside the
+/// walker's with motion matching on: its body and arms play frames of <c>walker_motion.mfres</c>, a small database
+/// recorded from the walker itself (<c>mfe anim gait</c> at 1.1, 1.4 and 1.7 m/s, then <c>mfe anim motiondb build
+/// --tag walk --mirror</c>), while its feet stay its own. Games build theirs from 100STYLE (docs/design/animation.md).
 /// </summary>
 public static class ProceduralLocomotionScene
 {
+    public const string MotionDatabasePath = "Assets/Animations/walker_motion.mfres";
+
     public static Node Build()
     {
         var root = new Node3D { Name = "procedural_locomotion" };
@@ -48,6 +53,7 @@ public static class ProceduralLocomotionScene
         var loop = Route(root, "Loop", new Vector3(0, 0, -1), new Vector3(0, 0, 19), new Vector3(-5, 0, 19), new Vector3(-5, 0, -1));
         var square = Route(root, "Square", new Vector3(4, 0, 1), new Vector3(4, 0, 8), new Vector3(7, 0, 8), new Vector3(7, 0, 1));
         var wide = Route(root, "Wide", new Vector3(10, 0, -2), new Vector3(10, 0, 18), new Vector3(14, 0, 18), new Vector3(14, 0, -2));
+        var outer = Route(root, "Outer", new Vector3(1.3f, 0, -2.3f), new Vector3(1.3f, 0, 20.3f), new Vector3(-6.3f, 0, 20.3f), new Vector3(-6.3f, 0, -2.3f));
         var stairs = Route(root, "Stairs", new Vector3(-10, 0, -1), new Vector3(-10, 0, 13), new Vector3(-13, 0, 13), new Vector3(-13, 0, -1));
 
         var model = ResourceLoader.Load<PackedScene>(Animation3DScene.CharacterPath);
@@ -59,6 +65,10 @@ public static class ProceduralLocomotionScene
             Character(root, model, "Limper", new Vector3(4, 0, 1), square, "limp", pause: 1.2f);
             Character(root, model, "Runner", new Vector3(10, 0, -2), wide, "run", pause: 0f);
             Character(root, model, "Climber", new Vector3(-10, 0, -1), stairs, "walk", pause: 0.5f);
+            var matcher = Character(root, model, "Matcher", new Vector3(1.3f, 0, -2.3f), outer, "walk", pause: 0.8f);
+            matcher.GetNode<ProceduralLocomotion3D>("Locomotion").Database = ResourceLoader.Load<MotionDatabase>(MotionDatabasePath);
+            Tag(root, walker, "Procedural gait");
+            Tag(root, matcher, "Motion matching");
         }
         finally
         {
@@ -69,6 +79,17 @@ public static class ProceduralLocomotionScene
         Add(root, root, new Shover { Name = "Shover" });
         return root;
     }
+
+    private static void Tag(Node root, Node3D body, string text) =>
+        Add(root, body, new Label3D
+        {
+            Name = "Tag",
+            Position = new Vector3(0, 2.15f, 0),
+            Text = text,
+            FontSize = 40,
+            OutlineSize = 10,
+            Billboard = BillboardMode.Enabled,
+        });
 
     private static void Block(Node root, Node body, string name, Vector3 position, Vector3 size, Vector3 rotation, Color color)
     {
