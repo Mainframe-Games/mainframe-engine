@@ -80,6 +80,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     private float _flightStartY;
     private float _flightLength;
     private const float MaxPitchRate = 600f; // degrees per second
+    private readonly float[] _knee = new float[2]; // the knee last frame (degrees)
+    private const float MaxSwingKneeRate = 900f; // degrees per second
     private readonly float[] _upperLength = new float[2];
     private readonly float[] _lowerLength = new float[2];
     private readonly bool[] _virtualFoot = new bool[2];
@@ -100,6 +102,10 @@ public sealed class ProceduralLocomotion3D : Node3D
     private Vector3 _direction;
     private float _speed = -1f;
     private Vector3? _turnTo;
+    private bool _turnStarted;
+    private int _turnLead = -1; // the foot a TurnTo steps with first (the turn's side), until it has stepped
+    private bool _pivotTurn; // a half turn: two pivot steps
+    private int _pivotSteps;
     private Vector3? _moveTarget;
     private Vector3 _drive;
     private float _stopDistance;
@@ -122,6 +128,18 @@ public sealed class ProceduralLocomotion3D : Node3D
     private float _hipsY;
     private bool _hipsSet;
     private int _lastStepped = -1;
+
+    // Switches (G1g.2): the pose shown, the two before it, and the inertializer that hides a switch's jump.
+    private readonly Inertializer _inertializer = new();
+    private readonly HumanoidPose _shown = new();
+    private HumanoidPose _last = new();
+    private HumanoidPose _beforeLast = new();
+    private readonly HumanoidPose _source = new();
+    private readonly HumanoidPose _sourceBefore = new();
+    private bool _hasLast;
+    private bool _switchPending;
+    private ulong _takeOver; // bones the node starts writing: their switch starts from what the rig shows
+    private float _weight = -1f; // the weight applied, easing to Weight
 
     public ProceduralLocomotion3D()
     {
@@ -152,11 +170,27 @@ public sealed class ProceduralLocomotion3D : Node3D
     [Export]
     public bool DriveBody { get; set; } = true;
 
-    /// <summary>Off: the node writes nothing and leaves the body alone.</summary>
+    /// <summary>
+    /// Off: the node writes nothing and leaves the body alone. Turned back on, it takes the pose over from what the rig
+    /// shows through the inertializer.
+    /// </summary>
     [Export]
-    public bool Enabled { get; set; } = true;
+    public bool Enabled
+    {
+        get;
+        set
+        {
+            if (value && !field)
+            {
+                _hasLast = false;
+                _switchPending = true;
+            }
 
-    /// <summary>How much of the procedural pose is written over what is already there (0–1).</summary>
+            field = value;
+        }
+    } = true;
+
+    /// <summary>How much of the procedural pose is written over what is already there (0–1; a change eases in over <see cref="BlendTime"/>).</summary>
     [Export(Range = "0,1,0.01")]
     public float Weight
     {
@@ -172,9 +206,24 @@ public sealed class ProceduralLocomotion3D : Node3D
         set
         {
             field = value;
-            _mask = MaskOf(value);
+            var mask = MaskOf(value);
+            if (_ready && mask != _mask)
+            {
+                _takeOver |= mask & ~_mask;
+                _switchPending = true;
+            }
+
+            _mask = mask;
         }
     } = LocomotionParts.All;
+
+    /// <summary>Seconds a discrete switch (a start, a stop, a style, parts taken over) takes to blend out (inertialization).</summary>
+    [Export(Range = "0.05,1,0.01")]
+    public float BlendTime
+    {
+        get => _inertializer.BlendTime;
+        set => _inertializer.BlendTime = value;
+    }
 
     /// <summary>The leg a style's <see cref="GaitStyle.Asymmetry"/> favours.</summary>
     [Export]
@@ -281,7 +330,11 @@ public sealed class ProceduralLocomotion3D : Node3D
         _moveTarget = null;
         _direction = Flat(direction);
         if (_direction != Vector3.Zero)
+        {
             _turnTo = null;
+            _turnLead = -1;
+            _pivotTurn = false;
+        }
     }
 
     /// <summary>The speed to move at (m/s; 0 or less: the style's <see cref="GaitStyle.DefaultSpeed"/>).</summary>
@@ -292,6 +345,7 @@ public sealed class ProceduralLocomotion3D : Node3D
     {
         var flat = Flat(direction);
         _turnTo = flat == Vector3.Zero ? null : flat;
+        _turnStarted = false;
     }
 
     /// <summary>Walks to <paramref name="point"/> and stops within <paramref name="stopDistance"/> of it (needs <see cref="DriveBody"/>); <see cref="Arrived"/> fires there.</summary>
@@ -463,6 +517,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     {
         if (ReferenceEquals(style, _active))
             return;
+        if (_active is not null)
+            _switchPending = true;
         _active = style;
         GaitChanged?.Invoke(style.ResourceName);
     }
@@ -470,6 +526,8 @@ public sealed class ProceduralLocomotion3D : Node3D
     private static (HumanoidBone Upper, HumanoidBone Lower, HumanoidBone Foot) Leg(Foot foot) => foot == Foot.Left
         ? (HumanoidBone.LeftUpperLeg, HumanoidBone.LeftLowerLeg, HumanoidBone.LeftFoot)
         : (HumanoidBone.RightUpperLeg, HumanoidBone.RightLowerLeg, HumanoidBone.RightFoot);
+
+    private static readonly ulong SolvedBones = MaskOf(LocomotionParts.Legs | LocomotionParts.Pelvis);
 
     private static ulong MaskOf(LocomotionParts parts)
     {
@@ -557,18 +615,33 @@ public sealed class ProceduralLocomotion3D : Node3D
         _drive = horizontal;
         body.Velocity = new Vector3(horizontal.X, velocity.Y, horizontal.Z);
 
+        // A new TurnTo: the foot on the turn's side steps first; from 135° on, it is a half turn in two pivot steps.
+        if (_turnTo is { } turnGoal && !_turnStarted)
+        {
+            _turnStarted = true;
+            var angle = SignedAngle(facing, turnGoal);
+            _turnLead = angle > 0f ? (int)Foot.Left : (int)Foot.Right;
+            _pivotTurn = MathF.Abs(angle) >= HalfTurn && speed < 0.3f;
+            _pivotSteps = 0;
+        }
+
         // Face the travel; standing, face TurnTo (or the direction about to be walked) in steps the feet can follow.
         Vector3? face = speed > 0.05f ? horizontal / speed : _turnTo ?? (direction != Vector3.Zero ? direction : null);
         if (face is { } wantFace)
         {
             var inPlace = speed < 0.3f;
-            var rate = inPlace ? style.TurnStepAngle * Rad / (2f * StepDuration()) : turnRate;
+            var rate = !inPlace ? turnRate
+                : _pivotTurn ? PivotStepAngle / PivotStepDuration()
+                : style.TurnStepAngle * Rad / (2f * StepDuration());
             var angle = SignedAngle(facing, wantFace);
             var turn = Math.Clamp(angle, -rate * delta, rate * delta);
             if (MathF.Abs(turn) > 1e-6f)
                 body.Rotation = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn) * body.Rotation);
             if (_turnTo is not null && MathF.Abs(angle - turn) < 0.2f * Rad)
+            {
                 _turnTo = null;
+                _turnLead = -1;
+            }
         }
     }
 
@@ -694,7 +767,10 @@ public sealed class ProceduralLocomotion3D : Node3D
         if (!_cycling && speed > StartSpeed)
             StartCycle(target, travel);
         else if (_cycling && speed < StopSpeed)
+        {
             _cycling = false;
+            _switchPending = true;
+        }
 
         KeepInReach();
         if (_cycling)
@@ -734,14 +810,15 @@ public sealed class ProceduralLocomotion3D : Node3D
                 foot.Position -= away * ((distance - limit) / distance);
 
             // Stepping, a planted foot pivots on its ball as the body turns past it, so the leg never twists past
-            // MaxPlantedTwist (standing turns step instead).
-            if (!_cycling)
+            // MaxPlantedTwist; in a half turn the standing foot pivots with the body (other standing turns step instead).
+            if (!_cycling && !_pivotTurn)
                 continue;
+            var twist = _pivotTurn && !_cycling ? PivotTwist : MaxPlantedTwist;
             var want = facingYaw + ToeOut(s, _core.Current.ToeOut);
             var off = WrapAngle(foot.Yaw - want);
-            if (MathF.Abs(off) > MaxPlantedTwist)
+            if (MathF.Abs(off) > twist)
             {
-                var yaw = want + MathF.CopySign(MaxPlantedTwist, off);
+                var yaw = want + MathF.CopySign(twist, off);
                 var ball = foot.Position + new Vector3(MathF.Sin(foot.Yaw), 0f, MathF.Cos(foot.Yaw)) * _toeReach[s];
                 foot.Position = ball + Vector3.Transform(foot.Position - ball, Quaternion.CreateFromAxisAngle(Vector3.UnitY, WrapAngle(yaw - foot.Yaw)));
                 foot.Yaw = yaw;
@@ -752,10 +829,25 @@ public sealed class ProceduralLocomotion3D : Node3D
     /// <summary>The most a planted foot's yaw stays away from the facing (radians) before it pivots on its ball.</summary>
     private const float MaxPlantedTwist = 30f * Rad;
 
+    /// <summary>A run's landing ahead of the body, as a share of the walk's (half the stance's travel).</summary>
+    private const float RunLanding = 0.8f;
+
+    /// <summary>A TurnTo this far or more (radians) is a half turn: two pivot steps.</summary>
+    private const float HalfTurn = 135f * Rad;
+
+    /// <summary>A half turn's step (radians): each of its two steps turns the body this far.</summary>
+    private const float PivotStepAngle = 90f * Rad;
+
+    /// <summary>How far a pivoting foot lags the body (radians).</summary>
+    private const float PivotTwist = 10f * Rad;
+
+    private float PivotStepDuration() => 2.2f * StepDuration(); // the body turns under the checks' 180°/s
+
     private void StartCycle(in GaitParameters target, Vector3 travel)
     {
         _cycling = true;
         _moved = true;
+        _switchPending = true; // the clock jumps to the first step's phase
         // The first foot to step: one already swinging; else the one away from the direction of travel, or the one further back.
         int first;
         if (!_feet[0].Planted)
@@ -807,6 +899,9 @@ public sealed class ProceduralLocomotion3D : Node3D
         {
             var timeToLand = (1f - foot.Progress) * swingTime;
             var meanStance = p.Cadence > 1e-5f ? p.DutyFactor / p.Cadence : 0f;
+            // A run lands nearer under the body (a heel far ahead is out of the leg's reach at flight height, and the
+            // pelvis would drop to it at touch-down); the walk under the hips at mid-stance.
+            meanStance *= RunLanding + (1f - RunLanding) * Math.Clamp((p.DutyFactor - 0.4f) / 0.15f, 0f, 1f);
             var lateral = (s == 0 ? 0.5f : -0.5f) * p.TrackWidth;
             var landing = GaitCore.PredictLanding(_body!.GlobalPosition, _velocity, _yawRate, timeToLand, meanStance, lateral, Facing());
             (foot.Target, foot.TargetNormal) = Probe(landing);
@@ -818,6 +913,19 @@ public sealed class ProceduralLocomotion3D : Node3D
         }
 
         Swing(ref foot, p.SwingHeight * Lift(foot.Progress));
+        KeepToItsSide(s, ref foot, p.TrackWidth);
+    }
+
+    // A swing's straight line from lift-off to landing passes inside the body in a sharp turn (behind on the old heading,
+    // ahead on the new one), which crosses the legs: mid-swing the foot is kept on its own side of the body.
+    private void KeepToItsSide(int s, ref FootState foot, float trackWidth)
+    {
+        var left = Left(Facing());
+        var side = s == 0 ? 1f : -1f;
+        var lateral = side * Vector3.Dot(foot.Position - _body!.GlobalPosition, left);
+        var least = 0.3f * trackWidth;
+        if (lateral < least)
+            foot.Position += left * (side * (least - lateral) * Lift(foot.Progress));
     }
 
     private void StandingFeet(float delta)
@@ -831,7 +939,7 @@ public sealed class ProceduralLocomotion3D : Node3D
                 continue;
             anySwinging = true;
             (foot.Target, foot.TargetNormal) = RestSpot(s, p.TrackWidth);
-            var stepLimit = _active!.TurnStepAngle * Rad;
+            var stepLimit = _pivotTurn ? PivotStepAngle + 10f * Rad : _active!.TurnStepAngle * Rad;
             foot.TargetYaw = foot.FromYaw + Math.Clamp(WrapAngle(YawOf(Facing()) + ToeOut(s, p.ToeOut) - foot.FromYaw), -stepLimit, stepLimit);
             if (foot.Duration <= 0f)
                 foot.Duration = MathF.Max((1f - foot.Progress) * StepDuration(), 0.1f) / MathF.Max(1f - foot.Progress, 0.05f);
@@ -865,13 +973,32 @@ public sealed class ProceduralLocomotion3D : Node3D
             }
         }
 
+        // A turn steps with the foot on its side first; a half turn takes two pivot steps, that foot then the other.
+        if (_pivotTurn)
+        {
+            worst = _pivotSteps < 2 ? (_pivotSteps == 0 ? _turnLead : 1 - _turnLead) : -1;
+            if (worst < 0)
+                _pivotTurn = false;
+            else
+                _pivotSteps++;
+        }
+        else if (worst >= 0 && _turnLead >= 0)
+        {
+            var (spot, _) = RestSpot(_turnLead, p.TrackWidth);
+            var leadOff = MathF.Max(Flat3(spot - _feet[_turnLead].Position).Length() / 0.03f,
+                MathF.Abs(WrapAngle(facingYaw + ToeOut(_turnLead, p.ToeOut) - _feet[_turnLead].Yaw)) / (12f * Rad));
+            if (leadOff > 1f)
+                worst = _turnLead;
+            _turnLead = -1;
+        }
+
         if (worst >= 0)
         {
             ref var foot = ref _feet[worst];
             Lift(ref foot);
-            foot.Duration = StepDuration();
-            // No step turns a foot further than the style's step angle.
-            var limit = _active!.TurnStepAngle * Rad;
+            foot.Duration = _pivotTurn ? PivotStepDuration() : StepDuration();
+            // No step turns a foot further than the style's step angle (a pivot step's for a half turn).
+            var limit = _pivotTurn ? PivotStepAngle + 10f * Rad : _active!.TurnStepAngle * Rad;
             var wantYaw = facingYaw + ToeOut(worst, p.ToeOut);
             foot.TargetYaw = foot.Yaw + Math.Clamp(WrapAngle(wantYaw - foot.Yaw), -limit, limit);
             _lastStepped = worst;
@@ -1103,6 +1230,19 @@ public sealed class ProceduralLocomotion3D : Node3D
             _roll[s] = Vector3.Transform(roll, Quaternion.Conjugate(toCanonical));
 
             var (hipRotation, knee) = SolveLeg(s, toAnkle, hipsRotation, footYaw[s]);
+            // A swinging knee never folds faster than MaxSwingKneeRate (a leg that leaves the ground outstretched, at the
+            // end of a turn, would fold at once to the swing's reach): the leg is aimed at its target at that bend.
+            if (!_feet[s].Planted && delta > 0f && _pitchSet && MathF.Abs(knee - _knee[s]) > MaxSwingKneeRate * delta)
+            {
+                var bent = _knee[s] + Math.Clamp(knee - _knee[s], -MaxSwingKneeRate * delta, MaxSwingKneeRate * delta);
+                var length = MathF.Sqrt(l1 * l1 + l2 * l2 + 2f * l1 * l2 * MathF.Cos(bent * Rad));
+                var from = toAnkle;
+                toAnkle *= length / MathF.Max(toAnkle.Length(), 1e-5f);
+                ankle[s] += toAnkle - from;
+                (hipRotation, knee) = SolveLeg(s, toAnkle, hipsRotation, footYaw[s]);
+            }
+
+            _knee[s] = knee;
             pose[upper] = HumanoidRig.JointAnglesOf(upper, hipRotation);
             pose[lower] = new JointAngles(knee);
 
@@ -1141,7 +1281,60 @@ public sealed class ProceduralLocomotion3D : Node3D
         pose[HumanoidBone.LeftLowerArm] = new JointAngles(elbow);
         pose[HumanoidBone.RightLowerArm] = new JointAngles(elbow);
 
-        rig.ApplyPose(pose, _mask, Weight);
+        Show(rig, delta);
+    }
+
+    // Writes the pose through the inertializer: a switch this frame starts an offset from what was shown (carried on by
+    // its velocity) or, for parts the node takes over, from what the rig shows; the offset decays over BlendTime.
+    private void Show(HumanoidRig rig, float delta)
+    {
+        _inertializer.Advance(delta);
+        if (_switchPending && delta > 0f)
+        {
+            _switchPending = false;
+            var fresh = _hasLast ? _takeOver : ulong.MaxValue;
+            if (fresh != 0)
+                rig.ReadPose(_source);
+            if (_hasLast)
+            {
+                // Bones the node already wrote start from their own motion, the rest from the rig's pose at rest.
+                for (var b = 0; b < HumanoidBones.Count; b++)
+                {
+                    if ((fresh & (1UL << b)) != 0)
+                    {
+                        _sourceBefore[(HumanoidBone)b] = _source[(HumanoidBone)b];
+                        continue;
+                    }
+
+                    _source[(HumanoidBone)b] = _last[(HumanoidBone)b];
+                    _sourceBefore[(HumanoidBone)b] = _beforeLast[(HumanoidBone)b];
+                }
+
+                var hipsFresh = (fresh & (1UL << (int)HumanoidBone.Hips)) != 0;
+                if (!hipsFresh)
+                    _source.Hips = _last.Hips;
+                _sourceBefore.Hips = hipsFresh ? _source.Hips : _beforeLast.Hips;
+            }
+            else
+            {
+                _source.CopyTo(_sourceBefore);
+            }
+
+            // The legs and pelvis are solved to feet that never jump: an offset there would slide a planted foot, so only
+            // parts taken over from another writer blend them.
+            _inertializer.Begin(_source, _sourceBefore, _pose, delta, (_mask & ~SolvedBones) | (fresh & _mask));
+            _takeOver = 0;
+        }
+
+        _pose.CopyTo(_shown);
+        _inertializer.Apply(_shown);
+        _weight = _weight < 0f || delta <= 0f ? Weight : _weight + (Weight - _weight) * Blend(delta, BlendTime * 0.25f);
+        rig.ApplyPose(_shown, _mask, _weight);
+        (_last, _beforeLast) = (_beforeLast, _last);
+        _shown.CopyTo(_last);
+        if (!_hasLast)
+            _shown.CopyTo(_beforeLast);
+        _hasLast = true;
     }
 
     // The rotation taking `from` to `to`, with `fromUp`'s side of `from` turned towards `toUp`'s side of `to`.

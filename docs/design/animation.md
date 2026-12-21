@@ -377,11 +377,14 @@ A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
   `GaitCore` (`Animation/Procedural/`) advances the phase clock and the per-foot timing (G1g.1b). `Request(name)`
   picks a style; with `AutoGait` it moves to the next faster or slower style with hysteresis (never to `limp`). The
   phase carries across a change, so walk to run has no pop.
-- **Feet:** each foot lifts when its timing says swing, flies on an arc (`SwingHeight·sin(π·t)`) to a landing
-  predicted from the body's velocity, acceleration and yaw rate (`GaitCore.PredictLanding`), re-aimed while it flies,
-  and plants where a ray down finds the ground (the body's collision mask, the body excluded), aligned to the normal. A
-  planted foot does not move. Standing, the feet step back under the hips one at a time, each turn capped at
-  `TurnStepAngle`. Signals: `FootPlanted(foot, position, normal)`, `GaitChanged(style)`, `Stopped`, `Arrived`.
+- **Feet:** each foot lifts when its timing says swing, flies on an arc (`SwingHeight·sin(π·t)`) to a landing beside
+  where the hips will be at its mid-stance on the body's current arc (`GaitCore.PredictLanding`: velocity and yaw rate
+  held), re-aimed while it flies, and plants where a ray down finds the ground (the body's collision mask, the body
+  excluded), aligned to the normal. A run lands nearer, 80 % as far ahead. A swinging foot keeps to its own side of the
+  body (in a sharp turn the straight line from lift-off to landing passes inside it). A planted foot does not move.
+  Standing, the feet step back under the hips one at a time, each turn capped at `TurnStepAngle`, a turn's first step
+  with the foot on its side; a `TurnTo` of 135° or more is a half turn ([Switches and turns](#switches-and-turns)).
+  Signals: `FootPlanted(foot, position, normal)`, `GaitChanged(style)`, `Stopped`, `Arrived`.
 - **Body:** the pelvis sits at the height both legs reach (planted feet are a hard limit, the swing foot's ground a
   soft one, smoothed), leans into acceleration and turns, and swings yaw, pitch and roll with the phase. The legs are
   an analytic two-bone solve with the knee towards the foot's forward; the spine and chest split the counter-twist, the
@@ -414,12 +417,32 @@ ankle (`FootTarget` includes it), so the leg solve reaches a rolled foot where i
   sits higher than a straight leg would.
 - **Continuity:** a lifting foot leaves the ground at the pitch it rolled to and takes the swing's pitch over the first
   third of the swing; no foot's pitch changes faster than 600°/s. The swing's knee bend comes in as `sin²`, so a
-  straight trailing leg does not fold at lift-off.
+  straight trailing leg does not fold at lift-off, and a swinging knee bends at most 900°/s (the leg is aimed at its
+  target at that bend: a leg left outstretched by a turn folds over a few frames).
 - **Twist:** while walking, a planted foot more than 30° off the body's facing (a sharp turn) pivots about its ball to
   30°; a landing foot points along the travel but at most 30° from where the body will face. Up on its ball a foot's
   twist is held to the ankle's range. A swinging foot stays within the ankle's ranges; a planted one lies on the ground.
 - **Flight:** in a run's flight (both feet up, duty factor under 0.5) the hips follow a projectile arc from take-off over
   what is left of the leading foot's swing.
+
+### Switches and turns
+
+Discrete switches go through an `Inertializer` (`Animation/Procedural/`, G1g.2; Bollo, GDC 2018): at the switch the
+difference between the pose that was showing, carried on by its velocity, and the new pose becomes a per-channel offset
+(every joint angle, the hips' offset and angles) that a quintic takes to zero over `BlendTime` (0.25 s) with no
+overshoot. Only the new pose is evaluated; it allocates nothing. The node starts one on a start, a stop, a style
+change, `Enabled` turned back on and parts added to `WriteMask`. The legs and pelvis are solved to feet that never jump,
+so a gait switch leaves them out (an offset there would slide a planted foot); parts the node takes over from another
+writer (an `AnimationPlayer`, game code) blend from what the rig shows, legs included. A `Weight` change eases in over a
+quarter of `BlendTime`.
+
+- **Starts:** the first foot to step is the one away from the direction of travel (moving to the left of the facing:
+  the right foot), straight ahead the one further behind.
+- **Turns on the spot:** a `TurnTo` steps first with the foot on the turn's side. From 135° it is a half turn in two
+  pivot steps: that foot steps 90° while the standing foot pivots on its ball with the body (at most 10° behind it), then
+  the other foot; the body turns under 180°/s (each step 2.2 step durations).
+- **Turns at speed:** the walk's 90° turn passes the checks on both test rigs: landings on the arc, swings kept to
+  their side and the knee's rate keep the hips inside their ranges.
 
 ### Recording and checking
 
@@ -427,14 +450,14 @@ ankle (`FootTarget` includes it), so the leg solve reaches a rolled foot where i
 for every bone of a skeleton (bone tracks on its path) or every mapped joint of a rig of nodes (node tracks at
 `root/joint`), and the hips' position and rotation with the rig's world motion since the first capture folded in, as a
 G1c clip baked with root `Motion`. So `AnimationChecks` measures generated motion by the same rules as baked clips
-(`LocomotionCheckTests`: a walk with a 45° turn and a stop passes with no findings on two rigs, one 1.3× as tall in
+(`LocomotionCheckTests`: a walk with a 90° turn and a stop passes with no findings on two rigs, one 1.3× as tall in
 centimetres with an A-pose rest and VRoid names; its cadence is lower, by Froude scaling). It allocates; it is for tests
 and tools. `mfe anim gait` records a clip on a model with it (the model stands on the floor, not on the capsule's
 collision margin) and `mfe anim render` makes its contact sheet.
 
-The checks' ground is flat: on a slope the feet read as off the ground (a `physics` warning, no contacts). A run's
-flight still draws `physics` warnings (it rises about half of what gravity gives): the checks take a heel strike, toes
-up, for the air, and the stance still pulls the hips down at landing; G1g.2 places the run's landing closer under the body.
+The checks' ground is flat: on a slope the feet read as off the ground (a `physics` warning, no contacts; G1g.2b gives
+them a ground function). The `physics` check counts a foot on its heel as down (its heel is under the ankle along the
+foot's up, by the rest ankle height), so a run's heel strike is not part of its flight.
 
 ### Costs
 
@@ -549,7 +572,7 @@ the time range (consecutive failing samples merge), the subject, the worst value
 | `loop` | `Linear`: the pose and the per-frame motion at both ends; `PingPong`: no motion at either end | error past 2° / 1 cm |
 | `start`, `end` | The first and last pose's joint angles against the declared named pose | warning past 2° |
 | `root` | `InPlace`: hips drift in x/z. `Motion`: hips moving faster than 30 m/s (a jump, error), yaw faster than 180°/s (warning) | warning past 1 cm |
-| `physics` | `Motion` only: each flight (both feet off the ground) whose hips apex is more than 25 % off `g·T²/8` | warning |
+| `physics` | `Motion` only: each flight (both feet off the ground; ankle, toes and heel) whose hips apex is more than 25 % off `g·T²/8` | warning |
 
 - Scripts are not kept, so what a script declared comes in as `AnimationCheckOptions`: the root mode, the start and end
   poses, gravity (`ForScript(script, gravity)` fills them from a pose script). Checks without them are skipped and

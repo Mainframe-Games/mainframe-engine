@@ -32,9 +32,8 @@ public class LocomotionCheckTests
         {
             if (!turned && scene.Time > 3.5f)
             {
-                // A 45° turn while walking. Sharper turns at speed leave the stance foot to the side by the end of its
-                // stance (its ankle past its range): G1g.2's turn steps.
-                scene.Legs.SetDirection(Vector3.Normalize(new Vector3(1f, 0f, 1f)));
+                // A 90° turn while walking: the stance foot pivots on its ball as the body turns past it.
+                scene.Legs.SetDirection(Vector3.UnitX);
                 turned = true;
                 cadence = scene.Legs.Parameters.Cadence;
             }

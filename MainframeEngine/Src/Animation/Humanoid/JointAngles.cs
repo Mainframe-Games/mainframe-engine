@@ -71,6 +71,14 @@ public sealed class HumanoidPose
         return copy;
     }
 
+    /// <summary>Copies this pose into <paramref name="into"/> without allocating.</summary>
+    public void CopyTo(HumanoidPose into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        into.Hips = Hips;
+        _joints.CopyTo(into._joints, 0);
+    }
+
     /// <summary>Copies the left bones' angles to the right ones (or right to left), which mirrors the motion.</summary>
     public void MirrorSide(HumanoidSide from)
     {

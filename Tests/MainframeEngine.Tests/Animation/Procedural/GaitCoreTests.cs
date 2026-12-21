@@ -85,18 +85,19 @@ public class GaitCoreTests
         const float time = 0.5f;
         const float stance = 0.6f;
 
-        // Integrate the arc numerically.
+        // Integrate the arc numerically to the foot's mid-stance: the landing is beside the hips then.
         var position = Vector3.Zero;
         var v = velocity;
         const int steps = 10_000;
+        const float midStance = time + stance * 0.5f;
         for (var i = 0; i < steps; i++)
         {
-            position += v * (time / steps);
-            v = Vector3.Transform(v, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawRate * time / steps));
+            position += v * (midStance / steps);
+            v = Vector3.Transform(v, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawRate * midStance / steps));
         }
 
         var heading = Vector3.Normalize(v);
-        var expected = position + heading * (1.4f * stance * 0.5f) + Vector3.Cross(Vector3.UnitY, heading) * 0.09f;
+        var expected = position + Vector3.Cross(Vector3.UnitY, heading) * 0.09f;
         var landing = GaitCore.PredictLanding(Vector3.Zero, velocity, yawRate, time, stance, 0.09f, Vector3.UnitZ);
         Assert.True(Vector3.Distance(expected, landing) < 0.01f, $"expected {expected}, got {landing}");
         Assert.True(landing.X > 0.2f, "turning left (+X is the left of +Z) carries the landing left");
