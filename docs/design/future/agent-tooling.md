@@ -8,6 +8,15 @@ decisions in [Risks, decisions and open questions](#risks-decisions-and-open-que
 [Making games without the editor](../making-games-without-the-editor.md), [Testing](../testing.md),
 [Profiler](../profiler.md), [Projects & GameHost](../project-and-gamehost.md), [Editor phase-out](editor-phase-out.md).
 
+## Problem
+
+The owner builds the engine and its games with agents, but the engine's checks assume a person at the screen. An agent
+can run a scene, yet the run ends with exit code 0 whatever was logged, the console is coloured text, one screenshot
+per run is all it can take, input cannot be scripted from outside the game, and the only live connection to a running
+game is the frozen editor's binary link. Games made from the template get no goldens, no perf gates and no agent guide.
+Each ECS phase gate ("goldens identical", "same state across worker counts") is a claim an agent has to prove, and
+today it has to prove it by scraping text.
+
 ## Summary and goals
 
 Mainframe Engine 2.0 should let an agent change the engine or a game, run it, see what happened and prove the change is right without a person at the screen. About half of that exists today; 2.0 adds six pieces that close the loop and ships them alongside the ECS migration.
@@ -200,6 +209,26 @@ The tooling lands in front of the ECS phases that need it, because every ECS gat
 - **In-game editor doc.** Its Debug-only `MainframeEngine.InGameEditor` assembly becomes `MainframeEngine.DevTools` and holds both the editor UI and the debug server. Its "copy changes as a JSON patch for an agent" output uses the same field paths as `inspect.set`, so a patch made by hand can be replayed by an agent.
 
 **Tracking:** one GitHub milestone, "Agent tooling", with one issue per step A0 to A4 (split further as each is planned), each linking this doc. An ADR (the next free number when the work starts) records the decision once approved. The 2.0 release ships when ECS phase 7 (node tree deleted) and A4 are both done (decided by the owner, 2026-12-21).
+
+## Scenarios
+
+- Given a scene whose script logs an error on frame 312, when it runs with `--fail-on error --report r.json`, then the
+  process exits with code 2 and the report names frame 312 and the log line's file and line. Test:
+  `RunReportFailsOnFirstError`.
+- Given a recorded `.mfinput` and a seed, when the Demo replays it twice with `--fixed-fps 60` on one machine and
+  build, then both runs produce the same state hash at every recorded tick and identical screenshots. Test:
+  `ReplayIsRepeatable`.
+- Given a replay whose simulation was changed, when it runs, then it exits with code 5 and the report names the first
+  diverging tick. Test: `ReplayReportsFirstDivergence`.
+- Given a Demo scenario with a lavapipe golden, when a change alters a pixel or raises the draw-call count over its
+  budget, then `mfe test` fails in CI and writes a diff PNG. CI: the render-test job.
+- Given a Debug game started with `--debug-port 0`, when an agent runs `mfe debug run.pause`, `inspect.set` and
+  `capture.screenshot`, then the property changes, the frame is saved, and the frame allocates 0 B with the client
+  attached. Test: `DebugLinkAllocatesNothing`.
+- Given a Release export, when its files are listed, then no `MainframeEngine.DevTools` assembly or listener is
+  present. CI: the export smoke.
+- Given a game created with `dotnet new mfgame`, when an agent follows its `AGENTS.md`, then every command in it runs.
+  CI: the template smoke.
 
 ## What 1.3 ships first
 
