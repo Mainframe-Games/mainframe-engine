@@ -93,8 +93,16 @@ shadows, stay an `ArrayMesh` on the mesh batcher (ADR 0251), so lighting and cut
   under a branch per slot (gradients taken first), and match the unshaded mesh path: colour × atlas texel, fogged.
   Blended glyphs use straight alpha without depth writes; cutouts discard below 0.5 and write depth.
 - **Order in the frame.** Labels draw last in a view's scene pass, after the blended meshes and blended visuals. They are
-  not in the depth prepass (no motion vectors), like other blended surfaces.
-- **Counters.** `RenderServer.Text3DStats`: labels drawn and culled, glyphs, colour and object-ID draws, resident pages.
+  not in the depth prepass.
+- **Motion vectors.** With TAA the main view's labels draw once more just before the resolve, in the pass glass uses:
+  their depth and their own velocity (`DrawDepthAndVelocity`, `Text/Text3DVelocity.vk.{vert,frag}`), from the pose the
+  main view gave each label last frame. A tag that moves against its background (above a walking character, or still
+  while the camera follows it) then stays sharp instead of smearing. Blended text writes where its alpha is at least
+  0.25, cutouts at their 0.5. A `NoDepthTest` label seen through nearer geometry writes nothing there. Lit blended
+  labels (meshes) and sub-viewports are not covered. Details:
+  [Post-processing → TAA](../rendering/post-processing.md#taa).
+- **Counters.** `RenderServer.Text3DStats`: labels drawn and culled, glyphs, colour, object-ID and velocity draws,
+  resident pages.
   Steady frames allocate 0 B.
 
 ### Ignoring exposure
@@ -254,7 +262,9 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
   Cyrillic fallback through Roboto Mono, alpha cut, two `FixedSize` tags equal on screen), `label3d-batch` (300 labels
   over two fonts and three sizes: the scene checks ≤ 3 draws per page group, nothing on the mesh batcher, a label picked
   through the object-ID pass; 0 B per frame while labels move and the camera orbits), `label3d-exposure` (exposure 4 vs 1:
-  the `IgnoreExposure` label and panel keep their exposure-1 colour, the others brighten), `ui-markers` (`#3366cc` bar
+  the `IgnoreExposure` label and panel keep their exposure-1 colour, the others brighten), `taa-label` (`Label3DTaaTests`:
+  blended, cutout and `NoDepthTest` labels sliding over a striped wall under TAA, with a still and a following camera,
+  against a 4× supersampled frame: the glyph interiors stay white, no trail, 0 B per frame), `ui-markers` (`#3366cc` bar
   fill exact after the tonemap, an edge waypoint) and `ui-panel3d` (an angled terminal with a gradient, a clip mask and a
   blur, a swatch panel and a sub-viewport monitor; the same-frame check: the swatch turns green in the frame its document
   changes; 0 B per frame with a panel updating).

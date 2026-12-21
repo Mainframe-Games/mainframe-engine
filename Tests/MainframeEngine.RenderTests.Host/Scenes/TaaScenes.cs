@@ -304,7 +304,7 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
 
 /// <summary>
 /// A scene change from glass to a scene without geometry under TAA (taa-glass-scene-change): a half-transparent pane
-/// over a grey wall, then at <see cref="ChangeFrame"/> a scene holding only a camera. The new scene prepares no mesh
+/// and a batched label over a grey wall, then at <see cref="ChangeFrame"/> a scene holding only a camera. The new scene prepares no mesh
 /// draws, so last frame's draws (the freed pane's mesh and material) must not reach TAA's glass depth and velocity pass
 /// (the Demo crashed in <c>MeshRenderer.BindMesh</c> leaving Basic 3D).
 /// </summary>
@@ -334,6 +334,8 @@ public sealed class TaaGlassSceneChangeScene(HostOptions host) : RenderTestGame(
                 ShadingMode = ShadingMode.Unshaded,
             },
         });
+        // A batched label draws its depth and velocity in the same pass: freed with the scene too.
+        scene.AddChild(new Label3D { Name = "Label", Position = new Vector3(0f, 1f, 0f), Text = "GLASS", FontSize = 64, PixelSize = 0.004f });
         Tree.ChangeScene(scene);
     }
 
@@ -344,6 +346,94 @@ public sealed class TaaGlassSceneChangeScene(HostOptions host) : RenderTestGame(
         var empty = new Node3D { Name = "Empty" };
         empty.AddChild(new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 4f) });
         Tree.ChangeScene(empty);
+    }
+
+    protected override void DisposeScene()
+    {
+    }
+}
+
+/// <summary>
+/// In-world text under TAA (taa-label): three batched <see cref="Label3D"/>s (a blended billboard, a cutout and a
+/// <see cref="Label3D.NoDepthTest"/> one) and a shadow-casting cutout (a mesh on the mesh batcher, which the depth prepass
+/// draws) slide <see cref="Speed"/> a frame (about 2 pixels at 320 × 240) in front of a wall
+/// of narrow vertical stripes, as a name tag does above a walking character. Without <c>--count 1</c> the camera is still;
+/// with it the camera follows the labels, so the stripes move behind them. Labels that write no depth or motion vectors
+/// are reprojected by the wall's motion and smear; the test compares each label's pixels with a supersampled run.
+/// </summary>
+public sealed class TaaLabelScene(HostOptions host) : RenderTestGame(host)
+{
+    public const float Speed = 0.04f; // m per frame
+    public const float StartX = -2f;
+    public const float CameraZ = 4f, Fov = 60f;
+    public const string Text = "WALKER 42";
+
+    /// <summary>Half the size of the rectangle that holds a label (world units), for the test's pixel regions.</summary>
+    public static readonly Vector2 LabelHalfSize = new(0.85f, 0.2f);
+
+    /// <summary>The labels' heights: blended, cutout, no depth test, shadow-casting cutout (unbatched).</summary>
+    public static readonly float[] Rows = [1.5f, 0.5f, -0.5f, -1.5f];
+
+    private const float StripeWidth = 0.15f;
+
+    private Camera3D _camera = null!;
+    private readonly Label3D[] _labels = new Label3D[4];
+
+    /// <summary>The labels' x at <paramref name="frame"/>.</summary>
+    public static float LabelX(uint frame) => StartX + Speed * frame;
+
+    /// <summary>The framebuffer pixel of a point on the labels' plane (z = 0) for a camera at <paramref name="cameraX"/>.</summary>
+    public static Vector2 ToPixel(Vector2 point, float cameraX, int width, int height)
+    {
+        var halfHeight = CameraZ * MathF.Tan(Fov * MathF.PI / 360f);
+        var halfWidth = halfHeight * width / height;
+        return new Vector2(((point.X - cameraX) / halfWidth + 1f) * 0.5f * width, (1f - point.Y / halfHeight) * 0.5f * height);
+    }
+
+    protected override void LoadScene()
+    {
+        var scene = new Node3D { Name = nameof(TaaLabelScene) };
+        _camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, CameraZ), Fov = Fov };
+        scene.AddChild(_camera);
+        var stripe = new BoxMesh { Size = new Vector3(StripeWidth, 30f, 0.1f) };
+        var dark = new StandardMaterial3D { AlbedoColor = Color.FromArgb(255, 60, 64, 70), ShadingMode = ShadingMode.Unshaded };
+        var light = new StandardMaterial3D { AlbedoColor = Color.FromArgb(255, 130, 134, 140), ShadingMode = ShadingMode.Unshaded };
+        for (var i = -60; i <= 60; i++)
+            scene.AddChild(new MeshInstance3D
+            {
+                Name = $"Stripe{i + 60}",
+                Position = new Vector3(i * StripeWidth, 0f, -1f),
+                Mesh = stripe,
+                MaterialOverride = (i & 1) == 0 ? dark : light,
+            });
+        for (var row = 0; row < _labels.Length; row++)
+        {
+            _labels[row] = new Label3D
+            {
+                Name = row switch { 0 => "Blended", 1 => "Cutout", 2 => "NoDepthTest", _ => "CutoutMesh" },
+                Position = new Vector3(StartX, Rows[row], 0f),
+                Text = Text,
+                FontSize = 64,
+                PixelSize = 0.004f,
+                Billboard = row == 0 ? BillboardMode.Enabled : BillboardMode.Disabled,
+                AlphaCut = row is 1 or 3 ? SpriteAlphaCut.Discard : SpriteAlphaCut.Disabled,
+                CastShadows = row == 3, // a shadow-casting cutout is not batched text
+                OutlineSize = row is 1 or 3 ? 0 : 12, // a cutout's outline hides its text (both are opaque at one depth)
+                NoDepthTest = row == 2,
+            };
+            scene.AddChild(_labels[row]);
+        }
+
+        Tree.ChangeScene(scene);
+    }
+
+    protected override void UpdateScene(in GameTime gameTime)
+    {
+        var x = LabelX(gameTime.FrameCount);
+        for (var row = 0; row < _labels.Length; row++)
+            _labels[row].Position = new Vector3(x, Rows[row], 0f);
+        if (Host.Count == 1)
+            _camera.Position = new Vector3(x, 0f, CameraZ);
     }
 
     protected override void DisposeScene()

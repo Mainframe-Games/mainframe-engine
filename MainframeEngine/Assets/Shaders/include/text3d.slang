@@ -8,13 +8,14 @@
 
 static const uint kTextPages = 8;
 
-// Text3DLabelRecord in C# (112 bytes).
+// Text3DLabelRecord in C# (176 bytes).
 struct TextLabelRecord
 {
     float4x4 model;       // the label's model matrix for this view (billboard and FixedSize applied on the CPU)
     float4 color;         // linear rgb (× 1 / exposure with IgnoreExposure), a = alpha
     float4 outlineColor;  // the same for the outline
     uint4 info;           // x = object id, y = flags (unused), zw = 0
+    float4x4 previousModel; // the main view's model last frame (the model itself where the label has no history)
 };
 
 [[vk::binding(0, 1)]] SamplerState pageSampler;
@@ -35,11 +36,15 @@ struct TextPush
 static const uint kTextOutlineBit = 0x80000000u;
 
 // The colour pass reads the world position (fog), the object-ID pass the object id (Text3DId.vk.vert defines
-// TEXT3D_OBJECT_ID): each vertex shader writes only what its fragment shader reads.
+// TEXT3D_OBJECT_ID), the depth and velocity pass this frame's and last frame's clip positions (Text3DVelocity.vk.vert
+// defines TEXT3D_VELOCITY): each vertex shader writes only what its fragment shader reads.
 struct TextVsOut
 {
     float4 position : SV_Position;
-#ifndef TEXT3D_OBJECT_ID
+#if defined(TEXT3D_VELOCITY)
+    [[vk::location(0)]] float4 current;  // this frame's clip position without the jitter
+    [[vk::location(4)]] float4 previous; // last frame's clip position (unjittered)
+#elif !defined(TEXT3D_OBJECT_ID)
     [[vk::location(0)]] float3 worldPos;
 #endif
     [[vk::location(1)]] float2 uv;

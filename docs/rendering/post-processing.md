@@ -224,8 +224,11 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
 - **Glass** (ADR 0305, #293): blended `StandardMaterial3D`s with `OutputDepthAndVelocity` (the default) write their
   depth and velocity just before TAA resolves (see [Glass](#taa) below), not in the prepass: the effects before TAA
   still see what is behind them.
-- Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces, water, particles) shows the
-  velocity of what is behind it; sub-viewports have no velocity.
+- **In-world text**: batched `Label3D`s (unshaded; `Text3DRenderer`) write their depth and velocity in the same pass as
+  glass, just before TAA resolves (see [Labels](#taa) below). Shadow-casting cutout labels are meshes the prepass draws.
+- Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces such as blended `Sprite3D`s,
+  lit blended labels and transparent `UiPanel3D`s, water, particles) shows the velocity of what is behind it;
+  sub-viewports have no velocity.
 
 `FrameData` (set 0, binding 0) is 816 bytes (with ADR 0165's AO parameters, ADR 0170's probe volume, ADR 0174's
 `mipBias`/`mipScale`, ADR 0175's `terrainMacroRect`/`terrainMacroHeight` and ADR 0297's six cloud rows at the end,
@@ -336,6 +339,35 @@ pane's trail came back) and drawing glass after TAA (no anti-aliased edges). The
 scene pass, so `MeshRenderer` records a view's draws only in the frame that prepared it (`IsStale`): a world without
 geometry prepares nothing, and the view then still held the last frame's draws, whose meshes and materials a scene change
 had freed (the Demo crashed in `BindMesh` leaving Basic 3D; `LeavingAGlassSceneForOneWithoutGeometryDrawsNoFreedGlass`).
+
+**Labels (their own depth and velocity).** Batched `Label3D`s draw last in the scene pass, blended, outside the prepass,
+so TAA reprojected text by the motion of what was behind it: a name tag above a walking character, or a still tag while
+the camera follows it, moves against its background, its history was fetched from the wrong place and clipped, and the
+text smeared (`taa-label`: 1 % of the glyph interiors stayed white under a still camera, 15 % under a following one). In
+the translucent pass, after the glass, `Text3DRenderer.DrawDepthAndVelocity` draws the glyph quads the main view's scene
+pass drew this frame once more (the same instance and record buffers and runs; `Text/Text3DVelocity.vk.{vert,frag}`,
+pipelines against the prepass render pass): depth written, velocity from the label's unjittered clip position and last
+frame's. Now 100 % of the interiors stay white in both cases, and a batched cutout matches a prepassed cutout mesh.
+
+- **Last frame's pose.** Labels are posed per view on the CPU (billboard, `FixedSize`), so each label keeps the model the
+  main view drew it with and the frame number; the label record carries it as `previousModel` (176 bytes a record). A
+  label the main view did not draw the frame before (new, hidden, culled, a skipped frame) has previous = current. After
+  a camera cut the frame block's `prevViewProjection` is this frame's and TAA starts a new history anyway.
+- **Coverage.** Blended text discards below alpha 0.25 (`Text3DRenderer.VelocityThreshold`): hairline strokes still pass
+  (a one-pixel stroke over two pixels covers half of each, so 0.5 would flip with the jitter), the quads' empty texels
+  and a label fading out do not, and TAA's closest-depth dilation carries the velocity over the fainter fringe.
+  `taa-label`'s error against the supersampled frame: 9.7 at 0.5, 10.7 at 0.25, 11.4 at 0.1, 25 without. Cutouts discard
+  at their own 0.5, where their colour pass wrote depth.
+- **Depth test.** Closer-or-equal with writes for every label (a cutout's depth is already there: equal passes),
+  `NoDepthTest` labels included. Where such a label shows through nearer geometry it writes nothing and is still
+  reprojected with that geometry; writing its farther depth there would make the depth buffer lie to everything after
+  TAA (depth of field, the grid and debug lines), and TAA's dilation would pick the nearer geometry's velocity beside
+  each stroke anyway. The depth TAA stores for a pixel is always the nearest surface's, frame after frame.
+- **What remains.** A ring of one to two pixels of background around the glyphs is reprojected with the text (the
+  dilation), so detail right behind a moving label's edge is a little soft. Effects after TAA see the text's depth
+  (light shafts, depth-tested lines); those before it see what is behind, as with glass.
+- The render server reports translucent draws when either the glass or the labels have some (a world of labels without
+  meshes works), and the renderer draws only runs recorded in this frame's scene pass (nothing from a freed scene).
 
 **Glass without depth and velocity (the presence mark).** Other blended meshes in the main scene pass (transparent
 `StandardMaterial3D`s with `OutputDepthAndVelocity` off, spatial shaders) blend with `BlendMode.AlphaMarked`: straight alpha for the colour, `a = dst · (1 − 1/64)` from a blend constant
@@ -718,7 +750,9 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 - Sub-viewports without `PostProcessing` have no post effects, prepass or velocity. Hidden editor tabs keep their post state (TAA history, pool).
 - What the prepass does not draw has no velocity of its own (see above). Water, falls and spray mark themselves reactive
   for TAA and transparent `StandardMaterial3D`s mark their presence; particles (G6.3) and Spine do not yet, so they may
-  smear under TAA when they animate. Glass edges are still reprojected by the motion of what is behind them, so they
+  smear under TAA when they animate. Batched `Label3D`s write their own depth and velocity; blended `Sprite3D`s, lit
+  (`Shaded`) blended labels and transparent `UiPanel3D`s do not, and a `NoDepthTest` label seen through nearer geometry
+  is reprojected with that geometry. Glass edges are still reprojected by the motion of what is behind them, so they
   can lag a little while the camera moves.
 - TAA softens the image a little in motion (the sharpen restores some of it); the dithered alpha's noise shows for a
   frame or two where a branch uncovers leaves (the softer no-history reconstruction hides most of it); the Karis
