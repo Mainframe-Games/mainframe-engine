@@ -52,6 +52,7 @@ public sealed partial class ProceduralLocomotion3D
     private readonly float[] _clipRaise = new float[2]; // a swinging foot's height over its lift-off to landing line, from the clip
     private readonly Vector3[] _clipSide = new Vector3[2]; // and its sideways step off that line (world)
     private bool _steep; // the drive is slowing for stairs or a steep ramp
+    private float _lengthAsymmetry; // the clip's uneven step lengths in use: (right − left) / (right + left), eased
 
     /// <summary>
     /// A motion database to play (G1g.4; <c>mfe anim motiondb build</c>): while the walker moves in a style the database
@@ -96,6 +97,27 @@ public sealed partial class ProceduralLocomotion3D
     [Export]
     public bool MatchLegs { get; set; }
 
+    /// <summary>
+    /// How much of the clip's leg style <see cref="MatchLegs"/> applies (G1g.4h; 0–3): 1 as the clip has it, 2 and 3
+    /// exaggerate it, 0 leaves the gait's legs. It scales the clip's uneven step timing and step lengths, its swing against
+    /// the gait's, and its pelvis dip. The limits stay: a foot's strike moves at most a quarter of a cycle, a landing at
+    /// most <see cref="MaxStepOffset"/> of the leg, the pelvis drops at most 4 % of the leg, and stairs keep even steps.
+    /// </summary>
+    [Export(Range = "0,3,0.05")]
+    public float MatchLegsStrength { get; set; } = 1f;
+
+    /// <summary>The most a clip's uneven steps move a strike (a share of the cycle): past it the short swing cannot reach its landing.</summary>
+    private const float MaxStrikeShift = 0.25f;
+
+    /// <summary>The most a landing moves along the travel for a clip's uneven step lengths, as a share of the leg.</summary>
+    private const float MaxStepOffset = 0.18f;
+
+    /// <summary>The fastest a foot swings (m/s, over a stride) for steps made more uneven than the clip's.</summary>
+    private const float MaxSwingSpeed = 5.5f;
+
+    /// <summary>The longest step a clip's uneven step lengths ask for, as a share of the leg.</summary>
+    private const float MaxStep = 1f;
+
     /// <summary>The walker is playing its <see cref="Database"/>.</summary>
     public bool IsMatching => _matching;
 
@@ -119,6 +141,8 @@ public sealed partial class ProceduralLocomotion3D
         _ankleSet = false;
         _hipsMatchOffset = Vector3.Zero;
     }
+
+    private float LegsStrength => Math.Clamp(MatchLegsStrength, 0f, 3f);
 
     // The legs follow the clip this frame.
     private bool LegsFromClip => MatchLegs && _matching && _matchCursor >= 0f && _detail < LocomotionDetail.Far && Database is not null;

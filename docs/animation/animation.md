@@ -740,15 +740,59 @@ at 0.6 m/s, LimpRight with `MatchLegs` had its left foot down 74 % of the time a
 64 %.
 
 **Mirroring.** `--mirror` adds each clip's left–right mirror under the same tag. For a one-sided style the search then
-picks either side, and the walker limps on each leg in turn. Build such a style without `--mirror`.
+picks either side, and the walker limps on each leg in turn. Build such a style without `--mirror`:
+`mfe anim motiondb build` warns when a mirrored clip's step asymmetry is 0.05 or more (`oneSidedMirrored` with
+`--json`).
 
-**Not carried:** a different step length per leg, and the clip's cadence and time on the ground. The clip's contact
-marks never lift or land a foot. Two tries at that slid:
+**Not carried:** the clip's cadence and time on the ground. The clip's contact marks never lift or land a foot. Two
+tries at that slid:
 - Feet lifting and landing on its contact marks: after a search switched clips, a foot planted under the old timing
   stayed down while the body walked off it (up to 0.2 m).
 - The feet's clock eased towards the clip's phase: toes went 6–8 cm into stair risers.
 
+#### Step length and strength (G1g.4h)
+
+**Step length per leg.** A limp also takes a shorter step on one side. Each clip gets a step length asymmetry when the
+database loads (`MotionDatabase.StepLengthAsymmetry(frame)`, printed by `mfe anim motiondb describe`): at each
+strike, how far the landing ankle is ahead of the other one, as (right − left) / (right + left). It is the median over
+the same clean cycles as the timing, at most ±0.6, and 0 unless half of them give a length. The file is unchanged.
+With `MatchLegs` each landing moves along the travel, one foot ahead and the other back by the same distance, until
+the gait's two steps differ as the clip's do. Uneven timing alone already makes the steps differ by twice the strike
+shift, so only the rest is added.
+
+**`MatchLegsStrength`** (0–3, default 1) scales the clip's leg style: the uneven timing, the step lengths, the swing's
+height and side offset, and the pelvis drop. 1 is the clip as measured, 0 leaves the gait's own legs, and 2 or 3
+exaggerate a style that reads too weakly on the walker. The default stays 1, so a walker changes only when a game
+sets it. For 100STYLE's LimpRight, 3 read best in the owner's side-by-side check (2026-12-22); on flat ground the limits
+below make 2 and 3 nearly the same.
+
+**Limits** keep the feet planted and in reach at any strength:
+- The strike shift stays within ±0.25 of a cycle. Above the clip's own value it also leaves the foot with the shorter
+  swing no faster than 5.5 m/s over a stride, so a fast walk keeps the clip's unevenness and no more.
+- A landing moves at most 0.18 leg lengths, and the longer step is at most one leg length (never shorter than the
+  timing alone gives).
+- The swing rises at most 0.35 leg lengths. Above 1 the extra height follows the gait's lift curve, so it is zero at
+  lift-off and landing.
+- The side offset is at most 0.2 leg lengths, and the pelvis drops at most 4 % of the leg, as at strength 1.
+- Stairs, steep ground and a step edge ahead give even steps of equal length, as before. Above 1 the walker looks 1.7
+  times as far ahead for the edge, because more uneven steps take longer to even out.
+
+So the strengths saturate: on LimpRight at 0.6 m/s, 2 and 3 differ only a little (the table below).
+
+Measured on 100STYLE's LimpRight (unmirrored; timing +0.09 and +0.10, length 0.00 on the short take and −0.31 on the
+long one), four walkers at 0.6 m/s, flat ground then a 9° ramp:
+
+| Walker | Foot down, left / right (flat) | Step, left / right (flat) | Foot down (ramp) | Step (ramp) |
+|---|---|---|---|---|
+| Upper body only | 64 % / 67 % | 0.26 / 0.26 m | 66 % / 65 % | 0.26 / 0.26 m |
+| `MatchLegs`, 1 | 76 % / 55 % | 0.35 / 0.17 m | 76 % / 56 % | 0.34 / 0.17 m |
+| 2 | 83 % / 48 % | 0.41 / 0.11 m | 84 % / 47 % | 0.41 / 0.11 m |
+| 3 | 85 % / 47 % | 0.38 / 0.12 m | 90 % / 41 % | 0.43 / 0.09 m |
+
 **Tests** (`MatchedLocomotionTests`):
+- `LegStyleGrowsWithTheStrength`: on a database recorded favouring one leg, the difference in time on the ground and
+  in step length grows from strength 0 to 1 to 2 and does not fall back at 3, with no slide and no frame in the air.
+- The ramp, bumps, stairs, shove and 200-walker 0 B cases also run at strength 3.
 - `MatchedLegsFollowTheClip`: a database recorded from a 0.22 m high-stepping gait, played by a default walker. With
   `MatchLegs` the swing reaches 0.20 m with no slide; without it, 0.10 m.
 - Every phase c outcome also runs with `MatchLegs` on: the clip checks with a turn, a ramp and bumps, stairs, the shove
