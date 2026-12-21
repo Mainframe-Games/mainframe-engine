@@ -2,7 +2,7 @@
 
 **Status:** approved direction (2026-12-21). The owner decided the five questions in [Decisions](#decisions); each step
 still lands as its own PR with its gates.
-**Milestone:** [Audio 2.0](https://github.com/Mainframe-Games/mainframe-engine/milestones), one issue per step (AU0–AU6).
+**Milestone:** [Audio 2.0](https://github.com/Mainframe-Games/mainframe-engine/milestone/12), issues #400–#407, one per step.
 **Pulled by:** MOTH (impacts and footsteps, procedural sound first); the owner's larger 2.0 games (emitter counts).
 **Related:** [Audio](../audio.md), [Adaptive music](../adaptive-music.md), [ECS migration](ecs-migration.md),
 [Physics](../physics.md), [Procedural animation](procedural-animation.md), [Remove ZzFX](remove-zzfx.md),
