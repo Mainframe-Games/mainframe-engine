@@ -1599,8 +1599,9 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         {
             _sample = _core.Step(target, delta, motion, HurtLeg);
             _cycleWeight = MathF.Min(1f, _cycleWeight + delta / GaitCore.BlendTime);
+            var fromClip = LegsFromClip;
             for (var s = 0; s < 2; s++)
-                CycleFoot(s, _sample.Of((Foot)s), delta);
+                CycleFoot(s, _sample.Of((Foot)s), delta, fromClip);
         }
         else
         {
@@ -1699,7 +1700,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         _core.Reset((first == 0 ? duty : duty - 0.5f) + 0.4f * (1f - duty));
     }
 
-    private void CycleFoot(int s, in FootTiming timing, float delta)
+    private void CycleFoot(int s, in FootTiming timing, float delta, bool fromClip = false)
     {
         ref var foot = ref _feet[s];
         var p = _core.Current;
@@ -1740,7 +1741,11 @@ public sealed partial class ProceduralLocomotion3D : Node3D
             KeepWithinAStep(s, ref foot);
         }
 
-        SwingOver(s, ref foot, p.SwingHeight);
+        // A step up or down keeps the gait's swing over the edge (the clip's was over flat ground).
+        fromClip = fromClip && MathF.Abs(foot.Target.Y - foot.From.Y) <= 0.03f && ClipSwing(s, foot.Progress);
+        SwingOver(s, ref foot, p.SwingHeight, fromClip ? _clipRaise[s] : -1f);
+        if (fromClip)
+            foot.Position += _clipSide[s] * _matchWeight;
         KeepToItsSide(s, ref foot, p.TrackWidth);
     }
 
@@ -1873,11 +1878,14 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     // A swing to a different height: going up, the foot rises over the first half of the swing and moves over the edge
     // after; going down it moves over first and drops in the last 30 %. Its sole (heel to toe tip, and a little ahead of
     // the toes) never goes below the ground under it, so it never cuts a step's edge.
-    private void SwingOver(int s, ref FootState foot, float height)
+    private void SwingOver(int s, ref FootState foot, float height, float clipRaise = -1f)
     {
         var t = foot.Progress;
         var lift = Lift(t);
-        Swing(ref foot, height * lift);
+        var raise = height * lift;
+        if (clipRaise >= 0f)
+            raise += (clipRaise - raise) * _matchWeight;
+        Swing(ref foot, raise);
         var rise = foot.Target.Y - foot.From.Y;
         if (MathF.Abs(rise) > 0.03f)
         {
@@ -1890,7 +1898,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
             }
 
             var share = rise > 0f ? Math.Clamp(t / 0.55f, 0f, 1f) : Math.Clamp((t - 0.7f) / 0.3f, 0f, 1f);
-            foot.Position.Y = foot.From.Y + rise * share * share * (3f - 2f * share) + height * lift;
+            foot.Position.Y = foot.From.Y + rise * share * share * (3f - 2f * share) + raise;
         }
 
         var forward = new Vector3(MathF.Sin(foot.Yaw), 0f, MathF.Cos(foot.Yaw));
@@ -2136,6 +2144,17 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         }
 
         var wantY = Math.Clamp(MathF.Min(soft - p.PelvisDrop + _sample.PelvisBob * w, soft - 0.002f), _restHips.Y - 0.5f * _legLength, _restHips.Y);
+        // Legs from the clip: its pelvis height over its ground, put over the ground under this walker's lower foot (a
+        // crouch, a dip), where that is lower than the gait's: never above what the planted feet reach flat, or nearly, and
+        // at most MaxClipDrop of the leg below it (lower, a planted foot under the body bends past the ankle's range).
+        if (LegsFromClip)
+        {
+            var ground = MathF.Min(groundAnkle[0].Y - _ankleHeight[0] * normal[0].Y, groundAnkle[1].Y - _ankleHeight[1] * normal[1].Y);
+            var clipY = Math.Clamp(ground + _restHips.Y + _matchedHipsY, wantY - MaxClipDrop * _legLength, wantY);
+            clipY = MathF.Max(clipY, _restHips.Y - 0.5f * _legLength);
+            wantY += (clipY - wantY) * _matchWeight;
+        }
+
         // The body climbing a step (or snapping down one) moves the rig at once: the hips stay where they were in the
         // world and ease to their new height below. (A body rising or sinking smoothly carries them.)
         var bodyY = _bodyY;
@@ -2293,6 +2312,9 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         if (_matchWeight > 0f)
             MatchBones(pose, MatchedArms);
     }
+
+    /// <summary>How far below the gait's pelvis the clip's may take it, as a share of the leg.</summary>
+    private const float MaxClipDrop = 0.04f;
 
     /// <summary>The look's fastest turn, degrees per second (a person's head turns at 300–400°/s).</summary>
     private const float LookRate = 300f;
