@@ -1,7 +1,8 @@
 ---
 // The key features, one row each: a screenshot (or a short clip) beside a title and a sentence, linking to the design
 // doc. High level on purpose: the full list is the README's Features tables and the docs. Images are in docs/images
-// (synced to public/images); a `media` ending in .mp4 or .webm plays as a muted loop, a .gif is an image like any other.
+// (synced to public/images); a `media` ending in .mp4 or .webm is a muted loop that plays while it is on screen (index.astro;
+// the Demo's clips are in docs/images/clips), a .gif is an image like any other.
 // Clicking a picture opens it in the site's lightbox (components/Lightbox.astro).
 import TablerIcon from './TablerIcon.astro';
 
@@ -14,6 +15,8 @@ interface Feature {
   title: string;
   text: string;
   media: string;
+  /** The still a clip shows until it plays (and under reduced motion). */
+  poster?: string;
   alt: string;
   doc: string;
 }
@@ -42,8 +45,9 @@ const features: Feature[] = [
     kicker: 'Animation',
     title: 'Characters that react',
     text: 'Skinned characters walk with no clips: feet plant on slopes and stairs, a shove staggers them, a hard hit becomes a ragdoll that gets back up.',
-    media: 'demo/procedural_locomotion.png',
-    alt: 'Characters walking over stairs and a ramp with planted feet',
+    media: 'clips/animation_3d.mp4',
+    poster: 'demo/procedural_locomotion.png',
+    alt: 'A skinned character running while another walks behind it',
     doc: 'animation',
   },
   {
@@ -51,7 +55,8 @@ const features: Feature[] = [
     kicker: 'Physics',
     title: '2D and 3D physics',
     text: 'Rigid and character bodies, joints, ragdolls and raycasts, on Jitter2 in 3D and Box2D in 2D.',
-    media: 'demo/physics_3d.png',
+    media: 'clips/physics_3d.mp4',
+    poster: 'demo/physics_3d.png',
     alt: 'A stack of coloured crates, a rope bridge and a ragdoll',
     doc: 'physics',
   },
@@ -60,7 +65,8 @@ const features: Feature[] = [
     kicker: '2D',
     title: 'A full 2D toolkit',
     text: 'Sprites, flipbook animation, tile maps, Spine skeletons, 2D lighting and particles, built like Godot\'s.',
-    media: 'demo/tiles_2d.png',
+    media: 'clips/tiles_2d.mp4',
+    poster: 'demo/tiles_2d.png',
     alt: 'A top-down tile map with paths, trees, water and a character',
     doc: 'canvas',
   },
@@ -69,7 +75,8 @@ const features: Feature[] = [
     kicker: 'Navigation',
     title: 'Pathfinding and crowds',
     text: 'Grids and navigation meshes in 2D and 3D, baked from your level, with agents that avoid each other.',
-    media: 'demo/navmesh_3d.png',
+    media: 'clips/navmesh_3d.mp4',
+    poster: 'demo/navmesh_3d.png',
     alt: 'Capsule agents following paths over a navigation mesh with a ramp and stairs',
     doc: 'navigation',
   },
@@ -78,7 +85,8 @@ const features: Feature[] = [
     kicker: 'Effects',
     title: 'Particles and shaders',
     text: 'GPU particles in 2D and 3D, and your own surface shaders written in Slang.',
-    media: 'demo/particles.png',
+    media: 'clips/particles.mp4',
+    poster: 'demo/particles.png',
     alt: 'A campfire with sparks and smoke in the rain',
     doc: 'particles-3d',
   },
@@ -87,7 +95,8 @@ const features: Feature[] = [
     kicker: 'UI',
     title: 'UI in HTML and CSS',
     text: 'Menus and HUDs with data binding and hot reload, plus nameplates, markers and working screens inside the 3D world.',
-    media: 'demo/world_ui.png',
+    media: 'clips/world_ui.mp4',
+    poster: 'demo/world_ui.png',
     alt: 'Signs, nameplates and an in-world terminal panel in a 3D scene',
     doc: 'game-ui',
   },
@@ -117,7 +126,7 @@ const isVideo = (p: string) => /\.(mp4|webm)$/.test(p);
         <article class="mf-highlight" data-reveal>
           {isVideo(f.media) ? (
             <div class="mf-shot">
-              <video src={img(f.media)} width="1280" height="720" aria-label={f.alt} autoplay loop muted playsinline preload="metadata" />
+              <video src={img(f.media)} poster={f.poster && img(f.poster)} width="1280" height="720" aria-label={f.alt} loop muted playsinline preload="none" />
             </div>
           ) : (
             <button class="mf-shot" type="button" data-full={img(f.media)} data-caption={f.title}>

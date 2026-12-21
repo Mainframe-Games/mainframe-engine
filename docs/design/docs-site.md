@@ -197,7 +197,8 @@ order: the hero, the features, why Mainframe, the Editor section and a closing c
   only, about nine rows, each a screenshot or short clip from `docs/images` beside a title, one sentence and a link to
   its design doc, the picture's side alternating. Show, don't tell: the page is high level, and the full list is the
   README's Features tables and the docs. A row's `media` in `Features.astro` is an image (a `.gif` too) or an `.mp4`/
-  `.webm`, which plays as a muted loop. Clicking an image opens it in the [lightbox](#lightbox). A closing line names
+  `.webm`, a muted loop that plays while it is on screen, with the still as its `poster` (the Demo's clips are in
+  `docs/images/clips`, recorded with `--record`). Clicking an image opens it in the [lightbox](#lightbox). A closing line names
   what has no row and links to the docs.
 - **Why Mainframe**, after the features: the README's "Why Mainframe?" as two groups of `Features`-style cards, "The
   game is the engine" and "Why not Godot?", each card linking to the doc that backs it, and a closing note on the

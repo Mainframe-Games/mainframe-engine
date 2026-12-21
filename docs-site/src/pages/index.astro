@@ -52,6 +52,21 @@ import WhyMainframe from '../components/landing/WhyMainframe.astro';
     document.querySelectorAll('[data-reveal]').forEach((el) => seen.observe(el));
   }
 
+  // Feature clips play only while they are on screen, and not at all under reduced motion (the poster stays).
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+    const playing = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const video = entry.target as HTMLVideoElement;
+          if (entry.isIntersecting) void video.play().catch(() => {});
+          else video.pause();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    document.querySelectorAll('.mf-highlight video').forEach((v) => playing.observe(v));
+  }
+
   // Cards light up under the pointer (the radial gradient at --mx/--my in landing.css).
   document.querySelectorAll<HTMLElement>('.mf-feature').forEach((card) =>
     card.addEventListener(
