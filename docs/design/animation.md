@@ -401,6 +401,68 @@ The Demo's Animation › Procedural Walk scene (`Examples/Demo/Demo/Src/Procedur
 characters (walk with stops, limp, run) and a box robot of `Node3D` joints walking routes over a 15° hill and a field
 of ridges with `MoveTo`.
 
+### Feet on the ground
+
+A foot is a rocker, not a plank. Each foot's heel (under the ankle by the ankle's rest height) and ball (the toes joint;
+1.2 ankle heights ahead when a rig has no toes) are measured from the rest pose, and the foot's pitch turns it about
+one of them: toes up about the heel at heel strike, heel up about the ball from heel-off to toe-off. The roll lifts the
+ankle (`FootTarget` includes it), so the leg solve reaches a rolled foot where its toes or heel stay on the ground.
+
+- **Heel rise:** a planted foot rolls onto its ball once the solved ankle would pass its working dorsiflexion (12°, more
+  uphill): the heel rises as the body passes over the foot instead of the knee folding. Out of reach (a long step, a
+  drop), it rolls on the heel ahead or the ball behind, up to 25° and 45°; the pelvis height allows those rolls but never
+  sits higher than a straight leg would.
+- **Continuity:** a lifting foot leaves the ground at the pitch it rolled to and takes the swing's pitch over the first
+  third of the swing; no foot's pitch changes faster than 600°/s. The swing's knee bend comes in as `sin²`, so a
+  straight trailing leg does not fold at lift-off.
+- **Twist:** while walking, a planted foot more than 30° off the body's facing (a sharp turn) pivots about its ball to
+  30°; a landing foot points along the travel but at most 30° from where the body will face. Up on its ball a foot's
+  twist is held to the ankle's range. A swinging foot stays within the ankle's ranges; a planted one lies on the ground.
+- **Flight:** in a run's flight (both feet up, duty factor under 0.5) the hips follow a projectile arc from take-off over
+  what is left of the leading foot's swing.
+
+### Recording and checking
+
+`LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks
+for every bone of a skeleton (bone tracks on its path) or every mapped joint of a rig of nodes (node tracks at
+`root/joint`), and the hips' position and rotation with the rig's world motion since the first capture folded in, as a
+G1c clip baked with root `Motion`. So `AnimationChecks` measures generated motion by the same rules as baked clips
+(`LocomotionCheckTests`: a walk with a 45° turn and a stop passes with no findings on two rigs, one 1.3× as tall in
+centimetres with an A-pose rest and VRoid names; its cadence is lower, by Froude scaling). It allocates; it is for tests
+and tools. `mfe anim gait` records a clip on a model with it (the model stands on the floor, not on the capsule's
+collision margin) and `mfe anim render` makes its contact sheet.
+
+The checks' ground is flat: on a slope the feet read as off the ground (a `physics` warning, no contacts). A run's
+flight still draws `physics` warnings (it rises about half of what gravity gives): the checks take a heel strike, toes
+up, for the air, and the stance still pulls the hips down at landing; G1g.2 places the run's landing closer under the body.
+
+### Costs
+
+`ProceduralLocomotionBenchmarks` (one frame of 1, 100 and 1 000 skeleton characters walking a square, single-threaded
+physics and each capsule's `MoveAndSlide` included; Release, Apple M5, short run): 12 µs, 0.54 ms and 7.5 ms, 5 to
+12 µs a character, 0 B. The proposal estimated under 20 µs for the node alone. `ProceduralLocomotionAllocatesNothing`
+gates 0 B on 100 walkers (half skeletons, half robots of nodes) walking, turning, running and stopping. The benchmark is
+not in `baseline.json` yet (recorded on a quiet machine only).
+
+### Changes from the proposal
+
+G1g.1 shipped as [the proposal](future/procedural-animation.md) designed it (approved 2026-12-21), with these changes:
+
+- The built-in styles are made in code (`GaitStyle.Create(Gait)`), not `.mfres` files under `Assets/Animation/Gaits/`:
+  no content path to resolve, and a game saves its own.
+- The leg solve is analytic in the node (law of cosines, knee towards the foot's forward), not `TwoBoneIk.SolveMid`.
+- A planted foot out of reach is dragged in rather than given a catch-up step (`shortcut:` in the code; G1g.2).
+- A rig the node cannot use reports through a `ConfigurationWarning` property and one log line.
+- The Demo walks routes with `MoveTo` (a walker that stops, a limper, a runner, a robot) instead of following the mouse,
+  so its screenshot is stable.
+- Feet roll on heel and ball, with the heel rising on dorsiflexion and the ball pivot on sharp turns (above): the
+  proposal pitched the foot about the ankle, which put the toes under the ground.
+- The walk's `TurnRate` is 150°/s (proposal 240): faster turns drew the checks' root yaw-rate warning.
+- The tall test rig is `SyntheticHumanoid` (VRoid names, A-pose, bone frames, centimetres scaled to 1.3×), not a
+  committed asset.
+- `footSlide` takes the lesser of the ankle's and the toes' slide (a rolling foot is not sliding).
+- A skeleton rig takes a `Map` (tools pass the model's `.mfmeta` map); in a scene the names are detected.
+
 ## Pose scripts and baking (G1c)
 
 G1.13 ([animation authoring](future/animation-authoring.md#pose-script)), in `MainframeEngine/Src/Animation/Authoring/`.
@@ -480,7 +542,7 @@ the time range (consecutive failing samples merge), the subject, the worst value
 | Check | Measures | Severity |
 |---|---|---|
 | `ground` | Feet, toes, hands and hips (bone origins) below the rest pose's lowest foot or toe | error past 1 cm |
-| `footSlide` | A foot in contact (within 2 cm of the ground, moving up or down slower than 0.1 m/s) sliding from where the contact began | warning past 2 cm |
+| `footSlide` | A foot in contact (within 2 cm of the ground, moving up or down slower than 0.1 m/s) sliding from where the contact began: the lesser of the ankle's and the toes' horizontal slide, so a foot rolling on its heel or ball is not sliding | warning past 2 cm |
 | `range` | Every canonical angle against `HumanoidLimits` (hips pitch and roll against `HipsTilt`); abduct or twist on a hinge | error past the limit + 5° |
 | `flip` | Adjacent keys of a rotation track in opposite quaternion hemispheres | error |
 | `spike` | A mapped bone's angular speed between samples | error past 1 500°/s |
@@ -522,6 +584,7 @@ the current directory; a game project runs `dotnet run --project <engine checkou
 | `mfe anim check <library> <clip> --model <m> [--root inPlace\|motion] [--start <pose>] [--end <pose>] [--tolerance …]` | `AnimationChecks`. |
 | `mfe anim list <library>` | Each clip's length, loop, tracks, keys and whether it is an untouched bake. |
 | `mfe anim render <library> <clip> --model <m> -o <png> [--frames n] [--views …] [--size px] [--frame t] [--flat]` | A contact sheet ([below](#contact-sheets-g1c)). Takes `check`'s `--root`, `--start`, `--end` and `--tolerance` for its report. |
+| `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
 
 - **Project:** `--project <dir>`, else the nearest `project.mfproj` above the working directory. A run points
   `ContentPaths.ProjectDirectory` and `AssetDatabase.Current` at it and restores both. Models and libraries are project
