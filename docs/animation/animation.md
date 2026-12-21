@@ -707,7 +707,8 @@ them.
   foot under the body bends past the ankle's range.
 
 **From the node:**
-- The step timing: the clip stays locked to the feet's clock, as in [Matched playback](#matched-playback-g1g4c).
+- The step clock: the clip stays locked to the feet's clock, as in [Matched playback](#matched-playback-g1g4c). The
+  clip only sets how uneven the clock's two steps are ([Uneven steps](#uneven-steps-g1g4g)).
 - Planted feet stay locked.
 - Landings are probed on the real ground. A step up or down keeps the gait's swing over the edge, because the clip's
   swing was over flat ground.
@@ -718,20 +719,45 @@ them.
 - Off, a walker keeps phase c's upper-body matching, which every database built off the walker is tuned for.
 - A database recorded from the gait gains nothing in the legs, so leg styles are what the option is for.
 
-**Not carried: the clip's step timing.** A limp's uneven steps show only as its swing and dip.
+#### Uneven steps (G1g.4g)
 
-Two tries let the clip time the steps, and both slid:
+A limp is mostly its timing: one foot stays down longer than the other. With `MatchLegs` the clip's unevenness sets the
+gait's own:
+
+- **Measured.** When a database loads, each clip gets a step asymmetry from its contact marks
+  (`MotionDatabase.StepAsymmetry(frame)`): the share of a cycle the right foot strikes later than half a cycle after the
+  left. It is the median over the clip's clean cycles, at most ±0.2. It is 0 unless the clip has 8 clean cycles, half
+  its cycles are clean, and the quartiles agree on the side. The file is unchanged, so older databases gain it too.
+  `mfe anim motiondb describe` prints it per clip.
+- **Applied.** The playing clip's value, times the match weight, is the gait's `GaitParameters.StrikeShift`. The gait
+  core moves it at most 0.3 cycles per cycle, so a switch of clips never restarts a step.
+- **Even on stairs.** While the walker slows for steep ground, or a step edge is ahead, the shift is 0. Uneven steps put
+  toes into risers. A walker that follows another body (no drive of its own) does not know of stairs and keeps its
+  uneven steps there.
+
+Measured on 100STYLE: LimpRight's clips give +0.09 and +0.10, and Neutral, Old, Zombie and Strutting give 0. On a walk
+at 0.6 m/s, LimpRight with `MatchLegs` had its left foot down 74 % of the time and its right 57 %; without, 67 % and
+64 %.
+
+**Mirroring.** `--mirror` adds each clip's left–right mirror under the same tag. For a one-sided style the search then
+picks either side, and the walker limps on each leg in turn. Build such a style without `--mirror`.
+
+**Not carried:** a different step length per leg, and the clip's cadence and time on the ground. The clip's contact
+marks never lift or land a foot. Two tries at that slid:
 - Feet lifting and landing on its contact marks: after a search switched clips, a foot planted under the old timing
   stayed down while the body walked off it (up to 0.2 m).
 - The feet's clock eased towards the clip's phase: toes went 6–8 cm into stair risers.
-
-The phase c note above found the same.
 
 **Tests** (`MatchedLocomotionTests`):
 - `MatchedLegsFollowTheClip`: a database recorded from a 0.22 m high-stepping gait, played by a default walker. With
   `MatchLegs` the swing reaches 0.20 m with no slide; without it, 0.10 m.
 - Every phase c outcome also runs with `MatchLegs` on: the clip checks with a turn, a ramp and bumps, stairs, the shove
   handing over and back, and 200 walkers at 0 B on the job path.
+- `StepAsymmetryIsMeasuredFromTheContacts`: a gait recorded favouring the right leg measures 0.08–0.2, its mirror the
+  same negative, an even walk within ±0.02, a short clip 0, and a reloaded database the same.
+- `MatchedLegsKeepTheClipsUnevenSteps`: on that database the left foot is down more than 15 % of the time longer than
+  the right with `MatchLegs`, and within 4 % without; no slide. The ramp, stairs, shove and 0 B runs also use it.
+- `GaitCoreTests.AStrikeShiftUnevensTheStepsAndNeverRestartsOne`.
 
 ### BVH import and retargeting (G1g.4d)
 
@@ -849,8 +875,8 @@ bounds prune less on real data than on the synthetic benchmark, which needs 36 �
   Depressed, Crouched.
 - Under matching the feet are the walker's own, so a style that lives in the legs comes through only in the upper
   body and pelvis. Examples are LimpRight, HighKnees, Skip and the hops. With `MatchLegs` the clip's swing and
-  pelvis height come through as well, but not its uneven step timing ([Legs from the
-  database](#legs-from-the-database-g1g4f)). Use the gait's own `limp` for an injury.
+  pelvis height come through as well, and its uneven steps ([Uneven steps](#uneven-steps-g1g4g)). Build a one-sided
+  style such as LimpRight without `--mirror`. Use the gait's own `limp` for an injury.
 - Styles that leave the ground (TwoFootJump, Lunge) need the jump and landing the walker does not have.
 
 **Tuning for mocap.** On real data costs run from 1 to 20 rather than the walker database's below 1, and the
@@ -940,7 +966,7 @@ G1g.4 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)) ship
 - **Speed and cadence.** Strides are not warped. Playback runs at the body's speed over the clip's (0.7–1.4×), and a
   phase correction keeps the steps in time.
 - **Legs.** By default a style that lives in the legs (a limp, a strut's knees) shows only above the hips. G1g.4f's
-  `MatchLegs` adds the clip's swing and pelvis height. The feet still keep the node's timing.
+  `MatchLegs` adds the clip's swing, pelvis height and uneven steps. The feet still keep the node's clock.
 - **Ground.** The BVH retarget grounds the feet at the 5th percentile and clamps angles to `HumanoidLimits`. Long takes
   have their check errors cut out rather than being left out whole.
 - **Search cost.** The search costs 0.57 ms on a 132,000-frame database, against 36 µs on the synthetic benchmark,
@@ -1069,7 +1095,7 @@ the current directory; a game project runs `dotnet run --project <engine checkou
 | `mfe anim check <library> <clip> --model <m> [--root inPlace\|motion] [--start <pose>] [--end <pose>] [--tolerance …]` | `AnimationChecks`. |
 | `mfe anim list <library>` | Each clip's length, loop, tracks, keys and whether it is an untouched bake. |
 | `mfe anim render <library> <clip> --model <m> -o <png> [--frames n] [--views …] [--size px] [--frame t] [--flat]` | A contact sheet ([below](#contact-sheets-g1c)). Takes `check`'s `--root`, `--start`, `--end` and `--tolerance` for its report. |
-| `mfe anim motiondb build <library>[:clip,…]\|<file.bvh>\|<folder>… --model <model> -o <db.mfres> [--styles a,b] [--tag style] [--mirror] [--credit text]`, `mfe anim motiondb describe <db.mfres>` | Builds a `MotionDatabase` (G1g.4) from checked clips and retargeted BVH takes (errors cut out); describes one: frames, clips, tags, size, weights, credit. |
+| `mfe anim motiondb build <library>[:clip,…]\|<file.bvh>\|<folder>… --model <model> -o <db.mfres> [--styles a,b] [--tag style] [--mirror] [--credit text]`, `mfe anim motiondb describe <db.mfres>` | Builds a `MotionDatabase` (G1g.4) from checked clips and retargeted BVH takes (errors cut out); describes one: frames, clips (with each one's step asymmetry), tags, size, weights, credit. |
 | `mfe anim bvh <file.bvh> --model <model> -o <library> [--from s] [--seconds s] [--name clip] [--replace] [--no-link]` | Retargets a BVH take (100STYLE's XSens skeleton, or bones mapped by name) onto the model into a root-motion library clip, then runs the checks ([BVH import](#bvh-import-and-retargeting-g1g4d)). |
 | `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
 

@@ -970,8 +970,9 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         // say so once stopped.
         body.MaxStepHeight = style.StepHeight * (_legLength / GaitStyle.ReferenceLegLength);
         var ahead = direction != Vector3.Zero && wanted > 0f ? StepTooHigh(body, direction, style) : float.PositiveInfinity;
-        if (direction != Vector3.Zero && wanted > 0f)
-            wanted = MathF.Min(wanted, SteepSpeed(body, direction, style));
+        var steep = direction != Vector3.Zero && wanted > 0f ? SteepSpeed(body, direction, style) : float.PositiveInfinity;
+        _steep = float.IsFinite(steep) || (MatchLegs && _core.Current.StrikeShift != 0f && direction != Vector3.Zero && EdgeAhead(body, direction));
+        wanted = MathF.Min(wanted, steep);
         if (float.IsFinite(ahead))
             wanted = MathF.Min(wanted, MathF.Sqrt(2f * style.Deceleration * MathF.Max(ahead - BlockedGap * _legLength, 0f)));
 
@@ -1099,6 +1100,18 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         }
 
         return speed;
+    }
+
+    // A step's edge within two leg lengths ahead (the top of stairs, a kerb): the ground there is off the line through the
+    // ground here and half as far. Seen early enough for uneven steps to even out before the feet reach it.
+    private bool EdgeAhead(CharacterBody3D body, Vector3 direction)
+    {
+        var travel = Flat(direction);
+        var here = body.GlobalPosition;
+        var floor = GroundY(here, here.Y);
+        var mid = GroundY(here + travel * (0.9f * _legLength), floor);
+        var far = GroundY(here + travel * (1.8f * _legLength), floor);
+        return float.IsFinite(floor) && float.IsFinite(mid) && float.IsFinite(far) && MathF.Abs(far - floor - 2f * (mid - floor)) > 0.08f * _legLength;
     }
 
     // The distance to a step higher than the style climbs, ahead along the travel within stopping distance, or infinity:
@@ -1585,6 +1598,11 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         var incline = Incline(travel);
         var target = style.Evaluate(speed, _legLength, incline);
         var motion = new GaitMotion(speed, Vector3.Dot(_acceleration, travel), _yawRate);
+        // A matched clip's uneven steps (a limp) time the node's own clock (G1g.4g); the core eases it between clips. Not
+        // on stairs: their steps are a tread each, fitted for even timing.
+        // shortcut: stairs are known from the body's drive only, a walker following another body keeps uneven steps on them; upgrade when one needs it.
+        if (LegsFromClip && !_steep)
+            target.StrikeShift = Database!.StepAsymmetry((int)_matchCursor) * _matchWeight;
 
         if (!_cycling && speed > StartSpeed)
             StartCycle(target, travel);

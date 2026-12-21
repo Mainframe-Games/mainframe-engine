@@ -27,12 +27,16 @@ public sealed class MotionDatabase : Resource
     private const ulong FileMagic = 0x313042444D464D; // "MFMDB01" little-endian
     private const int FileVersion = 1;
 
+    /// <summary>The most <see cref="StepAsymmetry"/> is (the built-in limp's at full <see cref="GaitStyle.Asymmetry"/> is 0.25).</summary>
+    private const float MaxStepAsymmetry = 0.2f;
+
     private MotionClip[] _clips = [];
     private float[]? _poses;
     private float[] _features = [];
     private byte[] _contacts = [];
     private MotionSearchBounds? _bounds;
     private float[] _phase = []; // per frame: the gait's phase from the contacts (left touch-down = 0), NaN without a cycle
+    private float[] _stepAsymmetry = []; // per clip: how much later than half a cycle after the left the right foot touches down
     private float[] _rootYaw = []; // per frame: the root's yaw (degrees, the hips' smoothed over ±0.5 s, unwrapped per clip)
     private readonly float[] _mean = new float[MotionFeatures.Count];
     private readonly float[] _scale = new float[MotionFeatures.Count];
@@ -191,6 +195,19 @@ public sealed class MotionDatabase : Resource
         return _phase[frame];
     }
 
+    /// <summary>
+    /// How uneven the steps of <paramref name="frame"/>'s clip are (a limp), from its stored contacts: how much later than
+    /// half a cycle after the left foot the right one touches down (a share of the cycle; the median over the clip's
+    /// cycles). Positive when the right leg is the favoured one (its stance the shorter), negative for the left; as
+    /// <see cref="GaitParameters.StrikeShift"/>, which <see cref="ProceduralLocomotion3D.MatchLegs"/> gives it to. 0 for
+    /// even steps, and for a clip too short or too unsteady to say (fewer than 8 clean cycles).
+    /// </summary>
+    public float StepAsymmetry(int frame)
+    {
+        EnsureLoaded();
+        return _stepAsymmetry[ClipAt(frame)];
+    }
+
     /// <summary>The root's yaw at <paramref name="frame"/> (degrees, positive turns left): the hips' yaw smoothed over ±0.5 s, as the features' root.</summary>
     public float RootYaw(int frame)
     {
@@ -215,9 +232,12 @@ public sealed class MotionDatabase : Resource
         _phase = new float[frames];
         _rootYaw = new float[frames];
         var radius = (int)MathF.Round(0.5f * _frameRate);
+        _stepAsymmetry = new float[_clips.Length];
         var touchDowns = new List<int>();
-        foreach (var clip in _clips)
+        var shifts = new List<float>();
+        for (var c = 0; c < _clips.Length; c++)
         {
+            var clip = _clips[c];
             var end = clip.Start + clip.Count;
             touchDowns.Clear();
             for (var f = clip.Start + 1; f < end; f++)
@@ -239,6 +259,8 @@ public sealed class MotionDatabase : Resource
                 _phase[f] = phase - MathF.Floor(phase);
             }
 
+            _stepAsymmetry[c] = StepAsymmetryOf(touchDowns, clip.Start, end, shifts);
+
             // The hips' yaw, unwrapped and smoothed as the builder smoothed the root.
             var unwrapped = new float[clip.Count];
             for (var i = 0; i < clip.Count; i++)
@@ -256,6 +278,32 @@ public sealed class MotionDatabase : Resource
                 _rootYaw[clip.Start + i] = sum / (b - a + 1);
             }
         }
+    }
+
+    // How much later than half a cycle after the left the right foot touches down: the median over the cycles (left
+    // touch-down to left touch-down) with exactly one right touch-down, so a contact that flickers costs a cycle, not the
+    // measure. 0 unless the clip says so clearly: at least 8 such cycles, half of all its cycles, and three in four of
+    // them uneven the same way (turns on the spot and runs with poor contacts say nothing).
+    private float StepAsymmetryOf(List<int> leftTouchDowns, int start, int end, List<float> shifts)
+    {
+        shifts.Clear();
+        var right = start + 1;
+        for (var k = 0; k + 1 < leftTouchDowns.Count; k++)
+        {
+            var (a, b) = (leftTouchDowns[k], leftTouchDowns[k + 1]);
+            var (count, at) = (0, 0);
+            for (right = Math.Max(right, a + 1); right < b; right++)
+                if ((_contacts[right] & 2) != 0 && (_contacts[right - 1] & 2) == 0)
+                    (count, at) = (count + 1, right);
+            if (count == 1)
+                shifts.Add((at - a) / (float)(b - a) - 0.5f);
+        }
+
+        if (shifts.Count < 8 || shifts.Count * 2 < leftTouchDowns.Count - 1)
+            return 0f;
+        shifts.Sort();
+        var (low, median, high) = (shifts[shifts.Count / 4], shifts[shifts.Count / 2], shifts[shifts.Count * 3 / 4]);
+        return low * high > 0f ? Math.Clamp(median, -MaxStepAsymmetry, MaxStepAsymmetry) : 0f;
     }
 
     /// <summary>The clip holding <paramref name="frame"/> (its index in <see cref="Clips"/>).</summary>

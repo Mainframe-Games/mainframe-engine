@@ -196,6 +196,42 @@ public class GaitCoreTests
         Assert.Equal(p.Speed, (left + right) * p.Cadence, p.Speed * 0.05f);
     }
 
+    /// <summary>
+    /// A strike shift (a matched clip's uneven steps) shortens the right foot's stance and lengthens the left's, with no
+    /// stiff knee; and while it flips from one side to the other every 0.4 s, no foot takes a spurious step: its stances
+    /// and swings stay whole.
+    /// </summary>
+    [Fact]
+    public void AStrikeShiftUnevensTheStepsAndNeverRestartsOne()
+    {
+        var p = GaitStyle.Create(Gait.Walk).Evaluate(1.3f, Leg);
+        var motion = new GaitMotion(1.3f, 0f, 0f);
+        var core = new GaitCore();
+        var steady = core.Step(p with { StrikeShift = 0.15f }, Dt, motion);
+        Assert.Equal(0.3f * (1f / p.Cadence), steady.Left.StanceTime - steady.Right.StanceTime, 1e-3f);
+        Assert.Equal(0f, steady.Right.KneeStiffness);
+
+        var since = new float[2]; // seconds since each foot last landed or lifted
+        var shortest = float.MaxValue;
+        for (var i = 0; i < 1800; i++)
+        {
+            var s = core.Step(p with { StrikeShift = i / 24 % 2 == 0 ? 0.15f : -0.15f }, Dt, motion);
+            Assert.InRange(core.Current.StrikeShift, -0.15f, 0.15f);
+            for (var f = 0; f < 2; f++)
+            {
+                var timing = s.Of((Foot)f);
+                since[f] += Dt;
+                if (!timing.Landed && !timing.Lifted)
+                    continue;
+                if (i > 120)
+                    shortest = MathF.Min(shortest, since[f]);
+                since[f] = 0f;
+            }
+        }
+
+        Assert.True(shortest > 0.15f, $"a stance or swing lasted {shortest:0.000} s");
+    }
+
     [Fact]
     public void SteppingAllocatesNothing()
     {
