@@ -60,6 +60,17 @@ public static class Jobs
     public static JobHandle Schedule(int chunks, IJobChunk job, JobHandle dependsOn = default, ProfilerMarker marker = default) =>
         Shared.Schedule(chunks, job, dependsOn, marker);
 
+    /// <summary>
+    /// Schedules in a <see cref="JobLane"/>: <see cref="JobLane.Background"/> for work no frame waits for, so it never
+    /// delays frame jobs.
+    /// </summary>
+    public static JobHandle Schedule(int chunks, Action<int> body, JobLane lane, JobHandle dependsOn = default, ProfilerMarker marker = default) =>
+        Shared.Schedule(chunks, body, dependsOn, marker, lane);
+
+    /// <inheritdoc cref="Schedule(int, Action{int}, JobLane, JobHandle, ProfilerMarker)"/>
+    public static JobHandle Schedule(int chunks, IJobChunk job, JobLane lane, JobHandle dependsOn = default, ProfilerMarker marker = default) =>
+        Shared.Schedule(chunks, job, dependsOn, marker, lane);
+
     /// <summary>Schedules and completes: every chunk has run when this returns. The caller runs chunks too.</summary>
     public static void Run(int chunks, Action<int> body, ProfilerMarker marker = default) =>
         Shared.Schedule(chunks, body, default, marker).Complete();

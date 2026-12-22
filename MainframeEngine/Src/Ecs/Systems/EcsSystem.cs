@@ -76,14 +76,14 @@ public sealed class SystemAccess
         return this;
     }
 
-    /// <summary>The system runs in a later batch than the system named <paramref name="system"/> (<see cref="EcsSystem.Name"/>).</summary>
+    /// <summary>The system runs after the system named <paramref name="system"/> (<see cref="EcsSystem.Name"/>) and sees its commands applied.</summary>
     public SystemAccess RunsAfter(string system)
     {
         After.Add(system);
         return this;
     }
 
-    /// <summary>The system runs in an earlier batch than the system named <paramref name="system"/>.</summary>
+    /// <summary>The system runs before the system named <paramref name="system"/>, which sees its commands applied.</summary>
     public SystemAccess RunsBefore(string system)
     {
         Before.Add(system);
@@ -129,6 +129,7 @@ public abstract class EcsSystem
     internal Schedules? Owner;
 
     internal uint LastRun;
+    internal uint RunTick;
     internal Commands? Buffer;
 
     /// <summary>The system's unique name, used for ordering and in the profiler: <c>Namespace.Class.Method</c> for generated systems.</summary>
@@ -138,13 +139,13 @@ public abstract class EcsSystem
     public abstract Schedule Schedule { get; }
 
     /// <summary>
-    /// The world's change tick when this system last ran, 0 before its first run: pass it to
+    /// The change tick this system last ran at, 0 before its first run: pass it to
     /// <see cref="ChunkView.HasChanged{T}"/> to skip chunks nothing wrote since.
     /// </summary>
     protected uint LastRunTick => LastRun;
 
     /// <summary>
-    /// The system's own command buffer, applied after its batch. Only for systems that declared
+    /// The system's own command buffer, applied at the next sync point. Only for systems that declared
     /// <see cref="SystemAccess.Commands"/>.
     /// </summary>
     protected Commands Commands =>

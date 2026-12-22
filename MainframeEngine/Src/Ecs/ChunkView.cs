@@ -10,8 +10,15 @@ namespace MainframeEngine.Ecs;
 public readonly unsafe struct ChunkView
 {
     private readonly Chunk _chunk;
+    private readonly uint _tick; // what writes through this view stamp
 
-    internal ChunkView(Chunk chunk) => _chunk = chunk;
+    internal ChunkView(Chunk chunk, uint tick)
+    {
+        _chunk = chunk;
+        _tick = tick;
+    }
+
+    internal ChunkView At(uint tick) => new(_chunk, tick);
 
     /// <summary>Entities in the chunk, at least 1.</summary>
     public int Count => _chunk.Count;
@@ -25,7 +32,8 @@ public readonly unsafe struct ChunkView
         where T : unmanaged => _chunk.Archetype.Has(ComponentType<T>.Id);
 
     /// <summary>
-    /// The column of <typeparamref name="T"/> for writing; marks it changed at the world's current change tick. Throws
+    /// The column of <typeparamref name="T"/> for writing; marks it changed at the world's change tick (a system's
+    /// own tick inside a system). Throws
     /// when the chunk has no such component (the query did not ask for it) or when it is a tag.
     /// </summary>
     /// <typeparam name="T">The component type.</typeparam>
@@ -36,7 +44,7 @@ public readonly unsafe struct ChunkView
         var column = _chunk.Archetype.ColumnOf(ComponentType<T>.Id);
         if (column < 0 || ComponentType<T>.IsTag)
             ThrowNoColumn(typeof(T), column >= 0);
-        _chunk.Ticks[column] = _chunk.Archetype.World.ChangeTick;
+        _chunk.Ticks[column] = _tick;
         return new Span<T>(_chunk.Data + _chunk.Archetype.Offsets[column], _chunk.Count);
     }
 
@@ -91,7 +99,7 @@ public readonly unsafe struct ChunkView
             return false;
         }
 
-        _chunk.Ticks[index] = _chunk.Archetype.World.ChangeTick;
+        _chunk.Ticks[index] = _tick;
         column = new Span<T>(_chunk.Data + _chunk.Archetype.Offsets[index], _chunk.Count);
         return true;
     }

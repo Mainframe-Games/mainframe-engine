@@ -58,7 +58,7 @@ public sealed class WithoutAttribute(params Type[] components) : Attribute
 
 /// <summary>
 /// The system skips a chunk unless one of these components changed in it since the system last ran
-/// (docs/engine/ecs.md#change-ticks). The components must be among the system's parameters or its <see cref="WithAttribute"/>.
+/// (docs/engine/ecs.md#change-ticks). A component that is not a parameter is required on the entity, and counts as read.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ChangedAttribute(params Type[] components) : Attribute
@@ -67,7 +67,10 @@ public sealed class ChangedAttribute(params Type[] components) : Attribute
     public Type[] Components { get; } = components;
 }
 
-/// <summary>The system runs after another system of the same schedule, in a later batch.</summary>
+/// <summary>
+/// The system runs after another system of the same schedule. When that one records <see cref="Commands"/>, they are
+/// applied before this system starts.
+/// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class AfterAttribute(Type type, string method) : Attribute
 {
@@ -78,7 +81,10 @@ public sealed class AfterAttribute(Type type, string method) : Attribute
     public string Method { get; } = method;
 }
 
-/// <summary>The system runs before another system of the same schedule, in an earlier batch.</summary>
+/// <summary>
+/// The system runs before another system of the same schedule, and the <see cref="Commands"/> it records are applied
+/// before that one starts.
+/// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public sealed class BeforeAttribute(Type type, string method) : Attribute
 {

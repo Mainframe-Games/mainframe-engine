@@ -52,8 +52,10 @@ schedule-and-complete in one call: the old `JobPool.Run`.
 | Type | File | What |
 |---|---|---|
 | `Jobs` | `Src/Jobs/Jobs.cs` | The static API: `Schedule`, `Run`, `CompleteAll`, `WorkerCount`, `ThreadSlots`, `DefaultWorkerCount` |
-| `JobHandle` | `Src/Jobs/JobHandle.cs` | A scheduled job: `IsCompleted`, `Complete()`; a struct of (slot, generation); `default` is completed |
+| `JobHandle` | `Src/Jobs/JobHandle.cs` | A scheduled job: `IsCompleted`, `Complete()`, `Combine(…)`; a struct of (slot, generation); `default` is completed |
 | `IJobChunk` | `Src/Jobs/JobHandle.cs` | A body that is told its thread index: `Execute(int chunk, int thread)` |
+| `JobLane` | `Src/Jobs/JobHandle.cs` | `Frame` or `Background`: what workers take first |
+| `JobGraph` | `Src/Jobs/JobGraph.cs` | Internal: a fixed set of jobs and their order, scheduled every frame |
 | `JobScheduler` | `Src/Jobs/JobScheduler.cs` | Internal: the job table, the workers, waiting; tests run private ones |
 | `JobMarkers` | `Src/Jobs/JobScheduler.cs` | The `Job` and `Jobs: wait` markers, the `Jobs: scheduled` counter |
 | `JobsProjectSettings` | `Src/Project/ProjectSettings.cs` | The `jobs` section of `project.mfproj` |
@@ -66,6 +68,8 @@ and tools have no tree, and two engines in one process (render tests, the editor
 ```csharp
 JobHandle Jobs.Schedule(int chunks, Action<int> body, JobHandle dependsOn = default, ProfilerMarker marker = default);
 JobHandle Jobs.Schedule(int chunks, IJobChunk job, JobHandle dependsOn = default, ProfilerMarker marker = default);
+JobHandle Jobs.Schedule(int chunks, Action<int> body, JobLane lane, JobHandle dependsOn = default, ProfilerMarker marker = default);   // also with an IJobChunk
+JobHandle JobHandle.Combine(params ReadOnlySpan<JobHandle> handles);
 void Jobs.Run(int chunks, Action<int> body, ProfilerMarker marker = default);   // also with an IJobChunk
 void Jobs.CompleteAll();
 int Jobs.WorkerCount { get; set; }   // default ProcessorCount − 1, 0 to 32
@@ -79,6 +83,13 @@ int Jobs.ThreadSlots { get; }        // WorkerCount + 1
   tens of microseconds; a job of a few microseconds is cheaper on the calling thread.
 - **Dependencies.** One `dependsOn` per job: no chunk of the job starts until the dependency has finished. Chains cover
   the Crowd (tiers → steering → flow following). Zero chunks returns `dependsOn` itself.
+- **Fan-in.** To wait on several jobs, pass `JobHandle.Combine(a, b, c)` as `dependsOn` (or complete it). The combined
+  handle finishes when all of them have; it takes a job slot and runs nothing. If one fails the combined handle fails,
+  but only once all have stopped, so a completed handle always means that nothing behind it still runs.
+- **Lanes.** `JobLane.Frame` (the default) is work a frame waits for. `JobLane.Background` is work that may take longer
+  than a frame: a worker takes a background job only when no frame job is ready, and leaves it between two chunks when
+  one becomes ready. A chunk is never interrupted, so split background work into chunks well under a millisecond. A
+  thread that completes a background job runs its chunks like any other.
 - **Completing.** `Complete()` waits for the job and its dependency chain. The completing thread runs the chain's
   chunks that no worker took yet, oldest job first, and never unrelated jobs, so waiting on a short job never runs a long
   one. `IsCompleted` polls without waiting.
@@ -114,7 +125,7 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - Workers are dedicated background threads, not the .NET thread pool (on Windows its queue allocates 4 KiB segments,
   [ADR 0262](../../memory/decisions/0262-navigation-async-queries.md)). They start on the first schedule, sleep on the
   lock's monitor between jobs and live for the process; a worker takes the oldest job whose dependency has finished and
-  that has chunks left.
+  that has chunks left, frame lane first.
 - A worker starts warm: it runs the chunk path once and waits on the monitor once (a thread's first `Monitor.Wait`
   allocates), then reports its allocations from that point on, so neither a job that reaches a worker for the first time
   nor a thread the OS starts late shows start-up bytes in a gated frame. Two more first blocks allocate, and came in
@@ -126,6 +137,10 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
   worker is still writing.
 - `Engine.OnClose` and `HeadlessHost.Dispose` call `CompleteAll` before freeing the tree, and `GameAssemblyLoader`
   before unloading game code, so no job outlives the nodes or code it uses.
+
+- **Fixed graphs** (`JobGraph`, internal): a set of jobs and what each waits for, built once and scheduled every frame
+  under one lock, with only the chunk counts changing. A node with 0 chunks still keeps its neighbours in order. ECS
+  schedules run on it ([ECS → Schedules](ecs.md#schedules)).
 
 ## Settings
 
@@ -150,8 +165,11 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - **Procedural locomotion** ([Animation › Crowds](../animation/animation.md#crowds-g1g2d), G1g.2d): the walkers of a tree with
   `UseJobs` solve their poses as one job a frame, 8 walkers a chunk (marker `Locomotion: poses`), between the feet and
   probes and the rig writes, both on the main thread; it is completed at once, so the poses are the same with jobs off.
-- Long background work stays on threads of its own: the scene loader, saves, image prefetch, the recorder. A long job on
-  the shared workers would delay every frame job behind it.
+- **ECS schedules** ([ECS → Schedules](ecs.md#schedules), ADRs 0320 and 0321): one graph node per system, one chunk
+  per ECS chunk.
+- Long background work still has threads of its own: the scene loader, saves, image prefetch, the recorder. The
+  background lane is there for it to move to; nothing has moved yet. Texture streaming's reads and navigation's queries
+  still run in the frame lane.
 - Jitter2 keeps its own worker pool (all Jitter2 calls stay in `Src/Physics`). The physics step runs on the main thread
   with those workers while game jobs may be running on `ProcessorCount − 1` job workers; a game that sees contention
   lowers `jobs.workers` or turns off `physics.3d.multiThreaded`.
@@ -171,18 +189,26 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
   `ACallersFirstBlockingCompleteAllocatesNothing` and `TheFirstBlockedEntryToTheLockAllocatesNothing`), the exclusive
   thread index (two completers at once), failures, stale handles, refusal inside a job, worker-count changes, zero
   chunks; `JobProfilerTests`.
+- `JobGraphTests.cs`: combined handles at 0, 1 and 4 workers, failures reaching a combined handle only when all have
+  stopped, frame jobs overtaking background jobs, a frame job that waits on background work, a random 40-node graph
+  at 0, 1 and 9 workers over 100 replays with changing chunk counts, empty nodes, a failed node, and
+  `ReplayingAGraphAllocatesNothing` (500 replays of 40 nodes).
 - `AllocationGate` measures one thread, so the scheduler keeps each worker's `GC.GetAllocatedBytesForCurrentThread`
   total (`JobScheduler.WorkerAllocatedBytes`, read after each run). The render host's allocation gate adds it for every
   scene; the `jobs` scene (`JobsTests`) schedules a chain in `OnPhysicsProcess` and completes it in `OnProcess`.
 - `HeadlessHostTests.HeadlessRunsJobs`: the same pattern for 120 frames with no window.
 - `ProjectSettingsTests.TheJobsSectionRoundTripsAndSetsTheWorkerCount`.
-- `JobBenchmarks`: a 1M-float parallel-for at 0, 1 and the default worker count, and an empty job's schedule and
-  complete.
+- `JobBenchmarks`: a 1M-float parallel-for at 0, 1 and the default worker count, an empty job's schedule and
+  complete, and a replay of 40 empty nodes.
 
 ## Known issues
 
 - `JobBenchmarks` does not run yet: BenchmarkDotNet stops with `GetRuntimeVersion not implemented for NotRecognized` on
   the .NET 11 SDK, for every benchmark in the project.
+
+- The Jobs v2 targets (a 40-system replay costs at most 30 µs of main-thread time, a compute-bound loop scales at least
+  5× on all workers; #439) have not been measured on the M5. On a 4-core cloud machine a 40-system ECS schedule with
+  empty systems takes about 6 µs with 0 workers and about 150 µs of wall time with 3.
 
 ## Changes from the proposal
 

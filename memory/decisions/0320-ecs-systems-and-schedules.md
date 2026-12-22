@@ -1,7 +1,7 @@
 # ADR 0320 — ECS systems are generated from static methods; schedules run them in batches on Jobs
 
 - **Date:** 2026-12-23
-- **Status:** accepted for phase 0; the batches become a static graph with Jobs v2 (#439)
+- **Status:** accepted for phase 0; the batches and their ticks are superseded by ADR 0321
 - **Docs:** docs/engine/ecs.md#systems, docs/engine/ecs.md#schedules, docs/proposals/ecs-migration.md
 
 ## Context

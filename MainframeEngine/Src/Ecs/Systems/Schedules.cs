@@ -5,11 +5,11 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// The systems of a <see cref="World"/> and the order they run in (docs/engine/ecs.md#schedules). Each
-/// <see cref="Schedule"/> is planned once: its systems are sorted, then packed into batches so that no system shares a
-/// batch with one it conflicts with (one writes a component or resource the other reads or writes) or must run after.
-/// A batch runs its systems together on the job workers, each system split by chunk; then the batch's commands are
-/// applied. The plan depends only on the systems' names and access, never on timing, so a run gives the same world on
-/// any number of workers.
+/// <see cref="Schedule"/> is planned once into a fixed job graph: a system waits for the earlier systems it conflicts
+/// with (one writes a component or resource the other reads or writes) or must run after, and starts as soon as they
+/// have finished; the rest run side by side on the job workers, each split by chunk. Commands are applied at sync
+/// points on the calling thread. The plan depends only on the systems' names and access, never on timing, so a run
+/// gives the same world on any number of workers.
 /// </summary>
 public sealed class Schedules
 {
@@ -17,7 +17,6 @@ public sealed class Schedules
     private readonly JobScheduler? _jobs;
     private readonly Stage[] _stages;
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
-    private JobHandle[] _handles = new JobHandle[16];
 
     /// <summary>Schedules for <paramref name="world"/>, on the engine's shared job workers.</summary>
     public Schedules(World world)
@@ -58,39 +57,44 @@ public sealed class Schedules
 
         var stage = _stages[(int)system.Schedule];
         stage.Systems.Add(system);
-        stage.Batches = null;
+        stage.Plan = null;
     }
 
     /// <summary>Systems in <paramref name="schedule"/>.</summary>
     public int Count(Schedule schedule) => _stages[(int)schedule].Systems.Count;
 
     /// <summary>
-    /// Runs every system of <paramref name="schedule"/>, batch by batch. After each batch the change tick advances and
-    /// the batch's commands are applied, in system order. A system's exception is rethrown once its batch has stopped.
+    /// Runs every system of <paramref name="schedule"/> and returns when all have finished and their commands are
+    /// applied. When a system throws, the systems waiting for it do not run, the commands recorded since the last sync
+    /// point are dropped, and the exception is rethrown once every system has stopped.
     /// </summary>
     public void Run(Schedule schedule)
     {
         var stage = _stages[(int)schedule];
-        var batches = stage.Batches ??= Plan(stage.Systems);
-        foreach (var batch in batches)
-            RunBatch(batch);
+        foreach (var segment in stage.Plan ??= MakePlan(stage.Systems))
+            RunSegment(segment);
     }
 
     /// <summary>
-    /// The plan of <paramref name="schedule"/> as text, one line per batch: which systems run together and in what
-    /// order. For logs, tests and agents.
+    /// The plan of <paramref name="schedule"/> as text, for logs, tests and agents: one line per system in order, with
+    /// the systems it waits for after <c>&lt;-</c>, and a <c>-- sync</c> line where commands are applied in between.
     /// </summary>
     public string Describe(Schedule schedule)
     {
         var stage = _stages[(int)schedule];
-        var batches = stage.Batches ??= Plan(stage.Systems);
         var text = new StringBuilder();
-        for (var i = 0; i < batches.Length; i++)
+        foreach (var segment in stage.Plan ??= MakePlan(stage.Systems))
         {
-            text.Append(i).Append(": ");
-            for (var s = 0; s < batches[i].Length; s++)
-                text.Append(s == 0 ? "" : ", ").Append(batches[i][s].Name);
-            text.Append('\n');
+            if (text.Length > 0)
+                text.Append("-- sync\n");
+            for (var i = 0; i < segment.Systems.Length; i++)
+            {
+                text.Append(segment.Systems[i].Name);
+                var after = segment.After[i];
+                for (var a = 0; a < after.Length; a++)
+                    text.Append(a == 0 ? " <- " : ", ").Append(segment.Systems[after[a]].Name);
+                text.Append('\n');
+            }
         }
 
         return text.ToString();
@@ -110,59 +114,44 @@ public sealed class Schedules
         return builder.Build();
     }
 
-    private void RunBatch(EcsSystem[] batch)
+    private void RunSegment(Segment segment)
     {
-        var jobs = _jobs ?? Jobs.Shared;
-        if (_handles.Length < batch.Length)
-            _handles = new JobHandle[batch.Length];
+        var systems = segment.Systems;
+        foreach (var system in systems)
+            system.BindTo(_world);
 
-        var tick = _world.ChangeTick;
-        Exception? failure = null;
-        _world.BeginIteration();
+        Exception? failure;
+        _world.BeginIteration(); // rows stay where they are until every system has stopped
         try
         {
-            var scheduled = 0;
-            foreach (var system in batch)
+            for (var i = 0; i < systems.Length; i++)
             {
-                system.BindTo(_world);
+                // Each system writes at a tick of its own, in plan order: a system then sees, through HasChanged, what
+                // ran after it last time and not what it wrote itself.
+                var system = systems[i];
+                system.RunTick = _world.AdvanceChangeTick();
                 Gather(system);
-                var jobChunks = system.Access.Sequential || system.Query is null ? Math.Min(system.ChunkCount, 1) : system.ChunkCount;
-                _handles[scheduled++] = jobChunks == 0 ? default : jobs.Schedule(jobChunks, system.Job!, default, system.Marker);
+                segment.Graph.SetChunks(i, system.Access.Sequential ? Math.Min(system.ChunkCount, 1) : system.ChunkCount);
             }
 
-            // Every job must have stopped before rows may move again, also when one throws.
-            for (var i = 0; i < scheduled; i++)
-            {
-                try
-                {
-                    _handles[i].Complete();
-                }
-                catch (Exception exception)
-                {
-                    failure ??= exception;
-                }
-
-                _handles[i] = default;
-            }
+            failure = segment.Graph.Run(_jobs ?? Jobs.Shared);
         }
         finally
         {
             _world.EndIteration();
         }
 
+        _world.AdvanceChangeTick();
         if (failure is not null)
         {
-            foreach (var system in batch)
+            foreach (var system in systems)
                 system.Buffer?.Clear();
-            ExceptionDispatchInfo.Capture(failure).Throw();
+            ExceptionDispatchInfo.Throw(failure);
         }
 
-        // Commands are stamped with a later tick than the batch, so the batch's own systems see them next time.
-        foreach (var system in batch)
-            system.LastRun = tick;
-        _world.AdvanceChangeTick();
-        foreach (var system in batch)
+        foreach (var system in systems)
         {
+            system.LastRun = system.RunTick;
             system.Buffer?.Apply();
         }
 
@@ -184,15 +173,15 @@ public sealed class Schedules
         {
             if (system.ChunkCount == system.Chunks.Length)
                 Array.Resize(ref system.Chunks, system.Chunks.Length * 2);
-            system.Chunks[system.ChunkCount++] = chunk;
+            system.Chunks[system.ChunkCount++] = chunk.At(system.RunTick);
         }
     }
 
     /// <summary>
-    /// Orders the systems (by name, then by their After and Before) and packs them into batches: a system goes in the
-    /// first batch after every earlier system it conflicts with or must follow.
+    /// Orders the systems (by name, then by their After and Before), splits them into segments with a sync point in
+    /// between wherever a system must run after one that records commands, and gives each segment its job graph.
     /// </summary>
-    private static EcsSystem[][] Plan(List<EcsSystem> systems)
+    private static Segment[] MakePlan(List<EcsSystem> systems)
     {
         var count = systems.Count;
         var sorted = systems.OrderBy(static s => s.Name, StringComparer.Ordinal).ToArray();
@@ -234,25 +223,49 @@ public sealed class Schedules
             order.Add(next);
         }
 
-        var level = new int[count];
-        var levels = 0;
+        // waitsFor[c] holds every earlier system c conflicts with or must follow, in order.
+        var waitsFor = new List<int>[count];
+        var segmentOf = new int[count];
+        var segments = 0;
         for (var o = 0; o < count; o++)
         {
             var current = order[o];
+            waitsFor[current] = [];
             for (var e = 0; e < o; e++)
             {
                 var earlier = order[e];
-                if (mustFollow[current].Contains(earlier) || sorted[current].Access.ConflictsWith(sorted[earlier].Access))
-                    level[current] = Math.Max(level[current], level[earlier] + 1);
+                var ordered = mustFollow[current].Contains(earlier);
+                if (!ordered && !sorted[current].Access.ConflictsWith(sorted[earlier].Access))
+                    continue;
+                waitsFor[current].Add(earlier);
+                var sync = ordered && sorted[earlier].Access.UsesCommands ? 1 : 0;
+                segmentOf[current] = Math.Max(segmentOf[current], segmentOf[earlier] + sync);
             }
 
-            levels = Math.Max(levels, level[current] + 1);
+            segments = Math.Max(segments, segmentOf[current] + 1);
         }
 
-        var batches = new EcsSystem[levels][];
-        for (var l = 0; l < levels; l++)
-            batches[l] = order.Where(i => level[i] == l).Select(i => sorted[i]).ToArray();
-        return batches;
+        var plan = new Segment[segments];
+        for (var s = 0; s < segments; s++)
+        {
+            var members = order.Where(i => segmentOf[i] == s).ToList();
+            var after = new int[members.Count][];
+            var behind = new HashSet<int>[members.Count]; // everything a member waits for, directly or not
+            for (var m = 0; m < members.Count; m++)
+            {
+                var direct = waitsFor[members[m]].Select(w => members.IndexOf(w)).Where(static w => w >= 0).ToList();
+                behind[m] = [.. direct];
+                foreach (var d in direct)
+                    behind[m].UnionWith(behind[d]);
+
+                // An edge another edge already implies only costs time.
+                after[m] = direct.Where(d => !direct.Exists(other => behind[other].Contains(d))).ToArray();
+            }
+
+            plan[s] = new Segment(members.Select(i => sorted[i]).ToArray(), after);
+        }
+
+        return plan;
     }
 
     private static int Find(Dictionary<string, int> index, EcsSystem system, string other, string relation)
@@ -266,7 +279,15 @@ public sealed class Schedules
     private sealed class Stage
     {
         public readonly List<EcsSystem> Systems = [];
-        public EcsSystem[][]? Batches;
+        public Segment[]? Plan;
+    }
+
+    /// <summary>Systems that run between two sync points, in plan order, and the graph that runs them.</summary>
+    private sealed class Segment(EcsSystem[] systems, int[][] after)
+    {
+        public readonly EcsSystem[] Systems = systems;
+        public readonly int[][] After = after;
+        public readonly JobGraph Graph = new(systems.Select((system, i) => new JobGraph.Node(system.Job!, after[i], system.Marker)).ToArray());
     }
 
     /// <summary>A system as a job: one job chunk per ECS chunk, or all of them in order for a sequential system.</summary>
