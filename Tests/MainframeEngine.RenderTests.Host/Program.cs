@@ -176,6 +176,7 @@ RenderTestGame game = options.Scene switch
     "water-ssr-far" => new WaterSsrFarScene(options),
     "ssr-opaque" => new SsrOpaqueScene(options),
     "water-fall" => new WaterFallScene(options),
+    "water-underwater" => new WaterUnderwaterScene(options),
     "ocean" => new OceanScene(options, OceanTest.Strategy),
     "ocean-tiling" => new OceanScene(options, OceanTest.Tiling),
     "ocean-tiling-today" => new OceanScene(options, OceanTest.TodaysTiling),

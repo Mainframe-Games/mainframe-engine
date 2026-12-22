@@ -15,7 +15,8 @@ public sealed class WaterMaterial3DTests
         var state = material.RenderState;
         Assert.Equal(AlphaMode.Blend, state.Alpha);
         Assert.False(state.CastsShadows);
-        Assert.False(state.DepthWrite);
+        Assert.True(state.DepthWrite); // #486: what reads the scene depth afterwards (the fog march) sees the surface
+        Assert.True(state.IsTransparent);
         Assert.Equal(CullMode.Back, state.EffectiveCull);
         Assert.Equal(new Vector3(0.45f, 0.09f, 0.06f), material.Absorption);
         Assert.Equal(0.06f, material.Roughness);
