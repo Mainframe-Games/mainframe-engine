@@ -24,6 +24,9 @@ internal static class JobMarkers
 /// unrelated jobs. A job is finished once every chunk was claimed and no thread is still inside it; its slot is then
 /// reused under a new generation, so old handles read as completed. A failed job keeps its slot (and its exception)
 /// until a handle completes it. Allocation-free once the table has grown and the workers started.
+/// Jobs v2 (#439): a job may wait for several others (<see cref="Combine"/>, <see cref="ScheduleGraph"/>: jobs with no
+/// chunks that finish when their dependencies have), and jobs are in one of two lanes (<see cref="JobLane"/>): workers
+/// take frame jobs first, and leave a background job between chunks when frame work is ready.
 /// </summary>
 internal sealed class JobScheduler : IDisposable
 {
@@ -48,6 +51,9 @@ internal sealed class JobScheduler : IDisposable
     private volatile int _workerCount;
     private bool _started;
     private bool _helperBusy; // thread index 0 is running chunks on some non-worker thread
+    private int _frameActive; // active frame-lane jobs that have chunks: background jobs yield while it is not 0
+    private int _visit;
+    private int _dependencyCapacity = 2; // of every slot
     private bool _disposed;
 
     public JobScheduler(int workerCount, string threadName)
@@ -107,24 +113,23 @@ internal sealed class JobScheduler : IDisposable
         }
     }
 
-    public JobHandle Schedule(int chunks, Action<int> body, JobHandle dependsOn, ProfilerMarker marker)
+    public JobHandle Schedule(int chunks, Action<int> body, JobHandle dependsOn, ProfilerMarker marker, JobLane lane = JobLane.Frame)
     {
         ArgumentNullException.ThrowIfNull(body);
-        return ScheduleCore(chunks, body, null, dependsOn, marker);
+        return ScheduleCore(chunks, body, null, dependsOn, marker, lane);
     }
 
-    public JobHandle Schedule(int chunks, IJobChunk job, JobHandle dependsOn, ProfilerMarker marker)
+    public JobHandle Schedule(int chunks, IJobChunk job, JobHandle dependsOn, ProfilerMarker marker, JobLane lane = JobLane.Frame)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return ScheduleCore(chunks, null, job, dependsOn, marker);
+        return ScheduleCore(chunks, null, job, dependsOn, marker, lane);
     }
 
-    private JobHandle ScheduleCore(int chunks, Action<int>? body, IJobChunk? chunk, JobHandle dependsOn, ProfilerMarker marker)
+    private JobHandle ScheduleCore(int chunks, Action<int>? body, IJobChunk? chunk, JobHandle dependsOn, ProfilerMarker marker, JobLane lane)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(chunks);
         ThrowIfInsideJob();
-        if (dependsOn.Owner is { } owner && owner != this)
-            throw new ArgumentException("The dependency belongs to another job scheduler.", nameof(dependsOn));
+        ThrowIfForeign(dependsOn);
         if (chunks == 0)
             return dependsOn; // nothing to run: done when its dependency is
 
@@ -132,49 +137,182 @@ internal sealed class JobScheduler : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            ScheduledCount++;
-            var job = RentLocked();
-            job.Body = body;
-            job.Chunk = chunk;
-            job.Chunks = chunks;
-            job.Next = 0;
-            job.Users = 0;
-            job.Marker = marker.Id == 0 ? JobMarkers.Job : marker;
-            job.Fault = null;
-            job.Done = false;
-            job.Dependency = null;
-            var handle = new JobHandle(this, job.Slot, job.Generation);
-
-            if (dependsOn.Owner is not null && _slots[dependsOn.Slot] is var dependency && dependency.Generation == dependsOn.Generation)
-            {
-                if (!dependency.Done)
-                {
-                    job.Dependency = dependency;
-                    job.DependencyGeneration = dependency.Generation;
-                }
-                else if (dependency.Fault is { } fault)
-                {
-                    // Failed and not completed yet: this one fails with it, without running.
-                    job.Fault = fault;
-                    job.Done = true;
-                    job.Body = null;
-                    job.Chunk = null;
-                    return handle;
-                }
-            }
-
-            if (_activeCount == _active.Length)
-                Array.Resize(ref _active, _activeCount * 2);
-            _active[_activeCount++] = job;
-            if (!_started)
-            {
-                _started = true;
-                StartWorkersLocked();
-            }
-
-            Monitor.PulseAll(_lock);
+            var job = BeginLocked(chunks, body, chunk, marker, lane);
+            DependOnLocked(job, dependsOn);
+            var handle = StartLocked(job);
+            WakeLocked();
             return handle;
         }
+    }
+
+    /// <summary>
+    /// A handle that completes when every handle of <paramref name="handles"/> has: fan-in, so one job can wait on
+    /// several. It fails when one of them fails. Costs a job slot and no chunk; <c>default</c> when all have completed
+    /// already, and the handle itself when only one is still running.
+    /// </summary>
+    public JobHandle Combine(ReadOnlySpan<JobHandle> handles)
+    {
+        ThrowIfInsideJob();
+        var pending = 0;
+        JobHandle only = default;
+        foreach (var handle in handles)
+        {
+            ThrowIfForeign(handle);
+            if (handle.Owner is null || (IsCompleted(handle) && !IsFailed(handle)))
+                continue;
+            pending++;
+            only = handle;
+        }
+
+        if (pending <= 1)
+            return only;
+
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var job = BeginLocked(0, null, null, default, JobLane.Frame);
+            foreach (var handle in handles)
+                DependOnLocked(job, handle);
+            return StartLocked(job);
+        }
+    }
+
+    /// <summary>
+    /// Schedules every node of <paramref name="nodes"/> under one lock: node <c>i</c> runs its chunks once the nodes it
+    /// lists as <see cref="JobGraph.Node.After"/> (all with smaller indices) and <paramref name="dependsOn"/> have
+    /// finished; a node with no chunks only passes its dependencies on. <paramref name="handles"/> receives one handle
+    /// per node. Returns the handle that completes when all of them have.
+    /// </summary>
+    public JobHandle ScheduleGraph(ReadOnlySpan<JobGraph.Node> nodes, Span<JobHandle> handles, JobHandle dependsOn, JobLane lane)
+    {
+        ThrowIfInsideJob();
+        ThrowIfForeign(dependsOn);
+        if (nodes.Length == 0)
+            return dependsOn;
+
+        JobMarkers.Scheduled.Add(nodes.Length);
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var all = BeginLocked(0, null, null, default, lane);
+            for (var i = 0; i < nodes.Length; i++)
+            {
+                ref readonly var node = ref nodes[i];
+                var job = BeginLocked(node.Chunks, null, node.Chunks == 0 ? null : node.Job, node.Marker, lane);
+                if (node.After.Length == 0)
+                    DependOnLocked(job, dependsOn);
+                foreach (var after in node.After)
+                    DependOnLocked(job, handles[after]);
+                handles[i] = StartLocked(job);
+                if (node.IsLast)
+                    DependOnLocked(all, handles[i]); // the others are behind a last one
+            }
+
+            var handle = StartLocked(all);
+            WakeLocked();
+            return handle;
+        }
+    }
+
+    private void ThrowIfForeign(JobHandle handle)
+    {
+        if (handle.Owner is { } owner && owner != this)
+            throw new ArgumentException("The dependency belongs to another job scheduler.");
+    }
+
+    private bool IsFailed(JobHandle handle)
+    {
+        var job = _slots[handle.Slot];
+        return job.Generation == handle.Generation && job.Done && job.Fault is not null;
+    }
+
+    private Job BeginLocked(int chunks, Action<int>? body, IJobChunk? chunk, ProfilerMarker marker, JobLane lane)
+    {
+        ScheduledCount++;
+        var job = RentLocked();
+        job.Body = body;
+        job.Chunk = chunk;
+        job.Chunks = chunks;
+        job.Next = 0;
+        job.Users = 0;
+        job.Marker = marker.Id == 0 ? JobMarkers.Job : marker;
+        job.Fault = null;
+        job.FaultPassed = false;
+        job.Done = false;
+        job.DependencyCount = 0;
+        job.Lane = lane;
+        return job;
+    }
+
+    // Makes `job` wait for `dependsOn` if that is still running. When it failed and no handle completed it yet, the new
+    // job takes its exception and will not run.
+    private void DependOnLocked(Job job, JobHandle dependsOn)
+    {
+        if (dependsOn.Owner is null || _slots[dependsOn.Slot] is not { } dependency || dependency.Generation != dependsOn.Generation)
+            return;
+        if (dependency.Done)
+        {
+            if (dependency.Fault is { } fault)
+            {
+                job.Fault ??= fault;
+                job.FaultPassed = true;
+            }
+
+            return;
+        }
+
+        if (job.DependencyCount == job.Dependencies.Length)
+        {
+            // Every slot grows with it: slots take turns, and one that grew later would allocate in some later frame.
+            _dependencyCapacity *= 2;
+            foreach (var slot in _slots)
+            {
+                Array.Resize(ref slot.Dependencies, _dependencyCapacity);
+                Array.Resize(ref slot.DependencyGenerations, _dependencyCapacity);
+            }
+        }
+
+        job.Dependencies[job.DependencyCount] = dependency;
+        job.DependencyGenerations[job.DependencyCount++] = dependency.Generation;
+    }
+
+    // Puts a job set up by BeginLocked and DependOnLocked among the active ones; one that has nothing to run and
+    // nothing to wait for is finished here.
+    private JobHandle StartLocked(Job job)
+    {
+        var handle = new JobHandle(this, job.Slot, job.Generation);
+        if (job.Fault is not null && job.DependencyCount == 0)
+        {
+            job.Done = true;
+            job.Body = null;
+            job.Chunk = null;
+            return handle;
+        }
+
+        if (job.Chunks == 0 && job.DependencyCount == 0)
+        {
+            job.Done = true;
+            ReleaseLocked(job);
+            return default;
+        }
+
+        if (_activeCount == _active.Length)
+            Array.Resize(ref _active, _activeCount * 2);
+        _active[_activeCount++] = job;
+        if (job.Lane == JobLane.Frame && job.Chunks > 0)
+            _frameActive++;
+        return handle;
+    }
+
+    private void WakeLocked()
+    {
+        if (!_started)
+        {
+            _started = true;
+            StartWorkersLocked();
+        }
+
+        Monitor.PulseAll(_lock);
     }
 
     public bool IsCompleted(JobHandle handle)
@@ -281,7 +419,7 @@ internal sealed class JobScheduler : IDisposable
                 {
                     if (!helping && !_helperBusy)
                         _helperBusy = helping = true;
-                    var ready = helping ? ReadyInChainLocked(job) : null;
+                    var ready = helping ? ReadyInTreeLocked(job, ++_visit) : null;
                     if (ready is null)
                     {
                         Monitor.Wait(_lock);
@@ -312,30 +450,61 @@ internal sealed class JobScheduler : IDisposable
         }
     }
 
-    // The first job of `job`'s dependency chain that may run (its own dependency finished), if it has chunks left.
-    private static Job? ReadyInChainLocked(Job job)
+    // A job among `job` and the jobs it waits for, directly or not, that may run (its own dependencies finished) and
+    // has chunks left. `visit` marks the jobs seen, so a job many others wait for is looked at once.
+    private static Job? ReadyInTreeLocked(Job job, int visit)
     {
-        while (job.Dependency is { } dependency && dependency.Generation == job.DependencyGeneration && !dependency.Done)
-            job = dependency;
-        return Volatile.Read(ref job.Next) < job.Chunks ? job : null;
+        if (job.Visit == visit)
+            return null;
+        job.Visit = visit;
+        var waiting = false;
+        for (var i = 0; i < job.DependencyCount; i++)
+        {
+            var dependency = job.Dependencies[i];
+            if (dependency.Generation != job.DependencyGenerations[i] || dependency.Done)
+                continue;
+            waiting = true;
+            if (ReadyInTreeLocked(dependency, visit) is { } ready)
+                return ready;
+        }
+
+        return !waiting && Volatile.Read(ref job.Next) < job.Chunks ? job : null;
     }
 
+    private static bool DependenciesDoneLocked(Job job)
+    {
+        for (var i = 0; i < job.DependencyCount; i++)
+        {
+            var dependency = job.Dependencies[i];
+            if (dependency.Generation == job.DependencyGenerations[i] && !dependency.Done)
+                return false;
+        }
+
+        return true;
+    }
+
+    // The oldest frame job that may run; a background job only when no frame job can.
     private Job? ReadyLocked()
     {
+        Job? background = null;
         for (var i = 0; i < _activeCount; i++)
         {
             var job = _active[i];
-            if (Volatile.Read(ref job.Next) < job.Chunks
-                && (job.Dependency is not { } dependency || dependency.Generation != job.DependencyGeneration || dependency.Done))
+            if (Volatile.Read(ref job.Next) >= job.Chunks || !DependenciesDoneLocked(job))
+                continue;
+            if (job.Lane == JobLane.Frame)
                 return job;
+            background ??= job;
         }
 
-        return null;
+        return background;
     }
 
-    // Claims and runs chunks of `job` until none are left. The caller counted itself in job.Users first.
-    private static void RunChunks(Job job, int thread)
+    // Claims and runs chunks of `job` until none are left. The caller counted itself in job.Users first. A worker
+    // leaves a background job between chunks when frame work is ready, and looks for work again.
+    private void RunChunks(Job job, int thread)
     {
+        var yields = job.Lane == JobLane.Background && thread != 0;
         var chunk = Interlocked.Increment(ref job.Next) - 1;
         if (chunk >= job.Chunks)
             return;
@@ -361,6 +530,8 @@ internal sealed class JobScheduler : IDisposable
                     }
                 }
 
+                if (yields && Volatile.Read(ref _frameActive) > 0 && FrameWorkReady())
+                    break;
                 chunk = Interlocked.Increment(ref job.Next) - 1; // after a failure: claimed and skipped
             }
             while (chunk < job.Chunks);
@@ -369,6 +540,12 @@ internal sealed class JobScheduler : IDisposable
         {
             t_jobDepth--;
         }
+    }
+
+    private bool FrameWorkReady()
+    {
+        lock (_lock)
+            return ReadyLocked() is { Lane: JobLane.Frame };
     }
 
     private void LeaveLocked(Job job)
@@ -380,33 +557,65 @@ internal sealed class JobScheduler : IDisposable
 
     private void FinishLocked(Job job)
     {
-        job.Done = true;
-        job.Body = null;
-        job.Chunk = null;
+        MarkDoneLocked(job);
         RemoveActiveLocked(job);
         if (job.Fault is { } fault)
-            FailDependentsLocked(job, fault);
+            PassFaultLocked(job, fault);
         else
             ReleaseLocked(job);
+        SettleLocked();
         Monitor.PulseAll(_lock);
     }
 
-    // Jobs waiting on a failed one fail too, without running (and so do theirs).
-    private void FailDependentsLocked(Job failed, Exception fault)
+    private static void MarkDoneLocked(Job job)
+    {
+        job.Done = true;
+        job.Body = null;
+        job.Chunk = null;
+    }
+
+    // Finishes the jobs that have nothing to run once what they wait for has finished: jobs with no chunks (combined
+    // handles, graph nodes with nothing to do) and jobs that wait on a failed one. Those also wait for their other
+    // dependencies, so a completed handle always means that everything behind it has stopped.
+    private void SettleLocked()
     {
         for (var i = 0; i < _activeCount; i++)
         {
             var job = _active[i];
-            if (job.Dependency != failed || job.DependencyGeneration != failed.Generation)
+            if ((job.Chunks != 0 && !job.FaultPassed) || !DependenciesDoneLocked(job))
                 continue;
-            job.Fault = fault;
-            job.Done = true;
-            job.Body = null;
-            job.Chunk = null;
+            MarkDoneLocked(job);
             RemoveActiveLocked(job);
-            FailDependentsLocked(job, fault);
-            i = -1; // the list changed: scan again
+            if (job.Fault is { } fault)
+                PassFaultLocked(job, fault);
+            else
+                ReleaseLocked(job);
+            i = -1; // the list changed, and others may wait for this one: scan again
         }
+    }
+
+    // Jobs waiting on a failed one fail too, without running (SettleLocked finishes them).
+    private void PassFaultLocked(Job failed, Exception fault)
+    {
+        for (var i = 0; i < _activeCount; i++)
+        {
+            var job = _active[i];
+            if (!WaitsForLocked(job, failed))
+                continue;
+            job.Fault ??= fault;
+            job.FaultPassed = true;
+        }
+    }
+
+    private static bool WaitsForLocked(Job job, Job other)
+    {
+        for (var i = 0; i < job.DependencyCount; i++)
+        {
+            if (job.Dependencies[i] == other && job.DependencyGenerations[i] == other.Generation)
+                return true;
+        }
+
+        return false;
     }
 
     private void RemoveActiveLocked(Job job)
@@ -418,6 +627,8 @@ internal sealed class JobScheduler : IDisposable
             return;
         Array.Copy(_active, index + 1, _active, index, _activeCount - index - 1);
         _active[--_activeCount] = null!;
+        if (job.Lane == JobLane.Frame && job.Chunks > 0)
+            _frameActive--;
     }
 
     private Job RentLocked()
@@ -430,7 +641,7 @@ internal sealed class JobScheduler : IDisposable
             Array.Resize(ref _free, size);
             for (var i = size - 1; i >= old; i--)
             {
-                _slots[i] = new Job(i);
+                _slots[i] = new Job(i, _dependencyCapacity);
                 _free[_freeCount++] = i;
             }
         }
@@ -441,7 +652,7 @@ internal sealed class JobScheduler : IDisposable
     private void ReleaseLocked(Job job)
     {
         job.Generation++;
-        job.Dependency = null;
+        job.DependencyCount = 0;
         job.Fault = null;
         _free[_freeCount++] = job.Slot;
     }
@@ -485,7 +696,7 @@ internal sealed class JobScheduler : IDisposable
         // (texture streaming's reads) reach some workers long after the others.
         // Reported relative to the end of that start-up, so a thread the OS starts late, inside a gated window, adds nothing
         // there either; a restarted worker (WorkerCount raised again) continues its index's total.
-        RunChunks(new Job(-1) { Chunk = s_warmUp, Chunks = 1 }, index);
+        RunChunks(new Job(-1, 0) { Chunk = s_warmUp, Chunks = 1 }, index);
         lock (_lock)
             Monitor.Wait(_lock, 0);
         var baseline = GC.GetAllocatedBytesForCurrentThread() - Volatile.Read(ref _workerAllocated[index]);
@@ -529,7 +740,7 @@ internal sealed class JobScheduler : IDisposable
         }
     }
 
-    private sealed class Job(int slot)
+    private sealed class Job(int slot, int dependencies)
     {
         public readonly int Slot = slot;
         public volatile int Generation = 1;
@@ -540,8 +751,12 @@ internal sealed class JobScheduler : IDisposable
         public int Users;  // threads inside RunChunks of this job (under the lock)
         public ProfilerMarker Marker;
         public Exception? Fault;
+        public bool FaultPassed; // Fault came from a dependency: this job never runs
         public volatile bool Done;
-        public Job? Dependency;
-        public int DependencyGeneration;
+        public Job[] Dependencies = new Job[dependencies]; // unfinished jobs this one waits for (references kept past their end: generations tell)
+        public int[] DependencyGenerations = new int[dependencies];
+        public int DependencyCount;
+        public JobLane Lane;
+        public int Visit; // ReadyInTreeLocked's mark
     }
 }

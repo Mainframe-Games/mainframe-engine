@@ -75,9 +75,9 @@ public sealed unsafe partial class World : IDisposable
         return _changeTick;
     }
 
-    /// <summary>True when <paramref name="tick"/> is after <paramref name="since"/>, also across the counter's wrap.</summary>
+    /// <summary>True when <paramref name="tick"/> is after <paramref name="since"/>, also across the counter's wrap; always for 0.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool IsNewer(uint tick, uint since) => (int)(tick - since) > 0;
+    internal static bool IsNewer(uint tick, uint since) => since == 0 || (int)(tick - since) > 0;
 
     /// <summary>True when <paramref name="entity"/> was spawned by this world and has not been despawned.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

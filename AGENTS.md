@@ -150,7 +150,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
   with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
 - `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,
-  `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (one dependency, `Complete` helps), `IJobChunk` (thread
+  `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (`Combine` for fan-in, `Complete` helps), `JobLane` (frame before background), the internal
+  `JobGraph` (a fixed graph replayed each frame, ADR 0321), `IJobChunk` (thread
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
   gates); navigation's async queries run on it; see `docs/engine/jobs.md`
 - `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; phase 0,
@@ -161,7 +162,7 @@ repo's `just forest` runs `Forest Demo.app`).
   chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
   `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
   MFG013/MFG014; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
-  `Schedule` into batches of systems that do not conflict and runs them on `Jobs`, the same world on any worker count);
+  `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count);
   0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
