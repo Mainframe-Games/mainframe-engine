@@ -37,6 +37,13 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
     public Quaternion PreviousRotation = Quaternion.Identity, CurrentRotation = Quaternion.Identity, TargetRotation = Quaternion.Identity;
     public Vector3 KinematicVelocity, KinematicAngularVelocity;
 
+    /// <summary>
+    /// While <see cref="RenderAtCurrent"/> is false: the interpolated pose the node was given (world), and the local pose
+    /// that left on the node. A node whose local pose is still that one was moved by an ancestor, not written itself.
+    /// </summary>
+    public Vector3 RenderPosition, RenderLocalPosition;
+    public Quaternion RenderRotation = Quaternion.Identity, RenderLocalRotation = Quaternion.Identity;
+
     /// <summary>A kinematic body's velocities in its last step (what reached a node-set target, or its own velocity), G13.5.</summary>
     public Vector3 StepVelocity, StepAngularVelocity;
 
@@ -124,7 +131,7 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
         return turned - offset + linear * delta;
     }
 
-    private static bool RotationsEqual(Quaternion a, Quaternion b) => MathF.Abs(Quaternion.Dot(a, b)) > 1f - 1e-9f;
+    internal static bool RotationsEqual(Quaternion a, Quaternion b) => MathF.Abs(Quaternion.Dot(a, b)) > 1f - 1e-9f;
 
     public void SetLinearVelocity(Vector3 velocity)
     {
@@ -670,6 +677,8 @@ public sealed partial class PhysicsSpace3D : IDisposable
                 record.TargetRotation = rotation;
                 break;
             default:
+                if (CarryWithAncestor(record, position, rotation))
+                    break;
                 // Static, area: move there. Dynamic: teleport (velocity kept) and restart interpolation.
                 if (record.Body is { } body)
                 {
@@ -682,6 +691,32 @@ public sealed partial class PhysicsSpace3D : IDisposable
                 record.RenderAtCurrent = true;
                 break;
         }
+    }
+
+    // A dynamic body whose node shows an interpolated pose (behind the physics pose) and was moved by an ancestor only:
+    // the node's pose is not where the body is, so teleporting the body there would put it back a part of a step every
+    // frame (at a whole-step frame, all of it: the body never moves, issue #487). The ancestor's move is applied to the
+    // physics pose instead: the body keeps its own motion and is carried. A write to the node itself still teleports.
+    private static bool CarryWithAncestor(BodyRecord3D record, Vector3 position, Quaternion rotation)
+    {
+        if (record.Kind != PhysicsBodyKind.Dynamic || record.RenderAtCurrent || record.Body is not { } body)
+            return false;
+        var node = record.Node;
+        if (node.Position != record.RenderLocalPosition || node.Rotation != record.RenderLocalRotation)
+            return false;
+        if (Vector3.DistanceSquared(position, record.RenderPosition) <= 1e-12f && BodyRecord3D.RotationsEqual(rotation, record.RenderRotation))
+            return true; // the ancestor was written but did not move: the body is left alone
+
+        var turn = Quaternion.Normalize(rotation * Quaternion.Conjugate(record.RenderRotation));
+        record.PreviousPosition = position + Vector3.Transform(record.PreviousPosition - record.RenderPosition, turn);
+        record.CurrentPosition = position + Vector3.Transform(record.CurrentPosition - record.RenderPosition, turn);
+        record.PreviousRotation = Quaternion.Normalize(turn * record.PreviousRotation);
+        record.CurrentRotation = Quaternion.Normalize(turn * record.CurrentRotation);
+        record.RenderPosition = position;
+        record.RenderRotation = rotation;
+        body.Position = record.CurrentPosition.ToJ();
+        body.Orientation = record.CurrentRotation.ToJ();
+        return true;
     }
 
     private static bool ApproximatelyEqual(Vector3 a, Vector3 b) => Vector3.DistanceSquared(a, b) < 1e-10f;
@@ -778,8 +813,19 @@ public sealed partial class PhysicsSpace3D : IDisposable
     {
         foreach (var record in _moving)
         {
-            if (!record.Interpolated || record.TransformDirty)
+            if (!record.Interpolated)
                 continue;
+            if (record.TransformDirty)
+            {
+                // No step ran since an ancestor moved the node: carry the body now, so this frame's pose is interpolated too.
+                if (record.Kind != PhysicsBodyKind.Dynamic || record.RenderAtCurrent || record.ShapesDirty)
+                    continue;
+                record.Node.GlobalTransform.Decompose(out var moved, out var turned, out var scale);
+                if (!ApproximatelyEqual(scale, record.Scale) || !CarryWithAncestor(record, moved, turned))
+                    continue;
+                record.TransformDirty = false;
+            }
+
             if (record.PreviousPosition == record.CurrentPosition && record.PreviousRotation == record.CurrentRotation)
             {
                 if (!record.RenderAtCurrent)
@@ -795,6 +841,10 @@ public sealed partial class PhysicsSpace3D : IDisposable
             var rotation = Quaternion.Slerp(record.PreviousRotation, record.CurrentRotation, alpha);
             record.Node.ApplyPhysicsPose(position, rotation, record.Scale);
             record.RenderAtCurrent = alpha >= 1f;
+            record.RenderPosition = position;
+            record.RenderRotation = rotation;
+            record.RenderLocalPosition = record.Node.Position;
+            record.RenderLocalRotation = record.Node.Rotation;
         }
     }
 

@@ -181,6 +181,9 @@ frame (not paused):
   query): static bodies and areas move, dynamic bodies are teleported (velocity kept, interpolation restarted), and
   kinematic/character bodies get the velocity that reaches the new pose in one step (Jitter2 velocity, Box2D
   `b2Body_SetTargetTransform`), so they push what they touch instead of tunnelling into it.
+- A dynamic 3D body under a node that moves (a ragdoll part or a prop below a character that is turned every frame)
+  is carried: while its node shows an interpolated pose, an ancestor's move is applied to the physics pose, not to
+  the pose shown, so the body keeps its own motion (issue #487). Writing the body's own transform still teleports it.
 - `RigidBody*.Teleport(transform)` moves the body now and restarts interpolation from there.
 - While the tree is paused nothing steps or interpolates.
 

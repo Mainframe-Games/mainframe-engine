@@ -141,4 +141,68 @@ public sealed class PhysicsEdgeCaseTests
         h.Run(1, PhysicsHarness3D.Step * 0.25f);   // no step: stays at the physics pose
         Assert.Equal(physics, box.Position);
     }
+
+    // Issue #487: outside the steps a body's node shows the interpolated pose, a part of a step behind the body. A parent
+    // written every frame must not put the body back there.
+    [Theory]
+    [InlineData(1f)] // whole-step frames: the pose shown is the previous step's
+    [InlineData(0.7f)]
+    [InlineData(1.6f)]
+    public void ABodyUnderAParentWrittenEveryFrameFallsLikeAFreeOne(float stepsPerFrame)
+    {
+        using var h = new PhysicsHarness3D();
+        var parent = h.Add(new Node3D { Name = "Parent", Position = new Vector3(20, 0, 0) });
+        var carried = new RigidBody3D { Name = "Carried", Position = new Vector3(0, 100, 0) };
+        carried.AddChild(new CollisionShape3D { Shape = new BoxShape3D() });
+        parent.AddChild(carried);
+        var free = h.AddBox(new Vector3(0, 100, 0));
+
+        for (var frame = 0; frame < 60; frame++)
+        {
+            h.Run(1, PhysicsHarness3D.Step * stepsPerFrame);
+            parent.Rotation = Quaternion.Identity; // the same value: a write, not a move
+        }
+
+        Assert.True(free.GlobalPosition.Y < 98f, $"the free box fell to {free.GlobalPosition.Y}");
+        Assert.Equal(free.GlobalPosition.Y, carried.GlobalPosition.Y, 3);
+        Assert.Equal(free.LinearVelocity.Y, carried.LinearVelocity.Y, 3);
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0.7f)]
+    public void ABodyUnderAMovingParentIsCarriedAndKeepsItsOwnMotion(float stepsPerFrame)
+    {
+        using var h = new PhysicsHarness3D();
+        var parent = h.Add(new Node3D { Name = "Parent", Position = new Vector3(20, 0, 0) });
+        var carried = new RigidBody3D { Name = "Carried", Position = new Vector3(0, 100, 0) };
+        carried.AddChild(new CollisionShape3D { Shape = new BoxShape3D() });
+        parent.AddChild(carried);
+        var free = h.AddBox(new Vector3(0, 100, 0));
+
+        for (var frame = 0; frame < 60; frame++)
+        {
+            h.Run(1, PhysicsHarness3D.Step * stepsPerFrame);
+            parent.Position += new Vector3(0.05f, 0, 0);
+        }
+
+        h.Run(1, PhysicsHarness3D.Step * stepsPerFrame);
+        Assert.True(free.GlobalPosition.Y < 98f, $"the free box fell to {free.GlobalPosition.Y}");
+        Assert.Equal(free.GlobalPosition.Y, carried.GlobalPosition.Y, 2);
+        Assert.Equal(20f + 60 * 0.05f, carried.GlobalPosition.X, 2); // carried by the parent's 3 m
+        Assert.Equal(0f, carried.Position.X, 2);
+    }
+
+    [Fact]
+    public void WritingAnInterpolatedBodyItselfStillTeleportsIt()
+    {
+        using var h = new PhysicsHarness3D();
+        var box = h.AddBox(new Vector3(0, 100, 0));
+        h.Run(5);
+        h.Run(1, PhysicsHarness3D.Step * 1.5f); // the node shows a pose between two steps
+        box.Position = new Vector3(5, 50, 5);
+        h.Space.FlushForQuery();
+        h.Run(1, PhysicsHarness3D.Step * 0.25f); // no step
+        Assert.Equal(new Vector3(5, 50, 5), box.Position);
+    }
 }
