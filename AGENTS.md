@@ -152,6 +152,11 @@ repo's `just forest` runs `Forest Demo.app`).
   `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (one dependency, `Complete` helps), `IJobChunk` (thread
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
   gates); navigation's async queries run on it; see `docs/engine/jobs.md`
+- `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; phase 0,
+  nothing uses it yet): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
+  structural and refused while a query iterates), `Archetype`s of 16 KB native struct-of-arrays `Chunk`s, `Query` /
+  `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; 0 B in steady state; see
+  `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
