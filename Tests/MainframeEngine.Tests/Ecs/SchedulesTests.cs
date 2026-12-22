@@ -279,6 +279,38 @@ public sealed class SchedulesTests
         Assert.Throws<InvalidOperationException>(() => missing.Add(new Ordered("a", after: "a")));
     }
 
+    /// <summary>
+    /// Large chunks are split between the threads: every entity is visited once with its own row, and a system that runs
+    /// on one thread gets whole chunks.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void LargeChunksAreSplitAndEveryRowIsVisitedOnce(int workers)
+    {
+        using var world = new World();
+        using var jobs = new JobScheduler(workers, "Test job worker");
+        var schedules = new Schedules(world, jobs);
+        var counts = new Slices("Slices", sequential: false);
+        var whole = new Slices("Whole", sequential: true);
+        schedules.Add(counts);
+        schedules.Add(whole);
+        world.SetResource(default(SimLog));
+        var entities = new Entity[100_000];
+        for (var i = 0; i < entities.Length; i++)
+            entities[i] = world.Spawn(new SimLife { Frames = i }, default(SimTouched));
+
+        schedules.Run(Schedule.Update);
+        schedules.Run(Schedule.Update);
+
+        for (var i = 0; i < entities.Length; i++)
+            Assert.Equal((i, 4), (world.Read<SimLife>(entities[i]).Frames, world.Read<SimTouched>(entities[i]).Count));
+        Assert.Equal(0, counts.Mismatches + whole.Mismatches);
+        Assert.Equal(2 * world.ChunkCount, whole.Calls);
+        if (workers > 0)
+            Assert.True(counts.Calls > whole.Calls, $"{counts.Calls} pieces of {world.ChunkCount} chunks");
+    }
+
     [Fact]
     public void ChangedSystemsSkipChunksNothingWrote()
     {
@@ -430,6 +462,41 @@ public sealed class SchedulesTests
     }
 
     private static ulong Mix(ulong hash, ulong value) => (hash ^ value) * 1099511628211UL;
+
+    /// <summary>Counts its visits per entity and checks that the columns and the handles of a view belong together.</summary>
+    private sealed class Slices(string name, bool sequential) : EcsSystem
+    {
+        public int Calls;
+        public int Mismatches;
+        private World? _world;
+
+        public override string Name => name;
+
+        public override Schedule Schedule => Schedule.Update;
+
+        protected override void Describe(SystemAccess access)
+        {
+            access.Read<SimLife>().Write<SimTouched>();
+            if (sequential)
+                access.WriteResource<SimLog>();
+        }
+
+        protected override void Bind(World world) => _world = world;
+
+        protected override void Execute(ChunkView chunk)
+        {
+            Interlocked.Increment(ref Calls);
+            var lives = chunk.ReadColumn<SimLife>();
+            var touched = chunk.Column<SimTouched>();
+            var entities = chunk.Entities;
+            for (var i = 0; i < chunk.Count; i++)
+            {
+                touched[i].Count++;
+                if (_world!.Read<SimLife>(entities[i]).Frames != lives[i].Frames)
+                    Interlocked.Increment(ref Mismatches);
+            }
+        }
+    }
 
     /// <summary>Writes a component every other writer writes too, and notices when two of them are inside at once.</summary>
     private sealed class Writer(string name) : EcsSystem

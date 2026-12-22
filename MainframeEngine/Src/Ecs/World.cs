@@ -4,7 +4,7 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// The storage core of the ECS (docs/engine/ecs.md, issue #356): entities as generational handles, their components in
-/// archetypes of 16 KB struct-of-arrays chunks, and queries that hand out the columns as spans. Spawning, despawning,
+/// archetypes of struct-of-arrays chunks (16 KB, then 128 KB), and queries that hand out the columns as spans. Spawning, despawning,
 /// adding and removing components are structural changes: they move rows, so they are refused while a query is being
 /// iterated, and they belong to one thread. Reading and writing component values through spans is safe from jobs as
 /// long as two jobs do not write the same column of the same chunk. Steady-state use allocates nothing on the managed
@@ -17,7 +17,8 @@ public sealed unsafe partial class World : IDisposable
     private readonly List<Archetype> _archetypes = [];
     private readonly Dictionary<ulong, Archetype> _archetypesByHash = [];
     private readonly List<Query> _queries = [];
-    private readonly Stack<Chunk> _chunkPool = new();
+    private readonly Stack<Chunk> _smallPool = new();
+    private readonly Stack<Chunk> _largePool = new();
     private readonly Archetype _empty;
 
     // By TypeList<TKey>.Index: what the typed Spawn and Query overloads found before.
@@ -44,7 +45,7 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>Distinct component sets the world has seen. Archetypes are never removed.</summary>
     public int ArchetypeCount => _archetypes.Count;
 
-    /// <summary>Chunks in use, each 16 KB.</summary>
+    /// <summary>Chunks in use: up to eight of 16 KB per archetype, then 128 KB each.</summary>
     public int ChunkCount
     {
         get
@@ -57,7 +58,7 @@ public sealed unsafe partial class World : IDisposable
     }
 
     /// <summary>Empty chunks kept for reuse; <see cref="TrimExcess"/> frees them.</summary>
-    public int PooledChunkCount => _chunkPool.Count;
+    public int PooledChunkCount => _smallPool.Count + _largePool.Count;
 
     /// <summary>
     /// The world's clock for change detection (docs/engine/ecs.md#change-ticks), starting at 1. Every write to a
@@ -113,7 +114,7 @@ public sealed unsafe partial class World : IDisposable
         if (column < 0 || ComponentType<T>.IsTag)
             ThrowNoComponent(entity, typeof(T), column >= 0);
         chunk.Ticks[column] = _changeTick;
-        return ref ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[record.Row];
+        return ref ((T*)(chunk.Data + chunk.Offsets[column]))[record.Row];
     }
 
     /// <summary>
@@ -129,7 +130,7 @@ public sealed unsafe partial class World : IDisposable
         var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
         if (column < 0 || ComponentType<T>.IsTag)
             ThrowNoComponent(entity, typeof(T), column >= 0);
-        return ref ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[record.Row];
+        return ref ((T*)(chunk.Data + chunk.Offsets[column]))[record.Row];
     }
 
     /// <summary>Copies the entity's <typeparamref name="T"/> out; false when it is not alive or has none.</summary>
@@ -146,7 +147,7 @@ public sealed unsafe partial class World : IDisposable
             var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
             if (column >= 0)
             {
-                value = ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[record.Row];
+                value = ((T*)(chunk.Data + chunk.Offsets[column]))[record.Row];
                 return true;
             }
         }
@@ -205,10 +206,16 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>Frees the empty chunks kept for reuse (after unloading a level, say).</summary>
     public void TrimExcess()
     {
-        while (_chunkPool.TryPop(out var chunk))
+        Free(_smallPool);
+        Free(_largePool);
+
+        static void Free(Stack<Chunk> pool)
         {
-            Chunk.FreeMemory(chunk.Data);
-            chunk.Data = null;
+            while (pool.TryPop(out var chunk))
+            {
+                Chunk.FreeMemory(chunk.Data);
+                chunk.Data = null;
+            }
         }
     }
 

@@ -137,7 +137,7 @@ public sealed unsafe partial class World
         {
             var column = chunk.Archetype.ColumnOf(header.Id);
             chunk.Ticks[column] = _changeTick;
-            Unsafe.CopyBlockUnaligned(chunk.Data + chunk.Archetype.Offsets[column] + (row * header.Size), at, (uint)header.Size);
+            Unsafe.CopyBlockUnaligned(chunk.Data + chunk.Offsets[column] + (row * header.Size), at, (uint)header.Size);
         }
 
         return at + header.Size;

@@ -5,19 +5,33 @@ using System.Runtime.Intrinsics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// One 16 KB block of an <see cref="Ecs.Archetype"/>'s entities, struct-of-arrays: the entity handles, then one column
+/// One 16 or 128 KB block of an <see cref="Ecs.Archetype"/>'s entities, struct-of-arrays: the entity handles, then one column
 /// per component. The object and its memory are pooled by the world, so the same chunk serves different archetypes over
-/// its life.
+/// its life, always at the same size.
 /// </summary>
 internal sealed unsafe class Chunk
 {
-    /// <summary>Bytes of entity and component data in every chunk.</summary>
-    public const int Bytes = 16 * 1024;
+    /// <summary>Bytes of entity and component data in an archetype's first chunks, and the most one entity can take.</summary>
+    public const int SmallBytes = 16 * 1024;
+
+    /// <summary>
+    /// Bytes in the chunks after them. The memory system streams a column well only in long stretches: on an M5 a loop
+    /// over 1M entities takes a third less time than with 16 KB, close to one contiguous array (ADR 0324).
+    /// </summary>
+    public const int LargeBytes = 128 * 1024;
 
     /// <summary>Chunk memory starts on a cache line.</summary>
     public const int MemoryAlignment = 64;
 
+    public readonly bool IsLarge;
     public byte* Data;
+
+    /// <summary>Where the archetype's columns start in a chunk of this size, in bytes.</summary>
+    public int[] Offsets = [];
+
+    /// <summary>Entities the chunk holds when full.</summary>
+    public int Capacity;
+
     public Archetype Archetype = null!;
     public int IndexInArchetype;
     public int Count;
@@ -39,13 +53,20 @@ internal sealed unsafe class Chunk
 
     public Entity* Entities => (Entity*)Data;
 
-    public static byte* AllocateMemory() => (byte*)NativeMemory.AlignedAlloc(Bytes, MemoryAlignment);
+    public Chunk(bool large)
+    {
+        IsLarge = large;
+        Data = (byte*)NativeMemory.AlignedAlloc(large ? LargeBytes : (nuint)SmallBytes, MemoryAlignment);
+    }
 
     public static void FreeMemory(byte* data) => NativeMemory.AlignedFree(data);
 }
 
-/// <summary>One column to copy when a row moves: where it starts in both chunks, and its bytes per entity.</summary>
-internal readonly record struct ColumnCopy(int SourceOffset, int TargetOffset, int Size);
+/// <summary>One column to copy when a row moves: its number in both archetypes, and its bytes per entity.</summary>
+internal readonly record struct ColumnCopy(int Source, int Target, int Size);
+
+/// <summary>How one archetype fills a chunk of one size.</summary>
+internal readonly record struct ChunkLayout(int Capacity, int[] Offsets);
 
 /// <summary>The step from one archetype to the one with a component more or less, worked out once.</summary>
 internal sealed class ArchetypeEdge(Archetype target, ColumnCopy[] copies)
@@ -70,17 +91,17 @@ internal sealed class Archetype
     /// <summary>Bytes per entity of each column; 0 for a tag.</summary>
     public readonly int[] Sizes;
 
-    /// <summary>Where each column starts in a chunk, in bytes.</summary>
-    public readonly int[] Offsets;
+    /// <summary>Small chunks an archetype gets before large ones, together as big as one large chunk.</summary>
+    public const int SmallChunks = Chunk.LargeBytes / Chunk.SmallBytes;
+
+    public readonly ChunkLayout Small;
+    public readonly ChunkLayout Large;
 
     /// <summary>The columns with data, each onto itself: what filling a freed row from another row copies.</summary>
     public readonly ColumnCopy[] RowCopies;
 
     /// <summary>One bit per component id.</summary>
     public readonly ulong[] Mask;
-
-    /// <summary>Entities per chunk.</summary>
-    public readonly int Capacity;
 
     public readonly ulong Hash;
 
@@ -101,7 +122,6 @@ internal sealed class Archetype
         Ids = sortedIds.ToArray();
         Hash = hash;
         Sizes = new int[Ids.Length];
-        Offsets = new int[Ids.Length];
 
         var maxId = Ids.Length == 0 ? -1 : Ids[^1];
         _columnById = new int[maxId + 1];
@@ -117,17 +137,16 @@ internal sealed class Archetype
             bytesPerEntity += Sizes[column];
         }
 
-        // Padding between columns can push the last one past the end: shrink until the layout fits.
-        Capacity = Chunk.Bytes / bytesPerEntity;
-        while (Capacity > 0 && Layout(Capacity) > Chunk.Bytes)
-            Capacity--;
-        if (Capacity == 0)
+        Small = Layout(Chunk.SmallBytes, bytesPerEntity, 1);
+        if (Small.Capacity == 0)
         {
             throw new ArgumentException(
-                $"The components {Describe()} take {bytesPerEntity} bytes per entity, more than one {Chunk.Bytes}-byte chunk holds. "
+                $"The components {Describe()} take {bytesPerEntity} bytes per entity, more than one {Chunk.SmallBytes}-byte chunk holds. "
                 + "Keep large data in a server table and store a handle in the component.");
         }
 
+        // Columns of a large chunk start on a cache line, which costs it next to nothing.
+        Large = Layout(Chunk.LargeBytes, bytesPerEntity, Chunk.MemoryAlignment);
         RowCopies = CopiesTo(this);
     }
 
@@ -175,21 +194,32 @@ internal sealed class Archetype
         {
             var other = target.ColumnOf(Ids[column]);
             if (other >= 0 && Sizes[column] > 0)
-                copies.Add(new ColumnCopy(Offsets[column], target.Offsets[other], Sizes[column]));
+                copies.Add(new ColumnCopy(column, other, Sizes[column]));
         }
 
         return [.. copies];
     }
 
+    /// <summary>As many entities as fit in <paramref name="bytes"/>, with every column aligned to at least <paramref name="alignment"/>.</summary>
+    private ChunkLayout Layout(int bytes, int bytesPerEntity, int alignment)
+    {
+        // Padding between columns can push the last one past the end: shrink until the layout fits.
+        var offsets = new int[Ids.Length];
+        var capacity = bytes / bytesPerEntity;
+        while (capacity > 0 && Place(offsets, capacity, alignment) > bytes)
+            capacity--;
+        return new ChunkLayout(capacity, offsets);
+    }
+
     /// <summary>Places the columns for <paramref name="capacity"/> entities and returns the bytes used.</summary>
-    private int Layout(int capacity)
+    private int Place(int[] offsets, int capacity, int minimumAlignment)
     {
         var offset = sizeof(ulong) * capacity;
         for (var column = 0; column < Ids.Length; column++)
         {
-            var alignment = ComponentRegistry.Info(Ids[column]).Alignment;
+            var alignment = Math.Max(ComponentRegistry.Info(Ids[column]).Alignment, minimumAlignment);
             offset = (offset + alignment - 1) & ~(alignment - 1);
-            Offsets[column] = offset;
+            offsets[column] = offset;
             offset += Sizes[column] * capacity;
         }
 
