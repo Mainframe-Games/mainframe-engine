@@ -17,6 +17,7 @@ Music can adapt to gameplay: layers, sections and stingers driven by game parame
 Proposals for work that is not built yet, or that records how a shipped feature was designed.
 
 - [Remove ZzFX](../proposals/remove-zzfx.md): how recorded sounds and `mfe` placeholders replaced the built-in synth
+- [Audio 2.0](../proposals/audio-2.md): virtual voices, occlusion, Steam Audio acoustics and procedural sound
 
 ## Related
 

@@ -12,6 +12,12 @@ Joints connect bodies, and ragdolls drive a skeleton from simulated bones.
 | [Physics](physics.md) | Physics servers, bodies, shapes, character movement, areas, queries and interpolation, in 2D and 3D |
 | [Physics joints and ragdolls](physics-joints.md) | Joint types, the six-degree-of-freedom joint, `Ragdoll3D` and physical bones |
 
+## Planned
+
+Proposals for work that is not built yet, or that records how a shipped feature was designed.
+
+- [Moving 3D physics to Jolt](../proposals/jolt-physics.md): Jolt behind an own `mfjolt` shim in place of Jitter2 in 2.0
+
 ## Related
 
 - [Navigation](../navigation/README.md): maps baked from physics shapes

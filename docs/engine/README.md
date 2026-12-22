@@ -22,6 +22,8 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 
 - [Editor phase-out](../proposals/editor-phase-out.md): the plan for the editor's Game, Music and Video modes
 - [Project icons](../proposals/project-icons.md): icons in the Project Manager
+- [ECS migration](../proposals/ecs-migration.md): moving the engine from the node tree to a data-oriented ECS in 2.0
+- [Engine scaling](../proposals/engine-scaling.md): Jobs v2, world cells, GPU culling, the pipelined frame and streaming beside the ECS
 
 ## Related
 
