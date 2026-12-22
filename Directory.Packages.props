@@ -54,6 +54,9 @@
   <!-- Tests and tooling only -->
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- Only for Tests/MainframeEngine.EcsComparison (#359); goes when the comparison is decided. -->
+    <PackageVersion Include="Friflo.Engine.ECS" Version="3.6.0" />
+    <PackageVersion Include="Arch" Version="3.2.0" />
     <PackageVersion Include="coverlet.collector" Version="10.1.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.0" />

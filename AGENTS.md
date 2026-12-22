@@ -23,6 +23,7 @@ just golden-update    # re-record render-test goldens for this driver; inspect t
 just format           # dotnet format (format-check is what CI runs)
 just bench            # benchmarks vs Tests/MainframeEngine.Benchmarks/baseline.json (quiet machine only)
 just bench-allocations  # 0 B benchmarks in baseline.json still allocate nothing; short run in-process, any machine (CI's bench-allocations)
+just bench-ecs        # the ECS vs Friflo.Engine.ECS and Arch (#359, docs/engine/ecs-comparison.md; quiet machine only; `bench-ecs-aot` under NativeAOT)
 just qa-settings      # saves + settings QA on the real Demo (rebind, restart, recover a damaged save) → artifacts/qa-settings
 just template-smoke   # dotnet new mfgame against this checkout, build it, run it headless (CI job "template")
 just template-smoke-package  # the same against this checkout packed as the MainframeEngine package; also publishes
