@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace MainframeEngine.Ecs;
 
@@ -24,13 +26,34 @@ internal sealed unsafe class Chunk
     public uint[] Ticks = new uint[8];
 
     /// <summary>Marks every column changed at <paramref name="tick"/>: rows were added or moved in.</summary>
-    public void MarkAll(uint tick) => Ticks.AsSpan(0, Archetype.Ids.Length).Fill(tick);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void MarkAll(uint tick)
+    {
+        // Runs for every row added or moved. Ticks holds at least 8, so up to 8 columns are one store.
+        var ticks = Ticks;
+        if (Archetype.Ids.Length <= 8)
+            Vector256.Create(tick).CopyTo(ticks);
+        else
+            ticks.AsSpan().Fill(tick);
+    }
 
     public Entity* Entities => (Entity*)Data;
 
     public static byte* AllocateMemory() => (byte*)NativeMemory.AlignedAlloc(Bytes, MemoryAlignment);
 
     public static void FreeMemory(byte* data) => NativeMemory.AlignedFree(data);
+}
+
+/// <summary>One column to copy when a row moves: where it starts in both chunks, and its bytes per entity.</summary>
+internal readonly record struct ColumnCopy(int SourceOffset, int TargetOffset, int Size);
+
+/// <summary>The step from one archetype to the one with a component more or less, worked out once.</summary>
+internal sealed class ArchetypeEdge(Archetype target, ColumnCopy[] copies)
+{
+    public readonly Archetype Target = target;
+
+    /// <summary>The columns both archetypes have; tags left out.</summary>
+    public readonly ColumnCopy[] Copies = copies;
 }
 
 /// <summary>
@@ -50,6 +73,9 @@ internal sealed class Archetype
     /// <summary>Where each column starts in a chunk, in bytes.</summary>
     public readonly int[] Offsets;
 
+    /// <summary>The columns with data, each onto itself: what filling a freed row from another row copies.</summary>
+    public readonly ColumnCopy[] RowCopies;
+
     /// <summary>One bit per component id.</summary>
     public readonly ulong[] Mask;
 
@@ -66,8 +92,8 @@ internal sealed class Archetype
     public int EntityCount;
 
     private readonly int[] _columnById;
-    private Archetype?[] _withAdded = [];
-    private Archetype?[] _withRemoved = [];
+    private ArchetypeEdge?[] _withAdded = [];
+    private ArchetypeEdge?[] _withRemoved = [];
 
     public Archetype(World world, ReadOnlySpan<int> sortedIds, ulong hash)
     {
@@ -101,6 +127,8 @@ internal sealed class Archetype
                 $"The components {Describe()} take {bytesPerEntity} bytes per entity, more than one {Chunk.Bytes}-byte chunk holds. "
                 + "Keep large data in a server table and store a handle in the component.");
         }
+
+        RowCopies = CopiesTo(this);
     }
 
     /// <summary>The column of component <paramref name="id"/>, or -1 when the archetype does not have it.</summary>
@@ -112,13 +140,13 @@ internal sealed class Archetype
 
     public bool Has(int id) => ColumnOf(id) >= 0;
 
-    public Archetype? GetWithAdded(int id) => (uint)id < (uint)_withAdded.Length ? _withAdded[id] : null;
+    public ArchetypeEdge? GetWithAdded(int id) => (uint)id < (uint)_withAdded.Length ? _withAdded[id] : null;
 
-    public Archetype? GetWithRemoved(int id) => (uint)id < (uint)_withRemoved.Length ? _withRemoved[id] : null;
+    public ArchetypeEdge? GetWithRemoved(int id) => (uint)id < (uint)_withRemoved.Length ? _withRemoved[id] : null;
 
-    public void SetWithAdded(int id, Archetype archetype) => SetEdge(ref _withAdded, id, archetype);
+    public ArchetypeEdge SetWithAdded(int id, Archetype target) => SetEdge(ref _withAdded, id, target);
 
-    public void SetWithRemoved(int id, Archetype archetype) => SetEdge(ref _withRemoved, id, archetype);
+    public ArchetypeEdge SetWithRemoved(int id, Archetype target) => SetEdge(ref _withRemoved, id, target);
 
     public string Describe()
     {
@@ -130,11 +158,27 @@ internal sealed class Archetype
         return string.Join(", ", names);
     }
 
-    private static void SetEdge(ref Archetype?[] edges, int id, Archetype archetype)
+    private ArchetypeEdge SetEdge(ref ArchetypeEdge?[] edges, int id, Archetype target)
     {
         if (id >= edges.Length)
             Array.Resize(ref edges, Math.Max(id + 1, edges.Length * 2));
-        edges[id] = archetype;
+        var edge = new ArchetypeEdge(target, CopiesTo(target));
+        edges[id] = edge;
+        return edge;
+    }
+
+    /// <summary>The columns with data that this archetype and <paramref name="target"/> share.</summary>
+    private ColumnCopy[] CopiesTo(Archetype target)
+    {
+        var copies = new List<ColumnCopy>(Ids.Length);
+        for (var column = 0; column < Ids.Length; column++)
+        {
+            var other = target.ColumnOf(Ids[column]);
+            if (other >= 0 && Sizes[column] > 0)
+                copies.Add(new ColumnCopy(Offsets[column], target.Offsets[other], Sizes[column]));
+        }
+
+        return [.. copies];
     }
 
     /// <summary>Places the columns for <paramref name="capacity"/> entities and returns the bytes used.</summary>

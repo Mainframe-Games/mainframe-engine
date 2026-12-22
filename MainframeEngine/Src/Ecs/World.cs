@@ -20,6 +20,10 @@ public sealed unsafe partial class World : IDisposable
     private readonly Stack<Chunk> _chunkPool = new();
     private readonly Archetype _empty;
 
+    // By TypeList<TKey>.Index: what the typed Spawn and Query overloads found before.
+    private Archetype?[] _spawnArchetypes = [];
+    private Query?[] _typedQueries = [];
+
     private EntityRecord[] _records = new EntityRecord[256];
     private int _recordCount;
     private int _firstFree = -1;
@@ -159,14 +163,14 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The world's query for entities with <typeparamref name="T1"/>. Allocates only the first time.</summary>
     /// <typeparam name="T1">A component or tag the entities have.</typeparam>
     public Query Query<T1>()
-        where T1 : unmanaged => GetQuerySorting([ComponentType<T1>.Id]);
+        where T1 : unmanaged => TypedQuery<T1>([ComponentType<T1>.Id]);
 
     /// <summary>The world's query for entities with both components. Allocates only the first time.</summary>
     /// <typeparam name="T1">A component or tag the entities have.</typeparam>
     /// <typeparam name="T2">Another one.</typeparam>
     public Query Query<T1, T2>()
         where T1 : unmanaged
-        where T2 : unmanaged => GetQuerySorting([ComponentType<T1>.Id, ComponentType<T2>.Id]);
+        where T2 : unmanaged => TypedQuery<(T1, T2)>([ComponentType<T1>.Id, ComponentType<T2>.Id]);
 
     /// <summary>The world's query for entities with all three components. Allocates only the first time.</summary>
     /// <typeparam name="T1">A component or tag the entities have.</typeparam>
@@ -175,7 +179,8 @@ public sealed unsafe partial class World : IDisposable
     public Query Query<T1, T2, T3>()
         where T1 : unmanaged
         where T2 : unmanaged
-        where T3 : unmanaged => GetQuerySorting([ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id]);
+        where T3 : unmanaged =>
+        TypedQuery<(T1, T2, T3)>([ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id]);
 
     /// <summary>The world's query for entities with all four components. Allocates only the first time.</summary>
     /// <typeparam name="T1">A component or tag the entities have.</typeparam>
@@ -187,7 +192,8 @@ public sealed unsafe partial class World : IDisposable
         where T2 : unmanaged
         where T3 : unmanaged
         where T4 : unmanaged =>
-        GetQuerySorting([ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id, ComponentType<T4>.Id]);
+        TypedQuery<(T1, T2, T3, T4)>(
+            [ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id, ComponentType<T4>.Id]);
 
     /// <summary>Starts a query with exclusions or more than four components.</summary>
     public QueryBuilder QueryBuilder()
@@ -214,6 +220,8 @@ public sealed unsafe partial class World : IDisposable
         if (_iterations > 0)
             throw new InvalidOperationException("The world cannot be disposed while a query is being iterated.");
         _disposed = true;
+        _spawnArchetypes = []; // so that the typed overloads take the path that checks for disposal
+        _typedQueries = [];
         FreeChunks();
         _entityCount = 0;
         _recordCount = 0;
@@ -240,10 +248,27 @@ public sealed unsafe partial class World : IDisposable
         return created;
     }
 
-    private Query GetQuerySorting(Span<int> with)
+    /// <summary>
+    /// The query of a typed <c>Query</c> call, looked up once per world and list of types;
+    /// <typeparamref name="TKey"/> is the tuple of them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Query TypedQuery<TKey>(Span<int> with)
+        where TKey : unmanaged
+    {
+        var cache = _typedQueries;
+        var key = TypeList<TKey>.Index;
+        return (uint)key < (uint)cache.Length && cache[key] is { } query ? query : FindTypedQuery(key, with);
+    }
+
+    private Query FindTypedQuery(int key, Span<int> with)
     {
         var count = SortAndDeduplicate(with);
-        return GetQuery(with[..count], []);
+        var query = GetQuery(with[..count], []);
+        if (key >= _typedQueries.Length)
+            Array.Resize(ref _typedQueries, Math.Max(key + 1, _typedQueries.Length * 2));
+        _typedQueries[key] = query;
+        return query;
     }
 
     /// <summary>Sorts ascending in place and drops repeats; returns the count kept.</summary>
@@ -251,7 +276,17 @@ public sealed unsafe partial class World : IDisposable
     {
         if (ids.Length == 0)
             return 0;
-        ids.Sort();
+
+        // An insertion sort, because the lists are short and Span.Sort allocates its comparer on every call under NativeAOT.
+        for (var i = 1; i < ids.Length; i++)
+        {
+            var id = ids[i];
+            var at = i;
+            for (; at > 0 && ids[at - 1] > id; at--)
+                ids[at] = ids[at - 1];
+            ids[at] = id;
+        }
+
         var kept = 1;
         for (var i = 1; i < ids.Length; i++)
         {
@@ -298,6 +333,19 @@ public sealed unsafe partial class World : IDisposable
         }
 
         TrimExcess();
+    }
+
+    private static class TypeListCount
+    {
+        private static int s_count;
+
+        public static int Next() => Interlocked.Increment(ref s_count) - 1;
+    }
+
+    /// <summary>A small process-wide number per list of component types, <typeparamref name="TKey"/> being the tuple of them.</summary>
+    private static class TypeList<TKey>
+    {
+        public static readonly int Index = TypeListCount.Next();
     }
 
     /// <summary>Where an entity index's data is. <see cref="Chunk"/> is null while the index is free.</summary>
