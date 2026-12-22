@@ -26,6 +26,7 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 - [Project icons](../proposals/project-icons.md): icons in the Project Manager
 - [ECS migration](../proposals/ecs-migration.md): moving the engine from the node tree to a data-oriented ECS in 2.0
 - [Engine scaling](../proposals/engine-scaling.md): Jobs v2, world cells, GPU culling, the pipelined frame and streaming beside the ECS
+- [World coordinates](../proposals/world-coordinates.md): cells, offsets and the render origin for worlds of any size
 
 ## Related
 
