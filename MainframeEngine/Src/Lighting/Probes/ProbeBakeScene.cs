@@ -70,7 +70,8 @@ internal sealed class ProbeBakeScene
         public Vector3[] Albedo = []; // per quad (row by row)
         public ProbeHeightfield? Field;
 
-        public float HeightAt(float x, float z) => Grid.HeightAt(Heights, x - Origin.X, z - Origin.Z);
+        // World height: the heights are relative to the terrain node.
+        public float HeightAt(float x, float z) => Origin.Y + Grid.HeightAt(Heights, x - Origin.X, z - Origin.Z);
 
         public bool Contains(float x, float z) =>
             x >= Origin.X && z >= Origin.Z && x <= Origin.X + Grid.Size && z <= Origin.Z + Grid.Size;
