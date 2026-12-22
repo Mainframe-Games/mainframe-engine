@@ -28,6 +28,12 @@ changes merged since then are in `just state-pending`.
 - **Procedural locomotion (G1g):** walkers update as a crowd on the job workers with a level of detail (`UseJobs`,
   `Detail`); walkers that can fall (with a `Simulator`) update on their own. Motion matching supports 100STYLE, but
   the engine ships none of it (games download it and build their own database, about 21 MB per 100k frames).
+- **Seeded runs and replay (1.3):** `--seed` feeds `GameRandom` (MF2001 warns on unseeded `Random`); `.mfinput` record
+  and replay (`--record-input`, `--replay-input`), `--screenshot-at`, `--watch` (`docs/input/input-replay.md`).
+- **2.0 upgrade prep (1.3):** `FileFormats` with a fixture per past version, `mfe upgrade` (`--check`, `baseline`),
+  `Examples/UpgradeSample/v1`, readiness rules MF2002–MF2007 (info), `[Obsolete]` MF2008/MF2009, `docs/upgrade/2.0`.
+- **API compatibility:** `just pack` validates the package against v1.2.3 (`CompatibilitySuppressions.xml`); a PR that
+  edits it or a format fixture fills in "Upgrade impact" (`build/upgrade-impact.sh`).
 - **Particles:** `GpuParticles3D`/`2D` run on the GPU by default; `SimulationTarget.Cpu` is for readback and headless.
 - **Solution:** `MainframeEngine.slnx` (no `.sln`). Everything local goes through `just` (see AGENTS.md).
 - **Tests:** thousands of engine and Demo unit tests (editor and video tests are in the editor repo); ~200 render tests
@@ -59,6 +65,8 @@ changes merged since then are in `just state-pending`.
 - `ShadowSystem.RenderShadows` once per frame; comparison samplers are immutable (MoltenVK).
 - Shader limits only in `Assets/Shaders/limits.json`; after shader edits `just shaders` (commit `.spv` + `shaders.lock`).
 - Node constructors cheap and side-effect free; node-declaring projects need the generator; `Timer` shadows System's.
+- Jitter2's worker pool allocates 120 B at a lock's first blocked entry: `PhysicsServer3D` warms those locks at the
+  first multi-threaded step. Its per-contact-pair narrow phase locks are not warmed.
 - Physics: Jitter2/Box2D calls stay in `Src/Physics`; the 6-DOF constraints copy Jitter2 2.15.1's constraint header and
   step conventions (ADR 0234: re-check on any upgrade).
 - Box2D worlds are process-global (`SerialBox2D` test collection); render tests use `PhysicsSettings3D.Deterministic`.
