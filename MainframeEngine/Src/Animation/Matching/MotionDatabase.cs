@@ -44,7 +44,8 @@ public sealed class MotionDatabase : Resource
     private readonly float[] _scale = new float[MotionFeatures.Count];
     private MotionFeatureWeights _weights = MotionFeatureWeights.Default;
     private float _frameRate = 60f;
-    private bool _loadFailed;
+    private readonly Lock _loadLock = new();
+    private volatile bool _loadDone; // the frames are in, or the one try to read them is over: set last, so a reader never sees half of them
 
     /// <summary>Who to credit for the motion (a dataset's licence line), shown by <c>mfe anim motiondb describe</c>; empty for the project's own.</summary>
     [Export] public string Credit { get; set; } = string.Empty;
@@ -386,17 +387,21 @@ public sealed class MotionDatabase : Resource
 
         if (next != frames)
             throw new ArgumentException($"The clips hold {next} frames, the data {frames}.", nameof(clips));
-        _frameRate = frameRate;
-        _clips = [.. clips];
-        _poses = poses.ToArray();
-        _features = features.ToArray();
-        _contacts = contacts.ToArray();
-        _bounds = new MotionSearchBounds(_features);
-        mean.CopyTo(_mean);
-        scale.CopyTo(_scale);
-        Derive(); // after the mean and scale: the step lengths read the features in metres
-        _weights = weights;
-        _loadFailed = false;
+        lock (_loadLock)
+        {
+            _frameRate = frameRate;
+            _clips = [.. clips];
+            _poses = poses.ToArray();
+            _features = features.ToArray();
+            _contacts = contacts.ToArray();
+            _bounds = new MotionSearchBounds(_features);
+            mean.CopyTo(_mean);
+            scale.CopyTo(_scale);
+            Derive(); // after the mean and scale: the step lengths read the features in metres
+            _weights = weights;
+            _loadDone = true;
+        }
+
         EmitChanged();
     }
 
@@ -510,24 +515,36 @@ public sealed class MotionDatabase : Resource
         }
     }
 
-    // Reads DataFile next to the resource the first time the data is needed (once: a missing file is logged once).
+    // Reads DataFile next to the resource the first time the data is needed (once: a missing file is logged once). The
+    // cached resource is shared, so two threads can get here together (two scene trees, walkers on job workers): the
+    // first one reads under the lock and the others wait for it. Afterwards this is one volatile read.
     private void EnsureLoaded()
     {
-        if (_poses is not null || _loadFailed)
+        if (_loadDone)
             return;
-        _loadFailed = true;
-        if (string.IsNullOrEmpty(DataFile) || ResourcePath is not { } resourcePath)
-            return;
-        var folder = Path.GetDirectoryName(AssetDatabase.Current.ToAbsolutePath(resourcePath));
-        var path = folder is null ? DataFile : Path.Combine(folder, DataFile);
-        try
+        lock (_loadLock)
         {
-            ReadDataFile(path);
-            _loadFailed = false;
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            Log.Warning($"[Motion] '{resourcePath}': cannot read '{DataFile}' ({e.Message}); the database is empty.");
+            if (_loadDone)
+                return;
+            try
+            {
+                if (string.IsNullOrEmpty(DataFile) || ResourcePath is not { } resourcePath)
+                    return;
+                var folder = Path.GetDirectoryName(AssetDatabase.Current.ToAbsolutePath(resourcePath));
+                var path = folder is null ? DataFile : Path.Combine(folder, DataFile);
+                try
+                {
+                    ReadDataFile(path);
+                }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    Log.Warning($"[Motion] '{resourcePath}': cannot read '{DataFile}' ({e.Message}); the database is empty.");
+                }
+            }
+            finally
+            {
+                _loadDone = true;
+            }
         }
     }
 }
