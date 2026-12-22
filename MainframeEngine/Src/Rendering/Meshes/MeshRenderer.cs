@@ -220,6 +220,9 @@ internal sealed class MeshViewDraws
     /// <summary>Blended draws of refracting water this frame (ADR 0173): the view splits its scene pass for a scene copy.</summary>
     public int SceneReaders;
 
+    /// <summary>Blended draws of water this frame, whose depth <see cref="MeshRenderer.DrawDepthAfterBlended"/> writes (#486).</summary>
+    public int DepthAfterBlended;
+
     /// <summary>The view's scene copy while its blended draws record after the split (ADR 0173), else null.</summary>
     public WaterSceneTextures? Scene;
 
@@ -229,6 +232,7 @@ internal sealed class MeshViewDraws
     public void Clear()
     {
         SceneReaders = 0;
+        DepthAfterBlended = 0;
         Opaque.Clear();
         Transparent.Clear();
         Casters.Clear();
@@ -735,6 +739,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             : fall is not null ? ShaderSetId.MeshWaterfall : spray is not null ? ShaderSetId.MeshSpray
             : impostor is not null ? ShaderSetId.MeshImpostor : spatialShader is not null ? ShaderSetId.MeshSpatial : ShaderSetId.MeshLit;
         gpu.RefractsScene = water is { RefractionEnabled: true };
+        gpu.DepthAfterBlended = water is not null;
         var waterFamily = water is not null || fall is not null || spray is not null;
         if (material is not StandardMaterial3D standard)
         {
@@ -957,7 +962,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         };
         // A spatial material's own shaders (ADR 0205) key by its shader; the shared ID shaders do not.
         var userShader = shaders is ShaderSetId.MeshSpatial or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshObjectIdSpatial ? gpu.UserShader : 0;
-        return PipelineKey.ForMaterial(shaders, gpu.State, mirrored, pass, extraPass, streams, prepassed, userShader);
+        var key = PipelineKey.ForMaterial(shaders, gpu.State, mirrored, pass, extraPass, streams, prepassed, userShader);
+        // #486: water's colour draw leaves the depth to DrawDepthAfterBlended.
+        return gpu.DepthAfterBlended && shaders is ShaderSetId.MeshWater or ShaderSetId.MeshWaterScene ? key with { DepthWrite = false } : key;
     }
 
     /// <summary>Pushes a fading instance's pair (#309) at offset 0 of the scene layouts' push range (<c>MeshFadePush</c>).</summary>
@@ -1153,6 +1160,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
                     if (material.RefractsScene)
                         view.SceneReaders++;
+                    if (material.DepthAfterBlended)
+                        view.DepthAfterBlended++;
                 }
                 else
                 {
@@ -1384,6 +1393,14 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     public void DrawTransparent(MeshViewDraws view, CommandBuffer cb) =>
         DrawList(view, view.Transparent, view.Opaque.Count, cb, ShaderSetId.MeshLit);
 
+    /// <summary>
+    /// Records the depth of the view's water (#486, <see cref="MaterialGpu.DepthAfterBlended"/>), after every blended draw
+    /// of the view (meshes, particles, labels): they tested the depth without the surface, and what reads the scene depth
+    /// after the pass (the volumetric fog's march, depth of field) finds it. The colour draw's vertex shader and sets, no fragment stage.
+    /// </summary>
+    public void DrawDepthAfterBlended(MeshViewDraws view, CommandBuffer cb) =>
+        DrawList(view, view.Transparent, view.Opaque.Count, cb, ShaderSetId.MeshLit, depthOnly: true);
+
     /// <summary>Records every draw of the view into an object-ID pass (pipelines built for <see cref="ObjectIdTargetDesc"/>).</summary>
     public void DrawObjectIds(MeshViewDraws view, CommandBuffer cb)
     {
@@ -1526,9 +1543,10 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         }
     }
 
-    private void DrawList(MeshViewDraws view, DrawList<MeshDrawItem> list, int instanceOffset, CommandBuffer cb, ShaderSetId shaders)
+    private void DrawList(MeshViewDraws view, DrawList<MeshDrawItem> list, int instanceOffset, CommandBuffer cb, ShaderSetId shaders,
+        bool depthOnly = false)
     {
-        if (list.Count == 0 || IsStale(view))
+        if (list.Count == 0 || IsStale(view) || (depthOnly && view.DepthAfterBlended == 0))
             return;
         ResetStatsIfNewFrame();
         EnsureInstances(view);
@@ -1563,12 +1581,20 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 continue;
             }
 
+            if (depthOnly && (item.Extra || !item.Material.DepthAfterBlended))
+            {
+                i = end;
+                continue;
+            }
+
             // ADR 0173: refracting water reads the view's scene copy when the view made one (else its alpha-blended look).
             var sceneShaders = shaders == ShaderSetId.MeshObjectId ? shaders
                 : item.Material.RefractsScene && view.Scene is not null ? ShaderSetId.MeshWaterScene : item.Material.ColorShaders;
 
             // ADR 0163: after a depth prepass its surfaces test the prepass depth and do not write it (cutouts: EQUAL, no discard).
-            var pipeline = shaders == ShaderSetId.MeshObjectId ? GetPipeline(item.Material, item.Material.IdShaders, item.Mirrored).Pipeline
+            var pipeline = depthOnly
+                ? Pipelines.GetOrCreate(MaterialKey(item.Material, sceneShaders, item.Mirrored, false, false, false) with { DepthWrite = true, DepthOnly = true }).Pipeline
+                : shaders == ShaderSetId.MeshObjectId ? GetPipeline(item.Material, item.Material.IdShaders, item.Mirrored).Pipeline
                 : sceneShaders == ShaderSetId.MeshWaterScene ? GetPipeline(item.Material, sceneShaders, item.Mirrored, extraPass: item.Extra).Pipeline
                 : view.Prepassed && !item.Extra && item.Material.Prepassable
                     ? GetPipeline(item.Material, item.Material.ColorShaders, item.Mirrored, streams: item.Mesh.Surfaces[item.Surface].HasStreams, prepassed: true,
@@ -1913,7 +1939,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             // #309: a prepassed fading surface likewise lands only where the prepass's dither kept it (and still discards).
             DepthCompare = key.Prepassed ? key.Alpha == AlphaMode.Cutout || key.Fade ? CompareOp.Equal : DepthConvention.CloserOrEqual
                 : key.ExtraPass ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
-            Blend = key.Alpha != AlphaMode.Blend || key.Shaders == ShaderSetId.MeshObjectId ? BlendMode.Opaque
+            Blend = key.DepthOnly ? BlendMode.None
+                : key.Alpha != AlphaMode.Blend || key.Shaders == ShaderSetId.MeshObjectId ? BlendMode.Opaque
                 // ADR 0173: refracting water composes the scene behind it itself; its alpha marks TAA's reactivity.
                 : key.Shaders == ShaderSetId.MeshWaterScene
                     ? key.RenderPass == _ctx.RenderPass.Handle ? BlendMode.ColorOnlyReactive : BlendMode.ColorOnly
@@ -1987,8 +2014,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var bindings = key.Shaders == ShaderSetId.MeshFoliage ? VertexLayouts.FoliageBindings
             : streams ? VertexLayouts.MeshInstancedExtBindings : VertexLayouts.MeshInstancedBindings;
         return PipelineBuilder.Create(_ctx, state, LayoutFor(key.Shaders), new RenderPass(key.RenderPass),
-            vertex, fragment, bindings, attributes,
-            $"mesh ({key.Shaders}, {key.Alpha}, cull {key.Cull}{(key.Mirrored ? ", mirrored" : "")}{(key.ExtraPass ? ", extra pass" : "")}{(streams ? ", streams" : "")}{(key.Prepassed ? ", prepassed" : "")}{(key.Fade ? ", fade" : "")})",
+            vertex, key.DepthOnly ? null : fragment, bindings, attributes, // #486: water's depth shades nothing
+            $"mesh ({key.Shaders}, {key.Alpha}, cull {key.Cull}{(key.Mirrored ? ", mirrored" : "")}{(key.ExtraPass ? ", extra pass" : "")}{(streams ? ", streams" : "")}{(key.Prepassed ? ", prepassed" : "")}{(key.Fade ? ", fade" : "")}{(key.DepthOnly ? ", depth only" : "")})",
             &specialization);
     }
 
