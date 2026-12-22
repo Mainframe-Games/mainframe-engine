@@ -569,17 +569,20 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     private ProbeBakeScene.TerrainProxy? _terrain;
     private bool _hasTerrain;
     private List<Action<ProbeBakeSceneBuilder>>? _recording; // Capture: what to add, replayed later on another thread
+    private TerrainCache? _terrainCache;
 
     /// <summary>
     /// Main thread: reads the nodes a bake of <paramref name="root"/> traces (the terrain to follow first, when given)
     /// into steps that a builder replays on any thread (<see cref="ProbeBakeInputs.Replay"/>). Only reading the nodes
     /// happens here — transforms, visibility, the scatters' placements and variants, a terrain's heights and splat cells
     /// (copied) — so it is cheap; the proxies, the triangles, the texture means and the hash are left to the replay.
+    /// With <paramref name="terrainCache"/> (the re-bake, #485) the terrain's copies and its proxy are kept between
+    /// captures and read again only after the terrain data changed.
     /// </summary>
-    public static ProbeBakeInputs Capture(Node root, Terrain3D? follow = null)
+    public static ProbeBakeInputs Capture(Node root, Terrain3D? follow = null, TerrainCache? terrainCache = null)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var recorder = new ProbeBakeSceneBuilder { _recording = [] };
+        var recorder = new ProbeBakeSceneBuilder { _recording = [], _terrainCache = terrainCache };
         if (follow is not null)
             recorder.AddTerrain(follow);
         recorder.AddTree(root);
@@ -665,7 +668,7 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     /// <summary>Adds a terrain's height field (its bed heights, the water layer darkening the cells under water).</summary>
     public void AddTerrain(Terrain3D terrain)
     {
-        var input = ReadTerrain(terrain);
+        var input = ReadTerrain(terrain, _terrainCache);
         _hasTerrain = true;
         if (_recording is { } recording)
             recording.Add(b => b.AddTerrain(input));
@@ -677,12 +680,59 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     internal sealed record TerrainInput(
         TerrainGrid Grid, Vector3 Origin, float[] Heights, bool Realistic, uint[] Splat0, uint[] Splat1, uint[] Splat2,
         uint[] Water, Material? Material, float MaxWaterDepth, float[] ChunkMin, float[] ChunkMax, int ChunkQuads,
-        float HeightMin, float HeightMax);
+        float HeightMin, float HeightMax, TerrainCache? Cache = null);
 
-    private static TerrainInput ReadTerrain(Terrain3D terrain)
+    /// <summary>
+    /// A terrain's copies and the proxy built from them, kept between the captures of one owner (#485: a re-bake copied
+    /// and rebuilt every cell of the terrain each time, about 150 MB for 2 048² cells). The copies are read again when
+    /// <see cref="TerrainData.Version"/> moved (every edit bumps it) or the data is another; the proxy is built again
+    /// when the copies, the origin or the material's colours changed. One capture and one build at a time: the copies
+    /// belong to the main thread, the proxy to the task that builds.
+    /// </summary>
+    internal sealed class TerrainCache
+    {
+        private TerrainData? _data;
+        private int _version;
+        private TerrainInput? _input;
+        private ProbeBakeScene.TerrainProxy? _proxy;
+        private Vector3[] _layers = [];
+        private Vector3 _flat;
+
+        /// <summary>Times the terrain's cells were copied (tests).</summary>
+        public int Reads { get; private set; }
+
+        /// <summary>Times the proxy was built (tests).</summary>
+        public int Builds { get; private set; }
+
+        public TerrainInput? Find(Terrain3D terrain) =>
+            _input is { } input && ReferenceEquals(_data, terrain.Data) && _version == terrain.Data!.Version
+                ? _input = input with { Origin = terrain.GlobalPosition, Material = terrain.Material }
+                : null;
+
+        public TerrainInput Keep(TerrainData data, TerrainInput input)
+        {
+            (_data, _version, _input) = (data, data.Version, input);
+            Reads++;
+            return input;
+        }
+
+        public ProbeBakeScene.TerrainProxy? FindProxy(TerrainInput input, Vector3[] layers, Vector3 flat) =>
+            _proxy is { } proxy && ReferenceEquals(proxy.Heights, input.Heights) && proxy.Origin == input.Origin && _flat == flat &&
+            _layers.AsSpan().SequenceEqual(layers) ? proxy : null;
+
+        public void KeepProxy(ProbeBakeScene.TerrainProxy proxy, Vector3[] layers, Vector3 flat)
+        {
+            (_proxy, _layers, _flat) = (proxy, layers, flat);
+            Builds++;
+        }
+    }
+
+    private static TerrainInput ReadTerrain(Terrain3D terrain, TerrainCache? cache)
     {
         var data = terrain.Data!;
         data.EnsureLoaded();
+        if (cache?.Find(terrain) is { } kept)
+            return kept;
         var grid = data.Grid;
         var quads = grid.Quads;
 
@@ -704,9 +754,10 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
         var stride = grid.Stride;
         var water = new uint[stride * stride];
         data.GetCells(TerrainLayers.Water, 0, new Rect2I(0, 0, stride, stride), water);
-        return new TerrainInput(grid, terrain.GlobalPosition, data.BedHeights.ToArray(), realistic, splat0, splat1, splat2, water,
+        var input = new TerrainInput(grid, terrain.GlobalPosition, data.BedHeights.ToArray(), realistic, splat0, splat1, splat2, water,
             terrain.Material, data.MaxWaterDepth, data.ChunkMin.ToArray(), data.ChunkMax.ToArray(), data.ChunkQuads,
-            data.HeightMin, data.HeightMax);
+            data.HeightMin, data.HeightMax, cache);
+        return cache?.Keep(data, input) ?? input;
     }
 
     private void AddTerrain(TerrainInput input)
@@ -730,9 +781,15 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
 
         // Albedo per quad: the splat weights × each layer's mean colour (Realistic + TerrainSplatMaterial3D), else the
         // material's; water (deeper than 5 cm at the quad's centre) is dark.
-        var albedo = new Vector3[quads * quads];
         var layers = LayerAlbedos(input.Material);
         var flat = MaterialAlbedo(input.Material).Color;
+        if (input.Cache?.FindProxy(input, layers, flat) is { } built)
+        {
+            _terrain = built; // read-only once built: scenes share it
+            return;
+        }
+
+        var albedo = new Vector3[quads * quads];
         var waterDepth = input.MaxWaterDepth / 255f;
         for (var j = 0; j < quads; j++)
         {
@@ -778,6 +835,7 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
             Albedo = albedo,
         };
         proxy.Field = new ProbeHeightfield(grid, proxy.Heights);
+        input.Cache?.KeepProxy(proxy, layers, flat);
         _terrain = proxy;
     }
 
