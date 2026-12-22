@@ -169,3 +169,37 @@ internal sealed record TypeModel(
     /// <summary>The type's XML doc summary as plain text.</summary>
     public string? Description { get; init; }
 }
+
+/// <summary>What one parameter of a <c>[System]</c> method is.</summary>
+internal enum SystemParameterKind
+{
+    Ref,
+    In,
+    Span,
+    ReadOnlySpan,
+    Entity,
+    Entities,
+    Res,
+    ResMut,
+    Commands,
+}
+
+/// <summary>A parameter of a <c>[System]</c> method: its kind and the component or resource type, fully qualified.</summary>
+internal sealed record SystemParameterModel(SystemParameterKind Kind, string Type);
+
+/// <summary>A static method marked <c>[System]</c>.</summary>
+internal sealed record SystemModel(
+    string? Namespace,
+    string ClassName,
+    string ClassKeyword,
+    string MethodName,
+    string FullName,
+    string Schedule,
+    EquatableArray<SystemParameterModel> Parameters,
+    EquatableArray<string> With,
+    EquatableArray<string> Without,
+    EquatableArray<string> Changed,
+    EquatableArray<string> After,
+    EquatableArray<string> Before,
+    LocationInfo? Location,
+    EquatableArray<DiagnosticInfo> Diagnostics);

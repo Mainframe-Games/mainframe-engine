@@ -17,6 +17,8 @@ MFG009 | MainframeEngine.Networking | Error | Too many [Replicated] members
 MFG010 | MainframeEngine.Serialization | Error | Translatable [Export] is not text
 MFG011 | MainframeEngine.Serialization | Error | Invalid [AnimationMethod] method
 MFG012 | MainframeEngine.Content | Error | Invalid pack key
+MFG013 | MainframeEngine.Ecs | Error | Invalid [System] method
+MFG014 | MainframeEngine.Ecs | Error | Invalid [System] parameter
 MF2001 | MainframeEngine.Determinism | Warning | Random numbers without the run's seed
 MF2002 | MainframeEngine.Upgrade | Info | Node subclass (2.0 readiness)
 MF2003 | MainframeEngine.Upgrade | Info | Per-node frame logic (2.0 readiness)

@@ -177,6 +177,18 @@ public sealed class QueryBuilder
         return this;
     }
 
+    internal void With(int id)
+    {
+        if (!_with.Contains(id))
+            _with.Add(id);
+    }
+
+    internal void Without(int id)
+    {
+        if (!_without.Contains(id))
+            _without.Add(id);
+    }
+
     /// <summary>The world's query for this filter (the same object for the same filter).</summary>
     public Query Build()
     {

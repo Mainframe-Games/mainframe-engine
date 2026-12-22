@@ -13,7 +13,7 @@ then node processing, then rendering. Heavy work runs on a job system with dedic
 | [Scene graph and nodes](scene-graph-and-nodes.md) | `Node`, `SceneTree`, transforms, groups, signals and servers |
 | [Projects and GameHost](project-and-gamehost.md) | `project.mfproj`, `GameHost` and its flags, the editor link and code reload |
 | [Jobs](jobs.md) | The job system: scheduling, dependencies and worker threads |
-| [ECS](ecs.md) | The data-oriented core for 2.0: worlds, entities, archetype chunks and queries (what is built so far) |
+| [ECS](ecs.md) | The data-oriented core for 2.0: worlds, entities, archetype chunks, queries, commands, systems and schedules (what is built so far) |
 | [Making games without the editor](making-games-without-the-editor.md) | Creating, running, debugging and exporting a game with the engine alone |
 | [Repository split](repo-split.md) | Why the editor and the showcase games live in their own repositories |
 
