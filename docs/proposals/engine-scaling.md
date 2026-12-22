@@ -225,6 +225,7 @@ merged in bounded steps.
 
 - **Coordinates first.** Positions are `WorldCell` plus a float offset inside the cell. The camera's cell is the render
   origin each frame: extraction subtracts it, so everything the GPU sees is camera-relative and precise at any distance.
+  ([World coordinates](world-coordinates.md) refines this: the origin moves in 1,024 m steps, not every frame.)
   Physics stays single precision and re-centres its space when the player crosses a rebase threshold (a few km), the
   default in the Jolt proposal. This must be fixed before ECS phase 2 freezes `LocalTransform` and `GlobalTransform`.
 - **Cells on disk.** A cell is a `.mfscene` format 3 prefab (from the ECS proposal) pre-sorted by archetype, with its
