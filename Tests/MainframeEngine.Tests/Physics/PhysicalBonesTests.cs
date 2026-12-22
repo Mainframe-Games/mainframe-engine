@@ -64,6 +64,30 @@ public sealed class PhysicalBonesTests : IDisposable
         Assert.InRange(Vector3.Distance(root.GlobalPosition, new Vector3(-0.25f, 2, 0)), 0f, 0.01f); // still held: no gravity
     }
 
+    // Issue #487's repro: the skeleton under a character whose rotation is written every frame, at whole-step frames.
+    [Fact]
+    public void SimulatedBodiesFallUnderACharacterWrittenEveryFrame()
+    {
+        var simulator = PhysicalBoneSimulator3D.Build(_skeleton);
+        _skeleton.AddChild(simulator);
+        var character = new CharacterBody3D { Name = "Character" };
+        character.AddChild(_skeleton);
+        _h.Add(character);
+        _h.Run(2);
+        simulator.DriveStrength = 0f;
+        simulator.HoldStrength = 0f;
+        simulator.PhysicalBonesStartSimulation();
+        for (var frame = 0; frame < 60; frame++)
+        {
+            _h.Run(1);
+            character.Rotation = Quaternion.Identity; // the same value: a write, not a move
+        }
+
+        var root = simulator.GetNode<PhysicalBone3D>("Bone_Root");
+        Assert.True(root.IsSimulatingPhysics);
+        Assert.True(root.GlobalPosition.Y < 1f, $"the root's body fell from 2.25 to {root.GlobalPosition.Y}");
+    }
+
     [Fact]
     public void SimulatedBodiesFallAndTheBonesFollowThem()
     {
