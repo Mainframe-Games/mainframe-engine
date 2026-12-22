@@ -160,7 +160,7 @@ repo's `just forest` runs `Forest Demo.app`).
   recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); per-column change ticks per
   chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
   `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
-  MFG013/MFG014; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
+  MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count);
   0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid

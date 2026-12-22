@@ -129,6 +129,36 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "EcsBenchmarks.FortySystems([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.FortySystems([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.Integrate([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.Integrate([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.SpawnAndDespawn([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.SpawnAndDespawn([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "GpuAllocatorBenchmarks.AllocateFreeBuffer",
       "MeanNs": 333.553,
       "AllocatedBytes": 0
@@ -151,6 +181,21 @@
     {
       "Name": "JobBenchmarks.EmptyJob([Workers=1])",
       "MeanNs": 83.818,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.GraphReplay([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.GraphReplay([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.GraphReplay([Workers=1])",
+      "MeanNs": 0,
       "AllocatedBytes": 0
     },
     {
