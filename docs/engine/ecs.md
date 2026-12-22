@@ -14,8 +14,7 @@ tree is unchanged.
 |---|---|
 | `World`, entities, archetypes, chunks, queries | built (this page) |
 | `Commands` buffers and change ticks | built (this page) |
-| `[System]` generator, world resources, `Schedules` on `Jobs` | built (this page) |
-| Jobs v2: fan-in handles, lanes, the static graph ([#439](https://github.com/Mainframe-Games/mainframe-engine/issues/439)) | not built |
+| `[System]` generator, world resources, `Schedules` on a fixed job graph | built (this page, [Jobs](jobs.md)) |
 | Benchmarks against Friflo and Arch on the M5 ([#359](https://github.com/Mainframe-Games/mainframe-engine/issues/359)) | not run |
 | Analyzers and NativeAOT gates ([#360](https://github.com/Mainframe-Games/mainframe-engine/issues/360)) | not built |
 
@@ -202,7 +201,7 @@ schedules.Run(Schedule.FixedUpdate);   // the host calls this once per fixed tic
 | `Entity` | the row's entity |
 | `Span<T>`, `ReadOnlySpan<T>`, `ReadOnlySpan<Entity>` | whole columns: the method is called once per chunk instead of once per entity |
 | `Res<T>`, `ResMut<T>` | reads or writes the world resource `T` |
-| `Commands` | the system's own command buffer, applied after its batch |
+| `Commands` | the system's own command buffer, applied at the next sync point |
 
 | Attribute | Meaning |
 |---|---|
@@ -233,24 +232,33 @@ was added:
 
 1. The systems are sorted by name, then moved as little as `[After]` and `[Before]` require. A circle, or a name that
    is not in the schedule, is an error.
-2. Each system goes into the first batch after every earlier system it conflicts with or must follow. Two systems
-   conflict when one writes a component or resource the other reads or writes, or when both record commands.
+2. Each system waits for the earlier systems it conflicts with or must follow. Two systems conflict when one writes a
+   component or resource the other reads or writes, or when both record commands. A `[Changed]` component counts as
+   read.
+3. Where a system must run after one that records commands, the schedule gets a **sync point** in between: everything
+   before it finishes and the commands recorded so far are applied. A conflict alone does not add one, so a system that
+   needs to see another's spawns has to say `[After]`. Commands are always applied by the end of `Run`.
 
-`schedules.Describe(schedule)` returns the plan as text, one line per batch.
+`schedules.Describe(schedule)` returns the plan as text: one line per system with what it waits for after `<-`, and
+`-- sync` at each sync point.
 
-A batch runs its systems together on the job workers. A system is one job split by chunk, so one system's chunks also
-run in parallel. A system that records commands or writes a resource runs its chunks in order on one thread instead,
-so the entities it spawns and the resource it leaves behind do not depend on thread timing. Rows cannot move while a
-batch runs. After the batch the change tick advances, the batch's command buffers are applied in system order, and the
-tick advances again, so a later batch and next frame's `[Changed]` systems see both the writes and the commands.
+The systems between two sync points are one fixed job graph (`JobGraph`, [Jobs](jobs.md#scheduler)) that is replayed
+every run: a system starts as soon as the systems it waits for have finished, and is split by chunk on the job workers.
+A system that records commands or writes a resource runs its chunks in order on one thread instead, so the entities it
+spawns and the resource it leaves behind do not depend on thread timing. Rows cannot move between sync points. At a
+sync point the command buffers are applied in system order.
+
+Every system runs at a change tick of its own, in plan order, and what it writes is stamped with it. A `[Changed]`
+system therefore sees everything written since its last run, also by systems that run after it, and never its own
+writes.
 
 The plan depends only on names and declared access, and nothing depends on which thread ran what, so a run gives the
 same world on any number of workers: `SchedulesTests.SchedulerIsDeterministicAcrossWorkerCounts` runs 600 frames of
 six systems (spawning, despawning, integrating) at 0, 1 and 9 workers and compares entity handles, row order and
 every value.
 
-An exception in a system stops its batch: the other systems of the batch finish, the batch's commands are dropped,
-and the exception is rethrown from `Run`.
+When a system throws, the systems that wait for it do not run, the others finish, the commands recorded since the last
+sync point are dropped, and the exception is rethrown from `Run`.
 
 ## Allocation
 
@@ -274,8 +282,8 @@ recorded on eight threads at once, which calls stamp a column, rows arriving and
 the 0-byte gate.
 
 `Tests/MainframeEngine.Tests/Ecs/SchedulesTests.cs`: generated systems over their entities (per entity, per chunk and
-with no query), the plan's batches, four writers of one component never inside at once over 200 frames, `[Before]` and
-`[After]`, circles and unknown names, `[Changed]`, commands applied after the batch, a failing system, a missing
+with no query), the plan and its sync points, four writers of one component never inside at once over 200 frames, `[Before]` and
+`[After]`, circles and unknown names, `[Changed]` (also with a writer that runs later in the schedule), commands, a failing system, a missing
 resource, determinism across worker counts, and the 0-byte gate. `SystemGeneratorTests.cs`: the emitted source
 compiles without warnings, and twelve kinds of method that cannot be a system each report MFG013 or MFG014.
 
@@ -284,8 +292,7 @@ compiles without warnings, and twelve kinds of method that cannot be a system ea
 - No benchmarks yet. The M5 targets in the proposal are checked in #359.
 - Component ids are assigned at first use, so they differ between runs; nothing may store one. The plan does not
   depend on them.
-- The plan packs batches greedily in name order, which is not always the fewest batches. Jobs v2 (#439) replaces the
-  batches with a static dependency graph, where a system starts as soon as the systems it waits on have finished.
+- Two systems that conflict without an `[After]` run in name order, so renaming a system can change the order.
 - A `ref T` system marks every chunk it visits as changed, whether or not it changed a value.
 - `[System]` methods must be in a top-level, non-generic partial class or struct.
 - Nothing calls `Schedules.Run` yet: the engine's frame gets its schedules in phase 1.

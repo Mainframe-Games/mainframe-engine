@@ -109,9 +109,36 @@ internal static partial class OrderSystems
     private static void Alpha(ResMut<SimLog> log) => log.Value.SecondAt = ++log.Value.Order;
 }
 
+internal struct SimCount
+{
+    public int Value;
+}
+
+internal static partial class SyncSystems
+{
+    [System]
+    private static void Make(Commands commands) => commands.Spawn(new SimLife());
+
+    [System]
+    [After(typeof(SyncSystems), nameof(Make))]
+    private static void Count(in SimLife life, ResMut<SimCount> count) => count.Value.Value++;
+}
+
+internal static partial class LateSystems
+{
+    /// <summary>The component it filters by is not a parameter; it still has to be ordered against its writer.</summary>
+    [System]
+    [Changed(typeof(SimLife))]
+    [Before(typeof(LateSystems), nameof(Write))]
+    private static void Watch(ResMut<SimCount> count, Entity entity) => count.Value.Value++;
+
+    [System]
+    private static void Write(ref SimLife life) => life.Frames++;
+}
+
 /// <summary>
 /// Systems and schedules (issue #358, docs/engine/ecs.md#systems): generated systems run over their entities,
-/// systems that conflict never run together, ordering and change filters hold, commands apply after the batch, a run
+/// systems that conflict never run together, ordering and change filters hold, commands apply at sync points, a run
 /// gives the same world on any number of workers, and a steady frame allocates nothing.
 /// </summary>
 public sealed class SchedulesTests
@@ -145,17 +172,52 @@ public sealed class SchedulesTests
     }
 
     [Fact]
-    public void ConflictingSystemsAreInDifferentBatches()
+    public void ConflictingSystemsWaitForEachOther()
     {
         using var world = new World();
         var schedules = new Schedules(world);
         SimSystems.AddSystems(schedules);
 
-        // Bounce writes velocity, which Integrate reads; Reap follows Age; Reap and Spawn both record commands.
+        // Bounce writes velocity, which Integrate reads, and reads positions, which Integrate writes. Reap reads the
+        // life Age writes. Spawn records commands, as Reap does.
         const string Sim = "MainframeEngine.Tests.Ecs.SimSystems.";
         Assert.Equal(
-            $"0: {Sim}Age, {Sim}Bounce\n1: {Sim}Integrate, {Sim}Reap\n2: {Sim}Spawn\n",
+            $"{Sim}Age\n{Sim}Bounce\n{Sim}Integrate <- {Sim}Bounce\n{Sim}Reap <- {Sim}Age\n{Sim}Spawn <- {Sim}Reap\n",
             schedules.Describe(Schedule.FixedUpdate));
+    }
+
+    [Fact]
+    public void ASystemAfterOneWithCommandsSeesThemApplied()
+    {
+        using var world = new World();
+        using var jobs = new JobScheduler(2, "Test job worker");
+        var schedules = new Schedules(world, jobs);
+        SyncSystems.AddSystems(schedules);
+        world.SetResource(default(SimCount));
+
+        schedules.Run(Schedule.Update);
+
+        Assert.Equal(1, world.Resource<SimCount>().Value);
+        const string Sync = "MainframeEngine.Tests.Ecs.SyncSystems.";
+        Assert.Equal($"{Sync}Make\n-- sync\n{Sync}Count\n", schedules.Describe(Schedule.Update));
+    }
+
+    [Fact]
+    public void ChangedSeesWritersThatRunLaterInTheSameSchedule()
+    {
+        using var world = new World();
+        using var jobs = new JobScheduler(2, "Test job worker");
+        var schedules = new Schedules(world, jobs);
+        LateSystems.AddSystems(schedules);
+        world.SetResource(default(SimCount));
+        world.Spawn(new SimLife());
+
+        // Watch runs before Write in every frame, and has to see last frame's write each time.
+        for (var frame = 1; frame <= 10; frame++)
+        {
+            schedules.Run(Schedule.Update);
+            Assert.Equal(frame, world.Resource<SimCount>().Value);
+        }
     }
 
     [Fact]
@@ -174,7 +236,7 @@ public sealed class SchedulesTests
             schedules.Run(Schedule.Update);
 
         Assert.Equal(0, s_overlaps);
-        Assert.Equal(4, schedules.Describe(Schedule.Update).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal("writer 0\nwriter 1 <- writer 0\nwriter 2 <- writer 1\nwriter 3 <- writer 2\n", schedules.Describe(Schedule.Update));
         var total = 0L;
         foreach (var chunk in world.Query<SimLife>())
         {
@@ -237,7 +299,7 @@ public sealed class SchedulesTests
     }
 
     [Fact]
-    public void CommandsApplyAfterTheBatch()
+    public void CommandsAreAppliedWhenRunReturns()
     {
         using var world = new World();
         using var jobs = new JobScheduler(2, "Test job worker");
