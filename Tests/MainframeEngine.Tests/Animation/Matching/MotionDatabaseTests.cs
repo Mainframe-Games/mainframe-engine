@@ -205,6 +205,61 @@ public class MotionDatabaseTests
         Assert.Throws<InvalidDataException>(() => new MotionDatabase().FromBytes(bytes[..^5]));
     }
 
+    // Issue #488: the cached resource is shared, and its frames are read on first use. Threads that use it for the first
+    // time together (two scene trees, as a game's parallel tests have) all search the loaded frames.
+    [Fact]
+    public void ThreadsThatUseItFirstTogetherAllSeeTheFrames()
+    {
+        var (scene, clip) = Record("walk", seconds: 1.5f);
+        using var _ = scene;
+        var builder = new MotionDatabaseBuilder(scene.Rig, "Skeleton");
+        builder.Add(clip, tag: "walk");
+        var built = builder.Build();
+        var query = built.FeaturesOf(built.FrameCount / 2).ToArray();
+        var expected = built.Search(query, out var _);
+
+        var folder = Directory.CreateTempSubdirectory("mf-motiondb-").FullName;
+        try
+        {
+            built.WriteDataFile(Path.Combine(folder, "walk.mfmotiondb"));
+            const int Threads = 8;
+            for (var round = 0; round < 25; round++)
+            {
+                var database = new MotionDatabase { DataFile = "walk.mfmotiondb", ResourcePath = Path.Combine(folder, "walk.mfres") };
+                using var barrier = new Barrier(Threads);
+                var found = new int[Threads];
+                var errors = new Exception?[Threads];
+                var threads = new Thread[Threads];
+                for (var t = 0; t < Threads; t++)
+                {
+                    var index = t;
+                    threads[t] = new Thread(() =>
+                    {
+                        barrier.SignalAndWait();
+                        try
+                        {
+                            found[index] = database.Search(query, out var _);
+                        }
+                        catch (Exception e)
+                        {
+                            errors[index] = e;
+                        }
+                    });
+                    threads[t].Start();
+                }
+
+                foreach (var thread in threads)
+                    thread.Join();
+                Assert.All(errors, Assert.Null);
+                Assert.All(found, frame => Assert.Equal(expected, frame));
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void MirroringTwiceIsThePose()
     {
