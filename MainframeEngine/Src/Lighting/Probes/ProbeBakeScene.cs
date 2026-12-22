@@ -97,7 +97,7 @@ internal sealed class ProbeBakeScene
     }
 
     internal ProbeBakeScene(TerrainProxy? terrain, TreeProxy[] trees, ProbeTriangleMesh[] meshes, Instance[] instances,
-        Vector3 sunDirection, Vector3 sunRadiance, ShL2Rgb sky, byte[] contentHash)
+        Vector3 sunDirection, Vector3 sunRadiance, ShL2Rgb sky, byte[] contentHash, ProbeBakeScene? previous = null)
     {
         _terrain = terrain;
         _trees = trees;
@@ -132,6 +132,13 @@ internal sealed class ProbeBakeScene
         _canopy = BuildGrid(i => instances[i].Kind == InstanceKind.Tree && trees[instances[i].Proxy].Leaves is { IsEmpty: false });
 
         // Branches: every tree's capsules moved into world space under one BVH (tight boxes, no per-tree transforms).
+        // A re-bake keeps the last scene's while no tree changed (#485: 700 000 capsules take 0.4 s and 200 MB to build).
+        if (previous is not null && SameBranches(previous))
+        {
+            _branches = previous._branches;
+            return;
+        }
+
         var capsules = new List<(Vector3, Vector3, float)>();
         var albedos = new List<Vector3>();
         foreach (var instance in instances)
@@ -149,6 +156,33 @@ internal sealed class ProbeBakeScene
         }
 
         _branches = new ProbeCapsules(capsules, albedos);
+    }
+
+    // The trees with capsules are the same proxies at the same places, in the same order.
+    private bool SameBranches(ProbeBakeScene other)
+    {
+        int a = 0, b = 0;
+        while (true)
+        {
+            var mine = NextBranches(ref a);
+            var theirs = other.NextBranches(ref b);
+            if (mine is null || theirs is null)
+                return mine is null && theirs is null;
+            if (!ReferenceEquals(mine, theirs) || _instances[a - 1].ToLocal != other._instances[b - 1].ToLocal)
+                return false;
+        }
+    }
+
+    private ProbeCapsules? NextBranches(ref int i)
+    {
+        while (i < _instances.Length)
+        {
+            ref readonly var instance = ref _instances[i++];
+            if (instance.Kind == InstanceKind.Tree && _trees[instance.Proxy].Capsules is { Count: > 0 } capsules)
+                return capsules;
+        }
+
+        return null;
     }
 
     private static float Determinant(Basis b) => Vector3.Dot(b.X, Vector3.Cross(b.Y, b.Z));
@@ -228,6 +262,9 @@ internal sealed class ProbeBakeScene
     public int TreeVariantCount => _trees.Length;
 
     public int MeshCount => _meshes.Length;
+
+    /// <summary>Every tree's capsules in world space (a re-bake shares them between scenes).</summary>
+    internal ProbeCapsules Branches => _branches;
 
     /// <summary>A one-line summary for logs.</summary>
     public string Describe()
@@ -531,7 +568,7 @@ internal sealed class ProbeBakeScene
 /// fraction of the time a full build takes (no BVHs, leaf grids, skeletons or texture decodes): what a level checks at
 /// load to know whether its committed bake is current. Code-made textures without a resource path are hashed by size only.
 /// </remarks>
-internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
+internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
 {
     /// <summary>Bumped when the proxies or the bake change meaning, so older bakes read as stale.</summary>
     public const int Version = 2;
@@ -564,12 +601,15 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     private readonly Dictionary<(Mesh, Material?), int> _meshIndex = new();
     private readonly List<bool> _meshTraced = []; // per _meshIndex entry: it has opaque triangles (so its instances count)
     private readonly List<ProbeBakeScene.Instance> _instances = [];
-    private readonly Dictionary<Texture2D, Vector4> _textureMeans = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<Texture2D, Vector4> _textureMeans = new(ReferenceEqualityComparer.Instance);
     private readonly TreeGenerator _generator = new();
     private ProbeBakeScene.TerrainProxy? _terrain;
     private bool _hasTerrain;
     private List<Action<ProbeBakeSceneBuilder>>? _recording; // Capture: what to add, replayed later on another thread
     private TerrainCache? _terrainCache;
+    private SceneCache? _cache;       // a re-bake: the nodes' inputs and the proxies kept between captures
+    private List<Captured>? _items;   // Capture with a cache: one input per node instead of a step per instance
+    private bool _hashing = true;     // off with a cache: a re-bake keeps the bake's hash
 
     /// <summary>
     /// Main thread: reads the nodes a bake of <paramref name="root"/> traces (the terrain to follow first, when given)
@@ -577,12 +617,13 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     /// happens here — transforms, visibility, the scatters' placements and variants, a terrain's heights and splat cells
     /// (copied) — so it is cheap; the proxies, the triangles, the texture means and the hash are left to the replay.
     /// With <paramref name="terrainCache"/> (the re-bake, #485) the terrain's copies and its proxy are kept between
-    /// captures and read again only after the terrain data changed.
+    /// captures and read again only after the terrain data changed. With <paramref name="cache"/> every node's input and
+    /// every proxy is kept too (<see cref="SceneCache"/>): only the nodes that changed are read again.
     /// </summary>
-    public static ProbeBakeInputs Capture(Node root, Terrain3D? follow = null, TerrainCache? terrainCache = null)
+    public static ProbeBakeInputs Capture(Node root, Terrain3D? follow = null, TerrainCache? terrainCache = null, SceneCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var recorder = new ProbeBakeSceneBuilder { _recording = [], _terrainCache = terrainCache };
+        var recorder = new ProbeBakeSceneBuilder { _recording = [], _terrainCache = terrainCache ?? cache?.Terrain, _cache = cache, _items = cache?.Begin() };
         if (follow is not null)
             recorder.AddTerrain(follow);
         recorder.AddTree(root);
@@ -593,7 +634,8 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
             b.SunRadiance = radiance;
             b.Sky = sky;
         });
-        return new ProbeBakeInputs(recorder._recording, recorder._hasTerrain);
+        cache?.End();
+        return new ProbeBakeInputs(recorder._recording, recorder._hasTerrain, cache, recorder._items);
     }
 
     /// <summary>Unit direction towards the sun (default straight up).</summary>
@@ -642,22 +684,36 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
                     AddTerrain(terrain);
                 return; // its chunks, water and foliage are not traced
             case TreeScatter scatter:
-                if (scatter.IsVisibleInTree())
+                if (!scatter.IsVisibleInTree())
+                    return;
+                if (_cache is not null)
+                    _items!.Add(_cache.Scatter(scatter, _generator));
+                else
                     AddScatter(scatter);
                 return;
             case Tree3D tree:
-                if (tree.IsVisibleInTree() && tree.Mesh is { } treeMesh)
+                if (!tree.IsVisibleInTree() || tree.Mesh is not { } treeMesh)
+                    return;
+                if (_cache is not null)
+                    _items!.Add(_cache.Tree(tree, treeMesh));
+                else
                     AddTreeInstance(treeMesh, tree.BarkMaterial, tree.LeafMaterial, tree.GlobalTransform);
                 return;
             case River3D or TerrainFoliage3D or LightProbeVolume:
                 return;
             case MeshInstance3D { GIMode: GIMode.Static, Mesh: { } mesh } instance when instance.IsVisibleInTree():
-                AddMesh(mesh, instance.MaterialOverride, instance.GlobalTransform);
+                if (_cache is not null)
+                    _items!.Add(_cache.Meshes(instance, mesh, instance.MaterialOverride, instance.GlobalTransform, null));
+                else
+                    AddMesh(mesh, instance.MaterialOverride, instance.GlobalTransform);
                 break;
             case MultiMeshInstance3D { GIMode: GIMode.Static, Multimesh: { Mesh: { } mm } multimesh } multi when multi.IsVisibleInTree():
                 var global = multi.GlobalTransform;
-                for (var i = 0; i < multimesh.DrawnInstanceCount; i++)
-                    AddMesh(mm, multi.MaterialOverride, global * multimesh.GetInstanceTransform(i));
+                if (_cache is not null)
+                    _items!.Add(_cache.Meshes(multi, mm, multi.MaterialOverride, global, multimesh));
+                else
+                    for (var i = 0; i < multimesh.DrawnInstanceCount; i++)
+                        AddMesh(mm, multi.MaterialOverride, global * multimesh.GetInstanceTransform(i));
                 break;
         }
 
@@ -885,6 +941,25 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
         AddInstance(ProbeBakeScene.InstanceKind.Tree, index, FingerprintOnly ? default : _trees[index].LocalBounds, transform);
     }
 
+    // A re-bake's tree: the variant's proxy from the cache, built when its key's content moved.
+    private void AddTreeInstance(TreeKey key, int content, Transform3D transform)
+    {
+        if (!_treeIndex.TryGetValue(key.Mesh, out var index))
+        {
+            index = _treeIndex.Count;
+            _treeIndex.Add(key.Mesh, index);
+            if (key.Proxy is null || key.Built != content)
+            {
+                (key.Proxy, key.Built) = (BuildTree(key.Mesh, key.Bark, key.Leaves), content);
+                _cache!.TreeBuilds++;
+            }
+
+            _trees.Add(key.Proxy);
+        }
+
+        AddInstance(ProbeBakeScene.InstanceKind.Tree, index, _trees[index].LocalBounds, transform);
+    }
+
     /// <summary>Adds a static mesh (its surfaces' triangles; albedo from <paramref name="materialOverride"/> or each surface's material).</summary>
     public void AddMesh(Mesh mesh, Material? materialOverride, Transform3D transform)
     {
@@ -898,28 +973,61 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
         {
             index = _meshIndex.Count;
             _meshIndex.Add((mesh, materialOverride), index);
-            var positions = new List<Vector3>();
-            var albedos = new List<Vector3>();
-            var traced = false;
-            for (var s = 0; s < mesh.SurfaceCount; s++)
-            {
-                var surface = mesh.GetSurface(s);
-                var material = materialOverride ?? mesh.GetSurfaceMaterial(s);
-                HashVectors(surface.Positions);
-                HashInts(surface.Indices);
-                HashMaterial(material);
-                if (IsTransparent(material))
-                    continue;
-                traced |= surface.Indices.Length >= 3;
-                if (!FingerprintOnly)
-                    AppendTriangles(surface.Positions, surface.Indices, MaterialAlbedo(material).Color, positions, albedos);
-            }
-
+            var (proxy, traced) = BuildMesh(mesh, materialOverride);
             _meshTraced.Add(traced);
-            if (!FingerprintOnly)
-                _meshes.Add(new ProbeTriangleMesh(positions, albedos));
+            if (proxy is not null)
+                _meshes.Add(proxy);
         }
 
+        AddMeshInstance(index, transform);
+    }
+
+    // A re-bake's mesh: the proxy from the cache, built when its key's content moved.
+    private void AddMesh(MeshKey key, int content, Transform3D transform)
+    {
+        if (!_meshIndex.TryGetValue((key.Mesh, key.Override), out var index))
+        {
+            index = _meshIndex.Count;
+            _meshIndex.Add((key.Mesh, key.Override), index);
+            if (key.Proxy is null || key.Built != content)
+            {
+                (key.Proxy, key.Traced) = BuildMesh(key.Mesh, key.Override);
+                key.Built = content;
+                _cache!.MeshBuilds++;
+            }
+
+            _meshTraced.Add(key.Traced);
+            _meshes.Add(key.Proxy!);
+        }
+
+        AddMeshInstance(index, transform);
+    }
+
+    // The mesh's opaque triangles (null when only hashing) and whether it has any.
+    private (ProbeTriangleMesh? Proxy, bool Traced) BuildMesh(Mesh mesh, Material? materialOverride)
+    {
+        var positions = new List<Vector3>();
+        var albedos = new List<Vector3>();
+        var traced = false;
+        for (var s = 0; s < mesh.SurfaceCount; s++)
+        {
+            var surface = mesh.GetSurface(s);
+            var material = materialOverride ?? mesh.GetSurfaceMaterial(s);
+            HashVectors(surface.Positions);
+            HashInts(surface.Indices);
+            HashMaterial(material);
+            if (IsTransparent(material))
+                continue;
+            traced |= surface.Indices.Length >= 3;
+            if (!FingerprintOnly)
+                AppendTriangles(surface.Positions, surface.Indices, MaterialAlbedo(material).Color, positions, albedos);
+        }
+
+        return (FingerprintOnly ? null : new ProbeTriangleMesh(positions, albedos), traced);
+    }
+
+    private void AddMeshInstance(int index, Transform3D transform)
+    {
         // A mesh with nothing opaque (glass) is not traced, so neither the bake nor the fingerprint counts its instances:
         // the two must agree, or a fresh bake reads as stale.
         if (!_meshTraced[index])
@@ -978,12 +1086,15 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     }
 
     /// <summary>The scene, with <see cref="Fingerprint"/> (<paramref name="excludeLighting"/>) as its content hash.</summary>
-    public ProbeBakeScene Build(bool excludeLighting = false)
+    public ProbeBakeScene Build(bool excludeLighting = false) => Build(excludeLighting, null);
+
+    // previous: a re-bake's last scene, whose branch BVH is kept while the trees are the same.
+    private ProbeBakeScene Build(bool excludeLighting = false, ProbeBakeScene? previous = null)
     {
         if (FingerprintOnly)
             throw new InvalidOperationException("A fingerprint-only builder has no proxies to build.");
-        var hash = Fingerprint(excludeLighting);
-        return new ProbeBakeScene(_terrain, [.. _trees], [.. _meshes], [.. _instances], SunDirection, SunRadiance, Sky, hash);
+        var hash = _hashing ? Fingerprint(excludeLighting) : [];
+        return new ProbeBakeScene(_terrain, [.. _trees], [.. _meshes], [.. _instances], SunDirection, SunRadiance, Sky, hash, previous);
     }
 
     // ── Proxies ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -993,7 +1104,8 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
         Span<float> data = [(float)kind, proxy, transform.Origin.X, transform.Origin.Y, transform.Origin.Z,
             transform.Basis.X.X, transform.Basis.X.Y, transform.Basis.X.Z, transform.Basis.Y.X, transform.Basis.Y.Y, transform.Basis.Y.Z,
             transform.Basis.Z.X, transform.Basis.Z.Y, transform.Basis.Z.Z];
-        _hash.AppendData(MemoryMarshal.AsBytes(data));
+        if (_hashing)
+            _hash.AppendData(MemoryMarshal.AsBytes(data));
         if (FingerprintOnly)
             return;
 
@@ -1109,6 +1221,8 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
     // What a material contributes to the bake: its kind, colours, transparency and textures (by path and size).
     private void HashMaterial(Material? material)
     {
+        if (!_hashing)
+            return;
         HashString(material?.GetType().Name ?? "none");
         switch (material)
         {
@@ -1141,18 +1255,24 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
 
     private void HashString(string value) => _hash.AppendData(System.Text.Encoding.UTF8.GetBytes(value + "\0"));
 
-    private void HashFloats(ReadOnlySpan<float> values) => _hash.AppendData(MemoryMarshal.AsBytes(values));
+    private void HashFloats(ReadOnlySpan<float> values) => Hash(MemoryMarshal.AsBytes(values));
 
-    private void HashInts(ReadOnlySpan<int> values) => _hash.AppendData(MemoryMarshal.AsBytes(values));
+    private void HashInts(ReadOnlySpan<int> values) => Hash(MemoryMarshal.AsBytes(values));
 
-    private void HashUInts(ReadOnlySpan<uint> values) => _hash.AppendData(MemoryMarshal.AsBytes(values));
+    private void HashUInts(ReadOnlySpan<uint> values) => Hash(MemoryMarshal.AsBytes(values));
 
-    private void HashVectors(ReadOnlySpan<Vector3> values) => _hash.AppendData(MemoryMarshal.AsBytes(values));
+    private void HashVectors(ReadOnlySpan<Vector3> values) => Hash(MemoryMarshal.AsBytes(values));
 
     private void HashVector(Vector3 value)
     {
         Span<Vector3> one = [value];
-        _hash.AppendData(MemoryMarshal.AsBytes(one));
+        Hash(MemoryMarshal.AsBytes(one));
+    }
+
+    private void Hash(ReadOnlySpan<byte> bytes)
+    {
+        if (_hashing)
+            _hash.AppendData(bytes);
     }
 
     // ── Albedo ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1349,7 +1469,8 @@ internal sealed class ProbeBakeSceneBuilder(bool fingerprintOnly = false)
 /// builder on any thread: the background bake builds its <see cref="ProbeBakeScene"/> on its own task, so a large scene
 /// (the Forest: 6 000 trees, 750 000 capsules) never holds the main thread for seconds.
 /// </summary>
-internal sealed class ProbeBakeInputs(List<Action<ProbeBakeSceneBuilder>> steps, bool hasTerrain = false)
+internal sealed class ProbeBakeInputs(List<Action<ProbeBakeSceneBuilder>> steps, bool hasTerrain = false,
+    ProbeBakeSceneBuilder.SceneCache? cache = null, List<ProbeBakeSceneBuilder.Captured>? items = null)
 {
     /// <summary>A <see cref="Terrain3D"/> was found (the one to follow or the first in the scene).</summary>
     public bool HasTerrain => hasTerrain;
@@ -1357,9 +1478,27 @@ internal sealed class ProbeBakeInputs(List<Action<ProbeBakeSceneBuilder>> steps,
     /// <summary>A builder with every captured input added, in the order the scene walk found them (so the hash matches).</summary>
     public ProbeBakeSceneBuilder Replay(bool fingerprintOnly = false)
     {
-        var builder = new ProbeBakeSceneBuilder(fingerprintOnly);
+        var builder = cache is null || fingerprintOnly ? new ProbeBakeSceneBuilder(fingerprintOnly) : cache.Builder();
         foreach (var step in steps)
             step(builder);
+        if (cache is not null && fingerprintOnly)
+            throw new InvalidOperationException("Inputs captured with a cache are not hashed.");
+        foreach (var item in items ?? [])
+            item.Replay(builder);
         return builder;
+    }
+
+    /// <summary>
+    /// The scene (<paramref name="excludeLighting"/>: its hash without the sun and the sky). Captured with a cache: the
+    /// proxies that did not change are the cache's, and the scene is the last one when nothing changed (not hashed).
+    /// </summary>
+    public ProbeBakeScene Build(bool excludeLighting = false)
+    {
+        if (cache is null)
+            return Replay().Build(excludeLighting);
+        var builder = cache.Builder();
+        foreach (var step in steps)
+            step(builder);
+        return cache.Scene(builder, items!);
     }
 }
