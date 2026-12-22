@@ -29,6 +29,23 @@ public readonly struct JobHandle : IEquatable<JobHandle>
     /// </summary>
     public void Complete() => Owner?.Complete(this, rethrow: true);
 
+    /// <summary>
+    /// A handle that completes when all of <paramref name="handles"/> have, for a job that has to wait on several:
+    /// <c>Jobs.Schedule(n, job, JobHandle.Combine(a, b, c))</c>. It fails when one of them fails, once all have
+    /// stopped. Allocates nothing; the handles must come from the same job system. Not from inside a job.
+    /// </summary>
+    /// <param name="handles">The handles to wait for; completed ones and <c>default</c> count as done.</param>
+    public static JobHandle Combine(params ReadOnlySpan<JobHandle> handles)
+    {
+        foreach (var handle in handles)
+        {
+            if (handle.Owner is { } owner)
+                return owner.Combine(handles);
+        }
+
+        return default;
+    }
+
     public bool Equals(JobHandle other) => Owner == other.Owner && Slot == other.Slot && Generation == other.Generation;
 
     public override bool Equals(object? obj) => obj is JobHandle other && Equals(other);
@@ -38,6 +55,20 @@ public readonly struct JobHandle : IEquatable<JobHandle>
     public static bool operator ==(JobHandle left, JobHandle right) => left.Equals(right);
 
     public static bool operator !=(JobHandle left, JobHandle right) => !left.Equals(right);
+}
+
+/// <summary>Which jobs the workers take first.</summary>
+public enum JobLane
+{
+    /// <summary>Work a frame waits for: systems, culling, recording. Workers always take the oldest ready frame job first.</summary>
+    Frame,
+
+    /// <summary>
+    /// Work that takes longer than a frame: decoding, building, baking. A worker runs it only when no frame job is
+    /// ready, and leaves it between two chunks when one becomes ready, so split long work into chunks of well under a
+    /// millisecond.
+    /// </summary>
+    Background,
 }
 
 /// <summary>

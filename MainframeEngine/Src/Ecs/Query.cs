@@ -118,7 +118,7 @@ public sealed class Query
         }
 
         /// <summary>The chunk the loop is on.</summary>
-        public readonly ChunkView Current => new(_archetypes[_archetype].Chunks[_chunk]);
+        public readonly ChunkView Current => new(_archetypes[_archetype].Chunks[_chunk], _world.ChangeTick);
 
         /// <summary>Moves to the next chunk; false after the last.</summary>
         public bool MoveNext()

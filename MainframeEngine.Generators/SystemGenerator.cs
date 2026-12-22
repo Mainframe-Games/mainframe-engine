@@ -96,14 +96,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
             }
         }
 
-        // A changed component the method does not take still has to be on the entity.
-        foreach (var component in changed)
-        {
-            if (!components.Contains(component) && !with.Contains(component))
-                with.Add(component);
-        }
-
-        if (components.Count == 0 && with.Count == 0)
+        if (components.Count == 0 && with.Count == 0 && changed.Count == 0)
         {
             if (parameters.Any(static p => p.Kind is SystemParameterKind.Entity or SystemParameterKind.Entities))
                 Invalid("takes entities without saying which: add a component parameter or [With(typeof(...))]");
@@ -268,7 +261,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
     private static void EmitSystem(StringBuilder sb, SystemModel system)
     {
         var parameters = system.Parameters.Items;
-        var hasQuery = system.With.Count > 0 || parameters.Any(static p => IsComponent(p.Kind));
+        var hasQuery = system.With.Count > 0 || system.Changed.Count > 0 || parameters.Any(static p => IsComponent(p.Kind));
         var perChunk = parameters.Any(static p => p.Kind is SystemParameterKind.Span or SystemParameterKind.ReadOnlySpan or SystemParameterKind.Entities);
 
         sb.Append("    /// <summary>The system that runs <see cref=\"").Append(system.MethodName).AppendLine("\"/>.</summary>");
@@ -301,6 +294,13 @@ public sealed class SystemGenerator : IIncrementalGenerator
             };
             if (access is not null)
                 sb.Append("            access.").Append(access).AppendLine("();");
+        }
+
+        // Looking at a component's change tick is a read: the system must not run beside one that writes it.
+        foreach (var type in system.Changed)
+        {
+            if (!parameters.Any(p => IsComponent(p.Kind) && p.Type == type))
+                sb.Append("            access.Read<").Append(type).AppendLine(">();");
         }
 
         foreach (var type in system.With)
