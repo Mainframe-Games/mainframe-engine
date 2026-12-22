@@ -136,6 +136,10 @@ target will be another.
   the frame without volumetric fog (sky ambient); without it the row is flat. Still frames 60–62 differ by < 0.25 codes on
   average (≤ 16 anywhere) and frame 60 is within 0.5 of frame 30 (converged). `--count 2` swings the camera ±12°: 0 B
   per frame (allocation gate).
+- `volumetric-fog-night` render scene (#486, `WithAnalyticLightTheNightHazeMatchesTheAnalyticFog`, golden at frame 30):
+  670 m up, 48° down, a start height of 450 m, a `DayNightCycle` an hour after sunset. Over an opaque ground the march
+  with `VolumetricFogAnalyticLight` 1 is within 1.5 levels of the analytic fog alone (0.09 on moltenvk) and the march
+  without it more than 10 away (28, black); over an `Ocean3D` (the golden) the haze is not darker than the analytic fog's.
 - `post-grade`, `post-dof`, `post-film` and `glow --count 3|4` (ADR 0168, `CinematicPostTests`): an identity LUT leaves the
   colour chart within ±1, a channel-rotation LUT gives the rotated colours (±2; at strength 0.5 their mix), a scene-log
   identity LUT (`post-grade --count 5`, #307) leaves it within ±1 and a scene-log "one stop down in ACEScct" LUT
@@ -329,6 +333,7 @@ effect and its passes: [Post-processing → Volumetric fog](post-processing.md#v
 | `VolumetricFogStartHeightEnabled` / `StartHeight` (engine, #310) | off / 100 m | the march starts where each ray drops below the height and covers the length from there |
 | `VolumetricFogDetailSpread` | 2 | step i of n ends at (i/n)^spread of the ray: finer steps near the camera |
 | `VolumetricFogAmbientInject` | 0 | how much the sky's ambient light (the irradiance up and down) lights the fog |
+| `VolumetricFogAnalyticLight` (engine, #486) | 0 | how much of the analytic fog's own light (its colour with aerial perspective, no sun scatter) each step adds; needs `FogEnabled` |
 | `VolumetricFogSkyAffect` | 1 | how much of the fog covers the sky |
 | `VolumetricFogTemporalReprojectionEnabled` / `Amount` | on / 0.9 | blend each frame's march with the reprojected history |
 | `VolumetricFogNoiseScale` / `NoiseStrength` (engine) | 8 m / 0 | a tiling 3D noise varies the density (0..2×); it drifts with the wind |
@@ -347,6 +352,18 @@ air above it, in front of the march (`fogAmount` adds that segment to the one af
 composited behind the march's in-scatter: right while that air is thin). Unreal's volumetric fog has a camera *Start
 Distance* instead, the froxel grid's near plane; a height suits a per-pixel march, whose rays each enter the layer at
 their own distance, and a camera that changes height.
+
+**The analytic fog's light** (#486). The march is lit by the sun (or the moon, while it casts the shadows) and by the
+sky's ambient light × `VolumetricFogAmbientInject`: real light, so it follows the hour and is almost nothing after
+sunset (the night glow's irradiance × `AmbientEnergy`). The analytic fog is not lit: its colour is the authored
+`FogLightColor`, towards the horizon's sky radiance with `FogAerialPerspective`, far brighter than the night's
+ambient light. A view that swaps the analytic fog's stretch for the march therefore goes black from dusk to
+dawn. `VolumetricFogAnalyticLight` (0..1, default 0) adds, per step, extinction × that colour for the ray
+(`fogBaseLight` in `fog.slang`; no albedo, no sun scatter), with the sun's shadowed light on top: at 1 the haze without
+the sun is the analytic fog's (equal densities: `VolumetricFogDensity` = `FogDensity`), and by day it is that plus the
+sun's in-scatter, so noon gets brighter (in the `volumetric-fog-night` scene by 2 to 3 levels over ground; lower the
+albedo or the value to taste). Water writes no depth, so over a sea the march runs on to the bed and both the sun's
+term and this one count the water column as air: a deep bed brightens the haze.
 
 **Light shafts with volumetric fog.** The screen-space shafts (ADR 0160) stay a separate `PostProcessProfile` effect;
 they still work with volumetric fog on, but add a second, radial set of streaks and their bloom on top of the real

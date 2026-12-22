@@ -120,3 +120,79 @@ public sealed class VolumetricFogHighScene(HostOptions host) : ShadowSceneBase(h
         Environment.VolumetricFogStartHeight = 250f;
     }
 }
+
+/// <summary>
+/// Volumetric fog with a start height through the day (#486): a camera 670 m up pitched 48° down over an
+/// <see cref="Ocean3D"/>, height fog with aerial perspective, a physical sky with a night glow and a
+/// <see cref="DayNightCycle"/> (latitude 40, day 296: the sun sets near 17:20). <c>--count</c> is 10 × the hour's index in
+/// <see cref="Hours"/> + the mode: 0 the march with <see cref="WorldEnvironment.VolumetricFogAnalyticLight"/> 1, 1 the
+/// analytic fog alone, 2 the march as before (analytic light 0), 3 that with ambient inject 1. + 100: an opaque ground at
+/// sea level and no ocean (water writes no depth, so over the sea the march runs on to the bed 40 m down).
+/// </summary>
+public sealed class VolumetricFogNightScene(HostOptions host) : RenderTestGame(host)
+{
+    /// <summary>The hours <c>--count</c> / 10 picks: night first (the golden), then noon and dusk.</summary>
+    public static ReadOnlySpan<float> Hours => [19f, 12f, 17f, 17.25f, 17.5f, 18f, 6f];
+
+    protected override void LoadScene()
+    {
+        var mode = Host.Count % 10;
+        Vulkan.Exposure = 6f; // the dusk and night haze well above 8-bit black
+        var scene = new Node3D { Name = nameof(VolumetricFogNightScene) };
+        var camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 670f, 0f), Fov = 50f, Near = 0.5f, Far = 60_000f };
+        var pitch = float.DegreesToRadians(-48f);
+        camera.Rotation = Transform3D.BasisLookingAlong(new Vector3(0f, MathF.Sin(pitch), -MathF.Cos(pitch)), Vector3.UnitY).GetRotation();
+        scene.AddChild(camera);
+
+        scene.AddChild(new MeshInstance3D
+        {
+            Name = "SeaFloor",
+            Position = new Vector3(0f, Host.Count >= 100 ? 0f : -40f, 0f),
+            Mesh = new PlaneMesh { Size = new Vector2(40_000f, 40_000f) },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = System.Drawing.Color.FromArgb(255, 60, 70, 80), Roughness = 0.9f },
+        });
+        if (Host.Count < 100)
+            scene.AddChild(new Ocean3D { Name = "Ocean", Material = Ocean3D.CreateDefaultMaterial() });
+
+        // The environment before the cycle: the cycle reads the world's environment when it is ready.
+        scene.AddChild(new WorldEnvironment
+        {
+            Name = "Environment",
+            Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.15f },
+            AmbientSource = AmbientSource.Sky,
+            ReflectedLightSource = ReflectedLightSource.Sky,
+            FogEnabled = true,
+            FogDensity = 0.00025f,
+            FogAerialPerspective = 0.6f,
+            FogSunScatter = 0.35f,
+            FogHeight = 0f,
+            FogHeightDensity = 1f / 150f,
+            VolumetricFogEnabled = mode != 1,
+            VolumetricFogDensity = 0.00025f,
+            VolumetricFogLength = 1500f,
+            VolumetricFogStartHeightEnabled = true,
+            VolumetricFogStartHeight = 450f,
+            VolumetricFogAmbientInject = mode == 3 ? 1f : 0f,
+            VolumetricFogAnalyticLight = mode == 0 ? 1f : 0f,
+        });
+        scene.AddChild(new DayNightCycle
+        {
+            Name = "Cycle",
+            Latitude = 40f,
+            DayOfYear = 296,
+            TimeOfDay = Hours[Math.Clamp(Host.Count % 100 / 10, 0, Hours.Length - 1)],
+            DayLengthSeconds = 0f,
+            MoonEnergy = 0.35f,
+            NightAmbientFloor = 0.35f,
+        });
+        Tree.ChangeScene(scene);
+    }
+
+    protected override void UpdateScene(in GameTime gameTime)
+    {
+    }
+
+    protected override void DisposeScene()
+    {
+    }
+}
