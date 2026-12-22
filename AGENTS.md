@@ -157,8 +157,11 @@ repo's `just forest` runs `Forest Demo.app`).
   structural and refused while a query iterates), `Archetype`s of 16 KB native struct-of-arrays `Chunk`s, `Query` /
   `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
   recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); per-column change ticks per
-  chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); 0 B in steady state; see
-  `docs/engine/ecs.md`
+  chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
+  `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
+  MFG013/MFG014; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
+  `Schedule` into batches of systems that do not conflict and runs them on `Jobs`, the same world on any worker count);
+  0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
