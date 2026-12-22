@@ -30,6 +30,12 @@ public sealed class WorldTests
         public byte B;
     }
 
+    private struct Bytes<T>
+        where T : unmanaged
+    {
+        public T A;
+    }
+
     private struct Static : ITag;
 
     private struct Hidden : ITag;
@@ -134,6 +140,86 @@ public sealed class WorldTests
         Assert.True(world.Remove<Velocity>(mover));
         Assert.True(world.IsAlive(mover));
         Assert.Equal(2, world.EntityCount);
+    }
+
+    /// <summary>A row move copies each column by its size: every size with its own copy, and the general one.</summary>
+    [Fact]
+    public void MovedRowsKeepComponentsOfEverySize()
+    {
+        using var world = new World();
+        var entities = new Entity[2_000]; // several chunks, so a removal also fills its row from another chunk
+        for (var i = 0; i < entities.Length; i++)
+        {
+            var entity = entities[i] = world.Spawn(new Bytes<byte> { A = (byte)i }, new Bytes<uint> { A = (uint)i });
+            world.Add(entity, new Bytes<ulong> { A = (ulong)i });
+            world.Add(entity, new Bytes<(int, int, int)> { A = (i, i + 1, i + 2) });
+            world.Add(entity, new Bytes<(long, long)> { A = (i, i + 1) });
+            world.Add(entity, new Bytes<(long, long, int)> { A = (i, i + 1, i + 2) });
+            world.Add<Static>(entity);
+        }
+
+        for (var i = 0; i < entities.Length; i += 3)
+            world.Remove<Static>(entities[i]);
+        for (var i = 1; i < entities.Length; i += 3)
+            world.Despawn(entities[i]);
+
+        for (var i = 0; i < entities.Length; i++)
+        {
+            if (i % 3 == 1)
+                continue;
+            var entity = entities[i];
+            Assert.Equal(i % 3 == 2, world.Has<Static>(entity));
+            Assert.Equal((byte)i, world.Read<Bytes<byte>>(entity).A);
+            Assert.Equal((uint)i, world.Read<Bytes<uint>>(entity).A);
+            Assert.Equal((ulong)i, world.Read<Bytes<ulong>>(entity).A);
+            Assert.Equal((i, i + 1, i + 2), world.Read<Bytes<(int, int, int)>>(entity).A);
+            Assert.Equal((i, i + 1), world.Read<Bytes<(long, long)>>(entity).A);
+            Assert.Equal((i, i + 1, i + 2), world.Read<Bytes<(long, long, int)>>(entity).A);
+        }
+    }
+
+    /// <summary>A moved-in row marks every column changed, also past the 8 columns that are marked with one store.</summary>
+    [Fact]
+    public void AMovedRowMarksMoreThanEightColumnsChanged()
+    {
+        using var world = new World();
+        var entity = world.Spawn(new Bytes<byte>(), new Bytes<sbyte>(), new Bytes<short>(), new Bytes<ushort>());
+        world.Add<Bytes<int>>(entity);
+        world.Add<Bytes<uint>>(entity);
+        world.Add<Bytes<long>>(entity);
+        world.Add<Bytes<ulong>>(entity);
+        world.Add<Bytes<float>>(entity);
+        var since = world.ChangeTick;
+        world.AdvanceChangeTick();
+        world.Add<Bytes<double>>(entity);
+
+        var chunks = 0;
+        foreach (var chunk in world.Query<Bytes<byte>>())
+        {
+            chunks++;
+            Assert.True(chunk.HasChanged<Bytes<byte>>(since));
+            Assert.True(chunk.HasChanged<Bytes<ulong>>(since));
+            Assert.True(chunk.HasChanged<Bytes<float>>(since));
+            Assert.True(chunk.HasChanged<Bytes<double>>(since));
+        }
+
+        Assert.Equal(1, chunks);
+    }
+
+    /// <summary>The archetype of a typed spawn is remembered per world, and the order of the types does not matter.</summary>
+    [Fact]
+    public void SpawnFindsOneArchetypeForAnyOrderInEveryWorld()
+    {
+        using var first = new World();
+        using var second = new World();
+        foreach (var world in new[] { first, second, first })
+        {
+            var a = world.Spawn(new Bytes<int> { A = 1 }, new Bytes<long> { A = 2 });
+            var b = world.Spawn(new Bytes<long> { A = 3 }, new Bytes<int> { A = 4 });
+            Assert.Equal((1, 2L), (world.Read<Bytes<int>>(a).A, world.Read<Bytes<long>>(a).A));
+            Assert.Equal((4, 3L), (world.Read<Bytes<int>>(b).A, world.Read<Bytes<long>>(b).A));
+            Assert.Equal(2, world.ArchetypeCount); // the empty one and theirs
+        }
     }
 
     [Fact]

@@ -121,6 +121,15 @@ bench filter="*":
 bench-allocations filter="*":
     dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '{{filter}}' --allocations-only --artifacts {{artifacts / "bench"}} --baseline-compare Tests/MainframeEngine.Benchmarks/baseline.json
 
+# The ECS against Friflo.Engine.ECS and Arch, as a Markdown table (issue #359, docs/engine/ecs-comparison.md; quiet machine only)
+bench-ecs rounds="200":
+    dotnet run -c Release --project Tests/MainframeEngine.EcsComparison -- {{rounds}}
+
+# The same comparison published as NativeAOT (needs the platform's linker)
+bench-ecs-aot rounds="200":
+    dotnet publish -c Release Tests/MainframeEngine.EcsComparison --use-current-runtime -p:ComparisonAot=true -o {{artifacts / "ecs-comparison"}}
+    {{artifacts / "ecs-comparison" / "MainframeEngine.EcsComparison"}} {{rounds}}
+
 # Re-record baseline.json on this machine (all benchmarks)
 bench-baseline:
     dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '*' --artifacts {{artifacts / "bench"}} --baseline-write Tests/MainframeEngine.Benchmarks/baseline.json

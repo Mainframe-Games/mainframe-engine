@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace MainframeEngine.Ecs;
 
@@ -13,8 +14,8 @@ public sealed unsafe partial class World
     public Entity Spawn<T1>(in T1 c1)
         where T1 : unmanaged
     {
-        var entity = Create(GetArchetypeSorting([ComponentType<T1>.Id]), out var chunk, out var row);
-        Write(chunk, row, c1);
+        var entity = Create(SpawnArchetype<T1>([ComponentType<T1>.Id]), out var chunk, out var row);
+        SetNew(chunk, row, c1);
         return entity;
     }
 
@@ -25,9 +26,9 @@ public sealed unsafe partial class World
         where T1 : unmanaged
         where T2 : unmanaged
     {
-        var entity = Create(GetArchetypeSorting([ComponentType<T1>.Id, ComponentType<T2>.Id]), out var chunk, out var row);
-        Write(chunk, row, c1);
-        Write(chunk, row, c2);
+        var entity = Create(SpawnArchetype<(T1, T2)>([ComponentType<T1>.Id, ComponentType<T2>.Id]), out var chunk, out var row);
+        SetNew(chunk, row, c1);
+        SetNew(chunk, row, c2);
         return entity;
     }
 
@@ -40,11 +41,11 @@ public sealed unsafe partial class World
         where T2 : unmanaged
         where T3 : unmanaged
     {
-        var archetype = GetArchetypeSorting([ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id]);
+        var archetype = SpawnArchetype<(T1, T2, T3)>([ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id]);
         var entity = Create(archetype, out var chunk, out var row);
-        Write(chunk, row, c1);
-        Write(chunk, row, c2);
-        Write(chunk, row, c3);
+        SetNew(chunk, row, c1);
+        SetNew(chunk, row, c2);
+        SetNew(chunk, row, c3);
         return entity;
     }
 
@@ -59,13 +60,13 @@ public sealed unsafe partial class World
         where T3 : unmanaged
         where T4 : unmanaged
     {
-        var archetype = GetArchetypeSorting(
+        var archetype = SpawnArchetype<(T1, T2, T3, T4)>(
             [ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id, ComponentType<T4>.Id]);
         var entity = Create(archetype, out var chunk, out var row);
-        Write(chunk, row, c1);
-        Write(chunk, row, c2);
-        Write(chunk, row, c3);
-        Write(chunk, row, c4);
+        SetNew(chunk, row, c1);
+        SetNew(chunk, row, c2);
+        SetNew(chunk, row, c3);
+        SetNew(chunk, row, c4);
         return entity;
     }
 
@@ -96,8 +97,9 @@ public sealed unsafe partial class World
         if (!source.Has(id))
         {
             ThrowIfIterating();
-            var target = source.GetWithAdded(id) ?? LinkWithAdded(source, id);
-            Move(ref record, target);
+            Move(ref record, source.GetWithAdded(id) ?? LinkWithAdded(source, id));
+            SetNew(record.Chunk!, record.Row, value);
+            return;
         }
 
         Write(record.Chunk!, record.Row, value);
@@ -115,8 +117,7 @@ public sealed unsafe partial class World
             return false;
 
         ThrowIfIterating();
-        var target = source.GetWithRemoved(id) ?? LinkWithRemoved(source, id);
-        Move(ref record, target);
+        Move(ref record, source.GetWithRemoved(id) ?? LinkWithRemoved(source, id));
         return true;
     }
 
@@ -139,6 +140,17 @@ public sealed unsafe partial class World
         var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
         chunk.Ticks[column] = _changeTick;
         ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[row] = value;
+    }
+
+    /// <summary>Sets a value in a row just added, whose columns <see cref="AddRow"/> has already marked changed.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SetNew<T>(Chunk chunk, int row, in T value)
+        where T : unmanaged
+    {
+        if (ComponentType<T>.IsTag)
+            return;
+        var archetype = chunk.Archetype;
+        ((T*)(chunk.Data + archetype.Offsets[archetype.ColumnOf(ComponentType<T>.Id)]))[row] = value;
     }
 
     private Entity Create(Archetype archetype, out Chunk chunk, out int row)
@@ -186,47 +198,49 @@ public sealed unsafe partial class World
         _firstFree = index;
     }
 
-    /// <summary>Moves the entity's row to <paramref name="target"/>, copying the components both archetypes have.</summary>
-    private void Move(ref EntityRecord record, Archetype target)
+    /// <summary>Moves the entity's row along <paramref name="edge"/>, copying the components both archetypes have.</summary>
+    private void Move(ref EntityRecord record, ArchetypeEdge edge)
     {
         var sourceChunk = record.Chunk!;
         var sourceRow = record.Row;
-        var source = sourceChunk.Archetype;
-        var targetChunk = AddRow(target, out var targetRow);
+        var targetChunk = AddRow(edge.Target, out var targetRow);
         targetChunk.Entities[targetRow] = sourceChunk.Entities[sourceRow];
-
-        // Both id lists ascend: walk them together.
-        var s = 0;
-        var t = 0;
-        while (s < source.Ids.Length && t < target.Ids.Length)
-        {
-            if (source.Ids[s] < target.Ids[t])
-            {
-                s++;
-            }
-            else if (source.Ids[s] > target.Ids[t])
-            {
-                t++;
-            }
-            else
-            {
-                var size = source.Sizes[s];
-                if (size > 0)
-                {
-                    Unsafe.CopyBlockUnaligned(
-                        targetChunk.Data + target.Offsets[t] + (targetRow * size),
-                        sourceChunk.Data + source.Offsets[s] + (sourceRow * size),
-                        (uint)size);
-                }
-
-                s++;
-                t++;
-            }
-        }
-
+        CopyRow(edge.Copies, sourceChunk.Data, sourceRow, targetChunk.Data, targetRow);
         RemoveRow(sourceChunk, sourceRow);
         record.Chunk = targetChunk;
         record.Row = targetRow;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyRow(ColumnCopy[] copies, byte* source, int sourceRow, byte* target, int targetRow)
+    {
+        foreach (ref readonly var copy in copies.AsSpan())
+        {
+            var size = copy.Size;
+            var from = source + copy.SourceOffset + (sourceRow * size);
+            var to = target + copy.TargetOffset + (targetRow * size);
+
+            // A block copy of a size the JIT cannot see is a call: spare the common small components that.
+            switch (size)
+            {
+                case 4:
+                    Unsafe.WriteUnaligned(to, Unsafe.ReadUnaligned<uint>(from));
+                    break;
+                case 8:
+                    Unsafe.WriteUnaligned(to, Unsafe.ReadUnaligned<ulong>(from));
+                    break;
+                case 12:
+                    Unsafe.WriteUnaligned(to, Unsafe.ReadUnaligned<ulong>(from));
+                    Unsafe.WriteUnaligned(to + 8, Unsafe.ReadUnaligned<uint>(from + 8));
+                    break;
+                case 16:
+                    Vector128.Store(Vector128.Load(from), to);
+                    break;
+                default:
+                    Unsafe.CopyBlockUnaligned(to, from, (uint)size);
+                    break;
+            }
+        }
     }
 
     private Chunk AddRow(Archetype archetype, out int row)
@@ -270,14 +284,7 @@ public sealed unsafe partial class World
         {
             var moved = last.Entities[lastRow];
             chunk.Entities[row] = moved;
-            for (var column = 0; column < archetype.Ids.Length; column++)
-            {
-                var size = archetype.Sizes[column];
-                if (size == 0)
-                    continue;
-                var offset = archetype.Offsets[column];
-                Unsafe.CopyBlockUnaligned(chunk.Data + offset + (row * size), last.Data + offset + (lastRow * size), (uint)size);
-            }
+            CopyRow(archetype.RowCopies, last.Data, lastRow, chunk.Data, row);
 
             ref var movedRecord = ref _records[moved.Index];
             movedRecord.Chunk = chunk;
@@ -295,7 +302,7 @@ public sealed unsafe partial class World
         }
     }
 
-    private Archetype LinkWithAdded(Archetype source, int id)
+    private ArchetypeEdge LinkWithAdded(Archetype source, int id)
     {
         if (source.Ids.Length >= MaxComponentsPerEntity)
             throw new InvalidOperationException($"An entity can have at most {MaxComponentsPerEntity} components.");
@@ -317,12 +324,11 @@ public sealed unsafe partial class World
             ids[count] = id;
 
         var target = GetArchetype(ids);
-        source.SetWithAdded(id, target);
         target.SetWithRemoved(id, source);
-        return target;
+        return source.SetWithAdded(id, target);
     }
 
-    private Archetype LinkWithRemoved(Archetype source, int id)
+    private ArchetypeEdge LinkWithRemoved(Archetype source, int id)
     {
         Span<int> ids = stackalloc int[source.Ids.Length - 1];
         var count = 0;
@@ -333,15 +339,36 @@ public sealed unsafe partial class World
         }
 
         var target = GetArchetype(ids);
-        source.SetWithRemoved(id, target);
         target.SetWithAdded(id, source);
-        return target;
+        return source.SetWithRemoved(id, target);
+    }
+
+    /// <summary>
+    /// The archetype a typed <c>Spawn</c> creates in, looked up once per world and list of types;
+    /// <typeparamref name="TKey"/> is the tuple of them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Archetype SpawnArchetype<TKey>(Span<int> ids)
+        where TKey : unmanaged
+    {
+        var cache = _spawnArchetypes;
+        var key = TypeList<TKey>.Index;
+        return (uint)key < (uint)cache.Length && cache[key] is { } archetype ? archetype : FindSpawnArchetype(key, ids);
     }
 
     private Archetype GetArchetypeSorting(Span<int> ids)
     {
         ThrowIfRepeated(ids);
         return GetArchetype(ids);
+    }
+
+    private Archetype FindSpawnArchetype(int key, Span<int> ids)
+    {
+        var archetype = GetArchetypeSorting(ids);
+        if (key >= _spawnArchetypes.Length)
+            Array.Resize(ref _spawnArchetypes, Math.Max(key + 1, _spawnArchetypes.Length * 2));
+        _spawnArchetypes[key] = archetype;
+        return archetype;
     }
 
     /// <summary>Sorts <paramref name="ids"/> and refuses a component type named twice.</summary>
