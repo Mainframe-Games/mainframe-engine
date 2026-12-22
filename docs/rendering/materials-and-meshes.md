@@ -274,7 +274,7 @@ are the layers of one array, is at 18 images (with ADR 0301's height array) and 
 ### WaterMaterial3D (ADR 0159)
 
 The built-in water material (`ShaderSetId.MeshWater`: `Water/Water.vk.vert` + `.frag`, always `MeshInstancedExt`; it
-reads `Custom0` = column depth, flow, foam). Blended: it goes to the transparent list, writes no depth and casts no
+reads `Custom0` = column depth, flow, foam). Blended: it goes to the transparent list, writes depth (#486) and casts no
 shadow. It reuses the `StandardMaterial3D` set-2 layout (`MaterialParams.From(WaterMaterial3D)`; the albedo slot holds
 the foam mask, the normal slot the ripple normals, both built in when null: `WaterTextures`). The open-ocean exports
 (ADR 0298: waves, hex-tiled ripples, macro variation, surf) fill the block's foliage slots, which water never used, and

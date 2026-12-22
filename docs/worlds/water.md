@@ -160,7 +160,10 @@ Insert, Delete, Fit to Ground, snap — with what rivers add:
 (`ShaderSetId.MeshWater`, always the `MeshInstancedExt` layout). By default the proposal's look **without `SceneTextures`**
 (below; with `RefractionEnabled` see [Scene textures](#scene-textures)): no refraction; the surface is alpha-blended over
 the bed. Blended (drawn back to front after the opaques), back faces culled,
-no depth writes, casts no shadow. In the main view it blends with `BlendMode.AlphaReactive` (ADR 0166): the colour as
+casts no shadow. It writes depth (#486, `DepthDrawMode.Always`; Unreal's single-layer water does too): what reads the
+scene depth after the scene pass sees the surface, not the bed, so the volumetric fog's march ends there
+([Color pipeline → Volumetric fog](../rendering/color-pipeline.md#volumetric-fog-adr-0171)) and blended surfaces drawn
+after the water are hidden under it. The water's own shading reads the bed from the scene copy, made before it draws. In the main view it blends with `BlendMode.AlphaReactive` (ADR 0166): the colour as
 before, the scene alpha × (1 − its alpha), which TAA reads as a reactive mask (the flow animates under the bed's static
 motion vectors; TAA keeps less history there instead of smearing the ripples).
 
@@ -602,7 +605,7 @@ water's light; 1.0 without the volume, `--count 4`), golden `water-roof-probes_f
 ## Not yet
 
 From [future/water.md](../proposals/water.md): pond joins, plunge pools carved below falls and the `Faceted` look (the
-palette sheet; Faceted ponds draw with `WaterMaterial3D` for now) (G8c.3); audio (G8c.5); back-face (underwater) shading and water depth writes (G8c.6–8);
+palette sheet; Faceted ponds draw with `WaterMaterial3D` for now) (G8c.3); audio (G8c.5); back-face (underwater) shading (G8c.6–8; water writes depth since #486);
 `rendering.sceneTextures` (`Off`/`Half`/`Full`; the copy is always full resolution); G8e.6's wet banks (the terrain
 splat's fragment stage has no image to spare and its vertices no stream for a wetness value; ADR 0279); particles for
 spray (G6.3). Refracted transparent surfaces behind water are not
