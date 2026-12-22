@@ -6,6 +6,8 @@
 // one comparison tap of its shadow cascade (or the far shadow); in-scattered light = albedo × extinction × (the sun ×
 // visibility × Henyey–Greenstein phase + the sky's ambient light × ambient inject) + emission × extinction, integrated
 // over the step as Hillaire (2015) does. Writes rgb = in-scattered radiance, a = transmittance.
+// #486: with analytic light (pc.noise.w) each step also adds extinction × the analytic fog's own light for the ray
+// (fogBaseLight: no albedo, no sun scatter), so the haze keeps the analytic fog's brightness where the sun adds nothing.
 // The sun's light is also × the clouds' shadow (ADR 0297, clouds.slang), looked up every fourth step like the probes.
 // Set 0 is the view's frame set (camera, lights, sky lighting), set 1 the shadow set: what the lit shaders read.
 #include "volumetric_fog.slang"
@@ -24,7 +26,7 @@ struct March
     float4 emission;   // rgb = emission × density, a = Henyey–Greenstein g
     float4 ray;        // x = length (m), y = detail spread, z = steps, w = noise frame (< 0: fixed per pixel)
     float4 height;     // x = fog height (m), y = height density (1/m), z = ambient inject, w = start height (m, #310; float max: none)
-    float4 noise;      // x = 1 / noise scale (1/m), y = noise strength, z = scene pixels per target texel (2 or 4)
+    float4 noise;      // x = 1 / noise scale (1/m), y = noise strength, z = scene pixels per target texel (2 or 4), w = analytic light (0..1, #486)
     float4 sizes;      // xy = this target's size, zw = the scene's (pixels)
 };
 
@@ -136,6 +138,8 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
     // Ambient light from the sky: the mean of the irradiance above and below (a white Lambert surface's radiance).
     float3 ambient = pc.height.z > 0.0 ? 0.5 * (iblDiffuse(float3(0.0, 1.0, 0.0)) + iblDiffuse(float3(0.0, -1.0, 0.0))) * pc.height.z
                                        : float3(0.0);
+    // #486: the analytic fog's own light for this ray, per unit of extinction (no albedo: it is the fog's colour).
+    float3 analytic = pc.noise.w > 0.0 ? fogBaseLight(dir) * pc.noise.w : float3(0.0);
     float3 drift = frame.wind.xyz * (frame.wind.w * frame.clip.z); // the noise drifts with the wind, 1 m/s per unit strength
 
     int steps = int(pc.ray.z);
@@ -170,7 +174,7 @@ float4 main(float4 fragCoord : SV_Position) : SV_Target0
             cloud = cloudShadow(p, L);
         float3 light = sunLight * (visibility * phase * cloud) + ambient * openSky;
         float relative = extinction / pc.scattering.a;
-        float3 source = pc.scattering.rgb * relative * light + pc.emission.rgb * relative;
+        float3 source = pc.scattering.rgb * relative * light + pc.emission.rgb * relative + analytic * extinction;
         float stepTransmittance = exp(-extinction * ds);
         scattered += transmittance * source * (1.0 - stepTransmittance) / extinction;
         transmittance *= stepTransmittance;

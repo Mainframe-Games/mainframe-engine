@@ -222,6 +222,16 @@ public class WorldEnvironment : Node, IRenderResourceOwner
     [Export(Range = "0,16,0.01")]
     public float VolumetricFogAmbientInject { get; set; }
 
+    /// <summary>
+    /// How much of the analytic fog's own light the march keeps over its stretch (#486, an engine addition): per step, the
+    /// colour the analytic fog has in that direction (<see cref="FogLightColor"/> with <see cref="FogAerialPerspective"/>,
+    /// without <see cref="FogSunScatter"/>) × this, with the sun's shadowed light on top. At 1 the haze without the sun
+    /// (dusk, night) is as bright with the march as with the analytic fog alone; 0 (default) = only the sun and
+    /// <see cref="VolumetricFogAmbientInject"/> light it. Needs <see cref="FogEnabled"/>.
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float VolumetricFogAnalyticLight { get; set; }
+
     /// <summary>How much the fog covers the sky (Godot's <c>volumetric_fog_sky_affect</c>): 1 fully, 0 not at all.</summary>
     [Export(Range = "0,1,0.01")]
     public float VolumetricFogSkyAffect { get; set; } = 1f;
@@ -337,6 +347,7 @@ public class WorldEnvironment : Node, IRenderResourceOwner
         MathF.Max(FogHeightDensity, 0f))
     {
         StartHeight = VolumetricFogStartHeightEnabled ? VolumetricFogStartHeight : null,
+        AnalyticLight = FogEnabled ? Math.Clamp(VolumetricFogAnalyticLight, 0f, 1f) : 0f,
     };
 
     /// <summary>
