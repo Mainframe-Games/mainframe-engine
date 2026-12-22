@@ -24,3 +24,5 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 
 - [Demo project](../proposals/demo-project.md): the proposal the Demo was built from
 - [Remove ImGui](../proposals/remove-imgui.md): how the overlay and gizmos moved to RmlUi and Vulkan
+- [Agent-first tooling](../proposals/agent-tooling.md): run reports, structured logs, replay, `mfe test` and the debug link for 2.0
+- [In-game edit mode](../proposals/in-game-editor.md): the inspector, gizmos and keep/revert review inside a running game
