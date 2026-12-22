@@ -16,7 +16,7 @@ tree is unchanged.
 | `Commands` buffers and change ticks | built (this page) |
 | `[System]` generator, world resources, `Schedules` on a fixed job graph | built (this page, [Jobs](jobs.md)) |
 | Benchmarks against Friflo and Arch on the M5 ([#359](https://github.com/Mainframe-Games/mainframe-engine/issues/359)) | not run |
-| Analyzers and NativeAOT gates ([#360](https://github.com/Mainframe-Games/mainframe-engine/issues/360)) | not built |
+| Analyzers, 0 B benchmarks and the NativeAOT smoke ([#360](https://github.com/Mainframe-Games/mainframe-engine/issues/360)) | built (this page) |
 
 ## From code
 
@@ -224,6 +224,20 @@ Hand-written systems subclass `EcsSystem` (`Name`, `Schedule`, `Describe(SystemA
 `Execute(ChunkView)`) and are added with `schedules.Add`. `Describe` must declare everything `Execute` touches: the
 scheduler trusts it.
 
+### Analyzer rules
+
+Errors, reported while typing and in the build (`MainframeEngine.Generators`):
+
+| Id | What | Why |
+|---|---|---|
+| MFG013, MFG014 | a method or parameter that cannot be a system | above; for a component with a reference in it, the message names the field |
+| MFG015 | a lambda in a system (a `[System]` method or `EcsSystem.Execute`) that captures a variable or `this` | it allocates on every call; a lambda that captures nothing is allocated once |
+| MFG016 | a struct with `ITag` and a field | tags store no data, so the value would be lost |
+
+A component with a reference in it (a string, an array, a class) also fails to compile wherever it reaches the world
+outside a system (`Spawn`, `Add`, `Query`: CS8377), because components are `unmanaged`. MFG015 does not see a local
+function passed as a delegate.
+
 ## Schedules
 
 `Schedules` holds a world's systems in four schedules, which the host runs in this order: `FixedUpdate` (0 or more
@@ -243,7 +257,8 @@ was added:
 `-- sync` at each sync point.
 
 The systems between two sync points are one fixed job graph (`JobGraph`, [Jobs](jobs.md#scheduler)) that is replayed
-every run: a system starts as soon as the systems it waits for have finished, and is split by chunk on the job workers.
+every run: a system starts as soon as the systems it waits for have finished, and is split on the job workers into runs
+of chunks, four per thread (claiming 16 KB chunks one by one cost a cheap system more than its work).
 A system that records commands or writes a resource runs its chunks in order on one thread instead, so the entities it
 spawns and the resource it leaves behind do not depend on thread timing. Rows cannot move between sync points. At a
 sync point the command buffers are applied in system order.
@@ -287,9 +302,16 @@ with no query), the plan and its sync points, four writers of one component neve
 resource, determinism across worker counts, and the 0-byte gate. `SystemGeneratorTests.cs`: the emitted source
 compiles without warnings, and twelve kinds of method that cannot be a system each report MFG013 or MFG014.
 
+`EcsAnalyzerTests.cs`: MFG015 and MFG016. CI's `bench-allocations` holds `EcsBenchmarks` (100,000 entities, 1,000 spawns
+and despawns through commands, 40 systems) and the job graph at 0 B. `build/template-smoke.sh` gives its game three
+generated systems and checks what they left behind; CI's `native-aot` job runs them compiled by ILC on three systems.
+
 ## Known limits
 
-- No benchmarks yet. The M5 targets in the proposal are checked in #359.
+- The M5 targets in the proposal are checked in #359. Until then the ECS entries in `baseline.json` have a mean of 0,
+  which `just bench` does not compare.
+- A system with little work (under roughly 10,000 entities of simple maths) runs slower with workers than without: waking
+  them costs more than the work. Measured on a 4-core cloud machine; to be tuned on the M5.
 - Component ids are assigned at first use, so they differ between runs; nothing may store one. The plan does not
   depend on them.
 - Two systems that conflict without an `[After]` run in name order, so renaming a system can change the order.

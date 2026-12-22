@@ -86,6 +86,71 @@ msgid "Hello"
 msgstr "Bonjour"
 PO
 
+# ECS (issue #360): systems from the [System] generator, on the job workers, as an autoload the template does not have.
+# Every run below executes them; the NativeAOT export does so compiled by ILC, whose warnings fail the script.
+cat > "$work/SmokeGame/SmokeGame/Src/EcsSmoke.cs" <<'CS'
+using System;
+using MainframeEngine;
+using MainframeEngine.Ecs;
+
+namespace SmokeGame;
+
+public struct SmokePosition { public float X; }
+public struct SmokeVelocity { public float X; }
+public struct SmokeFrozen : ITag;
+public struct SmokeTime { public float Delta; }
+public struct SmokeMoves { public int Count; }
+
+public static partial class SmokeSystems
+{
+    [System(Schedule.FixedUpdate), Without(typeof(SmokeFrozen))]
+    private static void Move(ref SmokePosition position, in SmokeVelocity velocity, Res<SmokeTime> time) =>
+        position.X += velocity.X * time.Value.Delta;
+
+    [System(Schedule.FixedUpdate), After(typeof(SmokeSystems), nameof(Move))]
+    private static void Leave(Entity entity, in SmokePosition position, Commands commands)
+    {
+        if (position.X >= 30f)
+            commands.Despawn(entity);
+    }
+
+    [System, Changed(typeof(SmokePosition))]
+    private static void Watch(ReadOnlySpan<SmokePosition> positions, ResMut<SmokeMoves> moves) => moves.Value.Count += positions.Length;
+}
+
+public class EcsSmoke : Node
+{
+    protected override void OnReady()
+    {
+        using var world = new World();
+        var schedules = new Schedules(world);
+        SmokeSystems.AddSystems(schedules);
+        world.SetResource(new SmokeTime { Delta = 1f });
+        world.SetResource(default(SmokeMoves));
+        for (var i = 0; i < 5000; i++)
+        {
+            var entity = world.Spawn(new SmokePosition(), new SmokeVelocity { X = i % 2 });
+            if (i % 4 == 1)
+                world.Add<SmokeFrozen>(entity);
+        }
+
+        for (var frame = 0; frame < 40; frame++)
+        {
+            schedules.Run(Schedule.FixedUpdate);
+            schedules.Run(Schedule.Update);
+        }
+
+        // Half the entities move, half of those are frozen, and the moving ones have left at X = 30.
+        var left = world.Query<SmokePosition>().EntityCount;
+        if (left == 3750 && world.Resource<SmokeMoves>().Count > 0)
+            Log.Info($"[EcsSmoke] ok: {left} entities left");
+        else
+            Log.Error($"[EcsSmoke] {left} entities left instead of 3750, {world.Resource<SmokeMoves>().Count} seen moving");
+    }
+}
+CS
+sed -i.bak 's/^  "autoloads": \[$/  "autoloads": [\n    { "name": "EcsSmoke", "type": "EcsSmoke" },/' "$work/SmokeGame/project.mfproj" && rm -f "$work/SmokeGame/project.mfproj.bak"
+
 # The editor-only folder (ADR 0241): video mode's media must never reach the build output, a publish or an archive.
 mkdir -p "$work/SmokeGame/Assets/Video/Media"
 printf 'not a video' > "$work/SmokeGame/Assets/Video/Media/clip.mp4"
@@ -362,6 +427,10 @@ MAINFRAME_USER_DATA="$work/userdata-exported" "$exe" --headless --max-frames "$f
 exported_log="$work/userdata-exported/SmokeGame/logs/SmokeGame.log"
 if [ ! -s "$exported_log" ] || grep -E '\[(ERROR|FATAL)\]' "$exported_log"; then
   echo "template-smoke: the exported game logged errors or no log ($exported_log)" >&2
+  exit 1
+fi
+if ! grep -qF 'EcsSmoke: ok' "$exported_log"; then
+  echo "template-smoke: the exported game did not run its ECS systems ($exported_log)" >&2
   exit 1
 fi
 echo "template-smoke: SmokeGame built and ran $frames frames; exported $exported$([ "${NATIVE_AOT:-0}" = "1" ] && echo " (NativeAOT)") and ran it headless"

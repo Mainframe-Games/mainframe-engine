@@ -124,6 +124,7 @@ public abstract class EcsSystem
     internal Query? Query;
     internal ChunkView[] Chunks = new ChunkView[16];
     internal int ChunkCount;
+    internal int ChunksPerJob = 1;
     internal IJobChunk? Job;
     internal ProfilerMarker Marker;
     internal Schedules? Owner;

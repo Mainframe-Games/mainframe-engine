@@ -195,12 +195,28 @@ public sealed class SystemGenerator : IIncrementalGenerator
         reason = "";
         var name = type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
         if (!type.IsUnmanagedType)
-            reason = $"has type '{name}', which is not an unmanaged struct: components hold no references (strings, arrays, classes)";
+            reason = $"has type '{name}', which is not an unmanaged struct: components hold no references (strings, arrays, classes)" + ManagedField(type);
         else if (InEcs(type, "Entity"))
             reason = "takes Entity by reference; take it by value";
         else if (type.AllInterfaces.Any(static i => InEcs(i, "ITag")))
             reason = $"takes the tag '{name}', which has no data: filter with [With(typeof({name}))] instead";
         return reason.Length == 0;
+    }
+
+    // Names the field that makes a struct managed, through nested structs: "; its field 'Label.Text' is a string".
+    private static string ManagedField(ITypeSymbol type)
+    {
+        var path = "";
+        while (type.IsValueType)
+        {
+            var field = type.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(static f => !f.IsStatic && !f.Type.IsUnmanagedType);
+            if (field is null)
+                return "";
+            path += (path.Length == 0 ? "" : ".") + (field.AssociatedSymbol?.Name ?? field.Name);
+            type = field.Type;
+        }
+
+        return path.Length == 0 ? "" : $"; its field '{path}' is a {type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}";
     }
 
     private static bool InEcs(ITypeSymbol type, string name) =>

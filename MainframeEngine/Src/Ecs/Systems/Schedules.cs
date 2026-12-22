@@ -13,6 +13,9 @@ namespace MainframeEngine.Ecs;
 /// </summary>
 public sealed class Schedules
 {
+    /// <summary>Runs of chunks a system is split into, per thread.</summary>
+    private const int RunsPerThread = 4;
+
     private readonly World _world;
     private readonly JobScheduler? _jobs;
     private readonly Stage[] _stages;
@@ -120,6 +123,8 @@ public sealed class Schedules
         foreach (var system in systems)
             system.BindTo(_world);
 
+        var jobs = _jobs ?? Jobs.Shared;
+        var runs = jobs.ThreadSlots * RunsPerThread;
         Exception? failure;
         _world.BeginIteration(); // rows stay where they are until every system has stopped
         try
@@ -131,10 +136,16 @@ public sealed class Schedules
                 var system = systems[i];
                 system.RunTick = _world.AdvanceChangeTick();
                 Gather(system);
-                segment.Graph.SetChunks(i, system.Access.Sequential ? Math.Min(system.ChunkCount, 1) : system.ChunkCount);
+
+                // A cheap system is done with a 16 KB chunk in well under a microsecond, less than claiming one costs
+                // when every thread does: hand out runs of chunks, enough of them to even out slow cores.
+                system.ChunksPerJob = system.Access.Sequential
+                    ? Math.Max(system.ChunkCount, 1)
+                    : Math.Max((system.ChunkCount + runs - 1) / runs, 1);
+                segment.Graph.SetChunks(i, (system.ChunkCount + system.ChunksPerJob - 1) / system.ChunksPerJob);
             }
 
-            failure = segment.Graph.Run(_jobs ?? Jobs.Shared);
+            failure = segment.Graph.Run(jobs);
         }
         finally
         {
@@ -290,20 +301,15 @@ public sealed class Schedules
         public readonly JobGraph Graph = new(systems.Select((system, i) => new JobGraph.Node(system.Job!, after[i], system.Marker)).ToArray());
     }
 
-    /// <summary>A system as a job: one job chunk per ECS chunk, or all of them in order for a sequential system.</summary>
+    /// <summary>A system as a job: each job chunk is a run of ECS chunks, all of them for a sequential system.</summary>
     private sealed class SystemJob(EcsSystem system) : IJobChunk
     {
         public void Execute(int chunk, int thread)
         {
-            if (system.Access.Sequential)
-            {
-                for (var i = 0; i < system.ChunkCount; i++)
-                    system.ExecuteChunk(system.Chunks[i]);
-            }
-            else
-            {
-                system.ExecuteChunk(system.Chunks[chunk]);
-            }
+            var start = chunk * system.ChunksPerJob;
+            var end = Math.Min(start + system.ChunksPerJob, system.ChunkCount);
+            for (var i = start; i < end; i++)
+                system.ExecuteChunk(system.Chunks[i]);
         }
     }
 }
