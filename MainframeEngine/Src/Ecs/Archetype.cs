@@ -20,6 +20,12 @@ internal sealed unsafe class Chunk
     public int IndexInArchetype;
     public int Count;
 
+    /// <summary>The world's change tick at the last write to each column (docs/engine/ecs.md#change-ticks).</summary>
+    public uint[] Ticks = new uint[8];
+
+    /// <summary>Marks every column changed at <paramref name="tick"/>: rows were added or moved in.</summary>
+    public void MarkAll(uint tick) => Ticks.AsSpan(0, Archetype.Ids.Length).Fill(tick);
+
     public Entity* Entities => (Entity*)Data;
 
     public static byte* AllocateMemory() => (byte*)NativeMemory.AlignedAlloc(Bytes, MemoryAlignment);
@@ -33,6 +39,8 @@ internal sealed unsafe class Chunk
 /// </summary>
 internal sealed class Archetype
 {
+    public readonly World World;
+
     /// <summary>Component ids, ascending. Column <c>i</c> holds component <c>Ids[i]</c>.</summary>
     public readonly int[] Ids;
 
@@ -61,8 +69,9 @@ internal sealed class Archetype
     private Archetype?[] _withAdded = [];
     private Archetype?[] _withRemoved = [];
 
-    public Archetype(ReadOnlySpan<int> sortedIds, ulong hash)
+    public Archetype(World world, ReadOnlySpan<int> sortedIds, ulong hash)
     {
+        World = world;
         Ids = sortedIds.ToArray();
         Hash = hash;
         Sizes = new int[Ids.Length];

@@ -156,7 +156,9 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; phase 0,
   nothing uses it yet): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
   structural and refused while a query iterates), `Archetype`s of 16 KB native struct-of-arrays `Chunk`s, `Query` /
-  `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; 0 B in steady state; see
+  `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
+  recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); per-column change ticks per
+  chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); 0 B in steady state; see
   `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
