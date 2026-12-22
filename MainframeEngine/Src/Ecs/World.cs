@@ -1,0 +1,278 @@
+using System.Runtime.CompilerServices;
+
+namespace MainframeEngine.Ecs;
+
+/// <summary>
+/// The storage core of the ECS (docs/engine/ecs.md, issue #356): entities as generational handles, their components in
+/// archetypes of 16 KB struct-of-arrays chunks, and queries that hand out the columns as spans. Spawning, despawning,
+/// adding and removing components are structural changes: they move rows, so they are refused while a query is being
+/// iterated, and they belong to one thread. Reading and writing component values through spans is safe from jobs as
+/// long as two jobs do not write the same column of the same chunk. Steady-state use allocates nothing on the managed
+/// heap. Chunk memory is native: <see cref="Dispose()"/> the world.
+/// </summary>
+public sealed unsafe partial class World : IDisposable
+{
+    private const int MaxComponentsPerEntity = 256;
+
+    private readonly List<Archetype> _archetypes = [];
+    private readonly Dictionary<ulong, Archetype> _archetypesByHash = [];
+    private readonly List<Query> _queries = [];
+    private readonly Stack<Chunk> _chunkPool = new();
+    private readonly Archetype _empty;
+
+    private EntityRecord[] _records = new EntityRecord[256];
+    private int _recordCount;
+    private int _firstFree = -1;
+    private int _entityCount;
+    private int _iterations;
+    private bool _disposed;
+
+    /// <summary>An empty world.</summary>
+    public World() => _empty = GetArchetype([]);
+
+    /// <summary>Frees the chunks of a world that was not disposed.</summary>
+    ~World() => FreeChunks();
+
+    /// <summary>Entities alive now.</summary>
+    public int EntityCount => _entityCount;
+
+    /// <summary>Distinct component sets the world has seen. Archetypes are never removed.</summary>
+    public int ArchetypeCount => _archetypes.Count;
+
+    /// <summary>Chunks in use, each 16 KB.</summary>
+    public int ChunkCount
+    {
+        get
+        {
+            var count = 0;
+            foreach (var archetype in _archetypes)
+                count += archetype.ChunkCount;
+            return count;
+        }
+    }
+
+    /// <summary>Empty chunks kept for reuse; <see cref="TrimExcess"/> frees them.</summary>
+    public int PooledChunkCount => _chunkPool.Count;
+
+    internal List<Archetype> Archetypes => _archetypes;
+
+    /// <summary>True when <paramref name="entity"/> was spawned by this world and has not been despawned.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool IsAlive(Entity entity)
+    {
+        var records = _records;
+        return (uint)entity.Index < (uint)_recordCount
+            && records[entity.Index].Generation == entity.Generation
+            && records[entity.Index].Chunk is not null;
+    }
+
+    /// <summary>True when the living <paramref name="entity"/> has component or tag <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The component type.</typeparam>
+    public bool Has<T>(Entity entity)
+        where T : unmanaged => Record(entity).Chunk!.Archetype.Has(ComponentType<T>.Id);
+
+    /// <summary>
+    /// The entity's <typeparamref name="T"/>, for reading and writing in place. The reference is valid until the next
+    /// structural change. Throws when the entity is not alive or has no <typeparamref name="T"/>.
+    /// </summary>
+    /// <typeparam name="T">The component type; not a tag.</typeparam>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref T Get<T>(Entity entity)
+        where T : unmanaged
+    {
+        ref var record = ref Record(entity);
+        var chunk = record.Chunk!;
+        var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
+        if (column < 0 || ComponentType<T>.IsTag)
+            ThrowNoComponent(entity, typeof(T), column >= 0);
+        return ref ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[record.Row];
+    }
+
+    /// <summary>The entity's <typeparamref name="T"/> for reading. Throws as <see cref="Get{T}"/> does.</summary>
+    /// <typeparam name="T">The component type; not a tag.</typeparam>
+    public ref readonly T Read<T>(Entity entity)
+        where T : unmanaged => ref Get<T>(entity);
+
+    /// <summary>Copies the entity's <typeparamref name="T"/> out; false when it is not alive or has none.</summary>
+    /// <typeparam name="T">The component type; not a tag.</typeparam>
+    /// <param name="entity">Any handle, alive or not.</param>
+    /// <param name="value">The value, or <c>default</c>.</param>
+    public bool TryGet<T>(Entity entity, out T value)
+        where T : unmanaged
+    {
+        if (IsAlive(entity) && !ComponentType<T>.IsTag)
+        {
+            ref var record = ref _records[entity.Index];
+            var chunk = record.Chunk!;
+            var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
+            if (column >= 0)
+            {
+                value = ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[record.Row];
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <summary>Overwrites a component the entity already has. Not a structural change.</summary>
+    /// <typeparam name="T">The component type; not a tag.</typeparam>
+    public void Set<T>(Entity entity, in T value)
+        where T : unmanaged => Get<T>(entity) = value;
+
+    /// <summary>The world's query for entities with <typeparamref name="T1"/>. Allocates only the first time.</summary>
+    /// <typeparam name="T1">A component or tag the entities have.</typeparam>
+    public Query Query<T1>()
+        where T1 : unmanaged => GetQuerySorting([ComponentType<T1>.Id]);
+
+    /// <summary>The world's query for entities with both components. Allocates only the first time.</summary>
+    /// <typeparam name="T1">A component or tag the entities have.</typeparam>
+    /// <typeparam name="T2">Another one.</typeparam>
+    public Query Query<T1, T2>()
+        where T1 : unmanaged
+        where T2 : unmanaged => GetQuerySorting([ComponentType<T1>.Id, ComponentType<T2>.Id]);
+
+    /// <summary>The world's query for entities with all three components. Allocates only the first time.</summary>
+    /// <typeparam name="T1">A component or tag the entities have.</typeparam>
+    /// <typeparam name="T2">Another one.</typeparam>
+    /// <typeparam name="T3">Another one.</typeparam>
+    public Query Query<T1, T2, T3>()
+        where T1 : unmanaged
+        where T2 : unmanaged
+        where T3 : unmanaged => GetQuerySorting([ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id]);
+
+    /// <summary>The world's query for entities with all four components. Allocates only the first time.</summary>
+    /// <typeparam name="T1">A component or tag the entities have.</typeparam>
+    /// <typeparam name="T2">Another one.</typeparam>
+    /// <typeparam name="T3">Another one.</typeparam>
+    /// <typeparam name="T4">Another one.</typeparam>
+    public Query Query<T1, T2, T3, T4>()
+        where T1 : unmanaged
+        where T2 : unmanaged
+        where T3 : unmanaged
+        where T4 : unmanaged =>
+        GetQuerySorting([ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id, ComponentType<T4>.Id]);
+
+    /// <summary>Starts a query with exclusions or more than four components.</summary>
+    public QueryBuilder QueryBuilder()
+    {
+        ThrowIfDisposed();
+        return new QueryBuilder(this);
+    }
+
+    /// <summary>Frees the empty chunks kept for reuse (after unloading a level, say).</summary>
+    public void TrimExcess()
+    {
+        while (_chunkPool.TryPop(out var chunk))
+        {
+            Chunk.FreeMemory(chunk.Data);
+            chunk.Data = null;
+        }
+    }
+
+    /// <summary>Frees every chunk. The world and its queries throw <see cref="ObjectDisposedException"/> afterwards.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        if (_iterations > 0)
+            throw new InvalidOperationException("The world cannot be disposed while a query is being iterated.");
+        _disposed = true;
+        FreeChunks();
+        _entityCount = 0;
+        _recordCount = 0;
+        GC.SuppressFinalize(this);
+    }
+
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    internal void BeginIteration() => _iterations++;
+
+    internal void EndIteration() => _iterations--;
+
+    internal Query GetQuery(ReadOnlySpan<int> sortedWith, ReadOnlySpan<int> sortedWithout)
+    {
+        ThrowIfDisposed();
+        foreach (var query in _queries)
+        {
+            if (query.HasFilter(sortedWith, sortedWithout))
+                return query;
+        }
+
+        var created = new Query(this, sortedWith, sortedWithout);
+        _queries.Add(created);
+        return created;
+    }
+
+    private Query GetQuerySorting(Span<int> with)
+    {
+        var count = SortAndDeduplicate(with);
+        return GetQuery(with[..count], []);
+    }
+
+    /// <summary>Sorts ascending in place and drops repeats; returns the count kept.</summary>
+    private static int SortAndDeduplicate(Span<int> ids)
+    {
+        if (ids.Length == 0)
+            return 0;
+        ids.Sort();
+        var kept = 1;
+        for (var i = 1; i < ids.Length; i++)
+        {
+            if (ids[i] != ids[kept - 1])
+                ids[kept++] = ids[i];
+        }
+
+        return kept;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ref EntityRecord Record(Entity entity)
+    {
+        if (!IsAlive(entity))
+            ThrowNotAlive(entity);
+        return ref _records[entity.Index];
+    }
+
+    private void ThrowNotAlive(Entity entity)
+    {
+        ThrowIfDisposed();
+        throw new InvalidOperationException(entity.IsNull
+            ? "Entity.Null is not an entity."
+            : $"Entity {entity} is not alive in this world: it was despawned, or belongs to another world.");
+    }
+
+    private void ThrowNoComponent(Entity entity, Type type, bool isTag) =>
+        throw new InvalidOperationException(isTag
+            ? $"{type.Name} is a tag and has no value. Use Has<{type.Name}>()."
+            : $"Entity {entity} has no {type.Name} (it has: {_records[entity.Index].Chunk!.Archetype.Describe()}).");
+
+    private void FreeChunks()
+    {
+        foreach (var archetype in _archetypes)
+        {
+            for (var i = 0; i < archetype.ChunkCount; i++)
+            {
+                Chunk.FreeMemory(archetype.Chunks[i].Data);
+                archetype.Chunks[i].Data = null;
+            }
+
+            archetype.ChunkCount = 0;
+            archetype.EntityCount = 0;
+        }
+
+        TrimExcess();
+    }
+
+    /// <summary>Where an entity index's data is. <see cref="Chunk"/> is null while the index is free.</summary>
+    private struct EntityRecord
+    {
+        public Chunk? Chunk;
+
+        /// <summary>The row in <see cref="Chunk"/>; while free, the next free index or -1.</summary>
+        public int Row;
+
+        public uint Generation;
+    }
+}
