@@ -139,7 +139,8 @@ target will be another.
 - `volumetric-fog-night` render scene (#486, `WithAnalyticLightTheNightHazeMatchesTheAnalyticFog`, golden at frame 30):
   670 m up, 48° down, a start height of 450 m, a `DayNightCycle` an hour after sunset. Over an opaque ground the march
   with `VolumetricFogAnalyticLight` 1 is within 1.5 levels of the analytic fog alone (0.09 on moltenvk) and the march
-  without it more than 10 away (28, black); over an `Ocean3D` (the golden) the haze is not darker than the analytic fog's.
+  without it more than 10 away (28, black); over an `Ocean3D` (the golden) it is within 2 levels (8 at most) of the analytic
+  fog alone, over a bed 40 m down and over one 400 m down (`--count 200`): the march ends at the water's surface.
 - `post-grade`, `post-dof`, `post-film` and `glow --count 3|4` (ADR 0168, `CinematicPostTests`): an identity LUT leaves the
   colour chart within ±1, a channel-rotation LUT gives the rotated colours (±2; at strength 0.5 their mix), a scene-log
   identity LUT (`post-grade --count 5`, #307) leaves it within ±1 and a scene-log "one stop down in ACEScct" LUT
@@ -172,8 +173,8 @@ target will be another.
   effect (ADR 0124, ADR 0154, ADR 0160, ADR 0163, ADR 0166), so the editor viewport shows no grade, DoF or film effects
   either.
 - Volumetric fog (ADR 0171): sun only (no local lights; froxels wait for M11's compute); one shadow tap per step (no
-  PCSS, no cascade blend: a faint step at a cascade boundary in thin fog); transparent surfaces and water get the fog of
-  the air behind them (they write no depth); the sky ambient it scatters is not occluded under the canopy until G8e.1's
+  PCSS, no cascade blend: a faint step at a cascade boundary in thin fog); transparent surfaces that write no depth (glass, waterfalls, spray,
+  particles) get the fog of the air behind them; water writes depth and gets its own (#486); the sky ambient it scatters is not occluded under the canopy until G8e.1's
   probes; two quality tiers only (`rendering.volumetricFogQuality`: High ½ res × 24 steps, Medium ¼ res × 12; ADR 0276).
 - Depth of field has one layer: a near-field blur over a high-frequency background shows half-resolution sparkle along
   its silhouette (separate near/far layers and TAA would fix it; ADR 0168). The glow map is stretched over the screen
@@ -310,7 +311,7 @@ the shafts off, no shaft pass is recorded and the tonemap adds nothing.
 ≤ 0.02 ms of the scene pass at 2560 × 1440 on an Apple M5 (MoltenVK; timestamps around the pass, three scenes,
 600-frame averages), so it is not switched with the setting. No depth prepass is needed (with one, ADR 0163, the
 scene pass loads and keeps the prepass depth in the same image). Transparent surfaces that do not write depth count as
-sky.
+sky (water writes depth, #486).
 
 Created the first frame that enables them (three ½-res `R16G16B16A16_SFLOAT` targets, ≈ 21 MiB at 1440p); the post set
 binds the glow's smallest level as a placeholder until then, and a second post set binds the shafts, so no descriptor
@@ -362,8 +363,16 @@ dawn. `VolumetricFogAnalyticLight` (0..1, default 0) adds, per step, extinction 
 (`fogBaseLight` in `fog.slang`; no albedo, no sun scatter), with the sun's shadowed light on top: at 1 the haze without
 the sun is the analytic fog's (equal densities: `VolumetricFogDensity` = `FogDensity`), and by day it is that plus the
 sun's in-scatter, so noon gets brighter (in the `volumetric-fog-night` scene by 2 to 3 levels over ground; lower the
-albedo or the value to taste). Water writes no depth, so over a sea the march runs on to the bed and both the sun's
-term and this one count the water column as air: a deep bed brightens the haze.
+albedo or the value to taste). Over dark water the sun's term shows more: +8 red levels at noon in that scene's sea
+view, and 0 to 2 without the sun's term.
+
+**Water ends the march** (#486). `WaterMaterial3D` writes depth (as Unreal's single-layer water does), so the march,
+which reads the scene depth after the scene pass, ends at the water's surface (an `Ocean3D`'s waves, a `River3D` at
+any height), where the water's own `applyFog` ends too: the air to the surface is counted once and the bed's depth
+does not matter. Before, the march ran on to the bed and counted the water column as fog: at night with analytic light
+1 the sea was 6 to 9 levels brighter than the analytic fog's over a bed 40 m down, and brighter still over a deeper one.
+The bed seen through the water still carries its own analytic fog from the scene pass (the air to the bed, minus the
+march's stretch), under the surface's: noticeable only through shallow, clear water far away.
 
 **Light shafts with volumetric fog.** The screen-space shafts (ADR 0160) stay a separate `PostProcessProfile` effect;
 they still work with volumetric fog on, but add a second, radial set of streaks and their bloom on top of the real
