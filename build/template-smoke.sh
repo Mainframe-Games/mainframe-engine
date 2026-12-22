@@ -134,18 +134,26 @@ public class EcsSmoke : Node
                 world.Add<SmokeFrozen>(entity);
         }
 
+        // The last frames must allocate nothing, also where NativeAOT differs from the JIT (Span.Sort did, issue #359).
+        var allocated = 0L;
         for (var frame = 0; frame < 40; frame++)
         {
+            if (frame == 35)
+                allocated = GC.GetAllocatedBytesForCurrentThread();
             schedules.Run(Schedule.FixedUpdate);
             schedules.Run(Schedule.Update);
+            foreach (var chunk in world.Query<SmokePosition, SmokeVelocity>())
+                chunk.Column<SmokePosition>();
         }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
 
         // Half the entities move, half of those are frozen, and the moving ones have left at X = 30.
         var left = world.Query<SmokePosition>().EntityCount;
-        if (left == 3750 && world.Resource<SmokeMoves>().Count > 0)
+        if (left == 3750 && world.Resource<SmokeMoves>().Count > 0 && allocated == 0)
             Log.Info($"[EcsSmoke] ok: {left} entities left");
         else
-            Log.Error($"[EcsSmoke] {left} entities left instead of 3750, {world.Resource<SmokeMoves>().Count} seen moving");
+            Log.Error($"[EcsSmoke] {left} entities left instead of 3750, {world.Resource<SmokeMoves>().Count} seen moving, {allocated} B in the last frames");
     }
 }
 CS
