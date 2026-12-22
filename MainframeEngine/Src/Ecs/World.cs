@@ -25,6 +25,7 @@ public sealed unsafe partial class World : IDisposable
     private int _firstFree = -1;
     private int _entityCount;
     private int _iterations;
+    private uint _changeTick = 1;
     private bool _disposed;
 
     /// <summary>An empty world.</summary>
@@ -54,7 +55,29 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>Empty chunks kept for reuse; <see cref="TrimExcess"/> frees them.</summary>
     public int PooledChunkCount => _chunkPool.Count;
 
+    /// <summary>
+    /// The world's clock for change detection (docs/engine/ecs.md#change-ticks), starting at 1. Every write to a
+    /// column stamps it with this value; <see cref="AdvanceChangeTick"/> moves it on.
+    /// </summary>
+    public uint ChangeTick => _changeTick;
+
     internal List<Archetype> Archetypes => _archetypes;
+
+    /// <summary>
+    /// Moves <see cref="ChangeTick"/> on and returns the new value. Call it after each system: a system that kept the
+    /// tick of its previous run then sees, through <see cref="ChunkView.HasChanged{T}"/>, exactly the writes made since.
+    /// </summary>
+    public uint AdvanceChangeTick()
+    {
+        // 0 means "before everything" to HasChanged: skip it when the counter wraps.
+        if (++_changeTick == 0)
+            _changeTick = 1;
+        return _changeTick;
+    }
+
+    /// <summary>True when <paramref name="tick"/> is after <paramref name="since"/>, also across the counter's wrap.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static bool IsNewer(uint tick, uint since) => (int)(tick - since) > 0;
 
     /// <summary>True when <paramref name="entity"/> was spawned by this world and has not been despawned.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -72,8 +95,8 @@ public sealed unsafe partial class World : IDisposable
         where T : unmanaged => Record(entity).Chunk!.Archetype.Has(ComponentType<T>.Id);
 
     /// <summary>
-    /// The entity's <typeparamref name="T"/>, for reading and writing in place. The reference is valid until the next
-    /// structural change. Throws when the entity is not alive or has no <typeparamref name="T"/>.
+    /// The entity's <typeparamref name="T"/>, for reading and writing in place; marks its column changed. The reference
+    /// is valid until the next structural change. Throws when the entity is not alive or has no <typeparamref name="T"/>.
     /// </summary>
     /// <typeparam name="T">The component type; not a tag.</typeparam>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -85,13 +108,25 @@ public sealed unsafe partial class World : IDisposable
         var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
         if (column < 0 || ComponentType<T>.IsTag)
             ThrowNoComponent(entity, typeof(T), column >= 0);
+        chunk.Ticks[column] = _changeTick;
         return ref ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[record.Row];
     }
 
-    /// <summary>The entity's <typeparamref name="T"/> for reading. Throws as <see cref="Get{T}"/> does.</summary>
+    /// <summary>
+    /// The entity's <typeparamref name="T"/> for reading; does not mark it changed. Throws as <see cref="Get{T}"/> does.
+    /// </summary>
     /// <typeparam name="T">The component type; not a tag.</typeparam>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref readonly T Read<T>(Entity entity)
-        where T : unmanaged => ref Get<T>(entity);
+        where T : unmanaged
+    {
+        ref var record = ref Record(entity);
+        var chunk = record.Chunk!;
+        var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
+        if (column < 0 || ComponentType<T>.IsTag)
+            ThrowNoComponent(entity, typeof(T), column >= 0);
+        return ref ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[record.Row];
+    }
 
     /// <summary>Copies the entity's <typeparamref name="T"/> out; false when it is not alive or has none.</summary>
     /// <typeparam name="T">The component type; not a tag.</typeparam>

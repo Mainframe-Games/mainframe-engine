@@ -78,11 +78,7 @@ public sealed unsafe partial class World
         ref var record = ref Record(entity);
         ThrowIfIterating();
         RemoveRow(record.Chunk!, record.Row);
-
-        record.Chunk = null;
-        record.Row = _firstFree;
-        record.Generation = record.Generation == uint.MaxValue ? 1 : record.Generation + 1;
-        _firstFree = entity.Index;
+        FreeIndex(entity.Index);
         _entityCount--;
     }
 
@@ -124,7 +120,7 @@ public sealed unsafe partial class World
         return true;
     }
 
-    private void ThrowIfIterating()
+    internal void ThrowIfIterating()
     {
         if (_iterations > 0)
         {
@@ -135,12 +131,13 @@ public sealed unsafe partial class World
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void Write<T>(Chunk chunk, int row, in T value)
+    private void Write<T>(Chunk chunk, int row, in T value)
         where T : unmanaged
     {
         if (ComponentType<T>.IsTag)
             return;
         var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
+        chunk.Ticks[column] = _changeTick;
         ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[row] = value;
     }
 
@@ -148,7 +145,20 @@ public sealed unsafe partial class World
     {
         ThrowIfDisposed();
         ThrowIfIterating();
+        var index = TakeIndex();
+        chunk = AddRow(archetype, out row);
+        ref var record = ref _records[index];
+        record.Chunk = chunk;
+        record.Row = row;
+        var entity = new Entity(index, record.Generation);
+        chunk.Entities[row] = entity;
+        _entityCount++;
+        return entity;
+    }
 
+    /// <summary>An entity index off the free list, or a new one, with its generation set.</summary>
+    private int TakeIndex()
+    {
         int index;
         if (_firstFree >= 0)
         {
@@ -163,14 +173,17 @@ public sealed unsafe partial class World
             _records[index].Generation = 1;
         }
 
-        chunk = AddRow(archetype, out row);
+        return index;
+    }
+
+    /// <summary>Retires an index: every handle to it stops being alive, and a later spawn reuses it.</summary>
+    private void FreeIndex(int index)
+    {
         ref var record = ref _records[index];
-        record.Chunk = chunk;
-        record.Row = row;
-        var entity = new Entity(index, record.Generation);
-        chunk.Entities[row] = entity;
-        _entityCount++;
-        return entity;
+        record.Chunk = null;
+        record.Row = _firstFree;
+        record.Generation = record.Generation == uint.MaxValue ? 1 : record.Generation + 1;
+        _firstFree = index;
     }
 
     /// <summary>Moves the entity's row to <paramref name="target"/>, copying the components both archetypes have.</summary>
@@ -232,9 +245,13 @@ public sealed unsafe partial class World
             chunk.Archetype = archetype;
             chunk.IndexInArchetype = archetype.ChunkCount;
             chunk.Count = 0;
+            if (chunk.Ticks.Length < archetype.Ids.Length)
+                chunk.Ticks = new uint[archetype.Ids.Length];
             archetype.Chunks[archetype.ChunkCount++] = chunk;
         }
 
+        // A new row is a change to every column of its chunk.
+        chunk.MarkAll(_changeTick);
         row = chunk.Count++;
         archetype.EntityCount++;
         return chunk;
@@ -265,6 +282,7 @@ public sealed unsafe partial class World
             ref var movedRecord = ref _records[moved.Index];
             movedRecord.Chunk = chunk;
             movedRecord.Row = row;
+            chunk.MarkAll(_changeTick);
         }
 
         last.Count--;
@@ -322,9 +340,15 @@ public sealed unsafe partial class World
 
     private Archetype GetArchetypeSorting(Span<int> ids)
     {
+        ThrowIfRepeated(ids);
+        return GetArchetype(ids);
+    }
+
+    /// <summary>Sorts <paramref name="ids"/> and refuses a component type named twice.</summary>
+    internal static void ThrowIfRepeated(Span<int> ids)
+    {
         if (SortAndDeduplicate(ids) != ids.Length)
             throw new ArgumentException("An entity cannot have two components of the same type.");
-        return GetArchetype(ids);
     }
 
     private Archetype GetArchetype(ReadOnlySpan<int> sortedIds)
@@ -343,7 +367,7 @@ public sealed unsafe partial class World
                 return archetype;
         }
 
-        var created = new Archetype(sortedIds, hash) { NextInBucket = first };
+        var created = new Archetype(this, sortedIds, hash) { NextInBucket = first };
         _archetypesByHash[hash] = created;
         _archetypes.Add(created);
         return created;
