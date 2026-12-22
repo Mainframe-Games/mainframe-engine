@@ -139,7 +139,7 @@ public sealed unsafe partial class World
             return;
         var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
         chunk.Ticks[column] = _changeTick;
-        ((T*)(chunk.Data + chunk.Archetype.Offsets[column]))[row] = value;
+        ((T*)(chunk.Data + chunk.Offsets[column]))[row] = value;
     }
 
     /// <summary>Sets a value in a row just added, whose columns <see cref="AddRow"/> has already marked changed.</summary>
@@ -149,8 +149,7 @@ public sealed unsafe partial class World
     {
         if (ComponentType<T>.IsTag)
             return;
-        var archetype = chunk.Archetype;
-        ((T*)(chunk.Data + archetype.Offsets[archetype.ColumnOf(ComponentType<T>.Id)]))[row] = value;
+        ((T*)(chunk.Data + chunk.Offsets[chunk.Archetype.ColumnOf(ComponentType<T>.Id)]))[row] = value;
     }
 
     private Entity Create(Archetype archetype, out Chunk chunk, out int row)
@@ -205,20 +204,22 @@ public sealed unsafe partial class World
         var sourceRow = record.Row;
         var targetChunk = AddRow(edge.Target, out var targetRow);
         targetChunk.Entities[targetRow] = sourceChunk.Entities[sourceRow];
-        CopyRow(edge.Copies, sourceChunk.Data, sourceRow, targetChunk.Data, targetRow);
+        CopyRow(edge.Copies, sourceChunk, sourceRow, targetChunk, targetRow);
         RemoveRow(sourceChunk, sourceRow);
         record.Chunk = targetChunk;
         record.Row = targetRow;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void CopyRow(ColumnCopy[] copies, byte* source, int sourceRow, byte* target, int targetRow)
+    private static void CopyRow(ColumnCopy[] copies, Chunk source, int sourceRow, Chunk target, int targetRow)
     {
+        var sourceOffsets = source.Offsets;
+        var targetOffsets = target.Offsets;
         foreach (ref readonly var copy in copies.AsSpan())
         {
             var size = copy.Size;
-            var from = source + copy.SourceOffset + (sourceRow * size);
-            var to = target + copy.TargetOffset + (targetRow * size);
+            var from = source.Data + sourceOffsets[copy.Source] + (sourceRow * size);
+            var to = target.Data + targetOffsets[copy.Target] + (targetRow * size);
 
             // A block copy of a size the JIT cannot see is a call: spare the common small components that.
             switch (size)
@@ -245,29 +246,34 @@ public sealed unsafe partial class World
 
     private Chunk AddRow(Archetype archetype, out int row)
     {
-        Chunk chunk;
-        if (archetype.ChunkCount > 0 && archetype.Chunks[archetype.ChunkCount - 1].Count < archetype.Capacity)
-        {
-            chunk = archetype.Chunks[archetype.ChunkCount - 1];
-        }
-        else
-        {
-            if (!_chunkPool.TryPop(out chunk!))
-                chunk = new Chunk { Data = Chunk.AllocateMemory() };
-            if (archetype.ChunkCount == archetype.Chunks.Length)
-                Array.Resize(ref archetype.Chunks, archetype.Chunks.Length * 2);
-            chunk.Archetype = archetype;
-            chunk.IndexInArchetype = archetype.ChunkCount;
-            chunk.Count = 0;
-            if (chunk.Ticks.Length < archetype.Ids.Length)
-                chunk.Ticks = new uint[archetype.Ids.Length];
-            archetype.Chunks[archetype.ChunkCount++] = chunk;
-        }
+        var chunk = archetype.ChunkCount > 0 ? archetype.Chunks[archetype.ChunkCount - 1] : null;
+        if (chunk is null || chunk.Count == chunk.Capacity)
+            chunk = AddChunk(archetype);
 
         // A new row is a change to every column of its chunk.
         chunk.MarkAll(_changeTick);
         row = chunk.Count++;
         archetype.EntityCount++;
+        return chunk;
+    }
+
+    /// <summary>An empty chunk at the end of the archetype: small for the first few, so that small archetypes waste little.</summary>
+    private Chunk AddChunk(Archetype archetype)
+    {
+        var large = archetype.ChunkCount >= Archetype.SmallChunks;
+        if (!(large ? _largePool : _smallPool).TryPop(out var chunk))
+            chunk = new Chunk(large);
+        if (archetype.ChunkCount == archetype.Chunks.Length)
+            Array.Resize(ref archetype.Chunks, archetype.Chunks.Length * 2);
+        var layout = large ? archetype.Large : archetype.Small;
+        chunk.Archetype = archetype;
+        chunk.Offsets = layout.Offsets;
+        chunk.Capacity = layout.Capacity;
+        chunk.IndexInArchetype = archetype.ChunkCount;
+        chunk.Count = 0;
+        if (chunk.Ticks.Length < archetype.Ids.Length)
+            chunk.Ticks = new uint[archetype.Ids.Length];
+        archetype.Chunks[archetype.ChunkCount++] = chunk;
         return chunk;
     }
 
@@ -284,7 +290,7 @@ public sealed unsafe partial class World
         {
             var moved = last.Entities[lastRow];
             chunk.Entities[row] = moved;
-            CopyRow(archetype.RowCopies, last.Data, lastRow, chunk.Data, row);
+            CopyRow(archetype.RowCopies, last, lastRow, chunk, row);
 
             ref var movedRecord = ref _records[moved.Index];
             movedRecord.Chunk = chunk;
@@ -298,7 +304,7 @@ public sealed unsafe partial class World
         {
             archetype.Chunks[--archetype.ChunkCount] = null!;
             last.Archetype = null!;
-            _chunkPool.Push(last);
+            (last.IsLarge ? _largePool : _smallPool).Push(last);
         }
     }
 

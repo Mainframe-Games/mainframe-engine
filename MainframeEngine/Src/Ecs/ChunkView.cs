@@ -3,28 +3,54 @@ using System.Runtime.CompilerServices;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// One chunk of a <see cref="Query"/>'s entities: up to 16 KB of rows that all have the same components. Systems read
+/// One chunk of a <see cref="Query"/>'s entities: up to 128 KB of rows that all have the same components. Systems read
 /// the rows as columns, one span per component, with row <c>i</c> of every span belonging to entity <c>Entities[i]</c>.
+/// A system that runs on several threads can get a chunk in pieces, each a view of some of its rows.
 /// Valid until the world's next structural change (spawn, despawn, add, remove).
 /// </summary>
 public readonly unsafe struct ChunkView
 {
     private readonly Chunk _chunk;
     private readonly uint _tick; // what writes through this view stamp
+    private readonly int _start;
+    private readonly int _count;
 
     internal ChunkView(Chunk chunk, uint tick)
+        : this(chunk, tick, 0, chunk.Count)
+    {
+    }
+
+    private ChunkView(Chunk chunk, uint tick, int start, int count)
     {
         _chunk = chunk;
         _tick = tick;
+        _start = start;
+        _count = count;
     }
 
-    internal ChunkView At(uint tick) => new(_chunk, tick);
+    /// <summary>Entities in the view, at least 1.</summary>
+    public int Count => _count;
 
-    /// <summary>Entities in the chunk, at least 1.</summary>
-    public int Count => _chunk.Count;
+    /// <summary>
+    /// The rows a job takes from this chunk at a time: a large chunk's are about as many as a small one holds, and a
+    /// multiple of a cache line's worth, so that two jobs share at most one line per column.
+    /// </summary>
+    internal int SliceRows => _chunk.IsLarge ? Math.Max(_chunk.Capacity / Archetype.SmallChunks, 1) + 63 & ~63 : _chunk.Capacity;
+
+    internal ChunkView At(uint tick) => new(_chunk, tick, _start, _count);
+
+    internal ChunkView Slice(int start, int count) => new(_chunk, _tick, _start + start, count);
+
+    /// <summary>Grows the view by <paramref name="next"/> when that starts where this one ends.</summary>
+    internal bool TryJoin(in ChunkView next, out ChunkView joined)
+    {
+        var follows = ReferenceEquals(_chunk, next._chunk) && next._start == _start + _count;
+        joined = follows ? new ChunkView(_chunk, _tick, _start, _count + next._count) : this;
+        return follows;
+    }
 
     /// <summary>The entities, in row order.</summary>
-    public ReadOnlySpan<Entity> Entities => new(_chunk.Entities, _chunk.Count);
+    public ReadOnlySpan<Entity> Entities => new(_chunk.Entities + _start, _count);
 
     /// <summary>True when the chunk's entities have component or tag <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The component type.</typeparam>
@@ -45,7 +71,7 @@ public readonly unsafe struct ChunkView
         if (column < 0 || ComponentType<T>.IsTag)
             ThrowNoColumn(typeof(T), column >= 0);
         _chunk.Ticks[column] = _tick;
-        return new Span<T>(_chunk.Data + _chunk.Archetype.Offsets[column], _chunk.Count);
+        return new Span<T>((T*)(_chunk.Data + _chunk.Offsets[column]) + _start, _count);
     }
 
     /// <summary>
@@ -59,7 +85,7 @@ public readonly unsafe struct ChunkView
         var column = _chunk.Archetype.ColumnOf(ComponentType<T>.Id);
         if (column < 0 || ComponentType<T>.IsTag)
             ThrowNoColumn(typeof(T), column >= 0);
-        return new ReadOnlySpan<T>(_chunk.Data + _chunk.Archetype.Offsets[column], _chunk.Count);
+        return new ReadOnlySpan<T>((T*)(_chunk.Data + _chunk.Offsets[column]) + _start, _count);
     }
 
     /// <summary>
@@ -100,7 +126,7 @@ public readonly unsafe struct ChunkView
         }
 
         _chunk.Ticks[index] = _tick;
-        column = new Span<T>(_chunk.Data + _chunk.Archetype.Offsets[index], _chunk.Count);
+        column = new Span<T>((T*)(_chunk.Data + _chunk.Offsets[index]) + _start, _count);
         return true;
     }
 

@@ -16,7 +16,7 @@ leaves the details below open.
 - **Chunk memory is native** (`NativeMemory.AlignedAlloc`, 64-byte aligned), not pinned managed arrays. Columns are
   then at fixed addresses, cache-line aligned, and can later be copied straight into mapped GPU buffers. The cost is
   that `World` is `IDisposable`; a finalizer frees the chunks of a world that was dropped.
-- **Every chunk is the same size**, whatever the archetype, so the world pools chunks and any archetype reuses them.
+- **Every chunk is the same size** (replaced by ADR 0324: 16 KB, then 128 KB), whatever the archetype, so the world pools chunks and any archetype reuses them.
   The capacity per chunk is computed per archetype, after aligning each column for its type.
 - **Chunks stay dense**: a removed row is filled from the last row of the archetype's last chunk. Loops never test for
   holes, at the price of row order changing on despawn. Nothing may rely on row order.

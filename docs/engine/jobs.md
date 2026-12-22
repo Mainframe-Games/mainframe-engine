@@ -198,17 +198,13 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
   scene; the `jobs` scene (`JobsTests`) schedules a chain in `OnPhysicsProcess` and completes it in `OnProcess`.
 - `HeadlessHostTests.HeadlessRunsJobs`: the same pattern for 120 frames with no window.
 - `ProjectSettingsTests.TheJobsSectionRoundTripsAndSetsTheWorkerCount`.
-- `JobBenchmarks`: a 1M-float parallel-for at 0, 1 and the default worker count, an empty job's schedule and
-  complete, and a replay of 40 empty nodes.
+- `JobBenchmarks`, at 0, 1 and the default worker count: a 1M-float parallel-for (limited by memory), one that only
+  computes, an empty job's schedule and complete, and a replay of 40 empty nodes.
 
 ## Known issues
 
-- `JobBenchmarks` does not run yet: BenchmarkDotNet stops with `GetRuntimeVersion not implemented for NotRecognized` on
-  the .NET 11 SDK, for every benchmark in the project.
-
-- The Jobs v2 targets (a 40-system replay costs at most 30 µs of main-thread time, a compute-bound loop scales at least
-  5× on all workers; #439) have not been measured on the M5. On a 4-core cloud machine a 40-system ECS schedule with
-  empty systems takes about 6 µs with 0 workers and about 150 µs of wall time with 3.
+- One Jobs v2 target (#439) is not measured yet: a compute-bound loop scales at least 5× on all of an M5's workers
+  (`JobBenchmarks.ComputeFor`). The other is met: a replay of 40 nodes takes 4.1 µs on the M5, the limit is 30 µs.
 
 ## Changes from the proposal
 
@@ -221,7 +217,7 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
 - Navigation submits a new lane job only once the last one finished, and the sync runs any request that arrived after
   every lane stopped pulling (on lane 0's scratch, which no lane uses then).
 - Zero chunks returns the dependency's handle (no job), and `JobScheduler.ScheduledCount` exists for tests.
-- The benchmark class is `JobBenchmarks`, and it cannot run yet ([Known issues](#known-issues)).
+- The benchmark class is `JobBenchmarks`.
 - Unit tests live in `JobSystem/`: a `MainframeEngine.Tests.Jobs` namespace hides the `Jobs` class from every test in
   `MainframeEngine.Tests.*`. Games naming a namespace `Jobs` hit the same; qualify it as `MainframeEngine.Jobs`.
 

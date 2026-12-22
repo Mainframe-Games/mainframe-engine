@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Friflo.Engine.ECS; // EntityStoreExtensions.CreateEntity
 using ArchEntity = Arch.Core.Entity;
 using ArchWorld = Arch.Core.World;
@@ -23,17 +24,22 @@ internal struct Pad2 : IComponent { public int Value { get; set; } }
 
 internal struct Pad3 : IComponent { public int Value { get; set; } }
 
-/// <summary>The loops every library runs over its columns, so that a result shows storage and queries, not the loop.</summary>
+/// <summary>
+/// The loops every library runs over its columns, so that a result shows storage and queries, not the loop. Not inlined:
+/// otherwise the JIT compiles each one per library, and worse inside a <c>foreach</c> that has something to dispose.
+/// </summary>
 internal static class Kernel
 {
     // CA1517 misses writes through a ref element.
 #pragma warning disable CA1517
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void One(Span<C1> a)
     {
         foreach (ref var x in a)
             x.Value++;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Two(Span<C1> a, ReadOnlySpan<C2> b)
     {
         b = b[..a.Length];
@@ -41,6 +47,7 @@ internal static class Kernel
             a[i].Value += b[i].Value;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Three(Span<C1> a, ReadOnlySpan<C2> b, ReadOnlySpan<C3> c)
     {
         b = b[..a.Length];

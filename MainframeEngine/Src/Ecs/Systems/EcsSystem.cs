@@ -122,9 +122,9 @@ public abstract class EcsSystem
 {
     internal readonly SystemAccess Access = new();
     internal Query? Query;
-    internal ChunkView[] Chunks = new ChunkView[16];
-    internal int ChunkCount;
-    internal int ChunksPerJob = 1;
+    internal ChunkView[] Slices = new ChunkView[16];
+    internal int SliceCount;
+    internal int SlicesPerJob = 1;
     internal IJobChunk? Job;
     internal ProfilerMarker Marker;
     internal Schedules? Owner;
@@ -161,7 +161,7 @@ public abstract class EcsSystem
     }
 
     /// <summary>
-    /// Runs the system on one chunk of its entities; once per run, with a <c>default</c> chunk, when the system
+    /// Runs the system on one chunk of its entities, or on some rows of a large one; once per run, with a <c>default</c> chunk, when the system
     /// declared no components. May run on any thread, on several chunks at once unless the system records commands or
     /// writes a resource. Must not allocate.
     /// </summary>

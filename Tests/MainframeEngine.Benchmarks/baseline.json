@@ -169,6 +169,21 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "JobBenchmarks.ComputeFor([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ComputeFor([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ComputeFor([Workers=1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "JobBenchmarks.EmptyJob([Workers=-1])",
       "MeanNs": 194.977,
       "AllocatedBytes": 0

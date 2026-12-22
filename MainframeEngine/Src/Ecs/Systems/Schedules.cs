@@ -13,7 +13,7 @@ namespace MainframeEngine.Ecs;
 /// </summary>
 public sealed class Schedules
 {
-    /// <summary>Runs of chunks a system is split into, per thread.</summary>
+    /// <summary>Runs of chunk slices a system is split into, per thread.</summary>
     private const int RunsPerThread = 4;
 
     private readonly World _world;
@@ -137,12 +137,12 @@ public sealed class Schedules
                 system.RunTick = _world.AdvanceChangeTick();
                 Gather(system);
 
-                // A cheap system is done with a 16 KB chunk in well under a microsecond, less than claiming one costs
-                // when every thread does: hand out runs of chunks, enough of them to even out slow cores.
-                system.ChunksPerJob = system.Access.Sequential
-                    ? Math.Max(system.ChunkCount, 1)
-                    : Math.Max((system.ChunkCount + runs - 1) / runs, 1);
-                segment.Graph.SetChunks(i, (system.ChunkCount + system.ChunksPerJob - 1) / system.ChunksPerJob);
+                // A cheap system is done with 16 KB of rows in well under a microsecond, less than claiming one costs
+                // when every thread does: hand out runs of slices, enough of them to even out slow cores.
+                system.SlicesPerJob = system.Access.Sequential
+                    ? Math.Max(system.SliceCount, 1)
+                    : Math.Max((system.SliceCount + runs - 1) / runs, 1);
+                segment.Graph.SetChunks(i, (system.SliceCount + system.SlicesPerJob - 1) / system.SlicesPerJob);
             }
 
             failure = segment.Graph.Run(jobs);
@@ -169,22 +169,27 @@ public sealed class Schedules
         _world.AdvanceChangeTick();
     }
 
-    /// <summary>Lists the chunks the system will visit: its query's, or one placeholder when it has no query.</summary>
+    /// <summary>Lists the chunk slices the system will visit: its query's, or one placeholder when it has no query.</summary>
     private static void Gather(EcsSystem system)
     {
-        system.ChunkCount = 0;
+        system.SliceCount = 0;
         if (system.Query is null)
         {
-            system.Chunks[0] = default;
-            system.ChunkCount = 1;
+            system.Slices[0] = default;
+            system.SliceCount = 1;
             return;
         }
 
         foreach (var chunk in system.Query)
         {
-            if (system.ChunkCount == system.Chunks.Length)
-                Array.Resize(ref system.Chunks, system.Chunks.Length * 2);
-            system.Chunks[system.ChunkCount++] = chunk.At(system.RunTick);
+            var view = chunk.At(system.RunTick);
+            var rows = view.SliceRows;
+            for (var start = 0; start < view.Count; start += rows)
+            {
+                if (system.SliceCount == system.Slices.Length)
+                    Array.Resize(ref system.Slices, system.Slices.Length * 2);
+                system.Slices[system.SliceCount++] = view.Slice(start, Math.Min(rows, view.Count - start));
+            }
         }
     }
 
@@ -301,15 +306,27 @@ public sealed class Schedules
         public readonly JobGraph Graph = new(systems.Select((system, i) => new JobGraph.Node(system.Job!, after[i], system.Marker)).ToArray());
     }
 
-    /// <summary>A system as a job: each job chunk is a run of ECS chunks, all of them for a sequential system.</summary>
+    /// <summary>A system as a job: each job chunk is a run of slices, all of them for a sequential system, joined where they adjoin.</summary>
     private sealed class SystemJob(EcsSystem system) : IJobChunk
     {
         public void Execute(int chunk, int thread)
         {
-            var start = chunk * system.ChunksPerJob;
-            var end = Math.Min(start + system.ChunksPerJob, system.ChunkCount);
-            for (var i = start; i < end; i++)
-                system.ExecuteChunk(system.Chunks[i]);
+            var start = chunk * system.SlicesPerJob;
+            var end = Math.Min(start + system.SlicesPerJob, system.SliceCount);
+            var view = system.Slices[start];
+            for (var i = start + 1; i < end; i++)
+            {
+                if (view.TryJoin(system.Slices[i], out var joined))
+                {
+                    view = joined;
+                    continue;
+                }
+
+                system.ExecuteChunk(view);
+                view = system.Slices[i];
+            }
+
+            system.ExecuteChunk(view);
         }
     }
 }

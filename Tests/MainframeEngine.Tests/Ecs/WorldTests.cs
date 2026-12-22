@@ -42,7 +42,7 @@ public sealed class WorldTests
 
     private unsafe struct TooBig
     {
-        public fixed byte Bytes[Chunk.Bytes];
+        public fixed byte Bytes[Chunk.SmallBytes];
     }
 
     [Fact]
@@ -240,6 +240,49 @@ public sealed class WorldTests
             tagged.Spawn(new Health { Value = i }, default(Static), default(Hidden));
         Assert.Equal(1, tagged.ChunkCount);
         Assert.Throws<InvalidOperationException>(() => tagged.Get<Static>(tagged.Spawn(default(Static))));
+    }
+
+    /// <summary>
+    /// An archetype's ninth chunk and the ones after it are 128 KB; values survive moves between the sizes both ways, and
+    /// each size is pooled for itself.
+    /// </summary>
+    [Fact]
+    public void LargeArchetypesGetLargeChunks()
+    {
+        using var world = new World();
+        const int small = 8 * 1365;
+        const int large = 128 * 1024 / 12; // 8 bytes of handle + 4 of Health, less what aligning the column takes
+        var entities = new Entity[small + large + 100];
+        for (var i = 0; i < entities.Length; i++)
+            entities[i] = world.Spawn(new Health { Value = i });
+        Assert.Equal(10, world.ChunkCount);
+
+        var counts = new List<int>();
+        foreach (var chunk in world.Query<Health>())
+            counts.Add(chunk.Count);
+        Assert.All(counts.Take(8), static c => Assert.Equal(1365, c));
+        Assert.InRange(counts[8], large - 16, large);
+
+        for (var i = 0; i < entities.Length; i += 2)
+            world.Add(entities[i], new Position { Value = new Vector3(i) });
+        for (var i = 0; i < entities.Length; i++)
+        {
+            Assert.Equal(i, world.Read<Health>(entities[i]).Value);
+            Assert.Equal(i % 2 == 0, world.Has<Position>(entities[i]));
+            if (i % 2 == 0)
+                Assert.Equal(i, world.Read<Position>(entities[i]).Value.Z);
+        }
+
+        foreach (var entity in entities)
+            world.Despawn(entity);
+        Assert.Equal(0, world.ChunkCount);
+        var pooled = world.PooledChunkCount;
+        for (var i = 0; i < entities.Length; i++)
+            entities[i] = world.Spawn(new Health { Value = -i });
+        Assert.Equal(pooled, world.PooledChunkCount + world.ChunkCount);
+        Assert.Equal(-7, world.Read<Health>(entities[7]).Value);
+        world.TrimExcess();
+        Assert.Equal(0, world.PooledChunkCount);
     }
 
     [Fact]
