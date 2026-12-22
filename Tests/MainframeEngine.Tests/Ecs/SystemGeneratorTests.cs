@@ -96,7 +96,7 @@ public sealed class SystemGeneratorTests
     [InlineData("public static partial class S { [System] static void Run(ref Position a, in Position b) { } }", "MFG013", "twice")]
     [InlineData("public static partial class S { [System] static void Run(Entity e) { } }", "MFG013", "[With(typeof(...))]")]
     [InlineData("public static partial class S { [System] static void Run(ref Position p) { } [System] static void Run(ref Velocity v) { } }", "MFG013", "rename one")]
-    [InlineData("public static partial class S { [System] static void Run(ref Name n) { } }", "MFG014", "not an unmanaged struct")]
+    [InlineData("public static partial class S { [System] static void Run(ref Name n) { } }", "MFG014", "its field 'Text' is a string")]
     [InlineData("public static partial class S { [System] static void Run(ref Position p, in Frozen f) { } }", "MFG014", "[With(typeof(Frozen))]")]
     [InlineData("public static partial class S { [System] static void Run(Position p) { } }", "MFG014", "ref T")]
     [InlineData("public static partial class S { [System] static void Run(ref Position p, World world) { } }", "MFG014", "cannot take")]

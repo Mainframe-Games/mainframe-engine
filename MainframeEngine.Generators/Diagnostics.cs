@@ -81,6 +81,16 @@ internal static class Diagnostics
         "[System] parameter '{0}' {1}",
         EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor CapturingLambdaInSystem = new(
+        "MFG015", "Capturing lambda in a system",
+        "The lambda in system '{0}' captures '{1}', which allocates on every call; make it static and pass what it needs, or write the loop out",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor TagWithFields = new(
+        "MFG016", "Tag with data",
+        "Tag '{0}' has the field '{1}', but tags store no data and its value would be lost; remove the field, or remove ITag to make it a component",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
         "MFG013" => InvalidSystem,
