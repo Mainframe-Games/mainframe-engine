@@ -344,4 +344,101 @@ public class ProbeRebakeTests
         Assert.False(volume.Data.Relight!.Valid[inside]);
         tree.Shutdown();
     }
+
+    // #485: a rolling 64 m terrain and a few boxes under a box volume, in a tree.
+    private static (SceneTree Tree, Node3D Root, Terrain3D Terrain) TerrainScene()
+    {
+        var tree = new SceneTree { EditMode = true };
+        var root = new Node3D { Name = "Scene" };
+        var data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16);
+        data.SetHeightsFrom(static (x, z) => 0.5f * MathF.Sin(x * 0.3f) * MathF.Cos(z * 0.2f));
+        var terrain = new Terrain3D { Name = "Terrain", Data = data, Position = new Vector3(-32f, 0f, -32f) };
+        root.AddChild(terrain);
+        var box = new BoxMesh { Size = new Vector3(1f, 2f, 1f) };
+        for (var i = 0; i < 16; i++)
+            root.AddChild(new MeshInstance3D { Mesh = box, Position = new Vector3(-10f + i % 4 * 6f, 1f, -10f + i / 4 * 6f) });
+        tree.Root.AddChild(root);
+        return (tree, root, terrain);
+    }
+
+    [Fact]
+    public void ACaptureWithKeptTerrainCopiesRebakesTheSameProbes()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var (tree, root, terrain) = TerrainScene();
+        var settings = Settings();
+        var cache = new ProbeBakeSceneBuilder.TerrainCache();
+        var before = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        Assert.Equal((1, 1), (cache.Reads, cache.Builds));
+
+        // The tower lands: the next capture reads the meshes again, and neither copies the terrain nor rebuilds its proxy.
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, Position = new Vector3(4f, 2f, 0f) });
+        var kept = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        Assert.Equal((1, 1), (cache.Reads, cache.Builds));
+        var fresh = ProbeBakeSceneBuilder.Capture(root).Replay().Build(); // the path before #485
+        Assert.Equal(fresh.ContentHash, kept.ContentHash);
+
+        var a = ProbeBaker.Bake(before, Grid, settings, null, cancel).Data;
+        var b = ProbeBaker.Bake(before, Grid, settings, null, cancel).Data;
+        Assert.True(a.Coefficients.SequenceEqual(b.Coefficients));
+        foreach (var (probes, scene) in new[] { (a, fresh), (b, kept) })
+        {
+            var rebaker = new ProbeRebaker(probes) { ProbesPerFrame = 32 };
+            Assert.True(rebaker.Mark(LightProbeVolume.RebakeRegion(Tower, Grid)) > 0);
+            rebaker.Begin(scene, settings);
+            Run(rebaker);
+        }
+
+        Assert.True(a.Coefficients.SequenceEqual(b.Coefficients));
+
+        // An edit of the terrain is read again; a moved terrain keeps the copies and rebuilds the proxy.
+        terrain.Data!.SetHeights(new Rect2I(8, 8, 1, 1), [3f]);
+        var edited = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        Assert.Equal((2, 2), (cache.Reads, cache.Builds));
+        Assert.Equal(ProbeBakeSceneBuilder.Capture(root).Replay().Build().ContentHash, edited.ContentHash);
+        Assert.NotEqual(kept.ContentHash, edited.ContentHash);
+        terrain.Position += new Vector3(0f, 1f, 0f);
+        var moved = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        Assert.Equal((2, 3), (cache.Reads, cache.Builds));
+        Assert.Equal(ProbeBakeSceneBuilder.Capture(root).Replay().Build().ContentHash, moved.ContentHash);
+        tree.Shutdown();
+    }
+
+    [Fact]
+    public void RepeatedInvalidatesCopyTheTerrainOnce()
+    {
+        var (tree, root, terrain) = TerrainScene();
+        var volume = new LightProbeVolume
+        {
+            Position = new Vector3(0f, 2.5f, 0f),
+            Size = new Vector3(8f, 4f, 8f),
+            ProbeSpacing = new Vector3(2f),
+            RaysPerProbe = 32,
+            Bounces = 1,
+        };
+        root.AddChild(volume);
+        volume.Bake(cancellation: TestContext.Current.CancellationToken);
+
+        void Rebake()
+        {
+            volume.Invalidate(new Aabb(new Vector3(-1f, 0f, -1f), new Vector3(1f, 2f, 1f)));
+            for (var i = 0; i < 20_000 && volume.IsRebaking; i++)
+            {
+                Thread.Sleep(1);
+                tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+            }
+
+            Assert.False(volume.IsRebaking);
+        }
+
+        // The main thread's capture copies terrain cells once, however many re-bakes follow and however large the terrain.
+        for (var i = 0; i < 3; i++)
+            Rebake();
+        Assert.Equal(3, volume.Rebaker!.WorkSetsCompleted);
+        Assert.Equal((1, 1), (volume.RebakeTerrain!.Reads, volume.RebakeTerrain.Builds));
+        terrain.Data!.SetHeights(new Rect2I(30, 30, 1, 1), [1f]);
+        Rebake();
+        Assert.Equal((2, 2), (volume.RebakeTerrain.Reads, volume.RebakeTerrain.Builds));
+        tree.Shutdown();
+    }
 }

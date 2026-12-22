@@ -38,6 +38,12 @@ internal readonly record struct VolumetricFogSettings(
     /// </summary>
     public float? StartHeight { get; init; }
 
+    /// <summary>
+    /// How much of the analytic fog's light (its colour per direction, without the sun scatter) each step adds (#486,
+    /// <see cref="WorldEnvironment.VolumetricFogAnalyticLight"/>): 0..1, 0 without the analytic fog.
+    /// </summary>
+    public float AnalyticLight { get; init; }
+
     /// <summary><see cref="StartHeight"/> for the shaders: <see cref="float.MaxValue"/> without one (every camera is below it).</summary>
     public float PackedStartHeight => StartHeight ?? float.MaxValue;
 
@@ -321,7 +327,7 @@ internal sealed unsafe class VolumetricFogEffect() : PostEffect("volumetric fog"
         Emission = new Vector4(settings.Emission * settings.Density, settings.Anisotropy),
         Ray = new Vector4(settings.Length, settings.DetailSpread, StepsFor(settings.Quality), frame is { } f ? f % 64 : -1f),
         Height = new Vector4(settings.Height, settings.HeightDensity, settings.AmbientInject, settings.PackedStartHeight),
-        Noise = new Vector4(1f / settings.NoiseScale, settings.NoiseStrength, ScaleFor(settings.Quality), 0f),
+        Noise = new Vector4(1f / settings.NoiseScale, settings.NoiseStrength, ScaleFor(settings.Quality), settings.AnalyticLight),
         Sizes = new Vector4(march.Width, march.Height, scene.Width, scene.Height),
     };
 
@@ -503,7 +509,7 @@ internal sealed unsafe class VolumetricFogEffect() : PostEffect("volumetric fog"
         /// <see cref="float.MaxValue"/> without one).</summary>
         public Vector4 Height;
 
-        /// <summary>x = 1 / noise scale (1/m), y = noise strength.</summary>
+        /// <summary>x = 1 / noise scale (1/m), y = noise strength, z = scene pixels per march texel, w = analytic light (#486).</summary>
         public Vector4 Noise;
 
         /// <summary>xy = the march's size, zw = the scene's (pixels).</summary>

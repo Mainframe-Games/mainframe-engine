@@ -419,6 +419,15 @@ probes.Invalidate(building.WorldBounds); // placed, removed or moved: call for t
   instead of stalling one. Regions invalidated meanwhile wait for the next capture. With a background bake running the
   re-bake waits for it; a volume without data ignores the call (its first bake sees the geometry). `Rebaked` fires when
   every region is done; `IsRebaking` says one is pending.
+- **The capture** (#485) walks the scene's nodes each time (transforms and mesh references: 0.8 ms for 4 000
+  instances) but copies the terrain only once: the volume keeps the copies of its heights, splat cells and water, and
+  the height-field proxy built from them, in a `ProbeBakeSceneBuilder.TerrainCache` between re-bakes. The copies are
+  read again when `TerrainData.Version` moved (every terrain edit bumps it), the proxy is rebuilt when the copies, the
+  terrain's position or its material's colours changed, and a new bake or leaving the tree drops the cache. Before, each
+  re-bake copied and rebuilt every cell: with a 2 048 m terrain at 1 m, 18 ms on the main thread and 151 MB of
+  large-object garbage a call (the heap floated up to 900 MB above its live size between collections); now 0.7 ms and
+  4 MB, for 146 MB kept while the volume re-bakes (`ProbeRebakeCaptureMeasurement`, run by hand). The first re-bake still
+  pays the copy. Meshes are not cached: their proxies are rebuilt on the task each time (5 KB a box mesh).
 - **The passes** are the bake's on the work set: sky visibility and validity (the same rays per probe as a full bake),
   the fix-up of probes now inside geometry from their six neighbours (every probe outside the set counts as filled),
   then `Bounces` bounce passes whose nearest-probe lookups read the volume's current probes, so the set converges with
