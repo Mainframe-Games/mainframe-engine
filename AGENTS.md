@@ -156,7 +156,7 @@ repo's `just forest` runs `Forest Demo.app`).
   gates); navigation's async queries run on it; see `docs/engine/jobs.md`
 - `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; phase 0,
   nothing uses it yet): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
-  structural and refused while a query iterates), `Archetype`s of 16 KB native struct-of-arrays `Chunk`s, `Query` /
+  structural and refused while a query iterates), `Archetype`s of native struct-of-arrays `Chunk`s (16 KB, then 128 KB), `Query` /
   `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
   recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); per-column change ticks per
   chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:

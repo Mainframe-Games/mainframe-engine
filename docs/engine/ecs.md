@@ -3,7 +3,7 @@
 ## Purpose
 
 The data-oriented core that 2.0 moves the engine onto ([ECS migration](../proposals/ecs-migration.md)): entities are
-handles, components are plain structs stored in contiguous 16 KB chunks, and code reads them as columns. This page
+handles, components are plain structs stored in contiguous chunks of 16 or 128 KB, and code reads them as columns. This page
 describes what is built. So far that is the storage core, command buffers, change ticks, and systems with their
 schedules (phase 0, issues [#356](https://github.com/Mainframe-Games/mainframe-engine/issues/356),
 [#357](https://github.com/Mainframe-Games/mainframe-engine/issues/357) and
@@ -71,7 +71,7 @@ world.IsAlive(ball);                               // false, also after the inde
 | `Schedules` | `Src/Ecs/Systems/Schedules.cs` | A world's systems: `Add`, `Run(schedule)`, `Describe(schedule)`, `Count(schedule)` |
 | `EcsSystem`, `SystemAccess` | `Src/Ecs/Systems/EcsSystem.cs` | One system and its declared access; what the generator emits |
 | `Res<T>`, `ResMut<T>` | `Src/Ecs/Systems/Resources.cs` | A system's access to a world resource; `World.SetResource`, `Resource<T>`, `HasResource<T>` |
-| `Archetype`, `Chunk` | `Src/Ecs/Archetype.cs` | Internal: the layout of one component set, and one 16 KB block of it |
+| `Archetype`, `Chunk` | `Src/Ecs/Archetype.cs` | Internal: the layout of one component set, and one 16 or 128 KB block of it |
 
 ## Storage
 
@@ -81,14 +81,17 @@ world.IsAlive(ball);                               // false, also after the inde
 - **An archetype** is one set of component types. An entity is in exactly one archetype; adding or removing a component
   moves its row to another one, copying the components both have. The archetype a move leads to is cached per
   component, so a repeated move looks nothing up.
-- **A chunk** is 16 KB of native memory, aligned to 64 bytes, laid out as struct-of-arrays: the entity handles first,
-  then one column per component, each aligned for its type. The capacity is whatever fits: 1,365 entities for one
-  4-byte component, 512 for a 12-byte position and a 12-byte velocity.
+- **A chunk** is a block of native memory, aligned to 64 bytes, laid out as struct-of-arrays: the entity handles first,
+  then one column per component, each aligned for its type.
+- **Two chunk sizes.** An archetype's first eight chunks are 16 KB, the ones after them 128 KB. A loop over many entities
+  needs long columns: on an M5, 1M entities in 16 KB chunks took about 50% longer than in 128 KB ones
+  ([ECS comparison](ecs-comparison.md)). Small archetypes keep small chunks, so a world with many of them wastes little. The
+  capacity is whatever fits: 1,365 entities with one 4-byte component in 16 KB, about eight times as many in 128 KB.
 - **Tags** (`ITag`) have no column and take no room. Because changing a tag moves the entity, state that flips often is
   a `bool` or bitmask field instead.
 - **Chunks stay full.** A removed row is filled with the last row of the archetype's last chunk, so every chunk but the
   last is full and a loop over an archetype never meets a hole. An emptied chunk goes to the world's pool and is reused
-  by any archetype (all chunks are the same size); `TrimExcess` frees the pool.
+  by any archetype, at the same size; `TrimExcess` frees the pool.
 - **Handles.** The world keeps one record per entity index: its chunk, its row and its generation. A despawn raises the
   generation and puts the index on a free list, so an old handle fails `IsAlive`, and `Get` on it throws, even after
   the index is reused.
@@ -101,6 +104,9 @@ A query matches archetypes, not entities: it keeps the list of archetypes that h
 none of its `Without` ones, and extends the list when the world gets a new archetype. `world.Query<A, B>()` returns the
 same object for the same filter in any order, without allocating after the first call. `QueryBuilder` adds exclusions
 and more than four components: `world.QueryBuilder().With<Position>().Without<Static>().Build()`.
+
+`foreach` blocks structural changes until it ends, which costs a very tight loop written inside it about 15% on an M5.
+Systems do not pay that; elsewhere, put such a loop in a method of its own that takes the spans.
 
 `foreach` visits the chunks that hold at least one entity. Row `i` of every column belongs to `chunk.Entities[i]`.
 `Column<T>` throws when the chunk's entities have no `T` (name the component in the query, or use `TryGetColumn<T>`
@@ -161,7 +167,7 @@ world.AdvanceChangeTick();             // after each system, so a later write is
   the data changed.
 - **Rows count as changes.** A row added to a chunk, or moved into a freed row by a despawn or an archetype move,
   stamps every column of that chunk: its data at some row is new.
-- **Granularity is the chunk**, not the entity: one write marks up to 16 KB of rows as changed. Readers that need the
+- **Granularity is the chunk**, not the entity: one write marks up to 128 KB of rows as changed. Readers that need the
   exact entities compare values.
 - The clock is 32 bits and comparisons survive its wrap, as long as a system runs at least once every 2 billion ticks.
   The scheduler (#358) will advance it after each system; until then, the caller does.
@@ -258,7 +264,8 @@ was added:
 
 The systems between two sync points are one fixed job graph (`JobGraph`, [Jobs](jobs.md#scheduler)) that is replayed
 every run: a system starts as soon as the systems it waits for have finished, and is split on the job workers into runs
-of chunks, four per thread (claiming 16 KB chunks one by one cost a cheap system more than its work).
+of rows, four per thread. The unit is a 16 KB chunk or an eighth of a 128 KB one (claiming them one by one cost a cheap
+system more than its work), so a per-chunk system can get a large chunk in pieces.
 A system that records commands or writes a resource runs its chunks in order on one thread instead, so the entities it
 spawns and the resource it leaves behind do not depend on thread timing. Rows cannot move between sync points. At a
 sync point the command buffers are applied in system order.
@@ -283,7 +290,7 @@ recording and applying commands once a buffer has reached its working size
 (`CommandsTests.RecordingAndApplyingAllocateNothingOnceWarm`), and running schedules
 (`SchedulesTests.ASteadyFrameAllocatesNothing`: 600 frames on three workers, the workers' allocations counted).
 What allocates, once: a new archetype, a new query, growth of the entity table, and a new chunk when the pool is empty
-(a small object plus 16 KB of native memory).
+(a small object plus its native memory).
 
 ## Tests
 
