@@ -69,8 +69,22 @@ internal static class Diagnostics
         "'{0}' declares {1} [Replicated] members; a type may declare at most 64 (move some to a base or child node)",
         NetCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private const string EcsCategory = "MainframeEngine.Ecs";
+
+    public static readonly DiagnosticDescriptor InvalidSystem = new(
+        "MFG013", "Invalid [System] method",
+        "[System] method '{0}' {1}",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidSystemParameter = new(
+        "MFG014", "Invalid [System] parameter",
+        "[System] parameter '{0}' {1}",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
+        "MFG013" => InvalidSystem,
+        "MFG014" => InvalidSystemParameter,
         "MFG007" => InvalidReplicated,
         "MFG008" => InvalidRpc,
         "MFG009" => TooManyReplicated,
