@@ -214,6 +214,9 @@ internal sealed partial class JoltBackend3D : IDisposable
     // Jolt takes c · Δt off a velocity in a step; this c leaves e^(−d·Δt) of it, as damping does at any step rate.
     private static float Damping(float perSecond, float delta) => (1f - MathF.Exp(-perSecond * delta)) / delta;
 
+    /// <summary>Wakes the body and what is within 5 cm of it.</summary>
+    public void WakeNeighbours(BodyRecord3D record) => _world.WakeNeighbours(record.Jolt!.Id);
+
     private void Send(JoltBody3D body)
     {
         body.Settings.Friction = body.Friction;

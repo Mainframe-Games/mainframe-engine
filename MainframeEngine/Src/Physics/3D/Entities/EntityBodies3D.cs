@@ -53,6 +53,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _space = space;
         _backend = space.Backend;
         _query = world.Query<Body3D, Collider3D, LocalTransform>();
+        _triggers = world.Query<Trigger3D, Collider3D, LocalTransform>();
         _characters = world.QueryBuilder().With<Character3D>().With<BodyVelocity3D>().With<Body3D>().With<Collider3D>().With<LocalTransform>().Without<Parent>().Build();
         _characterJob = new CharacterJob(this);
         world.AdvanceChangeTick(); // the tick before the first step is one that something can be newer than
@@ -61,10 +62,12 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     /// <summary>The bodies of entities in the space.</summary>
     public int Count => _count;
 
-    /// <summary>Whether a world has any: cheap enough to ask at every step.</summary>
+    /// <summary>Whether a world has any, or a trigger: cheap enough to ask at every step.</summary>
     public static bool AnyIn(World world)
     {
         foreach (var chunk in world.Query<Body3D, Collider3D, LocalTransform>())
+            return chunk.Count > 0;
+        foreach (var chunk in world.Query<Trigger3D, Collider3D, LocalTransform>())
             return chunk.Count > 0;
         return false;
     }
@@ -203,6 +206,12 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
             {
                 if (given.Body.Layer != body.Layer || given.Body.Mask != body.Mask)
                     _backend.SetFilter(slot, body.Layer, body.Mask);
+                if (given.Body.ReportsContacts != body.ReportsContacts)
+                {
+                    _reportingChanged = true;
+                    _backend.WakeNeighbours(slot); // touches are noticed in a step, and what sleeps takes part in none
+                }
+
                 given.Body = body;
                 settings = true;
             }
@@ -313,6 +322,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         var shape = ShapeOf(entity, collider, place.Scale, motion == JoltMotion.Dynamic || character);
         _given[slot] = new Given { Body = body, Collider = collider, Scale = place.Scale, Shape = shape, Attached = attached, Character = character, DrivenAt = -1 };
         _count++;
+        _reportingChanged |= body.ReportsContacts;
 
         var desc = _backend.Describe(slot, body, motion, shape, _delta);
         desc.Position = place.Position;
@@ -331,6 +341,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
 
     private void Remove(int slot)
     {
+        _reportingChanged |= _given[slot].Body.ReportsContacts;
         _backend.RemoveBody(slot);
         _given[slot] = default;
         _count--;
