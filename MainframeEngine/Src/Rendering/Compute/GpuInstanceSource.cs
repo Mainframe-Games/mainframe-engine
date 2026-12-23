@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// Write the list and the count in a <see cref="ComputeStage.BeforeShadows"/> pass: the engine copies the count into its
 /// draw arguments right after that stage. The count is the kernel's own (an append counter): reset it each frame before
 /// appending, and keep it at most <c>Instances.Count</c>. Instances are in world space (the node's transform does not
-/// apply) and carry the node's <see cref="GeometryInstance3D.ObjectId"/> for picking. The buffers belong to the caller.
+/// apply), wherever the camera is, and carry the node's <see cref="GeometryInstance3D.ObjectId"/> for picking. The buffers belong to the caller.
 /// </remarks>
 public sealed class GpuInstanceSource
 {

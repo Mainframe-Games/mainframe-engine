@@ -1023,13 +1023,13 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         _vpMapped = _vpBuffer.MappedPointer;
         _vpBuffer.MappedSpan.Clear();
 
-        // Binding 0 = dynamic UBO (vertex stage): one PassUniforms per sub-pass, selected by the dynamic offset.
+        // Binding 0 = dynamic UBO (the vertex stage; a game's spatial shaders read the render origin in the fragment stage too): one PassUniforms per sub-pass, selected by the dynamic offset.
         var binding = new DescriptorSetLayoutBinding
         {
             Binding = 0,
             DescriptorType = DescriptorType.UniformBufferDynamic,
             DescriptorCount = 1,
-            StageFlags = ShaderStageFlags.VertexBit,
+            StageFlags = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit,
         };
         var layoutInfo = new DescriptorSetLayoutCreateInfo
         {

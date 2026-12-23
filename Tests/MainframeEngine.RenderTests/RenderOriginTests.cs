@@ -41,6 +41,9 @@ public class RenderOriginTests
     [InlineData("clouds", 10, 0.5)]
     [InlineData("clouds-volumetric", 20, 0.5)]
     [InlineData("volumetric-fog", 30, 0.5)]
+    [InlineData("spatial-shaders", 20, 0.5)] // a game's shaders, with patterns that read places in the world
+    [InlineData("spatial-globals", 20, 0.5)] // a place in the world in a global parameter
+    [InlineData("gpu-instances", 20, 0.5)] // instances a game's compute pass writes in the world
     public void AWholeSceneLooksTheSameWithARenderOrigin(string scene, int frame, double maxPercent)
     {
         var none = new Dictionary<string, string>();

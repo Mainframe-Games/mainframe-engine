@@ -3,7 +3,7 @@
 module mainframe_surface_spatial;
 
 /// What vertex() reads and writes. Spaces are model space (world space with [worldVertexCoords]); in the shadow passes
-/// "view space" is world space (viewMatrix is the identity).
+/// "view space" has the axes of the world (viewMatrix only moves).
 public struct SurfaceVertex
 {
     /// The position; write it to displace the vertex (in every pass, so shadows and depth follow).
@@ -62,7 +62,7 @@ public struct SurfaceVertex
     public float time;
 };
 
-/// What fragment() reads and writes. Positions and normals are view space (world space in the shadow passes).
+/// What fragment() reads and writes. Positions and normals are view space (the axes of the world in the shadow passes).
 public struct SurfaceFragment
 {
     /// The fragment's position.

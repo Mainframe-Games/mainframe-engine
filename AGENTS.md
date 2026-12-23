@@ -128,7 +128,8 @@ repo's `just forest` runs `Forest Demo.app`).
 - Render origin (#440, ADR 0323, `docs/rendering/render-origin.md`): `Rendering/RenderOrigin.cs`; whatever is written for a shader
   is relative to `World3D.RenderOrigin` (`FrameContext.Origin`), CPU code stays in node coordinates;
   shader patterns fixed to the world put it back (`originToWorld`, `renderOriginUv` in `include/frame.slang`); `RENDER_ORIGIN=1024,-2048` runs any render test
-  with one. Off until every consumer subtracts it
+  with one. Game surface shaders and compute passes keep world coordinates: `SurfaceShaderCompiler` and
+  `Mesh/InstancesRelative.vk.comp` convert
 - Rendering features (G6, `docs/rendering/rendering-features.md`): mesh levels of detail (ADR 0245: `MeshLod` in
   `Rendering/Resources/Mesh.cs`, `Rendering/Meshes/LodSelection.cs`, authored `_LODn` import in
   `Resources/Import/ModelLods.cs`), forward decals (ADR 0246: `Scene/Nodes3D/Decal.cs`, `Rendering/Meshes/DecalSelection.cs`

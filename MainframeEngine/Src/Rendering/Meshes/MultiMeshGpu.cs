@@ -47,6 +47,13 @@ internal sealed unsafe class MultiMeshGpu
     private uint[] _written = [];
     private bool _argsWritten;
 
+    // The source's lists relative to the render origin, while there is one (RecordRelative): what the draws bind then.
+    private readonly GpuBuffer?[] _relative = new GpuBuffer?[2]; // the instances, last frame's instances
+    private readonly GpuBuffer?[] _lists = new GpuBuffer?[2]; // what each is a copy of
+    private DescriptorPool _relativePool;
+    private readonly DescriptorSet[] _relativeSets = new DescriptorSet[2 * IVulkanContext.MaxFramesInFlight];
+    private ComputeKernel? _relativeKernel;
+
     public MultiMeshGpu(IVulkanContext ctx)
     {
         _ctx = ctx;
@@ -80,7 +87,8 @@ internal sealed unsafe class MultiMeshGpu
     /// Takes a GPU source's buffers (created on <paramref name="compute"/>'s device if no pass has yet) and sizes the
     /// commands for <paramref name="mesh"/>. Returns false when there is nothing to draw: a disposed buffer, empty bounds, a count index past the counts.
     /// </summary>
-    public bool UpdateGpu(GpuInstanceSource source, MeshGpu mesh, ComputeScheduler compute)
+    /// <remarks>With an <paramref name="origin"/> the draws bind copies relative to it, which <see cref="RecordRelative"/> fills.</remarks>
+    public bool UpdateGpu(GpuInstanceSource source, MeshGpu mesh, ComputeScheduler compute, Vector3 origin = default)
     {
         if (_gpu is null)
             Invalidate(); // the transforms' own buffer goes
@@ -93,6 +101,15 @@ internal sealed unsafe class MultiMeshGpu
         source.PreviousInstances?.Realize(compute);
         Instances = source.Instances.Buffer;
         PreviousInstances = source.PreviousInstances?.Buffer;
+        _origin = origin;
+        if (origin != Vector3.Zero)
+        {
+            Instances = Relative(0, Instances);
+            PreviousInstances = Relative(1, PreviousInstances);
+        }
+        else if (_relative[0] is not null)
+            ReleaseRelative();
+
         _counts = source.Counts.Buffer;
         _countIndex = (uint)source.CountIndex;
         _mesh = mesh;
@@ -110,6 +127,76 @@ internal sealed unsafe class MultiMeshGpu
         }
 
         return mesh.Surfaces.Length > 0;
+    }
+
+    // The copy of `list` the draws bind, as large as the list.
+    private GpuBuffer? Relative(int which, GpuBuffer? list)
+    {
+        _lists[which] = list;
+        if (list is not null && _relative[which]?.Size == list.Size)
+            return _relative[which];
+        _relative[which]?.Dispose();
+        return _relative[which] = list is null
+            ? null
+            : GpuBuffer.Create(_ctx, list.Size, BufferUsageFlags.StorageBufferBit | BufferUsageFlags.VertexBufferBit, GpuMemoryUsage.DeviceLocal);
+    }
+
+    private void ReleaseRelative()
+    {
+        for (var i = 0; i < _relative.Length; i++)
+        {
+            _relative[i]?.Dispose();
+            _relative[i] = _lists[i] = null;
+        }
+
+        if (_relativeKernel is not null)
+            _relativeKernel.ReleasePool(_relativePool);
+        _relativeKernel = null;
+        _relativePool = default;
+    }
+
+    /// <summary>Whether <see cref="RecordRelative"/> has something to copy this frame.</summary>
+    public bool IsRelative => _relative[0] is not null;
+
+    /// <summary>
+    /// Copies the lists the game's passes wrote, in the world's coordinates, to the ones the draws bind, relative to the render
+    /// origin (docs/rendering/render-origin.md). <paramref name="kernel"/> (Mesh/InstancesRelative.vk.comp) is bound; compute work
+    /// around it is ordered by the caller.
+    /// </summary>
+    public void RecordRelative(ComputeKernel kernel, CommandBuffer cb)
+    {
+        if (_relativeKernel is null)
+        {
+            _relativeKernel = kernel;
+            _relativePool = kernel.CreatePool(_relativeSets.Length);
+            for (var i = 0; i < _relativeSets.Length; i++)
+                _relativeSets[i] = kernel.AllocateSet(_relativePool);
+        }
+
+        for (var which = 0; which < _relative.Length; which++)
+        {
+            if (_relative[which] is not { } relative || _lists[which] is not { } list)
+                continue;
+            var set = _relativeSets[_ctx.FrameSlot * 2 + which]; // no frame in flight reads this slot's
+            kernel.WriteSet(set, [list.Handle, _counts!.Handle, relative.Handle]); // the game may have resized any of them
+            var capacity = (uint)(list.Size / MeshInstanceData.Size);
+            kernel.BindSet(cb, set);
+            kernel.Push(cb, new RelativePush(new Vector4(_origin, 0f), capacity, _countIndex));
+            var groups = (capacity + 63) / 64;
+            _ctx.Vk.CmdDispatch(cb, Math.Min(groups, RelativeRow), (groups + RelativeRow - 1) / RelativeRow, 1);
+        }
+    }
+
+    private const uint RelativeRow = 32768; // InstancesRelative.vk.comp's kGroupsPerRow
+
+    /// <summary>The push block of Mesh/InstancesRelative.vk.comp.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly struct RelativePush(Vector4 origin, uint capacity, uint countIndex)
+    {
+        public readonly Vector4 Origin = origin;
+        public readonly uint Capacity = capacity;
+        public readonly uint CountIndex = countIndex;
+        public readonly ulong Pad;
     }
 
     /// <summary>
@@ -242,6 +329,7 @@ internal sealed unsafe class MultiMeshGpu
         if (_gpu is null)
             Instances?.Dispose(); // a GPU source's buffers belong to its owner
         Instances = null;
+        ReleaseRelative();
         _spare?.Dispose();
         _spare = null;
         Indirect?.Dispose();

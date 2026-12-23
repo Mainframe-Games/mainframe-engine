@@ -25,7 +25,7 @@ public enum RenderOriginCase
 
 /// <summary>
 /// #440: the same scene in different places of the world, to look the same in each: batched and moving meshes, a multimesh, Blinn-Phong
-/// and PBR, everything with a renderer of its own (Spine, text, particles, decals, lines, gizmos, the grid), and a shadowed sun, spot and point light beside clustered ones. Every position is a multiple of 1/64 m, which a float
+/// and PBR, a game's own shaders, everything with a renderer of its own (Spine, text, particles, decals, lines, gizmos, the grid), and a shadowed sun, spot and point light beside clustered ones. Every position is a multiple of 1/64 m, which a float
 /// still has 50 km out, so all differences come from rendering.
 /// </summary>
 public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
@@ -118,6 +118,17 @@ public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
         scene.AddChild(new SpineNode { Name = "Spine", Folder = "Assets/Models/Spine/SpineBoy", Animation = "idle", Position = new Vector3(4.5f, 0f, 6f), SpineScale = 0.005f });
         scene.AddChild(new Decal { Name = "Decal", Position = new Vector3(2f, 0f, 7f), Size = new Vector3(3f, 1f, 3f), TextureAlbedo = Checks() });
         // Particles in world coordinates move in steps of 4 mm at 50 km, on the CPU already, so those cases keep them local.
+        // Whatever a game's shader reads is in the world, but the mesh does not go through those coordinates.
+        var surface = Plain(120, 150, 210);
+        surface.NextPass = new ShaderMaterial { Shader = Shader.Load(ContentPaths.Resolve("Assets/Shaders/spatial_rim.slang")) };
+        scene.AddChild(new MeshInstance3D { Name = "Rim", Position = new Vector3(-6.5f, 1f, 7f), Mesh = new SphereMesh(), MaterialOverride = surface });
+        scene.AddChild(new MeshInstance3D
+        {
+            Name = "GameShader",
+            Position = new Vector3(7.5f, 1f, 7f),
+            Mesh = new SphereMesh(),
+            MaterialOverride = new ShaderMaterial { Shader = Shader.Load(ContentPaths.Resolve("Assets/Shaders/spatial_two_sided.slang")) },
+        });
         scene.AddChild(new GpuParticles3D
         {
             Name = "Particles",

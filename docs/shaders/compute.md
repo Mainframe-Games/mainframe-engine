@@ -158,7 +158,8 @@ multimesh.GpuInstances = new GpuInstanceSource(visible, counts, countIndex: 0)
 - **The list** is `MeshInstanceData` (84 bytes, 21 words: the world matrix, the object id, `INSTANCE_CUSTOM` as four
   halves, `INSTANCE_ID`, the decal mask). Bind it in the kernel as `RWStructuredBuffer<uint>` and write 21 words per
   instance: std430 would pad a struct holding a `float4x4` to 96 bytes. Instances are in world space (the node's
-  transform does not apply); write the node's `ObjectId` for picking. The list must be created with
+  transform does not apply; more than 1 km out the engine draws a copy relative to its
+  [render origin](../rendering/render-origin.md)); write the node's `ObjectId` for picking. The list must be created with
   `GpuBufferUsage.Vertex`.
 - **The count** is element `countIndex` of a `GpuStorageBuffer<uint>`, any layout (several levels' counters in one
   buffer, or a counter inside a larger record). The kernel owns it: reset it each frame before appending (a clear pass,

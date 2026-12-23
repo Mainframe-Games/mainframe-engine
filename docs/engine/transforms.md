@@ -117,8 +117,8 @@ Vector3 toShip = position - cameraPosition;                     // exact to micr
 - **Nodes** are relative to `World3D.OriginCell`, which is (0, 0, 0) unless a game sets it before it places nodes far out. They do not
   change cells by themselves. `Node3D.GlobalWorldPosition` has the cell too.
 
-Rendering does not read cells yet: that comes with the render origin, the next part of
-[#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440).
+The renderer draws nodes far from the origin without jitter ([render origin](../rendering/render-origin.md)). It draws nodes only, and
+so does not read the cells of entities yet.
 
 ## Nodes
 
@@ -147,7 +147,7 @@ var flame = tree.World.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTr
 
 - Attaching or detaching one entity builds the whole index again.
 - `Commands` cannot despawn a tree yet; call `Hierarchy.Despawn` between schedules.
-- Drawing nodes and entities far from the origin, come with the render origin (#440).
+- Entities without a node are not drawn yet.
 
 ## See also
 
