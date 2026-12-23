@@ -203,6 +203,9 @@ public sealed partial class PhysicsSpace3D
     private bool _retryPendingJoints;
     private long _jointSequence;
 
+    // Joints are made of Jitter2 constraints and reach its world themselves (ADR 0342).
+    private Jitter2.World JointWorld => _backend.World;
+
     /// <summary>Joints in the space (created or waiting for their bodies).</summary>
     public int JointCount => _joints.Count;
 
@@ -266,7 +269,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>Torque (N·m) the joint applied in the last substep.</summary>
     internal float GetJointTorque(JointRecord3D record) => record.HasJoint ? record.AngularImpulse() / SubstepDelta : 0f;
 
-    private float SubstepDelta => _delta / _world.SubstepCount;
+    private float SubstepDelta => _delta / JointWorld.SubstepCount;
 
     // A body changed between static, kinematic and dynamic: Jitter2 drops constraints with no dynamic body, so its
     // joints are re-created from their frames at the next flush (or wait until a body is dynamic again).
@@ -303,7 +306,7 @@ public sealed partial class PhysicsSpace3D
         record.A?.Joints?.Remove(record);
         record.B?.Joints?.Remove(record);
         if (!_disposed)
-            record.RemoveConstraints(_world);
+            record.RemoveConstraints(JointWorld);
         record.ForgetConstraints();
         record.A = record.B = null;
         record.Disabled = false;
@@ -353,8 +356,8 @@ public sealed partial class PhysicsSpace3D
             return;
         }
 
-        var bodyA = a?.Body ?? _world.NullBody;
-        var bodyB = b?.Body ?? _world.NullBody;
+        var bodyA = a?.JitterBody ?? JointWorld.NullBody;
+        var bodyB = b?.JitterBody ?? JointWorld.NullBody;
         if (!record.HasFrames || !ReferenceEquals(record.FramedA, a?.Node) || !ReferenceEquals(record.FramedB, b?.Node))
         {
             // Captured as soon as both bodies are there, even if the joint must wait (below): the authored pose is the
@@ -383,7 +386,7 @@ public sealed partial class PhysicsSpace3D
         catch (ArgumentException e)
         {
             // Degenerate data (a zero axis, a non-finite pose): the joint stays pending until something changes.
-            record.RemoveConstraints(_world);
+            record.RemoveConstraints(JointWorld);
             record.ForgetConstraints();
             LogOnce(record, $"[Physics] Joint '{node.Name}' is invalid ({e.Message}); not created.");
             return;
@@ -446,7 +449,7 @@ public sealed partial class PhysicsSpace3D
         {
             case null:
                 return false; // not in the tree (yet): wait
-            case PhysicsBody3D { Record: { Body: not null } found } when ReferenceEquals(found.Space, this):
+            case PhysicsBody3D { Record: { HasBody: true } found } when ReferenceEquals(found.Space, this):
                 body = found;
                 return true;
             case PhysicsBody3D { Record: null }:
@@ -498,7 +501,7 @@ public sealed partial class PhysicsSpace3D
 
     // ---- collision exclusion ----------------------------------------------------------------------------------------
 
-    private static void SetExclusion(JointRecord3D record, bool exclude)
+    private void SetExclusion(JointRecord3D record, bool exclude)
     {
         if (record.Excluding == exclude)
             return;
@@ -514,8 +517,10 @@ public sealed partial class PhysicsSpace3D
             a.Excluded = With(a.Excluded, b);
             b.Excluded = With(b.Excluded, a);
             // Resting contacts survive filter changes: drop them so the pair separates now (as layer changes do).
-            a.Body?.ClearContactCache();
-            b.Body?.ClearContactCache();
+            if (a.HasBody)
+                _backend.OnExcluded(a);
+            if (b.HasBody)
+                _backend.OnExcluded(b);
         }
         else
         {
@@ -553,7 +558,7 @@ public sealed partial class PhysicsSpace3D
 
     internal BallSocket CreateBallSocket(JointRecord3D record)
     {
-        var socket = _world.CreateConstraint<BallSocket>(record.BodyA!, record.BodyB!);
+        var socket = JointWorld.CreateConstraint<BallSocket>(record.BodyA!, record.BodyB!);
         socket.Initialize(record.BodyA!.Position);
         ref var data = ref socket.Data;
         data.LocalAnchor1 = record.FramePositionA.ToJ();
@@ -564,7 +569,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>A hinge about <paramref name="axis"/> (joint space); angles are measured from the authored pose.</summary>
     internal HingeAngle CreateHingeAngle(JointRecord3D record, Vector3 axis)
     {
-        var hinge = _world.CreateConstraint<HingeAngle>(record.BodyA!, record.BodyB!);
+        var hinge = JointWorld.CreateConstraint<HingeAngle>(record.BodyA!, record.BodyB!);
         hinge.Initialize(WorldAxisB(record, axis), AngularLimit.Full);
         ref var data = ref hinge.Data;
         data.Axis = Vector3.Transform(axis, record.FrameRotationB).ToJ();
@@ -574,7 +579,7 @@ public sealed partial class PhysicsSpace3D
 
     internal AngularMotor CreateAngularMotor(JointRecord3D record, Vector3 axis)
     {
-        var motor = _world.CreateConstraint<AngularMotor>(record.BodyA!, record.BodyB!);
+        var motor = JointWorld.CreateConstraint<AngularMotor>(record.BodyA!, record.BodyB!);
         motor.Initialize(WorldAxisB(record, axis));
         ref var data = ref motor.Data;
         data.LocalAxis1 = Vector3.Transform(axis, record.FrameRotationA).ToJ();
@@ -585,7 +590,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>A cone limit on <paramref name="axis"/> (joint space): the angle between the axis on A and on B.</summary>
     internal ConeLimit CreateConeLimit(JointRecord3D record, Vector3 axis)
     {
-        var cone = _world.CreateConstraint<ConeLimit>(record.BodyA!, record.BodyB!);
+        var cone = JointWorld.CreateConstraint<ConeLimit>(record.BodyA!, record.BodyB!);
         var world = WorldAxisB(record, axis);
         cone.Initialize(world, world, new AngularLimit(JAngle.FromRadian(0f), JAngle.FromRadian(MathF.PI / 4)));
         ref var data = ref cone.Data;
@@ -597,7 +602,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>A twist limit about <paramref name="axis"/> (joint space), measured from the authored pose.</summary>
     internal TwistAngle CreateTwistAngle(JointRecord3D record, Vector3 axis)
     {
-        var twist = _world.CreateConstraint<TwistAngle>(record.BodyA!, record.BodyB!);
+        var twist = JointWorld.CreateConstraint<TwistAngle>(record.BodyA!, record.BodyB!);
         var world = WorldAxisB(record, axis);
         twist.Initialize(world, world, AngularLimit.Full);
         ref var data = ref twist.Data;
@@ -609,7 +614,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>Locks the relative rotation at the authored one.</summary>
     internal FixedAngle CreateFixedAngle(JointRecord3D record)
     {
-        var fixedAngle = _world.CreateConstraint<FixedAngle>(record.BodyA!, record.BodyB!);
+        var fixedAngle = JointWorld.CreateConstraint<FixedAngle>(record.BodyA!, record.BodyB!);
         fixedAngle.Initialize();
         fixedAngle.Data.Q0 = record.RestRotation.ToJ();
         return fixedAngle;
@@ -618,7 +623,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>B's anchor stays on the line through A's anchor along <paramref name="axis"/> (joint space, fixed in A).</summary>
     internal PointOnLine CreatePointOnLine(JointRecord3D record, Vector3 axis)
     {
-        var line = _world.CreateConstraint<PointOnLine>(record.BodyA!, record.BodyB!);
+        var line = JointWorld.CreateConstraint<PointOnLine>(record.BodyA!, record.BodyB!);
         var anchor = record.BodyA!.Position;
         line.Initialize(WorldAxisB(record, axis), anchor, anchor, LinearLimit.Full);
         ref var data = ref line.Data;
@@ -630,7 +635,7 @@ public sealed partial class PhysicsSpace3D
 
     internal LinearMotor CreateLinearMotor(JointRecord3D record, Vector3 axis)
     {
-        var motor = _world.CreateConstraint<LinearMotor>(record.BodyA!, record.BodyB!);
+        var motor = JointWorld.CreateConstraint<LinearMotor>(record.BodyA!, record.BodyB!);
         var world = WorldAxisB(record, axis);
         motor.Initialize(world, world);
         ref var data = ref motor.Data;
@@ -642,7 +647,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>The distance between the two anchors, limited (<see cref="SetDistanceLimit"/>); no limit until set.</summary>
     internal DistanceLimit CreateDistanceLimit(JointRecord3D record)
     {
-        var distance = _world.CreateConstraint<DistanceLimit>(record.BodyA!, record.BodyB!);
+        var distance = JointWorld.CreateConstraint<DistanceLimit>(record.BodyA!, record.BodyB!);
         var anchor = record.BodyA!.Position;
         distance.Initialize(anchor, anchor + JVector.UnitX, LinearLimit.Full);
         ref var data = ref distance.Data;
@@ -671,16 +676,16 @@ public sealed partial class PhysicsSpace3D
         var b = record.FramePositionB.ToJ();
         var frameA = record.FrameRotationA.ToJ();
         var frameB = record.FrameRotationB.ToJ();
-        record.SixDofLinear = _world.CreateConstraint<SixDofLinear>(record.BodyA!, record.BodyB!);
+        record.SixDofLinear = JointWorld.CreateConstraint<SixDofLinear>(record.BodyA!, record.BodyB!);
         ref var linear = ref record.SixDofLinear.Data;
         (linear.LocalAnchor1, linear.LocalAnchor2, linear.LocalFrame1) = (a, b, frameA);
-        record.SixDofAngular = _world.CreateConstraint<SixDofAngular>(record.BodyA!, record.BodyB!);
+        record.SixDofAngular = JointWorld.CreateConstraint<SixDofAngular>(record.BodyA!, record.BodyB!);
         ref var angular = ref record.SixDofAngular.Data;
         (angular.LocalFrame1, angular.LocalFrame2) = (frameA, frameB);
-        record.SixDofLinearDrive = _world.CreateConstraint<SixDofLinearDrive>(record.BodyA!, record.BodyB!);
+        record.SixDofLinearDrive = JointWorld.CreateConstraint<SixDofLinearDrive>(record.BodyA!, record.BodyB!);
         ref var linearDrive = ref record.SixDofLinearDrive.Data;
         (linearDrive.LocalAnchor1, linearDrive.LocalAnchor2, linearDrive.LocalFrame1) = (a, b, frameA);
-        record.SixDofAngularDrive = _world.CreateConstraint<SixDofAngularDrive>(record.BodyA!, record.BodyB!);
+        record.SixDofAngularDrive = JointWorld.CreateConstraint<SixDofAngularDrive>(record.BodyA!, record.BodyB!);
         ref var angularDrive = ref record.SixDofAngularDrive.Data;
         (angularDrive.LocalFrame1, angularDrive.LocalFrame2) = (frameA, frameB);
     }
@@ -688,7 +693,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>An active-ragdoll drive (ADR 0235): off until <see cref="BoneDrive3D.Drive"/> gives it a target.</summary>
     internal PoseDrive CreatePoseDrive(JointRecord3D record)
     {
-        var drive = _world.CreateConstraint<PoseDrive>(record.BodyA!, record.BodyB!);
+        var drive = JointWorld.CreateConstraint<PoseDrive>(record.BodyA!, record.BodyB!);
         drive.Data.TargetRotation = JQuaternion.Identity;
         return drive;
     }
@@ -806,7 +811,7 @@ public sealed partial class PhysicsSpace3D
     {
         if (_breakable.Count == 0)
             return;
-        var substep = delta / _world.SubstepCount;
+        var substep = delta / JointWorld.SubstepCount;
         for (var i = _breakable.Count - 1; i >= 0; i--)
         {
             var joint = _breakable[i];
