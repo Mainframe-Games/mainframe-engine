@@ -519,11 +519,17 @@ public sealed partial class SceneTree
             var processStart = System.Diagnostics.Stopwatch.GetTimestamp();
             using (EngineMarkers.Process.Auto())
                 RunProcess(processTime);
+            if (!Paused && !EditMode)
+                RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
             ProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(processStart).TotalSeconds;
             using (EngineMarkers.Deferred.Auto())
                 FlushDeferredMaybeGuarded();
             using (EngineMarkers.TransformSync.Auto())
+            {
+                PostUpdateWorld(processTime.DeltaTime);
                 FlushTransformNotifications();
+                RunSchedule(Ecs.Schedule.Extract, processTime.DeltaTime);
+            }
 
             var frameServers = Servers.FrameServers;
             var frameMarkers = Servers.FrameServerMarkers;
@@ -662,6 +668,8 @@ public sealed partial class SceneTree
 
         // TimeScale 0: no game time passes, so the physics servers don't step. In edit mode only a running simulation
         // steps them, and they step only its spaces (G7.5).
+        if (!paused && !editMode && delta > 0f)
+            RunSchedule(Ecs.Schedule.FixedUpdate, delta);
         if (!paused && (!editMode || _runningSimulations > 0) && delta > 0f)
         {
             var fixedServers = Servers.FixedStepServers;
@@ -1103,6 +1111,8 @@ public sealed partial class SceneTree
             AddToGroup(group.Name, node);
         if (node is ITransformNotifiable notifiable)
             notifiable.OnEnteredTree();
+        if (_nodeEntities is not null && node is Node3D node3D)
+            _nodeEntities.Add(node3D);
         MarkStructureChanged();
         NodeAdded?.Invoke(node);
     }
@@ -1110,6 +1120,8 @@ public sealed partial class SceneTree
     internal void OnNodeExited(Node node)
     {
         _nodesById.Remove(node.Id);
+        if (_nodeEntities is not null && node is Node3D node3D)
+            _nodeEntities.Remove(node3D);
         _process.Remove(node);
         _physics.Remove(node);
         _input.Remove(node);
@@ -1194,6 +1206,7 @@ public sealed partial class SceneTree
         Root.Free();
         _timers.Clear();
         _transformQueue.Clear();
+        DisposeWorld();
         _shutDown = true;
         Localization.Tr.Untrack(this);
     }
