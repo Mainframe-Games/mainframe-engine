@@ -335,6 +335,25 @@ MovementSystems.AddSystems(Tree!.Schedules);
 `Res<ScheduleTime>` has the seconds the running schedule advances by. `FixedUpdate` and `Update` stand still while the tree is
 paused and in edit mode. Nodes and entities share transforms: [Transforms in the ECS](transforms.md#nodes).
 
+### Countdowns
+
+`Countdown` is the `Timer` node for an entity, with the same rules, and times out in the same frames:
+
+```csharp
+Countdowns.AddSystems(tree.Schedules);                         // counts in Update
+world.Spawn(new Countdown(0.5f), new Turret());                // new Countdown(3f, oneShot: true) stops after the first
+
+[System(Schedule.Update)]
+static void Fire(in Countdown countdown, ref Turret turret) { if (countdown.TimedOut) turret.Shots++; }
+```
+
+`TimedOut` is true for one step, so every system that runs once a frame sees each timeout once, whether it runs before the count or after it. An
+entity has one `Countdown`; for a second one, or one on the fixed tick, put it in a field of a component of the game and call
+`Advance(delta)` from a system.
+
+What else has entities: [sounds](../audio/audio.md#emitters-as-entities), [paths](../navigation/navigation.md#paths-of-entities) and
+[avoidance](../navigation/navigation.md#avoidance-of-entities), [followers](../navigation/paths.md#followers-as-entities).
+
 ## Allocation
 
 Steady-state use allocates nothing on the managed heap: iterating queries, `Get`/`Set`, spawning into existing
