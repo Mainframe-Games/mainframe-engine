@@ -166,12 +166,12 @@ internal sealed class LocomotionCrowd : IJobChunk
         {
             _cameraFrame = _tree.ProcessFrames;
             _viewport = viewport;
-            var camera = viewport.ActiveCamera3D;
+            var camera = viewport.ViewCamera;
             _hasCamera = camera is not null;
             if (camera is not null)
             {
-                _camera = camera.GlobalPosition;
-                _frustum = camera.GetFrustum();
+                _camera = camera.Eye;
+                _frustum = camera.ViewFrustum();
             }
         }
 

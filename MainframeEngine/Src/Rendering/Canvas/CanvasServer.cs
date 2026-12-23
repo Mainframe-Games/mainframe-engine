@@ -178,7 +178,7 @@ public sealed class CanvasServer : IFrameServer
             frame.Append(_groupItems, entry.Modulate, entry.Transform, entry.Transform.AffineInverse(), entry.Lights.Count > 0 ? entry.Lights : null, entry.LightBase);
         }
 
-        if (sub is not null || viewport.ActiveCamera3D is null)
+        if (sub is not null || viewport.ViewCamera is null)
         {
             // A 2D sub-viewport's debug lines and gizmos (z ignored) over its canvas, then the overlay lines and gizmos; the render server only
             // draws (and clears) the lines of 3D views. A root viewport without a 3D camera (a 2D game) draws them here

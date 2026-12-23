@@ -115,7 +115,7 @@ public sealed partial class AudioServer : IFrameServer
     private Transform2D _canvasTransform2D = Transform2D.Identity;
     private Vector2 _screenSize2D;
     private bool _listenerInitialized;
-    private Node? _listenerSource;
+    private object? _listenerSource;
 
     private AudioServer(AudioOutput output, AudioBusLayout layout, SceneTree? tree, in AudioOptions options)
     {
@@ -866,13 +866,13 @@ public sealed partial class AudioServer : IFrameServer
     private void UpdateListener(float delta)
     {
         Transform3D listener;
-        Node? source = null;
+        object? source = null;
         if (_currentListener is { } node && node.IsInsideTree)
         {
             listener = node.GlobalTransform;
             source = node;
         }
-        else if (Tree?.Root.ActiveCamera3D is { } camera)
+        else if (Tree?.Root.ViewCamera is { } camera)
         {
             listener = camera.GlobalTransform;
             source = camera;
