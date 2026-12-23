@@ -37,19 +37,92 @@ internal readonly record struct LabelLayout
     public Vector2 Offset { get; init; }
 }
 
-/// <summary>
-/// The glyph quads of one label, of a <see cref="Label3D"/> or of an entity with a <see cref="Ecs.TextLabel"/>: laid out again only when the text, the
-/// layout or the locale changes.
-/// </summary>
-internal sealed class LabelRun
+/// <summary>A text broken into lines and placed around its origin, in pixels with Y down: again only when the text, the layout or the locale changes.</summary>
+internal sealed class LabelBlock
 {
     private static Font? _defaultFont;
-    private readonly List<GlyphQuad> _quads = [];
     private readonly List<string> _lines = [];
     private string? _text;
     private LabelLayout _layout;
     private string? _locale;
     private int _fallbacks = -1;
+    private Font _font = null!;
+    private Vector2 _corner;
+    private float _width;
+    private float _lineHeight;
+
+    /// <summary>The lines as last laid out.</summary>
+    public IReadOnlyList<string> Lines => _lines;
+
+    /// <summary>Lays <paramref name="text"/> out, unless it is as before.</summary>
+    /// <returns>Whether it is new.</returns>
+    public bool Update(string text, in LabelLayout layout)
+    {
+        var fallbacks = LocaleFallbackFonts.Current;
+        var locale = Localization.Tr.CurrentLocale;
+        if (_fallbacks == fallbacks.Count && ReferenceEquals(_locale, locale) && string.Equals(_text, text, StringComparison.Ordinal) && _layout == layout)
+            return false;
+        (_text, _layout, _locale, _fallbacks) = (text, layout, locale, fallbacks.Count);
+        _lines.Clear();
+        if (text.Length == 0)
+            return true;
+
+        var font = _font = layout.Font ?? (_defaultFont ??= Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(Label3D.DefaultFontPath))));
+        if (layout.Uppercase)
+            text = text.ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+        TextLayout.BreakLines(font, text, layout.FontSize, layout.Width, layout.Autowrap, _lines, fallbacks);
+
+        // The block: the widest line (or Width when wrapping), the lines' height with their spacing.
+        _width = 0f;
+        foreach (var line in _lines)
+            _width = MathF.Max(_width, font.MeasureLine(line, layout.FontSize, fallbacks));
+        if (layout.Autowrap != AutowrapMode.Off && layout.Width > 0f)
+            _width = layout.Width;
+        _lineHeight = font.GetHeight(layout.FontSize);
+        var height = _lines.Count * _lineHeight + Math.Max(0, _lines.Count - 1) * layout.LineSpacing;
+        _corner = new Vector2(
+            layout.HorizontalAlignment switch
+            {
+                HorizontalAlignment.Center => -MathF.Round(_width / 2),
+                HorizontalAlignment.Right => -_width,
+                _ => 0f,
+            },
+            layout.VerticalAlignment switch
+            {
+                VerticalAlignment.Center => -MathF.Round(height / 2),
+                VerticalAlignment.Bottom => -height,
+                _ => 0f,
+            }) + layout.Offset;
+        return true;
+    }
+
+    /// <summary>The glyphs of all lines, as an outline or, with <paramref name="outlineSize"/> 0, as the text itself.</summary>
+    public void Place(int outlineSize, Vector2 shift, List<GlyphQuad> quads)
+    {
+        var fallbacks = LocaleFallbackFonts.Current;
+        for (var i = 0; i < _lines.Count; i++)
+        {
+            var line = _lines[i];
+            if (line.Length == 0)
+                continue;
+            var width = _font.MeasureLine(line, _layout.FontSize, fallbacks);
+            var x = _layout.HorizontalAlignment switch
+            {
+                HorizontalAlignment.Center => MathF.Round((_width - width) / 2),
+                HorizontalAlignment.Right => _width - width,
+                _ => 0f,
+            };
+            var baseline = new Vector2(_corner.X + x, _corner.Y + i * (_lineHeight + _layout.LineSpacing) + _font.GetAscent(_layout.FontSize)) + shift;
+            _font.Layout(line, baseline, _layout.FontSize, outlineSize, quads, fallbacks);
+        }
+    }
+}
+
+/// <summary>The glyph quads of one label in the 3D world, of a <see cref="Label3D"/> or of an entity with a <see cref="Ecs.TextLabel"/>.</summary>
+internal sealed class LabelRun
+{
+    private readonly LabelBlock _block = new();
+    private readonly List<GlyphQuad> _quads = [];
     private TextGlyph[] _glyphs = [];
     private int _count;
 
@@ -60,7 +133,7 @@ internal sealed class LabelRun
     public Aabb Bounds { get; private set; }
 
     /// <summary>The lines as last laid out.</summary>
-    public IReadOnlyList<string> Lines => _lines;
+    public IReadOnlyList<string> Lines => _block.Lines;
 
     /// <summary>Goes up whenever <see cref="Glyphs"/> change.</summary>
     public int Version { get; private set; }
@@ -72,74 +145,24 @@ internal sealed class LabelRun
     /// <returns>Whether the glyphs are new.</returns>
     public bool Update(string text, in LabelLayout layout)
     {
-        var fallbacks = LocaleFallbackFonts.Current;
-        var locale = Localization.Tr.CurrentLocale;
-        if (_fallbacks == fallbacks.Count && ReferenceEquals(_locale, locale) && string.Equals(_text, text, StringComparison.Ordinal) && _layout == layout)
+        // The offset is +Y up like Sprite3D's.
+        if (!_block.Update(text, layout with { Offset = layout.Offset * new Vector2(1f, -1f) }))
             return false;
-        (_text, _layout, _locale, _fallbacks) = (text, layout, locale, fallbacks.Count);
-        _lines.Clear();
         _count = 0;
-        Bounds = default;
         Version++;
-        if (text.Length == 0)
-            return true;
-
-        var font = layout.Font ?? (_defaultFont ??= Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(Label3D.DefaultFontPath))));
-        if (layout.Uppercase)
-            text = text.ToUpper(System.Globalization.CultureInfo.CurrentCulture);
-        TextLayout.BreakLines(font, text, layout.FontSize, layout.Width, layout.Autowrap, _lines, fallbacks);
-
-        // The block: the widest line (or Width when wrapping), the lines' height with their spacing.
-        var blockWidth = 0f;
-        foreach (var line in _lines)
-            blockWidth = MathF.Max(blockWidth, font.MeasureLine(line, layout.FontSize, fallbacks));
-        if (layout.Autowrap != AutowrapMode.Off && layout.Width > 0f)
-            blockWidth = layout.Width;
-        var lineHeight = font.GetHeight(layout.FontSize);
-        var blockHeight = _lines.Count * lineHeight + Math.Max(0, _lines.Count - 1) * layout.LineSpacing;
-        var corner = new Vector2(
-            layout.HorizontalAlignment switch
-            {
-                HorizontalAlignment.Center => -MathF.Round(blockWidth / 2),
-                HorizontalAlignment.Right => -blockWidth,
-                _ => 0f,
-            },
-            layout.VerticalAlignment switch
-            {
-                VerticalAlignment.Center => -MathF.Round(blockHeight / 2),
-                VerticalAlignment.Bottom => -blockHeight,
-                _ => 0f,
-            });
-
         var bounds = Aabb.Empty;
         if (layout.OutlineSize > 0)
-            Add(font, layout, corner, lineHeight, blockWidth, fallbacks, layout.OutlineSize, ref bounds);
-        Add(font, layout, corner, lineHeight, blockWidth, fallbacks, 0, ref bounds);
+            Add(layout.PixelSize, layout.OutlineSize, ref bounds);
+        Add(layout.PixelSize, 0, ref bounds);
         Bounds = bounds.IsEmpty ? default : bounds;
         return true;
     }
 
     // The lines once, as an outline or as the text itself.
-    private void Add(Font font, in LabelLayout layout, Vector2 corner, float lineHeight, float blockWidth, IReadOnlyList<Font> fallbacks, int outlineSize, ref Aabb bounds)
+    private void Add(float pixelSize, int outlineSize, ref Aabb bounds)
     {
         _quads.Clear();
-        for (var i = 0; i < _lines.Count; i++)
-        {
-            var line = _lines[i];
-            if (line.Length == 0)
-                continue;
-            var width = font.MeasureLine(line, layout.FontSize, fallbacks);
-            var x = layout.HorizontalAlignment switch
-            {
-                HorizontalAlignment.Center => MathF.Round((blockWidth - width) / 2),
-                HorizontalAlignment.Right => blockWidth - width,
-                _ => 0f,
-            };
-            // Pixels, Y down from the label; the offset is +Y up like Sprite3D's.
-            var baseline = new Vector2(corner.X + x + layout.Offset.X, corner.Y + i * (lineHeight + layout.LineSpacing) + font.GetAscent(layout.FontSize) - layout.Offset.Y);
-            font.Layout(line, baseline, layout.FontSize, outlineSize, _quads, fallbacks);
-        }
-
+        _block.Place(outlineSize, Vector2.Zero, _quads);
         if (_glyphs.Length < _count + _quads.Count)
             Array.Resize(ref _glyphs, Math.Max(_glyphs.Length * 2, _count + _quads.Count));
         var atlas = 1f / Font.AtlasPageSize;
@@ -148,7 +171,7 @@ internal sealed class LabelRun
             var r = quad.Rect;
             var s = quad.Source;
             // Pixel Y down → label space Y up (x0, bottom, x1, top); UVs top-left (u0, v0) to bottom-right (u1, v1).
-            var rect = new Vector4(r.Position.X, -r.End.Y, r.End.X, -r.Position.Y) * layout.PixelSize;
+            var rect = new Vector4(r.Position.X, -r.End.Y, r.End.X, -r.Position.Y) * pixelSize;
             bounds = bounds.Merge(new Aabb(new Vector3(rect.X, rect.Y, 0), new Vector3(rect.Z, rect.W, 0)));
             _glyphs[_count++] = new TextGlyph(rect, new Vector4(s.Position.X, s.Position.Y, s.End.X, s.End.Y) * atlas, quad.Page, outlineSize > 0);
         }

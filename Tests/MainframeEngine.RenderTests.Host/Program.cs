@@ -126,6 +126,7 @@ RenderTestGame game = options.Scene switch
     "polygon2d-skin" => new Polygon2DSkinScene(options),
     "animated-sprite" => new AnimatedSpriteScene(options),
     "sprite-order" => new SpriteOrderScene(options),
+    "canvas-parts" => new CanvasPartsScene(options),
     "navigation" => new NavigationScene(options),
     "tiles" => new TilesScene(options),
     "tiles-seam" => new TilesScene(options, seam: true),

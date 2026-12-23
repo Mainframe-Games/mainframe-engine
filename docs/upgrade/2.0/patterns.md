@@ -36,6 +36,9 @@ then.
 | `AnimatedSprite2D` | [`SpriteAnimator`](../../2d/sprites-of-entities.md#animation) beside the `Sprite` | A system writes the animation's name; signals are events | `mfe scene upgrade` |
 | `Camera2D` | [`CameraView2D`](../../2d/sprites-of-entities.md#camera); the mouse on the canvas through `CanvasView` | Moves once a frame, after transforms; no `DragHorizontalOffset` | `mfe scene upgrade` |
 | `CanvasLayer` | `DrawOrder.Layer`; an entity to move what is on it | None, but for `FollowViewportEnabled`, which has no counterpart | `mfe scene upgrade` |
+| `OnDraw` of a `Node2D` | A [`CanvasDrawing`](../../2d/sprites-of-entities.md#drawings) class with the same `OnDraw`, shown by a `Drawing` | Its properties do not redraw it: call `QueueRedraw` | |
+| `Polygon2D`, `Label2D` | `Drawing` with a `PolygonDrawing`; [`TextLabel`](../../2d/sprites-of-entities.md#text) with a `LabelStyle` | No skeleton for polygons; centred text may be a pixel off | `mfe scene upgrade` |
+| `PointLight2D`, `CanvasModulate`, `CanvasEnvironment` | [`CanvasLight`](../../2d/sprites-of-entities.md#lights); `SceneEnvironment.Canvas` | The tint is for layer 0 only | `mfe scene upgrade` |
 | `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
 | `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` has no counterpart | `mfe scene upgrade` |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |

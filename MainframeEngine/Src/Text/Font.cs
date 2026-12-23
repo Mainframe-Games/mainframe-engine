@@ -235,10 +235,10 @@ public sealed class Font : Resource
     }
 
     /// <summary>
-    /// Draws one line on <paramref name="item"/> with its baseline starting at <paramref name="position"/> (Godot's
+    /// Adds one line to <paramref name="list"/> with its baseline starting at <paramref name="position"/> (Godot's
     /// <c>draw_string</c>; <paramref name="outline"/> &gt; 0 draws <c>draw_string_outline</c>'s stroke instead).
     /// </summary>
-    internal void Draw(CanvasItem item, Vector2 position, string text, HorizontalAlignment alignment, float width, int fontSize, int outline, Vector4 modulate)
+    internal void Draw(CanvasDrawList list, Vector2 position, string text, HorizontalAlignment alignment, float width, int fontSize, int outline, Vector4 modulate)
     {
         if (string.IsNullOrEmpty(text) || fontSize <= 0)
             return;
@@ -257,7 +257,7 @@ public sealed class Font : Resource
         _drawScratch.Clear();
         Layout(text, new Vector2(x, position.Y), fontSize, outline, _drawScratch);
         foreach (var quad in _drawScratch)
-            item.DrawTextureRectRegion(quad.Page, quad.Rect, quad.Source, modulate);
+            CanvasPrimitives.TextureRectRegion(list, quad.Page, quad.Rect, quad.Source, modulate, transpose: false);
         _drawScratch.Clear();
     }
 
