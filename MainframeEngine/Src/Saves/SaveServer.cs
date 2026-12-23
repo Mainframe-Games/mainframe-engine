@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 
 namespace MainframeEngine;
 
@@ -52,8 +53,7 @@ public sealed partial class SaveServer : IFrameServer
     private readonly SceneTree? _tree;
     private readonly Lock _storageLock = new();
     private readonly object _queueLock = new(); // a monitor: Flush waits on it
-    private readonly BlockingCollection<Job> _jobs = [];
-    private Thread? _worker; // its own: when the pool is busy, the save of a game that closes would come too late
+    private readonly Channel<Job> _jobs = Channel.CreateUnbounded<Job>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Dictionary<string, SaveJob> _pendingSaves = new(StringComparer.Ordinal); // not started, by slot (_queueLock)
     private readonly HashSet<Job> _active = [];                                                // queued or running (_queueLock)
     private readonly ConcurrentQueue<Job> _completions = new();
@@ -87,6 +87,7 @@ public sealed partial class SaveServer : IFrameServer
         _tree = tree;
         _onCaptured = OnFrameCaptured;
         UpgradeLegacyFiles();
+        _ = Task.Run(RunWorkerAsync);
     }
 
     // Saves written before ADR 0249 are slot.msave (and its .tmp, .bakN and .corrupt-… copies): renamed once to .mfsave, so
@@ -296,7 +297,7 @@ public sealed partial class SaveServer : IFrameServer
         if (waitsForFrame)
             _awaitingThumbnail.Add(job);
         else
-            Enqueue(job);
+            _jobs.Writer.TryWrite(job);
 
         return waiter.Task;
     }
@@ -465,7 +466,7 @@ public sealed partial class SaveServer : IFrameServer
             _active.Add(job);
         }
 
-        Enqueue(job);
+        _jobs.Writer.TryWrite(job);
         return job.Waiter.Task;
     }
 
@@ -776,7 +777,7 @@ public sealed partial class SaveServer : IFrameServer
         {
             lock (_queueLock)
                 job.AwaitingFrame = false;
-            Enqueue(job);
+            _jobs.Writer.TryWrite(job);
         }
 
         _awaitingThumbnail.Clear();
@@ -841,7 +842,7 @@ public sealed partial class SaveServer : IFrameServer
         if (!Flush(DisposeFlushTimeout))
             Log.Warning($"[Saves] Queued saves did not finish within {DisposeFlushTimeout.TotalSeconds:0} s of closing.");
         _disposed = true;
-        _jobs.CompleteAdding();
+        _jobs.Writer.TryComplete();
         DisposeCloud();
         DrainCompletions();
         Job[] unfinished;
@@ -876,44 +877,39 @@ public sealed partial class SaveServer : IFrameServer
 
     private void RaiseSaved(in SaveResult result) => Saved?.Invoke(result);
 
-    private void Enqueue(Job job)
+    private async Task RunWorkerAsync()
     {
-        _jobs.Add(job);
-        if (_worker is not null)
-            return;
-        _worker = new Thread(RunWorker) { Name = "Saves", IsBackground = true };
-        _worker.Start();
-    }
-
-    private void RunWorker()
-    {
-        foreach (var job in _jobs.GetConsumingEnumerable())
+        var reader = _jobs.Reader;
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
         {
-            if (job is SaveJob save)
+            while (reader.TryRead(out var job))
             {
+                if (job is SaveJob save)
+                {
+                    lock (_queueLock)
+                    {
+                        save.Started = true;
+                        if (_pendingSaves.TryGetValue(save.Slot, out var pending) && ReferenceEquals(pending, save))
+                            _pendingSaves.Remove(save.Slot);
+                    }
+                }
+
+                try
+                {
+                    job.Run(this);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    Log.Error($"[Saves] The save worker failed: {e}");
+                    job.Fail(e);
+                }
+
+                PostCompletion(job);
                 lock (_queueLock)
                 {
-                    save.Started = true;
-                    if (_pendingSaves.TryGetValue(save.Slot, out var pending) && ReferenceEquals(pending, save))
-                        _pendingSaves.Remove(save.Slot);
+                    _active.Remove(job);
+                    Monitor.PulseAll(_queueLock);
                 }
-            }
-
-            try
-            {
-                job.Run(this);
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                Log.Error($"[Saves] The save worker failed: {e}");
-                job.Fail(e);
-            }
-
-            PostCompletion(job);
-            lock (_queueLock)
-            {
-                _active.Remove(job);
-                Monitor.PulseAll(_queueLock);
             }
         }
     }

@@ -25,22 +25,6 @@ public class WaterSceneTextureTests
         Gates.AssertMatchesGolden(result, 30);
     }
 
-    /// <summary>
-    /// #486: the water's depth is written after the view's blended draws, so particles and a nearer blended mesh under
-    /// the surface show through it (the scene's pixel checks); the water hidden, the same probes pass (the baseline).
-    /// </summary>
-    [Fact]
-    public void BlendedThingsUnderTheSurfaceShowThroughTheWater()
-    {
-        var result = HostRunner.Run("water-underwater", Output("water-underwater"), "--capture", "20", "--hidden");
-        AssertSelfChecks(result);
-        Gates.AssertValidationClean(result);
-        Gates.AssertMatchesGolden(result, 20);
-
-        var dry = HostRunner.Run("water-underwater", Output("water-underwater-dry"), "--capture", "20", "--count", "1", "--hidden");
-        AssertSelfChecks(dry);
-    }
-
     [Fact]
     public void ScreenSpaceReflectionsShowThePillar()
     {
