@@ -209,10 +209,6 @@ internal sealed class MeshViewDraws
     /// <summary>Casting surfaces culled for each pass from <see cref="World"/> (0 when casters were not collected).</summary>
     public int CasterCount;
 
-    /// <summary>The bounds of each slice's casters (<see cref="RenderCulling.CopyCasterBounds"/>) while <see cref="World"/> is at this version.</summary>
-    public Aabb[] CasterSlices = [];
-    public int CasterWorldVersion;
-
     /// <summary>Union of the casters' world bounds (cascades pull their near plane back to it).</summary>
     public Aabb CasterBounds = Aabb.Empty;
 
@@ -1162,7 +1158,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         };
         _prepared.Add(view);
         view.World = world.RenderWorld;
-        view.RowVersion = view.World.RowVersion;
         view.Lens = pass.Lens;
         if (AsksEveryNode)
         {
@@ -1173,6 +1168,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         else
         {
             Extract(world);
+            view.RowVersion = view.World.RowVersion;
             AddInstances(world.RenderWorld, pass);
         }
 
@@ -1205,7 +1201,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     {
         var render = world.RenderWorld;
         var frame = CurrentFrame;
-        if (render.CheckedFrame != frame || !ReferenceEquals(render.Renderer, this))
+        var first = render.CheckedFrame != frame;
+        if (first || !ReferenceEquals(render.Renderer, this))
         {
             render.CheckedFrame = frame;
             if (!ReferenceEquals(render.Renderer, this) || render.ChainGeneration != Material.ChainGeneration)
@@ -1224,12 +1221,16 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var number = (uint)(frame >> 16);
         var moves = number - render.ReadFrame <= 1;
         render.ReadFrame = number;
-        if (render.DirtyCount == 0)
-            return;
-        foreach (var node in render.TakeDirty())
-            if (!Refresh(render, node, number, moves))
-                render.MarkDirty(node);
-        render.FinishDirty();
+        if (render.DirtyCount > 0)
+        {
+            foreach (var node in render.TakeDirty())
+                if (!Refresh(render, node, number, moves))
+                    render.MarkDirty(node);
+            render.FinishDirty();
+        }
+
+        if (first)
+            render.MoveToAreas(); // later in the frame, the views before refer to the rows
     }
 
     // Reads a node into its columns; false when it has to be read again next frame (its resources are not there yet).

@@ -106,11 +106,10 @@ internal struct RenderRange
 /// from its chunk and is not touched itself.
 /// </summary>
 /// <remarks>
-/// All instances share one archetype, so rows are in the order the nodes entered, with the last row taking a removed
-/// one's place: the order <see cref="World3D.Geometry"/> has.
+/// All instances have the same components. Rows are grouped by area; in one, the last row takes a removed one's place.
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "World3D has no end of its own; the ECS world's finalizer frees the chunks with it.")]
-internal sealed class RenderWorld
+internal sealed partial class RenderWorld
 {
     private readonly World _entities = new();
     private readonly Query _instances;
@@ -169,6 +168,8 @@ internal sealed class RenderWorld
     public void Remove(GeometryInstance3D node)
     {
         var index = _entities.Read<RenderInstance>(node.RenderEntity).Node;
+        if (_entities.GroupOf(node.RenderEntity) is { } area)
+            Leave(area);
         _entities.Despawn(node.RenderEntity);
         node.RenderEntity = default;
         Version++;
@@ -243,5 +244,6 @@ internal sealed class RenderWorld
         current = model;
         _entities.Get<RenderBounds>(node.RenderEntity).World = bounds;
         _entities.Get<RenderRange>(node.RenderEntity) = range;
+        CheckArea(node.RenderEntity, bounds);
     }
 }

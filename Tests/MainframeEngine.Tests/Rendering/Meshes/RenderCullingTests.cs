@@ -3,7 +3,12 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
 /// <summary>#362: culling in slices on the workers finds and places what a plain loop over the rows does.</summary>
-public sealed class RenderCullingTests : IDisposable
+public sealed class RenderCullingTests() : RenderCullingCases(size: 200f, areas: false);
+
+/// <summary>#441: the same in a world of 1.2 km whose chunks hold one area each, so that whole chunks are skipped.</summary>
+public sealed class RenderCullingInAreasTests() : RenderCullingCases(size: 1200f, areas: true);
+
+public abstract class RenderCullingCases : IDisposable
 {
     private const int Count = 9_000;
     private const int Sets = 5;
@@ -17,6 +22,10 @@ public sealed class RenderCullingTests : IDisposable
     private readonly JobScheduler _jobs = new(0, "Culling test");
     private readonly RenderCulling _culling;
     private readonly List<Item> _items = [];
+    private readonly List<MeshInstance3D> _nodes = [];
+    private readonly Random _random = new(362);
+    private readonly float _size;
+    private readonly bool _areas;
 
     // Sets 0 and 1 have one surface, 2 has two (one casts), 3 levels of detail, 4 is blended.
     private static RenderSetInfo Info(int set) => set switch
@@ -27,48 +36,86 @@ public sealed class RenderCullingTests : IDisposable
         _ => new RenderSetInfo { Draws = [[]], Casters = [[]], Levels = 1 },
     };
 
-    public RenderCullingTests()
+    protected RenderCullingCases(float size, bool areas)
     {
+        _size = size;
+        _areas = areas;
         _culling = new RenderCulling(_jobs);
         for (var set = 0; set < Sets; set++)
             _culling.SetInfo(set, Info(set));
-        var random = new Random(362);
         for (var i = 0; i < Count; i++)
         {
             var node = new MeshInstance3D();
             _world.Add(node);
-            var model = Matrix4x4.CreateTranslation((random.NextSingle() - 0.5f) * 200f, random.NextSingle() * 5f, (random.NextSingle() - 0.5f) * 200f);
-            var bounds = new Aabb(-Vector3.One, Vector3.One).Transform(model);
-            var flags = random.Next(10) switch
-            {
-                0 => RenderInstanceFlags.None,
-                1 => RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame,
-                2 or 3 => RenderInstanceFlags.Visible | RenderInstanceFlags.Ready,
-                _ => RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows,
-            };
-            var range = new RenderRange { LodBias = 1f, MaxScale = 1f, WholeEnd = float.PositiveInfinity };
-            if (random.Next(4) == 0)
-            {
-                flags |= RenderInstanceFlags.HasRange;
-                range.End = 60f;
-                if (random.Next(2) == 0)
-                {
-                    flags |= RenderInstanceFlags.Fades;
-                    range.WholeEnd = 50f;
-                }
-            }
-
-            var set = random.Next(Sets);
-            _world.Write(node, model, bounds, range, 1, moves: false);
-            ref var instance = ref _world.Instance(node);
-            instance.Set = set;
-            instance.Flags = flags;
-            instance.CasterLod = (ShadowCasterLod)random.Next(3);
-            _items.Add(new Item(set, model, bounds, range, flags, instance.CasterLod, instance.ObjectId));
+            _nodes.Add(node);
+            _items.Add(null!);
+            Place(i);
         }
+
+        if (areas)
+            _world.MoveToAreas();
     }
 
-    public void Dispose() => _jobs.Dispose();
+    // Puts a node somewhere with something to draw. With areas, half of the world has neither ranges nor nodes to ask, and in a part all
+    // have ranges: the chunks that can be skipped.
+    private void Place(int index)
+    {
+        var random = _random;
+        var node = _nodes[index];
+        var model = Matrix4x4.CreateTranslation((random.NextSingle() - 0.5f) * _size, random.NextSingle() * 5f, (random.NextSingle() - 0.5f) * _size);
+        var asks = !_areas || model.M41 > 0f && model.M43 > 0f;
+        var allRanged = _areas && model.M41 > 0f && model.M43 < 0f;
+        var bounds = new Aabb(-Vector3.One, Vector3.One).Transform(model);
+        var flags = random.Next(10) switch
+        {
+            0 => RenderInstanceFlags.None,
+            1 when asks => RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame,
+            1 or 2 or 3 => RenderInstanceFlags.Visible | RenderInstanceFlags.Ready,
+            _ => RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows,
+        };
+        var range = new RenderRange { LodBias = 1f, MaxScale = 1f, WholeEnd = float.PositiveInfinity };
+        if (asks && random.Next(4) == 0 || allRanged)
+        {
+            flags |= RenderInstanceFlags.HasRange;
+            range.End = 60f;
+            if (random.Next(2) == 0)
+            {
+                flags |= RenderInstanceFlags.Fades;
+                range.WholeEnd = 50f;
+            }
+        }
+
+        var set = random.Next(Sets);
+        _world.Write(node, model, bounds, range, 1, moves: false);
+        ref var instance = ref _world.Instance(node);
+        instance.Set = set;
+        instance.Flags = flags;
+        instance.CasterLod = (ShadowCasterLod)random.Next(allRanged && model.M43 < -_size / 4f ? 2 : 3);
+        _items[index] = new Item(set, model, bounds, range, flags, instance.CasterLod, instance.ObjectId);
+    }
+
+    /// <summary>Some instances go elsewhere, some leave, and the areas follow in one of two frames.</summary>
+    private void Change(int repeat)
+    {
+        for (var i = 0; i < 300; i++)
+            Place(_random.Next(_items.Count));
+        for (var i = 0; i < 50; i++)
+        {
+            var index = _random.Next(_items.Count);
+            _world.Remove(_nodes[index]);
+            _nodes.RemoveAt(index);
+            _items.RemoveAt(index);
+        }
+
+        if (_areas && repeat % 2 == 0)
+            _world.MoveToAreas();
+    }
+
+    public void Dispose()
+    {
+        _jobs.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     private static CullLens Lens()
     {
@@ -110,7 +157,7 @@ public sealed class RenderCullingTests : IDisposable
     {
         _jobs.WorkerCount = workers;
         var lens = Lens();
-        for (var repeat = 0; repeat < 3; repeat++)
+        for (var repeat = 0; repeat < 4; repeat++)
         {
             var seen = _items.Where(i => IsDrawn(i) && !IsFading(i, lens.CameraPosition)).ToList();
             var inView = seen.Where(i => InRange(i, lens.CameraPosition) && lens.Frustum.Intersects(i.Bounds)).ToList();
@@ -132,6 +179,7 @@ public sealed class RenderCullingTests : IDisposable
             Assert.Equal(casters.Count, _culling.CasterCount);
             Assert.Equal(casters.Aggregate(Aabb.Empty, (box, i) => box.Merge(i.Bounds)), _culling.CasterBounds);
             _culling.Release();
+            Change(repeat);
         }
     }
 
@@ -145,8 +193,6 @@ public sealed class RenderCullingTests : IDisposable
         _jobs.WorkerCount = workers;
         var lens = Lens();
         _culling.CullView(_world, lens);
-        Aabb[] slices = [];
-        _culling.CopyCasterBounds(ref slices);
         _culling.Release();
         var light = new Vector3(20f, 30f, 0f);
         var projection = Matrix4x4.CreateLookAt(light, new Vector3(20f, 0f, 1f), Vector3.UnitY)
@@ -159,9 +205,9 @@ public sealed class RenderCullingTests : IDisposable
             .SelectMany(i => Expected(i, Info(i.Set).Casters, lens)).Order(StringComparer.Ordinal).ToList();
         Assert.NotEmpty(expected);
 
-        foreach (var bounds in new[] { slices, null })
+        for (var repeat = 0; repeat < 2; repeat++)
         {
-            _culling.CullCasters(_world, lens, pass, bounds);
+            _culling.CullCasters(_world, lens, pass);
             var batches = _culling.Batches.ToArray();
             for (var i = batches.Length - 1; i >= 0; i--)
                 if (batches[i].Count > 0)
@@ -187,6 +233,27 @@ public sealed class RenderCullingTests : IDisposable
                 .Order(StringComparer.Ordinal));
             _culling.Release();
         }
+    }
+
+    [Fact]
+    public void ABoxInsideTheFrustumHasEverythingInItInside()
+    {
+        var frustum = Lens().Frustum;
+        var random = new Random(441);
+        var inside = 0;
+        for (var i = 0; i < 2000; i++)
+        {
+            var center = new Vector3((random.NextSingle() - 0.5f) * 120f, random.NextSingle() * 20f, (random.NextSingle() - 0.5f) * 120f);
+            var half = new Vector3(random.NextSingle() * 12f);
+            var box = new Aabb(center - half, center + half);
+            var corners = Enumerable.Range(0, 8).Select(c => center + half * new Vector3((c & 1) * 2 - 1, (c & 2) - 1, (c & 4) / 2 - 1));
+            var contains = frustum.Contains(box);
+            Assert.Equal(corners.All(c => frustum.Contains(c)), contains);
+            inside += contains ? 1 : 0;
+        }
+
+        Assert.InRange(inside, 50, 1950);
+        Assert.False(frustum.Contains(Aabb.Empty));
     }
 
     [Fact]

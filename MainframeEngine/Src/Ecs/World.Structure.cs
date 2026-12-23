@@ -125,6 +125,8 @@ public sealed unsafe partial class World
             }
 
             _entityCount -= archetype.EntityCount;
+            if (archetype.IsGroup && archetype.EntityCount > 0)
+                RetireGroup(archetype);
             archetype.EntityCount = 0;
         }
 
@@ -169,6 +171,62 @@ public sealed unsafe partial class World
         ThrowIfIterating();
         Move(ref record, edge ?? LinkWithRemoved(source, id));
         return true;
+    }
+
+    /// <summary>
+    /// Moves the entity to the chunks of <paramref name="group"/>, or out of any group for null. A chunk holds entities of one group, so
+    /// that what they share (the render world's: a piece of the world) can be tested once per chunk. An entity in a group cannot
+    /// gain or lose components.
+    /// </summary>
+    internal void SetGroup(Entity entity, long? group)
+    {
+        ref var record = ref Record(entity);
+        var source = record.Chunk!.Archetype;
+        if (source.IsGroup ? source.Group == group : group is null)
+            return;
+        ThrowIfIterating();
+        var target = group is { } key ? GroupOf(source.Ungrouped, key) : source.Ungrouped;
+        var sourceChunk = record.Chunk;
+        var sourceRow = record.Row;
+        var targetChunk = AddRow(target, out var targetRow);
+        targetChunk.Entities[targetRow] = sourceChunk.Entities[sourceRow];
+        CopyRow(source.RowCopies.Between(sourceChunk, targetChunk), sourceChunk, sourceRow, targetChunk, targetRow);
+        RemoveRow(sourceChunk, sourceRow);
+        record.Chunk = targetChunk;
+        record.Row = targetRow;
+    }
+
+    /// <summary>The group the entity is in, or null.</summary>
+    internal long? GroupOf(Entity entity) => Record(entity).Chunk!.Archetype is { IsGroup: true } archetype ? archetype.Group : null;
+
+    /// <summary>Adds every entity that shares <paramref name="member"/>'s components and group to <paramref name="entities"/>.</summary>
+    internal void CopyGroup(Entity member, List<Entity> entities)
+    {
+        var archetype = Record(member).Chunk!.Archetype;
+        for (var i = 0; i < archetype.ChunkCount; i++)
+            entities.AddRange(new ReadOnlySpan<Entity>(archetype.Chunks[i].Entities, archetype.Chunks[i].Count));
+    }
+
+    private Archetype GroupOf(Archetype ungrouped, long group)
+    {
+        var groups = ungrouped.Groups ??= [];
+        if (groups.TryGetValue(group, out var archetype))
+            return archetype;
+        if (!(ungrouped.EmptyGroups ??= new()).TryPop(out archetype))
+        {
+            archetype = new Archetype(ungrouped);
+            _archetypes.Add(archetype); // queries find it like any other, and keep it while it is empty
+        }
+
+        archetype.Group = group;
+        groups.Add(group, archetype);
+        return archetype;
+    }
+
+    private static void RetireGroup(Archetype archetype)
+    {
+        archetype.Ungrouped.Groups!.Remove(archetype.Group);
+        archetype.Ungrouped.EmptyGroups!.Push(archetype);
     }
 
     internal void ThrowIfIterating()
@@ -352,6 +410,8 @@ public sealed unsafe partial class World
         archetype.EntityCount--;
         if (last.Count == 0)
             ReturnLastChunk(archetype);
+        if (archetype.EntityCount == 0 && archetype.IsGroup)
+            RetireGroup(archetype);
     }
 
     /// <summary>Puts the archetype's last chunk, which is empty, back into the pool.</summary>
@@ -365,6 +425,7 @@ public sealed unsafe partial class World
 
     private ArchetypeEdge LinkWithAdded(Archetype source, int id)
     {
+        ThrowIfGrouped(source);
         if (source.Ids.Length >= MaxComponentsPerEntity)
             throw new InvalidOperationException($"An entity can have at most {MaxComponentsPerEntity} components.");
         Span<int> ids = stackalloc int[source.Ids.Length + 1];
@@ -389,8 +450,15 @@ public sealed unsafe partial class World
         return source.SetWithAdded(id, target);
     }
 
+    private static void ThrowIfGrouped(Archetype source)
+    {
+        if (source.IsGroup)
+            throw new InvalidOperationException("An entity in a group cannot gain or lose components: take it out of the group first.");
+    }
+
     private ArchetypeEdge LinkWithRemoved(Archetype source, int id)
     {
+        ThrowIfGrouped(source);
         Span<int> ids = stackalloc int[source.Ids.Length - 1];
         var count = 0;
         foreach (var existing in source.Ids)

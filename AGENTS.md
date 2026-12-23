@@ -121,7 +121,8 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Nodes/` — drawable/network nodes: `SpineNode`, `NetworkNode` (meshes: `Scene/Nodes3D/GeometryInstance3D.cs`)
 - Render world (#361, ADR 0325, `docs/rendering/render-world.md`): `Rendering/Meshes/RenderWorld.cs`, one ECS entity per
   `GeometryInstance3D` of a `World3D` with its model matrix, bounds and ranges in columns; `MeshRenderer.Extract` reads only
-  nodes that called `MarkRenderDirty`, so a new property the renderer reads must call it (`ReportsRenderChanges`); `RenderCulling.cs` (#362, ADR 0326) culls the
+  nodes that called `MarkRenderDirty`, so a new property the renderer reads must call it (`ReportsRenderChanges`); `RenderWorld.Areas.cs`/`.Chunks.cs`
+  (#441, ADR 0331) keep neighbours in the same chunks (blocks of 512 m, cells of 64 m) and what a chunk shares, so culling skips whole chunks; `RenderCulling.cs` (#362, ADR 0326) culls the
   rows on the workers for a view or a shadow pass into batches of a `RenderSet` (mesh + materials,
   `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`;
   `InstanceWriter.cs` (#363, ADR 0327) writes them from the columns into the instance buffer on the workers

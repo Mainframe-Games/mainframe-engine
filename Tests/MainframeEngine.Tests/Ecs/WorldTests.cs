@@ -602,4 +602,64 @@ public sealed class WorldTests
         Assert.Equal(0, AllocationGate.SmallestWindow(Frame));
         Assert.Equal(entities.Length, world.EntityCount);
     }
+
+    [Fact]
+    public void AGroupHasItsOwnChunks()
+    {
+        using var world = new World();
+        var entities = Enumerable.Range(0, 3000).Select(i => world.Spawn(new Position { Value = new Vector3(i) }, new Velocity { Value = new Vector3(-i) })).ToArray();
+        for (var i = 0; i < entities.Length; i++)
+            world.SetGroup(entities[i], i % 7 == 0 ? null : i % 7);
+        Check(i => i % 7 == 0 ? null : i % 7);
+
+        for (var i = 0; i < entities.Length; i++)
+            world.SetGroup(entities[i], i % 2 == 0 ? 40 + i % 3 : null);
+        Check(i => i % 2 == 0 ? 40 + i % 3 : null);
+        var archetypes = world.ArchetypeCount;
+        for (var i = 0; i < entities.Length; i++)
+            world.SetGroup(entities[i], i % 2 == 0 ? 90 + i % 3 : null);
+        Assert.Equal(archetypes, world.ArchetypeCount); // new groups take the places of emptied ones
+
+        void Check(Func<int, long?> group)
+        {
+            Assert.Equal(entities.Length, world.EntityCount);
+            var seen = 0;
+            foreach (var chunk in world.Query<Position, Velocity>())
+            {
+                var positions = chunk.ReadColumn<Position>();
+                var velocities = chunk.ReadColumn<Velocity>();
+                for (var row = 0; row < chunk.Count; row++, seen++)
+                {
+                    var i = (int)positions[row].Value.X;
+                    Assert.Equal(entities[i], chunk.Entities[row]);
+                    Assert.Equal(-i, velocities[row].Value.X);
+                    Assert.Equal(group((int)positions[0].Value.X), group(i));
+                    Assert.Equal(group(i), world.GroupOf(entities[i]));
+                }
+            }
+
+            Assert.Equal(entities.Length, seen);
+        }
+    }
+
+    [Fact]
+    public void AnEntityInAGroupKeepsItsComponents()
+    {
+        using var world = new World();
+        var entity = world.Spawn(new Position { Value = new Vector3(1) });
+        world.SetGroup(entity, 5);
+        Assert.Throws<InvalidOperationException>(() => world.Add(entity, new Velocity()));
+        Assert.Throws<InvalidOperationException>(() => world.Remove<Position>(entity));
+        world.Add(entity, new Position { Value = new Vector3(2) }); // it has one: overwritten
+        Assert.Equal(2, world.Read<Position>(entity).Value.X);
+        world.SetGroup(entity, null);
+        world.Add(entity, new Velocity { Value = new Vector3(3) });
+        Assert.Equal(3, world.Read<Velocity>(entity).Value.X);
+
+        world.SetGroup(entity, 5);
+        world.Despawn(entity);
+        Assert.Equal(0, world.EntityCount);
+        foreach (var chunk in world.Query<Position>())
+            Assert.Fail($"{chunk.Count} left");
+    }
 }
