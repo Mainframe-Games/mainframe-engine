@@ -70,6 +70,8 @@ public sealed partial class SceneTree
         _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
         _world.SetResource(default(GameExit));
+        _world.SetResource(default(NextScene));
+        _world.SetResource(SceneEntities.None);
         _world.SetResource(_world.Skeletons);
         _world.SetResource(_world.Walkers);
         _world.SetResource(_world.UiPages);
@@ -142,6 +144,13 @@ public sealed partial class SceneTree
 
         SyncEntities();
         Paused = _world.Resource<GamePause>().Paused;
+        ref var next = ref _world.Resource<NextScene>();
+        if (next.Path is { } path)
+        {
+            next.Path = null;
+            ChangeSceneToFile(path);
+        }
+
         ref var exit = ref _world.Resource<GameExit>();
         if (exit.Code is not { } code)
             return;
@@ -228,6 +237,7 @@ public sealed partial class SceneTree
         _camera2D = null;
         _world?.UiPages.Close();
         _world?.SpineFigures.Clear();
+        ReleaseEntityScene();
         _world?.Dispose();
         _world = null;
         _schedules = null;
