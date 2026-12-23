@@ -100,6 +100,22 @@ Value, bezier, method and audio tracks need a node to set things on, so an anima
 
 A library can hold others: with one named `moves` in `AnimationLibrary.Libraries`, its clip `roll` is `moves/roll`.
 
+## IK
+
+A `BoneIk` has three bones reach for a goal after the clips and all systems: a foot that stays on a stair, a hand on a rail
+([ADR 0358](../../memory/decisions/0358-each-limb-is-an-entity.md)). Each limb is an entity, and without a `Target` it is the goal itself:
+
+```csharp
+var foot = world.Spawn(new LocalTransform(step), new BoneIk(hero, "Hip.L", "Knee.L", "Foot.L") { TurnsEnd = true });
+world.Get<LocalTransform>(foot).Translation = nextStep;      // from a system, in any schedule
+world.Get<BoneIk>(foot).Influence = 0.5f;                    // half way from the clip's pose
+```
+
+- `Target` names another entity as the goal, `Pole` one that the knee or elbow points to. They are read where they stand in this frame, also when they are attached to something that moved.
+- `Distance` is how far the end was from the goal, for a limb that is too short.
+- Limbs of a skeleton are solved in the order of their entities, all skeletons at once on the job workers. A pose and goals that did not change are not solved again.
+- The solver is that of [`TwoBoneIk3D`](animation.md). A chain of entities instead of bones cannot be solved.
+
 ## Drawing
 
 A skinned mesh is bent on the GPU before the frame's passes, like that of a node ([skinning](animation.md)). Its shadow, its motion vectors, its outline and picking all see the pose, and it is culled by the bounds of the pose.
@@ -111,14 +127,15 @@ A skinned mesh is bent on the GPU before the frame's passes, like that of a node
 ## In scene files
 
 All of it can be in a [scene of entities](../assets/entity-scenes.md). The `Rig` is a resource like others; bone names are text. `mfe scene upgrade` turns `Skeleton3D`, skinned `MeshInstance3D`s and `BoneAttachment3D` into these components.
-An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. Tracks that an animator does not play, and `BlendTimes`, are reported.
+A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. Tracks that an animator does not play, and `BlendTimes`, are reported.
 
 ## Tests
 
 `SkeletonEntityTests.cs` (poses, attachments, 0 B with workers), `EntityMeshesTests.ASkinnedMeshIsBoundedByItsPose`, and the render tests `EntityLightingTests` with `skinned-crowd`: the picture, the motion TAA follows and the
-allocations of twelve characters, compared with the nodes'. `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
+allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` does the same for a leg and `TwoBoneIk3D`, and `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
 
 ## Known limits
 
-- IK and procedural walking are still for nodes.
+- Procedural walking is still for nodes.
+- A goal on a `BoneAttachment` is where the bone was a frame ago.
 - An animator plays one clip, or two during a crossfade; there are no layers and no blend trees, as in an `AnimationPlayer`.
