@@ -111,8 +111,8 @@ public sealed class TerrainFoliage3D : Node3D
         Vector3 camera;
         if (viewport.CameraOverride is { } overrideCamera)
             camera = overrideCamera.Position;
-        else if (viewport.ActiveCamera3D is { } active)
-            camera = active.GlobalPosition;
+        else if (viewport.ViewCamera is { } active)
+            camera = active.Eye;
         else
             return;
         UpdateDistances(camera - GlobalPosition);

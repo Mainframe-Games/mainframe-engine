@@ -20,6 +20,9 @@ public class EntityLightingTests
     [InlineData("lod", 6)]
     [InlineData("visibility-fade", 6)]
     [InlineData("taa-ghost", 20)] // the motion of a box, which TAA follows
+    [InlineData("sky-physical", 6)] // the environment as a resource, lit by the sun of an entity
+    [InlineData("volumetric-fog", 10)]
+    [InlineData("post-dof", 6)]
     public void EntitiesLookLikeTheNodes(string scene, int frame)
     {
         var nodes = Render(scene, frame, []);

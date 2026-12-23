@@ -8,10 +8,12 @@ namespace MainframeEngine;
 /// or the first to enter. Wraps a <see cref="PerspectiveCamera"/> that the render server syncs each frame.
 /// </summary>
 [EditorIcon("video")]
-public class Camera3D : Node3D, ICurrentCamera
+public class Camera3D : Node3D, ICurrentCamera, IViewCamera
 {
     private readonly PerspectiveCamera _camera = new();
     private bool _current;
+
+    SceneViewport? IViewCamera.Viewport => GetViewport();
 
     /// <summary>Makes this the viewport's active camera (only one camera per viewport is current).</summary>
     [Export]
@@ -91,12 +93,16 @@ public class Camera3D : Node3D, ICurrentCamera
     /// <summary>Copies the global transform and <paramref name="aspectRatio"/> into the wrapped camera.</summary>
     public ICamera SyncRenderCamera(float aspectRatio)
     {
-        var global = GlobalTransform;
-        _camera.Position = global.Origin;
-        _camera.Forward = Vector3.Normalize(-global.Basis.Z);
-        _camera.Up = Vector3.Normalize(global.Basis.Y);
-        _camera.AspectRatio = aspectRatio;
+        Place(_camera, GlobalTransform, aspectRatio);
         return _camera;
+    }
+
+    internal static void Place(PerspectiveCamera camera, in Transform3D global, float aspectRatio)
+    {
+        camera.Position = global.Origin;
+        camera.Forward = Vector3.Normalize(-global.Basis.Z);
+        camera.Up = Vector3.Normalize(global.Basis.Y);
+        camera.AspectRatio = aspectRatio;
     }
 
     /// <summary>
@@ -118,10 +124,10 @@ public class Camera3D : Node3D, ICurrentCamera
     }
 
     /// <summary>Origin of the ray through <paramref name="pixel"/> of this camera's viewport (framebuffer pixels).</summary>
-    public Vector3 ProjectRayOrigin(Vector2 pixel) => RayThrough(pixel).Origin;
+    public Vector3 ProjectRayOrigin(Vector2 pixel) => this.RayThrough(pixel).Origin;
 
     /// <summary>Direction of the ray through <paramref name="pixel"/> of this camera's viewport (framebuffer pixels).</summary>
-    public Vector3 ProjectRayNormal(Vector2 pixel) => RayThrough(pixel).Direction;
+    public Vector3 ProjectRayNormal(Vector2 pixel) => this.RayThrough(pixel).Direction;
 
     /// <summary>
     /// The framebuffer pixel (top-left origin) of a viewport of <paramref name="viewportSize"/> where
@@ -167,12 +173,7 @@ public class Camera3D : Node3D, ICurrentCamera
     /// The camera's view frustum in its viewport (the synced render camera, no TAA jitter), for culling bounds or points
     /// without allocating.
     /// </summary>
-    public Frustum GetFrustum()
-    {
-        var size = GetViewport()?.Size ?? Vector2.One;
-        var camera = SyncRenderCamera(AspectOf(size));
-        return new Frustum(camera.ViewMatrix * camera.ProjectionMatrix);
-    }
+    public Frustum GetFrustum() => this.ViewFrustum();
 
     /// <summary>True when <paramref name="worldPoint"/> is inside the view frustum (Godot's <c>is_position_in_frustum</c>).</summary>
     public bool IsPositionInFrustum(Vector3 worldPoint) => GetFrustum().Contains(worldPoint);
@@ -184,14 +185,8 @@ public class Camera3D : Node3D, ICurrentCamera
     /// </summary>
     public void GetFrustumPlanes(Span<Plane> planes) => GetFrustum().CopyPlanes(planes);
 
-    private (Vector3 Origin, Vector3 Direction) RayThrough(Vector2 pixel)
-    {
-        var size = GetViewport()?.Size ?? Vector2.One;
-        return ProjectRay(SyncRenderCamera(AspectOf(size)), pixel, size);
-    }
-
     // A viewport with no size yet (0×0) projects with a square aspect: finite results, never NaN.
-    private static float AspectOf(Vector2 size) => size.X > 0f && size.Y > 0f ? size.X / size.Y : 1f;
+    internal static float AspectOf(Vector2 size) => size.X > 0f && size.Y > 0f ? size.X / size.Y : 1f;
 
     protected override void OnEnterTree()
     {

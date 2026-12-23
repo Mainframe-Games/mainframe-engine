@@ -148,7 +148,7 @@ public class Ocean3D : Node3D, IWaterBody3D
         if (!material.WaveDisplacement || !(material.WaveHeight > 0f))
             return level;
         var time = Tree?.ShaderTime ?? 0.0;
-        return level + OceanWaves.From(material, _world?.Environment).HeightAt(xz, time);
+        return level + OceanWaves.Under(material, _world?.ActiveEnvironment).HeightAt(xz, time);
     }
 
     protected override void OnEnterTree()
@@ -220,10 +220,10 @@ public class Ocean3D : Node3D, IWaterBody3D
         if (quads != _meshQuads || FallbackDepth != _meshDepth)
             BuildMeshes(quads);
 
-        var camera = GetViewport()?.ActiveCamera3D;
+        var camera = GetViewport()?.ViewCamera;
         var global = GlobalTransform;
         var seaLevel = global.Origin.Y;
-        var eye = camera?.GlobalPosition ?? global.Origin;
+        var eye = camera?.Eye ?? global.Origin;
         var cells = 4 * quads;
         var spacing = MathF.Max(BaseSpacing, 1e-3f);
 
