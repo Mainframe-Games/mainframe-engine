@@ -42,18 +42,15 @@ public sealed class SettingsMenuOptions
 
 /// <summary>
 /// The engine's drop-in settings menu: audio volumes, key rebinding and display options over <see cref="UserSettings"/>,
-/// laid out by <c>Assets/UI/settings/settings.rml</c> with the widget library. <see cref="Open"/> adds it on its own
-/// <see cref="UiLayer"/>; every change applies at once and the settings are saved when the menu closes (only if
+/// laid out by <c>Assets/UI/settings/settings.rml</c> with the widget library. <see cref="Open(SceneTree, SettingsMenuOptions)"/> shows it over
+/// the game, and a system does with <see cref="SettingsScreen"/>; every change applies at once and the settings are saved when the menu closes (only if
 /// something changed). LB/RB switch tabs; Escape or gamepad B closes it. Strings go through <see cref="Tr"/> (context
 /// <c>"settings"</c>), so a game's catalog translates them (merge <c>Assets/UI/settings/settings.pot</c>).
 /// </summary>
-public sealed class SettingsMenu : UiDocument
+public sealed class SettingsMenu : UiOverlay
 {
     /// <summary>The engine's menu document.</summary>
     public const string DefaultSource = "Assets/UI/settings/settings.rml";
-
-    /// <summary>The name of the layer <see cref="Open"/> creates (one menu per tree).</summary>
-    public const string LayerName = "SettingsMenu";
 
     /// <summary>Seconds before a display change the player does not confirm is reverted.</summary>
     public const float RevertSeconds = 15f;
@@ -120,16 +117,15 @@ public sealed class SettingsMenu : UiDocument
     private readonly List<Choice> _fpsChoices = [];
     private readonly List<Choice> _locales = [];
     private RmlDataModel? _model;
-    private InputRebinder? _rebinder;
+    private readonly InputCapture _capture = new();
     private UserSettings? _settings;
-    private SettingsMenuOptions _options = new();
+    private readonly SettingsMenuOptions _options;
     private string _tab = "audio";
     private string _notice = "";
     private int _captureAction = -1;
     private int _captureSlot = -1; // 0, 1: keyboard/mouse slots; 2: the gamepad slot
     private bool _changed;
     private bool _wasPaused;
-    private bool _closing;
 
     // Display revert prompt: the mode and size before an unconfirmed change.
     private bool _revertPending;
@@ -138,16 +134,11 @@ public sealed class SettingsMenu : UiDocument
     private Vector2I? _revertSize;
     private string _revertText = "";
 
-    public SettingsMenu()
+    private SettingsMenu(SettingsMenuOptions options) : base("SettingsMenu", options.Source, options.Layer)
     {
-        Source = DefaultSource;
-        Modal = true;
-        InputBeforeUi = true; // LB/RB and Escape before RmlUi takes them
+        _options = options;
+        View.Modal = true;
     }
-
-    /// <summary>Raised once when the menu closes (after the settings were saved).</summary>
-    [Signal]
-    public event Action? Closed;
 
     /// <summary>The settings this menu edits.</summary>
     public UserSettings Settings => _settings ?? throw new InvalidOperationException("The settings menu has no UserSettings (none loaded: UserSettings.Current is null).");
@@ -161,20 +152,16 @@ public sealed class SettingsMenu : UiDocument
     /// <summary>Whether the display revert countdown is running.</summary>
     public bool RevertPending => _revertPending;
 
-    /// <summary>
-    /// Opens the menu in <paramref name="tree"/> (on a <see cref="UiLayer"/> named <see cref="LayerName"/> below the root),
-    /// or returns the one already open.
-    /// </summary>
+    /// <summary>Opens the menu in <paramref name="tree"/>, or returns the one already open.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="options">How it is built.</param>
     public static SettingsMenu Open(SceneTree tree, SettingsMenuOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         if (Find(tree) is { } open)
             return open;
-        options ??= new SettingsMenuOptions();
-        var layer = new UiLayer { Name = LayerName, Layer = options.Layer, ProcessMode = ProcessMode.Always };
-        var menu = new SettingsMenu { Name = "Settings", _options = options, Source = options.Source };
-        layer.AddChild(menu);
-        tree.Root.AddChild(layer);
+        var menu = new SettingsMenu(options ?? new SettingsMenuOptions());
+        menu.Present(tree);
         return menu;
     }
 
@@ -182,18 +169,17 @@ public sealed class SettingsMenu : UiDocument
     public static SettingsMenu? Find(SceneTree tree)
     {
         ArgumentNullException.ThrowIfNull(tree);
-        return tree.Root.GetNodeOrNull(LayerName) is UiLayer { IsQueuedForDeletion: false } layer && layer.GetNodeOrNull("Settings") is SettingsMenu menu ? menu : null;
+        return tree.Overlay<SettingsMenu>();
     }
 
-    /// <summary>Saves (if anything changed), restores the pause state and frees the menu's layer.</summary>
+    /// <summary>Closes the menu: saves (if anything changed) and restores the pause state.</summary>
     public void Close()
     {
-        if (_closing)
+        if (!IsOpen)
             return;
-        _closing = true;
         if (_revertPending)
             Revert();
-        _rebinder?.Cancel();
+        CancelCapture();
         if (_changed && _settings?.FilePath is not null)
         {
             try
@@ -206,15 +192,7 @@ public sealed class SettingsMenu : UiDocument
             }
         }
 
-        if (_options.PauseTree && Tree is { } tree)
-            tree.Paused = _wasPaused;
-        if (_settings is not null)
-            _settings.Changed -= OnSettingsChanged;
-        Closed?.Invoke();
-        if (Layer is { Name: LayerName } layer)
-            layer.QueueFree();
-        else
-            QueueFree();
+        End();
     }
 
     /// <summary>Switches to <paramref name="tab"/> (<c>"audio"</c>, <c>"controls"</c>, <c>"display"</c>) if it is shown.</summary>
@@ -227,7 +205,7 @@ public sealed class SettingsMenu : UiDocument
         _model?.Dirty("tab");
     }
 
-    protected override void OnReady()
+    private protected override void OnOpened(SceneTree tree)
     {
         _settings = _options.Settings ?? UserSettings.Current;
         if (_settings is null)
@@ -235,27 +213,24 @@ public sealed class SettingsMenu : UiDocument
             Log.Warning("[Settings] No UserSettings loaded: the settings menu edits in-memory defaults and saves nothing.");
             _settings = new UserSettings(new ConfigFile(), GameHost.Project);
         }
-        if (_options.PauseTree && Tree is { } tree)
+        if (_options.PauseTree)
         {
             _wasPaused = tree.Paused;
             tree.Paused = true;
         }
 
         _tab = (_options.Tabs & SettingsTabs.Audio) != 0 ? "audio" : (_options.Tabs & SettingsTabs.Controls) != 0 ? "controls" : "display";
-        _rebinder = new InputRebinder { Name = "Rebinder" };
-        _rebinder.Captured += OnCaptured;
-        _rebinder.Cleared += OnCleared;
-        _rebinder.Cancelled += CancelCapture;
-        AddChild(_rebinder);
-        if (_settings is not null)
-            _settings.Changed += OnSettingsChanged;
+        _capture.Captured = OnCaptured;
+        _capture.Cleared = OnCleared;
+        _capture.Cancelled = CancelCapture;
+        _settings.Changed += OnSettingsChanged;
 
         BuildBuses();
         BuildActions();
         BuildDisplayChoices();
         Translate();
 
-        _model = CreateDataModel("settings")
+        _model = CreateModel("settings")?
             .Bind("tab", this, static m => m._tab)
             .Bind("showAudio", this, static m => (m._options.Tabs & SettingsTabs.Audio) != 0)
             .Bind("showControls", this, static m => (m._options.Tabs & SettingsTabs.Controls) != 0)
@@ -287,27 +262,26 @@ public sealed class SettingsMenu : UiDocument
             .Event("close", Close);
     }
 
-    protected override void OnExitTree()
+    private protected override void OnClosed(SceneTree tree)
     {
-        if (_settings is not null)
-            _settings.Changed -= OnSettingsChanged;
-        if (_options.PauseTree && !_closing && Tree is { } tree)
+        _settings!.Changed -= OnSettingsChanged;
+        if (_options.PauseTree)
             tree.Paused = _wasPaused;
-        base.OnExitTree();
     }
 
-    protected override void OnLocaleChanged()
+    internal override void Retranslate()
     {
         Translate();
         _model?.DirtyAll();
     }
 
-    protected override void OnProcess(in GameTime gameTime)
+    internal override void Process(float delta)
     {
+        _capture.Process(delta);
         if (!_revertPending)
             return;
         var before = (int)MathF.Ceiling(_revertLeft);
-        _revertLeft -= gameTime.DeltaTime;
+        _revertLeft -= delta;
         if (_revertLeft <= 0f)
         {
             Revert();
@@ -322,28 +296,29 @@ public sealed class SettingsMenu : UiDocument
         }
     }
 
-    protected override void OnInput(InputEvent inputEvent)
+    internal override bool HandleInput(InputEvent inputEvent)
     {
+        if (_capture.Handle(inputEvent))
+            return true;
         if (IsCapturing)
-            return; // the rebinder (a child, so it saw the event first) owns input while capturing
+            return false; // what the capture lets through goes on to the UI
         switch (inputEvent)
         {
             case InputEventGamepadButton { Pressed: true, Button: ButtonName.LeftBumper }:
                 StepTab(-1);
-                GetViewport()?.SetInputAsHandled();
-                break;
+                return true;
             case InputEventGamepadButton { Pressed: true, Button: ButtonName.RightBumper }:
                 StepTab(1);
-                GetViewport()?.SetInputAsHandled();
-                break;
+                return true;
             case InputEventKey { Pressed: true, Key: Key.Escape }:
             case InputEventGamepadButton { Pressed: true, Button: ButtonName.B }:
                 if (_revertPending)
                     Revert();
                 else
                     Close();
-                GetViewport()?.SetInputAsHandled();
-                break;
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -412,7 +387,7 @@ public sealed class SettingsMenu : UiDocument
 
     private void BeginRebind(int action, int deviceClass, int slot)
     {
-        if ((uint)action >= (uint)_actions.Count || _rebinder is null)
+        if ((uint)action >= (uint)_actions.Count )
             return;
         var row = _actions[action];
         if (row.Locked)
@@ -427,7 +402,7 @@ public sealed class SettingsMenu : UiDocument
         _notice = deviceClass == 1
             ? Tr.P("settings", "Press a gamepad button. Back cancels.")
             : Tr.P("settings", "Press a key or mouse button. Esc cancels, Backspace clears.");
-        _rebinder.Begin(deviceClass == 1 ? InputDeviceClass.Gamepad : InputDeviceClass.KeyboardMouse);
+        _capture.Begin(Tree!.Input, deviceClass == 1 ? InputDeviceClass.Gamepad : InputDeviceClass.KeyboardMouse);
         _model?.Dirty("actions");
         _model?.Dirty("notice");
     }
@@ -479,15 +454,15 @@ public sealed class SettingsMenu : UiDocument
     {
         if (_captureAction < 0)
             return;
-        _rebinder?.Cancel();
-        _captureAction = -1;
+        _captureAction = -1; // before the capture, which calls this in turn
+        _capture.Cancel();
         _captureSlot = -1;
         _notice = "";
         _model?.Dirty("actions");
         _model?.Dirty("notice");
     }
 
-    private string LabelOf(InputAction action) => action.Label is { } label ? Atr(label) : action.Name;
+    private static string LabelOf(InputAction action) => action.Label is { } label ? Tr._(label) : action.Name;
 
     // ── Display ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -708,11 +683,11 @@ public sealed class SettingsMenu : UiDocument
     private void Translate()
     {
         foreach (var bus in _buses)
-            bus.Label = _options.BusLabels.TryGetValue(bus.Name, out var label) ? Atr(label) : DefaultBusLabel(bus.Name);
+            bus.Label = _options.BusLabels.TryGetValue(bus.Name, out var label) ? Tr._(label) : DefaultBusLabel(bus.Name);
         if (Map is { } map)
         {
             foreach (var row in _actions)
-                row.Label = map.GetAction(row.Name) is { Label: { } label } ? Atr(label) : row.Name;
+                row.Label = map.GetAction(row.Name) is { Label: { } label } ? Tr._(label) : row.Name;
         }
 
         foreach (var choice in _fpsChoices)

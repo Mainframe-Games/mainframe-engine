@@ -236,7 +236,7 @@ public sealed class DemoNavActionTests : IDisposable
             var menu = _nav.OpenSettings()!;
             Tick();
             Tick();
-            var text = menu.QuerySelector("#settings")!.InnerRml;
+            var text = menu.View.QuerySelector("#settings")!.InnerRml;
             Assert.Contains("Ajustes", text, StringComparison.Ordinal);
             Assert.Contains("Controles", text, StringComparison.Ordinal);
             Assert.Contains("Predeterminados", text, StringComparison.Ordinal);
@@ -244,7 +244,7 @@ public sealed class DemoNavActionTests : IDisposable
             Tr.SetLocale("qps");
             Tick();
             Tick();
-            var pseudo = menu.QuerySelector("#settings")!.InnerRml;
+            var pseudo = menu.View.QuerySelector("#settings")!.InnerRml;
             Assert.DoesNotContain(">Controls<", pseudo, StringComparison.Ordinal);
             Assert.DoesNotContain("Ajustes", pseudo, StringComparison.Ordinal);
         }

@@ -753,7 +753,7 @@ public class GameHost : Engine
         if (Ui is not null && source.Length > 0)
         {
             LoadingScreen = MainframeEngine.LoadingScreen.Show(Tree, load, source, Settings.Name);
-            LoadingScreen.TreeExited += () => LoadingScreen = null;
+            LoadingScreen.Closed += () => LoadingScreen = null;
         }
     }
 

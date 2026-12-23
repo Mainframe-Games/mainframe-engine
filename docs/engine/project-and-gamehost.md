@@ -301,7 +301,7 @@ Systems read the input and quit through [resources of the world](ecs.md#in-a-sce
 
 The start scene loads asynchronously by default, so the window shows a loading screen from its first frame instead of
 staying black and unresponsive (macOS's beachball) until the scene is ready. On the first update `GameHost` calls
-`GameSession.StartAsync` (input map and autoloads at once, then `SceneTree.ChangeSceneToFileAsync`) and adds a
+`GameSession.StartAsync` (input map and autoloads at once, then `SceneTree.ChangeSceneToFileAsync`) and shows a
 `LoadingScreen` (`loading.screen`, else the engine's branded one) over everything:
 
 ```mermaid
@@ -310,7 +310,7 @@ flowchart LR
     P --> D["ImagePrefetch: decode images, build coverage mips (thread pool)"]
     D --> E["main: the scene replaces the current one (OnReady)"]
     E --> U["main: warm-up frames behind the screen (GPU resources, pipelines; PollLoaded)"]
-    U --> F["Done: the screen fades out and frees itself"]
+    U --> F["Done: the screen fades out and closes"]
 ```
 
 Meanwhile the main loop runs normally (window events, audio, the screen's RCSS animations); only the warm-up frames,

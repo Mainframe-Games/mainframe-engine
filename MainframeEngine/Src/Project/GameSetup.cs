@@ -53,6 +53,19 @@ public struct GameExit
 }
 
 /// <summary>
+/// The world resource a system opens the engine's <see cref="SettingsMenu"/> with, and closes it: <see cref="Open"/> also says whether the menu is open, since the player closes
+/// it too. While it is, the game is paused if <see cref="Options"/> say so.
+/// </summary>
+public struct SettingsScreen
+{
+    /// <summary>The menu is open.</summary>
+    public bool Open;
+
+    /// <summary>How the menu is built, from the next time it opens; null for all of it, over a paused game. A game's setup sets it.</summary>
+    public SettingsMenuOptions? Options;
+}
+
+/// <summary>
 /// The world resource a system goes to another scene with: <c>static void Play(EventReader&lt;UiAction&gt; actions, ResMut&lt;NextScene&gt; next)</c> sets
 /// <see cref="Path"/>, and the tree changes to it as with <see cref="SceneTree.ChangeSceneToFile"/>, once the process callbacks of the frame, or of the next one, are done.
 /// </summary>

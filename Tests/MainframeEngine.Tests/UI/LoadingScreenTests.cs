@@ -9,13 +9,13 @@ public sealed class LoadingScreenTests
     {
         using var ui = new UiTestTree();
         var screen = new LoadingScreen { Title = "Test Game", Stage = "Growing trees", Progress = 0.4f };
-        ui.Tree.Root.AddChild(screen);
+        screen.ShowIn(ui.Tree);
         Assert.True(ui.Tree.IsLoading);
-        Assert.Equal(LoadingScreen.DefaultSource, screen.Source);
-        Assert.Equal(LoadingScreen.DefaultLayer, screen.Layer);
+        Assert.Equal(LoadingScreen.DefaultSource, screen.View.Source);
+        Assert.Equal(LoadingScreen.DefaultLayer, screen.Screen.Layer);
 
         ui.Tick(120); // the bar glides to the target
-        var document = screen.Document!;
+        var document = screen.View;
         Assert.True(document.IsLoaded);
         Assert.True(document.Modal); // the game below gets no input while loading
         Assert.Contains("Test Game", document.GetElementById("title")!.InnerRml, StringComparison.Ordinal);
@@ -36,18 +36,18 @@ public sealed class LoadingScreenTests
     {
         using var ui = new UiTestTree();
         var screen = new LoadingScreen { Title = "Fade", FadeSeconds = 0.25f, Progress = 1f };
-        ui.Tree.Root.AddChild(screen);
+        screen.ShowIn(ui.Tree);
         ui.Tick(2);
         Assert.True(ui.Tree.IsLoading);
 
         screen.FadeOut();
         Assert.True(screen.IsFading);
-        Assert.False(screen.Document!.Modal); // the game gets input while the screen fades
+        Assert.False(screen.View.Modal); // the game gets input while the screen fades
         ui.Tick(5);
-        Assert.False(screen.IsFreed);
+        Assert.True(screen.IsOpen);
         Assert.True(ui.Tree.IsLoading);
         ui.Tick(20); // 0.25 s at 60 fps
-        Assert.True(screen.IsFreed);
+        Assert.False(screen.IsOpen);
         Assert.False(ui.Tree.IsLoading);
     }
 
@@ -66,7 +66,7 @@ public sealed class LoadingScreenTests
             Assert.Same(load, screen.Load);
 
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            while (!screen.IsFreed)
+            while (screen.IsOpen)
             {
                 Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"Stuck: load {load.Stage}, fading {screen.IsFading}.");
                 ui.Tick();

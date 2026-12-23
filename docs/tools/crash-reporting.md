@@ -238,7 +238,7 @@ scene is on screen (after the loading screen, ADR 0183) — only in exports, and
 `--screenshot`, `--hidden`, offline recording). An export is a build mf-export published: it passes
 `-p:MainframeExport=true`, which `build/MainframeGame.props` turns into the `MainframeEngine.Export` AppContext switch
 (`GameHost.IsExport`). A run from source (`dotnet run`, a `just` recipe, the debugger) logs the pending reports
-instead: a developer stopping the game from the terminal is not a player's crash. The reports are still written. It is an engine `UiDocument` (`Assets/UI/crash/crash_prompt.rml`/`.rcss`) on the widget
+instead: a developer stopping the game from the terminal is not a player's crash. The reports are still written. It is a [screen of the engine](../ui/game-ui.md#screens-of-the-engine) (`Assets/UI/crash/crash_prompt.rml`/`.rcss`) on the widget
 library, laid out in `dp`, gamepad-usable (`nav: auto`; B or Escape closes), its code strings through
 `Tr.P("crash", …)` and its RML text through the text contract (`Assets/UI/crash/crash.pot`, `just l10n-engine`):
 
