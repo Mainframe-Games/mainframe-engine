@@ -1,7 +1,7 @@
 # ADR 0342 — 3D physics behind a backend seam
 
 - **Date:** 2026-12-24
-- **Status:** accepted
+- **Status:** superseded by [ADR 0347](0347-jolt-is-the-3d-physics.md) (one library is left)
 - **Milestone:** Jolt J1 (issue #393)
 - **Docs:** docs/proposals/jolt-physics.md, docs/physics/physics.md#architecture
 

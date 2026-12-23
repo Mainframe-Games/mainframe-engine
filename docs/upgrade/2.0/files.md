@@ -46,7 +46,7 @@ writes, with each kind's current version and the steps from every past version:
 
 | Kind | File | Current | Upgraded by |
 |---|---|---|---|
-| `project` | `project.mfproj` | 8 | `mfe upgrade`, and the engine on load |
+| `project` | `project.mfproj` | 9 | `mfe upgrade`, and the engine on load |
 | `scene` | `.mfscene` | 2 | `mfe upgrade`, and the engine on load |
 | `resource` | `.mfres` | 2 | `mfe upgrade`, and the engine on load |
 | `meta` | `.mfmeta` | 2 | `mfe upgrade`, and the engine on load |
@@ -63,7 +63,8 @@ What the steps do to 1.x files:
 - **Resources, 1 → 2:** only the number changes.
 - **Model sidecars (`.mfmeta`), 1 → 2:** a model without a `"shading"` value gets `"shading": "blinnPhong"`, the
   shading it was authored for, so it looks the same under the PBR default.
-- **`project.mfproj`:** the settings' own migrations, one per version.
+- **`project.mfproj`:** the settings' own migrations, one per version. 8 → 9 turns the 3D physics' `solverIterations` and `relaxationIterations` into
+  Jolt's `velocitySteps` and `positionSteps`, and drops `multiThreaded` and `deterministic` ([MF2010](patterns.md#MF2010)).
 
 ### Adding a version
 

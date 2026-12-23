@@ -80,6 +80,62 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.get_Deterministic</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.get_MultiThreaded</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.get_RelaxationIterations</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.get_SolverIterations</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.set_Deterministic(System.Boolean)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.set_MultiThreaded(System.Boolean)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.set_RelaxationIterations(System.Int32)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.PhysicsSettings3D.set_SolverIterations(System.Int32)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:MainframeEngine.PipelineKey.#ctor(MainframeEngine.ShaderSetId,MainframeEngine.VertexLayoutId,MainframeEngine.AlphaMode,MainframeEngine.CullMode,System.Boolean,System.Boolean,System.UInt64,System.Boolean,System.Boolean,System.Boolean,System.Int32)</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>

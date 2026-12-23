@@ -17,7 +17,7 @@ public sealed class UiMarkerTests
         {
             Ui = new UiTestTree(viewport: new Vector2(800, 600));
             if (physics)
-                Ui.Servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+                Ui.Servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
             Ui.Tree.Root.SetSize(new Vector2(800, 600));
             Camera = new Camera3D { Name = "Camera", Position = new Vector3(0, 0, 10), Fov = 60f, Current = true };
             Ui.Tree.Root.AddChild(Camera);

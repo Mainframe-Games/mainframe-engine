@@ -1,6 +1,6 @@
 # Physics
 
-3D physics runs on Jitter2 and 2D physics on Box2D, each behind an engine server that steps on a fixed 60 Hz tick.
+3D physics runs on Jolt and 2D physics on Box2D, each behind an engine server that steps on a fixed 60 Hz tick.
 Bodies are nodes (`StaticBody`, `RigidBody`, `CharacterBody`, `Area`) with collision shapes as children. Moving bodies
 are interpolated between steps for smooth rendering, and games query the world with ray, shape and overlap tests.
 Joints connect bodies, and ragdolls drive a skeleton from simulated bones.
@@ -16,7 +16,7 @@ Joints connect bodies, and ragdolls drive a skeleton from simulated bones.
 
 Proposals for work that is not built yet, or that records how a shipped feature was designed.
 
-- [Moving 3D physics to Jolt](../proposals/jolt-physics.md): Jolt behind an own `mfjolt` shim in place of Jitter2 in 2.0
+- [Moving 3D physics to Jolt](../proposals/jolt-physics.md): why and how 2.0 replaced Jitter2
 
 ## Related
 

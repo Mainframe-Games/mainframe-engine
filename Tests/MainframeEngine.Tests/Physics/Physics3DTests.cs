@@ -2,17 +2,10 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>Bodies, gravity, layers, signals and lifecycle on the Jitter2-backed 3D server.</summary>
-public class Physics3DTests : IDisposable
+/// <summary>Bodies, gravity, layers, signals and lifecycle on the 3D server.</summary>
+public sealed class Physics3DTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h;
-
-    public Physics3DTests()
-        : this(jolt: false)
-    {
-    }
-
-    protected Physics3DTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
+    private readonly PhysicsHarness3D _h = new();
 
     public void Dispose() => _h.Dispose();
 
@@ -87,7 +80,7 @@ public class Physics3DTests : IDisposable
         Assert.True(ball.AngularVelocity.Length() < 1e-3f, $"spinning at {ball.AngularVelocity}");
         Assert.Equal(3.464f, ball.GlobalPosition.X, 3);
         Assert.Equal(-7.938f, ball.GlobalPosition.Z, 3);
-        Assert.InRange(ball.GlobalPosition.Y, 0.0446f - 0.0105f, 0.0446f); // Jitter2 lets bodies settle up to 1 cm in
+        Assert.InRange(ball.GlobalPosition.Y, 0.0446f - 0.0105f, 0.0446f); // bodies settle up to 1 cm in
     }
 
     [Fact]

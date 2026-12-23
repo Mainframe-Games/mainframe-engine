@@ -1,20 +1,11 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
-using Jitter2;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>The active-ragdoll drive (G9.10c, ADR 0235): <see cref="PoseDrive"/> through its <see cref="BoneDrive3D"/> node.</summary>
-public class PoseDriveTests : IDisposable
+/// <summary>The active-ragdoll drive (G9.10c, ADR 0235): <see cref="BoneDrive3D"/>.</summary>
+public sealed class BoneDriveTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h;
-
-    public PoseDriveTests()
-        : this(jolt: false)
-    {
-    }
-
-    protected PoseDriveTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
+    private readonly PhysicsHarness3D _h = new();
 
     public void Dispose() => _h.Dispose();
 
@@ -34,11 +25,7 @@ public class PoseDriveTests : IDisposable
         return drive;
     }
 
-    private static float AngleBetween(Quaternion a, Quaternion b) => float.RadiansToDegrees(PoseDrive.RotationError(a, b).Length());
-
-    [Fact]
-    public void PoseDrivesDataFitsJitter2sConstraintData() =>
-        Assert.InRange(Unsafe.SizeOf<PoseDrive.Values>(), 1, Precision.ConstraintSizeFull);
+    private static float AngleBetween(Quaternion a, Quaternion b) => float.RadiansToDegrees(JointMath.AngleBetween(b, a));
 
     [Fact]
     public void AnAngularDriveTurnsItsBodyOntoTheTargetRotation()

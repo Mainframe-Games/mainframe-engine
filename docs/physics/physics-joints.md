@@ -1,14 +1,13 @@
 # Physics joints and ragdolls
 
-The current state of G9 ([milestones](../milestones.md#physics-and-paths-)): joint nodes over Jitter2 (3D) and Box2D
+The current state of G9 ([milestones](../milestones.md#physics-and-paths-)): joint nodes over Jolt (3D) and Box2D
 (2D) with limits, motors, springs and breaking; their debug draw and editor gizmo; rigid-part ragdolls
 (`Ragdoll3D`); skeleton ragdolls (`PhysicalBone3D`, `PhysicalBoneSimulator3D`) and the editor's Create physical
-skeleton; limit handles in the editor's viewport (G9.7); `MotorJoint2D` (G9.10a); `Generic6DofJoint3D` on the engine's
-own Jitter2 constraints (G9.10b); active ragdolls (G9.10c); drives and partial simulation on `Ragdoll3D` (issue #313,
+skeleton; limit handles in the editor's viewport (G9.7); `MotorJoint2D` (G9.10a); `Generic6DofJoint3D` (G9.10b); active ragdolls (G9.10c); drives and partial simulation on `Ragdoll3D` (issue #313,
 [ADR 0311](../../memory/decisions/0311-ragdoll-drives-from-node-writes.md)). G9 is complete. Decisions: [ADR 0201](../../memory/decisions/0201-2d-joints-on-box2d.md) (the first 2D joints),
 [ADR 0211](../../memory/decisions/0211-3d-joints-on-jitter2.md) (3D joints, the other 2D joints, breaking, editor) and
 [ADR 0212](../../memory/decisions/0212-ragdolls-and-physical-bones.md) (ragdolls); the limit handles use the G7.3 handle
-API ([ADR 0213](../../memory/decisions/0213-viewport-tools-gizmo-resources-handles.md)). [ADR 0234](../../memory/decisions/0234-engine-owned-jitter2-constraints.md) records the custom constraints and
+API ([ADR 0213](../../memory/decisions/0213-viewport-tools-gizmo-resources-handles.md)). [ADR 0344](../../memory/decisions/0344-3d-joints-on-jolt.md) records the 3D constraint and
 [ADR 0235](../../memory/decisions/0235-active-ragdolls-in-solver-pose-drives.md) the active ragdolls; G9.10's proposal
 moved into this page ([Changes from the G9.10 proposal](#changes-from-the-g910-proposal)). Bodies, spaces and signals
 are in [Physics](physics.md).
@@ -22,21 +21,20 @@ Rebuild and Swap A/B](../images/editor-joints.png)
 |---|---|
 | [`Physics/3D/Joint3D.cs`](../../MainframeEngine/Src/Physics/3D/Joint3D.cs), [`Joints3D.cs`](../../MainframeEngine/Src/Physics/3D/Joints3D.cs) | `Joint3D` and the six 3D types |
 | [`Physics/3D/Generic6DofJoint3D.cs`](../../MainframeEngine/Src/Physics/3D/Generic6DofJoint3D.cs) | `Generic6DofJoint3D`, `JointAxisMode` |
-| [`Physics/3D/Constraints/`](../../MainframeEngine/Src/Physics/3D/Constraints/) | The engine's Jitter2 constraints (ADR 0234): `SixDofLinear`, `SixDofAngular`, their drives, `SixDofMath`, `SoftRow` |
-| [`Physics/3D/PhysicsSpace3D.Joints.cs`](../../MainframeEngine/Src/Physics/3D/PhysicsSpace3D.Joints.cs) | `JointRecord3D`, creation and re-creation, constraint factories, exclusion, springs, breaking, debug draw |
+| [`Native/Jolt/shim/joints.cpp`](../../Native/Jolt/shim/joints.cpp), [`Physics/3D/Jolt/JoltWorld.Joints.cs`](../../MainframeEngine/Src/Physics/3D/Jolt/JoltWorld.Joints.cs) | The one constraint behind all of them, and the pull of an active ragdoll ([below](#the-constraint)) |
+| [`Physics/3D/PhysicsSpace3D.Joints.cs`](../../MainframeEngine/Src/Physics/3D/PhysicsSpace3D.Joints.cs) | `JointRecord3D`, creation and re-creation, exclusion, breaking, debug draw |
 | [`Physics/2D/Joints2D.cs`](../../MainframeEngine/Src/Physics/2D/Joints2D.cs), [`PhysicsSpace2D.Joints.cs`](../../MainframeEngine/Src/Physics/2D/PhysicsSpace2D.Joints.cs) | `Joint2D`, the six 2D types, `JointRecord2D` |
 | [`Physics/Ragdoll/`](../../MainframeEngine/Src/Physics/Ragdoll/) | `Ragdoll3D`, `PhysicalBone3D`, `PhysicalBoneSimulator3D`, `BoneDrive3D` (active ragdolls' internal drive nodes) |
-| [`Physics/3D/Constraints/PoseDrive.cs`](../../MainframeEngine/Src/Physics/3D/Constraints/PoseDrive.cs) | The active-ragdoll drive (ADR 0235): a soft angular block and soft linear rows, capped |
 | [`Editor/Src/Inspector/JointInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/JointInspector.cs), [`Skeleton3DInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/Skeleton3DInspector.cs) | Rebuild, Swap A/B; Create physical skeleton |
 | [`Editor/Src/Viewport/Handles/JointHandles.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Viewport/Handles/JointHandles.cs) | The limit handles (G9.7): `JointFrame`, the shared angle and drawing math, a provider per joint type |
 
-Every Jitter2 and Box2D call stays in `Src/Physics` (the pinned-version rule in [Physics → Libraries](physics.md#libraries)).
+Every Jolt and Box2D call stays in `Src/Physics` (the pinned-version rule in [Physics → Libraries](physics.md#libraries)).
 
 ## The node model
 
 Godot's: a joint is a node whose global pose gives the anchor and axes; `NodeA`/`NodeB` are paths to physics bodies
-(the inspector's picker lists only `PhysicsBody3D`/`PhysicsBody2D`); an empty path is the static world (Jitter2's
-`NullBody`, a shapeless static Box2D body per space). Both bases have:
+(the inspector's picker lists only `PhysicsBody3D`/`PhysicsBody2D`); an empty path is the static world (Jolt's
+fixed-to-world body, a shapeless static Box2D body per space). Both bases have:
 
 | Member | Notes |
 |---|---|
@@ -49,31 +47,28 @@ Godot's: a joint is a node whose global pose gives the anchor and axes; `NodeA`/
 | `GetAppliedForce()`, `GetAppliedTorque()`, `GetSeparation()` | The last step's force and torque (the breaking values once broken); the anchors' distance |
 | `DrawDebug(lines, color)` | Draws the joint's shape; the editor draws the selected joint with it |
 
-2D keeps ADR 0201's `ConstraintHertz`/`ConstraintDampingRatio` (Box2D's softness, live). 3D uses Jitter2's default
-softness and bias (no exports).
+2D keeps ADR 0201's `ConstraintHertz`/`ConstraintDampingRatio` (Box2D's softness, live). 3D holds locks and limits
+rigidly (no exports).
 
 ### 3D types
 
 Angles are exported in degrees with a radians property for code, like `CharacterBody3D.FloorMaxAngleDegrees`.
 
-| Type | Jitter2 constraints | Axis | Members (all live unless noted) |
+| Type | What it holds | Axis | Members (all live unless noted) |
 |---|---|---|---|
-| `PinJoint3D` | `BallSocket` | — | — |
-| `HingeJoint3D` | `BallSocket`, `HingeAngle`, `AngularMotor` | local Z | `UseLimit`, `LowerAngleDegrees` (−90), `UpperAngleDegrees` (90); `MotorEnabled`, `MotorTargetVelocity` (rad/s), `MotorMaxTorque` (100 N·m); `SpringEnabled`, `SpringFrequency` (2 Hz), `SpringDampingRatio` (0.5), `SpringTargetAngleDegrees`; `GetAngle()` |
-| `SliderJoint3D` | `PointOnLine`, `FixedAngle` (or `HingeAngle` with `AllowTwist`), `LinearMotor` | local X | `AllowTwist` (re-creates); `UseLimit`, `LowerDistance` (−1 m), `UpperDistance` (1 m); motor (m/s, `MotorMaxForce` 100 N); spring (`SpringTargetPosition`); `GetPosition()` |
-| `ConeTwistJoint3D` | `BallSocket`, `ConeLimit`, `TwistAngle` | local X | `SwingSpanDegrees` (45), `TwistSpanDegrees` (180); 180° switches that limit off; `GetSwingAngle()`, `GetTwistAngle()` |
-| `DistanceJoint3D` | `DistanceLimit` | origin → `AnchorB` | `AnchorB` (local, default (0, −1, 0); re-creates); `MinLength` (0 = slack), `MaxLength` (0 = the authored distance for a rope, no maximum for a spring); `SpringFrequency` (0 = no spring), `SpringDampingRatio`, `RestLength` (0 = authored); `GetLength()` |
-| `WeldJoint3D` | `BallSocket`, `FixedAngle` | — | — (usually with `BreakForce`) |
-| `Generic6DofJoint3D` | the engine's `SixDofLinear`, `SixDofAngular` and their drives ([below](#custom-constraints)) | local X, Y, Z | per axis, in "Linear X"…"Angular Z" groups: `…Mode` (`Free`, `Limited`, `Locked`; default `Locked`: a weld); limits `LinearXLower`/`Upper` (−1, 1 m), `AngularXLowerDegrees`/`UpperDegrees` (−45°, 45°; Y within −90°…90°); motor (`…MotorEnabled`, `…MotorTargetVelocity` m/s or rad/s, `LinearXMotorMaxForce` 100 N, `AngularXMotorMaxTorque` 100 N·m); spring (`…SpringEnabled`, `…SpringFrequency` 2 Hz, `…SpringDampingRatio` 0.5, `LinearXSpringTarget`, `AngularXSpringTargetDegrees`); `GetLinearOffset()`, `GetAngularOffsetDegrees()`, `GetLinearMode(axis)`, `GetAngularMode(axis)` |
+| `PinJoint3D` | the anchors together | — | — |
+| `HingeJoint3D` | all but a turn | local Z | `UseLimit`, `LowerAngleDegrees` (−90), `UpperAngleDegrees` (90); `MotorEnabled`, `MotorTargetVelocity` (rad/s), `MotorMaxTorque` (100 N·m); `SpringEnabled`, `SpringFrequency` (2 Hz), `SpringDampingRatio` (0.5), `SpringTargetAngleDegrees`; `GetAngle()` |
+| `SliderJoint3D` | all but a move (and a turn with `AllowTwist`) | local X | `AllowTwist` (re-creates); `UseLimit`, `LowerDistance` (−1 m), `UpperDistance` (1 m); motor (m/s, `MotorMaxForce` 100 N); spring (`SpringTargetPosition`); `GetPosition()` |
+| `ConeTwistJoint3D` | the anchors, a cone and a twist | local X | `SwingSpanDegrees` (45), `TwistSpanDegrees` (180); 180° switches that limit off; `GetSwingAngle()`, `GetTwistAngle()` |
+| `DistanceJoint3D` | the anchors' distance | origin → `AnchorB` | `AnchorB` (local, default (0, −1, 0); re-creates); `MinLength` (0 = slack), `MaxLength` (0 = the authored distance for a rope, no maximum for a spring); `SpringFrequency` (0 = no spring), `SpringDampingRatio`, `RestLength` (0 = authored); `GetLength()` |
+| `WeldJoint3D` | everything | — | — (usually with `BreakForce`) |
+| `Generic6DofJoint3D` | each axis by its mode ([below](#six-axes)) | local X, Y, Z | per axis, in "Linear X"…"Angular Z" groups: `…Mode` (`Free`, `Limited`, `Locked`; default `Locked`: a weld); limits `LinearXLower`/`Upper` (−1, 1 m), `AngularXLowerDegrees`/`UpperDegrees` (−45°, 45°; Y within −90°…90°); motor (`…MotorEnabled`, `…MotorTargetVelocity` m/s or rad/s, `LinearXMotorMaxForce` 100 N, `AngularXMotorMaxTorque` 100 N·m); spring (`…SpringEnabled`, `…SpringFrequency` 2 Hz, `…SpringDampingRatio` 0.5, `LinearXSpringTarget`, `AngularXSpringTargetDegrees`); `GetLinearOffset()`, `GetAngularOffsetDegrees()`, `GetLinearMode(axis)`, `GetAngularMode(axis)` |
 
 Angles are body B relative to A, right-handed about the axis, measured from the authored pose. Motors always exist:
 off is a maximum force of 0, so toggling one never re-creates the joint.
 
-**Springs** are frequency + damping ratio everywhere. Jitter2 has no angular or prismatic spring, so hinge, slider and
-distance springs are an engine PD spring applied before each step: the velocity an implicit Euler step of
-x'' = −ω²x − 2ζωx' would reach, turned into equal and opposite torques (forces at the anchors), with the effective
-inertia about the joint's anchor. It is stable for any stiffness and independent of the masses; the frequency is
-clamped to a quarter of the tick rate. Jitter2's `SpringConstraint` is not used: it ignores body rotation.
+**Springs** are frequency + damping ratio everywhere: soft rows in the solver, stable at any stiffness and independent of the masses. The frequency is
+clamped to a quarter of the tick rate.
 
 ### 2D types
 
@@ -99,36 +94,14 @@ axes, not body A's or the frame's. For a target that moves (the Demo's lift), se
 spring alone trails it (a 4 Hz spring trails a target moving at 140 px/s by about 10 px). The debug draw puts anchor A at
 the target, with a cross and the target's +X, so the line to body B's anchor (red over 5 px) shows how far off it is.
 
-### Custom constraints
+### Six axes
 
 ![The Demo's 6-DOF gimbal selected in the editor: arcs about its X and Z axes with a lower and upper handle each, and
 the Generic6DofJoint3D inspector](../images/editor-6dof-handles.png)
 
-`Generic6DofJoint3D` is built on constraints the engine writes ([ADR 0234](../../memory/decisions/0234-engine-owned-jitter2-constraints.md)):
-`Constraint<T>` subclasses in `Physics/3D/Constraints/` whose static `Prepare`/`Iterate` run on Jitter2's worker
-threads. A constraint's data is at most 256 bytes including Jitter2's 32-byte header, so a joint has four:
-
-| Constraint | Rows |
-|---|---|
-| `SixDofLinear` | Locks and limits along frame A's axes on B's anchor's offset, each body's arm to its own anchor (stable however fast body A spins) |
-| `SixDofAngular` | Locks and limits on the relative rotation's XYZ Euler angles (`Rx·Ry·Rz`; Y in −90°…90°) |
-| `SixDofLinearDrive`, `SixDofAngularDrive` | Motors (velocity rows capped at force × dt) and springs (soft rows) |
-
-- **Locks and limits** use Jitter2's default softness and bias, so a 6-DOF joint feels like the others at its limits.
-  Limits are **speculative** (Box2D's): a limited axis is always solved against its nearer limit, and inside the range
-  only stops the body from crossing it this step. Jitter2 2.9 prepared constraints each substep with the whole step's
-  dt, so a limit that waited to be crossed let a fast body through by a step's motion.
-- **Timing convention.** Jitter2 2.10 passes a `TimeStep` and moved its own constraints to the substep's dt for
-  softness and force caps. The engine's constraints (`SixDof*`, `PoseDrive`) keep the whole step's dt for softness,
-  bias, force caps and spring coefficients: the active ragdoll and the 6-DOF drives were tuned on it at 2 substeps,
-  and at 1 substep the two conventions are the same. They write velocities only to dynamic bodies (Jitter2 2.15's
-  colour-parallel solver shares static and kinematic bodies between threads), as Jitter2's own constraints do.
-- **Angular rows** use each Euler angle's exact rate axis: the dual basis of A's X, B's Z and their cross product, so
-  `rate = axis · (ωB − ωA)` (tested numerically). The axes grow near Y = ±90° (gimbal lock), hence the limit.
-- **Springs** are soft rows in the solver (`SoftRow`, Box2D's `b2MakeSoft`): frequency and damping ratio, stable at any
-  stiffness and independent of mass. They differ from the hinge, slider and distance PD springs (below) in where they
-  run, not in their parameters.
-- **Drives cost nothing when off:** a drive with no motor or spring on returns at once.
+- **Linear axes** are measured along frame A's axes at B's anchor; **angular** ones are the relative rotation's XYZ Euler angles (`Rx·Ry·Rz`; Y in
+  −90°…90°, because the axes grow near ±90°: gimbal lock).
+- **Limits** are speculative: a limited axis only stops the body from crossing its nearer limit in this step.
 - **Breaking** counts the linear rows and drives as force, and the angular rows and springs as torque (not motors).
 - **Debug draw:** the frame's three axes, a track with ticks per limited linear axis, and an arc with its ends and the
   current angle per limited angular axis (about X from Y towards Z, about Y from Z towards X, about Z from X towards Y).
@@ -143,20 +116,18 @@ threads. A constraint's data is at most 256 bytes including Jitter2's 32-byte he
 - **Frames** are the joint's pose (and a type's second anchor) in each body's local space, captured as soon as both
   bodies are present and kept while the paths stay the same — even for a joint that is disabled or waiting for a dynamic
   body. A kinematic body's node move is a target the next step applies, so the frames use the node's pose then (a
-  ragdoll moved to its spawn point right after it was added). 3D constraints are initialised and then their data is set
-  from the frames (`LocalAnchor1/2`, axes, `Q0` = the authored relative rotation), so a re-created joint joins its
+  ragdoll moved to its spawn point right after it was added). 3D constraints are made from the frames, so a re-created joint joins its
   bodies as authored and measures its limits from the authored pose wherever the bodies are. Moving a joint node after
   creation does nothing (Godot); `Rebuild()` re-captures.
 - **Bodies leaving, kinematic bodies.** A body leaving the space (freed, removed, disabled) destroys its joints first;
-  they wait and come back when it returns. Jitter2 keeps no constraint between two non-dynamic bodies: such a joint is
+  they wait and come back when it returns. A 3D joint between two bodies that are not dynamic is
   not created (`IsActive` false) until one body is dynamic again, and a body's kind change re-creates its joints.
   Box2D keeps joints across type changes.
-- **Collision exclusion** (3D): each body record holds a copy-on-write `Excluded` array the broad-phase filter reads on
-  Jitter2's worker threads, replaced between steps; turning exclusion on clears the pair's contacts. Ragdolls use
+- **Collision exclusion** (3D): each body record holds a copy-on-write `Excluded` array;
+  turning exclusion on ends the pair's contacts. Ragdolls use
   exclusion groups instead (below). 2D sets Box2D's `collideConnected`.
-- **Breaking.** 3D: after the step, joints with a threshold (a `_breakable` list) sum their last substep's linear
-  impulses (socket, point-on-line, distance, linear motor) and angular ones (hinge, fixed, cone, twist) and divide by the
-  substep length. 2D: Box2D's thresholds and `b2World_GetJointEvents`. A breaking joint is destroyed, `IsBroken` set, and
+- **Breaking.** 3D: after the step, joints with a threshold (a `_breakable` list) divide their last substep's linear
+  impulses and angular ones (without angular motors) by the substep length. 2D: Box2D's thresholds and `b2World_GetJointEvents`. A breaking joint is destroyed, `IsBroken` set, and
   `Broken` raised after the body signals, in joint creation order; handlers may free nodes (freed joints are skipped), and a
   joint a body-signal handler rebuilt in that step raises no `Broken`.
 - **Edit mode** creates records like bodies but never steps, so joints draw grey at their nodes.
@@ -333,52 +304,47 @@ pulled towards the animation, so a character staggers when hit and keeps standin
 | `GetDriveErrorDegrees()`, `GetHoldError()` | | How far the body is from its animated rotation (relative to its parent's body) and position, while simulated, at any strength: fade a hold out and read it to tell a character has fallen |
 
 - **How:** each bone gets two internal `BoneDrive3D` joint nodes (no owner: not saved, not in the editor's tree), a
-  local drive to its nearest ancestor's body and a hold to the world, each a `PoseDrive` constraint. Strength × the
+  local drive to its nearest ancestor's body and a hold to the world, each a pull in the solver. Strength × the
   frequency and maximum are written every fixed step with the target; 0 turns the force off (a call's cost).
 - **Targets** are the animated pose the simulator keeps per bone (the pose the animation set, not what the blend wrote
   back), composed parents first, so the bodies never chase themselves.
 - **Stiffness:** a drive's is its body's inertia × (2π·frequency)², a hold's its body's mass × (2π·frequency)², and a
   spine drive or pelvis hold carries the whole body: hence the 30 Hz and 15 Hz defaults. A held body follows a moving
-  target and is kept awake (Jitter2's sleep timer restarts), and one whose drive stops falls.
-- **Substeps:** an active ragdoll needs at least 2 (`project.mfproj` `"physics": { "3d": { "substeps": 2 } }`). Soft
-  rows on a stack of light bodies need the convergence: at 1 the Demo character's chest staggered 33 cm and was still
-  7 cm off 1.5 s later; at 2, 18 cm and back within 7 mm.
+  target and is kept awake (its sleep timer restarts), and one whose drive stops falls.
+- **Substeps:** one is enough (Jitter2 needed two): pushed with 40 N·s, the Demo character's chest staggers 19 cm and is back within 3 cm 1.5 s later.
 - **Partial bodies:** `PhysicalBonesStartSimulation(["Shoulder.L", …])` makes one limb active against the held rest
   (the drive works against a kinematic parent).
 - **Limits:** Create physical skeleton's generic cone-twists (45°/30°, at the ready pose) don't reach every animated
   pose: the Demo's upper arms stay about 29° off. Humanoid limits are G1c.
 - **The Demo** (Animation 3D): holds on the pelvis and the head (a spine drive alone lets the tall upper body sag),
-  2 substeps, and Active (fades both strengths in over 0.3 s), Push (40 N·s to the chest) and Let go (fades them out:
+  and Active (fades both strengths in over 0.3 s), Push (40 N·s to the chest) and Let go (fades them out:
   it falls).
 
 ## Networking and determinism
 
 Joints are server-side state like bodies: the server simulates and replicates poses through the game's `[Replicated]`
-members; clients may run cosmetic ragdolls. With `PhysicsSettings3D.Deterministic` and one thread, joint scenes
-reproduce on one machine and build (the `physics-joints` render test relies on it). Physics is single precision and not
-a cross-platform lockstep ([ADR 0020](../../memory/decisions/0020-physics-precision-and-determinism.md)).
+members; clients may run cosmetic ragdolls. The same build gives the same results on every platform and any number
+of threads ([Physics › Jolt](physics.md#jolt)).
 
 ## Performance and allocation
 
-Joint records, constraint objects and exclusion arrays are allocated when joints are created; per step, springs,
-breaking, readback and debug draw iterate pre-sized lists. A 100-link pinned chain steps in about 57 µs and 50 rigid
-ragdolls of 11 parts (500 joints) in about 0.6 ms (Release, one thread, M-series Mac; `JointBenchmarks`), allocating
-nothing.
+Joint records and exclusion arrays are allocated when joints are created; per step, breaking, readback and debug draw iterate pre-sized lists.
+On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-DOF joints 101 µs, 50 rigid ragdolls of 11 parts (500 joints) 479 µs,
+20 passive skeleton characters 348 µs, all without allocating.
 
 ## Tests
 
-- **Unit** ([`Tests/MainframeEngine.Tests/Physics/`](../../Tests/MainframeEngine.Tests/Physics/)): `PoseDriveTests` (data
-  size, a target rotation reached, a hold against gravity, the torque cap, mass independence, a turned body A, stopping),
+- **Unit** ([`Tests/MainframeEngine.Tests/Physics/`](../../Tests/MainframeEngine.Tests/Physics/)): `BoneDriveTests` (a target rotation reached, a hold against gravity, the torque cap, mass independence, a turned body A, stopping),
   `ActiveRagdollTests` (on a four-bone arm: passive by default, drives keep it straight, a held root and a weak drive,
   stopping, the hold error with the hold off, targets from the animation not the write-back, round trips without the
-  drive nodes, 0 B a step), `SixDofConstraintTests`
-  (data sizes, Euler round trips, each angle's rate axis, soft-row coefficients), `Joints3DTests`
+  drive nodes, 0 B a step), `JointMathTests`
+  (Euler round trips, angles between rotations), `Joints3DTests`
   (pendulum period within 2 %, anchors within 1 cm under load, hinge limits, motor speed and torque, slider range and
-  `AllowTwist`, cone and twist spans, rope slack, spring period, PD springs, a welded cantilever; joints before their
+  `AllowTwist`, cone and twist spans, rope slack, spring period, a welded cantilever; joints before their
   bodies, bodies leaving and returning, disabled joints and bodies, kinematic pairs, invalid paths logged once,
   collision exclusion; scene round trips; the 6-DOF weld default, a free axis, a lower limit, a square range from two
   limits, per-axis angular limits, an angular motor, a spring's period, a live mode change, breaking, a round trip, and a
-  multi-threaded deterministic scene that steps the same twice), `JointBreakTests`, `Physics2DJointTests` (every 2D type, `Enabled`, pin
+  scene of 900 that steps the same with and without workers), `JointBreakTests`, `Physics2DJointTests` (every 2D type, `Enabled`, pin
   springs; the motor joint's offsets, world-axes velocity, friction, hertz 0, live offset, `Enabled` and breaking),
   `Ragdoll3DTests`, `RagdollDriveTests` (one limb simulated against the animated rest, buckle and recover, writes that
   are targets not teleports, a held torso, the ragdoll moved the frame a part was written, and a 0 B gate),
@@ -391,39 +357,29 @@ nothing.
   joint frame, the 2D types, a viewport drag that is one undo entry and Esc that restores it, and 0 B per frame.
   The editor repo's walkthrough QA selects the bridge hinge, drags its upper limit and creates the character's physical skeleton.
 - **Render test** `physics-joints`: a hinged bridge, a cone-twist mannequin and a broken weld with the joint debug
-  draw, frame 90 (moltenvk golden; lavapipe still to record).
+  draw, frame 90 .
 - **Demo** (`PhysicsJointsSceneTests`): the bridge holds, the sign's weld breaks and resets, the mannequin falls and
   stands, the gimbal tilts within its limits and springs back level, the active character (`ActiveRagdollSceneTests`,
-  2 substeps) stands with its pelvis and head within 5 and 10 cm, staggers more than 10 cm when pushed and is back within
+  one substep) stands with its pelvis and head within 5 and 10 cm, staggers more than 10 cm when pushed and is back within
   5 cm in 1.5 s, falls when let go, and moves one arm alone, the drawer stops at 0.4 m and soft-closes, the chain
   hangs, the car drives and turns, the lift follows its target within 10 px carrying its crates, the skinned character
   ragdolls with its joints holding.
 
-## On Jolt
+## The constraint
 
-With `MAINFRAME_PHYSICS=jolt` ([Physics › Jolt](physics.md#jolt)) the nodes, their members and their defaults are the same
-([ADR 0344](../../memory/decisions/0344-3d-joints-on-jolt.md)). `PhysicsSpace3D.Joints.cs` keeps the frames, breaking and exclusion for both
-libraries; `JitterBackend3D.Joints.cs` has the Jitter2 constraints of the table above.
+`PhysicsSpace3D.Joints.cs` keeps the frames, breaking and exclusion; `mfjolt` solves ([ADR 0344](../../memory/decisions/0344-3d-joints-on-jolt.md)).
 
 - **One constraint for every type.** A joint node describes three linear and three angular axes (`Joint3D.Describe`), each free, limited or locked,
   with a motor and a spring. `Native/Jolt/shim/joints.cpp` solves them: locked axes together with Jolt's own parts, the rest as rows. The cone of
   `ConeTwistJoint3D` and the length of `DistanceJoint3D` are two flags.
-- **Limits work before they are reached.** They let the bodies close the gap in this step and not cross it, so a hinge does not swing past its stop.
-- **Springs are in the solver** for every type, with the frequency clamped to a quarter of the tick rate as for the PD springs.
 - **Drives and holds** (`BoneDrive3D`) are one `mfjolt_pull`: soft springs on all three axes at once, with one maximum for the whole force and one for
   the torque. They are stable at any frequency and are not clamped.
 - **Chains.** Bodies in a joint get up to 10 position steps in place of 2; an anchor within 0.5 mm of its partner is left alone. Eight 5 kg links
   swinging on each other stay within 1 cm.
-- `GetAngle()`, `GetPosition()` and the other getters read the bodies' poses, on both libraries.
-
-One step in the cloud (x64, one thread), Jitter2 and Jolt: 100 pins in a chain 0.08 and 0.15 ms, 50 passive ragdolls 0.98 and 0.92 ms, 20 passive
-skeleton characters 0.61 and 0.62 ms, 20 active ones 0.86 and 0.59 ms, all 0 B.
+- `GetAngle()`, `GetPosition()` and the other getters read the bodies' poses.
 
 ## Differences from the plan
 
-- **Constraints, not Jitter2's composite `Joint`s**, so frames and rest rotations can be written directly.
-- **The distance spring is the engine's PD spring**, not Jitter2's `SpringConstraint` (it ignores body rotation).
-- **PD springs are implicit**, with the inertia about the anchor; the frequency clamp is kept.
 - **A breaking 3D joint is destroyed** (as in 2D), not disabled.
 - **Frames are captured as soon as both bodies exist**, not at the first creation, so limits of joints between
   kinematic bodies are measured from the authored pose.

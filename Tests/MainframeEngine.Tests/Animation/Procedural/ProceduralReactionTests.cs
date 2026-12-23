@@ -36,7 +36,7 @@ public class ProceduralReactionTests
         Assert.Equal(MathF.Exp(-omega * Balance.UnsupportedDecay), Balance.Settle(push, omega, false, 1f).X, 1e-5f);
     }
 
-    // Outcomes, not numbers tuned to the solver (the owner, 2026-12-21: Jolt replaces Jitter2 in engine 2.0): a foot steps
+    // Outcomes, not numbers tuned to the solver: a foot steps
     // towards the push, it recovers within a few steps, it walks on, both feet are never off the ground at once.
     [Theory]
     [InlineData(false)]

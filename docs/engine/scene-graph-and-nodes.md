@@ -312,7 +312,7 @@ renderer) into `SceneTree.Servers` (`ServerRegistry`), and nodes reach them in `
 | `SteamServer` | `IFrameServer` | M2: registered when `EngineOptions.SteamAppId` ≠ 0; pumps `Steam.RunCallbacks` |
 | `MultiplayerApi` | `IFrameServer` | M5: always registered (`Engine.Multiplayer`), idle until started; receives at `SceneTree.ProcessFrame`, sends in `Process` ([Networking](../networking/networking.md#frame-and-tick)) |
 | `AudioServer` | `IFrameServer` | M7: registered when `EngineOptions.Audio.Enabled` (default); voices, buses, listener; see [Audio](../audio/audio.md) |
-| `PhysicsServer3D`, `PhysicsServer2D` | `IFixedStepServer`, `IFrameServer` | M6: one Jitter2 / Box2D space per world; stepped after `OnPhysicsProcess`, frozen while paused; debug draw per frame ([Physics](../physics/physics.md)) |
+| `PhysicsServer3D`, `PhysicsServer2D` | `IFixedStepServer`, `IFrameServer` | M6: one Jolt / Box2D space per world; stepped after `OnPhysicsProcess`, frozen while paused; debug draw per frame ([Physics](../physics/physics.md)) |
 | `NavigationServer2D` | `IFixedStepServer`, `IFrameServer` | G3a: one map per `World2D`; maps sync after each fixed step (registered after the 2D physics server) or in `Process` without one; debug draw per frame ([Navigation](../navigation/navigation.md)) |
 | UI (M8) | `IFrameServer` | ticked after transform sync |
 

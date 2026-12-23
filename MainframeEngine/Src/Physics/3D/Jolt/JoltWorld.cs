@@ -5,7 +5,6 @@ namespace MainframeEngine;
 /// result for any number of them and on every platform; nothing allocates managed memory once the bodies are there.
 /// Not thread-safe: the main thread uses it, or a job that nothing else runs beside.
 /// </summary>
-/// <remarks>The first piece of the 3D backend of 2.0 (docs/proposals/jolt-physics.md, J0). <see cref="PhysicsSpace3D"/> still runs on Jitter2.</remarks>
 internal sealed unsafe partial class JoltWorld : IDisposable
 {
     private const int RaysPerChunk = 128;

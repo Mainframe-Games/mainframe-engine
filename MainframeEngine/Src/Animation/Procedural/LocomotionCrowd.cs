@@ -112,22 +112,9 @@ internal sealed class LocomotionCrowd : IJobChunk
     {
         if (_count == 0)
             return;
-        var together = true;
         for (var i = 0; i < _count; i++)
-        {
             _batch[i].ReadForFeet();
-            together &= _batch[i].FeetOnWorker;
-        }
-
-        if (together)
-        {
-            Run(_feet, FeetMarker);
-        }
-        else
-        {
-            for (var i = 0; i < _count; i++)
-                _batch[i].StepFeet();
-        }
+        Run(_feet, FeetMarker);
 
         var kept = 0;
         for (var i = 0; i < _count; i++)

@@ -7,13 +7,11 @@ namespace MainframeEngine.Tests.Animation.Procedural;
 /// <summary>G1g.2d: crowds. The job path writes the poses the main thread writes, and the level of detail follows the camera.</summary>
 public sealed class ProceduralCrowdTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)] // the feet and their rays on the workers as well
-    public void JobsAndTheMainThreadWriteIdenticalPoses(bool jolt)
+    [Fact]
+    public void JobsAndTheMainThreadWriteIdenticalPoses()
     {
-        var onTheMainThread = Record(jobs: false, jolt);
-        var onJobs = Record(jobs: true, jolt);
+        var onTheMainThread = Record(jobs: false);
+        var onJobs = Record(jobs: true);
 
         Assert.Equal(onTheMainThread.Count, onJobs.Count);
         for (var i = 0; i < onJobs.Count; i++)
@@ -22,10 +20,10 @@ public sealed class ProceduralCrowdTests
 
     // Twelve walkers (thirteen nodes: one skeleton has two), two chunks of the job (skeletons and robots of nodes) walking, turning, running, stopping, shoved, handing their arms over
     // and looking at a point, over a kerb; every written joint's rotation and the hips' position, every frame.
-    private static List<Vector4> Record(bool jobs, bool jolt)
+    private static List<Vector4> Record(bool jobs)
     {
         using var scheduler = new JobScheduler(3, "Test job worker");
-        using var harness = new PhysicsHarness3D(jolt: jolt);
+        using var harness = new PhysicsHarness3D();
         harness.AddFloor(size: 200f);
         harness.AddStaticBox(new Vector3(0f, 0.1f, 8f), new Vector3(40f, 0.2f, 2f), name: "Kerb");
         if (jobs)
@@ -94,8 +92,8 @@ public sealed class ProceduralCrowdTests
 
         foreach (var walker in walkers)
             Assert.True(walker.ParentNode3D!.GlobalPosition.Z > 3f, $"{walker.ParentNode3D.Name} did not walk");
-        // One pose job a frame on the job path (the first frames initialise), and one of the feet on Jolt; none on the main thread.
-        var each = !jobs ? 0 : harness.Server.Settings.UsesJolt ? 2 : 1;
+        // One job of the feet and one of the poses a frame on the job path (the first frames initialise); none on the main thread.
+        var each = jobs ? 2 : 0;
         Assert.InRange(scheduler.ScheduledCount, 400 * each, 420 * each);
         return values;
     }
@@ -104,7 +102,7 @@ public sealed class ProceduralCrowdTests
     public void AFootPlantedHandlerRunsOnTheMainThreadAndMayFreeAWalker()
     {
         using var scheduler = new JobScheduler(3, "Test job worker");
-        using var harness = new PhysicsHarness3D(jolt: true);
+        using var harness = new PhysicsHarness3D();
         harness.AddFloor(size: 200f);
         LocomotionCrowd.Of(harness.Tree).Scheduler = scheduler;
         var bodies = new Node3D[20];

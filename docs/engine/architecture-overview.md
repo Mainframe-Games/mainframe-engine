@@ -50,7 +50,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | `Debugging/`, `Utils/` | `Log` and its sinks | [Project & GameHost](project-and-gamehost.md#log-routing) |
 | `Lighting/` | `LightEnvironment`, `Light` + Directional/Point/Spot | [Lighting](../rendering/lighting.md) |
 | `Networking/` | `MultiplayerApi` (replication, RPCs), messages, transports (ENet, loopback, simulated), `PeerId`, `NetBuffer*` | [Networking](../networking/networking.md) |
-| `Physics/` | `PhysicsServer3D` (Jitter2), `PhysicsServer2D` (Box2D.NET), body/area/shape nodes, queries, `DebugLines` | [Physics](../physics/physics.md) |
+| `Physics/` | `PhysicsServer3D` (Jolt), `PhysicsServer2D` (Box2D.NET), body/area/shape nodes, queries, `DebugLines` | [Physics](../physics/physics.md) |
 | `Navigation/` | `AStarGrid2D` (A*, JPS), `AStar2D`/`AStar3D`, `NavigationServer2D` and maps, `NavigationGrid2D` (physics bake), `NavigationAgent2D` | [Navigation](../navigation/navigation.md) |
 | `Audio/` | `AudioServer` (SoundFlow), buses, audio nodes, streams, decoders | [Audio](../audio/audio.md) |
 | `Recording/` | `GameRecorder` (`SceneTree.Recorder`), ffmpeg child-process backend, `.mfcap.json` sidecar | [Recording](../tools/recording.md) |
@@ -77,7 +77,7 @@ flowchart LR
     Engine --> Stb["StbImageSharp"]
     Engine --> ENet["ENet-CSharp"]
     Engine --> Steam["Facepunch.Steamworks"]
-    Engine --> Jitter["Jitter2 (3D physics)"]
+    Engine --> Jolt["mfjolt (Jolt, 3D physics)"]
     Engine --> Box2D["Box2D.NET (2D physics)"]
     Engine --> GetText["GetText.NET"]
     Engine --> Audio["SoundFlow · NVorbis"]
@@ -96,7 +96,7 @@ flowchart LR
   reflection.
 - **Nodes are front-ends to servers.** Nodes hold editable state; servers (`RenderServer`, the physics servers
   `PhysicsServer3D`/`PhysicsServer2D` (M6), `NavigationServer2D` (G3a), `AudioServer` (M7), `UiServer` (M8)) hold GPU, simulation, audio and native
-  objects and are reached through `SceneTree.Servers`. Physics library calls (Jitter2, Box2D.NET) never leave the
+  objects and are reached through `SceneTree.Servers`. Physics library calls (Jolt, Box2D.NET) never leave the
   physics spaces ([Physics](../physics/physics.md)).
 - **Vulkan is the only backend.** `IRenderer` is backend-neutral in name, but everything that draws
   casts to `IVulkanContext`. `EngineOptions.RenderingBackend` is not consulted.
