@@ -326,4 +326,86 @@ public sealed partial class EntitySceneTests : IDisposable
         Assert.Null(broken.StartAsync());
         Assert.True(broken.StartFailed);
     }
+
+    [Fact]
+    public void TheTreeChangesBetweenScenesOfNodesAndOfEntities()
+    {
+        var environment = """, "environment": { "type": "SceneEnvironment" } """;
+        Write("Assets/one.mfscene", $$"""{ "format": 3 {{environment}}, "entities": [{ "id": "door", "components": { "SceneHealth": { "Points": 1 } } }] }""");
+        Write("Assets/two.mfscene", """{ "format": 3, "entities": [{ "id": "gate", "components": { "SceneHealth": { "Points": 2 } } }] }""");
+        SceneSaver.Save(new Node3D { Name = "Root" }, "Assets/nodes.mfscene");
+        var tree = new SceneTree();
+        Assert.Null(tree.CurrentScenePath);
+        Assert.True(tree.World.Resource<SceneEntities>().Find("door").IsNull);
+
+        tree.ChangeSceneToFile("Assets/nodes.mfscene");
+        var root = tree.CurrentScene!;
+        tree.ChangeSceneToFile("Assets/one.mfscene");
+        Assert.True(root.IsFreed);
+        Assert.Equal((null, "Assets/one.mfscene"), (tree.CurrentScene, tree.CurrentScenePath));
+        var door = tree.World.Resource<SceneEntities>()["door"];
+        var handle = tree.World.Spawn(new Parent(door));
+        var dropped = tree.World.Spawn(new SceneHealth());
+        Assert.NotNull(tree.World.Resource<SceneEnvironment>());
+
+        tree.ChangeSceneToFile("Assets/two.mfscene");
+        Assert.Equal((false, false, true), (tree.World.IsAlive(door), tree.World.IsAlive(handle), tree.World.IsAlive(dropped)));
+        Assert.Null(tree.World.Resource<SceneEnvironment>());
+        var gate = tree.World.Resource<SceneEntities>()["gate"];
+
+        // An environment that the game put there stays.
+        var own = new SceneEnvironment();
+        tree.World.SetResource(own);
+        tree.ChangeSceneToFile("Assets/nodes.mfscene");
+        Assert.Equal(("Root", "Assets/nodes.mfscene"), (tree.CurrentScene!.Name, tree.CurrentScenePath));
+        Assert.False(tree.World.IsAlive(gate));
+        Assert.Same(own, tree.World.Resource<SceneEnvironment>());
+        Assert.True(tree.World.Resource<SceneEntities>().All.IsEmpty);
+
+        tree.ChangeSceneToFile("Assets/two.mfscene");
+        tree.UnloadCurrentScene();
+        Assert.Null(tree.CurrentScenePath);
+        Assert.True(tree.World.Resource<SceneEntities>().Find("gate").IsNull);
+        tree.Shutdown();
+    }
+
+    [Fact]
+    public void ASystemGoesToAnotherScene()
+    {
+        Write("Assets/one.mfscene", """{ "format": 3, "entities": [{ "id": "door", "components": { "SceneHealth": { "Points": 1 } } }] }""");
+        Write("Assets/two.mfscene", """{ "format": 3, "entities": [{ "id": "gate", "components": { "SceneHealth": { "Points": 2 } } }] }""");
+        var tree = new SceneTree();
+        SceneChangeSystems.AddSystems(tree.Schedules);
+        tree.ChangeSceneToFile("Assets/one.mfscene");
+        var frame = new GameTime { DeltaTime = 1f / 60f };
+        tree.Tick(frame);
+        Assert.Equal("Assets/one.mfscene", tree.CurrentScenePath); // the system ran after the frame's scene changes
+        tree.Tick(frame);
+        Assert.Equal("Assets/two.mfscene", tree.CurrentScenePath);
+        tree.Tick(frame);
+        Assert.Equal("Assets/two.mfscene", tree.CurrentScenePath); // asked for once
+
+        // The last change of a frame counts, whichever kind it is of.
+        tree.CallDeferred(static state =>
+        {
+            var tree = (SceneTree)state!;
+            tree.ChangeScene(new Node { Name = "Dropped" });
+            tree.ChangeSceneToFile("Assets/two.mfscene");
+            tree.ChangeScene(new Node { Name = "Last" });
+        }, tree);
+        tree.Tick(frame);
+        tree.Tick(frame);
+        Assert.Equal("Last", tree.CurrentScene!.Name);
+        tree.Shutdown();
+    }
+}
+
+internal static partial class SceneChangeSystems
+{
+    [System]
+    private static void Leave(in EntitySceneTests.SceneHealth health, ResMut<NextScene> next)
+    {
+        if (health.Points == 1)
+            next.Value.Path = "Assets/two.mfscene";
+    }
 }
