@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 /* ABI version: major << 16 | minor. */
-#define MFJOLT_ABI_VERSION ((0u << 16) | 2u)
+#define MFJOLT_ABI_VERSION ((0u << 16) | 3u)
 
 #define MFJOLT_OK 0
 #define MFJOLT_ERROR_ARGUMENT 1
@@ -45,6 +45,7 @@ extern "C" {
 
 typedef struct mfjolt_world mfjolt_world;
 typedef struct mfjolt_shape mfjolt_shape;
+typedef struct mfjolt_joint mfjolt_joint;
 
 typedef struct mfjolt_real3 { float x, y, z; } mfjolt_real3;
 typedef struct mfjolt_float3 { float x, y, z; } mfjolt_float3;
@@ -171,6 +172,53 @@ typedef struct mfjolt_part
 	mfjolt_quat rotation;
 } mfjolt_part;
 
+/* How a joint's axis may move. */
+#define MFJOLT_AXIS_FREE 0u
+#define MFJOLT_AXIS_LIMITED 1u     /* between `lower` and `upper`; held at one value when they are equal */
+#define MFJOLT_AXIS_LOCKED 3u      /* held at 0 */
+#define MFJOLT_AXIS_MOTOR 4u       /* or'ed to it */
+#define MFJOLT_AXIS_SPRING 8u
+
+/* An offset (metres) or an angle (radians) of body 2's frame in body 1's. */
+typedef struct mfjolt_joint_axis
+{
+	uint32_t flags;            /* MFJOLT_AXIS_* */
+	float lower, upper;
+	float motor_velocity;
+	float motor_max;           /* N or N m */
+	float spring_target;
+	float spring_frequency;    /* Hz, whatever the masses are */
+	float spring_damping;      /* 1: no overshoot */
+} mfjolt_joint_axis;
+
+#define MFJOLT_JOINT_LENGTH 1u     /* linear[0] is the distance between the anchors; the other two are not used */
+#define MFJOLT_JOINT_CONE 2u       /* angular[0] is the twist about X, angular[1] the angle between the two X axes; the third is not used */
+
+typedef struct mfjolt_joint_desc
+{
+	uint32_t body1, body2;     /* MFJOLT_NO_BODY: the world */
+	mfjolt_place frame1;       /* in the bodies */
+	mfjolt_place frame2;
+	uint32_t flags;            /* MFJOLT_JOINT_* */
+	mfjolt_joint_axis linear[3];  /* along the axes of frame 1 */
+	mfjolt_joint_axis angular[3]; /* XYZ Euler angles, Rx(x) Ry(y) Rz(z) */
+} mfjolt_joint_desc;
+
+/* Impulses in the last step or substep, N s and N m s; angular motors do not count. */
+typedef struct mfjolt_joint_load
+{
+	float linear_impulse;
+	float angular_impulse;
+} mfjolt_joint_load;
+
+/* Springs that draw body 2 towards a pose in body 1's space, each only as strong as its maximum. A frequency or maximum of 0 turns one off. */
+typedef struct mfjolt_pull
+{
+	mfjolt_place target;
+	float angular_frequency, angular_damping, max_torque;
+	float linear_frequency, linear_damping, max_force;
+} mfjolt_pull;
+
 MFJOLT_API uint32_t mfjolt_abi_version(void);
 
 /* Jolt's version: major << 16 | minor << 8 | patch. */
@@ -233,6 +281,20 @@ MFJOLT_API void mfjolt_body_add_impulse(mfjolt_world *world, uint32_t body, cons
 MFJOLT_API void mfjolt_body_wake(mfjolt_world *world, uint32_t body);
 /* Wakes the bodies whose bounds are within 5 cm of this one's: what rests on it, before it goes or changes. */
 MFJOLT_API void mfjolt_body_wake_neighbours(mfjolt_world *world, uint32_t body);
+
+/*
+ * Joints. A joint goes before its bodies do. None of these wakes a body, except that a body that is awake wakes the ones it is joined to.
+ * NULL from the first two: see mfjolt_last_error.
+ */
+MFJOLT_API mfjolt_joint *mfjolt_joint_add(mfjolt_world *world, const mfjolt_joint_desc *desc);
+/* A pull does nothing until it is set. The calls for joints take pulls too, except mfjolt_joint_set. */
+MFJOLT_API mfjolt_joint *mfjolt_pull_add(mfjolt_world *world, uint32_t body1, uint32_t body2);
+/* The axes of a joint, three each. Ignored when a value is not a number. */
+MFJOLT_API void mfjolt_joint_set(mfjolt_joint *joint, const mfjolt_joint_axis *linear, const mfjolt_joint_axis *angular);
+MFJOLT_API void mfjolt_pulls_set(mfjolt_joint *const *pulls, const mfjolt_pull *settings, uint32_t count);
+MFJOLT_API void mfjolt_joint_set_enabled(mfjolt_joint *joint, int32_t enabled);
+MFJOLT_API void mfjolt_joint_remove(mfjolt_world *world, mfjolt_joint *joint);
+MFJOLT_API void mfjolt_joints_read(const mfjolt_joint *const *joints, mfjolt_joint_load *loads, uint32_t count);
 
 /* Moves kinematic bodies so that they arrive at the poses after `delta` seconds. */
 MFJOLT_API void mfjolt_move_kinematic(mfjolt_world *world, const mfjolt_pose *targets, uint32_t count, float delta);

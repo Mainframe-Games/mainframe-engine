@@ -399,6 +399,26 @@ nothing.
   hangs, the car drives and turns, the lift follows its target within 10 px carrying its crates, the skinned character
   ragdolls with its joints holding.
 
+## On Jolt
+
+With `MAINFRAME_PHYSICS=jolt` ([Physics › Jolt](physics.md#jolt)) the nodes, their members and their defaults are the same
+([ADR 0344](../../memory/decisions/0344-3d-joints-on-jolt.md)). `PhysicsSpace3D.Joints.cs` keeps the frames, breaking and exclusion for both
+libraries; `JitterBackend3D.Joints.cs` has the Jitter2 constraints of the table above.
+
+- **One constraint for every type.** A joint node describes three linear and three angular axes (`Joint3D.Describe`), each free, limited or locked,
+  with a motor and a spring. `Native/Jolt/shim/joints.cpp` solves them: locked axes together with Jolt's own parts, the rest as rows. The cone of
+  `ConeTwistJoint3D` and the length of `DistanceJoint3D` are two flags.
+- **Limits work before they are reached.** They let the bodies close the gap in this step and not cross it, so a hinge does not swing past its stop.
+- **Springs are in the solver** for every type, with the frequency clamped to a quarter of the tick rate as for the PD springs.
+- **Drives and holds** (`BoneDrive3D`) are one `mfjolt_pull`: soft springs on all three axes at once, with one maximum for the whole force and one for
+  the torque. They are stable at any frequency and are not clamped.
+- **Chains.** Bodies in a joint get up to 10 position steps in place of 2; an anchor within 0.5 mm of its partner is left alone. Eight 5 kg links
+  swinging on each other stay within 1 cm.
+- `GetAngle()`, `GetPosition()` and the other getters read the bodies' poses, on both libraries.
+
+One step in the cloud (x64, one thread), Jitter2 and Jolt: 100 pins in a chain 0.08 and 0.15 ms, 50 passive ragdolls 0.98 and 0.92 ms, 20 passive
+skeleton characters 0.61 and 0.62 ms, 20 active ones 0.86 and 0.59 ms, all 0 B.
+
 ## Differences from the plan
 
 - **Constraints, not Jitter2's composite `Joint`s**, so frames and rest rotations can be written directly.

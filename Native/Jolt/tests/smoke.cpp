@@ -1,6 +1,7 @@
 // The C ABI from outside: a pile falls on a mesh, on the caller alone and with workers, and both end in the same state.
 #include "mfjolt.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -264,6 +265,148 @@ void Changes()
 	mfjolt_world_destroy(world);
 }
 
+mfjolt_joint_axis Axis(uint32_t flags, float lower = 0.0f, float upper = 0.0f)
+{
+	mfjolt_joint_axis axis = {};
+	axis.flags = flags;
+	axis.lower = lower;
+	axis.upper = upper;
+	return axis;
+}
+
+// Box `body` on `parent`: the joint is in the middle of the parent and `down` above the body.
+mfjolt_joint_desc Hang(uint32_t parent, uint32_t body, mfjolt_real3 at, float down)
+{
+	mfjolt_joint_desc desc = {};
+	desc.body1 = parent;
+	desc.body2 = body;
+	desc.frame1 = { at, cIdentity };
+	desc.frame2 = { { 0, down, 0 }, cIdentity };
+	for (int i = 0; i < 3; ++i)
+		desc.linear[i] = Axis(MFJOLT_AXIS_LOCKED);
+	return desc;
+}
+
+// Eight things that hang from the world, one kind of joint each; then the state of all of them.
+uint64_t Joints(uint32_t workers)
+{
+	enum { cPin, cHinge, cSlider, cRope, cCone, cWeld, cSix, cPull, cCount };
+	mfjolt_world *world = World();
+	mfjolt_shape *box = Box(0.1f, 0.1f, 0.1f, 0.0f);
+	mfjolt_body_desc descs[cCount];
+	for (int i = 0; i < cCount; ++i)
+	{
+		descs[i] = Body(box, { 3.0f * float(i), -1, 0 }, MFJOLT_DYNAMIC);
+		descs[i].flags = 0;
+		descs[i].mass = 2.0f;
+		descs[i].linear_velocity = { 0, 0, 1 };
+	}
+
+	uint32_t ids[cCount];
+	CHECK(mfjolt_bodies_add(world, descs, cCount, ids) == MFJOLT_OK);
+	mfjolt_joint *joints[cCount];
+	mfjolt_joint_desc joint[cCount];
+	for (int i = 0; i < cCount; ++i)
+		joint[i] = Hang(MFJOLT_NO_BODY, ids[i], { 3.0f * float(i), 0, 0 }, 1.0f);
+
+	// About X, which the push swings it: stops 0.2 radians out, on its motor.
+	joint[cHinge].angular[0] = Axis(MFJOLT_AXIS_LIMITED | MFJOLT_AXIS_MOTOR, -0.2f, 0.3f);
+	joint[cHinge].angular[0].motor_velocity = -1.0f;
+	joint[cHinge].angular[0].motor_max = 100.0f;
+	joint[cHinge].angular[1] = joint[cHinge].angular[2] = Axis(MFJOLT_AXIS_LOCKED);
+	for (mfjolt_joint_axis &axis : joint[cSlider].angular)
+		axis = Axis(MFJOLT_AXIS_LOCKED);
+	joint[cSlider].linear[1] = Axis(MFJOLT_AXIS_LIMITED, -0.5f, 0.0f);
+	joint[cRope].flags = MFJOLT_JOINT_LENGTH;
+	joint[cRope].frame2.position = { 0, 0, 0 };
+	joint[cRope].linear[0] = Axis(MFJOLT_AXIS_LIMITED, 0.0f, 1.5f);
+	joint[cCone].flags = MFJOLT_JOINT_CONE;
+	joint[cCone].frame1.rotation = joint[cCone].frame2.rotation = { 0, 0, 0.70710678f, 0.70710678f }; // X points up
+	joint[cCone].angular[0] = Axis(MFJOLT_AXIS_LIMITED, -0.1f, 0.1f);
+	joint[cCone].angular[1] = Axis(MFJOLT_AXIS_LIMITED, 0.0f, 0.1f);
+	for (mfjolt_joint_axis &axis : joint[cWeld].angular)
+		axis = Axis(MFJOLT_AXIS_LOCKED);
+	joint[cSix].frame2.position = { 0, 0, 0 };
+	joint[cSix].linear[0] = Axis(MFJOLT_AXIS_LIMITED, 0.0f, 0.4f);
+	joint[cSix].linear[1] = Axis(MFJOLT_AXIS_SPRING);
+	joint[cSix].linear[1].spring_frequency = 1.0f;
+	joint[cSix].linear[1].spring_damping = 1.0f;
+	joint[cSix].linear[0].flags |= MFJOLT_AXIS_MOTOR;
+	joint[cSix].linear[0].motor_velocity = 1.0f;
+	joint[cSix].linear[0].motor_max = 100.0f;
+	for (int i = 0; i < 3; ++i)
+		joint[cSix].angular[i] = Axis(i == 1 ? MFJOLT_AXIS_LIMITED : MFJOLT_AXIS_LOCKED, -0.1f, 0.1f);
+	for (int i = 0; i < cPull; ++i)
+	{
+		joints[i] = mfjolt_joint_add(world, &joint[i]);
+		CHECK(joints[i] != nullptr);
+	}
+
+	joints[cPull] = mfjolt_pull_add(world, MFJOLT_NO_BODY, ids[cPull]);
+	CHECK(joints[cPull] != nullptr);
+	mfjolt_pull pull = {};
+	pull.target = { { 3.0f * float(cPull), 1, 0 }, { 0.70710678f, 0, 0, 0.70710678f } };
+	pull.angular_frequency = pull.linear_frequency = 5.0f;
+	pull.angular_damping = pull.linear_damping = 1.0f;
+	pull.max_torque = 100.0f;
+	pull.max_force = 1000.0f;
+	mfjolt_pulls_set(&joints[cPull], &pull, 1);
+
+	mfjolt_pose poses[cCount];
+	float swing = 0.0f;
+	for (int i = 0; i < 600; ++i)
+	{
+		Step(world, workers);
+		mfjolt_read_poses(world, ids, poses, cCount);
+		swing = std::max(swing, std::fabs(poses[cPin].position.z));
+		const mfjolt_real3 &pin = poses[cPin].position;
+		CHECK(std::fabs(std::sqrt(pin.x * pin.x + pin.y * pin.y + pin.z * pin.z) - 1.0f) < 0.01f);
+		const mfjolt_real3 &rope = poses[cRope].position;
+		CHECK(std::sqrt((rope.x - 3.0f * cRope) * (rope.x - 3.0f * cRope) + rope.y * rope.y + rope.z * rope.z) < 1.51f);
+		CHECK(std::fabs(poses[cCone].position.z) < 0.101f);
+	}
+
+	CHECK(swing > 0.25f); // 1 m/s takes it 0.32 m out
+	CHECK(std::fabs(2.0f * std::asin(poses[cHinge].rotation.x) + 0.2f) < 0.01f);
+	CHECK(std::fabs(poses[cSlider].position.y + 1.5f) < 0.01f && std::fabs(poses[cSlider].rotation.w - 1.0f) < 1.0e-4f);
+	CHECK(std::fabs(poses[cWeld].position.z) < 0.01f && std::fabs(poses[cWeld].position.y + 1.0f) < 0.01f);
+	CHECK(std::fabs(poses[cSix].position.x - 3.0f * cSix - 0.4f) < 0.02f);
+	CHECK(std::fabs(poses[cSix].position.y + 9.81f / 39.48f) < 0.02f); // g over omega squared
+	CHECK(std::fabs(poses[cPull].position.y - 1.0f) < 0.02f && std::fabs(poses[cPull].rotation.x - 0.7071f) < 0.01f);
+	mfjolt_joint_load loads[cCount];
+	mfjolt_joints_read(joints, loads, cCount);
+	CHECK(std::fabs(loads[cWeld].linear_impulse * 60.0f - 2.0f * 9.81f) < 0.2f);
+	const uint64_t hash = mfjolt_state_hash(world);
+
+	// Off, it falls; gone, it goes on falling.
+	mfjolt_joint_set_enabled(joints[cWeld], 0);
+	pull.max_force = 0.0f;
+	mfjolt_pulls_set(&joints[cPull], &pull, 1);
+	for (int i = 0; i < 30; ++i)
+		Step(world, workers);
+	mfjolt_read_poses(world, ids, poses, cCount);
+	CHECK(poses[cWeld].position.y < -1.5f && poses[cPull].position.y < 0.5f);
+	joint[cSlider].linear[1].lower = -1.0f;
+	mfjolt_joint_set(joints[cSlider], joint[cSlider].linear, joint[cSlider].angular);
+	for (int i = 0; i < 60; ++i)
+		Step(world, workers);
+	mfjolt_read_poses(world, ids, poses, cCount);
+	CHECK(std::fabs(poses[cSlider].position.y + 2.0f) < 0.01f);
+
+	joint[cPin].body2 = MFJOLT_NO_BODY;
+	CHECK(mfjolt_joint_add(world, &joint[cPin]) == nullptr);
+	joint[cPin].body2 = ids[0];
+	joint[cPin].linear[0].motor_velocity = NAN;
+	CHECK(mfjolt_joint_add(world, &joint[cPin]) == nullptr);
+	for (mfjolt_joint *each : joints)
+		mfjolt_joint_remove(world, each);
+	mfjolt_bodies_remove(world, ids, cCount);
+	Step(world, 0);
+	mfjolt_shape_release(box);
+	mfjolt_world_destroy(world);
+	return hash;
+}
+
 void Mistakes()
 {
 	CHECK(Box(0, 1, 1, 0) == nullptr && std::strlen(mfjolt_last_error()) > 0);
@@ -306,8 +449,12 @@ int main()
 	Layers();
 	Queries();
 	Changes();
+	const uint64_t joined = Joints(0);
+	CHECK(Joints(3) == joined);
 	CHECK(mfjolt_allocated_bytes() <= before + 65536); // nothing is left behind
 	CHECK(alone == 0x871e538ed885068aull); // the same on every platform and compiler; another version of Jolt may change it
-	std::printf("mfjolt %u.%u: %016llx\n", mfjolt_library_version() >> 16, mfjolt_library_version() >> 8 & 255u, static_cast<unsigned long long>(alone));
+	CHECK(joined == 0xf79f029d2a7f205aull);
+	std::printf("mfjolt %u.%u: %016llx %016llx\n", mfjolt_library_version() >> 16, mfjolt_library_version() >> 8 & 255u, static_cast<unsigned long long>(alone),
+		static_cast<unsigned long long>(joined));
 	return 0;
 }

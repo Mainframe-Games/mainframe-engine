@@ -100,7 +100,34 @@ internal abstract class PhysicsBackend3D : IDisposable
 
     public abstract void SetUnitInertia(BodyRecord3D record, float mass);
 
+    // ---- joints (see PhysicsSpace3D.Joints) ----------------------------------------------------------------------
+
+    /// <summary>
+    /// Joins <see cref="JointRecord3D.A"/> and <see cref="JointRecord3D.B"/> (null: the world) at the record's frames.
+    /// <see cref="SetJoint"/> follows. Throws <see cref="ArgumentException"/> for degenerate data.
+    /// </summary>
+    public abstract void CreateJoint(JointRecord3D record);
+
+    /// <summary>Does nothing for a joint that was not created.</summary>
+    public abstract void RemoveJoint(JointRecord3D record);
+
+    public abstract void SetJointEnabled(JointRecord3D record, bool enabled);
+
+    /// <summary>Takes the limits, motors and springs from the node.</summary>
+    public abstract void SetJoint(JointRecord3D record);
+
+    /// <summary>The target and strength of a <see cref="BoneDrive3D"/>.</summary>
+    public abstract void SetPull(JointRecord3D record, in JointPull3D pull);
+
+    /// <summary>What the joint applied in the last substep.</summary>
+    public abstract JointLoad3D GetJointLoad(JointRecord3D record);
+
     // ---- stepping ------------------------------------------------------------------------------------------------
+
+    /// <summary>Called right before <see cref="Step"/>, after the forces of the nodes.</summary>
+    public virtual void BeforeStep(float delta)
+    {
+    }
 
     public abstract void Step(float delta);
 
@@ -137,4 +164,16 @@ internal abstract class PhysicsBackend3D : IDisposable
     public abstract bool SettleBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, BodyRecord3D other, float maxGap);
 
     public abstract void Dispose();
+}
+
+/// <summary>Impulses of a joint in one substep: N·s and N·m·s. Angular motors do not count (ADR 0211).</summary>
+internal readonly record struct JointLoad3D(float LinearImpulse, float AngularImpulse);
+
+/// <summary>Body B's target pose in body A's space and how strongly it is drawn there; a frequency or maximum of 0 turns a part off.</summary>
+internal record struct JointPull3D
+{
+    public Quaternion TargetRotation;
+    public Vector3 TargetPosition;
+    public float AngularFrequency, AngularDampingRatio, MaxTorque;
+    public float LinearFrequency, LinearDampingRatio, MaxForce;
 }
