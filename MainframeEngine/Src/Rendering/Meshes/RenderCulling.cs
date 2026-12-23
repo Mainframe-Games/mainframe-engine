@@ -145,6 +145,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     }
 
     private RenderSetInfo[] _sets = new RenderSetInfo[64];
+    private int _setChanges; // of sets that instances may already have
     private Slice[] _slices = [];
     private int _sliceCount;
     private SetMap[] _maps = [];
@@ -165,7 +166,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     private Vector3 _origin; // of the instances PlaceCasters writes
     private float _lightRange;
     private byte _passMask;
-    private Aabb[]? _sliceBounds;
+    private RenderRows? _rows;
+    private uint _tick;
     private byte[] _meshes = [];
     private DecalSelection? _decals;
     private void* _target;
@@ -179,7 +181,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     public int SliceCount => _sliceCount;
 
     /// <summary>The culled world's rows, until <see cref="Release"/>.</summary>
-    public RenderRows Rows { get; } = new();
+    public RenderRows Rows => _rows!;
 
     // The last view's counts.
     public int Instances { get; private set; }
@@ -198,6 +200,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     {
         if (set >= _sets.Length)
             Array.Resize(ref _sets, Math.Max(_sets.Length * 2, set + 1));
+        if (_sets[set].Casters is not null && info.Casters is not null)
+            _setChanges++;
         _sets[set] = info;
     }
 
@@ -235,21 +239,11 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         Merge();
     }
 
-    /// <summary>The bounds of each slice's casters after <see cref="CullView"/>: a pass that misses them skips the slice.</summary>
-    public void CopyCasterBounds(ref Aabb[] bounds)
-    {
-        if (bounds.Length < _sliceCount)
-            bounds = new Aabb[Math.Max(_sliceCount, bounds.Length * 2)];
-        for (var i = 0; i < _sliceCount; i++)
-            bounds[i] = _slices[i].CasterBounds;
-    }
-
     /// <summary>
-    /// Tests every casting row for a shadow pass of the view <paramref name="lens"/> belongs to. <paramref name="sliceBounds"/>
-    /// (<see cref="CopyCasterBounds"/>) only when the world has not changed since. Then give the batches their order with
+    /// Tests the casting rows for a shadow pass of the view <paramref name="lens"/> belongs to. Then give the batches their order with
     /// <see cref="Order"/>, call <see cref="PlaceCasters"/> and <see cref="Release"/>.
     /// </summary>
-    public void CullCasters(RenderWorld world, in CullLens lens, in ShadowPass pass, Aabb[]? sliceBounds)
+    public void CullCasters(RenderWorld world, in CullLens lens, in ShadowPass pass)
     {
         Collect(world);
         _lens = lens;
@@ -258,9 +252,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         _origin = pass.Origin;
         _lightRange = pass.LightRange;
         _passMask = pass.Coarse ? MeshRenderer.CoarsePasses : MeshRenderer.FinePasses;
-        _sliceBounds = sliceBounds;
         Run(Step.Casters);
-        _sliceBounds = null;
         Merge();
     }
 
@@ -341,7 +333,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     /// <summary>Lets go of the world's chunks.</summary>
     public void Release()
     {
-        Rows.Clear();
+        _rows = null;
         _world = null;
     }
 
@@ -373,11 +365,12 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     private void Collect(RenderWorld world)
     {
         _world = world;
-        Rows.Clear();
+        var all = _rows = world.Rows;
+        _tick = world.BeginShared(this);
         _sliceCount = _orderCount = 0;
         Slice? slice = null;
         var rows = 0;
-        foreach (var chunk in world.Instances)
+        for (var chunk = 0; chunk < all.Chunks; chunk++)
         {
             if (slice is null || rows >= SliceRows)
             {
@@ -389,14 +382,13 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 }
 
                 slice = _slices[_sliceCount++];
-                slice.FirstChunk = Rows.Chunks;
+                slice.FirstChunk = chunk;
                 slice.ChunkCount = 0;
                 rows = 0;
             }
 
-            Rows.Add(chunk);
             slice.ChunkCount++;
-            rows += chunk.Count;
+            rows += all.InstancesOf(chunk).Length;
         }
     }
 
@@ -435,7 +427,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         {
             case Step.Meshes: FindMeshes(slice); break;
             case Step.View: CullView(slice, _maps[thread]); break;
-            case Step.Casters: CullCasters(slice, _maps[thread], chunk); break;
+            case Step.Casters: CullCasters(slice, _maps[thread]); break;
             case Step.PlaceView: PlaceView(slice); break;
             default: PlaceCasters(slice); break;
         }
@@ -467,6 +459,46 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         var casterBounds = Aabb.Empty;
         for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
         {
+            ref readonly var shared = ref _world!.Shared(c, _tick, _sets, _setChanges);
+            if (!shared.ByRow)
+            {
+                if (shared.Drawn == 0)
+                    continue;
+                if (IsBeyond(shared, camera))
+                {
+                    slice.Instances += shared.Drawn;
+                    slice.OutOfRange += shared.Drawn;
+                    continue;
+                }
+
+                if (!shared.HasRanges && !frustum.Intersects(shared.Bounds))
+                {
+                    slice.Instances += shared.Drawn;
+                    slice.Culled += shared.Drawn;
+                    if (!lens.CollectCasters || shared.Casters == 0)
+                        continue;
+                    slice.Casters += shared.Casters;
+                    casterBounds = casterBounds.Merge(shared.CasterBounds);
+                    foreach (var set in shared.CastingSets)
+                        Touch(slice, map, set);
+                    continue;
+                }
+
+                if (!shared.HasRanges && frustum.Contains(shared.Bounds))
+                {
+                    if (lens.CollectCasters && shared.Casters > 0)
+                    {
+                        slice.Casters += shared.Casters;
+                        casterBounds = casterBounds.Merge(shared.CasterBounds);
+                        foreach (var set in shared.CastingSets)
+                            Touch(slice, map, set);
+                    }
+
+                    CountAll(slice, map, c, lens);
+                    continue;
+                }
+            }
+
             var instances = Rows.InstancesOf(c);
             var allBounds = Rows.BoundsOf(c);
             var ranges = Rows.RangesOf(c);
@@ -531,16 +563,46 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         slice.CasterBounds = casterBounds;
     }
 
-    private void CullCasters(Slice slice, SetMap map, int index)
+    // A chunk that is in view as a whole and has no ranges: every drawn row, without a test.
+    private void CountAll(Slice slice, SetMap map, int chunk, in CullLens lens)
+    {
+        var instances = Rows.InstancesOf(chunk);
+        var bounds = Rows.BoundsOf(chunk);
+        var ranges = Rows.RangesOf(chunk);
+        for (var i = 0; i < instances.Length; i++)
+        {
+            ref readonly var instance = ref instances[i];
+            if ((instance.Flags & Drawn) != Drawn)
+                continue;
+            slice.Instances++;
+            ref readonly var set = ref _sets[instance.Set];
+            if (set.OneByOne)
+            {
+                Touch(slice, map, instance.Set);
+                AddOneByOne(slice, chunk << 16 | i, colourOnly: true);
+                continue;
+            }
+
+            Count(slice, map, instance.Set, set.Draws, set.Levels, chunk << 16 | i, set.Levels > 1 ? lens.AllowedError(bounds[i].World, ranges[i]) : 0f);
+        }
+    }
+
+    // Whether every instance is out of its range: a range is measured to an instance's centre, which the bounds contain.
+    private static bool IsBeyond(in RenderChunk shared, Vector3 camera) =>
+        !float.IsPositiveInfinity(shared.End) && !MeshRenderer.SphereIntersects(shared.Bounds, camera, shared.End * 1.001f);
+
+    private void CullCasters(Slice slice, SetMap map)
     {
         Begin(slice, map);
         ref readonly var lens = ref _lens;
         var camera = lens.CameraPosition;
         var frustum = _passFrustum;
-        if (_sliceBounds is { } sliceBounds && !frustum.Intersects(sliceBounds[index]))
-            return;
         for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
         {
+            ref readonly var shared = ref _world!.Shared(c, _tick, _sets, _setChanges);
+            if (shared.Casters == 0 || !frustum.Intersects(shared.CasterBounds)
+                || _lightRange > 0f && !MeshRenderer.SphereIntersects(shared.CasterBounds, _lightPosition, _lightRange))
+                continue;
             var instances = Rows.InstancesOf(c);
             var allBounds = Rows.BoundsOf(c);
             var ranges = Rows.RangesOf(c);

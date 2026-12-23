@@ -106,6 +106,20 @@ public readonly struct Frustum
                Inside(_near, center, extents) && Inside(_far, center, extents);
     }
 
+    /// <summary>True when all of <paramref name="box"/> is inside, so that everything in it <see cref="Intersects"/>.</summary>
+    internal bool Contains(in Aabb box)
+    {
+        if (box.IsEmpty)
+            return false;
+        var center = box.Center;
+        var extents = box.Extents;
+        return Within(_left, center, extents) && Within(_right, center, extents) && Within(_bottom, center, extents)
+            && Within(_top, center, extents) && Within(_near, center, extents) && Within(_far, center, extents);
+
+        static bool Within(in Vector4 plane, Vector3 center, Vector3 extents) =>
+            Side(plane, center) >= Vector3.Dot(extents, Vector3.Abs(new Vector3(plane.X, plane.Y, plane.Z)));
+    }
+
     /// <summary>True when <paramref name="point"/> is inside or on all six planes.</summary>
     public bool Contains(Vector3 point) =>
         Side(_left, point) >= 0f && Side(_right, point) >= 0f && Side(_bottom, point) >= 0f &&

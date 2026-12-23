@@ -93,6 +93,9 @@ world.IsAlive(ball);                               // false, also after the inde
 - **Chunks stay full.** A removed row is filled with the last row of the archetype's last chunk, so every chunk but the
   last is full and a loop over an archetype never meets a hole. An emptied chunk goes to the world's pool and is reused
   by any archetype, at the same size; `TrimExcess` frees the pool.
+- **Groups** (internal, used by the [render world](../rendering/render-world.md#areas)). `World.SetGroup` moves an
+  entity to chunks that hold only its group: an archetype object of its own with the same components, which queries find like any
+  other. An entity in a group cannot gain or lose components.
 - **Handles.** The world keeps one record per entity index: its chunk, its row and its generation. A despawn raises the
   generation and puts the index on a free list, so an old handle fails `IsAlive`, and `Get` on it throws, even after
   the index is reused.
