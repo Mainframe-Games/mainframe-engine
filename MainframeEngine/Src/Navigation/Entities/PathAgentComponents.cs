@@ -41,6 +41,7 @@ internal struct PathProgress
 /// the constructor.
 /// </summary>
 /// <param name="target">Where to go, in pixels.</param>
+[Component]
 public struct PathAgent2D(Vector2 target)
 {
     /// <summary>Where to go, in pixels. A new path is found when it changes.</summary>
@@ -67,6 +68,12 @@ public struct PathAgent2D(Vector2 target)
     /// <summary>How the path is straightened.</summary>
     public NavigationPathPostprocessing Postprocessing = NavigationPathPostprocessing.CorridorFunnel;
 
+    /// <summary>On its way to the origin.</summary>
+    public PathAgent2D()
+        : this(default(Vector2))
+    {
+    }
+
     /// <summary>How far it has come, as of the last fixed step.</summary>
     public PathAgentState State { readonly get; internal set; }
 
@@ -84,6 +91,7 @@ public struct PathAgent2D(Vector2 target)
 /// <see cref="LocalTransform"/>.
 /// </summary>
 /// <param name="target">Where to go, in metres.</param>
+[Component]
 public struct PathAgent3D(Vector3 target)
 {
     /// <summary>Where to go, in metres and in the coordinates of the nodes, whatever <see cref="WorldCell"/> the entity is in. A new path is found when it changes.</summary>
@@ -112,6 +120,12 @@ public struct PathAgent3D(Vector3 target)
 
     /// <summary>How the path is straightened.</summary>
     public NavigationPathPostprocessing Postprocessing = NavigationPathPostprocessing.CorridorFunnel;
+
+    /// <summary>On its way to the origin.</summary>
+    public PathAgent3D()
+        : this(default(Vector3))
+    {
+    }
 
     /// <summary>How far it has come, as of the last fixed step.</summary>
     public PathAgentState State { readonly get; internal set; }

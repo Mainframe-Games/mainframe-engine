@@ -28,6 +28,7 @@ public readonly record struct TriggerExited(Entity Trigger, Entity Other);
 /// node: what is inside after a fixed step is told with <see cref="TriggerEntered"/> and <see cref="TriggerExited"/>. Nothing collides with it.
 /// </summary>
 /// <param name="mask">The layers it notices.</param>
+[Component]
 public struct Trigger3D(uint mask)
 {
     /// <summary>It notices bodies on these layers.</summary>
@@ -42,6 +43,7 @@ public struct Trigger3D(uint mask)
 
 /// <summary>As <see cref="Trigger3D"/>, with a <see cref="Collider2D"/> and a <see cref="LocalTransform2D"/>.</summary>
 /// <param name="mask">The layers it notices.</param>
+[Component]
 public struct Trigger2D(uint mask)
 {
     /// <summary>It notices bodies on these layers.</summary>

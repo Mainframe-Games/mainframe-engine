@@ -226,7 +226,7 @@ public sealed class SceneFormatTests
     [Fact]
     public void NewerFormatsAreRejected()
     {
-        var e = Assert.Throws<InvalidDataException>(() => PackedScene.Parse("""{ "format": 3, "nodes": [] }"""u8.ToArray()));
+        var e = Assert.Throws<InvalidDataException>(() => PackedScene.Parse("""{ "format": 4, "nodes": [] }"""u8.ToArray()));
         Assert.Contains("reads up to 2", e.Message, StringComparison.Ordinal);
     }
 }

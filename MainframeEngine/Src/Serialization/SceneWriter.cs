@@ -10,7 +10,7 @@ namespace MainframeEngine.Serialization;
 /// to the type's default are skipped; resources are collected into the file's table (inline) or referenced by UID
 /// (external), under keys that stay the same from save to save.
 /// </summary>
-internal sealed class SceneWriter : SerializationContext
+internal sealed partial class SceneWriter : SerializationContext
 {
     // The discovery pass writes fragments (several top-level values) to a null stream.
     private static readonly JsonWriterOptions DiscoveryOptions = new() { SkipValidation = true };

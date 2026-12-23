@@ -6,6 +6,7 @@ namespace MainframeEngine.Ecs;
 /// </summary>
 /// <param name="mesh">The mesh, from <see cref="ResourceHandle.Of{T}"/>.</param>
 /// <param name="material">Replaces the material of every surface; <c>default</c> keeps each surface's own.</param>
+[Component]
 public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> material = default)
 {
     /// <summary>The mesh.</summary>
@@ -32,6 +33,12 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
     /// <summary>The entity's place in <see cref="EntityMeshes"/>, from 1. A copy of the component does not share it.</summary>
     internal int Slot;
 
+    /// <summary>No mesh yet.</summary>
+    public MeshInstance()
+        : this(default(ResourceHandle<Mesh>))
+    {
+    }
+
     /// <summary>What <paramref name="node"/> draws, without a skeleton.</summary>
     /// <param name="node">The node.</param>
     /// <exception cref="ArgumentException">It has no mesh.</exception>
@@ -55,6 +62,7 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
 /// </summary>
 /// <param name="begin">Where it starts; 0 for no lower bound.</param>
 /// <param name="end">Where it ends; 0 for no upper bound.</param>
+[Component]
 public struct VisibilityRange(float begin, float end)
 {
     /// <inheritdoc cref="GeometryInstance3D.VisibilityRangeBegin"/>

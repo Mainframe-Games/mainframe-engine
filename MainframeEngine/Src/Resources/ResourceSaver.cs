@@ -77,6 +77,8 @@ public static class ResourceSaver
         ArgumentException.ThrowIfNullOrEmpty(path);
         if (resource is PackedScene)
             throw new ArgumentException("Save scenes with SceneSaver.Save(root, path).", nameof(resource));
+        if (resource is EntityScene entities)
+            return entities.Save(path);
 
         var assets = AssetDatabase.Current;
         var fullPath = assets.ToAbsolutePath(path);

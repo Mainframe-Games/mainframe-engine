@@ -9,6 +9,7 @@ namespace MainframeEngine.Ecs;
 /// </summary>
 /// <param name="curve">The curve, from <see cref="ResourceHandle.Of{T}"/>.</param>
 /// <param name="speed">Metres per second along it; 0 stays at <see cref="Progress"/>.</param>
+[Component]
 public struct PathFollower3D(ResourceHandle<Curve3D> curve, float speed)
 {
     /// <summary>The curve.</summary>
@@ -38,6 +39,12 @@ public struct PathFollower3D(ResourceHandle<Curve3D> curve, float speed)
     /// <summary>Rolls with the curve's tilt in <see cref="PathRotationMode.XYZ"/> and <see cref="PathRotationMode.Oriented"/>.</summary>
     public bool Tilt = true;
 
+    /// <summary>No path yet.</summary>
+    public PathFollower3D()
+        : this(default(ResourceHandle<Curve3D>), 0f)
+    {
+    }
+
     /// <summary>What its last step came to: the loop, the end, or nothing.</summary>
     public PathStepEvent Event { readonly get; internal set; }
 
@@ -48,6 +55,7 @@ public struct PathFollower3D(ResourceHandle<Curve3D> curve, float speed)
 /// <summary>Keeps an entity on a curve in 2D, by its <see cref="LocalTransform2D"/>: what <see cref="PathFollow2D"/> is for a node. As <see cref="PathFollower3D"/>, in pixels.</summary>
 /// <param name="curve">The curve, from <see cref="ResourceHandle.Of{T}"/>.</param>
 /// <param name="speed">Pixels per second along it; 0 stays at <see cref="Progress"/>.</param>
+[Component]
 public struct PathFollower2D(ResourceHandle<Curve2D> curve, float speed)
 {
     /// <summary>The curve.</summary>
@@ -73,6 +81,12 @@ public struct PathFollower2D(ResourceHandle<Curve2D> curve, float speed)
 
     /// <summary>Smooth between the baked points instead of straight.</summary>
     public bool Cubic = true;
+
+    /// <summary>No path yet.</summary>
+    public PathFollower2D()
+        : this(default(ResourceHandle<Curve2D>), 0f)
+    {
+    }
 
     /// <summary>What its last step came to: the loop, the end, or nothing.</summary>
     public PathStepEvent Event { readonly get; internal set; }

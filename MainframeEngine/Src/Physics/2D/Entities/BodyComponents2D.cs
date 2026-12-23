@@ -8,6 +8,7 @@ namespace MainframeEngine.Ecs;
 /// bodies of nodes. <c>default</c> is a static body on no layer: start from a constructor.
 /// </summary>
 /// <param name="mode">What moves it.</param>
+[Component]
 public struct Body2D(BodyMode mode)
 {
     /// <summary>In kg; 0 takes it from the shape's area, at 1 kg/m². Dynamic bodies only, as what follows up to <see cref="CanSleep"/>.</summary>
@@ -54,6 +55,12 @@ public struct Body2D(BodyMode mode)
     /// </summary>
     public bool ReportsContacts;
 
+    /// <summary>A dynamic body.</summary>
+    public Body2D()
+        : this(BodyMode.Dynamic)
+    {
+    }
+
     /// <summary>A dynamic body of <paramref name="mass"/> kg.</summary>
     /// <param name="mass">In kg; 0 takes it from the shape's area.</param>
     public Body2D(float mass)
@@ -64,19 +71,28 @@ public struct Body2D(BodyMode mode)
 /// The shape of a <see cref="Body2D"/>. Entities may share a shape, and should. After a change to the resource, write the component of the
 /// entities that use it.
 /// </summary>
-/// <param name="shape">The shape. It stays in memory until <see cref="ResourceHandle.Release{T}"/>.</param>
-/// <param name="offset">Where it is in the entity, in pixels.</param>
-/// <param name="rotation">How it is turned in the entity, in radians.</param>
-public struct Collider2D(Shape2D shape, Vector2 offset = default, float rotation = 0f)
+[Component]
+public struct Collider2D
 {
     /// <summary>The shape. Dynamic bodies need a convex one.</summary>
-    public ResourceHandle<Shape2D> Shape = ResourceHandle.Of(shape);
+    public ResourceHandle<Shape2D> Shape;
 
     /// <summary>Where it is in the entity, in pixels.</summary>
-    public Vector2 Offset = offset;
+    public Vector2 Offset;
 
     /// <summary>How it is turned in the entity, in radians.</summary>
-    public float Rotation = rotation;
+    public float Rotation;
+
+    /// <summary>A collider.</summary>
+    /// <param name="shape">The shape. It stays in memory until <see cref="ResourceHandle.Release{T}"/>.</param>
+    /// <param name="offset">Where it is in the entity, in pixels.</param>
+    /// <param name="rotation">How it is turned in the entity, in radians.</param>
+    public Collider2D(Shape2D shape, Vector2 offset = default, float rotation = 0f)
+    {
+        Shape = ResourceHandle.Of(shape);
+        Offset = offset;
+        Rotation = rotation;
+    }
 }
 
 /// <summary>
@@ -86,6 +102,7 @@ public struct Collider2D(Shape2D shape, Vector2 offset = default, float rotation
 /// </summary>
 /// <param name="linear">In px/s.</param>
 /// <param name="angular">In rad/s.</param>
+[Component]
 public struct BodyVelocity2D(Vector2 linear, float angular = 0f)
 {
     /// <summary>In px/s.</summary>

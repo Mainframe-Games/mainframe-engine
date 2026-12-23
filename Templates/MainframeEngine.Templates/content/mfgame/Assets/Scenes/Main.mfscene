@@ -1,0 +1,118 @@
+{
+  "format": 3,
+  "uid": "scn_5d1c07a94e3b",
+  "resources": {
+    "crate": { "ref": "scn_b82f6e0d713c", "path": "Assets/Scenes/Crate.mfscene" },
+    "environment": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": { "res": "sky" }
+      }
+    },
+    "floorShape": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [10, 0.2, 10]
+      }
+    },
+    "floorMesh": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [10, 0.2, 10]
+      }
+    },
+    "floorPaint": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.827451, 0.827451, 0.827451, 1]
+      }
+    },
+    "spinnerShape": {
+      "type": "BoxShape3D"
+    },
+    "spinnerMesh": {
+      "type": "BoxMesh"
+    },
+    "spinnerPaint": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [1, 0.49803922, 0.3137255, 1]
+      }
+    },
+    "sky": {
+      "type": "Sky"
+    }
+  },
+  "environment": { "res": "environment" },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {},
+        "LocalTransform": {
+          "Translation": [0, 2.5, 5],
+          "Rotation": [-0.2292004, 0, 0, 0.97337925]
+        }
+      }
+    },
+    {
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {},
+        "LocalTransform": {
+          "Rotation": [-0.4082179, 0.23456971, 0.10938165, 0.87542605]
+        }
+      }
+    },
+    {
+      "id": "floor",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "floorShape" }
+        },
+        "LocalTransform": {
+          "Translation": [0, -0.1, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "floorMesh" },
+          "Material": { "res": "floorPaint" }
+        }
+      }
+    },
+    {
+      "id": "spinner",
+      "components": {
+        "Body3D": {
+          "Mode": "Kinematic"
+        },
+        "Collider3D": {
+          "Shape": { "res": "spinnerShape" }
+        },
+        "LocalTransform": {
+          "Translation": [0, 0.5, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "spinnerMesh" },
+          "Material": { "res": "spinnerPaint" }
+        },
+        "Spinner": {
+          "DegreesPerSecond": 45
+        }
+      }
+    },
+    {
+      "id": "crate",
+      "scene": { "res": "crate" },
+      "components": {
+        "LocalTransform": {
+          "Translation": [1.6, 2, 0.4]
+        }
+      }
+    }
+  ]
+}

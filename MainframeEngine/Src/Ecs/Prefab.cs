@@ -41,11 +41,15 @@ public sealed unsafe class Prefab
                 entities.Add(child);
         }
 
-        return Capture(world, entities, root);
+        return Capture(world, entities, root, out _);
     }
 
     /// <summary>Captures every entity of a world, such as one a part of a level was built in.</summary>
-    public static Prefab Capture(World world)
+    public static Prefab Capture(World world) => Capture(world, out _);
+
+    /// <inheritdoc cref="Capture(World)"/>
+    /// <param name="numbers">Gets the number that each entity has in the prefab.</param>
+    internal static Prefab Capture(World world, out Dictionary<Entity, int> numbers)
     {
         world.ThrowIfIterating();
         var entities = new List<Entity>(world.EntityCount);
@@ -66,10 +70,10 @@ public sealed unsafe class Prefab
             }
         }
 
-        return Capture(world, entities, roots == 1 ? root : default);
+        return Capture(world, entities, roots == 1 ? root : default, out numbers);
     }
 
-    private static Prefab Capture(World world, List<Entity> entities, Entity root)
+    private static Prefab Capture(World world, List<Entity> entities, Entity root, out Dictionary<Entity, int> numbers)
     {
         // Entities with the same components become one part; numbers within a copy go part by part.
         var groups = new List<(Archetype Archetype, bool Detached, List<Entity> Entities)>();
@@ -87,7 +91,7 @@ public sealed unsafe class Prefab
             groups[group].Entities.Add(entity);
         }
 
-        var numbers = new Dictionary<Entity, int>(entities.Count);
+        numbers = new Dictionary<Entity, int>(entities.Count);
         foreach (var group in groups)
         {
             foreach (var entity in group.Entities)

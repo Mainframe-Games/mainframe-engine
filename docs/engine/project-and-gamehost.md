@@ -293,7 +293,8 @@ return GameHost.Run(args, static game =>
 }, typeof(PlayerSystems).Assembly);
 ```
 
-`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`; with one, the scene starts after the setup.
+`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`. With a scene of nodes, it starts after the setup.
+With a [scene of entities](../assets/entity-scenes.md), the setup finds them in the world already: `game.World.Resource<SceneEntities>()["player"]`.
 Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
 
 ### Async loading and the loading screen (ADR 0183)
@@ -754,8 +755,8 @@ A new game's `project.mfproj` spells out the defaults it starts from: a 1280×72
 `en` as the source locale with catalogs in `Assets/locale` (the desktop project sets `LocaleContentRoot=../Content` for
 `Localization.targets`, from the package or imported from the checkout, so a `.po` added there is compiled and shipped) and `High` shadows.
 
-The game library is a [game of systems](#a-game-of-systems): `Game.Setup` adds the systems and the level (a camera, a light, a floor, a spinner that the arrow keys speed up, crates that
-Space drops). It has no scene and no nodes.
+The game library is a [game of systems](#a-game-of-systems): `Game.Setup` adds the systems. The level is a [scene of entities](../assets/entity-scenes.md), `Assets/Scenes/Main.mfscene` (a camera, a light, a floor, a spinner that the arrow keys
+speed up), and `Crate.mfscene` is what Space drops copies of. It has no nodes.
 
 Its `SaveGame` (`MyGame/Src/SaveGame.cs`, a world resource) shows the
 [save API](#save-games) in about 60 lines: a `SaveData` record with a source-generated `JsonSerializerContext` (no

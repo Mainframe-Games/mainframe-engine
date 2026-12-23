@@ -91,10 +91,16 @@ internal static class Diagnostics
         "Tag '{0}' has the field '{1}', but tags store no data and its value would be lost; remove the field, or remove ITag to make it a component",
         EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor InvalidComponent = new(
+        "MFG017", "Invalid [Component] struct",
+        "[Component] '{0}' {1}",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
         "MFG013" => InvalidSystem,
         "MFG014" => InvalidSystemParameter,
+        "MFG017" => InvalidComponent,
         "MFG007" => InvalidReplicated,
         "MFG008" => InvalidRpc,
         "MFG009" => TooManyReplicated,

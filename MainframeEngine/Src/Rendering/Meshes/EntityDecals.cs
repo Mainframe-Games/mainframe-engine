@@ -9,6 +9,7 @@ namespace MainframeEngine.Ecs
     /// <see cref="LocalTransform"/> it is drawn in the world of the tree's root.
     /// </summary>
     /// <param name="settings">The settings, from <see cref="ResourceHandle.Of{T}"/>.</param>
+    [Component]
     public struct DecalProjector(ResourceHandle<DecalSettings> settings)
     {
         /// <summary>The textures and fades.</summary>
@@ -19,6 +20,12 @@ namespace MainframeEngine.Ecs
 
         /// <summary>Tints the albedo and emission and scales the coverage (alpha); sRGB.</summary>
         public Color Modulate = new(1f, 1f, 1f);
+
+        /// <summary>No settings yet.</summary>
+        public DecalProjector()
+            : this(default(ResourceHandle<DecalSettings>))
+        {
+        }
     }
 }
 

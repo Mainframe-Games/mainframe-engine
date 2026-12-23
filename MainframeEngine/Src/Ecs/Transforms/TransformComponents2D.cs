@@ -11,6 +11,7 @@ namespace MainframeEngine.Ecs;
 /// <param name="rotation">The rotation in radians.</param>
 /// <param name="scale">The scale along the entity's own axes.</param>
 /// <param name="skew">How far the Y axis leans off perpendicular to X, in radians.</param>
+[Component]
 public struct LocalTransform2D(Vector2 translation, float rotation, Vector2 scale, float skew = 0f)
 {
     /// <summary>The position.</summary>
@@ -24,6 +25,12 @@ public struct LocalTransform2D(Vector2 translation, float rotation, Vector2 scal
 
     /// <summary>How far the Y axis leans off perpendicular to X, in radians.</summary>
     public float Skew = skew;
+
+    /// <summary>At the origin, not turned and not scaled.</summary>
+    public LocalTransform2D()
+        : this(Vector2.Zero)
+    {
+    }
 
     /// <summary>At <paramref name="translation"/>, rotated by <paramref name="rotation"/> radians, not scaled.</summary>
     public LocalTransform2D(Vector2 translation, float rotation = 0f)
@@ -40,6 +47,7 @@ public struct LocalTransform2D(Vector2 translation, float rotation, Vector2 scal
 /// <see cref="Schedule.PostUpdate"/>.
 /// </summary>
 /// <param name="value">The transform.</param>
+[Component(Computed = true)]
 public struct GlobalTransform2D(Transform2D value)
 {
     /// <summary>The transform.</summary>

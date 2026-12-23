@@ -10,6 +10,7 @@ namespace MainframeEngine.Ecs;
 /// </summary>
 /// <param name="radius">The size to keep clear, in pixels.</param>
 /// <param name="maxSpeed">The most the safe velocity can be, in pixels per second.</param>
+[Component]
 public struct AvoidanceAgent2D(float radius, float maxSpeed)
 {
     /// <summary>The size to keep clear, in pixels.</summary>
@@ -38,6 +39,12 @@ public struct AvoidanceAgent2D(float radius, float maxSpeed)
 
     /// <summary>The avoidance layers of the agents and obstacles it avoids.</summary>
     public uint Mask = 1;
+
+    /// <summary>As wide and as fast as a <see cref="NavigationAgent2D"/>.</summary>
+    public AvoidanceAgent2D()
+        : this(10f, 100f)
+    {
+    }
 }
 
 /// <summary>
@@ -45,6 +52,7 @@ public struct AvoidanceAgent2D(float radius, float maxSpeed)
 /// <see cref="Preferred"/> in <see cref="Schedule.FixedUpdate"/>; <see cref="Safe"/> is worked out later in the same tick,
 /// for the systems of the next one to move by.
 /// </summary>
+[Component]
 public struct AvoidanceVelocity2D
 {
     /// <summary>What it would do alone. It holds until it is written again; zero stands still and still makes way.</summary>
@@ -59,6 +67,7 @@ public struct AvoidanceVelocity2D
 /// <see cref="LocalTransform2D"/>. It is not in the way of paths.
 /// </summary>
 /// <param name="radius">Its size, in pixels.</param>
+[Component]
 public struct AvoidanceObstacle2D(float radius)
 {
     /// <summary>Its size, in pixels; 0 is no obstacle.</summary>
@@ -69,4 +78,10 @@ public struct AvoidanceObstacle2D(float radius)
 
     /// <summary>The avoidance layers it is on.</summary>
     public uint Layers = 1;
+
+    /// <summary>One without a size yet.</summary>
+    public AvoidanceObstacle2D()
+        : this(0f)
+    {
+    }
 }

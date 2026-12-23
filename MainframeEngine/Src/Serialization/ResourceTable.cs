@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Serialization;
 
@@ -14,6 +15,11 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
     private readonly List<Resource> _external = [];
 
     public string Source => source;
+
+    /// <summary>In a scene of entities: finds one by what the file calls it.</summary>
+    public Func<string, Entity>? Entities { get; init; }
+
+    public override Entity FindEntity(string id) => Entities is { } find ? find(id) : base.FindEntity(id);
 
     public override Resource GetResource(string key)
     {

@@ -7,6 +7,7 @@ namespace MainframeEngine.Ecs;
 /// (docs/rendering/camera-and-environment-of-entities.md). With a <see cref="LocalTransform"/> it is what the tree's root viewport is seen
 /// through, unless that has a <see cref="Camera3D"/>. Of several, the one with the highest <see cref="Priority"/> is used.
 /// </summary>
+[Component]
 public struct CameraView()
 {
     /// <summary>Vertical field of view in degrees.</summary>

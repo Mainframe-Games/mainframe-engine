@@ -6,6 +6,7 @@ namespace MainframeEngine.Ecs;
 /// </summary>
 /// <param name="waitTime">Seconds from the start to the timeout.</param>
 /// <param name="oneShot">Stops after the first timeout instead of starting again.</param>
+[Component]
 public struct Countdown(float waitTime, bool oneShot = false)
 {
     private double _timeLeft = waitTime;
@@ -26,7 +27,11 @@ public struct Countdown(float waitTime, bool oneShot = false)
     public bool TimedOut { readonly get; private set; }
 
     /// <summary>Seconds left; 0 when it is stopped.</summary>
-    public readonly float TimeLeft => Running ? (float)Math.Max(_timeLeft, 0) : 0f;
+    public readonly float TimeLeft => Running ? (float)Math.Max(double.IsNaN(_timeLeft) ? WaitTime : _timeLeft, 0) : 0f;
+
+    /// <summary>A second long, and counting from the <see cref="WaitTime"/> that it is given afterwards (a scene file does that).</summary>
+    public Countdown()
+        : this(1f) => _timeLeft = double.NaN;
 
     /// <summary>Starts, or starts again, from <see cref="WaitTime"/>.</summary>
     public void Start()
@@ -48,6 +53,8 @@ public struct Countdown(float waitTime, bool oneShot = false)
         TimedOut = false;
         if (Paused || !Running)
             return false;
+        if (double.IsNaN(_timeLeft)) // its first step
+            _timeLeft = WaitTime;
         _timeLeft -= delta;
         if (_timeLeft >= 0) // not at zero, as the node (ADR 0135)
             return false;

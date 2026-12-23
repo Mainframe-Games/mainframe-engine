@@ -174,6 +174,7 @@ world.Despawn(world.Query<Enemy>());                      // the other way: all 
 - **Copies refer to themselves.** A `Parent` in a copy names the copy's own entity. So does an `Entity` field of any component that
   implements `IEntityReferences`; one that does not keeps the handle it had. A handle to something outside the prefab becomes null.
 - **A prefab never changes** and does not keep the world it came from.
+- **From a file**: a [scene of entities](../assets/entity-scenes.md) loads as a prefab with names for its entities.
 - What a captured root is attached to is left out; attach a copy with `Add(copy, new Parent(…))`. A node's entity is captured as an
   entity without a node.
 
@@ -276,6 +277,7 @@ Errors, reported while typing and in the build (`MainframeEngine.Generators`):
 | MFG013, MFG014 | a method or parameter that cannot be a system | above; for a component with a reference in it, the message names the field |
 | MFG015 | a lambda in a system (a `[System]` method or `EcsSystem.Execute`) that captures a variable or `this` | it allocates on every call; a lambda that captures nothing is allocated once |
 | MFG016 | a struct with `ITag` and a field | tags store no data, so the value would be lost |
+| MFG017 | a `[Component]` that a scene file cannot hold | [Scenes of entities](../assets/entity-scenes.md#components); the message says what to change |
 
 A component with a reference in it (a string, an array, a class) also fails to compile wherever it reaches the world
 outside a system (`Spawn`, `Add`, `Query`: CS8377), because components are `unmanaged`. MFG015 does not see a local

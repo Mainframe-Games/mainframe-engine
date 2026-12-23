@@ -7,6 +7,7 @@ diffed in git and edited by the [editor](https://github.com/Mainframe-Games/main
 
 - **`*.mfscene`** — a node tree with property values, nested scene instances with overrides, persistent
   groups and signal connections (`PackedScene`).
+  Files with `"format": 3` hold [entities](entity-scenes.md) instead (`EntityScene`).
 - **`*.mfres`** — a standalone `Resource` (skies now; materials, meshes, shapes, themes later).
 
 Property access is **source-generated**: `MainframeEngine.Generators` emits a `NodeTypeInfo` (factory,

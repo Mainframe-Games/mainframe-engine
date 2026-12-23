@@ -1,0 +1,115 @@
+# Scenes of entities
+
+## Purpose
+
+A `.mfscene` file with `"format": 3` holds entities and their components: a level, or one thing to spawn many of. It loads as an `EntityScene`, which is a
+[prefab](../engine/ecs.md#prefabs) with names for its entities. Files with a lower format hold [nodes](scene-serialization.md), and both kinds load side by side
+([ADR 0354](../../memory/decisions/0354-scenes-of-entities.md)).
+
+```json
+{
+  "format": 3,
+  "uid": "scn_3kq8fj2m1abz",
+  "resources": {
+    "crate": { "type": "BoxMesh", "props": { "Size": [1, 1, 1] } },
+    "lamp": { "path": "Assets/Scenes/Lamp.mfscene" }
+  },
+  "entities": [
+    {
+      "id": "crate",
+      "components": {
+        "LocalTransform": { "Translation": [0, 4, 0] },
+        "MeshInstance": { "Mesh": { "res": "crate" } },
+        "Health": { "Points": 20 }
+      }
+    },
+    { "id": "lid", "parent": "crate", "components": { "LocalTransform": { "Translation": [0, 0.5, 0] } } },
+    { "id": "east", "scene": { "res": "lamp" }, "components": { "LocalTransform": { "Translation": [9, 0, 0] } } }
+  ]
+}
+```
+
+## From code
+
+```csharp
+var lamp = ResourceLoader.Load<EntityScene>("Assets/Scenes/Lamp.mfscene");
+var street = level.Spawn(world);                      // once, as it is in the file
+world.Read<OmniLightSource>(street["east/bulb"]);     // its entities by name; street.All has every one
+street.Despawn(world);
+world.Spawn(lamp.Prefab, places);                     // many at once; commands.Spawn(lamp.Prefab, place) from a system
+```
+
+A project whose `mainScene` is such a file starts with its entities in the world. They are there when the game's
+[setup](../engine/project-and-gamehost.md#a-game-of-systems) runs, and systems find them in the resource `Res<SceneEntities>`.
+
+## The file
+
+| Key | What |
+|---|---|
+| `format` | 3 |
+| `uid` | the stable name of the file, as in every scene |
+| `componentVersions` | the versions of the component types that are not at version 1 |
+| `resources` | what the components refer to with `{ "res": key }`: written here, or a file by `ref` (UID) and `path`, as in [scenes of nodes](scene-serialization.md#file-format) |
+| `environment` | a `SceneEnvironment`, which spawning makes the world's |
+| `entities` | the list |
+
+An entity has:
+
+- `id`: a name, unique in the file. Only those need one that something refers to: a `parent`, an `Entity` field, or code.
+- `parent`: the `id` of the entity it is attached to. Entities may come in any order.
+- `components`: by the name of the struct, each with the fields that differ from a new one. `{}` is a component as it is made.
+- `scene`: a scene that stands here, instead of a new entity. That scene must have one entity without a parent. `components` then changes that entity, field by field,
+  and `overrides` the others: `"overrides": { "bulb": { "OmniLightSource": { "Energy": 5 } } }`. Its entities are called `east/bulb`.
+
+An entity with a parent, and its parent, get their `GlobalTransform` by themselves. Everything else that is needed is written down.
+
+A name that nothing has (a component, a field, an entity, a key) is an error that says where it is. Nothing is skipped.
+
+## Components
+
+```csharp
+[Component]
+public struct Health()
+{
+    public int Points = 100;   // saved
+    internal int HitsThisStep; // not saved
+}
+```
+
+`[Component]` makes a struct fit for scene files. The generator writes a `ComponentSchema` for it at compile time, so nothing is looked up by reflection and NativeAOT games load scenes too.
+
+- **Public fields are saved.** Properties and fields that are not public are left out: they are the place for what is only true at run time.
+- **Types of fields**: what an [`[Export]`](scene-serialization.md#property-model) takes, `T?`, `Entity`, `ResourceHandle<T>`, `AudioBusName`, and structs with public fields of these.
+  Others are reported as MFG017.
+- **Defaults** come from the constructor without parameters. Without one, a new component is all zeros.
+- **An `Entity` field** needs `IEntityReferences`, so that each copy of a scene refers to its own entities.
+- `[TypeName("…")]` gives it another name in files. `[SerializedVersion(2)]` with a `[SerializedMigration(1)]` method on a `PropertyBag` brings old files along, as for
+  [resources](scene-serialization.md#versioning).
+- `[Component(Computed = true)]` says that an entity has it, and saves no value.
+
+The engine's own components have the attribute.
+
+## Saving
+
+```csharp
+using var world = new World();
+var player = world.Spawn(new LocalTransform(start), default(GlobalTransform), new Health());
+EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["player"] = player }, environment).Save("Assets/Scenes/Level.mfscene");
+```
+
+This is how a tool or a game's own code writes levels. A file keeps its UID when it is written again, entities stay in the order they were made, and those that need a name and have none are called `entity1`, `entity2`.
+A component without `[Component]` cannot be saved, and the error names it. Scenes within a scene are written out as the entities they made.
+
+## Tests
+
+The `mfgame` template has a level and a prefab in this format, which `build/template-smoke.sh` runs from the folder, from an encrypted pack and as NativeAOT.
+
+`Tests/MainframeEngine.Tests/Ecs/EntitySceneTests.cs`: spawning, saving and loading again, every engine component at its defaults, scenes in scenes, versions, errors, a game's main scene.
+`ComponentGeneratorTests.cs`: fields and MFG017.
+
+## Known limits
+
+- `mfe upgrade` leaves these files alone: old component versions are brought along when a game loads them.
+- A main scene of entities is read in one go, without the loading screen.
+- Reloading a scene from the editor replaces the entities of the scene. What systems made is left.
+- Files of nodes are not turned into this format yet (issue #376).

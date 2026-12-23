@@ -160,6 +160,8 @@ public static class FileFormats
         ArgumentNullException.ThrowIfNull(root);
         if (!root.ContainsKey(format.VersionKey))
             return format.VersionWhenMissing;
+        if (format == Scene && root[format.VersionKey] is JsonValue version && version.TryGetValue(out int number) && number == EntityScene.Format)
+            return format.Current; // a scene of entities: another kind of content, up to date as it is
         return JsonMigrations.ReadVersion(root, format.VersionKey, format.Current, source, $"{format.Name} format");
     }
 

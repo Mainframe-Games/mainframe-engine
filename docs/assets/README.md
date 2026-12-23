@@ -11,6 +11,7 @@ development and on a packed, encrypted `Assets.mfpak` in an export.
 |---|---|
 | [Asset pipeline](asset-pipeline.md) | Paths, `.mfmeta` files, importers, the import cache, file extensions, the content file system and packs |
 | [Scene and resource serialization](scene-serialization.md) | `.mfscene` and `.mfres`, `[Export]` members, `PackedScene`, loaders and savers |
+| [Scenes of entities](entity-scenes.md) | `.mfscene` format 3: levels and prefabs as lists of entities, `[Component]`, nested scenes, saving from a world |
 | [Texture compression](texture-compression.md) | BC7, BC5 and BC4 block compression and KTX2 files |
 
 ## Planned
