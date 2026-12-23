@@ -56,6 +56,8 @@ Commit and push only when the owner asks. Subjects are plain: `Area: outcome`, a
 
 - `main` is PR-only and `ci-success` must pass. Squash merges only, no force pushes.
 - Branches are `feature/<slug>` or `fix/<slug>`.
+- When your PR has merged, remove its worktree and local branch: run `just tidy <branch>` from outside that worktree.
+  `just tidy` sweeps all merged ones and leaves anything uncommitted, running or used in the last 24 hours.
 - Releases come from `publish.yml`. Never bump versions in files.
 - GitHub Actions minutes are scarce: run things locally first, using Docker for Linux.
 
