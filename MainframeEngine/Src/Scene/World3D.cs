@@ -224,6 +224,12 @@ public sealed class World3D
     /// <summary>Every <see cref="Label3D"/> in the world (the batched text renderer draws the unshaded ones, ADR 0258).</summary>
     internal List<Label3D> LabelList => _labels;
 
+    /// <summary>The labels of the entities shown in this world, or null.</summary>
+    internal EntityLabels? EntityLabels { get; set; }
+
+    /// <summary>Whether <see cref="Text3DRenderer"/> has anything to look at.</summary>
+    internal bool HasLabels => _labels.Count > 0 || EntityLabels is { Rows.Length: > 0 };
+
     /// <summary>The frame the batched text renderer last prepared this world's labels in.</summary>
     internal ulong TextPreparedFrame = ulong.MaxValue;
 

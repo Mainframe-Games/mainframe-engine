@@ -71,6 +71,7 @@ public sealed partial class SceneTree
         _world.SetResource(_world.Skeletons);
         _world.SetResource(_world.Walkers);
         _world.SetResource(_world.UiPages);
+        _world.SetResource(_world.LabelTexts);
         _world.SetResource(default(GamePause));
         LinkSubtree(Root);
         return _world;
