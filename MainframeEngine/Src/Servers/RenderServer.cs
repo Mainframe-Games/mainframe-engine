@@ -1381,6 +1381,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             visual.Draw(camera, world.Lights);
         }
 
+        world.EntityParticles?.Draw(camera, blended: false);
         if (meshes is not null)
         {
             if (!opaqueDrawn)
@@ -1405,6 +1406,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
                 if (!visual.IsBatched && visual.DrawsTransparent && visual.IsVisibleInTree() && !(afterPost && visual.DrawsAfterPost))
                     visual.Draw(camera, world.Lights);
         }
+
+        world.EntityParticles?.Draw(camera, blended: true);
 
         // ADR 0258: the batched labels last (cutouts, blended back to front, then no-depth-test ones on top).
         if (world.LabelList.Count > 0)

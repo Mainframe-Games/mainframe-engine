@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -17,10 +18,25 @@ public class ParticleBenchmarks
     private readonly ParticleInstance[] _instances = new ParticleInstance[4000];
     private readonly int[] _order = new int[4000];
     private readonly float[] _keys = new float[4000];
+    private readonly SceneTree _tree = new();
+    private readonly GameTime _time = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
 
     [GlobalSetup]
     public void Setup()
     {
+        var effect = ResourceHandle.Of(new ParticleEffect3D
+        {
+            SimulationTarget = ParticleSimulationTarget.Cpu,
+            Amount = 200,
+            Lifetime = 2f,
+            FixedFps = 60,
+            ProcessMaterial = new ParticleProcessMaterial { Spread = 15f, InitialVelocityMin = 0.4f, InitialVelocityMax = 0.8f },
+        });
+        for (var i = 0; i < 500; i++)
+            _tree.World.Spawn(new LocalTransform(new Vector3(i % 25, 0, i / 25)), new ParticleEmitter3D(effect) { Seed = (uint)i + 1 });
+        for (var i = 0; i < 150; i++)
+            _tree.Tick(_time);
+
         for (var i = 0; i < _simulations.Length; i++)
         {
             var rain = i == 20;
@@ -55,6 +71,10 @@ public class ParticleBenchmarks
                 _simulations[i].Step(_settings[i], 1f / 30f); // full: every slot has emitted
         }
     }
+
+    /// <summary>A frame of a tree with 500 entities that emit 200 particles each on the CPU, stepped at 60 Hz (#370).</summary>
+    [Benchmark]
+    public void Tick500EntityEmitters() => _tree.Tick(_time);
 
     [Benchmark]
     public int SimulateStep()

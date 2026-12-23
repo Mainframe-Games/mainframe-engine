@@ -20,19 +20,12 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
     private const int PathsForJobs = 4;
 
     private readonly List<ChunkView> _slices = [];
-    private readonly Stack<int> _free = new();
-    private Slot[] _slots = new Slot[16];
-    private int _slotCount = 1; // slot 0 is none
-    private uint _step;
+    private readonly EntitySlots<TPath> _paths = new();
+    private readonly Func<TPath> _newPath;
     private Query? _query;
     private World? _world;
 
-    private struct Slot
-    {
-        public TPath? Path;
-        public Entity Owner;
-        public uint Seen; // the last step that met the owner
-    }
+    protected PathAgents() => _newPath = NewPath;
 
     /// <summary>The limits an agent follows its path by.</summary>
     protected readonly record struct Limits(float PathDistance, float TargetDistance, float MaxDistance, float RepathDistance);
@@ -41,7 +34,7 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
     internal JobScheduler? Scheduler { get; set; }
 
     /// <summary>Paths that agents have now, for tests.</summary>
-    internal int PathsInUse => _slotCount - 1 - _free.Count;
+    internal int PathsInUse => _paths.InUse;
 
     protected abstract TPath NewPath();
 
@@ -69,20 +62,12 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
     /// <summary>The path of an agent; null when it has none.</summary>
     public TPath? PathOf(ref TAgent agent)
     {
-        var slot = ProgressOf(ref agent).Slot;
-        return slot > 0 && slot < _slotCount && ProgressOf(ref agent).HasPath && _slots[slot].Owner != Entity.Null ? _slots[slot].Path : null;
+        ref var progress = ref ProgressOf(ref agent);
+        return progress.HasPath ? _paths.Find(progress.Slot) : null;
     }
 
     /// <summary>All paths are for another map: every agent starts over.</summary>
-    protected void Reset()
-    {
-        _free.Clear();
-        for (var i = _slotCount - 1; i > 0; i--)
-        {
-            _slots[i].Owner = Entity.Null;
-            _free.Push(i);
-        }
-    }
+    protected void Reset() => _paths.Clear();
 
     /// <summary>Whether there is something to do: agents, or paths to take back from the last ones.</summary>
     public bool HasAgents(World world)
@@ -103,7 +88,7 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
             Reset();
         }
 
-        _step++;
+        _paths.Begin();
         _slices.Clear();
         var agents = 0;
         var due = 0;
@@ -118,7 +103,7 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
             for (var start = 0; start < chunk.Count; start += rows)
                 _slices.Add(chunk.Slice(start, Math.Min(rows, chunk.Count - start)));
 
-        TakeBackPaths();
+        _paths.TakeBack();
         if (agents == 0)
             return;
         var scheduler = Scheduler ?? Jobs.Shared;
@@ -145,7 +130,7 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
         for (var i = 0; i < agents.Length; i++)
         {
             ref var agent = ref agents[i];
-            StepAgent(ref agent, view, i, IsActive(agent) ? _slots[ProgressOf(ref agent).Slot].Path : null, thread);
+            StepAgent(ref agent, view, i, IsActive(agent) ? _paths[ProgressOf(ref agent).Slot] : null, thread);
         }
     }
 
@@ -161,39 +146,13 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
             if (!IsActive(agents[i]))
                 continue;
             ref var progress = ref ProgressOf(ref agents[i]);
-            if (progress.Slot <= 0 || progress.Slot >= _slotCount || _slots[progress.Slot].Owner != entities[i])
-            {
-                progress = default;
-                if (!_free.TryPop(out progress.Slot))
-                {
-                    progress.Slot = _slotCount++;
-                    if (progress.Slot == _slots.Length)
-                        Array.Resize(ref _slots, _slots.Length * 2);
-                }
-
-                ref var slot = ref _slots[progress.Slot];
-                slot.Path ??= NewPath();
-                slot.Owner = entities[i];
-            }
-
-            _slots[progress.Slot].Seen = _step;
+            if (!_paths.Meet(progress.Slot, entities[i]))
+                progress = new PathProgress { Slot = _paths.Give(entities[i], _newPath) };
             if (!progress.HasPath || progress.Goal != TargetOf(agents[i]) || progress.Iteration != MapIteration && !progress.Done)
                 due++;
         }
 
         return due;
-    }
-
-    private void TakeBackPaths()
-    {
-        for (var i = 1; i < _slotCount; i++)
-        {
-            ref var slot = ref _slots[i];
-            if (slot.Owner == Entity.Null || slot.Seen == _step)
-                continue;
-            slot.Owner = Entity.Null;
-            _free.Push(i);
-        }
     }
 
     /// <summary>The rules of <see cref="NavigationAgent2D"/>. Returns the point to move towards.</summary>

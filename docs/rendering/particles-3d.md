@@ -272,6 +272,26 @@ kernels with the `Planar` flag on the GPU.
   is the start colour (`Color` × initial ramp, hue-turned) × `ColorRamp`, scale × `ScaleCurve`, both linear as the 2D
   emitter always drew them. `GetParticles` reads it.
 
+## Emitters as entities
+
+An entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) emits with a `ParticleEmitter3D` and a `LocalTransform`
+([ADR 0339](../../memory/decisions/0339-particles-of-entities.md)). The settings are in a `ParticleEffect3D`, a resource that any number of entities share:
+
+```csharp
+var flames = ResourceHandle.Of(ParticleEffect3D.From(node));   // or new ParticleEffect3D { … }, with the node's property names
+var fire = world.Spawn(new LocalTransform(place), new ParticleEmitter3D(flames));
+
+world.Get<ParticleEmitter3D>(fire).Emitting = false;           // the last ones burn out
+world.Get<ParticleEmitter3D>(fire).Restart();                  // from the start
+```
+
+- The tree simulates them each frame after its last schedule; no system has to be added. CPU emitters run on the job workers and
+  `SceneTree.GetParticles(entity, span)` reads them; GPU emitters go through the same kernels as the nodes'. With the same seed the particles are those of the node.
+- `LiveCount` and `Finished` (true for one frame, when an effect that fires once ends) are written back by the engine. `Seed` 0 draws a new seed from `GameRandom`.
+- The particles end when the entity is despawned; to let them burn out, clear `Emitting` and despawn it at `LiveCount` 0. A copied entity starts its own.
+- They draw in the world of the tree's root: opaque ones after the nodes' visuals, blended ones after all blended nodes, in the order of the rows.
+- Not for entities: `EmitParticle`, and 2D emitters.
+
 ## Performance
 
 Issue #120's budget, 20 emitters × 200 particles plus a 4,000-particle rain box (`particles-stress`), on an Apple M5,
@@ -291,6 +311,9 @@ Release, a machine shared with other builds:
 
 ## Tests
 
+- **Entities** (`Tests/MainframeEngine.Tests/Scene/ParticleEmitterTests.cs`): the node's particles frame by frame, one-shot effects, restart, pause,
+  despawn and copies, the same result on 0, 1 and 5 workers, 0 B. `ParticleTests.ACampfireOfEntitiesLooksTheSame`: the campfire's GPU emitters as
+  entities against the nodes, pixel for pixel.
 - **Specification** (`Tests/MainframeEngine.Tests/Scene/ParticleSpecificationTests.cs`): particles depend only on seed,
   slot and cycle; the stream is uniform and repeatable, with no bias across neighbouring slots; manual emissions draw their own stream; baked curves match their
   resources, rebuild on in-place edits and allocate nothing once built. In `GpuParticles3DTests`: `SimulationTarget`'s

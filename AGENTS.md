@@ -146,7 +146,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/rendering/clouds.md`)
 - Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, the CPU
   target of both nodes (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
-  `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`),
+  `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`; `ParticleEffect3D` + `ParticleEmitter3D`, run by `ParticleEmitters`:
+  particles of entities, #370, ADR 0339),
   `Scene/Nodes3D/GpuParticles3D.cs`, `Scene/Nodes2D/GpuParticles2D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
   own pipelines, not `MeshRenderer`; `ParticleSimulator`: the GPU target's compute kernels
   `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/`ParticleSort` (bitonic) with `include/particles.slang`,
@@ -178,7 +179,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
   `LocalTransform`, `GlobalTransform`, their `…2D` twins, `Parent`, `WorldCell`/`WorldPosition` (64 m cells, ADR 0323); `World.Hierarchy`, the breadth-first index derived from `Parent`;
   `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
-  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); 0 B in steady state; see `docs/engine/ecs.md`
+  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),

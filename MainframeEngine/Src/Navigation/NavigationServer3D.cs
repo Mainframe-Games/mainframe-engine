@@ -70,7 +70,7 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         _syncedThisFrame = true;
         // Entities have no viewport: they are on the map of the tree's root, with its nodes.
         if (Tree?.WorldOrNull is { } entities && _pathAgents.HasAgents(entities))
-            _pathAgents.Step(entities, MapOf(Tree.Root));
+            _pathAgents.Step(entities, MapOf(Tree.Root), Tree.Root.World3D.OriginCell);
     }
 
     public void Process(in GameTime gameTime)

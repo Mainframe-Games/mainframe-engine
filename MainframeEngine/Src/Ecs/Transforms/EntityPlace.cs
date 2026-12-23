@@ -12,7 +12,25 @@ internal static class EntityPlace
         ? view.ReadColumn<GlobalTransform2D>()[row].Value.Origin
         : view.ReadColumn<LocalTransform2D>()[row].Translation;
 
-    public static Vector3 In3D(in ChunkView view, int row) => view.Has<Parent>() && view.Has<GlobalTransform>()
-        ? view.ReadColumn<GlobalTransform>()[row].Translation
-        : view.ReadColumn<LocalTransform>()[row].Translation;
+    /// <summary>In metres from the middle of <paramref name="origin"/>, as the nodes of a world with that <see cref="World3D.OriginCell"/> (docs/engine/transforms.md#cells).</summary>
+    public static Vector3 In3D(in ChunkView view, int row, WorldCell origin)
+    {
+        var place = view.Has<Parent>() && view.Has<GlobalTransform>()
+            ? view.ReadColumn<GlobalTransform>()[row].Translation
+            : view.ReadColumn<LocalTransform>()[row].Translation;
+        return place + CellOffset(view, row, origin);
+    }
+
+    /// <summary>The model matrix, in the same coordinates as <see cref="In3D"/>. Call it after the propagation.</summary>
+    public static Matrix4x4 Model(in ChunkView view, int row, WorldCell origin)
+    {
+        var global = view.Has<GlobalTransform>() ? view.ReadColumn<GlobalTransform>()[row] : GlobalTransform.From(view.ReadColumn<LocalTransform>()[row]);
+        var model = global.ToTransform3D().ToMatrix4x4();
+        model.Translation += CellOffset(view, row, origin);
+        return model;
+    }
+
+    /// <summary>From the middle of <paramref name="origin"/> to the middle of the entity's cell.</summary>
+    public static Vector3 CellOffset(in ChunkView view, int row, WorldCell origin) =>
+        view.Has<WorldCell>() ? view.ReadColumn<WorldCell>()[row].RelativeTo(origin) : Vector3.Zero;
 }

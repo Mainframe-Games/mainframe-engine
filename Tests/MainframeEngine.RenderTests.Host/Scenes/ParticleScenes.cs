@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
@@ -194,7 +195,8 @@ public static class ParticleFx
 /// <summary>
 /// A campfire at night (ADR 0206): additive HDR flames and embers that glow, and lit, blended smoke sorted back to front,
 /// over two logs on dark ground lit by the fire's orange omni light, with the glow post on and a light distance fog.
-/// <c>--count 1</c> turns the glow off (the bloom check); <c>--count 2</c> runs the depth prepass and TAA.
+/// <c>--count 1</c> turns the glow off (the bloom check); <c>--count 2</c> runs the depth prepass and TAA;
+/// <c>--count 3</c> has the fire's particles on entities (#370).
 /// </summary>
 public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(host)
 {
@@ -234,11 +236,20 @@ public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(hos
         var sprite = ParticleFx.SoftDisc();
         var fire = new Node3D { Name = "Campfire", Position = new Vector3(0f, 0.2f, 0f) };
         scene.AddChild(fire);
-        fire.AddChild(ParticleFx.Flames(sprite));
-        fire.AddChild(ParticleFx.Embers());
         var smoke = ParticleFx.Smoke(sprite);
         smoke.Position = new Vector3(0f, 0.65f, 0f);
-        fire.AddChild(smoke);
+        foreach (var emitter in (GpuParticles3D[])[ParticleFx.Flames(sprite), ParticleFx.Embers(), smoke])
+        {
+            if (Host.Count != 3)
+            {
+                fire.AddChild(emitter);
+                continue;
+            }
+
+            Tree.World.Spawn(new LocalTransform(fire.Position + emitter.Position),
+                new ParticleEmitter3D(ResourceHandle.Of(ParticleEffect3D.From(emitter))) { Seed = emitter.Seed });
+            emitter.Free();
+        }
 
         scene.AddChild(new WorldEnvironment
         {

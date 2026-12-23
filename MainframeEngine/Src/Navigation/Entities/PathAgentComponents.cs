@@ -86,7 +86,7 @@ public struct PathAgent2D(Vector2 target)
 /// <param name="target">Where to go, in metres.</param>
 public struct PathAgent3D(Vector3 target)
 {
-    /// <summary>Where to go, in metres. A new path is found when it changes.</summary>
+    /// <summary>Where to go, in metres and in the coordinates of the nodes, whatever <see cref="WorldCell"/> the entity is in. A new path is found when it changes.</summary>
     public Vector3 Target = target;
 
     /// <summary>Off, it goes nowhere and its path is given back.</summary>
@@ -116,7 +116,7 @@ public struct PathAgent3D(Vector3 target)
     /// <summary>How far it has come, as of the last fixed step.</summary>
     public PathAgentState State { readonly get; internal set; }
 
-    /// <summary>The point to move towards, <see cref="HeightOffset"/> above the path; where it stands when there is nowhere to go.</summary>
+    /// <summary>The point to move towards, <see cref="HeightOffset"/> above the path; where it stands when there is nowhere to go. In the cell of the entity, as its transform.</summary>
     public Vector3 Next { readonly get; internal set; }
 
     /// <summary>The index of <see cref="Next"/> in the path (<see cref="NavigationServer3D.PathOf"/>).</summary>
