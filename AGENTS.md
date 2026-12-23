@@ -251,6 +251,8 @@ repo's `just forest` runs `Forest Demo.app`).
   (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; `Generic6DofJoint3D` on the engine's own Jitter2
   constraints in `3D/Constraints/`, ADR 0234) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
   `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/physics/physics-joints.md`)
+- `MainframeEngine/Src/Physics/3D/Jolt/` — 2.0's 3D backend in the making (ADRs 0313, 0341, `docs/proposals/jolt-physics.md`): `MfJolt` (the
+  `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers); nothing uses it before J5
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)
@@ -339,7 +341,7 @@ repo's `just forest` runs `Forest Demo.app`).
 - `Tests/` — shared test assets (`Tests/Content`: showcase fixture scene, glTF/Spine/sky/audio, render-test catalogs), unit tests, render tests (+ host; goldens per driver in
   `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`); see `docs/tools/testing.md`
 - `Native/` — in-house native shims and their sources (`mfrmlui` over RmlUi + FreeType, `mfsvg` over ThorVG, `mfmeshopt`
-  over meshoptimizer, `mfbcn` over bc7enc_rdo, ENet), built per platform by
+  over meshoptimizer, `mfbcn` over bc7enc_rdo, `mfjolt` over Jolt Physics, ENet), built per platform by
   `.github/workflows/natives.yml`; the binaries are committed under `MainframeEngine/runtimes/<rid>/native`
   (`Native/natives.lock`, `docs/export/natives.md`)
 - `build/` — scripts shared by `justfile` and CI: `shaders.sh` (+ `Shaders.targets`), `Localization.targets`,

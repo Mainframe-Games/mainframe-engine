@@ -104,6 +104,9 @@ Jolt is C++ with no C API, so something has to sit between it and C#. Three opti
 
 The engine keeps its overlap diffing, signal order and main-thread dispatch (ADR 0022); only where the raw contacts come from changes.
 
+**As built in J0** ([ADR 0341](../../memory/decisions/0341-mfjolt-native-shim.md)): the next two paragraphs differ from this plan. The object layer is
+the number of a (layer, mask) pair in a table, and the engine's workers stay in the library for a whole step, so no job crosses the boundary.
+
 **Layers.** Jolt 5.7 widened `ObjectLayer` to 64 bits, so each body’s layer and mask fit in it (`layer | mask << 32`). A C++ `ObjectLayerPairFilter` applies the Godot OR rule and the area rules, and a small broadphase layer table keeps static, moving and sensor bodies in separate trees. No managed callback runs inside the step. Exclusion groups (ragdoll parts, joints with collision off) become Jolt `GroupFilterTable`s.
 
 **Contacts.** The shim’s `ContactListener` runs on worker threads and writes into per-thread fixed buffers that the drain call merges. A full buffer drops events and counts them, like `DebugLines.DroppedLines`.
