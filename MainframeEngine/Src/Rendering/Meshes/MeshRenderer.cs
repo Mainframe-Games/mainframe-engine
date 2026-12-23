@@ -656,9 +656,10 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             _multiMeshes.Add(gpu);
         }
 
+        var origin = node.GetWorld3D()?.RenderOrigin ?? default;
         if (multimesh.GpuInstances is { } source)
         {
-            if (!gpu.UpdateGpu(source, mesh, Compute!))
+            if (!gpu.UpdateGpu(source, mesh, Compute!, origin))
                 return null;
             if (gpu.ListedFrame != CurrentFrame)
             {
@@ -669,9 +670,36 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             return gpu;
         }
 
-        var origin = node.GetWorld3D()?.RenderOrigin ?? default;
         return gpu.Update(multimesh, model, mesh.Bounds, node.ObjectId, CurrentFrame >> 16, origin) ? gpu : null;
     }
+
+    // The lists of the GPU instance sources in a world with a render origin, relative to it.
+    private void RecordRelativeInstances(CommandBuffer cb)
+    {
+        var any = false;
+        foreach (var multi in _indirect)
+        {
+            if (!multi.IsRelative)
+                continue;
+            if (!any)
+            {
+                any = true;
+                _instancesRelative ??= new ComputeShader("Shaders/Mesh/InstancesRelative.vk.comp.spv", new ComputeShaderLayout(
+                    [new ComputeBufferSlot("source", 0, ReadOnly: true), new ComputeBufferSlot("counts", 1, ReadOnly: true),
+                     new ComputeBufferSlot("relative", 2, ReadOnly: false)], sizeof(MultiMeshGpu.RelativePush), 64, 1, 1), "instances relative");
+                ComputeBarriers.BeforeCompute(_ctx, cb); // the lists' writers, and last frame's draws of the copies
+                _instancesRelative.Kernel(_ctx).Bind(cb);
+            }
+
+            multi.RecordRelative(_instancesRelative!.Kernel(_ctx), cb);
+        }
+
+        if (any)
+            ComputeBarriers.Memory(_ctx, cb, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit,
+                PipelineStageFlags.VertexInputBit, AccessFlags.VertexAttributeReadBit);
+    }
+
+    private ComputeShader? _instancesRelative;
 
     /// <summary>The render server's compute scheduler: GPU instance sources' buffers are created on it.</summary>
     internal ComputeScheduler? Compute { get; init; }
@@ -685,6 +713,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     {
         if (_indirect.Count == 0)
             return;
+        RecordRelativeInstances(cb);
         // The counts' writers (this frame's passes or uploads) before the copies read them; last frame's indirect reads and
         // copies before these writes.
         ComputeBarriers.Memory(_ctx, cb, PipelineStageFlags.ComputeShaderBit | PipelineStageFlags.TransferBit | PipelineStageFlags.DrawIndirectBit,
@@ -2369,6 +2398,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _textures.Clear();
         _instances.Dispose();
         _skinner?.Dispose();
+        _instancesRelative?.Dispose();
         _decalAtlas?.Dispose();
         foreach (var selection in _decalSelections)
             selection.ReleaseBuffers();

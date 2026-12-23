@@ -515,10 +515,10 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     /// <summary>
-    /// Whether worlds get a render origin near their camera when it is far out (#440). Off until everything that draws
-    /// takes it into account.
+    /// Whether worlds get a render origin near their camera when it is far out (docs/rendering/render-origin.md). Tests turn it off to
+    /// compare.
     /// </summary>
-    internal bool FollowsCamera { get; set; }
+    internal bool FollowsCamera { get; set; } = true;
 
     /// <summary>
     /// Test hook: the origin of every world, wherever its camera is. A scene is to look the same with one and without, which shows

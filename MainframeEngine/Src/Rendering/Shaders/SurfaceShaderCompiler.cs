@@ -107,8 +107,8 @@ public static class SurfaceShaderCompiler
             o.Append("};\n[[vk::push_constant]] ConstantBuffer<MfCasterPush> mf_caster;\n");
         }
 
-        if (IsCaster(pass) && vertexStage)
-            o.Append("struct MfLightVP\n{\n    float4x4 lightViewProj;\n};\n[[vk::binding(0, 0)]] ConstantBuffer<MfLightVP> mf_lvp;\n");
+        if (IsCaster(pass))
+            o.Append("struct MfLightVP\n{\n    float4x4 lightViewProj;\n    float4 renderOrigin;\n};\n[[vk::binding(0, 0)]] ConstantBuffer<MfLightVP> mf_lvp;\n");
 
         // AlphaMode (0 opaque, 1 cutout, 2 blend): the colour, depth and ID pipelines specialise it (a prepassed cutout
         // runs as opaque: its EQUAL depth test replaces the discard); the casters are built for the shader's own mode.
@@ -128,18 +128,24 @@ public static class SurfaceShaderCompiler
     }
 
     // The built-ins from the view: the frame (set 0) in the colour, depth and ID passes; the caster push block otherwise,
-    // where "view space" is world space (viewMatrix = identity), so vertex and normal mean the same in both.
+    // where "view space" has the axes of the world and its zero at the render origin.
+    // The engine's own positions are relative to that origin (docs/rendering/render-origin.md): mf_view and mf_inv_view take
+    // those. A game's shader gets places in the world, as a pattern or a global parameter needs them: mf_origin is added to
+    // what it reads and taken off what it wrote.
     private static void AppendViewBuiltIns(StringBuilder o, SpatialPass pass, bool vertexStage, string s)
     {
         if (UsesFrame(pass))
         {
             o.Append(CultureInfo.InvariantCulture, $"""
-                    {s}.viewMatrix = frame.view;
-                    {s}.invViewMatrix = spatial_inv_view(frame.invViewRotation, frame.cameraPosition.xyz);
+                    float3 mf_origin = frame.renderOrigin.xyz;
+                    float4x4 mf_view = frame.view;
+                    float4x4 mf_inv_view = spatial_inv_view(frame.invViewRotation, frame.cameraPosition.xyz);
+                    {s}.viewMatrix = spatial_view_of_world(mf_view, mf_origin);
+                    {s}.invViewMatrix = spatial_to_world(mf_inv_view, mf_origin);
                     {s}.mainCamInvViewMatrix = {s}.invViewMatrix;
                     {s}.projectionMatrix = frame.projection;
                     {s}.invProjectionMatrix = frame.invProjection;
-                    {s}.cameraPositionWorld = frame.cameraPosition.xyz;
+                    {s}.cameraPositionWorld = frame.cameraPosition.xyz + mf_origin;
                     {s}.cameraDirectionWorld = -frame.invViewRotation[2].xyz;
                     {s}.viewportSize = frame.viewport.xy;
                     {s}.time = frame.clip.z;
@@ -150,17 +156,19 @@ public static class SurfaceShaderCompiler
 
         var push = vertexStage || pass == SpatialPass.ShadowPoint;
         o.Append(CultureInfo.InvariantCulture, $"""
-                {s}.viewMatrix = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
-                {s}.invViewMatrix = {s}.viewMatrix;
-                {s}.invProjectionMatrix = {s}.viewMatrix;
+                float3 mf_origin = mf_lvp.renderOrigin.xyz;
+                float4x4 mf_view = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+                {s}.viewMatrix = spatial_view_of_world(mf_view, mf_origin);
+                {s}.invViewMatrix = spatial_to_world(mf_view, mf_origin);
+                {s}.invProjectionMatrix = mf_view;
                 {s}.cameraDirectionWorld = float3(0.0, 0.0, -1.0);
                 {s}.viewportSize = float2(1.0);
 
             """);
         o.Append(push
-            ? $"    {s}.cameraPositionWorld = mf_caster.time.yzw;\n    {s}.mainCamInvViewMatrix = float4x4({s}.viewMatrix[0], {s}.viewMatrix[1], {s}.viewMatrix[2], float4({s}.cameraPositionWorld, 1.0));\n    {s}.time = mf_caster.time.x;\n"
-            : $"    {s}.cameraPositionWorld = float3(0.0);\n    {s}.mainCamInvViewMatrix = {s}.viewMatrix;\n    {s}.time = 0.0;\n");
-        o.Append(vertexStage ? $"    {s}.projectionMatrix = mf_lvp.lightViewProj;\n" : $"    {s}.projectionMatrix = {s}.viewMatrix;\n");
+            ? $"    {s}.cameraPositionWorld = mf_caster.time.yzw + mf_origin;\n    {s}.mainCamInvViewMatrix = float4x4(mf_view[0], mf_view[1], mf_view[2], float4({s}.cameraPositionWorld, 1.0));\n    {s}.time = mf_caster.time.x;\n"
+            : $"    {s}.cameraPositionWorld = float3(0.0);\n    {s}.mainCamInvViewMatrix = mf_view;\n    {s}.time = 0.0;\n");
+        o.Append(vertexStage ? $"    {s}.projectionMatrix = mf_lvp.lightViewProj;\n" : $"    {s}.projectionMatrix = mf_view;\n");
     }
 
     // The interface fields (vertex outputs / fragment inputs) of a pass, by location, without the varyings.
@@ -221,7 +229,8 @@ public static class SurfaceShaderCompiler
                 [[vk::location(15)]] uint inInstanceIndex;
             };
 
-            // The built-ins before vertex(): vertex and normal in model space (world space with [worldVertexCoords]).
+            // The built-ins before vertex(): vertex and normal in model space (world space with [worldVertexCoords]). model is
+            // relative to the render origin.
             SurfaceVertex mf_setup(VsIn input, float4x4 model, uint vertexId)
             {
                 SurfaceVertex v;
@@ -229,12 +238,12 @@ public static class SurfaceShaderCompiler
             """);
         AppendViewBuiltIns(o, pass, vertexStage: true, "v");
         o.Append("""
-                v.modelMatrix = model;
+                v.modelMatrix = spatial_to_world(model, mf_origin);
                 v.modelNormalMatrix = spatial_normal_matrix(model);
-                v.modelViewMatrix = mul(model, v.viewMatrix);
-                v.modelViewNormalMatrix = mul(v.modelNormalMatrix, (float3x3)v.viewMatrix);
-                v.nodePositionWorld = model[3].xyz;
-                v.nodePositionView = mul(float4(v.nodePositionWorld, 1.0), v.viewMatrix).xyz;
+                v.modelViewMatrix = mul(model, mf_view);
+                v.modelViewNormalMatrix = mul(v.modelNormalMatrix, (float3x3)mf_view);
+                v.nodePositionWorld = v.modelMatrix[3].xyz;
+                v.nodePositionView = mul(float4(model[3].xyz, 1.0), mf_view).xyz;
                 v.vertex = input.inPosition;
                 v.normal = input.inNormal;
                 v.uv = input.inUV;
@@ -250,11 +259,13 @@ public static class SurfaceShaderCompiler
 
             """);
         if (world)
-            o.Append("    v.vertex = mul(float4(v.vertex, 1.0), model).xyz;\n    v.normal = normalize(mul(v.normal, v.modelNormalMatrix));\n");
+            o.Append("    v.vertex = mul(float4(v.vertex, 1.0), model).xyz + mf_origin;\n    v.normal = normalize(mul(v.normal, v.modelNormalMatrix));\n");
         o.Append("    return v;\n}\n\n");
+        // From here on relative to the render origin again.
+        var origin = IsCaster(pass) ? "mf_lvp.renderOrigin.xyz" : "frame.renderOrigin.xyz";
         o.Append(world
-            ? "float3 mf_world_vertex(SurfaceVertex v) { return v.vertex; }\nfloat3 mf_world_normal(SurfaceVertex v) { return v.normal; }\n"
-            : "float3 mf_world_vertex(SurfaceVertex v) { return mul(float4(v.vertex, 1.0), v.modelMatrix).xyz; }\nfloat3 mf_world_normal(SurfaceVertex v) { return mul(v.normal, v.modelNormalMatrix); }\n");
+            ? $"float3 mf_world_vertex(SurfaceVertex v, float4x4 model) {{ return v.vertex - {origin}; }}\nfloat3 mf_world_normal(SurfaceVertex v) {{ return v.normal; }}\n"
+            : $"float3 mf_world_vertex(SurfaceVertex v, float4x4 model) {{ return mul(float4(v.vertex, 1.0), spatial_from_world(v.modelMatrix, model, {origin})).xyz; }}\nfloat3 mf_world_normal(SurfaceVertex v) {{ return mul(v.normal, v.modelNormalMatrix); }}\n");
 
         o.Append("struct VsOut\n{\n    float4 position : SV_Position;\n");
         foreach (var (location, field) in Interface(pass))
@@ -275,18 +286,19 @@ public static class SurfaceShaderCompiler
         {
             // Last frame's position for the velocity first (vertex() at last frame's time and model matrix); then this
             // frame's, whose built-ins and varyings the fragment stage gets.
-            o.Append("    SurfaceVertex pv = mf_setup(input, float4x4(input.inPrevModel0, input.inPrevModel1, input.inPrevModel2, input.inPrevModel3), vertexId);\n");
+            o.Append("    float4x4 mf_previous_model = float4x4(input.inPrevModel0, input.inPrevModel1, input.inPrevModel2, input.inPrevModel3);\n");
+            o.Append("    SurfaceVertex pv = mf_setup(input, mf_previous_model, vertexId);\n");
             o.Append("    pv.time = frame.temporal.y > 0.5 ? frame.temporal.x : frame.clip.z;\n");
             if (source.HasVaryings)
                 o.Append("    Varyings mf_previous_vary = {};\n");
             o.Append(callPrevious.Length > 0 ? "    " + callPrevious : "");
-            o.Append("    float3 mf_previous_world = mf_world_vertex(pv);\n");
+            o.Append("    float3 mf_previous_world = mf_world_vertex(pv, mf_previous_model);\n");
         }
 
         o.Append("    SurfaceVertex v = mf_setup(input, mf_model, vertexId);\n");
         if (call.Length > 0)
             o.Append("    ").Append(call);
-        o.Append("    float3 mf_position = mf_world_vertex(v);\n    VsOut o;\n");
+        o.Append("    float3 mf_position = mf_world_vertex(v, mf_model);\n    VsOut o;\n");
         // The clip position: the same expression in the colour and depth passes (and invariant, SpirvInvariance), so the
         // scene pass meets the prepass depth exactly.
         o.Append(IsCaster(pass)
@@ -355,21 +367,22 @@ public static class SurfaceShaderCompiler
                 float3 mf_dpdy = ddy(input.mf_world);
                 float2 mf_duvdx = ddx(input.mf_uv);
                 float2 mf_duvdy = ddy(input.mf_uv);
-                s.modelMatrix = float4x4(input.mf_model0, input.mf_model1, input.mf_model2, input.mf_model3);
-                s.modelNormalMatrix = spatial_normal_matrix(s.modelMatrix);
-                s.modelViewMatrix = mul(s.modelMatrix, s.viewMatrix);
-                s.modelViewNormalMatrix = mul(s.modelNormalMatrix, (float3x3)s.viewMatrix);
+                float4x4 mf_model = float4x4(input.mf_model0, input.mf_model1, input.mf_model2, input.mf_model3);
+                s.modelMatrix = spatial_to_world(mf_model, mf_origin);
+                s.modelNormalMatrix = spatial_normal_matrix(mf_model);
+                s.modelViewMatrix = mul(mf_model, mf_view);
+                s.modelViewNormalMatrix = mul(s.modelNormalMatrix, (float3x3)mf_view);
                 s.nodePositionWorld = s.modelMatrix[3].xyz;
-                s.nodePositionView = mul(float4(s.nodePositionWorld, 1.0), s.viewMatrix).xyz;
+                s.nodePositionView = mul(float4(mf_model[3].xyz, 1.0), mf_view).xyz;
                 float3 mf_geometry_normal = normalize(input.mf_normal);
 
             """);
         if (layout.Modes.Cull == CullMode.Disabled)
             o.Append("    if (!frontFacing)\n        mf_geometry_normal = -mf_geometry_normal; // back faces face the viewer\n");
         o.Append("""
-                s.vertex = mul(float4(input.mf_world, 1.0), s.viewMatrix).xyz;
+                s.vertex = mul(float4(input.mf_world, 1.0), mf_view).xyz;
                 s.lightVertex = s.vertex;
-                s.normal = mul(float4(mf_geometry_normal, 0.0), s.viewMatrix).xyz;
+                s.normal = mul(float4(mf_geometry_normal, 0.0), mf_view).xyz;
                 s.view = dot(s.vertex, s.vertex) > 0.0 ? normalize(-s.vertex) : float3(0.0, 0.0, 1.0);
                 s.uv = input.mf_uv;
                 s.uv2 = input.mf_uv;
@@ -410,11 +423,11 @@ public static class SurfaceShaderCompiler
         }
 
         // The colour pass: the surface lit by the engine (lights, shadows, sky lighting, SSAO), fogged.
-        o.Append("    float3 mf_n = normalize(mul(float4(s.normal, 0.0), s.invViewMatrix).xyz);\n");
+        o.Append("    float3 mf_n = normalize(mul(float4(s.normal, 0.0), mf_inv_view).xyz);\n");
         if (source.UsesNormalMap)
             o.Append("    mf_n = spatial_normal_map(mf_n, s.normalMap, s.normalMapDepth, mf_dpdx, mf_dpdy, mf_duvdx, mf_duvdy);\n");
         o.Append(source.UsesLightVertex
-            ? "    float3 mf_light_position = mul(float4(s.lightVertex, 1.0), s.invViewMatrix).xyz;\n"
+            ? "    float3 mf_light_position = mul(float4(s.lightVertex, 1.0), mf_inv_view).xyz;\n"
             : "    float3 mf_light_position = input.mf_world;\n");
         if (layout.Modes.Unshaded)
         {
