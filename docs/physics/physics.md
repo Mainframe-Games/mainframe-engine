@@ -152,7 +152,8 @@ flowchart LR
   with `PixelsPerMeter` (fixed per space) at its boundary — positions, velocities, forces (kg·px/s²), torques and
   query results.
 - `PhysicsSpace3D` keeps the nodes' side (records, pending changes, interpolation, signals); every Jitter2 call for bodies, contacts and queries is in
-  `JitterBackend3D`, behind `PhysicsBackend3D` ([ADR 0342](../../memory/decisions/0342-physics-backend-seam.md)), so Jolt can take its place. Joints
+  `JitterBackend3D`, behind `PhysicsBackend3D` ([ADR 0342](../../memory/decisions/0342-physics-backend-seam.md)), and those of [Jolt](#jolt) in
+  `JoltBackend3D`. Joints
   still use Jitter2's constraints directly (`PhysicsSpace3D.Joints.cs`), and shape resources make its shapes (`Create*`). Box2D calls live in
   `PhysicsSpace2D`.
 
@@ -420,14 +421,21 @@ the first step after the terrain enters (and ≈ 0.65 s more over the next secon
 
 ## Jolt
 
-2.0 moves 3D from Jitter2 to Jolt ([proposal](../proposals/jolt-physics.md)). `Src/Physics/3D/Jolt` holds what is built so far, internal and used by
-no node yet ([ADR 0341](../../memory/decisions/0341-mfjolt-native-shim.md)):
+2.0 moves 3D from Jitter2 to Jolt ([proposal](../proposals/jolt-physics.md)). Until that is done Jitter2 is the default, and the environment variable
+`MAINFRAME_PHYSICS=jolt` runs a game, a test or a benchmark on Jolt. Bodies, areas, characters, contacts and queries work there; joints and ragdolls
+do not yet: a joint logs one error and joins nothing.
 
-- `JoltWorld`: bodies added and removed in batches, `Step`, `ReadActive` (the poses of the bodies that are awake), `MoveKinematic`, `CastRays`.
-  Shapes are `JoltShape`s.
+- `JoltBackend3D` ([ADR 0343](../../memory/decisions/0343-3d-physics-on-jolt.md)) is `PhysicsBackend3D` on Jolt. Poses and velocities are copied out once
+  after each step, for the bodies that were awake, so reading one calls nothing.
+- `JoltShapes` turns `Shape3D` resources into Jolt shapes. The scale of a `CollisionShape3D` goes into the shape; a primitive that its scale turns into
+  something else (an uneven sphere, a sheared box) becomes the hull of its points. Bodies that use one resource at one scale share the shape.
+- A step takes one job worker for every 300 bodies that are awake: fewer cost more to wake than they save.
+- `JoltWorld` is the world below the nodes ([ADR 0341](../../memory/decisions/0341-mfjolt-native-shim.md)): bodies added and removed in batches, `Step`,
+  `ReadActive` (the poses of the bodies that are awake), `MoveKinematic`, `CastRays`.
 - A step runs on the caller and the engine's job workers. Its result does not depend on how many there are, or on the platform.
 - `StateHash` is equal for equal simulations.
-- `JoltComparisonBenchmarks` runs both libraries on the same scenes.
+- `JoltComparisonBenchmarks` runs both libraries on the same scenes. `Physics3DTests`, `Physics3DQueryTests`, `PhysicsEdgeCaseTests` and the allocation
+  gate run on both backends.
 
 ## Testing
 

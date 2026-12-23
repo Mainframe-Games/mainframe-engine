@@ -7,9 +7,11 @@ internal sealed class PhysicsHarness3D : IDisposable
 {
     public const float Step = 1f / 60f;
 
-    public PhysicsHarness3D(PhysicsSettings3D? settings = null)
+    public PhysicsHarness3D(PhysicsSettings3D? settings = null, bool jolt = false)
     {
-        Server = new PhysicsServer3D(settings ?? new PhysicsSettings3D { MultiThreaded = false });
+        settings ??= new PhysicsSettings3D { MultiThreaded = false };
+        settings.UsesJolt |= jolt;
+        Server = new PhysicsServer3D(settings);
         var servers = new ServerRegistry();
         servers.Register(Server);
         Tree = new SceneTree(servers);

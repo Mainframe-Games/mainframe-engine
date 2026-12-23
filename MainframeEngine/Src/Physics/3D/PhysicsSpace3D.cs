@@ -19,6 +19,9 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
     /// <summary>What <see cref="JitterBackend3D"/> keeps for the record: its body (null: an area) and its shapes.</summary>
     public RigidBody? JitterBody;
     public readonly List<RigidBodyShape> JitterShapes = [];
+
+    /// <summary>What <see cref="JoltBackend3D"/> keeps for the record.</summary>
+    public JoltBody3D? Jolt;
     public uint Layer;
     public uint Mask;
 
@@ -247,7 +250,7 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
 /// <remarks>Not thread-safe: nodes and queries use it from the main thread; the backend may use worker threads inside a step.</remarks>
 public sealed partial class PhysicsSpace3D : IDisposable
 {
-    private readonly JitterBackend3D _backend;
+    private readonly PhysicsBackend3D _backend;
     private readonly List<BodyRecord3D> _records = [];
     private readonly List<BodyRecord3D> _dirty = [];
     private readonly List<BodyRecord3D> _waitingMoves = []; // kinematic moves: a query does not go through them again
@@ -267,7 +270,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
     internal PhysicsSpace3D(SceneViewport viewport, PhysicsSettings3D settings)
     {
         Viewport = viewport;
-        _backend = new JitterBackend3D(settings);
+        _backend = settings.UsesJolt ? new JoltBackend3D(settings) : new JitterBackend3D(settings);
         World3D.PhysicsSpace = this;
     }
 
@@ -497,6 +500,8 @@ public sealed partial class PhysicsSpace3D : IDisposable
         }
 
         record.Overlaps = null;
+        if (record.HasBody)
+            _backend.OnContactMonitorChanged(record, _delta);
         UpdateMembership(record);
     }
 
@@ -679,9 +684,9 @@ public sealed partial class PhysicsSpace3D : IDisposable
             }
         }
 
+        _backend.OnShapesAdded(record);
         if (!record.HasBody)
             return;
-        _backend.OnShapesAdded(record);
         if (record.Kind == PhysicsBodyKind.Dynamic && node is RigidBody3D rigid)
         {
             try

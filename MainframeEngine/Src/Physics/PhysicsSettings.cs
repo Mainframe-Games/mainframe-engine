@@ -56,6 +56,12 @@ public sealed class PhysicsSettings3D
     /// lockstep guarantee (ADR 0020). Read when a space is created.
     /// </summary>
     public bool Deterministic { get; set; }
+
+    /// <summary>
+    /// Runs 3D physics on Jolt instead of Jitter2 (ADR 0313), while 2.0 has both: the environment variable
+    /// <c>MAINFRAME_PHYSICS=jolt</c>. It goes when Jitter2 does.
+    /// </summary>
+    internal bool UsesJolt { get; set; } = string.Equals(Environment.GetEnvironmentVariable("MAINFRAME_PHYSICS"), "jolt", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
