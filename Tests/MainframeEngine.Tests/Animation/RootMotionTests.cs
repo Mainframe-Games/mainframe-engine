@@ -86,7 +86,7 @@ public sealed class RootMotionTests
         {
             player.Advance(step);
             position += Vector3.Transform(player.GetRootMotionPosition(), Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
-            yaw += AnimationPlayer.Yaw(player.GetRootMotionRotation());
+            yaw += RootMotionTracks.Yaw(player.GetRootMotionRotation());
         }
 
         return (position, yaw);
@@ -151,8 +151,8 @@ public sealed class RootMotionTests
         var (root, skeleton, player) = BuildRig();
         player.Play("circle");
         player.Advance(0.5);
-        Assert.Equal(float.DegreesToRadians(45), AnimationPlayer.Yaw(player.GetRootMotionRotation()), 3);
-        Assert.Equal(0f, AnimationPlayer.Yaw(skeleton.GetBonePoseRotation(0)), 4); // the hips keep facing forward
+        Assert.Equal(float.DegreesToRadians(45), RootMotionTracks.Yaw(player.GetRootMotionRotation()), 3);
+        Assert.Equal(0f, RootMotionTracks.Yaw(skeleton.GetBonePoseRotation(0)), 4); // the hips keep facing forward
         AssertNear(new Vector3(0, 1, 0), skeleton.GetBonePosePosition(0));
 
         // Four loops close the circle: back at the start, a whole turn later, in small steps or in big ones.
@@ -232,9 +232,9 @@ public sealed class RootMotionTests
     {
         var swing = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.6f);
         var twist = Yaw(30);
-        Assert.Equal(float.DegreesToRadians(30), AnimationPlayer.Yaw(twist * swing), 4);
-        Assert.Equal(float.DegreesToRadians(30), AnimationPlayer.Yaw(swing * twist), 4);
-        Assert.Equal(float.DegreesToRadians(30), AnimationPlayer.Yaw(-twist), 4); // the same rotation
-        Assert.Equal(0f, AnimationPlayer.Yaw(Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI)), 4);
+        Assert.Equal(float.DegreesToRadians(30), RootMotionTracks.Yaw(twist * swing), 4);
+        Assert.Equal(float.DegreesToRadians(30), RootMotionTracks.Yaw(swing * twist), 4);
+        Assert.Equal(float.DegreesToRadians(30), RootMotionTracks.Yaw(-twist), 4); // the same rotation
+        Assert.Equal(0f, RootMotionTracks.Yaw(Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI)), 4);
     }
 }

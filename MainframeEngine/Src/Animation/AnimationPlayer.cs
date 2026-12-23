@@ -69,8 +69,8 @@ public readonly record struct AnimationSyncState(string Animation, double Positi
 [EditorIcon("player-play")]
 public class AnimationPlayer : Node
 {
-    private const byte HasFrom = SkeletonPoser.HasFrom, HasTo = SkeletonPoser.HasTo;
-    private const byte KindPosition = SkeletonPoser.KindPosition, KindRotation = SkeletonPoser.KindRotation, KindScale = SkeletonPoser.KindScale;
+    private const byte HasFrom = PoseMixer.HasFrom, HasTo = PoseMixer.HasTo;
+    private const byte KindPosition = PoseMixer.KindPosition, KindRotation = PoseMixer.KindRotation, KindScale = PoseMixer.KindScale;
     private const byte KindValue = 3, KindBezier = 4;
     private const int MaxValueComponents = 16;
 
@@ -548,74 +548,18 @@ public class AnimationPlayer : Node
         var animation = playback.Bound!.Animation;
         var length = Math.Max((double)animation.Length, 0);
         var step = delta * SpeedScale * playback.Speed;
-        var previous = playback.Position;
-        var next = previous + step;
         var inclusive = playback.FireStart;
         playback.FireStart = false;
         playback.RootPosition = Vector3.Zero;
         playback.RootYaw = 0f;
         var bound = events ? playback.Bound : null;
-        var finished = false;
-        switch (animation.LoopMode)
-        {
-            case AnimationLoopMode.None:
-                if (step > 0 && next >= length)
-                {
-                    next = length;
-                    finished = true;
-                }
-                else if (step < 0 && next <= 0)
-                {
-                    next = 0;
-                    finished = true;
-                }
+        var stretches = new Stretches(this, playback, bound);
+        return ClipClock.Advance(ref playback.Position, ref playback.Speed, step, length, animation.LoopMode, inclusive, ref stretches);
+    }
 
-                Pass(playback, bound, previous, next, inclusive, true);
-                break;
-            case AnimationLoopMode.Linear when length > 0:
-                if (step >= 0)
-                {
-                    while (next >= length)
-                    {
-                        Pass(playback, bound, previous, length, inclusive, false);
-                        previous = 0;
-                        inclusive = true;
-                        next -= length;
-                    }
-                }
-                else
-                {
-                    while (next < 0)
-                    {
-                        Pass(playback, bound, previous, 0, inclusive, true);
-                        previous = length;
-                        inclusive = false;
-                        next += length;
-                    }
-                }
-
-                Pass(playback, bound, previous, next, inclusive, true);
-                break;
-            case AnimationLoopMode.PingPong when length > 0:
-                for (var bounces = 0; (next > length || next < 0) && bounces < 64; bounces++)
-                {
-                    var edge = next > length ? length : 0;
-                    Pass(playback, bound, previous, edge, inclusive, true);
-                    next = 2 * edge - next;
-                    previous = edge;
-                    inclusive = false;
-                    playback.Speed = -playback.Speed;
-                }
-
-                Pass(playback, bound, previous, next, inclusive, true);
-                break;
-            default:
-                next = 0;
-                break;
-        }
-
-        playback.Position = next;
-        return finished;
+    private readonly struct Stretches(AnimationPlayer player, Playback playback, BoundAnimation? events) : IClipStretches
+    {
+        public void Pass(double from, double to, bool includeFrom, bool includeTo) => player.Pass(playback, events, from, to, includeFrom, includeTo);
     }
 
     // One stretch of clip time without a wrap: its events and its root motion.
@@ -640,7 +584,7 @@ public class AnimationPlayer : Node
             for (var k = 0; k < count; k++)
             {
                 var i = forward ? k : count - 1 - k;
-                if (Crosses(times[i], from, to, forward, includeFrom, includeTo))
+                if (ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
                     AddPending(new Pending { Animation = bound.Name, Event = track.Names[i] });
             }
         }
@@ -653,7 +597,7 @@ public class AnimationPlayer : Node
             for (var k = 0; k < count; k++)
             {
                 var i = forward ? k : count - 1 - k;
-                if (track.Infos[i] is not { } info || !Crosses(times[i], from, to, forward, includeFrom, includeTo))
+                if (track.Infos[i] is not { } info || !ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
                     continue;
                 if (CallbackModeMethod == AnimationMethodCallMode.Immediate)
                     Call(track.Target, info, track.Arguments[i]);
@@ -670,15 +614,11 @@ public class AnimationPlayer : Node
             for (var k = 0; k < count; k++)
             {
                 var i = forward ? k : count - 1 - k;
-                if (Crosses(times[i], from, to, forward, includeFrom, includeTo))
+                if (ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
                     AddPending(new Pending { Target = track.Target, AudioTrack = track.Track, AudioKey = i });
             }
         }
     }
-
-    private static bool Crosses(double t, double from, double to, bool forward, bool includeFrom, bool includeTo) => forward
-        ? (includeFrom ? t >= from : t > from) && (includeTo ? t <= to : t < to)
-        : (includeFrom ? t <= from : t < from) && (includeTo ? t >= to : t > to);
 
     private void AddPending(in Pending pending)
     {
@@ -847,13 +787,13 @@ public class AnimationPlayer : Node
     }
 
     // What an animation does to one skeleton at its playhead; without tracks when it does not move it.
-    private static SkeletonPoser.Layer LayerOf(Playback playback, SkeletonPoser poser)
+    private static PoseMixer.Layer LayerOf(Playback playback, SkeletonPoser poser)
     {
         if (playback.Bound is not { } bound)
             return default;
         foreach (var bones in bound.Bones)
             if (ReferenceEquals(bones.Poser, poser))
-                return new SkeletonPoser.Layer
+                return new PoseMixer.Layer
                 {
                     Tracks = bones.Tracks,
                     Time = playback.Position,
@@ -863,9 +803,9 @@ public class AnimationPlayer : Node
         return default;
     }
 
-    private SkeletonPoser.RootBone RootOf(Skeleton3D skeleton) => ReferenceEquals(skeleton, _rootSkeleton)
-        ? new SkeletonPoser.RootBone { Bone = _rootBone, RestPosition = _rootRestPosition, RestYaw = _rootRestYaw, Vertical = RootMotionVertical }
-        : new SkeletonPoser.RootBone { Bone = -1 };
+    private PoseMixer.RootBone RootOf(Skeleton3D skeleton) => ReferenceEquals(skeleton, _rootSkeleton)
+        ? new PoseMixer.RootBone { Bone = _rootBone, RestPosition = _rootRestPosition, RestYaw = _rootRestYaw, Vertical = RootMotionVertical }
+        : new PoseMixer.RootBone { Bone = -1 };
 
     // Mixes and writes the value slots (G1.2): floats lerp, discrete values switch at half the blend.
     private bool ApplyValues(Span<ValueSlot> values, float weight)
@@ -1058,7 +998,7 @@ public class AnimationPlayer : Node
         _rootSkeleton = skeleton;
         _rootBone = bone;
         skeleton.GetBoneRest(bone).Decompose(out _rootRestPosition, out var restRotation, out _);
-        _rootRestYaw = Yaw(restRotation);
+        _rootRestYaw = RootMotionTracks.Yaw(restRotation);
     }
 
     private static int FirstRootBone(Skeleton3D skeleton)
@@ -1069,119 +1009,39 @@ public class AnimationPlayer : Node
         return -1;
     }
 
-    // The root bone's position and rotation tracks of an animation (rescanned after a binding or resolution change), and
-    // the clip's whole turn: the sum of its key-to-key turns, so a clip that turns more than half a circle loops right.
+    // The root bone's position and rotation tracks of an animation (rescanned after a binding or resolution change).
     private void ResolveRootTracks(BoundAnimation bound)
     {
         if (bound.RootGeneration == _rootGeneration)
             return;
         bound.RootGeneration = _rootGeneration;
-        bound.RootPosition = null;
-        bound.RootRotation = null;
-        bound.FullYaw = 0f;
+        bound.Root = default;
         if (_rootSkeleton is not { } skeleton)
             return;
 
         var root = RootNode.IsEmpty ? this : GetNodeOrNull(RootNode);
         var boneName = skeleton.GetBoneName(_rootBone);
+        Position3DTrack? moves = null;
+        Rotation3DTrack? turns = null;
         foreach (var track in bound.Animation.Tracks)
         {
             if (track is not (Position3DTrack or Rotation3DTrack) || !track.Enabled || root?.GetNodeOrNull(track.Path) != skeleton)
                 continue;
             if (track is Position3DTrack position && position.Bone == boneName)
-                bound.RootPosition = position;
+                moves = position;
             else if (track is Rotation3DTrack rotation && rotation.Bone == boneName)
-                bound.RootRotation = rotation;
+                turns = rotation;
         }
 
-        if (bound.RootRotation is { } turns)
-        {
-            var length = (double)bound.Animation.Length;
-            var cursor = -1;
-            var previous = RootYawAt(turns, 0, ref cursor);
-            var times = turns.Times;
-            for (var k = 0; k < times.Length; k++)
-            {
-                if (times[k] <= 0 || times[k] >= length)
-                    continue;
-                var yaw = RootYawAt(turns, times[k], ref cursor);
-                bound.FullYaw += WrapAngle(yaw - previous);
-                previous = yaw;
-            }
-
-            bound.FullYaw += WrapAngle(RootYawAt(turns, length, ref cursor) - previous);
-        }
+        bound.Root = new RootMotionTracks(moves, turns, _rootRestYaw, bound.Animation.Length);
     }
 
-    // The root motion of one stretch of clip time without a wrap, added to the playback's motion of this update: the turn,
-    // and the movement turned from the clip's facing at `from` into the character's facing (its turn so far this update).
+    // The root motion of one stretch of clip time without a wrap, added to the playback's motion of this update.
     private void AccumulateRootMotion(Playback playback, double from, double to)
     {
         var bound = playback.Bound!;
         ResolveRootTracks(bound);
-        if (bound.RootPosition is null && bound.RootRotation is null)
-            return;
-
-        var yawFrom = 0f;
-        var turn = 0f;
-        if (bound.RootRotation is { } rotation)
-        {
-            yawFrom = RootYawAt(rotation, from, ref bound.RootRotationCursor);
-            var length = (double)bound.Animation.Length;
-            if (from == 0 && to == length)
-                turn = bound.FullYaw;
-            else if (from == length && to == 0)
-                turn = -bound.FullYaw;
-            else
-                turn = WrapAngle(RootYawAt(rotation, to, ref bound.RootRotationCursor) - yawFrom);
-        }
-
-        if (bound.RootPosition is { } position)
-        {
-            var moved = position.Sample(to, ref bound.RootPositionCursor) - position.Sample(from, ref bound.RootPositionCursor);
-            if (!RootMotionVertical)
-                moved.Y = 0f;
-            playback.RootPosition += RotateY(moved, playback.RootYaw - yawFrom);
-        }
-
-        playback.RootYaw += turn;
-    }
-
-    // The clip's facing at `time`: the bone's yaw relative to its rest.
-    private float RootYawAt(Rotation3DTrack track, double time, ref int cursor) =>
-        WrapAngle(Yaw(track.Sample(time, ref cursor)) - _rootRestYaw);
-
-    /// <summary>The root bone's pose rotation without its turn: the yaw (twist about the parent's up axis) back at the rest's.</summary>
-    internal static Quaternion WithoutRootYaw(Quaternion rotation, float restYaw)
-    {
-        var turn = WrapAngle(Yaw(rotation) - restYaw);
-        return turn == 0f ? rotation : Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -turn) * rotation);
-    }
-
-    /// <summary>The twist of <paramref name="rotation"/> about +Y, in radians (−π, π]; the same whichever side the swing is on.</summary>
-    internal static float Yaw(Quaternion rotation)
-    {
-        if (rotation.W < 0)
-            rotation = -rotation;
-        return rotation.Y == 0f && rotation.W == 0f ? 0f : WrapAngle(2f * MathF.Atan2(rotation.Y, rotation.W));
-    }
-
-    private static float WrapAngle(float radians)
-    {
-        if (radians > MathF.PI)
-            radians -= MathF.Tau;
-        else if (radians <= -MathF.PI)
-            radians += MathF.Tau;
-        return radians;
-    }
-
-    // Turns `v` by `radians` about +Y (counter-clockwise seen from above: +Z towards +X).
-    private static Vector3 RotateY(Vector3 v, float radians)
-    {
-        if (radians == 0f)
-            return v;
-        var (sin, cos) = MathF.SinCos(radians);
-        return new Vector3(cos * v.X + sin * v.Z, v.Y, cos * v.Z - sin * v.X);
+        bound.Root.Accumulate(from, to, RootMotionVertical, ref playback.RootPosition, ref playback.RootYaw);
     }
 
     // ── Binding ────────────────────────────────────────────────────────────────
@@ -1443,13 +1303,8 @@ public class AnimationPlayer : Node
         public BoundMethodTrack[] Methods = [];
         public BoundAudioTrack[] Audio = [];
 
-        // Root motion (ADR 0210): the root bone's tracks, their own cursors, and the clip's whole turn.
         public int RootGeneration = -1;
-        public Position3DTrack? RootPosition;
-        public Rotation3DTrack? RootRotation;
-        public int RootPositionCursor = -1;
-        public int RootRotationCursor = -1;
-        public float FullYaw;
+        public RootMotionTracks Root;
     }
 
     // The tracks of one skeleton's bones.
