@@ -1,6 +1,7 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
 using MainframeEngine.Audio;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -22,6 +23,9 @@ public class AudioBenchmarks : IDisposable
     private readonly AudioPlayer3D[] _players = new AudioPlayer3D[Emitters];
     private readonly GameTime _time = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
     private float _phase;
+    private SceneTree _entityTree = null!;
+    private AudioServer _entityServer = null!;
+    private readonly Entity[] _entities = new Entity[Emitters];
     private readonly float[] _curve = [1f, 0.7f, 0.4f, 0.2f, 0f];
 
     [GlobalSetup]
@@ -59,8 +63,24 @@ public class AudioBenchmarks : IDisposable
             scene.AddChild(_players[i]);
         }
 
+        // The same voices as entities, among 10,000 that are silent.
+        _entityTree = new SceneTree();
+        _entityServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null }, _entityTree);
+        _entityTree.Servers.Register(_entityServer);
+        var sound = ResourceHandle.Of(stream);
+        for (var i = 0; i < 10_000; i++)
+        {
+            var emitter = new AudioEmitter3D(sound) { Bus = "SFX", Loop = true, UnitSize = 1f, MaxDistance = 100f, LowPassAtMaxDistance = i % 2 == 0 ? 2000f : 0f, Playing = i < Emitters };
+            var entity = _entityTree.World.Spawn(new LocalTransform(_positions[i % Emitters]), emitter);
+            if (i < Emitters)
+                _entities[i] = entity;
+        }
+
         for (var i = 0; i < 30; i++)
+        {
             ServerFrame32PositionalVoices();
+            ServerFrame10kEmitterEntities();
+        }
     }
 
     /// <summary>One frame's batch: 64 commands published to the ring at once, then drained by the consumer.</summary>
@@ -119,6 +139,17 @@ public class AudioBenchmarks : IDisposable
         _server.RenderNullDevice(1);
     }
 
+    /// <summary>The same for 10,000 entities with a sound, of which 32 are heard and move (#370).</summary>
+    [Benchmark]
+    public void ServerFrame10kEmitterEntities()
+    {
+        _phase += 0.01f;
+        for (var i = 0; i < _entities.Length; i++)
+            _entityTree.World.Get<LocalTransform>(_entities[i]).Translation = _positions[i] + new Vector3(MathF.Sin(_phase + i), 0, 0);
+        _entityTree.Tick(_time);
+        _entityServer.RenderNullDevice(1);
+    }
+
     /// <summary>The audio thread mixing one device block (480 frames = 10 ms at 48 kHz) of 32 voices through the bus graph.</summary>
     [Benchmark]
     public void MixBlock480Frames32Voices() => _server.RenderNullDevice(480);
@@ -128,5 +159,7 @@ public class AudioBenchmarks : IDisposable
     {
         _tree.Shutdown();
         _server.Dispose();
+        _entityTree.Shutdown();
+        _entityServer.Dispose();
     }
 }

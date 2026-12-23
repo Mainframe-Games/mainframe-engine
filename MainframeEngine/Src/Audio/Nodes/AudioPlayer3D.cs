@@ -21,8 +21,7 @@ public class AudioPlayer3D : Node3D, IAudioVoiceOwner
     private float _pitchScale = 1f;
     private long _cachedFrame = -1;
     private VoiceParams _cached;
-    private Vector3 _lastPosition;
-    private long _lastPositionFrame = -1;
+    private VoiceTrack _track = VoiceTrack.None;
 
     [Export]
     public AudioStream? Stream { get; set; }
@@ -117,7 +116,7 @@ public class AudioPlayer3D : Node3D, IAudioVoiceOwner
         base.OnEnterTree();
         _playback.Attach(this, Stream);
         _cachedFrame = -1;
-        _lastPositionFrame = -1;
+        _track = VoiceTrack.None;
     }
 
     protected override void OnReady()
@@ -138,38 +137,8 @@ public class AudioPlayer3D : Node3D, IAudioVoiceOwner
         if (_cachedFrame == server.FrameIndex)
             return _cached;
 
-        var position = GlobalPosition;
-        var listener = server.Listener3D;
-        AudioMath.ProjectToListener(listener, position, PanningStrength, out var distance, out var pan);
-
-        var parameters = VoiceParams.Default;
-        var attenuation = AudioMath.Attenuation(AttenuationModel, distance, UnitSize, MaxDistance, RolloffFactor, CustomAttenuationCurve);
-        parameters.Gain = AudioMath.DbToLinear(_volumeDb) * attenuation;
-        AudioMath.PanGains(pan, out parameters.PanLeft, out parameters.PanRight);
-
-        if (LowPassAtMaxDistance > 0f)
-        {
-            var unit = Math.Max(UnitSize, 1e-3f);
-            var range = MaxDistance > unit ? MaxDistance : 100f * unit;
-            var t = Math.Clamp((distance - unit) / (range - unit), 0f, 1f);
-            parameters.LowPassHz = 20000f + (Math.Min(LowPassAtMaxDistance, 20000f) - 20000f) * t;
-        }
-
-        var pitch = _pitchScale;
-        if (DopplerTracking && server.DopplerScale > 0f)
-        {
-            // Only from the previous frame's position: after a pause in tracking (first play, re-entering the tree,
-            // frames without voices) a stale position would read as a huge velocity spike.
-            var velocity = _lastPositionFrame == server.FrameIndex - 1 && server.FrameDelta > 0f
-                ? (position - _lastPosition) / server.FrameDelta
-                : Vector3.Zero;
-            pitch *= AudioMath.DopplerFactor(listener.Origin, server.ListenerVelocity, position, velocity, server.SpeedOfSound,
-                server.DopplerScale);
-        }
-
-        _lastPosition = position;
-        _lastPositionFrame = server.FrameIndex;
-        parameters.Pitch = pitch;
+        var parameters = VoiceSpace.Place(server, new VoiceSpace3D(_volumeDb, _pitchScale, AttenuationModel, UnitSize, MaxDistance, RolloffFactor,
+            LowPassAtMaxDistance, PanningStrength, DopplerTracking), GlobalPosition, ref _track, CustomAttenuationCurve);
         _cached = parameters;
         _cachedFrame = server.FrameIndex;
         return parameters;
