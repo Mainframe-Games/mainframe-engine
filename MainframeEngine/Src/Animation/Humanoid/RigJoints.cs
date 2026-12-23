@@ -3,8 +3,8 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The joints a <see cref="HumanoidRig"/> reads and writes: a <see cref="Skeleton3D"/>'s bones, or a hierarchy of
-/// <see cref="Node3D"/>s (G1g, rigs of nodes). Transforms are in the rig's space: the skeleton's, or the joints root's.
+/// The joints a <see cref="HumanoidRig"/> reads and writes: a <see cref="Skeleton3D"/>'s bones, those of a <see cref="SkeletonPose"/>, or a hierarchy
+/// of <see cref="Node3D"/>s (G1g, rigs of nodes). Transforms are in the rig's space: the skeleton's, or the joints root's.
 /// Parents always come before their children's index is used by callers (callers sort by depth).
 /// </summary>
 internal abstract class RigJoints
@@ -14,8 +14,33 @@ internal abstract class RigJoints
     /// <summary>Whether the rig writes unmapped joints (a skeleton's back to their rest; a node rig leaves them alone).</summary>
     public abstract bool WritesUnmapped { get; }
 
+    /// <summary>The joint is where a leg without a foot ends: it takes no writes.</summary>
+    public virtual bool IsEnd(int joint) => false;
+
     /// <summary>World metres per rig unit.</summary>
     public abstract float MetresPerUnit { get; }
+
+    /// <summary>Where the rig's space is in the world.</summary>
+    public abstract Transform3D Space { get; }
+
+    /// <summary>The joints' pose as arrays, for a writer that calls <see cref="PoseWritten"/> after it; none for joints that are nodes.</summary>
+    public virtual (Vector3[]? Positions, Quaternion[]? Rotations) OpenPose() => default;
+
+    /// <summary>The arrays of <see cref="OpenPose"/> were written.</summary>
+    public virtual void PoseWritten()
+    {
+    }
+
+    /// <summary>
+    /// Whether a worker may write the joints in this frame of walkers: they are arrays that no other walker of it writes (two with their own
+    /// parts can share a skeleton).
+    /// </summary>
+    public virtual bool Claim(ulong frame) => false;
+
+    /// <summary>On a worker, after the write of who has claimed them.</summary>
+    public virtual void SolveClaimed()
+    {
+    }
 
     public abstract int GetParent(int joint);
 
@@ -64,6 +89,23 @@ internal sealed class SkeletonJoints(Skeleton3D skeleton) : RigJoints
         }
     }
 
+    public override Transform3D Space => Skeleton.GlobalTransform;
+
+    public override (Vector3[]? Positions, Quaternion[]? Rotations) OpenPose() => Skeleton.OpenPose();
+
+    public override void PoseWritten() => Skeleton.PoseWritten();
+
+    public override bool Claim(ulong frame)
+    {
+        if (Skeleton.WalkerFrame == frame)
+            return false;
+        Skeleton.WalkerFrame = frame;
+        Skeleton.ExpectWrite();
+        return true;
+    }
+
+    public override void SolveClaimed() => Skeleton.UnfinishedPose.SolveGlobals();
+
     public override int GetParent(int joint) => Skeleton.GetBoneParent(joint);
 
     public override string GetName(int joint) => Skeleton.GetBoneName(joint);
@@ -101,6 +143,87 @@ internal sealed class SkeletonJoints(Skeleton3D skeleton) : RigJoints
             Skeleton.SetBonePosePosition(i, saved[i].Position);
             Skeleton.SetBonePoseRotation(i, saved[i].Rotation);
             Skeleton.SetBonePoseScale(i, saved[i].Scale);
+        }
+    }
+}
+
+/// <summary>The bones of a <see cref="SkeletonPose"/>, as an entity has it. Who moves the entity says where it is.</summary>
+/// <param name="pose">The pose.</param>
+/// <param name="metresPerUnit">The scale of the entity.</param>
+/// <param name="joints">For joints that are entities, how many are; the bones after them are ends of legs. −1 for a skeleton.</param>
+internal sealed class PoseJoints(SkeletonPose pose, float metresPerUnit, int joints = -1) : RigJoints
+{
+    private Transform3D _space = Transform3D.Identity;
+
+    public SkeletonPose Pose { get; } = pose;
+
+    public override int Count => Pose.BoneCount;
+
+    public override bool WritesUnmapped => joints < 0;
+
+    public override bool IsEnd(int joint) => joints >= 0 && joint >= joints;
+
+    public override float MetresPerUnit => metresPerUnit;
+
+    public override Transform3D Space => _space;
+
+    public void Place(in Transform3D space) => _space = space;
+
+    public override (Vector3[]? Positions, Quaternion[]? Rotations) OpenPose() => (Pose.Positions, Pose.Rotations);
+
+    public override void PoseWritten() => Pose.Changed();
+
+    public override bool Claim(ulong frame)
+    {
+        if (Pose.WalkedFrame == frame)
+            return false;
+        Pose.WalkedFrame = frame;
+        return true;
+    }
+
+    public override void SolveClaimed()
+    {
+        if (!Pose.HasIk)
+            Pose.SolveGlobals();
+    }
+
+    public override int GetParent(int joint) => Pose.ParentOf(joint);
+
+    public override string GetName(int joint) => Pose.NameOf(joint);
+
+    public override int Find(string name) => Pose.FindBone(name);
+
+    public override Transform3D GetRest(int joint) => Pose.RestOf(joint);
+
+    public override Transform3D GetGlobalRest(int joint) => Pose.GlobalRestOf(joint);
+
+    public override Quaternion GetPoseRotation(int joint) => Pose.GetRotation(joint);
+
+    public override Transform3D GetGlobalPose(int joint) => Pose.GlobalOf(joint);
+
+    public override Vector3 GetPosePosition(int joint) => Pose.GetPosition(joint);
+
+    public override void SetPoseRotation(int joint, Quaternion rotation) => Pose.SetRotation(joint, rotation);
+
+    public override void SetPosePosition(int joint, Vector3 position) => Pose.SetPosition(joint, position);
+
+    public override void ResetPoses() => Pose.Reset();
+
+    public override (Vector3 Position, Quaternion Rotation, Vector3 Scale)[] SavePoses()
+    {
+        var saved = new (Vector3, Quaternion, Vector3)[Count];
+        for (var i = 0; i < saved.Length; i++)
+            saved[i] = (Pose.GetPosition(i), Pose.GetRotation(i), Pose.GetScale(i));
+        return saved;
+    }
+
+    public override void RestorePoses((Vector3 Position, Quaternion Rotation, Vector3 Scale)[] saved)
+    {
+        for (var i = 0; i < saved.Length; i++)
+        {
+            Pose.SetPosition(i, saved[i].Position);
+            Pose.SetRotation(i, saved[i].Rotation);
+            Pose.SetScale(i, saved[i].Scale);
         }
     }
 }
@@ -194,6 +317,8 @@ internal sealed class NodeJoints : RigJoints
 
     public override bool WritesUnmapped => false;
 
+    public override bool IsEnd(int joint) => joint >= _nodes.Length;
+
     public override float MetresPerUnit
     {
         get
@@ -205,6 +330,8 @@ internal sealed class NodeJoints : RigJoints
 
     /// <summary>The node of a joint, or null for a virtual end.</summary>
     public Node3D? GetNode(int joint) => joint < _nodes.Length ? _nodes[joint] : null;
+
+    public override Transform3D Space => Root.GlobalTransform;
 
     public override int GetParent(int joint) => _parents[joint];
 
