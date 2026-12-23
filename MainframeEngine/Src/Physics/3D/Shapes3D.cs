@@ -14,6 +14,9 @@ public abstract class Shape3D : Resource
 {
     private RigidBodyShape? _queryShape;
 
+    /// <summary>Kept for <see cref="JoltShapes"/>; gone when a property changes.</summary>
+    internal JoltShapes.Cached? JoltCache { get; set; }
+
     /// <summary>True for triangle-based shapes that only static (and kinematic) bodies may use.</summary>
     public virtual bool IsConcave => false;
 
@@ -48,6 +51,7 @@ public abstract class Shape3D : Resource
     protected void OnShapeChanged()
     {
         _queryShape = null;
+        JoltCache = null;
         EmitChanged();
     }
 

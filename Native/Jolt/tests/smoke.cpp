@@ -128,14 +128,139 @@ void Layers()
 	CHECK(std::fabs(poses[1].position.y - 1.0f) < 0.05f);
 	CHECK(poses[2].position.y < -2.0f);
 
-	const mfjolt_ray rays[] = { { { 3, 5, 0 }, { 0, -10, 0 }, 2 }, { { 3, 5, 0 }, { 0, -10, 0 }, 4 }, { { -2, 5, 0 }, { 0, -10, 0 }, 3 } };
-	mfjolt_ray_hit hits[3];
-	mfjolt_cast_rays(world, rays, hits, 3);
+	const mfjolt_ray rays[] = { { { 3, 5, 0 }, { 0, -10, 0 }, 2, MFJOLT_NO_BODY, 0 }, { { 3, 5, 0 }, { 0, -10, 0 }, 4, MFJOLT_NO_BODY, 0 },
+		{ { -2, 5, 0 }, { 0, -10, 0 }, 3, MFJOLT_NO_BODY, 0 }, { { -2, 5, 0 }, { 0, -10, 0 }, 3, ids[1], 0 } };
+	mfjolt_ray_hit hits[4];
+	mfjolt_cast_rays(world, rays, hits, 4);
 	CHECK(hits[0].body == ids[0] && std::fabs(hits[0].fraction - 0.45f) < 1e-3f && std::fabs(hits[0].normal.y - 1.0f) < 1e-4f);
 	CHECK(hits[1].body == MFJOLT_NO_BODY);
 	CHECK(hits[2].body == ids[1]);
+	CHECK(hits[3].body == ids[0]);
 	mfjolt_shape_release(box);
 	mfjolt_shape_release(ball);
+	mfjolt_world_destroy(world);
+}
+
+bool Near(float a, float b) { return std::fabs(a - b) < 2e-3f; }
+
+void Queries()
+{
+	mfjolt_world *world = World();
+	mfjolt_shape *box = Box(0.5f, 0.5f, 0.5f, 0.0f);
+	mfjolt_shape *ball = mfjolt_shape_sphere(0.5f);
+	const mfjolt_part parts[] = { { box, { -2, 0, 0 }, cIdentity }, { ball, { 2, 0, 0 }, cIdentity } };
+	mfjolt_shape *pair = mfjolt_shape_compound(parts, 2);
+	mfjolt_body_desc desc = Body(pair, { 0, 0, 0 }, MFJOLT_STATIC);
+	desc.user_data = 7;
+	uint32_t id;
+	CHECK(mfjolt_bodies_add(world, &desc, 1, &id) == MFJOLT_OK);
+
+	const mfjolt_ray rays[] = { { { 2, 5, 0 }, { 0, -10, 0 }, 1, MFJOLT_NO_BODY, 0 }, { { -2, 0, 0 }, { 0, -10, 0 }, 1, MFJOLT_NO_BODY, 0 },
+		{ { -2, 0, 0 }, { 0, -10, 0 }, 1, MFJOLT_NO_BODY, MFJOLT_RAY_SKIPS_INSIDE } };
+	mfjolt_ray_hit at[3];
+	mfjolt_cast_rays(world, rays, at, 3);
+	CHECK(at[0].part == 1 && Near(at[0].position.y, 0.5f) && Near(at[0].normal.y, 1.0f));
+	CHECK(at[1].part == 0 && at[1].body == id && at[1].fraction == 0.0f && at[1].normal.y == 0.0f);
+	CHECK(at[2].body == MFJOLT_NO_BODY);
+
+	mfjolt_shape_hit hit;
+	mfjolt_place place = { { 2, 3, 0 }, cIdentity };
+	const mfjolt_float3 down = { 0, -4, 0 };
+	CHECK(mfjolt_cast_shape(world, ball, &place, &down, 1, MFJOLT_NO_BODY, &hit) == 1);
+	CHECK(hit.user_data == 7 && hit.part == 1 && Near(hit.fraction, 0.5f) && Near(hit.normal.y, 1.0f) && Near(hit.position.y, 0.5f));
+	CHECK(mfjolt_cast_shape(world, ball, &place, &down, 1, id, &hit) == 0 && hit.body == MFJOLT_NO_BODY);
+	CHECK(mfjolt_cast_shape(world, ball, &place, &down, 2, MFJOLT_NO_BODY, &hit) == 0);
+
+	place.position = { -2, 1.1f, 0 };
+	CHECK(mfjolt_collide_shape(world, ball, &place, 0.05f, 1, MFJOLT_NO_BODY, &hit, 1) == 0);
+	CHECK(mfjolt_collide_shape(world, ball, &place, 0.2f, 1, MFJOLT_NO_BODY, &hit, 1) == 1 && hit.part == 0 && Near(hit.depth, -0.1f) && Near(hit.normal.y, 1.0f));
+	uint64_t found = 0;
+	CHECK(mfjolt_overlap_shape(world, ball, &place, 1, MFJOLT_NO_BODY, &found, 1) == 0);
+	place.position.y = 0.8f;
+	CHECK(mfjolt_overlap_shape(world, ball, &place, 1, MFJOLT_NO_BODY, &found, 1) == 1 && found == 7);
+	const mfjolt_real3 inside = { 2, 0.4f, 0 }, outside = { 2.4f, 0.4f, 0 };
+	CHECK(mfjolt_overlap_point(world, &inside, 1, MFJOLT_NO_BODY, &found, 1) == 1);
+	CHECK(mfjolt_overlap_point(world, &outside, 1, MFJOLT_NO_BODY, &found, 1) == 0);
+	const mfjolt_place origin = { { 0, 0, 0 }, cIdentity };
+	CHECK(mfjolt_shapes_overlap(pair, &origin, ball, &place) == 1);
+	place.position.x = 0.0f;
+	CHECK(mfjolt_shapes_overlap(pair, &origin, ball, &place) == 0);
+	mfjolt_shape_release(pair);
+	mfjolt_shape_release(box);
+	mfjolt_shape_release(ball);
+	mfjolt_world_destroy(world);
+}
+
+uint64_t Touching(const mfjolt_world *world, uint32_t body)
+{
+	uint64_t found[4] = {};
+	const uint32_t count = mfjolt_read_touching(world, body, found, 4);
+	return count == 0 ? 0 : found[0] * 10 + count;
+}
+
+void Changes()
+{
+	mfjolt_world *world = World();
+	mfjolt_shape *box = Box(0.5f, 0.5f, 0.5f, 0.05f);
+	mfjolt_shape *slab = Box(20, 0.5f, 20, 0.0f);
+	mfjolt_body_desc descs[] = { Body(slab, { 0, -0.5f, 0 }, MFJOLT_STATIC), Body(box, { 0, 0.6f, 0 }, MFJOLT_DYNAMIC), Body(box, { 0, 1.7f, 0 }, MFJOLT_DYNAMIC) };
+	for (uint64_t i = 0; i < 3; ++i)
+		descs[i].user_data = i + 1;
+	descs[1].flags |= MFJOLT_BODY_CHANGES_MOTION;
+	descs[2].flags |= MFJOLT_BODY_REPORTS_TOUCH;
+	uint32_t ids[3];
+	CHECK(mfjolt_bodies_add(world, descs, 3, ids) == MFJOLT_OK);
+	CHECK(Touching(world, ids[2]) == 0);
+	for (int i = 0; i < 180; ++i)
+		Step(world, 1);
+	CHECK(mfjolt_active_count(world) == 0);
+	CHECK(Touching(world, ids[2]) == 21); // they sleep, and still touch
+
+	// The two stop colliding: the upper box falls into the lower one's place.
+	mfjolt_body_set_excluded(world, ids[1], &ids[2], 1);
+	mfjolt_body_set_excluded(world, ids[2], &ids[1], 1);
+	mfjolt_body_wake(world, ids[2]);
+	for (int i = 0; i < 180; ++i)
+		Step(world, 0);
+	mfjolt_pose poses[3];
+	mfjolt_read_poses(world, ids, poses, 3);
+	CHECK(poses[2].position.y < 0.6f && Touching(world, ids[2]) == 11);
+
+	// Heavier, pushed, then stopped as a static body.
+	mfjolt_body_set_excluded(world, ids[1], nullptr, 0);
+	mfjolt_body_set_excluded(world, ids[2], nullptr, 0);
+	mfjolt_body_set_filter(world, ids[2], 4, 0, 0);
+	mfjolt_body_settings settings = { MFJOLT_BODY_CAN_SLEEP, MFJOLT_LOCK_Y | MFJOLT_LOCK_TURN_X | MFJOLT_LOCK_TURN_Y | MFJOLT_LOCK_TURN_Z, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+	mfjolt_body_set(world, ids[1], &settings);
+	const mfjolt_float3 push = { 20, 20, 0 }, still = { 0, 0, 0 };
+	mfjolt_body_set_velocity(world, ids[1], &still, &still);
+	mfjolt_body_add_impulse(world, ids[1], &push, nullptr);
+	Step(world, 0);
+	mfjolt_read_poses(world, ids, poses, 3);
+	CHECK(Near(poses[1].linear_velocity.x, 2.0f) && poses[1].linear_velocity.y == 0.0f);
+	mfjolt_body_set_motion(world, ids[1], MFJOLT_STATIC);
+	const mfjolt_place there = { { 0, 5, 0 }, cIdentity };
+	mfjolt_body_set_place(world, ids[1], &there);
+	Step(world, 0);
+	mfjolt_read_poses(world, ids, poses, 3);
+	CHECK(poses[1].position.y == 5.0f);
+	mfjolt_body_set_motion(world, ids[1], MFJOLT_DYNAMIC);
+	settings.locked_axes = 0;
+	settings.gravity_factor = 1.0f;
+	mfjolt_body_set(world, ids[1], &settings);
+	Step(world, 0);
+	mfjolt_read_poses(world, ids, poses, 3);
+	CHECK(poses[1].position.y < 5.0f);
+
+	// Taking the ground away wakes what lies on it, when it is asked for.
+	for (int i = 0; i < 240; ++i)
+		Step(world, 0);
+	CHECK(mfjolt_active_count(world) == 0);
+	mfjolt_body_wake_neighbours(world, ids[0]);
+	CHECK(mfjolt_active_count(world) == 2);
+	CHECK(mfjolt_body_set_shape(world, ids[1], slab) == MFJOLT_OK);
+	mfjolt_shape_release(box);
+	mfjolt_shape_release(slab);
 	mfjolt_world_destroy(world);
 }
 
@@ -179,6 +304,8 @@ int main()
 	CHECK(Pile(0) == alone);
 	CHECK(Pile(3) == alone);
 	Layers();
+	Queries();
+	Changes();
 	CHECK(mfjolt_allocated_bytes() <= before + 65536); // nothing is left behind
 	CHECK(alone == 0x871e538ed885068aull); // the same on every platform and compiler; another version of Jolt may change it
 	std::printf("mfjolt %u.%u: %016llx\n", mfjolt_library_version() >> 16, mfjolt_library_version() >> 8 & 255u, static_cast<unsigned long long>(alone));

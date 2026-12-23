@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// Not thread-safe: the main thread uses it, or a job that nothing else runs beside.
 /// </summary>
 /// <remarks>The first piece of the 3D backend of 2.0 (docs/proposals/jolt-physics.md, J0). <see cref="PhysicsSpace3D"/> still runs on Jitter2.</remarks>
-internal sealed unsafe class JoltWorld : IDisposable
+internal sealed unsafe partial class JoltWorld : IDisposable
 {
     private const int RaysPerChunk = 128;
 
@@ -85,12 +85,12 @@ internal sealed unsafe class JoltWorld : IDisposable
             MfJolt.MoveKinematic(World, t, (uint)targets.Length, delta);
     }
 
-    /// <summary>One fixed step, on this thread and the job workers.</summary>
-    public JoltStepProblems Step(float delta, int substeps = 1)
+    /// <summary>One fixed step, on this thread and at most <paramref name="maxWorkers"/> of the job workers.</summary>
+    public JoltStepProblems Step(float delta, int substeps = 1, int maxWorkers = int.MaxValue)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(substeps, 1);
         var world = World;
-        var workers = _jobs.WorkerCount;
+        var workers = Math.Clamp(maxWorkers, 0, _jobs.WorkerCount);
         MfJolt.StepBegin(world, (uint)workers);
         if (workers == 0)
             return MfJolt.Step(world, delta, (uint)substeps);
