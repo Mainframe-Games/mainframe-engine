@@ -71,7 +71,7 @@ static void Collect(EventReader<TriggerEntered> entered, ResMut<Score> score, Co
 
 **The score, the settings, the wave number**, whatever there is one of, is a world resource: `world.SetResource(new Score())`, then `Res<Score>` or `ResMut<Score>`.
 
-**Menus and the HUD** are still nodes: add a `UiLayer` with a `UiDocument` to `game.Tree.Root` in the setup and show a world resource in it ([Game UI](../ui/game-ui.md)).
+**Menus and the HUD** are entities with a `UiPage`. Systems set the values it shows, and read what the player presses as `UiAction` events ([UI of entities](../ui/ui-of-entities.md)).
 
 ## Not covered yet
 

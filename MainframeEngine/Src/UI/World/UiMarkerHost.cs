@@ -355,7 +355,7 @@ public class UiMarkerHost : UiDocument
     {
         if (marker.GetNodeOrNull<UiDocument>(marker.TargetDocument) is not { IsLoaded: true } document)
             return;
-        var element = document.FindLive(marker.TargetElementId);
+        var element = document.View.FindLive(marker.TargetElementId);
         if (element.IsNull)
             return;
         Span<char> buffer = stackalloc char[96];

@@ -123,7 +123,7 @@ public sealed partial class UiServer
             var context = panel.Context!;
             context.SetDimensions(panel.Resolution.X, panel.Resolution.Y);
             context.SetDensityIndependentPixelRatio(Math.Max(0.01f, panel.DpScale));
-            var documents = panel.DocumentList;
+            var documents = panel.Views;
             for (var d = 0; d < documents.Count; d++)
                 documents[d].PrepareFrame();
             context.Update();

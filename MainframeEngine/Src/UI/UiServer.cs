@@ -108,7 +108,7 @@ public sealed record UiServerOptions
 /// <summary>
 /// The game UI server (docs/ui/game-ui.md): owns RmlUi (initialise/shutdown, fonts, the system and file
 /// interfaces), the render interface (<see cref="VulkanUiRenderer"/> on the engine's device, or
-/// <see cref="NullUiRenderer"/> headless), one context per <see cref="UiLayer"/>, input routing, hot reload and the
+/// <see cref="NullUiRenderer"/> headless), one context per <see cref="UiScreen"/>, input routing, hot reload and the
 /// visual debugger. Registered by <see cref="Engine"/>; nodes reach it through <c>Tree.Servers.Get&lt;UiServer&gt;()</c>.
 /// </summary>
 /// <remarks>
@@ -133,13 +133,13 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     private readonly IInputContext? _input;
     private readonly UiServerOptions _options;
     private readonly UiSystemInterface _system;
-    private readonly List<UiLayer> _layers = [];
+    private readonly List<UiScreen> _screens = [];
     private readonly UiHotReload? _hotReload;
     private readonly UiImeWatch? _ime;
     private readonly ITextTranslator? _textTranslator;
     private readonly HashSet<string> _fallbackFonts = new(StringComparer.Ordinal);
     private int _localeChanged; // set by LocaleChanged (any thread), applied at the start of Process
-    private bool _layersDirty;
+    private bool _screensDirty;
     private int _contextCounter;
     private RmlContext? _debuggerContext;
     private bool _disposed;
@@ -151,7 +151,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     private RmlKeyModifiers _modifiers;
     private char _highSurrogate;
     private int _gameMouseButtons;   // buttons pressed while the game had the mouse
-    private UiLayer? _hoverLayer;
+    private UiScreen? _hoverScreen;
     private RmlKey _navKey;
     private float _navHeldFor;
     private float _navRepeatIn;
@@ -237,15 +237,18 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     public UiFileInterface Files { get; }
 
-    /// <summary>Layers in draw order (lowest <see cref="UiLayer.Layer"/> first).</summary>
-    public IReadOnlyList<UiLayer> Layers
+    /// <summary>The screens in draw order (lowest <see cref="UiScreen.Layer"/> first), of nodes and of entities.</summary>
+    public IReadOnlyList<UiScreen> Screens
     {
         get
         {
-            SortLayersIfNeeded();
-            return _layers;
+            SortScreensIfNeeded();
+            return _screens;
         }
     }
+
+    /// <summary>The <see cref="UiLayer"/> nodes in draw order. Makes a new list.</summary>
+    public IReadOnlyList<UiLayer> Layers => [.. Screens.Select(static screen => screen.Node).OfType<UiLayer>()];
 
     /// <summary>UI time in seconds (animations, transitions), advanced by the frame delta.</summary>
     public double Time => _system.Time;
@@ -333,8 +336,8 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     {
         get
         {
-            for (var i = 0; i < _layers.Count; i++)
-                if (_layers[i] is { Visible: true, Context: { IsDisposed: false } context } && context.IsMouseInteracting)
+            for (var i = 0; i < _screens.Count; i++)
+                if (_screens[i] is { Visible: true, Context: { IsDisposed: false } context } && context.IsMouseInteracting)
                     return true;
             return RmlDebugger.Visible && _debuggerContext is { IsDisposed: false } debugger && debugger.IsMouseInteracting;
         }
@@ -496,9 +499,9 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         LoadLocaleFonts();
         RmlCore.ClearTemplateCache();
         var reloaded = 0;
-        foreach (var layer in _layers)
+        foreach (var screen in _screens)
         {
-            foreach (var document in layer.DocumentList.ToArray())
+            foreach (var document in screen.Views.ToArray())
             {
                 if (!document.IsLoaded)
                     continue; // loads in the new locale when first needed
@@ -509,7 +512,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
         foreach (var panel in _panels)
         {
-            foreach (var document in panel.DocumentList.ToArray())
+            foreach (var document in panel.Views.ToArray())
             {
                 if (!document.IsLoaded)
                     continue;
@@ -568,68 +571,72 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     // ── Layers ───────────────────────────────────────────────────────────────────────────────────────────────
 
-    internal RmlContext AddLayer(UiLayer layer)
+    /// <summary>Gives a screen its context. An <paramref name="inert"/> one is never updated, drawn or given input (see <see cref="UiLayer"/>).</summary>
+    internal void AddScreen(UiScreen screen, bool inert = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         UpdateViewport();
-        var size = LayerSize(layer);
-        var context = new RmlContext($"layer{++_contextCounter}:{layer.Name}", (int)size.X, (int)size.Y, RenderInterface);
-        context.SetDensityIndependentPixelRatio(layer.ComputeDpRatio(size, ContentScale, Scaling, UserScale));
-        _layers.Add(layer);
-        _layersDirty = true;
-        return context;
+        screen.Server = this;
+        if (inert)
+        {
+            screen.Context = new RmlContext($"inert{++_contextCounter}:{screen.Name}", (int)ViewportSize.X, (int)ViewportSize.Y, RenderInterface);
+            return;
+        }
+
+        var size = ScreenSize(screen);
+        screen.Context = new RmlContext($"layer{++_contextCounter}:{screen.Name}", (int)size.X, (int)size.Y, RenderInterface);
+        screen.Context.SetDensityIndependentPixelRatio(screen.ComputeDpRatio(size, ContentScale, Scaling, UserScale));
+        _screens.Add(screen);
+        _screensDirty = true;
     }
 
-    /// <summary>A context for a layer the server does not manage (see <see cref="UiLayer"/>): never updated, drawn or given input.</summary>
-    internal RmlContext CreateInertContext(UiLayer layer)
+    internal void RemoveScreen(UiScreen screen, bool inert = false)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        UpdateViewport();
-        return new RmlContext($"inert{++_contextCounter}:{layer.Name}", (int)ViewportSize.X, (int)ViewportSize.Y, RenderInterface);
+        if (!inert)
+        {
+            _screens.Remove(screen);
+            if (ReferenceEquals(_hoverScreen, screen))
+                _hoverScreen = null;
+            if (RmlDebugger.IsInitialised && _debuggerContext is not null && _screens.Count > 0)
+                RmlDebugger.SetContext(TopScreenContext() ?? _debuggerContext);
+        }
+
+        screen.Context?.Dispose();
+        (screen.Context, screen.Server) = (null, null);
     }
 
-    internal void RemoveLayer(UiLayer layer)
-    {
-        _layers.Remove(layer);
-        if (ReferenceEquals(_hoverLayer, layer))
-            _hoverLayer = null;
-        if (RmlDebugger.IsInitialised && _debuggerContext is not null && _layers.Count > 0)
-            RmlDebugger.SetContext(TopLayerContext() ?? _debuggerContext);
-        layer.Context?.Dispose();
-    }
+    internal void SortScreens() => _screensDirty = true;
 
-    internal void SortLayers() => _layersDirty = true;
-
-    /// <summary>The size a layer's context is laid out at: its <see cref="UiLayer.Region"/>, else the framebuffer.</summary>
-    private Vector2 LayerSize(UiLayer layer) => layer.Region is { } region
+    /// <summary>The size a layer's context is laid out at: its <see cref="UiScreen.Region"/>, else the framebuffer.</summary>
+    private Vector2 ScreenSize(UiScreen screen) => screen.Region is { } region
         ? new Vector2(Math.Max(1, region.Width), Math.Max(1, region.Height))
         : ViewportSize;
 
-    private void SortLayersIfNeeded()
+    private void SortScreensIfNeeded()
     {
-        if (!_layersDirty)
+        if (!_screensDirty)
             return;
-        _layersDirty = false;
+        _screensDirty = false;
         // Stable insertion sort (layers are few; no allocation).
-        for (var i = 1; i < _layers.Count; i++)
+        for (var i = 1; i < _screens.Count; i++)
         {
-            var layer = _layers[i];
+            var screen = _screens[i];
             var j = i - 1;
-            while (j >= 0 && _layers[j].Layer > layer.Layer)
+            while (j >= 0 && _screens[j].Layer > screen.Layer)
             {
-                _layers[j + 1] = _layers[j];
+                _screens[j + 1] = _screens[j];
                 j--;
             }
 
-            _layers[j + 1] = layer;
+            _screens[j + 1] = screen;
         }
     }
 
-    private RmlContext? TopLayerContext()
+    private RmlContext? TopScreenContext()
     {
-        SortLayersIfNeeded();
-        for (var i = _layers.Count - 1; i >= 0; i--)
-            if (_layers[i].Visible && _layers[i].Context is { } c)
+        SortScreensIfNeeded();
+        for (var i = _screens.Count - 1; i >= 0; i--)
+            if (_screens[i].Visible && _screens[i].Context is { } c)
                 return c;
         return null;
     }
@@ -687,8 +694,8 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     private IEnumerable<RmlContext> AllContexts()
     {
-        foreach (var layer in _layers)
-            if (layer.Context is { IsDisposed: false } context)
+        foreach (var screen in _screens)
+            if (screen.Context is { IsDisposed: false } context)
                 yield return context;
         foreach (var panel in _panels)
             if (panel.Context is { IsDisposed: false } context)
@@ -718,17 +725,17 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         UpdateNavigationRepeat(delta);
         ApplyHotReload();
         UpdateViewport();
-        SortLayersIfNeeded();
+        SortScreensIfNeeded();
 
-        for (var i = 0; i < _layers.Count; i++)
+        for (var i = 0; i < _screens.Count; i++)
         {
-            var layer = _layers[i];
-            if (!layer.Visible || layer.Context is not { } context)
+            var screen = _screens[i];
+            if (!screen.Visible || screen.Context is not { } context)
                 continue;
-            var size = LayerSize(layer);
+            var size = ScreenSize(screen);
             context.SetDimensions((int)size.X, (int)size.Y);
-            context.SetDensityIndependentPixelRatio(layer.ComputeDpRatio(size, ContentScale, Scaling, UserScale));
-            var documents = layer.DocumentList;
+            context.SetDensityIndependentPixelRatio(screen.ComputeDpRatio(size, ContentScale, Scaling, UserScale));
+            var documents = screen.Views;
             for (var d = 0; d < documents.Count; d++)
                 documents[d].PrepareFrame();
             context.Update();
@@ -767,12 +774,12 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         }
 
         RenderPanels(vulkanRenderer); // their segments first; the screen layers are the last segment
-        for (var i = 0; i < _layers.Count; i++)
+        for (var i = 0; i < _screens.Count; i++)
         {
-            var layer = _layers[i];
-            if (!layer.Visible || layer.Context is not { } context)
+            var screen = _screens[i];
+            if (!screen.Visible || screen.Context is not { } context)
                 continue;
-            vulkanRenderer?.SetRegion(layer.Region);
+            vulkanRenderer?.SetRegion(screen.Region);
             context.Render();
         }
 
@@ -842,6 +849,13 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     public void Reload(UiDocument document, UiReloadKind kind)
     {
         ArgumentNullException.ThrowIfNull(document);
+        Reload(document.View, kind);
+    }
+
+    /// <summary>Applies file changes to one document only.</summary>
+    public void Reload(UiView document, UiReloadKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(document);
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (kind == UiReloadKind.None)
             return;
@@ -852,7 +866,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         ReloadDocument(document, kind);
     }
 
-    private static void ReloadDocument(UiDocument document, UiReloadKind kind)
+    private static void ReloadDocument(UiView document, UiReloadKind kind)
     {
         document.ClearLoadFailure();
         if (!document.IsLoaded)
@@ -872,11 +886,11 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         if ((kind & UiReloadKind.Textures) != 0)
             RmlCore.ReleaseTextures(RenderInterface);
 
-        foreach (var layer in _layers)
-            foreach (var document in layer.DocumentList.ToArray())
+        foreach (var screen in _screens)
+            foreach (var document in screen.Views.ToArray())
                 ReloadDocument(document, kind);
         foreach (var panel in _panels)
-            foreach (var document in panel.DocumentList.ToArray())
+            foreach (var document in panel.Views.ToArray())
                 ReloadDocument(document, kind);
 
         Log.Info($"[UI] Hot reload: {kind}");
@@ -901,7 +915,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
                 return;
             if (value)
             {
-                var target = TopLayerContext();
+                var target = TopScreenContext();
                 if (target is null)
                 {
                     Log.Info("[UI] Nothing to debug: no visible UI layer.");
@@ -1038,46 +1052,46 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         if (RmlDebugger.Visible && _debuggerContext is not null && _debuggerContext.ProcessMouseMove(x, y, _modifiers))
             return true;
 
-        SortLayersIfNeeded();
-        UiLayer? consumer = null;
-        for (var i = _layers.Count - 1; i >= 0; i--)
+        SortScreensIfNeeded();
+        UiScreen? consumer = null;
+        for (var i = _screens.Count - 1; i >= 0; i--)
         {
-            var layer = _layers[i];
-            if (!layer.Visible || layer.Context is not { } context)
+            var screen = _screens[i];
+            if (!screen.Visible || screen.Context is not { } context)
                 continue;
             var (lx, ly) = (x, y);
-            if (layer.Region is { } region)
+            if (screen.Region is { } region)
             {
                 // Outside its region a layer only follows a drag it started; otherwise it loses the mouse once.
-                var dragging = _uiMouseButtons != 0 && ReferenceEquals(layer, _hoverLayer);
+                var dragging = _uiMouseButtons != 0 && ReferenceEquals(screen, _hoverScreen);
                 if (!region.Contains(x, y) && !dragging)
                 {
-                    if (layer.HasPointer)
+                    if (screen.HasPointer)
                     {
-                        layer.HasPointer = false;
+                        screen.HasPointer = false;
                         context.ProcessMouseLeave();
                     }
 
                     continue;
                 }
 
-                layer.HasPointer = true;
+                screen.HasPointer = true;
                 lx -= region.X;
                 ly -= region.Y;
             }
 
-            if (context.ProcessMouseMove(lx, ly, _modifiers) || layer.HasModalDocument)
+            if (context.ProcessMouseMove(lx, ly, _modifiers) || screen.HasModalView)
             {
-                consumer = layer;
+                consumer = screen;
                 break;
             }
         }
 
         // The layer under the cursor changed: lower layers lose their hover state.
-        if (!ReferenceEquals(consumer, _hoverLayer) && _hoverLayer is { Visible: true, Context: { IsDisposed: false } previous } &&
-            (consumer is null || consumer.Layer > _hoverLayer.Layer))
+        if (!ReferenceEquals(consumer, _hoverScreen) && _hoverScreen is { Visible: true, Context: { IsDisposed: false } previous } &&
+            (consumer is null || consumer.Layer > _hoverScreen.Layer))
             previous.ProcessMouseLeave();
-        _hoverLayer = consumer;
+        _hoverScreen = consumer;
         var layers = consumer is not null || _uiMouseButtons != 0; // a UI drag keeps the mouse even off the element
         _mouseOnLayers = layers;
         return HandlePanelMouseMove(x, y, layers) || layers;     // then the panel under the cursor (G11.6)
@@ -1213,11 +1227,11 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     /// </summary>
     private bool Navigate(RmlKey key)
     {
-        SortLayersIfNeeded();
-        for (var i = _layers.Count - 1; i >= 0; i--)
+        SortScreensIfNeeded();
+        for (var i = _screens.Count - 1; i >= 0; i--)
         {
-            var layer = _layers[i];
-            if (!layer.Visible || layer.Context is not { } context)
+            var screen = _screens[i];
+            if (!screen.Visible || screen.Context is not { } context)
                 continue;
 
             if (IsDirection(key) && !HasElementFocus(context.FocusElement))
@@ -1231,7 +1245,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
                 return true;
             }
 
-            if (layer.HasModalDocument)
+            if (screen.HasModalView)
                 return true;
         }
 
@@ -1254,13 +1268,13 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     {
         if (RmlDebugger.Visible && _debuggerContext is not null && _debuggerContext.ProcessTextInput(text))
             return true;
-        SortLayersIfNeeded();
-        for (var i = _layers.Count - 1; i >= 0; i--)
+        SortScreensIfNeeded();
+        for (var i = _screens.Count - 1; i >= 0; i--)
         {
-            var layer = _layers[i];
-            if (!layer.Visible || layer.Context is not { } context)
+            var screen = _screens[i];
+            if (!screen.Visible || screen.Context is not { } context)
                 continue;
-            if (context.ProcessTextInput(text) || layer.HasModalDocument)
+            if (context.ProcessTextInput(text) || screen.HasModalView)
                 return true;
         }
 
@@ -1271,16 +1285,16 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     {
         if (RmlDebugger.Visible && _debuggerContext is not null && Dispatch(_debuggerContext, kind, a, b))
             return true;
-        SortLayersIfNeeded();
+        SortScreensIfNeeded();
         var pointer = kind is InputKind.MouseDown or InputKind.Wheel;
-        for (var i = _layers.Count - 1; i >= 0; i--)
+        for (var i = _screens.Count - 1; i >= 0; i--)
         {
-            var layer = _layers[i];
-            if (!layer.Visible || layer.Context is not { } context)
+            var screen = _screens[i];
+            if (!screen.Visible || screen.Context is not { } context)
                 continue;
-            if (pointer && layer.Region is not null && !layer.HasPointer)
+            if (pointer && screen.Region is not null && !screen.HasPointer)
                 continue; // the mouse is outside the layer's region
-            if (Dispatch(context, kind, a, b) || layer.HasModalDocument)
+            if (Dispatch(context, kind, a, b) || screen.HasModalView)
                 return true;
         }
 
@@ -1315,13 +1329,13 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         _hotReload?.Dispose();
         _ime?.Dispose();
 
-        foreach (var layer in _layers.ToArray())
-            foreach (var document in layer.DocumentList.ToArray())
-                document.DetachFromLayer();
+        foreach (var screen in _screens.ToArray())
+            foreach (var view in screen.Views.ToArray())
+                Detach(view);
         foreach (var panel in _panels.ToArray())
         {
-            foreach (var document in panel.DocumentList.ToArray())
-                document.DetachFromLayer();
+            foreach (var view in panel.Views.ToArray())
+                Detach(view);
             panel.Context?.Dispose();
         }
 
@@ -1329,11 +1343,19 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         RmlDebugger.Shutdown();
         _debuggerContext?.Dispose();
         _debuggerContext = null;
-        foreach (var layer in _layers)
-            layer.Context?.Dispose();
-        _layers.Clear();
+        foreach (var screen in _screens)
+            screen.Context?.Dispose();
+        _screens.Clear();
 
         RmlCore.Shutdown();
         RenderInterface.Dispose();
+
+        static void Detach(UiView view)
+        {
+            if (view.Node is { } node)
+                node.DetachFromLayer();
+            else
+                view.Detach();
+        }
     }
 }

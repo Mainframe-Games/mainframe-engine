@@ -53,14 +53,18 @@ public sealed class UiElement
         public RmlEventListener? Listener;
     }
 
-    internal UiElement(UiDocument document, RmlElement element, string? id)
+    internal UiElement(UiView view, RmlElement element, string? id)
     {
-        Document = document;
+        View = view;
         _element = element;
         Id = id;
     }
 
-    public UiDocument Document { get; }
+    /// <summary>The document it is in.</summary>
+    public UiView View { get; }
+
+    /// <summary>The node that shows the document; null for one of an entity.</summary>
+    public UiDocument? Document => View.Node;
 
     /// <summary>The id the element was looked up by (used to find it again after a reload); null for selector lookups.</summary>
     public string? Id { get; }
@@ -85,7 +89,7 @@ public sealed class UiElement
     {
         if (Id is null)
             return;
-        var current = Document.FindLive(Id);
+        var current = View.FindLive(Id);
         if (current != _element)
             Rebind(current);
     }

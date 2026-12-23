@@ -70,6 +70,8 @@ public sealed partial class SceneTree
         _world.SetResource(default(GameExit));
         _world.SetResource(_world.Skeletons);
         _world.SetResource(_world.Walkers);
+        _world.SetResource(_world.UiPages);
+        _world.SetResource(default(GamePause));
         LinkSubtree(Root);
         return _world;
 
@@ -122,6 +124,7 @@ public sealed partial class SceneTree
         SyncEntities();
         _world!.Skeletons.Prepare();
         _world.SetResource(new ScheduleTime { Delta = delta });
+        _world.Resource<GamePause>().Paused = Paused;
         Input.BeginSystems();
         try
         {
@@ -133,6 +136,7 @@ public sealed partial class SceneTree
         }
 
         SyncEntities();
+        Paused = _world.Resource<GamePause>().Paused;
         ref var exit = ref _world.Resource<GameExit>();
         if (exit.Code is not { } code)
             return;
@@ -200,6 +204,7 @@ public sealed partial class SceneTree
         _particles?.Dispose();
         _particles = null;
         _animators = null;
+        _world?.UiPages.Close();
         _world?.Dispose();
         _world = null;
         _schedules = null;

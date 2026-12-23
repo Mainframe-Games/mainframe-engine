@@ -10,6 +10,7 @@ text labels that track world positions.
 | Page | What it covers |
 |---|---|
 | [Game UI](game-ui.md) | `UiLayer`, `UiDocument`, data models, events, widgets, fonts and hot reload |
+| [UI of entities](ui-of-entities.md) | `UiPage`, values that systems set, `UiAction` events, pausing: menus and HUDs without nodes |
 | [World-space UI and 3D text](world-space-ui.md) | `Label3D`, markers and UI panels in the 3D scene |
 
 ## Planned
