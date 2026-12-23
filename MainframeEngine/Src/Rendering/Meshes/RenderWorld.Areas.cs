@@ -53,14 +53,6 @@ internal sealed partial class RenderWorld
         return !(MathF.Max(size.X, size.Z) <= Cell); // also bounds that are not numbers
     }
 
-    // Lists an instance that is outside its area. Rows must not move while a view of this frame refers to them.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void CheckArea(Entity entity, in Aabb bounds)
-    {
-        if (!IsInArea(_entities.GroupOf(entity), bounds))
-            _strays.Add(entity);
-    }
-
     private static bool IsInArea(long? group, in Aabb bounds)
     {
         if (group is not { } key)

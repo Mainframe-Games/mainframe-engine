@@ -1,0 +1,339 @@
+using System.Numerics;
+using MainframeEngine.Ecs;
+
+namespace MainframeEngine.Tests.Rendering.Meshes;
+
+/// <summary>#374: <see cref="MeshInstance"/>s of entities in the render world, beside those of nodes.</summary>
+public sealed class EntityMeshesTests : IDisposable
+{
+    // Counts looks as the renderer does, without a GPU.
+    private sealed class Looks : IEntityLooks
+    {
+        private readonly Dictionary<EntityLook, int> _places = [];
+        private readonly HashSet<Mesh> _changed = [];
+
+        public HashSet<Mesh> NotLoaded { get; } = [];
+        public int Count => _places.Count;
+
+        public void Change(Mesh mesh) => _changed.Add(mesh);
+
+        public void Update(EntityLook look)
+        {
+            _places.TryAdd(look, _places.Count);
+            var ready = look.Mesh.Value is { } mesh && !NotLoaded.Contains(mesh);
+            look.Changed = ready != look.Ready || (look.Mesh.Value is { } known && _changed.Contains(known));
+            look.Ready = ready;
+            if (!ready)
+                return;
+            look.Bounds = look.Mesh.Value!.Bounds;
+            look.MeshSlot = _places[look];
+            look.MeshGeneration++;
+        }
+
+        public int SetOf(EntityLook look, bool mirrored) => _places[look] * 2 + (mirrored ? 1 : 0);
+
+        public void Release(EntityLook look) => Assert.True(_places.Remove(look));
+
+        public void EndFrame() => _changed.Clear();
+    }
+
+    private readonly World _world = new();
+    private readonly RenderWorld _render = new();
+    private readonly EntityMeshes _meshes;
+    private readonly Looks _looks = new();
+    private readonly BoxMesh _box = new();
+    private readonly BoxMesh _large = new() { Size = new Vector3(4f) };
+    private uint _frame;
+
+    public EntityMeshesTests() => _meshes = new EntityMeshes(_world);
+
+    public void Dispose()
+    {
+        _meshes.Clear();
+        _world.Dispose();
+    }
+
+    private Entity Spawn(Vector3 position, Mesh? mesh = null) =>
+        _world.Spawn(new LocalTransform(position), default(GlobalTransform), new MeshInstance(ResourceHandle.Of(mesh ?? _box)));
+
+    private void Frame(JobScheduler? jobs = null, WorldCell origin = default)
+    {
+        _world.PropagateTransforms(jobs);
+        _meshes.Extract(_looks, _render, origin, ++_frame, moves: true, jobs);
+        _render.MoveToAreas();
+        _looks.EndFrame();
+    }
+
+    private Dictionary<uint, (RenderInstance Instance, Matrix4x4 Model, Matrix4x4 Previous, Aabb Bounds, RenderRange Range)> Rows()
+    {
+        var rows = new Dictionary<uint, (RenderInstance, Matrix4x4, Matrix4x4, Aabb, RenderRange)>();
+        foreach (var chunk in _render.Instances)
+            for (var i = 0; i < chunk.Count; i++)
+                rows.Add(chunk.ReadColumn<RenderInstance>()[i].ObjectId, (chunk.ReadColumn<RenderInstance>()[i], chunk.ReadColumn<RenderModel>()[i].Value,
+                    chunk.ReadColumn<RenderPreviousModel>()[i].Value, chunk.ReadColumn<RenderBounds>()[i].World, chunk.ReadColumn<RenderRange>()[i]));
+        return rows;
+    }
+
+    private (RenderInstance Instance, Matrix4x4 Model, Matrix4x4 Previous, Aabb Bounds, RenderRange Range) RowOf(Entity entity) =>
+        Rows()[EntityMeshes.ObjectIdBit | (uint)entity.Index];
+
+    private bool IsDrawn(Entity entity) =>
+        Rows().TryGetValue(EntityMeshes.ObjectIdBit | (uint)entity.Index, out var row) && (row.Instance.Flags & RenderInstanceFlags.Ready) != 0;
+
+    [Fact]
+    public void AnEntityIsDrawnWhereItIs()
+    {
+        var entity = Spawn(new Vector3(1, 2, 3));
+        _world.Get<LocalTransform>(entity).Scale = new Vector3(2f);
+        Frame();
+
+        var row = RowOf(entity);
+        Assert.True(row.Instance.IsEntity);
+        Assert.Equal(RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows, row.Instance.Flags);
+        Assert.Equal(Matrix4x4.CreateScale(2f) * Matrix4x4.CreateTranslation(1, 2, 3), row.Model);
+        Assert.Equal(row.Model, row.Previous);
+        Assert.Equal(new Vector3(0, 1, 2), row.Bounds.Min);
+        Assert.Equal(new Vector3(2, 3, 4), row.Bounds.Max);
+        Assert.Equal(2f, row.Range.MaxScale);
+        Assert.Equal(1f, row.Range.LodBias);
+    }
+
+    [Fact]
+    public void WhatMovesHasMotionForOneFrame()
+    {
+        var entity = Spawn(Vector3.Zero);
+        var still = Spawn(new Vector3(5, 0, 0));
+        Frame();
+        _world.Get<LocalTransform>(entity).Translation = new Vector3(0, 0, 1);
+        Frame();
+
+        var row = RowOf(entity);
+        Assert.Equal(_frame, row.Instance.MovedFrame);
+        Assert.Equal(Matrix4x4.Identity, row.Previous);
+        Assert.Equal(Matrix4x4.CreateTranslation(0, 0, 1), row.Model);
+        Assert.Equal(1u, RowOf(still).Instance.MovedFrame);
+    }
+
+    [Fact]
+    public void AnAttachedEntityFollowsItsParent()
+    {
+        var parent = _world.Spawn(new LocalTransform(new Vector3(10, 0, 0)), default(GlobalTransform));
+        var child = _world.Spawn(new LocalTransform(new Vector3(0, 1, 0)), default(GlobalTransform), new Parent(parent), new MeshInstance(ResourceHandle.Of<Mesh>(_box)));
+        Frame();
+        Assert.Equal(new Vector3(10, 1, 0), RowOf(child).Model.Translation);
+
+        _world.Get<LocalTransform>(parent).Translation = new Vector3(20, 0, 0);
+        Frame();
+        Assert.Equal(new Vector3(20, 1, 0), RowOf(child).Model.Translation);
+    }
+
+    [Fact]
+    public void CellsCountFromTheOrigin()
+    {
+        var entity = _world.Spawn(new LocalTransform(new Vector3(1, 0, 0)), default(GlobalTransform), new WorldCell(100, 0, 0), new MeshInstance(ResourceHandle.Of<Mesh>(_box)));
+        Frame(origin: new WorldCell(99, 0, 0));
+        Assert.Equal(new Vector3(65, 0, 0), RowOf(entity).Model.Translation);
+        Frame(origin: new WorldCell(100, 0, 0)); // nobody wrote the entity
+        Assert.Equal(new Vector3(1, 0, 0), RowOf(entity).Model.Translation);
+    }
+
+    [Fact]
+    public void HidingAndShowingDrawAtRest()
+    {
+        var entity = Spawn(Vector3.Zero);
+        Frame();
+        _world.Get<MeshInstance>(entity).Visible = false;
+        Frame();
+        Assert.False(IsDrawn(entity));
+
+        _world.Get<LocalTransform>(entity).Translation = Vector3.UnitX;
+        Frame();
+        _world.Get<MeshInstance>(entity).Visible = true;
+        Frame();
+        var row = RowOf(entity);
+        Assert.True(IsDrawn(entity));
+        Assert.Equal(Vector3.UnitX, row.Model.Translation);
+        Assert.Equal(row.Model, row.Previous);
+    }
+
+    [Fact]
+    public void TheSettingsReachTheCulling()
+    {
+        var entity = Spawn(Vector3.Zero);
+        Frame();
+        var set = RowOf(entity).Instance.Set;
+
+        ref var instance = ref _world.Get<MeshInstance>(entity);
+        instance.CastsShadows = false;
+        instance.LodBias = 3f;
+        instance.ShadowCasterLod = ShadowCasterLod.Coarse;
+        instance.Mesh = ResourceHandle.Of<Mesh>(_large);
+        _world.Add(entity, new VisibilityRange(10f, 50f) { EndMargin = 5f });
+        Frame();
+
+        var row = RowOf(entity);
+        Assert.Equal(RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.HasRange | RenderInstanceFlags.Fades, row.Instance.Flags);
+        Assert.Equal(ShadowCasterLod.Coarse, row.Instance.CasterLod);
+        Assert.NotEqual(set, row.Instance.Set);
+        Assert.Equal(new Vector3(2f), row.Bounds.Max);
+        Assert.Equal((10f, 55f, 3f, 0f, 45f), (row.Range.Begin, row.Range.End, row.Range.LodBias, row.Range.WholeBegin, row.Range.WholeEnd));
+
+        _world.Remove<VisibilityRange>(entity);
+        Frame();
+        Assert.Equal((0f, 0f), (RowOf(entity).Range.Begin, RowOf(entity).Range.End));
+        Assert.Equal(1, _looks.Count);
+    }
+
+    [Fact]
+    public void AMirroredEntityHasASetOfItsOwn()
+    {
+        var entity = Spawn(Vector3.Zero);
+        Frame();
+        var set = RowOf(entity).Instance.Set;
+        _world.Get<LocalTransform>(entity).Scale = new Vector3(-1, 1, 1);
+        Frame();
+        Assert.Equal(set + 1, RowOf(entity).Instance.Set);
+        Assert.NotEqual(RenderInstanceFlags.None, RowOf(entity).Instance.Flags & RenderInstanceFlags.Mirrored);
+        _world.Get<LocalTransform>(entity).Scale = Vector3.One;
+        Frame();
+        Assert.Equal(set, RowOf(entity).Instance.Set);
+    }
+
+    [Fact]
+    public void AMeshThatIsNotThereYetIsDrawnLater()
+    {
+        _looks.NotLoaded.Add(_box);
+        var entity = Spawn(Vector3.UnitY);
+        Frame();
+        Assert.False(IsDrawn(entity));
+
+        _looks.NotLoaded.Clear();
+        Frame();
+        Assert.True(IsDrawn(entity));
+        Assert.Equal(Vector3.UnitY, RowOf(entity).Model.Translation);
+    }
+
+    [Fact]
+    public void AMeshThatChangesIsReadAgain()
+    {
+        var entity = Spawn(Vector3.Zero);
+        var other = Spawn(Vector3.Zero, _large);
+        Frame();
+        var (generation, otherGeneration) = (RowOf(entity).Instance.MeshGeneration, RowOf(other).Instance.MeshGeneration);
+        _box.Size = new Vector3(8f);
+        _looks.Change(_box);
+        Frame();
+        Assert.Equal(new Vector3(4f), RowOf(entity).Bounds.Max);
+        Assert.True(RowOf(entity).Instance.MeshGeneration > generation);
+        Assert.Equal(otherGeneration, RowOf(other).Instance.MeshGeneration);
+    }
+
+    [Fact]
+    public void WhatIsGoneIsNotDrawn()
+    {
+        var despawned = Spawn(Vector3.Zero);
+        var removed = Spawn(Vector3.Zero);
+        var replaced = Spawn(Vector3.Zero);
+        var kept = Spawn(Vector3.Zero, _large);
+        Frame();
+        Assert.Equal((4, 4, 2), (_meshes.Count, _render.Count, _looks.Count));
+
+        _world.Despawn(despawned);
+        _world.Remove<MeshInstance>(removed);
+        _world.Remove<MeshInstance>(replaced);
+        _world.Add(replaced, new MeshInstance(ResourceHandle.Of<Mesh>(_large)));
+        Frame();
+        Assert.Equal((2, 2, 1), (_meshes.Count, _render.Count, _looks.Count));
+        Assert.True(IsDrawn(replaced) && IsDrawn(kept));
+
+        _world.Despawn(replaced);
+        _world.Despawn(kept);
+        Assert.True(_meshes.Any); // there is something to take away
+        Frame();
+        Assert.Equal((0, 0, 0), (_meshes.Count, _render.Count, _looks.Count));
+        Assert.False(_meshes.Any);
+    }
+
+    [Fact]
+    public void ACopyOfAnEntityHasARowOfItsOwn()
+    {
+        var entity = Spawn(Vector3.Zero);
+        Frame();
+        var copy = _world.Spawn(new LocalTransform(Vector3.UnitZ), default(GlobalTransform), _world.Read<MeshInstance>(entity));
+        Frame();
+        Assert.Equal(2, _render.Count);
+        Assert.Equal(Vector3.Zero, RowOf(entity).Model.Translation);
+        Assert.Equal(Vector3.UnitZ, RowOf(copy).Model.Translation);
+    }
+
+    [Fact]
+    public void APickFindsTheEntity()
+    {
+        var tree = new SceneTree(new ServerRegistry());
+        var entity = tree.World.Spawn(new LocalTransform(Vector3.Zero), new MeshInstance(ResourceHandle.Of<Mesh>(_box)));
+        var pick = ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree);
+        Assert.True(pick.Hit);
+        Assert.Equal(entity, pick.Entity);
+        Assert.Null(pick.Node);
+
+        tree.World.Despawn(entity);
+        Assert.Equal(Entity.Null, ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree).Entity);
+        Assert.Same(tree.Root, ObjectIdPicker.ResultOf((uint)(ulong)tree.Root.Id, tree).Node);
+        tree.Shutdown();
+    }
+
+    [Fact]
+    public void ManyMoveOnAnyNumberOfWorkersAlike()
+    {
+        const int count = 5_000;
+        var random = new Random(374);
+        var entities = new Entity[count];
+        for (var i = 0; i < count; i++)
+            entities[i] = Spawn(new Vector3(random.NextSingle() * 3000f, 0f, random.NextSingle() * 3000f), i % 3 == 0 ? _large : _box);
+        using var jobs = new JobScheduler(3, "Entity meshes test");
+        Frame(jobs);
+
+        for (var frame = 0; frame < 5; frame++)
+        {
+            foreach (var entity in entities.AsSpan(frame * 700, 1500))
+            {
+                ref var local = ref _world.Get<LocalTransform>(entity);
+                local.Translation += new Vector3(random.NextSingle() * 400f, 0f, 0f);
+                local.Scale.X = -local.Scale.X;
+            }
+
+            Frame(jobs);
+        }
+
+        var rows = Rows();
+        Assert.Equal(count, rows.Count);
+        for (var i = 0; i < count; i++)
+        {
+            var row = rows[EntityMeshes.ObjectIdBit | (uint)entities[i].Index];
+            var local = _world.Read<LocalTransform>(entities[i]);
+            Assert.Equal(local.Translation, row.Model.Translation);
+            Assert.Equal(local.Scale.X < 0f, (row.Instance.Flags & RenderInstanceFlags.Mirrored) != 0);
+            Assert.Equal((i % 3 == 0 ? _large : _box).Bounds.Transform(row.Model), row.Bounds);
+        }
+    }
+
+    [Fact]
+    public void MovingAllocatesNothing()
+    {
+        for (var i = 0; i < 3_000; i++)
+            Spawn(new Vector3(i % 50, 0f, i / 50));
+        using var jobs = new JobScheduler(2, "Entity meshes test");
+        var query = _world.Query<LocalTransform>();
+        void Move()
+        {
+            foreach (var chunk in query)
+                foreach (ref var local in chunk.Column<LocalTransform>())
+                    local.Translation.Y += 0.01f;
+            Frame(jobs);
+        }
+
+        for (var i = 0; i < 3; i++)
+            Move();
+        Assert.Equal(0, AllocationGate.SmallestWindow(Move, () => jobs.WorkerAllocatedBytes));
+    }
+}

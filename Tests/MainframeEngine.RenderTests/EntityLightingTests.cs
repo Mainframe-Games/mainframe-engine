@@ -3,7 +3,7 @@ using MainframeEngine.RenderTests.Host;
 
 namespace MainframeEngine.RenderTests;
 
-/// <summary>#371: lights, decals and probes of entities give the picture of the nodes they were made from (<c>RENDER_ENTITIES=1</c>).</summary>
+/// <summary>#371, #374: meshes, lights, decals and probes of entities give the picture of the nodes they were made from (<c>RENDER_ENTITIES=1</c>).</summary>
 public class EntityLightingTests
 {
     [Theory]
@@ -12,6 +12,14 @@ public class EntityLightingTests
     [InlineData("decals", 6)]
     [InlineData("reflection-probe", 10)]
     [InlineData("probes", 10)]
+    [InlineData("lit-shapes", 10)]
+    [InlineData("materials", 6)] // blended surfaces, which are drawn one by one
+    [InlineData("instances", 6)]
+    [InlineData("outline", 6)] // next passes and overlays
+    [InlineData("csm", 6)]
+    [InlineData("lod", 6)]
+    [InlineData("visibility-fade", 6)]
+    [InlineData("taa-ghost", 20)] // the motion of a box, which TAA follows
     public void EntitiesLookLikeTheNodes(string scene, int frame)
     {
         var nodes = Render(scene, frame, []);
@@ -20,6 +28,17 @@ public class EntityLightingTests
         // The rotation goes through a quaternion, which moves some values by a step.
         var result = ImageComparison.Compare(nodes, entities, channelTolerance: 1);
         Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
+    }
+
+    [Fact]
+    public void MovingMeshesAllocateNothingPerFrame()
+    {
+        const int warmup = 60, measured = 120;
+        var output = Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "entity-lighting", "lit-shapes-alloc");
+        var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["RENDER_ENTITIES"] = "1" }, "lit-shapes", output, "--alloc", $"{warmup}:{measured}", "--hidden");
+        Gates.AssertValidationClean(result);
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
     private static PngImage Render(string scene, int frame, Dictionary<string, string> environment)
