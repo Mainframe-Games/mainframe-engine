@@ -300,7 +300,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
     }
 
     // An entity on its own is where its local transform says, now; an attached one where it was at the end of the last frame.
-    private static Vector2 PositionOf(in ChunkView chunk, int row) =>
+    internal static Vector2 PositionOf(in ChunkView chunk, int row) =>
         chunk.Has<Parent>() && chunk.Has<GlobalTransform2D>()
             ? chunk.ReadColumn<GlobalTransform2D>()[row].Value.Origin
             : chunk.ReadColumn<LocalTransform2D>()[row].Translation;

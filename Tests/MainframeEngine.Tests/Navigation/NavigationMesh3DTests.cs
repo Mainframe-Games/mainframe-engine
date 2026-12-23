@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Navigation;
 
@@ -108,6 +109,38 @@ public sealed class NavigationMesh3DTests : IDisposable
         Assert.Equal(GridPathStatus.Partial, partial.Status);
         Assert.True(partial.Points[^1].Y < 0.5f);
         Assert.Equal(GridPathStatus.NotFound, Query(new Vector3(-6, 0, 6), new Vector3(7, 1.5f, 6), partial: false).Status);
+    }
+
+    // #369: entities on the mesh, on one thread and on six.
+    [Fact]
+    public void EntitiesWalkUpTheRampTheSameOnAnyNumberOfWorkers()
+    {
+        Level();
+        PathWalkSystems.AddSystems(_tree.Schedules);
+        var world = _tree.World;
+        List<Vector3> Walk(int workers)
+        {
+            using var scheduler = new JobScheduler(workers, "Path agent test");
+            _navigation.PathAgents.Scheduler = scheduler;
+            var entities = new List<Entity>();
+            for (var i = 0; i < 100; i++)
+                entities.Add(world.Spawn(new LocalTransform(new Vector3(-8 + i % 10 * 0.5f, 0.9f, -8 + i / 10)), new PathAgent3D(new Vector3(7, 1.5f, 6)) { HeightOffset = 0.9f }));
+            Run(1);
+            var agent = world.Read<PathAgent3D>(entities[0]);
+            Assert.Equal(Query(new Vector3(-8, 0, -8), new Vector3(7, 1.5f, 6)).Points.ToArray(), _navigation.PathOf(agent)!.Points.ToArray());
+            Run(600);
+            var at = entities.ConvertAll(e => world.Read<LocalTransform>(e).Translation);
+            Assert.All(entities, e => Assert.Equal(PathAgentState.Arrived, world.Read<PathAgent3D>(e).State));
+            Assert.All(at, p => Assert.InRange(p.Y, 1.8f, 2.9f));
+            entities.ForEach(e => world.Despawn(e));
+            Run(1);
+            _navigation.PathAgents.Scheduler = null;
+            return at;
+        }
+
+        var alone = Walk(0);
+        Assert.Equal(alone, Walk(5));
+        Assert.Equal(0, _navigation.PathAgents.PathsInUse);
     }
 
     [Fact]
