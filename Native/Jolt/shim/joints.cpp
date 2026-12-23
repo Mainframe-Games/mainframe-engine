@@ -762,9 +762,9 @@ Vec3 Pull::Spring::Solve(Vec3Arg velocity, float delta)
 void Pull::Turn(Vec3Arg impulse)
 {
 	if (mBody1->IsDynamic())
-		mBody1->GetMotionProperties()->SubAngularVelocityStep(InverseInertia(*mBody1).Multiply3x3(impulse));
+		mBody1->GetMotionProperties()->SubAngularVelocityStep(mInertia1.Multiply3x3(impulse));
 	if (mBody2->IsDynamic())
-		mBody2->GetMotionProperties()->AddAngularVelocityStep(InverseInertia(*mBody2).Multiply3x3(impulse));
+		mBody2->GetMotionProperties()->AddAngularVelocityStep(mInertia2.Multiply3x3(impulse));
 }
 
 void Pull::Move(Vec3Arg impulse)
@@ -786,8 +786,9 @@ void Pull::SetupVelocityConstraint(float delta)
 		const float length = sine.Length();
 		const Vec3 turn = length < 1.0e-7f ? 2.0f * sine : sine * (2.0f * ATan2(length, still.GetW()) / length);
 		mTurn.Prepare(delta, -turn);
-		const Mat44 inverse = InverseInertia(*mBody1) + InverseInertia(*mBody2);
-		if (!mTurn.mMass.SetInversed3x3(inverse))
+		mInertia1 = InverseInertia(*mBody1);
+		mInertia2 = InverseInertia(*mBody2);
+		if (!mTurn.mMass.SetInversed3x3(mInertia1 + mInertia2))
 			mTurn.mMass = Mat44::sZero();
 	}
 	else

@@ -8,7 +8,8 @@ namespace MainframeEngine.Benchmarks;
 /// on <see cref="Generic6DofJoint3D"/>s acting as pins (G9.10b, ADR 0234: linear axes locked, angular axes free), and one
 /// of 50 simulating ragdolls of 11 parts each (cone-twist and hinge joints) lying on a floor, and 20 skeleton characters
 /// (11 bones, 10 physical bones) simulated passive against active (G9.10c: local drives, pelvis and head holds; two
-/// substeps, as active ragdolls want). Single-threaded Jitter2, through the scene tree; bodies never sleep.
+/// substeps, as active ragdolls want). On one
+/// thread but for the 200, through the scene tree; bodies never sleep.
 /// </summary>
 [MemoryDiagnoser]
 public class JointBenchmarks : IDisposable
@@ -18,6 +19,7 @@ public class JointBenchmarks : IDisposable
     private SceneTree _ragdolls = null!;
     private SceneTree _passiveCharacters = null!;
     private SceneTree _activeCharacters = null!;
+    private SceneTree _activeCrowd = null!;
     private readonly GameTime _step = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
 
     [GlobalSetup]
@@ -44,6 +46,7 @@ public class JointBenchmarks : IDisposable
 
         _passiveCharacters = Characters(active: false);
         _activeCharacters = Characters(active: true);
+        _activeCrowd = Characters(active: true, count: 200, substeps: 1, workers: true);
 
         for (var i = 0; i < 120; i++)
         {
@@ -52,21 +55,22 @@ public class JointBenchmarks : IDisposable
             _ragdolls.Tick(_step);
             _passiveCharacters.Tick(_step);
             _activeCharacters.Tick(_step);
+            _activeCrowd.Tick(_step);
         }
     }
 
     // 20 skeleton characters on a floor, every physical bone simulated; active ones drive and hold their rest pose.
-    private static SceneTree Characters(bool active)
+    private static SceneTree Characters(bool active, int count = 20, int substeps = 2, bool workers = false)
     {
-        var tree = NewTree(substeps: 2);
+        var tree = NewTree(substeps, workers);
         var scene = new Node3D { Name = "Characters" };
         var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
         floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 1, 200) } });
         scene.AddChild(floor);
         var simulators = new List<PhysicalBoneSimulator3D>();
-        for (var i = 0; i < 20; i++)
+        for (var i = 0; i < count; i++)
         {
-            var skeleton = Humanoid($"Character{i}", new Vector3(i % 5 * 3f - 6, 0, i / 5 * 3f - 4.5f));
+            var skeleton = Humanoid($"Character{i}", new Vector3(i % 20 * 3f - 28.5f, 0, i / 20 * 3f - 13.5f));
             var simulator = PhysicalBoneSimulator3D.Build(skeleton);
             foreach (var body in simulator.Children)
                 if (body is PhysicalBone3D bone)
@@ -163,6 +167,10 @@ public class JointBenchmarks : IDisposable
     [Benchmark]
     public void Step20ActiveCharacters() => _activeCharacters.Tick(_step);
 
+    /// <summary>200 of them on all workers (#396; goal 2 ms). One substep, which is enough on Jolt.</summary>
+    [Benchmark]
+    public void Step200ActiveCharacters() => _activeCrowd.Tick(_step);
+
     // Pelvis, chest, head, upper and lower arms and legs: 11 capsules, 10 joints.
     private static Ragdoll3D Ragdoll(string name, Vector3 at)
     {
@@ -206,10 +214,10 @@ public class JointBenchmarks : IDisposable
         return ragdoll;
     }
 
-    private static SceneTree NewTree(int substeps = 1)
+    private static SceneTree NewTree(int substeps = 1, bool workers = false)
     {
         var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false, SubstepCount = substeps }));
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = workers, SubstepCount = substeps }));
         return new SceneTree(servers);
     }
 
@@ -218,6 +226,8 @@ public class JointBenchmarks : IDisposable
     {
         _chain?.Shutdown();
         _chain?.Servers.Dispose();
+        _activeCrowd?.Shutdown();
+        _activeCrowd?.Servers.Dispose();
         _sixDofChain?.Shutdown();
         _sixDofChain?.Servers.Dispose();
         _passiveCharacters?.Shutdown();
