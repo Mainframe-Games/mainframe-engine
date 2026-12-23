@@ -29,7 +29,7 @@ then.
 | `Collider` of `RayHit3D`, `ShapeCastHit3D`, `KinematicCollision3D` and their 2D twins | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
 | `AnimationPlayer` | [`Animator`](../../animation/entities.md#clips) | A system writes the clip's name; property, method and audio tracks become systems that read `ClipEvent` | `mfe scene upgrade` |
 | `TwoBoneIk3D` | [`BoneIk`](../../animation/entities.md#ik), an entity per limb | Solved after `PostUpdate`; chains of nodes are gone | `mfe scene upgrade` |
-| `ProceduralLocomotion3D` | Animation components | Phase must carry over | |
+| `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; no falls yet | `mfe scene upgrade` |
 | `UiLayer`, `UiDocument`, data models | Unchanged until the last ECS phase | None | |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
 | `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Removed; nodes in 1.3 | Hook order differs from node order | [MF2008](#MF2008) |

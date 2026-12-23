@@ -10,7 +10,7 @@ set of bones, so clips, pose scripts and motion data work on any rig. Walking ne
 | Page | What it covers |
 |---|---|
 | [Animation and skinning](animation.md) | Clips, `AnimationPlayer`, skeletons, skinning, humanoid rigs, pose scripts and the `mfe anim` tools, procedural locomotion, hit reactions and motion matching |
-| [Characters of entities](entities.md) | `Rig`, `Skeleton`, `Skinned` and `BoneAttachment` components, poses in systems, clips with `Animator`, IK with `BoneIk` |
+| [Characters of entities](entities.md) | `Rig`, `Skeleton`, `Skinned` and `BoneAttachment` components, poses in systems, clips with `Animator`, IK with `BoneIk`, walking without clips with `Walker` |
 
 ## Planned
 

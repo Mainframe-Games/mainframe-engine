@@ -119,6 +119,9 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The poses of the <see cref="Skeleton"/>s; the first use creates them.</summary>
     internal Skeletons Skeletons => _skeletons ??= new Skeletons(this);
 
+    /// <summary>The walkers of the <see cref="Walker"/> entities.</summary>
+    internal Walkers Walkers => field ??= new Walkers(this);
+
     /// <summary>The chunk and row a living entity is in.</summary>
     internal Chunk Locate(Entity entity, out int row)
     {
