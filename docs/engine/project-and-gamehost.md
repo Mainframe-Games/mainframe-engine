@@ -36,9 +36,9 @@ Decisions: [project file + GameHost](../../memory/decisions/0090-project-file-an
 ```text
 MyGame/                      ← dotnet new mfgame -n MyGame --engine-version X.Y.Z (the MainframeEngine package)
 ├─ project.mfproj            ← ProjectSettings (copied next to the app)
-├─ Assets/Scenes/Main.mfscene
-├─ MyGame/MyGame.csproj      ← class library: node/resource types (generator as analyzer)
-├─ MyGame.Desktop/           ← exe: return GameHost.Run(args, typeof(MyGame.Spinner).Assembly);
+├─ Assets/                   ← icon, audio buses, a sample shader
+├─ MyGame/MyGame.csproj      ← class library: components, systems, Game.Setup (generator as analyzer)
+├─ MyGame.Desktop/           ← exe: return GameHost.Run(args, MyGame.Game.Setup, typeof(MyGame.Game).Assembly);
 ├─ Directory.Build.props     ← TargetFramework, warnings as errors, MainframeEnginePath
 ├─ MyGame.slnx · global.json · .gitignore · .gitattributes (LFS rules)
 ```
@@ -223,7 +223,8 @@ name (new projects set it). The editor's Project Settings already edit `name` an
 
 ```csharp
 // MyGame.Desktop/Program.cs
-return GameHost.Run(args, typeof(MyGame.Spinner).Assembly);
+return GameHost.Run(args, MyGame.Game.Setup, typeof(MyGame.Game).Assembly);   // systems and entities
+return GameHost.Run(args, typeof(MyNode).Assembly);                           // or nodes: mainScene in project.mfproj
 ```
 
 `GameHost.Run` parses the command line, loads the project (`--project`, else `project.mfproj` next to the app),
@@ -753,16 +754,19 @@ A new game's `project.mfproj` spells out the defaults it starts from: a 1280×72
 `en` as the source locale with catalogs in `Assets/locale` (the desktop project sets `LocaleContentRoot=../Content` for
 `Localization.targets`, from the package or imported from the checkout, so a `.po` added there is compiled and shipped) and `High` shadows.
 
-The game library has a `SaveGame` autoload (`MyGame/Src/SaveGame.cs`, registered in `autoloads`) showing the
+The game library is a [game of systems](#a-game-of-systems): `Game.Setup` adds the systems and the level (a camera, a light, a floor, a spinner that the arrow keys speed up, crates that
+Space drops). It has no scene and no nodes.
+
+Its `SaveGame` (`MyGame/Src/SaveGame.cs`, a world resource) shows the
 [save API](#save-games) in about 60 lines: a `SaveData` record with a source-generated `JsonSerializerContext` (no
 reflection: trimming- and AOT-safe) and a `SaveSchema`, `Save()` (`SaveAsync`) and `Load()` over
-`Tree.Servers.GetRequired<SaveServer>()` into its `Data`, a load in `OnReady`, a blocking `Save` of the `autosave` slot
-on `SceneTree.CloseRequested`, and `Flush` when it leaves the tree. M12's `OnApplicationPause` is where it will also
+`Tree.Servers.GetRequired<SaveServer>()` into its `Data`, a load when it is made, and a blocking `Save` of the `autosave` slot
+on `SceneTree.CloseRequested`. Saves still queued when the game ends are written first. M12's `OnApplicationPause` is where it will also
 save on mobile.
 
 `just template-smoke` (`build/template-smoke.sh`) installs the template into a private hive, creates `SmokeGame`
 against the checkout, builds it warnings-as-errors and runs it for 30 hidden frames with `--screenshot`, failing on any
-`[ERROR]` in its log or a missing screenshot. `just template-smoke-package` does the same with both NuGet packages
+`[ERROR]` in its log, a missing screenshot, or a spinner or crate that its systems and the physics did not move. `just template-smoke-package` does the same with both NuGet packages
 packed into a local feed: the template comes from the packed `MainframeEngine.Templates` and the game references
 `MainframeEngine` ([Distribution via NuGet](../export/distribution-nuget.md#tests)). CI's `template` job runs both on lavapipe.
 

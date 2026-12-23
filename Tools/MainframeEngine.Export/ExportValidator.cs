@@ -93,7 +93,7 @@ public static class ExportValidator
             shipped[path] = ships;
         if (string.IsNullOrWhiteSpace(project.MainScene))
         {
-            Error("main-scene", "The project has no main scene.", "Set it in Project Settings › Application.");
+            // A game of systems starts from its setup (GameHost.Run); one of nodes says in its log that it has nothing to show.
         }
         else if (Resolve(project.MainScene, root, database) is not { } main)
         {

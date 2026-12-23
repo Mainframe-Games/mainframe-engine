@@ -13,28 +13,38 @@ public sealed record SaveData(int Level = 1, int Coins = 0);
 internal sealed partial class SaveDataJson : JsonSerializerContext;
 
 /// <summary>
-/// An autoload (project.mfproj "autoloads"; from any node: <c>GetNode&lt;SaveGame&gt;("/root/SaveGame")</c>) that keeps
-/// the game's <see cref="Data"/>: loaded at start, <see cref="Save"/>/<see cref="Load"/> over the engine's SaveServer
-/// (<c>{user data}/saves/*.mfsave</c>, the editor's Project › Open User Data Folder) and an autosave when the player
-/// closes the window.
+/// The world resource that keeps the game's <see cref="Data"/> (systems take <c>Res&lt;SaveGame&gt;</c>): loaded at start,
+/// <see cref="Save"/>/<see cref="Load"/> over the engine's SaveServer (<c>{user data}/saves/*.mfsave</c>) and an autosave
+/// when the player closes the window.
 /// </summary>
-public class SaveGame : Node
+public sealed class SaveGame
 {
     public const string Autosave = "autosave";
 
     private static readonly SaveSchema<SaveData> Schema = new(SaveDataJson.Default.SaveData, version: 1);
 
+    private readonly SaveServer _saves;
+
+    public SaveGame(SceneTree tree)
+    {
+        _saves = tree.Servers.GetRequired<SaveServer>();
+        Load();
+        tree.CloseRequested += SaveNow;
+    }
+
     public SaveData Data { get; set; } = new();
 
-    private SaveServer Saves => Tree!.Servers.GetRequired<SaveServer>();
+    /// <summary>Saves <see cref="Data"/> on the save worker (no hitch); the task completes on the main thread. Saves still
+    /// waiting when the game ends are written first.</summary>
+    public Task<SaveResult> Save(string slot = Autosave) => _saves.SaveAsync(slot, Data, Schema, Info);
 
-    /// <summary>Saves <see cref="Data"/> on the save worker (no hitch); the task completes on the main thread.</summary>
-    public Task<SaveResult> Save(string slot = Autosave) => Saves.SaveAsync(slot, Data, Schema, Info);
+    /// <summary>Saves before it returns: for when the game is about to end.</summary>
+    public void SaveNow() => _saves.Save(Autosave, Data, Schema, Info);
 
     /// <summary>Loads <paramref name="slot"/> into <see cref="Data"/>; false (Data unchanged) when there is no usable save.</summary>
     public bool Load(string slot = Autosave)
     {
-        var load = Saves.Load(slot, Schema);
+        var load = _saves.Load(slot, Schema);
         if (load.IsOk && load.Data is { } data)
             Data = data;
         else if (load.Status != LoadStatus.NotFound)
@@ -42,20 +52,5 @@ public class SaveGame : Node
         return load.IsOk;
     }
 
-    protected override void OnReady()
-    {
-        Load();
-        Tree!.CloseRequested += OnCloseRequested;
-    }
-
-    protected override void OnExitTree()
-    {
-        Tree!.CloseRequested -= OnCloseRequested;
-        Saves.Flush(TimeSpan.FromSeconds(2)); // queued saves reach the disk before the game exits
-    }
-
     private SaveInfo Info => new($"Level {Data.Level}");
-
-    // The window is closing and the tree is freed right after: save now, blocking.
-    private void OnCloseRequested() => Saves.Save(Autosave, Data, Schema, Info);
 }
