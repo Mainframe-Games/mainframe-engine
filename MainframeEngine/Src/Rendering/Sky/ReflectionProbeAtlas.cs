@@ -89,7 +89,7 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
     private readonly Sampler _sourceSampler;
     private readonly PipelineLayout _filterLayout;
     private readonly Pipeline _prefilter;
-    private readonly ReflectionProbe3D?[] _slots;
+    private readonly IReflectionProbe?[] _slots;
     private readonly bool[] _captured;
     private readonly Vector3[] _capturedAt;
     private readonly ReflectionProbeEntry[] _entries = new ReflectionProbeEntry[ShaderLimits.MaxReflectionProbes];
@@ -100,7 +100,7 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
     private bool _cleared;
     private ulong _updatedFrame = ulong.MaxValue;
     private ulong _capturedFrame = ulong.MaxValue;
-    private ReflectionProbe3D? _capturing;
+    private IReflectionProbe? _capturing;
     private Vector3 _capturePosition;
     private int _face;
     private bool _disposed;
@@ -113,7 +113,7 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
         World = world;
         Size = size;
         Capacity = capacity;
-        _slots = new ReflectionProbe3D?[capacity];
+        _slots = new IReflectionProbe?[capacity];
         _captured = new bool[capacity];
         _capturedAt = new Vector3[capacity];
         const uint mips = SkyRadiance.RadianceMips;
@@ -224,7 +224,7 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
 
     /// <summary>
     /// Once a frame, before the world's views: frees the slots of probes that left, gives slots to new ones (and polls
-    /// <see cref="ReflectionProbe3D.PollSunStep"/>), copies the sky's radiance into cube 0 after a bake, and packs the
+    /// <see cref="IReflectionProbe.Poll"/>), copies the sky's radiance into cube 0 after a bake, and packs the
     /// captured probes' rows. <paramref name="sky"/> and <paramref name="skyMaps"/> are the world's baked sky, or null.
     /// </summary>
     public void Update(CommandBuffer cb, FrameContext frame, SkyRadiance? sky, EnvironmentMaps? skyMaps)
@@ -247,7 +247,7 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
         for (var i = 0; i < used; i++)
         {
             var probe = probes[i];
-            probe.PollSunStep();
+            probe.Poll();
             if (ReferenceEquals(probe.Atlas, this))
                 continue;
             var free = Array.IndexOf(_slots, null);
@@ -273,10 +273,10 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
         var count = 0;
         for (var i = 0; i < _slots.Length; i++)
         {
-            if (_slots[i] is not { } probe || !_captured[i] || !probe.IsVisibleInTree())
+            if (_slots[i] is not { } probe || !_captured[i] || !probe.Shown)
                 continue;
             var extents = Vector3.Abs(probe.Extents);
-            var center = probe.GlobalPosition;
+            var center = probe.Center;
             _entries[count++] = new ReflectionProbeEntry(center - extents, center + extents, _capturedAt[i], probe.BlendDistance,
                 probe.Intensity, probe.BoxProjection, i + 1);
         }
@@ -299,10 +299,10 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
         {
             foreach (var probe in _slots)
             {
-                if (probe is { CapturePending: true, IsInsideTree: true })
+                if (probe is { CapturePending: true, Placed: true })
                 {
                     _capturing = probe;
-                    _capturePosition = probe.GlobalPosition;
+                    _capturePosition = probe.Center;
                     _face = 0;
                     probe.CapturePending = false;
                     break;

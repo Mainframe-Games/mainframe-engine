@@ -135,6 +135,8 @@ public abstract class RenderTestGame : Engine
         LoadScene();
     }
 
+    private EntityTwins? _twins;
+
     protected abstract void LoadScene();
     protected abstract void UpdateScene(in GameTime gameTime);
 
@@ -225,7 +227,10 @@ public abstract class RenderTestGame : Engine
         RunMinimizeScript(frame);
         RunRenderOnDemandScript(frame);
 
+        if (EntityTwins.Wanted)
+            _twins ??= new EntityTwins(Tree);
         UpdateScene(gameTime);
+        _twins?.Follow();
 
         if (_host.NoShadows && frame <= 2)
         {

@@ -126,6 +126,9 @@ repo's `just forest` runs `Forest Demo.app`).
   rows on the workers for a view or a shadow pass into batches of a `RenderSet` (mesh + materials,
   `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`;
   `InstanceWriter.cs` (#363, ADR 0327) writes them from the columns into the instance buffer on the workers
+- Lights, decals and probes of entities (#371, ADR 0340, `docs/rendering/lights-of-entities.md`): `Lighting/Entities/` (`OmniLightSource`, `SpotLightSource`,
+  `DirectionalLightSource`, `ReflectionProbe`, `LightProbes`; `EntityLighting` gathers all once a frame), `Rendering/Meshes/EntityDecals.cs`
+  (`DecalProjector` + `DecalSettings`); `RENDER_ENTITIES=1` runs any render test with its nodes turned into entities
 - Render origin (#440, ADR 0323, `docs/rendering/render-origin.md`): `Rendering/RenderOrigin.cs`; whatever is written for a shader
   is relative to `World3D.RenderOrigin` (`FrameContext.Origin`), CPU code stays in node coordinates;
   shader patterns fixed to the world put it back (`originToWorld`, `renderOriginUv` in `include/frame.slang`); `RENDER_ORIGIN=1024,-2048` runs any render test

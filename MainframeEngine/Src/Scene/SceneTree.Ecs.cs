@@ -22,6 +22,7 @@ public sealed partial class SceneTree
     private NodeEntities<LocalTransform2D>? _entities2D;
     private int _originChanges;
     private ParticleEmitters? _particles;
+    private EntityLighting? _lighting;
 
     /// <summary>
     /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
@@ -134,6 +135,15 @@ public sealed partial class SceneTree
     /// <summary>The particles of the entities, for tests; null before the first frame with a world.</summary>
     internal ParticleEmitters? ParticleEmitters => _particles;
 
+    // The entities' lights, decals and probes, once the frame's transforms are done.
+    private void GatherLighting()
+    {
+        if (_world is null)
+            return;
+        _lighting ??= new EntityLighting(this, _world);
+        _lighting.Gather();
+    }
+
     // The entities' particles, once the frame's transforms are done: on the CPU now, on the GPU queued for the frame. While the tree is paused they
     // stand still but are still drawn.
     private void ProcessParticles(float delta)
@@ -146,6 +156,8 @@ public sealed partial class SceneTree
 
     private void DisposeWorld()
     {
+        _lighting?.Clear();
+        _lighting = null;
         _particles?.Dispose();
         _particles = null;
         _world?.Dispose();

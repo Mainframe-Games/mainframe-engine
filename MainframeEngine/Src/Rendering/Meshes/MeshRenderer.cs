@@ -1137,7 +1137,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var requestNear = TextureRequests ? NearPlane(camera) : 0f; // ADR 0302
         // G6.5: the view's decals (the nearest MaxDecals visible ones) before the instances test against them.
         var decals = view.Decals;
-        decals.Select(world.DecalList, frustum, cameraPosition, world.DecalList.Count > 0 ? EnsureDecalAtlas(world.DecalList) : null);
+        var entityDecals = world.EntityDecals;
+        var anyDecals = world.DecalList.Count > 0 || entityDecals is { Rows.Count: > 0 };
+        decals.Select(world.DecalList, frustum, cameraPosition, anyDecals ? EnsureDecalAtlas(world.DecalList, entityDecals?.Settings) : null, entityDecals?.Rows);
         Stats.Decals += decals.Count;
 
         var pass = new ViewPass
@@ -1490,20 +1492,24 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     }
 
     // G6.5: the shared decal atlas, rebuilt when a decal of this world shows a texture it does not hold.
-    private DecalAtlas EnsureDecalAtlas(List<Decal> decals)
+    private DecalAtlas EnsureDecalAtlas(List<Decal> decals, List<DecalSettings>? entities)
     {
         var atlas = _decalAtlas ??= new DecalAtlas(_ctx);
+        var holds = true;
         foreach (var decal in decals)
+            holds = holds && Holds(atlas, decal);
+        if (entities is not null)
         {
-            if (!atlas.Holds(decal.TextureAlbedo) || !atlas.Holds(decal.TextureNormal) || !atlas.Holds(decal.TextureOrm) ||
-                !atlas.Holds(decal.TextureEmission))
-            {
-                atlas.Rebuild(decals);
-                break;
-            }
+            foreach (var settings in entities)
+                holds = holds && Holds(atlas, settings);
         }
 
+        if (!holds)
+            atlas.Rebuild(entities is null ? decals : [.. decals, .. entities]);
         return atlas;
+
+        static bool Holds(DecalAtlas atlas, IDecalSettings decal) =>
+            atlas.Holds(decal.TextureAlbedo) && atlas.Holds(decal.TextureNormal) && atlas.Holds(decal.TextureOrm) && atlas.Holds(decal.TextureEmission);
     }
 
     /// <summary>The shared decal atlas (G6.5), once a world had decals.</summary>
