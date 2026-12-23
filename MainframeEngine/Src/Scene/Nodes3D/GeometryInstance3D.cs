@@ -276,6 +276,9 @@ public abstract class GeometryInstance3D : VisualInstance3D
     internal Material? ResolvedOverride;
     internal int ResolvedStamp;
     internal MeshGpu? GpuMesh;
+
+    /// <summary>The mesh and materials the node shares with others that draw alike (<see cref="RenderInstance.Set"/>).</summary>
+    internal RenderSet? GpuSet;
     internal MaterialGpu?[] GpuMaterials = [];
     internal Material? ResolvedOverlay;
     internal int ResolvedChainGeneration;
@@ -313,7 +316,17 @@ public abstract class GeometryInstance3D : VisualInstance3D
     internal RenderRange GetRenderRange(float maxScale)
     {
         var (begin, end) = DrawnRange;
-        return new RenderRange { Begin = begin, End = end, LodBias = LodBias, MaxScale = maxScale };
+        var fadesIn = VisibilityRangeBegin > 0f && VisibilityRangeBeginMargin > 0f;
+        var fadesOut = VisibilityRangeEnd > 0f && VisibilityRangeEndMargin > 0f;
+        return new RenderRange
+        {
+            Begin = begin,
+            End = end,
+            LodBias = LodBias,
+            MaxScale = maxScale,
+            WholeBegin = fadesIn ? VisibilityRangeBegin + VisibilityRangeBeginMargin : 0f,
+            WholeEnd = fadesOut ? VisibilityRangeEnd - VisibilityRangeEndMargin : float.PositiveInfinity,
+        };
     }
 
     /// <summary>Has the renderer read the node again: call it when anything it reads has changed.</summary>

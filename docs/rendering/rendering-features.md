@@ -133,8 +133,8 @@ the library one warning is logged and the model imports without generated levels
 
 ### Performance
 
-`MeshDrawListBenchmarks.BuildAndSortOpaqueWithLod10k` runs the selection for every one of 10 000 instances: ≈ 2.4 ns per
-instance over `BuildAndSortOpaque10k` (+16 %, measured on a busy machine). Meshes without levels skip it.
+The selection costs about 2.4 ns per instance (measured on a busy M5). Meshes without levels skip it. Half of the instances of
+`MeshDrawListBenchmarks` have levels.
 
 ## Visibility-range fade (#309)
 
@@ -308,7 +308,7 @@ subsurface and sheen.
   `visibility-fade` (#309, golden; a node and its stand-in at mid-band share the pixels in a checkerboard with no wall
   showing through and one whole shadow; `visibility-fade-taa`: the same through the depth prepass), with allocation
   gates for `lod`, `visibility-fade` and a moving decal.
-- **Benchmarks:** `MeshDrawListBenchmarks.BuildAndSortOpaqueWithLod10k`, `DecalAssignBenchmarks.Assign32x10k` (no
+- **Benchmarks:** `MeshDrawListBenchmarks`, `DecalAssignBenchmarks.Assign32x10k` (no
   `baseline.json` entries yet: record on the quiet machine).
 
 ## Changes from the proposal

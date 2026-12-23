@@ -4,116 +4,123 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// The CPU side of the mesh batcher (M3) for 10 000 instances, without a GPU: the per-instance work of
-/// <c>MeshRenderer.Prepare</c> (visibility, model matrix, mirror test, bounds transform, frustum cull, sort key)
-/// into a <see cref="DrawList{T}"/> and its sort; transparent keys (back to front); and writing the sorted
-/// instance data (model matrix + object id) as the frame's instance buffer would.
+/// The CPU side of the mesh batcher for 100 000 instances, without a GPU (#362): <see cref="RenderCulling"/> over a render world,
+/// on the engine's workers. Four sets of one box, half of them with three coarser levels of detail; every instance casts.
+/// The blended draws, which sort one by one, and writing the instance data are measured for 10 000.
 /// </summary>
 [MemoryDiagnoser]
-public class MeshDrawListBenchmarks
+public unsafe class MeshDrawListBenchmarks
 {
-    private const int Count = 10_000;
+    private const int Count = 100_000;
+    private const int Few = 10_000;
 
-    private readonly MeshInstance3D[] _nodes = new MeshInstance3D[Count];
-    private readonly DrawList<int> _opaque = new(Count);
-    private readonly DrawList<int> _transparent = new(Count);
+    private static readonly LodRange[] Levels = [new(default, 0.005f), new(default, 0.02f), new(default, 0.08f)];
+
+    private readonly RenderWorld _world = new();
+    private readonly RenderCulling _culling = new();
+    private readonly ViewInstance[] _placed = new ViewInstance[Count];
     private readonly MeshInstanceData[] _instances = new MeshInstanceData[Count];
-    private Frustum _frustum;
-    private Vector3 _cameraPosition;
-    private Vector3 _forward;
+    private readonly DrawList<int> _transparent = new(Few);
+    private readonly Matrix4x4[] _models = new Matrix4x4[Few];
     private readonly Aabb _bounds = new BoxMesh().Bounds;
-
-    // G6.4: three coarser levels (errors in mesh units) and the 1080p, 1-radian view's pixel scale.
-    private readonly LodRange[] _levels = [new(default, 0.005f), new(default, 0.02f), new(default, 0.08f)];
-    private float _lodPixelScale;
+    private Aabb[] _slices = [];
+    private CullLens _part, _all;
+    private ShadowPass _pass;
+    private Vector3 _forward;
 
     [GlobalSetup]
     public void Setup()
     {
-        var root = new Node3D { Name = "Root" };
-        var mesh = new BoxMesh();
-        var materials = new[] { new StandardMaterial3D(), new StandardMaterial3D(), new StandardMaterial3D(), new StandardMaterial3D() };
-        for (var i = 0; i < Count; i++)
+        for (var set = 0; set < 4; set++)
         {
-            _nodes[i] = new MeshInstance3D
-            {
-                Mesh = mesh,
-                MaterialOverride = materials[i % 4],
-                Position = new Vector3(i % 100 - 50, 0, i / 100 - 50),
-                RotationDegrees = new Vector3(0, i % 90, 0),
-            };
-            root.AddChild(_nodes[i]);
+            LodRange[] levels = set < 2 ? [] : Levels;
+            _culling.SetInfo(set, new RenderSetInfo { Draws = [levels], Casters = [levels], Levels = levels.Length + 1 });
         }
 
-        _cameraPosition = new Vector3(0, 30, 60);
-        var view = Matrix4x4.CreateLookAt(_cameraPosition, Vector3.Zero, Vector3.UnitY);
-        _frustum = new Frustum(view * Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 500f));
+        for (var i = 0; i < Count; i++)
+        {
+            var node = new MeshInstance3D();
+            _world.Add(node);
+            var model = Matrix4x4.CreateRotationY(i % 90) * Matrix4x4.CreateTranslation(i % 400 - 200, 0, i / 400 - 125);
+            _world.Write(node, model, _bounds.Transform(model), new RenderRange { LodBias = 1f, MaxScale = 1f });
+            ref var instance = ref _world.Instance(node);
+            instance.Set = i & 3;
+            instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows;
+            if (i < Few)
+                _models[i] = Matrix4x4.CreateTranslation(i % 100 - 50, 0, i / 100 - 50);
+        }
+
+        _part = Lens(new Vector3(0, 30, 60));
+        _all = Lens(new Vector3(0, 300, 300));
+        var view = Matrix4x4.CreateLookAt(_part.CameraPosition, Vector3.Zero, Vector3.UnitY);
         _forward = -new Vector3(view.M13, view.M23, view.M33);
-        _lodPixelScale = LodSelection.PixelScale(Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 500f), 1080f);
-        BuildAndSortOpaque10k();
-        BuildAndSortOpaqueWithLod10k();
+        var light = Matrix4x4.CreateLookAt(new Vector3(10, 100, 0), Vector3.Zero, Vector3.UnitY) * Matrix4x4.CreateOrthographicOffCenter(-60, 60, -60, 60, 500, -500);
+        _pass = new ShadowPass { Frustum = new Frustum(light) };
+        CullView();
+        CullViewAllSeen();
+        CullShadowPass();
         BuildAndSortTransparent10k();
     }
 
-    /// <summary>Cull + key + add for every instance, then sort (pipeline → material → mesh).</summary>
-    [Benchmark]
-    public int BuildAndSortOpaque10k()
+    private static CullLens Lens(Vector3 camera)
     {
-        _opaque.Clear();
-        for (var i = 0; i < _nodes.Length; i++)
+        var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 1000f));
+        return new CullLens
         {
-            var node = _nodes[i];
-            if (!node.IsVisibleInTree())
-                continue;
-            var model = node.ModelMatrix;
-            var mirrored = MeshRenderer.Determinant3(model) < 0f;
-            if (!_frustum.Intersects(_bounds.Transform(model)))
-                continue;
-            _opaque.Add(DrawSortKey.Opaque(mirrored ? 2 : 1, i & 3, 1, 0), i);
-        }
-
-        _opaque.Sort();
-        return _opaque.Count;
+            Frustum = new Frustum(Matrix4x4.CreateLookAt(camera, Vector3.Zero, Vector3.UnitY) * projection),
+            CameraPosition = camera,
+            LodPixelScale = LodSelection.PixelScale(projection, 1080f),
+            LodPerspective = true,
+            LodThreshold = 1f,
+            CollectCasters = true,
+        };
     }
 
-    /// <summary>
-    /// <see cref="BuildAndSortOpaque10k"/> with G6.4's level-of-detail selection per instance (distance to the bounds, the
-    /// model's largest scale, the projected error against three levels) and the level in the key. Budget: ≤ 10 % over it.
-    /// </summary>
-    [Benchmark]
-    public int BuildAndSortOpaqueWithLod10k()
-    {
-        _opaque.Clear();
-        for (var i = 0; i < _nodes.Length; i++)
-        {
-            var node = _nodes[i];
-            if (!node.IsVisibleInTree())
-                continue;
-            var model = node.ModelMatrix;
-            var mirrored = MeshRenderer.Determinant3(model) < 0f;
-            var bounds = _bounds.Transform(model);
-            var allowed = LodSelection.AllowedError(_lodPixelScale, true, LodSelection.Distance(_cameraPosition, bounds),
-                LodSelection.MaxScale(model), 1f, node.LodBias);
-            if (!_frustum.Intersects(bounds))
-                continue;
-            _opaque.Add(DrawSortKey.Opaque(mirrored ? 2 : 1, i & 3, 1, 0, LodSelection.Select(_levels, allowed)), i);
-        }
+    /// <summary>A view that sees part of the 100 000: range, casters, frustum, level of detail, batches and their instances.</summary>
+    [Benchmark(Description = "Cull and batch a view, 100k")]
+    public int CullView() => Cull(_part);
 
-        _opaque.Sort();
-        return _opaque.Count;
+    /// <summary>The same with nearly all of them in view: the most instances to write.</summary>
+    [Benchmark(Description = "Cull and batch a view, 100k all seen")]
+    public int CullViewAllSeen() => Cull(_all);
+
+    private int Cull(in CullLens lens)
+    {
+        _culling.CullView(_world, lens);
+        _culling.CopyCasterBounds(ref _slices);
+        var count = _culling.Assign();
+        fixed (ViewInstance* target = _placed)
+            _culling.PlaceView(target, null);
+        _culling.Release();
+        return count;
     }
 
-    /// <summary>The same with transparent keys (view depth, back to front).</summary>
+    /// <summary>One shadow pass (a cascade) over the 100 000, with its instance data.</summary>
+    [Benchmark(Description = "Cull and batch a shadow pass, 100k")]
+    public int CullShadowPass()
+    {
+        _culling.CullCasters(_world, _part, _pass, _slices);
+        for (var i = 0; i < _culling.Batches.Length; i++)
+            if (_culling.Batches[i].Count > 0)
+                _culling.Order(i, (ulong)i);
+        _culling.AssignOrdered(out var count);
+        fixed (MeshInstanceData* target = _instances)
+            _culling.PlaceCasters(target);
+        _culling.Release();
+        return count;
+    }
+
+    /// <summary>Blended draws: cull, depth key, sort back to front.</summary>
     [Benchmark]
     public int BuildAndSortTransparent10k()
     {
         _transparent.Clear();
-        for (var i = 0; i < _nodes.Length; i++)
+        for (var i = 0; i < _models.Length; i++)
         {
-            var bounds = _bounds.Transform(_nodes[i].ModelMatrix);
-            if (!_frustum.Intersects(bounds))
+            var bounds = _bounds.Transform(_models[i]);
+            if (!_part.Frustum.Intersects(bounds))
                 continue;
-            var depth = Vector3.Dot(bounds.Center - _cameraPosition, _forward);
+            var depth = Vector3.Dot(bounds.Center - _part.CameraPosition, _forward);
             _transparent.Add(DrawSortKey.Transparent(0, depth, 1, i & 3), i);
         }
 
@@ -121,17 +128,16 @@ public class MeshDrawListBenchmarks
         return _transparent.Count;
     }
 
-    /// <summary>Writes the sorted list's instance data (what each frame copies into the instance buffer).</summary>
+    /// <summary>Writes placed instances' data (what each frame copies into the instance buffer).</summary>
     [Benchmark]
     public int WriteInstances10k()
     {
-        var count = _opaque.Count;
-        for (var k = 0; k < count; k++)
+        for (var k = 0; k < Few; k++)
         {
-            var node = _nodes[_opaque[k]];
-            _instances[k] = new MeshInstanceData(node.ModelMatrix, node.ObjectId);
+            ref readonly var instance = ref _placed[k];
+            _instances[k] = new MeshInstanceData(instance.Model, instance.ObjectId, instance.DecalMask);
         }
 
-        return count;
+        return Few;
     }
 }
