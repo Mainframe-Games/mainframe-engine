@@ -498,7 +498,8 @@ internal sealed class Animators : IJobChunk
             bones.Set(held ? default : LayerOf(before, before.Clip!.Bones), LayerOf(current, current.Clip.Bones), playing.Blends, playing.FromSnapshot, weight, root);
             bones.Run();
             playing.Pose!.Changed();
-            playing.Pose.SolveGlobals(); // while the pose is in the cache; what comes next reads it, or changes a few bones
+            if (!playing.Pose.HasIk)
+                playing.Pose.SolveGlobals(); // while the pose is in the cache; what comes next reads it, or changes a few bones
         }
 
         if (playing.Targets is { } targets && (current.Clip!.Targets is not null || playing.Blends))

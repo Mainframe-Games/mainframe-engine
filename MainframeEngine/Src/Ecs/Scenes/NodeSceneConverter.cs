@@ -45,6 +45,7 @@ public static class NodeSceneConverter
         Add<AnimationPlayer>(
             static (to, node) => to.Animator(node),
             "Libraries", "RootNode", "Autoplay", "CallbackModeProcess", "PlaybackDefaultBlendTime", "CallbackModeMethod", "SpeedScale", "RootMotionTrack", "RootMotionBone", "RootMotionVertical");
+        Add<TwoBoneIk3D>(static (to, node) => to.Ik(node), "Target", "Pole", "Influence", "UseTargetRotation", "RootBone", "MiddleBone", "EndBone");
         Add<BoneAttachment3D>(static (to, node) => to.Entity(new BoneAttachment(node.BoneName)), "BoneName");
         Add<Camera3D>(
             static (to, node) => to.Entity(CameraView.From(node) with { Priority = node.Current ? 1 : 0 }),
@@ -180,6 +181,7 @@ public static class NodeSceneConverter
         work.Convert(root, default, true);
         work.Skin();
         work.Animate();
+        work.Reach();
         problems = work.Problems;
         numbers = [];
         if (work.Problems.Count > 0)
@@ -319,6 +321,7 @@ public static class NodeSceneConverter
         private readonly HashSet<Node> _done = [];
         private readonly Dictionary<Node, Entity> _entities = [];
         private readonly Dictionary<AnimationPlayer, ResourceHandle<AnimationLibrary>> _libraries = []; // of players in models, which have them already
+        private readonly List<(TwoBoneIk3D Node, Entity Entity)> _iks = [];
         private readonly List<(AnimationPlayer Player, Entity Entity)> _players = [];
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
@@ -350,6 +353,37 @@ public static class NodeSceneConverter
         {
             _players.Add((player, entity));
             Give(entity, new Animator()); // so that another player does not take this entity
+        }
+
+        public void Ik(TwoBoneIk3D node, Entity entity) => _iks.Add((node, entity));
+
+        /// <summary>Gives IK its goals, which may come after it in the scene.</summary>
+        public void Reach()
+        {
+            foreach (var (node, entity) in _iks)
+            {
+                if (node.Parent is not Skeleton3D skeleton || !_entities.TryGetValue(skeleton, out var bones))
+                {
+                    Problem(node, "is not under a skeleton; an IK of entities turns bones");
+                    continue;
+                }
+
+                Give(entity, new BoneIk(bones, node.RootBone, node.MiddleBone, node.EndBone)
+                {
+                    Target = EntityAt(node, node.Target, "Target"),
+                    Pole = node.Pole.IsEmpty ? default : EntityAt(node, node.Pole, "Pole"),
+                    Influence = node.Influence,
+                    TurnsEnd = node.UseTargetRotation,
+                });
+            }
+        }
+
+        private Entity EntityAt(Node node, NodePath path, string property)
+        {
+            if (!path.IsEmpty && node.GetNodeOrNull(path) is { } at && _entities.TryGetValue(at, out var entity) && world.Has<LocalTransform>(entity))
+                return entity;
+            Problem(node, $"its {property} '{path}' is no entity with a place");
+            return default;
         }
 
         private void Give<T>(Entity entity, T component)
@@ -715,6 +749,8 @@ public readonly struct NodeConversion
     public void Problem(string text) => _work.Problem(_node, text);
 
     internal void Skinned(Skeleton3D skeleton, ResourceHandle<Skin> skin) => _work.Skinned(_node, _entity, skeleton, skin);
+
+    internal void Ik(TwoBoneIk3D node) => _work.Ik(node, _entity);
 
     internal void Animator(AnimationPlayer player) => _work.Animator(player, _entity);
 

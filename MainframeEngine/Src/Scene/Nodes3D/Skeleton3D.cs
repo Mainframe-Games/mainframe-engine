@@ -320,19 +320,6 @@ public class Skeleton3D : Node3D
         _pose.SolveGlobals();
     }
 
-    /// <summary>
-    /// The matrices of <paramref name="chain"/>, bones from a root down, each the parent of the next; from <paramref name="first"/>
-    /// on. For a solver on a worker: it checks nothing.
-    /// </summary>
-    internal void SolveChain(ReadOnlySpan<int> chain, int first)
-    {
-        for (var c = first; c < chain.Length; c++)
-            _pose.SolveGlobal(chain[c]);
-    }
-
-    /// <summary>A bone's matrix as last solved, whether or not the pose changed since.</summary>
-    internal ref readonly Matrix4x4 SolvedGlobal(int bone) => ref _pose.SolvedGlobal(bone);
-
     /// <summary>Has a requested pose worked out now, with all others of the tree.</summary>
     internal void FinishPose() => _poseQueue?.Run();
 
