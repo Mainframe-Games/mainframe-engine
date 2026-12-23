@@ -161,7 +161,7 @@ repo's `just forest` runs `Forest Demo.app`).
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
   gates); navigation's async queries run on it; see `docs/engine/jobs.md`
 - `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; used by
-  the render world so far): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
+  the render world and beside the scene tree so far): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
   structural and refused while a query iterates), `Archetype`s of native struct-of-arrays `Chunk`s (16 KB, then 128 KB), `Query` /
   `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
   recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); per-column change ticks per
@@ -170,7 +170,8 @@ repo's `just forest` runs `Forest Demo.app`).
   MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
   `LocalTransform`, `GlobalTransform`, `Parent`; `World.Hierarchy`, the breadth-first index derived from `Parent`;
-  `TransformPropagation`, the end of `Schedule.PostUpdate`); 0 B in steady state; see `docs/engine/ecs.md`
+  `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
+  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity` mirrored by `Scene/NodeEntities.cs`; 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
