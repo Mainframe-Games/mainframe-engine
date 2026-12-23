@@ -18,8 +18,6 @@ public sealed class GameSession : IDisposable
 
     private readonly List<Node> _autoloads = [];
     private readonly List<PackedScene> _autoloadScenes = [];
-    private SceneEntities? _sceneEntities; // of the scene of entities that runs
-    private string? _entityScenePath;
     private EditorLinkLogSink? _linkSink;
     private EditorLinkCrashSink? _crashSink;
     private float _sinceStatus;
@@ -188,11 +186,7 @@ public sealed class GameSession : IDisposable
     {
         try
         {
-            var scene = ResourceLoader.Load<EntityScene>(pathOrUid);
-            _sceneEntities?.Despawn(Tree.World);
-            _sceneEntities = scene.Spawn(Tree.World);
-            _entityScenePath = scene.ResourcePath;
-            Tree.World.SetResource(_sceneEntities);
+            Tree.ChangeSceneToFile(pathOrUid);
             return true;
         }
         catch (Exception e) when (IsLoadError(e))
@@ -469,7 +463,7 @@ public sealed class GameSession : IDisposable
     /// </summary>
     public bool ReloadScene(string? pathOrUid = null)
     {
-        var target = pathOrUid ?? Tree.CurrentScene?.SceneFilePath ?? _entityScenePath ?? StartScene;
+        var target = pathOrUid ?? Tree.CurrentScenePath ?? StartScene;
         if (string.IsNullOrEmpty(target))
         {
             Log.Warning("[Project] Reload scene: no scene to reload.");
@@ -609,7 +603,7 @@ public sealed class GameSession : IDisposable
         link.ReportStatus(new EditorLinkStatus(state, Tree.ProcessFrames, _framesPerSecond, CurrentScenePath()));
     }
 
-    private string CurrentScenePath() => Tree.CurrentScene?.SceneFilePath ?? _entityScenePath ?? string.Empty;
+    private string CurrentScenePath() => Tree.CurrentScenePath ?? string.Empty;
 }
 
 /// <summary>
