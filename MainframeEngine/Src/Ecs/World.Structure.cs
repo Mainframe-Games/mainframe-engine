@@ -275,6 +275,7 @@ public sealed unsafe partial class World
             chunk = AddChunk(archetype);
 
         // A new row is a change to every column of its chunk.
+        _structureVersion++;
         chunk.MarkAll(_changeTick);
         row = chunk.Count++;
         archetype.EntityCount++;
@@ -286,7 +287,7 @@ public sealed unsafe partial class World
     {
         var large = archetype.ChunkCount >= Archetype.SmallChunks;
         if (!(large ? _largePool : _smallPool).TryPop(out var chunk))
-            chunk = new Chunk(large);
+            chunk = new Chunk(_freeChunkIds.TryPop(out var id) ? id : _chunkIdCount++, large);
         if (archetype.ChunkCount == archetype.Chunks.Length)
             Array.Resize(ref archetype.Chunks, archetype.Chunks.Length * 2);
         var layout = large ? archetype.Large : archetype.Small;
@@ -307,6 +308,7 @@ public sealed unsafe partial class World
     /// </summary>
     private void RemoveRow(Chunk chunk, int row)
     {
+        _structureVersion++;
         var archetype = chunk.Archetype;
         var last = archetype.Chunks[archetype.ChunkCount - 1];
         var lastRow = last.Count - 1;
