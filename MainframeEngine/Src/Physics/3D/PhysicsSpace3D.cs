@@ -26,6 +26,9 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
     public bool TransformDirty;
     public bool ShapesDirty;
     public bool InDirtyList;
+
+    /// <summary>A kinematic move that waits for the step (it is in the space's list of them).</summary>
+    public bool MoveWaits;
     public bool Interpolated;
     public bool RenderAtCurrent = true;
     public bool HasTarget;
@@ -259,6 +262,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
     private readonly PhysicsSettings3D _settings;
     private readonly List<BodyRecord3D> _records = [];
     private readonly List<BodyRecord3D> _dirty = [];
+    private readonly List<BodyRecord3D> _waitingMoves = []; // kinematic moves: a query does not go through them again
     private readonly List<BodyRecord3D> _moving = [];
     private readonly List<BodyRecord3D> _areas = [];
     private readonly List<BodyRecord3D> _monitors = [];
@@ -464,7 +468,8 @@ public sealed partial class PhysicsSpace3D : IDisposable
     internal void MarkTransformDirty(BodyRecord3D record)
     {
         record.TransformDirty = true;
-        AddDirty(record);
+        if (!record.MoveWaits || !WaitsForStep(record))
+            AddDirty(record);
     }
 
     internal void MarkShapesDirty(BodyRecord3D record)
@@ -625,36 +630,42 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
     private void FlushBodies(bool stepping)
     {
-        if (_dirty.Count == 0)
-            return;
-        var keep = 0;
         for (var i = 0; i < _dirty.Count; i++)
         {
             var record = _dirty[i];
-            if (record.Removed)
+            if (!record.Removed)
             {
-                record.InDirtyList = false;
-                continue;
-            }
-
-            if (record.ShapesDirty)
-                RebuildShapes(record);
-            if (record.TransformDirty)
-            {
-                if (!stepping && record.Kind is PhysicsBodyKind.Kinematic or PhysicsBodyKind.Character)
+                if (record.ShapesDirty)
+                    RebuildShapes(record);
+                if (record.TransformDirty && (stepping || !WaitsForStep(record)))
                 {
-                    _dirty[keep++] = record; // a kinematic move becomes a velocity at the step
-                    continue;
+                    PushTransform(record);
                 }
-
-                PushTransform(record);
+                else if (record is { TransformDirty: true, MoveWaits: false })
+                {
+                    record.MoveWaits = true;
+                    _waitingMoves.Add(record);
+                }
             }
 
             record.InDirtyList = false;
         }
 
-        _dirty.RemoveRange(keep, _dirty.Count - keep);
+        _dirty.Clear();
+        if (!stepping)
+            return;
+        foreach (var record in _waitingMoves)
+        {
+            record.MoveWaits = false;
+            if (record is { Removed: false, TransformDirty: true })
+                PushTransform(record);
+        }
+
+        _waitingMoves.Clear();
     }
+
+    // A kinematic move becomes a velocity at the step.
+    private static bool WaitsForStep(BodyRecord3D record) => record.Kind is PhysicsBodyKind.Kinematic or PhysicsBodyKind.Character;
 
     internal void FlushForQuery() => Flush(stepping: false);
 
@@ -1416,6 +1427,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
         _monitors.Clear();
         _gravityScaled.Clear();
         _dirty.Clear();
+        _waitingMoves.Clear();
         _shapeOwners.Clear();
         _joints.Clear();
         _dirtyJoints.Clear();

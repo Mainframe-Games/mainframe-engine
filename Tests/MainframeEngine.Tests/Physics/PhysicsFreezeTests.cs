@@ -79,6 +79,22 @@ public sealed class PhysicsFreezeTests : IDisposable
     }
 
     [Fact]
+    public void AMoveThatWaitsForTheStepIsATeleportOnceTheBodyIsDynamicAgain()
+    {
+        var box = _h.AddBox(Vector2.Zero);
+        box.FreezeMode = FreezeMode.Kinematic;
+        box.Freeze = true;
+        _h.Run(2);
+        box.Position = new Vector2(500, 0);
+        Assert.False(_h.Query.RayCast(new Vector2(500, -200), new Vector2(500, 200), out _)); // waits
+        box.Freeze = false;
+        Assert.True(_h.Query.RayCast(new Vector2(500, -200), new Vector2(500, 200), out var hit));
+        Assert.Same(box, hit.Collider);
+        box.Position = new Vector2(900, 0);
+        Assert.True(_h.Query.RayCast(new Vector2(900, -200), new Vector2(900, 200), out _));
+    }
+
+    [Fact]
     public void ChangingTheFreezeModeWhileFrozenSwitchesLiveAndModeIsOverriddenWhileFrozen()
     {
         var box = _h.AddBox(Vector2.Zero, size: 20);

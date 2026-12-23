@@ -24,6 +24,11 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "AnimationBenchmarks.SkeletonPoses10k",
+      "MeanNs": 137000,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "AudioBenchmarks.AttenuationCurvesAllModels",
       "MeanNs": 1171.086,
       "AllocatedBytes": 0
