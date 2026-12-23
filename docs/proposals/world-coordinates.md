@@ -39,7 +39,7 @@ public struct WorldPosition { public WorldCell Cell; public Vector3 Offset; } //
 - **A hierarchy has one cell, its root's.** Propagation copies the cell down and never converts between cells, so it stays
   a plain matrix product. A child far from its root has an offset beyond 32 m, which is fine: a 1 km ship still has
   0.06 mm steps.
-- **Only roots are normalised**, by one system at the start of `PostUpdate`, over chunks whose `LocalTransform` changed. A
+- **Only roots are normalised**, by the propagation at the end of `PostUpdate`, over chunks whose `LocalTransform` changed. A
   root moves to the next cell once its offset passes 40 m, not 32 m, so standing on a border does not flip it every frame.
 - **`WorldCell` is an ordinary column in the main world.** Crossing a border writes 12 bytes. Making it part of the
   archetype would move the whole row, every component of it, each time something walks 64 m.

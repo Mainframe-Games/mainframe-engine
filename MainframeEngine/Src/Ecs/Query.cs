@@ -68,6 +68,16 @@ public sealed class Query
         return new ChunkEnumerator(_world, _matches);
     }
 
+    /// <summary>The archetypes that match now.</summary>
+    internal List<Archetype> Archetypes
+    {
+        get
+        {
+            Refresh();
+            return _matches;
+        }
+    }
+
     internal bool HasFilter(ReadOnlySpan<int> with, ReadOnlySpan<int> without) =>
         with.SequenceEqual(_with) && without.SequenceEqual(_without);
 
