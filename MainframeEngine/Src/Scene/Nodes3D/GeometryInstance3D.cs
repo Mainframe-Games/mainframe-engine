@@ -464,7 +464,7 @@ public class MeshInstance3D : GeometryInstance3D
         state.PreparedFrame = frame;
         Matrix4x4.Invert(ModelMatrix, out var meshInverse);
         var skeletonToMesh = skeleton.ModelMatrix * meshInverse;
-        return state.Update(mesh, Skin, skeleton, skeletonToMesh) ? state : null;
+        return state.Update(mesh, Skin, skeleton.Pose, skeletonToMesh) ? state : null;
     }
 }
 
