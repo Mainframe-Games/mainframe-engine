@@ -361,6 +361,7 @@ public sealed partial class SceneTree
 
         if (_pendingScene is { } replaced && !ReferenceEquals(replaced, scene))
             replaced.Free();
+        DropPendingEntityScene();
         _pendingScene = scene;
     }
 
@@ -370,13 +371,18 @@ public sealed partial class SceneTree
     // Godot's SceneTree::process: _process, the message queue flush, then _flush_scene_change, then timers.
     private void FlushPendingScene()
     {
-        if (_pendingScene is null)
+        if (_pendingScene is null && _pendingEntityScene is null)
             return;
         FlushDeferredCalls();
         if (_pendingScene is { } scene) // (a deferred call may have changed it again)
         {
             _pendingScene = null;
             ChangeSceneNow(scene);
+        }
+        else if (_pendingEntityScene is { } entities)
+        {
+            _pendingEntityScene = null;
+            ChangeSceneNow(entities);
         }
     }
 
@@ -389,10 +395,17 @@ public sealed partial class SceneTree
 
     /// <summary>
     /// Loads a scene by path or UID (<see cref="ResourceLoader"/>) and makes it current. The tree holds the
-    /// loader reference (and so the scene's external resources) until the scene is replaced or unloaded.
+    /// loader reference (and so the scene's external resources) until the scene is replaced or unloaded. A file of
+    /// entities is <see cref="ChangeScene(EntityScene)"/>.
     /// </summary>
     public void ChangeSceneToFile(string pathOrUid)
     {
+        if (ResourceLoader.IsEntityScene(pathOrUid))
+        {
+            ChangeScene(ResourceLoader.Load<EntityScene>(pathOrUid));
+            return;
+        }
+
         var scene = ResourceLoader.Load<PackedScene>(pathOrUid);
         Node root;
         try
@@ -409,7 +422,7 @@ public sealed partial class SceneTree
         _currentSceneResources.Add((root, scene));
     }
 
-    /// <summary>Frees the current scene (and cancels an asynchronous scene change in progress).</summary>
+    /// <summary>Frees the current scene, of nodes or of entities (and cancels an asynchronous scene change in progress).</summary>
     public void UnloadCurrentScene()
     {
         CancelSceneLoad();
@@ -421,6 +434,7 @@ public sealed partial class SceneTree
         CurrentScene?.Free();
         CurrentScene = null;
         ReleaseSceneResources();
+        DespawnEntityScene();
     }
 
     // Loader references taken by ChangeSceneToFile, released once their scene root is gone.
@@ -444,6 +458,7 @@ public sealed partial class SceneTree
         if (_pendingScene is { } pending && !ReferenceEquals(pending, scene))
             pending.Free(); // an immediate change outranks one still waiting for the frame
         _pendingScene = null;
+        DropPendingEntityScene();
         FreeCurrentScene();
         Root.AddChild(scene);
         CurrentScene = scene;
@@ -1229,6 +1244,7 @@ public sealed partial class SceneTree
         CurrentScene = null;
         _pendingScene?.Free();
         _pendingScene = null;
+        DropPendingEntityScene();
         while (Root.ChildCount > 0)
             Root.GetChild(Root.ChildCount - 1).Free();
         FlushDeferred();

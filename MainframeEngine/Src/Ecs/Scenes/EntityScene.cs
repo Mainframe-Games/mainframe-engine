@@ -181,6 +181,9 @@ public sealed class SceneEntities
         _ids = ids;
     }
 
+    /// <summary>Those of no scene: what the world resource is while no scene of entities is current.</summary>
+    internal static SceneEntities None { get; } = new([], [], []);
+
     /// <summary>All of them, in the order of the file. Some may have been despawned since.</summary>
     public ReadOnlySpan<Entity> All => _entities;
 
@@ -197,10 +200,6 @@ public sealed class SceneEntities
     public void Despawn(World world)
     {
         ArgumentNullException.ThrowIfNull(world);
-        foreach (var entity in _entities)
-        {
-            if (world.IsAlive(entity))
-                world.Despawn(entity);
-        }
+        world.Hierarchy.Despawn(_entities);
     }
 }

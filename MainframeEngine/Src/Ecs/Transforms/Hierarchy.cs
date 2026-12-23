@@ -88,6 +88,23 @@ public sealed unsafe class Hierarchy
     {
         _world.ThrowIfIterating();
         Update();
+        DespawnTree(entity);
+    }
+
+    /// <summary>Despawns those of the entities that are still alive, with everything attached to them.</summary>
+    internal void Despawn(ReadOnlySpan<Entity> entities)
+    {
+        _world.ThrowIfIterating();
+        Update(); // once: despawning leaves the index as it was
+        foreach (var entity in entities)
+        {
+            if (_world.IsAlive(entity))
+                DespawnTree(entity);
+        }
+    }
+
+    private void DespawnTree(Entity entity)
+    {
         var slot = SlotOf(entity);
         _world.Despawn(entity);
         if (slot == 0)
@@ -98,7 +115,11 @@ public sealed unsafe class Hierarchy
         while (start < end)
         {
             for (var i = start; i < end; i++)
-                _world.Despawn(_entities[i]);
+            {
+                if (_world.IsAlive(_entities[i]))
+                    _world.Despawn(_entities[i]);
+            }
+
             (start, end) = (_firstChild[start], _firstChild[end]);
         }
     }

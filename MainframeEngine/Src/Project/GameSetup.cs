@@ -51,3 +51,13 @@ public struct GameExit
     /// <param name="code">The process's exit code.</param>
     public void Quit(int code = 0) => Code = code;
 }
+
+/// <summary>
+/// The world resource a system goes to another scene with: <c>static void Play(EventReader&lt;UiAction&gt; actions, ResMut&lt;NextScene&gt; next)</c> sets
+/// <see cref="Path"/>, and the tree changes to it as with <see cref="SceneTree.ChangeSceneToFile"/>, once the process callbacks of the frame, or of the next one, are done.
+/// </summary>
+public struct NextScene
+{
+    /// <summary>The path or UID of the scene to go to, of entities or of nodes; null for staying in this one.</summary>
+    public string? Path;
+}
