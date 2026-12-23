@@ -1,0 +1,179 @@
+using System.Numerics;
+using System.Text;
+using MainframeEngine.Cli;
+using MainframeEngine.Ecs;
+using MainframeEngine.Serialization;
+using MainframeEngine.Tests.Scene;
+
+namespace MainframeEngine.Tests.Ecs;
+
+/// <summary>Scenes of nodes turned into scenes of entities, and <c>mfe scene upgrade</c> (docs/assets/entity-scenes.md#from-nodes).</summary>
+[Collection(nameof(SerialResources))]
+public sealed class NodeSceneConverterTests : IDisposable
+{
+    private readonly string _project = Path.Combine(Path.GetTempPath(), "mf-scene-upgrade", Guid.NewGuid().ToString("N"));
+    private readonly AssetDatabase _previousAssets = AssetDatabase.Current;
+
+    public NodeSceneConverterTests()
+    {
+        Directory.CreateDirectory(Path.Combine(_project, AssetDatabase.ContentFolder));
+        AssetDatabase.Current = new AssetDatabase(_project);
+        ResourceLoader.ClearCache();
+    }
+
+    public void Dispose()
+    {
+        ResourceLoader.ClearCache();
+        AssetDatabase.Current = _previousAssets;
+        Directory.Delete(_project, recursive: true);
+    }
+
+    private static Node3D Room()
+    {
+        var root = new Node3D { Name = "Room", Position = new Vector3(10, 0, 0) };
+        var table = new MeshInstance3D { Name = "Table", Mesh = new BoxMesh { Size = new Vector3(2f) }, Position = Vector3.UnitZ };
+        table.AddChild(new OmniLight3D { Name = "Lamp", Energy = 3f, Range = 4f, Position = Vector3.UnitY });
+        var ball = new RigidBody3D { Name = "Ball", Mass = 7f, Position = new Vector3(0, 5, 0), PhysicsMaterial = new PhysicsMaterial { Bounce = 0.8f } };
+        ball.AddChild(new CollisionShape3D { Name = "Shape", Shape = new SphereShape3D { Radius = 0.25f }, Position = new Vector3(0, 0.5f, 0) });
+        ball.AddChild(new MeshInstance3D { Name = "Look", Mesh = new SphereMesh() });
+        var hidden = new Node3D { Name = "Hidden", Visible = false };
+        hidden.AddChild(new MeshInstance3D { Name = "Ghost", Mesh = new BoxMesh() });
+        foreach (var node in new Node[] { table, ball, hidden, new WorldEnvironment { Name = "Sky", AmbientEnergy = 0.25f }, new Camera3D { Name = "Eye", Fov = 60f, Current = true } })
+            root.AddChild(node);
+        return root;
+    }
+
+    private static void Own(Node root, Node node)
+    {
+        foreach (var child in node.Children)
+        {
+            child.Owner = root;
+            Own(root, child);
+        }
+    }
+
+    private static string Save(Node root, string path)
+    {
+        Own(root, root);
+        return SceneSaver.Save(root, path);
+    }
+
+    [Fact]
+    public void NodesBecomeEntitiesWithTheirComponents()
+    {
+        var scene = NodeSceneConverter.Convert(Room(), out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var entities = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+
+        Assert.Equal(new Vector3(10, 0, 0), world.Read<LocalTransform>(entities["Room"]).Translation);
+        Assert.Equal(entities["Room"], world.Read<Parent>(entities["Table"]).Value);
+        Assert.Equal((3f, 4f), (world.Read<OmniLightSource>(entities["Lamp"]).Energy, world.Read<OmniLightSource>(entities["Lamp"]).Range));
+        Assert.Equal(entities["Table"], world.Read<Parent>(entities["Lamp"]).Value);
+
+        // A body falls by itself: it stands where it was, attached to nothing, and holds its shape.
+        var ball = entities["Ball"];
+        Assert.False(world.Has<Parent>(ball));
+        Assert.Equal(new Vector3(10, 5, 0), world.Read<LocalTransform>(ball).Translation);
+        Assert.Equal((7f, 0.8f, BodyMode.Dynamic), (world.Read<Body3D>(ball).Mass, world.Read<Body3D>(ball).Bounce, world.Read<Body3D>(ball).Mode));
+        Assert.Equal(new Vector3(0, 0.5f, 0), world.Read<Collider3D>(ball).Offset);
+        Assert.True(entities.Find("Shape").IsNull);
+        Assert.Equal(ball, world.Read<Parent>(entities["Look"]).Value);
+
+        Assert.True(world.Read<MeshInstance>(entities["Look"]).Visible);
+        Assert.False(world.Read<MeshInstance>(entities["Ghost"]).Visible);
+        Assert.Equal((60f, 1), (world.Read<CameraView>(entities["Eye"]).Fov, world.Read<CameraView>(entities["Eye"]).Priority));
+        Assert.Equal(0.25f, world.Resource<SceneEnvironment>().AmbientEnergy);
+    }
+
+    [Fact]
+    public void WhatHasNoComponentIsListed()
+    {
+        var root = new Node3D { Name = "Root" };
+        root.AddChild(new Label3D { Name = "Sign" });
+        root.AddChild(new CounterNode { Name = "Count" });
+        root.AddChild(new OmniLight3D { Name = "Off", Visible = false });
+        root.AddChild(new MeshInstance3D { Name = "Wall", Mesh = new BoxMesh(), GIMode = GIMode.Dynamic });
+        root.AddChild(new Timer { Name = "Fuse" });
+        var body = new StaticBody3D { Name = "Body" };
+        body.AddChild(new CollisionShape3D { Name = "A", Shape = new BoxShape3D() });
+        body.AddChild(new CollisionShape3D { Name = "B", Shape = new BoxShape3D(), Scale = new Vector3(2f) });
+        body.AddToGroup("walls", persistent: true);
+        root.AddChild(body);
+
+        Assert.Null(NodeSceneConverter.Convert(root, out var problems));
+        string[] expected =
+        [
+            "Sign (Label3D): there are no components",
+            "Count (CounterNode): there are no components",
+            "Off (OmniLight3D): is hidden",
+            "Wall (MeshInstance3D): GIMode has no place",
+            "Fuse (Timer): a timer without Autostart",
+            "Body (StaticBody3D): is in the group 'walls'",
+            "Body/B (CollisionShape3D): is scaled",
+            "Body (StaticBody3D): has more than one shape",
+        ];
+        Assert.Equal(expected.Length, problems.Count);
+        Assert.All(expected.Zip(problems), static pair => Assert.StartsWith(pair.First, pair.Second, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AGameAddsItsOwnTypes()
+    {
+        NodeSceneConverter.Add<ConvertedNode>(static (to, node) => to.Entity(new EntitySceneTests.SceneHealth { Points = node.Lives }), nameof(ConvertedNode.Lives));
+        var scene = NodeSceneConverter.Convert(new ConvertedNode { Name = "Hero", Lives = 3 }, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        Assert.Equal(3, world.Read<EntitySceneTests.SceneHealth>(scene!.Spawn(world)["Hero"]).Points);
+    }
+
+    private (int Code, string Output) Mfe(params string[] args)
+    {
+        var output = new StringWriter();
+        var code = MfeCli.Run([.. args, "--project", _project], output, output);
+        AssetDatabase.Current.Refresh(createMissingMeta: false);
+        return (code, output.ToString());
+    }
+
+    [Fact]
+    public void TheCommandConvertsAProjectOrNothing()
+    {
+        File.WriteAllText(Path.Combine(_project, ProjectSettings.FileName), """{ "format": 9, "name": "Old" }""");
+        var uid = Save(Room(), "Assets/room.mfscene");
+        var house = new Node3D { Name = "House" };
+        house.AddChild(ResourceLoader.Load<PackedScene>("Assets/room.mfscene").Instantiate());
+        house.GetChild(0).Owner = house;
+        SceneSaver.Save(house, "Assets/house.mfscene");
+        var sign = new Node3D { Name = "Street" };
+        sign.AddChild(new Label3D { Name = "Sign" });
+        Save(sign, "Assets/street.mfscene");
+        var room = File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene"));
+
+        var all = Mfe("scene", "upgrade");
+        Assert.Equal(1, all.Code);
+        Assert.Contains("Sign (Label3D)", all.Output, StringComparison.Ordinal);
+        Assert.Contains("1 of 3 scenes cannot be converted yet. Nothing was written.", all.Output, StringComparison.Ordinal);
+        Assert.Equal(room, File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene")));
+
+        // The room alone would leave the house with a part it cannot use.
+        var one = Mfe("scene", "upgrade", "Assets/room.mfscene");
+        Assert.Equal(1, one.Code);
+        Assert.Contains("is part of Assets/house.mfscene", one.Output, StringComparison.Ordinal);
+
+        Assert.Equal(0, Mfe("scene", "upgrade", "--check", "Assets/room.mfscene", "Assets/house.mfscene").Code);
+        Assert.Equal(room, File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene")));
+        Assert.Equal(0, Mfe("scene", "upgrade", "Assets/room.mfscene", "Assets/house.mfscene").Code);
+        ResourceLoader.ClearCache();
+        Assert.Equal(uid, ResourceLoader.Load<EntityScene>("Assets/room.mfscene").Uid);
+        using var world = new World();
+        Assert.False(ResourceLoader.Load<EntityScene>("Assets/house.mfscene").Spawn(world).Find("Ball").IsNull);
+        Assert.Equal(2, Mfe("scene", "upgrade", "Assets/room.mfscene").Code); // it is one already
+        Assert.Equal(2, Mfe("scene", "downgrade").Code);
+    }
+}
+
+/// <summary>A game's node with a component to become.</summary>
+public sealed class ConvertedNode : Node3D
+{
+    [Export] public int Lives { get; set; }
+}
