@@ -278,6 +278,23 @@ The profiler's settings are `EngineOptions.Profiler` (`ProfilerOptions`: `Record
 [Profiler → Options](../tools/profiler.md#options)). The `--profile*` flags set `RecordFromStart` and grow `HistoryFrames` and
 `EventCapacity` to hold the trace's frames.
 
+### A game of systems
+
+A game without nodes hands `Run` a setup ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)). It is called once, after the input map, the player's settings and the autoloads are in place and before the
+first frame, also with `--headless`:
+
+```csharp
+return GameHost.Run(args, static game =>
+{
+    PlayerSystems.AddSystems(game.Schedules);
+    EnemySystems.AddSystems(game.Schedules);
+    Level.Spawn(game.World);
+}, typeof(PlayerSystems).Assembly);
+```
+
+`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`; with one, the scene starts after the setup.
+Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
+
 ### Async loading and the loading screen (ADR 0183)
 
 The start scene loads asynchronously by default, so the window shows a loading screen from its first frame instead of

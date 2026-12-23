@@ -526,7 +526,11 @@ public sealed partial class SceneTree
             using (EngineMarkers.Process.Auto())
                 RunProcess(processTime);
             if (!Paused && !EditMode)
+            {
                 RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
+                DriftClouds(processTime.DeltaTime);
+            }
+
             ProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(processStart).TotalSeconds;
             using (EngineMarkers.Deferred.Auto())
                 FlushDeferredMaybeGuarded();

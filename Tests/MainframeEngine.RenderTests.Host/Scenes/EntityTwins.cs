@@ -2,7 +2,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
-/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the meshes, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.</summary>
+/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.</summary>
 internal sealed class EntityTwins
 {
     public const string Variable = "RENDER_ENTITIES";
@@ -24,6 +24,9 @@ internal sealed class EntityTwins
             Entity entity = default;
             switch (node)
             {
+                case Camera3D camera:
+                    entity = world.Spawn(place, CameraView.From(camera));
+                    break;
                 case MeshInstance3D mesh:
                     entity = world.Spawn(place, default(GlobalTransform), MeshInstance.From(mesh));
                     if (mesh.VisibilityRangeBegin > 0f || mesh.VisibilityRangeEnd > 0f)
@@ -58,6 +61,12 @@ internal sealed class EntityTwins
             node.Parent!.RemoveChild(node); // the scene may still hold it
         }
 
+        if (tree.Root.World3D.Environment is { } environment)
+        {
+            tree.World.SetResource(environment.Settings);
+            environment.Parent!.RemoveChild(environment);
+        }
+
         if (nodes.Count == 0)
             throw new InvalidOperationException($"{Variable}: the scene has nothing to replace.");
     }
@@ -85,7 +94,7 @@ internal sealed class EntityTwins
     {
         foreach (var child in node.Children)
             Collect(child, into);
-        if (node is Light3D or Decal or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: { IsSkinned: false }, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: { IsSkinned: false }, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
     }
 }

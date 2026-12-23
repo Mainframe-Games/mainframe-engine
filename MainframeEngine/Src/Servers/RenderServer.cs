@@ -272,7 +272,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <paramref name="camera"/>'s <see cref="Camera3D.ShadowQualityLimit"/> when lower. A view only lowers the project's
     /// level: a player's choice stays the ceiling.
     /// </summary>
-    internal static ShadowQuality ViewShadowQuality(ShadowQuality project, Camera3D? camera) =>
+    internal static ShadowQuality ViewShadowQuality(ShadowQuality project, IViewCamera? camera) =>
         camera is not null && camera.ShadowQualityLimit < project ? camera.ShadowQualityLimit : project;
 
     /// <summary>
@@ -699,7 +699,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             return false;
 
         // The view's camera may lower the quality (issue #303); the shadow system changes only when the level does.
-        var quality = ViewShadowQuality(ShadowQuality, view.CameraOverride is null ? view.ActiveCamera3D : null);
+        var quality = ViewShadowQuality(ShadowQuality, view.CameraOverride is null ? view.ViewCamera : null);
         if (quality != _appliedShadowQuality)
         {
             shadows.Apply(ShadowQualitySettings.For(quality));
@@ -763,16 +763,16 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             return;
         var cb = vk.CurrentCommandBuffer;
         using var zone = vk.GpuProfiler.Zone(cb, EngineMarkers.GpuOffscreen); // G10: skies' LUTs, sub-viewports, picking
-        root.World3D.Environment?.PrepareSky(this, cb); // ADR 0154: the physical sky's LUTs, before any pass draws a sky
+        root.World3D.ActiveEnvironment?.PrepareSky(this, cb); // ADR 0154: the physical sky's LUTs, before any pass draws a sky
 
         // Sky lighting first (ADR 0150): every view of a world binds its captured sky, then its reflection probes (ADR 0307).
-        root.World3D.Environment?.UpdateSkyLighting(this, cb);
+        root.World3D.ActiveEnvironment?.UpdateSkyLighting(this, cb);
         UpdateReflectionProbes(vk, cb, root.World3D);
         foreach (var sub in _subViewports)
         {
             if (!ShouldRender(sub)) continue;
-            sub.World3D.Environment?.PrepareSky(this, cb); // the physical sky's LUTs before its capture and its view
-            sub.World3D.Environment?.UpdateSkyLighting(this, cb);
+            sub.World3D.ActiveEnvironment?.PrepareSky(this, cb); // the physical sky's LUTs before its capture and its view
+            sub.World3D.ActiveEnvironment?.UpdateSkyLighting(this, cb);
             UpdateReflectionProbes(vk, cb, sub.World3D);
         }
 
@@ -959,8 +959,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         targets.Ensure(Extent(sub));
         var post = targets.EnsurePost();
-        var world = sub.World3D.Environment?.PostProcessSettings ?? PostProcessSettings.Default;
-        if (sub.CameraOverride is null && sub.ActiveCamera3D?.Attributes is { } attributes)
+        var world = sub.World3D.ActiveEnvironment?.PostProcessSettings ?? PostProcessSettings.Default;
+        if (sub.CameraOverride is null && sub.ViewCamera?.Attributes is { } attributes)
             world = attributes.ApplyTo(world);
         world = world.WithResolvedGlow();
         var contact = ContactShadowSettings.For(PrimaryShadowLight(sub.World3D.Lights),
@@ -968,9 +968,9 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         var settings = new PostEffectSettings(world, sub.AntiAliasing, sub.DebugView, Math.Clamp(sub.TaaSharpness, 0f, 1f))
         {
             ContactShadows = contact,
-            VolumetricFog = (sub.World3D.Environment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality },
+            VolumetricFog = (sub.World3D.ActiveEnvironment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality },
             SsrQuality = WaterSsr,
-            VolumetricClouds = sub.World3D.Environment?.VolumetricCloudSettings(CloudQuality) ?? default,
+            VolumetricClouds = sub.World3D.ActiveEnvironment?.VolumetricCloudSettings(CloudQuality) ?? default,
         };
         post.Settings = settings;
         post.ShadowDescriptors = _shadows;
@@ -1054,9 +1054,9 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             }
 
             host.ContactShadows = ContactShadowSettings.For(PrimaryShadowLight(root.World3D.Lights), _shadows is { ContactShadows: true });
-            host.VolumetricFog = (root.World3D.Environment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality }; // ADR 0171, 0276
+            host.VolumetricFog = (root.World3D.ActiveEnvironment?.VolumetricFogSettings ?? default) with { Quality = VolumetricFogQuality }; // ADR 0171, 0276
             host.SsrQuality = WaterSsr; // ADR 0299: the water tier is the device's SSR tier
-            host.VolumetricClouds = root.World3D.Environment?.VolumetricCloudSettings(CloudQuality) ?? default; // ADR 0297
+            host.VolumetricClouds = root.World3D.ActiveEnvironment?.VolumetricCloudSettings(CloudQuality) ?? default; // ADR 0297
             host.ShadowDescriptors = _shadows;
             needs = host.PostEffects.GetNeeds(host.PostSettings);
         }
@@ -1086,7 +1086,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // The root world's environment for the main view (ADR 0171): while the main view runs the volumetric fog, the analytic
     // fog starts where the march ends; while it runs the Volumetric cloud tier, the sky skips its Layer tier (ADR 0297).
     private static FrameEnvironment MainEnvironment(World3D world, IVulkanContext vk) =>
-        world.Environment?.GetFrameEnvironment(vk is IPostProcessHost { VolumetricFog.Active: true },
+        world.ActiveEnvironment?.GetFrameEnvironment(vk is IPostProcessHost { VolumetricFog.Active: true },
             vk is IPostProcessHost { VolumetricClouds.Active: true }) ?? default;
 
     // The light the shadow planner gives the cascades: the first directional light that casts shadows.
@@ -1104,8 +1104,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // Camera3D.Attributes replaces the environment's CameraAttributes). Struct copies, no allocation.
     private static PostProcessSettings RootPostProcess(SceneViewport root)
     {
-        var post = root.World3D.Environment?.PostProcessSettings ?? PostProcessSettings.Default;
-        if (root.CameraOverride is null && root.ActiveCamera3D?.Attributes is { } attributes)
+        var post = root.World3D.ActiveEnvironment?.PostProcessSettings ?? PostProcessSettings.Default;
+        if (root.CameraOverride is null && root.ViewCamera?.Attributes is { } attributes)
             post = attributes.ApplyTo(post);
         return post.WithResolvedGlow();
     }
@@ -1220,7 +1220,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
                 vk.LightShaftsSun = LightShaftsSun.Compute(camera.ViewMatrix, camera.ProjectionMatrix, -sun.Direction);
             EnsureResources(world);
             vk.Frame.SetView(0, default);
-            vk.Frame.Environment = viewport.IsTreeRoot ? MainEnvironment(world, vk) : world.Environment?.FrameEnvironment ?? default;
+            vk.Frame.Environment = viewport.IsTreeRoot ? MainEnvironment(world, vk) : world.ActiveEnvironment?.FrameEnvironment ?? default;
             BindSkyLighting(vk.Frame, world, _mainDraws);
             vk.Frame.Begin(camera, world.Lights, shadows: true, !viewport.IsTreeRoot || MainDirectLights); // shared set 0: camera + lights, once per frame
             MeshRenderer? meshes = null;
@@ -1255,7 +1255,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     {
         frame.Origin = world.RenderOrigin;
         frame.Decals = draws.Decals;
-        var environment = world.Environment;
+        var environment = world.ActiveEnvironment;
         var maps = environment?.SkyLightingMaps;
         // ADR 0307: with captured reflection probes, binding 2 is their atlas (cube 0 the sky) instead of the sky's cube.
         var reflections = world.ReflectionAtlas is { Count: > 0 } atlas ? atlas : null;
@@ -1359,7 +1359,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     private void DrawWorld(World3D world, ICamera camera, MeshRenderer? meshes, MeshViewDraws draws, CommandBuffer cb,
         RenderTarget target, ref WaterSceneTextures? scene, float exposure, bool afterPost = false)
     {
-        world.Environment?.DrawSky(this, camera);
+        world.ActiveEnvironment?.DrawSky(this, camera);
         var opaqueDrawn = meshes is null;
         var transparentVisuals = false;
         foreach (var visual in world.VisualList)
@@ -1552,7 +1552,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             return overrideCamera;
         }
 
-        if (viewport.ActiveCamera3D is { } camera3D)
+        if (viewport.ViewCamera is { } camera3D)
             return camera3D.SyncRenderCamera(aspect);
         if (viewport.ActiveCamera2D is { } camera2D)
             return camera2D.SyncRenderCamera(new Vector2(extent.Width, extent.Height));

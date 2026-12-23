@@ -65,6 +65,8 @@ public sealed partial class SceneTree
         _entities3D = new NodeEntities<LocalTransform>(_world);
         _entities2D = new NodeEntities<LocalTransform2D>(_world);
         _originChanges = World3D.OriginChanges;
+        _world.SetResource(Input);
+        _world.SetResource(default(GameExit));
         LinkSubtree(Root);
         return _world;
 
@@ -116,8 +118,22 @@ public sealed partial class SceneTree
             return;
         SyncEntities();
         _world!.SetResource(new ScheduleTime { Delta = delta });
-        _schedules.Run(schedule);
+        Input.BeginSystems();
+        try
+        {
+            _schedules.Run(schedule);
+        }
+        finally
+        {
+            Input.EndSystems();
+        }
+
         SyncEntities();
+        ref var exit = ref _world.Resource<GameExit>();
+        if (exit.Code is not { } code)
+            return;
+        exit.Code = null;
+        Quit(code);
     }
 
     /// <summary>The systems that finish the frame's transforms, then the transforms themselves.</summary>
@@ -142,6 +158,13 @@ public sealed partial class SceneTree
             return;
         _lighting ??= new EntityLighting(this, _world);
         _lighting.Gather();
+    }
+
+    // The clouds of an environment that is a resource, which has no node to move them.
+    private void DriftClouds(float delta)
+    {
+        if (_world is not null && _world.HasResource<SceneEnvironment>())
+            _world.Resource<SceneEnvironment>()?.Advance(delta);
     }
 
     // The entities' particles, once the frame's transforms are done: on the CPU now, on the GPU queued for the frame. While the tree is paused they
