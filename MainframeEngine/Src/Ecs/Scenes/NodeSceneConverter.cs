@@ -242,6 +242,9 @@ public static class NodeSceneConverter
         Add<Polygon2D>(
             static (to, node) => to.Drawn(new Drawing(ResourceHandle.Of<CanvasDrawing>(PolygonDrawing.From(node))) { Color = to.Modulate, Visible = to.Visible }),
             "Polygon", "UV", "Color", "VertexColors", "Offset", "Texture", "TextureOffset", "TextureScale", "TextureRotation", "Polygons", "InternalVertexCount");
+        Add<TileMapLayer>(
+            static (to, node) => to.Drawn(new TileLayer(ResourceHandle.Of(TileMap.From(node))) { Color = to.Modulate, Visible = node.Enabled && to.Visible, Collides = node.Enabled && node.CollisionEnabled }),
+            "Enabled", "TileSet", "YSortOrigin", "XDrawOrderReversed", "RenderingQuadrantSize", "CollisionEnabled", "CollisionVisibilityMode", "TileMapData");
         Add<PointLight2D>(
             static (to, node) => to.Entity(CanvasLight.From(node) with { Layer = to.Layer, Enabled = node.Enabled && to.Visible }),
             "Enabled", "Texture", "TextureScale", "Offset", "Color", "Energy", "BlendMode", "RangeItemCullMask", "RangeZMin", "RangeZMax", "ShadowEnabled");

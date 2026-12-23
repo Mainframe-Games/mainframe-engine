@@ -5,7 +5,7 @@ editor [ADR 0226](../../memory/decisions/0226-tile-map-editor.md)). Animated spr
 [Animated sprites](animated-sprites.md).
 
 Godot 4.3's tile maps for the [2D canvas](canvas.md): a `TileSet` resource cuts atlas textures into tiles with collision
-polygons and custom data, and each `TileMapLayer` node paints cells with them. Layers store, draw and collide in chunks,
+polygons and custom data, and each `TileMapLayer` node, or [entity with a `TileLayer`](#entities), paints cells with them. Layers store, draw and collide in chunks,
 draw through the canvas batcher (about one batch per atlas), y-sort row by row with characters, get one static Box2D
 body per chunk, and save one base64 line per chunk.
 
@@ -19,12 +19,14 @@ body per chunk, and save one base64 line per chunk.
 | `TileSetPhysicsLayer`, `TileSetCustomDataLayer` | same | Collision layer, mask and `PhysicsMaterial`; a custom data layer's `Name` and `Type` |
 | `TileSetAtlasSource` | `Tiles/TileSetAtlasSource.cs` | A texture cut by a `SpriteSheetGrid` (`Margins`, `Separation`, `TextureRegionSize`); created `Tiles`; `TileOverrides`; texture padding; `CreateTilesFromOpaqueRegions` |
 | `TileData`, `TileCollisionPolygon` | `Tiles/TileData.cs` | Per tile or alternative: `TextureOrigin`, `Modulate`, `ZIndex`, `YSortOrigin`, `Probability`, `Collision`, `CustomData` (typed cached getters) |
-| `TileMapLayer` | `Tiles/TileMapLayer.cs`, `.Rendering.cs` | The node: cells, chunks, drawing, bodies, coordinates |
+| `TileMap` | `Tiles/TileMap.cs`, `.Rendering.cs` | Resource: cells, chunks, their draw lists, coordinates |
+| `TileMapLayer` | `Tiles/TileMapLayer.cs` | The node: a `TileMap` of its own, and its bodies |
+| `TileLayer` | `Src/Rendering/Canvas/Entities/TileLayer.cs` | The component: shows a `TileMap` |
 | `TileCell` | `Tiles/TileTypes.cs` | Record struct: source id, atlas x/y, alternative (with the transform flags); `Empty` |
 | `TileShape`, `TileCellNeighbor`, `DebugVisibilityMode`, `CustomDataType` | same | Godot's enums |
 | `TileChunk`, `TileMapDataCodec` | `Tiles/` | Internal: a chunk's cells, sub-items and bodies; the saved format |
 | `CanvasSubItem` | `Src/Scene/Canvas/CanvasSubItem.cs` | Internal: a draw list a canvas item owns besides its own |
-| `TileBodies2D`, `TilePolygons` | `Src/Physics/2D/` | A layer's chunk bodies; flip/transpose, full-tile test, convex decomposition (all Box2D calls stay in `Src/Physics`) |
+| `TileBodies2D`, `TileShapes`, `TilePolygons` | `Src/Physics/2D/` | A node's chunk bodies (of entities: `Entities/EntityBodies2D.Tiles.cs`); the merged shapes of a chunk; flip/transpose, full-tile test, convex decomposition (all Box2D calls stay in `Src/Physics`) |
 
 ## `TileSet` and atlas sources
 
@@ -130,6 +132,26 @@ writes an array one element per line when it holds a string longer than 64 chara
 [Scene serialization](../assets/scene-serialization.md#file-format)). Loading decodes with `Convert.FromBase64String` (load-time
 allocation, no reflection).
 
+## Entities
+
+([ADR 0364](../../memory/decisions/0364-tile-maps-are-a-resource.md)) A `TileMap` is what a `TileMapLayer` has inside, as a resource, with the same methods. An entity with a `TileLayer` and a `LocalTransform2D` shows it:
+
+```csharp
+var ground = new TileMap { TileSet = tiles };
+ground.SetCell(new Vector2I(3, 2), sourceId: 0, new Vector2I(1, 0));
+world.Spawn(new LocalTransform2D(), new TileLayer(ResourceHandle.Of(ground)), new DrawOrder { Order = -10 });
+```
+
+`TileLayer` has a `Color`, `Visible` and `Collides`; where it is among what is drawn, its `DrawOrder` says, and material and lights come from a `CanvasLook`, as for [sprites](sprites-of-entities.md). Paint on the map at any time: only the chunks that change are drawn and collided again.
+
+- **Walking behind trees.** With `TileMap.YSortEnabled`, each row is sorted by its height with everything that has `Sort = DepthSort.ByY` and the same `Layer`, `Z` and `Order`.
+- **Collision.** Bodies are static, on the physics layers of the tile set, and belong to the entity: `RayHit2D.Entity`, `ContactBegan` and a character's collisions name it. They follow the entity when it moves, but carry nobody. They are made with the next fixed step.
+- **Which cell was hit.** Bring the hit into the map with the inverse of the entity's transform and ask `GetCoordsForCollision`.
+- **Sharing.** Entities may share a map, and all of them show what is painted on it. A map from a file is the same one for every scene that loads it, so give a level that changes its own with `Duplicate()`.
+- **Drawing** is in `EntityCanvas`: a chunk (or a row) is one of its rows, culled and written on the workers.
+
+A scene file holds a `TileMap` like any resource, with the lines [described above](#serialization-one-base64-line-per-chunk). `mfe scene upgrade` converts `TileMapLayer`; `TileMap.From(node)` does it in code.
+
 ## Editor
 
 ADR 0226. While a 2D tab's selection is a `TileMapLayer` with a `TileSet`:
@@ -204,13 +226,14 @@ chunk and body rebuild, and the shadow repaths). It is in the nav bar's 2D categ
   `Physics/TileBodies2DTests` (merged rectangles, decomposition, rays and point queries reporting the layer,
   `GetCoordsForCollision`, flips, a character sliding along 20 tiles across two chunks, erasing, moving and scaling the
   layer, boxes resting and falling, an area seeing the layer once, no bodies without physics layers, 0 B stepping).
+- **Entities:** `Ecs/TileLayerTests` (vertices of the node, sorting with sprites, painting, shared maps, bodies that rest, stand, move and end, hits and cells, a scene file, 0 B); `EntityLightingTests.AConvertedCanvasLooksTheSame` compares the `tiles` picture with the nodes'.
 - **Editor:** `TilePaintTests` (stamp, Bresenham, rect patterns, bucket contiguous/global/bounds, seeded random scatter,
   Godot's transforms, the shortcut table) and `TileMapEditorTests` (the bar and tabs follow the selection, strokes as one
   undo entry with exact undo/redo, line/rect/bucket, picker, select/copy/paste/delete, shortcuts and Esc, layer switcher
   and highlight, the ghost, TileSet edits undone).
 - **Render:** `tiles` golden (flips and transposes, y-sorted rows with sprites behind and in front), `tiles-seam`
   (no neighbour at zoom 1.37 with linear filtering and padding), `tiles --count 256` allocation gate.
-- **Benchmark:** `TileMapBenchmarks.TileMapLayerFrameBuild` in `baseline.json`.
+- **Benchmark:** `TileMapBenchmarks.TileMapLayerFrameBuild` in `baseline.json`; `TileLayersOfEntities` is the same for entities.
 - **Demo:** `Tiles2DSceneTests`; `SceneFilesTests` covers `tiles_2d`. QA: the editor repo's `readme-screenshots.qa`
   (editor-tilemap, editor-tileset) and `editor-walkthrough.qa` steps.
 

@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 namespace MainframeEngine;
 
 /// <summary>
-/// The saved form of a <see cref="TileMapLayer"/>'s cells: one string per non-empty chunk, sorted by chunk (y, then x),
+/// The saved form of a <see cref="TileMap"/>'s cells: one string per non-empty chunk, sorted by chunk (y, then x),
 /// each the base64 of a little-endian <c>u16</c> format number followed by 12-byte cell records in cell order —
 /// <c>i16 x, i16 y, u16 sourceId, u16 atlasX, u16 atlasY, u16 alternative</c>, the record of Godot 4.3's
 /// <c>tile_map_data</c>, so a Godot importer only has to split by chunk. Same cells, same bytes.
@@ -15,9 +15,9 @@ internal static class TileMapDataCodec
 
     public const int RecordSize = 12;
 
-    public static string[] Encode(TileMapLayer layer)
+    public static string[] Encode(TileMap map)
     {
-        var chunks = layer.Chunks;
+        var chunks = map.Chunks;
         if (chunks.Count == 0)
             return [];
         // Saved order is (y, x) whatever the draw order.
@@ -46,9 +46,9 @@ internal static class TileMapDataCodec
         return result;
     }
 
-    public static void Decode(TileMapLayer layer, string[]? chunks)
+    public static void Decode(TileMap map, string[]? chunks)
     {
-        layer.Clear();
+        map.Clear();
         if (chunks is null)
             return;
         foreach (var text in chunks)
@@ -62,32 +62,32 @@ internal static class TileMapDataCodec
             }
             catch (FormatException)
             {
-                Log.Error($"[TileMapLayer] '{layer.Name}': a TileMapData entry is not base64; skipped.");
+                Log.Error($"[TileMap] {map.Label}: a TileMapData entry is not base64; skipped.");
                 continue;
             }
 
-            DecodeRecords(layer, bytes);
+            DecodeRecords(map, bytes);
         }
     }
 
     /// <summary>
     /// Adds the cells of one blob (a chunk line, or a whole Godot <c>tile_map_data</c> array: format 0 and 1 share the
-    /// record layout) to <paramref name="layer"/>.
+    /// record layout) to <paramref name="map"/>.
     /// </summary>
-    public static void DecodeRecords(TileMapLayer layer, ReadOnlySpan<byte> bytes)
+    public static void DecodeRecords(TileMap map, ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 2)
             return;
         var format = BinaryPrimitives.ReadUInt16LittleEndian(bytes);
         if (format > Format)
         {
-            Log.Error($"[TileMapLayer] '{layer.Name}': tile map data format {format} is newer than this engine's ({Format}); skipped.");
+            Log.Error($"[TileMap] {map.Label}: tile map data format {format} is newer than this engine's ({Format}); skipped.");
             return;
         }
 
         var records = bytes[2..];
         if (records.Length % RecordSize != 0)
-            Log.Warning($"[TileMapLayer] '{layer.Name}': tile map data has {records.Length % RecordSize} trailing bytes; ignored.");
+            Log.Warning($"[TileMap] {map.Label}: tile map data has {records.Length % RecordSize} trailing bytes; ignored.");
         for (var at = 0; at + RecordSize <= records.Length; at += RecordSize)
         {
             var r = records.Slice(at, RecordSize);
@@ -97,7 +97,7 @@ internal static class TileMapDataCodec
             var cell = new TileCell(source == 0xFFFF ? (short)-1 : (short)source, BinaryPrimitives.ReadUInt16LittleEndian(r[6..]),
                 BinaryPrimitives.ReadUInt16LittleEndian(r[8..]), BinaryPrimitives.ReadUInt16LittleEndian(r[10..]));
             if (!cell.IsEmpty)
-                layer.SetCellData(new Vector2I(x, y), cell);
+                map.SetCellData(new Vector2I(x, y), cell);
         }
     }
 

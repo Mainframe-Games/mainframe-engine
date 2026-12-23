@@ -101,7 +101,7 @@ public sealed class TileMapSerializationTests : IDisposable
         Assert.Equal([0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 2, 0, 0, 0], bytes.AsSpan(0, 14).ToArray());
 
         var layer = new TileMapLayer();
-        TileMapDataCodec.DecodeRecords(layer, bytes);
+        TileMapDataCodec.DecodeRecords(layer.Map, bytes);
         Assert.Equal(3, layer.UsedCellCount);
         Assert.Equal(new TileCell(1, new Vector2I(4, 2)), layer.GetCell(Vector2I.Zero));
         Assert.True(layer.IsCellTransposed(new Vector2I(-5, 30)));

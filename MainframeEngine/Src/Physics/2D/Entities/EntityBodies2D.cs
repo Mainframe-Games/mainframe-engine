@@ -59,6 +59,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         public long DrivenAt;
         public bool Attached;
         public bool Character;
+        public bool Tiles; // of a chunk of a TileLayer: not counted, and its entity need not have a Body2D
         public bool StaysAwake; // a kinematic body that moves by its velocity
     }
 
@@ -68,6 +69,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         _space = space;
         _pixelsPerMeter = space.PixelsPerMeter;
         _query = world.Query<Body2D, Collider2D, LocalTransform2D>();
+        _tileLayers = world.Query<TileLayer, LocalTransform2D>();
         _triggers = world.Query<Trigger2D, Collider2D, LocalTransform2D>();
         _characters = world.QueryBuilder().With<Character2D>().With<BodyVelocity2D>().With<Body2D>().With<Collider2D>().With<LocalTransform2D>().Without<Parent>().Build();
         _characterJob = new CharacterJob(this);
@@ -75,7 +77,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     }
 
     /// <summary>The bodies of entities in the space.</summary>
-    public int Count => _count;
+    public int Count => _count + _tileBodies;
 
     /// <summary>Whether a world has any, or a trigger: cheap enough to ask at every step.</summary>
     public static bool AnyIn(World world)
@@ -84,7 +86,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
             return chunk.Count > 0;
         foreach (var chunk in world.Query<Trigger2D, Collider2D, LocalTransform2D>())
             return chunk.Count > 0;
-        return false;
+        return AnyTilesIn(world);
     }
 
     /// <summary>The slot that an entity's body has as its user data. False for a node's body.</summary>
@@ -193,6 +195,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
             TakeBack();
         foreach (var slot in _wereDriven)
             Stop(slot);
+        PushTiles();
         MoveCharacters();
     }
 
@@ -373,13 +376,19 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         SetVelocity(slot, velocity.Linear, velocity.Angular);
     }
 
-    private void Create(in ChunkView chunk, int row, bool attached, bool character)
+    private int TakeSlot()
     {
-        var entity = chunk.Entities[row];
         if (!_free.TryPop(out var slot))
             slot = _slots++;
         if (slot >= _given.Length)
             Array.Resize(ref _given, _given.Length * 2);
+        return slot;
+    }
+
+    private void Create(in ChunkView chunk, int row, bool attached, bool character)
+    {
+        var entity = chunk.Entities[row];
+        var slot = TakeSlot();
         ref var body = ref chunk.Column<Body2D>()[row];
         body.Slot = slot + 1;
         var place = PlaceOf(chunk, row, attached);
@@ -452,11 +461,16 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     private void Remove(int slot)
     {
         _reportingChanged |= _given[slot].Body.ReportsContacts;
+        Destroy(slot);
+        _count--;
+    }
+
+    private void Destroy(int slot)
+    {
         _space.WakeTouching(_given[slot].Id);
         b2DestroyBody(_given[slot].Id);
         _given[slot] = default;
         _free.Push(slot);
-        _count--;
     }
 
     private void TakeBack()
@@ -464,7 +478,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         for (var slot = 0; slot < _slots; slot++)
         {
             var entity = _given[slot].Entity;
-            if (entity.IsNull)
+            if (entity.IsNull || _given[slot].Tiles)
                 continue;
             if (!_world.IsAlive(entity) || !_world.Has<Collider2D>(entity) || !_world.Has<LocalTransform2D>(entity) ||
                 !_world.TryGet<Body2D>(entity, out var body) || body.Slot != slot + 1)
@@ -626,6 +640,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     /// <summary>Adds the outlines of the colliders to <paramref name="lines"/>.</summary>
     public void DrawDebug(DebugLines lines, Vector4 still, Vector4 dynamic, Vector4 sleeping, Vector4 kinematic)
     {
+        DrawTiles(lines, still);
         foreach (var chunk in _query)
         {
             var bodies = chunk.ReadColumn<Body2D>();

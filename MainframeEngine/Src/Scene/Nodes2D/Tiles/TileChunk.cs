@@ -1,7 +1,7 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// A square block of a <see cref="TileMapLayer"/>'s cells (<see cref="TileMapLayer.RenderingQuadrantSize"/> on a side,
+/// A square block of a <see cref="TileMap"/>'s cells (<see cref="TileMap.RenderingQuadrantSize"/> on a side,
 /// Godot's rendering quadrant): its cells, its draw sub-items (one per z, or one per row and y-sort origin when the
 /// layer is y-sorted) and its static bodies (one per physics layer with shapes).
 /// </summary>
@@ -30,6 +30,9 @@ internal sealed class TileChunk
     /// <summary>The cell at the top-left corner of the chunk.</summary>
     public Vector2I Origin => new(Coords.X * Size, Coords.Y * Size);
 
+    /// <summary>The map's <see cref="TileMap.Version"/> when its cells, or what they show, last changed.</summary>
+    public int Version;
+
     /// <summary>Queued for a draw rebuild (in the layer's pending list).</summary>
     public bool RenderDirty;
 
@@ -41,7 +44,7 @@ internal sealed class TileChunk
     /// <summary>Sub-items kept for the next rebuild (no allocation while painting).</summary>
     public readonly List<CanvasSubItem> SparePool = [];
 
-    /// <summary>The chunk's static bodies (Src/Physics/2D, <c>TileBodies2D</c>); null without collision.</summary>
+    /// <summary>The chunk's static bodies of a node's map (Src/Physics/2D, <c>TileBodies2D</c>); null without collision.</summary>
     public List<BodyRecord2D?>? Bodies;
 
     /// <summary>Queued for a body rebuild.</summary>
