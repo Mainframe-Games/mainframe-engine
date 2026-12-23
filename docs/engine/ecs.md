@@ -15,7 +15,7 @@ tree is unchanged.
 | `World`, entities, archetypes, chunks, queries | built (this page) |
 | `Commands` buffers and change ticks | built (this page) |
 | `[System]` generator, world resources, `Schedules` on a fixed job graph | built (this page, [Jobs](jobs.md)) |
-| Benchmarks against Friflo and Arch on the M5 ([#359](https://github.com/Mainframe-Games/mainframe-engine/issues/359)) | not run |
+| Benchmarks against Friflo and Arch on the M5 ([#359](https://github.com/Mainframe-Games/mainframe-engine/issues/359)) | done: 2.0 keeps this ECS ([comparison](ecs-comparison.md)) |
 | Analyzers, 0 B benchmarks and the NativeAOT smoke ([#360](https://github.com/Mainframe-Games/mainframe-engine/issues/360)) | built (this page) |
 
 ## From code

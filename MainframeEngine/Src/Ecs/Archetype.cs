@@ -43,9 +43,9 @@ internal sealed unsafe class Chunk
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MarkAll(uint tick)
     {
-        // Runs for every row added or moved. Ticks holds at least 8, so up to 8 columns are one store.
+        // Runs for every row added or moved. Ticks holds at least 8, and more only for more columns.
         var ticks = Ticks;
-        if (Archetype.Ids.Length <= 8)
+        if (ticks.Length <= 8)
             Vector256.Create(tick).CopyTo(ticks);
         else
             ticks.AsSpan().Fill(tick);
@@ -62,19 +62,49 @@ internal sealed unsafe class Chunk
     public static void FreeMemory(byte* data) => NativeMemory.AlignedFree(data);
 }
 
-/// <summary>One column to copy when a row moves: its number in both archetypes, and its bytes per entity.</summary>
-internal readonly record struct ColumnCopy(int Source, int Target, int Size);
+/// <summary>One column to copy when a row moves: where it starts in both chunks, and its bytes per entity.</summary>
+internal readonly record struct ColumnCopy(int SourceOffset, int TargetOffset, int Size);
+
+/// <summary>
+/// The columns to copy when a row moves from one archetype to another, listed for each pair of chunk sizes, so that a
+/// move looks nothing up per column.
+/// </summary>
+internal readonly struct RowCopies(Archetype source, Archetype target)
+{
+    private readonly ColumnCopy[] _smallToSmall = List(source, source.Small, target, target.Small);
+    private readonly ColumnCopy[] _smallToLarge = List(source, source.Small, target, target.Large);
+    private readonly ColumnCopy[] _largeToSmall = List(source, source.Large, target, target.Small);
+    private readonly ColumnCopy[] _largeToLarge = List(source, source.Large, target, target.Large);
+
+    public ColumnCopy[] Between(Chunk source, Chunk target) => source.IsLarge
+        ? target.IsLarge ? _largeToLarge : _largeToSmall
+        : target.IsLarge ? _smallToLarge : _smallToSmall;
+
+    /// <summary>The columns with data that both archetypes have.</summary>
+    private static ColumnCopy[] List(Archetype source, in ChunkLayout from, Archetype target, in ChunkLayout to)
+    {
+        var copies = new List<ColumnCopy>(source.Ids.Length);
+        for (var column = 0; column < source.Ids.Length; column++)
+        {
+            var other = target.ColumnOf(source.Ids[column]);
+            if (other >= 0 && source.Sizes[column] > 0)
+                copies.Add(new ColumnCopy(from.Offsets[column], to.Offsets[other], source.Sizes[column]));
+        }
+
+        return [.. copies];
+    }
+}
 
 /// <summary>How one archetype fills a chunk of one size.</summary>
 internal readonly record struct ChunkLayout(int Capacity, int[] Offsets);
 
 /// <summary>The step from one archetype to the one with a component more or less, worked out once.</summary>
-internal sealed class ArchetypeEdge(Archetype target, ColumnCopy[] copies)
+internal sealed class ArchetypeEdge(Archetype target, RowCopies copies)
 {
     public readonly Archetype Target = target;
 
     /// <summary>The columns both archetypes have; tags left out.</summary>
-    public readonly ColumnCopy[] Copies = copies;
+    public readonly RowCopies Copies = copies;
 }
 
 /// <summary>
@@ -98,7 +128,7 @@ internal sealed class Archetype
     public readonly ChunkLayout Large;
 
     /// <summary>The columns with data, each onto itself: what filling a freed row from another row copies.</summary>
-    public readonly ColumnCopy[] RowCopies;
+    public readonly RowCopies RowCopies;
 
     /// <summary>One bit per component id.</summary>
     public readonly ulong[] Mask;
@@ -147,7 +177,7 @@ internal sealed class Archetype
 
         // Columns of a large chunk start on a cache line, which costs it next to nothing.
         Large = Layout(Chunk.LargeBytes, bytesPerEntity, Chunk.MemoryAlignment);
-        RowCopies = CopiesTo(this);
+        RowCopies = new RowCopies(this, this);
     }
 
     /// <summary>The column of component <paramref name="id"/>, or -1 when the archetype does not have it.</summary>
@@ -181,23 +211,9 @@ internal sealed class Archetype
     {
         if (id >= edges.Length)
             Array.Resize(ref edges, Math.Max(id + 1, edges.Length * 2));
-        var edge = new ArchetypeEdge(target, CopiesTo(target));
+        var edge = new ArchetypeEdge(target, new RowCopies(this, target));
         edges[id] = edge;
         return edge;
-    }
-
-    /// <summary>The columns with data that this archetype and <paramref name="target"/> share.</summary>
-    private ColumnCopy[] CopiesTo(Archetype target)
-    {
-        var copies = new List<ColumnCopy>(Ids.Length);
-        for (var column = 0; column < Ids.Length; column++)
-        {
-            var other = target.ColumnOf(Ids[column]);
-            if (other >= 0 && Sizes[column] > 0)
-                copies.Add(new ColumnCopy(column, other, Sizes[column]));
-        }
-
-        return [.. copies];
     }
 
     /// <summary>As many entities as fit in <paramref name="bytes"/>, with every column aligned to at least <paramref name="alignment"/>.</summary>

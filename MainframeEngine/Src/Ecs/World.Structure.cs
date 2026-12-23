@@ -94,10 +94,11 @@ public sealed unsafe partial class World
         ref var record = ref Record(entity);
         var id = ComponentType<T>.Id;
         var source = record.Chunk!.Archetype;
-        if (!source.Has(id))
+        var edge = source.GetWithAdded(id); // there is one only when the archetype does not have the component
+        if (edge is not null || !source.Has(id))
         {
             ThrowIfIterating();
-            Move(ref record, source.GetWithAdded(id) ?? LinkWithAdded(source, id));
+            Move(ref record, edge ?? LinkWithAdded(source, id));
             SetNew(record.Chunk!, record.Row, value);
             return;
         }
@@ -113,11 +114,12 @@ public sealed unsafe partial class World
         ref var record = ref Record(entity);
         var id = ComponentType<T>.Id;
         var source = record.Chunk!.Archetype;
-        if (!source.Has(id))
+        var edge = source.GetWithRemoved(id); // there is one only when the archetype has the component
+        if (edge is null && !source.Has(id))
             return false;
 
         ThrowIfIterating();
-        Move(ref record, source.GetWithRemoved(id) ?? LinkWithRemoved(source, id));
+        Move(ref record, edge ?? LinkWithRemoved(source, id));
         return true;
     }
 
@@ -204,7 +206,7 @@ public sealed unsafe partial class World
         var sourceRow = record.Row;
         var targetChunk = AddRow(edge.Target, out var targetRow);
         targetChunk.Entities[targetRow] = sourceChunk.Entities[sourceRow];
-        CopyRow(edge.Copies, sourceChunk, sourceRow, targetChunk, targetRow);
+        CopyRow(edge.Copies.Between(sourceChunk, targetChunk), sourceChunk, sourceRow, targetChunk, targetRow);
         RemoveRow(sourceChunk, sourceRow);
         record.Chunk = targetChunk;
         record.Row = targetRow;
@@ -213,13 +215,11 @@ public sealed unsafe partial class World
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void CopyRow(ColumnCopy[] copies, Chunk source, int sourceRow, Chunk target, int targetRow)
     {
-        var sourceOffsets = source.Offsets;
-        var targetOffsets = target.Offsets;
         foreach (ref readonly var copy in copies.AsSpan())
         {
             var size = copy.Size;
-            var from = source.Data + sourceOffsets[copy.Source] + (sourceRow * size);
-            var to = target.Data + targetOffsets[copy.Target] + (targetRow * size);
+            var from = source.Data + copy.SourceOffset + (sourceRow * size);
+            var to = target.Data + copy.TargetOffset + (targetRow * size);
 
             // A block copy of a size the JIT cannot see is a call: spare the common small components that.
             switch (size)
@@ -290,7 +290,7 @@ public sealed unsafe partial class World
         {
             var moved = last.Entities[lastRow];
             chunk.Entities[row] = moved;
-            CopyRow(archetype.RowCopies, last, lastRow, chunk, row);
+            CopyRow(archetype.RowCopies.Between(last, chunk), last, lastRow, chunk, row);
 
             ref var movedRecord = ref _records[moved.Index];
             movedRecord.Chunk = chunk;

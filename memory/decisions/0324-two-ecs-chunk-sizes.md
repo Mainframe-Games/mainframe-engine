@@ -28,4 +28,5 @@ out by hand, showed the cause: at 1M rows, 128 KB chunks took 33 to 36% less tim
 ## Consequences
 
 - A change tick covers up to 128 KB of rows, so `[Changed]` skips less in large archetypes.
-- A row's address no longer follows from one layout per archetype: moves read the column offsets from the chunk.
+- A row's address no longer follows from one layout per archetype. Moves use a list of columns made for each pair of chunk
+  sizes; looking the offsets up per column cost removing a component about 10%.

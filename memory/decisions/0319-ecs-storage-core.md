@@ -1,7 +1,7 @@
 # ADR 0319 — The ECS storage core: native 16 KB chunks, archetypes by component set
 
 - **Date:** 2026-12-22
-- **Status:** accepted for phase 0; the in-house-or-Friflo decision stays with the spike (#359)
+- **Status:** accepted for phase 0; 2.0 keeps this core (ADR 0322)
 - **Docs:** docs/engine/ecs.md, docs/proposals/ecs-migration.md
 
 ## Context
