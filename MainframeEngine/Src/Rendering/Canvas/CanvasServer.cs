@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The 2D canvas server (Godot's <c>RendererCanvasCull</c> + the viewport's canvas pass; docs/design/canvas.md, ADR 0111).
+/// The 2D canvas server (Godot's <c>RendererCanvasCull</c> + the viewport's canvas pass; docs/2d/canvas.md, ADR 0111).
 /// Each frame, after the tree's process step: runs the queued <see cref="CanvasItem"/> draws, then culls and orders the
 /// root viewport's canvases — the root canvas (layer 0) and every visible <see cref="CanvasLayer"/>, by layer — into one
 /// <see cref="CanvasFrame"/> in target pixels. The renderer (<see cref="VulkanCanvasRenderer"/>) draws that frame into an

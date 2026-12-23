@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Render on demand (<see cref="EngineOptions.RenderOnDemand"/>, <c>docs/design/engine-lifecycle.md#render-on-demand</c>):
+/// Render on demand (<see cref="EngineOptions.RenderOnDemand"/>, <c>docs/engine/engine-lifecycle.md#render-on-demand</c>):
 /// while <see cref="OnDemand"/> is on, the engine blocks on window events between frames unless something asked for a
 /// frame here. Every member is thread-safe and allocation-free; a request from another thread wakes the blocked loop.
 /// </summary>

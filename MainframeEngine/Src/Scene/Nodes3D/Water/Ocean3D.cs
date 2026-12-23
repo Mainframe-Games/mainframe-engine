@@ -101,7 +101,7 @@ public class Ocean3D : Node3D, IWaterBody3D
     /// <summary>The material drawn: <see cref="Material"/> or <see cref="DefaultMaterial"/>.</summary>
     public WaterMaterial3D EffectiveMaterial => Material ?? DefaultMaterial;
 
-    /// <summary>A new material with the ocean's defaults (the "ocean default" column of docs/design/water.md).</summary>
+    /// <summary>A new material with the ocean's defaults (the "ocean default" column of docs/worlds/water.md).</summary>
     public static WaterMaterial3D CreateDefaultMaterial() => new()
     {
         ResourceName = "Ocean (default)",

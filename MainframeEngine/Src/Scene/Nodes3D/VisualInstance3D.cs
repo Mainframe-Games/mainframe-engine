@@ -24,7 +24,15 @@ public abstract class VisualInstance3D : Node3D, IRenderResourceOwner
 
     /// <summary>Whether the node is drawn into shadow maps.</summary>
     [Export]
-    public bool CastShadows { get; set; } = true;
+    public bool CastShadows
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    } = true;
 
     /// <summary>Draw order within the world: lower first; equal priorities draw in tree-entry order.</summary>
     [Export]
@@ -63,6 +71,11 @@ public abstract class VisualInstance3D : Node3D, IRenderResourceOwner
     /// view image and the scene depth, read-only), when <see cref="DrawsAfterPost"/>.
     /// </summary>
     internal virtual void DrawAfterPost(ICamera camera, RenderPass renderPass)
+    {
+    }
+
+    /// <summary>A property the renderer keeps a copy of changed (<see cref="GeometryInstance3D"/>).</summary>
+    private protected virtual void MarkRenderDirty()
     {
     }
 

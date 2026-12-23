@@ -1,8 +1,10 @@
 # Mainframe Engine — Documentation
 
-Design documentation for Mainframe Engine. The **current-state** docs describe the engine exactly as
-it exists in the code today (including its known bugs). The **future** docs are design proposals for
-work that has not started yet. [`milestones.md`](milestones.md) ties the two together.
+How Mainframe Engine works, one folder per part of the engine: open [Audio](audio/README.md),
+[Rendering](rendering/README.md) or [Physics](physics/README.md) to see how the engine handles it. Each area starts
+with an overview and links to its pages, which describe the engine exactly as it exists in the code today (including
+its known bugs). [Proposals](#proposals) are designs for work that is not built yet. [`milestones.md`](milestones.md)
+ties the two together.
 
 > Status: M0–M10 complete (v1.0.0 line, 2026-10-05); M11–M13 are proposals. When code changes, update the matching
 > doc and its *Known issues* section in the same commit.
@@ -13,49 +15,62 @@ work that has not started yet. [`milestones.md`](milestones.md) ties the two tog
 |---|---|
 | [Getting started](getting-started.md) | Install the editor, build from source, make a game, a tour of the code, tests and releases |
 | [Milestones](milestones.md) | Roadmap: what is done ✅, what is next, links to every design doc |
-| [Architecture overview](design/architecture-overview.md) | Layers, assemblies, dependencies, who owns what |
-| [Engine lifecycle](design/engine-lifecycle.md) | Startup, the per-frame loop, shutdown |
+| [Architecture overview](engine/architecture-overview.md) | Layers, assemblies, dependencies, who owns what |
+| [Engine lifecycle](engine/engine-lifecycle.md) | Startup, the per-frame loop, shutdown |
 
-## Current-state design docs
+## Areas
 
-| Area | Doc |
+Every area is a folder with a `README.md` (its overview) and one page per topic.
+
+| Area | What is in it |
 |---|---|
-| Build & release | [Build & platforms](design/build-and-platforms.md) · [Release & versioning](design/release.md) · [Distribution via NuGet](design/distribution-nuget.md) (the `MainframeEngine` package) · [Future: mobile (M12)](design/future/mobile.md) · [Future: consoles](design/future/consoles.md) |
-| Core | [Engine lifecycle](design/engine-lifecycle.md) · [Scene graph & nodes](design/scene-graph-and-nodes.md) · [Scene serialization](design/scene-serialization.md) · [Animation and skinning](design/animation.md) · [Physics](design/physics.md) · [Localization](design/localization.md) · [Demo](design/demo.md) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) (G8d showcase) |
-| Games & editor | [Projects & GameHost](design/project-and-gamehost.md) (`project.mfproj`, `GameHost`, editor link, code reload, `mfgame` template) · the editor lives in [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) with its own docs |
-| Rendering | [Vulkan renderer](design/vulkan-renderer.md) · [2D canvas](design/canvas.md) · [GPU resources](design/gpu-resources.md) · [Materials & meshes](design/materials-and-meshes.md) · [Asset pipeline](design/asset-pipeline.md) · [Color pipeline](design/color-pipeline.md) · [Post-processing](design/post-processing.md) · [Shadow system](design/shadow-system.md) · [Lighting](design/lighting.md) · [Sky](design/sky.md) · [Clouds](design/clouds.md) · [Spine](design/spine.md) · [Scene grid](design/scene-grid.md) · [Cameras & input](design/cameras-and-input.md) · [Shaders](design/shaders.md) · [Compute](design/compute.md) · [Coordinate conventions](design/coordinate-conventions.md) |
-| UI | [Game UI (RmlUi)](design/game-ui.md) · [Native libraries](design/natives.md) |
-| Tooling | [Developer overlay & gizmos](design/dev-overlay.md) · [Testing](design/testing.md) · [Docs site](design/docs-site.md) (`just docs`, GitHub Pages) |
-| Audio | [Audio](design/audio.md) |
-| Recording | [Gameplay recording](design/recording.md) (`--record`, the `.mfcap.json` sidecar) |
-| Online | [Networking](design/networking.md) · [Steamworks](design/steamworks.md) |
+| [2D](2d/README.md) | The canvas, sprites, tile maps and Spine |
+| [Animation](animation/README.md) | Clips, skinning, humanoid rigs, procedural locomotion and motion matching |
+| [Assets](assets/README.md) | Importers, scene and resource files, packs and texture compression |
+| [Audio](audio/README.md) | The audio server, buses, audio nodes and adaptive music |
+| [Engine core](engine/README.md) | Architecture, the frame loop, nodes and the scene tree, projects and jobs |
+| [Export and platforms](export/README.md) | Exporting games, the NuGet package, native libraries, builds and releases |
+| [Input](input/README.md) | Input events, actions and cameras |
+| [Localization](localization/README.md) | Translations, catalogs and the `mf-l10n` tool |
+| [Math](math/README.md) | Value types and the coordinate, depth and colour conventions |
+| [Navigation](navigation/README.md) | Pathfinding on grids and navigation meshes, agents, avoidance and paths |
+| [Networking](networking/README.md) | Messages, transports, replication, RPCs and Steam |
+| [Physics](physics/README.md) | 2D and 3D bodies, shapes, queries, joints and ragdolls |
+| [Rendering](rendering/README.md) | The Vulkan renderer, materials, lighting, shadows, sky, post-processing and particles |
+| [Shaders](shaders/README.md) | Slang shaders, surface shaders and compute |
+| [Tools and debugging](tools/README.md) | The developer overlay, profiler, recording, crash reports, testing and the Demo |
+| [Upgrading](upgrade/README.md) | Moving a game to the next engine version: `mfe upgrade`, the 2.0 guide and its `MF2xxx` diagnostics |
+| [User interface](ui/README.md) | Game UI with RmlUi and UI in the 3D world |
+| [Terrain and worlds](worlds/README.md) | Terrain, water and procedural trees |
 
-## Future design proposals
+## Proposals
 
-Located in [`design/future/`](design/future/). Each one has: Problem · Goals / Non-goals ·
+Located in [`proposals/`](proposals/); each area's overview lists the ones that belong to it. Each one has: Problem · Goals / Non-goals ·
 Proposed design · Diagram · Task list · Open questions. See [milestones.md](milestones.md) for order.
 
 | Proposal | Milestone |
 |---|---|
-| [Rendering backend abstraction (D3D12, WebGPU)](design/future/rendering-backend-abstraction.md) | M11 |
-| [Mobile core (Android + iOS)](design/future/mobile.md): platform layer, lifecycle and safe areas, TBDR rendering and quality tiers, touch/gestures/virtual controls, ASTC/KTX2 asset cooking, AOT and size budgets, editor deploy and live preview, store pipeline | M12 |
-| [Mobile platform services](design/future/mobile-services.md): IAP, achievements/leaderboards/cloud saves, consent + ads, notifications, analytics/crash reporting via `mfplatform` shims | M13 |
-| [Consoles (PS5 + Xbox Series)](design/future/consoles.md): public readiness (M11 shaped for D3D12 and a console API, NativeAOT, platform seams, console-ready checklist), private ports after program access | — |
-| [Terrain](design/future/terrain.md): `Terrain3D`, Faceted and Realistic profiles, Terrain dock, `MultiMesh` scatter | G8a |
-| [Procedural trees](design/procedural-trees.md): Ez Tree port, LowPoly and Realistic styles, wind, impostors | G8b |
-| [Water](design/future/water.md): ponds and lakes, `River3D` streams, `WaterMaterial3D`, open ocean G8c.12 | G8c |
-| [Forest visual quality](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#visual-quality-g8e): the Unreal look in eight phases (probe GI, shadows, volumetrics, post, Ez Tree foliage, water, art, upscaling) | G8e |
-| [2D skeletal animation](design/future/skeleton-2d.md): engine-owned Spine-style rigs and clips, compute skinning, Spine JSON import · [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) (editor repo) · [Animation graph](design/future/animation-graph.md) | G17 |
+| [Rendering backend abstraction (D3D12, WebGPU)](proposals/rendering-backend-abstraction.md) | M11 |
+| [Mobile core (Android + iOS)](proposals/mobile.md): platform layer, lifecycle and safe areas, TBDR rendering and quality tiers, touch/gestures/virtual controls, ASTC/KTX2 asset cooking, AOT and size budgets, editor deploy and live preview, store pipeline | M12 |
+| [Mobile platform services](proposals/mobile-services.md): IAP, achievements/leaderboards/cloud saves, consent + ads, notifications, analytics/crash reporting via `mfplatform` shims | M13 |
+| [Consoles (PS5 + Xbox Series)](proposals/consoles.md): public readiness (M11 shaped for D3D12 and a console API, NativeAOT, platform seams, console-ready checklist), private ports after program access | — |
+| [Terrain](proposals/terrain.md): `Terrain3D`, Faceted and Realistic profiles, Terrain dock, `MultiMesh` scatter | G8a |
+| [Procedural trees](worlds/procedural-trees.md): Ez Tree port, LowPoly and Realistic styles, wind, impostors | G8b |
+| [Water](proposals/water.md): ponds and lakes, `River3D` streams, `WaterMaterial3D`, open ocean G8c.12 | G8c |
+| [Forest visual quality](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#visual-quality-g8e): the Unreal look in eight phases (probe GI, shadows, volumetrics, post, Ez Tree foliage, water, art, upscaling) | G8e |
+| [2D skeletal animation](proposals/skeleton-2d.md): engine-owned Spine-style rigs and clips, compute skinning, Spine JSON import · [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) (editor repo) · [Animation graph](proposals/animation-graph.md) | G17 |
 
 ## Conventions
 
-- **One topic per file.** Cross-link instead of duplicating.
+- **One topic per file, in the folder of its engine area.** Cross-link instead of duplicating. A new page is added to
+  its area's `README.md`; a new area is a new folder with a `README.md` (the [docs site](tools/docs-site.md) gives it a
+  sidebar section).
 - **Diagrams:** Mermaid for graphs embedded in markdown (sequence, class, flow, gantt).
   SVG in [`images/`](images/) for detailed graphics (memory layouts, descriptor tables, timelines,
   coordinate spaces). SVGs carry an opaque light background so they read on dark themes too. In a
   `sequenceDiagram`, write `#59;` for a `;` in message text (a bare `;` ends the statement).
 - **Source links** are relative (`../../MainframeEngine/Src/...`) so they work on GitHub and in IDEs; the
-  [docs site](design/docs-site.md) rewrites them to GitHub URLs.
+  [docs site](tools/docs-site.md) rewrites them to GitHub URLs.
 - **Known issues** cite `file:line` at the snapshot commit. Issues found by reading code but not
   reproduced at runtime are marked *(inferred)*.
 - **Status legend** (milestones): ✅ done · 🚧 in progress · ⬜ planned.

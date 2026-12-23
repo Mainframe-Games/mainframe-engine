@@ -13,7 +13,7 @@ namespace MainframeEngine;
 /// <remarks>
 /// Layers are ordinary canvas items: z index, modulate, material, visibility and y-sort come from
 /// <see cref="CanvasItem"/>, and several layers are siblings. Painting allocates only when a chunk is created or a
-/// draw list grows; an unchanged layer costs a bounds test per chunk per frame. See docs/design/tile-maps.md.
+/// draw list grows; an unchanged layer costs a bounds test per chunk per frame. See docs/2d/tile-maps.md.
 /// </remarks>
 [EditorIcon("grid-pattern", Family = EditorIconFamily.Space2D)]
 public partial class TileMapLayer : Node2D

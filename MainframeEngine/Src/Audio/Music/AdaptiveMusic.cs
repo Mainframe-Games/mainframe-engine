@@ -7,7 +7,7 @@ namespace MainframeEngine;
 /// Baked adaptive music (<c>.mfmusic</c>): the manifest the editor's Bake writes, compiled into a <see cref="MusicPlan"/>,
 /// plus its stems. Play it with an <see cref="AdaptiveMusicPlayer"/> node (or an <see cref="AdaptiveMusicInstance"/>).
 /// Loaded through <see cref="ResourceLoader"/> by <see cref="AdaptiveMusicImporter"/>, so an <c>[Export] AdaptiveMusic</c>
-/// property references it by its <c>mus_</c> UID. See docs/design/adaptive-music.md.
+/// property references it by its <c>mus_</c> UID. See docs/audio/adaptive-music.md.
 /// </summary>
 /// <remarks>
 /// <para><b>Load modes.</b> Section bodies stream (a whole score decoded would not fit in memory); tails, stingers and

@@ -1,0 +1,333 @@
+# ECS
+
+## Purpose
+
+The data-oriented core that 2.0 moves the engine onto ([ECS migration](../proposals/ecs-migration.md)): entities are
+handles, components are plain structs stored in contiguous chunks of 16 or 128 KB, and code reads them as columns. This page
+describes what is built. So far that is the storage core, command buffers, change ticks, and systems with their
+schedules (phase 0, issues [#356](https://github.com/Mainframe-Games/mainframe-engine/issues/356),
+[#357](https://github.com/Mainframe-Games/mainframe-engine/issues/357) and
+[#358](https://github.com/Mainframe-Games/mainframe-engine/issues/358)); the renderer keeps its mesh
+instances in it ([Render world](../rendering/render-world.md)); the node tree is unchanged.
+
+| Piece | Status |
+|---|---|
+| `World`, entities, archetypes, chunks, queries | built (this page) |
+| `Commands` buffers and change ticks | built (this page) |
+| `[System]` generator, world resources, `Schedules` on a fixed job graph | built (this page, [Jobs](jobs.md)) |
+| Benchmarks against Friflo and Arch on the M5 ([#359](https://github.com/Mainframe-Games/mainframe-engine/issues/359)) | done: 2.0 keeps this ECS ([comparison](ecs-comparison.md)) |
+| Analyzers, 0 B benchmarks and the NativeAOT smoke ([#360](https://github.com/Mainframe-Games/mainframe-engine/issues/360)) | built (this page) |
+
+## From code
+
+```csharp
+using MainframeEngine.Ecs;
+
+public struct Position { public Vector3 Value; }
+public struct Velocity { public Vector3 Value; }
+public struct Static : ITag;                       // a tag: a flag with no data
+
+using var world = new World();
+var ball = world.Spawn(new Position(), new Velocity { Value = Vector3.UnitX });
+
+var moving = world.Query<Position, Velocity>();    // one object per filter: keep it in a field
+foreach (var chunk in moving)
+{
+    var positions = chunk.Column<Position>();      // Span<Position>, for writing
+    var velocities = chunk.ReadColumn<Velocity>(); // ReadOnlySpan<Velocity>
+    for (var i = 0; i < chunk.Count; i++)
+        positions[i].Value += velocities[i].Value * delta;
+}
+
+var commands = world.GetCommands();                // structural changes from inside a loop
+foreach (var chunk in moving)
+{
+    if (!chunk.HasChanged<Position>(lastRun))      // skip chunks nobody wrote since this code last ran
+        continue;
+    for (var i = 0; i < chunk.Count; i++)
+        commands.Add<Static>(chunk.Entities[i]);
+}
+
+world.ApplyCommands();                             // the sync point
+
+world.Get<Position>(ball).Value = Vector3.Zero;    // one entity, by handle
+world.Add<Static>(ball);                           // structural: moves the entity to another archetype
+world.Despawn(ball);
+world.IsAlive(ball);                               // false, also after the index is reused
+```
+
+## Key types
+
+| Type | File | What |
+|---|---|---|
+| `World` | `Src/Ecs/World.cs`, `World.Structure.cs`, `World.Commands.cs` | Owns the entities and chunks: `Spawn`, `Despawn`, `Add`, `Remove`, `Get`, `Read`, `TryGet`, `Set`, `Has`, `IsAlive`, `Query<…>`, `QueryBuilder`, `GetCommands`, `CreateCommands`, `ApplyCommands`, `ChangeTick`, `AdvanceChangeTick`, `TrimExcess`, `Dispose` |
+| `Commands` | `Src/Ecs/Commands.cs` | A buffer of structural changes: `Spawn`, `Despawn`, `Add`, `Remove`, `Apply`, `Clear` |
+| `Entity` | `Src/Ecs/Entity.cs` | A 64-bit handle: 32-bit index, 32-bit generation; `Entity.Null`, `Bits` / `FromBits` |
+| `ComponentType<T>` | `Src/Ecs/ComponentType.cs` | A component type's `Id` (per process, by first use), `Size` and `IsTag` |
+| `ITag` | `Src/Ecs/ComponentType.cs` | Marks a struct as a tag |
+| `Query`, `QueryBuilder` | `Src/Ecs/Query.cs` | The entities with every component of one set and none of another, as chunks |
+| `ChunkView` | `Src/Ecs/ChunkView.cs` | One chunk during iteration: `Count`, `Entities`, `Column<T>`, `ReadColumn<T>`, `TryGetColumn<T>`, `Has<T>`, `HasChanged<T>`, `ChangeTick<T>` |
+| `[System]`, `[With]`, `[Without]`, `[Changed]`, `[After]`, `[Before]`, `Schedule` | `Src/Ecs/Systems/SystemAttributes.cs` | Mark a static method as a system and say when and on what it runs |
+| `Schedules` | `Src/Ecs/Systems/Schedules.cs` | A world's systems: `Add`, `Run(schedule)`, `Describe(schedule)`, `Count(schedule)` |
+| `EcsSystem`, `SystemAccess` | `Src/Ecs/Systems/EcsSystem.cs` | One system and its declared access; what the generator emits |
+| `Res<T>`, `ResMut<T>` | `Src/Ecs/Systems/Resources.cs` | A system's access to a world resource; `World.SetResource`, `Resource<T>`, `HasResource<T>` |
+| `Archetype`, `Chunk` | `Src/Ecs/Archetype.cs` | Internal: the layout of one component set, and one 16 or 128 KB block of it |
+
+## Storage
+
+- **Components** are `unmanaged` structs: no object references, so a chunk is plain bytes. Large or managed data stays
+  in a server table and the component holds a handle. A set of components that needs more than 16 KB per entity is
+  refused with the component names.
+- **An archetype** is one set of component types. An entity is in exactly one archetype; adding or removing a component
+  moves its row to another one, copying the components both have. The archetype a move leads to is cached per
+  component, so a repeated move looks nothing up.
+- **A chunk** is a block of native memory, aligned to 64 bytes, laid out as struct-of-arrays: the entity handles first,
+  then one column per component, each aligned for its type.
+- **Two chunk sizes.** An archetype's first eight chunks are 16 KB, the ones after them 128 KB. A loop over many entities
+  needs long columns: on an M5, 1M entities in 16 KB chunks took about 50% longer than in 128 KB ones
+  ([ECS comparison](ecs-comparison.md)). Small archetypes keep small chunks, so a world with many of them wastes little. The
+  capacity is whatever fits: 1,365 entities with one 4-byte component in 16 KB, about eight times as many in 128 KB.
+- **Tags** (`ITag`) have no column and take no room. Because changing a tag moves the entity, state that flips often is
+  a `bool` or bitmask field instead.
+- **Chunks stay full.** A removed row is filled with the last row of the archetype's last chunk, so every chunk but the
+  last is full and a loop over an archetype never meets a hole. An emptied chunk goes to the world's pool and is reused
+  by any archetype, at the same size; `TrimExcess` frees the pool.
+- **Handles.** The world keeps one record per entity index: its chunk, its row and its generation. A despawn raises the
+  generation and puts the index on a free list, so an old handle fails `IsAlive`, and `Get` on it throws, even after
+  the index is reused.
+- **Chunk memory is native.** Dispose the world. A world that is collected without being disposed frees its chunks in
+  its finalizer.
+
+## Queries
+
+A query matches archetypes, not entities: it keeps the list of archetypes that have all of its `With` components and
+none of its `Without` ones, and extends the list when the world gets a new archetype. `world.Query<A, B>()` returns the
+same object for the same filter in any order, without allocating after the first call. `QueryBuilder` adds exclusions
+and more than four components: `world.QueryBuilder().With<Position>().Without<Static>().Build()`.
+
+`foreach` blocks structural changes until it ends, which costs a very tight loop written inside it about 15% on an M5.
+Systems do not pay that; elsewhere, put such a loop in a method of its own that takes the spans.
+
+`foreach` visits the chunks that hold at least one entity. Row `i` of every column belongs to `chunk.Entities[i]`.
+`Column<T>` throws when the chunk's entities have no `T` (name the component in the query, or use `TryGetColumn<T>`
+for an optional one) and for a tag.
+
+## Structural changes
+
+`Spawn`, `Despawn`, `Add` of a new component and `Remove` move rows, which would invalidate the spans a loop holds. The
+world therefore refuses them, with an `InvalidOperationException`, while any query is being iterated; the guard ends
+when the `foreach` ends, including on `break` or an exception. Writing values (`Get`, `Set`, `Add` of a component the
+entity already has, the column spans) is always allowed. Inside a loop, record the change in a command buffer.
+
+Structural changes belong to one thread. Reading and writing columns from jobs is safe as long as two jobs do not write
+the same column of the same chunk; the scheduler (#358) will enforce that from each system's access set.
+
+## Commands
+
+A `Commands` buffer records spawns, despawns, adds and removes as bytes and makes them later, in the order recorded.
+Recording is allowed at any time, including while queries are iterated; applying is a structural change and is refused
+during iteration, so a loop never sees a chunk move.
+
+- **Buffers.** `world.GetCommands(thread)` returns the world's buffer for a thread index: 0 for the main thread, a
+  job's thread index inside a job, so no two threads write one buffer. `world.ApplyCommands()` is the sync point: it
+  applies those buffers, thread 0 first. `world.CreateCommands()` makes a separate buffer that only its own `Apply`
+  applies, for code that needs its own order. Get the buffer for a new thread index on the main thread first.
+- **Spawns return their handle at once.** `commands.Spawn(...)` reserves the entity index when it is recorded, so the
+  handle can go into later commands and into components (a child storing its parent) before the entity exists. The
+  entity is not alive until the buffer is applied. Reserving is the one world operation that is safe from any thread.
+  A spawn's components are applied together: the entity goes straight to its final archetype.
+- **Dead targets are skipped.** A command whose entity is no longer alive when it is applied does nothing, so two
+  systems may despawn the same entity. Removing a component the entity does not have does nothing either.
+- **`Clear`** drops the recorded commands and gives back the indices their spawns reserved.
+- **A throwing command empties the buffer.** The commands before it were made; none is applied twice.
+
+## Change ticks
+
+The world has a clock, `ChangeTick`, starting at 1, and every chunk stores one tick per column: the clock's value at
+the last write to that column in that chunk. A system keeps the tick of its previous run and asks
+`chunk.HasChanged<T>(lastRun)` to skip chunks nobody wrote since.
+
+```csharp
+var since = _lastRun;                  // 0 the first time: everything counts as changed
+foreach (var chunk in query)
+{
+    if (!chunk.HasChanged<LocalTransform>(since))
+        continue;
+    // …
+}
+
+_lastRun = world.ChangeTick;
+world.AdvanceChangeTick();             // after each system, so a later write is newer than _lastRun
+```
+
+- **What stamps a column:** `chunk.Column<T>()` and `TryGetColumn<T>()`, `world.Get<T>()`, `Set`, `Add` (also when it
+  only overwrites), and a command's write when it is applied. Asking for a column for writing counts as a write,
+  whether or not anything is then written.
+- **What does not:** `ReadColumn<T>()`, `world.Read<T>()`, `TryGet`, `Has`. Read through these, or every reader marks
+  the data changed.
+- **Rows count as changes.** A row added to a chunk, or moved into a freed row by a despawn or an archetype move,
+  stamps every column of that chunk: its data at some row is new.
+- **Granularity is the chunk**, not the entity: one write marks up to 128 KB of rows as changed. Readers that need the
+  exact entities compare values.
+- The clock is 32 bits and comparisons survive its wrap, as long as a system runs at least once every 2 billion ticks.
+  The scheduler (#358) will advance it after each system; until then, the caller does.
+
+## Systems
+
+A system is a static method marked `[System]` in a `partial` class. Its parameters say what it touches, and the
+generator (`MainframeEngine.Generators/SystemGenerator.cs`) turns it into an `EcsSystem` nested in the class
+(`IntegrateSystem` for `Integrate`) with the chunk loop written out, and gives the class `AddSystems(Schedules)`.
+
+```csharp
+public static partial class MovementSystems
+{
+    [System(Schedule.FixedUpdate)]
+    [Without(typeof(Frozen))]
+    static void Integrate(ref Position position, in Velocity velocity, Res<FixedTime> time) =>
+        position.Value += velocity.Value * time.Value.Delta;
+
+    [System(Schedule.FixedUpdate), After(typeof(MovementSystems), nameof(Integrate))]
+    static void Reap(Entity entity, in Health health, Commands commands)
+    {
+        if (health.Value <= 0)
+            commands.Despawn(entity);
+    }
+}
+
+var schedules = new Schedules(world);
+MovementSystems.AddSystems(schedules);
+world.SetResource(new FixedTime { Delta = 1f / 60f });
+schedules.Run(Schedule.FixedUpdate);   // the host calls this once per fixed tick
+```
+
+| Parameter | Meaning |
+|---|---|
+| `ref T` | writes component `T` (the column is marked changed) |
+| `in T` | reads component `T` |
+| `Entity` | the row's entity |
+| `Span<T>`, `ReadOnlySpan<T>`, `ReadOnlySpan<Entity>` | whole columns: the method is called once per chunk instead of once per entity |
+| `Res<T>`, `ResMut<T>` | reads or writes the world resource `T` |
+| `Commands` | the system's own command buffer, applied at the next sync point |
+
+| Attribute | Meaning |
+|---|---|
+| `[System(schedule)]` | the schedule; `Update` when left out |
+| `[With(typeof(A), …)]` | only entities that also have these components or tags |
+| `[Without(typeof(A), …)]` | not entities with any of these |
+| `[Changed(typeof(A), …)]` | skips a chunk unless one of these was written since the system last ran |
+| `[After(typeof(C), nameof(C.M))]`, `[Before(…)]` | order against another system of the same schedule |
+
+A system with no component parameter and no `[With]` runs once per run (a spawner, a timer). A method the generator
+cannot turn into a system is a build error that says what to change: MFG013 for the method (not static, class not
+partial, `ref` mixed with `Span`, a component taken twice, two systems with one name) and MFG014 for a parameter (a
+struct with references, a tag, a type a system cannot take).
+
+Resources are one value per world for data that belongs to no entity: `world.SetResource(value)`,
+`world.Resource<T>()` (by reference), `world.HasResource<T>()`. A system that needs a resource the world does not have
+throws when its schedule runs, naming the resource. Resources may be classes; components may not.
+
+Hand-written systems subclass `EcsSystem` (`Name`, `Schedule`, `Describe(SystemAccess)`, optional `Bind(World)`,
+`Execute(ChunkView)`) and are added with `schedules.Add`. `Describe` must declare everything `Execute` touches: the
+scheduler trusts it.
+
+### Analyzer rules
+
+Errors, reported while typing and in the build (`MainframeEngine.Generators`):
+
+| Id | What | Why |
+|---|---|---|
+| MFG013, MFG014 | a method or parameter that cannot be a system | above; for a component with a reference in it, the message names the field |
+| MFG015 | a lambda in a system (a `[System]` method or `EcsSystem.Execute`) that captures a variable or `this` | it allocates on every call; a lambda that captures nothing is allocated once |
+| MFG016 | a struct with `ITag` and a field | tags store no data, so the value would be lost |
+
+A component with a reference in it (a string, an array, a class) also fails to compile wherever it reaches the world
+outside a system (`Spawn`, `Add`, `Query`: CS8377), because components are `unmanaged`. MFG015 does not see a local
+function passed as a delegate.
+
+## Schedules
+
+`Schedules` holds a world's systems in four schedules, which the host runs in this order: `FixedUpdate` (0 or more
+times a frame), `Update`, `PostUpdate`, `Extract`. Each schedule is planned once, when it first runs after a system
+was added:
+
+1. The systems are sorted by name, then moved as little as `[After]` and `[Before]` require. A circle, or a name that
+   is not in the schedule, is an error.
+2. Each system waits for the earlier systems it conflicts with or must follow. Two systems conflict when one writes a
+   component or resource the other reads or writes, or when both record commands. A `[Changed]` component counts as
+   read.
+3. Where a system must run after one that records commands, the schedule gets a **sync point** in between: everything
+   before it finishes and the commands recorded so far are applied. A conflict alone does not add one, so a system that
+   needs to see another's spawns has to say `[After]`. Commands are always applied by the end of `Run`.
+
+`schedules.Describe(schedule)` returns the plan as text: one line per system with what it waits for after `<-`, and
+`-- sync` at each sync point.
+
+The systems between two sync points are one fixed job graph (`JobGraph`, [Jobs](jobs.md#scheduler)) that is replayed
+every run: a system starts as soon as the systems it waits for have finished, and is split on the job workers into runs
+of rows, four per thread. The unit is a 16 KB chunk or an eighth of a 128 KB one (claiming them one by one cost a cheap
+system more than its work), so a per-chunk system can get a large chunk in pieces.
+A system that records commands or writes a resource runs its chunks in order on one thread instead, so the entities it
+spawns and the resource it leaves behind do not depend on thread timing. Rows cannot move between sync points. At a
+sync point the command buffers are applied in system order.
+
+Every system runs at a change tick of its own, in plan order, and what it writes is stamped with it. A `[Changed]`
+system therefore sees everything written since its last run, also by systems that run after it, and never its own
+writes.
+
+The plan depends only on names and declared access, and nothing depends on which thread ran what, so a run gives the
+same world on any number of workers: `SchedulesTests.SchedulerIsDeterministicAcrossWorkerCounts` runs 600 frames of
+six systems (spawning, despawning, integrating) at 0, 1 and 9 workers and compares entity handles, row order and
+every value.
+
+When a system throws, the systems that wait for it do not run, the others finish, the commands recorded since the last
+sync point are dropped, and the exception is rethrown from `Run`.
+
+## Allocation
+
+Steady-state use allocates nothing on the managed heap: iterating queries, `Get`/`Set`, spawning into existing
+capacity, despawning, moving between archetypes that already exist (`WorldTests.SteadyStateUseAllocatesNothing`), and
+recording and applying commands once a buffer has reached its working size
+(`CommandsTests.RecordingAndApplyingAllocateNothingOnceWarm`), and running schedules
+(`SchedulesTests.ASteadyFrameAllocatesNothing`: 600 frames on three workers, the workers' allocations counted).
+What allocates, once: a new archetype, a new query, growth of the entity table, and a new chunk when the pool is empty
+(a small object plus its native memory).
+
+## Tests
+
+`Tests/MainframeEngine.Tests/Ecs/WorldTests.cs`: values read back, stale and foreign handles, archetype moves, chunk
+size and tag layout, column alignment, compaction on despawn, query filters and caching, the structural-change guard,
+disposal, 60,000 random changes checked against a dictionary model, and the 0-byte gate.
+
+`Tests/MainframeEngine.Tests/Ecs/CommandsTests.cs`: nothing happens before the sync point, order, handles stored before
+they are alive, dead targets, recording during iteration with applying refused, buffer order by thread, `Clear`, spawns
+recorded on eight threads at once, which calls stamp a column, rows arriving and moving, skipping unchanged chunks, and
+the 0-byte gate.
+
+`Tests/MainframeEngine.Tests/Ecs/SchedulesTests.cs`: generated systems over their entities (per entity, per chunk and
+with no query), the plan and its sync points, four writers of one component never inside at once over 200 frames, `[Before]` and
+`[After]`, circles and unknown names, `[Changed]` (also with a writer that runs later in the schedule), commands, a failing system, a missing
+resource, determinism across worker counts, and the 0-byte gate. `SystemGeneratorTests.cs`: the emitted source
+compiles without warnings, and twelve kinds of method that cannot be a system each report MFG013 or MFG014.
+
+`EcsAnalyzerTests.cs`: MFG015 and MFG016. CI's `bench-allocations` holds `EcsBenchmarks` (100,000 entities, 1,000 spawns
+and despawns through commands, 40 systems) and the job graph at 0 B. `build/template-smoke.sh` gives its game three
+generated systems and checks what they left behind; CI's `native-aot` job runs them compiled by ILC on three systems.
+
+## Known limits
+
+- The M5 targets in the proposal are checked in #359. Until then the ECS entries in `baseline.json` have a mean of 0,
+  which `just bench` does not compare.
+- A system with little work (under roughly 10,000 entities of simple maths) runs slower with workers than without: waking
+  them costs more than the work. Measured on a 4-core cloud machine; to be tuned on the M5.
+- Component ids are assigned at first use, so they differ between runs; nothing may store one. The plan does not
+  depend on them.
+- Two systems that conflict without an `[After]` run in name order, so renaming a system can change the order.
+- A `ref T` system marks every chunk it visits as changed, whether or not it changed a value.
+- `[System]` methods must be in a top-level, non-generic partial class or struct.
+- Nothing calls `Schedules.Run` yet: the engine's frame gets its schedules in phase 1.
+- An entity can have at most 256 components.
+- `Spawn` takes up to four components; more are added with `Add`. Bundles and bulk prefab spawning come in phase 6.
+- `World.GetCommands(thread)` buffers are applied by thread index, and which thread runs which chunk of a job is not
+  fixed, so entities spawned from hand-rolled parallel jobs can get different indices from run to run. Systems do not
+  have this problem: each has its own buffer and records in chunk order.
+- There is no per-entity change or "added" filter, and no event for a removed component.

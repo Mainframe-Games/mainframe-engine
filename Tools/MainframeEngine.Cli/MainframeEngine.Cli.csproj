@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    mfe: the Mainframe engine/editor command-line tool (docs/design/animation.md#the-mfe-cli). Its first command group is
+    mfe: the Mainframe engine/editor command-line tool (docs/animation/animation.md#the-mfe-cli). Its first command group is
     `anim` (G1c animation authoring: rig, poses, bake, describe, check, list). Run with `just mfe …`, or
     `dotnet run` on this project (arguments after a double dash) from a game project.
   -->

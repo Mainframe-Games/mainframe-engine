@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The built-in water material (G8c, ADR 0159): flowing ripples, sky reflection, sun glints, depth colour and foam for
-/// <see cref="River3D"/> ribbons and terrain ponds. By default it is the low-tier look of docs/design/future/water.md: the
+/// <see cref="River3D"/> ribbons and terrain ponds. By default it is the low-tier look of docs/proposals/water.md: the
 /// surface is alpha-blended over what lies behind it and drawn after the opaques. With <see cref="RefractionEnabled"/>
 /// (ADR 0173) it reads the view's scene copy instead: refraction, the true column, caustics and screen-space reflections.
 /// </summary>
@@ -242,6 +242,12 @@ public sealed class WaterMaterial3D : Material
     [Export]
     public bool WaveDisplacement { get; set { if (field == value) return; field = value; Touch(); } }
 
-    /// <summary>Blended (back to front after the opaques), back faces culled, no depth writes, no shadows cast.</summary>
-    public override MaterialRenderState RenderState => new(AlphaMode.Blend, CullMode.Back, false);
+    /// <summary>
+    /// Blended (back to front after the opaques), back faces culled, no shadows cast. It writes depth (#486), as Unreal's
+    /// single-layer water does: what reads the scene depth after the scene pass (the volumetric fog's march, depth of
+    /// field, TAA) sees the surface, not the bed. The scene copy keeps the bed's depth for the water's own shading. The
+    /// renderer writes that depth after the view's other blended draws (particles, sprites, glass), so those under the
+    /// surface are not cut by it.
+    /// </summary>
+    public override MaterialRenderState RenderState => new(AlphaMode.Blend, CullMode.Back, false, DepthDraw: DepthDrawMode.Always);
 }

@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace MainframeEngine.Generators;
 
 /// <summary>
-/// Emits the networking half of a node type (docs/design/networking.md#replication): for every type with
+/// Emits the networking half of a node type (docs/networking/networking.md#replication): for every type with
 /// <c>[Replicated]</c> members or <c>[Rpc]</c> methods, a <c>ReplicatedState</c> subclass with one typed shadow
 /// field per member (change detection, snapshot write/read, interpolation buffers), a <c>ReplicationTypeInfo</c>
 /// with typed RPC dispatchers, a per-assembly <c>[ModuleInitializer]</c> registering them with

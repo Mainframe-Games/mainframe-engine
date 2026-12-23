@@ -1,0 +1,175 @@
+namespace MainframeEngine.Ecs;
+
+/// <summary>
+/// What a system touches, declared once when it is added to <see cref="Schedules"/>. The scheduler runs two systems
+/// together only when neither writes what the other reads or writes.
+/// </summary>
+public sealed class SystemAccess
+{
+    internal readonly List<int> Reads = [];
+    internal readonly List<int> Writes = [];
+    internal readonly List<int> ResourceReads = [];
+    internal readonly List<int> ResourceWrites = [];
+    internal readonly List<int> With = [];
+    internal readonly List<int> Without = [];
+    internal readonly List<string> After = [];
+    internal readonly List<string> Before = [];
+
+    internal bool UsesCommands { get; private set; }
+
+    /// <summary>The system reads component <typeparamref name="T"/> of the entities it visits.</summary>
+    /// <typeparam name="T">The component type.</typeparam>
+    public SystemAccess Read<T>()
+        where T : unmanaged
+    {
+        Reads.Add(ComponentType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system writes component <typeparamref name="T"/> of the entities it visits.</summary>
+    /// <typeparam name="T">The component type.</typeparam>
+    public SystemAccess Write<T>()
+        where T : unmanaged
+    {
+        Writes.Add(ComponentType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system visits only entities with component or tag <typeparamref name="T"/>, without reading it.</summary>
+    /// <typeparam name="T">The component or tag type.</typeparam>
+    public SystemAccess Has<T>()
+        where T : unmanaged
+    {
+        With.Add(ComponentType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system skips entities with component or tag <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The component or tag type.</typeparam>
+    public SystemAccess HasNot<T>()
+        where T : unmanaged
+    {
+        Without.Add(ComponentType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system reads the world resource <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The resource type.</typeparam>
+    public SystemAccess ReadResource<T>()
+    {
+        ResourceReads.Add(ResourceType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system writes the world resource <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The resource type.</typeparam>
+    public SystemAccess WriteResource<T>()
+    {
+        ResourceWrites.Add(ResourceType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system records structural changes in its <see cref="EcsSystem.Commands"/>.</summary>
+    public SystemAccess Commands()
+    {
+        UsesCommands = true;
+        return this;
+    }
+
+    /// <summary>The system runs after the system named <paramref name="system"/> (<see cref="EcsSystem.Name"/>) and sees its commands applied.</summary>
+    public SystemAccess RunsAfter(string system)
+    {
+        After.Add(system);
+        return this;
+    }
+
+    /// <summary>The system runs before the system named <paramref name="system"/>, which sees its commands applied.</summary>
+    public SystemAccess RunsBefore(string system)
+    {
+        Before.Add(system);
+        return this;
+    }
+
+    internal bool HasQuery => Reads.Count + Writes.Count + With.Count > 0;
+
+    /// <summary>One thread, chunks in order: recorded commands and resource writes must not depend on thread timing.</summary>
+    internal bool Sequential => UsesCommands || ResourceWrites.Count > 0;
+
+    internal bool ConflictsWith(SystemAccess other) =>
+        (UsesCommands && other.UsesCommands)
+        || Overlaps(Writes, other.Writes) || Overlaps(Writes, other.Reads) || Overlaps(Reads, other.Writes)
+        || Overlaps(ResourceWrites, other.ResourceWrites) || Overlaps(ResourceWrites, other.ResourceReads)
+        || Overlaps(ResourceReads, other.ResourceWrites);
+
+    private static bool Overlaps(List<int> a, List<int> b)
+    {
+        foreach (var id in a)
+        {
+            if (b.Contains(id))
+                return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>
+/// One system of a <see cref="Schedules"/>: what it touches and the code that runs on each chunk of its entities. The
+/// source generator writes one per <see cref="SystemAttribute"/> method; hand-written ones are for engine code that
+/// needs more than the generator offers. An instance belongs to one <see cref="Schedules"/>.
+/// </summary>
+public abstract class EcsSystem
+{
+    internal readonly SystemAccess Access = new();
+    internal Query? Query;
+    internal ChunkView[] Slices = new ChunkView[16];
+    internal int SliceCount;
+    internal int SlicesPerJob = 1;
+    internal IJobChunk? Job;
+    internal ProfilerMarker Marker;
+    internal Schedules? Owner;
+
+    internal uint LastRun;
+    internal uint RunTick;
+    internal Commands? Buffer;
+
+    /// <summary>The system's unique name, used for ordering and in the profiler: <c>Namespace.Class.Method</c> for generated systems.</summary>
+    public abstract string Name { get; }
+
+    /// <summary>The schedule the system runs in.</summary>
+    public abstract Schedule Schedule { get; }
+
+    /// <summary>
+    /// The change tick this system last ran at, 0 before its first run: pass it to
+    /// <see cref="ChunkView.HasChanged{T}"/> to skip chunks nothing wrote since.
+    /// </summary>
+    protected uint LastRunTick => LastRun;
+
+    /// <summary>
+    /// The system's own command buffer, applied at the next sync point. Only for systems that declared
+    /// <see cref="SystemAccess.Commands"/>.
+    /// </summary>
+    protected Commands Commands =>
+        Buffer ?? throw new InvalidOperationException($"System {Name} uses Commands without declaring access.Commands() in Describe.");
+
+    /// <summary>Declares what the system touches. Called once.</summary>
+    protected abstract void Describe(SystemAccess access);
+
+    /// <summary>Fetches what the system needs from the world (its resources) before each run. On the main thread.</summary>
+    protected virtual void Bind(World world)
+    {
+    }
+
+    /// <summary>
+    /// Runs the system on one chunk of its entities, or on some rows of a large one; once per run, with a <c>default</c> chunk, when the system
+    /// declared no components. May run on any thread, on several chunks at once unless the system records commands or
+    /// writes a resource. Must not allocate.
+    /// </summary>
+    protected abstract void Execute(ChunkView chunk);
+
+    internal void DescribeAccess() => Describe(Access);
+
+    internal void BindTo(World world) => Bind(world);
+
+    internal void ExecuteChunk(ChunkView chunk) => Execute(chunk);
+}

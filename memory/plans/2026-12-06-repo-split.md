@@ -1,8 +1,8 @@
 # Plan: Split the editor and the showcases into their own repositories
 
 **Status:** in progress
-**Docs:** [proposal](../../docs/design/repo-split.md), [ADR 0289](../decisions/0289-editor-and-showcase-repos.md),
-[release](../../docs/design/release.md), [editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md)
+**Docs:** [proposal](../../docs/engine/repo-split.md), [ADR 0289](../decisions/0289-editor-and-showcase-repos.md),
+[release](../../docs/export/release.md), [editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md)
 **Started:** 2026-12-06
 
 ## Goal
@@ -30,7 +30,7 @@ Phase 0b, engine
 Phase 1, showcase (local repo at `../mainframe-engine-showcase`, next to the engine checkout)
 
 - [x] `git filter-repo` over a clone of this branch: `Examples/Forest`, `Examples/Neon`, `build/forest-*.sh`,
-      `build/neon-screenshots.sh`, `docs/design/forest.md`, `docs/design/neon.md`, `docs/images/forest`,
+      `build/neon-screenshots.sh`, `docs/tools/forest.md`, `docs/tools/neon.md`, `docs/images/forest`,
       `docs/images/neon`, `docs/images/forest-showcase-map.svg`. LFS objects copied from the engine's store.
       Verified by: `git log --follow Examples/Forest/project.mfproj` shows the engine-era commits; `git lfs fsck` passes.
 - [x] Root files: `engine/` submodule (this repo's `main` URL, pinned to a pushed commit), `Directory.Packages.props`

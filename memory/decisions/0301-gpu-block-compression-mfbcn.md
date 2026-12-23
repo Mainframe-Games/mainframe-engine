@@ -3,7 +3,7 @@
 - **Date:** 2026-12-15
 - **Status:** accepted
 - **Milestone:** none yet (game-pulled, ADR 0290: Walkaway, issue #263); the owner places it
-- **Docs:** docs/design/texture-compression.md, docs/design/natives.md, docs/design/game-export.md#texture-cook
+- **Docs:** docs/assets/texture-compression.md, docs/export/natives.md, docs/export/game-export.md#texture-cook
 
 ## Context
 

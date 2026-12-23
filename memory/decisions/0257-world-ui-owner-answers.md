@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G11 (open questions 2, 5, 6, 7 of the proposal)
-- **Docs:** docs/design/world-space-ui.md, memory/plans/2026-11-07-world-ui-g11-rest.md
+- **Docs:** docs/ui/world-space-ui.md, memory/plans/2026-11-07-world-ui-g11-rest.md
 
 ## Context
 

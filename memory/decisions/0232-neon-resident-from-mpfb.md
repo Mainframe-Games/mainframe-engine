@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-01
 - **Status:** accepted
-- **Docs:** docs/design/neon.md, Examples/Neon/NOTICE.md
+- **Docs:** docs/tools/neon.md, Examples/Neon/NOTICE.md
 
 ## Context
 

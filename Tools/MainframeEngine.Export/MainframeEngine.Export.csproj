@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The export pipeline (G5, docs/design/game-export.md): ExportRunner turns a project.mfproj export preset into a player
+    The export pipeline (G5, docs/export/game-export.md): ExportRunner turns a project.mfproj export preset into a player
     build (dotnet publish, stage, icon, macOS bundle and signing, archive). One library for every entry point: the
     editor's File › Export and its export flags, mf-export (Tools/MainframeEngine.Export.Cli, also shipped in the
     MainframeEngine package's tools/mf-export) and so `just package-game` and CI. It also holds the tool helpers the

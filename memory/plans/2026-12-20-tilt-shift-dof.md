@@ -1,8 +1,8 @@
 # Plan: a tilt-shift depth-of-field mode (#306)
 
 **Status:** done
-**Docs:** [Colour pipeline](../../docs/design/color-pipeline.md) (the depth-of-field row),
-[Post-processing](../../docs/design/post-processing.md), [ADR 0168](../decisions/0168-cinematic-post-chain.md)
+**Docs:** [Colour pipeline](../../docs/rendering/color-pipeline.md) (the depth-of-field row),
+[Post-processing](../../docs/rendering/post-processing.md), [ADR 0168](../decisions/0168-cinematic-post-chain.md)
 **Started:** 2026-12-20
 
 ## Goal

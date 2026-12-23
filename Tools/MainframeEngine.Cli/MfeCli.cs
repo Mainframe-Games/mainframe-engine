@@ -17,7 +17,9 @@ internal static class MfeCli
 
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
-          mfe help                This text; `mfe anim help` and `mfe sfx help` list each group's commands
+          mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
+          mfe upgrade baseline    What a game does, recorded per scene to upgrade/baseline; --check compares a new run
+          mfe help                This text; `mfe anim help`, `mfe sfx help` and `mfe upgrade help` say more
 
         Options for every command: --project <dir> (default: the nearest project.mfproj above the working directory),
         --json (one JSON document instead of text).
@@ -26,7 +28,8 @@ internal static class MfeCli
 
     internal static readonly IReadOnlySet<string> Flags = new HashSet<string>(StringComparer.Ordinal)
     {
-        "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--help", "-h",
+        "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--mirror", "--help", "-h",
+        "--check", "--force", "--no-code", "--no-build",
     };
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
@@ -46,6 +49,7 @@ internal static class MfeCli
             {
                 "anim" => AnimCommands.Run(args[1..], output, error),
                 "sfx" => SfxCommands.Run(args[1..], output, error),
+                "upgrade" => Upgrade.UpgradeCommand.Run(args[1..], output, error),
                 _ => throw new UsageException($"unknown command group '{args[0]}'"),
             };
         }
@@ -116,19 +120,22 @@ internal sealed class MfeProject : IDisposable
     /// <summary>The project's 3D gravity (m/s²), for arcs and the physics check.</summary>
     public float Gravity => Settings.Physics.Physics3D.Gravity.Length() is var g and > 0f ? g : 9.8f;
 
-    public static MfeProject Open(string? directory)
+    public static MfeProject Open(string? directory) => new(FindRoot(directory));
+
+    /// <summary>The project's folder: <paramref name="directory"/>, or the nearest one above the working directory with a <c>project.mfproj</c>.</summary>
+    public static string FindRoot(string? directory)
     {
         if (directory is not null)
         {
             var root = Path.GetFullPath(directory);
             if (!File.Exists(Path.Combine(root, ProjectSettings.FileName)))
                 throw new InputException($"{root} has no {ProjectSettings.FileName}.");
-            return new MfeProject(root);
+            return root;
         }
 
         for (var at = new DirectoryInfo(Directory.GetCurrentDirectory()); at is not null; at = at.Parent)
             if (File.Exists(Path.Combine(at.FullName, ProjectSettings.FileName)))
-                return new MfeProject(at.FullName);
+                return at.FullName;
         throw new InputException($"no {ProjectSettings.FileName} here or above {Directory.GetCurrentDirectory()}; run inside a game project or pass --project <dir>.");
     }
 

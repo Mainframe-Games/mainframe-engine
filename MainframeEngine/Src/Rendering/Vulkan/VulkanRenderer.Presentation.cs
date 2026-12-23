@@ -3,7 +3,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// Colour pipeline (docs/design/color-pipeline.md): the scene renders into an HDR offscreen target
+/// Colour pipeline (docs/rendering/color-pipeline.md): the scene renders into an HDR offscreen target
 /// (<see cref="SceneTarget"/>, <c>R16G16B16A16_SFLOAT</c> + depth); the tonemap pass (exposure, ACES fitted)
 /// writes it to the swapchain; then the overlay pass draws the canvas, UI and dev overlay, which are authored in sRGB, so they are
 /// composited exactly as authored.

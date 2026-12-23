@@ -221,6 +221,7 @@ public sealed class MfeCliTests : IDisposable
     [Theory]
     [InlineData("walk", "flat")]
     [InlineData("walk", "slope")]
+    [InlineData("walk", "steps")]
     [InlineData("run", "flat")]
     [InlineData("sneak", "flat")]
     [InlineData("limp", "flat")]
@@ -231,20 +232,111 @@ public sealed class MfeCliTests : IDisposable
         {
             Assert.Equal(style, json.RootElement.GetProperty("clip").GetString());
             Assert.True(json.RootElement.GetProperty("linked").GetBoolean());
+            // Its checks measure the course's ground: no errors and no warnings on any terrain.
+            var checks = json.RootElement.GetProperty("checks");
+            Assert.True(checks.GetProperty("errors").GetInt32() == 0 && checks.GetProperty("warnings").GetInt32() == 0, Output);
         }
 
-        // The clip read back from the library passes the same checks. Warnings too, but for one the checks cannot judge: a
-        // slope (their ground is flat, so the climb reads as a flight; G1g.2b's ground function).
+        // The clip read back from the library passes the same checks. `mfe anim check` has no course: off flat ground its
+        // ground is the start's floor, so only its errors are judged there.
         Assert.Equal(0, Mfe("anim", "check", Library, style, "--model", Model, "--root", "motion", "--json"));
         using var check = JsonDocument.Parse(Output);
         Assert.Equal(0, check.RootElement.GetProperty("errors").GetInt32());
-        var warnings = check.RootElement.GetProperty("findings").EnumerateArray()
-            .Where(f => f.GetProperty("severity").GetString() == "warning")
-            .Where(f => !(f.GetProperty("check").GetString() == "physics" && terrain == "slope"))
-            .ToList();
-        Assert.True(warnings.Count == 0, Output);
+        if (terrain == "flat")
+            Assert.True(check.RootElement.GetProperty("warnings").GetInt32() == 0, Output);
         Assert.Equal(0, Mfe("anim", "list", Library));
         Assert.Contains(style, Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MotionDbBuildsFromRecordedGaitsAndDescribesIt()
+    {
+        const string database = "Assets/Characters/hero_motion.mfres";
+        Assert.True(Mfe("anim", "gait", Model, "-o", Library, "--style", "walk", "--seconds", "2") == 0, Output);
+        Assert.True(Mfe("anim", "gait", Model, "-o", Library, "--style", "run", "--seconds", "2") == 0, Output);
+        Assert.True(Mfe("anim", "motiondb", "build", Library + ":walk,run", "--model", Model, "-o", database, "--mirror",
+            "--credit", "Recorded from the procedural walker", "--json") == 0, Output);
+        using (var json = JsonDocument.Parse(Output))
+        {
+            var root = json.RootElement;
+            Assert.Equal(4, root.GetProperty("clips").GetArrayLength()); // walk and run, each mirrored too
+            Assert.True(root.GetProperty("frames").GetInt32() > 4 * 100);
+            Assert.Equal(0, root.GetProperty("skipped").GetArrayLength());
+        }
+
+        Assert.True(File.Exists(Path.Combine(_root, "Assets", "Characters", "hero_motion" + FileExtensions.MotionDatabase)));
+        ResourceLoader.ClearCache();
+        Assert.Equal(0, Mfe("anim", "motiondb", "describe", database));
+        Assert.Contains("Credit: Recorded from the procedural walker", Output, StringComparison.Ordinal);
+        Assert.Contains("walk (mirrored)", Output, StringComparison.Ordinal);
+        Assert.Contains("[walk]", Output, StringComparison.Ordinal);
+        Assert.Contains("[run]", Output, StringComparison.Ordinal);
+
+        Assert.Equal(2, Mfe("anim", "motiondb", "build", Library, "--model", Model));
+        Assert.Equal(2, Mfe("anim", "motiondb", "build", "--model", Model, "-o", database));
+        Assert.Equal(2, Mfe("anim", "motiondb", "fly"));
+        Assert.NotEqual(0, Mfe("anim", "motiondb", "build", Library + ":hop", "--model", Model, "-o", database));
+    }
+
+    // G1g.4d: our own XSens fixture's skeleton with `seconds` of frames gliding forward at 1 m/s, the right elbow
+    // snapping to 120° for one frame at `glitchAt` (a mocap glitch the checks find).
+    private string Take(string folder, string file, float seconds, float glitchAt = -1f)
+    {
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Animation", "Import", "Fixtures", "xsens_fixture.bvh"));
+        var frames = (int)(seconds * 60f);
+        var text = new System.Text.StringBuilder(fixture[..fixture.IndexOf("MOTION", StringComparison.Ordinal)]);
+        text.Append(System.Globalization.CultureInfo.InvariantCulture, $"MOTION\nFrames: {frames}\nFrame Time: 0.016667\n");
+        for (var f = 0; f < frames; f++)
+        {
+            var values = new float[6 + 22 * 3];
+            values[1] = 95f;
+            values[2] = f * 100f / 60f;
+            if (glitchAt >= 0f && f == (int)(glitchAt * 60f))
+                values[6 + 8 * 3] = 120f; // the right elbow's first channel (Yrotation)
+            text.AppendLine(string.Join(' ', values.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        var directory = Directory.CreateDirectory(Path.Combine(_scratch, folder)).FullName;
+        File.WriteAllText(Path.Combine(directory, file), text.ToString());
+        return Path.Combine(directory, file);
+    }
+
+    [Fact]
+    public void BvhTakesRetargetIntoLibrariesAndDatabases()
+    {
+        const string database = "Assets/Characters/hero_mocap.mfres";
+        var take = Take("100STYLE/Hero", "Hero_FW.bvh", 3f);
+        Take("100STYLE/Other", "Other_FW.bvh", 3f);
+        Take("100STYLE/Glitchy", "Glitchy_FW.bvh", 3f, glitchAt: 1.5f);
+
+        Assert.True(Mfe("anim", "bvh", take, "--model", Model, "-o", Library, "--from", "1", "--seconds", "1", "--json") == 0, Output);
+        using (var json = JsonDocument.Parse(Output))
+        {
+            Assert.Equal("Hero_FW", json.RootElement.GetProperty("clip").GetString());
+            Assert.True(json.RootElement.GetProperty("xsens").GetBoolean());
+            Assert.Equal(0, json.RootElement.GetProperty("checks").GetProperty("errors").GetInt32());
+        }
+
+        Assert.Equal(0, Mfe("anim", "list", Library));
+        Assert.Contains("Hero_FW", Output, StringComparison.Ordinal);
+
+        // A folder, kept to two styles; the glitch is cut out and the take either side of it kept.
+        var folder = Path.Combine(_scratch, "100STYLE");
+        Assert.True(Mfe("anim", "motiondb", "build", folder, "--styles", "Hero,Glitchy", "--model", Model, "-o", database, "--json") == 0, Output);
+        using (var json = JsonDocument.Parse(Output))
+        {
+            var root = json.RootElement;
+            var clips = root.GetProperty("clips").EnumerateArray().ToList();
+            Assert.DoesNotContain(clips, c => c.GetProperty("tag").GetString() == "Other");
+            Assert.Single(clips, c => c.GetProperty("tag").GetString() == "Hero");
+            Assert.Equal(2, clips.Count(c => c.GetProperty("tag").GetString() == "Glitchy"));
+            Assert.Single(root.GetProperty("cut").EnumerateArray());
+            Assert.Equal(BvhImport.Credit100Style, root.GetProperty("credit").GetString());
+        }
+
+        Assert.Equal(2, Mfe("anim", "bvh", take, "--model", Model));
+        Assert.NotEqual(0, Mfe("anim", "motiondb", "build", folder, "--styles", "Nobody", "--model", Model, "-o", database));
+        Assert.Contains("no .bvh file of the styles Nobody", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -253,7 +345,7 @@ public sealed class MfeCliTests : IDisposable
         Assert.Equal(2, Mfe("anim", "gait", Model));
         Assert.Contains("-o <library> is required", _error.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--style", "hop"));
-        Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--terrain", "stairs"));
+        Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--terrain", "ramp"));
         Assert.Equal(2, Mfe("anim", "gait", Model, "-o", Library, "--seconds", "-1"));
         Assert.False(File.Exists(Path.Combine(_root, Library)));
     }

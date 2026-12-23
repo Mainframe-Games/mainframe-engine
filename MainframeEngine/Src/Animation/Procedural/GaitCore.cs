@@ -39,6 +39,13 @@ public struct GaitParameters
     public float HeadStabilisation;
     public float Asymmetry;
 
+    /// <summary>
+    /// Uneven step timing with nothing else of a limp (a share of the cycle): the right foot touches down this much later
+    /// than half a cycle after the left, so the left's stance is this much longer and the right's this much shorter
+    /// (negative: the other way). A matched clip's own timing (<see cref="MotionDatabase.StepAsymmetry"/>).
+    /// </summary>
+    public float StrikeShift;
+
     /// <summary><paramref name="a"/> blended towards <paramref name="b"/> by <paramref name="t"/> (0–1), every number linearly.</summary>
     public static GaitParameters Lerp(in GaitParameters a, in GaitParameters b, float t)
     {
@@ -67,6 +74,7 @@ public struct GaitParameters
             ElbowBend = L(a.ElbowBend, b.ElbowBend, t),
             HeadStabilisation = L(a.HeadStabilisation, b.HeadStabilisation, t),
             Asymmetry = L(a.Asymmetry, b.Asymmetry, t),
+            StrikeShift = L(a.StrikeShift, b.StrikeShift, t),
         };
     }
 }
@@ -162,6 +170,9 @@ public struct GaitCore
     private const float Gravity = 9.81f;
     private const float Degrees = 180f / MathF.PI;
 
+    /// <summary>The most <see cref="GaitParameters.StrikeShift"/> changes, in cycles per cycle: each foot's own clock keeps running forwards.</summary>
+    private const float ShiftRate = 0.3f;
+
     private bool _started;
     private FootTiming _left;
     private FootTiming _right;
@@ -188,7 +199,11 @@ public struct GaitCore
         }
         else
         {
+            // The strikes move slower than the clock runs, or a foot that just landed would be asked to swing again.
+            var shift = Current.StrikeShift;
+            var most = ShiftRate * Current.Cadence * MathF.Max(delta, 0f);
             Current = GaitParameters.Lerp(Current, target, 1f - MathF.Exp(-MathF.Max(delta, 0f) / BlendTime));
+            Current.StrikeShift = shift + Math.Clamp(Current.StrikeShift - shift, -most, most);
         }
 
         Phase += Current.Cadence * MathF.Max(delta, 0f);
@@ -244,13 +259,13 @@ public struct GaitCore
     }
 
     // Where each foot touches down in the cycle. A limp moves the hurt foot's strike so its stance is shorter: the left
-    // strikes at 0, the right at 0.5 + 0.25·a when the right is hurt (0.5 − 0.25·a when the left is).
+    // strikes at 0, the right at 0.5 + 0.25·a when the right is hurt (0.5 − 0.25·a when the left is), plus StrikeShift.
     private readonly float StrikeOf(Foot foot, Foot hurtLeg)
     {
         if (foot == Foot.Left)
             return 0f;
         var shift = 0.25f * Current.Asymmetry;
-        return hurtLeg == Foot.Right ? 0.5f + shift : 0.5f - shift;
+        return Math.Clamp((hurtLeg == Foot.Right ? 0.5f + shift : 0.5f - shift) + Current.StrikeShift, 0.25f, 0.75f);
     }
 
     // Stance fractions: each foot is down from its strike until the other's strike plus the double support (duty − 0.5,

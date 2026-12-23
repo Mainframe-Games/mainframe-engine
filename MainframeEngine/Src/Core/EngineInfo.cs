@@ -7,7 +7,7 @@ public static class EngineInfo
 {
     /// <summary>
     /// The engine's version (SemVer, without build metadata): the release tag's <c>X.Y.Z</c> in published builds,
-    /// <c>0.0.0-dev</c> in local and CI builds (see docs/design/release.md).
+    /// <c>0.0.0-dev</c> in local and CI builds (see docs/export/release.md).
     /// </summary>
     public static string Version { get; } = ReadVersion();
 

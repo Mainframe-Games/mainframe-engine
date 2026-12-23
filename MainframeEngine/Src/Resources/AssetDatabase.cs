@@ -197,10 +197,12 @@ public sealed class AssetDatabase
     /// Files generated next to an asset that are part of it, not assets of their own: a surface shader's SPIR-V, layout and
     /// lock (<c>x.slang.vert.spv</c>, <c>x.slang.frag.spv</c>, a spatial shader's other passes such as
     /// <c>x.slang.depth.vert.spv</c>, <c>x.slang.mflayout.json</c> and <c>x.slang.mfspvlock</c>, see <see cref="SurfaceShaderBuild"/>)
-    /// and a light-probe bake's coefficients (<c>x.mfprobes</c>, the data file of <c>x.mfres</c>, see <see cref="LightProbeData"/>).
+    /// and a light-probe bake's coefficients (<c>x.mfprobes</c>, the data file of <c>x.mfres</c>, see <see cref="LightProbeData"/>), and
+    /// a motion database's frames (<c>x.mfmotiondb</c>, see <see cref="MotionDatabase"/>).
     /// </summary>
     public static bool IsBuildOutput(string fileName) =>
         FileExtensions.Matches(fileName, FileExtensions.LightProbes)
+        || fileName.EndsWith(FileExtensions.MotionDatabase, StringComparison.OrdinalIgnoreCase)
         || (fileName.EndsWith(".spv", StringComparison.OrdinalIgnoreCase) && fileName.Contains(Shader.Extension + ".", StringComparison.OrdinalIgnoreCase))
         || IsShaderOutput(fileName, SurfaceShaderBuild.LockExtension)
         || IsShaderOutput(fileName, SurfaceShaderLayout.Extension);
@@ -208,7 +210,7 @@ public sealed class AssetDatabase
     // x.slang + the extension, or + its name before ADR 0249 (x.slang.spvlock, x.slang.layout.json).
     private static bool IsShaderOutput(string fileName, string extension) =>
         fileName.EndsWith(Shader.Extension + extension, StringComparison.OrdinalIgnoreCase)
-        || fileName.EndsWith(Shader.Extension + FileExtensions.LegacyOf(extension), StringComparison.OrdinalIgnoreCase);
+        || fileName.EndsWith(Shader.Extension + FileExtensions.LegacyNameOf(extension), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Loads an <see cref="AssetIndex"/> file.</summary>
     public void LoadIndex(string indexPath)
@@ -329,7 +331,7 @@ public sealed class AssetDatabase
         if (meta.Format is null && FileExtensions.FindExisting(ToAbsolutePath(assetPath), MetaExtension, File.Exists) is null) // disk-io: tools write sidecars on disk
             meta.Format = AssetMeta.CurrentFormat;
         File.WriteAllBytes(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, AssetJsonContext.Default.AssetMeta));
-        if (FileExtensions.LegacyOf(MetaExtension) is { } legacy && File.Exists(ToAbsolutePath(assetPath) + legacy)) // disk-io: tools write sidecars on disk
+        if (FileExtensions.LegacyNameOf(MetaExtension) is { } legacy && File.Exists(ToAbsolutePath(assetPath) + legacy)) // disk-io: tools write sidecars on disk
             File.Delete(ToAbsolutePath(assetPath) + legacy);
         Register(meta.Uid, ToProjectPath(assetPath));
     }

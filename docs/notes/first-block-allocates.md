@@ -16,6 +16,8 @@ Both depend on timing: a thread blocks only when another is slow. So the bytes l
 was slow, and the gate flakes (CI's slow lavapipe frames most). A re-run passes.
 
 Warm both before a gate measures: `Monitor.Wait(gate, 0)` once per thread, and one forced blocked entry per lock (hold
-it until the other thread's `ThreadState` shows `WaitSleepJoin`). `JobScheduler` does both ([[jobs]]). A lock that the
+it until the other thread's `ThreadState` shows `WaitSleepJoin`). `JobScheduler` does both ([[jobs]]), and
+`JitterPoolWarmUp` the second for Jitter2's worker pool, whose locks are a library's and the runtime's (a
+`ManualResetEventSlim` takes a lock in `Set` while threads wait on it; [[physics]]). A lock that the
 main thread and a worker share per frame needs the same. To tell which thread allocated, the render host's report
 gives each allocating frame's job-worker share ([[testing]]).

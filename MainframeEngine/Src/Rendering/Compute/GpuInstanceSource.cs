@@ -2,7 +2,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Instances a compute pass writes on the GPU, drawn by a <see cref="MultiMesh"/> through <see cref="MultiMesh.GpuInstances"/>
-/// instead of its transforms (docs/design/compute.md#gpu-instance-sources): the first <c>Counts[CountIndex]</c> entries of
+/// instead of its transforms (docs/shaders/compute.md#gpu-instance-sources): the first <c>Counts[CountIndex]</c> entries of
 /// <see cref="Instances"/>, with one indirect draw per surface, in the colour, depth prepass, object-id and shadow passes.
 /// </summary>
 /// <remarks>

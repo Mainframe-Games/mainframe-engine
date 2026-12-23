@@ -3,8 +3,8 @@
 - **Date:** 2026-10-08
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G8a (G8a.14), forest slice wave 2 lane F1
-- **Spec:** docs/design/future/terrain.md (Realistic profile); current state in docs/design/terrain.md and
-  docs/design/materials-and-meshes.md
+- **Spec:** docs/proposals/terrain.md (Realistic profile); current state in docs/worlds/terrain.md and
+  docs/rendering/materials-and-meshes.md
 
 ## Context
 

@@ -2,8 +2,8 @@
 
 - **Date:** 2026-11-29
 - **Status:** accepted
-- **Docs:** docs/design/future/mobile.md#rendering, docs/design/future/mobile.md#m120--spikes,
-  docs/design/shadow-system.md#point-lights, docs/design/rendering-features.md#binding-budget,
+- **Docs:** docs/proposals/mobile.md#rendering, docs/proposals/mobile.md#m120--spikes,
+  docs/rendering/shadow-system.md#point-lights, docs/rendering/rendering-features.md#binding-budget,
   memory/plans/2026-11-29-m12-0-spikes.md, memory/plans/2026-11-29-abp2022-limits.md
 
 ## Context

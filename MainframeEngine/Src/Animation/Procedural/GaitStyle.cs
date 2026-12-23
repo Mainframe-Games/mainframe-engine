@@ -17,7 +17,7 @@ public enum Gait : byte
 }
 
 /// <summary>
-/// How a procedural gait moves (G1g, <c>docs/design/future/procedural-animation.md</c>): numbers in metres, degrees and
+/// How a procedural gait moves (G1g, <c>docs/proposals/procedural-animation.md</c>): numbers in metres, degrees and
 /// seconds for a <see cref="ReferenceLegLength"/> leg, scaled to each rig by Froude similarity (speeds by √(leg / reference),
 /// cadence by √(reference / leg), lengths by leg / reference), so one style fits a child and an adult. A cycle is two steps.
 /// </summary>
@@ -151,6 +151,12 @@ public sealed class GaitStyle : Resource
     [Export(Range = "5,180,1")] public float TurnStepAngle { get; set; } = 45f;
 
     /// <summary>
+    /// The highest step the gait climbs (m, for a leg of <see cref="ReferenceLegLength"/>; scales with the leg): kerbs and
+    /// stairs up to it are stepped onto, a higher one stops the body before it (the node's <c>Blocked</c>).
+    /// </summary>
+    [Export(Range = "0,1,0.01")] public float StepHeight { get; set; } = 0.35f;
+
+    /// <summary>
     /// How much the hurt leg is favoured (0–1; the node's <c>HurtLeg</c>): at 1 its stance is under half the other's, so
     /// the healthy leg's step is short and quick, the hurt knee stays stiff in stance and the pelvis dips onto it.
     /// </summary>
@@ -235,6 +241,7 @@ public sealed class GaitStyle : Resource
             ArmSpread = 14f,
             Acceleration = 1.2f,
             TurnRate = 150f,
+            StepHeight = 0.2f,
             Asymmetry = 0.6f,
         },
         _ => new GaitStyle { ResourceName = "walk" },

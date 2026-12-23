@@ -4,10 +4,12 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Procedural locomotion (G1g.1, docs/design/animation.md#procedural-locomotion-g1g): one frame (one physics step) of 1,
+/// Procedural locomotion (G1g.1, docs/animation/animation.md#procedural-locomotion-g1g): one frame (one physics step) of 1,
 /// 100 and 1 000 skeleton characters walking a square, each a capsule <see cref="CharacterBody3D"/> the node drives, two
 /// ground probes a foot, the gait and the pose written to an 18-bone Mixamo-named skeleton. Physics (single-threaded
 /// Jitter2, the capsules' MoveAndSlide) is in the frame: the node's share is the difference to a crowd without it.
+/// <see cref="UseJobs"/> (G1g.2d): the pose maths on the shared job workers, or every walker on the main thread. No
+/// camera, so every walker is at full detail.
 /// </summary>
 [MemoryDiagnoser]
 public class ProceduralLocomotionBenchmarks
@@ -19,6 +21,9 @@ public class ProceduralLocomotionBenchmarks
 
     [Params(1, 100, 1000)]
     public int Characters { get; set; }
+
+    [Params(false, true)]
+    public bool UseJobs { get; set; }
 
     [GlobalSetup]
     public void Setup()
@@ -36,7 +41,7 @@ public class ProceduralLocomotionBenchmarks
             var body = new Walker { Name = $"Walker{i}", Position = new Vector3(i % 32 * 4f - 62f, 0, i / 32 * 4f - 62f) };
             body.AddChild(new CollisionShape3D { Position = new Vector3(0, 0.9f, 0), Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f } });
             body.AddChild(Humanoid());
-            var legs = new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Skeleton" };
+            var legs = new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Skeleton", UseJobs = UseJobs };
             body.AddChild(legs);
             scene.AddChild(body);
             _walkers[i] = legs;

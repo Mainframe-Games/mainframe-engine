@@ -1,0 +1,30 @@
+{
+  "format": 8,
+  "name": "Format Fixture",
+  "engineVersion": "0.1.0",
+  "mainScene": "Assets/Scenes/Main.mfscene",
+  "window": {
+    "title": "Format Fixture",
+    "width": 1280,
+    "height": 720,
+    "icon": "Assets/icon.png"
+  },
+  "input": {
+    "jump": {
+      "bindings": [
+        "key:Space",
+        "pad:A"
+      ]
+    }
+  },
+  "audio": {
+    "busLayout": "Assets/Settings/AudioBusLayout.mfres"
+  },
+  "steam": {
+    "appId": 480
+  },
+  "ui": {
+    "scaleMode": "ConstantPixelSize"
+  },
+  "packKey": "s9dmp3x2rvkxZuwbN7Q3J9RDdHqAPk8qn2NxcgN5J6U="
+}

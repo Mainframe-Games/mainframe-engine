@@ -3,8 +3,8 @@
 - **Date:** 2026-10-27
 - **Status:** accepted
 - **Milestone:** G7.4–G7.5 (editor viewport tools)
-- **Docs:** docs/design/editor.md (Box selection and lock, Simulate), docs/design/scene-graph-and-nodes.md (Simulation in
-  edit mode), docs/design/physics.md, docs/design/materials-and-meshes.md (region picks)
+- **Docs:** docs/design/editor.md (Box selection and lock, Simulate), docs/engine/scene-graph-and-nodes.md (Simulation in
+  edit mode), docs/physics/physics.md, docs/rendering/materials-and-meshes.md (region picks)
 
 ## Context
 

@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G3b (part: G3.9)
-- **Docs:** docs/design/navigation.md#navigation-meshes-g39, memory/plans/2026-11-07-navigation-polygons-g3-9.md
+- **Docs:** docs/navigation/navigation.md#navigation-meshes-g39, memory/plans/2026-11-07-navigation-polygons-g3-9.md
 
 ## Context
 

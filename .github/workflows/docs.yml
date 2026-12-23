@@ -1,6 +1,6 @@
 name: Docs
 
-# The documentation site (docs/design/docs-site.md): Astro Starlight over docs/, deployed to GitHub Pages only with a
+# The documentation site (docs/tools/docs-site.md): Astro Starlight over docs/, deployed to GitHub Pages only with a
 # release: after a successful publish.yml run it builds the released commit, so the live docs and the version in the
 # site title match the latest release (merges to main do not deploy). Pull requests that touch the docs only build it
 # (no deploy), so a page that breaks the build fails before it merges; path filters keep it off every other change
@@ -63,6 +63,17 @@ jobs:
       - name: Install
         working-directory: docs-site
         run: npm ci --no-audit --no-fund
+
+      - name: Test
+        working-directory: docs-site
+        run: npm test
+
+      # A link or wikilink to a file, note, heading or block that does not exist fails the pull request (a deploy only
+      # warns, so a stale link never blocks a release's docs).
+      - name: Check links
+        if: github.event_name == 'pull_request'
+        working-directory: docs-site
+        run: node scripts/sync-docs.mjs --strict
 
       - name: Build
         working-directory: docs-site

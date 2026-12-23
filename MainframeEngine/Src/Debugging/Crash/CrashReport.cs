@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace MainframeEngine;
 
 /// <summary>
-/// A crash report: the bundle's <c>report.json</c> (format <see cref="CurrentFormat"/>, docs/design/crash-reporting.md).
+/// A crash report: the bundle's <c>report.json</c> (format <see cref="CurrentFormat"/>, docs/tools/crash-reporting.md).
 /// Shared with mobile (M13) and mapped field for field onto a Sentry event (<see cref="SentryEnvelope"/>). Serialized
 /// with source-generated JSON (<see cref="ToJson"/>, <see cref="FromJson"/>), so it stays trim- and AOT-safe.
 /// </summary>

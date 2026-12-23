@@ -3,7 +3,7 @@
 - **Date:** 2026-10-08
 - **Status:** accepted (design; readiness work only until developer-program access)
 - **Milestone:** none (shapes M11; reuses M12/M13/G4 seams)
-- **Spec:** docs/design/future/consoles.md
+- **Spec:** docs/proposals/consoles.md
 
 ## Context
 
@@ -51,7 +51,7 @@ Public facts (2026-10-08, sources in the spec):
 
 - M11 changes scope: D3D12 backend, WARP render tests and goldens, pipeline manifest, shader-language migration.
 - New dependency decisions are pending: the shader compiler (Slang, build-only) and the SDL3 C# bindings.
-- Lanes follow the [console-ready plumbing checklist](../../docs/design/future/consoles.md#console-ready-plumbing-checklist)
+- Lanes follow the [console-ready plumbing checklist](../../docs/proposals/consoles.md#console-ready-plumbing-checklist)
   (also summarised in `memory/context/lane-agent-brief.md`).
 - Risks (detailed in the spec): no public PS5 .NET runtime, NativeAOT-Xbox lagging upstream .NET, an API that ends up
   WebGPU- or Vulkan-shaped, shader migration churn, SDL3 migration regressions, NDA leakage, late certification

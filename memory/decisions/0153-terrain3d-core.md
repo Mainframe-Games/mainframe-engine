@@ -3,7 +3,7 @@
 - **Date:** 2026-10-08
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G8a (G8a.1 PNG part, G8a.3, G8a.13 geometry), forest slice lane C
-- **Spec:** docs/design/future/terrain.md; current state in docs/design/terrain.md
+- **Spec:** docs/proposals/terrain.md; current state in docs/worlds/terrain.md
 
 ## Context
 

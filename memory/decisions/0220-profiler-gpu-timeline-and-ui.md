@@ -3,7 +3,7 @@
 - **Date:** 2026-10-28
 - **Status:** accepted
 - **Milestone:** G10 Frame profiler (Gameplay toolkit)
-- **Docs:** docs/design/profiler.md (GPU zones, Dev overlay section, Editor Profiler tab)
+- **Docs:** docs/tools/profiler.md (GPU zones, Dev overlay section, Editor Profiler tab)
 
 ## Context
 

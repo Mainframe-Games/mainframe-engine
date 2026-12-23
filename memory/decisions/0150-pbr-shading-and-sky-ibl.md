@@ -3,7 +3,7 @@
 - **Date:** 2026-10-08
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G6.1/G6.2 (the forest slice's cut), for G8d
-- **Spec:** docs/design/future/rendering-features.md (PBR, image-based lighting from the sky); docs/design/lighting.md,
+- **Spec:** docs/design/future/rendering-features.md (PBR, image-based lighting from the sky); docs/rendering/lighting.md,
   sky.md, materials-and-meshes.md (what was built)
 
 ## Context

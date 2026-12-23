@@ -85,6 +85,166 @@
         "Size": [4, 4, 6]
       }
     },
+    "BoxShape3D_gjypz": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 0.17, 6.4799995]
+      }
+    },
+    "StandardMaterial3D_wr3ma": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5294118, 0.49411765, 0.42352942, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_eea6e": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 0.17, 6.4799995]
+      }
+    },
+    "BoxShape3D_ygx30": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 0.34, 5.92]
+      }
+    },
+    "StandardMaterial3D_ue1ct": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5882353, 0.54901963, 0.47058824, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_56yfl": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 0.34, 5.92]
+      }
+    },
+    "BoxShape3D_m21ct": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 0.51, 5.3599997]
+      }
+    },
+    "StandardMaterial3D_27mro": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5294118, 0.49411765, 0.42352942, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_rp754": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 0.51, 5.3599997]
+      }
+    },
+    "BoxShape3D_cx016": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 0.68, 4.799999]
+      }
+    },
+    "StandardMaterial3D_6ay5r": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5882353, 0.54901963, 0.47058824, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_mmqsj": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 0.68, 4.799999]
+      }
+    },
+    "BoxShape3D_htciz": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 0.85, 4.24]
+      }
+    },
+    "StandardMaterial3D_exgj2": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5294118, 0.49411765, 0.42352942, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_b7kga": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 0.85, 4.24]
+      }
+    },
+    "BoxShape3D_ds8k0": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 1.02, 3.6799994]
+      }
+    },
+    "StandardMaterial3D_cttg9": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5882353, 0.54901963, 0.47058824, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_y3xnp": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 1.02, 3.6799994]
+      }
+    },
+    "BoxShape3D_euy81": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 1.19, 3.1199992]
+      }
+    },
+    "StandardMaterial3D_9y99s": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5294118, 0.49411765, 0.42352942, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_13j98": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 1.19, 3.1199992]
+      }
+    },
+    "BoxShape3D_4a8n2": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [2.4, 1.36, 2.5599995]
+      }
+    },
+    "StandardMaterial3D_2hhkr": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5882353, 0.54901963, 0.47058824, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "BoxMesh_t53cn": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2.4, 1.36, 2.5599995]
+      }
+    },
     "BoxShape3D_lo1zg": {
       "type": "BoxShape3D",
       "props": {
@@ -332,6 +492,14 @@
         "Height": 1.8
       }
     },
+    "AnimationLibrary_qucac": {
+      "type": "AnimationLibrary",
+      "props": {
+        "Animations": [
+          { "res": "Animation_akl1x" }
+        ]
+      }
+    },
     "CapsuleShape3D_38du9": {
       "type": "CapsuleShape3D",
       "props": {
@@ -345,6 +513,24 @@
         "Radius": 0.3,
         "Height": 1.8
       }
+    },
+    "CapsuleShape3D_j92s4": {
+      "type": "CapsuleShape3D",
+      "props": {
+        "Radius": 0.3,
+        "Height": 1.8
+      }
+    },
+    "CapsuleShape3D_92d80": {
+      "type": "CapsuleShape3D",
+      "props": {
+        "Radius": 0.3,
+        "Height": 1.8
+      }
+    },
+    "MotionDatabase_pku5p": {
+      "ref": "res_d7971e120b47",
+      "path": "Assets/Animations/walker_motion.mfres"
     },
     "CapsuleShape3D_1vi4u": {
       "type": "CapsuleShape3D",
@@ -548,6 +734,80 @@
       "props": {
         "Size": [0.13, 0.06, 0.24]
       }
+    },
+    "Animation_akl1x": {
+      "type": "Animation",
+      "props": {
+        "ResourceName": "wave",
+        "LoopMode": "Linear",
+        "BakedHash": "1ec1a4770d539411",
+        "Tracks": [
+          { "res": "Rotation3DTrack_9d8qj" },
+          { "res": "Rotation3DTrack_05cnv" },
+          { "res": "Rotation3DTrack_wzeoe" },
+          { "res": "Rotation3DTrack_ttgox" }
+        ]
+      }
+    },
+    "Rotation3DTrack_9d8qj": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "UpperArm.L",
+        "Values": [
+          [0, 0, -0.64278764, 0.7660445],
+          [0, 0, -0.64278764, 0.7660445],
+          [0, 0, -0.64278764, 0.7660445]
+        ]
+      }
+    },
+    "Rotation3DTrack_05cnv": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "LowerArm.L",
+        "Values": [
+          [0, -0.08715574, 0, 0.9961947],
+          [0, -0.08715574, 0, 0.9961947],
+          [0, -0.08715574, 0, 0.9961947]
+        ]
+      }
+    },
+    "Rotation3DTrack_wzeoe": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "UpperArm.R",
+        "Values": [
+          [-0.09266824, -0.029534094, -0.6116598, 0.7851195],
+          [0.24781989, 0.23173164, -0.56683373, 0.75072324],
+          [-0.09266824, -0.029534094, -0.6116598, 0.7851195]
+        ]
+      }
+    },
+    "Rotation3DTrack_ttgox": {
+      "type": "Rotation3DTrack",
+      "props": {
+        "Path": "Model/Armature",
+        "Times": [0, 0.5, 1],
+        "Interpolation": "Cubic",
+        "Transitions": [1, 1, 1],
+        "Bone": "LowerArm.R",
+        "Values": [
+          [2.9802326E-08, 0.76604444, -2.9802326E-08, 0.6427877],
+          [2.9802319E-08, 0.7660444, 1.4901159E-08, 0.6427877],
+          [2.9802326E-08, 0.76604444, -2.9802326E-08, 0.6427877]
+        ]
+      }
     }
   },
   "nodes": [
@@ -666,6 +926,158 @@
         "RotationDegrees": [15, 0, 0],
         "MaterialOverride": { "res": "StandardMaterial3D_qhes6" },
         "Mesh": { "res": "BoxMesh_uxd42" }
+      }
+    },
+    {
+      "name": "Stair1Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.085, 5.24],
+        "Shape": { "res": "BoxShape3D_gjypz" }
+      }
+    },
+    {
+      "name": "Stair1",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.085, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_wr3ma" },
+        "Mesh": { "res": "BoxMesh_eea6e" }
+      }
+    },
+    {
+      "name": "Stair2Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.17, 5.24],
+        "Shape": { "res": "BoxShape3D_ygx30" }
+      }
+    },
+    {
+      "name": "Stair2",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.17, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_ue1ct" },
+        "Mesh": { "res": "BoxMesh_56yfl" }
+      }
+    },
+    {
+      "name": "Stair3Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.255, 5.24],
+        "Shape": { "res": "BoxShape3D_m21ct" }
+      }
+    },
+    {
+      "name": "Stair3",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.255, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_27mro" },
+        "Mesh": { "res": "BoxMesh_rp754" }
+      }
+    },
+    {
+      "name": "Stair4Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.34, 5.24],
+        "Shape": { "res": "BoxShape3D_cx016" }
+      }
+    },
+    {
+      "name": "Stair4",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.34, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_6ay5r" },
+        "Mesh": { "res": "BoxMesh_mmqsj" }
+      }
+    },
+    {
+      "name": "Stair5Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.425, 5.24],
+        "Shape": { "res": "BoxShape3D_htciz" }
+      }
+    },
+    {
+      "name": "Stair5",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.425, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_exgj2" },
+        "Mesh": { "res": "BoxMesh_b7kga" }
+      }
+    },
+    {
+      "name": "Stair6Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.51, 5.24],
+        "Shape": { "res": "BoxShape3D_ds8k0" }
+      }
+    },
+    {
+      "name": "Stair6",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.51, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_cttg9" },
+        "Mesh": { "res": "BoxMesh_y3xnp" }
+      }
+    },
+    {
+      "name": "Stair7Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.595, 5.24],
+        "Shape": { "res": "BoxShape3D_euy81" }
+      }
+    },
+    {
+      "name": "Stair7",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.595, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_9y99s" },
+        "Mesh": { "res": "BoxMesh_13j98" }
+      }
+    },
+    {
+      "name": "Stair8Shape",
+      "parent": "Ground",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [-10, 0.68, 5.24],
+        "Shape": { "res": "BoxShape3D_4a8n2" }
+      }
+    },
+    {
+      "name": "Stair8",
+      "parent": "Ground",
+      "type": "MeshInstance3D",
+      "props": {
+        "Position": [-10, 0.68, 5.24],
+        "MaterialOverride": { "res": "StandardMaterial3D_2hhkr" },
+        "Mesh": { "res": "BoxMesh_t53cn" }
       }
     },
     {
@@ -1032,14 +1444,90 @@
       }
     },
     {
+      "name": "Outer",
+      "parent": ".",
+      "type": "Node3D"
+    },
+    {
+      "name": "P0",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [1.3, 0, -2.3]
+      }
+    },
+    {
+      "name": "P1",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [1.3, 0, 20.3]
+      }
+    },
+    {
+      "name": "P2",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [-6.3, 0, 20.3]
+      }
+    },
+    {
+      "name": "P3",
+      "parent": "Outer",
+      "type": "Node3D",
+      "props": {
+        "Position": [-6.3, 0, -2.3]
+      }
+    },
+    {
+      "name": "Stairs",
+      "parent": ".",
+      "type": "Node3D"
+    },
+    {
+      "name": "P0",
+      "parent": "Stairs",
+      "type": "Node3D",
+      "props": {
+        "Position": [-10, 0, -1]
+      }
+    },
+    {
+      "name": "P1",
+      "parent": "Stairs",
+      "type": "Node3D",
+      "props": {
+        "Position": [-10, 0, 13]
+      }
+    },
+    {
+      "name": "P2",
+      "parent": "Stairs",
+      "type": "Node3D",
+      "props": {
+        "Position": [-13, 0, 13]
+      }
+    },
+    {
+      "name": "P3",
+      "parent": "Stairs",
+      "type": "Node3D",
+      "props": {
+        "Position": [-13, 0, -1]
+      }
+    },
+    {
       "name": "Walker",
       "parent": ".",
       "type": "RouteWalker",
       "props": {
         "Position": [0, 0, -1],
+        "CollisionLayer": 4,
         "Route": "../Loop",
         "StartAt": 1,
-        "Pause": 0.8
+        "Pause": 0.8,
+        "WaveWhileWalking": true
       }
     },
     {
@@ -1066,11 +1554,39 @@
       }
     },
     {
+      "name": "Ragdoll",
+      "parent": "Walker",
+      "type": "ActiveRagdoll"
+    },
+    {
+      "name": "Player",
+      "parent": "Walker",
+      "type": "AnimationPlayer",
+      "props": {
+        "Libraries": [
+          { "res": "AnimationLibrary_qucac" }
+        ]
+      }
+    },
+    {
+      "name": "Tag",
+      "parent": "Walker",
+      "type": "Label3D",
+      "props": {
+        "Position": [0, 2.15, 0],
+        "Text": "Procedural gait",
+        "FontSize": 40,
+        "OutlineSize": 10,
+        "Billboard": "Enabled"
+      }
+    },
+    {
       "name": "Limper",
       "parent": ".",
       "type": "RouteWalker",
       "props": {
         "Position": [4, 0, 1],
+        "CollisionLayer": 4,
         "Route": "../Square",
         "StartAt": 1,
         "Pause": 1.2
@@ -1101,11 +1617,17 @@
       }
     },
     {
+      "name": "Ragdoll",
+      "parent": "Limper",
+      "type": "ActiveRagdoll"
+    },
+    {
       "name": "Runner",
       "parent": ".",
       "type": "RouteWalker",
       "props": {
         "Position": [10, 0, -2],
+        "CollisionLayer": 4,
         "Route": "../Wide",
         "StartAt": 1
       }
@@ -1135,13 +1657,112 @@
       }
     },
     {
+      "name": "Ragdoll",
+      "parent": "Runner",
+      "type": "ActiveRagdoll"
+    },
+    {
+      "name": "Climber",
+      "parent": ".",
+      "type": "RouteWalker",
+      "props": {
+        "Position": [-10, 0, -1],
+        "CollisionLayer": 4,
+        "Route": "../Stairs",
+        "StartAt": 1,
+        "Pause": 0.5
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Climber",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [0, 0.9, 0],
+        "Shape": { "res": "CapsuleShape3D_j92s4" }
+      }
+    },
+    {
+      "name": "Model",
+      "parent": "Climber",
+      "instance": "mdl_c4a2ac7e2000",
+      "path": "Assets/Models/Character/character.glb"
+    },
+    {
+      "name": "Locomotion",
+      "parent": "Climber",
+      "type": "ProceduralLocomotion3D",
+      "props": {
+        "Skeleton": "../Model/Armature"
+      }
+    },
+    {
+      "name": "Ragdoll",
+      "parent": "Climber",
+      "type": "ActiveRagdoll"
+    },
+    {
+      "name": "Matcher",
+      "parent": ".",
+      "type": "RouteWalker",
+      "props": {
+        "Position": [1.3, 0, -2.3],
+        "CollisionLayer": 4,
+        "Route": "../Outer",
+        "StartAt": 1,
+        "Pause": 0.8
+      }
+    },
+    {
+      "name": "Shape",
+      "parent": "Matcher",
+      "type": "CollisionShape3D",
+      "props": {
+        "Position": [0, 0.9, 0],
+        "Shape": { "res": "CapsuleShape3D_92d80" }
+      }
+    },
+    {
+      "name": "Model",
+      "parent": "Matcher",
+      "instance": "mdl_c4a2ac7e2000",
+      "path": "Assets/Models/Character/character.glb"
+    },
+    {
+      "name": "Locomotion",
+      "parent": "Matcher",
+      "type": "ProceduralLocomotion3D",
+      "props": {
+        "Database": { "res": "MotionDatabase_pku5p" },
+        "Skeleton": "../Model/Armature"
+      }
+    },
+    {
+      "name": "Ragdoll",
+      "parent": "Matcher",
+      "type": "ActiveRagdoll"
+    },
+    {
+      "name": "Tag",
+      "parent": "Matcher",
+      "type": "Label3D",
+      "props": {
+        "Position": [0, 2.15, 0],
+        "Text": "Motion matching",
+        "FontSize": 40,
+        "OutlineSize": 10,
+        "Billboard": "Enabled"
+      }
+    },
+    {
       "name": "Robot",
       "parent": ".",
       "type": "RouteWalker",
       "props": {
         "Position": [-5, 0, 19],
         "Route": "../Loop",
-        "StartAt": 3
+        "StartAt": 3,
+        "LookAtCamera": true
       }
     },
     {
@@ -1411,6 +2032,11 @@
         "RightUpperArm": "../Frame/Body/Pelvis/Torso/ShoulderR",
         "RightLowerArm": "../Frame/Body/Pelvis/Torso/ShoulderR/Elbow"
       }
+    },
+    {
+      "name": "Shover",
+      "parent": ".",
+      "type": "Shover"
     }
   ]
 }

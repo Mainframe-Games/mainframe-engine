@@ -2,8 +2,8 @@
 
 - **Date:** 2026-11-07
 - **Status:** accepted
-- **Docs:** [Protected exports](../../docs/design/protected-exports.md#nativeaot-phase-4),
-  [Game export](../../docs/design/game-export.md), [ADR 0239](0239-protected-exports.md), [ADR 0229](0229-export-runner-in-csharp.md)
+- **Docs:** [Protected exports](../../docs/export/protected-exports.md#nativeaot-phase-4),
+  [Game export](../../docs/export/game-export.md), [ADR 0239](0239-protected-exports.md), [ADR 0229](0229-export-runner-in-csharp.md)
 
 ## Context
 

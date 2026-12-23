@@ -3,7 +3,7 @@
 - **Date:** 2026-10-25
 - **Status:** accepted
 - **Milestone:** G1b (G1.10), issue #119
-- **Docs:** docs/design/animation.md#import, docs/design/asset-pipeline.md
+- **Docs:** docs/animation/animation.md#import, docs/assets/asset-pipeline.md
 
 ## Context
 

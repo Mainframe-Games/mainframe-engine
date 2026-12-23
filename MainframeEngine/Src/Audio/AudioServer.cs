@@ -490,6 +490,9 @@ public sealed partial class AudioServer : IFrameServer
     // Playback API
     // ---------------------------------------------------------------------------------------------
 
+    /// <summary>A play was asked for a stream that loaded, whether or not a voice was free (<see cref="WatchRun"/>).</summary>
+    internal event Action<AudioStream>? PlayStarted;
+
     /// <summary>
     /// Plays <paramref name="stream"/> once without a node (UI clicks, impacts). With a <paramref name="position"/>
     /// it is positional (inverse attenuation, unit size 1, no max distance). Returns an invalid handle when the
@@ -503,6 +506,7 @@ public sealed partial class AudioServer : IFrameServer
         if (stream.GetSource() is not { } source)
             return default;
 
+        PlayStarted?.Invoke(stream);
         var busIndex = FindBus(bus);
         if (busIndex < 0)
             busIndex = 0;
@@ -664,6 +668,7 @@ public sealed partial class AudioServer : IFrameServer
     {
         if (_disposed || stream.GetSource() is not { } source)
             return default;
+        PlayStarted?.Invoke(stream);
         var busIndex = FindBus(bus);
         if (busIndex < 0)
             busIndex = 0;

@@ -1,7 +1,7 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// Where in the frame a <see cref="PostEffect"/> runs (ADR 0163, docs/design/post-processing.md). Stages run in this
+/// Where in the frame a <see cref="PostEffect"/> runs (ADR 0163, docs/rendering/post-processing.md). Stages run in this
 /// order; inside a stage, effects run by <see cref="PostEffect.Order"/>.
 /// </summary>
 internal enum PostStage
@@ -146,7 +146,7 @@ internal readonly record struct PostEffectSettings(PostProcessSettings World, An
 /// </summary>
 /// <remarks>
 /// <para>Internal for now with a public-ready shape: a game-defined effect (Godot's <c>CompositorEffect</c>) would
-/// subclass it and be added to a world's compositor; see docs/design/post-processing.md.</para>
+/// subclass it and be added to a world's compositor; see docs/rendering/post-processing.md.</para>
 /// <para>Every callback runs on the render thread with the frame's command buffer open and no render pass active (an
 /// <see cref="PostStage.AfterTonemap"/> effect begins its output pass through the context). Per-frame code must not
 /// allocate.</para>

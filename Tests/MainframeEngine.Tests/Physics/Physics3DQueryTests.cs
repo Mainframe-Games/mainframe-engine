@@ -389,6 +389,88 @@ public sealed class Physics3DQueryTests : IDisposable
         Assert.InRange(snapping.Position.Y, 0.855f, 0.88f);
     }
 
+    // A flight of `count` risers of `rise` m and treads of `tread` m going up along +X from x = 1, a landing, and the same
+    // flight down; returns the landing's height.
+    private float AddStairs(int count, float rise = 0.17f, float tread = 0.28f, float landing = 2f)
+    {
+        _h.AddFloor(size: 60f);
+        for (var i = 1; i <= count; i++)
+        {
+            var height = i * rise;
+            var up = 1f + (i - 1) * tread;
+            var down = 1f + count * tread + landing + (count - i) * tread;
+            var length = down + tread - up;
+            _h.AddStaticBox(new Vector3(up + length / 2f, height / 2f, 0), new Vector3(length, height, 3), name: $"Stair{i}");
+        }
+
+        return count * rise;
+    }
+
+    [Fact]
+    public void WithMaxStepHeightTheCharacterClimbsAndDescendsStairs()
+    {
+        var top = AddStairs(6);
+        var character = AddCharacter(new Vector3(0, 0.91f, 0), radius: 0.3f);
+        character.MaxStepHeight = 0.35f;
+        character.Walk = new Vector3(1.4f, 0, 0);
+
+        var highest = 0f;
+        var lastY = character.Position.Y;
+        var biggestDrop = 0f;
+        var framesOffFloor = 0;
+        for (var i = 0; i < 600 && character.Position.X < 8.5f; i++)
+        {
+            _h.Run(1);
+            highest = MathF.Max(highest, character.Position.Y);
+            biggestDrop = MathF.Max(biggestDrop, lastY - character.Position.Y);
+            lastY = character.Position.Y;
+            if (!character.IsOnFloor())
+                framesOffFloor++;
+        }
+
+        Assert.True(character.Position.X > 8.5f, $"stuck at x = {character.Position.X}");
+        Assert.InRange(highest, 0.9f + top - 0.02f, 0.9f + top + 0.03f);
+        Assert.InRange(character.Position.Y, 0.89f, 0.93f); // back down on the floor
+        Assert.True(biggestDrop <= 0.18f, $"dropped {biggestDrop} m in one step");
+        Assert.True(framesOffFloor <= 2, $"{framesOffFloor} frames off the floor");
+    }
+
+    [Fact]
+    public void AStepHigherThanMaxStepHeightIsAWall()
+    {
+        _h.AddFloor(size: 60f);
+        _h.AddStaticBox(new Vector3(3, 0.15f, 0), new Vector3(2, 0.3f, 3), name: "Kerb");
+        _h.AddStaticBox(new Vector3(3, 0.25f, 4), new Vector3(2, 0.5f, 3), name: "Block");
+        var kerb = AddCharacter(new Vector3(0, 0.91f, 0), radius: 0.3f);
+        var block = AddCharacter(new Vector3(0, 0.91f, 4), radius: 0.3f);
+        var off = AddCharacter(new Vector3(0, 0.91f, -4), radius: 0.3f);
+        _h.AddStaticBox(new Vector3(3, 0.15f, -4), new Vector3(2, 0.3f, 3), name: "Kerb2");
+        kerb.MaxStepHeight = block.MaxStepHeight = 0.35f;
+        kerb.Walk = block.Walk = off.Walk = new Vector3(1.4f, 0, 0);
+        _h.RunSeconds(2f);
+
+        Assert.InRange(kerb.Position.Y, 1.19f, 1.23f);
+        Assert.True(kerb.Position.X > 2.5f);
+        Assert.True(block.Position.X < 2f && block.Position.Y < 0.95f, $"the 50 cm block was climbed: {block.Position}");
+        Assert.True(off.Position.X < 2f, "MaxStepHeight 0 stepped");
+    }
+
+    [Fact]
+    public void SteppingLeavesASteepSlopeAsItWas()
+    {
+        // A 60° slope rising along +X from x = 2: perching on it would walk the body up. Stepping changes nothing there.
+        _h.AddFloor(size: 60f);
+        _h.AddStaticBox(new Vector3(4f, 0f, 0), new Vector3(8, 0.2f, 12), new Vector3(0, 0, 60), name: "Slope");
+        var stepping = AddCharacter(new Vector3(0, 0.91f, -2f), radius: 0.3f);
+        var plain = AddCharacter(new Vector3(0, 0.91f, 2f), radius: 0.3f);
+        stepping.MaxStepHeight = 0.35f;
+        stepping.Walk = plain.Walk = new Vector3(1.4f, 0, 0);
+        _h.RunSeconds(3f);
+
+        Assert.Equal(plain.Position.Y, stepping.Position.Y, 0.02f);
+        Assert.Equal(plain.IsOnFloor(), stepping.IsOnFloor());
+    }
+
     [Fact]
     public void CharacterIsPushedOutOfPenetration()
     {

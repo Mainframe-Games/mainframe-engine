@@ -5,7 +5,7 @@ using MainframeEngine.Tests.TestAssets;
 namespace MainframeEngine.Tests.Audio;
 
 /// <summary>
-/// ZzFX left the engine (docs/design/future/remove-zzfx.md): games bring recorded sounds. A scene saved with a
+/// ZzFX left the engine (docs/proposals/remove-zzfx.md): games bring recorded sounds. A scene saved with a
 /// <c>ZzfxStream</c> still loads, and no engine, Demo or test code names ZzFX any more.
 /// </summary>
 [Collection(nameof(Scene.SerialResources))]

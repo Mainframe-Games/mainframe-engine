@@ -1,7 +1,7 @@
 # Plan: Incremental light-probe re-bake when geometry changes (#311)
 
 **Status:** done
-**Docs:** [Lighting](../../docs/design/lighting.md#re-baking-changed-geometry)
+**Docs:** [Lighting](../../docs/rendering/lighting.md#re-baking-changed-geometry)
 **Started:** 2026-12-20
 
 ## Goal

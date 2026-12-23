@@ -1,7 +1,7 @@
 # Plan: clustered lights (#301)
 
 **Status:** done
-**Docs:** [Lighting → Clustered lights](../../docs/design/lighting.md#clustered-lights) (the proposal, pre-approved and
+**Docs:** [Lighting → Clustered lights](../../docs/rendering/lighting.md#clustered-lights) (the proposal, pre-approved and
 shipped, moved there), [ADR 0306](../decisions/0306-clustered-lights.md)
 **Started:** 2026-12-20
 

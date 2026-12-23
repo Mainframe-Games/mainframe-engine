@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Texture streaming phase 1 (ADR 0302, docs/design/texture-streaming.md): the CPU estimate of the finest mip level a
+/// Texture streaming phase 1 (ADR 0302, docs/rendering/texture-streaming.md): the CPU estimate of the finest mip level a
 /// surface needs on screen. Texel density (texels per metre on the surface) against pixel density (pixels per metre at
 /// the surface's distance): the requested level is <c>floor(log2(texels / pixels))</c>, clamped to the chain.
 /// </summary>

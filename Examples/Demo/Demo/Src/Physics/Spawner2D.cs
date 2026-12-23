@@ -66,7 +66,7 @@ public sealed class Spawner2D : Node2D
         if (_rain <= 0)
             return;
         _rain--;
-        Spawn(new Vector2(Random.Shared.NextSingle() * 500 - 250, -420), circle: _spawned % 2 == 0);
+        Spawn(new Vector2(GameRandom.NextSingle() * 500 - 250, -420), circle: _spawned % 2 == 0);
     }
 
     protected override void OnUnhandledInput(InputEvent inputEvent)

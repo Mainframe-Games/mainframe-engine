@@ -5,7 +5,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// GPU block compression on the CPU (ADR 0301, docs/design/texture-compression.md) through the <c>mfbcn</c> native library
+/// GPU block compression on the CPU (ADR 0301, docs/assets/texture-compression.md) through the <c>mfbcn</c> native library
 /// (bc7enc_rdo's portable encoders and decoders): <see cref="Encode"/> builds a mip chain and encodes every level to BC1,
 /// BC3, BC4, BC5 or BC7, split over block rows on the job workers (<see cref="Jobs"/>); <see cref="Decode"/> turns blocks
 /// back into RGBA8 (the fallback for a device without the format, and <see cref="Texture2D.DecodePixels()"/> of a texture
@@ -70,7 +70,7 @@ public static unsafe partial class TextureCompression
     /// <summary>
     /// <paramref name="texture"/>'s full chain in the format its <c>compression</c> setting resolves to for
     /// <paramref name="slot"/> (through the per-machine <see cref="TextureCache"/>), or null when it asks for none there.
-    /// Exports cook with it (docs/design/game-export.md).
+    /// Exports cook with it (docs/export/game-export.md).
     /// </summary>
     /// <exception cref="InvalidOperationException">The native library is missing or incompatible.</exception>
     public static CompressedImage? EncodeForSlot(Texture2D texture, TextureSlot slot)

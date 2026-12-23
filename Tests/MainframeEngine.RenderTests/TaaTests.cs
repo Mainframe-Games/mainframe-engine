@@ -264,7 +264,7 @@ public class TaaTests
 
     // Each output pixel the mean of its factor × factor block in linear light (the captures are sRGB-encoded): what a
     // supersampled renderer resolves to, and what TAA's linear HDR history converges to.
-    private static PngImage LinearDownsample(PngImage image, int factor)
+    internal static PngImage LinearDownsample(PngImage image, int factor)
     {
         int width = image.Width / factor, height = image.Height / factor;
         var pixels = new byte[width * height * 4];

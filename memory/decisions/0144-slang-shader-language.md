@@ -3,7 +3,7 @@
 - **Date:** 2026-10-08
 - **Status:** accepted
 - **Milestone:** M11 (shader language), consoles readiness (ADR 0143)
-- **Spec:** docs/design/future/consoles.md#rendering, docs/design/shaders.md
+- **Spec:** docs/proposals/consoles.md#rendering, docs/shaders/shaders.md
 
 ## Context
 
@@ -28,7 +28,7 @@ ships in the LunarG Vulkan SDK next to `glslc`.
 ## Consequences
 
 - Every committed `.spv` and `shaders.lock` changes once; interfaces and goldens do not.
-- Shader authors write `mul(v, M)`, `SV_VulkanVertexID`, `glsl_mod`; docs/design/shaders.md lists the rules.
+- Shader authors write `mul(v, M)`, `SV_VulkanVertexID`, `glsl_mod`; docs/shaders/shaders.md lists the rules.
 - Slang drops unread stage inputs (no option keeps them), and the validation layer warns about the vertex outputs and
   attributes left unread. So each stage writes only what the next reads: `Post/Fullscreen.vk.vert` outputs only the
   position, the object-ID pass got its own `Mesh/MeshId.vk.vert`, each mesh pipeline passes only the attributes its

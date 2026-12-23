@@ -4,7 +4,7 @@ using MainframeEngine.UI.Rml;
 namespace MainframeEngine;
 
 /// <summary>
-/// The dev overlay's Music panel (adaptive music, docs/design/adaptive-music.md): added at the first refresh that finds
+/// The dev overlay's Music panel (adaptive music, docs/audio/adaptive-music.md): added at the first refresh that finds
 /// an <see cref="AdaptiveMusicInstance"/> playing, then kept. For each playing instance it shows the music, the section
 /// and bar.beat, the scheduled transition with its countdown and a gain bar per layer, with a control per parameter (a
 /// slider, a stepper or its labels), Fire per stinger and Next (the first transition that matches now, else the first

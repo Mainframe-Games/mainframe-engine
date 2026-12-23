@@ -4,7 +4,7 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Keyframe animation (G1a, docs/design/animation.md): one update of a player animating 1 000 nodes, each with position,
+/// Keyframe animation (G1a, docs/animation/animation.md): one update of a player animating 1 000 nodes, each with position,
 /// rotation, a colour and a sub-component value track, playing alone and during a crossfade.
 /// </summary>
 [MemoryDiagnoser]

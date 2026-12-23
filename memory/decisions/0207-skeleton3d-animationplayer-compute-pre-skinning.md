@@ -3,7 +3,7 @@
 - **Date:** 2026-10-25
 - **Status:** accepted
 - **Milestone:** G1a (player core) + G1b (skeletons, skinning), issue #119 (Crash Site Defense crew)
-- **Docs:** docs/design/animation.md, docs/design/future/keyframe-animation.md
+- **Docs:** docs/animation/animation.md, docs/design/future/keyframe-animation.md
 
 ## Context
 

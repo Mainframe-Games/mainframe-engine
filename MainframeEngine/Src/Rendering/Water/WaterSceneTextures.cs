@@ -3,7 +3,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// A view's scene copy for refracting water (ADR 0173, docs/design/water.md#scene-textures): after the opaque half of
+/// A view's scene copy for refracting water (ADR 0173, docs/worlds/water.md#scene-textures): after the opaque half of
 /// the scene pass, the HDR colour and the linear view depth go into one <c>R16G16B16A16_SFLOAT</c> mip chain (rgb =
 /// colour, a = view depth in metres) and level 0's depth also into an <c>R32_SFLOAT</c> image (ADR 0298: fp16 steps
 /// are 2 m at 2300 m, coarser than a surf column), built with fragment passes, and the scene pass resumes (colour and

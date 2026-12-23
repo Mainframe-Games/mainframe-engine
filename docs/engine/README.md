@@ -1,0 +1,34 @@
+# Engine core
+
+A game is a project (`project.mfproj`) with a library of nodes that `GameHost` runs. Nodes live in one scene tree, as
+in Godot, and reach engine systems (rendering, physics, audio, UI) through servers. Each frame runs fixed-step physics,
+then node processing, then rendering. Heavy work runs on a job system with dedicated worker threads.
+
+## Pages
+
+| Page | What it covers |
+|---|---|
+| [Architecture overview](architecture-overview.md) | Layers, assemblies, dependencies and who owns what |
+| [Engine lifecycle](engine-lifecycle.md) | Startup, the frame loop and shutdown |
+| [Scene graph and nodes](scene-graph-and-nodes.md) | `Node`, `SceneTree`, transforms, groups, signals and servers |
+| [Projects and GameHost](project-and-gamehost.md) | `project.mfproj`, `GameHost` and its flags, the editor link and code reload |
+| [Jobs](jobs.md) | The job system: scheduling, dependencies and worker threads |
+| [ECS](ecs.md) | The data-oriented core for 2.0: worlds, entities, archetype chunks, queries, commands, systems and schedules (what is built so far) |
+| [ECS comparison](ecs-comparison.md) | How the ECS measured against Friflo.Engine.ECS and Arch, and why 2.0 keeps its own |
+| [Making games without the editor](making-games-without-the-editor.md) | Creating, running, debugging and exporting a game with the engine alone |
+| [Repository split](repo-split.md) | Why the editor and the showcase games live in their own repositories |
+
+## Planned
+
+Proposals for work that is not built yet, or that records how a shipped feature was designed.
+
+- [Editor phase-out](../proposals/editor-phase-out.md): the plan for the editor's Game, Music and Video modes
+- [Project icons](../proposals/project-icons.md): icons in the Project Manager
+- [ECS migration](../proposals/ecs-migration.md): moving the engine from the node tree to a data-oriented ECS in 2.0
+- [Engine scaling](../proposals/engine-scaling.md): Jobs v2, world cells, GPU culling, the pipelined frame and streaming beside the ECS
+- [World coordinates](../proposals/world-coordinates.md): cells, offsets and the render origin for worlds of any size
+
+## Related
+
+- [Getting started](../getting-started.md): install, build and make a first game
+- [Scene and resource serialization](../assets/scene-serialization.md): how scenes are saved and loaded

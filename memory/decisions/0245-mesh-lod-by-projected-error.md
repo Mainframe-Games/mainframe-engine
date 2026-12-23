@@ -3,7 +3,7 @@
 - **Date:** 2026-11-05
 - **Status:** accepted
 - **Milestone:** G6 (part: G6.4)
-- **Docs:** docs/design/rendering-features.md#levels-of-detail-g64, memory/plans/2026-11-05-g6-rendering-features.md
+- **Docs:** docs/rendering/rendering-features.md#levels-of-detail-g64, memory/plans/2026-11-05-g6-rendering-features.md
 
 ## Context
 

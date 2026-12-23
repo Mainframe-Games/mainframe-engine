@@ -5,7 +5,7 @@ using static Demo.DemoBuild;
 namespace Demo;
 
 /// <summary>
-/// Adaptive music (docs/design/adaptive-music.md): the Demo's adaptive song (<c>Assets/Music/adaptive_theme.mfsong</c>,
+/// Adaptive music (docs/audio/adaptive-music.md): the Demo's adaptive song (<c>Assets/Music/adaptive_theme.mfsong</c>,
 /// made in the editor's music mode and baked with <c>just bake-song</c> to <c>adaptive_theme.mfmusic</c> and its stems)
 /// on an <see cref="AdaptiveMusicPlayer"/>. <c>intensity</c> fades the Perc and Lead layers in (the Lead's low-pass
 /// opens with it), <c>area</c> moves Explore to Combat at the next bar and back with the Hit stinger;

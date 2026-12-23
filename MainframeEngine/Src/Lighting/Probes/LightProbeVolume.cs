@@ -50,6 +50,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     private Task<ProbeBakeScene>? _rebakeScene;
     private ProbeBakeSettings? _rebakeSettings;
     private bool _wasRebaking;
+    private ProbeBakeSceneBuilder.SceneCache? _rebakeCache;
 
     /// <summary>The box the probes fill, centred on the node (metres).</summary>
     [Export]
@@ -294,7 +295,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
 
     private static ProbeBakeScene BuildScene(ProbeBakeInputs inputs, string name, bool relightable)
     {
-        var scene = inputs.Replay().Build(excludeLighting: relightable);
+        var scene = inputs.Build(excludeLighting: relightable);
         Log.Info($"[Probes] '{name}': bake scene: {scene.Describe()}.");
         return scene;
     }
@@ -477,6 +478,12 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     /// <summary>The re-baker once a region was invalidated (tests).</summary>
     internal ProbeRebaker? Rebaker => _rebaker;
 
+    /// <summary>The terrain copies the re-bakes share (tests).</summary>
+    internal ProbeBakeSceneBuilder.TerrainCache? RebakeTerrain => _rebakeCache?.Terrain;
+
+    /// <summary>What the re-bakes keep between captures (tests).</summary>
+    internal ProbeBakeSceneBuilder.SceneCache? RebakeCache => _rebakeCache;
+
     // #311 (ADR 0310): start a scene for the invalidated regions when the re-baker is free, begin its work set once the
     // scene is built, run this frame's batch and collect what it published.
     private void UpdateRebake()
@@ -506,7 +513,8 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
                 _invalidated.Clear();
                 if (_rebaker.MarkedCount > 0)
                 {
-                    var inputs = CaptureInputs(ResolveGrid(), out _);
+                    // Only what changed since the last re-bake is read (#485); the ground is the bake's, so it is not sampled.
+                    var inputs = ProbeBakeSceneBuilder.Capture(SceneRoot(), FollowedTerrain(), cache: _rebakeCache ??= new());
                     var settings = _rebakeSettings = ResolveSettings();
                     var name = Name;
                     _rebakeScene = Task.Run(() => BuildScene(inputs, name, settings.SunPath is not null));
@@ -537,6 +545,7 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
         _rebaker?.Complete();
         _rebaker = null;
         _rebakeScene = null; // a scene still building is dropped when it lands
+        _rebakeCache = null; // and keeps the cache it was given: the next re-bake starts another
     }
 
     // Relight (#261, ADR 0300): follow the cycle's sun steps, run this frame's slices, collect what was published.

@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// <summary>
 /// The one read path for engine content (G19, ADR 0239): every runtime read of shaders, textures, scenes, UI, audio,
 /// catalogs and models goes through here instead of <see cref="File"/>, so an export can serve them from a pack
-/// (docs/design/asset-pipeline.md#content-file-system).
+/// (docs/assets/asset-pipeline.md#content-file-system).
 /// </summary>
 /// <remarks>
 /// <para>Paths are what <see cref="File"/> takes, so every call is a one-for-one swap: resolve content paths

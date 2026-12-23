@@ -196,7 +196,7 @@ internal sealed class ContactSheetRenderer : Engine
                 yield return found;
     }
 
-    protected override void OnUpdate(in GameTime gameTime)
+    private protected override void OnHostUpdate(in GameTime gameTime)
     {
         if (_waiting || _index >= _cells.Count)
             return;

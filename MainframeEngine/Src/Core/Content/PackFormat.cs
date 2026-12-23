@@ -25,7 +25,7 @@ public enum PackOptions : ushort
 }
 
 /// <summary>
-/// The <c>.mfpak</c> v1 layout (G19, docs/design/asset-pipeline.md#packs): a 64-byte header, the entries in path order laid
+/// The <c>.mfpak</c> v1 layout (G19, docs/assets/asset-pipeline.md#packs): a 64-byte header, the entries in path order laid
 /// out in 1 MB pages, then the Brotli-compressed index. Little-endian throughout.
 /// </summary>
 /// <remarks>

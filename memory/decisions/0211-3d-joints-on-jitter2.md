@@ -3,7 +3,7 @@
 - **Date:** 2026-10-27
 - **Status:** accepted
 - **Milestone:** G9 (G9.1–G9.5)
-- **Docs:** docs/design/physics-joints.md
+- **Docs:** docs/physics/physics-joints.md
 
 ## Context
 

@@ -30,7 +30,7 @@ public enum ExportIssueSeverity
     Error,
 }
 
-/// <summary>A validation finding (docs/design/game-export.md#validation): a stable code, the message and how to fix it.</summary>
+/// <summary>A validation finding (docs/export/game-export.md#validation): a stable code, the message and how to fix it.</summary>
 public sealed record ExportIssue(ExportIssueSeverity Severity, string Code, string Message, string? Fix = null)
 {
     public bool IsError => Severity == ExportIssueSeverity.Error;

@@ -1,12 +1,12 @@
 # Plan: public compute API (GPU-driven rendering, phase 1)
 
 **Status:** in progress (all steps done 2026-12-03; uncommitted, waiting for the owner)
-**Docs:** [GPU-driven rendering proposal](../../docs/design/future/gpu-driven-rendering.md) (accepted 2026-12-03,
-phase 1 and its scenarios), [GPU resources](../../docs/design/gpu-resources.md), [Shaders](../../docs/design/shaders.md)
-(ADR 0237: surface shaders built ahead by mf-shaders), [Testing](../../docs/design/testing.md),
+**Docs:** [GPU-driven rendering proposal](../../docs/proposals/gpu-driven-rendering.md) (accepted 2026-12-03,
+phase 1 and its scenarios), [GPU resources](../../docs/rendering/gpu-resources.md), [Shaders](../../docs/shaders/shaders.md)
+(ADR 0237: surface shaders built ahead by mf-shaders), [Testing](../../docs/tools/testing.md),
 [ADR 0207](../decisions/0207-skeleton3d-animationplayer-compute-pre-skinning.md) (compute pre-skinning),
 [ADR 0285](../decisions/0285-s6-vulkan-1-1-baseline.md) (Vulkan 1.1 baseline, SPIR-V 1.3),
-[M11 backend abstraction](../../docs/design/future/rendering-backend-abstraction.md) (bind groups, declared access, push
+[M11 backend abstraction](../../docs/proposals/rendering-backend-abstraction.md) (bind groups, declared access, push
 data ≤ 128 B).
 **Started:** 2026-12-03
 
@@ -86,11 +86,11 @@ point; nothing from it is merged as is.
   Result: `MeshSkinner` uses `ComputeShader`/`ComputeKernel` (an internal layout for the `Shaders.targets` kernel) and
   `ComputeBarriers`; it keeps recording its per-instance dispatches. `SkinnedTests` 3/3 with goldens unchanged, the
   skinned-crowd run 0 B.
-- [x] 7. **Docs.** `gpu-resources.md` (storage buffers, readback), new `docs/design/compute.md` (the API, stages,
+- [x] 7. **Docs.** `gpu-resources.md` (storage buffers, readback), new `docs/shaders/compute.md` (the API, stages,
   barrier rules, readback, what is not supported yet), `shaders.md` (building `.comp.slang`), `testing.md` (the new
   tests); the proposal's phase 1 task ticked. Verified by: `bash .agents/mainframe-workflow/scripts/check.sh` passes
   (links, doc rules).
-  Result: new `docs/design/compute.md`; rows and links in `gpu-resources.md`, `shaders.md`, `testing.md`,
+  Result: new `docs/shaders/compute.md`; rows and links in `gpu-resources.md`, `shaders.md`, `testing.md`,
   `docs/README.md`; the proposal's phase 1 task ticked. `check.sh`: ok.
 - [x] 8. **Gates.** `just build`; `dotnet build MainframeEngine.slnx -c Release -warnaserror -p:CompileShaders=false`;
   `just test`; `just test-render`; `just format-check`; `just shaders-check`; `check.sh`. Commit on

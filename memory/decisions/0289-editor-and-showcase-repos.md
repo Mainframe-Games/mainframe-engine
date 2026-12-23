@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** accepted; the editor's Game mode is frozen by [ADR 0291](0291-editor-game-mode-frozen.md)
-- **Docs:** [docs/design/repo-split.md](../../docs/design/repo-split.md)
+- **Docs:** [docs/engine/repo-split.md](../../docs/engine/repo-split.md)
 
 ## Context
 

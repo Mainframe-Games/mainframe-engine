@@ -4,7 +4,7 @@
 - **Status:** accepted (supersedes ADR 0044's natives and Apple Silicon consequences; its "transport stays a stub" part
   still holds)
 - **Milestone:** M5 follow-up, distribution (#48)
-- **Docs:** docs/design/steamworks.md, docs/design/release.md (Games), docs/design/distribution-nuget.md
+- **Docs:** docs/networking/steamworks.md, docs/export/release.md (Games), docs/export/distribution-nuget.md
 
 ## Context
 

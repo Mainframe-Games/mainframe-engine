@@ -336,7 +336,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     } = 1f;
 
     /// <summary>
-    /// Texture mip streaming (ADR 0302, docs/design/texture-streaming.md; <c>rendering.textureStreaming</c>; off by
+    /// Texture mip streaming (ADR 0302, docs/rendering/texture-streaming.md; <c>rendering.textureStreaming</c>; off by
     /// default): KTX2 textures with stored mips (their own files, an export's cooked files, the texture cache) and
     /// block-compressed terrain layer arrays load their tail with the scene and stream finer levels as the camera needs
     /// them, under <see cref="TextureBudgetMB"/>. Set it before the scene loads; turned off, streamed textures fill in
@@ -556,7 +556,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     /// <summary>
-    /// Records the compute pre-skinning of every skinned <see cref="MeshInstance3D"/> the frame prepared (ADR 0207): each
+    /// Writes the instances of every view the frame prepared (#363), then records the compute pre-skinning of every skinned <see cref="MeshInstance3D"/> the frame prepared (ADR 0207): each
     /// instance's joint palette goes into this frame slot's ring and a compute pass writes its posed vertices, which the
     /// shadow, prepass, picking and scene passes then draw. Call after <c>BeginFrame</c> with no render pass active, before
     /// <see cref="RenderShadows(SceneViewport)"/> (<see cref="Engine"/> does).
@@ -565,6 +565,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     {
         if (Vulkan is { FrameStarted: true } vk && !_disposed && _meshes is { } meshes)
         {
+            meshes.WriteInstances(); // #363: before a game's own passes can change the tree
             using var zone = vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuSkinning);
             meshes.DispatchSkinning(vk.CurrentCommandBuffer);
         }
@@ -586,7 +587,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     public int SkinnedInstances => _meshes?.Skinner?.LastDispatchCount ?? 0;
 
     /// <summary>
-    /// Adds <paramref name="pass"/> to <paramref name="stage"/> (docs/design/compute.md): it runs every frame after the passes
+    /// Adds <paramref name="pass"/> to <paramref name="stage"/> (docs/shaders/compute.md): it runs every frame after the passes
     /// added before it, until <see cref="RemoveComputePass"/>. Its kernel's pipeline and its buffers are created now. A
     /// later change to its bindings is picked up before the next frame.
     /// </summary>
@@ -1146,10 +1147,16 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         host.RecordAfterPrepass();
     }
 
+    // Glass (#293) and the main view's batched labels: a world may hold either without the other, or no meshes at all.
     bool ITranslucentDepthAndVelocity.HasTranslucentDraws =>
-        _prepassFrame == Vulkan?.FrameNumber && _meshes?.HasTranslucentDepthAndVelocity(_mainDraws) == true;
+        _prepassFrame == Vulkan?.FrameNumber &&
+        (_meshes?.HasTranslucentDepthAndVelocity(_mainDraws) == true || _text3D?.HasDepthAndVelocity == true);
 
-    void ITranslucentDepthAndVelocity.DrawTranslucent(CommandBuffer cb) => Meshes!.DrawTranslucentDepthAndVelocity(_mainDraws, cb);
+    void ITranslucentDepthAndVelocity.DrawTranslucent(CommandBuffer cb)
+    {
+        _meshes?.DrawTranslucentDepthAndVelocity(_mainDraws, cb); // nothing from a stale view
+        _text3D?.DrawDepthAndVelocity(cb);
+    }
 
     /// <summary>
     /// Draws <paramref name="viewport"/>'s world inside the main (HDR scene) render pass: writes the frame's shared
@@ -1368,7 +1375,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             meshes.WaterSsr = WaterSsr;
             meshes.WaterSsrMaxDistance = WaterSsrMaxDistance;
             meshes.DrawTransparent(draws, cb);
-            draws.Scene = null;
         }
 
         if (transparentVisuals)
@@ -1380,7 +1386,11 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         // ADR 0258: the batched labels last (cutouts, blended back to front, then no-depth-test ones on top).
         if (world.LabelList.Count > 0)
-            Text3D?.Draw(world, camera, cb, exposure);
+            Text3D?.Draw(world, camera, cb, exposure, mainView: ReferenceEquals(draws, _mainDraws) && draws.Prepassed);
+
+        // #486: water's depth last, so the blended draws above tested the depth without the surface.
+        meshes?.DrawDepthAfterBlended(draws, cb);
+        draws.Scene = null;
     }
 
     // ── Picking ────────────────────────────────────────────────────────────────

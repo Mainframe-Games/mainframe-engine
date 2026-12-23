@@ -3,7 +3,7 @@
 - **Date:** 2026-10-27
 - **Status:** accepted
 - **Milestone:** G9 (G9.6, G9.8, G9.9)
-- **Docs:** docs/design/physics-joints.md#ragdolls
+- **Docs:** docs/physics/physics-joints.md#ragdolls
 
 ## Context
 

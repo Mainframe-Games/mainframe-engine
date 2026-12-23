@@ -1,9 +1,9 @@
 # Plan: Remove ZzFX, phase 1 — the engine without synthesis, the Demo on recordings
 
 **Status:** done (one PR with phase 2, [plan](2026-12-20-remove-zzfx-phase-2.md))
-**Docs:** [Remove ZzFX proposal](../../docs/design/future/remove-zzfx.md) (accepted 2026-12-20; phase 1 of its task
+**Docs:** [Remove ZzFX proposal](../../docs/proposals/remove-zzfx.md) (accepted 2026-12-20; phase 1 of its task
 list, the "What goes from the engine", "Loading old files" and "The Demo" sections, the phase 1 scenarios),
-[Audio](../../docs/design/audio.md), [Demo](../../docs/design/demo.md),
+[Audio](../../docs/audio/audio.md), [Demo](../../docs/tools/demo.md),
 [ADR 0143](../decisions/0143-zzfx-sound-generator.md) (superseded by this work)
 **Started:** 2026-12-20
 
@@ -51,13 +51,13 @@ mention ZzFX as an engine feature.
   Regenerate the Demo scenes (`dotnet run --project Examples/Demo/Demo.Desktop -- --write-scenes
   Examples/Demo/Assets/Scenes`). Verified by: `dotnet test Examples/Demo/Demo.Tests` passes, `DemoNavTests` included;
   `animation_3d.mfscene` no longer names `ZzfxStream`.
-- [x] 6. Docs and notices: `docs/design/audio.md` (the file-table row and the Synthesis section become "Sounds:
+- [x] 6. Docs and notices: `docs/audio/audio.md` (the file-table row and the Synthesis section become "Sounds:
   bring recordings"; `PitchRandomness` and the generator described on their own), `docs/getting-started.md`
-  (load a `.wav`/`.ogg` instead of `ZzfxStream`), `docs/design/demo.md` (Sound FX section removed, Audio 2D and
-  Animation 3D sounds named), `docs/design/adaptive-music.md` line 1293 (the Demo song's stems stay; re-voicing is an
+  (load a `.wav`/`.ogg` instead of `ZzfxStream`), `docs/tools/demo.md` (Sound FX section removed, Audio 2D and
+  Animation 3D sounds named), `docs/audio/adaptive-music.md` line 1293 (the Demo song's stems stay; re-voicing is an
   editor follow-up), `README.md` (Sound FX screenshot and the ZzFX dependency row), `docs-site/src/components/landing/Showcase.astro`
   (Sound FX card), `THIRD_PARTY_NOTICES.md` (ZzFX row and section), `AGENTS.md` if it names ZzFX. Verified by:
-  `NoZzfxReferencesRemain` passes; `grep -rni zzfx docs/design/audio.md docs/getting-started.md docs/design/demo.md
+  `NoZzfxReferencesRemain` passes; `grep -rni zzfx docs/audio/audio.md docs/getting-started.md docs/tools/demo.md
   README.md THIRD_PARTY_NOTICES.md docs-site/src/components` finds only the supersession note in `audio.md`; `just
   docs-build` succeeds.
 - [x] 7. Record the decision: a new ADR (next free number at merge time, 0304 today) "ZzFX removed; games bring

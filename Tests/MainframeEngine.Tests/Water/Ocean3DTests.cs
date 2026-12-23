@@ -67,18 +67,17 @@ public sealed class Ocean3DTests : IDisposable
     {
         var camera = AddCamera(new Vector3(0f, 50f, 0f));
         var ocean = AddOcean();
-        for (var warm = 0; warm < 2; warm++)
+        void Flight()
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
             for (var f = 0; f < 240; f++)
             {
                 camera.Position = new Vector3(f * 7.3f, 50f * MathF.Pow(60f, MathF.Sin(f / 240f * MathF.PI)), f * 2.1f);
                 ocean.UpdateGrid();
             }
-
-            if (warm == 1)
-                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         }
+
+        Flight(); // warm-up: every level drawn and skipped once
+        Assert.Equal(0, AllocationGate.SmallestWindow(Flight));
     }
 
     [Fact]

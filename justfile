@@ -125,7 +125,7 @@ bench-allocations filter="*":
 bench-baseline:
     dotnet run -c Release --project Tests/MainframeEngine.Benchmarks -- --filter '*' --artifacts {{artifacts / "bench"}} --baseline-write Tests/MainframeEngine.Benchmarks/baseline.json
 
-# Package a GameHost game for players with mf-export, the old package-game.sh arguments (docs/design/game-export.md): just package-game path/to/Game.Desktop.csproj osx-arm64 out/
+# Package a GameHost game for players with mf-export, the old package-game.sh arguments (docs/export/game-export.md): just package-game path/to/Game.Desktop.csproj osx-arm64 out/
 package-game csproj rid out *args:
     dotnet run --project Tools/MainframeEngine.Export.Cli -c Release -- {{csproj}} {{rid}} {{out}} {{args}}
 
@@ -185,14 +185,20 @@ format:
 format-check:
     dotnet format {{solution}} --verify-no-changes --exclude Plugins/Spine
 
-# --- mfe, the engine CLI (docs/design/animation.md#the-mfe-cli) ---------------------------------------------
+# --- mfe, the engine CLI (docs/animation/animation.md#the-mfe-cli) ---------------------------------------------
 # mfe in the current directory (it finds the nearest project.mfproj, or takes --project <dir>): `just mfe anim poses`,
 # `just mfe anim bake jump.json --project Examples/Demo`
 [no-cd]
 mfe *args:
     @dotnet run --project "{{justfile_directory()}}/Tools/MainframeEngine.Cli" -c Release -- {{args}}
 
-# --- Localization (docs/design/localization.md) -------------------------------------------------------------------
+# The upgrade sample (Examples/UpgradeSample/v1, issue #430): build it, record its baseline into artifacts/upgrade-sample
+# and reproduce it (CI job "template (demo)"). Against the committed baseline: `just mfe upgrade baseline --check
+# --project Examples/UpgradeSample/v1`
+upgrade-sample:
+    build/upgrade-sample-smoke.sh "{{justfile_directory()}}/artifacts/upgrade-sample"
+
+# --- Localization (docs/localization/localization.md) -------------------------------------------------------------------
 # The Demo's catalogs: Examples/Demo/Assets/locale/messages.pot and <locale>/LC_MESSAGES/messages.po|.mo.
 # (Tests/Assets/locale is the render tests' own Spanish catalog; it is not managed by these recipes.)
 l10n_dir := "Examples/Demo/Assets/locale"
@@ -236,6 +242,10 @@ l10n-check:
 # Translation coverage per locale
 l10n-stats:
     {{l10n}} stats --dir {{l10n_dir}} --pot {{l10n_dir}}/messages.pot
+
+# Remove local worktrees and branches whose PR has merged (build/tidy.sh): `just tidy --dry-run`, `just tidy <branch>`
+tidy *args:
+    bash build/tidy.sh {{args}}
 
 # Remove build outputs and artifacts
 clean:

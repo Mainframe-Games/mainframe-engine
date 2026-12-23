@@ -309,11 +309,13 @@ public sealed class TrTests : IDisposable
         // Warm up (first miss is logged once, JIT, caches).
         var expected = Run();
         Assert.Equal("Ajustes".Length + "Not translated".Length + "Abrir".Length + "Open".Length + "Varios objetos".Length, expected);
-        var before = GC.GetAllocatedBytesForCurrentThread();
         var total = 0;
-        for (var i = 0; i < 1000; i++)
-            total += Run();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = AllocationGate.SmallestWindow(() =>
+        {
+            total = 0;
+            for (var i = 0; i < 1000; i++)
+                total += Run();
+        });
         Assert.Equal(expected * 1000, total);
         Assert.Equal(0, allocated);
 

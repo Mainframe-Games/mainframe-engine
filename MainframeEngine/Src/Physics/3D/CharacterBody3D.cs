@@ -34,6 +34,7 @@ public class CharacterBody3D : PhysicsBody3D
     private float _floorMaxAngle = MathF.PI / 4;
     private bool _onFloor, _onWall, _onCeiling;
     private Vector3 _floorNormal, _wallNormal;
+    private Vector3 _floorPoint; // where the body last touched the floor (steps are measured from it)
     private Vector3 _lastMotion;
     private Vector3 _realVelocity;
     private Vector3 _platformVelocity;
@@ -78,6 +79,23 @@ public class CharacterBody3D : PhysicsBody3D
     /// </summary>
     [Export(Range = "0,10,0.01")]
     public float FloorSnapLength { get; set; } = 0.1f;
+
+    /// <summary>
+    /// Steps up to this high (m) onto what the body walks into while on the floor: a kerb, a stair. The body rises, moves
+    /// on and settles onto the step's top (Unreal's <c>MaxStepHeight</c>); a step must have room above it and a top that
+    /// faces up. While stepping is on, the floor snap reaches down this far too, so the body walks down the same steps.
+    /// 0 (the default) never steps: a step is a wall, as in Godot.
+    /// </summary>
+    [Export(Range = "0,2,0.01")]
+    public float MaxStepHeight
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    }
 
     /// <summary>Don't slide down floor slopes when the only motion is into the floor (gravity).</summary>
     [Export]
@@ -243,6 +261,16 @@ public class CharacterBody3D : PhysicsBody3D
             if (hit.Normal == Vector3.Zero)
                 break; // started overlapping (recovery could not separate): stay put
 
+            // Walking into something on the floor: step onto it if it is a step (not a wall, ceiling or floor).
+            var ahead = direction * (length - travel);
+            ahead -= up * Vector3.Dot(ahead, up);
+            if (MaxStepHeight > 0f && (wasOnFloor || _onFloor) && !IsFloor(hit.Normal, up) && Vector3.Dot(hit.Normal, up) > -0.1f &&
+                StepUp(record, rotation, ref position, ahead, up, margin, ref velocity) is { } stepped)
+            {
+                floorHit = stepped;
+                break;
+            }
+
             var kind = Classify(hit.Normal, hit.Point, hit.Collider, up, ref velocity, report: true);
             if (kind == SurfaceKind.Floor)
                 floorHit = hit.Collider;
@@ -255,13 +283,14 @@ public class CharacterBody3D : PhysicsBody3D
         }
 
         // 3. Snap down to the floor (stick to slopes and small steps down).
-        if (wasOnFloor && !_onFloor && FloorSnapLength > 0 && Vector3.Dot(velocity, up) <= 0)
+        var snapReach = MathF.Max(FloorSnapLength, MaxStepHeight);
+        if (wasOnFloor && !_onFloor && snapReach > 0 && Vector3.Dot(velocity, up) <= 0)
         {
-            var snapLength = FloorSnapLength + margin;
+            var snapLength = snapReach + margin;
             if (space.CastBody(record, position, rotation, -up * snapLength, out var hit) && hit.Normal != Vector3.Zero &&
-                IsFloor(hit.Normal, up))
+                (IsFloor(hit.Normal, up) || Perched(hit.Normal, hit.Point, up, out _)))
             {
-                position += -up * Math.Clamp(hit.Fraction * snapLength - margin, 0f, FloorSnapLength);
+                position += -up * Math.Clamp(hit.Fraction * snapLength - margin, 0f, snapReach);
                 Classify(hit.Normal, hit.Point, hit.Collider, up, ref velocity, report: false);
                 floorHit = hit.Collider;
             }
@@ -339,16 +368,97 @@ public class CharacterBody3D : PhysicsBody3D
         Ceiling,
     }
 
+    /// <summary>The least the body moves across a step it climbs (m), so a step met at the end of a motion is still taken.</summary>
+    private const float MinStepForward = 0.02f;
+
+    // Up by MaxStepHeight (less if something is above), across by the motion left (at least MinStepForward), then down
+    // onto the step: taken when the body lands higher than it was on something that faces up, and the floor just beyond
+    // the contact is walkable (a capsule meets a step's edge with a steep normal). Returns the step's collider, or null
+    // with the body where it was.
+    private CollisionObject3D? StepUp(BodyRecord3D record, Quaternion rotation, ref Vector3 position, Vector3 ahead, Vector3 up, float margin,
+        ref Vector3 velocity)
+    {
+        var space = record.Space;
+        var across = ahead.Length();
+        if (across < 1e-5f)
+            return null;
+        var forward = ahead / across;
+        across = MathF.Max(across, MinStepForward);
+
+        var rise = MaxStepHeight;
+        if (space.CastBody(record, position, rotation, up * (rise + margin), out var above))
+            rise = Math.Clamp(above.Fraction * (rise + margin) - margin, 0f, rise);
+        if (rise < 0.01f)
+            return null;
+        var raised = position + up * rise;
+
+        var moved = across;
+        if (space.CastBody(record, raised, rotation, forward * (across + margin), out var front))
+            moved = Math.Clamp(front.Fraction * (across + margin) - margin, 0f, across);
+        if (moved < 0.005f)
+            return null;
+        var over = raised + forward * moved;
+
+        if (!space.CastBody(record, over, rotation, -up * (rise + margin), out var top) || top.Normal == Vector3.Zero ||
+            Vector3.Dot(top.Normal, up) < 0.05f)
+            return null;
+        var fall = Math.Clamp(top.Fraction * (rise + margin) - margin, 0f, rise);
+        if (rise - fall < 0.005f)
+            return null; // no higher than before: not a step
+        var normal = top.Normal;
+        var stepTop = top.Point;
+        if (!IsFloor(normal, up))
+        {
+            // On the step's edge: the step counts if its top, just past the contact, is walkable.
+            var probe = top.Point + forward * 0.05f + up * 0.05f;
+            if (GetWorld3D() is not { DirectSpaceState: { } state } ||
+                !state.RayCast(probe, probe - up * 0.1f, out var tread, CollisionMask, this) || !IsFloor(tread.Normal, up))
+                return null;
+            normal = tread.Normal;
+            stepTop = tread.Position;
+        }
+
+        // A rounded body perches on the edge of something taller than it rose: measure the step itself from the floor.
+        if (Vector3.Dot(stepTop - _floorPoint, up) > MaxStepHeight + 0.005f)
+            return null;
+
+        position = over - up * fall;
+        Classify(normal, top.Point, top.Collider, up, ref velocity, report: true);
+        return top.Collider;
+    }
+
     private bool IsFloor(Vector3 normal, Vector3 up) => MathF.Acos(Math.Clamp(Vector3.Dot(normal, up), -1f, 1f)) <= _floorMaxAngle + 0.001f;
+
+    // While stepping is on, a rounded body resting on a step's edge (a stair's nose) touches it with a steep normal: it
+    // stands on the step (Unreal's perching) when the ground just past the contact, away from the body, is walkable. A
+    // steep slope fails that test and stays a wall. Gives that ground's normal.
+    private bool Perched(Vector3 normal, Vector3 point, Vector3 up, out Vector3 floorNormal)
+    {
+        floorNormal = default;
+        if (MaxStepHeight <= 0f || Vector3.Dot(normal, up) < 0.05f)
+            return false;
+        var away = point - GlobalPosition;
+        away -= up * Vector3.Dot(away, up);
+        if (away.LengthSquared() < 1e-8f || GetWorld3D() is not { DirectSpaceState: { } state })
+            return false;
+        var probe = point + Vector3.Normalize(away) * 0.05f + up * 0.05f;
+        if (!state.RayCast(probe, probe - up * 0.1f, out var ground, CollisionMask, this) || !IsFloor(ground.Normal, up))
+            return false;
+        floorNormal = ground.Normal;
+        return true;
+    }
 
     private SurfaceKind Classify(Vector3 normal, Vector3 point, CollisionObject3D collider, Vector3 up, ref Vector3 velocity, bool report)
     {
         SurfaceKind kind;
+        if (!IsFloor(normal, up) && Perched(normal, point, up, out var perch))
+            normal = perch;
         if (IsFloor(normal, up))
         {
             kind = SurfaceKind.Floor;
             _onFloor = true;
             _floorNormal = normal;
+            _floorPoint = point;
             _floorCollider = collider;
         }
         else if (MathF.Acos(Math.Clamp(Vector3.Dot(normal, -up), -1f, 1f)) <= _floorMaxAngle + 0.001f)

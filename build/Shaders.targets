@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Build-time shader pipeline for MainframeEngine (docs/design/shaders.md):
+    Build-time shader pipeline for MainframeEngine (docs/shaders/shaders.md):
 
     1. GenerateShaderLimits: Assets/Shaders/limits.json → Src/Rendering/Generated/ShaderLimits.g.cs (C#) and
        Assets/Shaders/include/limits.slang (Slang), so the two languages can never disagree. Files are rewritten

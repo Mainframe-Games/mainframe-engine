@@ -3,7 +3,7 @@
 - **Date:** 2026-10-25
 - **Status:** accepted
 - **Milestone:** — (Crash Site Defense in 3D, mainframe-engine#122)
-- **Docs:** docs/design/spine.md#shadows, docs/design/spine.md#billboards
+- **Docs:** docs/2d/spine.md#shadows, docs/2d/spine.md#billboards
 
 ## Context
 

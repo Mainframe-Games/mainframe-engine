@@ -19,6 +19,13 @@ namespace MainframeEngine;
 /// <item><term><c>--locale &lt;name&gt;</c></term><description>start in this locale (the player's choice) instead of the project's <c>defaultLocale</c></description></item>
 /// <item><term><c>--frame-capture</c></term><description>allow <see cref="SceneTree.CaptureFrame"/> (game screenshot harnesses)</description></item>
 /// <item><term><c>--screenshot &lt;file.png&gt;</c></term><description>save the frame <c>--max-frames</c> ends on (frame 60 without it) as a PNG (smoke runs, CI)</description></item>
+/// <item><term><c>--screenshot-at &lt;frames&gt;</c></term><description>save several frames of one run, counted like <c>--screenshot</c>'s (<c>60,300,600</c>), as <c>frame-000060.png</c>… in <c>--screenshot-dir</c></description></item>
+/// <item><term><c>--screenshot-dir &lt;folder&gt;</c></term><description>where <c>--screenshot-at</c> saves (default <c>screenshots</c>)</description></item>
+/// <item><term><c>--seed &lt;n&gt;</c></term><description>seed <see cref="GameRandom"/>, so the run's random numbers repeat (default: the clock, logged)</description></item>
+/// <item><term><c>--record-input &lt;file.mfinput&gt;</c></term><description>record keyboard, mouse and gamepad input by fixed tick (docs/input/input-replay.md)</description></item>
+/// <item><term><c>--replay-input &lt;file.mfinput&gt;</c></term><description>replay a recording instead of the devices: sets <c>--fixed-fps</c>, <c>--seed</c> and <c>--scene</c> from the file unless given, <c>--sync-load</c> and deterministic 3D physics</description></item>
+/// <item><term><c>--watch-out &lt;file.jsonl&gt;</c></term><description>write watched values per update and the run's events (<c>mfe upgrade baseline</c>, docs/upgrade/2.0/sameness.md)</description></item>
+/// <item><term><c>--watch &lt;file.json&gt;</c></term><description>the values <c>--watch-out</c> writes (default: every moving physics body's position and rotation)</description></item>
 /// <item><term><c>--dev-overlay</c></term><description>start with the developer overlay (F12) shown (QA screenshots)</description></item>
 /// <item><term><c>--sync-load</c></term><description>load the start scene synchronously, without the loading screen (ADR 0183; as <c>loading.async</c> false)</description></item>
 /// <item><term><c>--loading-hold &lt;seconds&gt;</c></term><description>keep the loading screen up at least this long before the scene enters (QA of its look)</description></item>
@@ -109,6 +116,59 @@ public sealed record GameHostOptions
     /// <summary>PNG path for <c>--screenshot</c> (enables frame capture).</summary>
     public string? ScreenshotPath { get; init; }
 
+    /// <summary><c>--screenshot-at</c>: the updates to save, ascending and distinct (enables frame capture).</summary>
+    public IReadOnlyList<int> ScreenshotAt { get; init; } = [];
+
+    /// <summary><c>--screenshot-dir</c>: the folder <c>--screenshot-at</c> saves <c>frame-NNNNNN.png</c> files to.</summary>
+    public string ScreenshotDirectory { get; init; } = "screenshots";
+
+    /// <summary>The file <c>--screenshot-at</c> saves update <paramref name="frame"/> to.</summary>
+    public string ScreenshotAtPath(int frame) =>
+        Path.Combine(ScreenshotDirectory, string.Create(CultureInfo.InvariantCulture, $"frame-{frame:D6}.png"));
+
+    /// <summary><c>--seed</c>: the <see cref="GameRandom.Seed"/> of the run; null leaves the clock's.</summary>
+    public int? Seed { get; init; }
+
+    /// <summary><c>--record-input</c>: the <c>.mfinput</c> file to record device input to.</summary>
+    public string? RecordInputPath { get; init; }
+
+    /// <summary><c>--replay-input</c>: the <c>.mfinput</c> file to replay instead of the devices (see <see cref="WithInputReplay"/>).</summary>
+    public string? ReplayInputPath { get; init; }
+
+    /// <summary><c>--watch-out</c>: the JSON Lines file watched values and events are written to (<see cref="WatchRun"/>).</summary>
+    public string? WatchOutPath { get; init; }
+
+    /// <summary><c>--watch</c>: the watch list (<c>upgrade/watch.json</c>); null watches every moving physics body.</summary>
+    public string? WatchPath { get; init; }
+
+    /// <summary>The loaded <see cref="ReplayInputPath"/>, once <see cref="WithInputReplay"/> has read it.</summary>
+    internal InputReplay? Replay { get; init; }
+
+    /// <summary>
+    /// With <c>--replay-input</c>: loads the file and returns options that repeat its run. <c>--fixed-fps</c>,
+    /// <c>--seed</c> and <c>--scene</c> come from its header unless the command line gave them, the start scene loads
+    /// synchronously, and <paramref name="settings"/>' 3D physics become deterministic. Without it: these options.
+    /// <see cref="GameHost.Run"/> calls it; throws <see cref="IOException"/> or <see cref="InvalidDataException"/> for a
+    /// file that cannot be read.
+    /// </summary>
+    public GameHostOptions WithInputReplay(ProjectSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (ReplayInputPath is not { } path)
+            return this;
+        var replay = InputReplay.Load(path);
+        var header = replay.Header;
+        settings.Physics.Physics3D.Deterministic = true;
+        return this with
+        {
+            Replay = replay,
+            FixedFps = FixedFps > 0 ? FixedFps : header.FixedFps,
+            Seed = Seed ?? header.Seed,
+            Scene = Scene ?? (header.Scene.Length > 0 ? header.Scene : null),
+            SyncLoad = true,
+        };
+    }
+
     /// <summary>The update on which <c>--screenshot</c> is taken: the last of <see cref="MaxFrames"/>, else the 60th.</summary>
     public int ScreenshotFrame => MaxFrames > 0 ? MaxFrames : 60;
 
@@ -179,6 +239,27 @@ public sealed record GameHostOptions
                 case "--screenshot":
                     options = options with { ScreenshotPath = Value(args, ref i) };
                     break;
+                case "--screenshot-at":
+                    options = options with { ScreenshotAt = Frames(args, ref i) };
+                    break;
+                case "--screenshot-dir":
+                    options = options with { ScreenshotDirectory = Value(args, ref i) };
+                    break;
+                case "--seed":
+                    options = options with { Seed = Seed32(args, ref i) };
+                    break;
+                case "--record-input":
+                    options = options with { RecordInputPath = Value(args, ref i) };
+                    break;
+                case "--replay-input":
+                    options = options with { ReplayInputPath = Value(args, ref i) };
+                    break;
+                case "--watch-out":
+                    options = options with { WatchOutPath = Value(args, ref i) };
+                    break;
+                case "--watch":
+                    options = options with { WatchPath = Value(args, ref i) };
+                    break;
                 case "--bake-lighting":
                     options = options with { BakeLighting = true };
                     break;
@@ -226,6 +307,14 @@ public sealed record GameHostOptions
     {
         if (options.Headless && options.RecordPath is not null)
             throw new ArgumentException("--record needs a window: --headless has no renderer to record (drop one of the two).");
+        if (options.RecordInputPath is not null && options.ReplayInputPath is not null)
+            throw new ArgumentException("--record-input and --replay-input cannot be combined: a replay ignores the devices.");
+        if (options.WatchPath is not null && options.WatchOutPath is null)
+            throw new ArgumentException("--watch names the values to write: it needs --watch-out <file>.");
+        if (options.Headless && options.WatchOutPath is not null)
+            throw new ArgumentException("--watch-out is not written by --headless runs (drop one of the two).");
+        if (options.Headless && options.ScreenshotAt.Count > 0)
+            throw new ArgumentException("--screenshot-at needs a window: --headless has no renderer (drop one of the two).");
         if (options.ProfileFrames > 0 && options.ProfileTracePath is null)
             throw new ArgumentException("--profile-frames needs --profile-trace <file.json> (the trace it limits).");
         return options;
@@ -242,7 +331,8 @@ public sealed record GameHostOptions
         if (Hidden)
             options.WindowVisible = false;
         // Automated runs capture at the project's size: never maximized or fullscreen.
-        if (Windowed || Hidden || MaxFrames > 0 || ScreenshotPath is not null || LoadingScreenshotPath is not null || RecordPath is not null)
+        if (Windowed || Hidden || MaxFrames > 0 || ScreenshotPath is not null || LoadingScreenshotPath is not null || RecordPath is not null
+            || ScreenshotAt.Count > 0 || ReplayInputPath is not null)
             options.WindowMode = WindowMode.Windowed;
         if (NoVSync)
             options.VSync = false;
@@ -250,7 +340,7 @@ public sealed record GameHostOptions
             options.EnableValidation = true;
         if (Locale is not null)
             options.Locale = Locale;
-        if (ScreenshotPath is not null || LoadingScreenshotPath is not null || FrameCapture)
+        if (ScreenshotPath is not null || LoadingScreenshotPath is not null || FrameCapture || ScreenshotAt.Count > 0)
             options.EnableFrameCapture = true;
         if (DevOverlay)
             options.DevOverlayVisible = true;
@@ -282,6 +372,32 @@ public sealed record GameHostOptions
         if (i + 1 >= args.Count || args[i + 1].StartsWith("--", StringComparison.Ordinal))
             throw new ArgumentException($"{name} needs a value.");
         return args[++i];
+    }
+
+    // --screenshot-at 60,300,600: sorted and distinct, so the host walks it once.
+    private static int[] Frames(IReadOnlyList<string> args, ref int i)
+    {
+        var name = args[i];
+        var text = Value(args, ref i);
+        var frames = new SortedSet<int>();
+        foreach (var part in text.Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var frame) || frame < 1)
+                throw new ArgumentException($"{name} must be a comma-separated list of frames from 1 (got '{text}').");
+            frames.Add(frame);
+        }
+
+        return [.. frames];
+    }
+
+    private static int Seed32(IReadOnlyList<string> args, ref int i)
+    {
+        var name = args[i];
+        // A negative seed starts with '-', never "--", so Value accepts it.
+        var text = Value(args, ref i);
+        if (!int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value))
+            throw new ArgumentException($"{name} must be an integer between {int.MinValue} and {int.MaxValue} (got '{text}').");
+        return value;
     }
 
     private static float Seconds(IReadOnlyList<string> args, ref int i)

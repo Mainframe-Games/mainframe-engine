@@ -209,6 +209,39 @@ public sealed class InputState
     /// </summary>
     public bool IsWindowFocused { get; private set; } = true;
 
+    private long _inputClockBase = -1;
+
+    /// <summary>
+    /// The tick input files are keyed by: fixed steps run since <see cref="StartInputClock"/> (the start scene
+    /// entering), so the index of the step that runs next; -1 before.
+    /// </summary>
+    internal long InputTick => _inputClockBase < 0 ? -1 : (long)_tree.PhysicsFrames - _inputClockBase;
+
+    /// <summary>Starts <see cref="InputTick"/> at 0, once.</summary>
+    internal void StartInputClock()
+    {
+        if (_inputClockBase < 0)
+            _inputClockBase = (long)_tree.PhysicsFrames;
+    }
+
+    /// <summary>The recorder every device event goes to before the tree sees it (<c>--record-input</c>).</summary>
+    internal InputRecorder? DeviceRecorder { get; set; }
+
+    /// <summary>
+    /// True while an input replay drives the tree (<c>--replay-input</c>): the <see cref="InputRouter"/> drops what real
+    /// devices send, and the window counts as focused, so nothing outside the file changes the run.
+    /// </summary>
+    internal bool DevicesIgnored
+    {
+        get;
+        set
+        {
+            field = value;
+            if (value)
+                IsWindowFocused = true;
+        }
+    }
+
     /// <summary>The mode the OS cursor is in: <see cref="MouseMode"/>, except Visible while capture waits for focus.</summary>
     internal MouseMode AppliedMouseMode => _mouseMode == MouseMode.Captured && !IsWindowFocused ? MouseMode.Visible : _mouseMode;
 
@@ -222,7 +255,7 @@ public sealed class InputState
     /// </summary>
     internal bool SetWindowFocused(bool focused)
     {
-        if (IsWindowFocused == focused)
+        if (IsWindowFocused == focused || DevicesIgnored)
             return false;
         IsWindowFocused = focused;
         if (!focused)

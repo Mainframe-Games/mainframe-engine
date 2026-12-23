@@ -1,7 +1,7 @@
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>
-/// Compute kernels built ahead by mf-shaders (docs/design/compute.md): the layout from slangc's reflection (storage
+/// Compute kernels built ahead by mf-shaders (docs/shaders/compute.md): the layout from slangc's reflection (storage
 /// buffers, read-only flags, push size, thread-group size), what a kernel may not bind, and (with slangc; skipped
 /// without it) the build, its lock and the stale check when an imported module changes.
 /// </summary>

@@ -331,10 +331,11 @@ public sealed class NavigationMeshQueryTests
         var query = new NavigationPathQuery2D(new Vector2(20, 980), new Vector2(970, 30));
         for (var i = 0; i < 4; i++)
             h.Map.QueryPath(query, path);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
-            h.Map.QueryPath(query, path);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 100; i++)
+                h.Map.QueryPath(query, path);
+        }));
         Assert.Equal(GridPathStatus.Found, path.Status);
     }
 }

@@ -1,9 +1,9 @@
 # Plan: GPU particles, phase 4 — 2D on the GPU kernels
 
 **Status:** in progress
-**Docs:** [GPU particles proposal](../../docs/design/particles-3d.md#changes-from-the-proposal) (shipped by this phase, its content moved there; "2D (phase 4)", the
-phase 4 scenarios and tasks, "At ship"), [3D particles](../../docs/design/particles-3d.md),
-[2D canvas → Particles](../../docs/design/canvas.md#particles), [Compute](../../docs/design/compute.md),
+**Docs:** [GPU particles proposal](../../docs/rendering/particles-3d.md#changes-from-the-proposal) (shipped by this phase, its content moved there; "2D (phase 4)", the
+phase 4 scenarios and tasks, "At ship"), [3D particles](../../docs/rendering/particles-3d.md),
+[2D canvas → Particles](../../docs/2d/canvas.md#particles), [Compute](../../docs/shaders/compute.md),
 [ADR 0303](../decisions/0303-gpu-particle-simulation.md), [ADR 0187](../decisions/0187-particle-life-features.md)
 **Started:** 2026-12-20
 **Follows:** [phase 3](2026-12-20-gpu-particles-phase-3.md) (PR #322)
@@ -102,11 +102,11 @@ instanced draw. Nothing per particle runs on the CPU.
 
   Verified by: `just test-render-filter Particle`.
 - [x] 8. **Docs.**
-  - Ship the proposal (`.agents/workflow.md` `move`): its content goes into `docs/design/particles-3d.md` and
+  - Ship the proposal (`.agents/workflow.md` `move`): its content goes into `docs/rendering/particles-3d.md` and
     `canvas.md#particles` with a "Changes from the proposal" section, links are repointed, and the proposal file goes.
   - An ADR superseding 0206's simulation decision. Check first whether ADR 0303 already covers it; if it does, ADR 0303
     is updated and 0206 is marked superseded.
-  - `AGENTS.md`'s particles line, `docs/design/compute.md` if it lists particle users, the docs-site landing page and
+  - `AGENTS.md`'s particles line, `docs/shaders/compute.md` if it lists particle users, the docs-site landing page and
     the README.
   - The milestone tick goes in the log's State changes.
 

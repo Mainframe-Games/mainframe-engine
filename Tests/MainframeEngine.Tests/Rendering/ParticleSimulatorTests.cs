@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>
-/// The GPU particle target's CPU side without a GPU (ADR 0303, docs/design/particles-3d.md#gpu-simulation): the C# twins
+/// The GPU particle target's CPU side without a GPU (ADR 0303, docs/rendering/particles-3d.md#gpu-simulation): the C# twins
 /// keep the layouts the Slang kernels read (<c>include/particles.slang</c>), and an emitter's queued runs drop empty runs
 /// and stop at <see cref="ParticleGpuEmitter.MaxRuns"/>, and the bitonic sort's passes (<see cref="ParticleSimulator.SortPass"/>),
 /// run here through a CPU copy of <c>ParticleSort.vk.comp</c>'s three modes, sort. The kernels themselves are checked
@@ -38,7 +38,7 @@ public sealed class ParticleSimulatorTests
     [InlineData(1 << 20, 66)]
     public void TheSortTakesTheProposedNumberOfPasses(int count, int passes)
     {
-        // docs/design/particles-3d.md#gpu-simulation (Sorting): L(L + 3) / 2 + 1 dispatches for L = log2(count / 1024).
+        // docs/rendering/particles-3d.md#gpu-simulation (Sorting): L(L + 3) / 2 + 1 dispatches for L = log2(count / 1024).
         Assert.Equal(passes, ParticleSimulator.SortPassCount(count));
         Assert.Equal(ParticleSortPass.LocalSort, ParticleSimulator.SortPass(count, 0).Mode);
         if (passes > 1)

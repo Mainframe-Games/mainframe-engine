@@ -16,7 +16,7 @@ template compiled with `-allow-glsl`.
 **Tech Stack:** Slang (`slangc` 2026.1, from the Vulkan SDK locally and the pinned GitHub release in CI), SPIRV-Tools
 (`spirv-val`), SPIRV-Cross (verification only), MSBuild targets, POSIX sh, C# (.NET 10).
 
-**Spec:** [docs/design/future/consoles.md](../../design/future/consoles.md) (Rendering → Shaders) and ADR 0144 (Task 1).
+**Spec:** [docs/proposals/consoles.md](../../proposals/consoles.md) (Rendering → Shaders) and ADR 0144 (Task 1).
 
 ## Global Constraints
 
@@ -115,7 +115,7 @@ template compiled with `-allow-glsl`.
 - **Date:** 2026-10-08
 - **Status:** accepted
 - **Milestone:** M11 (shader language), consoles readiness (ADR 0143)
-- **Spec:** docs/design/future/consoles.md#rendering, docs/design/shaders.md
+- **Spec:** docs/proposals/consoles.md#rendering, docs/shaders/shaders.md
 
 ## Context
 
@@ -140,7 +140,7 @@ ships in the LunarG Vulkan SDK next to `glslc`.
 ## Consequences
 
 - Every committed `.spv` and `shaders.lock` changes once; interfaces and goldens do not.
-- Shader authors write `mul(v, M)`, `SV_VulkanVertexID`, `glsl_mod`; docs/design/shaders.md lists the rules.
+- Shader authors write `mul(v, M)`, `SV_VulkanVertexID`, `glsl_mod`; docs/shaders/shaders.md lists the rules.
 - ADR 0007's build-time pipeline, committed-`.spv` fallback and lock are unchanged in shape.
 ```
 
@@ -655,11 +655,11 @@ git commit -m "Canvas shaders: translate .gdshader to Slang, compile with slangc
 ### Task 9: Documentation
 
 **Files:**
-- Modify: `docs/design/shaders.md` (workflow diagram, tool lookup, include syntax, porting/authoring rules table from
-  this plan, file inventory names `.slang`), `docs/design/canvas.md` (translation target), `CLAUDE.md` (Build & Run shader
+- Modify: `docs/shaders/shaders.md` (workflow diagram, tool lookup, include syntax, porting/authoring rules table from
+  this plan, file inventory names `.slang`), `docs/2d/canvas.md` (translation target), `CLAUDE.md` (Build & Run shader
   paragraph, `just shaders` comment, macOS paragraph "`glslc`" → "`slangc`"), `README.md:80,119,391`,
-  `docs/design/build-and-platforms.md` (tool requirements), `docs/design/future/consoles.md` and
-  `docs/design/future/rendering-backend-abstraction.md` (shader language decided: ADR 0144; DXIL target with D3D12),
+  `docs/export/build-and-platforms.md` (tool requirements), `docs/proposals/consoles.md` and
+  `docs/proposals/rendering-backend-abstraction.md` (shader language decided: ADR 0144; DXIL target with D3D12),
   `docs/milestones.md` (M11 shader row: ✅ language/SPIR-V part done, DXIL with D3D12), `memory/context/lane-agent-brief.md`
   (shader rules: `mul(v, M)`, `SV_VulkanVertexID`, `glsl_mod`), `memory/decisions/0007-*.md` (add "superseded in part by
   ADR 0144: glslc → slangc"), `memory/decisions/0113-*.md` (translation target note)

@@ -13,7 +13,7 @@ images reach RmlUi through a new depth-capable `engine://` texture source. Then 
 
 **Tech Stack:** C# / .NET 10, Vulkan (Silk.NET), GLSL → SPIR-V (`glslc`), RmlUi, xUnit v3, render tests.
 
-**Spec:** [`docs/design/future/remove-imgui.md`](../../design/future/remove-imgui.md)
+**Spec:** [`docs/proposals/remove-imgui.md`](../../proposals/remove-imgui.md)
 
 **Plan series:** [D1 Demo](2026-10-06-d1-demo-project.md) → D2 (this) → [D3 Project icons](2026-10-06-d3-project-icons.md)
 → [D4 Demo download](2026-10-06-d4-demo-download.md). Starts on branch `demo-and-polish` after D1 (the Sandbox is gone;
@@ -1444,7 +1444,7 @@ Expected: PASS.
 
 ```bash
 git add MainframeEngine/Src/Debugging/DevOverlay MainframeEngine/Assets/UI/dev MainframeEngine/Src/Core/Engine.cs \
-  Tests/MainframeEngine.Tests/Debugging docs/design/future/remove-imgui.md
+  Tests/MainframeEngine.Tests/Debugging docs/proposals/remove-imgui.md
 git commit -m "DevOverlay: RmlUi developer overlay server with a panel API"
 ```
 
@@ -1788,13 +1788,13 @@ git commit -m "Remove ImGui (ImGui.NET, controller, shaders, texture registry, O
 ### Task 10: Docs and ADR
 
 **Files:**
-- Delete: `docs/design/imgui-and-debug-tools.md`; Create: `docs/design/dev-overlay.md`
+- Delete: `docs/design/imgui-and-debug-tools.md`; Create: `docs/tools/dev-overlay.md`
 - Create: `memory/decisions/0115-remove-imgui.md`
 - Modify: `CLAUDE.md`, `README.md`, `THIRD_PARTY_NOTICES.md` (ImGui.NET entry), `MainframeEngine/Assets/UI/credits.rml:23`,
   `docs/README.md`, `docs/milestones.md` (D2 ✅), design docs mentioning ImGui, SVGs
   `docs/images/{architecture-layers,main-render-pass,viewport-and-depth,rmlui-integration}.svg`
 
-- [ ] **Step 1: `docs/design/dev-overlay.md`**
+- [ ] **Step 1: `docs/tools/dev-overlay.md`**
 
 Sections: what it is (F12, `EngineOptions.DevOverlayVisible`, `Engine.DevOverlay`, `Tree.Servers.Get<DevOverlay>()`);
 built-in panels table (id → contents); `AddPanel(id, title, rml, bind)` with a short example; refresh model (4 Hz,
@@ -1815,7 +1815,7 @@ goldens re-recorded; `OnImGui` removed — games use `AddPanel`), Status Accepte
 `CLAUDE.md` frame order step 1 (delete the `OnImGui` step, renumber), step 7 ("then ImGui — the developer overlay" →
 "then the UI layers, the dev overlay on top"), the legacy-hooks sentence (drop `OnImGui`), Dependencies (drop ImGui.NET),
 the RmlUi-debugger line stays. Edit the SVG text labels in place. Mark the spec
-`docs/design/future/remove-imgui.md` status ✅ and D2 ✅ in `docs/milestones.md`.
+`docs/proposals/remove-imgui.md` status ✅ and D2 ✅ in `docs/milestones.md`.
 
 - [ ] **Step 4: Commit**
 

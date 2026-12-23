@@ -4,6 +4,7 @@
 # images
 *.jpg filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
+*.gif filter=lfs diff=lfs merge=lfs -text
 *.psb filter=lfs diff=lfs merge=lfs -text
 *.psd filter=lfs diff=lfs merge=lfs -text
 *.ico filter=lfs diff=lfs merge=lfs -text
@@ -36,6 +37,8 @@ Plugins/Facepunch.Steamworks/*.dll -filter -diff -merge binary
 # 3D model data (glTF buffers, binary glTF) are binary
 *.bin binary
 *.glb binary
+# motion database frames (G1g.4) are binary
+*.mfmotiondb binary
 
 # fonts are binary (never EOL-normalised)
 *.ttf binary

@@ -1,8 +1,8 @@
 # Plan: Remove ZzFX, phase 2 — `mfe sfx` placeholders rendered with SoundFlow
 
 **Status:** done (one PR with [phase 1](2026-12-20-remove-zzfx-phase-1.md))
-**Docs:** [Remove ZzFX proposal](../../docs/design/future/remove-zzfx.md) (phase 2 of its task list, the "`mfe sfx`"
-section and its scenarios), [Audio](../../docs/design/audio.md#placeholder-sounds-mfe-sfx),
+**Docs:** [Remove ZzFX proposal](../../docs/proposals/remove-zzfx.md) (phase 2 of its task list, the "`mfe sfx`"
+section and its scenarios), [Audio](../../docs/audio/audio.md#placeholder-sounds-mfe-sfx),
 [ADR 0304](../decisions/0304-remove-zzfx.md)
 **Started:** 2026-12-20
 
@@ -26,7 +26,7 @@ from SoundFlow's own components, the same bytes for the same recipe and seed.
   `MfeCli`. Verified by: `dotnet build Tools/MainframeEngine.Cli` with 0 warnings; a manual run wrote seven WAVs.
 - [x] 3. `MfeSfxTests`: `RenderIsDeterministicForASeed`, `RenderAllWritesEveryRecipe`, `UnknownRecipeFails`. Verified
   by: all pass.
-- [x] 4. Docs: `docs/design/audio.md` "Placeholder sounds (`mfe sfx`)", `AGENTS.md` (CLI line, `just mfe`). Verified by:
+- [x] 4. Docs: `docs/audio/audio.md` "Placeholder sounds (`mfe sfx`)", `AGENTS.md` (CLI line, `just mfe`). Verified by:
   `just docs-build` succeeds.
 - [x] 5. Gates, shared with phase 1 (its step 8). Verified by: each exits 0.
 

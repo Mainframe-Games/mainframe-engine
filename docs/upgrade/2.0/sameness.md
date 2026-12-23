@@ -1,0 +1,111 @@
+# Keeping the game the same
+
+An upgraded game must be the same game: the same inputs give the same pictures and the same values at every tick,
+within stated tolerances. This page lists what makes a run differ between 1.3 and 2.0, and what to do about each on 1.3,
+before the port. `mfe upgrade baseline` records what the game does on 1.3 ([below](#recording-a-baseline));
+`mfe upgrade verify`, which compares a 2.0 build with that record, arrives with the 2.0 previews.
+
+## What 1.3 already gives
+
+- **Seeded runs:** `--seed <n>` seeds `GameRandom`, so a run's random numbers repeat
+  ([input replay](../../input/input-replay.md)).
+- **Input replays:** `--record-input` writes a `.mfinput` file and `--replay-input` plays it back at the same ticks.
+- **A fixed frame step:** `--fixed-fps 60` makes every frame one fixed tick, whatever the machine's speed.
+
+A baseline is these three together: one recorded replay per scene, played with the same seed and step.
+
+## Recording a baseline
+
+Record the baseline on 1.3, before any port, and commit it. It is the record the 2.0 build is compared with.
+
+```bash
+# 1. One replay per scene worth comparing: play it, the devices are written to the file.
+dotnet run --project MyGame.Desktop -- --scene Assets/Scenes/level1.mfscene --fixed-fps 60 --seed 7 \
+    --record-input upgrade/replays/level1.mfinput
+
+# 2. Record: every scene with a replay, and the main scene.
+mfe upgrade baseline
+
+# 3. Later, on the same engine or a newer one: run again and compare.
+mfe upgrade baseline --check
+```
+
+`mfe upgrade baseline` runs each scene hidden, with its replay (which carries the seed, the fixed step and the
+synchronous load), and saves `upgrade/baseline/<name>/`:
+
+- **`watch.jsonl`:** one line per update with the watched values, and a line per event: a scene change, a sound
+  started (`AudioServer` plays, by the stream's file) and a save written (`SaveServer`, by slot).
+- **Four screenshots,** evenly spaced over the run (`frame-000136.png`, …).
+
+A scene without a replay still runs: 300 frames with seed 1 and no input, so its first frames have pictures and values.
+The main scene is always included; `--scene <path>` (repeatable) limits or adds scenes. Each run gets an empty
+user-data folder, so it starts without saves and never touches the player's own. Other options: `mfe upgrade baseline
+help`.
+
+### The watch list
+
+Without a list, the watched values are the global position and rotation of every physics body that can move (every
+`PhysicsBody2D`/`3D` except plain static bodies). `upgrade/watch.json` names the values instead:
+
+```json
+{
+  "format": 1,
+  "watch": [
+    { "node": "Player", "values": ["position", "Health"] },
+    { "node": ".", "values": ["Coins"] },
+    { "node": "Enemies/Enemy0", "values": ["position"] }
+  ]
+}
+```
+
+`node` is a path from the scene's root (`.` is the root). `position` and `rotation` are the global ones; any other name
+is an `[Export]` property of the node. A node that is not in the scene at a tick is written as `null`, so a node that
+spawns one tick late is a difference. Keep the list short: the values that say the game played the same (the player,
+the score, a few enemies), not every node.
+
+### Reading a failure
+
+`--check` stops at the first difference and exits with code 1:
+
+```text
+Assets/Scenes/Main.mfscene
+FAIL tick 293  Player
+     Health  3 -> 2  (integers are exact)
+     first divergent value; 293 ticks matched
+```
+
+The tick is the first one that differs, so the cause is in the step before it. Replay to that tick with
+`--replay-input upgrade/replays/main.mfinput --max-frames 293` and look there. Events are compared in order, with
+their tick; a save's tick is not compared, because the save worker finishes on another update from run to run.
+Pictures are compared only on the device that recorded them (the header's `device`); on another GPU the check says so
+and compares the values and events.
+
+`Examples/UpgradeSample/v1` in the engine repository is a small complete game with a replay, a watch list and a
+recorded baseline: a character controller, a spawner, a timer, signals, a group loop, an `AnimationPlayer`, a
+data-bound HUD, audio and a save. CI records and reproduces its baseline on every pull request.
+
+## Pitfalls
+
+| What differs | Why | What to do on 1.3 |
+|---|---|---|
+| Random numbers | `Random.Shared` and `new Random()` give other numbers every run | Use `GameRandom` ([MF2001](patterns.md#MF2001)) |
+| Update order | Nodes run in tree order and by `ProcessPriority`; systems run in schedule order | Note every type that relies on another running first ([MF2003](patterns.md#MF2003)) |
+| Signals | A signal runs its handlers at once; a 2.0 event is read later in the frame | Do not rely on a handler's result in the line after the signal ([MF2005](patterns.md#MF2005)) |
+| Group order | A query's order is not a group's order | Do not rely on the order of `GetNodesInGroup` ([MF2006](patterns.md#MF2006)) |
+| Spawn timing | An instantiated node exists at once; a spawned entity appears at the next sync point | Do not read a spawned object's state in the same frame unless you set it ([MF2007](patterns.md#MF2007)) |
+| Asynchronous loads | A load finishes on another frame from run to run | Record and compare with `--sync-load` |
+| Wall clock | `DateTime.Now` and stopwatch reads in gameplay differ every run | Use the `GameTime` the callbacks pass |
+| Float sums | Parallel systems may add floats in another order | Compare with a tolerance, never exact equality |
+
+## Tolerances
+
+The comparison uses: positions 1e-4 (0.1 mm in 3D, a ten-thousandth of a pixel in 2D), rotations 1e-4 (a quaternion
+component, or radians in 2D; about 0.01°), other floats 1e-5 relative, integers and strings exact, pictures by the
+render tests' threshold (a channel may differ by 4, at most 0.5% of the pixels by more) on the same device. They live
+in `BaselineTolerances` (`Tools/MainframeEngine.Cli/Upgrade/Baseline.cs`); each loosening is a reviewed change.
+
+## Saves
+
+2.0 must read the saves a 1.x build wrote. A player's `.mfsave` file is upgraded on their machine by the game's own
+`SaveSchema` migrations, not by `mfe upgrade`. A save that stores node paths needs a migration that maps each path to
+its entity; the entry for that is written with the 2.0 scene converter.

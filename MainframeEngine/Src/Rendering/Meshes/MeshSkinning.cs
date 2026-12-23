@@ -72,7 +72,7 @@ internal sealed class SkinnedMeshGpu
 /// <c>BeginFrame</c> and before the shadow pass, <see cref="Dispatch"/> writes every queued instance's joint palette into a
 /// host-visible ring keyed by <see cref="IVulkanContext.FrameSlot"/>, dispatches <c>Skinning/Skin.vk.comp</c> once per
 /// instance into its frame-slot vertex buffer, and adds one barrier (compute write → vertex attribute read). The kernel's
-/// Vulkan objects and the barriers are the public compute API's (<see cref="ComputeShader"/>, docs/design/compute.md);
+/// Vulkan objects and the barriers are the public compute API's (<see cref="ComputeShader"/>, docs/shaders/compute.md);
 /// the skinner records its many per-instance dispatches itself.
 /// </summary>
 /// <remarks>Render thread only. Steady-state frames allocate nothing.</remarks>

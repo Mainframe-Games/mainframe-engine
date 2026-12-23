@@ -1,7 +1,7 @@
 ---
 decisions: memory/decisions
 decision_naming: numbered
-proposals: docs/design/future
+proposals: docs/proposals
 plans: memory/plans
 state: memory/context/current-state.md
 milestones: docs/milestones.md
@@ -33,9 +33,9 @@ Commands that must pass before shipping. Rendering changes need a GPU and a disp
 
 `move`
 
-When a proposal in `docs/design/future/` ships, move its content into the current-state doc in `docs/design/`, add a "Changes from the proposal" section, repoint links, and put the tick of its `docs/milestones.md` row in the PR description's State changes ([State sync](#state-sync)).
+When a proposal in `docs/proposals/` ships, move its content into the current-state doc in its engine area's folder (`docs/<area>/`, listed in the area's `README.md`), add a "Changes from the proposal" section, repoint links, and put the tick of its `docs/milestones.md` row in the PR description's State changes ([State sync](#state-sync)).
 
-Update the `docs/design/` doc for any subsystem a change touches, and `AGENTS.md` when the project structure changes. `docs-site/` is generated from `docs/`.
+Update the `docs/<area>/` doc for any subsystem a change touches, and `AGENTS.md` when the project structure changes. `docs-site/` is generated from `docs/`.
 
 `memory/context/progress-log.md` is history. Work writes no log: the per-work logs that were in `memory/logs/` are in the git history.
 
@@ -56,6 +56,8 @@ Commit and push only when the owner asks. Subjects are plain: `Area: outcome`, a
 
 - `main` is PR-only and `ci-success` must pass. Squash merges only, no force pushes.
 - Branches are `feature/<slug>` or `fix/<slug>`.
+- When your PR has merged, remove its worktree and local branch: run `just tidy <branch>` from outside that worktree.
+  `just tidy` sweeps all merged ones and leaves anything uncommitted, running or used in the last 24 hours.
 - Releases come from `publish.yml`. Never bump versions in files.
 - GitHub Actions minutes are scarce: run things locally first, using Docker for Linux.
 

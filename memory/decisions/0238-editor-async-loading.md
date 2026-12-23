@@ -4,7 +4,7 @@
 - **Status:** accepted
 - **Supersedes:** the "Not done" items of [ADR 0183](0183-async-scene-loading-and-loading-screen.md) that read "async
   loading in the editor" and "spreading the first frame's GPU uploads over several frames"
-- **Docs:** docs/design/editor.md#loading-window, docs/design/scene-serialization.md#asynchronous-loading-adr-0183
+- **Docs:** docs/design/editor.md#loading-window, docs/assets/scene-serialization.md#asynchronous-loading-adr-0183
 - **Plan:** memory/plans/2026-11-04-editor-async-loading.md
 
 ## Context

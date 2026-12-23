@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copies the lavapipe frames a CI run recorded without a golden into Tests/MainframeEngine.RenderTests/Goldens/lavapipe/,
 # for review: `just goldens-from-ci <run-id>`. CI's render-tests job uploads one render-tests-<shard> artifact per shard;
-# a frame with no golden is in its artifacts/render-tests/new-goldens/lavapipe/ (docs/design/testing.md#recording-goldens).
+# a frame with no golden is in its artifacts/render-tests/new-goldens/lavapipe/ (docs/tools/testing.md#recording-goldens).
 # Needs gh, signed in. Run ids: `gh run list --workflow ci.yml --branch <branch>`.
 set -eu
 

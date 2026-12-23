@@ -72,9 +72,7 @@ public sealed class PackTests : IDisposable
         {
             handle.Read(123_457, buffer);
             Assert.True(levels.AsSpan(123_457, buffer.Length).SequenceEqual(buffer));
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            handle.Read(5, buffer.AsSpan(0, 1000));
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Equal(0, AllocationGate.SmallestWindow(() => handle.Read(5, buffer.AsSpan(0, 1000))));
             Assert.True(levels.AsSpan(5, 1000).SequenceEqual(buffer.AsSpan(0, 1000)));
         }
 

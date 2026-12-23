@@ -75,6 +75,31 @@ public sealed class LightClusterTests
     }
 
     [Fact]
+    public void TheClustersDoNotDependOnTheWorkers()
+    {
+        var env = new LightEnvironment();
+        for (var i = 0; i < 700; i++)
+        {
+            env.PointLights.Add(Lamp(i % 30 * 3 - 45, i / 30 * -4, 3f + i % 5));
+            env.SpotLights.Add(new SpotLight { Position = new Vector3(i % 25 * 4 - 50, 4f, i / 25 * -4), Direction = -Vector3.UnitY, Range = 7f, CastsShadows = false });
+        }
+
+        var camera = Camera();
+        using var jobs = new JobScheduler(0, "Cluster test");
+        var expected = new byte[LightClusters.BufferSize];
+        var count = new LightClusters(jobs).Build(env, camera.ViewMatrix, camera.ProjectionMatrix, expected);
+        Assert.InRange(count, 200, 1399);
+        jobs.WorkerCount = 5;
+        var clusters = new LightClusters(jobs);
+        for (var repeat = 0; repeat < 5; repeat++)
+        {
+            var buffer = new byte[LightClusters.BufferSize];
+            Assert.Equal(count, clusters.Build(env, camera.ViewMatrix, camera.ProjectionMatrix, buffer));
+            Assert.Equal(expected, buffer);
+        }
+    }
+
+    [Fact]
     public void EveryVisiblePointALightReachesListsIt()
     {
         var env = new LightEnvironment();
@@ -196,9 +221,8 @@ public sealed class LightClusterTests
         var buffer = new byte[LightClusters.BufferSize];
         clusters.Build(env, view, projection, buffer); // warm-up
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var count = clusters.Build(env, view, projection, buffer);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var count = 0;
+        var allocated = AllocationGate.SmallestWindow(() => count = clusters.Build(env, view, projection, buffer));
 
         Assert.True(count > 100);
         Assert.Equal(0, allocated);

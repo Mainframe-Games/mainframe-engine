@@ -6,7 +6,7 @@ namespace MainframeEngine.Tests.Scene;
 
 /// <summary>
 /// Scene file format 2: the text layout, stable resource keys and the flat node list (see
-/// docs/design/scene-serialization.md).
+/// docs/assets/scene-serialization.md).
 /// </summary>
 [Collection(nameof(SerialResources))]
 public sealed class SceneFormatTests

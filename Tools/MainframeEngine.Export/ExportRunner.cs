@@ -15,7 +15,7 @@ public interface IExportRunner
 }
 
 /// <summary>
-/// Runs export presets (docs/design/game-export.md): validate, <c>dotnet publish</c> for the preset's RID into a stage,
+/// Runs export presets (docs/export/game-export.md): validate, <c>dotnet publish</c> for the preset's RID into a stage,
 /// stage it (rename the apphost, prune other platforms' natives, filter <c>Assets/</c>, write the asset index and the
 /// exported <c>project.mfproj</c>, pack them into <c>Assets.mfpak</c>), write the icon, bundle and sign on macOS, then archive into the output folder. The editor,
 /// <c>mf-export</c>, <c>just package-game</c> and CI all use it, so they produce the same output.

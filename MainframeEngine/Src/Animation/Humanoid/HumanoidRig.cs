@@ -310,6 +310,12 @@ public sealed class HumanoidRig
     /// <summary>A mapped bone's rest position in the character's canonical space (metres, from the rig's origin).</summary>
     internal Vector3 RestCanonicalPosition(HumanoidBone bone) => ToCharacterSpace(_restPosition[RequireRigBone(bone)]);
 
+    /// <summary>A rig joint's local pose rotation, as last written.</summary>
+    internal Quaternion PoseRotation(int rigJoint) => _joints.GetPoseRotation(rigJoint);
+
+    /// <summary>A rig joint's local pose position, as last written.</summary>
+    internal Vector3 PosePosition(int rigJoint) => _joints.GetPosePosition(rigJoint);
+
     /// <summary>The bone is a rig of nodes' virtual leg end (no node: it takes no writes).</summary>
     internal bool IsVirtual(HumanoidBone bone) => _joints is NodeJoints nodes && _rigIndex[(int)bone] >= 0 && nodes.GetNode(_rigIndex[(int)bone]) is null;
 

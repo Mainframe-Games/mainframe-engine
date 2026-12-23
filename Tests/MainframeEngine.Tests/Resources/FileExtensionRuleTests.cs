@@ -15,7 +15,7 @@ public sealed partial class FileExtensionRuleTests
     private static readonly Dictionary<string, string> Exempt = new(StringComparer.Ordinal)
     {
         [".slang"] = "Slang's shader source",
-        [".comp.slang"] = "a Slang compute kernel's source (docs/design/compute.md)",
+        [".comp.slang"] = "a Slang compute kernel's source (docs/shaders/compute.md)",
         [".spv"] = "SPIR-V, Khronos' shader binary",
         [".ktx2"] = "KTX 2.0, Khronos' GPU texture container (block-compressed textures, ADR 0301)",
         [".tmp"] = "a file still being written",
@@ -90,8 +90,8 @@ public sealed partial class FileExtensionRuleTests
     public void NoCurrentNameEndsWithALegacyOne()
     {
         // So Matches, FindExisting and the editor's migration never mistake a migrated file for an old one.
-        foreach (var (legacy, _) in FileExtensions.Legacy)
-            foreach (var (_, current) in FileExtensions.Legacy)
+        foreach (var (legacy, _) in FileExtensions.LegacyNames)
+            foreach (var (_, current) in FileExtensions.LegacyNames)
                 Assert.False(("x" + current).EndsWith(legacy, StringComparison.OrdinalIgnoreCase), $"{current} ends with {legacy}");
     }
 
@@ -127,7 +127,7 @@ public sealed partial class FileExtensionRuleTests
         files.Add("a.png.mfmeta");
         Assert.Equal("a.png.mfmeta", FileExtensions.FindExisting("a.png", FileExtensions.Meta, files.Contains));
         Assert.Null(FileExtensions.FindExisting("b.png", FileExtensions.Meta, files.Contains));
-        Assert.Equal(".meta", FileExtensions.LegacyOf(FileExtensions.Meta));
-        Assert.Null(FileExtensions.LegacyOf(FileExtensions.Pack));
+        Assert.Equal(".meta", FileExtensions.LegacyNameOf(FileExtensions.Meta));
+        Assert.Null(FileExtensions.LegacyNameOf(FileExtensions.Pack));
     }
 }

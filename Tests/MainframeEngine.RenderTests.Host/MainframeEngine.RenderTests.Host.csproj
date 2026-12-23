@@ -8,6 +8,12 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!--
+      MF2008 (and CS0672, its override form): the legacy Engine hooks are obsolete since 1.3. These scenes are their
+      render tests (hand-drawn geometry, the frame-driven test loop), so they keep overriding them until 2.0 removes
+      the hooks and the scenes with them.
+    -->
+    <NoWarn>$(NoWarn);MF2008;CS0672</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

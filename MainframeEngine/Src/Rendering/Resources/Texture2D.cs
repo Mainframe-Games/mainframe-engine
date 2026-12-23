@@ -34,7 +34,7 @@ public enum TextureWrap : byte
 
 /// <summary>
 /// GPU block compression of an imported image (<c>"compression"</c> in its <c>.mfmeta</c>, ADR 0301,
-/// docs/design/texture-compression.md): the format a texture is encoded to, per the slot it is used in
+/// docs/assets/texture-compression.md): the format a texture is encoded to, per the slot it is used in
 /// (<see cref="TextureSlot"/>; <see cref="TextureImportSettings.ResolveFormat"/>).
 /// </summary>
 public enum TextureCompressionMode : byte

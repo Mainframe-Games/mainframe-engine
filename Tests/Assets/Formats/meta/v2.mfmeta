@@ -1,0 +1,9 @@
+{
+  "format": 2,
+  "uid": "mdl_f0f0a1000003",
+  "importer": "model",
+  "settings": {
+    "scale": 1,
+    "shading": "blinnPhong"
+  }
+}

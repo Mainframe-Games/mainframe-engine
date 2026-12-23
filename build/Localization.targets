@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Build-time catalog compilation for game projects (docs/design/localization.md). Import it from the game's csproj:
+    Build-time catalog compilation for game projects (docs/localization/localization.md). Import it from the game's csproj:
 
       <Import Project="..\build\Localization.targets" />
 

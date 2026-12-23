@@ -2,9 +2,9 @@
 
 **Status:** in progress. Steps 3 and 4 shipped together in one PR on 2026-12-16. Steps 1, 2 and 5 wait for the
 owner (the SDK install) or the next natives rebuild.
-**Docs:** [Physics](../../docs/design/physics.md), [Physics joints](../../docs/design/physics-joints.md),
-[Audio](../../docs/design/audio.md), [Natives](../../docs/design/natives.md),
-[Shaders](../../docs/design/shaders.md), [ADR 0030](../decisions/0030-soundflow-audio-backend.md) (SoundFlow pinned
+**Docs:** [Physics](../../docs/physics/physics.md), [Physics joints](../../docs/physics/physics-joints.md),
+[Audio](../../docs/audio/audio.md), [Natives](../../docs/export/natives.md),
+[Shaders](../../docs/shaders/shaders.md), [ADR 0030](../decisions/0030-soundflow-audio-backend.md) (SoundFlow pinned
 exactly), [ADR 0234](../decisions/0234-engine-owned-jitter2-constraints.md) (the engine's own Jitter2 constraints)
 **Started:** 2026-12-15
 
@@ -18,7 +18,7 @@ be clean.
 ## Not in scope
 
 - Moving from SDL2 to SDL3, and any move away from Silk.NET. Both are planned for later as G21f
-  ([PR #282](https://github.com/Mainframe-Games/mainframe-engine/pull/282), `docs/design/future/speed-and-image-quality.md`).
+  ([PR #282](https://github.com/Mainframe-Games/mainframe-engine/pull/282), `docs/proposals/speed-and-image-quality.md`).
 - New packages, and vendoring `libMoltenVK.dylib` outside Silk.NET. Either one needs a discussion first.
 - Upgrades that are churn (see the audit below): Clipper2 2.0, Roslyn 5.13, patch releases of the test tooling.
 
@@ -72,7 +72,7 @@ Turn on Auto-fix for each PR.
   with MoltenVK 1.4.2 underneath. A changed golden is inspected and its cause named in the PR: a MoltenVK fix or
   Slang codegen.
 - [x] 3. **Audio: SoundFlow 1.4.2.** Bump `[1.4.1]` to `[1.4.2]` in `Directory.Packages.props`, and update the version in
-  `THIRD_PARTY_NOTICES.md` (three places), `AGENTS.md` and `docs/design/audio.md`. No code changes: the breaking
+  `THIRD_PARTY_NOTICES.md` (three places), `AGENTS.md` and `docs/audio/audio.md`. No code changes: the breaking
   renames (`DeviceSwitcher`, `OnAudioProcessed`) are not used. Verified by: the gates. A draft dated 2026-12-15 passed
   everything except the render tests, which were not run (local branch `feature/soundflow-1.4.2`, commit `9c1704d7`).
 - [x] 4. **Physics: Jitter2 2.15.1.** Verified by: the gates, the physics goldens

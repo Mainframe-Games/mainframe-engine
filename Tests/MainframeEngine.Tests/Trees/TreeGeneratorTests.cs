@@ -54,7 +54,7 @@ public sealed class TreeGeneratorTests(ITestOutputHelper output)
     [Fact]
     public void ReusedGeneratorAllocatesOnlyItsOutputArrays()
     {
-        // Budget (docs/design/procedural-trees.md): on a reused generator and skeleton, Oak Medium with three Realistic
+        // Budget (docs/worlds/procedural-trees.md): on a reused generator and skeleton, Oak Medium with three Realistic
         // levels of detail allocates its output arrays plus at most 16 KB.
         var parameters = Preset("Oak Medium");
         var generator = new TreeGenerator();
@@ -62,9 +62,9 @@ public sealed class TreeGeneratorTests(ITestOutputHelper output)
         var lods = TreeGenerator.DefaultLods(parameters, TreeStyle.Realistic);
         Run(); // warm up: lists and scratch buffers reach their size
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a byte budget over one run, not a 0 B gate
         var meshes = Run();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same budget
 
         long arrays = 0;
         foreach (var mesh in meshes)

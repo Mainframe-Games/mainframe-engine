@@ -1,8 +1,8 @@
 # Plan: Procedural locomotion G1g.2: steps, stairs, starts, stops, layers and crowds
 
-**Status:** in progress
-**Docs:** [Procedural animation proposal](../../docs/design/future/procedural-animation.md) (approved 2026-12-21; G1g.2
-scenarios, Threads and crowds, Each frame), [Animation and skinning › Procedural locomotion](../../docs/design/animation.md#procedural-locomotion-g1g)
+**Status:** done (phase d in PR 8)
+**Docs:** [Procedural animation proposal](../../docs/proposals/procedural-animation.md) (approved 2026-12-21; G1g.2
+scenarios, Threads and crowds, Each frame), [Animation and skinning › Procedural locomotion](../../docs/animation/animation.md#procedural-locomotion-g1g)
 (what G1g.1 shipped), [G1g.1 plan](2026-12-21-procedural-locomotion-g1g1.md), [ADR 0293](../decisions/0293-job-system.md)
 (jobs); issue #347 (MOTH's robots)
 **Started:** 2026-12-21
@@ -63,53 +63,96 @@ and d (they change renders), filtered render tests in the others.
 
 ### Phase b: ground, kerbs and stairs (PR 6, `feature/procedural-locomotion-stairs`)
 
-- [ ] b1. `AnimationCheckOptions.Ground`: an optional height function (world XZ → Y). `ground`, `footSlide` and
+- [x] b1. `AnimationCheckOptions.Ground`: an optional height function (world XZ → Y). `ground`, `footSlide` and
   `physics` measure against it; null keeps today's flat rest ground. `mfe anim gait` builds it from its course and
   stops noting slope `physics` false positives. Verified by: `AnimationChecksTests` (a clip on a ramp passes with the
   ramp's function and fails `ground` without it), `GaitRecordsAProceduralWalkThatPassesTheChecks` slope case with no
-  warning allowed.
-- [ ] b2. Steps: the landing probe sees a height change. Up to `GaitStyle.StepHeight` (walk 0.35 m) the swing raises
+  warning allowed. Built: the function takes the clip's character-space X, Z (relative to the floor the clip starts
+  on), not world; `AGroundFunctionMeasuresFeetOnARamp`. The read-back `mfe anim check` has no course, so off flat ground
+  the test judges only its errors.
+- [x] b2. Steps: the landing probe sees a height change. Up to `GaitStyle.StepHeight` (walk 0.35 m) the swing raises
   the foot over the edge (the swing curve's apex above the higher surface plus clearance, the foot held back until past
   the edge) and the pelvis follows the higher foot; a landing on an edge (less than 60 % of the foot on the tread)
   shortens or lengthens the step to the tread. Verified by: `StepsUpAKerb` (30 cm; the swing foot stays above the top
   until past the edge), and `ClimbsAndDescendsStairs` (17 cm risers, 28 cm treads; every planted foot ≥ 60 % on a
   tread; pelvis height changes by no more than one frame's motion; the recorded clip passes the checks with the stairs'
-  ground function).
-- [ ] b3. `Blocked` signal: a step higher than `StepHeight` stops the character before it on both feet and fires
-  `Blocked` once. Verified by: `BlockedByAStepTooHigh`.
-- [ ] b4. `mfe anim gait --terrain steps` (a flight of stairs in the course). Verified by: a `MfeCliTests` case.
-- [ ] b5. Stairs in the Demo's Procedural Walk route and in the `procedural-walk` render test (a third character on
+  ground function). Built: an engine addition, `CharacterBody3D.MaxStepHeight` with perching on edges (the capsule
+  could not climb a riser; Unreal's `StepUp`, Jolt's `WalkStairs`; `Physics3DQueryTests`), which the node sets from
+  `StepHeight`. Landings move onto the nearer tread (heel or toe tip 1 cm clear of the edge) and, past a step's height
+  from the standing foot, back towards the body; swings go over the edge first down and up first up, clear by 3 cm plus
+  the drawn toe drop; steps up or down land flat. On steep ground a speed from the step height and a leash on the planted
+  feet keep the body with the feet; the hips keep their world height through the body's step and rise at most
+  1.2 m/s; a planted foot ahead on a higher tread rolls onto its ball within the ankle's range. Every planted foot
+  100 % on its tread, hips under 3 cm a frame (2.7), no findings.
+- [x] b3. `Blocked` signal: a step higher than `StepHeight` stops the character before it on both feet and fires
+  `Blocked` once. Verified by: `BlockedByAStepTooHigh`. Built: only with `DriveBody` (the node owns the speed); a
+  low ray along the travel finds the riser, a chest-height ray that also hits means a wall (no `Blocked`); the body stops
+  0.45 of a leg short.
+- [x] b4. `mfe anim gait --terrain steps` (a flight of stairs in the course). Verified by: a `MfeCliTests` case. Built: twelve
+  17/28 stairs from 2 m; the walk climbs three in its 3 s with no findings.
+- [x] b5. Stairs in the Demo's Procedural Walk route and in the `procedural-walk` render test (a third character on
   stairs; self-check that planted soles touch the treads). Verified by: the render test passes with the updated
-  `moltenvk` golden (inspected), `just demo-screenshots` image updated and looked at; lavapipe golden from CI.
+  `moltenvk` golden (inspected), `just demo-screenshots` image updated and looked at; lavapipe golden from CI. Built: a fourth Demo character walks a loop over eight
+  stairs up to a landing and down (`EveryCharacterWalksItsRouteOnItsOwnFeet` checks it reaches 1.3 m); the render test's
+  climber starts behind the ramp's walker, its planted soles checked heel to toe tip on their treads.
 
 ### Phase c: layers and look-at (PR 7, `feature/procedural-locomotion-layers`)
 
-- [ ] c1. Upper-body clip layer: with `Arms` (or `Spine`, `Head`) out of `WriteMask`, an `AnimationPlayer`'s clip owns
+- [x] c1. Upper-body clip layer: with `Arms` (or `Spine`, `Head`) out of `WriteMask`, an `AnimationPlayer`'s clip owns
   those parts; changing `WriteMask` at run time hands the parts over through the inertializer both ways (the node adds a
   decaying offset to what the player wrote). Verified by: `UpperBodyClipOverTheGait` (a `wave` clip baked with
   `PoseBaker`: arm bones follow the clip, legs follow the gait with no `footSlide`, no `spike` in and out).
-- [ ] c2. `LookAt(Vector3?)` / `LookAtWeight`: head, neck and chest share the turn towards a world point within
+  Built: while any part is out of the mask the node reads the other writer's pose before its own write, so parts taken
+  back start with the clip's velocity; parts handed back go through a second `Inertializer` whose offset sits on what
+  the other writer wrote each frame. A handed-back joint nobody writes (its rotation is still the hand-off's) keeps its
+  target. `MaskOf` is a table now: the `WriteMask` setter allocated `params` arrays. The 0 B gate hands arms over and
+  looks at a point. `UpperBodyClipOverTheGait` fails with the hand-off disabled (the arm jumps 70° in a frame).
+- [x] c2. `LookAt(Vector3?)` / `LookAtWeight`: head, neck and chest share the turn towards a world point within
   `HumanoidLimits` (head most), through the inertializer when the target appears or clears; works on node rigs with
   only a head. Verified by: `LooksAtAPointWithinRange` (head yaw toward a point 60° to the side, inside the limits; a
   point behind is clamped; no `range` finding).
-- [ ] c3. The Demo: the skinned walker waves (the clip layer) and the robot looks at the camera. Verified by: Demo tests
+  Built: eased in and out over 2 × `BlendTime` (smoothstep) and followed at up to 300°/s rather than inertialized: a
+  moving point (the camera) needs the same smoothing every frame, and an ease has no velocity jump at either end. The
+  shares are head 0.5, neck 0.3 and chest 0.2. Each joint is clamped to its limits, and the remainder goes to the
+  others. A rig without a chest turns its spine. `LooksAtAPointWithinRange` runs on the skinned rig and the robot (its
+  `Torso` and `Head`): within 5° at 60°, clamped behind, back to the facing, no `range` or `spike`.
+- [x] c3. The Demo: the skinned walker waves (the clip layer) and the robot looks at the camera. Verified by: Demo tests
   pass; screenshot looked at.
+  Built: `RouteWalker.WaveWhileWalking` (the arms are the clip's on every other leg) and `LookAtCamera`; the wave is
+  baked in `ProceduralLocomotionScene.Build` and saved in the scene. Demo tests 145 pass; the scene's README shot is
+  updated (the walker waves on the hill, the robot looks back over its shoulder).
 
 ### Phase d: crowds (PR 8, `feature/procedural-locomotion-crowds`)
 
-- [ ] d1. Job path: each node's gait state in a pool; landing probes batched on the main thread before the job; `GaitCore`,
+- [x] d1. Job path: each node's gait state in a pool; landing probes batched on the main thread before the job; `GaitCore`,
   pelvis, leg solve and pose build as an `IJobChunk` over the pool (per-thread scratch by thread index); rig writes on
   the main thread after. `ProceduralLocomotion3D.UseJobs` (default true when `Jobs.WorkerCount` > 1). Verified by: the
   existing procedural tests pass with jobs on and off and record identical poses (a determinism test).
-- [ ] d2. Level of detail by distance to the active camera (Full < 25 m, Reduced to 60 m, Far to 150 m every second
+  Built: `LocomotionCrowd`, one per tree: the first walker to process each frame updates them all (feet, probes and
+  signals, then one `IJobChunk` of 8 walkers a chunk for the pose maths, then the inertializer and rig writes). The gait
+  state stays in each node (the pool is the tree's list of walkers; the job touches no Node API); `GaitCore` steps with
+  the feet on the main thread, since its timing decides lift-offs and probes; the job's temporaries are on the stack, so
+  no per-thread scratch. `UseJobs` defaults to true (no workers: the job runs on the main thread); a one-chunk batch runs
+  inline. Walkers with a `Simulator`, and in the editor, update on their own. `JobsAndTheMainThreadWriteIdenticalPoses`
+  (twelve walkers, 420 frames, every written joint equal); the procedural tests pass with the default on and off.
+- [x] d2. Level of detail by distance to the active camera (Full < 25 m, Reduced to 60 m, Far to 150 m every second
   frame with flat feet, Off beyond or not visible), thresholds exported. Verified by: `LevelOfDetailFollowsDistance`
   (levels switch at the thresholds; an Off character's phase still advances and it resumes without a `spike`).
-- [ ] d3. `ProceduralCrowdAllocatesNothing` (1 000 walkers, jobs on, 600 frames, 0 B after warm-up) and
+  Built: `Detail` (`LocomotionDetail`), `FullDetailDistance`, `ReducedDetailDistance`, `FarDetailDistance`; the camera is
+  read once a frame per tree. Not visible counts only beyond `FullDetailDistance` (a walker just behind the camera would
+  blend in from a stale pose as it turns). Far keeps the analytic leg solve and drops the planted feet's roll search;
+  every level change goes through the inertializer, legs included. The test also counts a Far walker's writes.
+- [x] d3. `ProceduralCrowdAllocatesNothing` (1 000 walkers, jobs on, 600 frames, 0 B after warm-up) and
   `ProceduralLocomotionBenchmarks` gains a jobs parameter. Verified by: the gate passes; the benchmark runs
   allocations-only (0 B) and its µs per character is in the PR; `baseline.json` only on a quiet machine.
-- [ ] d4. Docs: the shipped G1g.2 part of the proposal moves into `docs/design/animation.md` with "Changes from the
+  Built: the gate runs a scheduler of its own (its workers' bytes counted) and a camera in a corner so all four levels
+  are in use (24 s in Debug). Benchmark, short run on a loaded M5: 1 000 walkers 22.5 ms on the main thread, 20.5 ms with
+  jobs (physics about 16 ms of it), 0 B; `baseline.json` untouched (the machine was not quiet).
+- [x] d4. Docs: the shipped G1g.2 part of the proposal moves into `docs/animation/animation.md` with "Changes from the
   proposal"; proposal build log and task list; AGENTS.md, README and landing page features. State changes in the PR:
   G1g row 🚧 G1g.2 done.
+  Built: `animation.md` › Crowds (G1g.2d), G1g.2's changes, costs; the proposal's crowd section and G1g.2 scenarios point
+  there; `jobs.md` lists the locomotion job.
 
 ## Done when
 

@@ -39,7 +39,7 @@ public enum CanvasTextureRepeat : byte
 /// (<see cref="ZIndex"/>, <see cref="YSortEnabled"/>, <see cref="ShowBehindParent"/>, <see cref="TopLevel"/>), the
 /// material and the item's recorded draw commands. Override <see cref="OnDraw"/> (Godot's <c>_draw</c>) and call the
 /// <c>Draw*</c> methods inside it; call <see cref="QueueRedraw"/> to have it run again. The canvas server culls and orders
-/// items exactly like Godot's <c>RendererCanvasCull</c> (docs/design/canvas.md, ADR 0111).
+/// items exactly like Godot's <c>RendererCanvasCull</c> (docs/2d/canvas.md, ADR 0111).
 /// </summary>
 [EditorIcon("brush", Family = EditorIconFamily.Space2D)]
 public abstract class CanvasItem : Node

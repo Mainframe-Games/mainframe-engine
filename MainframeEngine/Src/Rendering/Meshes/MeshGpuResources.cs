@@ -43,6 +43,9 @@ internal sealed class MeshGpu
     /// <summary>Dense id for draw sort keys.</summary>
     public int Id { get; }
 
+    /// <summary>Its place in the renderer's table of meshes, reused after its release.</summary>
+    public int Slot { get; init; }
+
     public int RefCount { get; set; }
 
     /// <summary>Frame of the last <see cref="Update"/> (meshes are checked once per frame).</summary>
@@ -980,6 +983,13 @@ internal sealed class MaterialGpu
     /// split their scene pass for a scene copy, and draw it with <see cref="ShaderSetId.MeshWaterScene"/>.
     /// </summary>
     public bool RefractsScene;
+
+    /// <summary>
+    /// A <see cref="WaterMaterial3D"/> (#486): its colour draw writes no depth, so blended things under the surface that
+    /// draw after it (particles, labels, nearer blended meshes) still show; its depth is written once every blended draw
+    /// of the view is done (<see cref="MeshRenderer.DrawDepthAfterBlended"/>), for what reads the scene depth afterwards.
+    /// </summary>
+    public bool DepthAfterBlended;
 
     /// <summary>The material's vertex shaders read the second vertex stream whatever the surface (foliage, water).</summary>
     /// <summary>

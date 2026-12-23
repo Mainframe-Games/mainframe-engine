@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G8e (G8e.4 rest)
-- **Docs:** docs/design/color-pipeline.md (Glow map), memory/plans/2026-11-07-glow-map.md
+- **Docs:** docs/rendering/color-pipeline.md (Glow map), memory/plans/2026-11-07-glow-map.md
 
 ## Context
 

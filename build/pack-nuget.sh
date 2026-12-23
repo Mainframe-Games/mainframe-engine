@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Packs the NuGet packages (docs/design/distribution-nuget.md) at one version:
+# Packs the NuGet packages (docs/export/distribution-nuget.md) at one version:
 #   MainframeEngine            the engine. mf-l10n, mf-export and mf-shaders are built first: the package carries them in
 #                              tools/, and they reference the engine, so its pack cannot build them.
+#                              Its pack validates the public API against the last release (EnablePackageValidation in
+#                              the csproj; intended breaks: MainframeEngine/CompatibilitySuppressions.xml).
 #   MainframeEngine.Templates  dotnet new mfgame, whose default engine version is this version.
 # Used by `just pack`, build/template-smoke.sh (ENGINE_SOURCE=package) and .github/workflows/publish.yml.
 #

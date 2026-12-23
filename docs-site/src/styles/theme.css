@@ -311,3 +311,89 @@ pre.mermaid[data-processed] {
   background-color: #1d4ed8;
   border-color: #1d4ed8;
 }
+
+/* The reading column fills the space between the two sidebars (Starlight caps it at 45rem and centres it). The landing
+   page has no sidebar and keeps its own width. */
+:root[data-has-sidebar] .sl-container {
+  max-width: none;
+}
+@media (min-width: 72rem) {
+  :root[data-has-sidebar][data-has-toc] .right-sidebar-container {
+    width: var(--sl-sidebar-width);
+  }
+  :root[data-has-sidebar][data-has-toc] .main-pane {
+    width: calc(100% - var(--sl-sidebar-width));
+  }
+}
+
+/* Obsidian syntax (scripts/obsidian.mjs, docs/tools/docs-site.md#obsidian-syntax). */
+/* ==highlight== */
+.sl-markdown-content mark {
+  padding: 0.05em 0.2em;
+  border-radius: 3px;
+  background: color-mix(in srgb, #ffd400 38%, transparent);
+  color: inherit;
+}
+/* #tags, inline and from a note's `tags` property */
+.sl-markdown-content a.mf-tag {
+  display: inline-block;
+  padding: 0 0.5em;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 999px;
+  background: var(--mf-raised);
+  color: var(--sl-color-accent-high);
+  font-size: 0.875em;
+  text-decoration: none;
+}
+.sl-markdown-content a.mf-tag:hover {
+  border-color: var(--sl-color-accent);
+}
+.sl-markdown-content .mf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+/* A [[wikilink]] to a note that does not exist: Obsidian's faded link. */
+.sl-markdown-content .mf-unresolved {
+  color: var(--sl-color-gray-3);
+  text-decoration: underline dashed;
+  cursor: help;
+}
+/* ![[note]] and ![[note#Section]]: the embedded text in a panel with a link to where it lives. */
+.sl-markdown-content .mf-embed {
+  position: relative;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-inline-start: 3px solid var(--sl-color-accent);
+  border-radius: 4px;
+  background: var(--mf-field);
+}
+.sl-markdown-content .mf-embed > .mf-embed-source,
+.sl-markdown-content .mf-embed > p:first-child > .mf-embed-source {
+  font-size: var(--sl-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sl-color-gray-3);
+  text-decoration: none;
+}
+/* Foldable callouts (> [!note]- Title): Starlight's aside colours on a <details>. */
+.sl-markdown-content details.mf-callout {
+  --mf-callout: var(--sl-color-blue);
+  padding: 0.75rem 1rem;
+  border-inline-start: 0.25rem solid var(--mf-callout);
+  background: color-mix(in srgb, var(--mf-callout) 12%, transparent);
+}
+.sl-markdown-content details.mf-callout-tip {
+  --mf-callout: var(--sl-color-purple);
+}
+.sl-markdown-content details.mf-callout-caution {
+  --mf-callout: var(--sl-color-orange);
+}
+.sl-markdown-content details.mf-callout-danger {
+  --mf-callout: var(--sl-color-red);
+}
+.sl-markdown-content details.mf-callout > summary {
+  font-weight: 700;
+  color: var(--sl-color-white);
+  cursor: pointer;
+}

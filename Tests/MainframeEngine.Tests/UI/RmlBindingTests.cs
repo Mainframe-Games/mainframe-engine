@@ -651,11 +651,11 @@ public sealed class RmlBindingTests
         for (var i = 0; i < 30; i++)
             Step(i);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 200; i++)
-            Step(i);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 200; i++)
+                Step(i);
+        }));
 
         void Step(int i)
         {

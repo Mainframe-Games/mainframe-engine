@@ -17,7 +17,7 @@ namespace MainframeEngine;
 /// <see cref="FallMinHeight"/>) the ribbon stops at the lip and a fall takes over (ADR 0173): a ballistic jet to the foot
 /// drawn with <see cref="FallMaterial"/> (an unowned child <c>Falls</c>), plunge foam on the ribbon below it and, with
 /// <see cref="Spray"/>, <see cref="SprayCards3D"/> at its foot (unowned children <c>Spray</c>, <c>Spray2</c>, …). Pond
-/// joins and audio come later (docs/design/water.md). Rivers are meant to be translated and turned about Y; queries and
+/// joins and audio come later (docs/worlds/water.md). Rivers are meant to be translated and turned about Y; queries and
 /// carving assume no tilt or scale.</para>
 /// </remarks>
 [EditorIcon("ripple", Family = EditorIconFamily.Space3D)]
@@ -366,7 +366,7 @@ public class River3D : Node3D, IWaterBody3D
     /// <summary>
     /// Carves the river's channel into the terrain as one height edit (<see cref="LastCarveEdit"/>): a parabolic bed
     /// <c>Depth</c> below the surface, banks <see cref="ShoreLift"/> above it blending back to the ground over
-    /// <see cref="BankWidth"/> (docs/design/water.md). The original heights are kept under <see cref="CarveId"/>, so
+    /// <see cref="BankWidth"/> (docs/worlds/water.md). The original heights are kept under <see cref="CarveId"/>, so
     /// carving again first restores them (as <see cref="Recarve"/>). False when there is no terrain under the river.
     /// </summary>
     public bool Carve() => CarveInto(ResolveTerrain());

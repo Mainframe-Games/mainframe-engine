@@ -32,6 +32,9 @@ public static class FileExtensions
     /// <summary>A light-probe bake's coefficients (<c>x.mfprobes</c>, the data file of <c>x.mfres</c>).</summary>
     public const string LightProbes = ".mfprobes";
 
+    /// <summary>A motion database's frames (<c>x.mfmotiondb</c>, the data file of <c>x.mfres</c>, G1g.4).</summary>
+    public const string MotionDatabase = ".mfmotiondb";
+
     /// <summary>A surface shader's build lock (<c>x.slang.mfspvlock</c>: source hash and dependencies).</summary>
     public const string ShaderLock = ".mfspvlock";
 
@@ -53,8 +56,21 @@ public static class FileExtensions
     /// <summary>A media file's cached transcript (<c>media.mp4.mftranscript.json</c>).</summary>
     public const string Transcript = ".mftranscript.json";
 
+    /// <summary>A recorded input replay (<c>x.mfinput</c>, JSON Lines: a header, then one event per line by fixed tick).</summary>
+    public const string InputReplay = ".mfinput";
+
     /// <summary>The names before ADR 0249, each with the extension that replaced it.</summary>
-    public static IReadOnlyList<(string Legacy, string Current)> Legacy { get; } =
+    [Obsolete("The legacy file names (.mscene, .mres, .meta, ...) are read until 2.0 only. Rename a project's files with 'mfe upgrade'; code needs no legacy name.",
+        DiagnosticId = UpgradeGuide.LegacyFileNames, UrlFormat = UpgradeGuide.UrlFormat)]
+    public static IReadOnlyList<(string Legacy, string Current)> Legacy => LegacyNames;
+
+    /// <summary>The legacy name of <paramref name="current"/>, or null when it never had another.</summary>
+    [Obsolete("The legacy file names (.mscene, .mres, .meta, ...) are read until 2.0 only. Rename a project's files with 'mfe upgrade'; code needs no legacy name.",
+        DiagnosticId = UpgradeGuide.LegacyFileNames, UrlFormat = UpgradeGuide.UrlFormat)]
+    public static string? LegacyOf(string current) => LegacyNameOf(current);
+
+    // The engine's own readers of the legacy names (1.x reads a project that is not renamed yet).
+    internal static IReadOnlyList<(string Legacy, string Current)> LegacyNames { get; } =
     [
         (".mscene", Scene),
         (".mres", Resource),
@@ -67,11 +83,10 @@ public static class FileExtensions
         (".layout.json", ShaderLayout),
     ];
 
-    /// <summary>The legacy name of <paramref name="current"/>, or null when it never had another.</summary>
-    public static string? LegacyOf(string current)
+    internal static string? LegacyNameOf(string current)
     {
         ArgumentNullException.ThrowIfNull(current);
-        foreach (var (legacy, now) in Legacy)
+        foreach (var (legacy, now) in LegacyNames)
             if (string.Equals(now, current, StringComparison.OrdinalIgnoreCase))
                 return legacy;
         return null;
@@ -86,7 +101,7 @@ public static class FileExtensions
     {
         ArgumentNullException.ThrowIfNull(path);
         return path.EndsWith(current, StringComparison.OrdinalIgnoreCase)
-               || (LegacyOf(current) is { } legacy && path.EndsWith(legacy, StringComparison.OrdinalIgnoreCase));
+               || (LegacyNameOf(current) is { } legacy && path.EndsWith(legacy, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -99,7 +114,7 @@ public static class FileExtensions
         ArgumentNullException.ThrowIfNull(path);
         foreach (var current in (ReadOnlySpan<string>)[Scene, Resource, Music, Song])
         {
-            var legacy = LegacyOf(current)!;
+            var legacy = LegacyNameOf(current)!;
             if (path.EndsWith(legacy, StringComparison.OrdinalIgnoreCase))
                 return string.Concat(path.AsSpan(0, path.Length - legacy.Length), current);
         }
@@ -119,6 +134,6 @@ public static class FileExtensions
         var path = basePath + current;
         if (exists(path))
             return path;
-        return LegacyOf(current) is { } legacy && exists(basePath + legacy) ? basePath + legacy : null;
+        return LegacyNameOf(current) is { } legacy && exists(basePath + legacy) ? basePath + legacy : null;
     }
 }

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "Format Fixture",
+  "engineVersion": "0.1.0",
+  "mainScene": "Content/Scenes/Main.mfscene",
+  "steamAppId": 480,
+  "window": {
+    "title": "Format Fixture",
+    "width": 1280,
+    "height": 720,
+    "icon": "Content/icon.png"
+  },
+  "input": {
+    "jump": {
+      "bindings": ["key:Space", "pad:A"]
+    }
+  },
+  "audio": {
+    "busLayout": "Content/Settings/AudioBusLayout.mfres"
+  }
+}

@@ -166,7 +166,7 @@ public static class Archiver
 }
 
 /// <summary>
-/// Collects the managed symbols of a publish folder (G15.8, docs/design/crash-reporting.md#symbols), as
+/// Collects the managed symbols of a publish folder (G15.8, docs/tools/crash-reporting.md#symbols), as
 /// <c>build/collect-symbols.sh</c> does for the editor's release: every portable PDB with the assembly it belongs to,
 /// keeping the folder layout (<c>mf-symbolicate</c> matches frames to an assembly by its MVID, then reads its PDB).
 /// </summary>

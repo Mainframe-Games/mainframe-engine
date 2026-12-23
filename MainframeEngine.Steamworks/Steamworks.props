@@ -1,6 +1,6 @@
 <Project>
   <!--
-    MainframeEngine.Steamworks (docs/design/steamworks.md#layers): the only code that touches Facepunch.Steamworks. One
+    MainframeEngine.Steamworks (docs/networking/steamworks.md#layers): the only code that touches Facepunch.Steamworks. One
     source tree, built twice under one assembly name: Win64/ against Facepunch.Steamworks.Win64.dll and Posix/ against
     Facepunch.Steamworks.Posix.dll (macOS, Linux). Facepunch ships the two because their structs pack differently (8 vs
     4 bytes) and they import different library names (steam_api64, libsteam_api), so one engine assembly cannot use either

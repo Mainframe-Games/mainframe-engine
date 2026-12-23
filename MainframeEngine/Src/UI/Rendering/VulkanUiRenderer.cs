@@ -33,7 +33,7 @@ public readonly record struct UiRenderStats(
     int Commands, int DrawCalls, int RenderPasses, int Geometry, int Textures, int GeometryChunks, int Layers);
 
 /// <summary>
-/// RmlUi's render interface on the engine's Vulkan device (docs/design/game-ui.md). RmlUi's callbacks, issued by
+/// RmlUi's render interface on the engine's Vulkan device (docs/ui/game-ui.md). RmlUi's callbacks, issued by
 /// <see cref="RmlContext.Render"/> in the UI server's frame step, are recorded into a CPU command list; the GPU work is
 /// recorded later, inside <see cref="IVulkanContext.BeginOverlayPass"/>: the UI renders into an offscreen premultiplied
 /// sRGB layer (with a stencil buffer for clip masks and further layers for filters), which is composited onto the

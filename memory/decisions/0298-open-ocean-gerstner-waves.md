@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-15
 - **Status:** accepted (owner decision on waves; questions 2–8 take the proposal's recommended answers, open to review)
-- **Docs:** docs/design/water.md#open-ocean, memory/plans/2026-12-15-ocean-water.md, issue #258
+- **Docs:** docs/worlds/water.md#open-ocean, memory/plans/2026-12-15-ocean-water.md, issue #258
 
 ## Context
 

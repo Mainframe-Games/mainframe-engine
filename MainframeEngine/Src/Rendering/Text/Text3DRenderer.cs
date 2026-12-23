@@ -25,7 +25,7 @@ internal struct Text3DGlyphInstance
     public const uint OutlineBit = 0x80000000u;
 }
 
-/// <summary>A label's per-view data as <c>include/text3d.slang</c> reads it (set 2, std430; 112 bytes).</summary>
+/// <summary>A label's per-view data as <c>include/text3d.slang</c> reads it (set 2, std430; 176 bytes).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct Text3DLabelRecord
 {
@@ -37,7 +37,10 @@ internal struct Text3DLabelRecord
     public uint Pad0;
     public uint Pad1;
 
-    public const int Size = 112;
+    /// <summary>The main view's model last frame, for the motion vectors (<see cref="Model"/> where there is none).</summary>
+    public Matrix4x4 PreviousModel;
+
+    public const int Size = 176;
 }
 
 /// <summary>The push constants of the text pipelines (<c>TextPush</c> in <c>include/text3d.slang</c>).</summary>
@@ -68,6 +71,9 @@ public struct Text3DStats
     /// <summary>Instanced draws in object-ID passes.</summary>
     public int ObjectIdDrawCalls;
 
+    /// <summary>Instanced draws of the main view's depth and motion vectors (before TAA resolves).</summary>
+    public int VelocityDrawCalls;
+
     /// <summary>Atlas pages resident (all fonts).</summary>
     public int Pages;
 }
@@ -82,6 +88,8 @@ public struct Text3DStats
 /// and back to front, then <see cref="Label3D.NoDepthTest"/> labels the same way. Their records (model matrix, colours,
 /// object id) go to a per-frame-slot storage buffer and their glyphs to a per-frame-slot instance buffer; every run of
 /// glyphs with the same pipeline and page group is one draw of six vertices per glyph. Object IDs draw the same quads.
+/// With a depth prepass the main view's quads draw once more before TAA resolves (<see cref="DrawDepthAndVelocity"/>):
+/// their depth and motion vectors, so text is reprojected by its own motion and not by what is behind it.
 /// </summary>
 /// <remarks>Render thread only. Steady frames allocate nothing; resources are created when labels or pages change.</remarks>
 internal sealed unsafe class Text3DRenderer : IDisposable
@@ -92,6 +100,16 @@ internal sealed unsafe class Text3DRenderer : IDisposable
     /// <summary>The alpha below which a cutout label discards (<see cref="StandardMaterial3D.AlphaCutoff"/>'s default).</summary>
     public const float CutoutThreshold = 0.5f;
 
+    /// <summary>
+    /// The alpha below which a blended label writes no depth or motion vector. A quarter: the hairline strokes of small
+    /// text still pass (a one-pixel stroke across two pixels covers half of each, so a cutoff of a half would flip with
+    /// TAA's jitter), a quad's empty texels and a label fading out do not, and the fainter fringe is covered by TAA
+    /// taking the velocity of the closest depth in each 3 × 3. Lower widens the ring of background that is reprojected
+    /// with the text (taa-label's error against the supersampled frame: 9.7 at 0.5, 10.7 at 0.25, 11.4 at 0.1; 25 before).
+    /// </summary>
+    public const float VelocityThreshold = 0.25f;
+
+    private const int VelocityPipelineBit = 1 << 5;
     private const uint PageSetIndex = 1;
     private const uint RecordSetIndex = 2;
     private const int Slots = IVulkanContext.MaxFramesInFlight;
@@ -102,6 +120,10 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         public int Version = -1;
         public int[] Slots = [];
         public int Count;
+
+        /// <summary>The model the main view last drew the label with, and the frame it did.</summary>
+        public Matrix4x4 MainModel;
+        public ulong MainModelFrame = ulong.MaxValue;
     }
 
     private sealed class PageSlot(Texture2D texture, TextureGpu gpu)
@@ -153,6 +175,13 @@ internal sealed unsafe class Text3DRenderer : IDisposable
     private double[] _keys = new double[64];
     private int[] _order = new int[64];
     private Run[] _runs = new Run[16];
+
+    // The main view's runs of this frame's scene pass, drawn again by DrawDepthAndVelocity.
+    private Run[] _velocityRuns = new Run[16];
+    private int _velocityRunCount;
+    private ulong _velocityFrame = ulong.MaxValue;
+    private GpuBuffer? _velocityGlyphs;
+    private GpuBuffer? _velocityRecords;
     private int[] _staging = new int[64];
     private ulong _statsFrame = ulong.MaxValue;
     private Text3DStats _stats;
@@ -344,13 +373,16 @@ internal sealed unsafe class Text3DRenderer : IDisposable
     /// Draws <paramref name="world"/>'s batched labels into the current scene pass for <paramref name="camera"/> (the frame's
     /// current view): cutouts, blended labels, then <see cref="Label3D.NoDepthTest"/> ones. <paramref name="exposure"/> is the
     /// view's effective exposure, which <see cref="Label3D.IgnoreExposure"/> labels divide their colour by.
+    /// <paramref name="mainView"/>: the main view's scene pass, whose labels keep their model for next frame's motion
+    /// vectors and whose draws <see cref="DrawDepthAndVelocity"/> repeats.
     /// </summary>
-    public void Draw(World3D world, ICamera camera, CommandBuffer cb, float exposure) => Record(world, camera, cb, exposure, ids: false);
+    public void Draw(World3D world, ICamera camera, CommandBuffer cb, float exposure, bool mainView = false) =>
+        Record(world, camera, cb, exposure, ids: false, mainView);
 
     /// <summary>Draws the batched labels' object ids into the current object-ID pass.</summary>
     public void DrawObjectIds(World3D world, ICamera camera, CommandBuffer cb) => Record(world, camera, cb, 1f, ids: true);
 
-    private void Record(World3D world, ICamera camera, CommandBuffer cb, float exposure, bool ids)
+    private void Record(World3D world, ICamera camera, CommandBuffer cb, float exposure, bool ids, bool mainView = false)
     {
         if (_disposed || !_ctx.FrameStarted || world.LabelList.Count == 0)
             return;
@@ -372,12 +404,22 @@ internal sealed unsafe class Text3DRenderer : IDisposable
             var label = _visible[n];
             var state = label.TextState!;
             var scale = label.IgnoreExposure ? invExposure : 1f;
+            // Last frame's pose in the main view; a label it did not draw then (new, was hidden or culled, a skipped
+            // frame) has no motion.
+            var previous = mainView && state.MainModelFrame + 1 == _ctx.FrameNumber ? state.MainModel : _models[n];
+            if (mainView)
+            {
+                state.MainModel = _models[n];
+                state.MainModelFrame = _ctx.FrameNumber;
+            }
+
             records[k] = new Text3DLabelRecord
             {
                 Model = _models[n],
                 Color = Linear(label.Modulate, scale),
                 OutlineColor = Linear(label.OutlineModulate, scale),
                 ObjectId = label.ObjectId,
+                PreviousModel = previous,
             };
 
             var depthTest = !label.NoDepthTest;
@@ -428,6 +470,55 @@ internal sealed unsafe class Text3DRenderer : IDisposable
             }
         }
 
+        if (mainView)
+        {
+            if (_velocityRuns.Length < runCount)
+                _velocityRuns = new Run[_runs.Length];
+            Array.Copy(_runs, _velocityRuns, runCount);
+            _velocityRunCount = runCount;
+            _velocityFrame = _ctx.FrameNumber;
+            _velocityGlyphs = glyphBuffer;
+            _velocityRecords = recordBuffer;
+        }
+
+        DrawRuns(cb, _runs, runCount, glyphBuffer, recordBuffer, ids ? 1 << 4 : 0);
+        if (ids)
+        {
+            _stats.ObjectIdDrawCalls += runCount;
+        }
+        else
+        {
+            _stats.Labels += count;
+            _stats.Glyphs += glyphCount;
+            _stats.DrawCalls += runCount;
+        }
+
+        Array.Clear(_visible, 0, count); // drop the references
+    }
+
+    /// <summary>Whether <see cref="DrawDepthAndVelocity"/> has anything to draw: the main view drew labels this frame.</summary>
+    public bool HasDepthAndVelocity => !_disposed && _velocityFrame == _ctx.FrameNumber && _velocityRunCount > 0;
+
+    /// <summary>
+    /// Draws the depth and motion vectors of the labels the main view's scene pass drew this frame (inside the prepass's
+    /// translucent pass, after the glass, before TAA resolves): the same glyph quads, discarding below
+    /// <see cref="VelocityThreshold"/> (cutouts below their own cutoff). Every label tests the depth closer-or-equal and
+    /// writes it, <see cref="Label3D.NoDepthTest"/> ones included: where such a label shows through nearer geometry it
+    /// writes nothing and is reprojected with that geometry as before, so the depth TAA stores for a pixel is always the
+    /// nearest surface's, frame after frame. Nothing is drawn from an earlier frame's runs.
+    /// </summary>
+    public void DrawDepthAndVelocity(CommandBuffer cb)
+    {
+        if (!HasDepthAndVelocity || !_ctx.FrameStarted)
+            return;
+        ResetStatsIfNewFrame();
+        DrawRuns(cb, _velocityRuns, _velocityRunCount, _velocityGlyphs!, _velocityRecords!, VelocityPipelineBit);
+        _stats.VelocityDrawCalls += _velocityRunCount;
+    }
+
+    private void DrawRuns(CommandBuffer cb, Run[] runs, int runCount, GpuBuffer glyphBuffer, GpuBuffer recordBuffer, int variant)
+    {
+        var velocity = variant == VelocityPipelineBit;
         var vk = _ctx.Vk;
         var frame = _ctx.Frame;
         PipelineBuilder.SetViewport(vk, cb, frame.Extent, flipY: true);
@@ -443,8 +534,8 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         var boundCutout = uint.MaxValue;
         for (var r = 0; r < runCount; r++)
         {
-            ref var run = ref _runs[r];
-            var pipeline = GetPipeline(run.Pipeline, ids);
+            ref var run = ref runs[r];
+            var pipeline = GetPipeline(run.Pipeline, variant);
             if (pipeline.Handle != bound.Handle)
             {
                 vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
@@ -460,27 +551,13 @@ internal sealed unsafe class Text3DRenderer : IDisposable
 
             if (run.Cutout != boundCutout)
             {
-                var push = new Text3DPush { Cutout = run.Cutout, Cutoff = CutoutThreshold };
+                var push = new Text3DPush { Cutout = run.Cutout, Cutoff = velocity && run.Cutout == 0u ? VelocityThreshold : CutoutThreshold };
                 vk.CmdPushConstants(cb, _layout, FrameContext.PushConstantStages, 0, (uint)sizeof(Text3DPush), &push);
                 boundCutout = run.Cutout;
             }
 
             vk.CmdDraw(cb, 6, run.Count, 0, run.First);
-            run = default;
         }
-
-        if (ids)
-        {
-            _stats.ObjectIdDrawCalls += runCount;
-        }
-        else
-        {
-            _stats.Labels += count;
-            _stats.Glyphs += glyphCount;
-            _stats.DrawCalls += runCount;
-        }
-
-        Array.Clear(_visible, 0, count); // drop the references
     }
 
     // Poses, culls and orders the view's labels into _visible/_models/_order; returns how many draw.
@@ -577,13 +654,16 @@ internal sealed unsafe class Text3DRenderer : IDisposable
 
     // ── Pipelines ────────────────────────────────────────────────────────────────────────────────────────────
 
-    // key: bit 0 depth test, bit 1 cutout, bits 2-3 cull (0 none, 1 back, 2 front).
-    private Pipeline GetPipeline(int key, bool ids)
+    // key: bit 0 depth test, bit 1 cutout, bits 2-3 cull (0 none, 1 back, 2 front); variant: bit 4 object ids, bit 5 depth
+    // and velocity (one pipeline per cull mode: every label tests and writes the depth there).
+    private Pipeline GetPipeline(int key, int variant)
     {
-        var full = key | (ids ? 1 << 4 : 0);
+        var ids = variant == 1 << 4;
+        var velocity = variant == VelocityPipelineBit;
+        var full = (velocity ? key & 0b1100 : key) | variant;
         if (_pipelines.TryGetValue(full, out var pipeline))
             return pipeline;
-        var depthTest = (key & 1) != 0;
+        var depthTest = velocity || (key & 1) != 0;
         var cutout = (key & 2) != 0;
         var state = new PipelineState
         {
@@ -595,9 +675,10 @@ internal sealed unsafe class Text3DRenderer : IDisposable
             },
             FrontFace = FrontFace.CounterClockwise,
             DepthTest = depthTest,
-            DepthWrite = depthTest && (cutout || ids),
-            DepthCompare = DepthConvention.Closer,
-            Blend = cutout || ids ? BlendMode.Opaque : BlendMode.Alpha,
+            DepthWrite = depthTest && (cutout || ids || velocity),
+            // A cutout wrote this depth in the scene pass already: equal passes.
+            DepthCompare = velocity ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
+            Blend = cutout || ids || velocity ? BlendMode.Opaque : BlendMode.Alpha,
         };
         ReadOnlySpan<VertexInputBindingDescription> bindings =
         [
@@ -609,7 +690,10 @@ internal sealed unsafe class Text3DRenderer : IDisposable
             new() { Location = 1, Binding = 0, Format = Format.R32G32B32A32Sfloat, Offset = 16 },
             new() { Location = 2, Binding = 0, Format = Format.R32G32Uint, Offset = 32 },
         ];
-        pipeline = ids
+        pipeline = velocity
+            ? PipelineBuilder.Create(_ctx, state, _layout, ((IPostProcessHost)_ctx).PrepassRenderPass, "Shaders/Text/Text3DVelocity.vk.vert.spv",
+                "Shaders/Text/Text3DVelocity.vk.frag.spv", bindings, attributes, "text3d velocity")
+            : ids
             ? PipelineBuilder.Create(_ctx, state, _layout, _idPass, "Shaders/Text/Text3DId.vk.vert.spv", "Shaders/Text/Text3DId.vk.frag.spv",
                 bindings, attributes, "text3d ids")
             : PipelineBuilder.Create(_ctx, state, _layout, _ctx.RenderPass, "Shaders/Text/Text3D.vk.vert.spv", "Shaders/Text/Text3D.vk.frag.spv",

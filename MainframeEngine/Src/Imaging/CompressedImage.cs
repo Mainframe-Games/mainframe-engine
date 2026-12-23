@@ -7,7 +7,7 @@ namespace MainframeEngine;
 /// BC7) or 8-bit RGBA. <see cref="Data"/> holds every level, level 0 first; each level holds every layer, layer 0 first,
 /// each layer <see cref="FormatInfo.LevelBytes"/> bytes (whole 4×4 blocks). The KTX2 reader (<see cref="Ktx2"/>), the
 /// encoder and the texture cache all produce it; <see cref="GpuTexture.CreateFromLevels"/>
-/// uploads it as stored (docs/design/texture-compression.md).
+/// uploads it as stored (docs/assets/texture-compression.md).
 /// </summary>
 public sealed class CompressedImage
 {

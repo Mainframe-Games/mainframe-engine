@@ -1,8 +1,8 @@
 # Plan: GPU particles, phase 1 — one specification and the CPU target
 
 **Status:** in progress
-**Docs:** [GPU particles proposal](../../docs/design/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 1 of its task
-list), [3D particles](../../docs/design/particles-3d.md), [ADR 0206](../decisions/0206-gpuparticles3d.md)
+**Docs:** [GPU particles proposal](../../docs/rendering/particles-3d.md#changes-from-the-proposal) (shipped; accepted 2026-12-19; phase 1 of its task
+list), [3D particles](../../docs/rendering/particles-3d.md), [ADR 0206](../decisions/0206-gpuparticles3d.md)
 **Started:** 2026-12-19
 
 ## Goal
@@ -101,7 +101,7 @@ Until phase 2, a `Gpu` emitter still runs the CPU simulation. It differs from a 
 - [x] 9. **Demo.** Run `Demo.Tests`. Re-take the particles screenshot only if `just demo-screenshots` shows a visible
   change worth updating. Verified by: Demo tests are green.
 - [x] 10. **Docs.**
-  - `docs/design/particles-3d.md`: a `SimulationTarget` row in the node table; `GetParticles`; headless behaviour per
+  - `docs/rendering/particles-3d.md`: a `SimulationTarget` row in the node table; `GetParticles`; headless behaviour per
     target; *Random numbers* rewritten for per-particle streams; curves through 256-entry tables; the new tests.
   - `AGENTS.md`'s particles line: `ParticleCurveTables`, `ParticleSimulationTarget`.
   - The proposal stays as accepted. Its task-list tick for phase 1 goes in at ship.

@@ -19,8 +19,9 @@ float fogHeightIntegral(float y, float density, float height, float heightDensit
     return density * (1.0 - exp(-heightDensity * above)) / heightDensity;
 }
 
-// The fog's light along the view direction (unit vector from the camera).
-float3 fogLight(float3 viewDir)
+// The fog's own light along the view direction (unit vector from the camera), without the sun scatter: the authored
+// colour, towards the sky with aerial perspective. The volumetric march adds it per step (#486).
+float3 fogBaseLight(float3 viewDir)
 {
     float3 color = frame.fogColor.rgb;
     // Aerial perspective needs the baked radiance cube: a sky, ReflectedLightSource not Disabled (kEnvSkySpecular) and a
@@ -34,6 +35,13 @@ float3 fogLight(float3 viewDir)
         color = lerp(color, sky, frame.fogAerial);
     }
 #endif
+    return color;
+}
+
+// The fog's light along the view direction (unit vector from the camera).
+float3 fogLight(float3 viewDir)
+{
+    float3 color = fogBaseLight(viewDir);
     float scatter = frame.fogParams.w;
     if (scatter > 0.0 && lights.counts.x > 0)
     {

@@ -2,7 +2,7 @@
 
   <!--
     Headless Vulkan render tests: golden images, validation-layer gate, allocation gate.
-    Each scene runs in MainframeEngine.RenderTests.Host (a separate process); see docs/design/testing.md.
+    Each scene runs in MainframeEngine.RenderTests.Host (a separate process); see docs/tools/testing.md.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

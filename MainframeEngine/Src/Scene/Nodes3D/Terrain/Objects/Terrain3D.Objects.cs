@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-// G8a.9 (docs/design/terrain.md#objects): each scattered object is its scene, instanced under an unowned "Objects"
+// G8a.9 (docs/worlds/terrain.md#objects): each scattered object is its scene, instanced under an unowned "Objects"
 // container (never saved) on the ground at (X, HeightAt − SinkMeters × scale, Z). A scene root implementing
 // ITerrainObject gets its id and terrain before it enters the tree. Height and water edits put the instances in the
 // touched area back on the ground; a change to the type list or a type re-spawns them all.

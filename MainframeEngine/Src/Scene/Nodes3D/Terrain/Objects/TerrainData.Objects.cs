@@ -1,6 +1,6 @@
 namespace MainframeEngine;
 
-// G8a.9 (docs/design/terrain.md#objects): the scattered objects: a list with stable ids, saved as objects.json beside the
+// G8a.9 (docs/worlds/terrain.md#objects): the scattered objects: a list with stable ids, saved as objects.json beside the
 // layers. Y is not stored: the terrain puts every instance on the ground (and back on it after height edits).
 public sealed partial class TerrainData
 {

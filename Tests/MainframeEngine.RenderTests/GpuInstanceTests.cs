@@ -4,7 +4,7 @@ using MainframeEngine.RenderTests.Host.Scenes;
 namespace MainframeEngine.RenderTests;
 
 /// <summary>
-/// GPU instance sources (docs/design/compute.md#gpu-instance-sources, GPU-driven rendering phase 2): a compute pass writes
+/// GPU instance sources (docs/shaders/compute.md#gpu-instance-sources, GPU-driven rendering phase 2): a compute pass writes
 /// 3 of 10 instances and their count, and the renderer draws exactly those, with indirect draws, in the colour pass, the
 /// depth prepass, the object-id pass (picking) and the shadow passes; their last-frame instances give motion vectors;
 /// bounds outside the frustums draw nothing; and steady frames allocate nothing. The scene checks itself

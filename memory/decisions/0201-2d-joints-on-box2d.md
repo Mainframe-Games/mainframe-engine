@@ -3,7 +3,7 @@
 - **Date:** 2026-10-20
 - **Status:** accepted
 - **Milestone:** G9 (2D slice)
-- **Docs:** docs/design/physics-joints.md
+- **Docs:** docs/physics/physics-joints.md
 
 ## Context
 

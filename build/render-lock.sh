@@ -7,7 +7,7 @@
 #
 # The lock is flock(2) on $XDG_CACHE_HOME/mainframe/render.lock (default ~/.cache/mainframe): it belongs to the open
 # file, so it is released however the holder ends (Ctrl-C, kill, crash) and never goes stale. A second run prints who
-# holds it (render.lock.owner) and waits. Perl because macOS ships no flock(1). See docs/design/testing.md#render-lock.
+# holds it (render.lock.owner) and waits. Perl because macOS ships no flock(1). See docs/tools/testing.md#render-lock.
 set -eu
 exec perl -e '
 use strict;

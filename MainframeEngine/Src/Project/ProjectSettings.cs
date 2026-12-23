@@ -10,7 +10,7 @@ namespace MainframeEngine;
 /// <remarks>
 /// The file is JSON in the scene-format conventions (UTF-8, LF, indented, comments and trailing commas tolerated,
 /// only non-default values written) with a <c>format</c> number; older formats are upgraded step by step on load
-/// (<see cref="ProjectSettingsFormat"/>). See docs/design/project-and-gamehost.md.
+/// (<see cref="ProjectSettingsFormat"/>). See docs/engine/project-and-gamehost.md.
 /// </remarks>
 public sealed class ProjectSettings
 {
@@ -123,7 +123,7 @@ public sealed class ProjectSettings
 
     /// <summary>
     /// The <c>export</c> section: presets for the editor's File › Export, <c>mf-export</c> and (M12.7) mobile exports
-    /// (docs/design/game-export.md). Names are unique. Exported builds carry none.
+    /// (docs/export/game-export.md). Names are unique. Exported builds carry none.
     /// </summary>
     public List<ExportPreset> ExportPresets { get; } = [];
 
@@ -413,7 +413,7 @@ public sealed class LocalizationProjectSettings
     };
 }
 
-/// <summary>The <c>steam</c> section: Steamworks app ids and start-up behaviour (docs/design/steamworks.md).</summary>
+/// <summary>The <c>steam</c> section: Steamworks app ids and start-up behaviour (docs/networking/steamworks.md).</summary>
 public sealed class SteamProjectSettings
 {
     /// <summary>The full game's Steam app id; 0 (default) leaves Steam alone in full builds.</summary>
@@ -576,7 +576,7 @@ public sealed class RenderingProjectSettings
     } = RenderScaling.DefaultFsrSharpness;
 
     /// <summary>
-    /// Texture mip streaming (ADR 0302, docs/design/texture-streaming.md; <see cref="RenderServer.TextureStreaming"/>):
+    /// Texture mip streaming (ADR 0302, docs/rendering/texture-streaming.md; <see cref="RenderServer.TextureStreaming"/>):
     /// KTX2 textures with stored mips load their small levels with the scene and stream finer ones as the camera needs
     /// them, under <see cref="TextureBudgetMB"/>. Off by default.
     /// </summary>
@@ -891,7 +891,7 @@ public sealed class CrashUploadSettings
     public bool IncludeDumps { get; set; }
 }
 
-/// <summary>The <c>crash</c> section of <c>project.mfproj</c> (docs/design/crash-reporting.md). Every key is optional.</summary>
+/// <summary>The <c>crash</c> section of <c>project.mfproj</c> (docs/tools/crash-reporting.md). Every key is optional.</summary>
 public sealed class CrashProjectSettings
 {
     /// <summary>Report crashes at all (default true).</summary>

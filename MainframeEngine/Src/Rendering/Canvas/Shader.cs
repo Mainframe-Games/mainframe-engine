@@ -80,7 +80,7 @@ public sealed class Shader : Resource
         var fullPath = Path.GetFullPath(path);
         if (IsGodotSyntax(fullPath))
             throw new FormatException(
-                $"{path}: Godot-syntax shaders were removed (ADR 0237); port it to a Slang surface shader (x.slang starting with `import mainframe.spatial;` or `import mainframe.canvas;`, see docs/design/shaders.md#porting-from-godot).");
+                $"{path}: Godot-syntax shaders were removed (ADR 0237); port it to a Slang surface shader (x.slang starting with `import mainframe.spatial;` or `import mainframe.canvas;`, see docs/shaders/shaders.md#porting-from-godot).");
         var source = ContentFiles.ReadAllText(fullPath);
         var name = Path.GetFileName(fullPath);
         var parsed = SurfaceShaderSource.Parse(source, name);

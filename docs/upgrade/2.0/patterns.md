@@ -1,0 +1,272 @@
+# Node patterns in 2.0
+
+What each 1.x node pattern becomes in 2.0, and one entry per `MF2xxx` diagnostic. The entries follow the
+[entry format](README.md#entry-format); each anchor is its diagnostic id.
+
+The 2.0 names on this page (`Update`, `Commands`, `Events<T>`, `Res<Time>`) are the ECS proposal's. They change as the
+ECS phases land, and this page changes in the same pull requests. Code under **After** that uses them is a sketch until
+then.
+
+## Node patterns to ECS
+
+| 1.x pattern | 2.0 replacement | Sameness pitfall | Entry |
+|---|---|---|---|
+| `Node` subclass with `[Export]` fields | Component struct(s) with the same fields, and systems | Defaults must match: files omit default values | [MF2002](#MF2002) |
+| `OnReady` | A system over `Added<T>`, or a `Startup` system | Runs when the command buffer applies, not mid-frame | |
+| `OnProcess(gameTime)` | An `Update` system, `Res<Time>` | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
+| `OnPhysicsProcess(delta)` | A `FixedUpdate` system | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
+| `OnInput(event)` | A system reading the input events resource | The UI still consumes events first | |
+| `[Signal]` events | `Events<T>` queues, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
+| Groups | Tag components | Query order differs from group order | [MF2006](#MF2006) |
+| `GetNode<T>(path)`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
+| `Node3D` parent and child | `Parent`/`Children`, `LocalTransform`/`GlobalTransform` | Propagation happens once per frame at a fixed point | |
+| `PackedScene.Instantiate()` | A prefab spawned through `Commands` | Spawned entities appear at the next sync point | [MF2007](#MF2007) |
+| `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
+| Autoloads | Resources (singletons) | Created before the first scene, as today | |
+| `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
+| `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same Jitter2 queries in the same order | |
+| `AnimationPlayer`, `ProceduralLocomotion3D` | Animation components | Clip time and phase must carry over | |
+| `UiLayer`, `UiDocument`, data models | Unchanged until the last ECS phase | None | |
+| `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
+| `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Removed; nodes in 1.3 | Hook order differs from node order | [MF2008](#MF2008) |
+
+## Replacements that exist in 1.3
+
+These are warnings in 1.3: the replacement is there, so switch before the port.
+
+<a id="MF2001"></a>
+
+### MF2001: Random numbers come from GameRandom
+
+**Why:** `Random.Shared` and `new Random()` give other numbers every run, so a seeded run or an input replay cannot
+repeat, and a 1.3 baseline cannot be compared with 2.0.
+
+**Before:**
+
+```csharp
+var roll = Random.Shared.Next(6);
+```
+
+**After:**
+
+```csharp
+var roll = GameRandom.Next(6);
+```
+
+**Automated:** no. The analyzer finds every place; the change is by hand. `new Random(seed)` with your own seed is
+fine and is not reported.
+
+**Sameness:** the numbers differ from the old ones once, by design. After the change, the same `--seed` gives the same
+numbers on every run ([seeded runs](../../input/input-replay.md#seeded-runs)).
+
+<a id="MF2008"></a>
+
+### MF2008: The legacy Engine hooks become nodes
+
+**Why:** `Engine.OnUpdate`, `OnShadowPass` and `OnRenderMainPass` date from before the scene tree. The tree and the
+render server do all three jobs since 1.0, and 2.0 has no `Engine` subclass to override them in. They are marked
+`[Obsolete]` in 1.3 and removed in 2.0. Overriding one reports `CS0672`; calling `base.OnUpdate(...)` reports `MF2008`.
+
+**Before:**
+
+```csharp
+public sealed class Game(in EngineOptions options) : Engine(options)
+{
+    protected override void OnUpdate(in GameTime gameTime) => _spawner.Update(gameTime.DeltaTime);
+
+    protected override void OnRenderMainPass(in GameTime gameTime) => _marker.Draw(Camera, Lights);
+}
+```
+
+**After:**
+
+```csharp
+public partial class Spawner : Node
+{
+    protected override void OnProcess(in GameTime gameTime) { /* the body of OnUpdate */ }
+}
+```
+
+Game-wide logic goes in an autoload node (`project.mfproj` `autoloads`). Hand-drawn geometry becomes a visual node in
+the tree (`MeshInstance3D`, `Sprite3D`, `SpineNode`): the render server draws it and its shadows. A `GameHost` game
+never needed the hooks.
+
+**Automated:** no.
+
+**Sameness:** `OnUpdate` ran before every node's `OnProcess`. A node runs in tree order, so give the node that takes
+over a low `ProcessPriority`, or make it the first autoload, when other nodes read what it writes.
+
+<a id="MF2009"></a>
+
+### MF2009: Legacy file names are gone from code
+
+**Why:** the names from before the `.mf` prefix (`.mscene`, `.mres`, `.meta`, `.mmusic`, `.msong`, `.msave`, `.probes`,
+`.spvlock`, `.layout.json`) are read by 1.x only. 2.0 reads the `.mf` names. `FileExtensions.Legacy` and
+`FileExtensions.LegacyOf` are marked `[Obsolete]` in 1.3 and removed in 2.0.
+
+**Before:**
+
+```csharp
+var isScene = path.EndsWith(FileExtensions.Scene) || path.EndsWith(FileExtensions.LegacyOf(FileExtensions.Scene)!);
+```
+
+**After:**
+
+```csharp
+var isScene = path.EndsWith(FileExtensions.Scene);
+```
+
+**Automated:** `mfe upgrade` renames the files and rewrites the paths inside scenes, resources, `project.mfproj` and
+string literals in `.cs` files ([Files and formats](files.md#legacy-file-names)). Code that names
+`FileExtensions.Legacy` is changed by hand.
+
+**Sameness:** none once the files are renamed: 1.3 reads both names, and the content does not change.
+
+## Readiness: replacements that arrive with 2.0
+
+These are information in 1.3. Nothing has to change yet; the list from `mfe upgrade --check` is the worklist of the
+port.
+
+<a id="MF2002"></a>
+
+### MF2002: A Node subclass becomes components and systems
+
+**Why:** a node holds its data and its behaviour in one heap object, reached through a virtual call. 2.0 stores the data
+in packed component structs and runs the behaviour as systems over them, which is what lets it scale and run on the job
+workers.
+
+**Before:**
+
+```csharp
+public partial class Robot : Node3D
+{
+    [Export] public float Speed { get; set; } = 2f;
+}
+```
+
+**After:**
+
+```csharp
+public struct Robot
+{
+    public float Speed = 2f;
+}
+```
+
+**Automated:** `mfe upgrade --to 2.0` will scaffold the component from the `[Export]` members and convert the scenes.
+The behaviour is ported by hand.
+
+**Sameness:** defaults must match exactly, because files omit values that equal the default.
+
+<a id="MF2003"></a>
+
+### MF2003: OnProcess and OnPhysicsProcess become systems
+
+**Why:** a callback per node is a virtual call and a cache miss per node. A system runs once over all the components
+it asks for.
+
+**Before:**
+
+```csharp
+protected override void OnPhysicsProcess(float delta) => Position += Velocity * delta;
+```
+
+**After:**
+
+```csharp
+[System(Schedule.FixedUpdate)]
+static void Move(Query<Position, Velocity> robots, Res<Time> time) { /* the same body, per entity */ }
+```
+
+**Automated:** the system is scaffolded; the body is ported by hand.
+
+**Sameness:** `OnPhysicsProcess` keeps its 60 Hz tick and step cap. The order changes: nodes ran in tree order and by
+`ProcessPriority`, systems run in schedule order. When one type relied on another running first, say so with an
+explicit order between their systems.
+
+<a id="MF2004"></a>
+
+### MF2004: GetNode paths become entity references
+
+**Why:** a node path is a string walked through the tree at run time. An entity reference is a value, checked when the
+scene is converted.
+
+**Before:**
+
+```csharp
+var hud = GetNode<Hud>("../Hud");
+```
+
+**After:** an `Entity` field on the component, set by the scene converter from the old path, or a query for the
+component the code was looking for.
+
+**Automated:** paths that are constant strings or `NodePath` exports are converted. A path built at run time is listed
+in the report and ported by hand.
+
+**Sameness:** a path resolved at run time could find a node that was added later. An entity reference cannot; that
+case needs a lookup system.
+
+<a id="MF2005"></a>
+
+### MF2005: [Signal] events become event queues
+
+**Why:** a signal calls its handlers at once, wherever it is raised, which fixes the order of work and keeps it on one
+thread. A 2.0 event is written to a queue and read by the systems that want it.
+
+**Before:**
+
+```csharp
+[Signal] public event Action<int>? Damaged;
+```
+
+**After:** an event struct (`struct Damaged { public Entity Target; public int Amount; }`) written with
+`Events<Damaged>` and read by a system, or change detection on the component the signal described.
+
+**Automated:** the event struct is scaffolded; raising and handling are ported by hand. Signal connections stored in
+scenes are listed in the report.
+
+**Sameness:** handlers no longer run before the line after the raise. Code that reads a handler's result straight
+after raising the signal must move into a system that runs after the readers.
+
+<a id="MF2006"></a>
+
+### MF2006: Groups become tag components
+
+**Why:** a group is a string looked up in a dictionary of node lists. A tag component makes the same set a query, with
+no string and no list to keep.
+
+**Before:**
+
+```csharp
+AddToGroup("enemies");
+foreach (var enemy in Tree!.GetNodesInGroup("enemies")) { /* ... */ }
+```
+
+**After:** an empty `struct Enemy` on the entity, and a query over it.
+
+**Automated:** groups stored in scenes are converted to tags. Calls in code are ported by hand.
+
+**Sameness:** a query's order is not a group's order (groups list nodes in the order they joined). Sort when the order
+matters.
+
+<a id="MF2007"></a>
+
+### MF2007: PackedScene.Instantiate becomes a prefab spawn
+
+**Why:** `Instantiate` builds a node tree at once on the calling thread. 2.0 spawns a prefab through the command
+buffer, which is what lets systems run in parallel.
+
+**Before:**
+
+```csharp
+var bullet = BulletScene.Instantiate<Bullet>();
+bullet.Position = muzzle;
+AddChild(bullet);
+```
+
+**After:** `commands.Spawn(BulletPrefab).Set(new Position(muzzle))`.
+
+**Automated:** scenes become prefabs. Calls in code are ported by hand.
+
+**Sameness:** a spawned entity appears at the next sync point, not on the next line. Set its starting values in the
+spawn command, and do not read it back in the same system.

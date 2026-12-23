@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-20
 - **Status:** accepted
-- **Docs:** docs/design/future/remove-zzfx.md, docs/design/audio.md#sounds-and-generators,
+- **Docs:** docs/proposals/remove-zzfx.md, docs/audio/audio.md#sounds-and-generators,
   memory/plans/2026-12-20-remove-zzfx-phase-1.md
 - **Supersedes:** [ADR 0143](0143-zzfx-sound-generator.md)
 

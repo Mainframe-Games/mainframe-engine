@@ -88,7 +88,7 @@ public sealed class Dropper3D : Node3D
     public void Rain()
     {
         for (var i = 0; i < 10; i++)
-            Drop(new Vector3(Random.Shared.NextSingle() * 6 - 3, 8 + i, Random.Shared.NextSingle() * 4 - 2));
+            Drop(new Vector3(GameRandom.NextSingle() * 6 - 3, 8 + i, GameRandom.NextSingle() * 4 - 2));
     }
 
     protected override void OnUnhandledInput(InputEvent inputEvent)
@@ -103,7 +103,7 @@ public sealed class Dropper3D : Node3D
         // "drop" from a gamepad (RT) drops over the middle of the floor; a click drops where it points.
         if (inputEvent.IsActionPressed("drop", map) && inputEvent is not InputEventMouseButton)
         {
-            Drop(new Vector3(Random.Shared.NextSingle() * 4 - 2, 6f, Random.Shared.NextSingle() * 2 - 1));
+            Drop(new Vector3(GameRandom.NextSingle() * 4 - 2, 6f, GameRandom.NextSingle() * 2 - 1));
             return;
         }
 

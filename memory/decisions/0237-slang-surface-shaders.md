@@ -5,8 +5,8 @@
 - **Supersedes:** the shading language of [ADR 0113](0113-canvas-shaders-godot-language.md) and
   [ADR 0205](0205-spatial-shaders.md) (their passes, bindings and built-in meanings stay), and
   [ADR 0236](0236-mfshader-extension.md) (the `.mfshader` extension)
-- **Docs:** docs/design/shaders.md#surface-shaders (the G18 proposal, folded in when it shipped, with its changes),
-  docs/design/canvas.md#canvas-shaders
+- **Docs:** docs/shaders/shaders.md#surface-shaders (the G18 proposal, folded in when it shipped, with its changes),
+  docs/2d/canvas.md#canvas-shaders
 
 ## Context
 

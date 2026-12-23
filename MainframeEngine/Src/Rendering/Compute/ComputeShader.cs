@@ -1,7 +1,7 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// A compute kernel built ahead by mf-shaders (docs/design/compute.md): <c>x.comp.slang</c> with its
+/// A compute kernel built ahead by mf-shaders (docs/shaders/compute.md): <c>x.comp.slang</c> with its
 /// <c>x.comp.slang.spv</c> and <see cref="ComputeShaderLayout"/>. One kernel can back many <see cref="ComputePass"/>es; its
 /// pipeline is created when the first pass using it is added to the render server, not mid-frame. Dispose it after its
 /// passes are removed (the GPU objects go through the deletion queue).

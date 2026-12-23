@@ -8,7 +8,7 @@ description: Use when asked to make, change or check an animation clip (jump, wa
 You write a **pose script** (JSON: a few key poses in joint angles), `mfe anim bake` turns it into ordinary keys in a
 library `.mfres` and checks them, `mfe anim render` draws a contact sheet you look at, and you fix and repeat. Once a clip
 exists, its keys are the truth: change it with an **edit script** on top of them, never by re-baking over it.
-Design: `docs/design/animation.md` (Humanoid map, Pose scripts and baking, Describe and edit scripts, Checks, The `mfe`
+Design: `docs/animation/animation.md` (Humanoid map, Pose scripts and baking, Describe and edit scripts, Checks, The `mfe`
 CLI, Contact sheets) in the engine repository.
 
 ## Running mfe

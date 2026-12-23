@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Status:** accepted
-- **Docs:** docs/design/post-processing.md (TAA: supersampled history), docs/design/project-and-gamehost.md,
+- **Docs:** docs/rendering/post-processing.md (TAA: supersampled history), docs/engine/project-and-gamehost.md,
   memory/plans/2026-12-19-taa-supersampled-history.md
 
 ## Context
@@ -38,7 +38,7 @@ The owner first chose it on by default, then saw what it costs.
   0.60 → 0.36.
 - By default nothing changes; the 1× fixes stay the default.
 - The base TAA cost (about 1.6 ms at 1440p) was looked at next: a compute resolve saved about 0.1 ms and was dropped
-  (`docs/design/future/taa-compute-resolve.md`).
+  (`docs/proposals/taa-compute-resolve.md`).
 
 ## Revisit when
 

@@ -1,0 +1,126 @@
+# Render world
+
+## Purpose
+
+The renderer keeps its own copy of what it needs from every mesh instance, as entities in the [ECS](../engine/ecs.md). A frame
+then reads a few bytes per instance from contiguous memory instead of asking each node, and only nodes that changed are
+read again. This is the first step of moving rendering onto the ECS
+([ECS migration](../proposals/ecs-migration.md), issue [#361](https://github.com/Mainframe-Games/mainframe-engine/issues/361),
+ADR 0325). Game code does not see it: nodes work as before.
+
+## How it works
+
+Each `World3D` has a `RenderWorld` with one entity per `GeometryInstance3D` in its tree:
+
+| Component | Holds |
+|---|---|
+| `RenderInstance` | which node and mesh, the mesh's generation, flags (visible, casts shadows, mirrored, …) |
+| `RenderModel` | the model matrix |
+| `RenderPreviousModel` | the model matrix before the last change, for motion vectors |
+| `RenderBounds` | the world bounds |
+| `RenderRange` | visibility range, level-of-detail bias, largest scale |
+
+```mermaid
+flowchart LR
+    N["Node: a property or<br/>transform changes"] -->|MarkRenderDirty| D["Changed list"]
+    D --> X["MeshRenderer.Extract<br/>once per frame"]
+    X --> C["Columns"]
+    C --> V["Each view: range,<br/>frustum, casters"]
+    V --> L["Draw lists"]
+```
+
+- **Changes are reported.** Setting a property the renderer reads, moving the node or a parent, and showing or hiding
+  either puts the node on a list. `Extract` empties it before the first view of the frame.
+- **Meshes are checked once per frame each**, not per instance. When one changed, the instances that show it are read again.
+- **Out of view means not touched.** An instance outside a view's range or frustum costs only its row, casting or not.
+- **Nodes that cannot report changes are asked for every view**, as before: skinned meshes, sprites, labels, UI panels,
+  multimeshes, spray and terrain chunks. A game's subclass of `MeshInstance3D` is read from the columns, but its
+  `IsInVisibilityRange` is called for every view, because it may be overridden.
+- **Nodes without anything to draw yet** (no mesh, an empty mesh, a load that is still pacing its GPU uploads) stay on the list.
+
+All instances share one archetype, so rows keep the order in which nodes entered the tree, and a view draws the same
+instances as when every node is asked.
+
+## Culling
+
+`RenderCulling` tests the rows on all cores with [jobs](../engine/jobs.md) and hands back **batches** instead of one entry
+per mesh (issue [#362](https://github.com/Mainframe-Games/mainframe-engine/issues/362), ADR 0326).
+
+```mermaid
+flowchart LR
+    R["Rows, in slices<br/>of whole chunks"] -->|workers| T["Test: range, frustum,<br/>level of detail"]
+    T --> B["Count per batch"]
+    B -->|main thread| A["Add up, prepare materials,<br/>give each batch its places"]
+    A -->|workers| W["Note each row<br/>in its place"]
+```
+
+- **A set** (`RenderSet`) is a mesh with the materials it is drawn with, found by content: 100,000 boxes in four materials are
+  four sets. **A batch** is one draw of a set (a surface, a next pass, an overlay) at one level of detail. One batch is one
+  entry in the draw list, however many instances it has, so sorting and recording cost the same for ten as for ten thousand.
+- **Each shadow pass reads the rows itself**, with its own frustum and the view's levels of detail, instead of filtering a list of
+  every caster. A slice whose casters all lie outside the pass is skipped.
+- **A set's materials are prepared once a view or a pass needs it.** When that changes what culling was told (a material became
+  see-through), the cull runs again.
+- **The result does not depend on the number of workers.** Slices are the same whatever runs them and are added up in order. A
+  world with one slice (about 2,000 rows) is culled without waking a worker.
+- **Some instances still go one by one** on the main thread: those the columns do not describe (skinned meshes, sprites,
+  multimeshes, a game's own range test), blended materials, which sort by depth, and instances fading at the end of their range.
+
+## Writing instances
+
+Culling notes 8 bytes per instance: its row and the decals that reach it. `InstanceWriter` then copies model matrix, object ID
+and decal mask from the columns straight into the mapped instance buffer, on all cores (issue
+[#363](https://github.com/Mainframe-Games/mainframe-engine/issues/363), ADR 0327).
+
+- **It happens as soon as the frame records**, in `RenderServer.SkinMeshes`, before a game's compute or shadow passes run. Rows
+  move when an instance enters or leaves the world, so a view must not refer to them for longer. If that happened anyway
+  (`RenderWorld.RowVersion`), the view draws no meshes that frame.
+- **Motion comes from the columns.** An instance that moved this frame has its last matrix in `RenderPreviousModel`; any other had
+  the one it has now. An instance that just appeared, or whose world was not drawn the frame before, starts at rest.
+- **Instances added one by one** carry their own matrix (`SingleInstance`), because a sprite's faces the view's camera. Nodes
+  that are asked every frame keep their previous matrix themselves (`GeometryInstance3D.Motion`).
+- **Shadow passes** write their instances the same way, while they cull.
+
+The columns are also what GPU-driven rendering ([proposal](../proposals/gpu-driven-rendering.md)) would upload: matrices and
+bounds lie packed per chunk, and each chunk knows when a column last changed.
+
+## Adding a property the renderer reads
+
+Its setter has to call `MarkRenderDirty()` when the node's class says `ReportsRenderChanges`; `MeshInstance3D` and `TreeLod3D`
+do. Forgetting it shows as a change that only appears after the node moves. Add the property to `RenderExtractionScene`, which
+changes nodes at random and compares both ways of building the lists.
+
+## Cost
+
+100,000 boxes and spheres in one view, about 800 of them visible, on a 4-core cloud machine. Shadows here are finding the
+casters; a pass is extra.
+
+| Moving | Asking every node | Render world | With shadows: every node | With shadows: render world |
+|---|---|---|---|---|
+| none | 17.7 ms | 0.4 ms | 15.6 ms | 0.5 ms |
+| 1,000 | 7.8 ms | 1.0 ms | 14.3 ms | 0.7 ms |
+| 10,000 | 8.0 ms | 1.7 ms | 14.6 ms | 1.8 ms |
+| all 100,000 | 14.8 ms | 14.2 ms | 20.7 ms | 17.1 ms |
+
+The machine is shared, so single values vary by a few milliseconds. Four shadow passes that draw 111,000 casters between
+them take another 1.9 ms there, 5.0 ms on one core. When everything moves, reading the nodes into the columns is nearly all of
+the time; that goes away when transforms live in the ECS themselves (phase 2).
+
+The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
+
+| | M5, 10 cores | 4-core cloud machine |
+|---|---|---|
+| Cull and batch a view | 230 µs | 475 µs |
+| the same, all in view | 323 µs | 701 µs |
+| Cull and batch a shadow pass, with its instance data | 155 µs | 295 µs |
+| Write 100,000 instances | 142 µs | 412 µs |
+| the same with previous matrices | 283 µs | 630 µs |
+
+## Tests
+
+- `RenderExtractionTests.RenderExtractionMatchesNodePath` (render tests): 300 instances of every kind, 12 random changes a frame
+  for 240 frames; the instances drawn in the view and in four shadow passes compared every frame.
+- `RenderCullingTests` (unit tests): 9,000 rows on 0, 1, 3 and 7 workers against a plain loop, and the same places on any number.
+- `MeshDrawListBenchmarks`: a view, a shadow pass and writing the instances of 100,000 rows, 0 B.
+- `InstanceWriterTests` (unit tests): 10,000 instances in runs of 1 to 5,001 on 0, 3 and 7 workers, and what counts as motion.
+- `RenderWorldTests` (unit tests): order, reuse of places, what marks a node, leaving the tree while changed.

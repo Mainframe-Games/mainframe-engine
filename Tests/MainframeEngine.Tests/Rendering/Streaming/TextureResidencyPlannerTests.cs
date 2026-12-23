@@ -1,6 +1,6 @@
 namespace MainframeEngine.Tests.Rendering.Streaming;
 
-/// <summary>ADR 0302, texture streaming phase 2: the residency policy (docs/design/texture-streaming.md scenarios).</summary>
+/// <summary>ADR 0302, texture streaming phase 2: the residency policy (docs/rendering/texture-streaming.md scenarios).</summary>
 public sealed class TextureResidencyPlannerTests
 {
     private const ulong MiB = 1ul << 20;
@@ -277,14 +277,15 @@ public sealed class TextureResidencyPlannerTests
         var planner = new TextureResidencyPlanner();
         var textures = Enumerable.Range(0, 2000).Select(i => Texture(2048 << (i % 3), requested: i % 4, requestFrame: 1)).ToList();
         planner.Plan(textures, 1, 512 * MiB, 0, 0, 0);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (ulong frame = 2; frame < 50; frame++)
+        ulong frame = 2;
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
-            planner.Plan(textures, frame, 512 * MiB, 0, 0, 0);
-            foreach (var t in textures)
-                t.Resident = t.Target;
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var end = frame + 48; frame < end; frame++)
+            {
+                planner.Plan(textures, frame, 512 * MiB, 0, 0, 0);
+                foreach (var t in textures)
+                    t.Resident = t.Target;
+            }
+        }));
     }
 }

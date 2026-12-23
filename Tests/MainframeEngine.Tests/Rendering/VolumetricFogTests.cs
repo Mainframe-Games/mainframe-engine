@@ -24,6 +24,7 @@ public sealed class VolumetricFogTests
         Assert.Equal(64f, env.VolumetricFogLength);
         Assert.Equal(2f, env.VolumetricFogDetailSpread);
         Assert.Equal(0f, env.VolumetricFogAmbientInject);
+        Assert.Equal(0f, env.VolumetricFogAnalyticLight);
         Assert.Equal(1f, env.VolumetricFogSkyAffect);
         Assert.True(env.VolumetricFogTemporalReprojectionEnabled);
         Assert.Equal(0.9f, env.VolumetricFogTemporalReprojectionAmount);
@@ -235,6 +236,14 @@ public sealed class VolumetricFogTests
         Assert.Equal(new Vector4(960, 540, 1920, 1080), push.Sizes);
         Assert.Equal(-1f, VolumetricFogEffect.MarchParams(env.VolumetricFogSettings, default, default, null).Ray.W); // fixed noise
 
+        // #486: the analytic fog's light rides in noise.w, and only while the analytic fog is on.
+        env.VolumetricFogAnalyticLight = 0.75f;
+        Assert.Equal(0f, VolumetricFogEffect.MarchParams(env.VolumetricFogSettings, default, default, null).Noise.W);
+        env.FogEnabled = true;
+        Assert.Equal(0.75f, VolumetricFogEffect.MarchParams(env.VolumetricFogSettings, default, default, null).Noise.W);
+        env.VolumetricFogAnalyticLight = 0f;
+        env.FogEnabled = false;
+
         // G8e.3 (ADR 0276): Medium marches 12 steps; the world's settings default to High (and so does default(…)).
         Assert.Equal(VolumetricFogQuality.High, env.VolumetricFogSettings.Quality);
         Assert.Equal(VolumetricFogQuality.High, default(VolumetricFogSettings).Quality);
@@ -280,6 +289,8 @@ public sealed class VolumetricFogTests
             VolumetricFogNoiseStrength = 0.4f,
             VolumetricFogStartHeightEnabled = true,
             VolumetricFogStartHeight = 250f,
+            FogEnabled = true,
+            VolumetricFogAnalyticLight = 0.5f,
         };
         root.AddChild(env);
         env.Owner = root;

@@ -5,7 +5,7 @@
     <link type="text/rcss" href="crash_prompt.rcss"/>
 </head>
 <!--
-  The player's next-launch crash prompt (CrashPrompt, docs/design/crash-reporting.md#next-launch-prompt-games). Games can
+  The player's next-launch crash prompt (CrashPrompt, docs/tools/crash-reporting.md#next-launch-prompt-games). Games can
   copy this file into their own Assets/ and set CrashPromptOptions.Source; the "crash" data model below is the contract:
 
   title (string: "Forest Demo closed unexpectedly last time"), summary (string: one line), more (string: earlier reports)

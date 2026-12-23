@@ -1,0 +1,13 @@
+{"format":1,"project":"Upgrade Sample","scene":"Assets/Scenes/Main.mfscene","fixedFps":60,"seed":7}
+{"tick":10,"action":"move_right","pressed":true}
+{"tick":70,"action":"move_right","pressed":false}
+{"tick":70,"action":"move_up","pressed":true}
+{"tick":120,"action":"move_up","pressed":false}
+{"tick":120,"action":"move_left","pressed":true}
+{"tick":240,"action":"move_left","pressed":false}
+{"tick":240,"action":"move_down","pressed":true}
+{"tick":340,"action":"move_down","pressed":false}
+{"tick":340,"action":"move_right","pressed":true}
+{"tick":400,"action":"move_right","pressed":false}
+{"tick":600,"action":"move_up","pressed":true}
+{"tick":620,"action":"move_up","pressed":false}

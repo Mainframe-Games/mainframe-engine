@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** accepted
 - **Milestone:** G6 (part: G6.4)
-- **Docs:** docs/design/rendering-features.md#generated-lods, docs/design/natives.md,
+- **Docs:** docs/rendering/rendering-features.md#generated-lods, docs/export/natives.md,
   memory/plans/2026-11-07-g6-pbr-default-and-generated-lods.md
 
 ## Context

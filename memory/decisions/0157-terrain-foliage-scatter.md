@@ -3,7 +3,7 @@
 - **Date:** 2026-10-08
 - **Status:** accepted
 - **Milestone:** Gameplay toolkit G8a (G8a.8 foliage subset, G8a.16 realistic grass), forest slice wave 2 lane F2
-- **Spec:** docs/design/future/terrain.md (Scatter); current state in docs/design/terrain.md#foliage
+- **Spec:** docs/proposals/terrain.md (Scatter); current state in docs/worlds/terrain.md#foliage
 
 ## Context
 

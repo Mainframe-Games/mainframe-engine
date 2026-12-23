@@ -3,7 +3,7 @@
 - **Date:** 2026-10-12
 - **Status:** accepted
 - **Milestone:** —
-- **Docs:** docs/design/recording.md
+- **Docs:** docs/tools/recording.md
 
 ## Context
 
@@ -39,4 +39,4 @@ take on GPL code, and games must not inherit any encoder obligations.
 - A future in-editor Clips tab reuses the same sidecar and the same process boundary.
 - An offline `--record` run whose recording fails exits non-zero; a live run logs the error and keeps playing.
 - A window resize ends a recording, and `--record-scale` needs a display large enough for the scaled window
-  (see the known issues in docs/design/recording.md).
+  (see the known issues in docs/tools/recording.md).

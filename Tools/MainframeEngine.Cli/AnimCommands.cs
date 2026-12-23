@@ -6,13 +6,13 @@ using MainframeEngine.Cli.ContactSheet;
 namespace MainframeEngine.Cli;
 
 /// <summary>
-/// <c>mfe anim …</c> (G1c animation authoring, docs/design/animation.md#the-mfe-cli): rig a model, list the canonical bones
+/// <c>mfe anim …</c> (G1c animation authoring, docs/animation/animation.md#the-mfe-cli): rig a model, list the canonical bones
 /// and named poses, bake pose and edit scripts into library clips, read clips back, check them, list a library.
 /// </summary>
 internal static partial class AnimCommands
 {
     public const string Usage = """
-        mfe anim — animation authoring on rigged humanoids (docs/design/animation.md#the-mfe-cli)
+        mfe anim — animation authoring on rigged humanoids (docs/animation/animation.md#the-mfe-cli)
 
           rig <model> [--write-meta]
                 Load the model and print its bone tree, the humanoid map (each bone's source and confidence), unmapped
@@ -36,10 +36,24 @@ internal static partial class AnimCommands
                 each view, a trajectory strip (hips, feet and hands heights, feet contacts) and the check report. Needs a
                 GPU and a display.
           gait <model> -o <library> [--style walk|run|sneak|limp|<style.mfres>] [--speed m/s] [--seconds 4]
-                [--terrain flat|slope] [--name <clip>] [--replace] [--no-link] [--tolerance …]
+                [--terrain flat|slope|steps] [--name <clip>] [--replace] [--no-link] [--tolerance …]
                 Walk the model with ProceduralLocomotion3D (G1g) in headless physics, straight ahead after a second's
                 warm-up (slope: a 10° incline from 2 m), and record --seconds of it at 60 Hz into a clip with root
                 motion, then run the checks. --speed 0 (the default) is the style's own speed.
+          bvh <file.bvh> --model <model> -o <library> [--from <s>] [--seconds <s>] [--name <clip>] [--replace]
+                [--no-link] [--tolerance …]
+                Retarget a BVH motion capture (G1g.4d; 100STYLE's XSens skeleton, or bones mapped by name) onto the model
+                into a library clip with root motion (all of it, or --seconds from --from), then run the checks.
+          motiondb build <library>[:clip,clip…]|<file.bvh>|<folder>… --model <model> -o <database.mfres>
+                [--styles <a,b>] [--tag <style>] [--mirror] [--credit <text>] [--tolerance …]
+                Build a motion database (G1g.4) on the model from the libraries' clips (all of them, or the ones named)
+                and BVH files (a folder: every .bvh under it, --styles keeping 100STYLE's Style_XX.bvh of those styles),
+                retargeted: canonical poses, foot contacts and search features at 60 Hz, written as the .mfres and its
+                .mfmotiondb frames. Each clip is checked first (root motion); a clip with errors is left out (exit 1).
+                --mirror adds each clip mirrored left to right; --tag names their style (default: a BVH's style, else
+                each clip's name); --credit is the line a dataset's licence asks for (100STYLE's when its BVH is read).
+          motiondb describe <database.mfres>
+                Frames, clips and their tags, size, feature weights and credit.
 
         Paths to models and libraries are project paths (Assets/…); the script is a file path. Every command takes
         --project <dir> and --json.
@@ -66,7 +80,9 @@ internal static partial class AnimCommands
             "list" => WithProject(projectOption, project => List(project, command, json, output)),
             "render" => WithProject(projectOption, project => Render(project, command, json, output, error)),
             "gait" => WithProject(projectOption, project => Gait(project, command, json, output)),
-            _ => throw new UsageException($"unknown anim command '{args[0]}' (rig, poses, bake, describe, check, list, render, gait)"),
+            "motiondb" => WithProject(projectOption, project => MotionDb(project, command, json, output)),
+            "bvh" => WithProject(projectOption, project => Bvh(project, command, json, output)),
+            _ => throw new UsageException($"unknown anim command '{args[0]}' (rig, poses, bake, describe, check, list, render, gait, motiondb, bvh)"),
         };
     }
 
