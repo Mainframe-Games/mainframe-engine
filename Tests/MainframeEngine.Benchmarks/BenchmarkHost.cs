@@ -35,6 +35,9 @@ public static class BenchmarkHost
 {
     public const double RegressionThreshold = 0.10;
 
+    /// <summary>Benchmarks that set a library beside another: not the engine's allocations, so <c>--allocations-only</c> skips them.</summary>
+    public const string ComparisonCategory = "Comparison";
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, NewLine = "\n" }; // baseline.json is committed
 
     public static int Run(string[] args)
@@ -74,7 +77,7 @@ public static class BenchmarkHost
         var config = CreateConfig(allocationsOnly);
         // Allocations-only runs in this process; an [OwnProcess] benchmark runs in a child process of its own.
         if (allocationsOnly)
-            config = config.AddFilter(new SimpleFilter(b => IsOwnProcess(b) == ownProcessChild));
+            config = config.AddFilter(new SimpleFilter(b => IsOwnProcess(b) == ownProcessChild && !b.Descriptor.HasCategory(ComparisonCategory)));
         var summaries = BenchmarkSwitcher.FromTypes(types).Run([.. bdnArgs], config).ToArray();
         var current = Collect(summaries, out var failed);
         if (ownProcessChild && current.Benchmarks.Count == 0 && failed.Count == 0)

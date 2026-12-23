@@ -114,14 +114,22 @@ public class JointBenchmarks : IDisposable
         return skeleton;
     }
 
-    // 100 links swinging from the world, joined by what newJoint makes.
+    // 100 links swinging from the world, joined by what newJoint makes. They pass through each other: a chain that hits itself after a
+    // thousand steps or so measures contacts, and Jitter2 allocates for each new pair of bodies that touch.
     private static Node3D Chain(Func<Joint3D> newJoint)
     {
         var chain = new Node3D { Name = "Chain" };
         var link = new SphereShape3D { Radius = 0.1f };
         for (var i = 0; i < 100; i++)
         {
-            var body = new RigidBody3D { Name = $"Link{i}", Position = new Vector3((i + 1) * 0.3f, 40, 0), CanSleep = false };
+            var body = new RigidBody3D
+            {
+                Name = $"Link{i}",
+                Position = new Vector3((i + 1) * 0.3f, 40, 0),
+                CanSleep = false,
+                CollisionLayer = 0,
+                CollisionMask = 0,
+            };
             body.AddChild(new CollisionShape3D { Shape = link });
             chain.AddChild(body);
             var joint = newJoint();
