@@ -32,7 +32,7 @@ public sealed class SettingsMenuScene(HostOptions host) : RenderTestGame(host)
         Tree.Input.Map = project.Input;
 
         _menu = SettingsMenu.Open(Tree, new SettingsMenuOptions { Settings = new UserSettings(new ConfigFile(), project) });
-        var layer = _menu.Layer!;
+        var layer = _menu.Screen;
         layer.ScaleMode = UiScaleMode.ReferenceResolution;
         layer.ReferenceResolution = new Vector2(960, 600);
     }
@@ -46,7 +46,7 @@ public sealed class SettingsMenuScene(HostOptions host) : RenderTestGame(host)
                 break;
             case RebindFrame:
                 // The third row's first key slot: Interact.
-                var bindings = _menu.Document.AsElement().QuerySelectorAll("button.binding");
+                var bindings = _menu.View.Document.AsElement().QuerySelectorAll("button.binding");
                 if (bindings.Length < 15)
                     Fail($"Expected 15 binding buttons (5 actions × 3 slots), found {bindings.Length}.");
                 else
