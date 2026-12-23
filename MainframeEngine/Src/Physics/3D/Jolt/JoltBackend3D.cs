@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -31,10 +33,11 @@ internal sealed class JoltBody3D
 /// several threads at once. A call that takes a record with a body needs <see cref="BodyRecord3D.HasBody"/>, except where it says otherwise. Nothing here
 /// allocates in steady state.
 /// </remarks>
-internal sealed class JoltBackend3D : IDisposable
+internal sealed partial class JoltBackend3D : IDisposable
 {
     private const int BodiesPerWorker = 300;
     private const int OptimizeAfter = 256;
+    private const int MostHits = 64; // around a character
 
     private struct State
     {
@@ -43,6 +46,8 @@ internal sealed class JoltBackend3D : IDisposable
         public Vector3 Linear;
         public Vector3 Angular;
         public long AwakeAt; // the last step after which it was awake, or the current one when something woke it since
+        public uint Layer;
+        public JoltMotion Motion;
     }
 
     private readonly PhysicsSettings3D _settings;
@@ -51,14 +56,17 @@ internal sealed class JoltBackend3D : IDisposable
     private readonly Stack<int> _free = new();
     private BodyRecord3D?[] _records = new BodyRecord3D?[256];
     private State[] _states = new State[256];
+    private uint[] _bodies = new uint[256]; // Jolt's ids, by slot
+    private Entity[] _entities = new Entity[256]; // whose body it is, when it is not a record's
     private int _slots;
     private uint[] _awake = new uint[256]; // bodies that were awake after the last step
     private int[] _awakeSlots = new int[256];
     private int _awakeCount;
+    private int[] _asleepSlots = new int[256]; // those that no longer were
+    private int _asleepCount;
     private JoltPose[] _poses = new JoltPose[256];
     private ulong[] _found = new ulong[64];
     private uint[] _ids = new uint[8];
-    private readonly JoltShapeHit[] _hits = new JoltShapeHit[64];
     private int _added; // bodies since the search tree was last rebuilt
     private long _step;
     private JoltStepProblems _logged;
@@ -97,16 +105,16 @@ internal sealed class JoltBackend3D : IDisposable
     public void CreateBody(BodyRecord3D record, Vector3 position, Quaternion rotation)
     {
         var body = record.Jolt = new JoltBody3D();
-        if (!_free.TryPop(out body.Slot))
-            body.Slot = _slots++;
-        if (body.Slot == _records.Length)
-        {
-            Array.Resize(ref _records, body.Slot * 2);
-            Array.Resize(ref _states, body.Slot * 2);
-        }
-
+        body.Slot = TakeSlot();
         _records[body.Slot] = record;
-        _states[body.Slot] = new State { Position = position, Rotation = rotation, AwakeAt = record.Kind == PhysicsBodyKind.Static ? -1 : _step };
+        _states[body.Slot] = new State
+        {
+            Position = position,
+            Rotation = rotation,
+            AwakeAt = record.Kind == PhysicsBodyKind.Static ? -1 : _step,
+            Layer = record.Layer,
+            Motion = MotionOf(record.Kind),
+        };
         var desc = new JoltBodyDesc
         {
             Shape = _empty.Pointer,
@@ -121,7 +129,24 @@ internal sealed class JoltBackend3D : IDisposable
             Mass = 1f,
         };
         _world.Add(MemoryMarshal.CreateReadOnlySpan(ref desc, 1), MemoryMarshal.CreateSpan(ref body.Id, 1));
+        _bodies[body.Slot] = body.Id;
         _added++;
+    }
+
+    private int TakeSlot()
+    {
+        if (_free.TryPop(out var slot))
+            return slot;
+        slot = _slots++;
+        if (slot == _records.Length)
+        {
+            Array.Resize(ref _records, slot * 2);
+            Array.Resize(ref _states, slot * 2);
+            Array.Resize(ref _bodies, slot * 2);
+            Array.Resize(ref _entities, slot * 2);
+        }
+
+        return slot;
     }
 
     /// <summary>Removes the record's shapes and body (if any); bodies resting on it wake.</summary>
@@ -134,6 +159,7 @@ internal sealed class JoltBackend3D : IDisposable
             _world.WakeNeighbours(body.Id);
             _world.Remove(MemoryMarshal.CreateReadOnlySpan(ref body.Id, 1));
             _records[body.Slot] = null;
+            _bodies[body.Slot] = MfJolt.NoBody;
             _free.Push(body.Slot);
         }
 
@@ -154,6 +180,7 @@ internal sealed class JoltBackend3D : IDisposable
         _world.WakeNeighbours(body.Id);
         _world.SetMotion(body.Id, MotionOf(record.Kind));
         Read(body);
+        _states[body.Slot].Motion = MotionOf(record.Kind);
         _states[body.Slot].AwakeAt = record.Kind == PhysicsBodyKind.Static ? -1 : _step;
     }
 
@@ -208,6 +235,7 @@ internal sealed class JoltBackend3D : IDisposable
         var body = record.Jolt!;
         _world.WakeNeighbours(body.Id);
         _world.SetFilter(body.Id, record.Layer, record.Mask, (uint)record.Group);
+        _states[body.Slot].Layer = record.Layer;
         if (record.Kind != PhysicsBodyKind.Static)
             Wake(record);
     }
@@ -470,9 +498,18 @@ internal sealed class JoltBackend3D : IDisposable
         var asleep = 0;
         if (_ids.Length < _awakeCount)
             _ids = new uint[_awakeCount * 2];
+        if (_asleepSlots.Length < _awakeCount)
+            _asleepSlots = new int[_awakeCount * 2];
         for (var i = 0; i < _awakeCount; i++)
-            if (_states[_awakeSlots[i]].AwakeAt != _step)
-                _ids[asleep++] = _awake[i];
+        {
+            var slot = _awakeSlots[i];
+            if (_states[slot].AwakeAt == _step || _bodies[slot] != _awake[i])
+                continue;
+            _asleepSlots[asleep] = slot;
+            _ids[asleep++] = _awake[i];
+        }
+
+        _asleepCount = asleep;
         if (_awake.Length < count)
         {
             _awake = new uint[count * 2];
@@ -552,43 +589,51 @@ internal sealed class JoltBackend3D : IDisposable
     // Queries
     // ------------------------------------------------------------------------------------------------------------
 
-    private static uint IdOf(BodyRecord3D? record) => record?.Jolt?.Id ?? MfJolt.NoBody;
+    public static uint IdOf(BodyRecord3D? record) => record?.Jolt?.Id ?? MfJolt.NoBody;
 
-    private static CollisionShape3D? OwnerOf(BodyRecord3D record, uint part) => part < record.Jolt!.Owners.Count ? record.Jolt.Owners[(int)part] : null;
+    /// <summary>The node whose body it is; null for an entity's.</summary>
+    public CollisionObject3D? NodeOf(int slot) => _records[slot]?.Node;
 
-    public bool RayCast(Vector3 from, Vector3 direction, out RayHit3D hit, uint mask, BodyRecord3D? exclude, bool hitFromInside)
+    private CollisionShape3D? OwnerOf(int slot, uint part) =>
+        _records[slot]?.Jolt is { } body && part < body.Owners.Count ? body.Owners[(int)part] : null;
+
+    public bool RayCast(Vector3 from, Vector3 direction, out RayHit3D hit, uint mask, uint exclude, bool hitFromInside)
     {
         var ray = new JoltRay
         {
             From = from,
             Along = direction,
             Mask = mask,
-            Exclude = IdOf(exclude),
+            Exclude = exclude,
             Flags = hitFromInside ? JoltRayFlags.None : JoltRayFlags.SkipsInside,
         };
         var result = default(JoltRayHit);
         _world.CastRays(MemoryMarshal.CreateReadOnlySpan(ref ray, 1), MemoryMarshal.CreateSpan(ref result, 1));
-        if (result.Body == MfJolt.NoBody || _records[result.UserData] is not { } record)
+        if (result.Body == MfJolt.NoBody)
         {
             hit = default;
             return false;
         }
 
-        hit = new RayHit3D(record.Node, OwnerOf(record, result.Part), result.Position, result.Normal, result.Fraction);
+        var slot = (int)result.UserData;
+        hit = new RayHit3D(NodeOf(slot), OwnerOf(slot, result.Part), result.Position, result.Normal, result.Fraction) { Entity = EntityOf(slot) };
         return true;
     }
 
     public bool ShapeCast(Shape3D shape, Vector3 position, Quaternion rotation, Vector3 motion, out ShapeCastHit3D hit, uint mask,
-        BodyRecord3D? exclude)
+        uint exclude)
     {
-        if (!_world.CastShape(JoltShapes.GetQuery(shape), new JoltPlace(position, rotation), motion, mask, IdOf(exclude), out var result) ||
-            _records[result.UserData] is not { } record)
+        if (!_world.CastShape(JoltShapes.GetQuery(shape), new JoltPlace(position, rotation), motion, mask, exclude, out var result))
         {
             hit = default;
             return false;
         }
 
-        hit = new ShapeCastHit3D(record.Node, OwnerOf(record, result.Part), result.Position, result.Fraction > 0f ? result.Normal : Vector3.Zero, result.Fraction);
+        var slot = (int)result.UserData;
+        hit = new ShapeCastHit3D(NodeOf(slot), OwnerOf(slot, result.Part), result.Position, result.Fraction > 0f ? result.Normal : Vector3.Zero, result.Fraction)
+        {
+            Entity = EntityOf(slot),
+        };
         return true;
     }
 
@@ -625,36 +670,46 @@ internal sealed class JoltBackend3D : IDisposable
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Character queries
+    // Character queries: they only read, so several threads may ask
     // ------------------------------------------------------------------------------------------------------------
 
-    public bool CastBody(BodyRecord3D record, Vector3 position, Quaternion rotation, Vector3 motion, out BodyCastHit3D hit)
+    /// <summary>
+    /// The first body in the way of a shape that moves along <paramref name="motion"/>. One it touches already is hit at fraction 0, with its
+    /// surface normal where one can be found.
+    /// </summary>
+    public bool Cast(in MovingShape3D moving, Vector3 position, Quaternion rotation, Vector3 motion, out JoltShapeHit hit)
     {
         hit = default;
-        if (record.Jolt is not { Shape: { } shape } body ||
-            !_world.CastShape(shape, new JoltPlace(position, rotation), motion, record.Mask, body.Id, out var result) ||
-            _records[result.UserData] is not { } other)
-            return false;
-        hit.Fraction = result.Fraction;
-        hit.Point = result.Position;
-        hit.Normal = result.Normal;
-        hit.Collider = other.Node;
-        return true;
+        return motion.LengthSquared() >= 1e-14f &&
+            _world.CastShape(moving.Shape, new JoltPlace(position, rotation), motion, moving.Mask, moving.Body, out hit);
     }
 
-    public int RecoverBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, Span<CharacterContact3D> contacts,
-        out bool pushed)
+    /// <summary>The first body along a ray; one that it starts in is hit at once, with no normal.</summary>
+    public bool CastRay(Vector3 from, Vector3 along, in MovingShape3D exclude, out JoltRayHit hit)
+    {
+        var ray = new JoltRay { From = from, Along = along, Mask = exclude.Mask, Exclude = exclude.Body };
+        hit = default;
+        _world.CastRays(new ReadOnlySpan<JoltRay>(in ray), new Span<JoltRayHit>(ref hit));
+        return hit.Body != MfJolt.NoBody;
+    }
+
+    /// <summary>
+    /// Pushes <paramref name="position"/> out of everything the shape penetrates or comes closer to than <paramref name="margin"/>, leaving that
+    /// much clearance. Everything within the margin counts as a contact (that is how a resting character stays "on the floor"). Returns how many
+    /// were found, up to the length of <paramref name="contacts"/>.
+    /// </summary>
+    [SkipLocalsInit]
+    public int Recover(in MovingShape3D moving, ref Vector3 position, Quaternion rotation, float margin, Span<CharacterContact3D> contacts, out bool pushed)
     {
         pushed = false;
-        if (record.Jolt is not { Shape: { } shape } body)
-            return 0;
-        var count = Math.Min(_hits.Length, _world.CollideShape(shape, new JoltPlace(position, rotation), margin * 2f, record.Mask, body.Id, _hits));
+        Span<JoltShapeHit> hits = stackalloc JoltShapeHit[MostHits];
+        var count = Math.Min(MostHits, _world.CollideShape(moving.Shape, new JoltPlace(position, rotation), margin * 2f, moving.Mask, moving.Body, hits));
         var found = 0;
         var moved = Vector3.Zero;
         for (var i = 0; i < count; i++)
         {
-            ref readonly var hit = ref _hits[i];
-            if (hit.Normal == Vector3.Zero || _records[hit.UserData] is not { } other)
+            ref readonly var hit = ref hits[i];
+            if (hit.Normal == Vector3.Zero)
                 continue;
             // What the hits before this one already moved the body counts, so two floors push it up once.
             var push = hit.Depth + margin - Vector3.Dot(moved, hit.Normal);
@@ -665,30 +720,55 @@ internal sealed class JoltBackend3D : IDisposable
             }
 
             if (found < contacts.Length)
-                contacts[found++] = new CharacterContact3D { Normal = hit.Normal, Point = hit.Position, Collider = other.Node };
+                contacts[found++] = new CharacterContact3D { Normal = hit.Normal, Point = hit.Position, Slot = (int)hit.UserData };
         }
 
         position += moved;
         return found;
     }
 
-    public bool SettleBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, BodyRecord3D other, float maxGap)
+    /// <summary>
+    /// Moves a character that a cast left a little short of the body in <paramref name="slot"/> onto the safe margin (ADR 0128); gaps larger than
+    /// <paramref name="maxGap"/> beyond the margin are left alone.
+    /// </summary>
+    [SkipLocalsInit]
+    public void Settle(in MovingShape3D moving, ref Vector3 position, Quaternion rotation, float margin, int slot, float maxGap)
     {
-        if (record.Jolt is not { Shape: { } shape } body || other.Jolt is not { } target)
-            return false;
-        var count = Math.Min(_hits.Length, _world.CollideShape(shape, new JoltPlace(position, rotation), margin + maxGap, record.Mask, body.Id, _hits));
+        Span<JoltShapeHit> hits = stackalloc JoltShapeHit[MostHits];
+        var count = Math.Min(MostHits, _world.CollideShape(moving.Shape, new JoltPlace(position, rotation), margin + maxGap, moving.Mask, moving.Body, hits));
         for (var i = 0; i < count; i++)
         {
-            ref readonly var hit = ref _hits[i]; // the closest first
-            if (hit.Body != target.Id)
+            ref readonly var hit = ref hits[i]; // the closest first
+            if (hit.UserData != (ulong)slot)
                 continue;
-            if (-hit.Depth <= margin || hit.Normal == Vector3.Zero)
-                return false;
-            position -= hit.Normal * (-hit.Depth - margin);
-            return true;
+            if (-hit.Depth > margin && hit.Normal != Vector3.Zero)
+                position -= hit.Normal * (-hit.Depth - margin);
+            return;
         }
+    }
 
-        return false;
+    /// <summary>Whether the body in <paramref name="slot"/> takes along what stands on it: it can move, and is on one of <paramref name="layers"/>.</summary>
+    public bool Carries(int slot, uint layers) => _states[slot].Motion != JoltMotion.Static && (_states[slot].Layer & layers) != 0;
+
+    /// <summary>How far the body in <paramref name="slot"/> takes a point that rides it in a step of <paramref name="delta"/> seconds.</summary>
+    /// <param name="slot">The body's slot.</param>
+    /// <param name="point">The point.</param>
+    /// <param name="delta">Seconds.</param>
+    /// <param name="inStep">The velocities are those of the coming step. Otherwise a node's body is asked, whose node may have moved since the last one.</param>
+    public Vector3 Displacement(int slot, Vector3 point, float delta, bool inStep)
+    {
+        ref readonly var state = ref _states[slot];
+        if (!inStep && _records[slot] is { } record)
+            return record.PlatformDisplacement(point, delta);
+        return state.Motion == JoltMotion.Static ? Vector3.Zero : Displacement(point - state.Position, state.Linear, state.Angular, delta);
+    }
+
+    /// <summary>How far a point <paramref name="offset"/> from a body's middle goes with its velocities.</summary>
+    public static Vector3 Displacement(Vector3 offset, Vector3 linear, Vector3 angular, float delta)
+    {
+        var angle = angular.Length() * delta;
+        var turned = angle > 1e-9f ? Vector3.Transform(offset, Quaternion.CreateFromAxisAngle(Vector3.Normalize(angular), angle)) : offset;
+        return turned - offset + linear * delta;
     }
 
     public void Dispose()

@@ -94,7 +94,7 @@ internal sealed unsafe class TransformPropagation
         foreach (var view in roots)
         {
             // A global transform written by itself (the pose physics draws a body at) stays, and its children follow it.
-            if (!view.HasChanged<TLocal>(_lastRun) && !view.HasChanged<TGlobal>(_lastRun) && !CellsChanged(view.Chunk))
+            if (!view.HasChanged<TLocal>(_lastRun) && !view.HasChanged<TGlobal>(_lastRun) && !CellsChanged(view.Chunk) && !BodiesMove<TLocal>(view.Chunk))
                 continue;
             if (_rootChunkCount == _rootChunks.Length)
                 Array.Resize(ref _rootChunks, _rootChunks.Length * 2);
@@ -124,6 +124,16 @@ internal sealed unsafe class TransformPropagation
     {
         var column = chunk.Archetype.ColumnOf(ComponentType<WorldCell>.Id);
         return column >= 0 && World.IsNewer(chunk.Ticks[column], _lastRun);
+    }
+
+    // Bodies of the last physics step are drawn between it and the one before, at another place every frame.
+    private bool BodiesMove<TLocal>(Chunk chunk)
+        where TLocal : unmanaged
+    {
+        if (typeof(TLocal) != typeof(LocalTransform) || _world.BodiesMovedSince == 0)
+            return false;
+        var column = chunk.Archetype.ColumnOf(ComponentType<BodyVelocity3D>.Id);
+        return column >= 0 && World.IsNewer(chunk.Ticks[column], _world.BodiesMovedSince);
     }
 
     private void Propagate(int entities, JobScheduler jobs)
@@ -245,7 +255,8 @@ internal sealed unsafe class TransformPropagation
                 dirty[_hierarchy.SlotOf(entities[i])] = true;
         }
 
-        if (!World.IsNewer(chunk.Ticks[localColumn], _lastRun))
+        var bodies = BodiesMove<TLocal>(chunk);
+        if (!bodies && !World.IsNewer(chunk.Ticks[localColumn], _lastRun))
         {
             for (var i = 0; hasTrees && i < chunk.Count; i++)
                 dirty[_hierarchy.SlotOf(entities[i])] = true;
@@ -255,10 +266,14 @@ internal sealed unsafe class TransformPropagation
         if (typeof(TLocal) == typeof(LocalTransform) && archetype.Has(ComponentType<WorldCell>.Id))
             TakeIntoCells(chunk, (LocalTransform*)locals);
 
+        var velocities = bodies ? (BodyVelocity3D*)(chunk.Data + chunk.Offsets[archetype.ColumnOf(ComponentType<BodyVelocity3D>.Id)]) : null;
+        var fraction = _world.StepFraction;
         var written = false;
         for (var i = 0; i < chunk.Count; i++)
         {
-            var global = TMath.From(locals[i]);
+            var global = velocities != null && velocities[i].Moved
+                ? (TGlobal)(object)GlobalTransform.From(velocities[i].Between(((LocalTransform*)locals)[i], fraction))
+                : TMath.From(locals[i]);
             if (TMath.Same(global, globals[i]))
                 continue;
             globals[i] = global;

@@ -101,7 +101,7 @@ public sealed class Physics3DSceneTests : IDisposable
     public void ARayThroughTheScreenCentreHitsTheCrateStack()
     {
         Tick();
-        Assert.Equal(Crates, CastThrough(new Vector2(640, 360)).Collider.Parent);
+        Assert.Equal(Crates, CastThrough(new Vector2(640, 360)).Collider?.Parent);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class Physics3DSceneTests : IDisposable
     {
         Tick();
         var hit = CastThrough(new Vector2(640, 650));
-        Assert.Equal("Floor", hit.Collider.Name);
+        Assert.Equal("Floor", hit.Collider?.Name);
         Assert.Equal(0f, hit.Position.Y, 2);
     }
 

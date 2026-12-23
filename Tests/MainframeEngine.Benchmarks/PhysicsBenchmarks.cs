@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -13,9 +14,12 @@ public class PhysicsBenchmarks : IDisposable
 {
     private const int Bodies = 1000;
     private const int Rays = 10_000;
+    private const int StillBodies = 50_000;
 
     private SceneTree _tree3D = null!;
     private SceneTree _tree2D = null!;
+    private SceneTree _entities = null!;
+    private SceneTree _still = null!;
     private PhysicsDirectSpaceState3D _query = null!;
     private readonly GameTime _step = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
 
@@ -39,6 +43,16 @@ public class PhysicsBenchmarks : IDisposable
         _tree3D.ChangeScene(scene3D);
         _query = _tree3D.Root.World3D.DirectSpaceState;
 
+        _entities = NewTree(new PhysicsServer3D());
+        Spawn(new Vector3(0, -0.5f, 0), new Body3D(BodyMode.Static), new BoxShape3D { Size = new Vector3(200, 1, 200) }, _entities);
+        for (var i = 0; i < Bodies; i++)
+            Spawn(new Vector3(i % 40 * 1.5f - 30, 0.5f, i / 40 * 1.5f - 18), new Body3D(1f) { CanSleep = false }, cube, _entities);
+
+        _still = NewTree(new PhysicsServer3D());
+        for (var i = 0; i < StillBodies; i++)
+            Spawn(new Vector3(i % 200 * 1.5f, 0.5f, i / 200 * 1.5f), new Body3D(BodyMode.Static), cube, _still);
+        Spawn(new Vector3(0, 10, 0), new Body3D(BodyMode.Kinematic), cube, _still);
+
         // 2D: 1 000 boxes of 50 px in five rows on a static ground.
         _tree2D = NewTree(new PhysicsServer2D());
         var scene2D = new Node2D { Name = "Scene2D" };
@@ -59,9 +73,14 @@ public class PhysicsBenchmarks : IDisposable
         for (var i = 0; i < 120; i++)
         {
             _tree3D.Tick(_step);
+            _entities.Tick(_step);
+            _still.Tick(_step);
             _tree2D.Tick(_step);
         }
     }
+
+    private static void Spawn(Vector3 position, Body3D body, Shape3D shape, SceneTree tree) =>
+        tree.World.Add(tree.World.Spawn(new LocalTransform(position), default(GlobalTransform), body, new Collider3D(shape)), default(BodyVelocity3D));
 
     private static SceneTree NewTree(IServer physics)
     {
@@ -73,6 +92,14 @@ public class PhysicsBenchmarks : IDisposable
     /// <summary>One frame with one physics step: 1 000 awake boxes in contact with the floor (3D).</summary>
     [Benchmark]
     public void Step1kRigidBodies3D() => _tree3D.Tick(_step);
+
+    /// <summary>The same boxes as entities (#372).</summary>
+    [Benchmark]
+    public void Step1kEntityBodies3D() => _entities.Tick(_step);
+
+    /// <summary>50 000 static bodies of entities that nothing touches: what the sync costs when there is nothing to do.</summary>
+    [Benchmark]
+    public void Step50kStillEntityBodies3D() => _still.Tick(_step);
 
     /// <summary>One frame with one physics step: 1 000 awake boxes in contact with the ground (2D).</summary>
     [Benchmark]
@@ -97,7 +124,7 @@ public class PhysicsBenchmarks : IDisposable
     [GlobalCleanup]
     public void Dispose()
     {
-        foreach (var tree in new[] { _tree3D, _tree2D })
+        foreach (var tree in new[] { _tree3D, _tree2D, _entities, _still })
         {
             if (tree is null)
                 continue;
