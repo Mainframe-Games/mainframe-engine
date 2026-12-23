@@ -270,6 +270,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private DecalAtlas? _decalAtlas;
     private readonly List<DecalSelection> _decalSelections = [];
     private readonly Dictionary<Mesh, MeshGpu> _meshes = new(ReferenceEqualityComparer.Instance);
+    private readonly List<MeshGpu?> _meshTable = []; // by MeshGpu.Slot, for the render world's columns
+    private readonly Stack<int> _freeMeshSlots = new();
     private readonly Dictionary<(Material, Terrain3D?), MaterialGpu> _materials = new(MaterialKeyComparer.Instance);
     private readonly Dictionary<(Texture2D, TextureColorSpace, TextureSlot), TextureGpu> _textures = [];
     private readonly HashSet<MultiMeshGpu> _multiMeshes = [];
@@ -462,13 +464,19 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             !ReferenceEquals(node.ResolvedOverlay, node.MaterialOverlay) || node.ResolvedChainGeneration != Material.ChainGeneration)
             ResolveMaterials(node, mesh!, gpuMesh);
 
+        PrepareMaterials(node, frame);
+        return true;
+    }
+
+    // Refreshes the node's materials, each once per frame.
+    private void PrepareMaterials(GeometryInstance3D node, ulong frame)
+    {
         foreach (var material in node.GpuMaterials)
             if (material is not null && material.PreparedFrame != frame)
                 PrepareMaterial(material);
         foreach (var extra in node.GpuExtraPasses)
             if (extra.Material.PreparedFrame != frame)
                 PrepareMaterial(extra.Material);
-        return true;
     }
 
     private void ResolveMaterials(GeometryInstance3D node, Mesh mesh, MeshGpu gpuMesh)
@@ -533,6 +541,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// <summary>Drops the node's references (it was freed, or its mesh changed).</summary>
     public void ReleaseGeometry(GeometryInstance3D node)
     {
+        node.DropRenderColumns();
         foreach (var material in node.GpuMaterials)
             if (material is not null)
                 ReleaseMaterial(material);
@@ -629,7 +638,11 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     {
         if (!_meshes.TryGetValue(mesh, out var gpu))
         {
-            gpu = new MeshGpu(_ctx, mesh, _nextMeshId++);
+            gpu = new MeshGpu(_ctx, mesh, _nextMeshId++) { Slot = _freeMeshSlots.TryPop(out var slot) ? slot : _meshTable.Count };
+            if (gpu.Slot == _meshTable.Count)
+                _meshTable.Add(gpu);
+            else
+                _meshTable[gpu.Slot] = gpu;
             _meshes.Add(mesh, gpu);
         }
 
@@ -643,6 +656,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             return;
         gpu.Release();
         _meshes.Remove(gpu.Mesh);
+        _meshTable[gpu.Slot] = null;
+        _freeMeshSlots.Push(gpu.Slot);
     }
 
     private MaterialGpu AcquireMaterial(Material material, Terrain3D? terrain = null)
@@ -985,6 +1000,12 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     public float MeshLodThreshold { get; set; } = 1f;
 
     /// <summary>
+    /// Builds draw lists by asking every node instead of from the render world: slower, the same lists. For the test that
+    /// compares the two (<c>RenderExtractionTests</c>).
+    /// </summary>
+    internal bool AsksEveryNode { get; set; }
+
+    /// <summary>
     /// Culls and sorts <paramref name="world"/>'s geometry for <paramref name="camera"/> into <paramref name="view"/>
     /// (once per frame), collecting shadow casters when <paramref name="collectCasters"/>. <paramref name="viewHeight"/> is
     /// the view's height in pixels for the level-of-detail selection (0: the main view's render height).
@@ -1014,195 +1035,28 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         decals.Select(world.DecalList, frustum, cameraPosition, world.DecalList.Count > 0 ? EnsureDecalAtlas(world.DecalList) : null);
         Stats.Decals += decals.Count;
 
-        var geometry = world.GeometryList;
-        for (var n = 0; n < geometry.Count; n++)
+        var pass = new ViewPass
         {
-            var node = geometry[n];
-            if (!node.IsVisibleInTree())
-                continue;
-            // ADR 0238: while a load warms up, new nodes share a per-frame creation budget.
-            var creating = SceneLoadPacing.IsActive && NeedsCreation(node) ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            if (creating != 0 && (System.Diagnostics.Stopwatch.GetElapsedTime(0, _creationTicks) >= LoadCreationBudget || LayersDecoding(node)))
-            {
-                _deferredCreations++;
-                continue;
-            }
-
-            if (!Sync(node))
-            {
-                if (creating != 0)
-                    _creationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - creating;
-                continue;
-            }
-
-            Stats.Instances++;
-            var mesh = node.GpuMesh!;
-            // ADR 0207: a skinned instance draws its own pre-skinned vertices (a per-instance view of the mesh) and is
-            // culled with its posed bounds.
-            var pose = mesh.IsSkinned ? node.PrepareSkin(CurrentFrame) : null;
-            if (pose is not null)
-                mesh = SyncSkin(node, mesh, pose);
-            var model = Billboard.Face(node.ModelMatrix, node.RenderBillboard, viewMatrix);
-            if (node.RenderFixedPixelSize > 0f)
-                model = Billboard.FixedSize(model, node.RenderFixedPixelSize, viewMatrix, lodPixelScale, lodPerspective);
-            var mirrored = Determinant3(model) < 0f;
-            var materials = node.GpuMaterials;
-            var surfaces = mesh.Surfaces;
-
-            Aabb bounds;
-            GpuBuffer? multiInstances = null;
-            uint multiCount = 0;
-            GpuBuffer? multiPrevious = null; // last frame's instances (binding 3), when they moved
-            MultiMeshGpu? gpuSource = null; // a GPU instance source: its own level, bounds and commands
-            if (node is MultiMeshInstance3D multiNode)
-            {
-                var multi = SyncMultiMesh(multiNode, mesh, model);
-                if (creating != 0)
-                    _creationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - creating;
-                if (multi is null)
-                    continue;
-                bounds = multi.WorldBounds;
-                multiInstances = multi.Instances;
-                multiCount = multi.Count;
-                multiPrevious = multi.PreviousInstances;
-                if (multi.Indirect is not null)
-                    gpuSource = multi;
-            }
-            else
-            {
-                if (creating != 0)
-                    _creationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - creating;
-                bounds = (pose?.Bounds ?? mesh.Bounds).Transform(model);
-            }
-
-            if (node.CustomAabb is { } custom && gpuSource is null)
-                bounds = custom.Transform(model);
-
-            // G6.4: the error a level may have here; casters use the same level as the lit surface, even when culled.
-            var allowedError = mesh.MaxLevels > 1
-                ? LodSelection.AllowedError(lodPixelScale, lodPerspective, LodSelection.Distance(cameraPosition, bounds),
-                    LodSelection.MaxScale(model), MeshLodThreshold, node.LodBias)
-                : 0f;
-            var inRange = node.IsInVisibilityRange(cameraPosition, bounds);
-            // #309: a single instance in a fade band dithers (its multimesh-free StandardMaterial3D surfaces), shadows too.
-            var fade = inRange && multiInstances is null ? node.GetVisibilityFade(cameraPosition, bounds) : new Vector2(1f, 0f);
-            var fades = fade.X < 1f || fade.Y > 0f;
-            if (collectCasters && node.CastShadows)
-            {
-                // Casters cast where they are drawn, or over their own shadow range (ADR 0179); a coarse caster (a tree's
-                // coarse shadow level, an impostor) also casts into the coarse passes from any distance.
-                var passes = CasterPasses(node.ShadowCasterLod, node.HasShadowRange ? node.IsInShadowRange(cameraPosition, bounds) : inRange);
-                if (passes != 0)
-                    AddCasters(view, node, model, mesh, mirrored, bounds, multiInstances, multiCount, gpuSource, passes, allowedError,
-                        fades && !node.HasShadowRange, fade);
-            }
-
-            if (!inRange)
-            {
-                Stats.OutOfRange++;
-                continue;
-            }
-
-            for (var s = 0; s < surfaces.Length; s++)
-                if (materials[s] is { NeedsStreams: true })
-                    mesh.EnsureStreams();
-
-            if (!frustum.Intersects(bounds))
-            {
-                Stats.Culled++;
-                continue;
-            }
-
-            if (TextureRequests)
-                RequestTextures(node, mesh, materials, model, bounds, cameraPosition, lodPixelScale, lodPerspective, requestNear);
-
-            var depth = Vector3.Dot(bounds.Center - cameraPosition, forward);
-            var lods = mesh.Lods;
-            var nodeLod = 0;
-            var decalMask = decals.Count > 0 && multiInstances is null ? decals.MaskFor(bounds) : 0u;
-            if (decalMask != 0u)
-                Stats.DecalInstances++;
-            for (var s = 0; s < surfaces.Length; s++)
-            {
-                if (surfaces[s].IndexCount == 0 || materials[s] is not { } material)
-                    continue;
-                var lod = gpuSource?.LodOf(s) ?? LodSelection.Select(lods[s], allowedError);
-                nodeLod = Math.Max(nodeLod, lod);
-                var surfaceFades = fades && PipelineKey.SupportsFade(material.ColorShaders);
-                var pipeline = GetPipeline(material, material.ColorShaders, mirrored, streams: surfaces[s].HasStreams, fade: surfaceFades);
-                var item = new MeshDrawItem
-                {
-                    Fades = surfaceFades,
-                    Fade = surfaceFades ? fade : default,
-                    Node = node,
-                    Model = model,
-                    Mesh = mesh,
-                    Material = material,
-                    Pipeline = pipeline,
-                    Surface = s,
-                    Lod = lod,
-                    DecalMask = material.ReceivesDecals ? decalMask : 0u,
-                    Mirrored = mirrored,
-                    Instances = multiInstances,
-                    InstanceCount = multiCount,
-                    Indirect = gpuSource?.Indirect,
-                    PreviousInstances = multiPrevious,
-                };
-                if (material.State.IsTransparent)
-                {
-                    view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
-                    if (material.RefractsScene)
-                        view.SceneReaders++;
-                }
-                else
-                {
-                    view.Opaque.Add(DrawSortKey.Opaque(pipeline.Id, material.Id, mesh.Id, s, lod), item);
-                }
-
-                Stats.SurfaceInstances++;
-                if (surfaceFades)
-                    Stats.FadingSurfaceInstances++;
-                if (lod != 0)
-                    Stats.LodSurfaceInstances++;
-                Stats.MultiMeshInstances += (int)multiCount;
-            }
-
-            node.RenderLod = nodeLod;
-            foreach (var extra in node.GpuExtraPasses)
-            {
-                if (surfaces[extra.Surface].IndexCount == 0)
-                    continue;
-                var lod = gpuSource?.LodOf(extra.Surface) ?? LodSelection.Select(lods[extra.Surface], allowedError);
-                var material = extra.Material;
-                if (material.NeedsStreams)
-                    mesh.EnsureStreams();
-                var extraFades = fades && PipelineKey.SupportsFade(material.ColorShaders);
-                var pipeline = GetPipeline(material, material.ColorShaders, mirrored, extraPass: true, streams: surfaces[extra.Surface].HasStreams,
-                    fade: extraFades);
-                var item = new MeshDrawItem
-                {
-                    Fades = extraFades,
-                    Fade = extraFades ? fade : default,
-                    Node = node,
-                    Model = model,
-                    Mesh = mesh,
-                    Material = material,
-                    Pipeline = pipeline,
-                    Surface = extra.Surface,
-                    Lod = lod,
-                    Mirrored = mirrored,
-                    Extra = true,
-                    Instances = multiInstances,
-                    InstanceCount = multiCount,
-                    Indirect = gpuSource?.Indirect,
-                    PreviousInstances = multiPrevious,
-                };
-                if (material.State.IsTransparent)
-                    view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
-                else
-                    view.Opaque.Add(DrawSortKey.Opaque(pipeline.Id, material.Id, mesh.Id, extra.Surface, lod), item);
-                Stats.SurfaceInstances++;
-            }
+            View = view,
+            ViewMatrix = viewMatrix,
+            Frustum = frustum,
+            CameraPosition = cameraPosition,
+            Forward = forward,
+            LodPixelScale = lodPixelScale,
+            LodPerspective = lodPerspective,
+            RequestNear = requestNear,
+            CollectCasters = collectCasters,
+        };
+        if (AsksEveryNode)
+        {
+            foreach (var node in world.GeometryList)
+                if (node.IsVisibleInTree())
+                    AddFromNode(node, pass);
+        }
+        else
+        {
+            Extract(world);
+            AddInstances(world.RenderWorld, pass);
         }
 
         view.Opaque.Sort();
@@ -1213,6 +1067,376 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             decals.Upload(_ctx);
             if (!_decalSelections.Contains(decals))
                 _decalSelections.Add(decals);
+        }
+    }
+
+    /// <summary>What one view of <see cref="Prepare"/> compares every instance with.</summary>
+    private struct ViewPass
+    {
+        public MeshViewDraws View;
+        public Matrix4x4 ViewMatrix;
+        public Frustum Frustum;
+        public Vector3 CameraPosition;
+        public Vector3 Forward;
+        public float LodPixelScale;
+        public bool LodPerspective;
+        public float RequestNear;
+        public bool CollectCasters;
+    }
+
+    /// <summary>
+    /// Brings <paramref name="world"/>'s render world up to date, once per frame (#361): reads the nodes that reported a
+    /// change or whose mesh changed. Nodes with nothing to draw yet are tried again next time.
+    /// </summary>
+    private void Extract(World3D world)
+    {
+        var render = world.RenderWorld;
+        var frame = CurrentFrame;
+        if (render.CheckedFrame != frame || !ReferenceEquals(render.Renderer, this))
+        {
+            render.CheckedFrame = frame;
+            if (!ReferenceEquals(render.Renderer, this) || render.ChainGeneration != Material.ChainGeneration)
+            {
+                render.Renderer = this;
+                render.ChainGeneration = Material.ChainGeneration;
+                render.MarkAllDirty();
+            }
+            else
+            {
+                CheckMeshes(render, frame);
+            }
+        }
+
+        if (render.DirtyCount == 0)
+            return;
+        foreach (var node in render.TakeDirty())
+            if (!Refresh(render, node))
+                render.MarkDirty(node);
+        render.FinishDirty();
+    }
+
+    // Updates each mesh in use once per frame, and has the instances of a changed one read again.
+    private void CheckMeshes(RenderWorld render, ulong frame)
+    {
+        const RenderInstanceFlags drawn = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
+        foreach (var chunk in render.Instances)
+        {
+            foreach (ref readonly var instance in chunk.ReadColumn<RenderInstance>())
+            {
+                if ((instance.Flags & drawn) != drawn)
+                    continue;
+                var mesh = _meshTable[instance.Mesh]!;
+                if (mesh.PreparedFrame != frame)
+                {
+                    mesh.PreparedFrame = frame;
+                    mesh.HasGeometry = mesh.Update();
+                }
+
+                if (mesh.Generation != instance.MeshGeneration || !mesh.HasGeometry)
+                    render.MarkDirty(render.NodeAt(instance.Node));
+            }
+        }
+    }
+
+    // Reads a node into its columns; false when it has to be read again next frame (its resources are not there yet).
+    private bool Refresh(RenderWorld render, GeometryInstance3D node)
+    {
+        ref var instance = ref render.Instance(node);
+        instance.Flags = RenderInstanceFlags.None;
+        if (!node.IsVisibleInTree())
+            return true; // it reports becoming visible
+        if (!node.ReportsRenderChanges)
+        {
+            instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame;
+            return true;
+        }
+
+        if (!Create(node, out var started))
+            return false;
+        EndCreation(started);
+        if (node.GpuMesh is not { HasGeometry: true } mesh)
+            return false;
+        if (mesh.IsSkinned)
+        {
+            instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame;
+            return true;
+        }
+
+        var model = node.ModelMatrix;
+        var range = node.GetRenderRange(LodSelection.MaxScale(model));
+        render.Write(node, model, (node.CustomAabb ?? mesh.Bounds).Transform(model), range);
+        var flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
+        if (node.CastShadows)
+            flags |= RenderInstanceFlags.CastsShadows;
+        if (Determinant3(model) < 0f)
+            flags |= RenderInstanceFlags.Mirrored;
+        if (range.Begin > 0f || range.End > 0f)
+            flags |= RenderInstanceFlags.HasRange;
+        if (node.MayOverrideRange)
+            flags |= RenderInstanceFlags.AsksRange;
+        if (node.VisibilityRangeFadeMode == VisibilityRangeFadeMode.Self)
+            flags |= RenderInstanceFlags.Fades;
+        instance.Mesh = mesh.Slot;
+        instance.MeshGeneration = mesh.Generation;
+        instance.CasterLod = node.ShadowCasterLod;
+        instance.Flags = flags;
+        return true;
+    }
+
+    // Syncs a node, its GPU resources created within the frame's budget while a load warms up (ADR 0238); false when it has
+    // nothing to draw this frame. started: when creating began, for EndCreation.
+    private bool Create(GeometryInstance3D node, out long started)
+    {
+        started = SceneLoadPacing.IsActive && NeedsCreation(node) ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        if (started != 0 && (System.Diagnostics.Stopwatch.GetElapsedTime(0, _creationTicks) >= LoadCreationBudget || LayersDecoding(node)))
+        {
+            _deferredCreations++;
+            return false;
+        }
+
+        if (Sync(node))
+            return true;
+        EndCreation(started);
+        return false;
+    }
+
+    private void EndCreation(long started)
+    {
+        if (started != 0)
+            _creationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+    }
+
+    // Every instance of the world into the view: from the columns, or from the node where those hold nothing.
+    private void AddInstances(RenderWorld render, in ViewPass pass)
+    {
+        const RenderInstanceFlags drawn = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
+        var frame = CurrentFrame;
+        foreach (var chunk in render.Instances)
+        {
+            var instances = chunk.ReadColumn<RenderInstance>();
+            var models = chunk.ReadColumn<RenderModel>();
+            var allBounds = chunk.ReadColumn<RenderBounds>();
+            var ranges = chunk.ReadColumn<RenderRange>();
+            for (var i = 0; i < instances.Length; i++)
+            {
+                ref readonly var instance = ref instances[i];
+                var flags = instance.Flags;
+                if ((flags & drawn) != drawn)
+                {
+                    if ((flags & RenderInstanceFlags.PerFrame) != 0)
+                        AddFromNode(render.NodeAt(instance.Node), pass);
+                    continue;
+                }
+
+                Stats.Instances++;
+                ref readonly var bounds = ref allBounds[i].World;
+                ref readonly var range = ref ranges[i];
+                var inRange = (flags & RenderInstanceFlags.AsksRange) != 0
+                    ? render.NodeAt(instance.Node).IsInVisibilityRange(pass.CameraPosition, bounds)
+                    : (flags & RenderInstanceFlags.HasRange) == 0
+                        || GeometryInstance3D.IsInVisibilityRange(Vector3.Distance(pass.CameraPosition, bounds.Center), range.Begin, range.End);
+                var casts = pass.CollectCasters && (flags & RenderInstanceFlags.CastsShadows) != 0 && CasterPasses(instance.CasterLod, inRange) != 0;
+                if (!casts)
+                {
+                    // Nothing below asks for more than the columns until the instance is seen.
+                    if (!inRange)
+                    {
+                        Stats.OutOfRange++;
+                        continue;
+                    }
+
+                    if (!pass.Frustum.Intersects(bounds))
+                    {
+                        Stats.Culled++;
+                        continue;
+                    }
+                }
+
+                var node = render.NodeAt(instance.Node);
+                PrepareMaterials(node, frame);
+                var fade = inRange && (flags & RenderInstanceFlags.Fades) != 0 ? node.GetVisibilityFade(pass.CameraPosition, bounds) : new Vector2(1f, 0f);
+                AddInstance(pass, node, _meshTable[instance.Mesh]!, models[i].Value, bounds, null, (flags & RenderInstanceFlags.Mirrored) != 0, inRange,
+                    fade, range.MaxScale, range.LodBias);
+            }
+        }
+    }
+
+    // An instance whose node is asked for every view: a generated or skinned mesh, a multimesh, a billboard.
+    private void AddFromNode(GeometryInstance3D node, in ViewPass pass)
+    {
+        if (!Create(node, out var started))
+            return;
+
+        Stats.Instances++;
+        var mesh = node.GpuMesh!;
+        // ADR 0207: a skinned instance draws its own pre-skinned vertices (a per-instance view of the mesh) and is
+        // culled with its posed bounds.
+        var pose = mesh.IsSkinned ? node.PrepareSkin(CurrentFrame) : null;
+        if (pose is not null)
+            mesh = SyncSkin(node, mesh, pose);
+        var model = Billboard.Face(node.ModelMatrix, node.RenderBillboard, pass.ViewMatrix);
+        if (node.RenderFixedPixelSize > 0f)
+            model = Billboard.FixedSize(model, node.RenderFixedPixelSize, pass.ViewMatrix, pass.LodPixelScale, pass.LodPerspective);
+
+        Aabb bounds;
+        MultiMeshGpu? multi = null;
+        if (node is MultiMeshInstance3D multiNode)
+        {
+            multi = SyncMultiMesh(multiNode, mesh, model);
+            EndCreation(started);
+            if (multi is null)
+                return;
+            bounds = multi.WorldBounds;
+        }
+        else
+        {
+            EndCreation(started);
+            bounds = (pose?.Bounds ?? mesh.Bounds).Transform(model);
+        }
+
+        if (node.CustomAabb is { } custom && multi?.Indirect is null)
+            bounds = custom.Transform(model);
+
+        var inRange = node.IsInVisibilityRange(pass.CameraPosition, bounds);
+        var fade = inRange && multi is null ? node.GetVisibilityFade(pass.CameraPosition, bounds) : new Vector2(1f, 0f);
+        AddInstance(pass, node, mesh, model, bounds, multi, Determinant3(model) < 0f, inRange, fade, LodSelection.MaxScale(model), node.LodBias);
+    }
+
+    // The shadow casters and draws of one instance. fade (#309): a single instance in a fade band dithers (its
+    // StandardMaterial3D surfaces), shadows too.
+    private void AddInstance(in ViewPass pass, GeometryInstance3D node, MeshGpu mesh, in Matrix4x4 model, in Aabb bounds, MultiMeshGpu? multi,
+        bool mirrored, bool inRange, Vector2 fade, float maxScale, float lodBias)
+    {
+        var view = pass.View;
+        var decals = view.Decals;
+        var materials = node.GpuMaterials;
+        var surfaces = mesh.Surfaces;
+        var multiInstances = multi?.Instances;
+        var multiCount = multi?.Count ?? 0u;
+        var multiPrevious = multi?.PreviousInstances; // last frame's instances (binding 3), when they moved
+        var gpuSource = multi?.Indirect is not null ? multi : null; // a GPU instance source: its own level, bounds and commands
+
+        // G6.4: the error a level may have here; casters use the same level as the lit surface, even when culled.
+        var allowedError = mesh.MaxLevels > 1
+            ? LodSelection.AllowedError(pass.LodPixelScale, pass.LodPerspective, LodSelection.Distance(pass.CameraPosition, bounds),
+                maxScale, MeshLodThreshold, lodBias)
+            : 0f;
+        var fades = fade.X < 1f || fade.Y > 0f;
+        if (pass.CollectCasters && node.CastShadows)
+        {
+            // Casters cast where they are drawn, or over their own shadow range (ADR 0179); a coarse caster (a tree's
+            // coarse shadow level, an impostor) also casts into the coarse passes from any distance.
+            var passes = CasterPasses(node.ShadowCasterLod, node.HasShadowRange ? node.IsInShadowRange(pass.CameraPosition, bounds) : inRange);
+            if (passes != 0)
+                AddCasters(view, node, model, mesh, mirrored, bounds, multiInstances, multiCount, gpuSource, passes, allowedError,
+                    fades && !node.HasShadowRange, fade);
+        }
+
+        if (!inRange)
+        {
+            Stats.OutOfRange++;
+            return;
+        }
+
+        for (var s = 0; s < surfaces.Length; s++)
+            if (materials[s] is { NeedsStreams: true })
+                mesh.EnsureStreams();
+
+        if (!pass.Frustum.Intersects(bounds))
+        {
+            Stats.Culled++;
+            return;
+        }
+
+        if (TextureRequests)
+            RequestTextures(node, mesh, materials, model, bounds, pass.CameraPosition, pass.LodPixelScale, pass.LodPerspective, pass.RequestNear);
+
+        var depth = Vector3.Dot(bounds.Center - pass.CameraPosition, pass.Forward);
+        var lods = mesh.Lods;
+        var nodeLod = 0;
+        var decalMask = decals.Count > 0 && multiInstances is null ? decals.MaskFor(bounds) : 0u;
+        if (decalMask != 0u)
+            Stats.DecalInstances++;
+        for (var s = 0; s < surfaces.Length; s++)
+        {
+            if (surfaces[s].IndexCount == 0 || materials[s] is not { } material)
+                continue;
+            var lod = gpuSource?.LodOf(s) ?? LodSelection.Select(lods[s], allowedError);
+            nodeLod = Math.Max(nodeLod, lod);
+            var surfaceFades = fades && PipelineKey.SupportsFade(material.ColorShaders);
+            var pipeline = GetPipeline(material, material.ColorShaders, mirrored, streams: surfaces[s].HasStreams, fade: surfaceFades);
+            var item = new MeshDrawItem
+            {
+                Fades = surfaceFades,
+                Fade = surfaceFades ? fade : default,
+                Node = node,
+                Model = model,
+                Mesh = mesh,
+                Material = material,
+                Pipeline = pipeline,
+                Surface = s,
+                Lod = lod,
+                DecalMask = material.ReceivesDecals ? decalMask : 0u,
+                Mirrored = mirrored,
+                Instances = multiInstances,
+                InstanceCount = multiCount,
+                Indirect = gpuSource?.Indirect,
+                PreviousInstances = multiPrevious,
+            };
+            if (material.State.IsTransparent)
+            {
+                view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
+                if (material.RefractsScene)
+                    view.SceneReaders++;
+            }
+            else
+            {
+                view.Opaque.Add(DrawSortKey.Opaque(pipeline.Id, material.Id, mesh.Id, s, lod), item);
+            }
+
+            Stats.SurfaceInstances++;
+            if (surfaceFades)
+                Stats.FadingSurfaceInstances++;
+            if (lod != 0)
+                Stats.LodSurfaceInstances++;
+            Stats.MultiMeshInstances += (int)multiCount;
+        }
+
+        node.RenderLod = nodeLod;
+        foreach (var extra in node.GpuExtraPasses)
+        {
+            if (surfaces[extra.Surface].IndexCount == 0)
+                continue;
+            var lod = gpuSource?.LodOf(extra.Surface) ?? LodSelection.Select(lods[extra.Surface], allowedError);
+            var material = extra.Material;
+            if (material.NeedsStreams)
+                mesh.EnsureStreams();
+            var extraFades = fades && PipelineKey.SupportsFade(material.ColorShaders);
+            var pipeline = GetPipeline(material, material.ColorShaders, mirrored, extraPass: true, streams: surfaces[extra.Surface].HasStreams,
+                fade: extraFades);
+            var item = new MeshDrawItem
+            {
+                Fades = extraFades,
+                Fade = extraFades ? fade : default,
+                Node = node,
+                Model = model,
+                Mesh = mesh,
+                Material = material,
+                Pipeline = pipeline,
+                Surface = extra.Surface,
+                Lod = lod,
+                Mirrored = mirrored,
+                Extra = true,
+                Instances = multiInstances,
+                InstanceCount = multiCount,
+                Indirect = gpuSource?.Indirect,
+                PreviousInstances = multiPrevious,
+            };
+            if (material.State.IsTransparent)
+                view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
+            else
+                view.Opaque.Add(DrawSortKey.Opaque(pipeline.Id, material.Id, mesh.Id, extra.Surface, lod), item);
+            Stats.SurfaceInstances++;
         }
     }
 
