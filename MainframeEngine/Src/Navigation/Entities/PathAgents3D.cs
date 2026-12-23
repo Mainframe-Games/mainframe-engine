@@ -8,9 +8,11 @@ internal sealed class PathAgents3D : PathAgents<PathAgent3D, NavigationPath3D>
 {
     private NavigationQueryScratch[] _scratch = [];
     private NavigationMap3D? _map;
+    private WorldCell _origin;
 
-    public void Step(World world, NavigationMap3D map)
+    public void Step(World world, NavigationMap3D map, WorldCell origin)
     {
+        _origin = origin;
         if (!ReferenceEquals(_map, map))
         {
             _map = map;
@@ -54,11 +56,12 @@ internal sealed class PathAgents3D : PathAgents<PathAgent3D, NavigationPath3D>
 
     protected override void StepAgent(ref PathAgent3D agent, in ChunkView view, int row, NavigationPath3D? path, int thread)
     {
-        var position = EntityPlace.In3D(view, row);
+        var cell = EntityPlace.CellOffset(view, row, _origin);
+        var position = EntityPlace.In3D(view, row, _origin);
         if (path is null)
         {
             agent.Progress = default;
-            (agent.State, agent.Next) = (PathAgentState.Idle, position);
+            (agent.State, agent.Next) = (PathAgentState.Idle, position - cell);
             return;
         }
 
@@ -68,7 +71,7 @@ internal sealed class PathAgents3D : PathAgents<PathAgent3D, NavigationPath3D>
         var search = new Search(_map!, new NavigationPathQuery3D(origin, agent.Target, agent.Layers, agent.Postprocessing), _scratch[thread], thread);
         var state = agent.State;
         var next = Follow(ref agent.Progress, limits, origin, agent.Target, path, search, ref state);
-        (agent.State, agent.Next) = (state, state == PathAgentState.Following ? next + up : position);
+        (agent.State, agent.Next) = (state, (state == PathAgentState.Following ? next + up : position) - cell);
     }
 
     private readonly struct Search(NavigationMap3D map, NavigationPathQuery3D query, NavigationQueryScratch scratch, int thread) : ISearch

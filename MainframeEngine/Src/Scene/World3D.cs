@@ -71,6 +71,9 @@ public sealed class World3D
 
     internal List<VisualInstance3D> VisualList => _visuals;
 
+    /// <summary>The particles of the entities that are drawn in this world; null while there are none.</summary>
+    internal ParticleEmitters? EntityParticles { get; set; }
+
     /// <summary>The <see cref="GeometryInstance3D"/>s among <see cref="Visuals"/> (batched by the mesh renderer), in entry order.</summary>
     public IReadOnlyList<GeometryInstance3D> Geometry => _geometry;
 

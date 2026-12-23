@@ -21,6 +21,7 @@ public sealed partial class SceneTree
     private NodeEntities<LocalTransform>? _entities3D;
     private NodeEntities<LocalTransform2D>? _entities2D;
     private int _originChanges;
+    private ParticleEmitters? _particles;
 
     /// <summary>
     /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
@@ -39,6 +40,15 @@ public sealed partial class SceneTree
 
     /// <summary>The node an entity of <see cref="World"/> stands for, or null for an entity of its own.</summary>
     public Node? NodeOf(Entity entity) => _entities3D?.NodeOf(entity) ?? _entities2D?.NodeOf(entity);
+
+    /// <summary>
+    /// Copies the live particles of an entity's <see cref="ParticleEmitter3D"/> into <paramref name="destination"/> (up to its length), as
+    /// <see cref="GpuParticles3D.GetParticles"/> does for a node's. Returns how many; 0 for an entity without particles.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="destination">Where they go.</param>
+    /// <exception cref="InvalidOperationException">Its effect simulates on the GPU.</exception>
+    public int GetParticles(Entity entity, Span<ParticleState> destination) => _particles?.GetParticles(entity, destination) ?? 0;
 
     internal void OnNodeMoved(Node3D node) => _entities3D!.OnMoved(node);
 
@@ -121,8 +131,23 @@ public sealed partial class SceneTree
         _world.PropagateTransforms();
     }
 
+    /// <summary>The particles of the entities, for tests; null before the first frame with a world.</summary>
+    internal ParticleEmitters? ParticleEmitters => _particles;
+
+    // The entities' particles, once the frame's transforms are done: on the CPU now, on the GPU queued for the frame. While the tree is paused they
+    // stand still but are still drawn.
+    private void ProcessParticles(float delta)
+    {
+        if (_world is null || EditMode)
+            return;
+        _particles ??= new ParticleEmitters(this, _world);
+        _particles.Process(Paused ? 0f : delta);
+    }
+
     private void DisposeWorld()
     {
+        _particles?.Dispose();
+        _particles = null;
         _world?.Dispose();
         _world = null;
         _schedules = null;
