@@ -191,8 +191,16 @@ internal sealed class MeshViewDraws
     public readonly DrawList<ShadowCasterItem> Casters = new(256);
 
     /// <summary>The instances of the opaque and transparent draws, in the order they were added (<see cref="MeshDrawItem.First"/>).</summary>
-    public ViewInstance[] Instances = new ViewInstance[256];
+    public PlacedInstance[] Instances = new PlacedInstance[256];
     public int InstanceCount;
+
+    /// <summary>The instances the main thread added one by one.</summary>
+    public SingleInstance[] Singles = new SingleInstance[64];
+    public int SingleCount;
+
+    /// <summary>The rows <see cref="Instances"/> refers to, while <see cref="World"/> is at <see cref="RowVersion"/>.</summary>
+    public readonly RenderRows Rows = new();
+    public int RowVersion;
 
     /// <summary>The render world the view was prepared from, and what it was culled with.</summary>
     public RenderWorld? World;
@@ -258,6 +266,8 @@ internal sealed class MeshViewDraws
         Casters.Clear();
         CasterBounds = Aabb.Empty;
         InstanceCount = 0;
+        SingleCount = 0;
+        Rows.Clear();
         World = null;
         CasterCount = 0;
         InstanceBuffer = null;
@@ -272,6 +282,24 @@ internal sealed class MeshViewDraws
         if (InstanceCount > Instances.Length)
             Array.Resize(ref Instances, Math.Max(InstanceCount, Instances.Length * 2));
         return first;
+    }
+
+    /// <summary>Adds an instance of its own; returns the <see cref="PlacedInstance.Row"/> its draws use.</summary>
+    public int AddSingle(in SingleInstance instance)
+    {
+        if (SingleCount == Singles.Length)
+            Array.Resize(ref Singles, Singles.Length * 2);
+        Singles[SingleCount] = instance;
+        return ~SingleCount++;
+    }
+
+    /// <summary>The node, model matrix and object ID of placed instance <paramref name="index"/> (tests).</summary>
+    public (GeometryInstance3D Node, Matrix4x4 Model, uint ObjectId) InstanceAt(int index)
+    {
+        var row = Instances[index].Row;
+        return row >= 0
+            ? (World!.NodeAt(Rows.Instance(row).Node), Rows.Model(row), Rows.Instance(row).ObjectId)
+            : (World!.NodeAt(Singles[~row].Node), Singles[~row].Model, Singles[~row].ObjectId);
     }
 
     public void AddShadowRun(in ShadowCasterRun run)
@@ -428,6 +456,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private ulong CurrentFrame => ((_ctx.FrameStarted ? _ctx.FrameNumber : _ctx.FrameNumber + 1) << 16) | (_epoch & 0xFFFF);
 
     private ulong _epoch;
+    private readonly List<MeshViewDraws> _prepared = [];
+    private readonly InstanceWriter _instanceWriter = new();
 
     /// <summary>Starts a frame's preparation: every view, mesh and material is rebuilt/refreshed once more.</summary>
     public void BeginPreparation()
@@ -435,6 +465,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         if (SceneLoadPacing.IsActive)
             SceneLoadPacing.ReportDeferred(_deferredCreations);
         _deferredCreations = 0;
+        _prepared.Clear();
         _creationTicks = 0;
         _epoch++;
         _indirect.Clear(); // a skipped frame's sources are listed again
@@ -1095,7 +1126,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 CollectCasters = collectCasters,
             },
         };
+        _prepared.Add(view);
         view.World = world.RenderWorld;
+        view.RowVersion = view.World.RowVersion;
         view.Lens = pass.Lens;
         if (AsksEveryNode)
         {
@@ -1153,18 +1186,23 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             }
         }
 
+        // A world that was not drawn for a while shows no motion for what happened meanwhile.
+        var number = (uint)(frame >> 16);
+        var moves = number - render.ReadFrame <= 1;
+        render.ReadFrame = number;
         if (render.DirtyCount == 0)
             return;
         foreach (var node in render.TakeDirty())
-            if (!Refresh(render, node))
+            if (!Refresh(render, node, number, moves))
                 render.MarkDirty(node);
         render.FinishDirty();
     }
 
     // Reads a node into its columns; false when it has to be read again next frame (its resources are not there yet).
-    private bool Refresh(RenderWorld render, GeometryInstance3D node)
+    private bool Refresh(RenderWorld render, GeometryInstance3D node, uint frame, bool moves)
     {
         ref var instance = ref render.Instance(node);
+        moves &= (instance.Flags & RenderInstanceFlags.Ready) != 0;
         instance.Flags = RenderInstanceFlags.None;
         if (!node.IsVisibleInTree())
             return true; // it reports becoming visible
@@ -1187,7 +1225,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         var model = node.ModelMatrix;
         var range = node.GetRenderRange(LodSelection.MaxScale(model));
-        render.Write(node, model, (node.CustomAabb ?? mesh.Bounds).Transform(model), range);
+        render.Write(node, model, (node.CustomAabb ?? mesh.Bounds).Transform(model), range, frame, moves);
         var mirrored = Determinant3(model) < 0f;
         var set = SetFor(node, mesh, mirrored);
         var flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
@@ -1277,7 +1315,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     // The shadow casters and draws of one instance. fade (#309): a single instance in a fade band dithers (its
     // StandardMaterial3D surfaces), shadows too.
     private void AddInstance(in ViewPass pass, GeometryInstance3D node, MeshGpu mesh, in Matrix4x4 model, in Aabb bounds, MultiMeshGpu? multi,
-        bool mirrored, bool inRange, Vector2 fade, float maxScale, float lodBias, bool casts = true)
+        bool mirrored, bool inRange, Vector2 fade, float maxScale, float lodBias, bool casts = true, int row = -1)
     {
         var view = pass.View;
         var decals = view.Decals;
@@ -1326,7 +1364,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var depth = Vector3.Dot(bounds.Center - pass.Lens.CameraPosition, pass.Forward);
         var lods = mesh.Lods;
         var nodeLod = 0;
-        var place = view.World!.IndexOf(node);
+        var single = view.AddSingle(new SingleInstance { Model = model, ObjectId = node.ObjectId, Node = view.World!.IndexOf(node), Row = row });
         var decalMask = decals.Count > 0 && multiInstances is null ? decals.MaskFor(bounds) : 0u;
         if (decalMask != 0u)
             Stats.DecalInstances++;
@@ -1355,7 +1393,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Indirect = gpuSource?.Indirect,
                 PreviousInstances = multiPrevious,
             };
-            view.Instances[item.First] = new ViewInstance { Model = model, Node = place, ObjectId = node.ObjectId, DecalMask = material.ReceivesDecals ? decalMask : 0u };
+            view.Instances[item.First] = new PlacedInstance { Row = single, DecalMask = material.ReceivesDecals ? decalMask : 0u };
             if (material.State.IsTransparent)
             {
                 view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
@@ -1407,7 +1445,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Indirect = gpuSource?.Indirect,
                 PreviousInstances = multiPrevious,
             };
-            view.Instances[item.First] = new ViewInstance { Model = model, Node = place, ObjectId = node.ObjectId };
+            view.Instances[item.First] = new PlacedInstance { Row = single };
             if (material.State.IsTransparent)
                 view.Transparent.Add(DrawSortKey.Transparent(material.RenderPriority, depth, pipeline.Id, material.Id), item);
             else
@@ -1524,65 +1562,61 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     // ── Frame: record ──────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Writes the view's colour-pass instances (opaque then transparent) once per frame; for a prepassed view (ADR 0163)
-    /// followed by a block of the opaque instances' previous model matrices, read at the same instance index through
-    /// binding 3 bound <see cref="MeshViewDraws.PreviousInstanceOffset"/> bytes further in.
+    /// Writes the instances of every view the frame prepared. Call once the frame is recording, before anything can add or
+    /// remove a node: the views refer to rows of the render world. A view prepared later writes its own when it first draws.
     /// </summary>
-    private void EnsureInstances(MeshViewDraws view)
+    public void WriteInstances()
     {
-        if (view.InstancesFrame == CurrentFrame && view.InstanceBuffer is not null && (!view.Prepassed || view.HasPreviousInstances))
-            return;
+        foreach (var view in _prepared)
+            if (!IsStale(view))
+                EnsureInstances(view);
+        _prepared.Clear();
+    }
+
+    /// <summary>
+    /// Writes the view's colour-pass instances (opaque then transparent) once per frame; for a prepassed view (ADR 0163)
+    /// followed by a block of their previous model matrices, read at the same instance index through
+    /// binding 3 bound <see cref="MeshViewDraws.PreviousInstanceOffset"/> bytes further in. False when there is nothing to draw.
+    /// </summary>
+    private bool EnsureInstances(MeshViewDraws view)
+    {
+        if (view.InstancesFrame == CurrentFrame && (view.InstanceBuffer is null || !view.Prepassed || view.HasPreviousInstances))
+            return view.InstanceBuffer is not null;
         view.InstancesFrame = CurrentFrame;
         view.HasPreviousInstances = false;
+        view.InstanceBuffer = null;
         var count = view.InstanceCount;
-        if (count == 0)
+        if (count == 0 || view.World is not { } world || view.RowVersion != world.RowVersion)
+            return false;
+
+        _instanceWriter.Clear();
+        PlaceDraws(view.Opaque);
+        PlaceDraws(view.Transparent);
+        if (view.Prepassed)
+            foreach (ref var single in view.Singles.AsSpan(0, view.SingleCount))
+                single.Previous = single.Row >= 0 ? view.Rows.Previous(single.Row, (uint)_ctx.FrameNumber)
+                    : world.NodeAt(single.Node).Motion.Previous(single.Model, _ctx.FrameNumber);
+
+        fixed (MeshInstanceData* data = _instances.Allocate(view.Prepassed ? count * 2 : count, out var buffer, out var first))
         {
-            view.InstanceBuffer = null;
-            return;
+            _instanceWriter.Write(view.Rows, view.Instances, view.Singles, (uint)_ctx.FrameNumber, data, view.Prepassed ? data + count : null);
+            view.InstanceBuffer = buffer;
+            view.FirstInstance = first;
         }
 
-        var previous = view.Prepassed ? count : 0;
-        var data = _instances.Allocate(count + previous, out var buffer, out var first);
-        view.InstanceBuffer = buffer;
-        view.FirstInstance = first;
-        var written = WriteInstances(view, view.Opaque, data, 0);
-        WriteInstances(view, view.Transparent, data, written);
-        if (previous == 0)
-            return;
-        written = WritePreviousInstances(view, view.Opaque, data, count);
-        WritePreviousInstances(view, view.Transparent, data, written); // glass's motion vectors (#293)
         view.PreviousInstanceOffset = (ulong)count * MeshInstanceData.Size;
-        view.HasPreviousInstances = true;
+        view.HasPreviousInstances = view.Prepassed;
+        return true;
     }
 
-    // Writes a list's instances in its order, from data[at] on, and notes where each draw's begin.
-    private static int WriteInstances(MeshViewDraws view, DrawList<MeshDrawItem> list, Span<MeshInstanceData> data, int at)
+    // Gives a list's draws their instances' places, in its order: equal draws next to each other become one.
+    private void PlaceDraws(DrawList<MeshDrawItem> list)
     {
         for (var k = 0; k < list.Count; k++)
         {
             ref var item = ref list[k];
-            item.Place = (uint)at;
-            foreach (ref readonly var instance in view.Instances.AsSpan(item.First, item.Count))
-                data[at++] = new MeshInstanceData(instance.Model, instance.ObjectId, instance.DecalMask);
+            item.Place = (uint)_instanceWriter.Add(item.First, item.Count);
         }
-
-        return at;
-    }
-
-    private int WritePreviousInstances(MeshViewDraws view, DrawList<MeshDrawItem> list, Span<MeshInstanceData> data, int at)
-    {
-        var frame = _ctx.FrameNumber;
-        for (var k = 0; k < list.Count; k++)
-        {
-            ref var item = ref list[k];
-            foreach (ref readonly var instance in view.Instances.AsSpan(item.First, item.Count))
-            {
-                var model = view.World!.NodeAt(instance.Node) is { } node ? node.Motion.Previous(instance.Model, frame) : instance.Model;
-                data[at++] = new MeshInstanceData(model, instance.ObjectId);
-            }
-        }
-
-        return at;
     }
 
     /// <summary>Records the view's opaque and cutout draws (inside a scene pass; the frame view must be current).</summary>
@@ -1646,7 +1680,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         if (list.Count == 0 || !view.Prepassed || IsStale(view))
             return;
         ResetStatsIfNewFrame();
-        EnsureInstances(view);
+        if (!EnsureInstances(view))
+            return;
         var instanceBuffer = view.InstanceBuffer!;
         var vk = _ctx.Vk;
         var frame = _ctx.Frame;
@@ -1748,7 +1783,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         if (list.Count == 0 || IsStale(view) || (depthOnly && view.DepthAfterBlended == 0))
             return;
         ResetStatsIfNewFrame();
-        EnsureInstances(view);
+        if (!EnsureInstances(view))
+            return;
         var instanceBuffer = view.InstanceBuffer!;
         var vk = _ctx.Vk;
         var frame = _ctx.Frame;

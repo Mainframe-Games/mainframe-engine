@@ -556,7 +556,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     /// <summary>
-    /// Records the compute pre-skinning of every skinned <see cref="MeshInstance3D"/> the frame prepared (ADR 0207): each
+    /// Writes the instances of every view the frame prepared (#363), then records the compute pre-skinning of every skinned <see cref="MeshInstance3D"/> the frame prepared (ADR 0207): each
     /// instance's joint palette goes into this frame slot's ring and a compute pass writes its posed vertices, which the
     /// shadow, prepass, picking and scene passes then draw. Call after <c>BeginFrame</c> with no render pass active, before
     /// <see cref="RenderShadows(SceneViewport)"/> (<see cref="Engine"/> does).
@@ -565,6 +565,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     {
         if (Vulkan is { FrameStarted: true } vk && !_disposed && _meshes is { } meshes)
         {
+            meshes.WriteInstances(); // #363: before a game's own passes can change the tree
             using var zone = vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuSkinning);
             meshes.DispatchSkinning(vk.CurrentCommandBuffer);
         }

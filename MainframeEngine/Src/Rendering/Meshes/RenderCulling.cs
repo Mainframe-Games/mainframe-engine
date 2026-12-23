@@ -55,21 +55,8 @@ internal struct RenderBatch
     public bool ReportsLod;
 }
 
-/// <summary>One placed instance of a view's colour draws.</summary>
-internal struct ViewInstance
-{
-    public Matrix4x4 Model;
-
-    /// <summary>The node's place in <see cref="RenderWorld.NodeAt"/>.</summary>
-    public int Node;
-    public uint ObjectId;
-
-    /// <summary>The view's decals the instance receives (G6.5: bits into <see cref="MeshViewDraws.Decals"/>).</summary>
-    public uint DecalMask;
-}
-
 /// <summary>A row a view has to handle on the main thread.</summary>
-/// <param name="Row">The row, for <see cref="RenderCulling.Read{T}"/>.</param>
+/// <param name="Row">The row, in <see cref="RenderCulling.Rows"/>.</param>
 /// <param name="ColourOnly">Range, frustum and casters are done: only its colour draws are left.</param>
 internal readonly record struct OneByOneRow(int Row, bool ColourOnly);
 
@@ -77,7 +64,7 @@ internal readonly record struct OneByOneRow(int Row, bool ColourOnly);
 /// Culls a <see cref="RenderWorld"/>'s instances for a view or a shadow pass on all cores (#362,
 /// docs/rendering/render-world.md#culling), without a GPU. The rows are split into slices of whole chunks. Workers test each row
 /// and count it into the batches (set, draw, level of detail) of its slice; the main thread adds the slices up and gives every
-/// batch a range of places; workers then write the instances into them. The result does not depend on the worker count.
+/// batch a range of places; workers then hand the instances their places. The result does not depend on the worker count.
 /// </summary>
 /// <remarks>One caller at a time (the render thread). Allocation-free once its arrays have grown.</remarks>
 /// <param name="jobs">The workers to use; the engine's when null.</param>
@@ -158,8 +145,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     }
 
     private RenderSetInfo[] _sets = new RenderSetInfo[64];
-    private ChunkView[] _chunks = new ChunkView[16];
-    private int _chunkCount;
     private Slice[] _slices = [];
     private int _sliceCount;
     private SetMap[] _maps = [];
@@ -191,6 +176,9 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     public ReadOnlySpan<int> TouchedSets => _touched.AsSpan(0, _touchedCount);
 
     public int SliceCount => _sliceCount;
+
+    /// <summary>The culled world's rows, until <see cref="Release"/>.</summary>
+    public RenderRows Rows { get; } = new();
 
     // The last view's counts.
     public int Instances { get; private set; }
@@ -321,8 +309,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         return order;
     }
 
-    /// <summary>Writes the view's instances to their places from <paramref name="target"/> on.</summary>
-    public void PlaceView(ViewInstance* target, DecalSelection? decals)
+    /// <summary>Writes which rows the view draws to their places from <paramref name="target"/> on.</summary>
+    public void PlaceView(PlacedInstance* target, DecalSelection? decals)
     {
         _target = target;
         _decals = decals is { Count: > 0 } ? decals : null;
@@ -345,17 +333,13 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     /// <summary>Slice <paramref name="slice"/>'s rows for the main thread.</summary>
     public ReadOnlySpan<OneByOneRow> OneByOne(int slice) => _slices[slice].OneByOne.AsSpan(0, _slices[slice].OneByOneCount);
 
-    /// <summary>A row's value of <typeparamref name="T"/>, until <see cref="Release"/>.</summary>
-    public ref readonly T Read<T>(int row) where T : unmanaged => ref _chunks[row >> 16].ReadColumn<T>()[row & 0xFFFF];
-
     /// <summary>The rows of <paramref name="slice"/> that draw, each once.</summary>
     public SeenRows RowsOf(int slice) => new(_slices[slice]);
 
     /// <summary>Lets go of the world's chunks.</summary>
     public void Release()
     {
-        Array.Clear(_chunks, 0, _chunkCount);
-        _chunkCount = 0;
+        Rows.Clear();
         _world = null;
     }
 
@@ -387,13 +371,12 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     private void Collect(RenderWorld world)
     {
         _world = world;
-        _chunkCount = _sliceCount = _orderCount = 0;
+        Rows.Clear();
+        _sliceCount = _orderCount = 0;
         Slice? slice = null;
         var rows = 0;
         foreach (var chunk in world.Instances)
         {
-            if (_chunkCount == _chunks.Length)
-                Array.Resize(ref _chunks, _chunks.Length * 2);
             if (slice is null || rows >= SliceRows)
             {
                 if (_sliceCount == _slices.Length)
@@ -404,12 +387,12 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 }
 
                 slice = _slices[_sliceCount++];
-                slice.FirstChunk = _chunkCount;
+                slice.FirstChunk = Rows.Chunks;
                 slice.ChunkCount = 0;
                 rows = 0;
             }
 
-            _chunks[_chunkCount++] = chunk;
+            Rows.Add(chunk);
             slice.ChunkCount++;
             rows += chunk.Count;
         }
@@ -460,7 +443,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     {
         var used = _meshes;
         for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
-            foreach (ref readonly var instance in _chunks[c].ReadColumn<RenderInstance>())
+            foreach (ref readonly var instance in Rows.InstancesOf(c))
                 if ((instance.Flags & Drawn) == Drawn && used[instance.Mesh] == 0)
                     used[instance.Mesh] = 1; // threads may both write the same 1
     }
@@ -482,9 +465,9 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         var casterBounds = Aabb.Empty;
         for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
         {
-            var instances = _chunks[c].ReadColumn<RenderInstance>();
-            var allBounds = _chunks[c].ReadColumn<RenderBounds>();
-            var ranges = _chunks[c].ReadColumn<RenderRange>();
+            var instances = Rows.InstancesOf(c);
+            var allBounds = Rows.BoundsOf(c);
+            var ranges = Rows.RangesOf(c);
             for (var i = 0; i < instances.Length; i++)
             {
                 ref readonly var instance = ref instances[i];
@@ -556,9 +539,9 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
             return;
         for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
         {
-            var instances = _chunks[c].ReadColumn<RenderInstance>();
-            var allBounds = _chunks[c].ReadColumn<RenderBounds>();
-            var ranges = _chunks[c].ReadColumn<RenderRange>();
+            var instances = Rows.InstancesOf(c);
+            var allBounds = Rows.BoundsOf(c);
+            var ranges = Rows.RangesOf(c);
             const RenderInstanceFlags casts = Drawn | RenderInstanceFlags.CastsShadows;
             for (var i = 0; i < instances.Length; i++)
             {
@@ -712,20 +695,20 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
 
     private void PlaceView(Slice slice)
     {
-        var target = (ViewInstance*)_target;
+        var target = (PlacedInstance*)_target;
         var groups = slice.Groups;
         var decals = _decals;
+        var rows = Rows;
         var last = -1;
         foreach (ref readonly var seen in slice.Seen.AsSpan(0, slice.SeenCount))
         {
             ref var group = ref groups[seen.Group];
-            ref readonly var instance = ref Read<RenderInstance>(seen.Row);
             var mask = 0u;
             var firstDraw = seen.Row != last;
             last = seen.Row;
             if (decals is not null && (firstDraw || group.Decals))
             {
-                mask = decals.MaskFor(Read<RenderBounds>(seen.Row).World);
+                mask = decals.MaskFor(rows.Bounds(seen.Row));
                 if (firstDraw && mask != 0u)
                     slice.DecalInstances++;
                 if (!group.Decals)
@@ -734,17 +717,11 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
 
             if (group.ReportsLod)
             {
-                var node = _world!.NodeAt(instance.Node);
+                var node = _world!.NodeAt(rows.Instance(seen.Row).Node);
                 node.RenderLod = firstDraw ? group.Lod : Math.Max(node.RenderLod, group.Lod);
             }
 
-            target[group.Next++] = new ViewInstance
-            {
-                Model = Read<RenderModel>(seen.Row).Value,
-                Node = instance.Node,
-                ObjectId = instance.ObjectId,
-                DecalMask = mask,
-            };
+            target[group.Next++] = new PlacedInstance { Row = seen.Row, DecalMask = mask };
         }
     }
 
@@ -752,7 +729,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     {
         var target = (MeshInstanceData*)_target;
         var groups = slice.Groups;
+        var rows = Rows;
         foreach (ref readonly var seen in slice.Seen.AsSpan(0, slice.SeenCount))
-            target[groups[seen.Group].Next++] = new MeshInstanceData(Read<RenderModel>(seen.Row).Value, Read<RenderInstance>(seen.Row).ObjectId);
+            target[groups[seen.Group].Next++] = new MeshInstanceData(rows.Model(seen.Row), rows.Instance(seen.Row).ObjectId);
     }
 }

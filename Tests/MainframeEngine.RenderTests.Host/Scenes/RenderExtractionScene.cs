@@ -202,10 +202,13 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
         for (var i = 0; i < list.Count; i++)
         {
             ref var item = ref list[i];
-            foreach (var instance in view.Instances.AsSpan(item.First, item.Count))
-                lines.Add($"{list.KeyAt(i):x16} {view.World!.NodeAt(instance.Node).Name} {instance.ObjectId} mesh {item.Mesh.Id} material {item.Material.Id} "
+            for (var k = item.First; k < item.First + item.Count; k++)
+            {
+                var (node, model, objectId) = view.InstanceAt(k);
+                lines.Add($"{list.KeyAt(i):x16} {node.Name} {objectId} mesh {item.Mesh.Id} material {item.Material.Id} "
                     + $"surface {item.Surface} lod {item.Lod} extra {item.Extra} mirrored {item.Mirrored} fade {item.Fades} {item.Fade} x{item.InstanceCount} "
-                    + $"decals {instance.DecalMask} {instance.Model}");
+                    + $"decals {view.Instances[k].DecalMask} {model}");
+            }
         }
 
         lines.Sort(StringComparer.Ordinal);

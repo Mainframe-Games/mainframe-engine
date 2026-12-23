@@ -16,6 +16,8 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker Render = Cpu("Render", ProfilerCategory.Render);
     public static readonly ProfilerMarker PrepareFrame = Cpu("PrepareFrame", ProfilerCategory.Render);
     public static readonly ProfilerMarker Culling = Cpu("Culling", ProfilerCategory.Render);
+    public static readonly ProfilerMarker InstanceWrites = Cpu("Instance writes", ProfilerCategory.Render);
+    public static readonly ProfilerMarker LightClusters = Cpu("Light clusters", ProfilerCategory.Render);
     public static readonly ProfilerMarker BeginFrame = Cpu("BeginFrame", ProfilerCategory.Render);
     public static readonly ProfilerMarker WaitFence = Cpu("Wait (fence)", ProfilerCategory.Render);
     public static readonly ProfilerMarker Acquire = Cpu("Acquire", ProfilerCategory.Render);

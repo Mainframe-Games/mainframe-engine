@@ -59,7 +59,7 @@ public sealed class RenderCullingTests : IDisposable
             }
 
             var set = random.Next(Sets);
-            _world.Write(node, model, bounds, range);
+            _world.Write(node, model, bounds, range, 1, moves: false);
             ref var instance = ref _world.Instance(node);
             instance.Set = set;
             instance.Flags = flags;
@@ -121,7 +121,7 @@ public sealed class RenderCullingTests : IDisposable
             Assert.Equal(seen.Count(i => !InRange(i, lens.CameraPosition)), _culling.OutOfRange);
             Assert.Equal(seen.Count(i => InRange(i, lens.CameraPosition)) - inView.Count, _culling.Culled);
             Assert.Equal(inView.Where(i => i.Set != BlendedSet).SelectMany(i => Expected(i, Info(i.Set).Draws, lens)).Order(StringComparer.Ordinal),
-                Lines(batches, placed).Order(StringComparer.Ordinal));
+                Lines(batches, placed, _culling.Rows).Order(StringComparer.Ordinal));
 
             var rows = Enumerable.Range(0, _culling.SliceCount).SelectMany(s => _culling.OneByOne(s).ToArray()).ToList();
             Assert.Equal(inView.Count(i => i.Set == BlendedSet), rows.Count(r => r.ColourOnly));
@@ -203,16 +203,16 @@ public sealed class RenderCullingTests : IDisposable
         }
     }
 
-    private unsafe ViewInstance[] PlaceView(in CullLens lens, out RenderBatch[] batches)
+    private unsafe PlacedInstance[] PlaceView(in CullLens lens, out RenderBatch[] batches)
     {
         _culling.CullView(_world, lens);
-        var placed = new ViewInstance[_culling.Assign()];
-        fixed (ViewInstance* target = placed)
+        var placed = new PlacedInstance[_culling.Assign()];
+        fixed (PlacedInstance* target = placed)
             _culling.PlaceView(target, null);
         batches = _culling.Batches.ToArray();
         return placed;
     }
 
-    private static IEnumerable<string> Lines(RenderBatch[] batches, ViewInstance[] placed) =>
-        batches.SelectMany(b => placed.AsSpan(b.First, b.Count).ToArray().Select(i => $"{b.Set}.{b.Draw}.{b.Lod} {i.ObjectId} {i.Model}"));
+    private static IEnumerable<string> Lines(RenderBatch[] batches, PlacedInstance[] placed, RenderRows rows) =>
+        batches.SelectMany(b => placed.AsSpan(b.First, b.Count).ToArray().Select(i => $"{b.Set}.{b.Draw}.{b.Lod} {rows.Instance(i.Row).ObjectId} {rows.Model(i.Row)}"));
 }

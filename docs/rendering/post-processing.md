@@ -212,9 +212,10 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
 - **Moving nodes**: last frame's model matrix at vertex binding 3 (`VertexLayouts.PreviousInstanceBinding`, locations
   10–13). `MeshInstanceData` (84 bytes since G6.5's decal mask) has no room for a second matrix, so a
   prepassed view's instance allocation is followed by a block of previous `MeshInstanceData` for its opaque instances,
-  bound at binding 3 with an offset that lines up the instance indices. Each node keeps `GeometryInstance3D.Motion`
-  (`MotionHistory`): the model matrix of the frame before, when the prepass drew it then (a node not drawn last frame
-  moves with the camera only for one frame). Physics bodies need nothing extra: their model matrix is the interpolated
+  bound at binding 3 with an offset that lines up the instance indices. The render world keeps an instance's model matrix
+  from before it moved ([Render world](render-world.md#writing-instances)), also while it is out of view. Skinned meshes,
+  sprites and the other nodes asked every frame keep it in `GeometryInstance3D.Motion` (`MotionHistory`) when the prepass
+  draws them; one not drawn last frame moves with the camera only for one frame. Physics bodies need nothing extra: their model matrix is the interpolated
   render pose.
 - **Multimeshes** are static: binding 3 is their own instance buffer, so instances move with the camera only.
 - **Foliage wind**: `FoliageDepth.vk.vert` evaluates `windOffset` twice, with `frame.wind`/`windParams`/`clip.z` and
