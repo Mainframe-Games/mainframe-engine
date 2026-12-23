@@ -26,7 +26,7 @@ then.
 | `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
 | `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
 | `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
-| `RayHit3D.Collider`, `ShapeCastHit3D.Collider`, `KinematicCollision3D.Collider` | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
+| `Collider` of `RayHit3D`, `ShapeCastHit3D`, `KinematicCollision3D` and their 2D twins | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
 | `AnimationPlayer`, `ProceduralLocomotion3D` | Animation components | Clip time and phase must carry over | |
 | `UiLayer`, `UiDocument`, data models | Unchanged until the last ECS phase | None | |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
@@ -329,6 +329,6 @@ if (space.RayCast(from, to, out var hit) && hit.Collider is { } body)
 ```
 
 **Automated:** no; the compiler warns (CS8602) where `Collider` is used without a check. Code that tests its type (`hit.Collider is Enemy enemy`) needs no change. The same
-goes for `ShapeCastHit3D` and `KinematicCollision3D`.
+goes for `ShapeCastHit3D`, `KinematicCollision3D` and the 2D types.
 
-**Sameness:** a game without `Body3D` components never sees null.
+**Sameness:** a game without `Body3D` or `Body2D` components never sees null.

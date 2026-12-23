@@ -117,7 +117,7 @@ In 2D the transform is applied to the geometry before it is handed to Box2D.
 
 ## Bodies of entities
 
-Entities of the tree's [ECS world](../engine/ecs.md) can have bodies too, in 3D ([ADR 0348](../../memory/decisions/0348-bodies-of-entities.md)). They are in the space of the
+Entities of the tree's [ECS world](../engine/ecs.md) can have bodies too, in 3D ([ADR 0348](../../memory/decisions/0348-bodies-of-entities.md)) and in 2D (see [below](#bodies-of-entities-in-2d)). They are in the space of the
 tree's root, together with the nodes' bodies, and the two touch each other.
 
 ```csharp
@@ -174,9 +174,27 @@ others where they were after the last step, so the result does not depend on the
 
 A character stands on and is carried by bodies of both nodes and entities. A `CharacterBody3D` is carried by entities too.
 
+### Bodies of entities in 2D
+
+`Body2D`, `Collider2D`, `BodyVelocity2D` and `Character2D` are the same for `LocalTransform2D` and Box2D, in pixels ([ADR 0349](../../memory/decisions/0349-2d-bodies-of-entities.md)).
+What differs:
+
+```csharp
+var tile = new RectangleShape2D { Size = new Vector2(50) };
+var crate = tree.World.Spawn(new LocalTransform2D(place), default(GlobalTransform2D),
+    new Body2D(mass: 5f), new Collider2D(tile), default(BodyVelocity2D));
+```
+
+- A `Mass` of 0 takes the mass from the shape's area, at 1 kg/m² (`PixelsPerMeter` pixels are a metre). `Continuous` only matters between moving bodies: static ones always stop a fast body.
+- `Skew` and `WorldCell` do not count: a body is where its translation and rotation say, with the shape scaled.
+- `Character2D` follows `CharacterBody2D`, with its two modes: `MotionMode.Grounded` and `Floating`. It has no steps to climb. `CharacterMover2D` is the shared code.
+- `PhysicsSpace2D` and its `DirectSpaceState` have the same calls for entities, in px, px/s and kg·px/s.
+- Box2D steps on one core. The characters and the writing back use all.
+
 ### Cost and limits
 
-What they cost: only bodies that were awake, and chunks that somebody wrote, are looked at (`Step1kEntityBodies3D`, `Step50kStillEntityBodies3D`, `Walk1kCharacterEntities`).
+What they cost: only bodies that were awake, and chunks that somebody wrote, are looked at (`Step1kEntityBodies3D`, `Step50kStillEntityBodies3D`, `Walk1kCharacterEntities`,
+`Step1kEntityBodies2D`, `Walk1kCharacterEntities2D`).
 
 Not there yet: areas and contact signals do not report them, joints do not take them, and characters do not list each hit, as `GetSlideCollision` does.
 

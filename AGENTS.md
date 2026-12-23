@@ -255,6 +255,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers), `JoltBackend3D` + `JoltShapes` (what `PhysicsSpace3D` runs on); joints in `JoltWorld.Joints.cs`
 - `MainframeEngine/Src/Physics/3D/Entities/` — bodies of entities (#372, ADR 0348): `Body3D`, `Collider3D`, `BodyVelocity3D`, `Character3D` (moved together by `EntityBodies3D.Characters.cs` with `CharacterMover3D`, shared with `CharacterBody3D`); `EntityBodies3D` syncs written chunks into Jolt and awake
   bodies out of it; `TransformPropagation` draws them between two steps; `docs/physics/physics.md#bodies-of-entities`
+- `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `CharacterMover2D`
+  is shared with `CharacterBody2D`; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)

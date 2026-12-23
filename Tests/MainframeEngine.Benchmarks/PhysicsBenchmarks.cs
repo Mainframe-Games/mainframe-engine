@@ -20,6 +20,7 @@ public class PhysicsBenchmarks : IDisposable
     private SceneTree _tree2D = null!;
     private SceneTree _entities = null!;
     private SceneTree _still = null!;
+    private SceneTree _entities2D = null!;
     private PhysicsDirectSpaceState3D _query = null!;
     private readonly GameTime _step = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
 
@@ -56,18 +57,23 @@ public class PhysicsBenchmarks : IDisposable
         // 2D: 1 000 boxes of 50 px in five rows on a static ground.
         _tree2D = NewTree(new PhysicsServer2D());
         var scene2D = new Node2D { Name = "Scene2D" };
-        var ground = new StaticBody2D { Name = "Ground", Position = new Vector2(0, -50) };
+        var ground = new StaticBody2D { Name = "Ground", Position = new Vector2(0, 50) };
         ground.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(30000, 100) } });
         scene2D.AddChild(ground);
         var square = new RectangleShape2D { Size = new Vector2(50, 50) };
         for (var i = 0; i < Bodies; i++)
         {
-            var body = new RigidBody2D { Position = new Vector2(i % 200 * 70 - 7000, 25 + i / 200 * 51), CanSleep = false };
+            var body = new RigidBody2D { Position = PlaceOf2D(i), CanSleep = false };
             body.AddChild(new CollisionShape2D { Shape = square });
             scene2D.AddChild(body);
         }
 
         _tree2D.ChangeScene(scene2D);
+
+        _entities2D = NewTree(new PhysicsServer2D());
+        _entities2D.World.Spawn(new LocalTransform2D(new Vector2(0, 50)), new Body2D(BodyMode.Static), new Collider2D(new RectangleShape2D { Size = new Vector2(30000, 100) }));
+        for (var i = 0; i < Bodies; i++)
+            _entities2D.World.Spawn(new LocalTransform2D(PlaceOf2D(i)), default(GlobalTransform2D), new Body2D(1f) { CanSleep = false }, new Collider2D(square), default(BodyVelocity2D));
 
         // Let both settle into resting contact.
         for (var i = 0; i < 120; i++)
@@ -76,8 +82,11 @@ public class PhysicsBenchmarks : IDisposable
             _entities.Tick(_step);
             _still.Tick(_step);
             _tree2D.Tick(_step);
+            _entities2D.Tick(_step);
         }
     }
+
+    private static Vector2 PlaceOf2D(int i) => new(i % 200 * 70 - 7000, -25 - i / 200 * 51); // Y is down
 
     private static void Spawn(Vector3 position, Body3D body, Shape3D shape, SceneTree tree) =>
         tree.World.Add(tree.World.Spawn(new LocalTransform(position), default(GlobalTransform), body, new Collider3D(shape)), default(BodyVelocity3D));
@@ -105,6 +114,10 @@ public class PhysicsBenchmarks : IDisposable
     [Benchmark]
     public void Step1kRigidBodies2D() => _tree2D.Tick(_step);
 
+    /// <summary>The same boxes as entities (#373).</summary>
+    [Benchmark]
+    public void Step1kEntityBodies2D() => _entities2D.Tick(_step);
+
     /// <summary>10 000 vertical raycasts over the 3D grid (about half hit a box).</summary>
     [Benchmark]
     public int Raycast10k3D()
@@ -124,7 +137,7 @@ public class PhysicsBenchmarks : IDisposable
     [GlobalCleanup]
     public void Dispose()
     {
-        foreach (var tree in new[] { _tree3D, _tree2D, _entities, _still })
+        foreach (var tree in new[] { _tree3D, _tree2D, _entities, _still, _entities2D })
         {
             if (tree is null)
                 continue;

@@ -66,7 +66,16 @@ public abstract class Shape2D : Resource
     /// <summary>Outline of the shape under <paramref name="transform"/> (world, pixels) in the z = 0 plane.</summary>
     internal abstract void DrawDebug(DebugLines lines, in Transform2D transform, Vector4 color);
 
-    protected void OnShapeChanged() => EmitChanged();
+    /// <summary>
+    /// The geometries that bodies of entities use, by how the shape is placed in the body; null until one asks, and again after a change.
+    /// </summary>
+    internal Dictionary<(Vector2 Offset, float Rotation, Vector2 Scale, float PixelsPerMeter), ShapeGeometry2D[]>? Geometry { get; set; }
+
+    protected void OnShapeChanged()
+    {
+        Geometry = null;
+        EmitChanged();
+    }
 
     private protected static B2Vec2 ToMeters(in Transform2D transform, Vector2 point, float pixelsPerMeter)
     {

@@ -130,10 +130,28 @@ internal sealed unsafe class TransformPropagation
     private bool BodiesMove<TLocal>(Chunk chunk)
         where TLocal : unmanaged
     {
-        if (typeof(TLocal) != typeof(LocalTransform) || _world.BodiesMovedSince == 0)
+        var since = typeof(TLocal) == typeof(LocalTransform) ? _world.BodiesMovedSince : _world.Bodies2DMovedSince;
+        if (since == 0)
             return false;
-        var column = chunk.Archetype.ColumnOf(ComponentType<BodyVelocity3D>.Id);
-        return column >= 0 && World.IsNewer(chunk.Ticks[column], _world.BodiesMovedSince);
+        var column = chunk.Archetype.ColumnOf(VelocityOf<TLocal>());
+        return column >= 0 && World.IsNewer(chunk.Ticks[column], since);
+    }
+
+    private static int VelocityOf<TLocal>() => typeof(TLocal) == typeof(LocalTransform) ? ComponentType<BodyVelocity3D>.Id : ComponentType<BodyVelocity2D>.Id;
+
+    private static TGlobal Between<TLocal, TGlobal, TMath>(TLocal* locals, byte* velocities, int row, float fraction)
+        where TLocal : unmanaged
+        where TGlobal : unmanaged
+        where TMath : ITransformMath<TLocal, TGlobal>
+    {
+        if (typeof(TLocal) == typeof(LocalTransform))
+        {
+            ref readonly var velocity = ref ((BodyVelocity3D*)velocities)[row];
+            return velocity.Moved ? (TGlobal)(object)GlobalTransform.From(velocity.Between(((LocalTransform*)locals)[row], fraction)) : TMath.From(locals[row]);
+        }
+
+        ref readonly var velocity2D = ref ((BodyVelocity2D*)velocities)[row];
+        return velocity2D.Moved ? (TGlobal)(object)GlobalTransform2D.From(velocity2D.Between(((LocalTransform2D*)locals)[row], fraction)) : TMath.From(locals[row]);
     }
 
     private void Propagate(int entities, JobScheduler jobs)
@@ -266,14 +284,12 @@ internal sealed unsafe class TransformPropagation
         if (typeof(TLocal) == typeof(LocalTransform) && archetype.Has(ComponentType<WorldCell>.Id))
             TakeIntoCells(chunk, (LocalTransform*)locals);
 
-        var velocities = bodies ? (BodyVelocity3D*)(chunk.Data + chunk.Offsets[archetype.ColumnOf(ComponentType<BodyVelocity3D>.Id)]) : null;
+        var velocities = bodies ? chunk.Data + chunk.Offsets[archetype.ColumnOf(VelocityOf<TLocal>())] : null;
         var fraction = _world.StepFraction;
         var written = false;
         for (var i = 0; i < chunk.Count; i++)
         {
-            var global = velocities != null && velocities[i].Moved
-                ? (TGlobal)(object)GlobalTransform.From(velocities[i].Between(((LocalTransform*)locals)[i], fraction))
-                : TMath.From(locals[i]);
+            var global = velocities != null ? Between<TLocal, TGlobal, TMath>(locals, velocities, i, fraction) : TMath.From(locals[i]);
             if (TMath.Same(global, globals[i]))
                 continue;
             globals[i] = global;

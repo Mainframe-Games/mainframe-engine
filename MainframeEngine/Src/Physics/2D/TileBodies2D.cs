@@ -386,7 +386,7 @@ public sealed partial class PhysicsSpace2D
             b2DestroyShape(shape.Id, false);
         }
 
-        record.Shapes.Clear();
+        record.ClearShapes();
         var def = b2DefaultShapeDef();
         def.filter = PackFilter(record.Layer, record.Mask);
         def.enableCustomFiltering = true;
@@ -465,7 +465,7 @@ public sealed partial class PhysicsSpace2D
         var id = b2CreatePolygonShape(record.Body, def, polygon);
         if (id.index1 == 0)
             return;
-        record.Shapes.Add(new ShapeEntry2D { Id = id, Geometry = new ShapeGeometry2D { Type = B2ShapeType.b2_polygonShape, Polygon = polygon } });
+        record.AddShape(id, new ShapeGeometry2D { Type = B2ShapeType.b2_polygonShape, Polygon = polygon }, owner: null);
         _shapes[Key(id)] = new ShapeRef(record, null, record.Shapes.Count - 1);
     }
 
@@ -475,18 +475,12 @@ public sealed partial class PhysicsSpace2D
         if (record.Shapes.Count == 0)
             return;
         var aabb = b2Body_ComputeAABB(record.Body);
-        _shapeScratch.Clear();
-        BeginQuery(record);
-        b2World_OverlapAABB(_world, aabb, QueryFilter(uint.MaxValue), OverlapCallback, this);
-        _queryExclude = null;
-        foreach (var id in _shapeScratch)
+        foreach (var id in SpaceQuery2D.Own.Overlap(_world, aabb, uint.MaxValue, record.Body))
         {
             var body = b2Shape_GetBody(id);
             if (b2Body_GetType(body) == B2BodyType.b2_dynamicBody)
                 b2Body_SetAwake(body, true);
         }
-
-        _shapeScratch.Clear();
     }
 
     internal void DestroyTileBody(BodyRecord2D record)
@@ -496,7 +490,7 @@ public sealed partial class PhysicsSpace2D
         record.Removed = true;
         foreach (var shape in record.Shapes)
             _shapes.Remove(Key(shape.Id));
-        record.Shapes.Clear();
+        record.ClearShapes();
         if (record.HasBody && !_disposed)
         {
             WakeTouching(record);
@@ -527,9 +521,9 @@ public sealed partial class PhysicsSpace2D
             return;
         var transform = Transform2D.FromTrs(record.CurrentPosition, record.CurrentRotation, Vector2.One);
         Span<Vector2> points = stackalloc Vector2[TilePolygons.MaxVertices];
-        foreach (var shape in record.Shapes)
+        foreach (var geometry in record.Geometry)
         {
-            var polygon = shape.Geometry.Polygon;
+            var polygon = geometry.Polygon;
             var n = polygon.count;
             for (var i = 0; i < n; i++)
                 points[i] = ToNumerics(polygon.vertices[i]) * PixelsPerMeter;
