@@ -103,17 +103,18 @@ internal sealed class EntitySceneReader
         {
             if (!_world.TryGet<Parent>(entity, out var parent))
                 continue;
-            AddGlobalTransform(entity);
-            AddGlobalTransform(parent.Value);
+            AddGlobalTransform(_world, entity);
+            AddGlobalTransform(_world, parent.Value);
         }
     }
 
-    private void AddGlobalTransform(Entity entity)
+    /// <summary>What an entity that is or has a parent needs to be placed.</summary>
+    internal static void AddGlobalTransform(World world, Entity entity)
     {
-        if (_world.Has<LocalTransform>(entity) && !_world.Has<GlobalTransform>(entity))
-            _world.Add<GlobalTransform>(entity);
-        if (_world.Has<LocalTransform2D>(entity) && !_world.Has<GlobalTransform2D>(entity))
-            _world.Add<GlobalTransform2D>(entity);
+        if (world.Has<LocalTransform>(entity) && !world.Has<GlobalTransform>(entity))
+            world.Add<GlobalTransform>(entity);
+        if (world.Has<LocalTransform2D>(entity) && !world.Has<GlobalTransform2D>(entity))
+            world.Add<GlobalTransform2D>(entity);
     }
 
     private void Apply(JsonElement components, Entity entity, string where)

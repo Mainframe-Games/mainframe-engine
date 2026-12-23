@@ -25,12 +25,8 @@ public class Skeleton3D : Node3D
     private string[] _names = [];
     private int[] _parents = [];
     private Transform3D[] _rests = [];
-    private Vector3[] _posePosition = [];
-    private Quaternion[] _poseRotation = [];
-    private Vector3[] _poseScale = [];
-    private Matrix4x4[] _global = [];
+    private readonly SkeletonPose _pose = new();
     private bool _bonesDirty = true;
-    private bool _globalDirty = true;
     private bool _updateQueued;
     private SkeletonPoseQueue? _poseQueue; // something waits to be worked out: a player's pose, IK chains on it, or both
     private SkeletonPoser? _waitingPoser;
@@ -78,10 +74,10 @@ public class Skeleton3D : Node3D
     }
 
     /// <summary>Bumped whenever a pose or the bone set changes (skinned meshes and tools compare it).</summary>
-    public int PoseVersion { get; private set; }
+    public int PoseVersion => _pose.Version;
 
     /// <summary>Bumped when the bones themselves change (names, parents, rests): skins re-match their bones.</summary>
-    public int BonesVersion { get; private set; }
+    public int BonesVersion => _pose.BonesVersion;
 
     /// <summary>Raised after the pose changed, once per frame at the end of process (Godot's <c>skeleton_updated</c>).</summary>
     [Signal]
@@ -141,46 +137,46 @@ public class Skeleton3D : Node3D
     public Vector3 GetBonePosePosition(int bone)
     {
         EnsureBones();
-        return _posePosition[bone];
+        return _pose.GetPosition(bone);
     }
 
     public Quaternion GetBonePoseRotation(int bone)
     {
         EnsureBones();
-        return _poseRotation[bone];
+        return _pose.GetRotation(bone);
     }
 
     public Vector3 GetBonePoseScale(int bone)
     {
         EnsureBones();
-        return _poseScale[bone];
+        return _pose.GetScale(bone);
     }
 
     /// <summary>The bone's pose relative to its parent.</summary>
     public Transform3D GetBonePose(int bone)
     {
         EnsureBones();
-        return Transform3D.FromTrs(_posePosition[bone], _poseRotation[bone], _poseScale[bone]);
+        return Transform3D.FromTrs(_pose.GetPosition(bone), _pose.GetRotation(bone), _pose.GetScale(bone));
     }
 
     public void SetBonePosePosition(int bone, Vector3 position)
     {
         EnsureBones();
-        _posePosition[bone] = position;
+        _pose.Positions[bone] = position;
         PoseChanged();
     }
 
     public void SetBonePoseRotation(int bone, Quaternion rotation)
     {
         EnsureBones();
-        _poseRotation[bone] = rotation;
+        _pose.Rotations[bone] = rotation;
         PoseChanged();
     }
 
     public void SetBonePoseScale(int bone, Vector3 scale)
     {
         EnsureBones();
-        _poseScale[bone] = scale;
+        _pose.Scales[bone] = scale;
         PoseChanged();
     }
 
@@ -188,7 +184,7 @@ public class Skeleton3D : Node3D
     public void SetBonePose(int bone, Transform3D pose)
     {
         EnsureBones();
-        pose.Decompose(out _posePosition[bone], out _poseRotation[bone], out _poseScale[bone]);
+        pose.Decompose(out _pose.Positions[bone], out _pose.Rotations[bone], out _pose.Scales[bone]);
         PoseChanged();
     }
 
@@ -196,9 +192,8 @@ public class Skeleton3D : Node3D
     public void ResetBonePoses()
     {
         EnsureBones();
-        for (var i = 0; i < _names.Length; i++)
-            _rests[i].Decompose(out _posePosition[i], out _poseRotation[i], out _poseScale[i]);
-        PoseChanged();
+        _pose.Reset();
+        QueueUpdate();
     }
 
     /// <summary>The bone's posed transform in skeleton space (Godot's <c>get_bone_global_pose</c>).</summary>
@@ -208,26 +203,19 @@ public class Skeleton3D : Node3D
     public Transform3D GetBoneGlobalRest(int bone)
     {
         EnsureBones();
-        var global = _rests[bone];
-        for (var parent = _parents[bone]; parent >= 0; parent = _parents[parent])
-            global = _rests[parent] * global;
-        return global;
+        return _pose.GlobalRestOf(bone);
     }
 
     /// <summary>The bone's posed transform in skeleton space as a row-vector matrix.</summary>
-    internal Matrix4x4 GetBoneGlobalPoseMatrix(int bone)
-    {
-        EnsureGlobals();
-        return _global[bone];
-    }
+    internal Matrix4x4 GetBoneGlobalPoseMatrix(int bone) => Pose.Globals[bone];
 
-    /// <summary>Every bone's posed skeleton-space matrix (valid until the pose changes).</summary>
-    internal ReadOnlySpan<Matrix4x4> GlobalPoses
+    /// <summary>The bones and how they stand, once everything that waits is worked out.</summary>
+    internal SkeletonPose Pose
     {
         get
         {
-            EnsureGlobals();
-            return _global;
+            EnsureBones();
+            return _pose;
         }
     }
 
@@ -257,8 +245,12 @@ public class Skeleton3D : Node3D
 
     private void PoseChanged()
     {
-        _globalDirty = true;
-        PoseVersion++;
+        _pose.Changed();
+        QueueUpdate();
+    }
+
+    private void QueueUpdate()
+    {
         if (_updateQueued)
             return;
         _updateQueued = true;
@@ -267,8 +259,8 @@ public class Skeleton3D : Node3D
 
     // ── Poses asked for by animation players (#366) ─────────────────────────────
 
-    /// <summary>The pose arrays as they are, for a <see cref="SkeletonPoser"/>.</summary>
-    internal (Vector3[] Positions, Quaternion[] Rotations, Vector3[] Scales) PoseBones => (_posePosition, _poseRotation, _poseScale);
+    /// <summary>The pose as it is, for those that work out what waits.</summary>
+    internal SkeletonPose UnfinishedPose => _pose;
 
     /// <summary><paramref name="poser"/> writes the pose when it is read, or at the end of the frame's process; at once outside a tree.</summary>
     internal void PoseRequested(SkeletonPoser poser)
@@ -324,7 +316,8 @@ public class Skeleton3D : Node3D
             _waitingIk[i].SolveBones(this);
         Array.Clear(_waitingIk, 0, _ikCount);
         _ikCount = 0;
-        SolveGlobals();
+        _poseQueue = null;
+        _pose.SolveGlobals();
     }
 
     /// <summary>
@@ -334,11 +327,11 @@ public class Skeleton3D : Node3D
     internal void SolveChain(ReadOnlySpan<int> chain, int first)
     {
         for (var c = first; c < chain.Length; c++)
-            SolveGlobal(chain[c]);
+            _pose.SolveGlobal(chain[c]);
     }
 
     /// <summary>A bone's matrix as last solved, whether or not the pose changed since.</summary>
-    internal ref readonly Matrix4x4 SolvedGlobal(int bone) => ref _global[bone];
+    internal ref readonly Matrix4x4 SolvedGlobal(int bone) => ref _pose.SolvedGlobal(bone);
 
     /// <summary>Has a requested pose worked out now, with all others of the tree.</summary>
     internal void FinishPose() => _poseQueue?.Run();
@@ -352,7 +345,7 @@ public class Skeleton3D : Node3D
     internal (Vector3[] Positions, Quaternion[] Rotations) OpenPose()
     {
         EnsureBones();
-        return (_posePosition, _poseRotation);
+        return (_pose.Positions, _pose.Rotations);
     }
 
     internal void PoseWritten() => PoseChanged();
@@ -370,35 +363,11 @@ public class Skeleton3D : Node3D
     private void FlushPose()
     {
         _updateQueued = false;
-        EnsureGlobals();
+        _ = Pose.Globals;
         var attachments = _attachments;
         for (var i = 0; i < attachments.Count; i++)
             attachments[i].Follow(this);
         SkeletonUpdated?.Invoke();
-    }
-
-    private void EnsureGlobals()
-    {
-        EnsureBones();
-        if (_globalDirty)
-            SolveGlobals();
-    }
-
-    /// <summary>Works out the bones' skeleton-space matrices from the pose. On any thread, while no other uses the skeleton.</summary>
-    internal void SolveGlobals()
-    {
-        _poseQueue = null;
-        _globalDirty = false;
-        for (var i = 0; i < _names.Length; i++)
-            SolveGlobal(i);
-    }
-
-    private void SolveGlobal(int bone)
-    {
-        var local = Matrix4x4.CreateScale(_poseScale[bone]) * Matrix4x4.CreateFromQuaternion(_poseRotation[bone]);
-        local.Translation = _posePosition[bone];
-        var parent = _parents[bone];
-        _global[bone] = parent >= 0 ? local * _global[parent] : local;
     }
 
     // Sizes the pose arrays to the bones (after the bone arrays were assigned) and resets the poses to the rests.
@@ -429,13 +398,7 @@ public class Skeleton3D : Node3D
             }
         }
 
-        _posePosition = new Vector3[count];
-        _poseRotation = new Quaternion[count];
-        _poseScale = new Vector3[count];
-        _global = new Matrix4x4[count];
-        for (var i = 0; i < count; i++)
-            _rests[i].Decompose(out _posePosition[i], out _poseRotation[i], out _poseScale[i]);
-        BonesVersion++;
-        PoseChanged();
+        _pose.SetBones(_names, _parents, _rests);
+        QueueUpdate();
     }
 }

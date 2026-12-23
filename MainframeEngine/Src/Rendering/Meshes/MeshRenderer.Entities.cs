@@ -10,6 +10,8 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         look.Changed = false;
         var ready = look.Ready;
         look.Ready = Resolve(look);
+        if (look.Ready && !look.Owner.IsNull)
+            SyncSkin(look);
         look.Changed |= look.Ready != ready;
     }
 
@@ -22,9 +24,33 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
             Release(look);
     }
 
+    void IEntityLooks.Skin(EntityLook look)
+    {
+        if (look.Skin is not { } skin || look.Pose is not { JointCount: > 0 } pose)
+            return;
+        skin.Pose = pose;
+        if (skin.DoneVersion == pose.Version && skin.DoneFrames >= 2) // this frame's vertices and those of the last are the same: they stay
+            skin.LastFrame = CurrentFrame >> 16;
+        else
+            _skinner!.Queue(skin, CurrentFrame);
+    }
+
+    // The vertices of an entity's own that its skeleton moves.
+    private void SyncSkin(EntityLook look)
+    {
+        var mesh = look.Gpu!;
+        var skin = look.Skin ??= (_skinner ??= new MeshSkinner(_ctx)).Create(mesh, _nextMeshId++);
+        look.Pose ??= new SkinState();
+        if (skin.SourceGeneration == mesh.Generation)
+            return;
+        skin.SourceGeneration = mesh.Generation;
+        skin.View.SyncFromSource();
+        skin.DoneVersion = -1;
+    }
+
     private RenderSet AddSet(EntityLook look, bool mirrored)
     {
-        var set = AcquireSet(look.Gpu!, look.Materials, look.Extras, mirrored);
+        var set = AcquireSet(look.Skin?.View ?? look.Gpu!, look.Materials, look.Extras, mirrored);
         if (mirrored)
             look.MirroredSet = set;
         else
@@ -101,6 +127,9 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         ReleaseSets(look);
         ReleaseMaterials(look.Materials, look.Extras);
         (look.Materials, look.Extras) = ([], []);
+        if (look.Skin is { } skin)
+            _skinner?.Release(skin);
+        look.Skin = null;
         if (look.Gpu is { } gpu)
             ReleaseMesh(gpu);
         look.Gpu = null;
