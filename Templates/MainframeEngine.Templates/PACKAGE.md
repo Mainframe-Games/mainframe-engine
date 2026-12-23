@@ -10,10 +10,10 @@ dotnet run --project MyGame/MyGame.Desktop
 
 `mfgame` creates:
 
-- `MyGame/`, a class library for your node types (start from `Src/Spinner.cs`);
+- `MyGame/`, a class library for your components and systems (start from `Src/Game.cs`);
 - `MyGame.Desktop/`, the executable that runs the project with `GameHost`;
-- `project.mfproj`, which holds the main scene, window, physics, input actions and autoloads;
-- `Assets/`, with a sample scene.
+- `project.mfproj`, which holds the window, physics and input actions;
+- `Assets/`, with the icon, audio buses and a sample shader.
 
 The game references the [`MainframeEngine`](https://www.nuget.org/packages/MainframeEngine) package of the same
 version as this template package; `--engine-version` picks another release. The optional Mainframe Editor (on

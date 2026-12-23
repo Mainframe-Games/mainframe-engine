@@ -1,21 +1,28 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace MyGame;
 
-/// <summary>
-/// A sample node: a mesh that spins. [Export] properties are saved in scenes and shown in the editor's inspector;
-/// the "spin_faster"/"spin_slower" actions come from the input map in project.mfproj.
-/// </summary>
-public class Spinner : MeshInstance3D
+/// <summary>A component: data only. An entity that has it turns, because <see cref="SpinSystems"/> says so.</summary>
+public struct Spinner
 {
-    /// <summary>Rotation speed around Y, in degrees per second.</summary>
-    [Export(Range = "-360,360,1")]
-    public float DegreesPerSecond { get; set; } = 45f;
+    /// <summary>Speed around Y, in degrees per second.</summary>
+    public float DegreesPerSecond;
+}
 
-    protected override void OnProcess(in GameTime gameTime)
+/// <summary>What the game does with spinners, each frame. Parameters say what a system reads (in, Res) and writes (ref, ResMut).</summary>
+public static partial class SpinSystems
+{
+    /// <summary>The "spin_faster" and "spin_slower" actions come from the input map in project.mfproj.</summary>
+    [System]
+    private static void Steer(ref Spinner spinner, Res<InputState> input, Res<ScheduleTime> time) =>
+        spinner.DegreesPerSecond += input.Value.GetAxis("spin_slower", "spin_faster") * 90f * time.Value.Delta;
+
+    [System, After(typeof(SpinSystems), nameof(Steer))]
+    private static void Spin(ref LocalTransform transform, in Spinner spinner, Res<ScheduleTime> time)
     {
-        DegreesPerSecond += Input.GetAxis("spin_slower", "spin_faster") * 90f * gameTime.DeltaTime;
-        RotationDegrees += new Vector3(0, DegreesPerSecond * gameTime.DeltaTime, 0);
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(spinner.DegreesPerSecond * time.Value.Delta));
+        transform.Rotation = Quaternion.Normalize(turn * transform.Rotation);
     }
 }

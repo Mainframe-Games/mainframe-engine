@@ -174,7 +174,7 @@ public sealed class ExportPlanAndValidationTests : IDisposable
         _game.Settings.MainScene = "Assets/Scenes/Nope.mfscene";
         Assert.Equal(["no-desktop-project", "main-scene"], Codes(Validate(ExportPreset.Create("L", ExportPlatform.Linux)), ExportIssueSeverity.Error));
         _game.Settings.MainScene = null;
-        Assert.Contains("main-scene", Codes(Validate(ExportPreset.Create("L", ExportPlatform.Linux)), ExportIssueSeverity.Error));
+        Assert.DoesNotContain("main-scene", Codes(Validate(ExportPreset.Create("L", ExportPlatform.Linux)), ExportIssueSeverity.Error)); // a game of systems has none
         _game.Settings.MainScene = "scn_aaaaaaaaaaaa"; // a UID resolves through the asset database
         Assert.DoesNotContain("main-scene", Codes(Validate(ExportPreset.Create("L", ExportPlatform.Linux)), ExportIssueSeverity.Error));
     }
