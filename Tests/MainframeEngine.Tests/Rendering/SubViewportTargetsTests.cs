@@ -12,11 +12,10 @@ public sealed class SubViewportTargetsTests
         // draws must not keep the view's nodes (game code's, in the editor) alive past a code reload.
         var compositor = (SubViewportCompositor)RuntimeHelpers.GetUninitializedObject(typeof(SubViewportCompositor));
         var targets = new SubViewportTargets(null!, compositor, "view");
-        var node = new MeshInstance3D();
         targets.Draws.Opaque.Add(0, new MeshDrawItem { Count = 1 });
         targets.Draws.Transparent.Add(0, new MeshDrawItem { Count = 1 });
         targets.Draws.World = new RenderWorld();
-        targets.Draws.Casters.Add(0, new ShadowCasterItem { Node = node });
+        targets.Draws.Casters.Add(0, new ShadowCasterItem { ObjectId = 1 });
 
         targets.Dispose();
 
@@ -24,6 +23,5 @@ public sealed class SubViewportTargetsTests
         Assert.Equal(0, targets.Draws.Transparent.Count);
         Assert.Equal(0, targets.Draws.Casters.Count);
         Assert.Null(targets.Draws.World);
-        node.Free();
     }
 }

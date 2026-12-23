@@ -55,8 +55,8 @@ internal sealed unsafe partial class MeshRenderer
 
     private static float NearPlane(ICamera camera) => camera is PerspectiveCamera perspective ? perspective.Near : 0f;
 
-    // One visible node: every texture its surfaces' materials sample, at the node's distance (Prepare, after culling).
-    private void RequestTextures(GeometryInstance3D node, MeshGpu mesh, MaterialGpu?[] materials, in Matrix4x4 model, in Aabb bounds,
+    // One visible instance (node: null for an entity's): every texture its surfaces' materials sample, at the node's distance (Prepare, after culling).
+    private void RequestTextures(GeometryInstance3D? node, MeshGpu mesh, MaterialGpu?[] materials, in Matrix4x4 model, in Aabb bounds,
         Vector3 cameraPosition, float pixelScale, bool perspective, float near)
     {
         var distance = TextureMipRequest.LookaheadDistance(LodSelection.Distance(cameraPosition, bounds), near, TextureRequestSpeed);
@@ -115,7 +115,7 @@ internal sealed unsafe partial class MeshRenderer
     // A terrain chunk asks for each layer painted on it (its terrain's layer mask; tiles sharing the material, ADR 0296,
     // ask into the same arrays); another mesh with a splat material asks for layer 0 (what it shows without a terrain)
     // or, under a terrain, every layer.
-    private static void RequestLayers(TerrainSplatArrays arrays, TerrainSplatMaterial3D material, Terrain3D? terrain, GeometryInstance3D node,
+    private static void RequestLayers(TerrainSplatArrays arrays, TerrainSplatMaterial3D material, Terrain3D? terrain, GeometryInstance3D? node,
         float distance, float pixelsPerMetre, ulong frame)
     {
         var data = terrain?.Data;

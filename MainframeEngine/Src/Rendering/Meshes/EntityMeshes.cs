@@ -1,0 +1,429 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
+
+namespace MainframeEngine;
+
+/// <summary>A mesh with the materials that entities draw it with (<see cref="MeshInstance"/>), shared by all that look alike.</summary>
+internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Material> material, ResourceHandle<Material> overlay)
+{
+    public readonly ResourceHandle<Mesh> Mesh = mesh;
+    public readonly ResourceHandle<Material> Material = material;
+    public readonly ResourceHandle<Material> Overlay = overlay;
+
+    /// <summary>Entities that have it.</summary>
+    public int Users;
+
+    /// <summary>The mesh and materials are on the GPU, and there is something to draw.</summary>
+    public bool Ready;
+
+    /// <summary>The last <see cref="IEntityLooks.Update"/> changed something the instances' columns depend on.</summary>
+    public bool Changed;
+
+    /// <summary>The mesh's bounds, place and generation, while <see cref="Ready"/>.</summary>
+    public Aabb Bounds;
+    public int MeshSlot;
+    public int MeshGeneration;
+
+    // The renderer's.
+    public Mesh? ResolvedMesh;
+    public Material? ResolvedMaterial;
+    public Material? ResolvedOverlay;
+    public int ResolvedGeneration = -1;
+    public int ResolvedChainGeneration;
+    public MeshGpu? Gpu;
+    public MaterialGpu?[] Materials = [];
+    public MeshExtraPass[] Extras = [];
+    public RenderSet? Set;
+    public RenderSet? MirroredSet;
+}
+
+/// <summary>What <see cref="EntityMeshes"/> needs of the renderer.</summary>
+internal interface IEntityLooks
+{
+    /// <summary>Brings a look's GPU resources up to date.</summary>
+    void Update(EntityLook look);
+
+    /// <summary>The place of the look's <see cref="RenderSet"/>, while it is <see cref="EntityLook.Ready"/>.</summary>
+    int SetOf(EntityLook look, bool mirrored);
+
+    /// <summary>No entity has the look any more.</summary>
+    void Release(EntityLook look);
+}
+
+/// <summary>
+/// The <see cref="MeshInstance"/>s of a tree's entities in the <see cref="RenderWorld"/> (ADR 0350): one row each, as nodes have. Once a frame
+/// <see cref="Extract"/> goes over the chunks somebody wrote since the last one; what only moved is written on the job workers.
+/// </summary>
+internal sealed class EntityMeshes : IJobChunk
+{
+    /// <summary>Set in the object id of an entity's instance; the rest is its <see cref="Entity.Index"/>.</summary>
+    public const uint ObjectIdBit = 1u << 31;
+
+    private const int RowsPerSlice = 512;
+    private const int RowsForJobs = 1024; // fewer are written before a sleeping worker would have started
+
+    private static readonly ProfilerMarker ExtractMarker = new("Entity meshes extract", ProfilerCategory.Render);
+
+    private readonly World _world;
+    private readonly Query _query;
+    private readonly Dictionary<(ResourceHandle<Mesh> Mesh, ResourceHandle<Material> Material, ResourceHandle<Material> Overlay), EntityLook> _looks = [];
+    private readonly List<EntityLook> _unused = [];
+    private readonly Stack<int> _free = new();
+    private Row[] _rows = new Row[256];
+    private GlobalTransform[] _places = new GlobalTransform[256]; // by slot: where the row was written, apart so that finding what moved reads little
+    private int _slotCount;
+    private int _count;
+    private Slice[] _slices = [];
+    private int _sliceCount;
+    private World3D? _world3D;
+    private IEntityLooks? _renderer;
+    private RenderWorld? _render;
+    private WorldCell _origin;
+    private uint _lastRun;
+    private uint _frame;
+    private bool _moves;
+
+    /// <summary>What the render world was last told of an entity.</summary>
+    private struct Row
+    {
+        public Entity Owner;
+        public Entity Render;
+        public EntityLook? Look;
+        public MeshInstance Given;
+        public VisibilityRange Range;
+
+        /// <summary>The columns say it is drawn.</summary>
+        public bool Shown;
+
+        /// <summary>Shown since the last write of its matrix: it starts at rest.</summary>
+        public bool Fresh;
+
+        /// <summary>Its bounds or range have to be written also when it did not move.</summary>
+        public bool Dirty;
+
+        public bool Mirrored;
+    }
+
+    private sealed class Slice
+    {
+        public ChunkView Chunk;
+        public readonly List<Entity> Strays = [];
+        public readonly List<int> Turned = []; // slots whose matrix began or ceased to mirror
+    }
+
+    public EntityMeshes(World world)
+    {
+        _world = world;
+        _query = world.Query<MeshInstance, LocalTransform>();
+        world.AdvanceChangeTick(); // the tick before the first run is one that something can be newer than
+    }
+
+    /// <summary>Entities with a row in the render world.</summary>
+    public int Count => _count;
+
+    /// <summary>Whether there is something to draw, or to take away.</summary>
+    public bool Any
+    {
+        get
+        {
+            if (_count > 0)
+                return true;
+            foreach (var chunk in _query)
+                return chunk.Count > 0;
+            return false;
+        }
+    }
+
+    /// <summary>Has <paramref name="world3D"/> draw the entities.</summary>
+    public void ShowIn(World3D world3D)
+    {
+        if (ReferenceEquals(_world3D, world3D))
+            return;
+        Clear();
+        _world3D = world3D;
+        world3D.EntityMeshes = this;
+    }
+
+    /// <summary>The range of the entity in place <paramref name="slot"/>.</summary>
+    public ref readonly VisibilityRange RangeAt(int slot) => ref _rows[slot].Range;
+
+    /// <summary>
+    /// Writes to <paramref name="render"/> what changed since the last call. <paramref name="moves"/>: the world was drawn in the frame before, so
+    /// a different matrix is motion.
+    /// </summary>
+    public void Extract(IEntityLooks renderer, RenderWorld render, WorldCell origin, uint frame, bool moves, JobScheduler? jobs = null)
+    {
+        using var scope = ExtractMarker.Auto();
+        if (!ReferenceEquals(_renderer, renderer) || !ReferenceEquals(_render, render))
+        {
+            TakeAll();
+            (_renderer, _render) = (renderer, render);
+        }
+
+        (_frame, _moves) = (frame, moves);
+        var all = origin != _origin;
+        _origin = origin;
+        var looksChanged = false;
+        foreach (var look in _looks.Values)
+        {
+            renderer.Update(look);
+            looksChanged |= look.Changed;
+        }
+
+        var rows = 0;
+        var written = 0;
+        _sliceCount = 0;
+        foreach (var chunk in _query)
+        {
+            rows += chunk.Count;
+            var settings = looksChanged || chunk.HasChanged<MeshInstance>(_lastRun) || (chunk.Has<VisibilityRange>() && chunk.HasChanged<VisibilityRange>(_lastRun));
+            if (settings)
+                Check(chunk);
+            else if (!all && !(chunk.Has<GlobalTransform>() ? chunk.HasChanged<GlobalTransform>(_lastRun) : chunk.HasChanged<LocalTransform>(_lastRun))
+                && !(chunk.Has<WorldCell>() && chunk.HasChanged<WorldCell>(_lastRun)))
+                continue;
+
+            for (var first = 0; first < chunk.Count; first += RowsPerSlice)
+                AddSlice(chunk.Slice(first, Math.Min(RowsPerSlice, chunk.Count - first)));
+            written += chunk.Count;
+        }
+
+        if (rows != _count) // every row has a place of its own now, so the rest are of entities that are gone
+            TakeBack();
+        if (written >= RowsForJobs)
+            (jobs ?? Jobs.Shared).Schedule(_sliceCount, this, default, ExtractMarker).Complete();
+        else
+            for (var i = 0; i < _sliceCount; i++)
+                WriteSlice(_slices[i]);
+
+        for (var i = 0; i < _sliceCount; i++)
+        {
+            var slice = _slices[i];
+            foreach (var slot in slice.Turned)
+                Describe(ref _rows[slot]);
+            slice.Turned.Clear();
+            render.AddStrays(slice.Strays);
+            slice.Strays.Clear();
+            slice.Chunk = default;
+        }
+
+        if (_sliceCount > 0)
+            render.OnWritten();
+        ReleaseUnused();
+        _lastRun = _world.ChangeTick;
+        _world.AdvanceChangeTick();
+    }
+
+    /// <summary>Takes everything out of the render world and lets go of the looks.</summary>
+    public void Clear()
+    {
+        TakeAll();
+        if (_world3D is not null)
+            _world3D.EntityMeshes = null;
+        (_world3D, _renderer, _render) = (null, null, null);
+    }
+
+    private void AddSlice(in ChunkView chunk)
+    {
+        if (_sliceCount == _slices.Length)
+            Array.Resize(ref _slices, Math.Max(16, _slices.Length * 2));
+        (_slices[_sliceCount++] ??= new Slice()).Chunk = chunk;
+    }
+
+    // Gives new entities a row, and reads the settings of the others again where they changed.
+    private void Check(in ChunkView chunk)
+    {
+        var entities = chunk.Entities;
+        var instances = chunk.ReadColumn<MeshInstance>();
+        var ranges = chunk.Has<VisibilityRange>() ? chunk.ReadColumn<VisibilityRange>() : default;
+        for (var i = 0; i < instances.Length; i++)
+        {
+            ref readonly var instance = ref instances[i];
+            var slot = instance.Slot - 1;
+            var known = slot >= 0 && slot < _slotCount && _rows[slot].Owner == entities[i];
+            if (!known)
+            {
+                slot = Add(entities[i]);
+                chunk.Column<MeshInstance>()[i].Slot = slot + 1;
+            }
+
+            ref var row = ref _rows[slot];
+            var range = ranges.IsEmpty ? default : ranges[i];
+            if (known && !row.Look!.Changed && Same(row.Given, instance) && Same(row.Range, range))
+                continue;
+            var look = row.Look;
+            if (look is null || look.Mesh != instance.Mesh || look.Material != instance.Material || look.Overlay != instance.Overlay)
+            {
+                row.Look = Take(instance);
+                if (look is not null)
+                    Leave(look);
+            }
+
+            row.Given = instance;
+            row.Range = range;
+            row.Dirty = true;
+            Describe(ref row);
+        }
+    }
+
+    private int Add(Entity entity)
+    {
+        if (!_free.TryPop(out var slot))
+        {
+            slot = _slotCount++;
+            if (slot == _rows.Length)
+            {
+                Array.Resize(ref _rows, _rows.Length * 2);
+                Array.Resize(ref _places, _rows.Length);
+            }
+        }
+
+        _rows[slot] = new Row { Owner = entity, Render = _render!.AddEntity(slot, ObjectIdBit | (uint)entity.Index) };
+        _count++;
+        return slot;
+    }
+
+    private void Remove(int slot)
+    {
+        ref var row = ref _rows[slot];
+        _render!.RemoveEntity(row.Render);
+        Leave(row.Look!);
+        row = default;
+        _free.Push(slot);
+        _count--;
+    }
+
+    private void TakeBack()
+    {
+        for (var slot = 0; slot < _slotCount; slot++)
+        {
+            var owner = _rows[slot].Owner;
+            if (owner != Entity.Null && !(_world.TryGet<MeshInstance>(owner, out var instance) && instance.Slot == slot + 1 && _world.Has<LocalTransform>(owner)))
+                Remove(slot);
+        }
+    }
+
+    private void TakeAll()
+    {
+        for (var slot = 0; slot < _slotCount; slot++)
+            if (_rows[slot].Owner != Entity.Null)
+                Remove(slot);
+        ReleaseUnused();
+        _free.Clear();
+        _slotCount = 0;
+        _lastRun = 0;
+    }
+
+    private EntityLook Take(in MeshInstance instance)
+    {
+        var key = (instance.Mesh, instance.Material, instance.Overlay);
+        if (!_looks.TryGetValue(key, out var look))
+        {
+            look = new EntityLook(instance.Mesh, instance.Material, instance.Overlay);
+            _looks.Add(key, look);
+            _renderer!.Update(look);
+            look.Changed = false; // for those that have had it before, and there are none
+        }
+
+        look.Users++;
+        return look;
+    }
+
+    private void Leave(EntityLook look)
+    {
+        if (--look.Users == 0)
+            _unused.Add(look);
+    }
+
+    // At the end of the frame's extraction: another entity may have taken the look since.
+    private void ReleaseUnused()
+    {
+        foreach (var look in _unused)
+        {
+            if (look.Users > 0 || !_looks.Remove((look.Mesh, look.Material, look.Overlay)))
+                continue;
+            _renderer!.Release(look);
+        }
+
+        _unused.Clear();
+    }
+
+    // What the culling knows of an instance besides where it is.
+    private void Describe(ref Row row)
+    {
+        ref var instance = ref _render!.Instance(row.Render);
+        var look = row.Look!;
+        var shown = row.Given.Visible && look.Ready;
+        row.Fresh |= shown && !row.Shown;
+        row.Shown = shown;
+        if (!shown)
+        {
+            instance.Flags = RenderInstanceFlags.None;
+            return;
+        }
+
+        var flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
+        if (row.Given.CastsShadows)
+            flags |= RenderInstanceFlags.CastsShadows;
+        if (row.Mirrored)
+            flags |= RenderInstanceFlags.Mirrored;
+        if (row.Range.Begin > 0f || row.Range.End > 0f)
+            flags |= RenderInstanceFlags.HasRange;
+        if (row.Range.Fades)
+            flags |= RenderInstanceFlags.Fades;
+        instance.Mesh = look.MeshSlot;
+        instance.MeshGeneration = look.MeshGeneration;
+        instance.Set = _renderer!.SetOf(look, row.Mirrored);
+        instance.CasterLod = row.Given.ShadowCasterLod;
+        instance.Flags = flags;
+    }
+
+    void IJobChunk.Execute(int chunk, int thread) => WriteSlice(_slices[chunk]);
+
+    // Where the instances of a slice are.
+    private void WriteSlice(Slice slice)
+    {
+        var chunk = slice.Chunk;
+        var instances = chunk.ReadColumn<MeshInstance>();
+        var globals = chunk.Has<GlobalTransform>() ? chunk.ReadColumn<GlobalTransform>() : default;
+        var locals = chunk.ReadColumn<LocalTransform>();
+        var cells = chunk.Has<WorldCell>() ? chunk.ReadColumn<WorldCell>() : default;
+        var render = _render!;
+        for (var i = 0; i < instances.Length; i++)
+        {
+            var slot = instances[i].Slot - 1;
+            var place = globals.IsEmpty ? GlobalTransform.From(locals[i]) : globals[i];
+            if (!cells.IsEmpty)
+            {
+                var offset = cells[i].RelativeTo(_origin);
+                (place.Row0.W, place.Row1.W, place.Row2.W) = (place.Row0.W + offset.X, place.Row1.W + offset.Y, place.Row2.W + offset.Z);
+            }
+
+            ref var row = ref _rows[slot];
+            if (!row.Shown || (!row.Dirty && !row.Fresh && _places[slot] == place))
+                continue;
+            _places[slot] = place;
+            var model = Matrix4x4.Transpose(new Matrix4x4(
+                place.Row0.X, place.Row0.Y, place.Row0.Z, place.Row0.W,
+                place.Row1.X, place.Row1.Y, place.Row1.Z, place.Row1.W,
+                place.Row2.X, place.Row2.Y, place.Row2.Z, place.Row2.W,
+                0f, 0f, 0f, 1f));
+            var range = row.Range.ToRenderRange();
+            range.LodBias = row.Given.LodBias;
+            range.MaxScale = LodSelection.MaxScale(model);
+            if (render.Write(row.Render, model, row.Look!.Bounds.Transform(model), range, _frame, _moves && !row.Fresh))
+                slice.Strays.Add(row.Render);
+            row.Dirty = row.Fresh = false;
+            var mirrored = MeshRenderer.IsMirrored(model);
+            if (mirrored == row.Mirrored)
+                continue;
+            row.Mirrored = mirrored;
+            slice.Turned.Add(slot);
+        }
+    }
+
+    private static bool Same<T>(in T a, in T b)
+        where T : unmanaged =>
+        MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in a)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in b)));
+}

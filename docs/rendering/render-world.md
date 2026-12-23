@@ -10,7 +10,7 @@ ADR 0325). Game code does not see it: nodes work as before.
 
 ## How it works
 
-Each `World3D` has a `RenderWorld` with one entity per `GeometryInstance3D` in its tree:
+Each `World3D` has a `RenderWorld` with one entity per `GeometryInstance3D` in its tree, and one per [mesh of an entity](#entities):
 
 | Component | Holds |
 |---|---|
@@ -39,6 +39,31 @@ flowchart LR
 - **Nodes without anything to draw yet** (no mesh, an empty mesh, a load that is still pacing its GPU uploads) stay on the list.
 
 A view draws the same instances as when every node is asked, in another order.
+
+## Entities
+
+An entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) is drawn with a `MeshInstance` and a `LocalTransform`, in the world of the tree's root
+([ADR 0350](../../memory/decisions/0350-meshes-of-entities.md)):
+
+```csharp
+var crate = ResourceHandle.Of<Mesh>(new BoxMesh());
+var wood = ResourceHandle.Of<Material>(new StandardMaterial3D { AlbedoTexture = planks });
+var entity = world.Spawn(new LocalTransform(place), default(GlobalTransform), new MeshInstance(crate, wood));
+
+world.Get<MeshInstance>(entity).Visible = false;                         // hidden, its shadow too
+world.Add(entity, new VisibilityRange(0f, 80f) { EndMargin = 5f });      // fades out around 80 m
+```
+
+- **It needs a `GlobalTransform`** to have a `Parent`, or to be drawn between two physics steps when it is a body.
+- **`EntityMeshes` reads the game's world once a frame**, before the first view, and only chunks whose [change ticks](../engine/ecs.md#change-ticks) are new.
+  Instances that only moved are written on the job workers.
+- **Entities with the same mesh, material and overlay share an `EntityLook`**: the GPU resources and the set they are drawn with. They are in one batch
+  with nodes that look the same.
+- **100,000 of them** cost nothing while they stand still, 0.5 ms when 1,000 spread over all of them moved and 8 ms when all did, on a 4-core cloud machine
+  (reading as many nodes takes 14 ms there).
+- **Picking** returns it in `PickResult.Entity`.
+- **Not yet:** skeletons (a skinned mesh is drawn in its bind pose), multimeshes, sprites and labels, and the light probe baker does not see entities.
+  A mesh that changes every frame has all entities compared again, about a millisecond for 100,000.
 
 ## Areas
 
@@ -146,6 +171,9 @@ The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
 
 - `RenderExtractionTests.RenderExtractionMatchesNodePath` (render tests): 300 instances of every kind, 12 random changes a frame
   for 240 frames; the instances drawn in the view and in four shadow passes compared every frame.
+- `EntityMeshesTests` (unit tests): what of an entity reaches the columns, and 5,000 moving ones on three workers. `EntityLightingTests` (render tests) compares
+  scenes with their nodes turned into entities ([how to run any test that way](lights-of-entities.md#tests)).
+- `EntityMeshBenchmarks`: 100,000 meshes of entities, still, 1,000 moved and all moved, 0 B.
 - `RenderCullingTests` (unit tests): 9,000 rows on 0, 1, 3 and 7 workers against a plain loop, and the same places on any number;
   again in a 1.2 km world with areas, while instances move and leave.
 - `CellCullBenchmarks`: 100,000 instances in 1,600 cells: a view, a shadow pass, and a view after 1,000 moved, 0 B.

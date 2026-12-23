@@ -85,6 +85,10 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>One more than the highest <see cref="Entity.Index"/> used so far.</summary>
     internal int IndexCount => _recordCount;
 
+    /// <summary>The living entity with this <see cref="Entity.Index"/>, or null.</summary>
+    internal Entity EntityAt(int index) =>
+        (uint)index < (uint)_recordCount && _records[index].Chunk is not null ? new Entity(index, _records[index].Generation) : Entity.Null;
+
     /// <summary>
     /// The change tick before the last physics step wrote what it moved; 0 without bodies. Chunks whose <see cref="BodyVelocity3D"/> is newer
     /// have some that are between two steps, <see cref="StepFraction"/> of the way.

@@ -486,7 +486,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         _particles?.Simulator.BeginViews(); // ADR 0303: GPU emitters write instances only where a view sees them
         if (camera is not null)
             _particles?.Simulator.AddView(world, camera);
-        if (world.GeometryList.Count > 0 && camera is not null)
+        if (world.HasGeometry && camera is not null)
             Meshes!.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
         if (world.LabelList.Count > 0)
             Text3D?.Prepare(world); // ADR 0258: glyph runs and atlas pages before the frame records
@@ -505,7 +505,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             SelectLights(sub.World3D, subCamera);
             if (subCamera is not null && ShouldRender(sub))
                 _particles?.Simulator.AddView(sub.World3D, subCamera);
-            if (sub.World3D.GeometryList.Count > 0 && subCamera is not null)
+            if (sub.World3D.HasGeometry && subCamera is not null)
                 Meshes!.Prepare(EnsureTargets(sub).Draws, sub.World3D, subCamera, collectCasters: ReferenceEquals(sub, _shadowView), Extent(sub).Height);
             if (sub.World3D.LabelList.Count > 0)
                 Text3D?.Prepare(sub.World3D);
@@ -661,7 +661,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // has nothing to shadow; then the first rendering sub-viewport that asks for them (SubViewport.Shadows) gets them.
     private SubViewport? FindShadowView(SceneViewport root)
     {
-        if (!ShadowsEnabled || root.World3D.VisualList.Count > 0)
+        if (!ShadowsEnabled || root.World3D.HasVisuals)
             return null;
         foreach (var sub in _subViewports)
             if (sub.Shadows && ShouldRender(sub))
@@ -682,7 +682,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         ArgumentNullException.ThrowIfNull(viewport);
         if (Vulkan is not { FrameStarted: true } vk)
             return;
-        if (viewport.World3D.VisualList.Count == 0 && ReferenceEquals(viewport, _root) && _shadowView is { IsInsideTree: true } sub)
+        if (!viewport.World3D.HasVisuals && ReferenceEquals(viewport, _root) && _shadowView is { IsInsideTree: true } sub)
         {
             if (RenderShadows(vk, sub, sub.World3D, GetRenderCamera(sub, Extent(sub)), EnsureTargets(sub).Draws))
                 _shadowViewRenderedFrame = vk.FrameNumber;
@@ -695,7 +695,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // Records the shadow maps for world as seen by camera (view's); false when there was nothing to do.
     private bool RenderShadows(IVulkanContext vk, SceneViewport view, World3D world, ICamera? camera, MeshViewDraws draws)
     {
-        if (world.VisualList.Count == 0 || Shadows is not { } shadows)
+        if (!world.HasVisuals || Shadows is not { } shadows)
             return false;
 
         // The view's camera may lower the quality (issue #303); the shadow system changes only when the level does.
@@ -708,7 +708,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         EnsureResources(world);
         MeshRenderer? meshes = null;
-        if (world.GeometryList.Count > 0 && camera is not null)
+        if (world.HasGeometry && camera is not null)
         {
             meshes = Meshes!;
             meshes.Prepare(draws, world, camera, collectCasters: true); // no-op when PrepareFrame ran
@@ -866,7 +866,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             BindSkyLighting(frame, world, targets.Draws);
             frame.Begin(camera, world.Lights, shadows: ReferenceEquals(sub, _shadowView) && _shadowViewRenderedFrame == vk.FrameNumber,
                 directLights: sub.DebugView != RenderDebugView.IndirectLight);
-            meshes = world.GeometryList.Count > 0 ? Meshes : null;
+            meshes = world.HasGeometry ? Meshes : null;
             meshes?.Prepare(targets.Draws, world, camera, collectCasters: false, extent.Height);
         }
 
@@ -1155,7 +1155,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         BindSkyLighting(frame, world, _mainDraws);
         frame.Begin(camera!, world.Lights, shadows: true, MainDirectLights); // the scene pass rewrites the same data
         MeshRenderer? meshes = null;
-        if (world.GeometryList.Count > 0)
+        if (world.HasGeometry)
         {
             meshes = Meshes!;
             meshes.Prepare(_mainDraws, world, camera!, collectCasters: ShadowsEnabled); // no-op when PrepareFrame ran
@@ -1224,7 +1224,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             BindSkyLighting(vk.Frame, world, _mainDraws);
             vk.Frame.Begin(camera, world.Lights, shadows: true, !viewport.IsTreeRoot || MainDirectLights); // shared set 0: camera + lights, once per frame
             MeshRenderer? meshes = null;
-            if (world.GeometryList.Count > 0)
+            if (world.HasGeometry)
             {
                 meshes = Meshes!;
                 meshes.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled); // no-op when PrepareFrame ran

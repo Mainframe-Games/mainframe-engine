@@ -112,9 +112,9 @@ internal struct MeshDrawItem
 /// <summary>One surface of one shadow caster.</summary>
 internal struct ShadowCasterItem
 {
-    public GeometryInstance3D Node;
+    public uint ObjectId;
 
-    /// <summary>The node's model matrix for the view that collected the caster (billboards face its camera).</summary>
+    /// <summary>The model matrix for the view that collected the caster (billboards face its camera).</summary>
     public Matrix4x4 Model;
     public MeshGpu Mesh;
     public int Surface;
@@ -292,13 +292,13 @@ internal sealed class MeshViewDraws
         return ~SingleCount++;
     }
 
-    /// <summary>The node, model matrix and object ID of placed instance <paramref name="index"/> (tests).</summary>
-    public (GeometryInstance3D Node, Matrix4x4 Model, uint ObjectId) InstanceAt(int index)
+    /// <summary>The node (null for an entity's), model matrix and object ID of placed instance <paramref name="index"/> (tests).</summary>
+    public (GeometryInstance3D? Node, Matrix4x4 Model, uint ObjectId) InstanceAt(int index)
     {
         var row = Instances[index].Row;
         return row >= 0
-            ? (World!.NodeAt(Rows.Instance(row).Node), Rows.Model(row), Rows.Instance(row).ObjectId)
-            : (World!.NodeAt(Singles[~row].Node), Singles[~row].Model, Singles[~row].ObjectId);
+            ? (Rows.Instance(row).IsEntity ? null : World!.NodeAt(Rows.Instance(row).Node), Rows.Model(row), Rows.Instance(row).ObjectId)
+            : (Singles[~row].Node < 0 ? null : World!.NodeAt(Singles[~row].Node), Singles[~row].Model, Singles[~row].ObjectId);
     }
 
     public void AddShadowRun(in ShadowCasterRun run)
@@ -554,26 +554,45 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var chainGeneration = Material.ChainGeneration;
         var previous = node.GpuMaterials;
         var previousExtras = node.GpuExtraPasses;
-        var surfaces = gpuMesh.Surfaces.Length;
-        var resolved = new MaterialGpu?[surfaces];
-        for (var s = 0; s < resolved.Length; s++)
-        {
-            // ADR 0296: a splat material has one entry per terrain, each binding the terrain's own weight maps.
-            var material = node.GetRenderMaterial(mesh, s);
-            resolved[s] = AcquireMaterial(material, material is TerrainSplatMaterial3D && node is TerrainChunk3D chunk ? chunk.Terrain : null);
-        }
-
-        // Extra passes (Godot's material chains): each surface material's next passes, then the overlay and its next
-        // passes over every surface. Only on change, so the allocation is not per frame.
         var overlay = node.MaterialOverlay;
+        _surfaceMaterials.Clear();
+        for (var s = 0; s < gpuMesh.Surfaces.Length; s++)
+            _surfaceMaterials.Add(node.GetRenderMaterial(mesh, s));
+        var (resolved, extras) = AcquireMaterials(overlay, (node as TerrainChunk3D)?.Terrain);
+
+        ReleaseSet(node); // the set of the old materials
+        ReleaseMaterials(previous, previousExtras);
+        node.GpuMaterials = resolved;
+        node.GpuExtraPasses = extras;
+        node.ResolvedMeshGeneration = gpuMesh.Generation;
+        node.ResolvedOverride = node.MaterialOverride;
+        node.ResolvedOverlay = overlay;
+        node.ResolvedChainGeneration = chainGeneration;
+        node.ResolvedStamp = node.RenderStamp;
+    }
+
+    private readonly List<Material> _surfaceMaterials = [];
+
+    // The GPU materials of the surfaces in _surfaceMaterials, and the extra passes (Godot's material chains): each surface material's next
+    // passes, then the overlay and its next passes over every surface. Only on change, so the allocation is not per frame.
+    private (MaterialGpu?[] Materials, MeshExtraPass[] Extras) AcquireMaterials(Material? overlay, Terrain3D? terrain)
+    {
+        var surfaces = _surfaceMaterials.Count;
+        var resolved = new MaterialGpu?[surfaces];
         var extraCount = 0;
         for (var s = 0; s < surfaces; s++)
-            extraCount += ChainLength(node.GetRenderMaterial(mesh, s).NextPass) + ChainLength(overlay);
+        {
+            // ADR 0296: a splat material has one entry per terrain, each binding the terrain's own weight maps.
+            var material = _surfaceMaterials[s];
+            resolved[s] = AcquireMaterial(material, material is TerrainSplatMaterial3D ? terrain : null);
+            extraCount += ChainLength(material.NextPass) + ChainLength(overlay);
+        }
+
         var extras = extraCount == 0 ? [] : new MeshExtraPass[extraCount];
         var e = 0;
         for (var s = 0; s < surfaces; s++)
         {
-            var link = node.GetRenderMaterial(mesh, s).NextPass;
+            var link = _surfaceMaterials[s].NextPass;
             for (var n = 0; link is not null && n < Material.MaxPassChain; n++, link = link.NextPass)
                 extras[e++] = new MeshExtraPass(s, AcquireMaterial(link));
         }
@@ -585,19 +604,16 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 extras[e++] = new MeshExtraPass(s, AcquireMaterial(link));
         }
 
-        ReleaseSet(node); // the set of the old materials
-        foreach (var material in previous)
+        return (resolved, extras);
+    }
+
+    private void ReleaseMaterials(MaterialGpu?[] materials, MeshExtraPass[] extras)
+    {
+        foreach (var material in materials)
             if (material is not null)
                 ReleaseMaterial(material);
-        foreach (var extra in previousExtras)
+        foreach (var extra in extras)
             ReleaseMaterial(extra.Material);
-        node.GpuMaterials = resolved;
-        node.GpuExtraPasses = extras;
-        node.ResolvedMeshGeneration = gpuMesh.Generation;
-        node.ResolvedOverride = node.MaterialOverride;
-        node.ResolvedOverlay = overlay;
-        node.ResolvedChainGeneration = chainGeneration;
-        node.ResolvedStamp = node.RenderStamp;
     }
 
     private static int ChainLength(Material? first)
@@ -613,12 +629,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     {
         node.DropRenderColumns();
         ReleaseSet(node);
-        foreach (var material in node.GpuMaterials)
-            if (material is not null)
-                ReleaseMaterial(material);
+        ReleaseMaterials(node.GpuMaterials, node.GpuExtraPasses);
         node.GpuMaterials = [];
-        foreach (var extra in node.GpuExtraPasses)
-            ReleaseMaterial(extra.Material);
         node.GpuExtraPasses = [];
         node.ResolvedOverlay = null;
         if (node.GpuSkin is { } skin)
@@ -1148,6 +1160,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             ViewMatrix = viewMatrix,
             Forward = forward,
             RequestNear = requestNear,
+            Entities = world.EntityMeshes,
             Lens = new CullLens
             {
                 Frustum = frustum,
@@ -1192,6 +1205,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         public Matrix4x4 ViewMatrix;
         public Vector3 Forward;
         public float RequestNear;
+
+        /// <summary>The meshes of the world's entities.</summary>
+        public EntityMeshes? Entities;
         public CullLens Lens;
     }
 
@@ -1232,7 +1248,10 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         }
 
         if (first)
+        {
+            world.EntityMeshes?.Extract(this, render, world.OriginCell, number, moves);
             render.MoveToAreas(); // later in the frame, the views before refer to the rows
+        }
     }
 
     // Reads a node into its columns; false when it has to be read again next frame (its resources are not there yet).
@@ -1263,7 +1282,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var model = node.ModelMatrix;
         var range = node.GetRenderRange(LodSelection.MaxScale(model));
         render.Write(node, model, (node.CustomAabb ?? mesh.Bounds).Transform(model), range, frame, moves);
-        var mirrored = Determinant3(model) < 0f;
+        var mirrored = IsMirrored(model);
         var set = SetFor(node, mesh, mirrored);
         var flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
         if (node.CastShadows)
@@ -1346,17 +1365,52 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         var inRange = node.IsInVisibilityRange(pass.Lens.CameraPosition, bounds);
         var fade = inRange && multi is null ? node.GetVisibilityFade(pass.Lens.CameraPosition, bounds) : new Vector2(1f, 0f);
-        AddInstance(pass, node, mesh, model, bounds, multi, Determinant3(model) < 0f, inRange, fade, LodSelection.MaxScale(model), node.LodBias);
+        AddInstance(pass, LookOf(node, pass.View.World!.IndexOf(node), pass, bounds, inRange), mesh, model, bounds, multi, IsMirrored(model), inRange, fade, LodSelection.MaxScale(model), node.LodBias);
     }
+
+    /// <summary>What <see cref="AddInstance"/> draws of an instance besides its mesh and place.</summary>
+    private readonly struct InstanceLook
+    {
+        /// <summary>Null for an entity's.</summary>
+        public GeometryInstance3D? Node { get; init; }
+
+        /// <summary><see cref="RenderInstance.Node"/>.</summary>
+        public int Place { get; init; }
+        public uint ObjectId { get; init; }
+        public MaterialGpu?[] Materials { get; init; }
+        public MeshExtraPass[] Extras { get; init; }
+
+        /// <summary>The shadow passes it casts into; 0 for none.</summary>
+        public byte CasterPasses { get; init; }
+
+        /// <summary>Its shadow has a range of its own and does not fade with it.</summary>
+        public bool ShadowRange { get; init; }
+    }
+
+    private static InstanceLook LookOf(GeometryInstance3D node, int place, in ViewPass pass, in Aabb bounds, bool inRange, bool casts = true) => new()
+    {
+        Node = node,
+        Place = place,
+        ObjectId = node.ObjectId,
+        Materials = node.GpuMaterials,
+        Extras = node.GpuExtraPasses,
+
+        // Casters cast where they are drawn, or over their own shadow range (ADR 0179); a coarse caster (a tree's
+        // coarse shadow level, an impostor) also casts into the coarse passes from any distance.
+        CasterPasses = casts && pass.Lens.CollectCasters && node.CastShadows
+            ? CasterPasses(node.ShadowCasterLod, node.HasShadowRange ? node.IsInShadowRange(pass.Lens.CameraPosition, bounds) : inRange)
+            : (byte)0,
+        ShadowRange = node.HasShadowRange,
+    };
 
     // The shadow casters and draws of one instance. fade (#309): a single instance in a fade band dithers (its
     // StandardMaterial3D surfaces), shadows too.
-    private void AddInstance(in ViewPass pass, GeometryInstance3D node, MeshGpu mesh, in Matrix4x4 model, in Aabb bounds, MultiMeshGpu? multi,
-        bool mirrored, bool inRange, Vector2 fade, float maxScale, float lodBias, bool casts = true, int row = -1)
+    private void AddInstance(in ViewPass pass, in InstanceLook look, MeshGpu mesh, in Matrix4x4 model, in Aabb bounds, MultiMeshGpu? multi,
+        bool mirrored, bool inRange, Vector2 fade, float maxScale, float lodBias, int row = -1)
     {
         var view = pass.View;
         var decals = view.Decals;
-        var materials = node.GpuMaterials;
+        var materials = look.Materials;
         var surfaces = mesh.Surfaces;
         var multiInstances = multi?.Instances;
         var multiCount = multi?.Count ?? 0u;
@@ -1369,15 +1423,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 maxScale, pass.Lens.LodThreshold, lodBias)
             : 0f;
         var fades = fade.X < 1f || fade.Y > 0f;
-        if (casts && pass.Lens.CollectCasters && node.CastShadows)
-        {
-            // Casters cast where they are drawn, or over their own shadow range (ADR 0179); a coarse caster (a tree's
-            // coarse shadow level, an impostor) also casts into the coarse passes from any distance.
-            var passes = CasterPasses(node.ShadowCasterLod, node.HasShadowRange ? node.IsInShadowRange(pass.Lens.CameraPosition, bounds) : inRange);
-            if (passes != 0)
-                AddCasters(view, node, model, mesh, mirrored, bounds, multiInstances, multiCount, gpuSource, passes, allowedError,
-                    fades && !node.HasShadowRange, fade);
-        }
+        if (look.CasterPasses != 0)
+            AddCasters(view, look, model, mesh, mirrored, bounds, multiInstances, multiCount, gpuSource, allowedError, fades && !look.ShadowRange, fade);
 
         if (!inRange)
         {
@@ -1396,12 +1443,12 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         }
 
         if (TextureRequests)
-            RequestTextures(node, mesh, materials, model, bounds, pass.Lens.CameraPosition, pass.Lens.LodPixelScale, pass.Lens.LodPerspective, pass.RequestNear);
+            RequestTextures(look.Node, mesh, materials, model, bounds, pass.Lens.CameraPosition, pass.Lens.LodPixelScale, pass.Lens.LodPerspective, pass.RequestNear);
 
         var depth = Vector3.Dot(bounds.Center - pass.Lens.CameraPosition, pass.Forward);
         var lods = mesh.Lods;
         var nodeLod = 0;
-        var single = view.AddSingle(new SingleInstance { Model = model, ObjectId = node.ObjectId, Node = view.World!.IndexOf(node), Row = row });
+        var single = view.AddSingle(new SingleInstance { Model = model, ObjectId = look.ObjectId, Node = look.Place, Row = row });
         var decalMask = decals.Count > 0 && multiInstances is null ? decals.MaskFor(bounds) : 0u;
         if (decalMask != 0u)
             Stats.DecalInstances++;
@@ -1452,8 +1499,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             Stats.MultiMeshInstances += (int)multiCount;
         }
 
-        node.RenderLod = nodeLod;
-        foreach (var extra in node.GpuExtraPasses)
+        look.Node?.RenderLod = nodeLod;
+        foreach (var extra in look.Extras)
         {
             if (surfaces[extra.Surface].IndexCount == 0)
                 continue;
@@ -1522,10 +1569,10 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     internal const byte CoarsePasses = 2;
 
     // One caster item per shadow-casting surface of node.
-    private static void AddCasters(MeshViewDraws view, GeometryInstance3D node, in Matrix4x4 model, MeshGpu mesh, bool mirrored, in Aabb bounds,
-        GpuBuffer? multiInstances, uint multiCount, MultiMeshGpu? gpuSource, byte passes, float allowedError, bool fades, Vector2 fade)
+    private static void AddCasters(MeshViewDraws view, in InstanceLook look, in Matrix4x4 model, MeshGpu mesh, bool mirrored, in Aabb bounds,
+        GpuBuffer? multiInstances, uint multiCount, MultiMeshGpu? gpuSource, float allowedError, bool fades, Vector2 fade)
     {
-        var materials = node.GpuMaterials;
+        var materials = look.Materials;
         var surfaces = mesh.Surfaces;
         var lods = mesh.Lods;
         var casts = false;
@@ -1545,7 +1592,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             view.Casters.Add(CasterKey(cull, mirrored, cutout?.Id ?? 0, mesh.Id, s, lod, surfaceFades),
                 new ShadowCasterItem
                 {
-                    Node = node,
+                    ObjectId = look.ObjectId,
                     Model = model,
                     Mesh = mesh,
                     Surface = s,
@@ -1560,7 +1607,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     Instances = multiInstances,
                     InstanceCount = multiCount,
                     Indirect = gpuSource?.Indirect,
-                    Passes = passes,
+                    Passes = look.CasterPasses,
                     Fades = surfaceFades,
                     Fade = surfaceFades ? fade : default,
                 });
@@ -1594,6 +1641,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     internal static ulong CasterKey(CullMode cull, bool mirrored, int cutoutMaterialId, int meshId, int surface, int lod = 0, bool fades = false) =>
         (fades ? 1ul << 58 : 0ul) | ((ulong)cull & 0x3) << 56 | (mirrored ? 1ul << 55 : 0ul) | ((ulong)(uint)cutoutMaterialId & 0xFFFFF) << 35 |
         ((ulong)(uint)meshId & 0xFFFFF) << 15 | ((ulong)(uint)surface & 0xFFF) << 3 | ((ulong)(uint)lod & 0x7);
+
+    internal static bool IsMirrored(in Matrix4x4 model) => Determinant3(model) < 0f;
 
     internal static float Determinant3(in Matrix4x4 m) =>
         m.M11 * (m.M22 * m.M33 - m.M23 * m.M32) -
@@ -2061,7 +2110,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             ref var item = ref casters[_visibleCasters[v]];
             if (item.Instances is null)
             {
-                data[written] = new MeshInstanceData(item.Model, view.Origin, item.Node.ObjectId);
+                data[written] = new MeshInstanceData(item.Model, view.Origin, item.ObjectId);
                 if (v > 0 && SameCaster(ref casters[_visibleCasters[v - 1]], ref item))
                 {
                     view.ShadowRuns[view.ShadowRunCount - 1].InstanceCount++;

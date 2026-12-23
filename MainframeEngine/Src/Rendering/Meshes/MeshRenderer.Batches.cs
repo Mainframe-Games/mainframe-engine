@@ -79,15 +79,21 @@ internal sealed unsafe partial class MeshRenderer
             ReleaseSet(node);
         }
 
-        var key = new RenderSet.Key(mesh, node.GpuMaterials, node.GpuExtraPasses, mirrored);
+        return node.GpuSet = AcquireSet(mesh, node.GpuMaterials, node.GpuExtraPasses, mirrored);
+    }
+
+    // The set with this content. ReleaseSet gives it back.
+    private RenderSet AcquireSet(MeshGpu mesh, MaterialGpu?[] materials, MeshExtraPass[] extras, bool mirrored)
+    {
+        var key = new RenderSet.Key(mesh, materials, extras, mirrored);
         if (!_sets.TryGetValue(key, out var set))
         {
             set = new RenderSet
             {
                 Slot = _freeSets.TryPop(out var slot) ? slot : _setTable.Count,
                 Mesh = mesh,
-                Materials = node.GpuMaterials,
-                Extras = node.GpuExtraPasses,
+                Materials = materials,
+                Extras = extras,
                 Mirrored = mirrored,
             };
             if (set.Slot == _setTable.Count)
@@ -98,7 +104,6 @@ internal sealed unsafe partial class MeshRenderer
         }
 
         set.RefCount++;
-        node.GpuSet = set;
         PrepareSet(set);
         return set;
     }
@@ -108,6 +113,11 @@ internal sealed unsafe partial class MeshRenderer
         if (node.GpuSet is not { } set)
             return;
         node.GpuSet = null;
+        ReleaseSet(set);
+    }
+
+    private void ReleaseSet(RenderSet set)
+    {
         if (--set.RefCount > 0)
             return;
         _sets.Remove(new RenderSet.Key(set.Mesh, set.Materials, set.Extras, set.Mirrored));
@@ -243,7 +253,7 @@ internal sealed unsafe partial class MeshRenderer
         {
             foreach (ref readonly var instance in chunk.ReadColumn<RenderInstance>())
             {
-                if ((instance.Flags & drawn) == drawn && _meshTable[instance.Mesh] is { } mesh
+                if (!instance.IsEntity && (instance.Flags & drawn) == drawn && _meshTable[instance.Mesh] is { } mesh
                     && (mesh.Generation != instance.MeshGeneration || !mesh.HasGeometry))
                     render.MarkDirty(render.NodeAt(instance.Node));
             }
@@ -316,8 +326,7 @@ internal sealed unsafe partial class MeshRenderer
                 foreach (var row in Culling.RowsOf(s))
                 {
                     ref readonly var instance = ref Culling.Rows.Instance(row);
-                    var node = render.NodeAt(instance.Node);
-                    RequestTextures(node, _meshTable[instance.Mesh]!, node.GpuMaterials, Culling.Rows.Model(row), Culling.Rows.Bounds(row),
+                    RequestTextures(instance.IsEntity ? null : render.NodeAt(instance.Node), _meshTable[instance.Mesh]!, _setTable[instance.Set]!.Materials, Culling.Rows.Model(row), Culling.Rows.Bounds(row),
                         lens.CameraPosition, lens.LodPixelScale, lens.LodPerspective, pass.RequestNear);
                 }
             }
@@ -325,6 +334,12 @@ internal sealed unsafe partial class MeshRenderer
             foreach (var (row, colourOnly) in Culling.OneByOne(s))
             {
                 ref readonly var instance = ref Culling.Rows.Instance(row);
+                if (instance.IsEntity)
+                {
+                    AddFromRow(row, instance, colourOnly, pass);
+                    continue;
+                }
+
                 var node = render.NodeAt(instance.Node);
                 if ((instance.Flags & RenderInstanceFlags.PerFrame) != 0)
                 {
@@ -337,8 +352,8 @@ internal sealed unsafe partial class MeshRenderer
                 var inRange = colourOnly || node.IsInVisibilityRange(lens.CameraPosition, bounds);
                 var fade = inRange && !colourOnly ? node.GetVisibilityFade(lens.CameraPosition, bounds) : new Vector2(1f, 0f);
                 PrepareMaterials(node.GpuMaterials, node.GpuExtraPasses, CurrentFrame);
-                AddInstance(pass, node, _meshTable[instance.Mesh]!, Culling.Rows.Model(row), bounds, null,
-                    (instance.Flags & RenderInstanceFlags.Mirrored) != 0, inRange, fade, range.MaxScale, range.LodBias, casts: !colourOnly, row: row);
+                AddInstance(pass, LookOf(node, instance.Node, pass, bounds, inRange, casts: !colourOnly), _meshTable[instance.Mesh]!, Culling.Rows.Model(row), bounds, null,
+                    (instance.Flags & RenderInstanceFlags.Mirrored) != 0, inRange, fade, range.MaxScale, range.LodBias, row);
             }
         }
 

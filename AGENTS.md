@@ -126,6 +126,8 @@ repo's `just forest` runs `Forest Demo.app`).
   rows on the workers for a view or a shadow pass into batches of a `RenderSet` (mesh + materials,
   `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`;
   `InstanceWriter.cs` (#363, ADR 0327) writes them from the columns into the instance buffer on the workers
+- Meshes of entities (#374, ADR 0350, `docs/rendering/render-world.md#entities`): `Rendering/Meshes/MeshComponents.cs` (`MeshInstance`, `VisibilityRange`), `EntityMeshes.cs` (changed chunks of the
+  game's world into the render world, on the workers), `MeshRenderer.Entities.cs` (`EntityLook`: mesh and materials that entities share)
 - Lights, decals and probes of entities (#371, ADR 0340, `docs/rendering/lights-of-entities.md`): `Lighting/Entities/` (`OmniLightSource`, `SpotLightSource`,
   `DirectionalLightSource`, `ReflectionProbe`, `LightProbes`; `EntityLighting` gathers all once a frame), `Rendering/Meshes/EntityDecals.cs`
   (`DecalProjector` + `DecalSettings`); `RENDER_ENTITIES=1` runs any render test with its nodes turned into entities

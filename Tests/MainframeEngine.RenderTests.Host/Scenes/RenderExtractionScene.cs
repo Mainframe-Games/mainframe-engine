@@ -205,7 +205,7 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
             for (var k = item.First; k < item.First + item.Count; k++)
             {
                 var (node, model, objectId) = view.InstanceAt(k);
-                lines.Add($"{list.KeyAt(i):x16} {node.Name} {objectId} mesh {item.Mesh.Id} material {item.Material.Id} "
+                lines.Add($"{list.KeyAt(i):x16} {node!.Name} {objectId} mesh {item.Mesh.Id} material {item.Material.Id} "
                     + $"surface {item.Surface} lod {item.Lod} extra {item.Extra} mirrored {item.Mirrored} fade {item.Fades} {item.Fade} x{item.InstanceCount} "
                     + $"decals {view.Instances[k].DecalMask} {model}");
             }
@@ -225,7 +225,7 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
             ref var item = ref view.Casters[i];
             if ((item.Passes & mask) != 0 && pass.Frustum.Intersects(item.Bounds)
                 && (pass.LightRange <= 0f || MeshRenderer.SphereIntersects(item.Bounds, pass.LightPosition, pass.LightRange)))
-                lines.Add($"{view.Casters.KeyAt(i):x16} {item.Node.ObjectId} mesh {item.Mesh.Id} surface {item.Surface} lod {item.Lod} "
+                lines.Add($"{view.Casters.KeyAt(i):x16} {item.ObjectId} mesh {item.Mesh.Id} surface {item.Surface} lod {item.Lod} "
                     + $"fade {item.Fades} {item.Fade} x{item.InstanceCount} {item.Model}");
         }
 

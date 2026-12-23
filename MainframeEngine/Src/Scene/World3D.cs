@@ -187,6 +187,15 @@ public sealed class World3D
     /// <summary>The decals of the entities that are drawn in this world.</summary>
     internal EntityDecals? EntityDecals { get; set; }
 
+    /// <summary>The meshes of the entities that are drawn in this world.</summary>
+    internal EntityMeshes? EntityMeshes { get; set; }
+
+    /// <summary>Whether there is something for the mesh renderer.</summary>
+    internal bool HasGeometry => _geometry.Count > 0 || EntityMeshes is { Any: true };
+
+    /// <summary>Whether there is something that may cast a shadow.</summary>
+    internal bool HasVisuals => _visuals.Count > 0 || HasGeometry;
+
     /// <summary>Every <see cref="Label3D"/> in the world (the batched text renderer draws the unshaded ones, ADR 0258).</summary>
     internal List<Label3D> LabelList => _labels;
 

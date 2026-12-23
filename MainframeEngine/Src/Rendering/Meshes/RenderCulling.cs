@@ -779,7 +779,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                     mask = 0u;
             }
 
-            if (group.ReportsLod)
+            if (group.ReportsLod && !rows.Instance(seen.Row).IsEntity)
             {
                 var node = _world!.NodeAt(rows.Instance(seen.Row).Node);
                 node.RenderLod = firstDraw ? group.Lod : Math.Max(node.RenderLod, group.Lod);
