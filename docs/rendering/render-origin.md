@@ -51,8 +51,9 @@ origin is in the frame block (`frame.renderOrigin`), and `include/frame.slang` h
 | Repeating, `k` times per metre: textures, waves, stripes | `p.xz * k + renderOriginUv(k)`, or `renderOriginTurns(k)` for a direction | Exact |
 
 - **Hex tiling** (`include/hex_tiling.slang`) hashes the number of its cell, so it takes the origin both ways.
-- **Tree wind** hashes the pivot of each branch, where one changed bit is another phase. It moves the model matrix back into the world
-  and transforms the pivot with that, which gives the same bits before and after a move for every tree within about 500 m of the camera.
+- **Hashes** give another value after one changed bit, and each GPU's compiler rounds sums in its own way. So they take whole numbers
+  (`include/instance_hash.slang`): the origin of the instance in the world in 1/16 m, and for the wind phase of a branch also the bits of
+  its pivot as the mesh has it. The tint and the sway of a tree then stay the same in every pass and after every move.
 - **The shadow casters** have no frame block: the origin comes with the light's matrix in set 0.
 - **The CPU mirrors** (`OceanWaves`, `CloudField`) work in the coordinates of the nodes, as the shaders do after this.
 
@@ -82,5 +83,4 @@ Any render test runs with an origin forced on it, which is the quickest way to f
 RENDER_ORIGIN=1024,-2048 just test-render-filter Water   # whole multiples of 1,024 m
 ```
 
-`AWholeSceneLooksTheSameWithARenderOrigin` does that for a dozen scenes. One scene cannot match: in `tree-forest-g8e` the trees stand
-near the world's origin and far from the forced one, so their branches sway in another phase.
+`AWholeSceneLooksTheSameWithARenderOrigin` does that for a dozen scenes.

@@ -9,6 +9,7 @@
 #pragma once
 
 #include "common.slang"
+#include "instance_hash.slang"
 
 float3 windMod289(float3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 float4 windMod289(float4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -151,7 +152,15 @@ static const float kTrunkSway = 0.010;
 // Stiffness at or above which a pivot does not bend (trunk vertices carry it).
 static const float kRigid = 1000.0;
 
-float windHash(float3 p) { return frac(sin(dot(p, float3(12.9898, 78.233, 37.719))) * 43758.5453); }
+// The phase (0..1) of a tree from the hash of its origin, and of a branch of it from its pivot as the mesh has it. Neither
+// is the result of a calculation with rounding, so a phase is the same on every GPU, in every pass and after the render origin
+// moves (docs/rendering/render-origin.md#patterns).
+float windPhase(uint hash) { return float(hash & 0xFFFFu) * (1.0 / 65536.0); }
+
+float windPhase(uint tree, float3 pivot)
+{
+    return windPhase(instancePcg(asuint(pivot.x) + instancePcg(asuint(pivot.y) + instancePcg(asuint(pivot.z) + tree))));
+}
 
 // `p` turned by `angle` (radians, right-handed) about the unit `axis` through `pivot` (Rodrigues).
 float3 windRotate(float3 p, float3 pivot, float3 axis, float angle)
@@ -176,9 +185,7 @@ float3 windLeanAxis(float3 along, float3 dir)
 // height), then leaves flutter. A slow gust noise rolls along the wind over the instance origins, so neighbouring trees
 // move together. Every vertex of one branch turns the same way, so leaves stay on their twigs.
 //   model: the instance's model matrix (pivots and origin), trunk: the material's trunk sway scale.
-//   renderOrigin: what worldPos and model are relative to. The noise and the hashes read the place in the world. They get it
-//   from a model matrix moved back there, and not from a pivot moved there, so that a hash sees the same bits (and a branch keeps its
-//   phase) when the origin moves.
+//   renderOrigin: what worldPos and model are relative to. The noise and the hash of the tree read the place in the world.
 float3 windHierarchy(float3 worldPos, float4x4 model, float4 custom0, float4 custom1, float4 custom2, float2 uv, float4 wind,
                      float4 windParams, float time, float strength, float bend, float trunk, float3 renderOrigin)
 {
@@ -190,9 +197,8 @@ float3 windHierarchy(float3 worldPos, float4x4 model, float4 custom0, float4 cus
     float3 origin = model[3].xyz;
     float w = 2.0 * PI * windParams.x;
     float t = time;
-    float4x4 worldModel = model;
-    worldModel[3].xyz += renderOrigin;
-    float3 worldOrigin = worldModel[3].xyz;
+    float3 worldOrigin = origin + renderOrigin;
+    uint tree = instanceHash(worldOrigin);
     float gust = 1.0 + 0.4 * windGust(worldOrigin, dir, t);
     float sg = s * gust;
 
@@ -202,7 +208,7 @@ float3 windHierarchy(float3 worldPos, float4x4 model, float4 custom0, float4 cus
     if (custom2.w > 0.0 && custom2.w < kRigid)
     {
         float3 axis = windLeanAxis(normalize(p - pivot2 + float3(0.0, 1e-3, 0.0)), dir);
-        float angle = bend * sg * kTwigAngle / custom2.w * (0.6 + 0.4 * sin(2.1 * t * w + 2.0 * PI * windHash(mul(float4(custom2.xyz, 1.0), worldModel).xyz)));
+        float angle = bend * sg * kTwigAngle / custom2.w * (0.6 + 0.4 * sin(2.1 * t * w + 2.0 * PI * windPhase(tree, custom2.xyz)));
         p = windRotate(p, pivot2, axis, angle);
     }
 
@@ -211,12 +217,12 @@ float3 windHierarchy(float3 worldPos, float4x4 model, float4 custom0, float4 cus
         float3 along = pivot2 - pivot1;
         along = dot(along, along) > 1e-6 ? normalize(along) : normalize(worldPos - pivot1 + float3(0.0, 1e-3, 0.0));
         float3 axis = windLeanAxis(along, dir);
-        float angle = bend * sg * kBranchAngle / custom1.w * (0.6 + 0.4 * sin(1.3 * t * w + 2.0 * PI * windHash(mul(float4(custom1.xyz, 1.0), worldModel).xyz)));
+        float angle = bend * sg * kBranchAngle / custom1.w * (0.6 + 0.4 * sin(1.3 * t * w + 2.0 * PI * windPhase(tree, custom1.xyz)));
         p = windRotate(p, pivot1, axis, angle);
     }
 
     float height = max(worldPos.y - origin.y, 0.0);
-    float sway = trunk * sg * kTrunkSway * (height / 10.0) * (0.7 + 0.3 * sin(0.6 * t * w + 2.0 * PI * windHash(worldOrigin)));
+    float sway = trunk * sg * kTrunkSway * (height / 10.0) * (0.7 + 0.3 * sin(0.6 * t * w + 2.0 * PI * windPhase(tree)));
     p = windRotate(p, origin, windLeanAxis(float3(0.0, 1.0, 0.0), dir), sway);
 
     return p + windFlutter(worldPos + renderOrigin, custom0, uv, wind, windParams, time, s);
