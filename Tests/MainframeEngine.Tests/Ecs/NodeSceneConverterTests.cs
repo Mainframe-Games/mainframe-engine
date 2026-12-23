@@ -3,7 +3,9 @@ using System.Text;
 using MainframeEngine.Cli;
 using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
+using MainframeEngine.Tests.Animation.Humanoid;
 using MainframeEngine.Tests.Scene;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Ecs;
 
@@ -231,6 +233,69 @@ public sealed class NodeSceneConverterTests : IDisposable
         skeleton.GetNode<TwoBoneIk3D>("Leg").Pole = "../../Nowhere";
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
         Assert.Contains("Pole", Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProceduralLocomotionBecomesAWalkerOfItsBody()
+    {
+        var root = new Node3D { Name = "Town" };
+        foreach (var name in new[] { "Ann", "Bob", "Cat" })
+        {
+            var body = new CharacterBody3D { Name = name };
+            body.AddChild(new ProceduralLocomotion3D { Name = "Legs", Skeleton = "../Skeleton", Style = "sneak", DriveBody = false, Mass = 50f, BlendTime = name == "Cat" ? 0.25f : 0.4f });
+            var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
+            skeleton.Name = "Skeleton";
+            body.AddChild(skeleton);
+            root.AddChild(body);
+        }
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var town = scene!.Spawn(world);
+        var (ann, bob, cat) = (world.Read<Walker>(town["Ann"]), world.Read<Walker>(town["Bob"]), world.Read<Walker>(town["Cat"]));
+        Assert.True(world.Has<MainframeEngine.Ecs.Skeleton>(ann.Skeleton));
+        Assert.Equal(town["Ann"], world.Read<Parent>(ann.Skeleton).Value);
+        Assert.Equal(("sneak", false, 50f, LocomotionParts.All), (ann.Style.Value, ann.Steers, ann.Mass, ann.Parts));
+        Assert.Equal(0.4f, ann.Settings.Value!.BlendTime);
+        Assert.Same(ann.Settings.Value, bob.Settings.Value); // shared
+        Assert.Null(cat.Settings.Value); // the defaults
+
+        root.GetNode<ProceduralLocomotion3D>("Ann/Legs").Simulator = "../Skeleton/Ragdoll";
+        root.GetNode<ProceduralLocomotion3D>("Bob/Legs").Skeleton = "../Bones";
+        Assert.Null(NodeSceneConverter.Convert(root, out problems));
+        Assert.Equal(2, problems.Count);
+        Assert.Contains("Simulator", problems[0], StringComparison.Ordinal);
+        Assert.Contains("'../Bones'", problems[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARobotOfNodesBecomesJointsOfItsWalker()
+    {
+        var root = new Node3D { Name = "Moth" };
+        var parts = NodeRobot.Build();
+        root.AddChild(parts);
+        var legs = new ProceduralLocomotion3D { Name = "Legs", JointsRoot = $"../{parts.Name}", LegEndOffset = NodeRobot.LegEnd };
+        root.AddChild(legs);
+        foreach (var (bone, path) in NodeRobot.Map().ToDictionary())
+            typeof(ProceduralLocomotion3D).GetProperty(bone.ToString())?.SetValue(legs, new NodePath($"../{parts.Name}/{path}"));
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var robot = scene!.Spawn(world);
+        var walker = world.Read<Walker>(robot["Moth"]);
+        Assert.Equal((robot[parts.Name], NodeRobot.LegEnd), (walker.Skeleton, walker.Settings.Value!.LegEnd));
+        var bones = new List<HumanoidBone>();
+        foreach (var chunk in world.Query<WalkerJoint>())
+        {
+            foreach (var joint in chunk.ReadColumn<WalkerJoint>())
+            {
+                Assert.Equal(robot["Moth"], joint.Walker);
+                bones.Add(joint.Bone);
+            }
+        }
+
+        Assert.Equal(NodeRobot.Map().ToDictionary().Keys.Order(), bones.Order());
     }
 
     [Fact]

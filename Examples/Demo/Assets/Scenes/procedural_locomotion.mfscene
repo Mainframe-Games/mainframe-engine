@@ -1733,8 +1733,8 @@
       "parent": "Matcher",
       "type": "ProceduralLocomotion3D",
       "props": {
-        "Database": { "res": "MotionDatabase_pku5p" },
-        "Skeleton": "../Model/Armature"
+        "Skeleton": "../Model/Armature",
+        "Database": { "res": "MotionDatabase_pku5p" }
       }
     },
     {

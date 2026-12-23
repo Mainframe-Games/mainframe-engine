@@ -684,6 +684,7 @@ public sealed partial class SceneTree
         {
             Animate(delta, fixedStep: true);
             RunSchedule(Ecs.Schedule.FixedUpdate, delta);
+            _world?.Walkers.Drive(this, delta);
         }
 
         if (!paused && (!editMode || _runningSimulations > 0) && delta > 0f)

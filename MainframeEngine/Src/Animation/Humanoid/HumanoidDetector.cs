@@ -69,7 +69,11 @@ internal static class HumanoidDetector
 
     public static HumanoidMap Detect(Skeleton3D skeleton3D, IReadOnlyDictionary<string, string>? overrides,
         out HumanoidMapReport report) =>
-        Detect(Read(skeleton3D), overrides, out report);
+        Detect(skeleton3D.Pose, overrides, out report);
+
+    public static HumanoidMap Detect(SkeletonPose pose, IReadOnlyDictionary<string, string>? overrides,
+        out HumanoidMapReport report) =>
+        Detect(Read(pose), overrides, out report);
 
     public static HumanoidMap Detect(Node3D jointsRoot, IReadOnlyDictionary<string, string>? overrides,
         out HumanoidMapReport report) =>
@@ -137,17 +141,17 @@ internal static class HumanoidDetector
         return new HumanoidMap(bones);
     }
 
-    private static Skeleton Read(Skeleton3D skeleton3D)
+    private static Skeleton Read(SkeletonPose pose)
     {
-        var count = skeleton3D.GetBoneCount();
+        var count = pose.BoneCount;
         var names = new string[count];
         var parents = new int[count];
         var positions = new Vector3[count];
         for (var i = 0; i < count; i++)
         {
-            names[i] = skeleton3D.GetBoneName(i);
-            parents[i] = skeleton3D.GetBoneParent(i);
-            positions[i] = skeleton3D.GetBoneGlobalRest(i).Origin;
+            names[i] = pose.NameOf(i);
+            parents[i] = pose.ParentOf(i);
+            positions[i] = pose.GlobalRestOf(i).Origin;
         }
 
         return Build(names, names, parents, positions, minLegBones: 3, facingZ: 1f);

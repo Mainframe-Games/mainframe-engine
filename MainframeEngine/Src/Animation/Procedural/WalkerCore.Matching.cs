@@ -10,7 +10,7 @@ namespace MainframeEngine;
 // probes landings on the real ground and sizes strides to the body's speed. A switch of frames is hidden by the inertializer (the upper body) and a decaying offset (the pelvis, which
 // the legs are solved under). Pure fields and arrays between Capture and Show: it runs on the job workers with the rest of
 // the pose maths, and allocates nothing.
-public sealed partial class ProceduralLocomotion3D
+internal sealed partial class WalkerCore
 {
     /// <summary>The trajectory's time constant (s): the query's velocity and facing reach the intent's like this.</summary>
     private const float TrajectoryTime = 0.3f;
@@ -54,14 +54,7 @@ public sealed partial class ProceduralLocomotion3D
     private bool _steep; // the drive is slowing for stairs or a steep ramp
     private float _lengthAsymmetry; // the clip's uneven step lengths in use: (right − left) / (right + left), eased
 
-    /// <summary>
-    /// A motion database to play (G1g.4; <c>mfe anim motiondb build</c>): while the walker moves in a style the database
-    /// has clips for (tagged with the style's name, or <see cref="MatchingStyle"/>), the clip frames that best match its
-    /// trajectory and feet give its pelvis and upper body, and its feet step to the clip's timing. Standing, staggering,
-    /// reacting, down, or in a style the database lacks (an injury's limp), it is the procedural gait. Null: the gait alone.
-    /// </summary>
-    [ExportGroup("Motion matching")]
-    [Export]
+    // Set by the owner; ProceduralLocomotion3D documents them.
     public MotionDatabase? Database
     {
         get;
@@ -74,36 +67,14 @@ public sealed partial class ProceduralLocomotion3D
         }
     }
 
-    /// <summary>The database tag to play instead of the style's name (empty: the style's name). A limp always plays its own.</summary>
-    [Export]
     public string MatchingStyle { get; set; } = string.Empty;
 
-    /// <summary>Seconds between searches at full detail (longer at lower detail).</summary>
-    [Export(Range = "0.03,1,0.01")]
     public float SearchInterval { get; set; } = 0.1f;
 
-    /// <summary>How much better (normalised feature cost) a frame must be than carrying on, to switch to it.</summary>
-    [Export(Range = "0,5,0.01")]
     public float SwitchMargin { get; set; } = 0.1f;
 
-    /// <summary>
-    /// The database drives the legs too (G1g.4f): the steps are as uneven as the clip's (its
-    /// <see cref="MotionDatabase.StepAsymmetry"/> shifts the gait's clock; even on stairs), a swinging foot follows the clip's ankle (its height and sideways path), and the pelvis takes the clip's
-    /// height where it is lower than the gait's (a crouch, a dip). The node still locks planted feet, lands them on the real
-    /// ground (ramps, kerbs, stairs) and sizes strides to the body's speed and turn; reactions, injury and the Far level of
-    /// detail go back to the gait. Off: the clip drives the pelvis's turn and the upper body only, over the gait's legs.
-    /// Play a database built on this character's model.
-    /// </summary>
-    [Export]
     public bool MatchLegs { get; set; }
 
-    /// <summary>
-    /// How much of the clip's leg style <see cref="MatchLegs"/> applies (G1g.4h; 0–3): 1 as the clip has it, 2 and 3
-    /// exaggerate it, 0 leaves the gait's legs. It scales the clip's uneven step timing and step lengths, its swing against
-    /// the gait's, and its pelvis dip. The limits stay: a foot's strike moves at most a quarter of a cycle, a landing at
-    /// most <see cref="MaxStepOffset"/> of the leg, the pelvis drops at most 4 % of the leg, and stairs keep even steps.
-    /// </summary>
-    [Export(Range = "0,3,0.05")]
     public float MatchLegsStrength { get; set; } = 1f;
 
     /// <summary>The most a clip's uneven steps move a strike (a share of the cycle): past it the short swing cannot reach its landing.</summary>
@@ -150,13 +121,13 @@ public sealed partial class ProceduralLocomotion3D
     // On the main thread: whether the database may play, and the intent the query's trajectory heads for.
     private void CaptureMatching()
     {
-        _bodyPosition = _body!.GlobalPosition;
+        _bodyPosition = host.Position;
         var style = _active!;
         _matchTag = string.IsNullOrEmpty(MatchingStyle) || style.Asymmetry > 0f ? style.ResourceName : MatchingStyle;
         _matchWanted = Database is { } database && _cycling && !_staggering && _push == Vector3.Zero && _reactionLeft < 0f &&
                        !string.IsNullOrEmpty(_matchTag) && database.FrameCount > 0 && database.HasTag(_matchTag);
         var want = Flat3(_velocity);
-        if (DriveBody && _character is not null)
+        if (DriveBody && host.HasCharacter)
         {
             var direction = _direction;
             if (_moveTarget is { } target)

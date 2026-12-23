@@ -51,7 +51,8 @@ internal static class EntityPlace
     /// Where the next propagation will put an entity, from the <see cref="LocalTransform"/>s as they are now, with a body between its last two steps. In the coordinates of
     /// the <paramref name="cell"/> it finds.
     /// </summary>
-    public static bool TryNext(World world, Entity entity, out GlobalTransform place, out WorldCell cell)
+    /// <param name="drawn">False for where the physics has it, in a fixed step.</param>
+    public static bool TryNext(World world, Entity entity, out GlobalTransform place, out WorldCell cell, bool drawn = true)
     {
         (place, cell) = (GlobalTransform.Identity, default);
         if (!world.Has<LocalTransform>(entity))
@@ -59,7 +60,7 @@ internal static class EntityPlace
         while (world.TryGet<LocalTransform>(entity, out var local))
         {
             var attached = world.TryGet<Parent>(entity, out var parent) && !parent.Value.IsNull;
-            if (!attached && world.BodiesMovedSince != 0 && world.TryGet<BodyVelocity3D>(entity, out var velocity) && velocity.Moved)
+            if (drawn && !attached && world.BodiesMovedSince != 0 && world.TryGet<BodyVelocity3D>(entity, out var velocity) && velocity.Moved)
                 local = velocity.Between(local, world.StepFraction);
             place = GlobalTransform.From(local) * place;
             if (attached)

@@ -116,6 +116,54 @@ world.Get<BoneIk>(foot).Influence = 0.5f;                    // half way from th
 - Limbs of a skeleton are solved in the order of their entities, all skeletons at once on the job workers. A pose and goals that did not change are not solved again.
 - The solver is that of [`TwoBoneIk3D`](animation.md). A chain of entities instead of bones cannot be solved.
 
+## Walking
+
+A `Walker` walks a humanoid skeleton without clips: feet that plant on slopes and stairs, limps, stumbles
+([ADR 0359](../../memory/decisions/0359-one-walker-for-nodes-and-entities.md)). It is the walker of [`ProceduralLocomotion3D`](animation.md#procedural-locomotion-g1g), step for step.
+It goes on the entity that moves. With a `Character3D` there, a system says where to, and the walker steers:
+
+```csharp
+var guard = world.Spawn(new LocalTransform(position), default(GlobalTransform), new Body3D(BodyMode.Kinematic), new Collider3D(capsule, middle), default(BodyVelocity3D));
+world.Add(guard, new Character3D());
+var bones = world.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform), new Parent(guard), new Skeleton(rig));
+world.Add(guard, new Walker(bones) { Style = "sneak" });
+
+[System]
+private static void Patrol(ref Walker walker, in Route route)
+{
+    if (!walker.GoesToTarget)
+        walker.GoTo(route.Next);
+}
+```
+
+| | |
+|---|---|
+| `Style`, `Speed` | `walk`, `run`, `sneak`, `limp` or one of the settings' `Styles`; in m/s, 0 for the style's own |
+| `Direction`, `GoTo`, `Stop`, `Facing` | Where to walk; `Facing` turns it while it stands |
+| `LooksAt`, `LookWeight` | What the head turns to |
+| `Parts`, `Weight` | What it writes. With `Legs \| Pelvis`, an `Animator` on the skeleton keeps the arms: clips go first, the walker writes over them, `BoneIk` comes last |
+| `Steers` | Off, or without a `Character3D`, a system moves the entity and the feet follow |
+| `Settings` | A `WalkerSettings` resource for all of a kind: styles, [motion matching](animation.md), how far from the camera the detail goes down. Null has the defaults |
+| `CurrentSpeed`, `Phase`, `IsMoving`, `IsStaggering`, `Detail` | How it goes, as of the last frame |
+
+- It steers after `Schedule.FixedUpdate`: the horizontal part of `BodyVelocity3D` and the turn are its, gravity stays the game's. The body must not have a `Parent`.
+- The feet step before `Schedule.PostUpdate`, all walkers together on the job workers.
+- `FootPlanted`, `GaitChanged`, `WalkerStopped`, `WalkerArrived` and `WalkerBlocked` are events of the world, in the order of the entities.
+- The world resource `Walkers` has the rest: `ApplyImpulse` shoves one, `Injure` hurts a leg, `TryGetFoot` tells where a foot is, `RigOf` gives the skeleton as a humanoid. They answer once the entity has walked a frame.
+- A skeleton it cannot use is said once in the log, and the entity stands still. `WalkerSettings.Map` names the bones when their names do not tell.
+
+### Robots
+
+A body of separate parts has no skeleton. Mark its joints with a `WalkerJoint`, and they are turned like bones:
+
+```csharp
+world.Add(pelvis, new WalkerJoint(robot, HumanoidBone.Hips));
+world.Add(hip, new WalkerJoint(robot, HumanoidBone.LeftUpperLeg));
+world.Add(knee, new WalkerJoint(robot, HumanoidBone.LeftLowerLeg)); // and so on; without a foot, the leg ends at WalkerSettings.LegEnd
+```
+
+The hips and both legs are needed. How the joints stand when the walker begins is their rest, and entities between two joints stay the game's.
+
 ## Drawing
 
 A skinned mesh is bent on the GPU before the frame's passes, like that of a node ([skinning](animation.md)). Its shadow, its motion vectors, its outline and picking all see the pose, and it is culled by the bounds of the pose.
@@ -127,15 +175,16 @@ A skinned mesh is bent on the GPU before the frame's passes, like that of a node
 ## In scene files
 
 All of it can be in a [scene of entities](../assets/entity-scenes.md). The `Rig` is a resource like others; bone names are text. `mfe scene upgrade` turns `Skeleton3D`, skinned `MeshInstance3D`s and `BoneAttachment3D` into these components.
-A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. Tracks that an animator does not play, and `BlendTimes`, are reported.
+A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. A `ProceduralLocomotion3D` becomes a `Walker` on its body, with `WalkerJoint`s when it has joints instead of a skeleton; a `Simulator` is reported. Tracks that an animator does not play, and `BlendTimes`, are reported.
 
 ## Tests
 
 `SkeletonEntityTests.cs` (poses, attachments, 0 B with workers), `EntityMeshesTests.ASkinnedMeshIsBoundedByItsPose`, and the render tests `EntityLightingTests` with `skinned-crowd`: the picture, the motion TAA follows and the
 allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` does the same for a leg and `TwoBoneIk3D`, and `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
+`WalkerTests.cs` has a node and an entity walk, run and turn over a kerb side by side for 700 frames, as a skeleton and as a robot: no joint is more than 1 mm apart. `LocomotionCrowdBenchmarks.EntityFrame1k` is `Frame1k` with entities.
 
 ## Known limits
 
-- Procedural walking is still for nodes.
+- A `Walker` that is shoved too hard keeps its feet: falling, getting up and an upper body that gives way need a ragdoll, which only nodes have.
 - A goal on a `BoneAttachment` is where the bone was a frame ago.
 - An animator plays one clip, or two during a crossfade; there are no layers and no blend trees, as in an `AnimationPlayer`.
