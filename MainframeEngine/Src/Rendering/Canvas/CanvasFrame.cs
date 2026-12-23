@@ -58,11 +58,14 @@ public struct CanvasLightData
     public int TextureSlot;
 }
 
-/// <summary>
-/// The canvas server's output for one frame: every visible canvas of a viewport flattened into one vertex/index stream
-/// and an ordered batch list, in target pixels (origin top-left, Y down). Reused frame to frame; no allocation once
-/// warmed up.
-/// </summary>
+/// <summary>What a 2D light lights: the items that share a bit with the mask and have a z in the range.</summary>
+internal readonly record struct CanvasLightRange(uint Mask, int ZMin, int ZMax)
+{
+    public static CanvasLightRange Of(PointLight2D light) => new(light.RangeItemCullMask, light.RangeZMin, light.RangeZMax);
+
+    public bool Affects(uint lightMask, int z) => (lightMask & Mask) != 0 && z >= ZMin && z <= ZMax;
+}
+
 /// <summary>
 /// One render target's share of a <see cref="CanvasFrame"/>: a 2D <see cref="SubViewport"/>'s target (drawn first, in
 /// order) or the main canvas layer (<see cref="Viewport"/> null, always last).
@@ -85,6 +88,11 @@ public struct CanvasPass
     public int PostSplit;
 }
 
+/// <summary>
+/// The canvas server's output for one frame: every visible canvas of a viewport flattened into one vertex/index stream
+/// and an ordered batch list, in target pixels (origin top-left, Y down). Reused frame to frame; no allocation once
+/// warmed up.
+/// </summary>
 public sealed class CanvasFrame
 {
     private readonly List<CanvasPass> _passes = new(8);
@@ -179,14 +187,18 @@ public sealed class CanvasFrame
 
     /// <summary>Appends the commands of every culled item (in order) under one canvas's modulate and transform.</summary>
     public void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse) =>
-        Append(items, canvasModulate, canvasTransform, canvasInverse, null, 0);
+        Append(items, canvasModulate, canvasTransform, canvasInverse, (List<CanvasLightRange>?)null, 0);
 
     /// <summary>
     /// As above, with the canvas's <paramref name="lights"/> (frame light indices <paramref name="lightBase"/> onwards): each
     /// item gets the bits of the lights that affect its light mask and z.
     /// </summary>
     public void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse,
-        IReadOnlyList<PointLight2D>? lights, int lightBase)
+        IReadOnlyList<PointLight2D>? lights, int lightBase) =>
+        Append(items, canvasModulate, canvasTransform, canvasInverse, lights?.Select(CanvasLightRange.Of).ToList(), lightBase);
+
+    internal void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse,
+        List<CanvasLightRange>? lights, int lightBase)
     {
         for (var i = 0; i < items.Count; i++)
         {
@@ -306,7 +318,7 @@ public sealed class CanvasFrame
     };
 
     /// <summary>The bits of the <paramref name="lights"/> that light what has a light mask and a z.</summary>
-    internal static uint LightsOf(IReadOnlyList<PointLight2D> lights, int lightBase, uint lightMask, int z)
+    internal static uint LightsOf(List<CanvasLightRange> lights, int lightBase, uint lightMask, int z)
     {
         var mask = 0u;
         for (var l = 0; l < lights.Count && lightBase + l < MaxLights; l++)
