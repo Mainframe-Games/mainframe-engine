@@ -686,6 +686,8 @@ public sealed partial class SceneTree
             {
                 if (Servers.Get<PhysicsServer3D>() is { } physics3D)
                     physics3D.Tree = this;
+                if (Servers.Get<PhysicsServer2D>() is { } physics2D)
+                    physics2D.Tree = this;
                 if (Servers.Get<NavigationServer2D>() is { } navigation2D)
                     navigation2D.Tree = this;
                 if (Servers.Get<NavigationServer3D>() is { } navigation3D)

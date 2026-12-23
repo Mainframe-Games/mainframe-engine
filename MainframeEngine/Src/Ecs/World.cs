@@ -91,6 +91,9 @@ public sealed unsafe partial class World : IDisposable
     /// </summary>
     internal uint BodiesMovedSince { get; set; }
 
+    /// <summary>The same for <see cref="BodyVelocity2D"/>.</summary>
+    internal uint Bodies2DMovedSince { get; set; }
+
     /// <summary>How far the frame is from the step before to the last one, from 0 to 1.</summary>
     internal float StepFraction { get; set; } = 1f;
 
