@@ -66,8 +66,8 @@ public sealed class MfeCliTests : IDisposable
         Assert.Contains("bake <script.json>", _output.ToString(), StringComparison.Ordinal);
 
         Assert.Equal(2, MfeCli.Run([], _output, _error));
-        Assert.Equal(2, Mfe("scene", "list"));
-        Assert.Contains("unknown command group 'scene'", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, Mfe("level", "list"));
+        Assert.Contains("unknown command group 'level'", _error.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, Mfe("anim", "dance"));
         Assert.Equal(2, Mfe("anim", "list", Library, "--bogus", "1"));
         Assert.Contains("unknown option --bogus", _error.ToString(), StringComparison.Ordinal);

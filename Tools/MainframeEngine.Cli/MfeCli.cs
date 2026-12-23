@@ -18,6 +18,7 @@ internal static class MfeCli
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
           mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
+          mfe scene upgrade       Scenes of nodes turned into scenes of entities; --check only says what would not convert
           mfe upgrade baseline    What a game does, recorded per scene to upgrade/baseline; --check compares a new run
           mfe help                This text; `mfe anim help`, `mfe sfx help` and `mfe upgrade help` say more
 
@@ -49,6 +50,7 @@ internal static class MfeCli
             {
                 "anim" => AnimCommands.Run(args[1..], output, error),
                 "sfx" => SfxCommands.Run(args[1..], output, error),
+                "scene" => SceneCommands.Run(args[1..], output, error),
                 "upgrade" => Upgrade.UpgradeCommand.Run(args[1..], output, error),
                 _ => throw new UsageException($"unknown command group '{args[0]}'"),
             };
