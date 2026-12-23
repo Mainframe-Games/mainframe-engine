@@ -1111,8 +1111,8 @@ public sealed partial class SceneTree
             AddToGroup(group.Name, node);
         if (node is ITransformNotifiable notifiable)
             notifiable.OnEnteredTree();
-        if (_nodeEntities is not null && node is Node3D node3D)
-            _nodeEntities.Add(node3D);
+        if (_world is not null)
+            AddEntity(node);
         MarkStructureChanged();
         NodeAdded?.Invoke(node);
     }
@@ -1120,8 +1120,8 @@ public sealed partial class SceneTree
     internal void OnNodeExited(Node node)
     {
         _nodesById.Remove(node.Id);
-        if (_nodeEntities is not null && node is Node3D node3D)
-            _nodeEntities.Remove(node3D);
+        if (_world is not null)
+            RemoveEntity(node);
         _process.Remove(node);
         _physics.Remove(node);
         _input.Remove(node);
