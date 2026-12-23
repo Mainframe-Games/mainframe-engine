@@ -12,6 +12,7 @@ namespace MainframeEngine.Ecs;
 /// <param name="translation">The position.</param>
 /// <param name="rotation">The rotation, normalised.</param>
 /// <param name="scale">The scale along the entity's own axes.</param>
+[Component]
 public struct LocalTransform(Vector3 translation, Quaternion rotation, Vector3 scale)
 {
     /// <summary>The position.</summary>
@@ -22,6 +23,12 @@ public struct LocalTransform(Vector3 translation, Quaternion rotation, Vector3 s
 
     /// <summary>The scale along the entity's own axes.</summary>
     public Vector3 Scale = scale;
+
+    /// <summary>At the origin, not turned and not scaled.</summary>
+    public LocalTransform()
+        : this(Vector3.Zero)
+    {
+    }
 
     /// <summary>At <paramref name="translation"/>, not rotated or scaled.</summary>
     public LocalTransform(Vector3 translation)
@@ -44,6 +51,7 @@ public struct LocalTransform(Vector3 translation, Quaternion rotation, Vector3 s
 /// <see cref="Schedule.PostUpdate"/>: what rendering, audio and gameplay read. A 3×4 matrix for column vectors, stored by
 /// rows, so that a row is one SIMD register; the fourth column is the position.
 /// </summary>
+[Component(Computed = true)]
 public struct GlobalTransform : IEquatable<GlobalTransform>
 {
     /// <summary>What the X coordinate is made of: the X of the three axes, and of the position.</summary>

@@ -11,6 +11,13 @@ public sealed unsafe partial class World
     /// <returns>Its root; <see cref="Entity.Null"/> for a prefab without one.</returns>
     public Entity Spawn(Prefab prefab) => Spawn(prefab, default(WorldCell));
 
+    /// <summary>Creates one copy, and gives its entities by their number in the prefab.</summary>
+    internal void Spawn(Prefab prefab, Span<Entity> entities)
+    {
+        SpawnCopies(prefab, 1, default, default);
+        _spawned.AsSpan(0, prefab.Count).CopyTo(entities);
+    }
+
     /// <summary>Creates one copy of a prefab in another part of the world: <paramref name="cell"/> is added to every <see cref="WorldCell"/> in it.</summary>
     /// <returns>Its root; <see cref="Entity.Null"/> for a prefab without one.</returns>
     public Entity Spawn(Prefab prefab, WorldCell cell)

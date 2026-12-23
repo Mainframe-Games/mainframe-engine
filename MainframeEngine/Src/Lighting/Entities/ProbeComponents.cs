@@ -7,6 +7,7 @@ namespace MainframeEngine.Ecs;
 /// (docs/rendering/lights-of-entities.md#probes). With a <see cref="LocalTransform"/> it belongs to the world of the tree's root, and captures once when it
 /// appears and again on <see cref="Update"/>.
 /// </summary>
+[Component]
 public struct ReflectionProbe()
 {
     /// <inheritdoc cref="ReflectionProbe3D.Extents"/>
@@ -51,6 +52,7 @@ public struct ReflectionProbe()
 /// first entity with data.
 /// </summary>
 /// <param name="data">The bake, from <see cref="ResourceHandle.Of{T}"/>.</param>
+[Component]
 public struct LightProbes(ResourceHandle<LightProbeData> data)
 {
     /// <summary>The bake.</summary>
@@ -64,4 +66,10 @@ public struct LightProbes(ResourceHandle<LightProbeData> data)
 
     /// <inheritdoc cref="LightProbeVolume.OcclusionTint"/>
     public Color OcclusionTint = new(1f, 1f, 1f);
+
+    /// <summary>No probes yet.</summary>
+    public LightProbes()
+        : this(default(ResourceHandle<LightProbeData>))
+    {
+    }
 }
