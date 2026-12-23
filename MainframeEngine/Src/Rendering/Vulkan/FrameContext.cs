@@ -310,6 +310,10 @@ internal struct ViewHistory
     public float Time;
     public FrameEnvironment Environment;
 
+    /// <summary>The render origin <see cref="ViewProjection"/> is relative to.</summary>
+    public Vector3 Origin;
+
+    /// <summary>Last frame's, for positions relative to this frame's <see cref="Origin"/>.</summary>
     public Matrix4x4 PreviousViewProjection;
     public Vector2 PreviousJitter;
     public float PreviousTime;
@@ -319,14 +323,14 @@ internal struct ViewHistory
     public bool HistoryValid;
 
     /// <summary>Records this frame's unjittered <paramref name="viewProjection"/>, jitter, time and wind for frame <paramref name="frame"/>.</summary>
-    public void Record(ulong frame, in Matrix4x4 viewProjection, Vector2 jitter, float time, in FrameEnvironment environment)
+    public void Record(ulong frame, in Matrix4x4 viewProjection, Vector2 jitter, float time, in FrameEnvironment environment, Vector3 origin = default)
     {
         if (Frame != frame)
         {
             HistoryValid = Frame != 0 && Frame + 1 == frame;
             if (HistoryValid)
             {
-                PreviousViewProjection = ViewProjection;
+                PreviousViewProjection = RenderOrigin.Rebase(ViewProjection, Origin, origin);
                 PreviousJitter = Jitter;
                 PreviousTime = Time;
                 PreviousEnvironment = Environment;
@@ -336,6 +340,7 @@ internal struct ViewHistory
         }
 
         ViewProjection = viewProjection;
+        Origin = origin;
         Jitter = jitter;
         Time = time;
         Environment = environment;
@@ -882,6 +887,12 @@ public sealed unsafe class FrameContext : IDisposable
     /// <summary>Time in seconds written to <see cref="FrameData.Clip"/>.z by <see cref="Begin"/>.</summary>
     public float Time { get; set; }
 
+    /// <summary>
+    /// The current view's <see cref="World3D.RenderOrigin"/>: camera and lights are given in the world's coordinates and written relative
+    /// to it. The render server sets it with <see cref="EnvironmentMaps"/>.
+    /// </summary>
+    internal Vector3 Origin { get; set; }
+
     /// <summary>Wind and fog written into <see cref="FrameData"/> by later camera writes (the render server sets the world's).</summary>
     public FrameEnvironment Environment { get; set; }
 
@@ -1052,10 +1063,11 @@ public sealed unsafe class FrameContext : IDisposable
         if (!_ctx.FrameStarted) return;
         var index = Index;
         var current = CurrentView;
+        var relativeView = RenderOrigin.View(view, position, Origin);
         ref var history = ref _history[current];
-        history.Record(_ctx.FrameNumber, view * projection, _jitter[current], Time, Environment);
+        history.Record(_ctx.FrameNumber, relativeView * projection, _jitter[current], Time, Environment, Origin);
         var temporal = history.ToTemporal(_jitterIndex[current]);
-        var data = FrameData.From(view, projection, position, Extent, Time, _ctx.Exposure, Environment, temporal);
+        var data = FrameData.From(relativeView, projection, position - Origin, Extent, Time, _ctx.Exposure, Environment, temporal);
         data.AmbientOcclusion = _occlusionParams[current];
         Latch(current);
         if (_frameReflectionId[current] != 0)
@@ -1075,7 +1087,7 @@ public sealed unsafe class FrameContext : IDisposable
         }
         if (Probes is { } probes)
         {
-            data.ProbeOrigin = probes.Origin;
+            data.ProbeOrigin = probes.Origin - new Vector4(Origin, 0f);
             data.ProbeSpacing = probes.Spacing;
             data.ProbeCounts = probes.Counts;
             data.ProbeLayers0 = probes.Layers0;
@@ -1084,17 +1096,19 @@ public sealed unsafe class FrameContext : IDisposable
         }
         if (TerrainMacro is { } macro)
         {
-            data.TerrainMacroRect = macro.Rect;
+            data.TerrainMacroRect = macro.Rect - new Vector4(Origin.X, Origin.Z, 0f, 0f);
             data.TerrainMacroHeight = macro.Height;
         }
         if (ReflectionProbes is { Count: > 0 } reflections)
         {
             data.ReflectionProbeInfo = reflections.Info;
             data.ReflectionProbes = reflections.Rows;
+            foreach (ref var row in data.ReflectionProbes.AsSpan()[..(reflections.Count * ReflectionProbeRows.RowsPerProbe)])
+                row -= new Vector4(Origin, 0f); // box corners and capture positions
         }
         _buffers[_ctx.FrameSlot].Write(data, (ulong)CurrentView * _viewStride);
         _cameraFrame[index] = _ctx.FrameNumber;
-        _clusterView[current] = view;
+        _clusterView[current] = relativeView;
         _clusterProjection[current] = data.Projection;
         if (_clusterBuffers[index] is { } clusters)
             LightClusters.WriteEmpty(clusters.MappedSpan); // until WriteLights bins this frame's lights for this camera
@@ -1112,7 +1126,7 @@ public sealed unsafe class FrameContext : IDisposable
         ArgumentNullException.ThrowIfNull(lights);
         if (!_ctx.FrameStarted) return;
         var offset = (int)((ulong)CurrentView * _viewStride + _lightsOffset);
-        lights.WriteUbo(_buffers[_ctx.FrameSlot].MappedSpan.Slice(offset, LightEnvironment.UboSize), cameraPosition, shadows, directLights);
+        lights.WriteUbo(_buffers[_ctx.FrameSlot].MappedSpan.Slice(offset, LightEnvironment.UboSize), cameraPosition, shadows, directLights, Origin);
         _lightsFrame[Index] = _ctx.FrameNumber;
         WriteClusters(lights, directLights);
     }
@@ -1136,7 +1150,7 @@ public sealed unsafe class FrameContext : IDisposable
 
         var view = CurrentView;
         if (directLights && camera)
-            _clusters.Build(lights, _clusterView[view], _clusterProjection[view], buffer.MappedSpan);
+            _clusters.Build(lights, _clusterView[view], _clusterProjection[view], buffer.MappedSpan, Origin);
         else
             LightClusters.WriteEmpty(buffer.MappedSpan);
     }

@@ -74,6 +74,7 @@ internal sealed class LightClusters(JobScheduler? jobs = null) : IJobChunk
     // The view of the current Build.
     private Matrix4x4 _view;
     private Matrix4x4 _projection;
+    private Vector3 _origin;
     private float _near, _far, _sliceNear, _sliceScale, _sliceBias;
 
     /// <summary>True when <paramref name="lights"/> has a light the clusters would take (before view culling).</summary>
@@ -98,11 +99,13 @@ internal sealed class LightClusters(JobScheduler? jobs = null) : IJobChunk
     /// <paramref name="projection"/> (the view's jittered projection, as its shaders rasterize) into
     /// <paramref name="destination"/> (at least <see cref="BufferSize"/> bytes, laid out as the remarks say). Lights in
     /// no cluster are skipped; past <see cref="MaxLights"/> visible lights or <see cref="MaxItems"/> list entries the rest
-    /// are dropped (one warning each). Returns the number of lights written.
+    /// are dropped (one warning each). <paramref name="view"/> takes positions relative to <paramref name="origin"/>
+    /// (<see cref="RenderOrigin"/>), and the buffer has such positions. Returns the number of lights written.
     /// </summary>
-    public int Build(LightEnvironment lights, in Matrix4x4 view, in Matrix4x4 projection, Span<byte> destination)
+    public int Build(LightEnvironment lights, in Matrix4x4 view, in Matrix4x4 projection, Span<byte> destination, Vector3 origin = default)
     {
         ArgumentNullException.ThrowIfNull(lights);
+        _origin = origin;
         if (destination.Length < BufferSize)
             throw new ArgumentException($"Light clusters need {BufferSize} bytes.", nameof(destination));
 
@@ -274,10 +277,11 @@ internal sealed class LightClusters(JobScheduler? jobs = null) : IJobChunk
         }
     }
 
-    private static void PackLight(Light light, Span<float> f)
+    private void PackLight(Light light, Span<float> f)
     {
         f.Clear();
-        f[0] = light.Position.X; f[1] = light.Position.Y; f[2] = light.Position.Z;
+        var position = light.Position - _origin;
+        f[0] = position.X; f[1] = position.Y; f[2] = position.Z;
         f[7] = light.Intensity;
         f[8] = light.LinearColor.X; f[9] = light.LinearColor.Y; f[10] = light.LinearColor.Z;
         switch (light)
@@ -320,7 +324,7 @@ internal sealed class LightClusters(JobScheduler? jobs = null) : IJobChunk
     private int Bin(Light light, Span<SliceRect> rects)
     {
         var (center, radius) = BoundingSphere(light);
-        var v = Vector3.Transform(center, _view);
+        var v = Vector3.Transform(center - _origin, _view);
         var depth = -v.Z;
         var dMin = MathF.Max(depth - radius, _near);
         var dMax = MathF.Min(depth + radius, _far);

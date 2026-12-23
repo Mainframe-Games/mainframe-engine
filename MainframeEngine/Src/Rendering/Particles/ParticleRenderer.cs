@@ -318,7 +318,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
             var set = material.Set;
             vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _layout, MaterialSetIndex, 1, &set, 0, null);
             var push = material.Push;
-            push.Model = toWorld;
+            push.Model = RenderOrigin.Model(toWorld, frame.Origin);
             push.Flags |= processFlags;
             vk.CmdPushConstants(cb, _layout, FrameContext.PushConstantStages, 0, (uint)sizeof(ParticlePush), &push);
             if (gpu is not null)

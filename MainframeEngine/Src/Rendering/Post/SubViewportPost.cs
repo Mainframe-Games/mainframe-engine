@@ -225,10 +225,11 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
             return context;
         }
 
-        var viewMatrix = camera.ViewMatrix;
         var projection = camera.ProjectionMatrix;
         ref readonly var history = ref frame.History(view);
         var current = history.Frame == _ctx.FrameNumber;
+        var origin = current ? history.Origin : Vector3.Zero;
+        var viewMatrix = RenderOrigin.View(camera.ViewMatrix, camera.Position, origin);
         var (near, far) = FrameData.ClipPlanes(projection);
         context.Camera = new PostCamera(viewMatrix, projection,
             TemporalJitter.Apply(projection, current ? history.Jitter : default),
@@ -237,7 +238,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
             current ? history.Jitter : default,
             current ? history.PreviousJitter : default,
             current && history.HistoryValid,
-            camera.Position, near, far);
+            camera.Position - origin, near, far);
         return context;
     }
 
