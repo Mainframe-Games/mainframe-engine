@@ -285,6 +285,30 @@ public class Skeleton3D : Node3D
     /// <summary>Has a requested pose worked out now, with all others of the tree.</summary>
     internal void FinishPose() => _poseQueue?.Run();
 
+    // ── Whole poses written by a rig (#367) ─────────────────────────────────────
+
+    /// <summary>The crowd's frame that last had a walker write this skeleton on a worker (one walker a frame may).</summary>
+    internal ulong WalkerFrame { get; set; } = ulong.MaxValue;
+
+    /// <summary>The pose arrays, up to date, for a writer that calls <see cref="PoseWritten"/> after it.</summary>
+    internal (Vector3[] Positions, Quaternion[] Rotations) OpenPose()
+    {
+        EnsureBones();
+        return (_posePosition, _poseRotation);
+    }
+
+    internal void PoseWritten() => PoseChanged();
+
+    /// <summary>
+    /// Does on the main thread what a write needs of the tree (a requested pose worked out, the end of frame update queued),
+    /// so that the write itself can be on a worker.
+    /// </summary>
+    internal void ExpectWrite()
+    {
+        EnsureBones();
+        PoseChanged();
+    }
+
     private void FlushPose()
     {
         _updateQueued = false;

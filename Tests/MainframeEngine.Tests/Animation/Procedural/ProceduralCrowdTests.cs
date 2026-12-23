@@ -18,7 +18,7 @@ public sealed class ProceduralCrowdTests
             Assert.True(onTheMainThread[i].Equals(onJobs[i]), $"value {i} of {onJobs.Count}: {onTheMainThread[i]} on the main thread, {onJobs[i]} on jobs");
     }
 
-    // Twelve walkers, two chunks of the job (skeletons and robots of nodes) walking, turning, running, stopping, shoved, handing their arms over
+    // Twelve walkers (thirteen nodes: one skeleton has two), two chunks of the job (skeletons and robots of nodes) walking, turning, running, stopping, shoved, handing their arms over
     // and looking at a point, over a kerb; every written joint's rotation and the hips' position, every frame.
     private static List<Vector4> Record(bool jobs)
     {
@@ -34,6 +34,13 @@ public sealed class ProceduralCrowdTests
             var (body, legs) = GaitScene.Character($"Walker{i}", robot: i % 2 == 1);
             body.Position = new Vector3(i * 3f - 16f, 0f, 0f);
             legs.UseJobs = jobs;
+            if (i == 6)
+            {
+                // A second walker for the arms of the same skeleton: only one of them may be written on a worker.
+                legs.WriteMask = LocomotionParts.All & ~LocomotionParts.Arms;
+                body.AddChild(new ProceduralLocomotion3D { Name = "Arms", Skeleton = "../Skeleton", DriveBody = false, WriteMask = LocomotionParts.Arms, UseJobs = jobs });
+            }
+
             harness.Add(body);
             walkers[i] = legs;
         }
@@ -78,6 +85,8 @@ public sealed class ProceduralCrowdTests
                     }
 
                 values.Add(new Vector4(rig.PosePosition(rig.GetRigBone(HumanoidBone.Hips)), 0f));
+                if (rig.JointsRoot is null) // the matrices the job solved
+                    values.Add(new Vector4(rig.Skeleton.GetBoneGlobalPose(rig.GetRigBone(HumanoidBone.LeftHand)).Origin, rig.Skeleton.GetBoneGlobalPose(rig.GetRigBone(HumanoidBone.LeftFoot)).Origin.Y));
             }
         }
 

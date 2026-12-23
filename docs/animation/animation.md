@@ -586,9 +586,12 @@ the frame (priority 900).
    their ground probes. Signals (`FootPlanted`, `Stopped`, …) fire here, so game code never runs on a worker. The
    walker then copies what the pose maths reads of the nodes: the rig's world transform, the facing, the body's height.
 2. **Job ([Jobs](../engine/jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
-   legs, the feet's roll, spine, head, look-at and arms. It touches no node, and its temporaries are on the stack. A
-   batch of one chunk runs on the main thread, where it costs less than waking a worker.
-3. **Main thread, per walker:** the inertializer and the rig writes (`HumanoidRig.ApplyPose`).
+   legs, the feet's roll, spine, head, look-at and arms. On a skeleton it goes on to the inertializer, the write of the
+   bones (`HumanoidRig.ApplyPose`) and their matrices (#367, ADR 0333), which a skinned mesh then only copies. It touches no
+   other node, and its temporaries are on the stack. A batch of one chunk runs on the main thread, where it costs less
+   than waking a worker.
+3. **Main thread, per walker:** the inertializer and the writes of rigs made of nodes, and of a second walker on a skeleton that
+   another walker of the frame wrote.
 
 The poses are the same as with `UseJobs` off, each walker in its own `OnProcess`
 (`JobsAndTheMainThreadWriteIdenticalPoses` compares every written joint of twelve walkers over 420 frames). A walker
@@ -963,6 +966,17 @@ G1g.2's stairs, whose step-up made each capsule's `MoveAndSlide` dearer), one fr
 walker, the pose maths on the job is the smaller part; the feet's probes and the rig writes stay on the main thread.
 `ProceduralCrowdAllocatesNothing` gates 0 B, on the main thread and on the workers, for 1 000 walkers on the job path
 over 600 frames, with a camera in a corner of the crowd so all four levels of detail are in use.
+
+#367 took the frame of 1 000 walkers with jobs down in three steps, measured on a 4-core cloud machine:
+
+| Step | Frame | Of it the crowd's update |
+|---|---|---|
+| Before | 44 ms | 9.5 ms |
+| Physics queries no longer go through every character that moved since the step (more than half of the frame) | 18.5 ms | 9.5 ms |
+| The job writes the skeletons; a rig works out only the bones it has, not all 55 | 11 ms | 4.6 ms |
+
+`LocomotionCrowdBenchmarks.Frame1k` measures the walking itself: 1 000 walkers whose bodies are plain nodes, so no character
+controller is in the frame.
 
 ### Changes from the proposal
 
