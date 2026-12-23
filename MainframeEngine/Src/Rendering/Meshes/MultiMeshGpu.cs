@@ -30,6 +30,7 @@ internal sealed unsafe class MultiMeshGpu
     private int _version = -1;
     private int _contentVersion = -1;
     private int _uploaded;
+    private Vector3 _origin; // the instances are relative to it
     private Matrix4x4 _model;
     private Aabb _meshBounds = Aabb.Empty;
     private uint _objectId;
@@ -152,7 +153,7 @@ internal sealed unsafe class MultiMeshGpu
     /// Uploads the instances if anything they depend on changed, in <paramref name="frame"/> (the frame being prepared).
     /// Returns false when there is nothing to draw.
     /// </summary>
-    public bool Update(MultiMesh multimesh, in Matrix4x4 model, in Aabb meshBounds, uint objectId, ulong frame)
+    public bool Update(MultiMesh multimesh, in Matrix4x4 model, in Aabb meshBounds, uint objectId, ulong frame, Vector3 origin = default)
     {
         if (_gpu is not null)
             Invalidate(); // back from a GPU source: rebuild from the transforms
@@ -166,7 +167,7 @@ internal sealed unsafe class MultiMeshGpu
         }
 
         if (ReferenceEquals(multimesh, _source) && multimesh.ContentVersion == _contentVersion && model == _model &&
-            meshBounds == _meshBounds && objectId == _objectId)
+            meshBounds == _meshBounds && objectId == _objectId && origin == _origin)
         {
             if (multimesh.Version != _version)
             {
@@ -183,11 +184,12 @@ internal sealed unsafe class MultiMeshGpu
         // records the copy after earlier frames' reads of it.
         var count = multimesh.InstanceCount;
         var reuse = Instances is not null && ReferenceEquals(multimesh, _source) && count == _uploaded;
-        var keep = reuse && consecutive && multimesh.KeepPreviousTransforms;
+        var keep = reuse && consecutive && multimesh.KeepPreviousTransforms && origin == _origin; // last frame's are relative to its origin
         _source = multimesh;
         _version = multimesh.Version;
         _contentVersion = multimesh.ContentVersion;
         _model = model;
+        _origin = origin;
         _meshBounds = meshBounds;
         _objectId = objectId;
         if (!reuse)
@@ -202,9 +204,11 @@ internal sealed unsafe class MultiMeshGpu
         var data = ArrayPool<MeshInstanceData>.Shared.Rent(count);
         try
         {
+            var relative = RenderOrigin.Model(model, origin);
+
             // INSTANCE_ID (the index) and INSTANCE_CUSTOM for spatial shaders (ADR 0205).
             for (var i = 0; i < count; i++)
-                data[i] = new MeshInstanceData(transforms[i].ToMatrix4x4() * model, objectId,
+                data[i] = new MeshInstanceData(transforms[i].ToMatrix4x4() * relative, objectId,
                     custom is not null && i < custom.Length ? custom[i] : Vector4.Zero, (uint)i);
             if (keep)
             {

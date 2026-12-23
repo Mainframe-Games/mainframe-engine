@@ -65,6 +65,8 @@ The GPU gets floats relative to a **render origin**, a cell chosen per frame for
   axis, then becomes the multiple of 1,024 m nearest to the camera. The scaling proposal used the camera's own cell, every
   frame. That would rewrite the origin every 64 m and invalidate everything the GPU keeps between frames, to go from
   0.06 mm steps to 0.004 mm, which nobody can see.
+- **As built, it moves along X and Z only** ([Render origin](../rendering/render-origin.md)): fog, clouds and water keep comparing
+  absolute heights, so no parameter of theirs has to follow it.
 - **Within 1 km of the world's origin nothing changes.** The render origin is then zero and all numbers are the ones of
   today, so 1.x scenes and goldens stay identical.
 - **One addition per chunk, not per entity.** Everything in a chunk shares a cell, so `(cell - origin) * 64` is one vector
@@ -83,7 +85,7 @@ Everything the GPU or the renderer keeps in render space from one frame to the n
 | World-space GPU particles (`GpuParticle` positions) | The simulate kernel subtracts `d` once, from a push constant |
 | Light probes, reflection probes, the terrain macro rectangle | Stored as cell plus offset; the frame data is written relative to the origin each frame |
 | Light clusters, picking, decals | Rebuilt every frame from relative data |
-| Cached shadow maps, staggered cascades included | Kept: their matrices are re-expressed in the new origin, the texels stay valid |
+| Cached shadow maps, staggered cascades included | Drawn again, for now: once per kilometre. Their matrices could be re-expressed in the new origin, since the texels stay valid |
 
 `frame.cameraPosition` becomes camera position relative to the origin. Shaders that only subtract positions (lighting,
 fog along a ray, distances) need no change.

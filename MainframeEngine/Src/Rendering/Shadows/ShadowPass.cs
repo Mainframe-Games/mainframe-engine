@@ -38,10 +38,13 @@ public readonly struct ShadowPass
     /// <summary>Cube face (0–5) for <see cref="ShadowPassKind.CubeFace"/>.</summary>
     public int Face { get; init; }
 
-    /// <summary>World → light clip space (Vulkan depth [0, 1]).</summary>
+    /// <summary>World → light clip space (Vulkan depth [0, 1]), for positions relative to <see cref="Origin"/>, as the GPU gets them.</summary>
     public Matrix4x4 ViewProjection { get; init; }
 
-    /// <summary>Planes of <see cref="ViewProjection"/>: casters outside it cannot shadow anything this pass covers.</summary>
+    /// <summary>The render origin of the world: zero unless the camera is more than a kilometre out.</summary>
+    public Vector3 Origin { get; init; }
+
+    /// <summary>Planes of <see cref="ViewProjection"/>, in the world's coordinates: casters outside it cannot shadow anything this pass covers.</summary>
     public Frustum Frustum { get; init; }
 
     /// <summary>Viewport origin in the target (atlas tiles), in texels.</summary>

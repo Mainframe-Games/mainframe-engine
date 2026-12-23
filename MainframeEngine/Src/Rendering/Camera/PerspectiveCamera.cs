@@ -22,7 +22,7 @@ public class PerspectiveCamera : ICamera
     public float Far { get; set; } = 1000.0f;
 
     public Matrix4x4 ViewMatrix
-        => Matrix4x4.CreateLookAt(Position, Position + Forward, Up);
+        => Matrix4x4.CreateLookTo(Position, Forward, Up); // not LookAt: Position + Forward loses the direction far out
 
     /// <summary>The projection, with reversed depth (ADR 0288): the near plane at depth 1, the far plane at 0.</summary>
     public Matrix4x4 ProjectionMatrix =>
