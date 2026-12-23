@@ -48,6 +48,9 @@ public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
     protected override void Build(Node3D scene)
     {
         Servers.Render!.FollowsCamera = Case is RenderOriginCase.Far or RenderOriginCase.Passing;
+        // The texels of a shadow map are fixed in the world, so its edges are not the same 50 km away. Unsnapped, they are.
+        if (!Passes && Servers.Render.Shadows is { } shadows)
+            shadows.StableCascades = false;
         scene.Position = Case switch
         {
             RenderOriginCase.Far or RenderOriginCase.FarWithoutOrigin => Near + new Vector3(50f * 1024f, 0f, -50f * 1024f),

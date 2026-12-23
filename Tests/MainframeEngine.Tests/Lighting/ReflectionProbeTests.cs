@@ -133,9 +133,9 @@ public sealed class ReflectionProbeTests
     public void FrameDataCarriesTheProbeRows()
     {
         Assert.Equal(16 * 3 * ShaderLimits.MaxReflectionProbes, ReflectionProbeRows.Size);
-        Assert.Equal(1248, FrameData.Size);
+        Assert.Equal(1264, FrameData.Size);
         Assert.Equal(FrameData.Size, System.Runtime.InteropServices.Marshal.SizeOf<FrameData>());
-        Assert.Equal(FrameData.Size - ReflectionProbeRows.Size - 16,
+        Assert.Equal(FrameData.Size - 16 - ReflectionProbeRows.Size - 16, // the render origin's row comes last
             (int)System.Runtime.InteropServices.Marshal.OffsetOf<FrameData>(nameof(FrameData.ReflectionProbeInfo)));
     }
 }

@@ -12,6 +12,7 @@
 struct LightVP
 {
     float4x4 lightViewProj;
+    float4 renderOrigin; // xyz: FrameData.renderOrigin (the wind's noise is fixed to the world)
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<LightVP> lvp;
@@ -48,7 +49,7 @@ VsOut main(VsIn input)
     float4x4 model = float4x4(input.inModel0, input.inModel1, input.inModel2, input.inModel3);
     float4 worldPos = mul(float4(input.inPosition, 1.0), model);
     worldPos.xyz = windPosition(worldPos.xyz, model, input.inCustom0, input.inCustom1, input.inCustom2, input.inUV, pc.wind,
-                                pc.windParams, pc.time.x, foliageWindStrength(), foliageBranchBend(), foliageTrunkSway());
+                                pc.windParams, pc.time.x, foliageWindStrength(), foliageBranchBend(), foliageTrunkSway(), lvp.renderOrigin.xyz);
     o.outUV = input.inUV;
     o.position = mul(worldPos, lvp.lightViewProj);
     return o;

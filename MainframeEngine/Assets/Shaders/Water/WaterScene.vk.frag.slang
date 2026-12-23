@@ -41,8 +41,8 @@ float3 waterCaustics(float3 bed, float depthBelow, float3 normalOffset)
     float2 entry = bed.xz + L.xz * (depthBelow / L.y) + normalOffset.xz * depthBelow;
     float inv = waterCausticsInvScale();
     float time = frame.clip.z;
-    float2 uv0 = entry * inv + float2(0.031, 0.017) * time;
-    float2 uv1 = mul(kFarRotation, entry) * (inv * 1.37) - float2(0.023, 0.029) * time;
+    float2 uv0 = entry * inv + renderOriginUv(inv) + float2(0.031, 0.017) * time;
+    float2 uv1 = mul(kFarRotation, entry) * (inv * 1.37) + waterFarOrigin(inv * 1.37) - float2(0.023, 0.029) * time;
     float a = emissionTexture.SampleLevel(materialSampler, uv0, 0.0).r;
     float b = emissionTexture.SampleLevel(materialSampler, uv1, 0.0).r;
     float pattern = min(a, b) * 2.5;

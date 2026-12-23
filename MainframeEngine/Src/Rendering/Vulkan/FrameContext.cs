@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
-/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 1248 bytes).</summary>
+/// <summary>std140 camera block at set 0, binding 0 (<c>include/frame.slang</c>, 1264 bytes).</summary>
 /// <remarks>
 /// With a projection jitter (TAA, ADR 0163) <see cref="Projection"/>, <see cref="ViewProjection"/> and
 /// <see cref="InverseProjection"/> are the jittered matrices the view rasterises with; <see cref="PreviousViewProjection"/>
@@ -164,8 +164,14 @@ public struct FrameData
     /// <summary>Three rows per probe, smaller boxes first (<see cref="ReflectionProbeRows"/>).</summary>
     public ReflectionProbeRows ReflectionProbes;
 
+    /// <summary>
+    /// xyz = the place every position a shader gets is relative to (<see cref="FrameContext.Origin"/>,
+    /// docs/rendering/render-origin.md), for the patterns that are fixed to the world; w unused.
+    /// </summary>
+    public Vector4 RenderOrigin;
+
     /// <summary>Bytes in the std140 block.</summary>
-    public const int Size = 6 * 64 + 30 * 16 + ReflectionProbeRows.Size;
+    public const int Size = 6 * 64 + 31 * 16 + ReflectionProbeRows.Size;
 
     /// <summary>Fills the block from a camera's matrices.</summary>
     public static FrameData From(in Matrix4x4 view, in Matrix4x4 projection, Vector3 cameraPosition, Extent2D extent,
@@ -1068,6 +1074,8 @@ public sealed unsafe class FrameContext : IDisposable
         history.Record(_ctx.FrameNumber, relativeView * projection, _jitter[current], Time, Environment, Origin);
         var temporal = history.ToTemporal(_jitterIndex[current]);
         var data = FrameData.From(relativeView, projection, position - Origin, Extent, Time, _ctx.Exposure, Environment, temporal);
+        data.RenderOrigin = new Vector4(Origin, 0f);
+        data.CloudField -= new Vector4(Origin.X, Origin.Z, 0f, 0f); // the drift that keeps the clouds over their place in the world
         data.AmbientOcclusion = _occlusionParams[current];
         Latch(current);
         if (_frameReflectionId[current] != 0)
