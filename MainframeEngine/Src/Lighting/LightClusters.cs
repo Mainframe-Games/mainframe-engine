@@ -20,7 +20,8 @@ namespace MainframeEngine;
 /// uint per cluster, offset into the index list | count &lt;&lt; 20, cluster (x, y, z) at (z · Y + y) · X + x;
 /// <see cref="ItemsOffset"/> the indices, two per uint (low half first).
 /// </remarks>
-internal sealed class LightClusters
+/// <param name="jobs">The workers that work out which clusters each light reaches; the engine's when null.</param>
+internal sealed class LightClusters(JobScheduler? jobs = null) : IJobChunk
 {
     public const int GridX = ShaderLimits.ClusterGridX;
     public const int GridY = ShaderLimits.ClusterGridY;
@@ -57,6 +58,13 @@ internal sealed class LightClusters
         public int Z, X0, X1, Y0, Y1;
     }
 
+    /// <summary>Lights a worker bins at a time (a few hundred nanoseconds each).</summary>
+    private const int LightsPerJob = 64;
+
+    private Light[] _lights = new Light[64]; // the clustered ones, in list order
+    private SliceRect[] _rects = [];         // GridZ for each light
+    private int[] _slices = [];              // how many of them each light has
+    private int _lightCount;
     private readonly int[] _counts = new int[ClusterCount]; // lights per cluster, then (pass 2) each list's end
     private readonly int[] _cursors = new int[ClusterCount];
     private readonly ushort[] _items = new ushort[MaxItems];
@@ -100,13 +108,11 @@ internal sealed class LightClusters
 
         SetView(view, projection);
         Array.Clear(_counts);
-        Span<SliceRect> rects = stackalloc SliceRect[GridZ];
+        Bin(lights);
 
         // Pass 1: which lights reach a cluster (they get an index and their data), and how many lights each cluster has.
         var f = MemoryMarshal.Cast<byte, float>(destination[LightsOffset..RecordsOffset]);
-        var count = 0;
-        count = CountLights(lights.PointLights, rects, f, count);
-        count = CountLights(lights.SpotLights, rects, f, count);
+        var count = CountLights(f);
 
         // Offsets: a prefix sum, each cluster clamped to what is left of the list.
         var records = MemoryMarshal.Cast<byte, uint>(destination[RecordsOffset..ItemsOffset]);
@@ -127,9 +133,8 @@ internal sealed class LightClusters
         }
 
         // Pass 2: the index lists (the same lights in the same order as pass 1).
-        var index = 0;
-        index = WriteItems(lights.PointLights, rects, index, count);
-        WriteItems(lights.SpotLights, rects, index, count);
+        WriteItems(count);
+        Array.Clear(_lights, 0, _lightCount); // drop the references
         MemoryMarshal.AsBytes(_items.AsSpan(0, (offset + 1) & ~1)).CopyTo(destination[ItemsOffset..]);
 
         WriteHeader(destination, count);
@@ -180,14 +185,50 @@ internal sealed class LightClusters
         u[24] = (uint)count; u[25] = 0; u[26] = 0; u[27] = 0;
     }
 
-    private int CountLights<T>(List<T> list, Span<SliceRect> rects, Span<float> data, int count) where T : Light
+    // Pass 0: the clustered lights, and the screen rectangles of each, on the workers.
+    private void Bin(LightEnvironment lights)
     {
-        foreach (var light in list)
+        _lightCount = 0;
+        foreach (var light in lights.PointLights)
+            AddCandidate(light);
+        foreach (var light in lights.SpotLights)
+            AddCandidate(light);
+        if (_slices.Length < _lightCount)
         {
-            if (!LightEnvironment.IsClustered(light))
-                continue;
-            var slices = Bin(light, rects);
-            if (slices == 0)
+            _slices = new int[_lights.Length];
+            _rects = new SliceRect[_lights.Length * GridZ];
+        }
+
+        var chunks = (_lightCount + LightsPerJob - 1) / LightsPerJob;
+        if (chunks == 1)
+            Execute(0, 0); // not worth waking a worker for
+        else if (chunks > 1)
+            (jobs ?? Jobs.Shared).Schedule(chunks, this, default, EngineMarkers.LightClusters).Complete();
+    }
+
+    private void AddCandidate(Light light)
+    {
+        if (!LightEnvironment.IsClustered(light))
+            return;
+        if (_lightCount == _lights.Length)
+            Array.Resize(ref _lights, _lights.Length * 2);
+        _lights[_lightCount++] = light;
+    }
+
+    /// <inheritdoc/>
+    public void Execute(int chunk, int thread)
+    {
+        var end = Math.Min((chunk + 1) * LightsPerJob, _lightCount);
+        for (var i = chunk * LightsPerJob; i < end; i++)
+            _slices[i] = Bin(_lights[i], _rects.AsSpan(i * GridZ, GridZ));
+    }
+
+    private int CountLights(Span<float> data)
+    {
+        var count = 0;
+        for (var i = 0; i < _lightCount; i++)
+        {
+            if (_slices[i] == 0)
                 continue;
             if (count == MaxLights)
             {
@@ -201,35 +242,26 @@ internal sealed class LightClusters
                 return count;
             }
 
-            for (var s = 0; s < slices; s++)
-            {
-                ref readonly var r = ref rects[s];
+            foreach (ref readonly var r in _rects.AsSpan(i * GridZ, _slices[i]))
                 for (var y = r.Y0; y <= r.Y1; y++)
                     for (var x = r.X0; x <= r.X1; x++)
                         _counts[(r.Z * GridY + y) * GridX + x]++;
-            }
 
-            PackLight(light, data.Slice(count * (LightStride / sizeof(float)), LightStride / sizeof(float)));
+            PackLight(_lights[i], data.Slice(count * (LightStride / sizeof(float)), LightStride / sizeof(float)));
             count++;
         }
 
         return count;
     }
 
-    private int WriteItems<T>(List<T> list, Span<SliceRect> rects, int index, int count) where T : Light
+    private void WriteItems(int count)
     {
-        foreach (var light in list)
+        var index = 0;
+        for (var i = 0; i < _lightCount && index < count; i++)
         {
-            if (index == count)
-                return index;
-            if (!LightEnvironment.IsClustered(light))
+            if (_slices[i] == 0)
                 continue;
-            var slices = Bin(light, rects);
-            if (slices == 0)
-                continue;
-            for (var s = 0; s < slices; s++)
-            {
-                ref readonly var r = ref rects[s];
+            foreach (ref readonly var r in _rects.AsSpan(i * GridZ, _slices[i]))
                 for (var y = r.Y0; y <= r.Y1; y++)
                     for (var x = r.X0; x <= r.X1; x++)
                     {
@@ -237,12 +269,9 @@ internal sealed class LightClusters
                         if (_cursors[c] < _counts[c])
                             _items[_cursors[c]++] = (ushort)index;
                     }
-            }
 
             index++;
         }
-
-        return index;
     }
 
     private static void PackLight(Light light, Span<float> f)

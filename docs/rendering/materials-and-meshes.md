@@ -515,15 +515,15 @@ culling and `gl_FrontFacing` right under negative scale.
 
 - **Preparation epoch**: `PrepareFrame` starts a new epoch, so a frame that `BeginFrame` skipped (swapchain
   recreation) never leaves stale lists for the next frame.
-- **Instances**: on first use in a frame, the view's opaque and transparent instances are written to the frame
-  slot's `InstanceBuffer`, in sorted order. Each instance is an 84-byte `MeshInstanceData`: the model matrix, the
+- **Instances**: when the frame starts recording, every view's opaque and transparent instances are written to the frame
+  slot's `InstanceBuffer`, in sorted order, by the job workers ([Render world](render-world.md#writing-instances)). Each instance is an 84-byte `MeshInstanceData`: the model matrix, the
   object id and the decal mask ([Rendering features → Decals](rendering-features.md#decals-g65)).
   - The `InstanceBuffer` is persistently mapped and bump-allocated from zero each frame.
   - If a frame needs more room, it switches to a buffer twice the size. The old buffer stays valid for the draws
     already recorded from it, through the deletion queue.
   - The ID pass and the colour pass share the same instances.
-  - A prepassed view (ADR 0163, [Post-processing](post-processing.md#depth-prepass)) appends a block of its opaque
-    instances' previous model matrices (`GeometryInstance3D.Motion`), bound at vertex binding 3 with the offset that
+  - A prepassed view (ADR 0163, [Post-processing](post-processing.md#depth-prepass)) appends a block of its
+    instances' previous model matrices, bound at vertex binding 3 with the offset that
     lines up the instance indices.
 - **Draws**:
   - Set 0 (frame) and set 1 (shadows) are bound once; set 2 (the material) whenever the material changes.

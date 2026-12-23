@@ -58,10 +58,19 @@ internal struct RenderInstance
     public RenderInstanceFlags Flags;
 
     public ShadowCasterLod CasterLod;
+
+    /// <summary>The frame (its low 32 bits) the model matrix last changed in: <see cref="RenderPreviousModel"/> holds for that frame.</summary>
+    public uint MovedFrame;
 }
 
 /// <summary>The instance's model matrix.</summary>
 internal struct RenderModel
+{
+    public Matrix4x4 Value;
+}
+
+/// <summary>The model matrix before the last change, for motion vectors (<see cref="RenderInstance.MovedFrame"/>).</summary>
+internal struct RenderPreviousModel
 {
     public Matrix4x4 Value;
 }
@@ -131,6 +140,12 @@ internal sealed class RenderWorld
     /// <summary>Goes up when rows move or their values change.</summary>
     public int Version { get; private set; }
 
+    /// <summary>Goes up when rows move or go: <see cref="RenderRows"/> of an earlier value must not be read.</summary>
+    public int RowVersion { get; private set; }
+
+    /// <summary>The frame nodes were last read in. A gap before the current one means there is no motion to show.</summary>
+    public uint ReadFrame { get; set; }
+
     /// <summary>The renderer whose meshes the columns refer to.</summary>
     public MeshRenderer? Renderer { get; set; }
 
@@ -145,8 +160,9 @@ internal sealed class RenderWorld
         if (index == _nodes.Length)
             Array.Resize(ref _nodes, _nodes.Length * 2);
         _nodes[index] = node;
-        node.RenderEntity = _entities.Spawn(new RenderInstance { Node = index, ObjectId = node.ObjectId }, default(RenderModel), default(RenderBounds), default(RenderRange));
+        node.RenderEntity = _entities.Spawn(new RenderInstance { Node = index, ObjectId = node.ObjectId }, default(RenderModel), default(RenderPreviousModel), default(RenderBounds), default(RenderRange));
         Version++;
+        RowVersion++;
         MarkDirty(node);
     }
 
@@ -156,6 +172,7 @@ internal sealed class RenderWorld
         _entities.Despawn(node.RenderEntity);
         node.RenderEntity = default;
         Version++;
+        RowVersion++;
         _nodes[index] = null;
         if (_freeCount == _free.Length)
             Array.Resize(ref _free, _free.Length * 2);
@@ -212,10 +229,18 @@ internal sealed class RenderWorld
     /// <summary>The node's place in <see cref="NodeAt"/>.</summary>
     public int IndexOf(GeometryInstance3D node) => _entities.Read<RenderInstance>(node.RenderEntity).Node;
 
-    /// <summary>Stores everything read from a node.</summary>
-    public void Write(GeometryInstance3D node, in Matrix4x4 model, in Aabb bounds, in RenderRange range)
+    /// <summary>
+    /// Stores everything read from a node in frame <paramref name="frame"/>. <paramref name="moves"/>: the instance was there in
+    /// the frame before, so a different matrix is motion; else it starts at rest.
+    /// </summary>
+    public void Write(GeometryInstance3D node, in Matrix4x4 model, in Aabb bounds, in RenderRange range, uint frame, bool moves)
     {
-        _entities.Get<RenderModel>(node.RenderEntity).Value = model;
+        ref var current = ref _entities.Get<RenderModel>(node.RenderEntity).Value;
+        ref var movedFrame = ref _entities.Get<RenderInstance>(node.RenderEntity).MovedFrame;
+        if (!moves || movedFrame != frame) // read twice in a frame: the first time saw last frame's matrix
+            _entities.Get<RenderPreviousModel>(node.RenderEntity).Value = moves ? current : model;
+        movedFrame = frame;
+        current = model;
         _entities.Get<RenderBounds>(node.RenderEntity).World = bounds;
         _entities.Get<RenderRange>(node.RenderEntity) = range;
     }
