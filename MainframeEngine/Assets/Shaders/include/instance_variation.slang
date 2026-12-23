@@ -4,21 +4,9 @@
 // Vertex stage: every vertex of an instance gets the same factor, so it rides in a varying. Include material.slang first.
 #pragma once
 
-static const float kInstanceQuantum = 16.0; // 1 / InstanceVariation.Quantum
+#include "instance_hash.slang"
+
 static const float3 kInstanceWarmAxis = float3(0.45, 0.12, -0.7);
-
-uint instancePcg(uint v)
-{
-    uint state = v * 747796405u + 2891336453u;
-    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
-uint instanceHash(float3 origin)
-{
-    int3 q = int3(floor(origin * kInstanceQuantum + 0.5));
-    return instancePcg(uint(q.x) + instancePcg(uint(q.y) + instancePcg(uint(q.z))));
-}
 
 // The albedo factor of an instance at `origin` in the world (originToWorld in frame.slang; 1 when the material has no variation).
 float3 instanceTint(float3 origin)

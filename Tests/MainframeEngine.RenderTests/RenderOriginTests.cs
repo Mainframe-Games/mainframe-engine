@@ -29,6 +29,7 @@ public class RenderOriginTests
     /// </summary>
     [Theory]
     [InlineData("forest-mini", 60, 0.5)] // splat terrain, trees and grass in the wind, a river, fog, probes, TAAU
+    [InlineData("tree-forest-g8e", 30, 0.5)] // the sway and tint of each tree
     [InlineData("ocean", 10, 1.5)] // glints of one pixel, which come and go with the last bit of a position
     [InlineData("ocean-waves", 10, 0.5)] // the displaced surface
     [InlineData("water", 10, 0.5)]
