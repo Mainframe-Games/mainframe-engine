@@ -17,3 +17,6 @@
 [submodule "Native/Bcn/external/bc7enc_rdo"]
 	path = Native/Bcn/external/bc7enc_rdo
 	url = https://github.com/richgel999/bc7enc_rdo.git
+[submodule "Native/Jolt/external/JoltPhysics"]
+	path = Native/Jolt/external/JoltPhysics
+	url = https://github.com/jrouwe/JoltPhysics.git
