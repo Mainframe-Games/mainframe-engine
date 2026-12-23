@@ -55,6 +55,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _query = world.Query<Body3D, Collider3D, LocalTransform>();
         _characters = world.QueryBuilder().With<Character3D>().With<BodyVelocity3D>().With<Body3D>().With<Collider3D>().With<LocalTransform>().Without<Parent>().Build();
         _characterJob = new CharacterJob(this);
+        world.AdvanceChangeTick(); // the tick before the first step is one that something can be newer than
     }
 
     /// <summary>The bodies of entities in the space.</summary>
