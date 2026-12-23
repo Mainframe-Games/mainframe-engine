@@ -72,12 +72,14 @@ world.IsAlive(ball);                               // false, also after the inde
 | `Schedules` | `Src/Ecs/Systems/Schedules.cs` | A world's systems: `Add`, `Run(schedule)`, `Describe(schedule)`, `Count(schedule)` |
 | `EcsSystem`, `SystemAccess` | `Src/Ecs/Systems/EcsSystem.cs` | One system and its declared access; what the generator emits |
 | `Res<T>`, `ResMut<T>` | `Src/Ecs/Systems/Resources.cs` | A system's access to a world resource; `World.SetResource`, `Resource<T>`, `HasResource<T>` |
+| `ResourceHandle<T>` | `Src/Ecs/ResourceHandle.cs` | A `Resource` (a curve, …) as a component can hold it: `ResourceHandle.Of(resource)`, `Value`, `ResourceHandle.Release(resource)` |
 | `Archetype`, `Chunk` | `Src/Ecs/Archetype.cs` | Internal: the layout of one component set, and one 16 or 128 KB block of it |
 
 ## Storage
 
 - **Components** are `unmanaged` structs: no object references, so a chunk is plain bytes. Large or managed data stays
-  in a server table and the component holds a handle. A set of components that needs more than 16 KB per entity is
+  in a server table and the component holds a handle; for a `Resource` that is `ResourceHandle<T>`, which keeps it in memory until it is
+  released ([ADR 0336](../../memory/decisions/0336-path-followers-and-resource-handles.md)). A set of components that needs more than 16 KB per entity is
   refused with the component names.
 - **An archetype** is one set of component types. An entity is in exactly one archetype; adding or removing a component
   moves its row to another one, copying the components both have. The archetype a move leads to is cached per
