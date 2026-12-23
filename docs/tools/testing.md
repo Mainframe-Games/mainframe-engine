@@ -107,7 +107,7 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 | `PhysicsSerializationTests` | every 3D/2D body and shape round-trips through `.mfscene` (shared resources stay shared), a loaded 2D scene simulates, every type is registered |
 | `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, the physics bake, the RLE data, agents; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents chasing moving targets on a 128 × 128 grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
 | `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, monitors, areas, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
-| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `Ragdoll3DTests`, `PhysicalBonesTests`, `JointAllocationTests` | joints, breaking, ragdolls and physical bones ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints (parts collide only with the floor: new contact pairs make Jitter2 allocate) |
+| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `Ragdoll3DTests`, `PhysicalBonesTests`, `JointAllocationTests` | joints, breaking, ragdolls and physical bones ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
 | `JobSystem/` (#242) | the [job system](../engine/jobs.md): every chunk once, dependencies, completion on the caller, failures, stale handles, the thread index, worker-count changes, profiler zones per thread; `ScheduleAndCompleteAllocateNothing`: **0 bytes** on the caller and the workers (`JobScheduler.WorkerAllocatedBytes`: `GC.GetAllocatedBytesForCurrentThread` sees one thread) over 100 rounds of a three-job chain |
 | `DebugDrawTests`, `FixedStepHookTests` | `DebugLines` primitives and cap, server debug draw; `BeforeFixedSteps`/`AfterFixedSteps` order and pause |
 
@@ -193,10 +193,9 @@ sequenceDiagram
   `spine-billboard-yaw` (a `FixedY` and an `Enabled` + `FlipX` skeleton from two camera yaws; `--count 1` edge-on),
   `showcase` (mirrors the showcase fixture scene: the dev overlay with every panel expanded and a
   test panel, the light and axis screen gizmos, the audio bus mixer panel and the RmlUi HUD with bindings dirtied every frame, a
-  streamed ambience and an orbiting doppler voice, and self-checks that both play, plus a stack of physics crates on
-  single-threaded Jitter2; not used for goldens because it shows timings), `color-pipeline` (a solid-colour sRGB
+  streamed ambience and an orbiting doppler voice, and self-checks that both play, plus a stack of physics crates; not used for goldens because it shows timings), `color-pipeline` (a solid-colour sRGB
   panorama fills the frame; screen-gizmo rectangles; exposure changes on frame 8), `physics` (crates and a ball dropped on a
-  floor and ramp; Jitter2's deterministic solver on one thread so frames reproduce), `physics-debug` (the same with
+  floor and ramp), `physics-debug` (the same with
   collision-shape debug lines, drawn into the HDR scene target with sRGB-authored colours converted to linear),
   `physics-joints` (ADR 0211: a hinged plank bridge, a cone-twist box mannequin and a shelf whose breakable weld a crate
   breaks, with the joint debug draw; frame 90),
@@ -445,10 +444,6 @@ set is at scale 2): layout, colours and effects must match, glyph rasterization 
   interpolated differently. Lavapipe shows the receding ones dashed; MoltenVK hides them.
 - **Texture LOD.** Lavapipe picks mip levels slightly differently, so the high-frequency normal map on the
   `materials` sphere shades differently on ~0.7 % of the pixels (the bumps look the same).
-- **Physics after contact.** `physics` frame 150 and `physics-debug` (2–3 %): CI runs on x64/glibc, Macs on
-  arm64/macOS, and the float results of the two (math library, SIMD code generation) differ in the last bits, which a
-  stack of colliding crates amplifies into slightly different resting poses. Frame 30 (before contact) matches;
-  each platform is deterministic run to run (`PhysicsCapturesAreDeterministicAcrossRuns`).
 
 Before the grid clipped its lines in the vertex shader ([Scene grid](../rendering/scene-grid.md#clipping-in-the-vertex-shader)),
 lavapipe also dropped grid lines whose endpoints projected far off-screen and drew stray fragments that

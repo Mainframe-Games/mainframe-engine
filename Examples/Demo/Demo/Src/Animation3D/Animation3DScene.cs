@@ -87,7 +87,7 @@ public static class Animation3DScene
 
         // The physical skeleton, as the editor's "Create physical skeleton" makes it (generic 45°/30° cone-twists), with a
         // hold on the head as well as the pelvis for the active ragdoll (G9.10c): a spine drive alone lets the tall upper
-        // body sag. The project runs 2 physics substeps for it.
+        // body sag.
         var skeleton = root.GetNode<Skeleton3D>("Crew/Armature");
         var simulator = Add(root, skeleton, PhysicalBoneSimulator3D.Build(skeleton));
         foreach (var bone in simulator.Children)

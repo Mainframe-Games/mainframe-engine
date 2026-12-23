@@ -170,9 +170,7 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - Long background work still has threads of its own: the scene loader, saves, image prefetch, the recorder. The
   background lane is there for it to move to; nothing has moved yet. Texture streaming's reads and navigation's queries
   still run in the frame lane.
-- Jitter2 keeps its own worker pool (all Jitter2 calls stay in `Src/Physics`). The physics step runs on the main thread
-  with those workers while game jobs may be running on `ProcessorCount − 1` job workers; a game that sees contention
-  lowers `jobs.workers` or turns off `physics.3d.multiThreaded`.
+- **3D physics** ([Physics › Threading](../physics/physics.md#threading)): a Jolt step runs on the caller and one job worker for every 300 bodies that are awake.
 
 ## Profiler
 

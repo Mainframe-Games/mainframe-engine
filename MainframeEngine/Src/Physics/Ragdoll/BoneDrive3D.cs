@@ -4,9 +4,9 @@ namespace MainframeEngine;
 
 /// <summary>
 /// One active-ragdoll drive (G9.10c, ADR 0235): an internal joint node a <see cref="PhysicalBoneSimulator3D"/> creates
-/// (no owner: never saved, not in the editor's tree) holding a <see cref="PoseDrive"/> between a bone's body and its
+/// (no owner: never saved, not in the editor's tree) that pulls between a bone's body and its
 /// parent's body (a local drive) or the world (a hold). The simulator writes its target and strength every fixed step
-/// through <see cref="Drive"/>, straight into the constraint, without re-applying the joint's state.
+/// through <see cref="Drive"/>, straight into the solver, without re-applying the joint's state.
 /// </summary>
 /// <remarks>
 /// Being a joint gives it deferred creation, bodies leaving and returning, and waiting while neither body is dynamic.
@@ -70,7 +70,7 @@ internal sealed class BoneDrive3D : Joint3D
         if (Record is not { HasJoint: true } record)
             return 0f;
         GetPoses(record, out _, out var a, out _, out var b);
-        return float.RadiansToDegrees(PoseDrive.RotationError(b, Quaternion.Normalize(a * _pull.TargetRotation)).Length());
+        return float.RadiansToDegrees(JointMath.AngleBetween(b, a * _pull.TargetRotation));
     }
 
     /// <summary>How far body B's centre is from its target position, in metres (0 while not created).</summary>
@@ -91,10 +91,6 @@ internal sealed class BoneDrive3D : Joint3D
             record.Space.GetPose(b, out positionB, out rotationB);
     }
 
-    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint) => joint.PoseDrive = backend.CreatePoseDrive(record);
-
-    internal override void ApplyLive(JointRecord3D record, JitterJoint3D joint) => Write(record, wake: false);
-
     /// <summary>The drive as it is now.</summary>
     internal ref readonly JointPull3D Pull => ref _pull;
 
@@ -109,7 +105,7 @@ internal sealed class BoneDrive3D : Joint3D
     {
         if (record is not { HasJoint: true, Space: var space })
             return;
-        space.SetPull(record, _pull);
+        PhysicsSpace3D.SetPull(record, _pull);
         // Waking also restarts the sleep timer: a driven body follows a moving target and must not fall asleep in a still
         // hold, and one whose drive stops must fall even if it had been still for long enough to sleep.
         if (wake)

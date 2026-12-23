@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Base of 3D physics nodes (Godot's <c>CollisionObject3D</c>): a body or area in its viewport's physics space
-/// (<see cref="PhysicsServer3D"/>, one Jitter2 world per <see cref="World3D"/>). Shapes come from direct
+/// (<see cref="PhysicsServer3D"/>, one <see cref="PhysicsSpace3D"/> per <see cref="World3D"/>). Shapes come from direct
 /// <see cref="CollisionShape3D"/> children. The body is created when the node enters the tree and removed when it
 /// leaves, or while its resolved <see cref="Node.ProcessMode"/> is <see cref="ProcessMode.Disabled"/> (Godot's
 /// default <c>DisableMode.Remove</c>).

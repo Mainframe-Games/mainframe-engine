@@ -1,40 +1,21 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// The 3D physics server (Jitter2 2.15): one <see cref="PhysicsSpace3D"/> (a Jitter2 <c>World</c>) per
+/// The 3D physics server (Jolt, ADR 0313): one <see cref="PhysicsSpace3D"/> per
 /// <see cref="World3D"/>, created when the first collision object enters that world. Ticked by the scene tree's fixed
 /// step (after <see cref="Node.OnPhysicsProcess"/>; frozen while paused); interpolates moving bodies for rendering;
 /// draws collision shapes into the viewport's <see cref="DebugLines"/> when <see cref="DebugDrawEnabled"/>.
 /// </summary>
 /// <remarks>
 /// <see cref="Engine"/> registers one with <see cref="EngineOptions.Physics3D"/>. Trees without one (tools, tests) get a
-/// default server registered by <see cref="For"/> when the first body enters. All Jitter2 calls stay inside the
-/// physics types (the API changes between minor versions; the package is pinned).
+/// default server registered by <see cref="For"/> when the first body enters. Jolt is called only from
+/// <c>Src/Physics/3D/Jolt</c>.
 /// </remarks>
 public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
 {
     private readonly Dictionary<World3D, PhysicsSpace3D> _spaces = [];
     private readonly List<PhysicsSpace3D> _spaceList = [];
     private bool _disposed;
-
-    static PhysicsServer3D()
-    {
-        Jitter2.Logger.Listener = static (level, message) =>
-        {
-            switch (level)
-            {
-                case Jitter2.Logger.LogLevel.Error:
-                    Log.Error($"[Jitter2] {message}");
-                    break;
-                case Jitter2.Logger.LogLevel.Warning:
-                    Log.Warning($"[Jitter2] {message}");
-                    break;
-                default:
-                    Log.Debug($"[Jitter2] {message}");
-                    break;
-            }
-        };
-    }
 
     public PhysicsServer3D(PhysicsSettings3D? settings = null)
     {

@@ -6,8 +6,8 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// M6 physics: boxes dropped onto a static floor and a ramp (Jitter2), lit by one shadow-casting light. The physics
-/// server uses Jitter2's deterministic solver on one thread so the simulation (and therefore frame N) is identical run to
+/// M6 physics: boxes dropped onto a static floor and a ramp, lit by one shadow-casting light. The physics
+/// gives the same results on any number of threads, so the simulation (and therefore frame N) is identical run to
 /// run; the fixed frame delta equals the physics step, so every frame runs exactly one step. <see cref="PhysicsDebugScene"/> adds the collision-shape debug draw.
 /// </summary>
 public class PhysicsScene(HostOptions host) : RenderTestGame(host)
@@ -24,8 +24,6 @@ public class PhysicsScene(HostOptions host) : RenderTestGame(host)
     protected override void LoadScene()
     {
         var physics = Servers.Get<PhysicsServer3D>()!;
-        physics.Settings.MultiThreaded = false; // reproducible frames: single thread, island solver
-        physics.Settings.Deterministic = true;
         physics.DebugDrawEnabled = DebugDraw;
 
         var scene = new Node3D { Name = "Physics" };

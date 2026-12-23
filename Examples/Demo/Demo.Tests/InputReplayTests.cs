@@ -27,7 +27,7 @@ public sealed class InputReplayTests
     private static List<string> Run(string replayPath, params string[] extra)
     {
         var settings = ProjectSettings.Load(Path.Combine(AppContext.BaseDirectory, "project.mfproj"));
-        var options = GameHostOptions.Parse(["--replay-input", replayPath, .. extra]).WithInputReplay(settings);
+        var options = GameHostOptions.Parse(["--replay-input", replayPath, .. extra]).WithInputReplay();
         using var servers = new ServerRegistry();
         servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
         servers.Register(new PhysicsServer3D(settings.Physics.Physics3D));

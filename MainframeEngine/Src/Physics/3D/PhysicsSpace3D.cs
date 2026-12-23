@@ -1,7 +1,5 @@
 using System.Buffers;
 using System.Numerics;
-using Jitter2.Collision.Shapes;
-using Jitter2.Dynamics;
 
 namespace MainframeEngine;
 
@@ -15,10 +13,6 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
 
     /// <summary>The backend holds a body for this record (areas have none, and neither has a removed object).</summary>
     public bool HasBody;
-
-    /// <summary>What <see cref="JitterBackend3D"/> keeps for the record: its body (null: an area) and its shapes.</summary>
-    public RigidBody? JitterBody;
-    public readonly List<RigidBodyShape> JitterShapes = [];
 
     /// <summary>What <see cref="JoltBackend3D"/> keeps for the record.</summary>
     public JoltBody3D? Jolt;
@@ -66,7 +60,7 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
     /// <summary>Overlapping monitorable areas (area only), with the step they were last seen.</summary>
     public Dictionary<BodyRecord3D, long>? AreaOverlaps;
 
-    /// <summary>The scan that found this body last: an area scan reports each body once (<see cref="PhysicsBackend3D.CollectBodiesInArea"/>).</summary>
+    /// <summary>The scan that found this body last: an area scan reports each body once (<see cref="JoltBackend3D.CollectBodiesInArea"/>).</summary>
     public long ScanStamp;
 
     /// <summary>Joints created on this body (ADR 0211); removing the body destroys them and they wait for it to return.</summary>
@@ -80,7 +74,7 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
 
     public bool IsMoving => Kind is PhysicsBodyKind.Dynamic or PhysicsBodyKind.Kinematic or PhysicsBodyKind.Character;
 
-    private PhysicsBackend3D Backend => Space.Backend;
+    private JoltBackend3D Backend => Space.Backend;
 
     // ---- state the nodes read and write --------------------------------------------------------------------------
 
@@ -245,19 +239,18 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
 /// The physics side of a <see cref="World3D"/>, owned by the <see cref="PhysicsServer3D"/>. Holds the bodies of the
 /// collision objects in that world, steps them, writes poses back to the nodes, interpolates them for rendering and
 /// queues contact/area/sleep signals, dispatched on the main thread after each step. The simulation itself (bodies,
-/// shapes, contacts, queries) is behind <see cref="PhysicsBackend3D"/>.
+/// shapes, contacts, queries) is behind <see cref="JoltBackend3D"/>.
 /// </summary>
 /// <remarks>Not thread-safe: nodes and queries use it from the main thread; the backend may use worker threads inside a step.</remarks>
 public sealed partial class PhysicsSpace3D : IDisposable
 {
-    private readonly PhysicsBackend3D _backend;
+    private readonly JoltBackend3D _backend;
     private readonly List<BodyRecord3D> _records = [];
     private readonly List<BodyRecord3D> _dirty = [];
     private readonly List<BodyRecord3D> _waitingMoves = []; // kinematic moves: a query does not go through them again
     private readonly List<BodyRecord3D> _moving = [];
     private readonly List<BodyRecord3D> _areas = [];
     private readonly List<BodyRecord3D> _monitors = [];
-    private readonly List<BodyRecord3D> _gravityScaled = [];
     private List<PhysicsEvent<BodyRecord3D>> _events = [];
     private List<PhysicsEvent<BodyRecord3D>> _dispatching = [];
     private readonly List<BodyRecord3D> _found = [];
@@ -271,7 +264,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
     {
         _substeps = Math.Max(1, settings.SubstepCount);
         Viewport = viewport;
-        _backend = settings.UsesJolt ? new JoltBackend3D(settings) : new JitterBackend3D(settings);
+        _backend = new JoltBackend3D(settings);
         World3D.PhysicsSpace = this;
     }
 
@@ -299,15 +292,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
     /// <summary>Queries against this space (also <see cref="World3D.DirectSpaceState"/>).</summary>
     public PhysicsDirectSpaceState3D DirectSpaceState => World3D.DirectSpaceState;
 
-    internal PhysicsBackend3D Backend => _backend;
-
-    /// <summary>
-    /// Test hook: when set, bytes allocated on this thread inside the backend's step (Jitter2's own; its worker pool
-    /// occasionally allocates a few bytes when stepping multi-threaded) are added to <see cref="LibraryAllocatedBytes"/>.
-    /// </summary>
-    internal static bool MeasureLibraryAllocations { get; set; }
-
-    internal long LibraryAllocatedBytes { get; private set; }
+    internal JoltBackend3D Backend => _backend;
 
     // ------------------------------------------------------------------------------------------------------------
     // Objects
@@ -366,7 +351,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
         _moving.Remove(record);
         _areas.Remove(record);
         _monitors.Remove(record);
-        _gravityScaled.Remove(record);
 
         DetachJoints(record);
         _backend.Remove(record);
@@ -447,7 +431,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
         var node = record.Node;
         for (var i = 0; i < node.ChildCount; i++)
             if (node.GetChild(i) is CollisionShape3D { Disabled: false, Shape: { IsConcave: true } shape } owner)
-                _backend.BuildAhead(shape, PlaceOf(record, owner));
+                JoltBackend3D.BuildAhead(shape, PlaceOf(record, owner));
     }
 
     // Rotation and scale of a shape in its body.
@@ -515,7 +499,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
         record.Overlaps = null;
         if (record.HasBody)
-            _backend.OnContactMonitorChanged(record, _delta);
+            _backend.SetProperties(record, _delta);
         UpdateMembership(record);
     }
 
@@ -538,8 +522,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
         SetMember(_areas, record, record.Kind == PhysicsBodyKind.Area);
         var monitor = record.Node is RigidBody3D { ContactMonitor: true };
         SetMember(_monitors, record, monitor);
-        var scaled = record.Kind == PhysicsBodyKind.Dynamic && record.Node is RigidBody3D { GravityScale: not 1f and not 0f };
-        SetMember(_gravityScaled, record, scaled);
         if ((monitor || record.Kind == PhysicsBodyKind.Area) && record.Overlaps is null)
             record.Overlaps = new(8);
         if (record.Kind == PhysicsBodyKind.Area && record.AreaOverlaps is null)
@@ -612,9 +594,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
             Flush(stepping: false);
     }
 
-    /// <summary>Whether rays may be cast on several threads at once, between steps and after <see cref="FlushForQuery"/>.</summary>
-    internal bool ConcurrentQueries => _backend.ConcurrentQueries;
-
     private void PushTransform(BodyRecord3D record)
     {
         record.TransformDirty = false;
@@ -677,7 +656,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
     private void RebuildShapes(BodyRecord3D record)
     {
         record.ShapesDirty = false;
-        _backend.ClearShapes(record);
+        JoltBackend3D.ClearShapes(record);
         record.ShapeCount = 0;
         var node = record.Node;
         var scale = record.Scale;
@@ -695,7 +674,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
             try
             {
-                record.ShapeCount += _backend.AddShape(record, owner, shape, PlaceOf(record, owner), owner.Transform.Origin * scale);
+                record.ShapeCount += JoltBackend3D.AddShape(record, owner, shape, PlaceOf(record, owner), owner.Transform.Origin * scale);
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {
@@ -795,16 +774,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
         Flush(stepping: true);
         PreStep(delta);
-        if (MeasureLibraryAllocations)
-        {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            _backend.Step(delta);
-            LibraryAllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-        else
-        {
-            _backend.Step(delta);
-        }
+        _backend.Step(delta);
 
         _step++;
         PostStep();
@@ -845,9 +815,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
             }
         }
 
-        _backend.BeforeStep(delta);
-        if (_gravityScaled.Count > 0)
-            _backend.AddScaledGravity(_gravityScaled);
     }
 
     /// <summary>The rotation vector (axis × angle) taking <paramref name="from"/> to <paramref name="to"/>.</summary>
@@ -924,7 +891,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
     {
         if (_areas.Count == 0)
             return;
-        _backend.BeginAreaScan(_areas);
         foreach (var area in _areas)
         {
             if (area.Overlaps is not { } overlaps || area.AreaOverlaps is not { } areaOverlaps)
@@ -956,7 +922,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
             if (ReferenceEquals(other, area) || other.ShapeCount == 0 || other.Node is not Area3D { Monitorable: true } ||
                 (area.Mask & other.Layer) == 0)
                 continue;
-            if (_backend.AreasOverlap(area, other))
+            if (JoltBackend3D.AreasOverlap(area, other))
                 Touch(area, overlaps, other, PhysicsEventKind.AreaAreaEntered);
         }
     }
@@ -1127,7 +1093,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
             record.Removed = true;
             record.Node.Record = null;
             record.HasBody = false;
-            record.JitterBody = null;
         }
 
         foreach (var joint in _joints)
@@ -1143,7 +1108,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
         _moving.Clear();
         _areas.Clear();
         _monitors.Clear();
-        _gravityScaled.Clear();
         _dirty.Clear();
         _waitingMoves.Clear();
         _joints.Clear();

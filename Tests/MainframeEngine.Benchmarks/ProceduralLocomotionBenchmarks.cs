@@ -7,7 +7,7 @@ namespace MainframeEngine.Benchmarks;
 /// Procedural locomotion (G1g.1, docs/animation/animation.md#procedural-locomotion-g1g): one frame (one physics step) of 1,
 /// 100 and 1 000 skeleton characters walking a square, each a capsule <see cref="CharacterBody3D"/> the node drives, two
 /// ground probes a foot, the gait and the pose written to an 18-bone Mixamo-named skeleton. Physics (single-threaded
-/// Jitter2, the capsules' MoveAndSlide) is in the frame: the node's share is the difference to a crowd without it.
+/// Jolt, the capsules' MoveAndSlide) is in the frame: the node's share is the difference to a crowd without it.
 /// <see cref="UseJobs"/> (G1g.2d): the pose maths on the shared job workers, or every walker on the main thread. No
 /// camera, so every walker is at full detail.
 /// </summary>
@@ -29,7 +29,7 @@ public class ProceduralLocomotionBenchmarks
     public void Setup()
     {
         var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(servers);
         var scene = new Node3D { Name = "Crowd" };
         var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };

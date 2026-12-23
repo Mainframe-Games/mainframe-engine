@@ -16,7 +16,6 @@
         <IsPackable>true</IsPackable>
         <PackageId>MainframeEngine</PackageId>
         <Title>Mainframe Engine</Title>
-        <Description>A modular C# game engine on Vulkan: Godot-style scene tree with source-generated serialization, PBR materials and shadows, RmlUi game UI, Jitter2/Box2D physics, SoundFlow audio, multiplayer, gettext localization and Spine animation. Includes the source generator, the native libraries and the engine content; run a game with GameHost.</Description>
         <PackageTags>game;engine;gamedev;vulkan;3d;2d;rmlui;physics;mainframe</PackageTags>
         <PackageIcon>icon.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -53,7 +52,6 @@
         <PackageReference Include="GetText.NET" />
         <PackageReference Include="NVorbis" />
         <PackageReference Include="SoundFlow" />
-        <PackageReference Include="Jitter2" />
         <PackageReference Include="Silk.NET.Assimp" />
         <PackageReference Include="Silk.NET.Input.Sdl" />
         <PackageReference Include="Silk.NET.MoltenVK.Native" />

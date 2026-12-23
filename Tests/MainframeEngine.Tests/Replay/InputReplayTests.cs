@@ -263,12 +263,10 @@ public sealed class InputReplayTests
         var path = TempFile("""{"format":1,"project":"Test","scene":"Assets/Scenes/a.mfscene","fixedFps":30,"seed":7,"engine":"0.0.0"}""" + "\n");
         try
         {
-            var settings = Settings();
-            var options = GameHostOptions.Parse(["--replay-input", path]).WithInputReplay(settings);
+            var options = GameHostOptions.Parse(["--replay-input", path]).WithInputReplay();
             Assert.Equal((30, 7, "Assets/Scenes/a.mfscene", true), (options.FixedFps, options.Seed, options.Scene, options.SyncLoad));
-            Assert.True(settings.Physics.Physics3D.Deterministic);
 
-            var given = GameHostOptions.Parse(["--replay-input", path, "--seed", "9", "--fixed-fps", "120", "--scene", "b.mfscene"]).WithInputReplay(Settings());
+            var given = GameHostOptions.Parse(["--replay-input", path, "--seed", "9", "--fixed-fps", "120", "--scene", "b.mfscene"]).WithInputReplay();
             Assert.Equal((120, 9, "b.mfscene"), (given.FixedFps, given.Seed, given.Scene));
         }
         finally
@@ -310,7 +308,7 @@ public sealed class InputReplayTests
             """);
         try
         {
-            var options = GameHostOptions.Parse(["--replay-input", path]).WithInputReplay(Settings());
+            var options = GameHostOptions.Parse(["--replay-input", path]).WithInputReplay();
             var first = Run(options);
             var second = Run(options);
 
@@ -359,7 +357,7 @@ public sealed class InputReplayTests
             var header = InputReplayHeader.ReadFile(path);
             Assert.Equal((1, "ReplayTest", 60, 77), (header.Format, header.Project, header.FixedFps, header.Seed));
 
-            var replayed = Run(GameHostOptions.Parse(["--replay-input", path]).WithInputReplay(Settings()));
+            var replayed = Run(GameHostOptions.Parse(["--replay-input", path]).WithInputReplay());
             Assert.Equal(recorded, replayed);
             Assert.Contains(recorded, static line => line.Contains("jump=True", StringComparison.Ordinal));
         }
@@ -375,7 +373,7 @@ public sealed class InputReplayTests
         var path = TempFile(Header + "\n");
         try
         {
-            using var host = Host(GameHostOptions.Parse(["--replay-input", path]).WithInputReplay(Settings()), out _);
+            using var host = Host(GameHostOptions.Parse(["--replay-input", path]).WithInputReplay(), out _);
             Assert.True(host.Tree.Input.DevicesIgnored);
             Assert.False(host.Tree.Input.SetWindowFocused(false)); // focus changes are a device too
         }

@@ -5,8 +5,7 @@ namespace Demo.Tests;
 
 /// <summary>
 /// The Animation 3D character as an active ragdoll (G9.10c): it stands under physics, staggers when pushed and recovers,
-/// falls when let go, and one arm can be active alone. Two physics substeps, as the Demo project runs (soft drives on a
-/// stack of light bodies need them).
+/// falls when let go, and one arm can be active alone. One physics substep, as the Demo project runs.
 /// </summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class ActiveRagdollSceneTests : IDisposable
@@ -18,7 +17,7 @@ public sealed class ActiveRagdollSceneTests : IDisposable
     public ActiveRagdollSceneTests()
     {
         _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false, SubstepCount = 2 }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _servers.Register(new PhysicsServer2D(new PhysicsSettings2D()));
         _tree = new SceneTree(_servers);
     }
@@ -56,14 +55,14 @@ public sealed class ActiveRagdollSceneTests : IDisposable
     }
 
     [Fact]
-    public void TheDemoHoldsThePelvisAndHeadAndRunsTwoSubsteps()
+    public void TheDemoHoldsThePelvisAndHeadAndRunsOneSubstep()
     {
         var panel = LoadIdle();
         var ragdoll = panel.Ragdoll!;
         Assert.Equal(1f, Body(ragdoll, "Hips").HoldStrength);
         Assert.Equal(1f, Body(ragdoll, "Head").HoldStrength);
         Assert.Equal(0f, Body(ragdoll, "Chest").HoldStrength);
-        Assert.Equal(2, ProjectSettings.Load(Path.Combine(AppContext.BaseDirectory, "project.mfproj")).Physics.Physics3D.SubstepCount);
+        Assert.Equal(1, ProjectSettings.Load(Path.Combine(AppContext.BaseDirectory, "project.mfproj")).Physics.Physics3D.SubstepCount);
     }
 
     [Fact]
