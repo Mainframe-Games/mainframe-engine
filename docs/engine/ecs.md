@@ -372,12 +372,13 @@ The world has these resources from the start:
 |---|---|
 | `ScheduleTime` | `Res`: the seconds the running schedule advances by |
 | `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions), as nodes read them. "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
+| `SettingsScreen` | `ResMut`: `Open` shows the engine's settings menu, and tells whether it is open ([the settings menu](../ui/ui-of-entities.md#the-settings-menu)) |
 | `GamePause` | `ResMut`: `Paused` stops `FixedUpdate` and `Update`, not `PostUpdate` ([a pause menu](../ui/ui-of-entities.md#a-pause-menu)) |
 | `UiPages` | `ResMut`: the values of the [UI pages](../ui/ui-of-entities.md) |
 | `LabelTexts` | `ResMut`: what [labels](../ui/labels-of-entities.md#text-from-systems) and markers say that is made up at run time |
 | `SpineFigures` | `Res`: the skeletons and animation states of [Spine characters](../2d/spine-of-entities.md#more-of-spine) |
 | `SceneEntities` | `Res`: the entities of the current [scene](../assets/entity-scenes.md) by name, none while it is one of nodes |
-| `NextScene` | `ResMut`: `Path` goes to [another scene](../assets/entity-scenes.md#changing-scenes) |
+| `NextScene` | `ResMut`: `Path` goes to [another scene](../assets/entity-scenes.md#changing-scenes), `WithLoadingScreen` behind the loading screen |
 | `GameExit` | `ResMut`: `Quit()` ends the game after the frame |
 
 ```csharp

@@ -29,16 +29,13 @@ public sealed class CrashPromptOptions
 /// <c>"none"</c> and use <see cref="CrashReporter.PendingReports"/>. Gamepad-usable (B or Escape closes); strings go
 /// through <see cref="Tr"/> (context <c>"crash"</c>; merge <c>Assets/UI/crash/crash.pot</c>).
 /// </summary>
-public sealed class CrashPrompt : UiDocument
+public sealed class CrashPrompt : UiOverlay
 {
     /// <summary>The engine's prompt document.</summary>
     public const string DefaultSource = "Assets/UI/crash/crash_prompt.rml";
 
-    /// <summary>The name of the layer <see cref="Show"/> creates.</summary>
-    public const string LayerName = "CrashPrompt";
-
-    private CrashPromptOptions _options = new();
-    private IReadOnlyList<CrashReportInfo> _reports = [];
+    private readonly CrashPromptOptions _options;
+    private readonly IReadOnlyList<CrashReportInfo> _reports;
     private CrashReport? _report;
     private UI.Rml.RmlDataModel? _model;
     private Task<CrashUploadResult>? _sending;
@@ -46,7 +43,9 @@ public sealed class CrashPrompt : UiDocument
     private string _summary = "";
     private string _more = "";
     private string _status = "";
-    private bool _closing;
+
+    private CrashPrompt(CrashPromptOptions options, IReadOnlyList<CrashReportInfo> reports) : base("CrashPrompt", options.Source, options.Layer) =>
+        (_options, _reports) = (options, reports);
 
     /// <summary>The reports this prompt stands for, newest first (the first is shown).</summary>
     public IReadOnlyList<CrashReportInfo> Reports => _reports;
@@ -57,32 +56,26 @@ public sealed class CrashPrompt : UiDocument
     /// <summary>What the last action said ("Report copied.", "Sending…").</summary>
     public string Status => _status;
 
-    /// <summary>Raised once the prompt closed (its layer is being freed).</summary>
-    public event Action? Closed;
-
     /// <summary>
-    /// Shows the prompt for <paramref name="reports"/> (default: <see cref="CrashReporter.PendingReports"/>) on its own
-    /// layer; null when there is nothing to show or a prompt is already open.
+    /// Shows the prompt for <paramref name="reports"/> (default: <see cref="CrashReporter.PendingReports"/>) over
+    /// the game; null when there is nothing to show or a prompt is already open.
     /// </summary>
     public static CrashPrompt? Show(SceneTree tree, CrashPromptOptions? options = null, IReadOnlyList<CrashReportInfo>? reports = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         reports ??= CrashReporter.PendingReports;
-        if (reports.Count == 0 || tree.Root.GetNodeOrNull(LayerName) is UiLayer { IsQueuedForDeletion: false })
+        if (reports.Count == 0 || tree.Overlay<CrashPrompt>() is not null)
             return null;
-        options ??= new CrashPromptOptions();
-        var layer = new UiLayer { Name = LayerName, Layer = options.Layer, ProcessMode = ProcessMode.Always };
-        var prompt = new CrashPrompt { Name = "Prompt", _options = options, _reports = reports, Source = options.Source };
-        layer.AddChild(prompt);
-        tree.Root.AddChild(layer);
+        var prompt = new CrashPrompt(options ?? new CrashPromptOptions(), reports);
+        prompt.Present(tree);
         return prompt;
     }
 
-    protected override void OnReady()
+    private protected override void OnOpened(SceneTree tree)
     {
         _report = CrashReporter.Load(_reports[0]);
         Translate();
-        _model = CreateDataModel("crash")
+        _model = CreateModel("crash")?
             .Bind("title", this, static p => p._title)
             .Bind("summary", this, static p => p._summary)
             .Bind("more", this, static p => p._more)
@@ -97,7 +90,7 @@ public sealed class CrashPrompt : UiDocument
             .Event("close", _ => Close());
     }
 
-    protected override void OnLocaleChanged()
+    internal override void Retranslate()
     {
         Translate();
         _model?.DirtyAll();
@@ -149,7 +142,7 @@ public sealed class CrashPrompt : UiDocument
     public string Copy()
     {
         var text = ReportText(_reports[0].Folder);
-        if (Layer?.Server is { } server)
+        if (Screen.Server is { } server)
             server.ClipboardText = text;
         _status = Tr.P("crash", "The report was copied.");
         _model?.Dirty("status");
@@ -192,7 +185,7 @@ public sealed class CrashPrompt : UiDocument
         _model?.Dirty("sending");
     }
 
-    protected override void OnProcess(in GameTime gameTime)
+    internal override void Process(float delta)
     {
         if (_sending is not { IsCompleted: true } sending)
             return;
@@ -224,30 +217,21 @@ public sealed class CrashPrompt : UiDocument
         }
     }
 
-    protected override void OnInput(InputEvent inputEvent)
+    internal override bool HandleInput(InputEvent inputEvent)
     {
-        switch (inputEvent)
-        {
-            case InputEventKey { Pressed: true, Key: Key.Escape }:
-            case InputEventGamepadButton { Pressed: true, Button: ButtonName.B }:
-                Close();
-                GetViewport()?.SetInputAsHandled();
-                break;
-        }
+        if (inputEvent is not (InputEventKey { Pressed: true, Key: Key.Escape } or InputEventGamepadButton { Pressed: true, Button: ButtonName.B }))
+            return false;
+        Close();
+        return true;
     }
 
-    /// <summary>Marks the reports handled (dismissed unless something else happened) and frees the prompt's layer.</summary>
+    /// <summary>Marks the reports handled (dismissed unless something else happened) and closes the prompt.</summary>
     public void Close()
     {
-        if (_closing)
+        if (!IsOpen)
             return;
-        _closing = true;
         Handle(CrashDisposition.Dismissed);
-        Closed?.Invoke();
-        if (Parent is UiLayer layer)
-            layer.QueueFree();
-        else
-            QueueFree();
+        End();
     }
 
     private bool _handled;

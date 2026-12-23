@@ -21,6 +21,7 @@ world.Spawn(
 | `SpriteAnimator` | which animation of a `SpriteFrames` plays on the sprite |
 | `Drawing` | a `CanvasDrawing`: shapes, textures and text drawn by code |
 | `TextLabel` | text, with a `LabelStyle` |
+| `TileLayer` | a [tile map](tile-maps.md#entities) |
 | `CanvasLight` | a light |
 | `CameraView2D` | the camera |
 
@@ -122,6 +123,6 @@ draw for each sprite. Drawings and labels keep their vertices and are copied; on
 
 - Colour, visibility, z and material are an entity's own. It does not take them from its `Parent`, as a node does; the converter works them out.
 - Only the canvas of the tree's root viewport shows entities. No picture is clipped by another one, and a layer does not follow the camera at its own pace.
-- Several labels, drawings or lights need an entity each. An entity with a sprite, a drawing and a label shows them in that order.
+- Several labels, drawings or lights need an entity each. An entity with a tile map, a sprite, a drawing and a label shows them in that order.
 - A polygon does not follow a skeleton, and `CanvasProfile.Modulate` is for layer 0 only.
-- Tile maps and particles in 2D are still nodes.
+- Particles in 2D are still nodes.
