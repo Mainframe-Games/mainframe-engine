@@ -243,10 +243,6 @@ l10n-check:
 l10n-stats:
     {{l10n}} stats --dir {{l10n_dir}} --pot {{l10n_dir}}/messages.pot
 
-# Remove local worktrees and branches whose PR has merged (build/tidy.sh): `just tidy --dry-run`, `just tidy <branch>`
-tidy *args:
-    bash build/tidy.sh {{args}}
-
 # Remove build outputs and artifacts
 clean:
     dotnet clean {{solution}} -v q

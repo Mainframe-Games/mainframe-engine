@@ -127,8 +127,7 @@ public sealed class VolumetricFogHighScene(HostOptions host) : ShadowSceneBase(h
 /// <see cref="DayNightCycle"/> (latitude 40, day 296: the sun sets near 17:20). <c>--count</c> is 10 × the hour's index in
 /// <see cref="Hours"/> + the mode: 0 the march with <see cref="WorldEnvironment.VolumetricFogAnalyticLight"/> 1, 1 the
 /// analytic fog alone, 2 the march as before (analytic light 0), 3 that with ambient inject 1. + 100: an opaque ground at
-/// sea level and no ocean. + 200: the ocean over a bed 400 m down instead of 40 (the march ends at the water's surface,
-/// which writes depth, so the bed's depth must not matter).
+/// sea level and no ocean (water writes no depth, so over the sea the march runs on to the bed 40 m down).
 /// </summary>
 public sealed class VolumetricFogNightScene(HostOptions host) : RenderTestGame(host)
 {
@@ -148,11 +147,11 @@ public sealed class VolumetricFogNightScene(HostOptions host) : RenderTestGame(h
         scene.AddChild(new MeshInstance3D
         {
             Name = "SeaFloor",
-            Position = new Vector3(0f, Host.Count >= 200 ? -400f : Host.Count >= 100 ? 0f : -40f, 0f),
+            Position = new Vector3(0f, Host.Count >= 100 ? 0f : -40f, 0f),
             Mesh = new PlaneMesh { Size = new Vector2(40_000f, 40_000f) },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = System.Drawing.Color.FromArgb(255, 60, 70, 80), Roughness = 0.9f },
         });
-        if (Host.Count is < 100 or >= 200)
+        if (Host.Count < 100)
             scene.AddChild(new Ocean3D { Name = "Ocean", Material = Ocean3D.CreateDefaultMaterial() });
 
         // The environment before the cycle: the cycle reads the world's environment when it is ready.

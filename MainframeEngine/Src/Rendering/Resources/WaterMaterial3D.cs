@@ -242,12 +242,6 @@ public sealed class WaterMaterial3D : Material
     [Export]
     public bool WaveDisplacement { get; set { if (field == value) return; field = value; Touch(); } }
 
-    /// <summary>
-    /// Blended (back to front after the opaques), back faces culled, no shadows cast. It writes depth (#486), as Unreal's
-    /// single-layer water does: what reads the scene depth after the scene pass (the volumetric fog's march, depth of
-    /// field, TAA) sees the surface, not the bed. The scene copy keeps the bed's depth for the water's own shading. The
-    /// renderer writes that depth after the view's other blended draws (particles, sprites, glass), so those under the
-    /// surface are not cut by it.
-    /// </summary>
-    public override MaterialRenderState RenderState => new(AlphaMode.Blend, CullMode.Back, false, DepthDraw: DepthDrawMode.Always);
+    /// <summary>Blended (back to front after the opaques), back faces culled, no depth writes, no shadows cast.</summary>
+    public override MaterialRenderState RenderState => new(AlphaMode.Blend, CullMode.Back, false);
 }

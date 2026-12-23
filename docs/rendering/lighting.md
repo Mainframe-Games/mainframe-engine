@@ -419,44 +419,15 @@ probes.Invalidate(building.WorldBounds); // placed, removed or moved: call for t
   instead of stalling one. Regions invalidated meanwhile wait for the next capture. With a background bake running the
   re-bake waits for it; a volume without data ignores the call (its first bake sees the geometry). `Rebaked` fires when
   every region is done; `IsRebaking` says one is pending.
-- **The capture** (#485) reads only what changed. The volume keeps a `ProbeBakeSceneBuilder.SceneCache` between
-  re-bakes: every node's captured input, every proxy built from it, and the last scene. The main thread still walks the
-  nodes (a visibility test and a few compares each: 0.2 ms for the 4 200 nodes of the measured island) but reads a node
-  again only when its stamp moved, and the task rebuilds only what those nodes use:
-
-  | Kept | Read or built again when |
-  |------|--------------------------|
-  | The terrain's heights, splat cells and water; its height-field proxy | `TerrainData.Version` moved (every edit bumps it); the proxy also when the terrain moved or its material's colours changed |
-  | A `MeshInstance3D`'s input (mesh, override, world transform) | its transform, mesh, material override, `Mesh.Version` or a surface material's `Version` changed |
-  | A `MultiMeshInstance3D`'s world transforms (one array, not a step per instance) | the same, or `MultiMesh.Version` or the drawn instance count changed |
-  | A `TreeScatter`'s resolved placements | `SetPlacements` gave it other data, its transform or species list changed, or a species now resolves to other variants |
-  | A `Tree3D`'s input | its transform, `TreeMesh` or a material changed |
-  | A mesh's triangle BVH, a tree variant's capsules and canopy grid | the mesh's or the variant's content stamp moved (a moved or re-instanced mesh keeps its proxy) |
-  | The branch BVH of every tree's capsules in world space | any tree instance was added, removed, moved or rebuilt |
-  | The scene | anything above, the sun or the sky changed; an unchanged scene is returned as it is |
-
-  Hidden, removed and no longer `Static` nodes drop out at the walk, and their inputs are forgotten at the end of the
-  capture. The sun and the sky are read each time (two nodes). Texture colours (the mean of an albedo texture) are
-  kept per texture object: pixels changed in place under the same `Texture2D` are not seen until the cache is dropped,
-  the one change a re-bake does not follow (the bake's hash does not see it either: it hashes the path and the size).
-  A new bake or leaving the tree drops the cache; `Bake`, `BakeInBackground` and the stale check
-  never use it. The probes are those of a capture that reads everything, bit for bit
-  (`ProbeRebakeCacheTests`, after each kind of change).
-
-  Measured on an island like a game's (`ProbeRebakeCaptureMeasurement`, run by hand, Release, M-series: a 2 048 m
-  terrain, a scatter of 30 000 trees, 200 `Tree3D`, 16 multimeshes of 2 500, 3 000 chunk meshes, 1 000 props; 74 200
-  instances and 715 000 branch capsules), a re-bake after one chunk got a new mesh:
-
-  | | Before | With the cache |
-  |--|--------|----------------|
-  | Main thread, the capture | 5–9 ms, 12.2 MB | 0.5 ms, 42 KB |
-  | The build task | 0.6 s, 308 MB (0.4 s and 210 MB of it the branch BVH) | 40 ms, 43 MB (the instance list and the grids) |
-  | Nothing changed | the same as above | 0.2 ms, 37 KB; no build |
-
-  The cache holds about 95 MB more than the scene alone (the terrain copies are most of it). The first re-bake after a
-  bake fills it and costs what a capture did before (20–30 ms on the main thread with the terrain copy). With
-  `Relight`, each re-bake also swaps the relight data: 26 MB of new arrays for 50 000 probes at the end of the pass,
-  not changed here.
+- **The capture** (#485) walks the scene's nodes each time (transforms and mesh references: 0.8 ms for 4 000
+  instances) but copies the terrain only once: the volume keeps the copies of its heights, splat cells and water, and
+  the height-field proxy built from them, in a `ProbeBakeSceneBuilder.TerrainCache` between re-bakes. The copies are
+  read again when `TerrainData.Version` moved (every terrain edit bumps it), the proxy is rebuilt when the copies, the
+  terrain's position or its material's colours changed, and a new bake or leaving the tree drops the cache. Before, each
+  re-bake copied and rebuilt every cell: with a 2 048 m terrain at 1 m, 18 ms on the main thread and 151 MB of
+  large-object garbage a call (the heap floated up to 900 MB above its live size between collections); now 0.7 ms and
+  4 MB, for 146 MB kept while the volume re-bakes (`ProbeRebakeCaptureMeasurement`, run by hand). The first re-bake still
+  pays the copy. Meshes are not cached: their proxies are rebuilt on the task each time (5 KB a box mesh).
 - **The passes** are the bake's on the work set: sky visibility and validity (the same rays per probe as a full bake),
   the fix-up of probes now inside geometry from their six neighbours (every probe outside the set counts as filled),
   then `Bounces` bounce passes whose nearest-probe lookups read the volume's current probes, so the set converges with

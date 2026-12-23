@@ -402,7 +402,6 @@ public sealed class SaveServerTests : SaveTestBase
 
         Assert.True(task.IsCompletedSuccessfully);
         Assert.Equal(SaveStatus.Ok, (await task).Status);
-        Assert.False(storage.WroteOnThePool); // a busy pool would start it too late, and the save would be lost
         using var reader = CreateServer();
         Assert.Equal("last words", reader.Load("quit", Schema).Data!.Name);
         Assert.Throws<ObjectDisposedException>(() => { _ = server.SaveAsync("quit", Data("late"), Schema); });

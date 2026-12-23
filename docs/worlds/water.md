@@ -160,17 +160,7 @@ Insert, Delete, Fit to Ground, snap — with what rivers add:
 (`ShaderSetId.MeshWater`, always the `MeshInstancedExt` layout). By default the proposal's look **without `SceneTextures`**
 (below; with `RefractionEnabled` see [Scene textures](#scene-textures)): no refraction; the surface is alpha-blended over
 the bed. Blended (drawn back to front after the opaques), back faces culled,
-casts no shadow. It writes depth (#486, `DepthDrawMode.Always`; Unreal's single-layer water does too): what reads the
-scene depth after the scene pass sees the surface, not the bed, so the volumetric fog's march ends there
-([Color pipeline → Volumetric fog](../rendering/color-pipeline.md#volumetric-fog-adr-0171)), depth of field focuses on
-the surface and the light shafts' mask takes water for a surface, not sky. The depth is written last: the colour draw
-writes none, and once the view's blended draws are done (meshes, particles, labels) the water draws again with no
-fragment stage and no colour writes (`MeshRenderer.DrawDepthAfterBlended`, the same vertex shader, so displaced waves
-match). Blended things under the surface (bubbles, a blended fish sprite, a bottle) therefore test the depth without the
-water and show as before: particles and labels always, a blended mesh when it sorts after the water (its bounds' centre
-nearer than the water's). A blended mesh that sorts before refracting water is still replaced by it, as before #486: the
-scene copy holds the opaque surfaces only, so give such a mesh a cutout or opaque material. The water's own shading
-reads the bed from the scene copy, made before it draws. In the main view it blends with `BlendMode.AlphaReactive` (ADR 0166): the colour as
+no depth writes, casts no shadow. In the main view it blends with `BlendMode.AlphaReactive` (ADR 0166): the colour as
 before, the scene alpha × (1 − its alpha), which TAA reads as a reactive mask (the flow animates under the bed's static
 motion vectors; TAA keeps less history there instead of smearing the ripples).
 
@@ -612,7 +602,7 @@ water's light; 1.0 without the volume, `--count 4`), golden `water-roof-probes_f
 ## Not yet
 
 From [future/water.md](../proposals/water.md): pond joins, plunge pools carved below falls and the `Faceted` look (the
-palette sheet; Faceted ponds draw with `WaterMaterial3D` for now) (G8c.3); audio (G8c.5); back-face (underwater) shading (G8c.6–8; water writes depth since #486);
+palette sheet; Faceted ponds draw with `WaterMaterial3D` for now) (G8c.3); audio (G8c.5); back-face (underwater) shading and water depth writes (G8c.6–8);
 `rendering.sceneTextures` (`Off`/`Half`/`Full`; the copy is always full resolution); G8e.6's wet banks (the terrain
 splat's fragment stage has no image to spare and its vertices no stream for a wetness value; ADR 0279); particles for
 spray (G6.3). Refracted transparent surfaces behind water are not
@@ -646,10 +636,8 @@ goldens on both drivers): `water-refraction` (a striped bed under a clear pool: 
 and unbent, which must show the bed straight behind, 30 rippled and bent, which must move the stripes while the bed
 beside the pool stays), `water-ssr` (a red pillar beyond a dark mirror pool: its mirror image is red with SSR and not
 without; again under TAA, and in a post-processed sub-viewport with TAA), `water-fall` (a stream over a 4 m cliff: one
-fall, its jet and spray, refracting water with caustics), `water-underwater` (#486: yellow bubbles from a blended
-`GpuParticles3D`, a glass box that sorts after the water and an opaque box, all 0.6 m under a clear pool, show through
-it; pixel checks, golden, and the same probes with the water hidden), 0 B per frame with TAA for `water-refraction`
-(orbiting) and `water-fall`.
+fall, its jet and spray, refracting water with caustics), 0 B per frame with TAA for `water-refraction` (orbiting) and
+`water-fall`.
 
 Render ([`WaterRenderTests`](../../Tests/MainframeEngine.RenderTests/WaterRenderTests.cs), scene `water`): a 64 m
 terrain with a fitted and carved stream, a pond from the water layer and a pillar shadowing the stream, procedural sky

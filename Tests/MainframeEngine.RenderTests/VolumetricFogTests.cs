@@ -145,25 +145,17 @@ public class VolumetricFogTests
         Assert.True(matched < 1.5 && worst <= 6, $"with analytic light the night haze is {matched:F2} levels (max {worst}) from the analytic fog's");
         Assert.True(black > 10.0, $"without analytic light the march should lose the night haze ({black:F2} levels from the analytic fog's)");
 
-        // The issue's view over an Ocean3D at 19:00 (the golden). Water writes depth, so the march ends at its surface
-        // like the analytic fog: the haze matches the analytic fog's whatever lies under the water, a bed 40 m down
-        // (count 0) or 400 m down (count 200). Before, the march ran on through the water column to the bed.
+        // The issue's view over an Ocean3D at 19:00 (the golden). Water writes no depth, so the march runs on to the sea
+        // bed 40 m down and the haze is a little brighter than the analytic fog's; it must not be darker.
         var sea = HostRunner.Run("volumetric-fog-night", Output("volumetric-fog-night"), "--capture", "30", "--hidden");
-        Gates.AssertMatchesGolden(sea, 30);
-        AssertSeaMatches(sea, 1, "40 m");
-        AssertSeaMatches(HostRunner.Run("volumetric-fog-night", Output("volumetric-fog-night-deep"), "--capture", "30", "--count", "200", "--hidden"), 201, "400 m");
-    }
-
-    private static void AssertSeaMatches(HostResult sea, int analyticCount, string bed)
-    {
-        var analytic = HostRunner.Run("volumetric-fog-night", Output($"volumetric-fog-night-analytic-{analyticCount}"),
-            "--capture", "30", "--count", $"{analyticCount}", "--hidden");
+        var seaAnalytic = HostRunner.Run("volumetric-fog-night", Output("volumetric-fog-night-analytic"), "--capture", "30", "--count", "1", "--hidden");
         Gates.AssertValidationClean(sea);
-        Gates.AssertValidationClean(analytic);
-        var (mean, worst) = Difference(Capture(sea, 30), Capture(analytic, 30));
-        TestContext.Current.SendDiagnosticMessage(
-            $"Volumetric fog over the sea at night (bed {bed} down): {mean:F2} levels from the analytic fog (max {worst})");
-        Assert.True(mean < 2.0 && worst <= 8, $"over the sea (bed {bed} down) the night haze is {mean:F2} levels (max {worst}) from the analytic fog's");
+        Gates.AssertValidationClean(seaAnalytic);
+        Gates.AssertMatchesGolden(sea, 30);
+        var with = RowProfile(Capture(sea, 30), 0.5f);
+        var alone = RowProfile(Capture(seaAnalytic, 30), 0.5f);
+        TestContext.Current.SendDiagnosticMessage($"Volumetric fog over the sea at night: {with.Edges:F1} with analytic light, {alone.Edges:F1} analytic fog alone");
+        Assert.InRange(with.Edges, alone.Edges - 2f, alone.Edges + 14f);
     }
 
     // The mean luminance of five rows around `row` (a fraction of the height), its peak and where it is (fraction of the

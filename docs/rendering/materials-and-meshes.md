@@ -274,11 +274,8 @@ are the layers of one array, is at 18 images (with ADR 0301's height array) and 
 ### WaterMaterial3D (ADR 0159)
 
 The built-in water material (`ShaderSetId.MeshWater`: `Water/Water.vk.vert` + `.frag`, always `MeshInstancedExt`; it
-reads `Custom0` = column depth, flow, foam). Blended: it goes to the transparent list and casts no
-shadow. It writes depth (#486), but last: its colour pipeline writes none, and `MeshRenderer.DrawDepthAfterBlended` draws
-it again after the view's blended meshes, particles and labels with a depth-only pipeline (`PipelineKey.DepthOnly`: no
-fragment stage, no colour writes), so blended things under the surface are not cut by it
-([Water](../worlds/water.md)). It reuses the `StandardMaterial3D` set-2 layout (`MaterialParams.From(WaterMaterial3D)`; the albedo slot holds
+reads `Custom0` = column depth, flow, foam). Blended: it goes to the transparent list, writes no depth and casts no
+shadow. It reuses the `StandardMaterial3D` set-2 layout (`MaterialParams.From(WaterMaterial3D)`; the albedo slot holds
 the foam mask, the normal slot the ripple normals, both built in when null: `WaterTextures`). The open-ocean exports
 (ADR 0298: waves, hex-tiled ripples, macro variation, surf) fill the block's foliage slots, which water never used, and
 with `WaveDisplacement` the vertex stage moves the surface by the waves and passes the rest XZ to the fragment stage
@@ -486,7 +483,8 @@ flowchart LR
 
 ### Build (`MeshRenderer.Prepare`, once per view per frame)
 
-For every `GeometryInstance3D` in the world's `GeometryList` that is visible in the tree and has a mesh:
+For every `GeometryInstance3D` in the world that is visible in the tree and has a mesh. Steps 1 and the bounds of step 3 run
+only for instances that changed; the others are taken from the [render world](render-world.md):
 
 1. **Sync**: compare against the node's resolved references. When they differ, acquire the new `MeshGpu` and
    `MaterialGpu`s and release the old ones (reference-counted, shared across nodes). Each mesh and material is then

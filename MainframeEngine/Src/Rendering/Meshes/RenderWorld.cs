@@ -1,0 +1,193 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using MainframeEngine.Ecs;
+
+namespace MainframeEngine;
+
+/// <summary>What the renderer knows about an instance without asking its node.</summary>
+[Flags]
+internal enum RenderInstanceFlags : ushort
+{
+    None = 0,
+
+    /// <summary>The node and all its 3D ancestors are visible.</summary>
+    Visible = 1,
+
+    /// <summary>The columns are up to date and the node's GPU mesh and materials exist.</summary>
+    Ready = 2,
+
+    /// <summary>
+    /// The node can change without saying so (a generated mesh, a pose, a multimesh) or faces each view's camera: every
+    /// view asks the node, and the columns hold nothing.
+    /// </summary>
+    PerFrame = 4,
+
+    CastsShadows = 8,
+
+    /// <summary>The model matrix mirrors: front faces wind the other way.</summary>
+    Mirrored = 16,
+
+    /// <summary><see cref="RenderRange"/> has a begin or an end.</summary>
+    HasRange = 32,
+
+    /// <summary>The node's class is a game's and may override <see cref="GeometryInstance3D.IsInVisibilityRange(Vector3, in Aabb)"/>.</summary>
+    AsksRange = 64,
+
+    /// <summary>The instance fades at the ends of its range.</summary>
+    Fades = 128,
+}
+
+/// <summary>Which node a render entity stands for, and the mesh its columns were read from.</summary>
+internal struct RenderInstance
+{
+    /// <summary>The node's place in <see cref="RenderWorld.NodeAt"/>.</summary>
+    public int Node;
+
+    /// <summary>The mesh's place in the renderer's table of meshes.</summary>
+    public int Mesh;
+
+    /// <summary>The mesh's generation when the columns were read: a changed mesh has other bounds and surfaces.</summary>
+    public int MeshGeneration;
+
+    public RenderInstanceFlags Flags;
+
+    public ShadowCasterLod CasterLod;
+}
+
+/// <summary>The instance's model matrix.</summary>
+internal struct RenderModel
+{
+    public Matrix4x4 Value;
+}
+
+/// <summary>The instance's world bounds.</summary>
+internal struct RenderBounds
+{
+    public Aabb World;
+}
+
+/// <summary>The distances the instance draws between (0: open), and its level-of-detail values.</summary>
+internal struct RenderRange
+{
+    public float Begin;
+    public float End;
+    public float LodBias;
+
+    /// <summary>The model matrix's largest scale, which turns a mesh error into a world one.</summary>
+    public float MaxScale;
+}
+
+/// <summary>
+/// The render side of a <see cref="World3D"/>'s <see cref="GeometryInstance3D"/>s (#361, docs/rendering/render-world.md): one entity
+/// per node, with what culling needs in columns. Nodes report changes with <see cref="MarkDirty"/>;
+/// <c>MeshRenderer.Extract</c> copies the changed ones once per frame, so an unchanged node costs a few bytes read
+/// from its chunk and is not touched itself.
+/// </summary>
+/// <remarks>
+/// All instances share one archetype, so rows are in the order the nodes entered, with the last row taking a removed
+/// one's place: the order <see cref="World3D.Geometry"/> has.
+/// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "World3D has no end of its own; the ECS world's finalizer frees the chunks with it.")]
+internal sealed class RenderWorld
+{
+    private readonly World _entities = new();
+    private readonly Query _instances;
+    private GeometryInstance3D?[] _nodes = new GeometryInstance3D?[64];
+    private int[] _free = new int[16];
+    private int _freeCount;
+    private int _nodeCount;
+    private List<GeometryInstance3D> _dirty = [];
+    private List<GeometryInstance3D> _taken = [];
+
+    public RenderWorld() => _instances = _entities.Query<RenderInstance, RenderModel, RenderBounds, RenderRange>();
+
+    /// <summary>The instances' chunks. Iterating blocks <see cref="Add"/> and <see cref="Remove"/>.</summary>
+    public Query Instances => _instances;
+
+    public int Count => _entities.EntityCount;
+
+    /// <summary>Nodes waiting to be read.</summary>
+    public int DirtyCount => _dirty.Count;
+
+    /// <summary>The frame the renderer last checked every instance's mesh in.</summary>
+    public ulong CheckedFrame { get; set; }
+
+    /// <summary>The renderer whose meshes the columns refer to.</summary>
+    public MeshRenderer? Renderer { get; set; }
+
+    /// <summary><see cref="Material.ChainGeneration"/> when the instances were last read.</summary>
+    public int ChainGeneration { get; set; }
+
+    public GeometryInstance3D NodeAt(int index) => _nodes[index]!;
+
+    public void Add(GeometryInstance3D node)
+    {
+        var index = _freeCount > 0 ? _free[--_freeCount] : _nodeCount++;
+        if (index == _nodes.Length)
+            Array.Resize(ref _nodes, _nodes.Length * 2);
+        _nodes[index] = node;
+        node.RenderEntity = _entities.Spawn(new RenderInstance { Node = index }, default(RenderModel), default(RenderBounds), default(RenderRange));
+        MarkDirty(node);
+    }
+
+    public void Remove(GeometryInstance3D node)
+    {
+        var index = _entities.Read<RenderInstance>(node.RenderEntity).Node;
+        _entities.Despawn(node.RenderEntity);
+        node.RenderEntity = default;
+        _nodes[index] = null;
+        if (_freeCount == _free.Length)
+            Array.Resize(ref _free, _free.Length * 2);
+        _free[_freeCount++] = index;
+        if (node.RenderDirtyPlace > 0)
+        {
+            // A world that is never drawn (a headless server) never empties the list: removing must not search it.
+            var last = _dirty[^1];
+            _dirty[node.RenderDirtyPlace - 1] = last;
+            last.RenderDirtyPlace = node.RenderDirtyPlace;
+            _dirty.RemoveAt(_dirty.Count - 1);
+            node.RenderDirtyPlace = 0;
+        }
+    }
+
+    /// <summary>Has the renderer read <paramref name="node"/> again before it draws.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void MarkDirty(GeometryInstance3D node)
+    {
+        if (node.RenderDirtyPlace > 0)
+            return;
+        _dirty.Add(node);
+        node.RenderDirtyPlace = _dirty.Count;
+    }
+
+    public void MarkAllDirty()
+    {
+        for (var i = 0; i < _nodeCount; i++)
+            if (_nodes[i] is { } node)
+                MarkDirty(node);
+    }
+
+    /// <summary>
+    /// The nodes to read now. Marking one while the list is walked puts it on the next list. Call
+    /// <see cref="FinishDirty"/> after.
+    /// </summary>
+    public List<GeometryInstance3D> TakeDirty()
+    {
+        (_dirty, _taken) = (_taken, _dirty);
+        foreach (var node in _taken)
+            node.RenderDirtyPlace = 0;
+        return _taken;
+    }
+
+    public void FinishDirty() => _taken.Clear();
+
+    public ref RenderInstance Instance(GeometryInstance3D node) => ref _entities.Get<RenderInstance>(node.RenderEntity);
+
+    /// <summary>Stores everything read from a node.</summary>
+    public void Write(GeometryInstance3D node, in Matrix4x4 model, in Aabb bounds, in RenderRange range)
+    {
+        _entities.Get<RenderModel>(node.RenderEntity).Value = model;
+        _entities.Get<RenderBounds>(node.RenderEntity).World = bounds;
+        _entities.Get<RenderRange>(node.RenderEntity) = range;
+    }
+}
