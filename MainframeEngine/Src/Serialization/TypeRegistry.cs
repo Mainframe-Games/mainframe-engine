@@ -51,6 +51,7 @@ public static class TypeRegistry
     public static void UnregisterAssembly(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        ComponentSchemas.UnregisterAssembly(assembly);
         lock (Gate)
         {
             foreach (var info in ByType.Values.Where(i => i.Type.Assembly == assembly).ToArray())
@@ -98,7 +99,7 @@ public static class TypeRegistry
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification =
         "Only the referenced assemblies' names are compared; one trimming removed is never loaded, so it has nothing to register.")]
-    private static void InitializeLoadedAssemblies()
+    internal static void InitializeLoadedAssemblies()
     {
         var engine = typeof(Node).Assembly.GetName().Name;
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())

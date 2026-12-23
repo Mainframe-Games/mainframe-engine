@@ -9,6 +9,7 @@ namespace MainframeEngine.Ecs;
 /// <param name="x">Cells along X.</param>
 /// <param name="y">Cells along Y.</param>
 /// <param name="z">Cells along Z.</param>
+[Component]
 public struct WorldCell(int x, int y, int z) : IEquatable<WorldCell>
 {
     /// <summary>The edge of a cell in metres. A power of two, so that cells turn into metres without rounding.</summary>

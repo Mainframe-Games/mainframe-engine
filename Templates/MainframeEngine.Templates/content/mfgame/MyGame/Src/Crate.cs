@@ -5,6 +5,7 @@ using MainframeEngine.Ecs;
 namespace MyGame;
 
 /// <summary>A tag: a component without data, to tell crates from everything else.</summary>
+[Component]
 public struct Crate : ITag;
 
 /// <summary>A world resource with what crates are copied from.</summary>

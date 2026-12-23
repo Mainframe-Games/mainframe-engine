@@ -184,7 +184,7 @@ internal static class RegistrationEmitter
 
     private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
-    private static string Sanitize(string name)
+    internal static string Sanitize(string name)
     {
         var sb = new StringBuilder(name.Length);
         foreach (var c in name)

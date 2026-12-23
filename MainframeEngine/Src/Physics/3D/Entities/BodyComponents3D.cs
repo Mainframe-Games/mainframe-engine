@@ -21,6 +21,7 @@ public enum BodyMode : byte
 /// bodies of nodes. <c>default</c> is a static body on no layer: start from a constructor.
 /// </summary>
 /// <param name="mode">What moves it.</param>
+[Component]
 public struct Body3D(BodyMode mode)
 {
     /// <summary>In kg; 0 takes it from the shape's volume, at 1,000 kg/m³. Dynamic bodies only, as what follows up to <see cref="CanSleep"/>.</summary>
@@ -67,6 +68,12 @@ public struct Body3D(BodyMode mode)
     /// </summary>
     public bool ReportsContacts;
 
+    /// <summary>A dynamic body.</summary>
+    public Body3D()
+        : this(BodyMode.Dynamic)
+    {
+    }
+
     /// <summary>A dynamic body of <paramref name="mass"/> kg.</summary>
     /// <param name="mass">In kg; 0 takes it from the shape's volume.</param>
     public Body3D(float mass)
@@ -77,19 +84,33 @@ public struct Body3D(BodyMode mode)
 /// The shape of a <see cref="Body3D"/>. Entities may share a shape, and should: the physics library then keeps it once. After a change to
 /// the resource, write the component of the entities that use it.
 /// </summary>
-/// <param name="shape">The shape. It stays in memory until <see cref="ResourceHandle.Release{T}"/>.</param>
-/// <param name="offset">Where it is in the entity.</param>
-/// <param name="rotation">How it is turned in the entity.</param>
-public struct Collider3D(Shape3D shape, Vector3 offset, Quaternion rotation)
+[Component]
+public struct Collider3D
 {
     /// <summary>The shape. Dynamic bodies need a convex one.</summary>
-    public ResourceHandle<Shape3D> Shape = ResourceHandle.Of(shape);
+    public ResourceHandle<Shape3D> Shape;
 
     /// <summary>Where it is in the entity.</summary>
-    public Vector3 Offset = offset;
+    public Vector3 Offset;
 
     /// <summary>How it is turned in the entity.</summary>
-    public Quaternion Rotation = rotation;
+    public Quaternion Rotation = Quaternion.Identity;
+
+    /// <summary>No shape yet.</summary>
+    public Collider3D()
+    {
+    }
+
+    /// <summary>At <paramref name="offset"/>, turned by <paramref name="rotation"/>.</summary>
+    /// <param name="shape">The shape. It stays in memory until <see cref="ResourceHandle.Release{T}"/>.</param>
+    /// <param name="offset">Where it is in the entity.</param>
+    /// <param name="rotation">How it is turned in the entity.</param>
+    public Collider3D(Shape3D shape, Vector3 offset, Quaternion rotation)
+    {
+        Shape = ResourceHandle.Of(shape);
+        Offset = offset;
+        Rotation = rotation;
+    }
 
     /// <summary>In the middle of the entity.</summary>
     /// <param name="shape">The shape.</param>
@@ -114,6 +135,7 @@ public struct Collider3D(Shape3D shape, Vector3 offset, Quaternion rotation)
 /// </summary>
 /// <param name="linear">In m/s.</param>
 /// <param name="angular">In rad/s about each axis of the world.</param>
+[Component]
 public struct BodyVelocity3D(Vector3 linear, Vector3 angular = default)
 {
     /// <summary>In m/s.</summary>

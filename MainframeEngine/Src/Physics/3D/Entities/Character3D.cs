@@ -8,6 +8,7 @@ namespace MainframeEngine.Ecs;
 /// <see cref="Schedule.FixedUpdate"/>, gravity included; the step that follows moves the entity by it, takes out of it what goes into a surface, and
 /// says here what the entity touches. <c>default</c> does not work: start from <c>new Character3D()</c>.
 /// </summary>
+[Component]
 public struct Character3D()
 {
     /// <summary>Away from the ground, of length 1.</summary>

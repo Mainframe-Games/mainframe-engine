@@ -52,6 +52,7 @@ public struct LightShadow()
 /// A light that shines in all directions from where an entity is: what <see cref="OmniLight3D"/> is for a node
 /// (docs/rendering/lights-of-entities.md). With a <see cref="LocalTransform"/> it lights the world of the tree's root.
 /// </summary>
+[Component]
 public struct OmniLightSource() : ILightSource<PointLight>
 {
     /// <inheritdoc cref="Light3D.Color"/>
@@ -94,6 +95,7 @@ public struct OmniLightSource() : ILightSource<PointLight>
 /// A cone of light along the <c>-Z</c> axis of an entity: what <see cref="SpotLight3D"/> is for a node (docs/rendering/lights-of-entities.md).
 /// With a <see cref="LocalTransform"/> it lights the world of the tree's root.
 /// </summary>
+[Component]
 public struct SpotLightSource() : ILightSource<SpotLight>
 {
     /// <inheritdoc cref="Light3D.Color"/>
@@ -153,6 +155,7 @@ public struct SpotLightSource() : ILightSource<SpotLight>
 /// A sun along the <c>-Z</c> axis of an entity: what <see cref="DirectionalLight3D"/> is for a node (docs/rendering/lights-of-entities.md).
 /// With a <see cref="LocalTransform"/> it lights the world of the tree's root. Casts shadows unless told not to.
 /// </summary>
+[Component]
 public struct DirectionalLightSource() : ILightSource<DirectionalLight>
 {
     /// <inheritdoc cref="Light3D.Color"/>

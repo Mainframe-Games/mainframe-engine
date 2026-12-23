@@ -6,6 +6,7 @@ namespace MainframeEngine.Ecs;
 /// says, and draws it in the world of its root; there is no system to add. The particles go with their entity.
 /// </summary>
 /// <param name="effect">The effect, from <see cref="ResourceHandle.Of{T}"/>.</param>
+[Component]
 public struct ParticleEmitter3D(ResourceHandle<ParticleEffect3D> effect)
 {
     /// <summary>The effect.</summary>
@@ -25,6 +26,12 @@ public struct ParticleEmitter3D(ResourceHandle<ParticleEffect3D> effect)
 
     /// <summary>The seed of its random numbers; 0 takes a new one from <see cref="GameRandom"/> at each start.</summary>
     public uint Seed;
+
+    /// <summary>No effect yet.</summary>
+    public ParticleEmitter3D()
+        : this(default(ResourceHandle<ParticleEffect3D>))
+    {
+    }
 
     /// <summary>Particles alive; on the GPU as read back a few frames late.</summary>
     public int LiveCount { readonly get; internal set; }

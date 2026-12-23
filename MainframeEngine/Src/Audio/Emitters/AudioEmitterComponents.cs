@@ -9,6 +9,7 @@ namespace MainframeEngine.Ecs;
 /// It plays from when it is spawned on, unless <see cref="Playing"/> is cleared, and stops with its entity.
 /// </summary>
 /// <param name="stream">The sound, from <see cref="ResourceHandle.Of{T}"/>.</param>
+[Component]
 public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
 {
     /// <summary>The sound. A change is heard from the next <see cref="Play"/> on.</summary>
@@ -65,6 +66,12 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
     internal bool Restart;
     internal int Voice; // its voice in EmitterVoices, from 1
 
+    /// <summary>No sound yet.</summary>
+    public AudioEmitter3D()
+        : this(default(ResourceHandle<AudioStream>))
+    {
+    }
+
     /// <summary>Starts the sound, from the start if it is playing.</summary>
     public void Play()
     {
@@ -75,6 +82,7 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
 
 /// <summary>Plays a sound from where an entity is, in 2D, by its <see cref="LocalTransform2D"/>: what <see cref="AudioPlayer2D"/> is for a node. As <see cref="AudioEmitter3D"/>, in pixels.</summary>
 /// <param name="stream">The sound, from <see cref="ResourceHandle.Of{T}"/>.</param>
+[Component]
 public struct AudioEmitter2D(ResourceHandle<AudioStream> stream)
 {
     /// <summary>The sound. A change is heard from the next <see cref="Play"/> on.</summary>
@@ -118,6 +126,12 @@ public struct AudioEmitter2D(ResourceHandle<AudioStream> stream)
 
     internal bool Restart;
     internal int Voice; // its voice in EmitterVoices, from 1
+
+    /// <summary>No sound yet.</summary>
+    public AudioEmitter2D()
+        : this(default(ResourceHandle<AudioStream>))
+    {
+    }
 
     /// <summary>Starts the sound, from the start if it is playing.</summary>
     public void Play()

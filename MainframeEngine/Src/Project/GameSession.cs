@@ -18,6 +18,8 @@ public sealed class GameSession : IDisposable
 
     private readonly List<Node> _autoloads = [];
     private readonly List<PackedScene> _autoloadScenes = [];
+    private SceneEntities? _sceneEntities; // of the scene of entities that runs
+    private string? _entityScenePath;
     private EditorLinkLogSink? _linkSink;
     private EditorLinkCrashSink? _crashSink;
     private float _sinceStatus;
@@ -51,7 +53,7 @@ public sealed class GameSession : IDisposable
     /// <summary>The scene started by <see cref="Start"/>: <c>--scene</c>, else <see cref="ProjectSettings.MainScene"/>.</summary>
     public string? StartScene => Options.Scene ?? Settings.MainScene;
 
-    /// <summary>What <see cref="Start"/> calls after the autoloads and before the start scene: a game of systems fills its world here.</summary>
+    /// <summary>What <see cref="Start"/> calls after the autoloads and before a start scene of nodes, or after one of entities: a game of systems fills its world here.</summary>
     public Action<GameSetup>? Setup { get; set; }
 
     /// <summary>The autoload nodes, in project order.</summary>
@@ -113,8 +115,14 @@ public sealed class GameSession : IDisposable
     {
         Prepare();
         var ok = true;
-        if (StartScene is { Length: > 0 } scene)
+        if (StartScene is { Length: > 0 } level && ResourceLoader.IsEntityScene(level))
         {
+            ok = SpawnScene(level, "start");
+            CallSetup();
+        }
+        else if (StartScene is { Length: > 0 } scene)
+        {
+            CallSetup();
             try
             {
                 Tree.ChangeSceneToFile(scene);
@@ -127,6 +135,7 @@ public sealed class GameSession : IDisposable
         }
         else
         {
+            CallSetup();
             WarnNoScene();
         }
 
@@ -143,8 +152,15 @@ public sealed class GameSession : IDisposable
     {
         Prepare();
         SceneLoad? load = null;
-        if (StartScene is { Length: > 0 } scene)
+        StartFailed = false;
+        if (StartScene is { Length: > 0 } level && ResourceLoader.IsEntityScene(level))
         {
+            StartFailed = !SpawnScene(level, "start");
+            CallSetup();
+        }
+        else if (StartScene is { Length: > 0 } scene)
+        {
+            CallSetup();
             load = Tree.ChangeSceneToFileAsync(scene, options);
             load.Completed += l =>
             {
@@ -155,12 +171,38 @@ public sealed class GameSession : IDisposable
         }
         else
         {
+            CallSetup();
             WarnNoScene();
         }
 
         ReportStatus(force: true);
         return load;
     }
+
+    /// <summary>Whether <see cref="StartAsync"/> could not start a scene of entities, which it loads at once.</summary>
+    internal bool StartFailed { get; private set; }
+
+    // A scene of entities goes into the world whole: nothing of it runs before the first frame. Before the game's setup, which
+    // then finds its entities (the SceneEntities resource) and has the last word on the environment.
+    private bool SpawnScene(string pathOrUid, string what)
+    {
+        try
+        {
+            var scene = ResourceLoader.Load<EntityScene>(pathOrUid);
+            _sceneEntities?.Despawn(Tree.World);
+            _sceneEntities = scene.Spawn(Tree.World);
+            _entityScenePath = scene.ResourcePath;
+            Tree.World.SetResource(_sceneEntities);
+            return true;
+        }
+        catch (Exception e) when (IsLoadError(e))
+        {
+            Log.Error($"[Project] Could not {what} scene '{pathOrUid}': {e.Message}");
+            return false;
+        }
+    }
+
+    private void CallSetup() => Setup?.Invoke(new GameSetup(Tree, Settings));
 
     private static bool IsLoadError(Exception e) => e is IOException or InvalidDataException or InvalidOperationException or InvalidCastException
         or NotSupportedException or System.Text.Json.JsonException;
@@ -190,7 +232,6 @@ public sealed class GameSession : IDisposable
             canvas.ClearColor = Settings.Rendering.CanvasClearColor;
         UserSettings?.Apply(Tree); // input overrides, volumes, window mode, frame cap, UI scale, shadows (Off still works: no visuals yet)
         AddAutoloads();
-        Setup?.Invoke(new GameSetup(Tree, Settings));
     }
 
     /// <summary>
@@ -428,7 +469,7 @@ public sealed class GameSession : IDisposable
     /// </summary>
     public bool ReloadScene(string? pathOrUid = null)
     {
-        var target = pathOrUid ?? Tree.CurrentScene?.SceneFilePath ?? StartScene;
+        var target = pathOrUid ?? Tree.CurrentScene?.SceneFilePath ?? _entityScenePath ?? StartScene;
         if (string.IsNullOrEmpty(target))
         {
             Log.Warning("[Project] Reload scene: no scene to reload.");
@@ -436,6 +477,14 @@ public sealed class GameSession : IDisposable
         }
 
         ResourceLoader.RefreshCachedScenes();
+        if (ResourceLoader.IsEntityScene(target))
+        {
+            if (!SpawnScene(target, "reload"))
+                return false;
+            Log.Info($"[Project] Reloaded scene '{target}'.");
+            return true;
+        }
+
         try
         {
             Tree.ChangeSceneToFile(target);
@@ -560,7 +609,7 @@ public sealed class GameSession : IDisposable
         link.ReportStatus(new EditorLinkStatus(state, Tree.ProcessFrames, _framesPerSecond, CurrentScenePath()));
     }
 
-    private string CurrentScenePath() => Tree.CurrentScene?.SceneFilePath ?? string.Empty;
+    private string CurrentScenePath() => Tree.CurrentScene?.SceneFilePath ?? _entityScenePath ?? string.Empty;
 }
 
 /// <summary>

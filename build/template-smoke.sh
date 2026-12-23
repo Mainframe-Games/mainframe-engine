@@ -189,8 +189,8 @@ public static class EcsSmoke
 }
 CS
 game="$work/SmokeGame/SmokeGame/Src/Game.cs"
-sed -i.bak 's/^        Level\.Spawn(game\.World);$/&\n        EcsSmoke.Run(game);/' "$game" && rm -f "$game.bak"
-grep -q 'EcsSmoke.Run(game);' "$game" || { echo "template-smoke: Game.cs has no Level.Spawn(game.World) to add the checks after" >&2; exit 1; }
+sed -i.bak 's/^        game\.World\.SetResource(new CrateSupply .*$/&\n        EcsSmoke.Run(game);/' "$game" && rm -f "$game.bak"
+grep -q 'EcsSmoke.Run(game);' "$game" || { echo "template-smoke: Game.cs has no CrateSupply to add the checks after" >&2; exit 1; }
 
 # The editor-only folder (ADR 0241): video mode's media must never reach the build output, a publish or an archive.
 mkdir -p "$work/SmokeGame/Assets/Video/Media"

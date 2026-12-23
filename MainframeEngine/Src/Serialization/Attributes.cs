@@ -164,7 +164,7 @@ public sealed class ToolAttribute : Attribute;
 /// Overrides the type name written to scene files (default: the class name). Type names must be unique across
 /// every loaded assembly.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
 public sealed class TypeNameAttribute(string name) : Attribute
 {
     public string Name { get; } = name;
@@ -174,7 +174,7 @@ public sealed class TypeNameAttribute(string name) : Attribute
 /// The current serialized layout version of a type (default 1). Files store the version they were written with;
 /// on load, <see cref="SerializedMigrationAttribute"/> methods upgrade older data step by step.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, Inherited = false)]
 public sealed class SerializedVersionAttribute(int version) : Attribute
 {
     public int Version { get; } = version;
