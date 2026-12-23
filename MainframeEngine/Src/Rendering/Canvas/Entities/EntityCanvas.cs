@@ -5,7 +5,7 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>
-/// The <see cref="Sprite"/>s, <see cref="Drawing"/>s and <see cref="TextLabel"/>s of a tree's entities on the canvas of its root viewport (ADRs 0362, 0363). Each frame the job
+/// The <see cref="Sprite"/>s, <see cref="TileLayer"/>s, <see cref="Drawing"/>s and <see cref="TextLabel"/>s of a tree's entities on the canvas of its root viewport (ADRs 0362 to 0364). Each frame the job
 /// workers go over the chunks and keep what is on the screen; a radix sort orders it; the workers write the vertices to where <see cref="CanvasFrame"/> has the nodes' too.
 /// </summary>
 internal sealed class EntityCanvas(World world) : IJobChunk
@@ -17,6 +17,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     private static readonly ProfilerMarker s_marker = new("Entity canvas", ProfilerCategory.Render);
 
     // What an entity has of them is drawn in this order.
+    private readonly Query _tiles = world.Query<TileLayer, LocalTransform2D>();
     private readonly Query _sprites = world.Query<Sprite, LocalTransform2D>();
     private readonly Query _drawings = world.Query<Drawing, LocalTransform2D>();
     private readonly Query _labels = world.QueryBuilder().With<TextLabel>().With<LocalTransform2D>().Without<LocalTransform>().Build();
@@ -39,6 +40,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     private int _length;
     private int _firstVertex;
     private int _firstIndex;
+    private int _rowsPerSlice;
 
     private struct Slice
     {
@@ -50,6 +52,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
 
     private enum Kind : byte
     {
+        Tiles, // a slice for each entity
         Sprite,
         Drawing,
         Label,
@@ -123,12 +126,13 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     public void Gather(in Transform2D canvas, in Transform2D screen, Rect2 clip, JobScheduler? jobs = null)
     {
         (_count, _next) = (0, 0);
-        if (_sprites.IsEmpty && _drawings.IsEmpty && _labels.IsEmpty && _texts.InUse == 0)
+        if (_tiles.IsEmpty && _sprites.IsEmpty && _drawings.IsEmpty && _labels.IsEmpty && _texts.InUse == 0)
             return;
         using var scope = s_marker.Auto();
         (_world, _screen, _clip, _writes) = (canvas, screen, clip, false);
         PrepareLabels();
         var (slices, total) = (0, 0);
+        TileSlices(ref slices, ref total);
         Slices(_sprites, Kind.Sprite, ref slices, ref total);
         Slices(_drawings, Kind.Drawing, ref slices, ref total);
         Slices(_labels, Kind.Label, ref slices, ref total);
@@ -167,6 +171,25 @@ internal sealed class EntityCanvas(World world) : IJobChunk
                 var count = Math.Min(RowsPerSlice, chunk.Count - first);
                 _slices[slices++] = new Slice { Chunk = chunk.Slice(first, count), Start = total, Kind = kind };
                 total += count;
+            }
+        }
+    }
+
+    // Every chunk of a map's cells is a row, or as many as it has lines when they are sorted with what stands on them.
+    private void TileSlices(ref int slices, ref int total)
+    {
+        foreach (var chunk in _tiles)
+        {
+            var layers = chunk.ReadColumn<TileLayer>();
+            for (var i = 0; i < layers.Length; i++)
+            {
+                if (!layers[i].Visible || !(layers[i].Color.A >= LeastAlpha) || layers[i].Map.Value is not { } map)
+                    continue;
+                map.RebuildPendingChunks();
+                if (slices == _slices.Length)
+                    Array.Resize(ref _slices, slices * 2);
+                _slices[slices++] = new Slice { Chunk = chunk.Slice(i, 1), Start = total, Kind = Kind.Tiles };
+                total += map.SubItems.Count;
             }
         }
     }
@@ -278,7 +301,9 @@ internal sealed class EntityCanvas(World world) : IJobChunk
             beforeMask = mask;
         }
 
-        Run((_length + RowsPerSlice - 1) / RowsPerSlice, _length, jobs);
+        // Rows of tiles have up to thousands of vertices, sprites four.
+        _rowsPerSlice = Math.Max(1, (int)(4L * RowsPerSlice * _length / Math.Max(1, vertices)));
+        Run((_length + _rowsPerSlice - 1) / _rowsPerSlice, vertices / 4, jobs);
         _frame = null!;
 
         void Draw(Texture2D? texture, CanvasSampler sampler, CanvasPrimitive primitive, int index, int count, bool joins, in Transform2D model, uint mask)
@@ -322,13 +347,19 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     void IJobChunk.Execute(int chunk, int thread)
     {
         if (_writes)
-            Write(chunk * RowsPerSlice, Math.Min(_length, (chunk + 1) * RowsPerSlice));
+            Write(chunk * _rowsPerSlice, Math.Min(_length, (chunk + 1) * _rowsPerSlice));
         else
             Find(ref _slices[chunk]);
     }
 
     private void Find(ref Slice slice)
     {
+        if (slice.Kind == Kind.Tiles)
+        {
+            FindTiles(ref slice);
+            return;
+        }
+
         if (slice.Kind != Kind.Sprite)
         {
             FindLists(ref slice);
@@ -386,6 +417,44 @@ internal sealed class EntityCanvas(World world) : IJobChunk
                 Layer = Math.Clamp(order.Layer, -512, 511),
                 Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax),
                 Sampler = CanvasFrame.SamplerFor(look.Filter, look.Repeat),
+            };
+        }
+
+        slice.Used = used - slice.Start;
+    }
+
+    private void FindTiles(ref Slice slice)
+    {
+        var chunk = slice.Chunk;
+        ref readonly var layer = ref chunk.ReadColumn<TileLayer>()[0];
+        var map = layer.Map.Value!;
+        var place = chunk.Has<GlobalTransform2D>() ? chunk.ReadColumn<GlobalTransform2D>()[0].Value : GlobalTransform2D.From(chunk.ReadColumn<LocalTransform2D>()[0]).Value;
+        var order = chunk.Has<DrawOrder>() ? chunk.ReadColumn<DrawOrder>()[0] : default;
+        var look = chunk.Has<CanvasLook>() ? chunk.ReadColumn<CanvasLook>()[0] : new CanvasLook();
+        if (map.YSortEnabled)
+            order.Sort = DepthSort.ByY;
+        var z = order.Z;
+        var toScreen = order.Layer == 0 ? _world : _screen;
+        var subs = map.SubItems;
+        var used = slice.Start;
+        for (var i = 0; i < subs.Count; i++)
+        {
+            var at = place * subs[i].Transform;
+            if (subs[i].DrawList.IsEmpty || !_clip.Intersects(subs[i].DrawList.Bounds.Transformed(toScreen * at), includeBorders: true))
+                continue;
+            order.Z = z + subs[i].ZOffset;
+            _keys[used] = KeyOf(chunk.Entities[0], order, at.Origin.Y); // the sort leaves those with the same key in this order
+            _rows[used++] = new Row
+            {
+                List = subs[i].DrawList,
+                Place = at,
+                Color = layer.Color,
+                Material = look.Material,
+                LightMask = look.LightMask,
+                Layer = Math.Clamp(order.Layer, -512, 511),
+                Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax),
+                Sampler = CanvasFrame.SamplerFor(look.Filter, look.Repeat),
+                Filter = look.Filter,
             };
         }
 

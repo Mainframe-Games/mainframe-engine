@@ -2,14 +2,12 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-public partial class TileMapLayer
+public sealed partial class TileMap
 {
     private bool _warnedInvalid;
 
-    /// <summary>Rebuilds the draw lists of the chunks whose cells changed (the layer's own list stays empty).</summary>
-    private protected override void DrawBuiltin() => RebuildPendingChunks();
-
-    private void RebuildPendingChunks()
+    /// <summary>Draws the chunks whose cells changed again. On the main thread.</summary>
+    internal void RebuildPendingChunks()
     {
         if (_pendingRender.Count > 0)
         {
@@ -48,10 +46,10 @@ public partial class TileMapLayer
 
         chunk.SubItems.Clear();
         chunk.SubKeys.Clear();
-        if (!_enabled || _tileSet is not { } set)
+        if (_tileSet is not { } set)
             return;
 
-        var ySort = YSortEnabled;
+        var ySort = _ySort;
         var size = chunk.Size;
         var origin = chunk.Origin;
         var tileSize = set.TileSize;
@@ -132,6 +130,6 @@ public partial class TileMapLayer
         if (_warnedInvalid)
             return;
         _warnedInvalid = true;
-        Log.Warning($"[TileMapLayer] '{Name}': cell {coords} names source {cell.SourceId} tile {cell.AtlasCoords}, which the tile set does not have; it is kept but not drawn.");
+        Log.Warning($"[TileMap] {Label}: cell {coords} names source {cell.SourceId} tile {cell.AtlasCoords}, which the tile set does not have; it is kept but not drawn.");
     }
 }

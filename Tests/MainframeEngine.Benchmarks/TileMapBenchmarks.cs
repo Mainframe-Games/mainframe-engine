@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -7,7 +8,7 @@ namespace MainframeEngine.Benchmarks;
 /// G2b's tile map frame cost (docs/2d/tile-maps.md): three full-screen layers of 16 px tiles (a 512 × 512 ground, a
 /// sparse decoration layer, a y-sorted object layer) in a 1920 × 1080 view, scrolled every frame.
 /// <see cref="TileMapLayerFrameBuild"/> is one canvas frame build: chunk culling, the y-sort and the CPU vertex transform
-/// of every visible tile (about 8 200 per full layer).
+/// of every visible tile (about 8 200 per full layer). <see cref="TileLayersOfEntities"/> is the same with entities (ADR 0364).
 /// </summary>
 [MemoryDiagnoser]
 public class TileMapBenchmarks : IDisposable
@@ -16,6 +17,9 @@ public class TileMapBenchmarks : IDisposable
     private CanvasServer _server = null!;
     private Node2D _world = null!;
     private int _frame;
+    private readonly World _entities = new();
+    private readonly CanvasFrame _entityFrame = new();
+    private EntityCanvas _canvas = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -49,6 +53,12 @@ public class TileMapBenchmarks : IDisposable
         _world.AddChild(objects);
         for (var i = 0; i < 60; i++)
             TileMapLayerFrameBuild();
+
+        foreach (var (layer, order) in new[] { (ground, 0), (decor, 1), (objects, 2) })
+            _entities.Spawn(new LocalTransform2D(), new TileLayer(ResourceHandle.Of(TileMap.From(layer))), new DrawOrder { Order = order });
+        _canvas = new EntityCanvas(_entities);
+        for (var i = 0; i < 60; i++)
+            TileLayersOfEntities();
     }
 
     [GlobalCleanup]
@@ -56,6 +66,7 @@ public class TileMapBenchmarks : IDisposable
     {
         _server?.Dispose();
         _tree?.Shutdown();
+        _entities.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -66,5 +77,16 @@ public class TileMapBenchmarks : IDisposable
         _tree.Root.CanvasTransform = Transform2D.FromTrs(new Vector2(-(_frame * 13 % 6000), -(_frame * 7 % 6000)), 0, Vector2.One);
         _server.Process(new GameTime { DeltaTime = 1f / 60f });
         return _server.Frame.VertexCount;
+    }
+
+    [Benchmark]
+    public int TileLayersOfEntities()
+    {
+        _frame++;
+        var canvas = Transform2D.FromTrs(new Vector2(-(_frame * 13 % 6000), -(_frame * 7 % 6000)), 0, Vector2.One);
+        _entityFrame.Clear();
+        _canvas.Gather(canvas, Transform2D.Identity, new Rect2(0, 0, 1920, 1080));
+        _canvas.Append(_entityFrame, int.MaxValue, 0, Vector4.One, canvas, null, 0);
+        return _entityFrame.VertexCount;
     }
 }
