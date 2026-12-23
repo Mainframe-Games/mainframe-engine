@@ -194,6 +194,23 @@ public sealed unsafe partial class World
         RemoveRow(sourceChunk, sourceRow);
         record.Chunk = targetChunk;
         record.Row = targetRow;
+        if (target.IsGroup)
+            KeepSpareGroup(target.Ungrouped);
+    }
+
+    // An entity enters its new group before it leaves the old one. With a spare, one that travels from group to group in the middle of
+    // a game allocates nothing.
+    private void KeepSpareGroup(Archetype ungrouped)
+    {
+        if (ungrouped.EmptyGroups!.Count == 0)
+        {
+            var spare = new Archetype(ungrouped);
+            _archetypes.Add(spare); // queries find it like any other, and keep it while it is empty
+            ungrouped.EmptyGroups.Push(spare);
+        }
+
+        if (_smallPool.Count == 0)
+            _smallPool.Push(new Chunk(_freeChunkIds.TryPop(out var id) ? id : _chunkIdCount++, false) { Ticks = new uint[Math.Max(8, ungrouped.Ids.Length)] });
     }
 
     /// <summary>The group the entity is in, or null.</summary>
