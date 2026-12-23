@@ -5,12 +5,10 @@ namespace MainframeEngine.Audio;
 /// <summary>The voice of one entity: what the server asks a node for, it finds here, as of this frame's <see cref="EmitterVoices{T}.Update"/>.</summary>
 internal sealed class EmitterVoice : IAudioVoiceOwner
 {
-    public Entity Emitter; // Null while it is free
     public AudioVoiceHandle Handle;
     public VoiceParams Params;
     public VoiceTrack Track;
     public bool Active;
-    public long Seen; // the last frame that met the entity
 
     bool IAudioVoiceOwner.VoicesActive => Active;
 
@@ -31,10 +29,13 @@ internal sealed class EmitterVoice : IAudioVoiceOwner
 internal abstract class EmitterVoices<T>
     where T : unmanaged
 {
-    private readonly List<EmitterVoice> _voices = [];
-    private readonly Stack<int> _free = new();
+    private readonly EntitySlots<EmitterVoice> _voices = new();
+    private readonly Action<EmitterVoice> _stop;
+    private AudioServer? _server;
     private World? _world;
     private Query? _query;
+
+    protected EmitterVoices() => _stop = Stop;
 
     /// <summary>What every kind of emitter has.</summary>
     protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused);
@@ -54,15 +55,17 @@ internal abstract class EmitterVoices<T>
 
     public void Update(AudioServer server, World? world, bool paused)
     {
+        _server = server;
         if (!ReferenceEquals(world, _world))
         {
-            StopUnseen(server, long.MaxValue);
+            _voices.Clear(_stop);
             _world = world;
             _query = world is null ? null : QueryOf(world);
         }
 
         if (_query is null)
             return;
+        _voices.Begin();
         foreach (var chunk in _query)
         {
             var emitters = chunk.ReadColumn<T>();
@@ -73,7 +76,7 @@ internal abstract class EmitterVoices<T>
             }
         }
 
-        StopUnseen(server, server.FrameIndex);
+        _voices.TakeBack(_stop);
     }
 
     private void Update(AudioServer server, in ChunkView view, int row, bool paused)
@@ -81,13 +84,12 @@ internal abstract class EmitterVoices<T>
         ref readonly var emitter = ref view.ReadColumn<T>()[row];
         var entity = view.Entities[row];
         var (playing, restart, index) = StateOf(emitter);
-        var had = index > 0 && index <= _voices.Count && _voices[index - 1].Emitter == entity; // a copy comes with the original's
+        var had = _voices.Meet(index, entity);
         if (had && playing && !restart)
         {
-            var voice = _voices[index - 1];
+            var voice = _voices[index];
             if (server.IsCurrent(voice.Handle))
             {
-                voice.Seen = server.FrameIndex;
                 voice.Active = !paused && !SoundOf(emitter).Paused;
                 voice.Params = Place(server, emitter, view, row, ref voice.Track);
                 return;
@@ -98,7 +100,7 @@ internal abstract class EmitterVoices<T>
 
         if (had)
         {
-            Free(server, index);
+            Free(index);
             index = 0;
         }
 
@@ -114,41 +116,28 @@ internal abstract class EmitterVoices<T>
         var sound = SoundOf(emitter);
         if (sound.Stream.Value is not { } stream)
             return 0;
-        if (!_free.TryPop(out var index))
-        {
-            _voices.Add(new EmitterVoice());
-            index = _voices.Count;
-        }
-
-        var voice = _voices[index - 1];
-        voice.Emitter = entity;
-        voice.Seen = server.FrameIndex;
+        var index = _voices.Give(entity, static () => new EmitterVoice());
+        var voice = _voices[index];
         voice.Active = !paused && !sound.Paused;
         voice.Track = VoiceTrack.None;
         voice.Params = Place(server, emitter, view, row, ref voice.Track);
         voice.Handle = server.PlayForOwner(voice, stream, sound.Bus.Value, sound.Priority, sound.From, sound.Loop, positional: true, voice.Params);
         if (voice.Handle.IsValid)
             return index;
-        Free(server, index);
+        Free(index);
         return 0;
     }
 
-    private void Free(AudioServer server, int index)
+    private void Free(int index)
     {
-        var voice = _voices[index - 1];
-        server.Stop(voice.Handle);
-        voice.Handle = default;
-        voice.Emitter = Entity.Null;
-        _free.Push(index);
+        Stop(_voices[index]);
+        _voices.Free(index);
     }
 
-    private void StopUnseen(AudioServer server, long frame)
+    private void Stop(EmitterVoice voice)
     {
-        for (var i = 0; i < _voices.Count; i++)
-        {
-            if (_voices[i].Emitter != Entity.Null && _voices[i].Seen < frame)
-                Free(server, i + 1);
-        }
+        _server!.Stop(voice.Handle);
+        voice.Handle = default;
     }
 }
 
@@ -168,7 +157,7 @@ internal sealed class EmitterVoices3D : EmitterVoices<AudioEmitter3D>
 
     protected override VoiceParams Place(AudioServer server, in AudioEmitter3D e, in ChunkView view, int row, ref VoiceTrack track) =>
         VoiceSpace.Place(server, new VoiceSpace3D(e.VolumeDb, e.PitchScale, e.AttenuationModel, e.UnitSize, e.MaxDistance, e.RolloffFactor,
-            e.LowPassAtMaxDistance, e.PanningStrength, e.DopplerTracking), EntityPlace.In3D(view, row), ref track);
+            e.LowPassAtMaxDistance, e.PanningStrength, e.DopplerTracking), EntityPlace.In3D(view, row, server.Tree!.Root.World3D.OriginCell), ref track);
 }
 
 /// <summary>The <see cref="AudioEmitter2D"/>s.</summary>

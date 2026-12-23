@@ -355,6 +355,17 @@ public class GpuParticles3D : VisualInstance3D
     {
         if (_draw is null || (!_driver.OnGpu && _driver.Simulation.LiveCount == 0) || RenderServer?.Particles is not { } renderer)
             return;
-        renderer.Draw(_draw, this, camera);
+        var source = new ParticleDrawSource
+        {
+            Simulation = _driver.Simulation,
+            Model = ModelMatrix,
+            VisibilityAabb = VisibilityAabb,
+            LocalCoords = LocalCoords,
+            DrawOrder = DrawOrder,
+            ProcessMaterial = ProcessMaterial,
+            Lifetime = Lifetime,
+            Interpolation = _driver.Interpolation,
+        };
+        renderer.Draw(_draw, source, camera);
     }
 }
