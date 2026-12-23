@@ -116,3 +116,6 @@ public sealed class JoltBackendTests : IDisposable
         Assert.Equal(Heap(multiThreaded: false), Heap(multiThreaded: true));
     }
 }
+
+/// <summary><see cref="Terrain.Terrain3DTests"/> on Jolt.</summary>
+public sealed class Terrain3DJoltTests() : Terrain.Terrain3DTests(jolt: true);

@@ -293,6 +293,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
     // Shapes
     // ------------------------------------------------------------------------------------------------------------
 
+    public override void BuildAhead(Shape3D shape, in Basis linear) => JoltShapes.BuildAhead(shape, linear);
+
     public override void ClearShapes(BodyRecord3D record)
     {
         var body = record.Jolt ??= new JoltBody3D(); // an area gets here first

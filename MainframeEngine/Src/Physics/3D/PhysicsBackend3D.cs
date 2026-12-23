@@ -80,6 +80,14 @@ internal abstract class PhysicsBackend3D : IDisposable
 
     // ---- shapes (records without a body too: areas) --------------------------------------------------------------
 
+    /// <summary>
+    /// <paramref name="shape"/> will be added under <paramref name="linear"/> before the next step or query: a backend may start making it on the job
+    /// workers.
+    /// </summary>
+    public virtual void BuildAhead(Shape3D shape, in Basis linear)
+    {
+    }
+
     public abstract void ClearShapes(BodyRecord3D record);
 
     /// <summary>
