@@ -12,6 +12,8 @@ namespace MainframeEngine;
 /// <remarks>
 /// <para>Global poses (bone → skeleton space) are recomputed once when read after a change, parents first. The bone
 /// arrays are what a scene saves (the rest pose); poses are not saved and start at the rest.</para>
+/// <para>A playing <see cref="AnimationPlayer"/> only asks for its pose. The first read has it worked out, together with those of the
+/// tree's other skeletons on all cores (#366).</para>
 /// <para>Setting a pose inside a tree queues one deferred update per frame, which moves the attachments and raises
 /// <see cref="SkeletonUpdated"/>; it allocates nothing.</para>
 /// </remarks>
@@ -30,6 +32,7 @@ public class Skeleton3D : Node3D
     private bool _bonesDirty = true;
     private bool _globalDirty = true;
     private bool _updateQueued;
+    private SkeletonPoseQueue? _poseQueue; // an animation player asked for a pose that is not worked out yet
     private readonly List<BoneAttachment3D> _attachments = [];
 
     /// <summary>The bone names (unique; bone tracks and skins find bones by name).</summary>
@@ -39,6 +42,7 @@ public class Skeleton3D : Node3D
         get => _names;
         set
         {
+            FinishPose();
             _names = value ?? [];
             _bonesDirty = true;
         }
@@ -51,6 +55,7 @@ public class Skeleton3D : Node3D
         get => _parents;
         set
         {
+            FinishPose();
             _parents = value ?? [];
             _bonesDirty = true;
         }
@@ -63,6 +68,7 @@ public class Skeleton3D : Node3D
         get => _rests;
         set
         {
+            FinishPose();
             _rests = value ?? [];
             _bonesDirty = true;
         }
@@ -256,6 +262,29 @@ public class Skeleton3D : Node3D
         Tree?.CallDeferred(DeferredUpdate, this);
     }
 
+    // ── Poses asked for by animation players (#366) ─────────────────────────────
+
+    /// <summary>The pose arrays as they are, for a <see cref="SkeletonPoser"/>.</summary>
+    internal (Vector3[] Positions, Quaternion[] Rotations, Vector3[] Scales) PoseBones => (_posePosition, _poseRotation, _poseScale);
+
+    /// <summary><paramref name="poser"/> writes the pose when it is read, or at the end of the frame's process; at once outside a tree.</summary>
+    internal void PoseRequested(SkeletonPoser poser)
+    {
+        if (_poseQueue is null)
+        {
+            EnsureBones();
+            if (Tree is { } tree)
+                (_poseQueue = SkeletonPoseQueue.Of(tree)).Add(poser);
+        }
+
+        PoseChanged();
+        if (_poseQueue is null)
+            poser.Run();
+    }
+
+    /// <summary>Has a requested pose worked out now, with all others of the tree.</summary>
+    internal void FinishPose() => _poseQueue?.Run();
+
     private void FlushPose()
     {
         _updateQueued = false;
@@ -269,8 +298,14 @@ public class Skeleton3D : Node3D
     private void EnsureGlobals()
     {
         EnsureBones();
-        if (!_globalDirty)
-            return;
+        if (_globalDirty)
+            SolveGlobals();
+    }
+
+    /// <summary>Works out the bones' skeleton-space matrices from the pose. On any thread, while no other uses the skeleton.</summary>
+    internal void SolveGlobals()
+    {
+        _poseQueue = null;
         _globalDirty = false;
         var parents = _parents;
         for (var i = 0; i < _names.Length; i++)
@@ -283,8 +318,10 @@ public class Skeleton3D : Node3D
     }
 
     // Sizes the pose arrays to the bones (after the bone arrays were assigned) and resets the poses to the rests.
+    // Every read and write of the pose comes through here, so it also waits for a requested one.
     private void EnsureBones()
     {
+        FinishPose();
         if (!_bonesDirty)
             return;
         _bonesDirty = false;

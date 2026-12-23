@@ -150,6 +150,11 @@ in) and stop it when the animation stops.
   slots shared by every animation of the player. Each frame finds the key from a per-track cursor, interpolates and
   calls the typed setter. Steady playback, crossfades, events, value tracks and method keys allocate nothing
 (`AnimationHeadlessTests`, `ValueTrackTests`' 1 000-node gate; `AnimationBenchmarks`).
+- **Poses on all cores** (#366, ADR 0332). An update moves the playhead, collects events and root motion and writes nodes and
+  values at once. For a skeleton it only notes which clips are at which time (`SkeletonPoser.Request`). The first read or write of any
+  bone then works out every waiting pose of the tree as one job (`SkeletonPoseQueue`), skeleton-space matrices included; the end of the
+  frame's process does it at the latest. Nobody can see an old pose, so nothing changes for game code. To get all cores, let the players
+  update first and read bones after them (`SkeletonUpdated`, a later node), not one player and its bones after the other.
 - **Physics bodies:** animate an `AnimatableBody3D`/`2D` with `CallbackModeProcess = Physics`; its motion becomes a
   velocity for the step and characters standing on it ride along ([Paths → Moving platforms](../navigation/paths.md#moving-platforms-g135)). The editor
   warns about a `StaticBody3D` moved by a track (it teleports) and a body animated outside the physics callback.
@@ -1200,7 +1205,9 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
   extraction), `RootMotionCharacterTests` (the character's jump and circle moving a turned `CharacterBody3D`; 0 B with
   crossfades, `MoveAndSlide` and palettes for four walkers), `ValueTrackTests` (value kinds and sub-components, discrete
   values, cubic and transitions, loop wrap, bezier, method keys across loops, backwards and ping-pong, deferred and
-  immediate, audio keys, blend times, sync state, value crossfades, `.mfres` round trip, 0 B over 1 000 nodes). Generator:
+  immediate, audio keys, blend times, sync state, value crossfades, `.mfres` round trip, 0 B over 1 000 nodes). `SkeletonPoseTests` (40 characters with crossfades,
+  interrupted ones and stops for 40 frames: poses worked out together on 0, 3 and 7 workers equal those read one by one; a waiting pose is
+  not lost to another clip; 0 B). Generator:
   `AnimationMethodsGetInvokersAndInvalidOnesAreReported` (MFG011). Benchmark: `AnimationBenchmarks`.
 - **Runtime IK** (`TwoBoneIk3DTests`): a node chain reaching its target with the knee towards the pole and the bones'
   lengths kept, a target out of reach, a partial influence that does not feed on itself and a re-posed hip, influence 0

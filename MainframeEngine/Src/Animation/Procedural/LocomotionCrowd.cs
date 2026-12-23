@@ -61,6 +61,7 @@ internal sealed class LocomotionCrowd : IJobChunk
         _frame = _tree.ProcessFrames;
         Compact();
         _running = true;
+        _tree.SkeletonPoses?.Run(); // clips' poses the walkers start from
         try
         {
             var paused = _tree.Paused;
