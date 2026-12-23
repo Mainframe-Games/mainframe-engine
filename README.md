@@ -25,7 +25,7 @@
 
 Mainframe Engine is a modular game engine written in C# for .NET 11. Games are trees of nodes, as in Godot: scenes are
 JSON, nodes are plain C# classes whose properties a source generator registers, and servers own everything behind them
-— a Vulkan renderer with HDR, PBR and a full post-processing stack, Jitter2 and Box2D physics, a SoundFlow audio mixer,
+— a Vulkan renderer with HDR, PBR and a full post-processing stack, Jolt and Box2D physics, a SoundFlow audio mixer,
 RmlUi (HTML/CSS) game UI, multiplayer replication, gettext localization, save games and Steam. The editor is built with
 the engine's own game UI and lives in its own repository,
 [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
@@ -205,7 +205,7 @@ The short version. Each row links to the doc that describes that part as it is i
 |---|---|
 | [Scene system](docs/engine/scene-graph-and-nodes.md) | A Godot-style scene tree with signals, groups and JSON scenes |
 | [Animation](docs/animation/animation.md) | Keyframe tracks, skinned characters, IK, and procedural walking with hit reactions and motion matching |
-| [Physics](docs/physics/physics.md) | Jitter2 in 3D and Box2D in 2D, with [joints and ragdolls](docs/physics/physics-joints.md) |
+| [Physics](docs/physics/physics.md) | Jolt in 3D and Box2D in 2D, with [joints and ragdolls](docs/physics/physics-joints.md) |
 | [Navigation](docs/navigation/navigation.md) | Grids and navigation meshes in 2D and 3D, agents and avoidance, [paths](docs/navigation/paths.md) and moving platforms |
 | [Input & cameras](docs/input/cameras-and-input.md) | Named actions for keyboard, mouse and gamepad, with player rebinding |
 | [Saves & settings](docs/engine/project-and-gamehost.md#save-games) | Crash-safe save slots with migrations and a drop-in settings menu |
@@ -247,7 +247,7 @@ The short version. Each row links to the doc that describes that part as it is i
 | Windowing & input | [SDL2](https://www.libsdl.org/) via Silk.NET | Keyboard, mouse, gamepads; HiDPI |
 | Shaders | [Slang](https://shader-slang.org/) → SPIR-V | Compiled by `dotnet build` (`slangc`); committed SPIR-V as the fallback |
 | Game UI | [RmlUi](https://github.com/mikke89/RmlUi) 6.3 + [FreeType](https://freetype.org/) | Through `mfrmlui`, an in-house C ABI shim, and a Vulkan renderer |
-| Physics | [Jitter2](https://github.com/notgiven688/jitterphysics2) 2.9 (3D) · [Box2D.NET](https://github.com/ikpil/Box2D.NET) 3.1 (2D) | Behind `PhysicsServer3D` / `PhysicsServer2D` |
+| Physics | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7 (3D) · [Box2D.NET](https://github.com/ikpil/Box2D.NET) 3.1 (2D) | Behind `PhysicsServer3D` / `PhysicsServer2D` |
 | Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding |
 | Networking | [ENet-CSharp](https://github.com/nxrighthere/ENet-CSharp) 2.4 | ENet natives built in-house |
 | Code generation | Roslyn source generator | Node/resource registration, replication and RPCs: no reflection |

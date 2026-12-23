@@ -31,7 +31,7 @@ source generator that game code must run, and build steps. The package carries a
 | `buildTransitive/` | `MainframeEngine.props` (imports `MainframeGame.props`), `MainframeEngine.targets`, `Localization.targets`, `macos/` (the dev `.app` bundle, and `BundleAppHost.targets`: the apphost of a packaged `.app`, [Release → macOS bundle layout](release.md#macos-bundle-layout)) | imported by every project that references the package, directly or through a game library |
 | `README.md`, `icon.png` | the nuget.org page ([`MainframeEngine/PACKAGE.md`](../../MainframeEngine/PACKAGE.md)) and the logo | — |
 
-Dependencies (Silk.NET, SoundFlow, Jitter2, Box2D.NET, GetText.NET, NVorbis, StbImageSharp, ENet-CSharp without its
+Dependencies (Silk.NET, SoundFlow, Box2D.NET, GetText.NET, NVorbis, StbImageSharp, ENet-CSharp without its
 natives and build files) are ordinary package dependencies with the versions from `Directory.Packages.props`; exact pins
 (`[1.4.1]`) stay exact. Facepunch.Steamworks is not a dependency: it is vendored, and the package carries it in
 `mainframe/steamworks/`.

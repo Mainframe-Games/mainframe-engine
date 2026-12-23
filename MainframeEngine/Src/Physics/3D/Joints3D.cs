@@ -1,19 +1,14 @@
 using System.Numerics;
-using Jitter2.Dynamics.Constraints;
-using Jitter2.LinearMath;
 
 namespace MainframeEngine;
 
 /// <summary>
 /// Pins two bodies together at the joint's position, letting them turn freely about it (Godot's <c>PinJoint3D</c>; a
-/// Jitter2 ball socket).
+/// ball socket).
 /// </summary>
 [EditorIcon("point", Family = EditorIconFamily.Physics)]
 public class PinJoint3D : Joint3D
 {
-    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint) =>
-        joint.Socket = backend.CreateBallSocket(record);
-
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint) => joint.Linear.Lock();
 
     internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
@@ -137,33 +132,7 @@ public class HingeJoint3D : Joint3D
     /// <summary>The current angle in radians: body B relative to A about the axis, from the authored pose (0 when inactive).</summary>
     public float GetAngle() => Record is { HasJoint: true } record ? AngleAbout(record.GetRelativeRotation(), Vector3.UnitZ) : 0f;
 
-    internal override bool HasSpring => SpringEnabled && SpringFrequency > 0f;
-
-    internal override void ApplySpring(JointRecord3D record, float delta)
-    {
-        record.GetFrameB(out var anchor, out var frame);
-        JitterBackend3D.ApplyAngularSpring(record, Vector3.Transform(Vector3.UnitZ, frame), anchor, GetAngle() - SpringTargetAngle, SpringFrequency,
-            SpringDampingRatio, delta);
-    }
-
-    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint)
-    {
-        joint.Socket = backend.CreateBallSocket(record);
-        joint.Hinge = backend.CreateHingeAngle(record, Vector3.UnitZ);
-        // The motor always exists: off is a maximum torque of 0, so toggling it never re-creates the joint.
-        joint.AngularMotor = backend.CreateAngularMotor(record, Vector3.UnitZ);
-    }
-
-    internal override void ApplyLive(JointRecord3D record, JitterJoint3D joint)
-    {
-        if (joint.Hinge is { IsValid: true } hinge)
-            hinge.Limit = Limit(UseLimit, LowerAngle, UpperAngle);
-        if (joint.AngularMotor is { IsValid: true } motor)
-        {
-            motor.TargetVelocity = MotorTargetVelocity;
-            motor.MaximumTorque = MotorEnabled ? MotorMaxTorque : 0f;
-        }
-    }
+    private bool HasSpring => SpringEnabled && SpringFrequency > 0f;
 
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
     {
@@ -202,13 +171,10 @@ public class HingeJoint3D : Joint3D
 
         lines.AddLine(frame, Vector3.Zero, new Vector3(MathF.Cos(value), MathF.Sin(value), 0) * radius * 1.3f, color);
     }
-
-    internal static AngularLimit Limit(bool use, float lower, float upper) =>
-        use ? new AngularLimit(JAngle.FromRadian(MathF.Min(lower, upper)), JAngle.FromRadian(MathF.Max(lower, upper))) : AngularLimit.Full;
 }
 
 /// <summary>
-/// A slider (Godot's <c>SliderJoint3D</c>; a Jitter2 prismatic joint): body B's anchor moves along the joint's local X
+/// A slider (Godot's <c>SliderJoint3D</c>; a prismatic joint): body B's anchor moves along the joint's local X
 /// axis, fixed in body A. Optional distance limits, a motor and a spring change live; <see cref="AllowTwist"/> lets B
 /// also turn about the axis.
 /// </summary>
@@ -323,41 +289,7 @@ public class SliderJoint3D : Joint3D
         return Vector3.Dot(b - a, Vector3.Transform(Vector3.UnitX, frame));
     }
 
-    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint)
-    {
-        joint.Line = backend.CreatePointOnLine(record, Vector3.UnitX);
-        if (AllowTwist)
-            joint.Hinge = backend.CreateHingeAngle(record, Vector3.UnitX);
-        else
-            joint.Fixed = backend.CreateFixedAngle(record);
-        joint.LinearMotor = backend.CreateLinearMotor(record, Vector3.UnitX);
-    }
-
-    internal override void ApplyLive(JointRecord3D record, JitterJoint3D joint)
-    {
-        if (joint.Line is { IsValid: true } line)
-        {
-            ref var data = ref line.Data;
-            data.Min = UseLimit ? MathF.Min(LowerDistance, UpperDistance) : float.NegativeInfinity;
-            data.Max = UseLimit ? MathF.Max(LowerDistance, UpperDistance) : float.PositiveInfinity;
-        }
-
-        if (joint.LinearMotor is { IsValid: true } motor)
-        {
-            motor.TargetVelocity = MotorTargetVelocity;
-            motor.MaximumForce = MotorEnabled ? MotorMaxForce : 0f;
-        }
-    }
-
-    internal override bool HasSpring => SpringEnabled && SpringFrequency > 0f;
-
-    internal override void ApplySpring(JointRecord3D record, float delta)
-    {
-        record.GetFrameA(out var a, out var frame);
-        record.GetFrameB(out var b, out _);
-        JitterBackend3D.ApplyLinearSpring(record, Vector3.Transform(Vector3.UnitX, frame), GetPosition() - SpringTargetPosition, a, b,
-            SpringFrequency, SpringDampingRatio, delta);
-    }
+    private bool HasSpring => SpringEnabled && SpringFrequency > 0f;
 
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
     {
@@ -444,31 +376,6 @@ public class ConeTwistJoint3D : Joint3D
 
     /// <summary>B's twist about the axis in radians, from the authored pose (0 when inactive).</summary>
     public float GetTwistAngle() => Record is { HasJoint: true } record ? AngleAbout(record.GetRelativeRotation(), Vector3.UnitX) : 0f;
-
-    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint)
-    {
-        joint.Socket = backend.CreateBallSocket(record);
-        joint.Cone = backend.CreateConeLimit(record, Vector3.UnitX);
-        joint.Twist = backend.CreateTwistAngle(record, Vector3.UnitX);
-    }
-
-    internal override void ApplyLive(JointRecord3D record, JitterJoint3D joint)
-    {
-        // A span of 180° is no limit: the constraint is switched off rather than asked to hold at ±π.
-        const float free = MathF.PI - 1e-3f;
-        if (joint.Cone is { IsValid: true } cone)
-        {
-            cone.Limit = new AngularLimit(JAngle.FromRadian(0f), JAngle.FromRadian(Math.Clamp(SwingSpan, 1e-3f, free)));
-            cone.IsEnabled = !record.Disabled && SwingSpan < free;
-        }
-
-        if (joint.Twist is { IsValid: true } twist)
-        {
-            var span = MathF.Min(TwistSpan, free);
-            twist.Limit = new AngularLimit(JAngle.FromRadian(-span), JAngle.FromRadian(span));
-            twist.IsEnabled = !record.Disabled && TwistSpan < free;
-        }
-    }
 
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
     {
@@ -568,9 +475,6 @@ public class DistanceJoint3D : Joint3D
 
     internal override Vector3 GetAnchorB(in Transform3D pose) => pose.TransformPoint(AnchorB);
 
-    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint) =>
-        joint.Distance = backend.CreateDistanceLimit(record);
-
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
     {
         joint.Flags = JoltJointFlags.Length;
@@ -581,30 +485,10 @@ public class DistanceJoint3D : Joint3D
             axis.Spring(RestLength > 0f ? RestLength : record.AuthoredLength, SpringFrequency, SpringDampingRatio);
     }
 
-    internal override void ApplyLive(JointRecord3D record, JitterJoint3D joint)
-    {
-        if (joint.Distance is not { IsValid: true } distance)
-            return;
-        var max = Maximum(record);
-        JitterBackend3D.SetDistanceLimit(distance, MathF.Min(MinLength, max), max);
-    }
-
     private float Maximum(JointRecord3D record) =>
         MaxLength > 0f ? MaxLength : SpringFrequency > 0f ? float.PositiveInfinity : record.AuthoredLength;
 
-    internal override bool HasSpring => SpringFrequency > 0f;
-
-    internal override void ApplySpring(JointRecord3D record, float delta)
-    {
-        record.GetFrameA(out var a, out _);
-        record.GetFrameB(out var b, out _);
-        var offset = b - a;
-        var length = offset.Length();
-        if (length < 1e-5f)
-            return;
-        var rest = RestLength > 0f ? RestLength : record.AuthoredLength;
-        JitterBackend3D.ApplyLinearSpring(record, offset / length, length - rest, a, b, SpringFrequency, SpringDampingRatio, delta);
-    }
+    private bool HasSpring => SpringFrequency > 0f;
 
     internal override bool IsStretched(JointRecord3D record, Vector3 anchorA, Vector3 anchorB) =>
         Vector3.Distance(anchorA, anchorB) > Maximum(record) + 0.05f;
@@ -632,18 +516,12 @@ public class DistanceJoint3D : Joint3D
 }
 
 /// <summary>
-/// Glues two bodies together at the authored relative pose (a Jitter2 weld: a ball socket and a fixed angle). Usually
+/// Glues two bodies together at the authored relative pose (all six axes locked). Usually
 /// with a <see cref="Joint3D.BreakForce"/> for breakable props.
 /// </summary>
 [EditorIcon("lock", Family = EditorIconFamily.Physics)]
 public class WeldJoint3D : Joint3D
 {
-    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint)
-    {
-        joint.Socket = backend.CreateBallSocket(record);
-        joint.Fixed = backend.CreateFixedAngle(record);
-    }
-
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
     {
         joint.Linear.Lock();

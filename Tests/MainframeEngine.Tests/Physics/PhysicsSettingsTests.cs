@@ -8,9 +8,8 @@ public sealed class PhysicsSettingsTests
     {
         var s3 = new PhysicsSettings3D();
         Assert.Throws<ArgumentOutOfRangeException>(() => s3.SubstepCount = 0);
-        Assert.Throws<ArgumentOutOfRangeException>(() => s3.SolverIterations = 0);
-        Assert.Throws<ArgumentOutOfRangeException>(() => s3.RelaxationIterations = -1);
-        Assert.False(s3.Deterministic);
+        Assert.Throws<ArgumentOutOfRangeException>(() => s3.VelocitySteps = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => s3.PositionSteps = 0);
 
         var s2 = new PhysicsSettings2D();
         Assert.Throws<ArgumentOutOfRangeException>(() => s2.PixelsPerMeter = 0);

@@ -114,8 +114,7 @@ public class CharacterBody3D : PhysicsBody3D
     } = 4;
 
     /// <summary>
-    /// Gap (m) kept between the body and what it touches; anything closer counts as touching. Jitter2's sweeps resolve
-    /// contacts to a few millimetres, so the default is 1 cm.
+    /// Gap (m) kept between the body and what it touches; anything closer counts as touching (default 1 cm).
     /// </summary>
     [Export(Range = "0.001,0.1,0.001")]
     public float SafeMargin

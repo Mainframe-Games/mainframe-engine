@@ -13,7 +13,7 @@ namespace MainframeEngine;
 /// <remarks>
 /// Parts are flat siblings: a parent's physics pose write would teleport nested dynamic bodies. Put visuals under each
 /// part. The parts' <see cref="RigidBody3D.Mode"/> is not changed (the scene saves what was authored); the ragdoll holds
-/// them kinematic at run time. Joints between two kinematic parts wait in Jitter2 and come back, at their authored
+/// them kinematic at run time. Joints between two kinematic parts wait and come back, at their authored
 /// frames and limits, when the simulation starts. Moving the ragdoll node moves the parts with it (kinematic: smoothly;
 /// simulating: a teleport).
 /// <para>

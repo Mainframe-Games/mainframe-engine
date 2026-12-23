@@ -46,7 +46,7 @@ Valve's (see [Steamworks SDK redistributables](#steamworks-sdk-redistributables)
 | [Clipper2](https://github.com/AngusJohnson/Clipper2) (Angus Johnson; polygon booleans and offsets for `Geometry2D`, ADR 0203) | 1.5.4 | Boost Software License 1.0 | NuGet package `Clipper2` | engine: `Clipper2Lib.dll` |
 | [DotRecast](https://github.com/ikpil/DotRecast) (ikpil; the C# port of Mikko Mononen's Recast & Detour: 3D navigation mesh baking and queries, ADR 0264) | 2026.3.1 | zlib | NuGet packages `DotRecast.Recast`, `DotRecast.Detour` (and their `DotRecast.Core`) | engine: `DotRecast.*.dll` |
 
-Managed NuGet dependencies (Silk.NET, StbImageSharp, Jitter2 and Box2D.NET — both MIT, Clipper2 — Boost, DotRecast — zlib, …) carry their own licence files in
+Managed NuGet dependencies (Silk.NET, StbImageSharp, Box2D.NET — MIT, Clipper2 — Boost, DotRecast — zlib, …) carry their own licence files in
 their packages and are not repeated here.
 
 ## FreeType

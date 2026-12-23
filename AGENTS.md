@@ -246,15 +246,13 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Recording/` — gameplay recording (ADR 0190): `GameRecorder` (`SceneTree.Recorder`: `Start`/`Stop`/`Mark`/`Keep`/`Skip`),
   an ffmpeg child process for the encode and mux (the engine never links an encoder), a float WAV, and the `.mfcap.json` sidecar
   Cutback reads; fed by the renderer's `IFrameStreamSource` and the audio server's capture tap. See `docs/tools/recording.md`
-- `MainframeEngine/Src/Physics/` — M6 physics: `PhysicsServer3D` (Jitter2) / `PhysicsServer2D` (Box2D.NET), spaces, body
+- `MainframeEngine/Src/Physics/` — M6 physics: `PhysicsServer3D` (Jolt) / `PhysicsServer2D` (Box2D.NET), spaces, body
   nodes (`StaticBody*`, `RigidBody*`, `CharacterBody*`, `Area*`), `CollisionShape*`, shape resources, queries; joints
-  (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; `Generic6DofJoint3D` on the engine's own Jitter2
-  constraints in `3D/Constraints/`, ADR 0234) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
+  (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; the 3D ones
+  on one constraint of the engine's in Jolt's solver, `Native/Jolt/shim/joints.cpp`, ADR 0344) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
   `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/physics/physics-joints.md`)
-- `MainframeEngine/Src/Physics/3D/PhysicsBackend3D.cs` — what a physics library does for a `PhysicsSpace3D` (ADR 0342); `JitterBackend3D` is the default
-- `MainframeEngine/Src/Physics/3D/Jolt/` — 2.0's 3D backend in the making (ADRs 0313, 0341, 0343, 0344, 0346: large shapes made on the workers when their body enters, `docs/proposals/jolt-physics.md`): `MfJolt` (the
-  `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers), `JoltBackend3D` + `JoltShapes` (the nodes on
-  Jolt; `MAINFRAME_PHYSICS=jolt` turns it on, the default from J5); joints in `JoltWorld.Joints.cs` and `Native/Jolt/shim/joints.cpp`
+- `MainframeEngine/Src/Physics/3D/Jolt/` — the only code that calls Jolt (ADRs 0313, 0341, 0343, 0344, 0347; large shapes made on the workers when their body enters, ADR 0346): `MfJolt` (the
+  `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers), `JoltBackend3D` + `JoltShapes` (what `PhysicsSpace3D` runs on); joints in `JoltWorld.Joints.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)
@@ -425,12 +423,12 @@ namespaces — qualify the latter.
 
 ### Physics
 
-`PhysicsServer3D` (Jitter2 2.15.1) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
+`PhysicsServer3D` (Jolt 5.7.0 through `mfjolt`) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
 `EngineOptions.Physics2D.PixelsPerMeter` = 100) are registered in `base.OnLoad()` and step on the tree's fixed tick.
 Bodies are nodes with `CollisionShape3D/2D` children holding `Shape3D/2D` resources; move characters with
 `CharacterBody*.MoveAndSlide()` from `OnPhysicsProcess`; query through `GetWorld3D().DirectSpaceState`. Moving bodies'
 transforms are interpolated render poses outside `OnPhysicsProcess`. Signals fire after the step on the main thread.
-Keep every Jitter2/Box2D call inside `Src/Physics` (pinned versions; APIs change between minors). Box2D.NET allocates
+Keep every Jolt/Box2D call inside `Src/Physics`. Box2D.NET allocates
 inside its own step; engine code must not. See `docs/physics/physics.md`.
 
 ### Frame Order
@@ -527,7 +525,7 @@ The engine uses `unsafe` for Vulkan buffer/matrix operations. This is expected �
   optional; only active if Steam is running)
 - StbImageSharp — texture/image loading
 - SoundFlow 1.4.2 (audio device/mixer, miniaudio natives in the package) and NVorbis 0.10.5 (OGG) — audio (M7)
-- Jitter2 (3D) and Box2D.NET (2D) — physics (pinned exactly)
+- Jolt Physics 5.7.0 (3D, a submodule built into `mfjolt`) and Box2D.NET (2D, pinned exactly) — physics
 - Clipper2 1.5.4 (Boost licence) — `Geometry2D` polygon booleans and offsets, as Godot's (ADR 0203)
 - DotRecast 2026.3.1 (zlib; `DotRecast.Recast`, `DotRecast.Detour`) — 3D navigation mesh baking and queries, every call
   inside `Src/Navigation/Meshes3D` (ADR 0264)

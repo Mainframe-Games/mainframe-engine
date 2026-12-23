@@ -70,7 +70,7 @@
   <text x="674" y="272" class="t" font-weight="600">Per fixed step</text>
   <text x="674" y="294" class="s">1. push kinematic targets, teleports, forces</text>
   <text x="674" y="312" class="s">2. node.OnPhysicsProcess(fixedDt)</text>
-  <text x="674" y="330" class="s">3. Jitter2 world.Step(dt, multiThread)</text>
+  <text x="674" y="330" class="s">3. Jolt step(dt, subSteps, job workers)</text>
   <text x="688" y="348" class="s">Box2D b2World_Step(world, dt, subSteps)</text>
   <text x="674" y="366" class="s">4. pull poses: prev = curr; curr = body pose</text>
   <text x="674" y="384" class="s">5. dispatch contact / area signals (main thread)</text>

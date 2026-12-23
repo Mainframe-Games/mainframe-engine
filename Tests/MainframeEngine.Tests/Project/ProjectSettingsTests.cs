@@ -58,11 +58,9 @@ public sealed class ProjectSettingsTests : IDisposable
         s.Physics.MaxStepsPerFrame = 8;
         s.Physics.Physics3D.Gravity = new Vector3(0, -20, 0);
         s.Physics.Physics3D.SubstepCount = 2;
-        s.Physics.Physics3D.SolverIterations = 8;
-        s.Physics.Physics3D.RelaxationIterations = 3;
+        s.Physics.Physics3D.VelocitySteps = 12;
+        s.Physics.Physics3D.PositionSteps = 3;
         s.Physics.Physics3D.AllowDeactivation = false;
-        s.Physics.Physics3D.MultiThreaded = false;
-        s.Physics.Physics3D.Deterministic = true;
         s.Physics.Physics2D.Gravity = new Vector2(0, -500);
         s.Physics.Physics2D.PixelsPerMeter = 64;
         s.Physics.Physics2D.SubstepCount = 8;
@@ -134,7 +132,7 @@ public sealed class ProjectSettingsTests : IDisposable
     {
         var json = Text(new ProjectSettings { Name = "Tiny", EngineVersion = "0.3.0" });
 
-        Assert.Equal("{\n  \"format\": 8,\n  \"name\": \"Tiny\",\n  \"engineVersion\": \"0.3.0\"\n}\n", json);
+        Assert.Equal("{\n  \"format\": 9,\n  \"name\": \"Tiny\",\n  \"engineVersion\": \"0.3.0\"\n}\n", json);
         AssertSame(new ProjectSettings { Name = "Tiny", EngineVersion = "0.3.0" }, Parse(json));
     }
 
@@ -234,7 +232,7 @@ public sealed class ProjectSettingsTests : IDisposable
     [InlineData("""{ "format": 1, "autoloads": [ { "name": "A", "type": "T" }, { "name": "A", "type": "U" } ] }""", "'A' is used by another autoload")]
     [InlineData("""{ "format": 1, "autoloads": [ { "name": "a/b", "type": "T" } ] }""", "must be a node name")]
     [InlineData("""{ "format": 1, "assemblies": [1] }""", "assemblies must contain only strings")]
-    [InlineData("""{ "format": 99 }""", "has project format 99; this engine reads up to 8")]
+    [InlineData("""{ "format": 99 }""", "has project format 99; this engine reads up to 9")]
     [InlineData("""{ "format": 0 }""", "invalid project format 0")]
     [InlineData("""[1, 2]""", "is not a JSON object")]
     [InlineData("""{ "format": 1, """, "is not valid JSON")]
@@ -645,6 +643,23 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.False(plain.Navigation.AsyncAgents);
         Assert.Null(JsonNode.Parse(Text(plain))!["navigation"]); // all defaults: no section
         Assert.Throws<InvalidDataException>(() => ProjectSettings.Parse("""{ "format": 7, "navigation": { "workers": 65 } }"""u8));
+    }
+
+    [Fact]
+    public void Format8sPhysicsSettingsBecomeJoltsSteps()
+    {
+        var settings = ProjectSettings.Parse("""
+            { "format": 8, "name": "Old", "physics": { "3d": { "substeps": 2, "solverIterations": 9, "relaxationIterations": 0, "multiThreaded": false, "deterministic": true } } }
+            """u8);
+        Assert.Equal(2, settings.Physics.Physics3D.SubstepCount);
+        Assert.Equal(15, settings.Physics.Physics3D.VelocitySteps);
+        Assert.Equal(1, settings.Physics.Physics3D.PositionSteps); // Jolt needs one
+        var written = JsonNode.Parse(Text(settings))!["physics"]!["3d"]!.AsObject();
+        Assert.Equal(["substeps", "velocitySteps", "positionSteps"], written.Select(p => p.Key));
+
+        // The old defaults, written out, are the new ones: no section.
+        var plain = ProjectSettings.Parse("""{ "format": 8, "name": "Old", "physics": { "3d": { "solverIterations": 6, "relaxationIterations": 4 } } }"""u8);
+        Assert.Null(JsonNode.Parse(Text(plain))!["physics"]);
     }
 
     [Fact]

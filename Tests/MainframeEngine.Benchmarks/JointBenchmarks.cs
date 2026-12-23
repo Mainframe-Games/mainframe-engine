@@ -119,7 +119,7 @@ public class JointBenchmarks : IDisposable
     }
 
     // 100 links swinging from the world, joined by what newJoint makes. They pass through each other: a chain that hits itself after a
-    // thousand steps or so measures contacts, and Jitter2 allocates for each new pair of bodies that touch.
+    // thousand steps or so measures contacts, not joints.
     private static Node3D Chain(Func<Joint3D> newJoint)
     {
         var chain = new Node3D { Name = "Chain" };
@@ -217,7 +217,7 @@ public class JointBenchmarks : IDisposable
     private static SceneTree NewTree(int substeps = 1, bool workers = false)
     {
         var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = workers, SubstepCount = substeps }));
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MaxWorkers = workers ? int.MaxValue : 0, SubstepCount = substeps }));
         return new SceneTree(servers);
     }
 

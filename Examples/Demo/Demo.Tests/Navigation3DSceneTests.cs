@@ -18,7 +18,7 @@ public sealed class Navigation3DSceneTests : IDisposable
     public Navigation3DSceneTests()
     {
         _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _servers.Register(_navigation);
         _tree = new SceneTree(_servers);
         _tree.ChangeScene(Navigation3DScene.Build());

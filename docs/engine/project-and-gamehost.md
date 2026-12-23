@@ -69,8 +69,8 @@ commas tolerated). Only values that differ from the defaults are written, except
   "window": { "title": "Space!", "width": 1920, "height": 1080, "vsync": false, "maxFps": 144, "icon": "Assets/icon.png" },
   "physics": {
     "ticksPerSecond": 120, "maxStepsPerFrame": 8,
-    "3d": { "gravity": [0, -20, 0], "substeps": 2, "solverIterations": 8, "relaxationIterations": 3,
-            "allowDeactivation": false, "multiThreaded": false, "deterministic": true },
+    "3d": { "gravity": [0, -20, 0], "substeps": 2, "velocitySteps": 12, "positionSteps": 3,
+            "allowDeactivation": false },
     "2d": { "gravity": [0, -500], "pixelsPerMeter": 64, "substeps": 8, "allowSleep": false, "continuous": false }
   },
   "input": {

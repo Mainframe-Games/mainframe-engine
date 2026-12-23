@@ -40,9 +40,6 @@ internal sealed class JointRecord3D(Joint3D node, PhysicsSpace3D space, long seq
     /// <summary>Applied force (N) and torque (N·m) when the joint broke.</summary>
     public float BrokenForce, BrokenTorque;
 
-    /// <summary>What <see cref="JitterBackend3D"/> keeps for the joint.</summary>
-    public JitterJoint3D? Jitter;
-
     /// <summary>What <see cref="JoltBackend3D"/> keeps for it: its <c>mfjolt_joint</c>, or 0.</summary>
     public nint Jolt;
 
@@ -57,7 +54,7 @@ internal sealed class JointRecord3D(Joint3D node, PhysicsSpace3D space, long seq
     {
         GetFrameA(out _, out var a);
         GetFrameB(out _, out var b);
-        return SixDofMath.Relative(a, b);
+        return JointMath.Relative(a, b);
     }
 
     private void GetFrame(BodyRecord3D? body, Vector3 localPosition, Quaternion localRotation, out Vector3 position, out Quaternion rotation)
@@ -135,7 +132,7 @@ public sealed partial class PhysicsSpace3D
         _dirtyJoints.Add(record);
     }
 
-    /// <summary>A property Jitter2 can change in place (enabled, exclusion, thresholds, limits, motor, spring).</summary>
+    /// <summary>A property that changes in place (enabled, exclusion, thresholds, limits, motor, spring).</summary>
     internal void OnJointPropertyChanged(JointRecord3D record)
     {
         if (record.HasJoint)
@@ -143,14 +140,14 @@ public sealed partial class PhysicsSpace3D
     }
 
     /// <summary>Force (N) the joint applied in the last substep.</summary>
-    internal float GetJointForce(JointRecord3D record) => record.HasJoint ? _backend.GetJointLoad(record).LinearImpulse / SubstepDelta : 0f;
+    internal float GetJointForce(JointRecord3D record) => record.HasJoint ? JoltBackend3D.GetJointLoad(record).LinearImpulse / SubstepDelta : 0f;
 
     /// <summary>Torque (N·m) the joint applied in the last substep.</summary>
-    internal float GetJointTorque(JointRecord3D record) => record.HasJoint ? _backend.GetJointLoad(record).AngularImpulse / SubstepDelta : 0f;
+    internal float GetJointTorque(JointRecord3D record) => record.HasJoint ? JoltBackend3D.GetJointLoad(record).AngularImpulse / SubstepDelta : 0f;
 
     private float SubstepDelta => _delta / _substeps;
 
-    // A body changed between static, kinematic and dynamic: Jitter2 drops constraints with no dynamic body, so its
+    // A body changed between static, kinematic and dynamic: a joint with no dynamic body does nothing, so its
     // joints are re-created from their frames at the next flush (or wait until a body is dynamic again).
     private void OnJointBodyKindChanged(BodyRecord3D body)
     {
@@ -163,7 +160,7 @@ public sealed partial class PhysicsSpace3D
             MarkJointDirty(joint, recapture: false);
     }
 
-    // A body leaving the space: its joints are destroyed now (before Jitter2 removes the body) and wait for it (or another
+    // A body leaving the space: its joints are destroyed now (before the body goes) and wait for it (or another
     // body at the same path) to join again.
     private void DetachJoints(BodyRecord3D body)
     {
@@ -286,17 +283,17 @@ public sealed partial class PhysicsSpace3D
         if (disabled != record.Disabled)
         {
             record.Disabled = disabled;
-            _backend.SetJointEnabled(record, !disabled);
+            JoltBackend3D.SetJointEnabled(record, !disabled);
         }
 
         SetExclusion(record, !disabled && node.ExcludeNodesFromCollision);
         SetMember(_breakable, record, node.BreakForce > 0f || node.BreakTorque > 0f);
-        _backend.SetJoint(record);
+        JoltBackend3D.SetJoint(record);
         WakeJointBodies(record);
     }
 
     /// <summary>The target and strength of a <see cref="BoneDrive3D"/>, for the next step; wakes nothing.</summary>
-    internal void SetPull(JointRecord3D record, in JointPull3D pull) => _backend.SetPull(record, pull);
+    internal static void SetPull(JointRecord3D record, in JointPull3D pull) => JoltBackend3D.SetPull(record, pull);
 
     internal void WakeBodyB(JointRecord3D record)
     {
@@ -452,7 +449,7 @@ public sealed partial class PhysicsSpace3D
             if (joint.Disabled || !joint.HasJoint)
                 continue;
             var node = joint.Node;
-            var load = _backend.GetJointLoad(joint);
+            var load = JoltBackend3D.GetJointLoad(joint);
             var force = load.LinearImpulse / substep;
             var torque = load.AngularImpulse / substep;
             if (!(node.BreakForce > 0f && force > node.BreakForce) && !(node.BreakTorque > 0f && torque > node.BreakTorque))

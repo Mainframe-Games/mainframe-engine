@@ -92,7 +92,7 @@ internal static partial class AnimCommands
     {
         notes = [];
         var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         var tree = new SceneTree(servers);
         try
         {

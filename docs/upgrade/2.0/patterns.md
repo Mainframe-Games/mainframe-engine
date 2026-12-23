@@ -24,7 +24,8 @@ then.
 | `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
 | Autoloads | Resources (singletons) | Created before the first scene, as today | |
 | `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
-| `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same Jitter2 queries in the same order | |
+| `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
+| `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
 | `AnimationPlayer`, `ProceduralLocomotion3D` | Animation components | Clip time and phase must carry over | |
 | `UiLayer`, `UiDocument`, data models | Unchanged until the last ECS phase | None | |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
@@ -270,3 +271,37 @@ AddChild(bullet);
 
 **Sameness:** a spawned entity appears at the next sync point, not on the next line. Set its starting values in the
 spawn command, and do not read it back in the same system.
+
+## Changes without a 1.3 replacement
+
+<a id="MF2010"></a>
+
+### MF2010: 3D physics runs on Jolt
+
+**Why:** Jitter2 made one shape per terrain triangle, had a thread pool of its own and could not promise the same result on two machines. Jolt
+([Physics › Jolt](../../physics/physics.md#jolt)) steps on the engine's job workers, is ready with a large terrain in milliseconds and gives the same
+result on every platform.
+
+**Before:**
+
+```csharp
+settings.Physics.Physics3D.SolverIterations = 9;
+settings.Physics.Physics3D.RelaxationIterations = 4;
+settings.Physics.Physics3D.Deterministic = true;
+```
+
+**After:**
+
+```csharp
+settings.Physics.Physics3D.VelocitySteps = 15;
+settings.Physics.Physics3D.PositionSteps = 2;
+```
+
+**Automated:** `mfe upgrade` converts `project.mfproj` (format 9): 6 solver iterations become 10 velocity steps and 4 relaxation iterations become 2 position
+steps, other numbers in proportion. Code that sets them is changed by hand. Bodies, shapes, joints, queries and signals keep their names and meaning.
+
+**Sameness:** a body's path matches until it touches something; piles and thrown props end up elsewhere. What to look at:
+
+- resting bodies sink up to 2 cm into what they rest on (1 cm before);
+- `SubstepCount` above 1, set for ragdolls or strong springs, is often no longer needed: try 1;
+- joint springs, breaking forces and ragdoll strengths tuned to the last percent.

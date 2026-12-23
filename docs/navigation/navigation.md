@@ -46,7 +46,7 @@ rotation, baked from the collision shapes. Queries and avoidance allocate nothin
 | `NavigationPolygonBuilder`, `PolygonPartition`, `NavigationPolygonBaker2D` | `Polygons/`, `Baking/` | G3.9: outlines → convex polygons (Clipper2, ear clipping, Hertel–Mehlhorn); the scene parse |
 | `NavigationDebugColors`, enums | `NavigationTypes.cs`, `NavigationDebugDraw.cs` | Debug draw colours; `GridDiagonalMode`, `GridHeuristic`, `GridPathStatus`, `NavigationPathPostprocessing`, `NavigationGridSource`, `NavigationWaypoint2D`, `NavigationLinkReached2D` |
 
-Navigation never calls Box2D.NET or Jitter2: the grid bake reads collision through `PhysicsDirectSpaceState2D`, the
+Navigation never calls Box2D.NET or Jolt: the grid bake reads collision through `PhysicsDirectSpaceState2D`, the
 navigation polygon bake reads the collision shape nodes.
 
 ## `AStarGrid2D`

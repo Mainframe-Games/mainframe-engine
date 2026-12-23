@@ -2,41 +2,10 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary><see cref="Physics3DTests"/> on Jolt.</summary>
-public sealed class Physics3DJoltTests() : Physics3DTests(jolt: true);
-
-/// <summary><see cref="Physics3DQueryTests"/> on Jolt.</summary>
-public sealed class Physics3DQueryJoltTests() : Physics3DQueryTests(jolt: true);
-
-/// <summary><see cref="PhysicsEdgeCaseTests"/> on Jolt.</summary>
-public sealed class PhysicsEdgeCaseJoltTests() : PhysicsEdgeCaseTests(jolt: true);
-
-/// <summary><see cref="Joints3DTests"/> on Jolt.</summary>
-public sealed class Joints3DJoltTests() : Joints3DTests(jolt: true);
-
-/// <summary><see cref="JointBreakTests"/> on Jolt.</summary>
-public sealed class JointBreakJoltTests() : JointBreakTests(jolt: true);
-
-/// <summary><see cref="Ragdoll3DTests"/> on Jolt.</summary>
-public sealed class Ragdoll3DJoltTests() : Ragdoll3DTests(jolt: true);
-
-/// <summary><see cref="RagdollDriveTests"/> on Jolt.</summary>
-public sealed class RagdollDriveJoltTests() : RagdollDriveTests(jolt: true);
-
-/// <summary><see cref="RagdollDriveAllocationTests"/> on Jolt.</summary>
-[Collection(nameof(SerialAllocationGates))]
-public sealed class RagdollDriveAllocationJoltTests() : RagdollDriveAllocationTests(jolt: true);
-
-/// <summary><see cref="PoseDriveTests"/> on Jolt.</summary>
-public sealed class PoseDriveJoltTests() : PoseDriveTests(jolt: true);
-
-/// <summary><see cref="ActiveRagdollTests"/> on Jolt.</summary>
-public sealed class ActiveRagdollJoltTests() : ActiveRagdollTests(jolt: true);
-
 /// <summary>What is particular to <see cref="JoltBackend3D"/>: how shapes become Jolt shapes, and that threads change nothing.</summary>
 public sealed class JoltBackendTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new(jolt: true);
+    private readonly PhysicsHarness3D _h = new();
 
     public void Dispose() => _h.Dispose();
 
@@ -102,9 +71,9 @@ public sealed class JoltBackendTests : IDisposable
     [Fact]
     public void BodiesAreTheSameOnAnyNumberOfThreads()
     {
-        static List<Vector3> Heap(bool multiThreaded)
+        static List<Vector3> Heap(int workers)
         {
-            using var h = new PhysicsHarness3D(new PhysicsSettings3D { MultiThreaded = multiThreaded }, jolt: true);
+            using var h = new PhysicsHarness3D(new PhysicsSettings3D { MaxWorkers = workers });
             h.AddFloor(size: 100);
             var boxes = new List<RigidBody3D>();
             for (var i = 0; i < 900; i++)
@@ -113,9 +82,6 @@ public sealed class JoltBackendTests : IDisposable
             return boxes.ConvertAll(static box => box.Position);
         }
 
-        Assert.Equal(Heap(multiThreaded: false), Heap(multiThreaded: true));
+        Assert.Equal(Heap(workers: 0), Heap(workers: 3));
     }
 }
-
-/// <summary><see cref="Terrain.Terrain3DTests"/> on Jolt.</summary>
-public sealed class Terrain3DJoltTests() : Terrain.Terrain3DTests(jolt: true);

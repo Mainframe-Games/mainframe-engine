@@ -1,7 +1,7 @@
 # ADR 0134 — One exact contact for spheres
 
 - **Date:** 2026-10-06
-- **Status:** accepted
+- **Status:** superseded by [ADR 0347](0347-jolt-is-the-3d-physics.md) (Jolt makes sphere contacts itself)
 - **Milestone:** port of Driving Range Simulator (Godot 4.7) — PM3 / E12 (the game's `docs/porting.md`)
 
 ## Context

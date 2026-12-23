@@ -12,7 +12,7 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
 
     public ProceduralLocomotionSceneTests()
     {
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(_servers);
         _tree.ChangeScene(ProceduralLocomotionScene.Build());
     }

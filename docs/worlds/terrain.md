@@ -483,18 +483,17 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 |---|---|
 | Generate heights (`SetHeightsFrom`) | ≈ 30 ms |
 | Build chunks (4 levels each) | ≈ 40 ms |
-| First physics step (Jitter2 builds 524k `TriangleShape`s) | ≈ 2.1 s, then ≈ 0.65 s over the next 60 steps; ≈ 0.03 ms per step after |
+| Collision, from entering the tree to the end of the first step | 24 ms, on the job workers |
 | `HeightAt` | ≈ 23 ns, 0 B |
 | `Raycast` across the map | ≈ 1 µs, 0 B |
-| A 20 × 20 vertex `SetHeights` | ≈ 3 ms (+ ≈ 0.2 s for the next step's Jitter2 rebuild of the touched chunks) |
+| A 20 × 20 vertex `SetHeights` | ≈ 3 ms (+ the touched chunks' collision meshes, made on the job workers) |
 | Steady-state frame | 0 B (unit gate with a walking character; render gate with an orbiting camera through LOD switches) |
 | Foliage: place 472k instances (grass 7/m² in 16 m tiles, ferns, pebbles; 384 tiles) | ≈ 0.2–0.3 s at load |
 | Foliage: per-frame thinning over 384 tiles | ≈ 8 µs, 0 B |
 | Foliage: a 20 × 20 vertex `SetHeights` (terrain + foliage tiles) | ≈ 7–11 ms |
 | Foliage drawn around a walker (grass to 45 m) | ≈ 27k clumps, 46 draws; GPU-bound ≈ 8.7 ms per frame at 1920 × 1080, ≈ 10.2 ms at 2560 × 1440 (≈ 8.3 ms display-capped without foliage) |
 
-The collision load cost is Jitter2's per-triangle shapes; `CollisionMode.NearBodies` (building only chunks near moving
-bodies) is the planned fix for larger maps.
+`CollisionMode.NearBodies` (building only chunks near moving bodies) is planned for larger maps.
 
 ## Testing
 

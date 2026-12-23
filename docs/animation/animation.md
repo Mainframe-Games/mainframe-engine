@@ -544,8 +544,7 @@ it will stand (where the head lay face down, towards the feet face up), puts the
 `GetUpMotion` (`Animation/Procedural/`). That is canonical key poses, eased: face down a push-up, hands and knees, a
 kneel and up (2.6 s); face up sitting up, feet tucked under, a squat and up. The hips' height is fitted each frame so
 the lowest part of the body (feet, knees, hands, pelvis, chest, head) touches the ground. At the end both feet plant at
-their rest spots and the gait takes over (`GotUp`), walking on to any target it had. The tests check outcomes only (Jolt
-replaces Jitter2 in engine 2.0): a 400 N·s shove knocks it down and it lies on the ground (`LargeShoveFalls`); standing,
+their rest spots and the gait takes over (`GotUp`), walking on to any target it had. The tests check outcomes only: a 400 N·s shove knocks it down and it lies on the ground (`LargeShoveFalls`); standing,
 it falls the way it is pushed; standing or walking, it gets up the way it lies, ends with both feet planted and its head
 up, and the recorded get-up has no `spike` (`GetsUpFromFaceUpAndFaceDown`).
 
@@ -586,9 +585,8 @@ holds every walker that enters it, and the first of them to process each frame u
 the frame (priority 900).
 
 1. **Main thread, per walker:** the level of detail, the body's motion and the style, with their signals (`Arrived`, `GaitChanged`, …).
-2. **Job, on [Jolt](../physics/physics.md#jolt) (marker `Locomotion: feet`):** `GaitCore`'s clock, the feet and their ground probes, five rays for
-   a foot in the air ([ADR 0345](../../memory/decisions/0345-walkers-feet-on-the-workers.md)). On Jitter2, whose queries are for one thread, the main
-   thread does this.
+2. **Job (marker `Locomotion: feet`):** `GaitCore`'s clock, the feet and their ground probes, five rays for
+   a foot in the air ([ADR 0345](../../memory/decisions/0345-walkers-feet-on-the-workers.md)).
 3. **Main thread, per walker:** `FootPlanted` and `Stopped`, so game code never runs on a worker. The walker then copies what the pose maths
    reads of the nodes: the rig's world transform, the facing, the body's height.
 4. **Job ([Jobs](../engine/jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
@@ -968,7 +966,7 @@ not in `baseline.json` yet (recorded on a quiet machine only).
 G1g.2d gave the benchmark a `UseJobs` parameter (no camera: every walker `Full`). On a loaded Apple M5 (short run, after
 G1g.2's stairs, whose step-up made each capsule's `MoveAndSlide` dearer), one frame of 1, 100 and 1 000 walkers takes
 13.8, 800 and 22 500 µs on the main thread, and 13.8, 717 and 20 500 µs with jobs: about 20 µs a walker at 1 000,
-0 B either way. Physics is most of it (about 16 ms at 1 000, single-threaded Jitter2). Of the node's own 3–4 µs a
+0 B either way. Physics is most of it (about 16 ms at 1 000, on Jitter2 with one thread). Of the node's own 3–4 µs a
 walker, the pose maths on the job is the smaller part; the feet's probes and the rig writes stay on the main thread.
 `ProceduralCrowdAllocatesNothing` gates 0 B, on the main thread and on the workers, for 1 000 walkers on the job path
 over 600 frames, with a camera in a corner of the crowd so all four levels of detail are in use.

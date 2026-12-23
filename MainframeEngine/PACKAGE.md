@@ -1,7 +1,7 @@
 # Mainframe Engine
 
 A modular C# game engine on Vulkan: a Godot-style scene tree with source-generated serialization, PBR materials,
-cascaded shadows, RmlUi game UI, Jitter2/Box2D physics, SoundFlow audio, multiplayer, gettext localization and Spine
+cascaded shadows, RmlUi game UI, Jolt/Box2D physics, SoundFlow audio, multiplayer, gettext localization and Spine
 animation.
 
 This package is everything a game needs to build and run, with no engine checkout and no editor required:

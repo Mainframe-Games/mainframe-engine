@@ -3,20 +3,13 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Physics;
 
 /// <summary>3D joints (ADR 0211): accuracy, limits, motors, lifecycle and collision exclusion.</summary>
-public class Joints3DTests : IDisposable
+public sealed class Joints3DTests : IDisposable
 {
-    private readonly bool _jolt;
     private readonly PhysicsHarness3D _h;
 
     public Joints3DTests()
-        : this(jolt: false)
     {
-    }
-
-    protected Joints3DTests(bool jolt)
-    {
-        _jolt = jolt;
-        _h = new PhysicsHarness3D(jolt: jolt);
+        _h = new PhysicsHarness3D();
     }
 
     public void Dispose() => _h.Dispose();
@@ -105,7 +98,7 @@ public class Joints3DTests : IDisposable
             lowest = MathF.Min(lowest, hinge.GetAngle());
         }
 
-        // Jitter2's limits are soft (library defaults, ADR 0211): the swing into it overshoots briefly, then rests on it.
+        // The limits are soft: the swing into it overshoots briefly, then rests on it.
         Assert.True(lowest > float.DegreesToRadians(-32f), $"swung past the limit: {float.RadiansToDegrees(lowest)}°");
         Assert.InRange(float.RadiansToDegrees(hinge.GetAngle()), -31f, -29f); // resting on the lower limit (gravity)
         Assert.InRange(float.RadiansToDegrees(MathF.Atan2(door.Position.Y, door.Position.X)), -31f, -29f);
@@ -197,13 +190,13 @@ public class Joints3DTests : IDisposable
         var bob = AddBall(new Vector3(0, -1, 0), "Bob");
         var pin = AddJoint(new PinJoint3D { Name = "Pin" }, Vector3.Zero, null, "Bob");
         _h.Run(2);
-        var created = (pin.Record!.Jitter, pin.Record.Jolt);
+        var created = pin.Record!.Jolt;
 
         pin.Enabled = false;
         _h.RunSeconds(0.5f);
         Assert.True(bob.Position.Y < -1.5f, "the bob falls while the pin is off");
         Assert.True(pin.IsActive); // kept, only disabled
-        Assert.Equal(created, (pin.Record!.Jitter, pin.Record.Jolt));
+        Assert.Equal(created, pin.Record!.Jolt);
 
         pin.Enabled = true;
         pin.ProcessMode = ProcessMode.Disabled; // the node disabled: still off
@@ -215,7 +208,7 @@ public class Joints3DTests : IDisposable
         bob.Teleport(Transform3D.FromTrs(new Vector3(0, -1, 0), Quaternion.Identity, Vector3.One));
         bob.LinearVelocity = Vector3.Zero;
         _h.RunSeconds(1f);
-        Assert.Equal(created, (pin.Record!.Jitter, pin.Record.Jolt)); // never re-created
+        Assert.Equal(created, pin.Record!.Jolt); // never re-created
         Assert.InRange(bob.Position.Length(), 0.98f, 1.02f);
     }
 
@@ -233,7 +226,7 @@ public class Joints3DTests : IDisposable
         a.Mode = RigidBodyMode.Kinematic;
         b.Mode = RigidBodyMode.Kinematic;
         _h.Run(2);
-        Assert.False(hinge.IsActive); // Jitter2 keeps no constraint between two non-dynamic bodies
+        Assert.False(hinge.IsActive); // a joint between two bodies that are not dynamic waits
 
         b.Mode = RigidBodyMode.Dynamic; // B hangs from kinematic A again, within the authored limits
         _h.RunSeconds(2f);
@@ -663,12 +656,12 @@ public class Joints3DTests : IDisposable
         _h.RunSeconds(0.5f);
         Assert.InRange(box.Position.Y, -0.01f, 0.01f);
         var record = joint.Record!;
-        var created = (record.Jitter, record.Jolt);
+        var created = record.Jolt;
 
         joint.LinearYMode = JointAxisMode.Free;
         _h.RunSeconds(0.5f);
         Assert.True(box.Position.Y < -1f, $"it falls once Y is free: {box.Position}");
-        Assert.Equal(created, (joint.Record!.Jitter, joint.Record.Jolt));
+        Assert.Equal(created, joint.Record!.Jolt);
         Assert.True(joint.IsActive);
         Assert.False(joint.IsBroken);
     }
@@ -736,17 +729,15 @@ public class Joints3DTests : IDisposable
     }
 
     [Fact]
-    public void A6DofSceneOnWorkerThreadsStepsTheSameEveryRun()
+    public void A6DofSceneStepsTheSameOnAnyNumberOfWorkers()
     {
-        // Jitter2 runs the 6-DOF constraints' Prepare/Iterate on its worker threads (ADR 0234): in deterministic mode two
-        // runs of the same scene must agree to the bit.
-        Vector3[] Run()
+        static Vector3[] Run(int workers)
         {
-            using var h = new PhysicsHarness3D(new PhysicsSettings3D { MultiThreaded = true, Deterministic = true }, _jolt);
+            using var h = new PhysicsHarness3D(new PhysicsSettings3D { MaxWorkers = workers });
             var bodies = new List<RigidBody3D>();
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < 900; i++) // enough bodies for three workers
             {
-                var box = h.AddBox(new Vector3(i % 8 * 2f, 3, i / 8 * 2f), size: 0.3f, name: $"Box{i}");
+                var box = h.AddBox(new Vector3(i % 30 * 2f, 3, i / 30 * 2f), size: 0.3f, name: $"Box{i}");
                 bodies.Add(box);
                 var joint = new Generic6DofJoint3D
                 {
@@ -771,7 +762,7 @@ public class Joints3DTests : IDisposable
             return [.. bodies.Select(b => b.Position)];
         }
 
-        Assert.Equal(Run(), Run());
+        Assert.Equal(Run(workers: 0), Run(workers: 3));
     }
 
     [Theory]
@@ -781,7 +772,7 @@ public class Joints3DTests : IDisposable
     [InlineData(true, 3)]
     public void ALong6DofChainFlailingFor30SecondsStaysCalm(bool slidingX, int perturbation)
     {
-        // The joint benchmark's chain: 100 light links swinging from the world flail wildly (Jitter2's own pin chain
+        // The joint benchmark's chain: 100 light links swinging from the world flail wildly (a chain of pins
         // spins past 1 000 rad/s too). With every linear axis locked or with X limited, nothing may blow up: rows whose
         // arm on body A reached B's anchor gained energy until links passed 10 000 m/s within 6–19 s (then NaN), on
         // every platform once the start was nudged. The nudge offsets each link in Z.

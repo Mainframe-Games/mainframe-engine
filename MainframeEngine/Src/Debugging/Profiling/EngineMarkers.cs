@@ -151,7 +151,6 @@ internal static class EngineCounters
         {
             bodies += space3D.ObjectCount;
             awake += space3D.ActiveBodyCount;
-            physicsAllocated += space3D.LibraryAllocatedBytes;
         }
 
         if (servers.Get<PhysicsServer2D>()?.FindSpace(root.World2D) is { } space2D)

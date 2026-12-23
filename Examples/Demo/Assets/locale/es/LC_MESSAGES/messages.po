@@ -602,8 +602,8 @@ msgstr "Física 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Physics/panel3d.rml:9
-msgid "Jitter2 rigid bodies, a ramp, a character body and joints: a rope bridge, a breakable sign, a ragdoll, and a gimbal and drawer on 6-DOF joints. Click the floor to drop a crate."
-msgstr "Cuerpos rígidos de Jitter2, una rampa, un cuerpo de personaje y articulaciones: un puente colgante, un cartel que se rompe, un muñeco de trapo, y un cardán y un cajón sobre articulaciones de 6 grados de libertad. Haz clic en el suelo para soltar una caja."
+msgid "Rigid bodies, a ramp, a character body and joints: a rope bridge, a breakable sign, a ragdoll, and a gimbal and drawer on 6-DOF joints. Click the floor to drop a crate."
+msgstr "Cuerpos rígidos, una rampa, un cuerpo de personaje y articulaciones: un puente colgante, un cartel que se rompe, un muñeco de trapo, y un cardán y un cajón sobre articulaciones de 6 grados de libertad. Haz clic en el suelo para soltar una caja."
 
 #. RML <button>
 #. project.mfproj input action "rain"

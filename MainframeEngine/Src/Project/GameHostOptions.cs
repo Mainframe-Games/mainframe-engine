@@ -147,18 +147,16 @@ public sealed record GameHostOptions
     /// <summary>
     /// With <c>--replay-input</c>: loads the file and returns options that repeat its run. <c>--fixed-fps</c>,
     /// <c>--seed</c> and <c>--scene</c> come from its header unless the command line gave them, the start scene loads
-    /// synchronously, and <paramref name="settings"/>' 3D physics become deterministic. Without it: these options.
+    /// synchronously. Without it: these options.
     /// <see cref="GameHost.Run"/> calls it; throws <see cref="IOException"/> or <see cref="InvalidDataException"/> for a
     /// file that cannot be read.
     /// </summary>
-    public GameHostOptions WithInputReplay(ProjectSettings settings)
+    public GameHostOptions WithInputReplay()
     {
-        ArgumentNullException.ThrowIfNull(settings);
         if (ReplayInputPath is not { } path)
             return this;
         var replay = InputReplay.Load(path);
         var header = replay.Header;
-        settings.Physics.Physics3D.Deterministic = true;
         return this with
         {
             Replay = replay,

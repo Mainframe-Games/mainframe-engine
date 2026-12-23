@@ -8,7 +8,7 @@ public sealed class Physics3DSceneTests : IDisposable
 {
     private readonly ServerRegistry _servers = new();
     private readonly SceneTree _tree;
-    private readonly PhysicsServer3D _physics = new(new PhysicsSettings3D { MultiThreaded = false });
+    private readonly PhysicsServer3D _physics = new(new PhysicsSettings3D());
     private uint _frame;
 
     public Physics3DSceneTests()

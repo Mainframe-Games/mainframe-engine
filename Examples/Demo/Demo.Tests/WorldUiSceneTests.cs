@@ -13,7 +13,7 @@ public sealed class WorldUiSceneTests : IDisposable
     public WorldUiSceneTests()
     {
         _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(_servers);
         _tree.Root.SetSize(new Vector2(1280, 720));
         _tree.ChangeScene(WorldUiScene.Build());

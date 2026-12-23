@@ -17,7 +17,7 @@ public readonly record struct ProjectMigration(int From, Action<JsonObject> Upgr
 public static class ProjectSettingsFormat
 {
     /// <summary>The format this engine writes. Bump it and add a <see cref="ProjectMigration"/> when the layout changes.</summary>
-    public const int Current = 8;
+    public const int Current = 9;
 
     /// <summary>The engine's upgrade steps, ordered by <see cref="ProjectMigration.From"/>.</summary>
     public static IReadOnlyList<ProjectMigration> Migrations { get; } =
@@ -60,7 +60,26 @@ public static class ProjectSettingsFormat
         // 7 → 8: the "jobs" section (#242). Nothing moves; the bump makes an older editor reject the file instead of
         // dropping the section on save.
         new(7, static _ => { }),
+
+        // 8 → 9: 3D physics runs on Jolt (ADR 0347). The solver's iterations become Jolt's steps, in proportion to the defaults (6 → 10
+        // and 4 → 2); the switches for threads and determinism go, as Jolt uses the job workers and gives the same results on any number.
+        new(8, static root =>
+        {
+            if (root["physics"] is not JsonObject physics || physics["3d"] is not JsonObject settings)
+                return;
+            Rescale(settings, "solverIterations", "velocitySteps", 6, 10);
+            Rescale(settings, "relaxationIterations", "positionSteps", 4, 2);
+            settings.Remove("multiThreaded");
+            settings.Remove("deterministic");
+        }),
     ];
+
+    private static void Rescale(JsonObject settings, string from, string to, int oldDefault, int newDefault)
+    {
+        if (settings[from] is JsonValue value && value.TryGetValue<int>(out var count))
+            settings[to] ??= Math.Clamp(((long)count * newDefault + oldDefault - 1) / oldDefault, 1L, 256L); // the reader takes longs
+        settings.Remove(from);
+    }
 
     private static void UpgradeLegacyPaths(JsonNode? node)
     {
@@ -259,9 +278,8 @@ public static class ProjectSettingsFormat
         var d3 = d.Physics3D;
         var p2 = s.Physics2D;
         var d2 = d.Physics2D;
-        var changed3 = p3.Gravity != d3.Gravity || p3.SubstepCount != d3.SubstepCount || p3.SolverIterations != d3.SolverIterations
-                       || p3.RelaxationIterations != d3.RelaxationIterations || p3.AllowDeactivation != d3.AllowDeactivation
-                       || p3.MultiThreaded != d3.MultiThreaded || p3.Deterministic != d3.Deterministic;
+        var changed3 = p3.Gravity != d3.Gravity || p3.SubstepCount != d3.SubstepCount || p3.VelocitySteps != d3.VelocitySteps
+                       || p3.PositionSteps != d3.PositionSteps || p3.AllowDeactivation != d3.AllowDeactivation;
         var changed2 = p2.Gravity != d2.Gravity || p2.PixelsPerMeter != d2.PixelsPerMeter || p2.SubstepCount != d2.SubstepCount
                        || p2.AllowSleep != d2.AllowSleep || p2.EnableContinuous != d2.EnableContinuous;
         if (s.TicksPerSecond == d.TicksPerSecond && s.MaxStepsPerFrame == d.MaxStepsPerFrame && !changed3 && !changed2)
@@ -279,16 +297,12 @@ public static class ProjectSettingsFormat
                 WriteFloats(w, "gravity", [p3.Gravity.X, p3.Gravity.Y, p3.Gravity.Z]);
             if (p3.SubstepCount != d3.SubstepCount)
                 w.WriteNumber("substeps", p3.SubstepCount);
-            if (p3.SolverIterations != d3.SolverIterations)
-                w.WriteNumber("solverIterations", p3.SolverIterations);
-            if (p3.RelaxationIterations != d3.RelaxationIterations)
-                w.WriteNumber("relaxationIterations", p3.RelaxationIterations);
+            if (p3.VelocitySteps != d3.VelocitySteps)
+                w.WriteNumber("velocitySteps", p3.VelocitySteps);
+            if (p3.PositionSteps != d3.PositionSteps)
+                w.WriteNumber("positionSteps", p3.PositionSteps);
             if (p3.AllowDeactivation != d3.AllowDeactivation)
                 w.WriteBoolean("allowDeactivation", p3.AllowDeactivation);
-            if (p3.MultiThreaded != d3.MultiThreaded)
-                w.WriteBoolean("multiThreaded", p3.MultiThreaded);
-            if (p3.Deterministic != d3.Deterministic)
-                w.WriteBoolean("deterministic", p3.Deterministic);
             w.WriteEndObject();
         }
 
@@ -788,17 +802,14 @@ public static class ProjectSettingsFormat
             s.MaxStepsPerFrame = Int(o, "maxStepsPerFrame", "physics.maxStepsPerFrame", s.MaxStepsPerFrame, 1, 100);
             if (Object(o, "3d") is { } p3)
             {
-                Known(p3, "physics.3d.", "gravity", "substeps", "solverIterations", "relaxationIterations", "allowDeactivation", "multiThreaded",
-                    "deterministic");
+                Known(p3, "physics.3d.", "gravity", "substeps", "velocitySteps", "positionSteps", "allowDeactivation");
                 var g = Floats(p3, "gravity", "physics.3d.gravity", 3);
                 if (g is not null)
                     s.Physics3D.Gravity = new Vector3(g[0], g[1], g[2]);
                 s.Physics3D.SubstepCount = Int(p3, "substeps", "physics.3d.substeps", s.Physics3D.SubstepCount, 1, 64);
-                s.Physics3D.SolverIterations = Int(p3, "solverIterations", "physics.3d.solverIterations", s.Physics3D.SolverIterations, 1, 256);
-                s.Physics3D.RelaxationIterations = Int(p3, "relaxationIterations", "physics.3d.relaxationIterations", s.Physics3D.RelaxationIterations, 0, 256);
+                s.Physics3D.VelocitySteps = Int(p3, "velocitySteps", "physics.3d.velocitySteps", s.Physics3D.VelocitySteps, 1, 256);
+                s.Physics3D.PositionSteps = Int(p3, "positionSteps", "physics.3d.positionSteps", s.Physics3D.PositionSteps, 1, 256);
                 s.Physics3D.AllowDeactivation = Bool(p3, "allowDeactivation", "physics.3d.allowDeactivation", s.Physics3D.AllowDeactivation);
-                s.Physics3D.MultiThreaded = Bool(p3, "multiThreaded", "physics.3d.multiThreaded", s.Physics3D.MultiThreaded);
-                s.Physics3D.Deterministic = Bool(p3, "deterministic", "physics.3d.deterministic", s.Physics3D.Deterministic);
             }
 
             if (Object(o, "2d") is { } p2)

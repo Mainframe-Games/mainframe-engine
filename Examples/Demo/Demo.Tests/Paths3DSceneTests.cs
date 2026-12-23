@@ -13,7 +13,7 @@ public sealed class Paths3DSceneTests : IDisposable
     public Paths3DSceneTests()
     {
         _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(_servers);
         _tree.ChangeScene(Paths3DScene.Build());
     }

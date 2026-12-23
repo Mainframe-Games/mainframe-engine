@@ -1,27 +1,20 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
-using Jitter2;
-using Jitter2.Collision.Shapes;
-using Jitter2.Dynamics;
-using Jitter2.LinearMath;
-using JitterPool = Jitter2.Parallelization.ThreadPool;
 
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Jitter2 and Jolt side by side (docs/proposals/jolt-physics.md, J0): the same bodies in both libraries, stepped with the engine's settings
-/// on <see cref="Workers"/> workers beside the caller, without the engine's nodes on top. Jolt's step includes reading every awake pose.
-/// Bodies never sleep. Goes when Jitter2 does.
+/// Jolt without the engine's nodes on top (docs/proposals/jolt-physics.md, J0), on <see cref="Workers"/> workers beside the caller. A step
+/// includes reading every awake pose. Bodies never sleep.
 /// </summary>
 [MemoryDiagnoser]
 [BenchmarkCategory(BenchmarkHost.ComparisonCategory)]
-public class JoltComparisonBenchmarks : IDisposable
+public class JoltBenchmarks : IDisposable
 {
     private const float Delta = 1f / 60f;
     private const int Rays = 10_000;
     private const int TerrainCells = 512; // 524 288 triangles
 
-    private World _jitter = null!;
     private JoltWorld _jolt = null!;
     private JobScheduler _jobs = null!;
     private JoltPose[] _poses = null!;
@@ -37,65 +30,32 @@ public class JoltComparisonBenchmarks : IDisposable
     private int WorkerCount => Workers < 0 ? Jobs.DefaultWorkerCount : Workers;
 
     /// <summary>1 000 awake boxes on a floor.</summary>
-    [GlobalSetup(Targets = [nameof(Step1kBoxesJitter), nameof(Rays10kJitter)])]
-    public void SetupBoxesJitter() => Warm(NewJitter(Boxes()));
-
-    [GlobalSetup(Targets = [nameof(Step1kBoxesJolt), nameof(Rays10kJolt)])]
-    public void SetupBoxesJolt() => Warm(NewJolt(Boxes()));
+    [GlobalSetup(Targets = [nameof(Step1kBoxes), nameof(Rays10k)])]
+    public void SetupBoxes() => Warm(NewWorld(Boxes()));
 
     /// <summary>10 000 boxes, balls, capsules and cylinders in a heap on a triangle mesh.</summary>
-    [GlobalSetup(Target = nameof(Step10kPileJitter))]
-    public void SetupPileJitter() => Warm(NewJitter(Pile()));
-
-    [GlobalSetup(Target = nameof(Step10kPileJolt))]
-    public void SetupPileJolt() => Warm(NewJolt(Pile()));
+    [GlobalSetup(Target = nameof(Step10kPile))]
+    public void SetupPile() => Warm(NewWorld(Pile()));
 
     /// <summary>A city: 100 000 static boxes and 5 000 awake ones between them.</summary>
-    [GlobalSetup(Target = nameof(StepCityJitter))]
-    public void SetupCityJitter() => Warm(NewJitter(City()));
+    [GlobalSetup(Target = nameof(StepCity))]
+    public void SetupCity() => Warm(NewWorld(City()));
 
-    [GlobalSetup(Target = nameof(StepCityJolt))]
-    public void SetupCityJolt() => Warm(NewJolt(City()));
-
-    [GlobalSetup(Targets = [nameof(BuildTerrainJitter), nameof(BuildTerrainJolt)])]
+    [GlobalSetup(Target = nameof(BuildTerrain))]
     public void SetupTerrain() => (_vertices, _indices) = Ground(TerrainCells, 1f, static (x, z) => 4f * MathF.Sin(x * 0.05f) * MathF.Cos(z * 0.07f));
 
     [Benchmark]
-    public void Step1kBoxesJitter() => _jitter.Step(Delta, WorkerCount > 0);
+    public int Step1kBoxes() => Step();
 
     [Benchmark]
-    public int Step1kBoxesJolt() => StepJolt();
+    public int Step10kPile() => Step();
 
     [Benchmark]
-    public void Step10kPileJitter() => _jitter.Step(Delta, WorkerCount > 0);
+    public int StepCity() => Step();
 
+    /// <summary>10 000 vertical rays over the boxes in one call, split over the workers.</summary>
     [Benchmark]
-    public int Step10kPileJolt() => StepJolt();
-
-    [Benchmark]
-    public void StepCityJitter() => _jitter.Step(Delta, WorkerCount > 0);
-
-    [Benchmark]
-    public int StepCityJolt() => StepJolt();
-
-    /// <summary>10 000 vertical rays over the boxes, one after the other as the engine casts them today.</summary>
-    [Benchmark]
-    public int Rays10kJitter()
-    {
-        var hits = 0;
-        foreach (ref readonly var ray in _rays.AsSpan())
-        {
-            if (_jitter.DynamicTree.RayCast(new JVector(ray.From.X, ray.From.Y, ray.From.Z), new JVector(ray.Along.X, ray.Along.Y, ray.Along.Z), 1f, null, null,
-                    out _, out _, out _))
-                hits++;
-        }
-
-        return hits;
-    }
-
-    /// <summary>The same rays in one call, split over the workers.</summary>
-    [Benchmark]
-    public uint Rays10kJolt()
+    public uint Rays10k()
     {
         _jolt.CastRays(_rays, _hits);
         return _hits[0].Body;
@@ -103,16 +63,7 @@ public class JoltComparisonBenchmarks : IDisposable
 
     /// <summary>The collision of a terrain of 524 288 triangles, ready for the first step.</summary>
     [Benchmark]
-    public int BuildTerrainJitter()
-    {
-        using var world = new World();
-        AddMesh(world, _vertices, _indices);
-        world.Step(Delta, WorkerCount > 0);
-        return world.RigidBodies.Count;
-    }
-
-    [Benchmark]
-    public int BuildTerrainJolt()
+    public int BuildTerrain()
     {
         using var shape = JoltShape.Mesh(_vertices, _indices);
         using var world = new JoltWorld(new JoltWorldDesc(), _jobs ??= new JobScheduler(WorkerCount, "Jolt benchmark"));
@@ -124,20 +75,19 @@ public class JoltComparisonBenchmarks : IDisposable
     [GlobalCleanup]
     public void Dispose()
     {
-        _jitter?.Dispose();
         _jolt?.Dispose();
         _jobs?.Dispose();
         GC.SuppressFinalize(this);
     }
 
-    private int StepJolt()
+    private int Step()
     {
         if (_jolt.Step(Delta) != JoltStepProblems.None)
             throw new InvalidOperationException("A buffer of the world is too small.");
         return _jolt.ReadActive(_poses);
     }
 
-    // ── Scenes, once for both libraries ─────────────────────────────────────
+    // ── Scenes ─────────────────────────────────────
 
     private enum Form
     {
@@ -198,53 +148,7 @@ public class JoltComparisonBenchmarks : IDisposable
         return (vertices, indices);
     }
 
-    private World NewJitter(List<Item> items)
-    {
-        JitterPool.Instance.ChangeThreadCount(WorkerCount + 1);
-        _jitter = new World { SolverIterations = (6, 4), AllowDeactivation = false };
-        foreach (var item in items)
-        {
-            if (item.Form == Form.Ground)
-            {
-                var (vertices, indices) = Ground(20, 110f, static (_, _) => 0f);
-                AddMesh(_jitter, vertices, indices);
-                continue;
-            }
-
-            var body = _jitter.CreateRigidBody();
-            body.Position = new JVector(item.Position.X, item.Position.Y, item.Position.Z);
-            body.AddShape(item.Form switch
-            {
-                Form.Box => new BoxShape(item.Size),
-                Form.Ball => new SphereShape(0.5f),
-                Form.Capsule => new CapsuleShape(0.3f, 0.6f),
-                _ => new CylinderShape(1f, 0.4f),
-            });
-            body.Friction = 0.5f;
-            if (!item.Moves)
-                body.MotionType = MotionType.Static;
-        }
-
-        return _jitter;
-    }
-
-    private static void AddMesh(World world, Vector3[] vertices, int[] indices)
-    {
-        var triangles = new JTriangle[indices.Length / 3];
-        for (var i = 0; i < triangles.Length; i++)
-            triangles[i] = new JTriangle(Point(indices[i * 3]), Point(indices[i * 3 + 1]), Point(indices[i * 3 + 2]));
-        var mesh = new TriangleMesh(triangles, ignoreDegenerated: true);
-        var shapes = new List<RigidBodyShape>(mesh.Indices.Length);
-        for (var i = 0; i < mesh.Indices.Length; i++)
-            shapes.Add(new TriangleShape(mesh, i));
-        var body = world.CreateRigidBody();
-        body.AddShapes(shapes, MassInertiaUpdateMode.Preserve);
-        body.MotionType = MotionType.Static;
-
-        JVector Point(int index) => new(vertices[index].X, vertices[index].Y, vertices[index].Z);
-    }
-
-    private JoltWorld NewJolt(List<Item> items)
+    private JoltWorld NewWorld(List<Item> items)
     {
         _jobs = new JobScheduler(WorkerCount, "Jolt benchmark");
         _jolt = new JoltWorld(new JoltWorldDesc { MaxBodies = 110_000, MaxBodyPairs = 262_144, MaxContacts = 131_072, TempBytes = 64u << 20 }, _jobs);
@@ -278,13 +182,6 @@ public class JoltComparisonBenchmarks : IDisposable
         _jolt.Add(bodies, new uint[bodies.Length]);
         _poses = new JoltPose[bodies.Length];
         return _jolt;
-    }
-
-    private void Warm(World world)
-    {
-        NewRays();
-        for (var i = 0; i < 180; i++)
-            world.Step(Delta, WorkerCount > 0);
     }
 
     private void Warm(JoltWorld world)

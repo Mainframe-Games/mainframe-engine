@@ -3,16 +3,9 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Physics;
 
 /// <summary>Ragdoll3D (ADR 0212): kinematic until simulated, velocity carried into the fall, parts that never collide.</summary>
-public class Ragdoll3DTests : IDisposable
+public sealed class Ragdoll3DTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h;
-
-    public Ragdoll3DTests()
-        : this(jolt: false)
-    {
-    }
-
-    protected Ragdoll3DTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
+    private readonly PhysicsHarness3D _h = new();
 
     public void Dispose() => _h.Dispose();
 

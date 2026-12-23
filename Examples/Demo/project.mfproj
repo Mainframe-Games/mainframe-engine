@@ -1,5 +1,5 @@
 {
-  "format": 8,
+  "format": 9,
   "name": "Mainframe Demo",
   "userDataName": "MainframeDemo",
   "engineVersion": "0.0.0-dev",
@@ -24,8 +24,7 @@
         0,
         -9.81,
         0
-      ],
-      "substeps": 2
+      ]
     }
   },
   "input": {

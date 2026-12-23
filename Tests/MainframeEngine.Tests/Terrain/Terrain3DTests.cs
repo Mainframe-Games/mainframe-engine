@@ -4,15 +4,9 @@ using MainframeEngine.Tests.Physics;
 namespace MainframeEngine.Tests.Terrain;
 
 /// <summary>A <see cref="Terrain3D"/> in a headless tree with single-threaded physics.</summary>
-public class Terrain3DTests : IDisposable
+public sealed class Terrain3DTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h;
-
-    public Terrain3DTests() : this(jolt: false)
-    {
-    }
-
-    protected Terrain3DTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
+    private readonly PhysicsHarness3D _h = new();
 
     public void Dispose()
     {

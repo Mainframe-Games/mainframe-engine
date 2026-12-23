@@ -17,7 +17,7 @@ public sealed class Physics3DSaveTests : IDisposable
     public Physics3DSaveTests()
     {
         _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(_servers);
         _saves = new SaveServer(new LocalSaveStorage(_folder), new SaveOptions(), _tree);
         _servers.Register(_saves);

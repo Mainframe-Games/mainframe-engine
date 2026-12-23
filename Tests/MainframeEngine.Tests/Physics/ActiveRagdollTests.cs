@@ -6,19 +6,14 @@ namespace MainframeEngine.Tests.Physics;
 /// Active ragdolls (G9.10c, ADR 0235): local drives and world holds on a <see cref="PhysicalBoneSimulator3D"/>, on a
 /// horizontal four-bone arm. The humanoid scenarios (standing, recovering, fading) are the Demo's tests.
 /// </summary>
-public class ActiveRagdollTests : IDisposable
+public sealed class ActiveRagdollTests : IDisposable
 {
     private readonly PhysicsHarness3D _h;
     private readonly Skeleton3D _skeleton;
 
     public ActiveRagdollTests()
-        : this(jolt: false)
     {
-    }
-
-    protected ActiveRagdollTests(bool jolt)
-    {
-        _h = new PhysicsHarness3D(jolt: jolt);
+        _h = new PhysicsHarness3D();
         _h.AddFloor();
         // An arm pointing along +X from (0, 2, 0): Root → A → B → C → Tip, 0.5 m each. Build gives Root, A, B and C a body
         // (Root's held by default, HoldStrength 1) and each child a cone-twist to its parent.
@@ -143,7 +138,7 @@ public class ActiveRagdollTests : IDisposable
         _skeleton.SetBonePoseRotation(1, animated);
         _h.RunSeconds(2f);
         var drive = simulator.PhysicalBones[1].LocalDrive!;
-        var targetDegrees = float.RadiansToDegrees(PoseDrive.RotationError(Quaternion.Identity, drive.TargetRotation).Length());
+        var targetDegrees = float.RadiansToDegrees(JointMath.AngleBetween(Quaternion.Identity, drive.TargetRotation));
         Assert.InRange(targetDegrees, 29.5f, 30.5f);
     }
 

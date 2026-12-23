@@ -12,7 +12,7 @@ public sealed class Animation3DSceneTests : IDisposable
     public Animation3DSceneTests()
     {
         _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(_servers);
         _tree.ChangeScene(Animation3DScene.Build());
     }

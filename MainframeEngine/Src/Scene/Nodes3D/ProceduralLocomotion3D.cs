@@ -1347,9 +1347,6 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         GetWorld3D()?.PhysicsSpace?.FlushForQuery();
     }
 
-    /// <summary>Whether the walker's ground probes may run on a worker.</summary>
-    internal bool FeetOnWorker => GetWorld3D()?.PhysicsSpace is not { ConcurrentQueries: false };
-
     /// <summary>After the feet, on the main thread: their signals, then what the pose maths reads. False when there is no pose to build and write.</summary>
     internal bool FinishFeet()
     {

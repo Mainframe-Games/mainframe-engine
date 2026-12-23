@@ -17,7 +17,7 @@ public sealed class NavigationMesh3DTests : IDisposable
     public NavigationMesh3DTests()
     {
         var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         servers.Register(_navigation);
         _tree = new SceneTree(servers);
         _tree.ChangeScene(_scene);

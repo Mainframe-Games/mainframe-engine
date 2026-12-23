@@ -3,16 +3,9 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Physics;
 
 /// <summary>Breaking 3D joints (ADR 0211): thresholds, the Broken signal, freeing in handlers, Rebuild.</summary>
-public class JointBreakTests : IDisposable
+public sealed class JointBreakTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h;
-
-    public JointBreakTests()
-        : this(jolt: false)
-    {
-    }
-
-    protected JointBreakTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
+    private readonly PhysicsHarness3D _h = new();
 
     public void Dispose() => _h.Dispose();
 
