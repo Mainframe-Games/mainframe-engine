@@ -51,6 +51,53 @@ public sealed class Physics3DQueryTests : IDisposable
     }
 
     [Fact]
+    public void AKinematicMoveWaitsForTheStepWhateverIsAskedOrChangedBefore()
+    {
+        var bodies = new AnimatableBody3D[3];
+        for (var i = 0; i < bodies.Length; i++)
+        {
+            bodies[i] = new AnimatableBody3D { Name = $"B{i}" };
+            bodies[i].AddChild(new CollisionShape3D { Shape = new BoxShape3D() });
+            bodies[i].Position = new Vector3(0, 0, i * 5);
+            _h.Add(bodies[i]);
+        }
+
+        _h.Run(2);
+        for (var round = 0; round < 3; round++)
+        {
+            foreach (var body in bodies)
+            {
+                body.Position = new Vector3(round * 4f + 2f, 0, body.Position.Z); // absolute: read outside the step it is the interpolated pose
+                Assert.True(Hits(body, round * 4f)); // where it was at the last step, for the ones moved before too
+            }
+
+            ((CollisionShape3D)bodies[1].GetChild(0)).Shape = new BoxShape3D { Size = new Vector3(1.5f) }; // while its move waits
+            foreach (var body in bodies)
+            {
+                Assert.True(Hits(body, round * 4f));
+                body.Position = new Vector3(round * 4f + 4f, 0, body.Position.Z); // moved again
+            }
+
+            _h.Run(1);
+            foreach (var body in bodies)
+            {
+                Assert.True(Hits(body, round * 4f + 4f));
+                Assert.False(Hits(body, round * 4f));
+            }
+        }
+
+        // Freed while its move waits.
+        bodies[0].Position = new Vector3(13, 0, 0);
+        Assert.True(Hits(bodies[0], 12f));
+        bodies[0].Dispose();
+        _h.Run(1);
+        Assert.False(_h.Query.RayCast(new Vector3(12, 5, 0), new Vector3(12, -5, 0), out _));
+
+        bool Hits(Node3D body, float x) =>
+            _h.Query.RayCast(new Vector3(x, 5, body.Position.Z), new Vector3(x, -5, body.Position.Z), out var hit) && ReferenceEquals(hit.Collider, body);
+    }
+
+    [Fact]
     public void RayCastFromInsideAConvexShapeHitsItAtTheOriginOrSkipsItLikeGodot()
     {
         var floor = _h.AddFloor();

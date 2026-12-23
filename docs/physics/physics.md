@@ -270,7 +270,8 @@ space.IntersectPoint(point, results);
   inside a shape) and the fraction along the motion. `RayCast(..., hitFromInside: false)` skips convex shapes that
   contain the ray's origin instead (Godot's default for `intersect_ray`; ADR 0131).
 - Queries see the bodies as of the last step plus node moves made since (pending static/dynamic moves are pushed
-  first; kinematic and character moves apply at the next step). Areas are never reported. Shape queries use the shape
+  first; kinematic and character moves apply at the next step, and wait in a list of their own that a query does not go
+  through, so a query costs the same however many characters moved before it). Areas are never reported. Shape queries use the shape
   at scale 1; concave shapes cannot be query shapes. Queries are main-thread only and allocation-free.
 - Jitter2 queries go through `DynamicTree.RayCast/SweepCast/Query` with cached filter delegates; Box2D queries through
   `b2World_CastRay/CastShape/OverlapShape/OverlapAABB` with static callbacks (the space is the context object).
