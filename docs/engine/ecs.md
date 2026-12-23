@@ -283,6 +283,25 @@ every value.
 When a system throws, the systems that wait for it do not run, the others finish, the commands recorded since the last
 sync point are dropped, and the exception is rethrown from `Run`.
 
+### In a scene tree
+
+`tree.Schedules` holds the systems of `tree.World` and `SceneTree.Tick` runs them, so a game adds its systems once, in a node's
+`OnReady` or an autoload:
+
+```csharp
+MovementSystems.AddSystems(Tree!.Schedules);
+```
+
+| Schedule | When in the tick |
+|---|---|
+| `FixedUpdate` | in every physics step, after the nodes' `OnPhysicsProcess`, before the physics servers |
+| `Update` | after the nodes' `OnProcess`, before deferred calls and frees |
+| `PostUpdate` | after those; ends with the global transforms ([Transforms](transforms.md#propagation)) |
+| `Extract` | after `OnTransformChanged` |
+
+`Res<ScheduleTime>` has the seconds the running schedule advances by. `FixedUpdate` and `Update` stand still while the tree is
+paused and in edit mode. Nodes and entities share transforms: [Transforms in the ECS](transforms.md#nodes).
+
 ## Allocation
 
 Steady-state use allocates nothing on the managed heap: iterating queries, `Get`/`Set`, spawning into existing
@@ -325,7 +344,6 @@ generated systems and checks what they left behind; CI's `native-aot` job runs t
 - Two systems that conflict without an `[After]` run in name order, so renaming a system can change the order.
 - A `ref T` system marks every chunk it visits as changed, whether or not it changed a value.
 - `[System]` methods must be in a top-level, non-generic partial class or struct.
-- Nothing calls `Schedules.Run` yet: the engine's frame gets its schedules in phase 1.
 - An entity can have at most 256 components.
 - `Spawn` takes up to four components; more are added with `Add`. Bundles and bulk prefab spawning come in phase 6.
 - `World.GetCommands(thread)` buffers are applied by thread index, and which thread runs which chunk of a job is not

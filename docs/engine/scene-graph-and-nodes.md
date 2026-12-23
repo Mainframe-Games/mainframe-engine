@@ -166,6 +166,7 @@ sequenceDiagram
 | 2. Process | `ProcessFrame` event, `OnProcess(in GameTime)` with the frame's delta × `TimeScale`, idle timers (`SceneTreeTimer`). Timers and tweens count game time; audio does not scale. `TimeScale` 0 freezes game time (callbacks get 0 and the physics servers don't step). |
 | 3. Deferred | `CallDeferred` callbacks in order (including ones queued while flushing), then `QueueFree` frees; repeated until both queues are empty. |
 | 4. Transform sync | `OnTransformChanged` for 2D/3D nodes that asked (`SetNotifyTransform`) and whose global transform changed — lights push their direction/position here. |
+| (ECS schedules) | Only for a tree whose `World` is in use: `FixedUpdate` in step 1 before the physics servers, `Update` at the end of step 2, `PostUpdate` and `Extract` around step 4 ([ECS](ecs.md#in-a-scene-tree)). |
 | 5. Frame servers | `IFrameServer.Process` (Steam callbacks, the `AudioServer`; UI later). |
 
 Iteration is over sorted, reused snapshots, so callbacks may add, remove, free or reorder nodes: removed

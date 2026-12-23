@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -34,6 +35,10 @@ public class Node3D : Node, ITransformNotifiable
         // propagation loop reads one field.
         TrackGlobal = 8,
         TrackLocal = 16,
+
+        // The node has an entity (NodeEntities), and its transform was set since the entity got it.
+        Linked = 32,
+        Moved = 64,
     }
 
     private Vector3 _position;
@@ -47,6 +52,8 @@ public class Node3D : Node, ITransformNotifiable
     private bool _visible = true;
     private bool _notifyTransform;
     private bool _notificationQueued;
+    private int _entitySlot;
+    private NodeEntities? _entities;
 
     /// <summary>Position relative to the parent.</summary>
     [Export]
@@ -193,6 +200,68 @@ public class Node3D : Node, ITransformNotifiable
         }
     }
 
+    /// <summary>
+    /// The node's entity in the tree's ECS world (docs/engine/transforms.md#nodes): add components to it for systems to work on, and
+    /// attach entities to it with <see cref="Ecs.Parent"/>. The first use creates the world; <see cref="Ecs.Entity.Null"/> outside a tree.
+    /// The node's transform and the entity's <see cref="LocalTransform"/> are made the same around every schedule. It is despawned
+    /// when the node leaves the tree.
+    /// </summary>
+    public Entity Entity
+    {
+        get
+        {
+            if (Tree is { } tree)
+                _ = tree.World;
+            return LinkedEntity;
+        }
+    }
+
+    /// <summary>The entity, null while the tree has no world.</summary>
+    internal Entity LinkedEntity { get; private set; }
+
+    /// <summary>The local transform as the ECS has it.</summary>
+    internal LocalTransform LocalTransform => new(_position, _rotation, _scale);
+
+    internal void Link(NodeEntities entities, Entity entity, int slot)
+    {
+        _entities = entities;
+        LinkedEntity = entity;
+        _entitySlot = slot;
+        _dirty = (_dirty | Dirty.Linked) & ~Dirty.Moved;
+    }
+
+    /// <summary>Forgets the entity; returns its slot.</summary>
+    internal int Unlink()
+    {
+        _entities = null;
+        LinkedEntity = default;
+        _dirty &= ~(Dirty.Linked | Dirty.Moved);
+        return _entitySlot;
+    }
+
+    /// <summary>Whether the transform was set since the entity last got it; false from now on.</summary>
+    internal bool TakeMoved()
+    {
+        var moved = (_dirty & Dirty.Moved) != 0;
+        _dirty &= ~Dirty.Moved;
+        return moved;
+    }
+
+    /// <summary>A system may have written the entity's transform: takes it, unless the node's was set since.</summary>
+    internal void TakeFromEntity(in LocalTransform local)
+    {
+        if ((_dirty & Dirty.Moved) != 0 || (local.Translation == _position && local.Rotation == _rotation && local.Scale == _scale))
+            return;
+        if (local.Rotation != _rotation)
+            _dirty |= Dirty.Euler;
+        _position = local.Translation;
+        _rotation = local.Rotation;
+        _scale = local.Scale;
+        _dirty |= Dirty.Moved; // the entity has it already: do not queue the node
+        MarkLocalDirty();
+        _dirty &= ~Dirty.Moved;
+    }
+
     /// <summary>The parent if it is a <see cref="Node3D"/> (transforms only chain through 3D parents).</summary>
     public Node3D? ParentNode3D => Parent as Node3D;
 
@@ -302,6 +371,12 @@ public class Node3D : Node, ITransformNotifiable
         _dirty |= Dirty.Local;
         if ((_dirty & Dirty.TrackLocal) != 0)
             OnLocalTransformChanged();
+        if ((_dirty & (Dirty.Linked | Dirty.Moved)) == Dirty.Linked)
+        {
+            _dirty |= Dirty.Moved;
+            _entities!.OnMoved(this);
+        }
+
         InvalidateGlobal();
     }
 

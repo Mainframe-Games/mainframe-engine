@@ -5,8 +5,9 @@
 Where entities are, relative to each other and in the world: the components game code writes, the index of which entity hangs
 from which, and the pass that works out world positions on all cores. Part of phase 2 of the
 [ECS migration](../proposals/ecs-migration.md) (issue [#364](https://github.com/Mainframe-Games/mainframe-engine/issues/364),
-[ADR 0328](../../memory/decisions/0328-transform-propagation.md)). `Node3D` and `Node2D` still have transforms of their own;
-they move onto these components in [#365](https://github.com/Mainframe-Games/mainframe-engine/issues/365).
+[ADR 0328](../../memory/decisions/0328-transform-propagation.md)). A `Node3D` has an
+entity with the same transform ([below](#nodes)); `Node2D` follows in
+[#365](https://github.com/Mainframe-Games/mainframe-engine/issues/365).
 
 ## From code
 
@@ -36,6 +37,8 @@ world.Hierarchy.Despawn(tank);                           // with everything atta
 | `Parent` | same | The entity this one hangs from |
 | `Hierarchy` | `Src/Ecs/Transforms/Hierarchy.cs` | `world.Hierarchy`: `ChildrenOf`, `Despawn`, `Update`, `Count`, `Depth` |
 | `World.PropagateTransforms` | `Src/Ecs/World.cs` | The pass itself, for a world without `Schedules` |
+| `Node3D.Entity`, `SceneTree.NodeOf` | `Src/Scene/Node3D.cs`, `SceneTree.Ecs.cs` | From a node to its entity and back |
+| `NodeEntities` | `Src/Scene/NodeEntities.cs` | Internal: keeps nodes and their entities the same |
 | `TransformPropagation` | `Src/Ecs/Transforms/TransformPropagation.cs` | Internal: the pass and its jobs |
 
 ## Hierarchy
@@ -77,7 +80,28 @@ its children follow it. That is for poses that are only for drawing, as physics 
 Products are never fused into multiply-adds, so every processor gives the same bits, and the result does not depend on the
 number of workers. Nothing is allocated in steady state, also when the index is built again at the same size.
 
+## Nodes
+
+`tree.World` is the ECS world beside a scene tree. The first use makes it, and from then on every `Node3D` in the tree has an
+entity with a `LocalTransform`, a `GlobalTransform` and, under another `Node3D`, a `Parent` (ADR 0329). A game that never uses it
+pays nothing.
+
+```csharp
+tree.World.Add(crate.Entity, new Velocity { Value = Vector3.UnitX });   // a system now moves the node
+var flame = tree.World.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTransform), new Parent(torch.Entity));
+```
+
+- **Before and after every schedule** the two are made the same: a transform set on the node goes to its entity, one a system wrote
+  goes to the node, with everything that follows from setting it there (children, `OnTransformChanged`, the renderer, a physics
+  body counts it as moved). When both were written, the node's counts. Outside schedules, write to the node.
+- **Only what was written is visited:** nodes that were set, and the rows of chunks a system wrote.
+- **A node's global transform is right at any time**, as before. The entity's is as of the last `PostUpdate`, and then has the same
+  bits.
+- **The entity goes when the node leaves the tree.** Entities attached to it stay, as ones without a parent.
+
 ## Limitations and future work
+
+- Systems must not add, free or move nodes: they run on several threads, and the world refuses new entities meanwhile.
 
 - Attaching or detaching one entity builds the whole index again.
 - `Commands` cannot despawn a tree yet; call `Hierarchy.Despawn` between schedules.
