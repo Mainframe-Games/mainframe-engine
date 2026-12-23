@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
@@ -97,7 +99,11 @@ internal sealed class DebugLinesRenderer : IDisposable
         var size = (ulong)vertices.Length * (ulong)sizeof(DebugLineVertex);
         var buffer = EnsureVertexBuffer(slot, size);
         var offset = _usedBytes[slot];
-        buffer.Write(vertices, offset);
+        var origin = _ctx.Frame.Origin;
+        if (origin == Vector3.Zero)
+            buffer.Write(vertices, offset);
+        else
+            RenderOrigin.Copy(vertices, MemoryMarshal.Cast<byte, DebugLineVertex>(buffer.MappedSpan.Slice((int)offset, (int)size)), origin);
         _usedBytes[slot] = offset + size;
 
         var vk = _ctx.Vk;

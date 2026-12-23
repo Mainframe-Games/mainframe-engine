@@ -427,7 +427,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         var frameSlot = _ctx.FrameSlot;
 
         var gpuZone = _ctx.GpuProfiler.Begin(cb, EngineMarkers.GpuShadows.Id);
-        _planner.Plan(lights, camera, casterBounds);
+        _planner.Plan(lights, camera, casterBounds, _ctx.Frame.Origin);
         var passes = _planner.Passes;
         for (var i = 0; i < passes.Length; i++)
             _planner.SetHasCasters(i, cull(state, passes[i]));

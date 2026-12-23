@@ -480,6 +480,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         EnsureResources(world);
         _lightSelection++;
         var camera = GetRenderCamera(root, vk.SwapchainExtent);
+        MoveOrigin(world, camera);
         SelectLights(world, camera);
         BeginTextureRequests(root, camera);
         _particles?.Simulator.BeginViews(); // ADR 0303: GPU emitters write instances only where a view sees them
@@ -500,6 +501,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             UpdateSubPostState(sub, vk);
             EnsureResources(sub.World3D);
             var subCamera = GetRenderCamera(sub, Extent(sub));
+            MoveOrigin(sub.World3D, subCamera);
             SelectLights(sub.World3D, subCamera);
             if (subCamera is not null && ShouldRender(sub))
                 _particles?.Simulator.AddView(sub.World3D, subCamera);
@@ -510,6 +512,18 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         }
 
         _meshes?.UpdateStreaming(); // ADR 0302: every view's requests are in
+    }
+
+    /// <summary>
+    /// Whether worlds get a render origin near their camera when it is far out (#440). Off until everything that draws
+    /// takes it into account.
+    /// </summary>
+    internal bool FollowsCamera { get; set; }
+
+    private void MoveOrigin(World3D world, ICamera? camera)
+    {
+        if (camera is not null)
+            world.RenderOrigin = FollowsCamera ? RenderOrigin.Follow(world.RenderOrigin, camera.Position) : Vector3.Zero;
     }
 
     /// <summary>
@@ -707,6 +721,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         }
 
         var casterBounds = meshes is null ? Aabb.Empty : draws.CasterBounds;
+        vk.Frame.Origin = world.RenderOrigin; // the casters drawn one by one read it too
         shadows.RenderShadows(world.Lights, camera, casterBounds, new ShadowState(world.VisualList, meshes, draws, unbounded),
             static (ShadowState s, in ShadowPass pass) =>
                 (s.Meshes?.CullShadowCasters(s.Draws, pass) ?? false) | s.Unbounded, // always cull: it writes the instances
@@ -1232,6 +1247,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // (ADR 0170) and the lights UBO's ambient energy and environment flags; and the view's decals (G6.5).
     private void BindSkyLighting(FrameContext frame, World3D world, MeshViewDraws draws)
     {
+        frame.Origin = world.RenderOrigin;
         frame.Decals = draws.Decals;
         var environment = world.Environment;
         var maps = environment?.SkyLightingMaps;
