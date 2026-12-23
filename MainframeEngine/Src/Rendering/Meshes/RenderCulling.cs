@@ -483,6 +483,20 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                         Touch(slice, map, set);
                     continue;
                 }
+
+                if (!shared.HasRanges && frustum.Contains(shared.Bounds))
+                {
+                    if (lens.CollectCasters && shared.Casters > 0)
+                    {
+                        slice.Casters += shared.Casters;
+                        casterBounds = casterBounds.Merge(shared.CasterBounds);
+                        foreach (var set in shared.CastingSets)
+                            Touch(slice, map, set);
+                    }
+
+                    CountAll(slice, map, c, lens);
+                    continue;
+                }
             }
 
             var instances = Rows.InstancesOf(c);
@@ -547,6 +561,30 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         }
 
         slice.CasterBounds = casterBounds;
+    }
+
+    // A chunk that is in view as a whole and has no ranges: every drawn row, without a test.
+    private void CountAll(Slice slice, SetMap map, int chunk, in CullLens lens)
+    {
+        var instances = Rows.InstancesOf(chunk);
+        var bounds = Rows.BoundsOf(chunk);
+        var ranges = Rows.RangesOf(chunk);
+        for (var i = 0; i < instances.Length; i++)
+        {
+            ref readonly var instance = ref instances[i];
+            if ((instance.Flags & Drawn) != Drawn)
+                continue;
+            slice.Instances++;
+            ref readonly var set = ref _sets[instance.Set];
+            if (set.OneByOne)
+            {
+                Touch(slice, map, instance.Set);
+                AddOneByOne(slice, chunk << 16 | i, colourOnly: true);
+                continue;
+            }
+
+            Count(slice, map, instance.Set, set.Draws, set.Levels, chunk << 16 | i, set.Levels > 1 ? lens.AllowedError(bounds[i].World, ranges[i]) : 0f);
+        }
     }
 
     // Whether every instance is out of its range: a range is measured to an instance's centre, which the bounds contain.

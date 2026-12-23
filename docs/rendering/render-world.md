@@ -79,7 +79,8 @@ flowchart LR
   entry in the draw list, however many instances it has, so sorting and recording cost the same for ten as for ten thousand.
 - **Chunks are tested before rows.** Each knows the bounds of its drawn instances and of its casters, how many there are, their
   furthest visibility range and which sets cast (`RenderChunk`). The worker that meets a chunk reads its rows again only when one
-  changed. A chunk out of view or out of range is then one test, and still counts in the statistics and the casters' bounds.
+  changed. A chunk out of view or out of range is then one test, and still counts in the statistics and the casters' bounds. In one that
+  is in view as a whole, no row is tested.
 - **What makes a chunk go by row:** an instance whose node must be asked (a game's class that may override
   `IsInVisibilityRange`), one that casts from beyond its range, or, out of view, any with a range.
 - **Each shadow pass reads the rows itself**, with its own frustum and the view's levels of detail, instead of filtering a list of

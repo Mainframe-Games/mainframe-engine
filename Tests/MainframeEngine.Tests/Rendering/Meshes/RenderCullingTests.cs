@@ -236,6 +236,27 @@ public abstract class RenderCullingCases : IDisposable
     }
 
     [Fact]
+    public void ABoxInsideTheFrustumHasEverythingInItInside()
+    {
+        var frustum = Lens().Frustum;
+        var random = new Random(441);
+        var inside = 0;
+        for (var i = 0; i < 2000; i++)
+        {
+            var center = new Vector3((random.NextSingle() - 0.5f) * 120f, random.NextSingle() * 20f, (random.NextSingle() - 0.5f) * 120f);
+            var half = new Vector3(random.NextSingle() * 12f);
+            var box = new Aabb(center - half, center + half);
+            var corners = Enumerable.Range(0, 8).Select(c => center + half * new Vector3((c & 1) * 2 - 1, (c & 2) - 1, (c & 4) / 2 - 1));
+            var contains = frustum.Contains(box);
+            Assert.Equal(corners.All(c => frustum.Contains(c)), contains);
+            inside += contains ? 1 : 0;
+        }
+
+        Assert.InRange(inside, 50, 1950);
+        Assert.False(frustum.Contains(Aabb.Empty));
+    }
+
+    [Fact]
     public void ThePlacesDoNotDependOnTheWorkers()
     {
         var lens = Lens();
