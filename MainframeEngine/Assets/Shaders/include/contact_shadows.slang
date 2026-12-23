@@ -16,7 +16,11 @@ float contactShadow(float3 worldPos)
     float4 clip = mul(float4(worldPos, 1.0), frame.viewProjection);
     if (!(clip.w > 0.0))
         return 1.0;
-    float2 contact = ssaoTexture.SampleLevel(ndcToScreenUv(clip.xy / clip.w), 0.0).gb;
-    // clip.w is the view depth (perspective); the tolerance covers the RGBA16F depth and the bilinear footprint.
+    // The pixel itself, not a filtered sample: beside the sky (65,000 m), a thousandth of the neighbour is already 65 m.
+    uint width, height;
+    ssaoTexture.GetDimensions(width, height);
+    int2 pixel = int2(ndcToScreenUv(clip.xy / clip.w) * float2(width, height));
+    float2 contact = ssaoTexture.Load(int3(clamp(pixel, int2(0), int2(width, height) - 1), 0)).gb;
+    // clip.w is the view depth (perspective); the tolerance covers the RGBA16F depth.
     return abs(contact.y - clip.w) <= 0.02 * clip.w + 0.02 ? contact.x : 1.0;
 }

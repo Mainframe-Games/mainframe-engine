@@ -20,7 +20,7 @@ uint instanceHash(float3 origin)
     return instancePcg(uint(q.x) + instancePcg(uint(q.y) + instancePcg(uint(q.z))));
 }
 
-// The albedo factor of an instance at `origin` (1 when the material has no variation).
+// The albedo factor of an instance at `origin` in the world (originToWorld in frame.slang; 1 when the material has no variation).
 float3 instanceTint(float3 origin)
 {
     float2 jitter = material.variation.xy;

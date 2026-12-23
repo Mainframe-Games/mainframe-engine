@@ -1,4 +1,4 @@
-// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 1248 bytes).
+// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 1264 bytes).
 // Binding 1 of the same set is the lights UBO (lights.slang, default LIGHTS_SET 0 / LIGHTS_BINDING 1), bindings 2-4 the
 // sky lighting (environment.slang), binding 5 the screen-space occlusion (ambient_occlusion.slang: AO, contact shadow,
 // bent normal), binding 6 the light probe volume (probes.slang, ADR 0170), binding 7 the terrain macro texture
@@ -19,7 +19,7 @@ struct FrameData
     float4x4 viewProjection;
     float4x4 invProjection;
     float4x4 invViewRotation; // inverse view without translation: camera-relative rays (sky)
-    float4 cameraPosition;    // xyz = world position
+    float4 cameraPosition;    // xyz = position (relative to renderOrigin, as every position a shader gets)
     float4 viewport;          // width, height, 1/width, 1/height (pixels)
     float4 clip;              // near, far, time (s), exposure
     float4 wind;              // xyz = world direction the wind blows towards (normalized), w = strength (0 = calm)
@@ -62,9 +62,34 @@ struct FrameData
     // xyz = capture position, w = intensity.
     float4 reflectionProbeInfo;   // x = probes, y = the mask of box-projected probes (bit i: probe i)
     float4 reflectionProbes[3 * MAX_REFLECTION_PROBES];
+    float4 renderOrigin;          // xyz = the place positions are relative to (docs/rendering/render-origin.md): y = 0, x and z
+                                  // whole multiples of 1,024 m; w unused
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
+
+// Patterns fixed to the world (docs/rendering/render-origin.md#patterns). Without the origin they would jump when it moves.
+//   A slow, aperiodic one (gusts, macro noise): originToWorld / originToWorldXZ. Good to 4 mm at 50 km.
+//   A repeating one (textures, waves): p * k + renderOriginTurns(k). Exact at any distance, since both parts stay small.
+float3 originToWorld(float3 p) { return p + frame.renderOrigin.xyz; }
+float2 originToWorldXZ(float2 xz) { return xz + frame.renderOrigin.xz; }
+
+// The fraction of dot(renderOrigin.xz, k), for k in repeats per metre. The product is split into 12 bits and the rest, so
+// that no bit of it is lost to its whole part.
+float renderOriginTurns(float2 k)
+{
+    float2 n = frame.renderOrigin.xz * (1.0 / 1024.0);
+    float2 step = frac(k * 1024.0);
+    float2 high = floor(step * 4096.0) * (1.0 / 4096.0);
+    float2 turns = frac(n * high) + n * (step - high);
+    return frac(turns.x + turns.y);
+}
+
+// renderOriginTurns for a texture laid over world XZ: `repeats` per metre along both.
+float2 renderOriginUv(float repeats)
+{
+    return float2(renderOriginTurns(float2(repeats, 0.0)), renderOriginTurns(float2(0.0, repeats)));
+}
 
 // ADR 0174: a screen-space UV gradient for a material texture's SampleGrad, scaled by the render scale's mip bias so an
 // upscaled view keeps the output resolution's texture sharpness (exactly the gradient at native resolution).

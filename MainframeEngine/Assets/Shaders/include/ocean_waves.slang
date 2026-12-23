@@ -64,6 +64,7 @@ float waterNoise(float2 p)
 // multiple of any layer's repeat.
 float2 oceanMacro(float2 xz)
 {
+    xz = originToWorldXZ(xz);
     return float2(waterNoise(xz * (1.0 / 340.0)), waterNoise(xz * (1.0 / 1900.0) + float2(17.3, 5.9))) * 2.0 - 1.0;
 }
 
@@ -98,7 +99,7 @@ struct OceanSum
     float  variance; // slope variance of the waves the filter dropped (for the roughness)
 };
 
-// The 12-wave Gerstner sum at rest position x0 (world XZ) and clock `time`. Each wave is weighted by
+// The 12-wave Gerstner sum at rest position x0 (XZ relative to the render origin) and clock `time`. Each wave is weighted by
 // smoothstep(lo, hi, λ) × smoothstep(gridLo, gridHi, λ): the fragment stage passes 2 and 4 pixel footprints, the vertex
 // stage 4 and 8 footprints and 2 and 4 grid cells, so waves the pixel or the grid cannot hold fade out.
 OceanSum oceanWaves(float2 x0, float time, float lo, float hi, float gridLo, float gridHi)
@@ -128,7 +129,7 @@ OceanSum oceanWaves(float2 x0, float time, float lo, float hi, float gridLo, flo
         float w = smoothstep(lo, hi, lambda) * smoothstep(gridLo, gridHi, lambda);
         float angle = windAngle + spread * kOceanDirection[i];
         float2 d = float2(cos(angle), sin(angle));
-        float theta = k * dot(d, x0) - 2.0 * PI * frac(oceanTurns(k) * cycle) + kOceanPhase[i];
+        float theta = k * dot(d, x0) + 2.0 * PI * (renderOriginTurns(d / lambda) - frac(oceanTurns(k) * cycle)) + kOceanPhase[i];
         float sn = sin(theta);
         float cs = cos(theta);
         float a = s / k * w;

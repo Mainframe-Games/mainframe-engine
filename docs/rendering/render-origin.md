@@ -31,11 +31,36 @@ origin is always zero and nothing changes.
 | Debug lines and gizmos | Every vertex, while it is copied to the GPU, and only when the origin is not zero |
 | The scene grids | A push constant; the analytic grid takes the origin modulo 1,000 cells for its near lines |
 | Post effects | `PostCamera`: view, position and previous view-projection |
+| Clouds | The drift in `FrameData.CloudField`: `FrameContext.WriteCamera` takes the origin off |
+| Patterns fixed to the world | The shaders themselves, see [below](#patterns) |
 
 When the origin moves, the kept shadow maps are all drawn again in that frame, and a multimesh writes its instances again.
 
-**Still to do:** GPU instance sources (a game's kernel writes world transforms), water and ocean, clouds, volumetric fog, and patterns
-fixed to the world (wind, waves, hex tiling, world-space UVs).
+The texels of the cascades stay fixed in the world (`ShadowMath.SphereLightMatrix`), so no shadow's edge moves with the origin.
+
+**Still to do:** GPU instance sources (a game's kernel writes world transforms) and the positions a game's own shaders see.
+
+## Patterns
+
+Waves, wind, noise and textures laid over the ground read the position as a coordinate, and would jump when the origin moves. The
+origin is in the frame block (`frame.renderOrigin`), and `include/frame.slang` has two ways to put it back:
+
+| Pattern | Write | Precision |
+| --- | --- | --- |
+| Slow and never repeating: gusts, macro noise, moss | `originToWorld(p)`, `originToWorldXZ(p.xz)` | 4 mm at 50 km |
+| Repeating, `k` times per metre: textures, waves, stripes | `p.xz * k + renderOriginUv(k)`, or `renderOriginTurns(k)` for a direction | Exact |
+
+- **Hex tiling** (`include/hex_tiling.slang`) hashes the number of its cell, so it takes the origin both ways.
+- **Tree wind** hashes the pivot of each branch, where one changed bit is another phase. It moves the model matrix back into the world
+  and transforms the pivot with that, which gives the same bits before and after a move for every tree within about 500 m of the camera.
+- **The shadow casters** have no frame block: the origin comes with the light's matrix in set 0.
+- **The CPU mirrors** (`OceanWaves`, `CloudField`) work in the coordinates of the nodes, as the shaders do after this.
+
+A shader that takes a direction from two points subtracts them before it adds the camera's position. Volumetric fog and clouds did not,
+and their rays were off by a thousandth of a radian a kilometre from the origin.
+
+Comparing whole scenes also found that contact shadows were missing beside the sky, near the origin too: the filtered lookup mixed in
+the sky's depth. Leaves had a white fringe against the sky, which is gone.
 
 ## What it does not fix
 
@@ -50,3 +75,12 @@ those scenes do not change by a pixel.
 
 `RenderOriginTests` in the render tests draws one scene at the world's origin and 50 km out and compares the images, and moves the
 origin in the middle of a TAA history. A part that starts to subtract the origin adds itself to `RenderOriginScene`.
+
+Any render test runs with an origin forced on it, which is the quickest way to find what forgets it. Its golden is to match as before:
+
+```bash
+RENDER_ORIGIN=1024,-2048 just test-render-filter Water   # whole multiples of 1,024 m
+```
+
+`AWholeSceneLooksTheSameWithARenderOrigin` does that for a dozen scenes. One scene cannot match: in `tree-forest-g8e` the trees stand
+near the world's origin and far from the forced one, so their branches sway in another phase.
