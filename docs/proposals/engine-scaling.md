@@ -96,7 +96,7 @@ The audit read `main` at `fe3f357` (2026-12-21) and the M5 baseline recorded on 
   second pool.
 - Measured: a 1M-float parallel-for takes 246 µs on one thread and 107 µs with all workers, 2.3× on 10 cores. A trivial
   body is memory-bound, so this says little about compute-heavy systems, but it is the only scaling number on record.
-- [Jobs](../engine/jobs.md#known-issues) lists a known issue: BenchmarkDotNet stops on the .NET 11 SDK for every benchmark. The
+- [Jobs](../engine/jobs.md) listed a known issue, since gone: BenchmarkDotNet stops on the .NET 11 SDK for every benchmark. The
   baseline exists, but whether the suite runs today needs checking before any target below can be gated.
 
 ### GPU-driven rendering (G21c)
