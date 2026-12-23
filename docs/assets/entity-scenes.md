@@ -42,6 +42,22 @@ world.Spawn(lamp.Prefab, places);                     // many at once; commands.
 A project whose `mainScene` is such a file starts with its entities in the world. They are there when the game's
 [setup](../engine/project-and-gamehost.md#a-game-of-systems) runs, and systems find them in the resource `Res<SceneEntities>`.
 
+## Models
+
+A model file (`.glb`, `.gltf`, `.fbx`, `.obj`, `.dae`) loads as an `EntityScene` too, made from the same import as the model of nodes
+([ADR 0357](../../memory/decisions/0357-models-stay-references.md)):
+
+```csharp
+var guard = ResourceLoader.Load<EntityScene>("Assets/Models/guard.glb");
+var one = guard.Spawn(world);
+world.Get<Animator>(one["guard"]).Play("idle");    // the root is called after the file, and has the clips
+world.Spawn(guard.Prefab, places);                 // a crowd: one call, shared meshes, materials and clips
+```
+
+Nodes become entities with the names they have in the file. Skinned meshes, bones, bodies from the import settings and levels of detail come along ([Characters of entities](../animation/entities.md)).
+
+In a scene file a model stands like a scene: `"scene": { "res": "guard" }`, with `components` and `overrides` for what is different here. An entity can have one of its entities as `parent`: `"parent": "guard1/Skeleton"`.
+
 ## The file
 
 | Key | What |
@@ -98,7 +114,10 @@ EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["player"] = playe
 ```
 
 This is how a tool or a game's own code writes levels. A file keeps its UID when it is written again, entities stay in the order they were made, and those that need a name and have none are called `entity1`, `entity2`.
-A component without `[Component]` cannot be saved, and the error names it. Scenes within a scene are written out as the entities they made.
+A component without `[Component]` cannot be saved, and the error names it.
+
+A scene that was loaded, and has scenes or models in it, is written with references to them and what differs on their entities. A file cannot say that a component or an entity was taken out of one, so that is an error. `FromWorld` does not know what the
+entities of a world came from: it writes them all out, with the meshes of a model.
 
 ## From nodes
 
@@ -114,10 +133,10 @@ a node type without an entry, a persistent group or a signal connection. Problem
 - **Bodies** take the shape node under them as their `Collider3D`. A dynamic body or a character is attached to nothing and stands where it was, because an attached body does not fall.
 - **A plain `Node`** gives no entity. What is under it is attached to nothing, as before.
 - **A hidden node** gives meshes that are not `Visible`. Other things cannot be hidden, so a hidden light is a problem.
-- **Files keep their UID.** Scenes within a scene are written out as entities. A scene that is part of one that stays, or is an autoload, is a problem.
+- **Files keep their UID.** Scenes within a scene are written out as entities; models stay references, with what the scene changed on them. A scene that is part of one that stays, or is an autoload, is a problem.
 - **A game's own node types** become components by hand. Code that converts scenes itself can teach the converter: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
 
-Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, and bodies,
+Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, skeletons, animation players, models, and bodies,
 characters and areas with one shape, in 2D and 3D. For other types there are no components yet.
 
 ## Tests
@@ -125,11 +144,12 @@ characters and areas with one shape, in 2D and 3D. For other types there are no 
 The `mfgame` template has a level and a prefab in this format, which `build/template-smoke.sh` runs from the folder, from an encrypted pack and as NativeAOT.
 
 `Tests/MainframeEngine.Tests/Ecs/EntitySceneTests.cs`: spawning, saving and loading again, every engine component at its defaults, scenes in scenes, versions, errors, a game's main scene.
-`ComponentGeneratorTests.cs`: fields and MFG017. `NodeSceneConverterTests.cs`: the converter and the command. The render tests `EntityLightingTests.AConvertedSceneLooksTheSame`
+`ComponentGeneratorTests.cs`: fields and MFG017. `NodeSceneConverterTests.cs`: the converter and the command. `ModelEntityTests.cs`: models, alone and in files. The render tests `EntityLightingTests.AConvertedSceneLooksTheSame`
 draw a scene as nodes, and again converted, written and loaded.
 
 ## Known limits
 
 - `mfe upgrade` leaves these files alone: old component versions are brought along when a game loads them.
 - A main scene of entities is read in one go, without the loading screen.
+- A model that changes on disk is new to those who load it after that, not to what is spawned.
 - Reloading a scene from the editor replaces the entities of the scene. What systems made is left.

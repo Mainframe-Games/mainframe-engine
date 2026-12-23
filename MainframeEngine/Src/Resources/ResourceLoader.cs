@@ -27,6 +27,19 @@ public static partial class ResourceLoader
         var resource = Load(pathOrUid);
         if (resource is T typed)
             return typed;
+        if (typeof(T) == typeof(EntityScene) && resource is PackedScene { IsImported: true } model)
+        {
+            try
+            {
+                return (T)(Resource)model.Entities; // which is released through the model
+            }
+            catch
+            {
+                model.Release();
+                throw;
+            }
+        }
+
         resource.Release();
         throw new InvalidCastException($"'{pathOrUid}' is a {resource.GetType().Name}, not a {typeof(T).Name}.");
     }
@@ -277,6 +290,8 @@ public static partial class ResourceLoader
     // thread's Load can neither lose a reference nor evict a resource that Load has just handed out.
     internal static void Release(Resource resource)
     {
+        if (resource is EntityScene { Model: { } model })
+            resource = model; // it lives as long as the model does
         lock (Gate)
         {
             if (resource.DropReference() > 0)

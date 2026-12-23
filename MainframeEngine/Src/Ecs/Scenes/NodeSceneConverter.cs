@@ -167,7 +167,12 @@ public static class NodeSceneConverter
     /// <param name="root">The root of the scene.</param>
     /// <param name="problems">Gets what could not be converted: node path, type and why.</param>
     /// <returns>The scene; null when there are problems.</returns>
-    public static EntityScene? Convert(Node root, out IReadOnlyList<string> problems)
+    public static EntityScene? Convert(Node root, out IReadOnlyList<string> problems) => Convert(root, out problems, out _);
+
+    /// <param name="root">The root of the scene.</param>
+    /// <param name="problems">What could not be converted.</param>
+    /// <param name="numbers">The nodes that have an entity, and its number in the prefab.</param>
+    internal static EntityScene? Convert(Node root, out IReadOnlyList<string> problems, out Dictionary<Node, int> numbers)
     {
         ArgumentNullException.ThrowIfNull(root);
         using var world = new World();
@@ -176,7 +181,12 @@ public static class NodeSceneConverter
         work.Skin();
         work.Animate();
         problems = work.Problems;
-        return work.Problems.Count == 0 ? EntityScene.FromWorld(world, work.Ids, work.Environment) : null;
+        numbers = [];
+        if (work.Problems.Count > 0)
+            return null;
+        var scene = EntityScene.FromWorld(world, work.Ids, work.Environment, work.Instances, out var numbered);
+        numbers = work.Entities.ToDictionary(static pair => pair.Key, pair => numbered[pair.Value]);
+        return scene;
     }
 
     private static ResourceHandle<T> Handle<T>(T? resource)
@@ -308,6 +318,7 @@ public static class NodeSceneConverter
     {
         private readonly HashSet<Node> _done = [];
         private readonly Dictionary<Node, Entity> _entities = [];
+        private readonly Dictionary<AnimationPlayer, ResourceHandle<AnimationLibrary>> _libraries = []; // of players in models, which have them already
         private readonly List<(AnimationPlayer Player, Entity Entity)> _players = [];
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
@@ -319,6 +330,12 @@ public static class NodeSceneConverter
 
         public SceneEnvironment? Environment { get; set; }
 
+        /// <summary>The nodes that have an entity.</summary>
+        public Dictionary<Node, Entity> Entities => _entities;
+
+        /// <summary>The models in the scene.</summary>
+        public List<(EntityScene Scene, string? Id, Entity[] Entities)> Instances { get; } = [];
+
         public void Problem(Node node, string text)
         {
             var type = node is MissingNode missing ? missing.OriginalType : TypeRegistry.GetNearest(node.GetType())?.Name ?? node.GetType().Name;
@@ -329,7 +346,20 @@ public static class NodeSceneConverter
 
         public void Skinned(Node mesh, Entity entity, Skeleton3D skeleton, ResourceHandle<Skin> skin) => _skinned.Add((mesh, entity, skeleton, skin));
 
-        public void Animator(AnimationPlayer player, Entity entity) => _players.Add((player, entity));
+        public void Animator(AnimationPlayer player, Entity entity)
+        {
+            _players.Add((player, entity));
+            Give(entity, new Animator()); // so that another player does not take this entity
+        }
+
+        private void Give<T>(Entity entity, T component)
+            where T : unmanaged
+        {
+            if (world.Has<T>(entity))
+                world.Set(entity, component);
+            else
+                world.Add(entity, component);
+        }
 
         /// <summary>Gives the players their animators, and what their clips move a part in them.</summary>
         public void Animate()
@@ -339,6 +369,7 @@ public static class NodeSceneConverter
                 var skeleton = SkeletonOf(player, entity);
                 var root = player.GetNodeOrNull(player.RootNode);
                 var bone = player.RootMotionBone;
+                var bones = skeleton is null ? default : _entities.GetValueOrDefault(skeleton);
                 var moves = !player.RootMotionTrack.IsEmpty;
                 if (moves && (root?.GetNodeOrNull(player.RootMotionTrack) is not Skeleton3D rooted || (skeleton is not null && rooted != skeleton)))
                     Problem(player, $"its RootMotionTrack '{player.RootMotionTrack}' is not the skeleton its clips move");
@@ -346,12 +377,12 @@ public static class NodeSceneConverter
                     bone = Enumerable.Range(0, skeleton.GetBoneCount()).Where(i => skeleton.GetBoneParent(i) < 0).Select(skeleton.GetBoneName).FirstOrDefault("");
                 if (player.CallbackModeProcess == AnimationCallbackMode.Manual)
                     Problem(player, "is advanced by code; have a system set the Animator's Speed or Seek it");
-                world.Add(entity, new Animator(ResourceHandle.Of(LibraryOf(player)), player.Autoplay)
+                Give(entity, new Animator(_libraries.TryGetValue(player, out var library) ? library : ResourceHandle.Of(LibraryOf(player)), player.Autoplay)
                 {
                     Blend = player.PlaybackDefaultBlendTime,
                     Speed = player.SpeedScale,
                     FixedStep = player.CallbackModeProcess == AnimationCallbackMode.Physics,
-                    Skeleton = skeleton is not null && _entities.TryGetValue(skeleton, out var bones) ? bones : default,
+                    Skeleton = bones == entity ? default : bones,
                     RootBone = moves ? bone : default(StringName),
                     RootVertical = player.RootMotionVertical,
                 });
@@ -408,10 +439,10 @@ public static class NodeSceneConverter
         private static AnimationLibrary LibraryOf(AnimationPlayer player)
         {
             var libraries = player.Libraries.Where(static library => library is not null).ToList();
-            var unnamed = libraries.Find(static library => library.ResourceName.Length == 0);
-            return libraries.Count == 1 && unnamed is not null
-                ? unnamed
-                : new AnimationLibrary { Animations = [.. unnamed?.Animations ?? []], Libraries = [.. libraries.Where(library => library != unnamed)] };
+            var unnamed = libraries.FindAll(static library => library.ResourceName.Length == 0); // the first with a clip has it, as in the player
+            return libraries.Count == 1 && unnamed.Count == 1
+                ? unnamed[0]
+                : new AnimationLibrary { Animations = [.. unnamed.SelectMany(static library => library.Animations)], Libraries = [.. libraries.Except(unnamed)] };
         }
 
         /// <summary>Has the meshes follow their skeletons, which may come after them in the scene.</summary>
@@ -420,7 +451,7 @@ public static class NodeSceneConverter
             foreach (var (mesh, entity, skeleton, skin) in _skinned)
             {
                 if (_entities.TryGetValue(skeleton, out var bones))
-                    world.Add(entity, new Skinned(bones, skin));
+                    Give(entity, new Skinned(bones, skin));
                 else
                     Problem(mesh, $"its skeleton '{skeleton.Name}' is not in the scene");
             }
@@ -440,7 +471,7 @@ public static class NodeSceneConverter
             }
             else if (node != root && node.SceneFilePath is { Length: > 0 } file && !FileExtensions.Matches(file, SceneFormat.SceneExtension))
             {
-                Problem(node, $"stands for the model '{file}', which cannot be in a scene of entities yet");
+                Model(node, file, parent, visible);
                 return;
             }
             else
@@ -452,7 +483,116 @@ public static class NodeSceneConverter
 
             // As with nodes, what is under one without a place does not move with what is above it.
             foreach (var child in node.Children)
-                Convert(child, entity.IsNull ? default : entity, visible);
+                Convert(child, node is Node3D or Node2D ? entity : default, visible);
+        }
+
+        // A model stands in the scene as itself, with what the scene changed on it.
+        private void Model(Node node, string file, Entity parent, bool visible)
+        {
+            PackedScene packed;
+            EntityScene model;
+            try
+            {
+                packed = ResourceLoader.Load<PackedScene>(file); // kept, as the entities are
+                model = packed.Entities;
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or InvalidCastException)
+            {
+                Problem(node, e.Message);
+                return;
+            }
+
+            if (!model.Prefab.HasRoot)
+            {
+                Problem(node, $"the model '{file}' has more than one entity without a parent, so it cannot be part of a scene");
+                return;
+            }
+
+            var entities = new Entity[model.Prefab.Count];
+            world.Spawn(model.Prefab, entities);
+            var top = entities[model.Prefab.Root];
+            if (!Has<LocalTransform>(parent))
+                parent = default;
+            var place = node is Node3D spatial ? PlaceOf(parent.IsNull ? InScene(spatial) : spatial.Transform) : new LocalTransform(Vector3.Zero);
+            Give(top, place);
+            if (!parent.IsNull)
+                Attach(top, parent);
+            var id = Name(node, top);
+            foreach (var (inner, number) in model.Ids)
+                Ids[$"{id}/{inner}"] = entities[number];
+            Instances.Add((model, id, entities));
+            Follow(node, packed.EntityNodes.Template, visible, true, isRoot: true);
+
+            void Follow(Node node, Node original, bool visible, bool wasVisible, bool isRoot = false)
+            {
+                CheckWiring(node);
+                var numbers = packed.EntityNodes.Numbers;
+                var entity = numbers.TryGetValue(original, out var number) ? entities[number] : default;
+                if (!entity.IsNull)
+                    _entities[node] = entity;
+                if (node is Node3D changed && original is Node3D from)
+                {
+                    if (!isRoot && !entity.IsNull && changed.Transform != from.Transform)
+                        world.Set(entity, PlaceOf(changed.Transform));
+                    visible &= changed.Visible;
+                    wasVisible &= from.Visible;
+                }
+
+                if ((visible != wasVisible && node is not Skeleton3D) || Differs(node, original)) // bones are not seen either way
+                {
+                    if (entity.IsNull || !s_entries.TryGetValue(node.GetType(), out var entry))
+                    {
+                        Problem(node, "was changed in the scene, and has no entity of its own in the model");
+                    }
+                    else
+                    {
+                        CheckProperties(node, entry.Carried);
+                        if (node is AnimationPlayer player && original is AnimationPlayer before && player.Libraries.SequenceEqual(before.Libraries))
+                            _libraries[player] = world.Read<Animator>(entity).Library;
+                        entry.Convert(new NodeConversion(this, node, entity, visible), node);
+                    }
+                }
+
+                var left = original.Children.ToDictionary(static child => child.Name, StringComparer.Ordinal);
+                foreach (var child in node.Children)
+                {
+                    if (left.Remove(child.Name, out var twin) && twin.GetType() == child.GetType())
+                        Follow(child, twin, visible, wasVisible);
+                    else
+                        Convert(child, node is Node3D or Node2D ? entity : default, visible); // added in the scene
+                }
+
+                foreach (var gone in left.Keys)
+                    Problem(node, $"'{gone}' was taken out of the model; hide it instead");
+            }
+        }
+
+        private static bool Differs(Node node, Node original)
+        {
+            foreach (var property in TypeRegistry.GetRequired(node.GetType()).Properties)
+            {
+                if (!s_place.Contains(property.Name) && !property.ValueEquals(node, original))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private string Name(Node node, Entity entity)
+        {
+            var id = node.Name;
+            if (id.Length == 0 || Ids.ContainsKey(id))
+                id = root.GetPathTo(node).Path;
+            Ids[id] = entity;
+            _entities[node] = entity;
+            return id;
+        }
+
+        private void Attach(Entity entity, Entity parent)
+        {
+            world.Add(entity, new Parent(parent));
+            EntitySceneReader.AddGlobalTransform(world, parent);
+            EntitySceneReader.AddGlobalTransform(world, entity);
         }
 
         private Entity Spawn(Node node, ref Entity parent)
@@ -471,6 +611,9 @@ public static class NodeSceneConverter
                     var place = parent.IsNull ? InScene(flat) : flat.Transform;
                     entity = world.Spawn(new LocalTransform2D(place.Origin, place.Rotation, place.Scale, place.Skew));
                     break;
+                case AnimationPlayer when !parent.IsNull && !world.Has<Animator>(parent):
+                    _entities[node] = parent; // what its clips are of, which is what a game looks for
+                    return parent;
                 case Timer or AnimationPlayer:
                     entity = world.Spawn();
                     parent = default;
@@ -480,17 +623,8 @@ public static class NodeSceneConverter
             }
 
             if (!parent.IsNull)
-            {
-                world.Add(entity, new Parent(parent));
-                EntitySceneReader.AddGlobalTransform(world, parent);
-                EntitySceneReader.AddGlobalTransform(world, entity);
-            }
-
-            var id = node.Name;
-            if (id.Length == 0 || Ids.ContainsKey(id))
-                id = root.GetPathTo(node).Path;
-            Ids[id] = entity;
-            _entities[node] = entity;
+                Attach(entity, parent);
+            Name(node, entity);
             return entity;
         }
 

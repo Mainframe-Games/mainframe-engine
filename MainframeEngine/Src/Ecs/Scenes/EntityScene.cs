@@ -29,6 +29,12 @@ public sealed class EntityScene : Resource
     /// <summary>The numbers of the entities in the order of the file.</summary>
     internal int[] Order { get; private set; } = [];
 
+    /// <summary>The scenes and models in it, which its file refers to.</summary>
+    internal List<SceneInstance> Instances { get; private set; } = [];
+
+    /// <summary>The model that this is the entities of, for one that was not read from a <c>.mfscene</c>.</summary>
+    internal PackedScene? Model { get; set; }
+
     /// <summary>
     /// Creates its entities in <paramref name="world"/>, which also gets the <see cref="Environment"/>, if it has one, as its <see cref="SceneEnvironment"/>
     /// resource.
@@ -48,11 +54,16 @@ public sealed class EntityScene : Resource
     /// <param name="world">The world. Components of types without <see cref="ComponentAttribute"/> can be spawned again but not saved.</param>
     /// <param name="ids">Names for some of the entities: for <see cref="SceneEntities.Find"/>, and to read the file by.</param>
     /// <param name="environment">The environment.</param>
-    public static EntityScene FromWorld(World world, IReadOnlyDictionary<string, Entity>? ids = null, SceneEnvironment? environment = null)
+    public static EntityScene FromWorld(World world, IReadOnlyDictionary<string, Entity>? ids = null, SceneEnvironment? environment = null) =>
+        FromWorld(world, ids, environment, [], out _);
+
+    internal static EntityScene FromWorld(
+        World world, IReadOnlyDictionary<string, Entity>? ids, SceneEnvironment? environment, List<(EntityScene Scene, string? Id, Entity[] Entities)> instances, out Dictionary<Entity, int> numbers)
     {
         ArgumentNullException.ThrowIfNull(world);
         var scene = new EntityScene { Environment = environment };
-        scene._prefab = Prefab.Capture(world, out var numbers);
+        scene._prefab = Prefab.Capture(world, out numbers);
+        scene.AddInstances(instances, numbers);
         scene.Order = [.. numbers.OrderBy(static pair => pair.Key.Index).Select(static pair => pair.Value)];
         foreach (var (id, entity) in ids ?? new Dictionary<string, Entity>())
             scene.Ids.Add(id, numbers.TryGetValue(entity, out var number) ? number : throw new ArgumentException($"'{id}' is not alive in the world.", nameof(ids)));
@@ -69,6 +80,8 @@ public sealed class EntityScene : Resource
     public string Save(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
+        if (Model is not null)
+            throw new InvalidOperationException($"'{ResourcePath}' is a model. Spawn it, and save the world it is in with FromWorld.");
         if (!FileExtensions.Matches(path, SceneFormat.SceneExtension))
             throw new ArgumentException($"Scenes are saved as {SceneFormat.SceneExtension}, not '{path}'.", nameof(path));
         var assets = AssetDatabase.Current;
@@ -137,8 +150,22 @@ public sealed class EntityScene : Resource
         _prefab = Prefab.Capture(world, out var numbers);
         Order = [.. reader.Entities.Select(entity => numbers[entity])];
         Ids = reader.Ids.ToDictionary(static pair => pair.Key, pair => numbers[pair.Value], StringComparer.Ordinal);
+        Instances = [];
+        AddInstances(reader.Instances, numbers);
+    }
+
+    private void AddInstances(List<(EntityScene Scene, string? Id, Entity[] Entities)> instances, Dictionary<Entity, int> numbers)
+    {
+        foreach (var (scene, id, entities) in instances)
+            Instances.Add(new SceneInstance(scene, id, Array.ConvertAll(entities, entity => numbers[entity])));
     }
 }
+
+/// <summary>A scene or model within a scene.</summary>
+/// <param name="Scene">What stands there.</param>
+/// <param name="Id">What the file calls it.</param>
+/// <param name="Numbers">The numbers of its entities in the outer prefab, by those in its own.</param>
+internal sealed record SceneInstance(EntityScene Scene, string? Id, int[] Numbers);
 
 /// <summary>The entities that <see cref="EntityScene.Spawn"/> made.</summary>
 public sealed class SceneEntities

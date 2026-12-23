@@ -5,6 +5,10 @@
 A character without nodes is an entity with a [`Skeleton`](#a-skeleton), and entities for its meshes and what it carries.
 ([ADR 0355](../../memory/decisions/0355-skeletons-of-entities.md); [the ECS](../engine/ecs.md))
 
+## From a model
+
+`ResourceLoader.Load<EntityScene>("Assets/Models/hero.glb")` has all of what follows: the skeleton, the skinned meshes, and an `Animator` with the clips on its root ([Models](../assets/entity-scenes.md#models)).
+
 ## A skeleton
 
 ```csharp
@@ -107,7 +111,7 @@ A skinned mesh is bent on the GPU before the frame's passes, like that of a node
 ## In scene files
 
 All of it can be in a [scene of entities](../assets/entity-scenes.md). The `Rig` is a resource like others; bone names are text. `mfe scene upgrade` turns `Skeleton3D`, skinned `MeshInstance3D`s and `BoneAttachment3D` into these components.
-An `AnimationPlayer` becomes an entity with an `Animator`, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. Tracks that an animator does not play, and `BlendTimes`, are reported.
+An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. Tracks that an animator does not play, and `BlendTimes`, are reported.
 
 ## Tests
 
@@ -118,4 +122,3 @@ allocations of twelve characters, compared with the nodes'. `AnimatorTests.cs` c
 
 - IK and procedural walking are still for nodes.
 - An animator plays one clip, or two during a crossfade; there are no layers and no blend trees, as in an `AnimationPlayer`.
-- A model file (`.glb`) does not load as entities yet.
