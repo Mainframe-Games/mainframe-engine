@@ -16,6 +16,7 @@ Each `World3D` has a `RenderWorld` with one entity per `GeometryInstance3D` in i
 |---|---|
 | `RenderInstance` | which node and mesh, the mesh's generation, flags (visible, casts shadows, mirrored, …) |
 | `RenderModel` | the model matrix |
+| `RenderPreviousModel` | the model matrix before the last change, for motion vectors |
 | `RenderBounds` | the world bounds |
 | `RenderRange` | visibility range, level-of-detail bias, largest scale |
 
@@ -50,7 +51,7 @@ flowchart LR
     R["Rows, in slices<br/>of whole chunks"] -->|workers| T["Test: range, frustum,<br/>level of detail"]
     T --> B["Count per batch"]
     B -->|main thread| A["Add up, prepare materials,<br/>give each batch its places"]
-    A -->|workers| W["Write the instances<br/>to their places"]
+    A -->|workers| W["Note each row<br/>in its place"]
 ```
 
 - **A set** (`RenderSet`) is a mesh with the materials it is drawn with, found by content: 100,000 boxes in four materials are
@@ -64,6 +65,24 @@ flowchart LR
   world with one slice (about 2,000 rows) is culled without waking a worker.
 - **Some instances still go one by one** on the main thread: those the columns do not describe (skinned meshes, sprites,
   multimeshes, a game's own range test), blended materials, which sort by depth, and instances fading at the end of their range.
+
+## Writing instances
+
+Culling notes 8 bytes per instance: its row and the decals that reach it. `InstanceWriter` then copies model matrix, object ID
+and decal mask from the columns straight into the mapped instance buffer, on all cores (issue
+[#363](https://github.com/Mainframe-Games/mainframe-engine/issues/363), ADR 0327).
+
+- **It happens as soon as the frame records**, in `RenderServer.SkinMeshes`, before a game's compute or shadow passes run. Rows
+  move when an instance enters or leaves the world, so a view must not refer to them for longer. If that happened anyway
+  (`RenderWorld.RowVersion`), the view draws no meshes that frame.
+- **Motion comes from the columns.** An instance that moved this frame has its last matrix in `RenderPreviousModel`; any other had
+  the one it has now. An instance that just appeared, or whose world was not drawn the frame before, starts at rest.
+- **Instances added one by one** carry their own matrix (`SingleInstance`), because a sprite's faces the view's camera. Nodes
+  that are asked every frame keep their previous matrix themselves (`GeometryInstance3D.Motion`).
+- **Shadow passes** write their instances the same way, while they cull.
+
+The columns are also what GPU-driven rendering ([proposal](../proposals/gpu-driven-rendering.md)) would upload: matrices and
+bounds lie packed per chunk, and each chunk knows when a column last changed.
 
 ## Adding a property the renderer reads
 
@@ -87,10 +106,21 @@ The machine is shared, so single values vary by a few milliseconds. Four shadow 
 them take another 1.9 ms there, 5.0 ms on one core. When everything moves, reading the nodes into the columns is nearly all of
 the time; that goes away when transforms live in the ECS themselves (phase 2).
 
+The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
+
+| | 4-core cloud machine |
+|---|---|
+| Cull and batch a view | 475 µs |
+| the same, all in view | 701 µs |
+| Cull and batch a shadow pass, with its instance data | 295 µs |
+| Write 100,000 instances | 412 µs |
+| the same with previous matrices | 630 µs |
+
 ## Tests
 
 - `RenderExtractionTests.RenderExtractionMatchesNodePath` (render tests): 300 instances of every kind, 12 random changes a frame
   for 240 frames; the instances drawn in the view and in four shadow passes compared every frame.
 - `RenderCullingTests` (unit tests): 9,000 rows on 0, 1, 3 and 7 workers against a plain loop, and the same places on any number.
-- `MeshDrawListBenchmarks`: a view and a shadow pass over 100,000 rows, 0 B.
+- `MeshDrawListBenchmarks`: a view, a shadow pass and writing the instances of 100,000 rows, 0 B.
+- `InstanceWriterTests` (unit tests): 10,000 instances in runs of 1 to 5,001 on 0, 3 and 7 workers, and what counts as motion.
 - `RenderWorldTests` (unit tests): order, reuse of places, what marks a node, leaving the tree while changed.

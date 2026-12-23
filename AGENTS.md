@@ -123,7 +123,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `GeometryInstance3D` of a `World3D` with its model matrix, bounds and ranges in columns; `MeshRenderer.Extract` reads only
   nodes that called `MarkRenderDirty`, so a new property the renderer reads must call it (`ReportsRenderChanges`); `RenderCulling.cs` (#362, ADR 0326) culls the
   rows on the workers for a view or a shadow pass into batches of a `RenderSet` (mesh + materials,
-  `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`
+  `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`;
+  `InstanceWriter.cs` (#363, ADR 0327) writes them from the columns into the instance buffer on the workers
 - Rendering features (G6, `docs/rendering/rendering-features.md`): mesh levels of detail (ADR 0245: `MeshLod` in
   `Rendering/Resources/Mesh.cs`, `Rendering/Meshes/LodSelection.cs`, authored `_LODn` import in
   `Resources/Import/ModelLods.cs`), forward decals (ADR 0246: `Scene/Nodes3D/Decal.cs`, `Rendering/Meshes/DecalSelection.cs`
