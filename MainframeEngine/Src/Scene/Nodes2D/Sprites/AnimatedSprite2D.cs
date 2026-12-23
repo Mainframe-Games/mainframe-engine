@@ -306,80 +306,25 @@ public class AnimatedSprite2D : Node2D
             var count = animation.FrameCount;
             if (count == 0)
                 return;
-            // As Godot, the speed is taken before a frame step: the rest of a step that starts a frame runs at the
-            // previous frame's rate (it only shows with uneven durations and long deltas).
-            var speed = (double)animation.Speed * _speedScale * _customSpeedScale / animation.GetFrameDuration(_frame);
+            var speed = SpriteClock.SpeedOf(animation, _frame, (double)_speedScale * _customSpeedScale);
             if (speed == 0)
                 return;
-            var absSpeed = Math.Abs(speed);
-            var last = count - 1;
-            if (!double.IsNegative(speed))
+            switch (SpriteClock.Turn(animation, ref _frame, ref _frameProgress, double.IsNegative(speed)))
             {
-                if (_frameProgress >= 1f)
-                {
-                    if (_frame >= last)
-                    {
-                        if (animation.Loop)
-                        {
-                            _frame = 0;
-                            AnimationLooped?.Invoke();
-                        }
-                        else
-                        {
-                            _frame = last;
-                            Pause();
-                            AnimationFinished?.Invoke();
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        _frame++;
-                    }
-
-                    _frameProgress = 0f;
+                case SpriteTurn.Finished:
+                    Pause();
+                    AnimationFinished?.Invoke();
+                    return;
+                case SpriteTurn.Looped:
+                    AnimationLooped?.Invoke();
+                    goto case SpriteTurn.Changed;
+                case SpriteTurn.Changed:
                     QueueRedraw();
                     FrameChanged?.Invoke();
-                }
-
-                var toProcess = Math.Min((1.0 - _frameProgress) / absSpeed, remaining);
-                _frameProgress = (float)(_frameProgress + toProcess * absSpeed);
-                remaining -= toProcess;
-            }
-            else
-            {
-                if (_frameProgress <= 0f)
-                {
-                    if (_frame <= 0)
-                    {
-                        if (animation.Loop)
-                        {
-                            _frame = last;
-                            AnimationLooped?.Invoke();
-                        }
-                        else
-                        {
-                            _frame = 0;
-                            Pause();
-                            AnimationFinished?.Invoke();
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        _frame--;
-                    }
-
-                    _frameProgress = 1f;
-                    QueueRedraw();
-                    FrameChanged?.Invoke();
-                }
-
-                var toProcess = Math.Min(_frameProgress / absSpeed, remaining);
-                _frameProgress = (float)(_frameProgress - toProcess * absSpeed);
-                remaining -= toProcess;
+                    break;
             }
 
+            SpriteClock.Pass(ref _frameProgress, ref remaining, speed);
             if (++steps > count)
                 return; // as Godot: a tiny step per iteration must not spin
         }

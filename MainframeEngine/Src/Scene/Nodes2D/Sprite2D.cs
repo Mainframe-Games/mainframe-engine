@@ -145,11 +145,20 @@ public class Sprite2D : Node2D
     /// <summary>Godot's <c>Sprite2D::_get_rects</c>.</summary>
     private void GetRects(out Rect2 src, out Rect2 dst)
     {
-        var baseRect = _regionEnabled ? _regionRect : new Rect2(0, 0, _texture!.Width, _texture.Height);
-        var frameSize = baseRect.Size / new Vector2(_hframes, _vframes);
-        var frameOffset = new Vector2(_frame % _hframes, _frame / _hframes) * frameSize;
-        src = new Rect2(baseRect.Position + frameOffset, frameSize);
-        dst = SpriteRects.Destination(frameSize, _offset, _centered, _flipH, _flipV);
+        src = SourceRect;
+        dst = SpriteRects.Destination(src.Size, _offset, _centered, _flipH, _flipV);
+    }
+
+    /// <summary>The part of the texture that <see cref="Frame"/> shows, in its pixels. Only with a <see cref="Texture"/>.</summary>
+    internal Rect2 SourceRect
+    {
+        get
+        {
+            var baseRect = _regionEnabled ? _regionRect : new Rect2(0, 0, _texture!.Width, _texture.Height);
+            var frameSize = baseRect.Size / new Vector2(_hframes, _vframes);
+            var frameOffset = new Vector2(_frame % _hframes, _frame / _hframes) * frameSize;
+            return new Rect2(baseRect.Position + frameOffset, frameSize);
+        }
     }
 
     private void Set<T>(ref T field, T value)

@@ -56,6 +56,21 @@ public class EntityLightingTests
         Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
     }
 
+    /// <summary>The same in 2D, where the textures of the scenes are made in code, so without the file (ADR 0362).</summary>
+    [Theory]
+    [InlineData("sprite-order", 4, 480)]
+    [InlineData("animated-sprite", 15, 480)]
+    [InlineData("sprite-order", 4, 700)] // the stretch, and the camera's view of another size
+    public void AConvertedCanvasLooksTheSame(string scene, int frame, int width)
+    {
+        string[] size = ["--size", $"{width}x270"];
+        var nodes = Render(scene, frame, [], size);
+        var entities = Render(scene, frame, new Dictionary<string, string> { ["RENDER_ENTITIES"] = "converted" }, size);
+        // The camera of the scene is turned, and the rotations of nodes and entities are multiplied in another order.
+        var result = ImageComparison.Compare(nodes, entities, channelTolerance: 2);
+        Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
+    }
+
     /// <summary>TAA follows the vertices of a character through its motion vectors, which come from the pose of the frame before.</summary>
     [Fact]
     public void CharactersMoveAsTheNodes()

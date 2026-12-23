@@ -180,7 +180,7 @@ Scenes become prefabs: flat lists of entities with component values, written fro
 - **Prefabs** replace `PackedScene.Instantiate()`: a prefab is pre-sorted by archetype, so spawning 10k copies is a bulk chunk copy plus a handle remap, through `Commands`.
 - **Bundles**: today's node types map to component bundles (`MeshInstance3D` = `LocalTransform` + `GlobalTransform` + `MeshRef` + `MaterialRef` + `RenderBounds` + `Visible`). The generator emits each bundle and the converter uses the same table.
 - **Converter**: `mfe scene upgrade` reads format 2 node scenes and writes format 3, using the bundle table, so the Demo and showcase scenes upgrade mechanically. Unknown game node types fail loudly with the type named. Built for the types that have components ([Scenes of entities](../assets/entity-scenes.md#from-nodes)).
-  Run on the Demo, it names what entities still lack before the Demo can be ported and the node tree deleted: sprites, tile maps, a 2D camera and 2D labels ([UI on the screen and in the world](../ui/ui-of-entities.md) is built);
+  Run on the Demo, it names what entities still lack before the Demo can be ported and the node tree deleted: tile maps, drawn shapes, 2D lights and 2D labels ([sprites and the 2D camera](../2d/sprites-of-entities.md) and [UI on the screen and in the world](../ui/ui-of-entities.md) are built);
   ragdolls ([skeletons, clips, IK and walking](../animation/entities.md) and [models](../assets/entity-scenes.md#models) are built); joints; navigation agents with avoidance, regions, grids and links in a scene; multimeshes, Spine, the day and night cycle, the audio listener and adaptive music.
 - **Migrations**: component schemas carry a version and `JsonMigration`s, the same machinery saves use today.
 - **Authoring path**: code-built scenes (`--write-scenes`), `mfe`, the VS Code extension's preview, and agents. No scene editor is planned.
@@ -259,7 +259,6 @@ The biggest risk is a long half-migrated period with two ways to do everything; 
 **Open questions**
 
 - Does a skeleton bone ever need to be its own entity (attachments, per-bone physics), or is `BoneAttachment3D` enough as a component that reads the pose array?
-- Should 2D (Box2D.NET, canvas, tile maps) migrate in the same phases or after 3D?
 - Do networked games need rollback determinism now, which would make system order and fixed-point choices stricter?
 
 **Next step once approved**: an ADR (next free number after 0312) recording the decision, `docs/engine/ecs.md`, and the phase 0 PR stack.

@@ -228,14 +228,10 @@ public sealed class CanvasFrame
 
             VertexCount += src.Length;
 
-            var blend = culled.Material is CanvasItemMaterial cim ? cim.BlendMode : culled.Material is ShaderMaterial sm ? sm.Shader?.BlendMode ?? CanvasBlendMode.Mix : CanvasBlendMode.Mix;
+            var blend = BlendOf(culled.Material);
             if (culled.ClipGroup is { } owner && owner is not CanvasGroup && !ReferenceEquals(owner, culled.Item))
                 blend = CanvasBlendMode.Atop;   // inside a clip-children group: only where the owner drew
-            var lightMask = 0u;
-            if (lights is not null)
-                for (var l = 0; l < lights.Count && lightBase + l < MaxLights; l++)
-                    if (lights[l].Affects(culled.Item.LightMask, culled.Z))
-                        lightMask |= 1u << (lightBase + l);
+            var lightMask = lights is null ? 0u : LightsOf(lights, lightBase, culled.Item.LightMask, culled.Z);
             var indices = list.Indices;
             for (var c = 0; c < commands.Length; c++)
             {
@@ -301,6 +297,39 @@ public sealed class CanvasFrame
             }
         }
     }
+
+    internal static CanvasBlendMode BlendOf(Material? material) => material switch
+    {
+        CanvasItemMaterial item => item.BlendMode,
+        ShaderMaterial { Shader: { } shader } => shader.BlendMode,
+        _ => CanvasBlendMode.Mix,
+    };
+
+    /// <summary>The bits of the <paramref name="lights"/> that light what has a light mask and a z.</summary>
+    internal static uint LightsOf(IReadOnlyList<PointLight2D> lights, int lightBase, uint lightMask, int z)
+    {
+        var mask = 0u;
+        for (var l = 0; l < lights.Count && lightBase + l < MaxLights; l++)
+            if (lights[l].Affects(lightMask, z))
+                mask |= 1u << (lightBase + l);
+        return mask;
+    }
+
+    /// <summary>Makes room for <paramref name="items"/> items that are written from several threads. Returns the first vertex and index.</summary>
+    internal (int Vertex, int Index) Reserve(int vertices, int indices, int items)
+    {
+        var first = (VertexCount, IndexCount);
+        EnsureVertices(VertexCount + vertices);
+        EnsureIndices(IndexCount + indices);
+        VertexCount += vertices;
+        IndexCount += indices;
+        ItemCount += items;
+        return first;
+    }
+
+    internal Span<CanvasVertex> VerticesFrom(int first) => _vertices.AsSpan(first, VertexCount - first);
+
+    internal Span<uint> IndicesFrom(int first) => _indices.AsSpan(first, IndexCount - first);
 
     // The group target is already modulated and lit; the composite only places it (Godot's clip_children material keeps the
     // group's colours under the owner's alpha; the target holds premultiplied owner + clipped children).
