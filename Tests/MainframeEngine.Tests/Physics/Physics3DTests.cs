@@ -3,9 +3,16 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Physics;
 
 /// <summary>Bodies, gravity, layers, signals and lifecycle on the Jitter2-backed 3D server.</summary>
-public sealed class Physics3DTests : IDisposable
+public class Physics3DTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly PhysicsHarness3D _h;
+
+    public Physics3DTests()
+        : this(jolt: false)
+    {
+    }
+
+    protected Physics3DTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
 
     public void Dispose() => _h.Dispose();
 

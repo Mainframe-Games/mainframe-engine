@@ -4,12 +4,21 @@ namespace MainframeEngine.Tests.Physics;
 
 /// <summary>Degenerate data, signal pairing and space lifecycle edge cases (code-review regressions).</summary>
 [Collection(nameof(SerialBox2D))]
-public sealed class PhysicsEdgeCaseTests
+public class PhysicsEdgeCaseTests
 {
+    private readonly bool _jolt;
+
+    public PhysicsEdgeCaseTests()
+        : this(jolt: false)
+    {
+    }
+
+    protected PhysicsEdgeCaseTests(bool jolt) => _jolt = jolt;
+
     [Fact]
     public void DegenerateShapesAreSkippedWithoutBreakingTheStep()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var flat = new StaticBody3D { Name = "Flat" };
         flat.AddChild(new CollisionShape3D { Shape = new ConvexPolygonShape3D { Points = [Vector3.Zero, Vector3.UnitX, Vector3.UnitZ, Vector3.One with { Y = 0 }] } });
         flat.AddChild(new CollisionShape3D { Shape = new BoxShape3D(), Position = new Vector3(5, 0, 0) });
@@ -60,7 +69,7 @@ public sealed class PhysicsEdgeCaseTests
     [Fact]
     public void ExitIsDeliveredWhenTheOtherBodyIsFreedEarlierInTheSameDispatch()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var a = h.AddArea(new Vector3(0, 0, 0), new Vector3(2, 2, 2), "A");
         var b = h.AddArea(new Vector3(0.5f, 0, 0), new Vector3(2, 2, 2), "B");
         var x = h.AddBox(Vector3.Zero, 0.2f, "X");
@@ -82,7 +91,7 @@ public sealed class PhysicsEdgeCaseTests
     [Fact]
     public void TurningContactMonitorOffReportsTheExits()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         h.AddFloor();
         var box = h.AddBox(new Vector3(0, 0.5f, 0));
         box.ContactMonitor = true;
@@ -98,7 +107,7 @@ public sealed class PhysicsEdgeCaseTests
     [Fact]
     public void KinematicBodiesIgnoreAxisLocks()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var body = h.AddBox(Vector3.Zero);
         body.AxisLocks = AxisLock.LinearX;
         body.Mode = RigidBodyMode.Kinematic;
@@ -112,7 +121,7 @@ public sealed class PhysicsEdgeCaseTests
     [Fact]
     public void SpacesAreCreatedMidStepAndReleasedWithTheirViewport()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var area = h.AddArea(Vector3.Zero, new Vector3(4, 4, 4));
         var box = h.AddBox(Vector3.Zero);
         box.GravityScale = 0;
@@ -132,7 +141,7 @@ public sealed class PhysicsEdgeCaseTests
     [Fact]
     public void PhysicsInterpolationCanBeToggledWithoutARebuild()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var box = h.AddBox(new Vector3(0, 100, 0));
         h.Run(5);
         h.Run(1, PhysicsHarness3D.Step * 1.5f); // render pose is between steps now
@@ -150,7 +159,7 @@ public sealed class PhysicsEdgeCaseTests
     [InlineData(1.6f)]
     public void ABodyUnderAParentWrittenEveryFrameFallsLikeAFreeOne(float stepsPerFrame)
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var parent = h.Add(new Node3D { Name = "Parent", Position = new Vector3(20, 0, 0) });
         var carried = new RigidBody3D { Name = "Carried", Position = new Vector3(0, 100, 0) };
         carried.AddChild(new CollisionShape3D { Shape = new BoxShape3D() });
@@ -173,7 +182,7 @@ public sealed class PhysicsEdgeCaseTests
     [InlineData(0.7f)]
     public void ABodyUnderAMovingParentIsCarriedAndKeepsItsOwnMotion(float stepsPerFrame)
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var parent = h.Add(new Node3D { Name = "Parent", Position = new Vector3(20, 0, 0) });
         var carried = new RigidBody3D { Name = "Carried", Position = new Vector3(0, 100, 0) };
         carried.AddChild(new CollisionShape3D { Shape = new BoxShape3D() });
@@ -196,7 +205,7 @@ public sealed class PhysicsEdgeCaseTests
     [Fact]
     public void WritingAnInterpolatedBodyItselfStillTeleportsIt()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var box = h.AddBox(new Vector3(0, 100, 0));
         h.Run(5);
         h.Run(1, PhysicsHarness3D.Step * 1.5f); // the node shows a pose between two steps

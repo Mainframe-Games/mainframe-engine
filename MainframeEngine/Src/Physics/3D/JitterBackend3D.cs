@@ -103,6 +103,10 @@ internal sealed class JitterBackend3D : PhysicsBackend3D
         }
     }
 
+    public override void OnContactMonitorChanged(BodyRecord3D record, float delta)
+    {
+    }
+
     // Godot-style per-second damping → Jitter2's per-step velocity multiplier (1 − d).
     private static float StepDamping(float perSecond, float delta) => Math.Clamp(1f - MathF.Exp(-perSecond * delta), 0f, 1f);
 
@@ -123,7 +127,12 @@ internal sealed class JitterBackend3D : PhysicsBackend3D
             body.SetActivationState(true);
     }
 
-    public override void OnExcluded(BodyRecord3D record) => record.JitterBody!.ClearContactCache();
+    public override void OnExclusionsChanged(BodyRecord3D record, bool grew)
+    {
+        // Resting contacts survive filter changes: drop them so the pair separates now (as layer changes do).
+        if (grew)
+            record.JitterBody!.ClearContactCache();
+    }
 
     private static void WakeTouching(RigidBody body)
     {

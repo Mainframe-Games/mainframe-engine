@@ -1,25 +1,22 @@
 // mfjolt: the C ABI in include/mfjolt.h over Jolt Physics (external/JoltPhysics, compiled into this library).
 #include "mfjolt.h"
 
-#include "job_system.h"
+#include "world.h"
 
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/QuickSort.h>
-#include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
-#include <Jolt/Physics/Body/BodyLock.h>
-#include <Jolt/Physics/Collision/CastResult.h>
-#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/EmptyShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
-#include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/StateRecorder.h>
 #include <Jolt/RegisterTypes.h>
 
@@ -41,17 +38,20 @@
 #endif
 
 using namespace JPH;
+using namespace mfjolt;
 
-static_assert(sizeof(mfjolt_world_desc) == 36 && sizeof(mfjolt_body_desc) == 112 && sizeof(mfjolt_pose) == 64 &&
-				  sizeof(mfjolt_ray) == 28 && sizeof(mfjolt_ray_hit) == 40 && sizeof(mfjolt_part) == 40,
+static_assert(sizeof(mfjolt_world_desc) == 36 && sizeof(mfjolt_body_desc) == 120 && sizeof(mfjolt_pose) == 64 &&
+				  sizeof(mfjolt_ray) == 36 && sizeof(mfjolt_ray_hit) == 48 && sizeof(mfjolt_part) == 40 && sizeof(mfjolt_place) == 28 &&
+				  sizeof(mfjolt_body_settings) == 32 && sizeof(mfjolt_shape_hit) == 48,
 	"the C# structs have these sizes");
 
 namespace
 {
 thread_local char sError[256] = "";
 std::atomic<int64> sAllocated { 0 };
+} // namespace
 
-void Fail(const char *format, ...)
+void mfjolt::Fail(const char *format, ...)
 {
 	va_list args;
 	va_start(args, format);
@@ -59,6 +59,8 @@ void Fail(const char *format, ...)
 	va_end(args);
 }
 
+namespace
+{
 // ── Memory: the platform's allocator, counted ───────────────────────────────
 
 int64 SizeOf(void *block)
@@ -151,30 +153,6 @@ void Initialize()
 	});
 }
 
-// ── Conversions ─────────────────────────────────────────────────────────────
-
-Vec3 In(const mfjolt_float3 &v) { return Vec3(v.x, v.y, v.z); }
-RVec3 InReal(const mfjolt_real3 &v) { return RVec3(v.x, v.y, v.z); }
-mfjolt_float3 Out(Vec3Arg v) { return { v.GetX(), v.GetY(), v.GetZ() }; }
-mfjolt_real3 OutReal(RVec3Arg v) { return { float(v.GetX()), float(v.GetY()), float(v.GetZ()) }; }
-mfjolt_quat Out(QuatArg q) { return { q.GetX(), q.GetY(), q.GetZ(), q.GetW() }; }
-
-bool Finite(const mfjolt_float3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
-bool Finite(const mfjolt_real3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
-
-// A unit quaternion, or false for one that has no direction.
-bool In(const mfjolt_quat &q, Quat &rotation)
-{
-	const Vec4 v(q.x, q.y, q.z, q.w);
-	const float length = v.Length();
-	if (!std::isfinite(length) || length < 1.0e-6f)
-		return false;
-	rotation = Quat(v / length);
-	return true;
-}
-
-const Shape *In(const mfjolt_shape *shape) { return reinterpret_cast<const Shape *>(shape); }
-
 mfjolt_shape *Give(const ShapeSettings::ShapeResult &result)
 {
 	if (result.HasError())
@@ -187,73 +165,6 @@ mfjolt_shape *Give(const ShapeSettings::ShapeResult &result)
 	shape->AddRef();
 	return reinterpret_cast<mfjolt_shape *>(shape);
 }
-
-// ── Layers ──────────────────────────────────────────────────────────────────
-
-// Jolt's object layer is the number of a (layer, mask) pair with the kind of body in the low bits: 32 layers and 32 masks and a kind do not fit in 64 bits.
-enum Kind : uint32 { cStill = 0, cMoving = 1, cSensor = 2, cKinds = 3 };
-
-class Layers final : public BroadPhaseLayerInterface, public ObjectVsBroadPhaseLayerFilter, public ObjectLayerPairFilter
-{
-public:
-	ObjectLayer Find(uint32 layer, uint32 mask, Kind kind)
-	{
-		const uint64 key = uint64(mask) << 32 | layer;
-		auto found = mNumbers.find(key);
-		uint32 number;
-		if (found != mNumbers.end())
-		{
-			number = found->second;
-		}
-		else
-		{
-			number = uint32(mPairs.size());
-			mPairs.push_back({ layer, mask });
-			mNumbers.insert(std::make_pair(key, number));
-		}
-
-		return ObjectLayer(number << 2 | uint32(kind));
-	}
-
-	uint32 LayerOf(ObjectLayer layer) const { return mPairs[layer >> 2].mLayer; }
-
-	uint GetNumBroadPhaseLayers() const override { return cKinds; }
-	BroadPhaseLayer GetBroadPhaseLayer(ObjectLayer layer) const override { return BroadPhaseLayer(BroadPhaseLayer::Type(layer & 3)); }
-#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
-	const char *GetBroadPhaseLayerName(BroadPhaseLayer) const override { return "mfjolt"; }
-#endif
-
-	bool ShouldCollide(ObjectLayer layer, BroadPhaseLayer other) const override { return (layer & 3) != cStill || other != BroadPhaseLayer(BroadPhaseLayer::Type(cStill)); }
-
-	bool ShouldCollide(ObjectLayer first, ObjectLayer second) const override
-	{
-		const Pair &a = mPairs[first >> 2];
-		const Pair &b = mPairs[second >> 2];
-		return ((a.mLayer & b.mMask) | (b.mLayer & a.mMask)) != 0;
-	}
-
-private:
-	struct Pair
-	{
-		uint32 mLayer;
-		uint32 mMask;
-	};
-
-	Array<Pair> mPairs;
-	UnorderedMap<uint64, uint32> mNumbers;
-};
-
-class MaskFilter final : public ObjectLayerFilter
-{
-public:
-	MaskFilter(const Layers &layers, uint32 mask) : mLayers(layers), mMask(mask) { }
-
-	bool ShouldCollide(ObjectLayer layer) const override { return (mLayers.LayerOf(layer) & mMask) != 0; }
-
-private:
-	const Layers &mLayers;
-	uint32 mMask;
-};
 
 // Hashes what Jolt would save, eight bytes at a time.
 class HashRecorder final : public StateRecorder
@@ -294,26 +205,6 @@ private:
 };
 } // namespace
 
-struct mfjolt_world
-{
-	JPH_OVERRIDE_NEW_DELETE
-
-	explicit mfjolt_world(const mfjolt_world_desc &desc) : mTemp(desc.temp_bytes)
-	{
-		mSystem.Init(desc.max_bodies, 0, desc.max_body_pairs, desc.max_contacts, mLayers, mLayers, mLayers);
-		mSystem.SetGravity(In(desc.gravity));
-		PhysicsSettings settings = mSystem.GetPhysicsSettings();
-		settings.mNumVelocitySteps = max(desc.velocity_steps, uint32(2));
-		settings.mNumPositionSteps = max(desc.position_steps, uint32(1));
-		mSystem.SetPhysicsSettings(settings);
-	}
-
-	Layers mLayers; // before the system, which keeps references to it
-	TempAllocatorImplWithMallocFallback mTemp;
-	mfjolt::JobSystem mJobs;
-	PhysicsSystem mSystem;
-};
-
 namespace
 {
 void Write(const Body &body, mfjolt_pose &pose)
@@ -325,6 +216,23 @@ void Write(const Body &body, mfjolt_pose &pose)
 	pose.linear_velocity = Out(moves ? body.GetLinearVelocity() : Vec3::sZero());
 	pose.angular_velocity = Out(moves ? body.GetAngularVelocity() : Vec3::sZero());
 	pose.body = body.GetID().GetIndexAndSequenceNumber();
+}
+
+// All six locked leaves a dynamic body that nothing moves; Jolt takes that as no mass.
+EAllowedDOFs Unlocked(uint32_t locked)
+{
+	static_assert(uint(EAllowedDOFs::TranslationX) == MFJOLT_LOCK_X && uint(EAllowedDOFs::RotationZ) == MFJOLT_LOCK_TURN_Z);
+	return EAllowedDOFs(~locked & uint32_t(EAllowedDOFs::All));
+}
+
+// Gives the body the filter for its group and its excluded bodies, or takes it away when it has neither.
+void SetGroup(mfjolt_world &world, Body &body, uint32_t group)
+{
+	const uint32 index = body.GetID().GetIndex();
+	if (group == 0 && !world.mExclusions->Has(index))
+		body.SetCollisionGroup(CollisionGroup());
+	else
+		body.SetCollisionGroup(CollisionGroup(world.mExclusions, group == 0 ? CollisionGroup::cInvalidGroup : group, index));
 }
 
 bool Convert(mfjolt_world &world, const mfjolt_body_desc &desc, uint32_t index, BodyCreationSettings &settings)
@@ -359,6 +267,11 @@ bool Convert(mfjolt_world &world, const mfjolt_body_desc &desc, uint32_t index, 
 	settings.mLinearDamping = desc.linear_damping;
 	settings.mAngularDamping = desc.angular_damping;
 	settings.mGravityFactor = desc.gravity_factor;
+	settings.mMaxLinearVelocity = 1.0e7f; // Jolt's 500 m/s would hold back a kinematic body that is moved far in one step
+	settings.mMaxAngularVelocity = 1.0e3f;
+	settings.mAllowDynamicOrKinematic = (desc.flags & MFJOLT_BODY_CHANGES_MOTION) != 0;
+	if (motion == EMotionType::Dynamic)
+		settings.mAllowedDOFs = Unlocked(desc.locked_axes);
 	if (motion == EMotionType::Kinematic)
 	{
 		// Never used while it is kinematic, and a triangle mesh has none.
@@ -540,6 +453,29 @@ MFJOLT_API mfjolt_shape *mfjolt_shape_compound(const mfjolt_part *parts, uint32_
 	return Give(settings.Create());
 }
 
+MFJOLT_API mfjolt_shape *mfjolt_shape_centred(const mfjolt_shape *shape)
+{
+	Initialize();
+	if (shape == nullptr)
+	{
+		Fail("no shape");
+		return nullptr;
+	}
+
+	return Give(OffsetCenterOfMassShapeSettings(-In(shape)->GetCenterOfMass(), In(shape)).Create());
+}
+
+MFJOLT_API mfjolt_shape *mfjolt_shape_empty(void)
+{
+	Initialize();
+	return Give(EmptyShapeSettings().Create());
+}
+
+MFJOLT_API int32_t mfjolt_shape_is_concave(const mfjolt_shape *shape)
+{
+	return shape != nullptr && In(shape)->MustBeStatic() ? 1 : 0;
+}
+
 MFJOLT_API void mfjolt_shape_release(mfjolt_shape *shape)
 {
 	if (shape != nullptr)
@@ -604,7 +540,7 @@ MFJOLT_API int32_t mfjolt_bodies_add(mfjolt_world *world, const mfjolt_body_desc
 			break;
 		}
 
-		const Body *body = interface.CreateBody(settings);
+		Body *body = interface.CreateBody(settings);
 		if (body == nullptr)
 		{
 			Fail("the world has room for %u bodies", world->mSystem.GetMaxBodies());
@@ -612,11 +548,17 @@ MFJOLT_API int32_t mfjolt_bodies_add(mfjolt_world *world, const mfjolt_body_desc
 			break;
 		}
 
+		if (descs[i].group != 0)
+			SetGroup(*world, *body, descs[i].group);
+		if ((descs[i].flags & MFJOLT_BODY_REPORTS_TOUCH) != 0)
+			world->mTouches.SetReports(body->GetID(), true);
 		created.push_back(body->GetID());
 	}
 
 	if (result != MFJOLT_OK)
 	{
+		for (const BodyID &id : created)
+			world->mTouches.SetReports(id, false);
 		if (!created.empty())
 			interface.DestroyBodies(created.data(), int(created.size()));
 		return result;
@@ -646,6 +588,12 @@ MFJOLT_API void mfjolt_bodies_remove(mfjolt_world *world, const uint32_t *ids, u
 	found.erase(std::unique(found.begin(), found.end()), found.end());
 	if (found.empty())
 		return;
+	for (const BodyID &id : found)
+	{
+		world->mTouches.SetReports(id, false);
+		world->mExclusions->Set(id.GetIndex(), nullptr, 0);
+	}
+
 	BodyInterface &interface = world->mSystem.GetBodyInterfaceNoLock();
 	interface.RemoveBodies(found.data(), int(found.size()));
 	interface.DestroyBodies(found.data(), int(found.size()));
@@ -661,19 +609,167 @@ MFJOLT_API void mfjolt_optimize(mfjolt_world *world)
 	world->mSystem.OptimizeBroadPhase();
 }
 
+MFJOLT_API void mfjolt_body_set(mfjolt_world *world, uint32_t id, const mfjolt_body_settings *settings)
+{
+	Body *body = world->Find(id);
+	if (body == nullptr)
+		return;
+	body->SetFriction(settings->friction);
+	body->SetRestitution(settings->restitution);
+	world->mTouches.SetReports(body->GetID(), (settings->flags & MFJOLT_BODY_REPORTS_TOUCH) != 0);
+	if (!body->CanBeKinematicOrDynamic())
+		return;
+	const bool sleeps = (settings->flags & MFJOLT_BODY_CAN_SLEEP) != 0;
+	if (sleeps != body->GetAllowSleeping())
+		body->SetAllowSleeping(sleeps);
+	world->mSystem.GetBodyInterfaceNoLock().SetMotionQuality(body->GetID(), (settings->flags & MFJOLT_BODY_CONTINUOUS) != 0 ? EMotionQuality::LinearCast : EMotionQuality::Discrete);
+	MotionProperties &motion = *body->GetMotionPropertiesUnchecked();
+	motion.SetLinearDamping(settings->linear_damping);
+	motion.SetAngularDamping(settings->angular_damping);
+	motion.SetGravityFactor(settings->gravity_factor);
+	if (!body->IsDynamic())
+		return;
+	MassProperties mass;
+	mass.mMass = 1.0f;
+	mass.mInertia = Mat44::sIdentity();
+	if (!body->GetShape()->MustBeStatic()) // else its new shape is still to come
+		mass = body->GetShape()->GetMassProperties();
+	if (settings->mass > 0.0f)
+		mass.ScaleToMass(settings->mass);
+	motion.SetMassProperties(Unlocked(settings->locked_axes), mass);
+}
+
+MFJOLT_API void mfjolt_body_set_motion(mfjolt_world *world, uint32_t id, uint32_t motion)
+{
+	const Body *body = world->Find(id);
+	if (body == nullptr || !body->CanBeKinematicOrDynamic() || motion > MFJOLT_DYNAMIC)
+		return;
+	BodyInterface &interface = world->mSystem.GetBodyInterfaceNoLock();
+	interface.SetMotionType(body->GetID(), motion == MFJOLT_STATIC ? EMotionType::Static : motion == MFJOLT_KINEMATIC ? EMotionType::Kinematic : EMotionType::Dynamic,
+		motion == MFJOLT_STATIC ? EActivation::DontActivate : EActivation::Activate);
+	if (!body->IsSensor())
+		interface.SetObjectLayer(body->GetID(), world->mLayers.OfKind(body->GetObjectLayer(), motion == MFJOLT_STATIC ? cStill : cMoving));
+}
+
+MFJOLT_API int32_t mfjolt_body_set_shape(mfjolt_world *world, uint32_t id, const mfjolt_shape *shape)
+{
+	const Body *body = world->Find(id);
+	if (body == nullptr)
+		return MFJOLT_OK;
+	if (shape == nullptr || (body->IsDynamic() && In(shape)->MustBeStatic()))
+	{
+		Fail("no shape, or one that is only for static and kinematic bodies");
+		return MFJOLT_ERROR_ARGUMENT;
+	}
+
+	world->mSystem.GetBodyInterfaceNoLock().SetShape(body->GetID(), In(shape), false, EActivation::DontActivate);
+	return MFJOLT_OK;
+}
+
+MFJOLT_API void mfjolt_body_set_filter(mfjolt_world *world, uint32_t id, uint32_t layer, uint32_t mask, uint32_t group)
+{
+	Body *body = world->Find(id);
+	if (body == nullptr)
+		return;
+	BodyInterface &interface = world->mSystem.GetBodyInterfaceNoLock();
+	SetGroup(*world, *body, group);
+	interface.SetObjectLayer(body->GetID(), world->mLayers.Find(layer, mask, Kind(body->GetObjectLayer() & 3)));
+	interface.InvalidateContactCache(body->GetID());
+}
+
+MFJOLT_API void mfjolt_body_set_excluded(mfjolt_world *world, uint32_t id, const uint32_t *others, uint32_t count)
+{
+	Body *body = world->Find(id);
+	if (body == nullptr)
+		return;
+	Array<uint32_t> indices;
+	indices.reserve(count);
+	for (uint32_t i = 0; i < count; ++i)
+		indices.push_back(BodyID(others[i]).GetIndex());
+	world->mExclusions->Set(body->GetID().GetIndex(), indices.data(), count);
+	const CollisionGroup::GroupID group = body->GetCollisionGroup().GetGroupID();
+	SetGroup(*world, *body, group == CollisionGroup::cInvalidGroup ? 0 : group);
+	world->mSystem.GetBodyInterfaceNoLock().InvalidateContactCache(body->GetID());
+}
+
+MFJOLT_API void mfjolt_body_set_place(mfjolt_world *world, uint32_t id, const mfjolt_place *place)
+{
+	const Body *body = world->Find(id);
+	Quat rotation;
+	if (body != nullptr && Finite(place->position) && In(place->rotation, rotation))
+		world->mSystem.GetBodyInterfaceNoLock().SetPositionAndRotation(body->GetID(), InReal(place->position), rotation, EActivation::DontActivate);
+}
+
+MFJOLT_API void mfjolt_body_set_velocity(mfjolt_world *world, uint32_t id, const mfjolt_float3 *linear, const mfjolt_float3 *angular)
+{
+	const Body *body = world->Find(id);
+	if (body != nullptr && !body->IsStatic() && Finite(*linear) && Finite(*angular))
+		world->mSystem.GetBodyInterfaceNoLock().SetLinearAndAngularVelocity(body->GetID(), In(*linear), In(*angular));
+}
+
+MFJOLT_API void mfjolt_body_add_force(mfjolt_world *world, uint32_t id, const mfjolt_float3 *force, const mfjolt_real3 *at)
+{
+	const Body *body = world->Find(id);
+	if (body == nullptr || !body->IsDynamic() || !Finite(*force) || (at != nullptr && !Finite(*at)))
+		return;
+	BodyInterface &interface = world->mSystem.GetBodyInterfaceNoLock();
+	if (at != nullptr)
+		interface.AddForce(body->GetID(), In(*force), InReal(*at));
+	else
+		interface.AddForce(body->GetID(), In(*force));
+}
+
+MFJOLT_API void mfjolt_body_add_torque(mfjolt_world *world, uint32_t id, const mfjolt_float3 *torque)
+{
+	const Body *body = world->Find(id);
+	if (body != nullptr && body->IsDynamic() && Finite(*torque))
+		world->mSystem.GetBodyInterfaceNoLock().AddTorque(body->GetID(), In(*torque));
+}
+
+MFJOLT_API void mfjolt_body_add_impulse(mfjolt_world *world, uint32_t id, const mfjolt_float3 *impulse, const mfjolt_real3 *at)
+{
+	const Body *body = world->Find(id);
+	if (body == nullptr || !body->IsDynamic() || !Finite(*impulse) || (at != nullptr && !Finite(*at)))
+		return;
+	BodyInterface &interface = world->mSystem.GetBodyInterfaceNoLock();
+	if (at != nullptr)
+		interface.AddImpulse(body->GetID(), In(*impulse), InReal(*at));
+	else
+		interface.AddImpulse(body->GetID(), In(*impulse));
+}
+
+MFJOLT_API void mfjolt_body_wake(mfjolt_world *world, uint32_t id)
+{
+	Body *body = world->Find(id);
+	if (body == nullptr || body->IsStatic())
+		return;
+	if (body->IsActive())
+		body->ResetSleepTimer();
+	else
+		world->mSystem.GetBodyInterfaceNoLock().ActivateBody(body->GetID());
+}
+
+MFJOLT_API void mfjolt_body_wake_neighbours(mfjolt_world *world, uint32_t id)
+{
+	const Body *body = world->Find(id);
+	if (body == nullptr)
+		return;
+	AABox bounds = body->GetWorldSpaceBounds();
+	bounds.ExpandBy(Vec3::sReplicate(0.05f));
+	world->mSystem.GetBodyInterfaceNoLock().ActivateBodiesInAABox(bounds, {}, {});
+}
+
 MFJOLT_API void mfjolt_move_kinematic(mfjolt_world *world, const mfjolt_pose *targets, uint32_t count, float delta)
 {
 	if (!(delta > 0.0f))
 		return;
-	const BodyLockInterface &bodies = world->mSystem.GetBodyLockInterfaceNoLock();
 	BodyInterface &interface = world->mSystem.GetBodyInterfaceNoLock();
 	for (uint32_t i = 0; i < count; ++i)
 	{
-		const BodyID id(targets[i].body);
-		const Body *body = id.IsInvalid() ? nullptr : bodies.TryGetBody(id);
+		const Body *body = world->Find(targets[i].body);
 		Quat rotation;
 		if (body != nullptr && body->IsKinematic() && Finite(targets[i].position) && In(targets[i].rotation, rotation))
-			interface.MoveKinematic(id, InReal(targets[i].position), rotation, delta);
+			interface.MoveKinematic(body->GetID(), InReal(targets[i].position), rotation, delta);
 	}
 }
 
@@ -691,7 +787,13 @@ MFJOLT_API uint32_t mfjolt_step(mfjolt_world *world, float delta, uint32_t subst
 {
 	uint32_t result = 0;
 	if (delta > 0.0f && std::isfinite(delta))
+	{
+		world->mSystem.SetContactListener(world->mTouches.GetCount() > 0 ? &world->mTouches : nullptr);
 		result = uint32_t(world->mSystem.Update(delta, int(Clamp(substeps, uint32_t(1), uint32_t(64))), &world->mTemp, &world->mJobs));
+		if (world->mTouches.GetCount() > 0)
+			world->mTouches.EndStep(world->mSystem);
+	}
+
 	world->mJobs.End();
 	return result;
 }
@@ -713,11 +815,9 @@ MFJOLT_API uint32_t mfjolt_read_active(const mfjolt_world *world, mfjolt_pose *p
 
 MFJOLT_API void mfjolt_read_poses(const mfjolt_world *world, const uint32_t *ids, mfjolt_pose *poses, uint32_t count)
 {
-	const BodyLockInterface &bodies = world->mSystem.GetBodyLockInterfaceNoLock();
 	for (uint32_t i = 0; i < count; ++i)
 	{
-		const BodyID id(ids[i]);
-		const Body *body = id.IsInvalid() ? nullptr : bodies.TryGetBody(id);
+		const Body *body = world->Find(ids[i]);
 		if (body != nullptr)
 		{
 			Write(*body, poses[i]);
@@ -726,32 +826,6 @@ MFJOLT_API void mfjolt_read_poses(const mfjolt_world *world, const uint32_t *ids
 
 		poses[i] = {};
 		poses[i].body = MFJOLT_NO_BODY;
-	}
-}
-
-MFJOLT_API void mfjolt_cast_rays(const mfjolt_world *world, const mfjolt_ray *rays, mfjolt_ray_hit *hits, uint32_t count)
-{
-	const NarrowPhaseQuery &query = world->mSystem.GetNarrowPhaseQueryNoLock();
-	const BodyLockInterface &bodies = world->mSystem.GetBodyLockInterfaceNoLock();
-	for (uint32_t i = 0; i < count; ++i)
-	{
-		const mfjolt_ray &from = rays[i];
-		mfjolt_ray_hit &hit = hits[i];
-		hit = {};
-		hit.body = MFJOLT_NO_BODY;
-		if (!Finite(from.from) || !Finite(from.along))
-			continue;
-		const RRayCast ray(InReal(from.from), In(from.along));
-		RayCastResult result;
-		if (!query.CastRay(ray, result, { }, MaskFilter(world->mLayers, from.mask)))
-			continue;
-		const Body *body = bodies.TryGetBody(result.mBodyID);
-		const RVec3 position = ray.GetPointOnRay(result.mFraction);
-		hit.body = result.mBodyID.GetIndexAndSequenceNumber();
-		hit.user_data = body->GetUserData();
-		hit.position = OutReal(position);
-		hit.normal = Out(body->GetWorldSpaceSurfaceNormal(result.mSubShapeID2, position));
-		hit.fraction = result.mFraction;
 	}
 }
 

@@ -3,9 +3,16 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Physics;
 
 /// <summary>Raycasts, shape casts, overlaps, MoveAndSlide and interpolation in 3D.</summary>
-public sealed class Physics3DQueryTests : IDisposable
+public class Physics3DQueryTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly PhysicsHarness3D _h;
+
+    public Physics3DQueryTests()
+        : this(jolt: false)
+    {
+    }
+
+    protected Physics3DQueryTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
 
     public void Dispose() => _h.Dispose();
 

@@ -5,7 +5,8 @@ namespace MainframeEngine;
 /// <summary>
 /// The simulation under a <see cref="PhysicsSpace3D"/>: bodies with their shapes, the step, what touches what, and the
 /// queries (ADR 0342). The space keeps the nodes' side (records, pending changes, interpolation, signals) and calls this
-/// for everything a physics library does, so the library can be exchanged: <see cref="JitterBackend3D"/> today.
+/// for everything a physics library does, so the library can be exchanged: <see cref="JitterBackend3D"/>
+/// today, <see cref="JoltBackend3D"/> from J5 on.
 /// </summary>
 /// <remarks>
 /// Bodies are named by their <see cref="BodyRecord3D"/>; a backend keeps its own handles in it. All calls come from the
@@ -34,17 +35,20 @@ internal abstract class PhysicsBackend3D : IDisposable
     /// <summary>Applies the node's gravity scale, damping, CCD, sleeping and axis locks; damping is for steps of <paramref name="delta"/>.</summary>
     public abstract void SetProperties(BodyRecord3D record, float delta);
 
+    /// <summary>The node's contact monitor was turned on or off (<see cref="CollectTouching"/> is only asked for bodies with one).</summary>
+    public abstract void OnContactMonitorChanged(BodyRecord3D record, float delta);
+
     public abstract void SetMaterial(BodyRecord3D record, float friction, float restitution);
 
     /// <summary>The record's layer, mask or group changed: contacts it no longer allows end now, and what touched it wakes.</summary>
     public abstract void OnFilterChanged(BodyRecord3D record);
 
-    /// <summary>The record's <see cref="BodyRecord3D.Excluded"/> grew: contacts it no longer allows end now.</summary>
-    public abstract void OnExcluded(BodyRecord3D record);
+    /// <summary>The record's <see cref="BodyRecord3D.Excluded"/> changed. When it <paramref name="grew"/>, contacts it no longer allows end now.</summary>
+    public abstract void OnExclusionsChanged(BodyRecord3D record, bool grew);
 
     public abstract void GetPose(BodyRecord3D record, out Vector3 position, out Quaternion rotation);
 
-    /// <summary>Moves the body there at once (velocities are kept, and nothing wakes).</summary>
+    /// <summary>Moves the body there at once; its velocities are kept, and it wakes unless it is static.</summary>
     public abstract void SetPose(BodyRecord3D record, Vector3 position, Quaternion rotation);
 
     public abstract Vector3 GetLinearVelocity(BodyRecord3D record);
@@ -85,7 +89,7 @@ internal abstract class PhysicsBackend3D : IDisposable
     /// </summary>
     public abstract int AddShape(BodyRecord3D record, CollisionShape3D owner, Shape3D shape, in Basis linear, Vector3 translation);
 
-    /// <summary>The body's shapes are complete (after <see cref="ClearShapes"/> and the <see cref="AddShape"/> calls).</summary>
+    /// <summary>The record's shapes are complete (after <see cref="ClearShapes"/> and the <see cref="AddShape"/> calls).</summary>
     public abstract void OnShapesAdded(BodyRecord3D record);
 
     /// <summary>
