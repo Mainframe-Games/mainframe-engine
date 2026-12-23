@@ -289,9 +289,9 @@ public sealed unsafe class Hierarchy
                     if (slot == 0)
                         continue;
                     ref var entry = ref _slots[slot];
-                    var hadPlace = entry.Global != null;
+                    var (hadPlace, was2D) = (entry.Global != null, entry.Is2D);
                     Point(ref entry, chunk, row);
-                    if (hadPlace != (entry.Global != null))
+                    if (hadPlace != (entry.Global != null) || was2D != entry.Is2D)
                         AllDirty = true; // its children were placed as roots are, or are now
                 }
             }
@@ -300,12 +300,23 @@ public sealed unsafe class Hierarchy
 
     private static void Point(ref Slot slot, Chunk chunk, int row)
     {
-        var local = chunk.Archetype.ColumnOf(ComponentType<LocalTransform>.Id);
-        var global = chunk.Archetype.ColumnOf(ComponentType<GlobalTransform>.Id);
         slot.Chunk = chunk.Id;
+        slot.Is2D = false;
+        if (Point<LocalTransform, GlobalTransform>(ref slot, chunk, row))
+            return;
+        slot.Is2D = Point<LocalTransform2D, GlobalTransform2D>(ref slot, chunk, row);
+    }
+
+    private static bool Point<TLocal, TGlobal>(ref Slot slot, Chunk chunk, int row)
+        where TLocal : unmanaged
+        where TGlobal : unmanaged
+    {
+        var local = chunk.Archetype.ColumnOf(ComponentType<TLocal>.Id);
+        var global = chunk.Archetype.ColumnOf(ComponentType<TGlobal>.Id);
         var placed = local >= 0 && global >= 0;
-        slot.Local = placed ? (LocalTransform*)(chunk.Data + chunk.Offsets[local]) + row : null;
-        slot.Global = placed ? (GlobalTransform*)(chunk.Data + chunk.Offsets[global]) + row : null;
+        slot.Local = placed ? (TLocal*)(chunk.Data + chunk.Offsets[local]) + row : null;
+        slot.Global = placed ? (TGlobal*)(chunk.Data + chunk.Offsets[global]) + row : null;
+        return placed;
     }
 
     /// <summary>
@@ -415,15 +426,20 @@ public sealed unsafe class Hierarchy
     /// <summary>One entity of the index.</summary>
     internal struct Slot
     {
-        /// <summary>Its local transform; null when it does not have both transforms, and its children are then placed as roots are.</summary>
-        public LocalTransform* Local;
+        /// <summary>
+        /// Its <see cref="LocalTransform"/>, or its <see cref="LocalTransform2D"/> when <see cref="Is2D"/>; null when it does not have both
+        /// transforms of a kind. Its children, or those of the other kind, are then placed as roots are.
+        /// </summary>
+        public void* Local;
 
-        public GlobalTransform* Global;
+        public void* Global;
 
         /// <summary>The slot of its parent, on the level above; 0 for none.</summary>
         public int Parent;
 
         /// <summary>The <see cref="Ecs.Chunk.Id"/> of the chunk its row is in.</summary>
         public int Chunk;
+
+        public bool Is2D;
     }
 }

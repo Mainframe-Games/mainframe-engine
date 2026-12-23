@@ -574,6 +574,56 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "TransformBenchmarks.AllMovedFlat([Workers=-1])",
+      "MeanNs": 196151.406,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.AllMovedFlat([Workers=0])",
+      "MeanNs": 374595.834,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.AllMovedTrees([Workers=-1])",
+      "MeanNs": 181766.049,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.AllMovedTrees([Workers=0])",
+      "MeanNs": 521095.697,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.Attached([Workers=-1])",
+      "MeanNs": 1925572.382,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.Attached([Workers=0])",
+      "MeanNs": 2266670.937,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.NothingMoved([Workers=-1])",
+      "MeanNs": 1870.182,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.NothingMoved([Workers=0])",
+      "MeanNs": 1868.67,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.OneTreeMoved([Workers=-1])",
+      "MeanNs": 2182.848,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.OneTreeMoved([Workers=0])",
+      "MeanNs": 2178.415,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "UiBenchmarks.Relayout500",
       "MeanNs": 187926.266,
       "AllocatedBytes": 0
