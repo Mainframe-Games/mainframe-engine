@@ -216,7 +216,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `Scene/Nodes3D/ProceduralLocomotion3D.cs` (clip-free walking on skeletons and `Node3D` joint rigs: planted, rolling feet,
   `DriveBody`, `MoveTo`, `WriteMask` with clip layers handed over both ways, `LookAt`; `UseJobs` and `Detail`
   (`LocomotionDetail`: Full, Reduced, Far, Off by camera distance); `ApplyImpulse`: staggers, sway, the upper body active through `Simulator`, falls and get-up; `Injure`/`GetInjury`: per-leg injury, limps); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);
-  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
+  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311; on bones solved with the waiting poses, `Skeleton3D.RunWaiting`, ADR 0334); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
   glTF/FBX import (ADR 0208). See `docs/animation/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;

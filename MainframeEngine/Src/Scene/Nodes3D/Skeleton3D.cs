@@ -32,7 +32,10 @@ public class Skeleton3D : Node3D
     private bool _bonesDirty = true;
     private bool _globalDirty = true;
     private bool _updateQueued;
-    private SkeletonPoseQueue? _poseQueue; // an animation player asked for a pose that is not worked out yet
+    private SkeletonPoseQueue? _poseQueue; // something waits to be worked out: a player's pose, IK chains on it, or both
+    private SkeletonPoser? _waitingPoser;
+    private TwoBoneIk3D[] _waitingIk = [];
+    private int _ikCount;
     private readonly List<BoneAttachment3D> _attachments = [];
 
     /// <summary>The bone names (unique; bone tracks and skins find bones by name).</summary>
@@ -270,17 +273,72 @@ public class Skeleton3D : Node3D
     /// <summary><paramref name="poser"/> writes the pose when it is read, or at the end of the frame's process; at once outside a tree.</summary>
     internal void PoseRequested(SkeletonPoser poser)
     {
-        if (_poseQueue is null)
-        {
-            EnsureBones();
-            if (Tree is { } tree)
-                (_poseQueue = SkeletonPoseQueue.Of(tree)).Add(poser);
-        }
-
+        Wait();
+        _waitingPoser = poser;
         PoseChanged();
         if (_poseQueue is null)
-            poser.Run();
+            RunWaiting();
     }
+
+    /// <summary><see cref="BonesVersion"/> with bones assigned just now counted, without finishing a pose that waits.</summary>
+    internal int UpToDateBonesVersion
+    {
+        get
+        {
+            if (_bonesDirty)
+                EnsureBones();
+            return BonesVersion;
+        }
+    }
+
+    /// <summary>IK chains wait to be solved.</summary>
+    internal bool IkWaits => _ikCount > 0;
+
+    /// <summary><paramref name="ik"/> solves its chain on the pose as it is now, when the pose is read (#368); chains go in the order they ask.</summary>
+    internal void IkRequested(TwoBoneIk3D ik)
+    {
+        Wait();
+        if (_ikCount == _waitingIk.Length)
+            Array.Resize(ref _waitingIk, Math.Max(4, _ikCount * 2));
+        _waitingIk[_ikCount++] = ik;
+        PoseChanged();
+        if (_poseQueue is null)
+            RunWaiting();
+    }
+
+    private void Wait()
+    {
+        if (_poseQueue is not null)
+            return;
+        EnsureBones();
+        if (Tree is { } tree)
+            (_poseQueue = SkeletonPoseQueue.Of(tree)).Add(this);
+    }
+
+    /// <summary>Works out what waits. On any thread, while no other uses the skeleton.</summary>
+    internal void RunWaiting()
+    {
+        _waitingPoser?.Run();
+        _waitingPoser = null;
+        for (var i = 0; i < _ikCount; i++)
+            _waitingIk[i].SolveBones(this);
+        Array.Clear(_waitingIk, 0, _ikCount);
+        _ikCount = 0;
+        SolveGlobals();
+    }
+
+    /// <summary>
+    /// The matrices of <paramref name="chain"/>, bones from a root down, each the parent of the next; from <paramref name="first"/>
+    /// on. For a solver on a worker: it checks nothing.
+    /// </summary>
+    internal void SolveChain(ReadOnlySpan<int> chain, int first)
+    {
+        for (var c = first; c < chain.Length; c++)
+            SolveGlobal(chain[c]);
+    }
+
+    /// <summary>A bone's matrix as last solved, whether or not the pose changed since.</summary>
+    internal ref readonly Matrix4x4 SolvedGlobal(int bone) => ref _global[bone];
 
     /// <summary>Has a requested pose worked out now, with all others of the tree.</summary>
     internal void FinishPose() => _poseQueue?.Run();
@@ -331,14 +389,16 @@ public class Skeleton3D : Node3D
     {
         _poseQueue = null;
         _globalDirty = false;
-        var parents = _parents;
         for (var i = 0; i < _names.Length; i++)
-        {
-            var local = Matrix4x4.CreateScale(_poseScale[i]) * Matrix4x4.CreateFromQuaternion(_poseRotation[i]);
-            local.Translation = _posePosition[i];
-            var parent = parents[i];
-            _global[i] = parent >= 0 ? local * _global[parent] : local;
-        }
+            SolveGlobal(i);
+    }
+
+    private void SolveGlobal(int bone)
+    {
+        var local = Matrix4x4.CreateScale(_poseScale[bone]) * Matrix4x4.CreateFromQuaternion(_poseRotation[bone]);
+        local.Translation = _posePosition[bone];
+        var parent = _parents[bone];
+        _global[bone] = parent >= 0 ? local * _global[parent] : local;
     }
 
     // Sizes the pose arrays to the bones (after the bone arrays were assigned) and resets the poses to the rests.
