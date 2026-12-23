@@ -1,11 +1,13 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
 /// Paths (G13, docs/navigation/paths.md): closest-point queries on a ~10 km closed rail baked every 0.2 m (about 50 000
-/// segments): the grid, the hinted query and the full scan they replace; and one tick of 1 000 followers.
+/// segments): the grid, the hinted query and the full scan they replace; and one tick of 1 000 and 10 000 followers, the latter
+/// also as entities (#369).
 /// </summary>
 [MemoryDiagnoser]
 public class PathBenchmarks
@@ -15,6 +17,8 @@ public class PathBenchmarks
     private float[] _hints = null!;
     private Vector3[] _baked = null!;
     private SceneTree _tree = null!;
+    private SceneTree _nodes10k = null!;
+    private SceneTree _entities10k = null!;
     private uint _frame;
 
     [GlobalSetup]
@@ -40,13 +44,28 @@ public class PathBenchmarks
         _baked = _rail.GetBakedPoints().ToArray();
         _rail.GetClosestOffset(Vector3.Zero); // builds the grid
 
-        _tree = new SceneTree(new ServerRegistry());
+        _tree = Followers(1000);
+        _nodes10k = Followers(10_000);
+        _entities10k = new SceneTree(new ServerRegistry());
+        PathFollowers.AddSystems(_entities10k.Schedules);
+        var rail = ResourceHandle.Of(_rail);
+        for (var i = 0; i < 10_000; i++)
+        {
+            _entities10k.World.Spawn(LocalTransform.Identity, default(GlobalTransform),
+                new PathFollower3D(rail, 5 + i % 20) { RotationMode = (PathRotationMode)(i % 5), Progress = i });
+        }
+    }
+
+    private SceneTree Followers(int count)
+    {
+        var tree = new SceneTree(new ServerRegistry());
         var scene = new Node3D { Name = "Scene" };
-        _tree.ChangeScene(scene);
+        tree.ChangeScene(scene);
         var path = new Path3D { Name = "Rail", Curve = _rail };
         scene.AddChild(path);
-        for (var i = 0; i < 1000; i++)
-            path.AddChild(new PathFollow3D { Speed = 5 + i % 20, RotationMode = (PathRotationMode)(i % 5), Progress = i * 10f });
+        for (var i = 0; i < count; i++)
+            path.AddChild(new PathFollow3D { Speed = 5 + i % 20, RotationMode = (PathRotationMode)(i % 5), Progress = i * 10_000f / count });
+        return tree;
     }
 
     [Benchmark]
@@ -86,4 +105,10 @@ public class PathBenchmarks
 
     [Benchmark]
     public void Tick1000Followers() => _tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = ++_frame });
+
+    [Benchmark]
+    public void Tick10kFollowers() => _nodes10k.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = ++_frame });
+
+    [Benchmark]
+    public void Tick10kFollowerEntities() => _entities10k.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = ++_frame });
 }

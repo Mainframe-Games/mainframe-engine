@@ -37,6 +37,7 @@ rotation, baked from the collision shapes. Queries and avoidance allocate nothin
 | `NavigationGrid2D`, `NavigationGridData` | `Nodes2D/` | The grid region node and its baked data resource |
 | `NavigationAgent2D` | `Nodes2D/NavigationAgent2D.cs` | Path following; avoidance settings and `VelocityComputed` |
 | `NavigationObstacle2D` | `Nodes2D/NavigationObstacle2D.cs` | An avoidance obstacle: a radius (moving) and/or a polygon |
+| `AvoidanceAgent2D`, `AvoidanceVelocity2D`, `AvoidanceObstacle2D` | `Avoidance/AvoidanceComponents2D.cs` | Avoidance for ECS entities |
 | `Orca2D`, `AvoidanceSimulation2D` | `Avoidance/` | The ORCA solver (an RVO2 2.0 port, Apache-2.0, `LICENSE-RVO2.txt`) and each map's avoidance step |
 | `INavigationGridBaker`, `NavigationGridBakers`, `GridPhysicsBaker2D`, `TileMapLayerBaker` | `Baking/` | Where a grid's cells come from |
 | `NavigationPolygon`, `NavigationParsedGeometryType`, `NavigationSourceGeometryMode` | `Polygons/NavigationPolygon.cs` | G3.9: a navigation mesh resource (vertices, convex polygons, outlines, bake settings) |
@@ -282,13 +283,39 @@ public sealed class Walker : CharacterBody2D
   radius, at least 8 px; a counting sort into power-of-two buckets; rings of cells outwards until a ring is beyond the
   shrinking range). Polygon edges are culled by each polygon's bounds, then RVO2's rules (edges seen from outside within
   `TimeHorizonObstacles × MaxSpeed + Radius`, nearest first).
-- **Determinism and memory.** Entities are numbered in registration order (agents, then radius obstacles); neighbours
+- **Jobs.** From 384 bodies on, the step solves them on the job workers ([Jobs](../engine/jobs.md)); gathering and the signals stay on
+  the main thread.
+- **Determinism and memory.** Bodies are numbered in registration order (agent nodes, agent entities, then radius obstacles), and an agent
+  reads only what was gathered, so the number of workers changes nothing; neighbours
   sort by distance, then number; dot and cross products are scalar code (no SIMD reductions), and coincident agents are
   moved apart by number before RVO2 would divide by zero. Every buffer belongs to the map and only grows: a steady crowd
   allocates nothing.
 - **Debug draw** (Visible Navigation): an avoiding agent's radius and a quarter second of its safe velocity
   (`NavigationDebugColors.Avoidance`), obstacles' circles and polygons (`NavigationDebugColors.Obstacle`, faded while
   disabled).
+
+### Avoidance of entities
+
+Entities of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) avoid in the same step as the nodes, and nodes and entities make way for
+each other ([ADR 0335](../../memory/decisions/0335-avoidance-on-workers-entities-in-the-same-crowd.md)):
+
+```csharp
+world.Spawn(new LocalTransform2D(place), new AvoidanceAgent2D(radius: 4f, maxSpeed: 120f) { NeighborDistance = 60f },
+    default(AvoidanceVelocity2D), new Goal { Value = there });
+
+[System(Schedule.FixedUpdate)]
+static void Walk(ref LocalTransform2D transform, ref AvoidanceVelocity2D velocity, in Goal goal, Res<ScheduleTime> time)
+{
+    transform.Translation += velocity.Safe * time.Value.Delta;                               // worked out after the last tick
+    velocity.Preferred = (goal.Value - transform.Translation).LimitLength(120f);              // for this one
+}
+```
+
+- `AvoidanceAgent2D` has what an agent node's Avoidance group has, with the same defaults, except that its radius and top speed are always given.
+- `Preferred` holds until it is written again. Zero stands still, and still makes way.
+- `AvoidanceObstacle2D` is a round obstacle; polygon obstacles are `NavigationObstacle2D` nodes.
+- Entities are on the map of the tree's root viewport. One with a `Parent` avoids from its `GlobalTransform2D`, which is from the end of the
+  last frame.
 
 ## Navigation meshes (G3.9)
 
@@ -485,7 +512,7 @@ region.Bake();            // or the inspector's Bake; saved inline or as a .mfre
 
 ## Profiler
 
-Scopes `Navigation sync`, `Navigation query`, `Navigation bake`, `Navigation avoidance`, `Navigation async wait` (G3.10)
+Scopes `Navigation sync`, `Navigation query`, `Navigation bake`, `Navigation avoidance` (its workers: `Navigation avoidance job`), `Navigation async wait` (G3.10)
 and `Navigation debug draw`, plus the server's own
 `NavigationServer2D.FixedStep` and `NavigationServer2D` frame-server scopes ([Profiler](../tools/profiler.md)).
 
@@ -508,7 +535,8 @@ and `Navigation debug draw`, plus the server's own
   arrives without overlap or wall contact, a static polygon is gone round, moving radius and polygon obstacles are
   avoided, two runs are bit-identical, masks and priorities, standing agents, the signal's timing and `MaxSpeed`, and
   without avoidance the pass-through); the allocation gate's second case: **0 bytes** over 300 ticks of 64 avoiding
-  agents on paths with four orbiting radius obstacles, a sliding polygon and the debug draw on.
+  agents on paths with four orbiting radius obstacles, a sliding polygon and the debug draw on. `EntityAvoidanceTests` (#369: two entities,
+  an entity and a node, both kinds of obstacle, an attached entity, 500 entities the same on 0, 1 and 5 workers, 0 bytes).
 - G3.9: `NavigationPolygonBuilderTests` (a square, an L, holes, islands, carved and radius-grown obstructions, merged and
   splitting obstructions, many bridged holes, the baking rectangle, degenerate input, either winding, a star with holes
   against Clipper's own area, deterministic output; every polygon convex), `NavigationMeshQueryTests` (sync, the funnel

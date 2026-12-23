@@ -112,7 +112,7 @@ public sealed class NavigationMap2D
 
     internal List<NavigationObstacle2D> ObstacleList => _obstacles;
 
-    internal AvoidanceSimulation2D? Avoidance => _avoidance;
+    internal AvoidanceSimulation2D Avoidance => _avoidance ??= new AvoidanceSimulation2D();
 
     internal List<NavigationGrid2D> RegionList => _regions;
 
@@ -209,12 +209,13 @@ public sealed class NavigationMap2D
     /// <summary>
     /// G3.7: computes the safe velocity of every avoiding agent that submitted one this tick, then raises their
     /// <see cref="NavigationAgent2D.VelocityComputed"/> in registration order. Called by the server after each fixed step.
+    /// <paramref name="world"/> is the ECS world whose avoiding entities are on this map, null for none.
     /// </summary>
-    internal void StepAvoidance(float delta)
+    internal void StepAvoidance(float delta, Ecs.World? world = null)
     {
-        if (_agents.Count == 0)
+        if (_agents.Count == 0 && world is null)
             return;
-        var any = false;
+        var any = world is not null;
         for (var i = 0; i < _agents.Count && !any; i++)
             any = _agents[i].VelocitySubmitted;
         if (!any)
@@ -225,7 +226,7 @@ public sealed class NavigationMap2D
         }
 
         using var scope = NavigationMarkers.Avoidance.Auto();
-        (_avoidance ??= new AvoidanceSimulation2D()).Step(this, delta);
+        Avoidance.Step(this, world, delta);
     }
 
     internal void Sync()

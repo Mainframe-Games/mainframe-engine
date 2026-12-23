@@ -44,6 +44,9 @@ public sealed partial class SceneTree
 
     internal void OnNodeMoved(Node2D node) => _entities2D!.OnMoved(node);
 
+    /// <summary><see cref="World"/> if it was asked for: reading this does not create it.</summary>
+    internal World? WorldOrNull => _world;
+
     private World CreateWorld()
     {
         ObjectDisposedException.ThrowIf(_shutDown, this);

@@ -229,7 +229,7 @@ public sealed class NavigationAvoidanceTests
 
         Assert.True(closest >= 10f - MoverTolerance, $"closest {closest}"); // a polygon moves without prediction
         Assert.True(Vector2.Distance(body.GlobalPosition, body.Goal) < 1f, $"at {body.GlobalPosition}");
-        Assert.Equal(4, h.Map.Avoidance!.VertexCount);
+        Assert.Equal(4, h.Map.Avoidance.VertexCount);
     }
 
     [Fact]
@@ -290,7 +290,7 @@ public sealed class NavigationAvoidanceTests
         Assert.Equal(0, raised);
         Assert.True(closest >= 20f - Tolerance, $"closest {closest}");
         Assert.True(Vector2.Distance(body.GlobalPosition, body.Goal) < 1f);
-        Assert.Equal(2, h.Map.Avoidance!.EntityCount);
+        Assert.Equal(2, h.Map.Avoidance.BodyCount);
     }
 
     [Fact]

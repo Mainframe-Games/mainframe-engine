@@ -1,10 +1,17 @@
+using System.Numerics;
+
 namespace MainframeEngine;
 
-/// <summary>What one <see cref="PathMotion.Step"/> of a follower's speed movement crossed.</summary>
-internal enum PathStepEvent : byte
+/// <summary>What a follower's step along its path came to.</summary>
+public enum PathStepEvent : byte
 {
+    /// <summary>Nothing: it is on its way, or it stands.</summary>
     None,
+
+    /// <summary>It passed the end, or the start, and went on at the other.</summary>
     Looped,
+
+    /// <summary>It reached an end and stopped or turned back.</summary>
     EndReached,
 }
 
@@ -63,5 +70,34 @@ internal static class PathMotion
 
         atEnd = false;
         return PathStepEvent.None;
+    }
+
+    /// <summary>How a follower stands at <paramref name="offset"/>: <c>-Z</c> along the curve, as <paramref name="mode"/> says.</summary>
+    public static Basis BasisOn(Curve3D curve, float offset, PathRotationMode mode, bool tilted)
+    {
+        var tangent = curve.SampleBakedTangent(offset);
+        var tilt = tilted ? curve.SampleBakedTilt(offset) : 0f;
+        switch (mode)
+        {
+            case PathRotationMode.Y:
+                var flat = new Vector3(tangent.X, 0, tangent.Z);
+                return flat.LengthSquared() > 1e-12f ? Transform3D.BasisLookingAlong(flat, Vector3.UnitY) : Basis.Identity;
+            case PathRotationMode.Oriented when curve.UpVectorEnabled:
+                var z = -tangent;
+                var y = curve.SampleBakedUpVector(offset);
+                return Roll(new Basis(Vector3.Cross(y, z), y, z), tangent, tilt);
+            case PathRotationMode.XYZ or PathRotationMode.Oriented:
+                return Roll(Transform3D.BasisLookingAlong(tangent, Vector3.UnitY), tangent, tilt);
+            default: // None (offsets use the XY frame) and XY
+                return Transform3D.BasisLookingAlong(tangent, Vector3.UnitY);
+        }
+    }
+
+    private static Basis Roll(Basis basis, Vector3 axis, float angle)
+    {
+        if (angle == 0)
+            return basis;
+        var roll = Quaternion.CreateFromAxisAngle(axis, angle);
+        return new Basis(Vector3.Transform(basis.X, roll), Vector3.Transform(basis.Y, roll), basis.Z);
     }
 }

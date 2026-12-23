@@ -132,7 +132,7 @@ public sealed class NavigationAllocationTests
                 Tick();
         });
         Assert.Equal(0, allocated);
-        Assert.True(h.Map.Avoidance!.EntityCount == 68, $"{h.Map.Avoidance.EntityCount} entities");
+        Assert.True(h.Map.Avoidance.BodyCount == 68, $"{h.Map.Avoidance.BodyCount} bodies");
         Assert.Contains(bodies, b => b.Agent.SafeVelocity != Vector2.Zero);
     }
 
