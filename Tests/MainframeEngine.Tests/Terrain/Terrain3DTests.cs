@@ -4,11 +4,21 @@ using MainframeEngine.Tests.Physics;
 namespace MainframeEngine.Tests.Terrain;
 
 /// <summary>A <see cref="Terrain3D"/> in a headless tree with single-threaded physics.</summary>
-public sealed class Terrain3DTests : IDisposable
+public class Terrain3DTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly PhysicsHarness3D _h;
 
-    public void Dispose() => _h.Dispose();
+    public Terrain3DTests() : this(jolt: false)
+    {
+    }
+
+    protected Terrain3DTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
+
+    public void Dispose()
+    {
+        _h.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     private Terrain3D AddTerrain(Vector3 position = default, int size = 32, float spacing = 1f, int chunk = 16)
     {
