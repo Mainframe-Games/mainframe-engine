@@ -455,6 +455,22 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal((new Color(1f, 1f, 1f), false), (world.Read<Sprite>(icon).Color, world.Read<Sprite>(icon).Visible));
         Assert.Equal(new Vector2(10, 20), world.Read<LocalTransform2D>(world.Read<Parent>(icon).Value).Translation);
 
+        root.AddChild(new CanvasModulate { Name = "Night", Color = new Vector4(0.5f, 0.5f, 1f, 1f) });
+        root.AddChild(new CanvasEnvironment { Name = "Look", Contrast = 1.5f });
+        root.AddChild(new Polygon2D { Name = "Hill", Polygon = [new(0, 0), new(9, 9), new(0, 9)], Visible = false });
+        hud.Visible = true;
+        hud.AddChild(new PointLight2D { Name = "Lamp", Texture = picture, Energy = 2f });
+        hud.AddChild(new Label2D { Name = "Score", Text = "Score", Font = Font.FromData(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets/UI/fonts/LatoLatin-Regular.ttf"))), FontColor = Colors.Red });
+        scene = NodeSceneConverter.Convert(root, out problems);
+        Assert.Empty(problems);
+        using var more = new World();
+        level = scene!.Spawn(more);
+        var look = more.Resource<SceneEnvironment>()!.Canvas!;
+        Assert.Equal((new Color(0.5f, 0.5f, 1f), 1.5f), (look.Modulate, look.Contrast));
+        Assert.True(more.Read<Drawing>(level["Hill"]) is { Visible: false, Picture.Value: PolygonDrawing { Polygon.Length: 3 } });
+        Assert.Equal((2f, 4), (more.Read<CanvasLight>(level["Lamp"]).Energy, more.Read<CanvasLight>(level["Lamp"]).Layer));
+        Assert.Equal((Colors.Red, 4), (more.Read<TextLabel>(level["Score"]).Color, more.Read<DrawOrder>(level["Score"]).Layer));
+
         crowd.ClipChildren = ClipChildrenMode.Only;
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
         Assert.Contains("ClipChildren", Assert.Single(problems), StringComparison.Ordinal);

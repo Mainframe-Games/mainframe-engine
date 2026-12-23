@@ -2,8 +2,8 @@
 
 ## Purpose
 
-2D games of systems: pictures, their order, frame animations and the camera without nodes. An entity with a `Sprite` and a `LocalTransform2D` is drawn on the canvas, in pixels with Y down.
-([ADR 0362](../../memory/decisions/0362-sprites-and-the-2d-camera-of-entities.md); the rules are the ones of the [2D canvas](canvas.md))
+2D games of systems: pictures, their order, frame animations, drawings, text, lights and the camera without nodes. An entity with a `Sprite` and a `LocalTransform2D` is drawn on the canvas, in pixels with Y down.
+([ADR 0362](../../memory/decisions/0362-sprites-and-the-2d-camera-of-entities.md), [ADR 0363](../../memory/decisions/0363-drawings-labels-and-lights-on-the-canvas.md); the rules are the ones of the [2D canvas](canvas.md))
 
 ```csharp
 var sheet = ResourceHandle.Of(ResourceLoader.Load<Texture2D>("Assets/Tiles/props.png"));
@@ -19,6 +19,9 @@ world.Spawn(
 | `DrawOrder` | `Layer`, `Z`, `Order` and `Sort`; without one all are 0 |
 | `CanvasLook` | a material, the light mask, filter and repeat, where they are not the usual ones |
 | `SpriteAnimator` | which animation of a `SpriteFrames` plays on the sprite |
+| `Drawing` | a `CanvasDrawing`: shapes, textures and text drawn by code |
+| `TextLabel` | text, with a `LabelStyle` |
+| `CanvasLight` | a light |
 | `CameraView2D` | the camera |
 
 `Sprite.From(node)` and `CameraView2D.From(node)` take the settings of a node over, and `mfe scene upgrade` whole scenes.
@@ -47,6 +50,45 @@ private static void Animate(ref SpriteAnimator animator, ref Sprite sprite, in B
 Another name starts that animation; the same one goes on. `Play` starts one again that is at its end, a negative `Speed` plays backwards, `Paused` holds it, and a write to `Frame` goes there. The engine sets the sprite's texture and region
 from the [`SpriteFrames`](animated-sprites.md), once a frame, before `PostUpdate`. `SpriteAnimationFinished` and `SpriteAnimationLooped` are events.
 
+## Drawings
+
+A `CanvasDrawing` has the `Draw…` methods that a node has in `OnDraw`. Call them on a new one and give it to as many entities as show it:
+
+```csharp
+var dot = new CanvasDrawing();
+dot.DrawCircle(Vector2.Zero, 6f, Colors.Gold, antialiased: true);
+world.Spawn(place, new Drawing(ResourceHandle.Of(dot)));
+```
+
+A drawing that changes or is to be in a scene file is a class, whose exported properties the file holds. `OnDraw` runs when it is first shown and after `QueueRedraw`:
+
+```csharp
+public sealed class Gauge : CanvasDrawing
+{
+    [Export] public float Filled { get; set; } = 1f;
+
+    protected override void OnDraw() => DrawRect(new Rect2(0, 0, 40f * Filled, 4), Colors.Lime);
+}
+```
+
+This is also the way to bring over a node with an `OnDraw`: the method stays as it is. `PolygonDrawing` is the one of a `Polygon2D`. `Drawing.Color` tints and fades a drawing without drawing it again.
+
+## Text
+
+A [`TextLabel`](../ui/labels-of-entities.md) at an entity with a `LocalTransform2D` is on the canvas, in pixels. Its `LabelStyle` can have a shadow there. `Offset` has Y down, and what is only for the 3D world (billboards, depth, exposure) is not used.
+
+## Lights
+
+`CanvasLight` adds the picture of its texture to what is under it, takes it away or mixes it in. It lights one `Layer`, there what shares a bit with its `LightMask` and has a `Z` in its range, nodes too. Eight are drawn in a frame.
+
+## The look of the canvas
+
+`SceneEnvironment.Canvas` is a `CanvasProfile`: `Modulate` tints layer 0 before the lights, for night, and the rest is the post-processing of a `CanvasEnvironment`, up to `MaxLayer`. A scene file has it with its environment.
+
+```csharp
+world.SetResource(new SceneEnvironment { Canvas = new CanvasProfile { Modulate = new Color(0.4f, 0.45f, 0.7f), GlowIntensity = 0.5f } });
+```
+
 ## Camera
 
 `CameraView2D` has what `Camera2D` has: zoom, offset, limits, smoothing, margins to move in. Give it to the player, or to an entity of its own that a system moves. The one with the highest `Priority` that is `Enabled` is seen, and a
@@ -66,17 +108,20 @@ private static void Aim(ref Turret turret, in GlobalTransform2D place, Res<Input
 
 `EntityCanvas` goes over the chunks on the workers once a frame, keeps what is on the screen, sorts it with a radix sort and has the workers write the vertices into the `CanvasFrame` that nodes use too. Sprites after each other with the
 same texture, look and lights are one draw, so a sheet for all of a crowd is worth it. A `CanvasModulate` and the `PointLight2D`s of the tree work on them. A `ShaderMaterial` works as on a node, but one with a vertex function costs a
-draw for each sprite. `CameraScroll2D` and `SpriteClock` have the maths of camera and animation, for nodes and entities.
+draw for each sprite. Drawings and labels keep their vertices and are copied; only a new text is laid out again. `CameraScroll2D` and `SpriteClock` have the maths of camera and animation, for nodes and entities.
 
 `SpriteBenchmarks`: a frame of 10,000 moving sprites sorted by height, as entities and as nodes, and of 100,000 with a tenth on the screen. All allocate nothing.
 
 ## Tests
 
 `SpriteTests.cs`: the vertices of the node, the order with parts and among nodes, layers, culling, batches, 20,000 on the workers, cameras and animations step by step beside the node's, `CanvasView`, a scene file, 0 B.
+`CanvasDrawingTests.cs`: drawings, polygons, labels and lights against the nodes, when `OnDraw` runs, the look, a scene file, 0 B.
 `NodeSceneConverterTests` has the converter, and `EntityLightingTests.AConvertedCanvasLooksTheSame` compares pictures with the nodes'.
 
 ## Known limits
 
 - Colour, visibility, z and material are an entity's own. It does not take them from its `Parent`, as a node does; the converter works them out.
 - Only the canvas of the tree's root viewport shows entities. No picture is clipped by another one, and a layer does not follow the camera at its own pace.
-- Drawn shapes, tile maps, labels, particles and lights in 2D are still nodes.
+- Several labels, drawings or lights need an entity each. An entity with a sprite, a drawing and a label shows them in that order.
+- A polygon does not follow a skeleton, and `CanvasProfile.Modulate` is for layer 0 only.
+- Tile maps and particles in 2D are still nodes.

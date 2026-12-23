@@ -77,6 +77,11 @@ public sealed class SceneEnvironment : Resource, IRenderResourceOwner
     [Export]
     public CameraAttributesPractical? CameraAttributes { get; set; }
 
+    /// <summary>How the 2D canvas looks: its tint and its post-processing. Read from the resource of a world, not from a <see cref="WorldEnvironment"/> node.</summary>
+    [ExportGroup("Canvas")]
+    [Export]
+    public CanvasProfile? Canvas { get; set; }
+
     /// <summary>World direction the wind blows towards (normalized when packed). Foliage, grass and water read it.</summary>
     [ExportGroup("Wind")]
     [Export]

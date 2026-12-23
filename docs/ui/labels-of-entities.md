@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Text in the 3D world without a node: a sign, a name over a head, the damage of a hit. An entity with a `TextLabel` and a place shows it, thousands of them in a few draws.
+Text without a node, in the 3D world and on the [2D canvas](../2d/sprites-of-entities.md#text): a sign, a name over a head, the damage of a hit. An entity with a `TextLabel` and a place shows it, thousands of them in a few draws.
 ([ADR 0361](../../memory/decisions/0361-labels-markers-and-panels-of-entities.md); the settings are those of [`Label3D`](world-space-ui.md))
 
 ```csharp
@@ -12,7 +12,7 @@ world.Spawn(place, new TextLabel("The Rusty Anchor", sign) { Color = new Color(1
 
 - `Text` is shown translated, and `mf-l10n` finds it in scene files.
 - `LabelStyle` is what labels share: font, size, outline, wrapping, alignment, billboard, depth. Change it, and every label with it changes.
-- `Color` is the entity's own. Its alpha fades the outline too, and at 0 nothing is drawn.
+- `Color` is the entity's own. Its alpha fades the outline too, and at 0 nothing is drawn. `Visible` hides it.
 - A `VisibilityRange` on the entity hides it from afar.
 
 ## Text from systems
@@ -45,4 +45,4 @@ label. It lays them out again only when the text, the style or the locale is ano
 ## Known limits
 
 - No light falls on them and they cast no shadow, which a `Label3D` with `Shaded` or `AlphaCut` can have.
-- Labels in 2D are still nodes.
+- `ShadowColor` is for the canvas only.
