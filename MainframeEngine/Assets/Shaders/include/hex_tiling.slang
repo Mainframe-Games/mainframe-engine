@@ -36,12 +36,22 @@ struct HexTiling
     float3 w;
 };
 
-HexTiling hexTiling(float2 uv)
+// Skews into a grid of equilateral triangles.
+float2 hexSkew(float2 st)
+{
+    return float2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+}
+
+//   uv:       relative to the render origin (render-origin.md)
+//   origin:   the render origin's own UV: only the hashes need its whole part
+//   fraction: the same modulo 1, exactly (renderOriginTurns), for the textures
+HexTiling hexTiling(float2 uv, float2 origin, float2 fraction)
 {
     const float kScale = 3.4641016; // 2√3: hex cells about a third of a texture repeat
-    const float2 st = uv * kScale;
-    // Skew into a grid of equilateral triangles.
-    float2 skewed = float2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+    float2 originCell = hexSkew(origin * kScale);
+    float2 originBase = floor(originCell);
+    float2 originPart = originCell - originBase;
+    float2 skewed = hexSkew(uv * kScale) + originPart;
     int2 base = int2(floor(skewed));
     float3 t = float3(frac(skewed), 0.0);
     t.z = 1.0 - t.x - t.y;
@@ -52,13 +62,14 @@ HexTiling hexTiling(float2 uv)
     int2 v[3] = { base + int2(int(s), int(s)), base + int2(int(s), 1 - int(s)), base + int2(1 - int(s), int(s)) };
     for (int k = 0; k < 3; k++)
     {
-        float3 r = hash3(v[k]);
+        float3 r = hash3(v[k] + int2(originBase));
         float angle = (r.z - 0.5) * 2.0 * PI;
         float sn = sin(angle);
         float cs = cos(angle);
         // The vertex's centre back in UV space (inverse skew, then unscale).
-        float2 centre = float2(float(v[k].x) + 0.5 * float(v[k].y), float(v[k].y) * 0.8660254) / kScale;
-        h.uv[k] = rotate2(uv - centre, sn, cs) + centre + r.xy;
+        float2 corner = float2(v[k]) - originPart;
+        float2 centre = float2(corner.x + 0.5 * corner.y, corner.y * 0.8660254) / kScale;
+        h.uv[k] = rotate2(uv - centre, sn, cs) + centre + fraction + r.xy;
         h.rotation[k] = float2(sn, cs);
     }
     return h;

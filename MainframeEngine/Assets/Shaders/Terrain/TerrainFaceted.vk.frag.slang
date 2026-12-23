@@ -91,7 +91,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
         float width = max(material.emission.x, 0.01);
         float angle = material.emission.y;
         float2 dir = float2(cos(angle), sin(angle));
-        float x = dot(P.xz, dir) / width;
+        float x = dot(P.xz, dir) / width + 2.0 * renderOriginTurns(dir / (2.0 * width)); // stripes repeat every 2
         float footprint = abs(dot(dPdx.xz, dir)) + abs(dot(dPdy.xz, dir)); // stripe units per pixel × width
         float s = filteredStripe(x, footprint / width);
         albedo = lerp(albedo, stripe.rgb, s);

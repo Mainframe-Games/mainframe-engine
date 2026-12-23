@@ -146,7 +146,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         (_depthFormat, _linearDepthFiltering) = ChooseDepthFormat(ctx);
 
         ctx.Vk.GetPhysicalDeviceProperties(ctx.PhysicalDevice, out var props);
-        _vpRing = new UniformRing((ulong)sizeof(Matrix4x4), MaxShadowPasses, IVulkanContext.MaxFramesInFlight,
+        _vpRing = new UniformRing((ulong)sizeof(PassUniforms), MaxShadowPasses, IVulkanContext.MaxFramesInFlight,
             props.Limits.MinUniformBufferOffsetAlignment);
         MaxImageSize = (int)Math.Min(props.Limits.MaxImageDimension2D, props.Limits.MaxFramebufferWidth);
 
@@ -545,11 +545,15 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     /// <summary>The light view-projection stored for one pass (test hook: reads the mapped ring).</summary>
     internal Matrix4x4 ReadPassMatrix(int frameSlot, int pass) => *(Matrix4x4*)(_vpMapped + (nint)_vpRing.Offset(frameSlot, pass));
 
+    // Set 0 of the casters. Most read only the matrix; the foliage ones also need to know where in the world they are, for the wind.
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct PassUniforms(Matrix4x4 ViewProjection, Vector4 RenderOrigin);
+
     private void RecordPass<TState>(CommandBuffer cb, int frameSlot, in ShadowPass pass, TState state, ShadowCasterDraw<TState> draw)
     {
         var vk = _ctx.Vk;
         var offset = _vpRing.Offset(frameSlot, pass.Index);
-        *(Matrix4x4*)(_vpMapped + (nint)offset) = pass.ViewProjection;
+        *(PassUniforms*)(_vpMapped + (nint)offset) = new PassUniforms(pass.ViewProjection, new Vector4(pass.Origin, 0f));
 
         // Standard viewport (no Y flip): the shaders map NDC to UV with xy · 0.5 + 0.5.
         var viewport = new Viewport { X = pass.X, Y = pass.Y, Width = pass.Size, Height = pass.Size, MinDepth = 0f, MaxDepth = 1f };
@@ -1019,7 +1023,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         _vpMapped = _vpBuffer.MappedPointer;
         _vpBuffer.MappedSpan.Clear();
 
-        // Binding 0 = dynamic UBO (vertex stage): one matrix per sub-pass, selected by the dynamic offset.
+        // Binding 0 = dynamic UBO (vertex stage): one PassUniforms per sub-pass, selected by the dynamic offset.
         var binding = new DescriptorSetLayoutBinding
         {
             Binding = 0,
@@ -1055,7 +1059,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         };
         vk.AllocateDescriptorSets(device, in allocInfo, out _vpSet).Check("vkAllocateDescriptorSets (light VP)");
 
-        var bufferInfo = _vpBuffer.Descriptor(0, (ulong)sizeof(Matrix4x4));
+        var bufferInfo = _vpBuffer.Descriptor(0, (ulong)sizeof(PassUniforms));
         var write = new WriteDescriptorSet
         {
             SType = StructureType.WriteDescriptorSet,

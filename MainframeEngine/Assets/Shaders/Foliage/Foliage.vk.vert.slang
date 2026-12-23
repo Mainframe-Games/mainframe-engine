@@ -51,7 +51,7 @@ VsOut main(VsIn input)
     float4x4 model = float4x4(input.inModel0, input.inModel1, input.inModel2, input.inModel3);
     float4 worldPos = mul(float4(input.inPosition, 1.0), model);
     worldPos.xyz = windPosition(worldPos.xyz, model, input.inCustom0, input.inCustom1, input.inCustom2, input.inUV, frame.wind,
-                                frame.windParams, frame.clip.z, foliageWindStrength(), foliageBranchBend(), foliageTrunkSway());
+                                frame.windParams, frame.clip.z, foliageWindStrength(), foliageBranchBend(), foliageTrunkSway(), frame.renderOrigin.xyz);
 
     float3x3 m = (float3x3)model;
     float3x3 cofactor = float3x3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1]));
@@ -60,7 +60,7 @@ VsOut main(VsIn input)
     o.outWorldPos = worldPos.xyz;
     o.outNormal = mul(input.inNormal, cofactor) * (det < 0.0 ? -1.0 : 1.0);
     o.outUV = input.inUV;
-    o.outColor = float4(srgbToLinear(input.inColor.rgb) * instanceTint(input.inModel3.xyz), input.inColor.a); // ADR 0175
+    o.outColor = float4(srgbToLinear(input.inColor.rgb) * instanceTint(originToWorld(input.inModel3.xyz)), input.inColor.a); // ADR 0175
     o.outAo = input.inCustom0.w > 0.0 ? saturate(input.inCustom0.w) : 1.0; // 0: no AO data (missing stream)
     o.outInstance = float2(distance, worldPos.y - input.inModel3.y);
     o.position = mul(worldPos, frame.viewProjection);

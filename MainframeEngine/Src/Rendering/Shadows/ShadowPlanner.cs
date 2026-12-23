@@ -540,7 +540,7 @@ internal sealed class ShadowPlanner
             }
 
             var pullback = ShadowMath.CasterPullback(rotation, casterBounds, center, radius, MinCasterPullback, MaxCasterPullback);
-            var viewProjection = ShadowMath.SphereLightMatrix(rotation, center, radius, resolution, pullback, StableCascades, out var texel);
+            var viewProjection = ShadowMath.SphereLightMatrix(rotation, center, radius, resolution, pullback, StableCascades, _origin, out var texel);
             var mapData = new ShadowMapData
             {
                 ViewProjection = viewProjection,
@@ -704,7 +704,7 @@ internal sealed class ShadowPlanner
             }
 
             var pullback = ShadowMath.CasterPullback(rotation, casterBounds, center, radius, MinCasterPullback, MaxCasterPullback);
-            viewProjection = ShadowMath.SphereLightMatrix(rotation, center, radius, tile.Size, pullback, StableCascades, out var texel);
+            viewProjection = ShadowMath.SphereLightMatrix(rotation, center, radius, tile.Size, pullback, StableCascades, _origin, out var texel);
             // y < 0: orthographic, shadowed up to the view distance −y (faded over its last tenth, like the cascades).
             parameters = new Vector4(texel, haveCamera ? -Math.Max(distance, 1e-3f) : 0f, light.ShadowBias, light.ShadowNormalBias);
         }

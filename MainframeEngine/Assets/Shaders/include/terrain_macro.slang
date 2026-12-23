@@ -94,7 +94,8 @@ float terrainBlendNoise(float3 p)
 float terrainBlendFactor(float3 P, float3 N, float ground, float strength, float height)
 {
     float above = P.y - ground;
-    float noise = terrainBlendNoise(P * 3.1) * 0.65 + terrainBlendNoise(P * 9.7 + 13.0) * 0.35;
+    float3 p = originToWorld(P);
+    float noise = terrainBlendNoise(p * 3.1) * 0.65 + terrainBlendNoise(p * 9.7 + 13.0) * 0.35;
     float edge = height * (1.0 + 0.35 * saturate(N.y)) + (noise - 0.5) * 1.2 * height;
     return strength * (1.0 - smoothstep(0.0, max(edge, 1e-3), above));
 }

@@ -101,7 +101,7 @@ function returns before its tap):
 | Row | Contents |
 |---|---|
 | `cloudLayer` | base height, thickness, coverage, density |
-| `cloudField` | drift offset xy (wrapped), 1 / scale, shadow strength |
+| `cloudField` | drift offset xy (wrapped, relative to the [render origin](render-origin.md)), 1 / scale, shadow strength |
 | `cloudSun` | the sun's illuminance at the clouds (rgb: `SkyIlluminance` through the atmosphere to the layer's middle, `ResolvePhysicalSun`); w = 1 when the Volumetric tier draws the clouds |
 | `cloudSunDirection` | xyz towards the sun |
 | `cloudMoon` | `Sky.CloudMoonIlluminance` (rgb) |

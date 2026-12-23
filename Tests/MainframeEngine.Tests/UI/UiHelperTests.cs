@@ -122,7 +122,8 @@ public sealed class UiHelperTests
             File.WriteAllText(Path.Combine(dir, "x.rcss"), "p {}");
 
             var kind = UiReloadKind.None;
-            var deadline = DateTime.UtcNow.AddSeconds(5);
+            // The event arrives on the thread pool, which the tests running beside this one can keep busy for seconds.
+            var deadline = DateTime.UtcNow.AddSeconds(30);
             while (DateTime.UtcNow < deadline && !reload.TryTake(out kind))
                 Thread.Sleep(20);
             Assert.Equal(UiReloadKind.StyleSheets, kind);

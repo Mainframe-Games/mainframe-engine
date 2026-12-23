@@ -89,6 +89,10 @@ public abstract class RenderTestGame : Engine
             render.ForceProjectionJitter = _host.Jitter;
             if (_host.VelocityView)
                 render.DebugView = RenderDebugView.Velocity;
+            // RENDER_ORIGIN=1024,-2048 runs any render test with that render origin (docs/rendering/render-origin.md#tests).
+            if (System.Environment.GetEnvironmentVariable("RENDER_ORIGIN")?.Split(',') is [var x, var z])
+                render.ForcedOrigin = new System.Numerics.Vector3(float.Parse(x, System.Globalization.CultureInfo.InvariantCulture), 0f,
+                    float.Parse(z, System.Globalization.CultureInfo.InvariantCulture));
         }
 
         if (_host.AntiAliasing is { } antiAliasing)

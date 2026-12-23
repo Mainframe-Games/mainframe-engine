@@ -63,7 +63,7 @@ handedness comes in. After the sixth face the capture cube gets its mip chain (b
 (`Sky/SkyPrefilter.vk.frag`, `SkyRadiance.BakePush`) writes the probe's cube, all six mips. The old capture shows until
 then; a capture takes six frames.
 
-**The data.** `FrameData` (1248 bytes) ends with `reflectionProbeInfo` (x = probes, y = the mask of box-projected ones)
+**The data.** `FrameData` (1264 bytes) has `reflectionProbeInfo` (x = probes, y = the mask of box-projected ones)
 and three rows per probe (`ReflectionProbeRows`): box min and cube index, box max and blend distance, capture position
 and intensity. `ReflectionProbePacking.Pack` sorts the captured, visible probes by box volume (insertion sort, no
 allocation) once per frame per world; `FrameContext.WriteCamera` copies them into every view of the world.

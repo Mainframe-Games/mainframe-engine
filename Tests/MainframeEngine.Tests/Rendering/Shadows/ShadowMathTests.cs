@@ -230,6 +230,21 @@ public sealed class ShadowMathTests
             "an unsnapped map moves by fractions of a texel");
     }
 
+    /// <summary>#440: when the render origin moves, a shadow's edge does not.</summary>
+    [Fact]
+    public void ARenderOriginLeavesTheTexelsWhereTheyAre()
+    {
+        var rotation = ShadowMath.LightRotation(SunDirection);
+        var origin = new Vector3(1024f, 0f, -2048f);
+        var center = new Vector3(1230.5f, 2f, -1900.25f);
+        var point = center + new Vector3(1.25f, 0.5f, -2.25f);
+
+        var without = TexelCoordinate(ShadowMath.SphereLightMatrix(rotation, center, 8f, 256, 10f, true, out _), point, 256);
+        var with = TexelCoordinate(ShadowMath.SphereLightMatrix(rotation, center - origin, 8f, 256, 10f, true, origin, out _), point - origin, 256);
+
+        Assert.True(Vector2.Distance(without, with) < 0.02f, $"{without} moved to {with}");
+    }
+
     private static Vector2 TexelCoordinate(in Matrix4x4 matrix, Vector3 world, int resolution)
     {
         var clip = Vector4.Transform(new Vector4(world, 1f), matrix);

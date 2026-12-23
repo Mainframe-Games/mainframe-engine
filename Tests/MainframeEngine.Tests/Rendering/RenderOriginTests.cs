@@ -48,7 +48,8 @@ public sealed class RenderOriginTests
     [Fact]
     public void ShadowsFarOutArePlannedLikeShadowsAtHome()
     {
-        var (home, far) = (new ShadowPlanner(), new ShadowPlanner());
+        // Unsnapped: the grid the cascades snap to is fixed in the world, so it lies differently under each place.
+        var (home, far) = (new ShadowPlanner { StableCascades = false }, new ShadowPlanner { StableCascades = false });
         home.Plan(Lights(Vector3.Zero), Camera(Vector3.Zero), Casters(Vector3.Zero));
         far.Plan(Lights(Far), Camera(Far), Casters(Far), Far);
 

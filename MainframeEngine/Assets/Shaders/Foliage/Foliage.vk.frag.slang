@@ -61,7 +61,7 @@ float mossMask(float3 N, float3 worldPos, float height)
     float coverage = material.foliage2.x;
     if (coverage <= 0.0)
         return 0.0;
-    float3 p = worldPos * material.foliage2.w;
+    float3 p = originToWorld(worldPos) * material.foliage2.w;
     float noise = 0.65 * simplex3(p) + 0.35 * simplex3(p * 2.7 + 17.0);
     float ground = 0.8 * saturate(1.0 - height / 2.2);
     float x = N.y + 0.7 * noise + ground * ground * (3.0 - 2.0 * ground);
@@ -112,7 +112,7 @@ float4 main(FsIn input, bool frontFacing : SV_IsFrontFace, float4 fragCoord : SV
         if (moss > 0.0)
         {
             // The bark's relief shows through: the moss is darker in its cracks.
-            float tone = 0.8 + 0.4 * (0.5 + 0.5 * simplex3(input.inWorldPos * material.foliage2.w * 4.7));
+            float tone = 0.8 + 0.4 * (0.5 + 0.5 * simplex3(originToWorld(input.inWorldPos) * material.foliage2.w * 4.7));
             float relief = 0.55 + 0.9 * saturate(dot(albedo.rgb, float3(0.2126, 0.7152, 0.0722)) * 3.0);
             albedo.rgb = lerp(albedo.rgb, material.foliage3.rgb * tone * relief, moss);
             orm.y = lerp(orm.y, 1.0, moss);

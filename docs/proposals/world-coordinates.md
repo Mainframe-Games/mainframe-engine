@@ -95,11 +95,10 @@ fog along a ray, distances) need no change.
 Some shaders use a position as a pattern coordinate: foliage wind, ocean waves, clouds, hex tiling, water noise, world-space
 UVs and the analytic grid. With a moving origin the pattern would jump.
 
-- **Each pattern gets a phase from the CPU.** The CPU computes `origin mod period` in double precision (integers for the
-  cells) and the shader adds it. For a wave the phase is `dot(k, origin) mod 2π`; for a texture, the origin modulo the
-  tile size.
-- **A noise without a period gets one.** Its lattice wraps at a power of two. Foliage wind already repeats every 289 lattice
-  cells and clouds every field period.
+- **The shaders work out the phase** from the origin in the frame block ([render origin](../rendering/render-origin.md#patterns)).
+  The plan was for the CPU to do it, but the periods belong to materials, and splitting the product keeps it exact in floats.
+- **A noise without a period** gets the position in the world back, which is good to 4 mm at 50 km: too little to see in noise
+  that spans metres.
 - **Heights stay absolute.** Fog, clouds and water level compare Y with a world height, so the CPU subtracts the origin's Y
   from those parameters.
 - **Game shaders** that compute a world position, through the model matrix or `invViewMatrix`, get one relative to the
@@ -123,7 +122,8 @@ UVs and the analytic grid. With a moving origin the pattern would jump.
 
 1. **ECS phase 1:** `WorldCell`, `WorldPosition`, the group key in render chunks, and the render origin in extraction. All
    entities come from nodes and are in cell 0 of their world, so output is unchanged.
-2. **ECS phase 2:** the transform components above, root normalisation, `GlobalWorldPosition`, and bulk prefab spawning.
+2. **ECS phase 2:** the transform components above, root normalisation, `GlobalWorldPosition`, and bulk prefab spawning. Measured on
+   the M5: 100,000 entities spawned and removed in 0.7 ms (one copy) to 1.2 ms (100,000 copies of one), 0 B.
 3. **With phase 2, one PR each:** the kept GPU state and the pattern phases. The 50 km render test gates the end.
 4. Physics origins with Jolt; cell files, saves and snapshots with streaming.
 

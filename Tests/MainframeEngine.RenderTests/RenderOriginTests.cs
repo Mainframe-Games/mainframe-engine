@@ -23,6 +23,41 @@ public class RenderOriginTests
     public void MovingTheRenderOriginChangesNothing() =>
         AssertSame(Render("render-origin-taa", RenderOriginCase.PassingWithoutOrigin), Render("render-origin-taa", RenderOriginCase.Passing), 0.3);
 
+    /// <summary>
+    /// Whole scenes with an origin forced on them, against the same without one. What does not subtract the origin is gone or somewhere
+    /// else, and a pattern that is not fixed to the world (waves, wind, clouds, fog, terrain textures) has shifted.
+    /// </summary>
+    [Theory]
+    [InlineData("forest-mini", 60, 1.0)] // 0.495 % on MoltenVK, leaf edges; splat terrain, trees and grass in the wind, a river, fog, probes, TAAU
+    [InlineData("tree-forest-g8e", 30, 0.5)] // the sway and tint of each tree
+    [InlineData("ocean", 10, 1.5)] // glints of one pixel, which come and go with the last bit of a position
+    [InlineData("ocean-waves", 10, 0.5)] // the displaced surface
+    [InlineData("water", 10, 0.5)]
+    [InlineData("water-underwater", 10, 0.5)] // caustics
+    [InlineData("terrain-splat-layers", 10, 0.5)]
+    [InlineData("terrain-faceted", 10, 0.5)]
+    [InlineData("terrain-blend", 10, 0.5)]
+    [InlineData("terrain-foliage", 10, 0.5)]
+    [InlineData("clouds", 10, 0.5)]
+    [InlineData("clouds-volumetric", 20, 0.5)]
+    [InlineData("volumetric-fog", 30, 0.5)]
+    public void AWholeSceneLooksTheSameWithARenderOrigin(string scene, int frame, double maxPercent)
+    {
+        var none = new Dictionary<string, string>();
+        var origin = new Dictionary<string, string> { [OriginVariable] = "1024,-2048" };
+        AssertSame(RenderWhole(scene, frame, none, "without"), RenderWhole(scene, frame, origin, "with"), maxPercent);
+    }
+
+    private const string OriginVariable = "RENDER_ORIGIN"; // read by RenderTestGame
+
+    private static PngImage RenderWhole(string scene, int frame, Dictionary<string, string> environment, string name)
+    {
+        var result = HostRunner.RunWithEnvironment(environment, scene, Path.Combine(RenderTestEnvironment.ArtifactsDirectory, $"render-origin-{name}", scene),
+            "--capture", frame.ToString(CultureInfo.InvariantCulture), "--hidden");
+        Gates.AssertValidationClean(result);
+        return Png.ReadRgba8(result.Captures.Single().Path);
+    }
+
     private static void AssertSame(PngImage expected, PngImage actual, double maxPercent)
     {
         var result = ImageComparison.Compare(expected, actual);
