@@ -4,7 +4,7 @@ using BenchmarkDotNet.Attributes;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Physics at scale (M6): one fixed step of 1 000 awake rigid bodies resting on a floor in 3D (Jitter2, worker pool) and
+/// Physics at scale (M6): one fixed step of 1 000 awake rigid bodies resting on a floor in 3D (Jolt, on the job workers) and
 /// in 2D (Box2D.NET), each through the scene tree (push, step, pose pull, interpolation); and 10 000 raycasts into the
 /// 3D world. Bodies never sleep, so every step does the full contact-solving work.
 /// </summary>

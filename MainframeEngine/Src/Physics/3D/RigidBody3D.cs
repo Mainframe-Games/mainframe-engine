@@ -131,7 +131,7 @@ public class RigidBody3D : PhysicsBody3D
         }
     }
 
-    /// <summary>Continuous collision detection for fast bodies (Jitter2 speculative contacts).</summary>
+    /// <summary>Continuous collision detection for fast bodies (Jolt's linear cast).</summary>
     [Export]
     public bool Ccd
     {

@@ -14,7 +14,7 @@ public sealed class PhysicsJointsSceneTests : IDisposable
     public PhysicsJointsSceneTests()
     {
         _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _servers.Register(new PhysicsServer2D(new PhysicsSettings2D()));
         _tree = new SceneTree(_servers);
     }
@@ -78,8 +78,7 @@ public sealed class PhysicsJointsSceneTests : IDisposable
         var weld = Scene.GetNode<WeldJoint3D>("SignPost/Weld");
         Run(30);
         // Thrown at the board's face: a crate dropped from above lands on the static arm and tips off one side or the
-        // other on a numerical tie (it hit the board under Jitter2 2.9 and missed it under 2.15, and missed under both
-        // 0.2 m to either side). The weld peaks near 370 N here under both versions (break force 90 N).
+        // other on a numerical tie. The weld breaks at 90 N.
         var crate = Scene.GetNode<Dropper3D>("Crates").Drop(board.GlobalPosition + new Vector3(0, 0f, 1.2f));
         crate.Mass = 6;
         crate.LinearVelocity = new Vector3(0, 0, -4f);

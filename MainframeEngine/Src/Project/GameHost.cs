@@ -269,7 +269,7 @@ public class GameHost : Engine
 
         try
         {
-            options = options.WithInputReplay(settings); // --replay-input: the file's fps, seed and scene
+            options = options.WithInputReplay(); // --replay-input: the file's fps, seed and scene
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {

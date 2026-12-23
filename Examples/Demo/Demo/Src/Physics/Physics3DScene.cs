@@ -7,7 +7,7 @@ using static Demo.DemoBuild;
 namespace Demo;
 
 /// <summary>
-/// Jitter2 rigid bodies: a crate stack, a ramp, a character body that shoves, click-to-drop crates, and joints (G9): a
+/// Rigid bodies: a crate stack, a ramp, a character body that shoves, click-to-drop crates, and joints (G9): a
 /// rope bridge, a sign on a breakable weld, a ragdoll mannequin the crates knock down, and a 6-DOF gimbal and drawer.
 /// </summary>
 public static class Physics3DScene

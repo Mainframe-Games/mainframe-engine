@@ -7,7 +7,7 @@ using Color = System.Drawing.Color;
 /// <summary>
 /// G9 joints (ADR 0211) with the physics debug draw on: a hinged plank bridge between two posts, a cone-twist mannequin
 /// hanging from a bar, and a shelf whose breakable weld a dropped crate breaks (drawn grey once broken) next to a lamp on
-/// an unbroken weld. Deterministic, single-threaded Jitter2 with one step per frame, as <see cref="PhysicsScene"/>.
+/// an unbroken weld. One step per frame, as <see cref="PhysicsScene"/>.
 /// </summary>
 public sealed class PhysicsJointsScene(HostOptions host) : RenderTestGame(host)
 {
@@ -21,8 +21,6 @@ public sealed class PhysicsJointsScene(HostOptions host) : RenderTestGame(host)
     protected override void LoadScene()
     {
         var physics = Servers.Get<PhysicsServer3D>()!;
-        physics.Settings.MultiThreaded = false;
-        physics.Settings.Deterministic = true;
         physics.DebugDrawEnabled = true;
 
         _scene = new Node3D { Name = "Joints" };

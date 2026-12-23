@@ -4,7 +4,7 @@ namespace MainframeEngine;
 /// G3.11: the 3D navigation server (Godot's <c>NavigationServer3D</c>): one <see cref="NavigationMap3D"/> per
 /// <see cref="World3D"/>, with the 2D server's timing — maps sync after every fixed step (registered after
 /// <see cref="PhysicsServer3D"/>), or in <see cref="Process"/> on frames without one, which also debug-draws.
-/// Navigation never calls Jitter2: bakes read collision through <see cref="PhysicsDirectSpaceState3D"/>.
+/// Navigation never calls the physics library: bakes read collision through <see cref="PhysicsDirectSpaceState3D"/>.
 /// </summary>
 public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
 {

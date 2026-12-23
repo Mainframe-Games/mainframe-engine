@@ -22,10 +22,16 @@ internal sealed class JoltBody3D
 }
 
 /// <summary>
-/// <see cref="PhysicsBackend3D"/> on Jolt (ADR 0343). Poses and velocities are copied out once after each step, for the bodies that were awake, so
-/// reading them calls nothing; a change goes to Jolt and into the copy.
+/// The Jolt simulation under a <see cref="PhysicsSpace3D"/>: bodies with their shapes, joints, the step, what touches what, and the queries (ADRs 0342,
+/// 0343). The space keeps the nodes' side (records, pending changes, interpolation, signals). Poses and velocities are copied out once after each step,
+/// for the bodies that were awake, so reading them calls nothing; a change goes to Jolt and into the copy.
 /// </summary>
-internal sealed class JoltBackend3D : PhysicsBackend3D
+/// <remarks>
+/// Bodies are named by their <see cref="BodyRecord3D"/>. All calls come from the main thread, between steps, except that <see cref="RayCast"/> may run on
+/// several threads at once. A call that takes a record with a body needs <see cref="BodyRecord3D.HasBody"/>, except where it says otherwise. Nothing here
+/// allocates in steady state.
+/// </remarks>
+internal sealed class JoltBackend3D : IDisposable
 {
     private const int BodiesPerWorker = 300;
     private const int OptimizeAfter = 256;
@@ -60,11 +66,17 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
     public JoltBackend3D(PhysicsSettings3D settings)
     {
         _settings = settings;
-        _world = new JoltWorld(new JoltWorldDesc { Gravity = settings.Gravity });
+        _world = new JoltWorld(new JoltWorldDesc
+        {
+            Gravity = settings.Gravity,
+            VelocitySteps = (uint)settings.VelocitySteps,
+            PositionSteps = (uint)settings.PositionSteps,
+        });
         Gravity = settings.Gravity;
     }
 
-    public override Vector3 Gravity
+    /// <summary>Gravity in m/s².</summary>
+    public Vector3 Gravity
     {
         get;
         set
@@ -74,13 +86,15 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         }
     }
 
-    public override int ActiveBodyCount => _world.ActiveCount;
+    /// <summary>Bodies currently awake.</summary>
+    public int ActiveBodyCount => _world.ActiveCount;
 
     // ------------------------------------------------------------------------------------------------------------
     // Bodies
     // ------------------------------------------------------------------------------------------------------------
 
-    public override void CreateBody(BodyRecord3D record, Vector3 position, Quaternion rotation)
+    /// <summary>Creates the record's body, of the record's kind and without shapes (not for areas).</summary>
+    public void CreateBody(BodyRecord3D record, Vector3 position, Quaternion rotation)
     {
         var body = record.Jolt = new JoltBody3D();
         if (!_free.TryPop(out body.Slot))
@@ -110,7 +124,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         _added++;
     }
 
-    public override void Remove(BodyRecord3D record)
+    /// <summary>Removes the record's shapes and body (if any); bodies resting on it wake.</summary>
+    public void Remove(BodyRecord3D record)
     {
         if (record.Jolt is not { } body)
             return;
@@ -132,7 +147,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         _ => JoltMotion.Kinematic,
     };
 
-    public override void SetKind(BodyRecord3D record)
+    /// <summary>The record's <see cref="BodyRecord3D.Kind"/> changed.</summary>
+    public void SetKind(BodyRecord3D record)
     {
         var body = record.Jolt!;
         _world.WakeNeighbours(body.Id);
@@ -141,7 +157,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         _states[body.Slot].AwakeAt = record.Kind == PhysicsBodyKind.Static ? -1 : _step;
     }
 
-    public override void SetProperties(BodyRecord3D record, float delta)
+    /// <summary>Applies the node's gravity scale, damping, CCD, sleeping and axis locks; damping is for steps of <paramref name="delta"/>.</summary>
+    public void SetProperties(BodyRecord3D record, float delta)
     {
         var body = record.Jolt!;
         var settings = new JoltBodySettings { Mass = 1f, Flags = _settings.AllowDeactivation ? JoltBodyFlags.CanSleep : JoltBodyFlags.None };
@@ -177,7 +194,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         _world.Set(body.Id, body.Settings);
     }
 
-    public override void SetMaterial(BodyRecord3D record, float friction, float restitution)
+    public void SetMaterial(BodyRecord3D record, float friction, float restitution)
     {
         var body = record.Jolt!;
         body.Friction = friction;
@@ -185,9 +202,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         Send(body);
     }
 
-    public override void OnContactMonitorChanged(BodyRecord3D record, float delta) => SetProperties(record, delta);
-
-    public override void OnFilterChanged(BodyRecord3D record)
+    /// <summary>The record's layer, mask or group changed: contacts it no longer allows end now, and what touched it wakes.</summary>
+    public void OnFilterChanged(BodyRecord3D record)
     {
         var body = record.Jolt!;
         _world.WakeNeighbours(body.Id);
@@ -196,7 +212,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
             Wake(record);
     }
 
-    public override void OnExclusionsChanged(BodyRecord3D record, bool grew)
+    /// <summary>The record's <see cref="BodyRecord3D.Excluded"/> changed. When it <paramref name="grew"/>, contacts it no longer allows end now.</summary>
+    public void OnExclusionsChanged(BodyRecord3D record, bool grew)
     {
         var excluded = record.Excluded;
         var count = 0;
@@ -214,14 +231,15 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
             Wake(record);
     }
 
-    public override void GetPose(BodyRecord3D record, out Vector3 position, out Quaternion rotation)
+    public void GetPose(BodyRecord3D record, out Vector3 position, out Quaternion rotation)
     {
         ref var state = ref _states[record.Jolt!.Slot];
         position = state.Position;
         rotation = state.Rotation;
     }
 
-    public override void SetPose(BodyRecord3D record, Vector3 position, Quaternion rotation)
+    /// <summary>Moves the body there at once; its velocities are kept, and it wakes unless it is static.</summary>
+    public void SetPose(BodyRecord3D record, Vector3 position, Quaternion rotation)
     {
         var body = record.Jolt!;
         ref var state = ref _states[body.Slot];
@@ -234,15 +252,16 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
             Wake(record);
     }
 
-    public override Vector3 GetLinearVelocity(BodyRecord3D record) => _states[record.Jolt!.Slot].Linear;
+    public Vector3 GetLinearVelocity(BodyRecord3D record) => _states[record.Jolt!.Slot].Linear;
 
-    public override Vector3 GetAngularVelocity(BodyRecord3D record) => _states[record.Jolt!.Slot].Angular;
+    public Vector3 GetAngularVelocity(BodyRecord3D record) => _states[record.Jolt!.Slot].Angular;
 
-    public override void SetLinearVelocity(BodyRecord3D record, Vector3 velocity) => SetVelocity(record, velocity, _states[record.Jolt!.Slot].Angular);
+    public void SetLinearVelocity(BodyRecord3D record, Vector3 velocity) => SetVelocity(record, velocity, _states[record.Jolt!.Slot].Angular);
 
-    public override void SetAngularVelocity(BodyRecord3D record, Vector3 velocity) => SetVelocity(record, _states[record.Jolt!.Slot].Linear, velocity);
+    public void SetAngularVelocity(BodyRecord3D record, Vector3 velocity) => SetVelocity(record, _states[record.Jolt!.Slot].Linear, velocity);
 
-    public override void SetVelocity(BodyRecord3D record, Vector3 linear, Vector3 angular)
+    /// <summary>Both velocities at once: how a kinematic body is driven each step.</summary>
+    public void SetVelocity(BodyRecord3D record, Vector3 linear, Vector3 angular)
     {
         var body = record.Jolt!;
         ref var state = ref _states[body.Slot];
@@ -255,22 +274,24 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
             state.AwakeAt = _step;
     }
 
-    public override bool IsAwake(BodyRecord3D record) => _states[record.Jolt!.Slot].AwakeAt == _step;
+    public bool IsAwake(BodyRecord3D record) => _states[record.Jolt!.Slot].AwakeAt == _step;
 
-    public override void Wake(BodyRecord3D record)
+    public void Wake(BodyRecord3D record)
     {
         var body = record.Jolt!;
         _world.Wake(body.Id);
         _states[body.Slot].AwakeAt = _step;
     }
 
-    public override void AddForce(BodyRecord3D record, Vector3 force, Vector3? position)
+    /// <summary>A force (N) for the next step at a world position (null: the centre of mass); wakes the body.</summary>
+    public void AddForce(BodyRecord3D record, Vector3 force, Vector3? position)
     {
         _world.AddForce(record.Jolt!.Id, force, position);
         _states[record.Jolt.Slot].AwakeAt = _step;
     }
 
-    public override void AddImpulse(BodyRecord3D record, Vector3 impulse, Vector3? position)
+    /// <summary>An impulse (N·s) now at a world position (null: the centre of mass); wakes the body.</summary>
+    public void AddImpulse(BodyRecord3D record, Vector3 impulse, Vector3? position)
     {
         var body = record.Jolt!;
         _world.AddImpulse(body.Id, impulse, position);
@@ -278,24 +299,24 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         _states[body.Slot].AwakeAt = _step;
     }
 
-    public override void AddTorque(BodyRecord3D record, Vector3 torque)
+    /// <summary>A torque (N·m) for the next step; wakes the body.</summary>
+    public void AddTorque(BodyRecord3D record, Vector3 torque)
     {
         _world.AddTorque(record.Jolt!.Id, torque);
         _states[record.Jolt.Slot].AwakeAt = _step;
-    }
-
-    // Jolt scales gravity by itself (SetProperties).
-    public override void AddScaledGravity(List<BodyRecord3D> records)
-    {
     }
 
     // ------------------------------------------------------------------------------------------------------------
     // Shapes
     // ------------------------------------------------------------------------------------------------------------
 
-    public override void BuildAhead(Shape3D shape, in Basis linear) => JoltShapes.BuildAhead(shape, linear);
+    /// <summary>
+    /// <paramref name="shape"/> will be added under <paramref name="linear"/> before the next step or query: a large one is made on the job
+    /// workers meanwhile (ADR 0346).
+    /// </summary>
+    public static void BuildAhead(Shape3D shape, in Basis linear) => JoltShapes.BuildAhead(shape, linear);
 
-    public override void ClearShapes(BodyRecord3D record)
+    public static void ClearShapes(BodyRecord3D record)
     {
         var body = record.Jolt ??= new JoltBody3D(); // an area gets here first
         body.Parts.Clear();
@@ -304,7 +325,12 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         body.Shape = null;
     }
 
-    public override int AddShape(BodyRecord3D record, CollisionShape3D owner, Shape3D shape, in Basis linear, Vector3 translation)
+    /// <summary>
+    /// Adds <paramref name="shape"/> under <paramref name="linear"/> (rotation and scale) and <paramref name="translation"/>
+    /// in the record's space, and returns how many shapes that made. Throws <see cref="ArgumentException"/> or
+    /// <see cref="InvalidOperationException"/>, having added nothing, for a degenerate shape.
+    /// </summary>
+    public static int AddShape(BodyRecord3D record, CollisionShape3D owner, Shape3D shape, in Basis linear, Vector3 translation)
     {
         var body = record.Jolt!;
         var made = JoltShapes.Get(shape, linear, out var rotation);
@@ -314,7 +340,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return 1;
     }
 
-    public override void OnShapesAdded(BodyRecord3D record)
+    /// <summary>The record's shapes are complete (after <see cref="ClearShapes"/> and the <see cref="AddShape"/> calls).</summary>
+    public void OnShapesAdded(BodyRecord3D record)
     {
         var body = record.Jolt!;
         if (body.Parts is [{ Position: var position, Rotation.IsIdentity: true }] && position == Vector3.Zero)
@@ -328,19 +355,27 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         _world.WakeNeighbours(body.Id);
     }
 
-    public override void SetMass(BodyRecord3D record, float mass)
+    /// <summary>
+    /// Mass (kg), with the inertia its shapes give it. Throws <see cref="ArgumentException"/> or
+    /// <see cref="InvalidOperationException"/> when they give none.
+    /// </summary>
+    public void SetMass(BodyRecord3D record, float mass)
     {
         record.Jolt!.Settings.Mass = mass;
         Send(record.Jolt);
     }
 
-    public override void SetUnitInertia(BodyRecord3D record, float mass) => SetMass(record, mass);
+    public void SetUnitInertia(BodyRecord3D record, float mass) => SetMass(record, mass);
 
     // ------------------------------------------------------------------------------------------------------------
     // Joints
     // ------------------------------------------------------------------------------------------------------------
 
-    public override void CreateJoint(JointRecord3D record) =>
+    /// <summary>
+    /// Joins <see cref="JointRecord3D.A"/> and <see cref="JointRecord3D.B"/> (null: the world) at the record's frames.
+    /// <see cref="SetJoint"/> follows. Throws <see cref="ArgumentException"/> for degenerate data.
+    /// </summary>
+    public void CreateJoint(JointRecord3D record) =>
         record.Jolt = record.Node is BoneDrive3D ? _world.AddPull(IdOf(record.A), IdOf(record.B)) : _world.AddJoint(Describe(record));
 
     private static JoltJointDesc Describe(JointRecord3D record)
@@ -356,16 +391,18 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return joint;
     }
 
-    public override void RemoveJoint(JointRecord3D record)
+    /// <summary>Does nothing for a joint that was not created.</summary>
+    public void RemoveJoint(JointRecord3D record)
     {
         if (record.Jolt != 0)
             _world.RemoveJoint(record.Jolt);
         record.Jolt = 0;
     }
 
-    public override void SetJointEnabled(JointRecord3D record, bool enabled) => JoltWorld.SetJointEnabled(record.Jolt, enabled);
+    public static void SetJointEnabled(JointRecord3D record, bool enabled) => JoltWorld.SetJointEnabled(record.Jolt, enabled);
 
-    public override void SetJoint(JointRecord3D record)
+    /// <summary>Takes the limits, motors and springs from the node.</summary>
+    public static void SetJoint(JointRecord3D record)
     {
         if (record.Node is BoneDrive3D drive)
             SetPull(record, drive.Pull);
@@ -373,7 +410,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
             JoltWorld.SetJoint(record.Jolt, Describe(record));
     }
 
-    public override void SetPull(JointRecord3D record, in JointPull3D pull) => JoltWorld.SetPull(record.Jolt, new JoltPull
+    /// <summary>The target and strength of a <see cref="BoneDrive3D"/>.</summary>
+    public static void SetPull(JointRecord3D record, in JointPull3D pull) => JoltWorld.SetPull(record.Jolt, new JoltPull
     {
         Target = new JoltPlace(pull.TargetPosition, pull.TargetRotation),
         AngularFrequency = pull.AngularFrequency,
@@ -384,13 +422,14 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         MaxForce = pull.MaxForce,
     });
 
-    public override JointLoad3D GetJointLoad(JointRecord3D record) => JoltWorld.ReadJoint(record.Jolt);
+    /// <summary>What the joint applied in the last substep.</summary>
+    public static JointLoad3D GetJointLoad(JointRecord3D record) => JoltWorld.ReadJoint(record.Jolt);
 
     // ------------------------------------------------------------------------------------------------------------
     // Stepping
     // ------------------------------------------------------------------------------------------------------------
 
-    public override void Step(float delta)
+    public void Step(float delta)
     {
         if (_added >= OptimizeAfter)
         {
@@ -398,7 +437,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
             _added = 0;
         }
 
-        var workers = _settings.MultiThreaded ? _world.ActiveCount / BodiesPerWorker : 0;
+        var workers = Math.Min(_world.ActiveCount / BodiesPerWorker, _settings.MaxWorkers);
         var problems = _world.Step(delta, _settings.SubstepCount, workers) & ~_logged;
         if (problems != JoltStepProblems.None)
         {
@@ -477,7 +516,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         state.Angular = pose.AngularVelocity;
     }
 
-    public override void CollectTouching(BodyRecord3D record, List<BodyRecord3D> results)
+    /// <summary>Adds the bodies touching <paramref name="record"/>'s after the step (one may come twice).</summary>
+    public void CollectTouching(BodyRecord3D record, List<BodyRecord3D> results)
     {
         int count;
         while ((count = _world.ReadTouching(record.Jolt!.Id, _found)) > _found.Length)
@@ -485,11 +525,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         Collect(count, results);
     }
 
-    public override void BeginAreaScan(List<BodyRecord3D> areas)
-    {
-    }
-
-    public override void CollectBodiesInArea(BodyRecord3D area, List<BodyRecord3D> results)
+    /// <summary>Adds each body on a layer of the area's mask that overlaps the area, once.</summary>
+    public void CollectBodiesInArea(BodyRecord3D area, List<BodyRecord3D> results)
     {
         if (area.Jolt?.Shape is not { } shape)
             return;
@@ -506,7 +543,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
                 results.Add(other);
     }
 
-    public override bool AreasOverlap(BodyRecord3D area, BodyRecord3D other) =>
+    public static bool AreasOverlap(BodyRecord3D area, BodyRecord3D other) =>
         area.Jolt?.Shape is { } first && other.Jolt?.Shape is { } second && JoltWorld.Overlap(first, PlaceOf(area), second, PlaceOf(other));
 
     private static JoltPlace PlaceOf(BodyRecord3D area) => new(area.CurrentPosition, area.CurrentRotation);
@@ -515,13 +552,11 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
     // Queries
     // ------------------------------------------------------------------------------------------------------------
 
-    public override bool ConcurrentQueries => true;
-
     private static uint IdOf(BodyRecord3D? record) => record?.Jolt?.Id ?? MfJolt.NoBody;
 
     private static CollisionShape3D? OwnerOf(BodyRecord3D record, uint part) => part < record.Jolt!.Owners.Count ? record.Jolt.Owners[(int)part] : null;
 
-    public override bool RayCast(Vector3 from, Vector3 direction, out RayHit3D hit, uint mask, BodyRecord3D? exclude, bool hitFromInside)
+    public bool RayCast(Vector3 from, Vector3 direction, out RayHit3D hit, uint mask, BodyRecord3D? exclude, bool hitFromInside)
     {
         var ray = new JoltRay
         {
@@ -543,7 +578,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return true;
     }
 
-    public override bool ShapeCast(Shape3D shape, Vector3 position, Quaternion rotation, Vector3 motion, out ShapeCastHit3D hit, uint mask,
+    public bool ShapeCast(Shape3D shape, Vector3 position, Quaternion rotation, Vector3 motion, out ShapeCastHit3D hit, uint mask,
         BodyRecord3D? exclude)
     {
         if (!_world.CastShape(JoltShapes.GetQuery(shape), new JoltPlace(position, rotation), motion, mask, IdOf(exclude), out var result) ||
@@ -557,7 +592,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return true;
     }
 
-    public override int IntersectShape(Shape3D shape, Vector3 position, Quaternion rotation, List<CollisionObject3D> results, uint mask,
+    public int IntersectShape(Shape3D shape, Vector3 position, Quaternion rotation, List<CollisionObject3D> results, uint mask,
         BodyRecord3D? exclude)
     {
         var query = JoltShapes.GetQuery(shape);
@@ -567,7 +602,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return Collect(count, results);
     }
 
-    public override int IntersectPoint(Vector3 point, List<CollisionObject3D> results, uint mask, BodyRecord3D? exclude)
+    public int IntersectPoint(Vector3 point, List<CollisionObject3D> results, uint mask, BodyRecord3D? exclude)
     {
         int count;
         while ((count = _world.OverlapPoint(point, mask, IdOf(exclude), _found)) > _found.Length)
@@ -593,7 +628,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
     // Character queries
     // ------------------------------------------------------------------------------------------------------------
 
-    public override bool CastBody(BodyRecord3D record, Vector3 position, Quaternion rotation, Vector3 motion, out BodyCastHit3D hit)
+    public bool CastBody(BodyRecord3D record, Vector3 position, Quaternion rotation, Vector3 motion, out BodyCastHit3D hit)
     {
         hit = default;
         if (record.Jolt is not { Shape: { } shape } body ||
@@ -607,7 +642,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return true;
     }
 
-    public override int RecoverBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, Span<CharacterContact3D> contacts,
+    public int RecoverBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, Span<CharacterContact3D> contacts,
         out bool pushed)
     {
         pushed = false;
@@ -637,7 +672,7 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return found;
     }
 
-    public override bool SettleBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, BodyRecord3D other, float maxGap)
+    public bool SettleBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, BodyRecord3D other, float maxGap)
     {
         if (record.Jolt is not { Shape: { } shape } body || other.Jolt is not { } target)
             return false;
@@ -656,9 +691,21 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
         return false;
     }
 
-    public override void Dispose()
+    public void Dispose()
     {
         _world.Dispose();
         _empty.Dispose();
     }
+}
+
+/// <summary>Impulses of a joint in one substep: N·s and N·m·s. Angular motors do not count (ADR 0211).</summary>
+internal readonly record struct JointLoad3D(float LinearImpulse, float AngularImpulse);
+
+/// <summary>Body B's target pose in body A's space and how strongly it is drawn there; a frequency or maximum of 0 turns a part off.</summary>
+internal record struct JointPull3D
+{
+    public Quaternion TargetRotation;
+    public Vector3 TargetPosition;
+    public float AngularFrequency, AngularDampingRatio, MaxTorque;
+    public float LinearFrequency, LinearDampingRatio, MaxForce;
 }

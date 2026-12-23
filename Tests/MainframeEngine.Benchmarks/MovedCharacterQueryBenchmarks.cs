@@ -22,7 +22,7 @@ public class MovedCharacterQueryBenchmarks
     public void Setup()
     {
         var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(servers);
         var scene = new Node3D { Name = "Crowd" };
         var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
