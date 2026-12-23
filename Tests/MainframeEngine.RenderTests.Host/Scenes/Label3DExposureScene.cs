@@ -49,7 +49,8 @@ public sealed class Label3DExposureScene(HostOptions host) : ShadowSceneBase(hos
                 Modulate = Color.FromArgb(255, 240, 140, 40),
             });
         foreach (var (position, ignore) in new[] { (LeftPanel, true), (RightPanel, false) })
-            scene.AddChild(new UiPanel3D
+        {
+            var panel = new UiPanel3D
             {
                 Name = ignore ? "PanelIgnoresExposure" : "PanelExposed",
                 Position = position,
@@ -58,6 +59,9 @@ public sealed class Label3DExposureScene(HostOptions host) : ShadowSceneBase(hos
                 Background = Color.FromArgb(255, 128, 128, 128),
                 InputMode = PanelInputMode.None,
                 IgnoreExposure = ignore,
-            });
+            };
+            panel.AddChild(new UiDocument { Name = "Ui", Source = "Assets/UI/blank.rml" });
+            scene.AddChild(panel);
+        }
     }
 }

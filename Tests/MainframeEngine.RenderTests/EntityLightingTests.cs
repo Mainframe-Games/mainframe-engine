@@ -24,6 +24,8 @@ public class EntityLightingTests
     [InlineData("volumetric-fog", 10)]
     [InlineData("post-dof", 6)]
     [InlineData("skinned-crowd", 20)] // characters that a skeleton of an entity bends
+    [InlineData("label3d-layout", 6)]
+    [InlineData("label3d-exposure", 6)]
     public void EntitiesLookLikeTheNodes(string scene, int frame)
     {
         var nodes = Render(scene, frame, []);
@@ -44,6 +46,8 @@ public class EntityLightingTests
     [InlineData("sky-physical", 6)]
     [InlineData("volumetric-fog", 10)]
     [InlineData("post-dof", 6)]
+    [InlineData("label3d-exposure", 6)]
+    [InlineData("ui-markers", 20)]
     public void AConvertedSceneLooksTheSame(string scene, int frame)
     {
         var nodes = Render(scene, frame, []);

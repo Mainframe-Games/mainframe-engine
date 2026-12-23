@@ -4,7 +4,7 @@ namespace MainframeEngine.L10n.Extraction;
 
 /// <summary>
 /// Extracts <c>[Export(Translatable = true)]</c> string values from scene (<c>.mfscene</c>) and resource (<c>.mfres</c>)
-/// files: node properties, nested-instance properties and overrides (typed through the instanced scene file), and
+/// files: node properties, components of entities, nested-instance properties and overrides (typed through the instanced scene file), and
 /// inline resources. Each reference carries the JSON line of the value; the extracted comment names the node path and
 /// property for translators.
 /// </summary>
@@ -48,6 +48,8 @@ internal sealed class SceneExtractor(TranslatablePropertyIndex index, string pro
 
         if (root.TryGetProperty("nodes", out var nodes) && nodes.ValueKind == JsonValueKind.Array)
             ExtractNodeList(context, nodes);
+        else if (root.TryGetProperty("entities", out var entities) && entities.ValueKind == JsonValueKind.Array)
+            ExtractEntities(context, entities);
         else if (root.TryGetProperty("root", out var node) && node.ValueKind == JsonValueKind.Object)
             ExtractNode(context, node, "root", parentPath: null); // format 1: children nested
         else if (root.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String)
@@ -60,6 +62,36 @@ internal sealed class SceneExtractor(TranslatablePropertyIndex index, string pro
     {
         if (resource.ValueKind == JsonValueKind.Object && resource.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String)
             ExtractProps(context, type.GetString()!, resource, jsonPath, label);
+    }
+
+    // Format 3: the components of each entity, and what a scene that stands in this one has different.
+    private void ExtractEntities(FileContext context, JsonElement entities)
+    {
+        var i = 0;
+        foreach (var entity in entities.EnumerateArray())
+        {
+            var name = entity.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString()! : $"{i}";
+            if (entity.TryGetProperty("components", out var components))
+                ExtractComponents(context, components, $"entities/{i}/components", name);
+            if (entity.TryGetProperty("overrides", out var overrides) && overrides.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var target in overrides.EnumerateObject())
+                    ExtractComponents(context, target.Value, $"entities/{i}/overrides/{target.Name}", $"{name}/{target.Name}");
+            }
+
+            i++;
+        }
+    }
+
+    private void ExtractComponents(FileContext context, JsonElement components, string jsonPath, string entity)
+    {
+        if (components.ValueKind != JsonValueKind.Object)
+            return;
+        foreach (var component in components.EnumerateObject())
+        {
+            if (component.Value.ValueKind == JsonValueKind.Object)
+                ExtractValues(context, component.Name, component.Value, $"{jsonPath}/{component.Name}", $"entity {entity}");
+        }
     }
 
     // Format 2: the root first, then every node with its "parent" path from the root.

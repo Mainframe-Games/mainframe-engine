@@ -33,7 +33,15 @@ internal static class EntityPlace
     /// <summary>As <see cref="Model(in ChunkView, int, WorldCell)"/>, for any entity; false without a place.</summary>
     public static bool TryModel(World world, Entity entity, WorldCell origin, out Matrix4x4 model)
     {
-        model = default;
+        var has = TryPlace(world, entity, origin, out var place);
+        model = has ? place.ToMatrix4x4() : default;
+        return has;
+    }
+
+    /// <summary>As <see cref="TryModel"/>, as a transform.</summary>
+    public static bool TryPlace(World world, Entity entity, WorldCell origin, out Transform3D place)
+    {
+        place = default;
         if (!world.TryGet<GlobalTransform>(entity, out var global))
         {
             if (!world.TryGet<LocalTransform>(entity, out var local))
@@ -41,10 +49,18 @@ internal static class EntityPlace
             global = GlobalTransform.From(local);
         }
 
-        model = global.ToTransform3D().ToMatrix4x4();
+        place = global.ToTransform3D();
         if (world.TryGet<WorldCell>(entity, out var cell))
-            model.Translation += cell.RelativeTo(origin);
+            place.Origin += cell.RelativeTo(origin);
         return true;
+    }
+
+    /// <summary>Whether a body is between two points, other than the one <paramref name="entity"/> is or is on.</summary>
+    public static bool IsBlocked(World world, Entity entity, PhysicsDirectSpaceState3D space, Vector3 from, Vector3 to, uint mask)
+    {
+        while (!world.Has<Body3D>(entity) && !world.Has<Character3D>(entity) && world.TryGet<Parent>(entity, out var parent))
+            entity = parent.Value;
+        return space.RayCast(from, to, entity, out _, mask, hitFromInside: false);
     }
 
     /// <summary>

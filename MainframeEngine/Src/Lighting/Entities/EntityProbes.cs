@@ -213,7 +213,7 @@ internal sealed class EntityLightProbes(World world) : ILightProbes, IRenderReso
     }
 }
 
-/// <summary>What the entities of a tree add to the world of its root besides particles: a camera, an environment, meshes, lights, decals and probes. Gathered once a frame, when transforms are final.</summary>
+/// <summary>What the entities of a tree add to the world of its root besides particles: a camera, an environment, meshes, lights, decals, labels and probes. Gathered once a frame, when transforms are final.</summary>
 internal sealed class EntityLighting(SceneTree tree, World world)
 {
     private readonly EntityCamera _camera = new(tree, world);
@@ -222,6 +222,7 @@ internal sealed class EntityLighting(SceneTree tree, World world)
     private readonly EntityLights<SpotLightSource, SpotLight> _spots = new(world);
     private readonly EntityMeshes _meshes = new(world);
     private readonly EntityDecals _decals = new(world);
+    private readonly EntityLabels _labels = new(world);
     private readonly EntityReflectionProbes _reflections = new(world);
     private readonly EntityLightProbes _probes = new(world);
 
@@ -235,6 +236,7 @@ internal sealed class EntityLighting(SceneTree tree, World world)
         _spots.Gather(world3D);
         _meshes.ShowIn(world3D); // the renderer reads them
         _decals.Gather(world3D);
+        _labels.Gather(world3D);
         _reflections.Gather(world3D);
         _probes.Gather(world3D);
     }
@@ -248,6 +250,7 @@ internal sealed class EntityLighting(SceneTree tree, World world)
         _spots.Clear();
         _meshes.Clear();
         _decals.Clear();
+        _labels.Clear();
         _reflections.Clear();
         _probes.Clear();
     }
