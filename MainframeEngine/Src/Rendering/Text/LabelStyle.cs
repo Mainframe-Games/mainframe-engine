@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// What the labels of entities share (<see cref="Ecs.TextLabel"/>): the font, the outline and how they stand in the world. The settings are those of
-/// <see cref="Label3D"/>, with its defaults.
+/// <see cref="Label3D"/>, with its defaults. A label on the 2D canvas is in pixels and uses the groups Text, Outline, Shadow and Block.
 /// </summary>
 [EditorIcon("letter-t", Family = EditorIconFamily.Resource)]
 public sealed class LabelStyle : Resource
@@ -29,6 +29,16 @@ public sealed class LabelStyle : Resource
     /// <summary>The outline's colour (sRGB). The alpha of <see cref="Ecs.TextLabel.Color"/> fades it too; fully transparent draws none.</summary>
     [Export] public Color OutlineColor { get; set; } = new(0f, 0f, 0f);
 
+    /// <summary>The colour of a shadow behind the text, on the 2D canvas only; the default draws none.</summary>
+    [ExportGroup("Shadow")]
+    [Export] public Color ShadowColor { get; set; } = Colors.Transparent;
+
+    /// <summary>Where the shadow is from the text, in pixels with Y down.</summary>
+    [Export] public Vector2 ShadowOffset { get; set; } = Vector2.One;
+
+    /// <summary>The outline of the shadow, in pixels.</summary>
+    [Export(Range = "0,64,1")] public int ShadowOutlineSize { get; set => field = Math.Max(0, value); }
+
     /// <inheritdoc cref="Label3D.HorizontalAlignment"/>
     [ExportGroup("Block")]
     [Export] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Center;
@@ -45,7 +55,7 @@ public sealed class LabelStyle : Resource
     /// <inheritdoc cref="Label3D.LineSpacing"/>
     [Export(Range = "-64,256,1")] public float LineSpacing { get; set; }
 
-    /// <inheritdoc cref="Label3D.Offset"/>
+    /// <summary>Moves the text in its plane, in pixels: +Y is up in the world and down on the 2D canvas.</summary>
     [Export] public Vector2 Offset { get; set; }
 
     /// <inheritdoc cref="Label3D.Billboard"/>
@@ -101,6 +111,34 @@ public sealed class LabelStyle : Resource
             TextRenderPriority = node.TextRenderPriority,
             OutlineRenderPriority = node.OutlineRenderPriority,
             IgnoreExposure = node.IgnoreExposure,
+        };
+    }
+
+    /// <summary>
+    /// The style of <paramref name="node"/> for an entity where the node is. The box that the node aligns its text in becomes part of the <see cref="Offset"/>, for the text it has now.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    public static LabelStyle From(Label2D node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var size = node.Size;
+        return new LabelStyle
+        {
+            Font = node.Font,
+            FontSize = node.FontSize,
+            OutlineSize = node.OutlineSize,
+            OutlineColor = node.OutlineColor,
+            ShadowColor = node.ShadowColor,
+            ShadowOffset = node.ShadowOffset,
+            ShadowOutlineSize = node.ShadowOutlineSize,
+            HorizontalAlignment = node.HorizontalAlignment,
+            VerticalAlignment = node.VerticalAlignment,
+            Width = node.Width,
+            Autowrap = node.Autowrap,
+            LineSpacing = node.LineSpacing,
+            Offset = new Vector2(
+                node.HorizontalAlignment switch { HorizontalAlignment.Center => MathF.Floor(size.X / 2f), HorizontalAlignment.Right => size.X, _ => 0f },
+                node.VerticalAlignment switch { VerticalAlignment.Center => MathF.Floor(size.Y / 2f), VerticalAlignment.Bottom => size.Y, _ => 0f }),
         };
     }
 

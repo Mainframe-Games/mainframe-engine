@@ -132,12 +132,12 @@ a node type without an entry, a persistent group or a signal connection. Problem
 
 - **Bodies** take the shape node under them as their `Collider3D`. A dynamic body or a character is attached to nothing and stands where it was, because an attached body does not fall.
 - **A plain `Node`** gives no entity. What is under it is attached to nothing, as before.
-- **A hidden node** gives meshes that are not `Visible`. Other things cannot be hidden, so a hidden light is a problem.
+- **A hidden node** gives meshes, labels and what is drawn in 2D that are not `Visible`. Other things cannot be hidden, so a hidden light is a problem.
 - **Files keep their UID.** Scenes within a scene are written out as entities; models stay references, with what the scene changed on them. A scene that is part of one that stays, or is an autoload, is a problem.
 - **What is drawn in 2D** gets the colour, z, material, filter and layer that it had from the nodes above it, and its place in the order as `DrawOrder.Order`.
 - **A game's own node types** become components by hand. Code that converts scenes itself can teach the converter: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
 
-Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, skeletons, animation players, models, sprites, 2D cameras and canvas layers, and bodies,
+Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, skeletons, animation players, models, sprites, 2D polygons, labels, lights, cameras and canvas layers, and bodies,
 characters and areas with one shape, in 2D and 3D. For other types there are no components yet.
 
 ## Tests

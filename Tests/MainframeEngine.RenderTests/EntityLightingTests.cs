@@ -60,6 +60,7 @@ public class EntityLightingTests
     [Theory]
     [InlineData("sprite-order", 4, 480)]
     [InlineData("animated-sprite", 15, 480)]
+    [InlineData("canvas-parts", 4, 480)] // polygons, labels, lights, tint and post-processing (ADR 0363)
     [InlineData("sprite-order", 4, 700)] // the stretch, and the camera's view of another size
     public void AConvertedCanvasLooksTheSame(string scene, int frame, int width)
     {

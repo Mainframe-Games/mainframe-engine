@@ -139,7 +139,7 @@ public static class NodeSceneConverter
                 if (node.AlphaCut == SpriteAlphaCut.Discard && node.CastShadows)
                     to.Problem("casts shadows (AlphaCut, CastShadows), which text of an entity does not");
                 var color = node.Modulate;
-                to.Shown(new TextLabel(node.Text, ResourceHandle.Of(LabelStyle.From(node))) { Color = new Color(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f) });
+                to.Entity(new TextLabel(node.Text, ResourceHandle.Of(LabelStyle.From(node))) { Color = new Color(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f), Visible = to.Visible });
                 if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
                     to.Entity(VisibilityRange.From(node));
             },
@@ -208,6 +208,34 @@ public static class NodeSceneConverter
                 });
             },
             "SpriteFrames", "Animation", "Autoplay", "Frame", "FrameProgress", "SpeedScale", "Centered", "Offset", "FlipH", "FlipV");
+        Add<Label2D>(
+            static (to, node) =>
+            {
+                // Without a font a node draws nothing.
+                var visible = to.Visible && node.Font is not null;
+                var color = (Vector4)node.FontColor * (Vector4)to.Modulate;
+                if (color.W != to.Modulate.A || (Vector4)to.Modulate is not { X: 1f, Y: 1f, Z: 1f } && (node.OutlineSize > 0 || node.ShadowColor.A > 0f))
+                    to.Problem("has a colour that its outline and its shadow do not share (FontColor's alpha, Modulate); give them the colours they are to have");
+                to.Drawn(new TextLabel(node.Text, ResourceHandle.Of(LabelStyle.From(node))) { Color = Sprite.Mix(color), Visible = visible });
+            },
+            "Text", "Font", "FontSize", "FontColor", "OutlineSize", "OutlineColor", "ShadowColor", "ShadowOffset", "ShadowOutlineSize", "HorizontalAlignment", "VerticalAlignment", "Autowrap", "Width",
+            "Height", "LineSpacing");
+        Add<Polygon2D>(
+            static (to, node) => to.Drawn(new Drawing(ResourceHandle.Of<CanvasDrawing>(PolygonDrawing.From(node))) { Color = to.Modulate, Visible = to.Visible }),
+            "Polygon", "UV", "Color", "VertexColors", "Offset", "Texture", "TextureOffset", "TextureScale", "TextureRotation", "Polygons", "InternalVertexCount");
+        Add<PointLight2D>(
+            static (to, node) => to.Entity(CanvasLight.From(node) with { Layer = to.Layer, Enabled = node.Enabled && to.Visible }),
+            "Enabled", "Texture", "TextureScale", "Offset", "Color", "Energy", "BlendMode", "RangeItemCullMask", "RangeZMin", "RangeZMax", "ShadowEnabled");
+        Add<CanvasModulate>(
+            static (to, node) =>
+            {
+                if (to.Layer != 0)
+                    to.Problem("tints another layer than 0, which a CanvasProfile does not");
+                if (to.Visible)
+                    to.Canvas().Modulate = Sprite.Mix(node.Color);
+            },
+            "Color");
+        Add<CanvasEnvironment>(static (to, node) => to.Canvas(CanvasProfile.From(node)), "*");
         Add<Camera2D>(
             static (to, node) => to.Entity(CameraView2D.From(node) with { Priority = node.Current ? 1 : 0, Enabled = node.Enabled || node.Current }),
             "Current", "Enabled", "AnchorMode", "IgnoreRotation", "ProcessCallback", "Zoom", "Offset", "LimitEnabled", "LimitLeft", "LimitTop", "LimitRight", "LimitBottom", "LimitSmoothed",
@@ -309,6 +337,8 @@ public static class NodeSceneConverter
         numbers = [];
         if (work.Problems.Count > 0)
             return null;
+        if (work.Canvas is not null)
+            (work.Environment ??= new SceneEnvironment()).Canvas = work.Canvas;
         var scene = EntityScene.FromWorld(world, work.Ids, work.Environment, work.Instances, out var numbered);
         numbers = work.Entities.ToDictionary(static pair => pair.Key, pair => numbered[pair.Value]);
         return scene;
@@ -457,6 +487,8 @@ public static class NodeSceneConverter
         public Dictionary<string, Entity> Ids { get; } = new(StringComparer.Ordinal);
 
         public SceneEnvironment? Environment { get; set; }
+
+        public CanvasProfile? Canvas { get; set; }
 
         /// <summary>The nodes that have an entity.</summary>
         public Dictionary<Node, Entity> Entities => _entities;
@@ -1087,6 +1119,18 @@ public readonly struct NodeConversion
             _work.World.Set(_entity, component);
         else
             _work.World.Add(_entity, component);
+    }
+
+    /// <summary>The layer of a <see cref="CanvasItem"/>.</summary>
+    internal int Layer => _node is CanvasItem item ? _work.OrderOf(item).Layer : 0;
+
+    /// <summary>What the scene says of its canvas.</summary>
+    internal CanvasProfile Canvas() => _work.Canvas ??= new CanvasProfile();
+
+    internal void Canvas(CanvasProfile profile)
+    {
+        profile.Modulate = _work.Canvas?.Modulate ?? profile.Modulate;
+        _work.Canvas = profile;
     }
 
     /// <summary>The colour of a <see cref="CanvasItem"/> and all above it, which entities do not take from each other.</summary>

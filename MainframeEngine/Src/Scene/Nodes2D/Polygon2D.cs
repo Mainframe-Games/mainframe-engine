@@ -286,16 +286,7 @@ public class Polygon2D : Node2D
         var texture = Texture;
         if (texture is { Width: > 0, Height: > 0 })
         {
-            // Godot: Transform2D(rotation, offset).scale(scale), then divided by the texture size.
-            var uv = UV.Length == count ? UV : _points;
-            var (sin, cos) = MathF.SinCos(TextureRotation);
-            var size = new Vector2(texture.Width, texture.Height);
-            for (var i = 0; i < count; i++)
-            {
-                var p = uv[i];
-                var rotated = new Vector2(p.X * cos - p.Y * sin, p.X * sin + p.Y * cos) + TextureOffset;
-                _uvs[i] = rotated * TextureScale / size;
-            }
+            PolygonShape.TextureCoordinates(UV.Length == count ? UV : _points, TextureOffset, TextureRotation, TextureScale, texture, _uvs.AsSpan(0, count));
         }
 
         var colors = VertexColors;
@@ -306,46 +297,12 @@ public class Polygon2D : Node2D
         DrawTriangles(_points.AsSpan(0, count), _indices, _colors.AsSpan(0, count), texture is null ? default : _uvs.AsSpan(0, count), texture);
     }
 
-    // Godot's polygon_2d.cpp: no polygons → the outline only (internal vertices dropped); polygons → each its own fan.
     private void EnsureTriangles(Vector2[] source)
     {
         if (!_trianglesDirty)
             return;
         _trianglesDirty = false;
-        var polygons = Polygons;
-        if (polygons.Length == 0)
-        {
-            var outline = Math.Max(0, source.Length - InternalVertexCount);
-            _indices = outline >= 3 ? CanvasPrimitives.Triangulate(source.AsSpan(0, outline)) ?? [] : [];
-            return;
-        }
-
-        var indices = new List<int>();
-        var scratch = new List<Vector2>();
-        foreach (var polygon in polygons)
-        {
-            if (polygon is null || polygon.Length < 3)
-                continue;
-            scratch.Clear();
-            var valid = true;
-            foreach (var index in polygon)
-            {
-                if ((uint)index >= (uint)source.Length)
-                {
-                    valid = false;
-                    break;
-                }
-
-                scratch.Add(source[index]);
-            }
-
-            if (!valid || CanvasPrimitives.Triangulate(scratch.ToArray()) is not { } local)
-                continue;
-            foreach (var i in local)
-                indices.Add(polygon[i]);
-        }
-
-        _indices = [.. indices];
+        _indices = PolygonShape.Triangles(source, Polygons, InternalVertexCount);
     }
 
     private void EnsureBuffers(int count)

@@ -5,8 +5,8 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine.Ecs
 {
     /// <summary>
-    /// Text in the 3D world at an entity with a <see cref="LocalTransform"/>: what <see cref="Label3D"/> is for a node, with the font and the outline in a
-    /// <see cref="LabelStyle"/> that many entities share (docs/ui/labels-of-entities.md).
+    /// Text in the 3D world at an entity with a <see cref="LocalTransform"/>, or on the 2D canvas at one with a <see cref="LocalTransform2D"/>: what <see cref="Label3D"/> and
+    /// <see cref="Label2D"/> are for nodes, with the font and the outline in a <see cref="LabelStyle"/> that many entities share (docs/ui/labels-of-entities.md).
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="style">The style, from <see cref="ResourceHandle.Of{T}"/>; <c>default</c> is a new <see cref="LabelStyle"/>'s.</param>
@@ -23,7 +23,10 @@ namespace MainframeEngine.Ecs
         /// <summary>The colour (sRGB). Its alpha fades the outline too; at 0 nothing is drawn.</summary>
         public Color Color = new(1f, 1f, 1f);
 
-        internal int Slot; // in EntityLabels, from 1
+        /// <summary>False hides it.</summary>
+        public bool Visible = true;
+
+        internal int Slot; // in EntityLabels or EntityCanvas, from 1
 
         /// <summary>Without text, for <see cref="LabelTexts"/> to have it.</summary>
         public TextLabel()
@@ -173,7 +176,7 @@ namespace MainframeEngine
                     var text = texts.Count > 0 ? texts[entity] : null;
                     if (text is not null)
                         used++;
-                    if (label.Color.A <= 0f || (text is null ? label.Text.IsEmpty : text.Length == 0))
+                    if (!label.Visible || label.Color.A <= 0f || (text is null ? label.Text.IsEmpty : text.Length == 0))
                         continue;
                     var slot = label.Slot;
                     if (!_labels.Meet(slot, entity))
