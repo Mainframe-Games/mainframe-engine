@@ -79,7 +79,7 @@ public struct Health()
 `[Component]` makes a struct fit for scene files. The generator writes a `ComponentSchema` for it at compile time, so nothing is looked up by reflection and NativeAOT games load scenes too.
 
 - **Public fields are saved.** Properties and fields that are not public are left out: they are the place for what is only true at run time.
-- **Types of fields**: what an [`[Export]`](scene-serialization.md#property-model) takes, `T?`, `Entity`, `ResourceHandle<T>`, `AudioBusName`, and structs with public fields of these.
+- **Types of fields**: what an [`[Export]`](scene-serialization.md#property-model) takes, `T?`, `Entity`, `ResourceHandle<T>`, `StringName`, `AudioBusName`, and structs with public fields of these.
   Others are reported as MFG017.
 - **Defaults** come from the constructor without parameters. Without one, a new component is all zeros.
 - **An `Entity` field** needs `IEntityReferences`, so that each copy of a scene refers to its own entities.

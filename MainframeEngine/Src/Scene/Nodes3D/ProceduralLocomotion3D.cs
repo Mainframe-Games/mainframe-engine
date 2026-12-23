@@ -1390,7 +1390,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     internal void ShowOnWorker(float delta)
     {
         Show(_rig!, delta);
-        _rig!.Skeleton.SolveGlobals();
+        _rig!.Skeleton.UnfinishedPose.SolveGlobals();
     }
 
     // What the pose maths reads of the nodes, read here on the main thread.

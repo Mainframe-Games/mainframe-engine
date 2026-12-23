@@ -30,6 +30,23 @@ internal static class EntityPlace
         return model;
     }
 
+    /// <summary>As <see cref="Model(in ChunkView, int, WorldCell)"/>, for any entity; false without a place.</summary>
+    public static bool TryModel(World world, Entity entity, WorldCell origin, out Matrix4x4 model)
+    {
+        model = default;
+        if (!world.TryGet<GlobalTransform>(entity, out var global))
+        {
+            if (!world.TryGet<LocalTransform>(entity, out var local))
+                return false;
+            global = GlobalTransform.From(local);
+        }
+
+        model = global.ToTransform3D().ToMatrix4x4();
+        if (world.TryGet<WorldCell>(entity, out var cell))
+            model.Translation += cell.RelativeTo(origin);
+        return true;
+    }
+
     /// <summary>From the middle of <paramref name="origin"/> to the middle of the entity's cell.</summary>
     public static Vector3 CellOffset(in ChunkView view, int row, WorldCell origin) =>
         view.Has<WorldCell>() ? view.ReadColumn<WorldCell>()[row].RelativeTo(origin) : Vector3.Zero;

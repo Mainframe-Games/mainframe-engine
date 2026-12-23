@@ -126,6 +126,7 @@ public sealed class ComponentGenerator : IIncrementalGenerator
                     refersToEntities = true;
                     return $"{codecs}.Get<{display}>()";
                 case "AudioBusName":
+                case "StringName":
                     return $"{codecs}.Get<{display}>()";
                 case "ResourceHandle" when named.TypeArguments.Length == 1:
                     return $"{codecs}.HandleOf<{named.TypeArguments[0].ToDisplayString(TypeModelBuilder.TypeFormat)}>()";

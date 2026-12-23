@@ -259,7 +259,7 @@ public sealed class TwoBoneIk3D : Node3D
     internal void SolveBones(Skeleton3D skeleton)
     {
         _waits = false;
-        var rotations = skeleton.PoseBones.Rotations;
+        var rotations = skeleton.UnfinishedPose.Rotations;
         for (var j = 0; j < Joints; j++)
         {
             ref var rotation = ref rotations[_bones[j]];
@@ -306,7 +306,7 @@ public sealed class TwoBoneIk3D : Node3D
     {
         var at = _inPath[j];
         var parent = at > 0 ? RotationOf(skeleton, _path[at - 1]) : Quaternion.Identity;
-        skeleton.PoseBones.Rotations[_bones[j]] = Quaternion.Normalize(Quaternion.Conjugate(parent) * global);
+        skeleton.UnfinishedPose.Rotations[_bones[j]] = Quaternion.Normalize(Quaternion.Conjugate(parent) * global);
         skeleton.SolveChain(_path, at);
     }
 

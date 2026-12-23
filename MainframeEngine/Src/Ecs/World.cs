@@ -36,6 +36,7 @@ public sealed unsafe partial class World : IDisposable
     private readonly Stack<int> _freeChunkIds = new();
     private Hierarchy? _hierarchy;
     private TransformPropagation? _transforms;
+    private Skeletons? _skeletons;
     private bool _disposed;
 
     /// <summary>An empty world.</summary>
@@ -111,8 +112,12 @@ public sealed unsafe partial class World : IDisposable
     internal void PropagateTransforms(JobScheduler? jobs)
     {
         ThrowIfDisposed();
+        Skeletons.Finish(jobs); // bones place entities
         (_transforms ??= new TransformPropagation(this, Hierarchy)).Run(jobs);
     }
+
+    /// <summary>The poses of the <see cref="Skeleton"/>s; the first use creates them.</summary>
+    internal Skeletons Skeletons => _skeletons ??= new Skeletons(this);
 
     /// <summary>The chunk and row a living entity is in.</summary>
     internal Chunk Locate(Entity entity, out int row)
@@ -291,6 +296,9 @@ public sealed unsafe partial class World : IDisposable
     }
 
     internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+
+    /// <summary>A query is iterated, or systems run.</summary>
+    internal bool IsIterating => _iterations > 0;
 
     internal void BeginIteration() => _iterations++;
 

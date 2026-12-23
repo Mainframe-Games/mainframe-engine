@@ -170,6 +170,46 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal(2, Mfe("scene", "upgrade", "Assets/room.mfscene").Code); // it is one already
         Assert.Equal(2, Mfe("scene", "downgrade").Code);
     }
+
+    [Fact]
+    public void ACharacterKeepsItsBones()
+    {
+        var root = new Node3D { Name = "Hero" };
+        var skeleton = new Skeleton3D { Name = "Bones" };
+        skeleton.AddBone("Hip", -1, new Transform3D(Basis.Identity, Vector3.UnitY));
+        skeleton.AddBone("Hand", 0, new Transform3D(Basis.Identity, Vector3.UnitX));
+        var mesh = new ArrayMesh();
+        mesh.AddSurface(new MeshSurface
+        {
+            Positions = [Vector3.Zero, Vector3.UnitX, Vector3.UnitY],
+            Normals = [Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ],
+            UVs = [Vector2.Zero, Vector2.UnitX, Vector2.UnitY],
+            Indices = [0, 1, 2],
+            Joints = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            Weights = [Vector4.UnitX, Vector4.UnitX, Vector4.UnitX],
+        });
+        var skin = new Skin();
+        skin.AddNamedBind("Hand", Transform3D.Identity);
+        root.AddChild(new MeshInstance3D { Name = "Body", Mesh = mesh, Skin = skin, Skeleton = "../Bones" }); // before its skeleton
+        root.AddChild(skeleton);
+        var slot = new BoneAttachment3D { Name = "Slot", BoneName = "Hand" };
+        slot.AddChild(new OmniLight3D { Name = "Torch" });
+        skeleton.AddChild(slot);
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var hero = scene!.Spawn(world);
+        var body = world.Read<Skinned>(hero["Body"]);
+        Assert.Equal(hero["Bones"], body.Skeleton);
+        Assert.Equal(["Hand"], body.Skin.Value!.BindNames);
+        world.PropagateTransforms();
+        Assert.Equal(new Vector3(1f, 1f, 0f), world.Read<GlobalTransform>(hero["Torch"]).Translation);
+
+        root.RemoveChild(skeleton);
+        root.GetNode<MeshInstance3D>("Body").Skeleton = "../Bones"; // gone: a mesh at its bind pose, as the node
+        Assert.NotNull(NodeSceneConverter.Convert(root, out _));
+    }
 }
 
 /// <summary>A game's node with a component to become.</summary>

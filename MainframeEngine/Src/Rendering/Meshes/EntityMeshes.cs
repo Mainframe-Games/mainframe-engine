@@ -5,8 +5,11 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>A mesh with the materials that entities draw it with (<see cref="MeshInstance"/>), shared by all that look alike.</summary>
-internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Material> material, ResourceHandle<Material> overlay)
+internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Material> material, ResourceHandle<Material> overlay, Entity owner = default)
 {
+    /// <summary>The one entity that has it, when a skeleton moves its vertices.</summary>
+    public readonly Entity Owner = owner;
+
     public readonly ResourceHandle<Mesh> Mesh = mesh;
     public readonly ResourceHandle<Material> Material = material;
     public readonly ResourceHandle<Material> Overlay = overlay;
@@ -36,6 +39,8 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     public MeshExtraPass[] Extras = [];
     public RenderSet? Set;
     public RenderSet? MirroredSet;
+    public SkinnedMeshGpu? Skin;
+    public SkinState? Pose;
 }
 
 /// <summary>What <see cref="EntityMeshes"/> needs of the renderer.</summary>
@@ -46,6 +51,9 @@ internal interface IEntityLooks
 
     /// <summary>The place of the look's <see cref="RenderSet"/>, while it is <see cref="EntityLook.Ready"/>.</summary>
     int SetOf(EntityLook look, bool mirrored);
+
+    /// <summary>Has the vertices of a look with an <see cref="EntityLook.Owner"/> follow its <see cref="EntityLook.Pose"/> this frame.</summary>
+    void Skin(EntityLook look);
 
     /// <summary>No entity has the look any more.</summary>
     void Release(EntityLook look);
@@ -61,13 +69,15 @@ internal sealed class EntityMeshes : IJobChunk
     public const uint ObjectIdBit = 1u << 31;
 
     private const int RowsPerSlice = 512;
+    private const int SkinnedPerSlice = 8;
+    private const int SkinnedWeight = 64; // a palette takes as long as about this many matrices
     private const int RowsForJobs = 1024; // fewer are written before a sleeping worker would have started
 
     private static readonly ProfilerMarker ExtractMarker = new("Entity meshes extract", ProfilerCategory.Render);
 
     private readonly World _world;
     private readonly Query _query;
-    private readonly Dictionary<(ResourceHandle<Mesh> Mesh, ResourceHandle<Material> Material, ResourceHandle<Material> Overlay), EntityLook> _looks = [];
+    private readonly Dictionary<(ResourceHandle<Mesh> Mesh, ResourceHandle<Material> Material, ResourceHandle<Material> Overlay, Entity Owner), EntityLook> _looks = [];
     private readonly List<EntityLook> _unused = [];
     private readonly Stack<int> _free = new();
     private Row[] _rows = new Row[256];
@@ -91,6 +101,7 @@ internal sealed class EntityMeshes : IJobChunk
         public Entity Render;
         public EntityLook? Look;
         public MeshInstance Given;
+        public Skinned Skinned;
         public VisibilityRange Range;
 
         /// <summary>The columns say it is drawn.</summary>
@@ -107,6 +118,7 @@ internal sealed class EntityMeshes : IJobChunk
 
     private sealed class Slice
     {
+        public bool Skinned;
         public ChunkView Chunk;
         public readonly List<Entity> Strays = [];
         public readonly List<int> Turned = []; // slots whose matrix began or ceased to mirror
@@ -177,16 +189,21 @@ internal sealed class EntityMeshes : IJobChunk
         foreach (var chunk in _query)
         {
             rows += chunk.Count;
-            var settings = looksChanged || chunk.HasChanged<MeshInstance>(_lastRun) || (chunk.Has<VisibilityRange>() && chunk.HasChanged<VisibilityRange>(_lastRun));
+            var skinned = chunk.Has<Skinned>();
+            var settings = looksChanged || chunk.HasChanged<MeshInstance>(_lastRun) || (chunk.Has<VisibilityRange>() && chunk.HasChanged<VisibilityRange>(_lastRun))
+                || (skinned && chunk.HasChanged<Skinned>(_lastRun));
             if (settings)
                 Check(chunk);
-            else if (!all && !(chunk.Has<GlobalTransform>() ? chunk.HasChanged<GlobalTransform>(_lastRun) : chunk.HasChanged<LocalTransform>(_lastRun))
+            else if (!all && !skinned && !(chunk.Has<GlobalTransform>() ? chunk.HasChanged<GlobalTransform>(_lastRun) : chunk.HasChanged<LocalTransform>(_lastRun))
                 && !(chunk.Has<WorldCell>() && chunk.HasChanged<WorldCell>(_lastRun)))
                 continue;
 
-            for (var first = 0; first < chunk.Count; first += RowsPerSlice)
-                AddSlice(chunk.Slice(first, Math.Min(RowsPerSlice, chunk.Count - first)));
-            written += chunk.Count;
+            if (skinned)
+                _world.Skeletons.Solve(jobs); // several meshes may read one skeleton
+            var size = skinned ? SkinnedPerSlice : RowsPerSlice;
+            for (var first = 0; first < chunk.Count; first += size)
+                AddSlice(chunk.Slice(first, Math.Min(size, chunk.Count - first)), skinned);
+            written += chunk.Count * (skinned ? SkinnedWeight : 1);
         }
 
         if (rows != _count) // every row has a place of its own now, so the rest are of entities that are gone
@@ -200,6 +217,8 @@ internal sealed class EntityMeshes : IJobChunk
         for (var i = 0; i < _sliceCount; i++)
         {
             var slice = _slices[i];
+            if (slice.Skinned)
+                Skin(slice.Chunk);
             foreach (var slot in slice.Turned)
                 Describe(ref _rows[slot]);
             slice.Turned.Clear();
@@ -224,11 +243,12 @@ internal sealed class EntityMeshes : IJobChunk
         (_world3D, _renderer, _render) = (null, null, null);
     }
 
-    private void AddSlice(in ChunkView chunk)
+    private void AddSlice(in ChunkView chunk, bool skinned)
     {
         if (_sliceCount == _slices.Length)
             Array.Resize(ref _slices, Math.Max(16, _slices.Length * 2));
-        (_slices[_sliceCount++] ??= new Slice()).Chunk = chunk;
+        var slice = _slices[_sliceCount++] ??= new Slice();
+        (slice.Chunk, slice.Skinned) = (chunk, skinned);
     }
 
     // Gives new entities a row, and reads the settings of the others again where they changed.
@@ -237,6 +257,7 @@ internal sealed class EntityMeshes : IJobChunk
         var entities = chunk.Entities;
         var instances = chunk.ReadColumn<MeshInstance>();
         var ranges = chunk.Has<VisibilityRange>() ? chunk.ReadColumn<VisibilityRange>() : default;
+        var skins = chunk.Has<Skinned>() ? chunk.ReadColumn<Skinned>() : default;
         for (var i = 0; i < instances.Length; i++)
         {
             ref readonly var instance = ref instances[i];
@@ -250,18 +271,21 @@ internal sealed class EntityMeshes : IJobChunk
 
             ref var row = ref _rows[slot];
             var range = ranges.IsEmpty ? default : ranges[i];
-            if (known && !row.Look!.Changed && Same(row.Given, instance) && Same(row.Range, range))
+            var skinned = skins.IsEmpty ? default : skins[i];
+            var owner = !skins.IsEmpty && instance.Mesh.Value is { IsSkinned: true } ? entities[i] : default;
+            if (known && !row.Look!.Changed && Same(row.Given, instance) && Same(row.Range, range) && Same(row.Skinned, skinned) && row.Look.Owner == owner)
                 continue;
             var look = row.Look;
-            if (look is null || look.Mesh != instance.Mesh || look.Material != instance.Material || look.Overlay != instance.Overlay)
+            if (look is null || look.Mesh != instance.Mesh || look.Material != instance.Material || look.Overlay != instance.Overlay || look.Owner != owner)
             {
-                row.Look = Take(instance);
+                row.Look = Take(instance, owner);
                 if (look is not null)
                     Leave(look);
             }
 
             row.Given = instance;
             row.Range = range;
+            row.Skinned = skinned;
             row.Dirty = true;
             Describe(ref row);
         }
@@ -315,12 +339,12 @@ internal sealed class EntityMeshes : IJobChunk
         _lastRun = 0;
     }
 
-    private EntityLook Take(in MeshInstance instance)
+    private EntityLook Take(in MeshInstance instance, Entity owner)
     {
-        var key = (instance.Mesh, instance.Material, instance.Overlay);
+        var key = (instance.Mesh, instance.Material, instance.Overlay, owner);
         if (!_looks.TryGetValue(key, out var look))
         {
-            look = new EntityLook(instance.Mesh, instance.Material, instance.Overlay);
+            look = new EntityLook(instance.Mesh, instance.Material, instance.Overlay, owner);
             _looks.Add(key, look);
             _renderer!.Update(look);
             look.Changed = false; // for those that have had it before, and there are none
@@ -341,7 +365,7 @@ internal sealed class EntityMeshes : IJobChunk
     {
         foreach (var look in _unused)
         {
-            if (look.Users > 0 || !_looks.Remove((look.Mesh, look.Material, look.Overlay)))
+            if (look.Users > 0 || !_looks.Remove((look.Mesh, look.Material, look.Overlay, look.Owner)))
                 continue;
             _renderer!.Release(look);
         }
@@ -379,6 +403,29 @@ internal sealed class EntityMeshes : IJobChunk
         instance.Flags = flags;
     }
 
+    // Queues what follows a skeleton.
+    private void Skin(in ChunkView chunk)
+    {
+        foreach (ref readonly var instance in chunk.ReadColumn<MeshInstance>())
+        {
+            ref readonly var row = ref _rows[instance.Slot - 1];
+            if (row.Shown && !row.Look!.Owner.IsNull)
+                _renderer!.Skin(row.Look);
+        }
+    }
+
+    // Works out how the skeleton moves the vertices; true when that changed.
+    private bool Bend(in Row row, in Matrix4x4 model)
+    {
+        if (row.Look is not { Pose: { } pose } look || row.Given.Mesh.Value is not { } mesh)
+            return false;
+        var before = pose.Version;
+        if (_world.Skeletons.Find(row.Skinned.Skeleton) is not { } skeleton || !EntityPlace.TryModel(_world, row.Skinned.Skeleton, _origin, out var place))
+            return false;
+        Matrix4x4.Invert(model, out var toMesh);
+        return pose.Update(mesh, row.Skinned.Skin.Value, skeleton, place * toMesh) && pose.Version != before;
+    }
+
     void IJobChunk.Execute(int chunk, int thread) => WriteSlice(_slices[chunk]);
 
     // Where the instances of a slice are.
@@ -401,18 +448,21 @@ internal sealed class EntityMeshes : IJobChunk
             }
 
             ref var row = ref _rows[slot];
-            if (!row.Shown || (!row.Dirty && !row.Fresh && _places[slot] == place))
+            if (!row.Shown || (!slice.Skinned && !row.Dirty && !row.Fresh && _places[slot] == place))
                 continue;
-            _places[slot] = place;
             var model = Matrix4x4.Transpose(new Matrix4x4(
                 place.Row0.X, place.Row0.Y, place.Row0.Z, place.Row0.W,
                 place.Row1.X, place.Row1.Y, place.Row1.Z, place.Row1.W,
                 place.Row2.X, place.Row2.Y, place.Row2.Z, place.Row2.W,
                 0f, 0f, 0f, 1f));
+            if (slice.Skinned && !Bend(row, model) && !row.Dirty && !row.Fresh && _places[slot] == place)
+                continue;
+            _places[slot] = place;
+            var bounds = row.Look!.Pose is { JointCount: > 0 } pose ? pose.Bounds : row.Look.Bounds;
             var range = row.Range.ToRenderRange();
             range.LodBias = row.Given.LodBias;
             range.MaxScale = LodSelection.MaxScale(model);
-            if (render.Write(row.Render, model, row.Look!.Bounds.Transform(model), range, _frame, _moves && !row.Fresh))
+            if (render.Write(row.Render, model, bounds.Transform(model), range, _frame, _moves && !row.Fresh))
                 slice.Strays.Add(row.Render);
             row.Dirty = row.Fresh = false;
             var mirrored = MeshRenderer.IsMirrored(model);

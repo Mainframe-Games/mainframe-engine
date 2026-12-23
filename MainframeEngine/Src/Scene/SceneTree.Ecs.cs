@@ -67,6 +67,7 @@ public sealed partial class SceneTree
         _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
         _world.SetResource(default(GameExit));
+        _world.SetResource(_world.Skeletons);
         LinkSubtree(Root);
         return _world;
 
@@ -117,7 +118,8 @@ public sealed partial class SceneTree
         if (_schedules is null || _schedules.Count(schedule) == 0)
             return;
         SyncEntities();
-        _world!.SetResource(new ScheduleTime { Delta = delta });
+        _world!.Skeletons.Prepare();
+        _world.SetResource(new ScheduleTime { Delta = delta });
         Input.BeginSystems();
         try
         {

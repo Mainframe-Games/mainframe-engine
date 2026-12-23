@@ -37,8 +37,12 @@ public static class NodeSceneConverter
                 to.Entity(MeshInstance.From(node) with { Visible = to.Visible });
                 if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
                     to.Entity(VisibilityRange.From(node));
+                if (node.GetSkeleton() is { } skeleton)
+                    to.Skinned(skeleton, Handle(node.Skin));
             },
-            ["Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
+            ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
+        Add<Skeleton3D>(static (to, node) => to.Entity(new Skeleton(ResourceHandle.Of(Rig.From(node)))), "BoneNames", "BoneParents", "BoneRests");
+        Add<BoneAttachment3D>(static (to, node) => to.Entity(new BoneAttachment(node.BoneName)), "BoneName");
         Add<Camera3D>(
             static (to, node) => to.Entity(CameraView.From(node) with { Priority = node.Current ? 1 : 0 }),
             "Current", "Fov", "Near", "Far", "Attributes", "ShadowQualityLimit");
@@ -166,6 +170,7 @@ public static class NodeSceneConverter
         using var world = new World();
         var work = new Work(world, root);
         work.Convert(root, default, true);
+        work.Skin();
         problems = work.Problems;
         return work.Problems.Count == 0 ? EntityScene.FromWorld(world, work.Ids, work.Environment) : null;
     }
@@ -298,6 +303,8 @@ public static class NodeSceneConverter
     internal sealed class Work(World world, Node root)
     {
         private readonly HashSet<Node> _done = [];
+        private readonly Dictionary<Node, Entity> _entities = [];
+        private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
         public World World => world;
 
@@ -314,6 +321,20 @@ public static class NodeSceneConverter
         }
 
         public void Take(Node node) => _done.Add(node);
+
+        public void Skinned(Node mesh, Entity entity, Skeleton3D skeleton, ResourceHandle<Skin> skin) => _skinned.Add((mesh, entity, skeleton, skin));
+
+        /// <summary>Has the meshes follow their skeletons, which may come after them in the scene.</summary>
+        public void Skin()
+        {
+            foreach (var (mesh, entity, skeleton, skin) in _skinned)
+            {
+                if (_entities.TryGetValue(skeleton, out var bones))
+                    world.Add(entity, new Skinned(bones, skin));
+                else
+                    Problem(mesh, $"its skeleton '{skeleton.Name}' is not in the scene");
+            }
+        }
 
         public void Convert(Node node, Entity parent, bool visible)
         {
@@ -369,11 +390,17 @@ public static class NodeSceneConverter
             }
 
             if (!parent.IsNull)
+            {
                 world.Add(entity, new Parent(parent));
+                EntitySceneReader.AddGlobalTransform(world, parent);
+                EntitySceneReader.AddGlobalTransform(world, entity);
+            }
+
             var id = node.Name;
             if (id.Length == 0 || Ids.ContainsKey(id))
                 id = root.GetPathTo(node).Path;
             Ids[id] = entity;
+            _entities[node] = entity;
             return entity;
         }
 
@@ -462,6 +489,8 @@ public readonly struct NodeConversion
 
     /// <summary>Says what cannot be converted. The scene is then not written.</summary>
     public void Problem(string text) => _work.Problem(_node, text);
+
+    internal void Skinned(Skeleton3D skeleton, ResourceHandle<Skin> skin) => _work.Skinned(_node, _entity, skeleton, skin);
 
     /// <summary>A component that has no way to be hidden.</summary>
     internal void Shown<T>(T component)

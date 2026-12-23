@@ -124,7 +124,7 @@ public sealed class SkinnedImportTests : IDisposable
 
         // At rest the palette is the identity: skinned vertices are the bind-pose ones.
         var state = new SkinState();
-        Assert.True(state.Update(body.Mesh!, body.Skin, skeleton, Matrix4x4.Identity));
+        Assert.True(state.Update(body.Mesh!, body.Skin, skeleton.Pose, Matrix4x4.Identity));
         for (var v = 0; v < surface.VertexCount; v += 97)
             AssertNear(surface.Positions[v], state.SkinPoint(surface.Positions[v], surface.Joints.AsSpan(v * 4, 4), surface.Weights[v]));
         var restBounds = state.Bounds;
@@ -134,7 +134,7 @@ public sealed class SkinnedImportTests : IDisposable
         player.Seek(0.3, update: true);
         var hand = skeleton.FindBone(SkinnedCharacter.HandBone);
         Assert.True(skeleton.GetBoneGlobalPose(hand).Origin.Y > 1.8f, $"hand at {skeleton.GetBoneGlobalPose(hand).Origin}");
-        Assert.True(state.Update(body.Mesh!, body.Skin, skeleton, Matrix4x4.Identity));
+        Assert.True(state.Update(body.Mesh!, body.Skin, skeleton.Pose, Matrix4x4.Identity));
         Assert.True(state.Bounds.Max.Y > restBounds.Max.Y + 0.1f, "the posed bounds grow with the raised arm");
 
         // Every skinned vertex lies inside the posed bounds (they are what culling uses).

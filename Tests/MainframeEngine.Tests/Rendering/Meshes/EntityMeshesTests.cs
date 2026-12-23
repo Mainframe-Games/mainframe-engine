@@ -25,6 +25,8 @@ public sealed class EntityMeshesTests : IDisposable
             look.Ready = ready;
             if (!ready)
                 return;
+            if (!look.Owner.IsNull)
+                look.Pose ??= new SkinState();
             look.Bounds = look.Mesh.Value!.Bounds;
             look.MeshSlot = _places[look];
             look.MeshGeneration++;
@@ -32,9 +34,17 @@ public sealed class EntityMeshesTests : IDisposable
 
         public int SetOf(EntityLook look, bool mirrored) => _places[look] * 2 + (mirrored ? 1 : 0);
 
+        public List<EntityLook> Skinned { get; } = [];
+
+        public void Skin(EntityLook look) => Skinned.Add(look);
+
         public void Release(EntityLook look) => Assert.True(_places.Remove(look));
 
-        public void EndFrame() => _changed.Clear();
+        public void EndFrame()
+        {
+            _changed.Clear();
+            Skinned.Clear();
+        }
     }
 
     private readonly World _world = new();
@@ -335,5 +345,56 @@ public sealed class EntityMeshesTests : IDisposable
         for (var i = 0; i < 3; i++)
             Move();
         Assert.Equal(0, AllocationGate.SmallestWindow(Move, () => jobs.WorkerAllocatedBytes));
+    }
+
+    private static ArrayMesh Bar() // three units long, its upper half on the second bone
+    {
+        var mesh = new ArrayMesh();
+        mesh.AddSurface(new MeshSurface
+        {
+            Positions = [new Vector3(0f, 0f, 0f), new Vector3(1f, 0f, 0f), new Vector3(0f, 3f, 0f)],
+            Normals = [Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitZ],
+            UVs = [Vector2.Zero, Vector2.UnitX, Vector2.UnitY],
+            Indices = [0, 1, 2],
+            Joints = [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
+            Weights = [Vector4.UnitX, Vector4.UnitX, Vector4.UnitX],
+        });
+        return mesh;
+    }
+
+    [Fact]
+    public void ASkinnedMeshIsBoundedByItsPose()
+    {
+        var rig = new Rig { BoneNames = ["A", "B"], BoneParents = [-1, 0], BoneRests = [Transform3D.Identity, new Transform3D(Basis.Identity, Vector3.UnitY)] };
+        var mesh = new MeshInstance(ResourceHandle.Of<Mesh>(Bar()));
+        var skeletons = new Entity[2];
+        var meshes = new Entity[2];
+        for (var i = 0; i < 2; i++)
+        {
+            skeletons[i] = _world.Spawn(new LocalTransform(new Vector3(10f * i, 0f, 0f)), default(GlobalTransform), new Skeleton(ResourceHandle.Of(rig)));
+            meshes[i] = _world.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform), mesh, new Skinned(skeletons[i]), new Parent(skeletons[i]));
+        }
+
+        Frame();
+        Assert.Equal(2, _looks.Count); // one each, their vertices differ
+        var id = EntityMeshes.ObjectIdBit | (uint)meshes[1].Index;
+        Assert.Equal(new Vector3(10f, 3f, 0f), Rows()[id].Bounds.Max with { X = 10f });
+
+        _world.Skeletons.PoseOf(skeletons[1])!.SetPosition(1, new Vector3(0f, 5f, 0f)); // four up
+        Frame();
+        Assert.Equal(7f, Rows()[id].Bounds.Max.Y, 4);
+        Assert.Equal(3f, Rows()[EntityMeshes.ObjectIdBit | (uint)meshes[0].Index].Bounds.Max.Y, 4);
+
+        _world.Despawn(skeletons[1]); // the mesh stays as it was bent
+        _world.Remove<Parent>(meshes[1]);
+        Frame();
+        Assert.Equal(7f, Rows()[id].Bounds.Max.Y, 4);
+
+        _world.Remove<Skinned>(meshes[1]);
+        Frame();
+        Assert.Equal(3f, Rows()[id].Bounds.Max.Y, 4);
+        _world.Despawn(meshes[0]);
+        Frame();
+        Assert.Equal(1, _looks.Count);
     }
 }

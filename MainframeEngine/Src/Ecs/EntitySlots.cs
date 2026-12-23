@@ -30,6 +30,9 @@ internal sealed class EntitySlots<T>
     /// <summary>The object of <paramref name="slot"/> while it belongs to an entity; null otherwise.</summary>
     public T? Find(int slot) => slot > 0 && slot < _count && _slots[slot].Owner != Entity.Null ? _slots[slot].Value : null;
 
+    /// <summary>Whether <paramref name="slot"/> belongs to <paramref name="owner"/>, in or between steps.</summary>
+    public bool IsOf(int slot, Entity owner) => slot > 0 && slot < _count && _slots[slot].Owner == owner;
+
     /// <summary>Starts a step: every slot is unseen.</summary>
     public void Begin() => _step++;
 

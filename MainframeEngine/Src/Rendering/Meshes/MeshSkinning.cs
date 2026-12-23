@@ -63,6 +63,10 @@ internal sealed class SkinnedMeshGpu
     public GpuBuffer? LastOutput;
     public ulong LastFrame;
 
+    /// <summary>The <see cref="SkinState.Version"/> last written, and how many frames in a row; an entity's mesh is left alone after two.</summary>
+    public int DoneVersion = -1;
+    public int DoneFrames;
+
     /// <summary>Last frame's skinned vertices for this frame's prepass (this frame's when the instance was not skinned then).</summary>
     public GpuBuffer? Previous;
 }
@@ -206,6 +210,8 @@ internal sealed unsafe class MeshSkinner : IDisposable
             vk.CmdDispatch(cb, ((uint)vertexCount + GroupSize - 1) / GroupSize, 1, 1);
 
             skin.Previous = skin.LastFrame == frame - 1 && skin.LastOutput is { } last ? last : output;
+            skin.DoneFrames = skin.DoneVersion == pose.Version ? skin.DoneFrames + 1 : 1;
+            skin.DoneVersion = pose.Version;
             skin.LastOutput = output;
             skin.LastFrame = frame;
             skin.View.SetSkinnedVertices(output);

@@ -62,7 +62,8 @@ world.Add(entity, new VisibilityRange(0f, 80f) { EndMargin = 5f });      // fade
 - **100,000 of them** cost nothing while they stand still, 0.5 ms when 1,000 spread over all of them moved and 8 ms when all did, on a 4-core cloud machine
   (reading as many nodes takes 14 ms there).
 - **Picking** returns it in `PickResult.Entity`.
-- **Not yet:** skeletons (a skinned mesh is drawn in its bind pose), multimeshes, sprites and labels, and the light probe baker does not see entities.
+- **A mesh with a `Skinned`** follows [a skeleton](../animation/entities.md) and has a look of its own.
+- **Not yet:** multimeshes, sprites and labels, and the light probe baker does not see entities.
   A mesh that changes every frame has all entities compared again, about a millisecond for 100,000.
 
 ## Areas
