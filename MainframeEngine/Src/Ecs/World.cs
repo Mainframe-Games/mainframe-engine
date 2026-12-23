@@ -31,6 +31,11 @@ public sealed unsafe partial class World : IDisposable
     private int _entityCount;
     private int _iterations;
     private uint _changeTick = 1;
+    private uint _structureVersion;
+    private int _chunkIdCount;
+    private readonly Stack<int> _freeChunkIds = new();
+    private Hierarchy? _hierarchy;
+    private TransformPropagation? _transforms;
     private bool _disposed;
 
     /// <summary>An empty world.</summary>
@@ -66,7 +71,40 @@ public sealed unsafe partial class World : IDisposable
     /// </summary>
     public uint ChangeTick => _changeTick;
 
+    /// <summary>Which entities hang from which by their <see cref="Parent"/> (docs/engine/transforms.md).</summary>
+    public Hierarchy Hierarchy => _hierarchy ??= new Hierarchy(this);
+
     internal List<Archetype> Archetypes => _archetypes;
+
+    /// <summary>Goes up whenever a row is added, removed or moved: while it stands still, every row is where it was.</summary>
+    internal uint StructureVersion => _structureVersion;
+
+    /// <summary>One more than the highest <see cref="Chunk.Id"/>.</summary>
+    internal int ChunkIdCount => _chunkIdCount;
+
+    /// <summary>One more than the highest <see cref="Entity.Index"/> used so far.</summary>
+    internal int IndexCount => _recordCount;
+
+    /// <summary>
+    /// Works out the <see cref="GlobalTransform"/>s from the <see cref="LocalTransform"/>s that changed, parents before
+    /// children, on the job workers (docs/engine/transforms.md#propagation). <see cref="Schedules"/> does this at the end of
+    /// <see cref="Schedule.PostUpdate"/>; call it yourself in a world without schedules. Refused while a query is iterated.
+    /// </summary>
+    public void PropagateTransforms() => PropagateTransforms(null);
+
+    internal void PropagateTransforms(JobScheduler? jobs)
+    {
+        ThrowIfDisposed();
+        (_transforms ??= new TransformPropagation(this, Hierarchy)).Run(jobs);
+    }
+
+    /// <summary>The chunk and row a living entity is in.</summary>
+    internal Chunk Locate(Entity entity, out int row)
+    {
+        ref var record = ref Record(entity);
+        row = record.Row;
+        return record.Chunk!;
+    }
 
     /// <summary>
     /// Moves <see cref="ChangeTick"/> on and returns the new value. Call it after each system: a system that kept the
@@ -209,10 +247,11 @@ public sealed unsafe partial class World : IDisposable
         Free(_smallPool);
         Free(_largePool);
 
-        static void Free(Stack<Chunk> pool)
+        void Free(Stack<Chunk> pool)
         {
             while (pool.TryPop(out var chunk))
             {
+                _freeChunkIds.Push(chunk.Id);
                 Chunk.FreeMemory(chunk.Data);
                 chunk.Data = null;
             }

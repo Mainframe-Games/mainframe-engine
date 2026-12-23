@@ -23,6 +23,8 @@ internal sealed unsafe class Chunk
     /// <summary>Chunk memory starts on a cache line.</summary>
     public const int MemoryAlignment = 64;
 
+    /// <summary>A small number of its own among the world's chunks, for arrays indexed by chunk.</summary>
+    public readonly int Id;
     public readonly bool IsLarge;
     public byte* Data;
 
@@ -39,11 +41,15 @@ internal sealed unsafe class Chunk
     /// <summary>The world's change tick at the last write to each column (docs/engine/ecs.md#change-ticks).</summary>
     public uint[] Ticks = new uint[8];
 
+    /// <summary>The change tick at which a row was last added or moved in.</summary>
+    public uint RowsTick;
+
     /// <summary>Marks every column changed at <paramref name="tick"/>: rows were added or moved in.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MarkAll(uint tick)
     {
         // Runs for every row added or moved. Ticks holds at least 8, and more only for more columns.
+        RowsTick = tick;
         var ticks = Ticks;
         if (ticks.Length <= 8)
             Vector256.Create(tick).CopyTo(ticks);
@@ -53,8 +59,9 @@ internal sealed unsafe class Chunk
 
     public Entity* Entities => (Entity*)Data;
 
-    public Chunk(bool large)
+    public Chunk(int id, bool large)
     {
+        Id = id;
         IsLarge = large;
         Data = (byte*)NativeMemory.AlignedAlloc(large ? LargeBytes : (nuint)SmallBytes, MemoryAlignment);
     }

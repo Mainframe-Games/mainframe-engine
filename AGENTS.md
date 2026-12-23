@@ -168,8 +168,9 @@ repo's `just forest` runs `Forest Demo.app`).
   chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
   `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
   MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
-  `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count);
-  0 B in steady state; see `docs/engine/ecs.md`
+  `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
+  `LocalTransform`, `GlobalTransform`, `Parent`; `World.Hierarchy`, the breadth-first index derived from `Parent`;
+  `TransformPropagation`, the end of `Schedule.PostUpdate`); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),

@@ -1,0 +1,267 @@
+using System.Runtime.ExceptionServices;
+
+namespace MainframeEngine.Ecs;
+
+/// <summary>
+/// Works out every <see cref="GlobalTransform"/> from the <see cref="LocalTransform"/>s (docs/engine/transforms.md#propagation):
+/// first the entities without a parent, chunk by chunk, then the trees of the <see cref="Hierarchy"/>, each job a run of subtrees.
+/// Skips chunks nobody wrote and everything below a transform that came out as it was.
+/// </summary>
+internal sealed unsafe class TransformPropagation
+{
+    /// <summary>Below this many entities, waking the workers costs more than they save.</summary>
+    private const int JobsFrom = 2048;
+
+    private readonly World _world;
+    private readonly Hierarchy _hierarchy;
+    private readonly Query _roots;
+    private readonly Query _attached;
+    private readonly JobGraph _graph;
+
+    private Chunk[] _rootChunks = new Chunk[16]; // those with something to do
+    private int _rootChunkCount;
+    private bool[] _changed = []; // by chunk id: local transforms of attached entities were written
+    private bool[] _written = []; // by chunk id: a global transform came out different
+    private bool _childrenChanged;
+    private uint _lastRun;
+
+    public TransformPropagation(World world, Hierarchy hierarchy)
+    {
+        _world = world;
+        _hierarchy = hierarchy;
+        _roots = world.QueryBuilder().With<LocalTransform>().With<GlobalTransform>().Without<Parent>().Build();
+        _attached = world.QueryBuilder().With<LocalTransform>().With<GlobalTransform>().With<Parent>().Build();
+        _graph = new JobGraph(
+        [
+            new JobGraph.Node(new RootsJob(this), [], EngineMarkers.Transforms),
+            new JobGraph.Node(new TopJob(this), [0], EngineMarkers.Transforms),
+            new JobGraph.Node(new TreesJob(this), [1], EngineMarkers.Transforms),
+        ]);
+    }
+
+    public void Run(JobScheduler? jobs)
+    {
+        using var scope = EngineMarkers.Transforms.Auto();
+        _world.ThrowIfIterating();
+        _hierarchy.Update();
+
+        // No system runs now, so what is written from here on is newer than everything before.
+        var tick = _world.AdvanceChangeTick();
+        if (_written.Length < _world.ChunkIdCount)
+        {
+            _written = new bool[_world.ChunkIdCount];
+            _changed = new bool[_world.ChunkIdCount];
+        }
+
+        var entities = GatherRoots() + GatherAttached();
+        if (entities > 0 || _hierarchy.AllDirty || _hierarchy.Dirty.Contains(true))
+        {
+            Propagate(entities, jobs ?? Jobs.Shared);
+            Stamp(_roots, tick);
+            Stamp(_attached, tick);
+            _hierarchy.Dirty.Clear();
+            _hierarchy.AllDirty = false;
+        }
+
+        _lastRun = tick;
+        _world.AdvanceChangeTick();
+    }
+
+    private int GatherRoots()
+    {
+        var entities = 0;
+        _rootChunkCount = 0;
+        foreach (var view in _roots)
+        {
+            // A global transform written by itself (the pose physics draws a body at) stays, and its children follow it.
+            if (!view.HasChanged<LocalTransform>(_lastRun) && !view.HasChanged<GlobalTransform>(_lastRun))
+                continue;
+            if (_rootChunkCount == _rootChunks.Length)
+                Array.Resize(ref _rootChunks, _rootChunks.Length * 2);
+            _rootChunks[_rootChunkCount++] = view.Chunk;
+            entities += view.Count;
+        }
+
+        return entities;
+    }
+
+    private int GatherAttached()
+    {
+        var entities = 0;
+        foreach (var view in _attached)
+        {
+            var changed = view.HasChanged<LocalTransform>(_lastRun);
+            _changed[view.Chunk.Id] = changed;
+            if (changed)
+                entities += view.Count;
+        }
+
+        _childrenChanged = entities > 0 || _hierarchy.AllDirty;
+        return entities;
+    }
+
+    private void Propagate(int entities, JobScheduler jobs)
+    {
+        var rootJobs = _rootChunkCount;
+        if (entities < JobsFrom)
+        {
+            for (var i = 0; i < _rootChunkCount; i++)
+                PlaceRoots(_rootChunks[i]);
+            rootJobs = 0;
+            if (_childrenChanged ? _hierarchy.Count < JobsFrom : TryPlaceFewTrees())
+            {
+                if (_childrenChanged)
+                    PlaceTrees(0, _hierarchy.Levels[1], 1, int.MaxValue);
+                return;
+            }
+        }
+
+        _graph.SetChunks(0, rootJobs);
+        _graph.SetChunks(1, 1);
+        _graph.SetChunks(2, _hierarchy.CutCount);
+        if (_graph.Run(jobs) is { } failure)
+            ExceptionDispatchInfo.Throw(failure);
+    }
+
+    /// <summary>Places the trees between the first and the last root that moved, unless they are many entities.</summary>
+    private bool TryPlaceFewTrees()
+    {
+        var moved = _hierarchy.Dirty[.._hierarchy.Levels[1]];
+        var first = moved.IndexOf(true);
+        if (first < 0)
+            return true;
+        var last = moved.LastIndexOf(true) + 1;
+        var firstChild = _hierarchy.FirstChild;
+        var entities = 0;
+        for (int start = first, end = last; start < end; (start, end) = (firstChild[start], firstChild[end]))
+        {
+            entities += end - start;
+            if (entities >= JobsFrom)
+                return false;
+        }
+
+        PlaceTrees(first, last, 1, int.MaxValue);
+        return true;
+    }
+
+    /// <summary>Marks the columns changed in which a transform came out different.</summary>
+    private void Stamp(Query query, uint tick)
+    {
+        foreach (var view in query)
+        {
+            var chunk = view.Chunk;
+            if (!_written[chunk.Id])
+                continue;
+            _written[chunk.Id] = false;
+            chunk.Ticks[chunk.Archetype.ColumnOf(ComponentType<GlobalTransform>.Id)] = tick;
+        }
+    }
+
+    private void PlaceRoots(Chunk chunk)
+    {
+        var archetype = chunk.Archetype;
+        var localColumn = archetype.ColumnOf(ComponentType<LocalTransform>.Id);
+        var locals = (LocalTransform*)(chunk.Data + chunk.Offsets[localColumn]);
+        var globals = (GlobalTransform*)(chunk.Data + chunk.Offsets[archetype.ColumnOf(ComponentType<GlobalTransform>.Id)]);
+        var entities = chunk.Entities;
+        var dirty = _hierarchy.Dirty;
+        var hasTrees = dirty.Length > 1;
+        if (!World.IsNewer(chunk.Ticks[localColumn], _lastRun))
+        {
+            for (var i = 0; hasTrees && i < chunk.Count; i++)
+                dirty[_hierarchy.SlotOf(entities[i])] = true;
+            return;
+        }
+
+        var written = false;
+        for (var i = 0; i < chunk.Count; i++)
+        {
+            var global = GlobalTransform.From(locals[i]);
+            if (global == globals[i])
+                continue;
+            globals[i] = global;
+            written = true;
+            if (hasTrees)
+                dirty[_hierarchy.SlotOf(entities[i])] = true; // slot 0 for one without children, which nobody reads
+        }
+
+        if (written)
+            _written[chunk.Id] = true;
+    }
+
+    /// <summary>The levels above the one the trees are split at.</summary>
+    private void PlaceTop()
+    {
+        if (_hierarchy.SplitLevel > 0)
+            PlaceTrees(0, _hierarchy.Levels[1], 1, _hierarchy.SplitLevel);
+    }
+
+    /// <summary>
+    /// Places the descendants of the slots from <paramref name="start"/> to <paramref name="end"/>, which are placed already,
+    /// on the levels <paramref name="level"/> to <paramref name="last"/>.
+    /// </summary>
+    private void PlaceTrees(int start, int end, int level, int last)
+    {
+        var slots = _hierarchy.Slots;
+        var firstChild = _hierarchy.FirstChild;
+        var dirty = _hierarchy.Dirty;
+        var all = _hierarchy.AllDirty;
+        var identity = GlobalTransform.Identity;
+        for (; level <= last; level++)
+        {
+            if (!_childrenChanged)
+            {
+                // Only what hangs from a changed transform can change.
+                while (start < end && !dirty[start])
+                    start++;
+                while (start < end && !dirty[end - 1])
+                    end--;
+            }
+
+            (start, end) = (firstChild[start], firstChild[end]);
+            if (start == end)
+                return;
+
+            var parent = -1;
+            var parentGlobal = identity;
+            var parentDirty = false;
+            for (var i = start; i < end; i++)
+            {
+                ref readonly var slot = ref slots[i];
+                if (slot.Parent != parent)
+                {
+                    parent = slot.Parent;
+                    parentDirty = all || (parent != 0 && dirty[parent]);
+                    var above = slots[parent].Global;
+                    parentGlobal = above == null ? identity : *above;
+                }
+
+                if (slot.Local == null || (!parentDirty && !_changed[slot.Chunk]))
+                    continue;
+                var global = parentGlobal * GlobalTransform.From(*slot.Local);
+                if (global == *slot.Global)
+                    continue;
+                *slot.Global = global;
+                dirty[i] = true;
+                if (!_written[slot.Chunk])
+                    _written[slot.Chunk] = true;
+            }
+        }
+    }
+
+    private sealed class RootsJob(TransformPropagation propagation) : IJobChunk
+    {
+        public void Execute(int chunk, int thread) => propagation.PlaceRoots(propagation._rootChunks[chunk]);
+    }
+
+    private sealed class TopJob(TransformPropagation propagation) : IJobChunk
+    {
+        public void Execute(int chunk, int thread) => propagation.PlaceTop();
+    }
+
+    private sealed class TreesJob(TransformPropagation propagation) : IJobChunk
+    {
+        public void Execute(int chunk, int thread) => propagation.PlaceTrees(
+            propagation._hierarchy.Cuts[chunk], propagation._hierarchy.Cuts[chunk + 1], propagation._hierarchy.SplitLevel + 1, int.MaxValue);
+    }
+}

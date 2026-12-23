@@ -76,6 +76,10 @@ public sealed class Schedules
         var stage = _stages[(int)schedule];
         foreach (var segment in stage.Plan ??= MakePlan(stage.Systems))
             RunSegment(segment);
+
+        // The last thing in the schedule, so that Extract and the renderer see where everything ended up.
+        if (schedule == Schedule.PostUpdate)
+            _world.PropagateTransforms(_jobs);
     }
 
     /// <summary>

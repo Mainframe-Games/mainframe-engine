@@ -13,6 +13,7 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker Process = Cpu("Process", ProfilerCategory.Script);
     public static readonly ProfilerMarker Deferred = Cpu("Deferred");
     public static readonly ProfilerMarker TransformSync = Cpu("Transform sync");
+    public static readonly ProfilerMarker Transforms = Cpu("Transforms");
     public static readonly ProfilerMarker Render = Cpu("Render", ProfilerCategory.Render);
     public static readonly ProfilerMarker PrepareFrame = Cpu("PrepareFrame", ProfilerCategory.Render);
     public static readonly ProfilerMarker Culling = Cpu("Culling", ProfilerCategory.Render);
