@@ -151,7 +151,10 @@ flowchart LR
 - **Units**: 3D is metres. Box2D is tuned for 0.1–10 m objects, so 2D nodes work in pixels and the space converts
   with `PixelsPerMeter` (fixed per space) at its boundary — positions, velocities, forces (kg·px/s²), torques and
   query results.
-- All Jitter2 / Box2D calls live in `PhysicsSpace*` (plus the shape resources' `Create*` methods).
+- `PhysicsSpace3D` keeps the nodes' side (records, pending changes, interpolation, signals); every Jitter2 call for bodies, contacts and queries is in
+  `JitterBackend3D`, behind `PhysicsBackend3D` ([ADR 0342](../../memory/decisions/0342-physics-backend-seam.md)), so Jolt can take its place. Joints
+  still use Jitter2's constraints directly (`PhysicsSpace3D.Joints.cs`), and shape resources make its shapes (`Create*`). Box2D calls live in
+  `PhysicsSpace2D`.
 
 ## Fixed timestep and interpolation
 
