@@ -42,6 +42,27 @@ world.Spawn(lamp.Prefab, places);                     // many at once; commands.
 A project whose `mainScene` is such a file starts with its entities in the world. They are there when the game's
 [setup](../engine/project-and-gamehost.md#a-game-of-systems) runs, and systems find them in the resource `Res<SceneEntities>`.
 
+## Changing scenes
+
+```csharp
+[System]
+private static void Play(EventReader<UiAction> actions, ResMut<NextScene> next)
+{
+    foreach (ref readonly var it in actions)
+        if (it.Action == s_play)
+            next.Value.Path = "Assets/Scenes/Street.mfscene";
+}
+```
+
+One scene is current, of entities or of nodes, and `NextScene` or `SceneTree.ChangeSceneToFile` puts another in its place ([ADR 0380](../../memory/decisions/0380-one-current-scene-of-nodes-or-entities.md)).
+It happens between the callbacks of a frame, and the last change counts.
+
+- The entities of the old scene are despawned with everything attached to them. What systems spawned beside them stays, such as a player who goes from level to level: attach to an entity of the scene what should go with it.
+- An `environment` goes with its scene. One that the game set as the world's `SceneEnvironment` itself stays.
+- `Res<SceneEntities>` has the entities of the new scene. `Find` gives none, and no error, for a name that this scene does not have, so systems can run in every scene.
+- `SceneTree.CurrentScenePath` is the file. `CurrentScene` is a node, so it is null in a scene of entities.
+- The file is read at once. `ChangeSceneToFileAsync`, which reads on a worker, is for scenes of nodes only.
+
 ## Models
 
 A model file (`.glb`, `.gltf`, `.fbx`, `.obj`, `.dae`) loads as an `EntityScene` too, made from the same import as the model of nodes
