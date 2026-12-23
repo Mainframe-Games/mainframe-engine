@@ -69,6 +69,7 @@ public sealed partial class SceneTree
         _world.SetResource(Input);
         _world.SetResource(default(GameExit));
         _world.SetResource(_world.Skeletons);
+        _world.SetResource(_world.Walkers);
         LinkSubtree(Root);
         return _world;
 
@@ -145,6 +146,8 @@ public sealed partial class SceneTree
         if (_world is null)
             return;
         Animate(delta, fixedStep: false);
+        if (!Paused && !EditMode)
+            _world.Walkers.Process(this, delta);
         RunSchedule(Schedule.PostUpdate, delta);
         if (_schedules is not null && _schedules.Count(Schedule.PostUpdate) > 0)
             return; // ends by working them out

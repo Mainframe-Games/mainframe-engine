@@ -66,6 +66,15 @@ public sealed class HumanoidRig
     {
     }
 
+    /// <summary>A rig of the bones of <paramref name="pose"/>, which an entity has (docs/animation/entities.md).</summary>
+    /// <param name="pose">The pose it reads and writes. A new rig is needed when its <see cref="SkeletonPose.BonesVersion"/> changes.</param>
+    /// <param name="map">Which bone is which.</param>
+    /// <param name="metresPerUnit">The size of a unit of the skeleton in the world: the scale of its entity.</param>
+    public HumanoidRig(SkeletonPose pose, HumanoidMap map, float metresPerUnit = 1f)
+        : this(new PoseJoints(pose ?? throw new ArgumentNullException(nameof(pose)), metresPerUnit), map, map)
+    {
+    }
+
     /// <summary>
     /// A rig of <see cref="Node3D"/> joints under <paramref name="jointsRoot"/> (G1g: MOTH's robots, the <c>Ragdoll3D</c>
     /// mannequin), for a <paramref name="map"/> whose names are node paths relative to the root. Hips and both upper and
@@ -76,6 +85,11 @@ public sealed class HumanoidRig
     /// </summary>
     public HumanoidRig(Node3D jointsRoot, HumanoidMap map, Vector3? legEndOffset = null)
         : this(NodeJointsFor(jointsRoot, map, legEndOffset, out var lookup), map, lookup)
+    {
+    }
+
+    internal HumanoidRig(PoseJoints joints, HumanoidMap map)
+        : this(joints, map, map)
     {
     }
 
@@ -155,9 +169,9 @@ public sealed class HumanoidRig
         Proportions = MeasureProportions();
     }
 
-    /// <summary>The skeleton the rig is bound to. Throws for a rig of nodes (<see cref="JointsRoot"/>).</summary>
+    /// <summary>The skeleton the rig is bound to. Throws for a rig of nodes (<see cref="JointsRoot"/>) and of a <see cref="SkeletonPose"/>.</summary>
     public Skeleton3D Skeleton =>
-        (_joints as SkeletonJoints)?.Skeleton ?? throw new InvalidOperationException("This rig is made of Node3D joints, not a skeleton.");
+        (_joints as SkeletonJoints)?.Skeleton ?? throw new InvalidOperationException("This rig has no Skeleton3D.");
 
     /// <summary>The root of a rig of nodes, or null for a skeleton rig.</summary>
     public Node3D? JointsRoot => (_joints as NodeJoints)?.Root;
@@ -279,8 +293,7 @@ public sealed class HumanoidRig
         var rigGlobal = _rigGlobal;
         var writesUnmapped = full && _joints.WritesUnmapped;
         // A skeleton's arrays are written directly: one check for the whole pose, not one a bone.
-        var skeleton = (_joints as SkeletonJoints)?.Skeleton;
-        var (positions, rotations) = skeleton?.OpenPose() ?? default;
+        var (positions, rotations) = _joints.OpenPose();
         foreach (var i in _order)
         {
             var parent = _parents[i];
@@ -319,7 +332,7 @@ public sealed class HumanoidRig
 
         if ((writeMask & 1UL) != 0)
             WriteHips(pose, weight, positions);
-        skeleton?.PoseWritten();
+        _joints.PoseWritten();
     }
 
     private void WriteHips(HumanoidPose pose, float weight, Vector3[]? positions)
@@ -336,7 +349,7 @@ public sealed class HumanoidRig
             positions[hips] = position;
     }
 
-    // ── For ProceduralLocomotion3D ──────────────────────────────────────────
+    // ── For the walkers ─────────────────────────────────────────────────────
 
     /// <summary>A mapped bone's rest position in the character's canonical space (metres, from the rig's origin).</summary>
     internal Vector3 RestCanonicalPosition(HumanoidBone bone) => ToCharacterSpace(_restPosition[RequireRigBone(bone)]);
@@ -347,11 +360,11 @@ public sealed class HumanoidRig
     /// <summary>A rig joint's local pose position, as last written.</summary>
     internal Vector3 PosePosition(int rigJoint) => _joints.GetPosePosition(rigJoint);
 
-    /// <summary>The bone is a rig of nodes' virtual leg end (no node: it takes no writes).</summary>
-    internal bool IsVirtual(HumanoidBone bone) => _joints is NodeJoints nodes && _rigIndex[(int)bone] >= 0 && nodes.GetNode(_rigIndex[(int)bone]) is null;
+    /// <summary>The bone is where a leg without a foot ends (it takes no writes).</summary>
+    internal bool IsVirtual(HumanoidBone bone) => _rigIndex[(int)bone] >= 0 && _joints.IsEnd(_rigIndex[(int)bone]);
 
     /// <summary>The world transform of the rig's space: the skeleton's, or the joints root's.</summary>
-    internal Transform3D SpaceTransform => _joints is NodeJoints nodes ? nodes.Root.GlobalTransform : ((SkeletonJoints)_joints).Skeleton.GlobalTransform;
+    internal Transform3D SpaceTransform => _joints.Space;
 
     /// <summary>Reads the rig's current pose as a canonical pose (unmapped canonical bones read as zero).</summary>
     public HumanoidPose ReadPose()
@@ -372,7 +385,7 @@ public sealed class HumanoidRig
     {
         ArgumentNullException.ThrowIfNull(into);
         var rigGlobal = _rigGlobal;
-        var (_, rotations) = (_joints as SkeletonJoints)?.Skeleton.OpenPose() ?? default;
+        var (_, rotations) = _joints.OpenPose();
         foreach (var i in _order)
         {
             var parent = _parents[i];

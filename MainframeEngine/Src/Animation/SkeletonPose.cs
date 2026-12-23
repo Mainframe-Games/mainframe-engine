@@ -117,6 +117,9 @@ public sealed class SkeletonPose
     /// <summary>The step of <see cref="Ecs.Animators"/> that last moved it: one animator may.</summary>
     internal uint AnimatedStep { get; set; }
 
+    /// <summary>The frame of walkers one of whom writes it on a worker.</summary>
+    internal ulong WalkedFrame { get; set; } = ulong.MaxValue;
+
     /// <summary>In the last frame a <see cref="Ecs.BoneIk"/> changed it after everybody else.</summary>
     internal bool HasIk { get; set; }
 

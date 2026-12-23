@@ -46,6 +46,12 @@ public static class NodeSceneConverter
             static (to, node) => to.Animator(node),
             "Libraries", "RootNode", "Autoplay", "CallbackModeProcess", "PlaybackDefaultBlendTime", "CallbackModeMethod", "SpeedScale", "RootMotionTrack", "RootMotionBone", "RootMotionVertical");
         Add<TwoBoneIk3D>(static (to, node) => to.Ik(node), "Target", "Pole", "Influence", "UseTargetRotation", "RootBone", "MiddleBone", "EndBone");
+        Add<ProceduralLocomotion3D>(
+            static (to, node) => to.Walk(node),
+            "Body", "Skeleton", "Style", "Styles", "AutoGait", "DriveBody", "Enabled", "Weight", "WriteMask", "BlendTime", "HurtLeg", "Mass", "Simulator", "ReactionTime",
+            "JointsRoot", "LegEndOffset", "Hips", "Spine", "Chest", "Head", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot",
+            "LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm", "LookAtWeight", "UseJobs", "FullDetailDistance", "ReducedDetailDistance", "FarDetailDistance",
+            "Database", "MatchingStyle", "SearchInterval", "SwitchMargin", "MatchLegs", "MatchLegsStrength");
         Add<BoneAttachment3D>(static (to, node) => to.Entity(new BoneAttachment(node.BoneName)), "BoneName");
         Add<Camera3D>(
             static (to, node) => to.Entity(CameraView.From(node) with { Priority = node.Current ? 1 : 0 }),
@@ -182,6 +188,7 @@ public static class NodeSceneConverter
         work.Skin();
         work.Animate();
         work.Reach();
+        work.Walk();
         problems = work.Problems;
         numbers = [];
         if (work.Problems.Count > 0)
@@ -323,6 +330,8 @@ public static class NodeSceneConverter
         private readonly Dictionary<AnimationPlayer, ResourceHandle<AnimationLibrary>> _libraries = []; // of players in models, which have them already
         private readonly List<(TwoBoneIk3D Node, Entity Entity)> _iks = [];
         private readonly List<(AnimationPlayer Player, Entity Entity)> _players = [];
+        private readonly List<ProceduralLocomotion3D> _walkers = [];
+        private readonly List<WalkerSettings> _walkerSettings = []; // in use, each once
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
         public World World => world;
@@ -376,6 +385,116 @@ public static class NodeSceneConverter
                     TurnsEnd = node.UseTargetRotation,
                 });
             }
+        }
+
+        public void Walk(ProceduralLocomotion3D node) => _walkers.Add(node);
+
+        /// <summary>Gives the bodies their walkers, whose skeletons may come after them in the scene.</summary>
+        public void Walk()
+        {
+            foreach (var node in _walkers)
+            {
+                if ((node.Body.IsEmpty ? node.Parent : node.GetNodeOrNull(node.Body)) is not Node3D body || !_entities.TryGetValue(body, out var entity))
+                {
+                    if (node.Parent is not MissingNode) // which has been reported
+                        Problem(node, "has no body that is an entity");
+                    continue;
+                }
+
+                if (world.Has<Walker>(entity))
+                {
+                    Problem(node, $"'{body.Name}' has another walker; an entity has one");
+                    continue;
+                }
+
+                if (!node.Simulator.IsEmpty)
+                    Problem(node, "has a Simulator, and ragdolls of entities do not exist yet");
+                if (SkeletonOf(node, entity) is not { } skeleton)
+                    continue;
+                _entities.TryAdd(node, entity); // what a game looks for
+                world.Add(entity, new Walker(skeleton == entity ? default : skeleton)
+                {
+                    Settings = SettingsOf(node),
+                    Style = node.Style,
+                    LookWeight = node.LookAtWeight,
+                    Enabled = node.Enabled,
+                    Steers = node.DriveBody,
+                    Weight = node.Weight,
+                    Parts = node.WriteMask,
+                    HurtLeg = node.HurtLeg,
+                    Mass = node.Mass,
+                });
+            }
+        }
+
+        // The skeleton, or the root of the joints, which are marked.
+        private Entity? SkeletonOf(ProceduralLocomotion3D node, Entity walker)
+        {
+            if (!node.Skeleton.IsEmpty)
+            {
+                if (node.GetNodeOrNull(node.Skeleton) is Skeleton3D skeleton && _entities.TryGetValue(skeleton, out var bones))
+                    return bones;
+                Problem(node, $"its Skeleton '{node.Skeleton}' is no skeleton");
+                return null;
+            }
+
+            if (node.JointsRoot.IsEmpty || node.GetNodeOrNull(node.JointsRoot) is not Node3D root || !_entities.TryGetValue(root, out var under))
+            {
+                Problem(node, $"has no Skeleton, and its JointsRoot '{node.JointsRoot}' is no entity");
+                return null;
+            }
+
+            if (node.JointMap(root, out var problem) is not { } map)
+            {
+                Problem(node, problem!);
+                return null;
+            }
+
+            foreach (var (bone, path) in map.ToDictionary())
+            {
+                if (root.GetNodeOrNull(path) is not { } joint || !_entities.TryGetValue(joint, out var entity))
+                    Problem(node, $"its {bone} '{path}' is no entity");
+                else if (world.Has<WalkerJoint>(entity))
+                    Problem(joint, "is a joint of two walkers, or two joints of one; an entity is one");
+                else
+                    world.Add(entity, new WalkerJoint(walker, bone));
+            }
+
+            return under;
+        }
+
+        // Null for the defaults, and one for all the walkers that have the same.
+        private ResourceHandle<WalkerSettings> SettingsOf(ProceduralLocomotion3D node)
+        {
+            var settings = new WalkerSettings
+            {
+                Styles = node.Styles,
+                AutoGait = node.AutoGait,
+                BlendTime = node.BlendTime,
+                FullDetailDistance = node.FullDetailDistance,
+                ReducedDetailDistance = node.ReducedDetailDistance,
+                FarDetailDistance = node.FarDetailDistance,
+                Database = node.Database,
+                MatchingStyle = node.MatchingStyle,
+                SearchInterval = node.SearchInterval,
+                SwitchMargin = node.SwitchMargin,
+                MatchLegs = node.MatchLegs,
+                MatchLegsStrength = node.MatchLegsStrength,
+                LegEnd = node.LegEndOffset,
+            };
+            var info = TypeRegistry.GetRequired(typeof(WalkerSettings));
+            if (Same(info.DefaultInstance!))
+                return default;
+            foreach (var other in _walkerSettings)
+            {
+                if (Same(other))
+                    return ResourceHandle.Of(other);
+            }
+
+            _walkerSettings.Add(settings);
+            return ResourceHandle.Of(settings);
+
+            bool Same(object other) => info.Properties.All(property => property.ValueEquals(settings, other));
         }
 
         private Entity EntityAt(Node node, NodePath path, string property)
@@ -751,6 +870,8 @@ public readonly struct NodeConversion
     internal void Skinned(Skeleton3D skeleton, ResourceHandle<Skin> skin) => _work.Skinned(_node, _entity, skeleton, skin);
 
     internal void Ik(TwoBoneIk3D node) => _work.Ik(node, _entity);
+
+    internal void Walk(ProceduralLocomotion3D node) => _work.Walk(node);
 
     internal void Animator(AnimationPlayer player) => _work.Animator(player, _entity);
 
