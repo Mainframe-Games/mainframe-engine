@@ -108,13 +108,13 @@ the time; that goes away when transforms live in the ECS themselves (phase 2).
 
 The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
 
-| | 4-core cloud machine |
-|---|---|
-| Cull and batch a view | 475 µs |
-| the same, all in view | 701 µs |
-| Cull and batch a shadow pass, with its instance data | 295 µs |
-| Write 100,000 instances | 412 µs |
-| the same with previous matrices | 630 µs |
+| | M5, 10 cores | 4-core cloud machine |
+|---|---|---|
+| Cull and batch a view | 230 µs | 475 µs |
+| the same, all in view | 323 µs | 701 µs |
+| Cull and batch a shadow pass, with its instance data | 155 µs | 295 µs |
+| Write 100,000 instances | 142 µs | 412 µs |
+| the same with previous matrices | 283 µs | 630 µs |
 
 ## Tests
 

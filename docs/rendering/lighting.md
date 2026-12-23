@@ -124,7 +124,8 @@ How it works:
   shadow, × the direct-light AO (`ssaoDirect`). The water's specular glints include them.
 - **When.** `FrameContext.WriteCamera` keeps the view's matrices; `WriteLights` (from `Begin`) bins with them, so every
   view (sub-viewports, sky captures) has its own lists. Binning costs about 8 projections per light per depth slice it
-  covers. 2,000 lights take about 0.3 ms on a 4-core cloud machine, 0.7 ms before the workers (`LightClusterBenchmarks`).
+  covers. 2,000 lights take about 0.12 ms on an M5 and 0.3 ms on a
+  4-core cloud machine, where it was 0.7 ms before the workers (`LightClusterBenchmarks`).
 
 Buffer layout (bytes): 0 the view-projection (16 floats, row-major), 64 the depth row (view depth = dot(world, 1)), 80
 (log2 slice scale, bias, 0, 0), 96 the light count (uint); 128 the lights, 64 bytes each in the `SpotLight` layout
