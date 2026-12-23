@@ -31,7 +31,7 @@ just publish-local    # the Demo zip and the NuGet packages like the release wor
 just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/export/game-export.md)
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
-just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`; `mfe upgrade [--check]`: old files and legacy names brought current, the MF2xxx list)
+just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`; `mfe upgrade [--check]`: old files and legacy names brought current, the MF2xxx list; `mfe scene upgrade [--check]`: scenes of nodes to scenes of entities)
 just upgrade-sample   # Examples/UpgradeSample/v1: its `mfe upgrade baseline` recorded and reproduced (CI job "template (demo)"; docs/upgrade/2.0/sameness.md)
 just l10n-engine      # the engine's own strings (settings menu, input names) → Assets/UI/settings/settings.pot
 just tidy [branch]    # remove local worktrees and branches whose PR has merged (build/tidy.sh; --dry-run lists; test: build/tidy-test.sh)
@@ -188,7 +188,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
   `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`), `EntitySceneReader`,
-  `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults)
+  `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
+  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry)
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),

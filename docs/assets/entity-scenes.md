@@ -100,16 +100,36 @@ EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["player"] = playe
 This is how a tool or a game's own code writes levels. A file keeps its UID when it is written again, entities stay in the order they were made, and those that need a name and have none are called `entity1`, `entity2`.
 A component without `[Component]` cannot be saved, and the error names it. Scenes within a scene are written out as the entities they made.
 
+## From nodes
+
+```bash
+mfe scene upgrade --check                      # what would not convert, by node
+mfe scene upgrade                              # every scene of nodes in Assets/, or nothing
+mfe scene upgrade Assets/Scenes/Lamp.mfscene   # these files
+```
+
+`NodeSceneConverter` has an entry for each node type that says what its entity gets. A property that is not at its default and has no place in a component is a problem, as is
+a node type without an entry, a persistent group or a signal connection. Problems are listed with the node, and then no file is written.
+
+- **Bodies** take the shape node under them as their `Collider3D`. A dynamic body or a character is attached to nothing and stands where it was, because an attached body does not fall.
+- **A plain `Node`** gives no entity. What is under it is attached to nothing, as before.
+- **A hidden node** gives meshes that are not `Visible`. Other things cannot be hidden, so a hidden light is a problem.
+- **Files keep their UID.** Scenes within a scene are written out as entities. A scene that is part of one that stays, or is an autoload, is a problem.
+- **A game's own node types** become components by hand. Code that converts scenes itself can teach the converter: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
+
+Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, and bodies,
+characters and areas with one shape, in 2D and 3D. For other types there are no components yet.
+
 ## Tests
 
 The `mfgame` template has a level and a prefab in this format, which `build/template-smoke.sh` runs from the folder, from an encrypted pack and as NativeAOT.
 
 `Tests/MainframeEngine.Tests/Ecs/EntitySceneTests.cs`: spawning, saving and loading again, every engine component at its defaults, scenes in scenes, versions, errors, a game's main scene.
-`ComponentGeneratorTests.cs`: fields and MFG017.
+`ComponentGeneratorTests.cs`: fields and MFG017. `NodeSceneConverterTests.cs`: the converter and the command. The render tests `EntityLightingTests.AConvertedSceneLooksTheSame`
+draw a scene as nodes, and again converted, written and loaded.
 
 ## Known limits
 
 - `mfe upgrade` leaves these files alone: old component versions are brought along when a game loads them.
 - A main scene of entities is read in one go, without the loading screen.
 - Reloading a scene from the editor replaces the entities of the scene. What systems made is left.
-- Files of nodes are not turned into this format yet (issue #376).

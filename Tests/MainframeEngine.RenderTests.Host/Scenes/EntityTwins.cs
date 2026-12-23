@@ -2,12 +2,13 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
-/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.</summary>
+/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.
+/// With <c>scene</c> instead of 1, the scene is converted as <c>mfe scene upgrade</c> does, written as a file and loaded again (#376); it then stands still.</summary>
 internal sealed class EntityTwins
 {
     public const string Variable = "RENDER_ENTITIES";
 
-    public static bool Wanted { get; } = System.Environment.GetEnvironmentVariable(Variable) == "1";
+    public static bool Wanted { get; } = System.Environment.GetEnvironmentVariable(Variable) is "1" or "scene";
 
     private readonly SceneTree _tree;
     private readonly List<(Node3D Node, Entity Entity, Node3D? Parent, Transform3D At)> _twins = [];
@@ -15,6 +16,12 @@ internal sealed class EntityTwins
     public EntityTwins(SceneTree tree)
     {
         _tree = tree;
+        if (System.Environment.GetEnvironmentVariable(Variable) == "scene")
+        {
+            Convert(tree);
+            return;
+        }
+
         var nodes = new List<Node3D>();
         Collect(tree.Root, nodes);
         foreach (var node in nodes)
@@ -69,6 +76,18 @@ internal sealed class EntityTwins
 
         if (nodes.Count == 0)
             throw new InvalidOperationException($"{Variable}: the scene has nothing to replace.");
+    }
+
+    private static void Convert(SceneTree tree)
+    {
+        foreach (var child in tree.Root.Children.ToArray())
+        {
+            if (child is not (Node3D or WorldEnvironment))
+                continue; // the test game's own
+            var scene = NodeSceneConverter.Convert(child, out var problems) ?? throw new InvalidOperationException(string.Join('\n', problems));
+            EntityScene.Parse(scene.ToJson(), child.Name).Spawn(tree.World);
+            child.Parent!.RemoveChild(child); // the scene may still hold it
+        }
     }
 
     /// <summary>Moves the entities as the scene has moved the nodes.</summary>

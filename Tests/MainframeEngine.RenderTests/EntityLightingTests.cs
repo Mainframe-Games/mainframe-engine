@@ -33,6 +33,24 @@ public class EntityLightingTests
         Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
     }
 
+    /// <summary>The same, through the converter of <c>mfe scene upgrade</c> and a scene file. Scenes with textures made in code are left out: no file can hold those.</summary>
+    [Theory]
+    [InlineData("reflection-probe", 10)]
+    [InlineData("outline", 6)]
+    [InlineData("csm", 6)]
+    [InlineData("lod", 6)]
+    [InlineData("visibility-fade", 6)]
+    [InlineData("sky-physical", 6)]
+    [InlineData("volumetric-fog", 10)]
+    [InlineData("post-dof", 6)]
+    public void AConvertedSceneLooksTheSame(string scene, int frame)
+    {
+        var nodes = Render(scene, frame, []);
+        var entities = Render(scene, frame, new Dictionary<string, string> { ["RENDER_ENTITIES"] = "scene" });
+        var result = ImageComparison.Compare(nodes, entities, channelTolerance: 1);
+        Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
+    }
+
     [Fact]
     public void MovingMeshesAllocateNothingPerFrame()
     {
