@@ -23,6 +23,7 @@ public sealed partial class SceneTree
     private int _originChanges;
     private ParticleEmitters? _particles;
     private EntityLighting? _lighting;
+    private Animators? _animators;
 
     /// <summary>
     /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
@@ -143,11 +144,21 @@ public sealed partial class SceneTree
     {
         if (_world is null)
             return;
+        Animate(delta, fixedStep: false);
         RunSchedule(Schedule.PostUpdate, delta);
         if (_schedules is not null && _schedules.Count(Schedule.PostUpdate) > 0)
             return; // ends by working them out
         SyncEntities();
         _world.PropagateTransforms();
+    }
+
+    // The clips of the entities, while nothing stands still.
+    private void Animate(float delta, bool fixedStep)
+    {
+        if (_world is null || Paused || EditMode)
+            return;
+        _animators ??= new Animators(_world);
+        _animators.Advance(delta, fixedStep);
     }
 
     /// <summary>The particles of the entities, for tests; null before the first frame with a world.</summary>
@@ -185,6 +196,7 @@ public sealed partial class SceneTree
         _lighting = null;
         _particles?.Dispose();
         _particles = null;
+        _animators = null;
         _world?.Dispose();
         _world = null;
         _schedules = null;
