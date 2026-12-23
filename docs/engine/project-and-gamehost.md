@@ -294,7 +294,7 @@ return GameHost.Run(args, static game =>
 ```
 
 `GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`. With a scene of nodes, it starts after the setup.
-With a [scene of entities](../assets/entity-scenes.md), the setup finds them in the world already: `game.World.Resource<SceneEntities>()["player"]`.
+With a [scene of entities](../assets/entity-scenes.md), the setup waits until it is loaded and finds them in the world: `game.World.Resource<SceneEntities>()["player"]`.
 Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
 
 ### Async loading and the loading screen (ADR 0183)

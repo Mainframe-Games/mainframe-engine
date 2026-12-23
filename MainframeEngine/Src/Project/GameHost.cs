@@ -738,11 +738,7 @@ public class GameHost : Engine
     {
         var load = _startLoad = Session.StartAsync(new SceneLoadOptions { HoldSeconds = HostOptions.LoadingHoldSeconds });
         if (load is null)
-        {
-            if (Session.StartFailed)
-                Quit(ExitCode.Error);
             return;
-        }
 
         load.Completed += l =>
         {

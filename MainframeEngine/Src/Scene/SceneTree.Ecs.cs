@@ -156,8 +156,12 @@ public sealed partial class SceneTree
         ref var next = ref _world.Resource<NextScene>();
         if (next.Path is { } path)
         {
-            next.Path = null;
-            ChangeSceneToFile(path);
+            var withLoadingScreen = next.WithLoadingScreen;
+            next = default;
+            if (withLoadingScreen)
+                LoadBehindScreen(path);
+            else
+                ChangeSceneToFile(path);
         }
 
         ref var exit = ref _world.Resource<GameExit>();
@@ -165,6 +169,14 @@ public sealed partial class SceneTree
             return;
         exit.Code = null;
         Quit(code);
+    }
+
+    private void LoadBehindScreen(string path)
+    {
+        var load = ChangeSceneToFileAsync(path);
+        var (source, title) = LoadingScreenLook;
+        if (source is not "" && Servers.Get<UiServer>() is not null) // empty: the project has none
+            LoadingScreen.Show(this, load, source, title);
     }
 
     /// <summary>The systems that finish the frame's transforms, then the transforms themselves.</summary>

@@ -323,8 +323,64 @@ public sealed partial class EntitySceneTests : IDisposable
         Assert.True(tree.World.IsAlive(tree.World.Resource<SceneEntities>()["door"]));
         using var broken = new GameSession(new SceneTree(), settings);
         Assert.False(broken.Start());
-        Assert.Null(broken.StartAsync());
-        Assert.True(broken.StartFailed);
+        broken.Setup = _ => throw new InvalidOperationException("There is no level to set up.");
+        var failed = broken.StartAsync()!;
+        Run(broken.Tree, failed);
+        Assert.Equal(SceneLoadStage.Failed, failed.Stage);
+    }
+
+    [Fact]
+    public void ALevelOfEntitiesLoadsOnAWorkerWhileTheGameGoesOn()
+    {
+        Write("Assets/level.mfscene", """{ "format": 3, "entities": [{ "id": "door", "components": { "SceneHealth": { "Points": 3 } } }] }""");
+        var tree = new SceneTree();
+        using var session = new GameSession(tree, new ProjectSettings { Name = "Levels", MainScene = "Assets/level.mfscene" });
+        var points = 0;
+        session.Setup = game =>
+        {
+            // Its entities are there, and no frame has gone by yet.
+            points = game.World.Get<SceneHealth>(game.World.Resource<SceneEntities>()["door"]).Points;
+            SceneChangeSystems.AddSystems(game.Schedules);
+        };
+        var load = session.StartAsync()!;
+        Assert.Equal(0, points);
+        Assert.Null(tree.CurrentScenePath);
+        Run(tree, load);
+        Assert.True(load.IsDone);
+        Assert.Null(load.Scene);
+        Assert.Equal(1f, load.Progress);
+        Assert.Equal(3, points);
+        Assert.Equal("Assets/level.mfscene", tree.CurrentScenePath);
+
+        // The old level stays until the new one is ready, and for good when that has a mistake.
+        Write("Assets/one.mfscene", """{ "format": 3, "entities": [{ "id": "gate", "components": { "SceneHealth": { "Points": 5 } } }] }""");
+        Write("Assets/two.mfscene", """{ "format": 3, "entities": [{ "id": "gate", "components": { "Nothing": {} } }] }""");
+        var broken = tree.ChangeSceneToFileAsync("Assets/two.mfscene");
+        Assert.False(tree.World.Resource<SceneEntities>().Find("door").IsNull);
+        Run(tree, broken);
+        Assert.Equal(SceneLoadStage.Failed, broken.Stage);
+        Assert.Equal("Assets/level.mfscene", tree.CurrentScenePath);
+
+        // The last change counts, and a cancelled load lets go of what it read.
+        var cancelled = tree.ChangeSceneToFileAsync("Assets/level.mfscene");
+        var next = tree.ChangeSceneToFileAsync("Assets/one.mfscene");
+        Run(tree, next);
+        Run(tree, cancelled);
+        Assert.Equal(SceneLoadStage.Canceled, cancelled.Stage);
+        Assert.Equal("Assets/one.mfscene", tree.CurrentScenePath);
+        Assert.True(tree.World.Resource<SceneEntities>().Find("door").IsNull);
+        Assert.Equal(5, tree.World.Read<SceneHealth>(tree.World.Resource<SceneEntities>()["gate"]).Points);
+    }
+
+    private static void Run(SceneTree tree, SceneLoad load)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (!load.IsCompleted)
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"Stuck at {load.Stage}.");
+            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+            Thread.Sleep(1);
+        }
     }
 
     [Fact]

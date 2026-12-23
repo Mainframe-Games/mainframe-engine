@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// What a game of systems starts from: <see cref="GameHost.Run(string[], Action{GameSetup}, System.Reflection.Assembly[])"/> hands it over once, after the input
-/// map, the player's settings and the autoloads are in place and before the first frame. The game adds its systems and fills its
+/// map, the player's settings, the autoloads and a start scene of entities are in place, and before anything of the game runs. The game adds its systems and fills its
 /// world (docs/engine/project-and-gamehost.md#a-game-of-systems).
 /// </summary>
 public sealed class GameSetup
@@ -73,4 +73,10 @@ public struct NextScene
 {
     /// <summary>The path or UID of the scene to go to, of entities or of nodes; null for staying in this one.</summary>
     public string? Path;
+
+    /// <summary>
+    /// Read it on a worker, behind the project's loading screen, as <see cref="SceneTree.ChangeSceneToFileAsync"/> does: for a scene that takes longer than a frame. Without it the
+    /// scene is read at once.
+    /// </summary>
+    public bool WithLoadingScreen;
 }
