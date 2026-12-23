@@ -24,6 +24,10 @@ public class EntityMeshBenchmarks : IDisposable
 
         public int SetOf(EntityLook look, bool mirrored) => 0;
 
+        public void Skin(EntityLook look)
+        {
+        }
+
         public void Release(EntityLook look)
         {
         }

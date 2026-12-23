@@ -151,7 +151,7 @@ internal sealed class SkeletonPoser(Skeleton3D skeleton)
         if (_to.Tracks is not null)
             Sample(slots, _to, to: true);
 
-        var bones = skeleton.PoseBones;
+        var bones = skeleton.UnfinishedPose;
         foreach (ref var slot in slots)
         {
             var hasTo = (slot.Flags & HasTo) != 0;

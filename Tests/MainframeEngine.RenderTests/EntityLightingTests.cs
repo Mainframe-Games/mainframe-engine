@@ -23,6 +23,7 @@ public class EntityLightingTests
     [InlineData("sky-physical", 6)] // the environment as a resource, lit by the sun of an entity
     [InlineData("volumetric-fog", 10)]
     [InlineData("post-dof", 6)]
+    [InlineData("skinned-crowd", 20)] // characters that a skeleton of an entity bends
     public void EntitiesLookLikeTheNodes(string scene, int frame)
     {
         var nodes = Render(scene, frame, []);
@@ -51,21 +52,34 @@ public class EntityLightingTests
         Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
     }
 
+    /// <summary>TAA follows the vertices of a character through its motion vectors, which come from the pose of the frame before.</summary>
     [Fact]
-    public void MovingMeshesAllocateNothingPerFrame()
+    public void CharactersMoveAsTheNodes()
     {
-        const int warmup = 60, measured = 120;
-        var output = Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "entity-lighting", "lit-shapes-alloc");
-        var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["RENDER_ENTITIES"] = "1" }, "lit-shapes", output, "--alloc", $"{warmup}:{measured}", "--hidden");
+        string[] taa = ["--prepass", "--aa", "taa"];
+        var nodes = Render("skinned-crowd", 24, [], taa);
+        var entities = Render("skinned-crowd", 24, new Dictionary<string, string> { ["RENDER_ENTITIES"] = "1" }, taa);
+        var result = ImageComparison.Compare(nodes, entities, channelTolerance: 1);
+        Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{result.DifferingPixels} pixels differ from the nodes'");
+    }
+
+    [Theory]
+    [InlineData("lit-shapes", 60)]
+    [InlineData("skinned-crowd", 90, "--prepass", "--aa", "taa")]
+    public void MovingMeshesAllocateNothingPerFrame(string scene, int warmup, params string[] arguments)
+    {
+        const int measured = 120;
+        var output = Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "entity-lighting", $"{scene}-alloc");
+        var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["RENDER_ENTITIES"] = "1" }, scene, output, ["--alloc", $"{warmup}:{measured}", "--hidden", .. arguments]);
         Gates.AssertValidationClean(result);
         Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0, $"Frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
-    private static PngImage Render(string scene, int frame, Dictionary<string, string> environment)
+    private static PngImage Render(string scene, int frame, Dictionary<string, string> environment, params string[] arguments)
     {
-        var output = Path.Combine(RenderTestEnvironment.ArtifactsDirectory, environment.Count == 0 ? "entity-lighting-nodes" : "entity-lighting", scene);
-        var result = HostRunner.RunWithEnvironment(environment, scene, output, "--capture", frame.ToString(CultureInfo.InvariantCulture), "--hidden");
+        var output = Path.Combine(RenderTestEnvironment.ArtifactsDirectory, environment.Count == 0 ? "entity-lighting-nodes" : "entity-lighting", scene + string.Concat(arguments));
+        var result = HostRunner.RunWithEnvironment(environment, scene, output, ["--capture", frame.ToString(CultureInfo.InvariantCulture), "--hidden", .. arguments]);
         Gates.AssertValidationClean(result);
         return Png.ReadRgba8(result.Captures.Single().Path);
     }

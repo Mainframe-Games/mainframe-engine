@@ -2,7 +2,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
-/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.
+/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, skeletons, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.
 /// With <c>scene</c> instead of 1, the scene is converted as <c>mfe scene upgrade</c> does, written as a file and loaded again (#376); it then stands still.</summary>
 internal sealed class EntityTwins
 {
@@ -24,6 +24,11 @@ internal sealed class EntityTwins
 
         var nodes = new List<Node3D>();
         Collect(tree.Root, nodes);
+        var skeletons = new Dictionary<Skeleton3D, Entity>();
+        foreach (var skeleton in nodes.OfType<MeshInstance3D>().Select(mesh => mesh.GetSkeleton()).OfType<Skeleton3D>().Distinct())
+            skeletons.Add(skeleton, tree.World.Spawn(PlaceOf(skeleton.GlobalTransform), default(GlobalTransform), new Skeleton(ResourceHandle.Of(Rig.From(skeleton)))));
+        if (skeletons.Count > 0)
+            tree.Root.AddChild(new Poses(skeletons));
         foreach (var node in nodes)
         {
             var world = tree.World;
@@ -38,6 +43,8 @@ internal sealed class EntityTwins
                     entity = world.Spawn(place, default(GlobalTransform), MeshInstance.From(mesh));
                     if (mesh.VisibilityRangeBegin > 0f || mesh.VisibilityRangeEnd > 0f)
                         world.Add(entity, VisibilityRange.From(mesh));
+                    if (mesh.GetSkeleton() is { } skeleton)
+                        world.Add(entity, new Skinned(skeletons[skeleton], mesh.Skin is { } skin ? ResourceHandle.Of(skin) : default));
                     break;
                 case DirectionalLight3D sun:
                     entity = world.Spawn(place, DirectionalLightSource.From(sun));
@@ -113,7 +120,25 @@ internal sealed class EntityTwins
     {
         foreach (var child in node.Children)
             Collect(child, into);
-        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: { IsSkinned: false }, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
+    }
+
+    // The skeletons stay in the tree, where their players move them; the entities take their poses over every frame.
+    private sealed class Poses(Dictionary<Skeleton3D, Entity> skeletons) : Node
+    {
+        protected override void OnProcess(in GameTime gameTime)
+        {
+            foreach (var (node, entity) in skeletons)
+            {
+                var pose = Tree!.World.Resource<Skeletons>().PoseOf(entity)!;
+                for (var bone = 0; bone < pose.BoneCount; bone++)
+                {
+                    pose.SetPosition(bone, node.GetBonePosePosition(bone));
+                    pose.SetRotation(bone, node.GetBonePoseRotation(bone));
+                    pose.SetScale(bone, node.GetBonePoseScale(bone));
+                }
+            }
+        }
     }
 }

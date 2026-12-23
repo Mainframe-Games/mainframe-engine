@@ -110,6 +110,7 @@ public static class Codecs
         Cache<NodePath>.Value = new NodePathCodec();
         Cache<Entity>.Value = new EntityCodec();
         Cache<AudioBusName>.Value = new AudioBusNameCodec();
+        Cache<StringName>.Value = new StringNameCodec();
         Cache<ShaderParameter>.Value = new ShaderParameter.Codec(); // ShaderMaterial values (ADR 0205)
         // ADR 0223: [texture, x, y, w, h, duration], one line per frame.
         Cache<SpriteFrame>.Value = new FloatArrayCodec<SpriteFrame>(6,
@@ -281,6 +282,12 @@ public static class Codecs
     {
         public override void Write(Utf8JsonWriter writer, AudioBusName value, SerializationContext context) => writer.WriteStringValue(value.Value);
         public override AudioBusName Read(JsonElement element, DeserializationContext context) => AudioBusName.Of(element.GetString()!);
+    }
+
+    private sealed class StringNameCodec : ValueCodec<StringName>
+    {
+        public override void Write(Utf8JsonWriter writer, StringName value, SerializationContext context) => writer.WriteStringValue(value.Value);
+        public override StringName Read(JsonElement element, DeserializationContext context) => StringName.Of(element.GetString()!);
     }
 
     private sealed class HandleCodec<TResource> : ValueCodec<ResourceHandle<TResource>> where TResource : Resource
