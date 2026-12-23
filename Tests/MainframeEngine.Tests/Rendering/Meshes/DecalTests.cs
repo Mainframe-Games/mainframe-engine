@@ -77,7 +77,7 @@ public sealed class DecalTests
             var selection = new DecalSelection();
             selection.Select(decals, LookingDownZ(), new Vector3(0, 0, 10), null);
             Assert.Equal(1, selection.Count);
-            Assert.Same(visible, selection.Selected[0]);
+            Assert.Same(visible, selection.Selected(0));
         }
         finally
         {
@@ -96,7 +96,7 @@ public sealed class DecalTests
             var selection = new DecalSelection();
             selection.Select(decals, LookingDownZ(), new Vector3(0, 0, 10), null);
             Assert.Equal(ShaderLimits.MaxDecals, selection.Count);
-            var kept = selection.Selected.ToArray().Select(d => int.Parse(d.Name[1..], System.Globalization.CultureInfo.InvariantCulture)).Order();
+            var kept = Enumerable.Range(0, selection.Count).Select(k => int.Parse(((Decal)selection.Selected(k)).Name[1..], System.Globalization.CultureInfo.InvariantCulture)).Order();
             Assert.Equal(Enumerable.Range(0, ShaderLimits.MaxDecals), kept);
         }
         finally
