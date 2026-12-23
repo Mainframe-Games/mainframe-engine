@@ -195,7 +195,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `Nodes3D/NavigationRegion3D`; see
   `docs/navigation/navigation.md`
 - `MainframeEngine/Src/Animation/` — `Animation` (transform, value, bezier, method, audio and event tracks; cubic, transitions),
-  `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `PropertyBinding`/`AnimationValueOps` (typed property writes),
+  `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `SkeletonPoser` + `SkeletonPoseQueue` (#366, ADR 0332: a player asks for a
+  skeleton's pose, the first reader has all of the tree's worked out as one job; `Skeleton3D.FinishPose`), `PropertyBinding`/`AnimationValueOps` (typed property writes),
   `[AnimationMethod]` (generated invokers, MFG011); `Humanoid/` (G1c, ADR 0281: `HumanoidBone` (VRM set), `JointAngles`,
   `HumanoidMap.Detect` (names, structure, `.mfmeta` `humanoid` overrides), `HumanoidRig` (canonical angles ↔ rig rotations),
   `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
