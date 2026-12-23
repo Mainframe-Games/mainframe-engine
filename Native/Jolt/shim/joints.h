@@ -210,6 +210,7 @@ private:
 
 	Quat mRotation = Quat::sIdentity();
 	Vec3 mPosition = Vec3::sZero();
+	Mat44 mInertia1 = Mat44::sZero(), mInertia2 = Mat44::sZero(); // inverse, in the world, for the coming velocity steps
 	Spring mTurn, mMove;
 };
 } // namespace mfjolt

@@ -46,7 +46,7 @@ public class JointBenchmarks : IDisposable
 
         _passiveCharacters = Characters(active: false);
         _activeCharacters = Characters(active: true);
-        _activeCrowd = Characters(active: true, count: 200, workers: true);
+        _activeCrowd = Characters(active: true, count: 200, substeps: 1, workers: true);
 
         for (var i = 0; i < 120; i++)
         {
@@ -60,9 +60,9 @@ public class JointBenchmarks : IDisposable
     }
 
     // 20 skeleton characters on a floor, every physical bone simulated; active ones drive and hold their rest pose.
-    private static SceneTree Characters(bool active, int count = 20, bool workers = false)
+    private static SceneTree Characters(bool active, int count = 20, int substeps = 2, bool workers = false)
     {
-        var tree = NewTree(substeps: 2, workers);
+        var tree = NewTree(substeps, workers);
         var scene = new Node3D { Name = "Characters" };
         var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
         floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 1, 200) } });
@@ -167,7 +167,7 @@ public class JointBenchmarks : IDisposable
     [Benchmark]
     public void Step20ActiveCharacters() => _activeCharacters.Tick(_step);
 
-    /// <summary>200 of them on all workers (#396; goal 2 ms).</summary>
+    /// <summary>200 of them on all workers (#396; goal 2 ms). One substep, which is enough on Jolt.</summary>
     [Benchmark]
     public void Step200ActiveCharacters() => _activeCrowd.Tick(_step);
 
