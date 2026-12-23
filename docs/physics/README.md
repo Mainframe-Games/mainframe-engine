@@ -1,7 +1,8 @@
 # Physics
 
 3D physics runs on Jolt and 2D physics on Box2D, each behind an engine server that steps on a fixed 60 Hz tick.
-Bodies are nodes (`StaticBody`, `RigidBody`, `CharacterBody`, `Area`) with collision shapes as children. Moving bodies
+Bodies are nodes (`StaticBody`, `RigidBody`, `CharacterBody`, `Area`) with collision shapes as children, or in 3D also
+entities with a `Body3D` and a `Collider3D`. Moving bodies
 are interpolated between steps for smooth rendering, and games query the world with ray, shape and overlap tests.
 Joints connect bodies, and ragdolls drive a skeleton from simulated bones.
 

@@ -26,6 +26,7 @@ then.
 | `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
 | `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
 | `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
+| `RayHit3D.Collider`, `ShapeCastHit3D.Collider`, `KinematicCollision3D.Collider` | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
 | `AnimationPlayer`, `ProceduralLocomotion3D` | Animation components | Clip time and phase must carry over | |
 | `UiLayer`, `UiDocument`, data models | Unchanged until the last ECS phase | None | |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
@@ -305,3 +306,29 @@ steps, other numbers in proportion. Code that sets them is changed by hand. Bodi
 - resting bodies sink up to 2 cm into what they rest on (1 cm before);
 - `SubstepCount` above 1, set for ragdolls or strong springs, is often no longer needed: try 1;
 - joint springs, breaking forces and ragdoll strengths tuned to the last percent.
+
+<a id="MF2011"></a>
+
+### MF2011: A physics hit can be an entity
+
+**Why:** entities can have bodies in 2.0 ([Bodies of entities](../../physics/physics.md#bodies-of-entities)), in the same space as the nodes'. A ray that hits one has no
+node to name.
+
+**Before:**
+
+```csharp
+if (space.RayCast(from, to, out var hit))
+    Log.Info(hit.Collider.Name);
+```
+
+**After:**
+
+```csharp
+if (space.RayCast(from, to, out var hit) && hit.Collider is { } body)
+    Log.Info(body.Name);
+```
+
+**Automated:** no; the compiler warns (CS8602) where `Collider` is used without a check. Code that tests its type (`hit.Collider is Enemy enemy`) needs no change. The same
+goes for `ShapeCastHit3D` and `KinematicCollision3D`.
+
+**Sameness:** a game without `Body3D` components never sees null.
