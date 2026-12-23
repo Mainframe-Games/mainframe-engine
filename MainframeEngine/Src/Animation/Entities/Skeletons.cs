@@ -25,7 +25,6 @@ public sealed class Skeletons : IJobChunk
         public readonly SkeletonPose Pose = new();
         public Rig? Rig;
         public int RigVersion;
-        public int SolvedVersion;
     }
 
     internal Skeletons(World world)
@@ -110,7 +109,7 @@ public sealed class Skeletons : IJobChunk
         {
             foreach (ref readonly var skeleton in chunk.ReadColumn<Skeleton>())
             {
-                if (_slots[skeleton.Slot] is not { Rig: not null } posed || posed.SolvedVersion == posed.Pose.Version)
+                if (_slots[skeleton.Slot] is not { Rig: not null } posed || !posed.Pose.IsUnsolved)
                     continue;
                 if (_unsolvedCount == _unsolved.Length)
                     Array.Resize(ref _unsolved, _unsolvedCount * 2);
@@ -130,10 +129,7 @@ public sealed class Skeletons : IJobChunk
     {
         var end = Math.Min(_unsolvedCount, (chunk + 1) * PosesPerChunk);
         for (var i = chunk * PosesPerChunk; i < end; i++)
-        {
-            _ = _unsolved[i].Pose.Globals;
-            _unsolved[i].SolvedVersion = _unsolved[i].Pose.Version;
-        }
+            _unsolved[i].Pose.SolveGlobals();
     }
 
     private void PlaceAttachments()

@@ -42,6 +42,9 @@ public static class NodeSceneConverter
             },
             ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
         Add<Skeleton3D>(static (to, node) => to.Entity(new Skeleton(ResourceHandle.Of(Rig.From(node)))), "BoneNames", "BoneParents", "BoneRests");
+        Add<AnimationPlayer>(
+            static (to, node) => to.Animator(node),
+            "Libraries", "RootNode", "Autoplay", "CallbackModeProcess", "PlaybackDefaultBlendTime", "CallbackModeMethod", "SpeedScale", "RootMotionTrack", "RootMotionBone", "RootMotionVertical");
         Add<BoneAttachment3D>(static (to, node) => to.Entity(new BoneAttachment(node.BoneName)), "BoneName");
         Add<Camera3D>(
             static (to, node) => to.Entity(CameraView.From(node) with { Priority = node.Current ? 1 : 0 }),
@@ -171,6 +174,7 @@ public static class NodeSceneConverter
         var work = new Work(world, root);
         work.Convert(root, default, true);
         work.Skin();
+        work.Animate();
         problems = work.Problems;
         return work.Problems.Count == 0 ? EntityScene.FromWorld(world, work.Ids, work.Environment) : null;
     }
@@ -304,6 +308,7 @@ public static class NodeSceneConverter
     {
         private readonly HashSet<Node> _done = [];
         private readonly Dictionary<Node, Entity> _entities = [];
+        private readonly List<(AnimationPlayer Player, Entity Entity)> _players = [];
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
         public World World => world;
@@ -323,6 +328,91 @@ public static class NodeSceneConverter
         public void Take(Node node) => _done.Add(node);
 
         public void Skinned(Node mesh, Entity entity, Skeleton3D skeleton, ResourceHandle<Skin> skin) => _skinned.Add((mesh, entity, skeleton, skin));
+
+        public void Animator(AnimationPlayer player, Entity entity) => _players.Add((player, entity));
+
+        /// <summary>Gives the players their animators, and what their clips move a part in them.</summary>
+        public void Animate()
+        {
+            foreach (var (player, entity) in _players)
+            {
+                var skeleton = SkeletonOf(player, entity);
+                var root = player.GetNodeOrNull(player.RootNode);
+                var bone = player.RootMotionBone;
+                var moves = !player.RootMotionTrack.IsEmpty;
+                if (moves && (root?.GetNodeOrNull(player.RootMotionTrack) is not Skeleton3D rooted || (skeleton is not null && rooted != skeleton)))
+                    Problem(player, $"its RootMotionTrack '{player.RootMotionTrack}' is not the skeleton its clips move");
+                if (moves && bone.Length == 0 && skeleton is not null)
+                    bone = Enumerable.Range(0, skeleton.GetBoneCount()).Where(i => skeleton.GetBoneParent(i) < 0).Select(skeleton.GetBoneName).FirstOrDefault("");
+                if (player.CallbackModeProcess == AnimationCallbackMode.Manual)
+                    Problem(player, "is advanced by code; have a system set the Animator's Speed or Seek it");
+                world.Add(entity, new Animator(ResourceHandle.Of(LibraryOf(player)), player.Autoplay)
+                {
+                    Blend = player.PlaybackDefaultBlendTime,
+                    Speed = player.SpeedScale,
+                    FixedStep = player.CallbackModeProcess == AnimationCallbackMode.Physics,
+                    Skeleton = skeleton is not null && _entities.TryGetValue(skeleton, out var bones) ? bones : default,
+                    RootBone = moves ? bone : default(StringName),
+                    RootVertical = player.RootMotionVertical,
+                });
+            }
+        }
+
+        // The skeleton that the clips move; other nodes they move become targets.
+        private Skeleton3D? SkeletonOf(AnimationPlayer player, Entity entity)
+        {
+            Skeleton3D? skeleton = null;
+            var root = player.GetNodeOrNull(player.RootNode);
+            var said = new HashSet<(string, Type)>();
+            foreach (var clip in player.Libraries.Where(static library => library is not null).SelectMany(static library => library.Animations))
+            {
+                foreach (var track in clip?.Tracks ?? [])
+                {
+                    if (track is null or EventTrack || !track.Enabled || !said.Add((track.Path.Path, track.GetType())))
+                        continue;
+                    var bone = track switch { Position3DTrack p => p.Bone, Rotation3DTrack r => r.Bone, Scale3DTrack s => s.Bone, _ => null };
+                    if (bone is null)
+                    {
+                        Problem(player, $"the clip '{clip!.ResourceName}' has a {track.GetType().Name} on '{track.Path}'; have a system read the clip's events or Position instead");
+                    }
+                    else if (root?.GetNodeOrNull(track.Path.Path) is not { } moved)
+                    {
+                        continue; // the player leaves these out too
+                    }
+                    else if (bone.Length > 0)
+                    {
+                        if (moved is not Skeleton3D bones)
+                            continue;
+                        if (skeleton is not null && skeleton != bones)
+                            Problem(player, $"its clips move the skeletons '{skeleton.Name}' and '{bones.Name}'; an animator moves one");
+                        skeleton = bones;
+                    }
+                    else if (!_entities.TryGetValue(moved, out var target) || !world.Has<LocalTransform>(target))
+                    {
+                        Problem(player, $"its clips move '{track.Path}', which is no entity with a place");
+                    }
+                    else if (!world.Has<AnimationTarget>(target))
+                    {
+                        world.Add(target, new AnimationTarget(entity, track.Path.Path));
+                    }
+                    else if (world.Read<AnimationTarget>(target) is var other && (other.Animator != entity || other.Path.Value != track.Path.Path))
+                    {
+                        Problem(moved, "is moved by two animation players, or by two paths of one; an entity is the target of one");
+                    }
+                }
+            }
+
+            return skeleton;
+        }
+
+        private static AnimationLibrary LibraryOf(AnimationPlayer player)
+        {
+            var libraries = player.Libraries.Where(static library => library is not null).ToList();
+            var unnamed = libraries.Find(static library => library.ResourceName.Length == 0);
+            return libraries.Count == 1 && unnamed is not null
+                ? unnamed
+                : new AnimationLibrary { Animations = [.. unnamed?.Animations ?? []], Libraries = [.. libraries.Where(library => library != unnamed)] };
+        }
 
         /// <summary>Has the meshes follow their skeletons, which may come after them in the scene.</summary>
         public void Skin()
@@ -381,7 +471,7 @@ public static class NodeSceneConverter
                     var place = parent.IsNull ? InScene(flat) : flat.Transform;
                     entity = world.Spawn(new LocalTransform2D(place.Origin, place.Rotation, place.Scale, place.Skew));
                     break;
-                case Timer:
+                case Timer or AnimationPlayer:
                     entity = world.Spawn();
                     parent = default;
                     break;
@@ -491,6 +581,8 @@ public readonly struct NodeConversion
     public void Problem(string text) => _work.Problem(_node, text);
 
     internal void Skinned(Skeleton3D skeleton, ResourceHandle<Skin> skin) => _work.Skinned(_node, _entity, skeleton, skin);
+
+    internal void Animator(AnimationPlayer player) => _work.Animator(player, _entity);
 
     /// <summary>A component that has no way to be hidden.</summary>
     internal void Shown<T>(T component)

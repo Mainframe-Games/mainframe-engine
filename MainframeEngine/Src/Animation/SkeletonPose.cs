@@ -114,6 +114,9 @@ public sealed class SkeletonPose
         Changed();
     }
 
+    /// <summary>The step of <see cref="Ecs.Animators"/> that last moved it: one animator may.</summary>
+    internal uint AnimatedStep { get; set; }
+
     /// <summary>Every bone's row-vector matrix in the space of the skeleton, until the pose changes.</summary>
     internal ReadOnlySpan<Matrix4x4> Globals
     {
@@ -156,6 +159,9 @@ public sealed class SkeletonPose
         _globalsDirty = true;
         Version++;
     }
+
+    /// <summary>Whether the pose was written since its bones' matrices were worked out.</summary>
+    internal bool IsUnsolved => _globalsDirty;
 
     /// <summary>Works out the bones' matrices from the pose.</summary>
     internal void SolveGlobals()

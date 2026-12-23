@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -75,15 +76,7 @@ public class AnimationBenchmarks
     public void SetupCrowd()
     {
         _crowd = new SceneTree(new ServerRegistry());
-        var clip = new Animation { ResourceName = "walk", Length = 2f, LoopMode = AnimationLoopMode.Linear };
-        for (var b = 0; b < Bones; b++)
-        {
-            clip.AddTrack(new Position3DTrack { Path = "Skeleton", Bone = $"B{b}", Times = [0f, 1f], Values = [Vector3.Zero, Vector3.One] });
-            clip.AddTrack(new Rotation3DTrack { Path = "Skeleton", Bone = $"B{b}", Times = [0f, 0.5f, 1f, 1.5f], Values = [.. Enumerable.Range(0, 4).Select(k => Quaternion.CreateFromAxisAngle(Vector3.UnitY, k * 0.3f))] });
-        }
-
-        var library = new AnimationLibrary();
-        library.Animations.Add(clip);
+        var library = WalkOfAllBones();
         _characters = new AnimationPlayer[Characters];
         for (var i = 0; i < Characters; i++)
         {
@@ -107,6 +100,20 @@ public class AnimationBenchmarks
         SkeletonPoses10k();
     }
 
+    private static AnimationLibrary WalkOfAllBones()
+    {
+        var clip = new Animation { ResourceName = "walk", Length = 2f, LoopMode = AnimationLoopMode.Linear };
+        for (var b = 0; b < Bones; b++)
+        {
+            clip.AddTrack(new Position3DTrack { Path = "Skeleton", Bone = $"B{b}", Times = [0f, 1f], Values = [Vector3.Zero, Vector3.One] });
+            clip.AddTrack(new Rotation3DTrack { Path = "Skeleton", Bone = $"B{b}", Times = [0f, 0.5f, 1f, 1.5f], Values = [.. Enumerable.Range(0, 4).Select(k => Quaternion.CreateFromAxisAngle(Vector3.UnitY, k * 0.3f))] });
+        }
+
+        var library = new AnimationLibrary();
+        library.Animations.Add(clip);
+        return library;
+    }
+
     /// <summary>One frame of 200 characters with 50 bones each (#366): 10 000 bones, position and rotation, to skeleton space.</summary>
     [Benchmark]
     public void SkeletonPoses10k()
@@ -114,6 +121,34 @@ public class AnimationBenchmarks
         foreach (var player in _characters)
             player.Advance(1.0 / 60);
         _crowd.FlushDeferred();
+    }
+
+    private SceneTree _entities = null!;
+    private Animators _animators = null!;
+
+    [GlobalSetup(Target = nameof(EntityPoses10k))]
+    public void SetupEntities()
+    {
+        _entities = new SceneTree(new ServerRegistry());
+        _animators = new Animators(_entities.World);
+        var library = ResourceHandle.Of(WalkOfAllBones());
+        var rig = ResourceHandle.Of(new Rig
+        {
+            BoneNames = [.. Enumerable.Range(0, Bones).Select(b => $"B{b}")],
+            BoneParents = [.. Enumerable.Range(0, Bones).Select(b => b - 1)],
+            BoneRests = [.. Enumerable.Repeat(Transform3D.Identity, Bones)],
+        });
+        for (var i = 0; i < Characters; i++)
+            _entities.World.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform), new Skeleton(rig), new Animator(library, "walk") { Speed = 1f + i * 0.001f });
+        EntityPoses10k();
+    }
+
+    /// <summary>The same characters as entities (#377), with the transforms of the world.</summary>
+    [Benchmark]
+    public void EntityPoses10k()
+    {
+        _animators.Advance(1f / 60f, fixedStep: false);
+        _entities.World.PropagateTransforms();
     }
 
     private SceneTree _legs = null!;

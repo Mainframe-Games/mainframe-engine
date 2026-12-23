@@ -681,7 +681,11 @@ public sealed partial class SceneTree
         // TimeScale 0: no game time passes, so the physics servers don't step. In edit mode only a running simulation
         // steps them, and they step only its spaces (G7.5).
         if (!paused && !editMode && delta > 0f)
+        {
+            Animate(delta, fixedStep: true);
             RunSchedule(Ecs.Schedule.FixedUpdate, delta);
+        }
+
         if (!paused && (!editMode || _runningSimulations > 0) && delta > 0f)
         {
             var fixedServers = Servers.FixedStepServers;
