@@ -32,7 +32,7 @@ public enum ReflectionProbeUpdateMode
 /// next <see cref="Update"/>.</para>
 /// </remarks>
 [EditorIcon("sphere")]
-public sealed class ReflectionProbe3D : Node3D
+public sealed class ReflectionProbe3D : Node3D, IReflectionProbe
 {
     private World3D? _world;
     private DayNightCycle? _cycle;
@@ -89,6 +89,38 @@ public sealed class ReflectionProbe3D : Node3D
 
     /// <summary>The atlas holding this probe's capture (render server), or null.</summary>
     internal ReflectionProbeAtlas? Atlas { get; set; }
+
+    ReflectionProbeAtlas? IReflectionProbe.Atlas
+    {
+        get => Atlas;
+        set => Atlas = value;
+    }
+
+    int IReflectionProbe.AtlasSlot
+    {
+        get => AtlasSlot;
+        set => AtlasSlot = value;
+    }
+
+    int IReflectionProbe.CaptureCount
+    {
+        get => CaptureCount;
+        set => CaptureCount = value;
+    }
+
+    bool IReflectionProbe.CapturePending
+    {
+        get => CapturePending;
+        set => CapturePending = value;
+    }
+
+    Vector3 IReflectionProbe.Center => GlobalPosition;
+
+    bool IReflectionProbe.Shown => IsVisibleInTree();
+
+    bool IReflectionProbe.Placed => IsInsideTree;
+
+    void IReflectionProbe.Poll() => PollSunStep();
 
     /// <summary>The probe's cube in <see cref="Atlas"/> minus one (cube 0 is the sky), or −1.</summary>
     internal int AtlasSlot { get; set; } = -1;

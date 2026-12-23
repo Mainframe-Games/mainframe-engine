@@ -31,7 +31,7 @@ namespace MainframeEngine;
 /// </remarks>
 [Tool]
 [EditorIcon("bulb")]
-public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
+public sealed class LightProbeVolume : Node3D, ILightProbes, IRenderResourceOwner
 {
     private RenderServer? _server;
     private World3D? _world;
@@ -205,7 +205,21 @@ public sealed class LightProbeVolume : Node3D, IRenderResourceOwner
     public event Action? Baked;
 
     // ── Render-server state ───────────────────────────────────────────────────────────────────────────────────
-    internal Texture3DGpu? Gpu;
+    internal Texture3DGpu? Gpu { get; set; }
+
+    Texture3DGpu? ILightProbes.Gpu
+    {
+        get => Gpu;
+        set => Gpu = value;
+    }
+
+    LightProbeData? ILightProbes.RenderData => RenderData;
+
+    Vector3 ILightProbes.OcclusionTintLinear => OcclusionTintLinear;
+
+    void ILightProbes.TrackRenderResources(RenderServer server) => TrackRenderResources(server);
+
+    bool ILightProbes.TakeDirtySlices(out int z0, out int z1, out bool visibility) => TakeDirtySlices(out z0, out z1, out visibility);
 
     /// <summary>The probe grid this node's settings describe (ground heights come from the bake).</summary>
     public ProbeGrid ResolveGrid()

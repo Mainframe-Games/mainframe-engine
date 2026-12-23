@@ -15,7 +15,7 @@ namespace MainframeEngine;
 /// receive none. Godot's <c>cull_mask</c> is not built (3D visuals have no render layers).
 /// </remarks>
 [EditorIcon("sticker")]
-public class Decal : Node3D
+public class Decal : Node3D, IDecalSettings
 {
     private World3D? _world;
 
@@ -85,25 +85,27 @@ public class Decal : Node3D
     /// The decal's opacity at <paramref name="distance"/> from the camera: 1 without a distance fade, 0 at or past the
     /// fade's end.
     /// </summary>
-    public float DistanceFadeAt(float distance)
+    public float DistanceFadeAt(float distance) => DistanceFadeOf(this, distance);
+
+    internal static float DistanceFadeOf(IDecalSettings settings, float distance)
     {
-        if (!DistanceFadeEnabled)
+        if (!settings.DistanceFadeEnabled || distance <= settings.DistanceFadeBegin)
             return 1f;
-        if (distance <= DistanceFadeBegin)
-            return 1f;
-        if (!(DistanceFadeLength > 0f))
+        if (!(settings.DistanceFadeLength > 0f))
             return 0f;
-        return Math.Clamp(1f - (distance - DistanceFadeBegin) / DistanceFadeLength, 0f, 1f);
+        return Math.Clamp(1f - (distance - settings.DistanceFadeBegin) / settings.DistanceFadeLength, 0f, 1f);
     }
 
     /// <summary>The world matrix of the projection box: the unit box [−0.5, 0.5]³ scaled to <see cref="Size"/>, then placed.</summary>
-    public Matrix4x4 BoxMatrix => Matrix4x4.CreateScale(SafeSize) * ModelMatrix;
+    public Matrix4x4 BoxMatrix => BoxOf(Size, ModelMatrix);
 
     /// <summary>The projection box's world bounds.</summary>
-    public Aabb WorldBounds => new Aabb(new Vector3(-0.5f), new Vector3(0.5f)).Transform(BoxMatrix);
+    public Aabb WorldBounds => BoundsOf(BoxMatrix);
 
     // A zero extent would make the box singular: keep a sliver.
-    private Vector3 SafeSize => Vector3.Max(Vector3.Abs(Size), new Vector3(1e-4f));
+    internal static Matrix4x4 BoxOf(Vector3 size, in Matrix4x4 model) => Matrix4x4.CreateScale(Vector3.Max(Vector3.Abs(size), new Vector3(1e-4f))) * model;
+
+    internal static Aabb BoundsOf(in Matrix4x4 box) => new Aabb(new Vector3(-0.5f), new Vector3(0.5f)).Transform(box);
 
     protected override void OnEnterTree()
     {

@@ -38,21 +38,28 @@ internal sealed class DecalSelection
     /// <summary>The UBO: a 16-byte header (x = count) and <see cref="ShaderLimits.MaxDecals"/> decals.</summary>
     public const int UboSize = 16 + ShaderLimits.MaxDecals * DecalGpu.Size;
 
-    private readonly Decal[] _selected = new Decal[ShaderLimits.MaxDecals];
+    private readonly Candidate[] _selected = new Candidate[ShaderLimits.MaxDecals];
     private readonly Aabb[] _bounds = new Aabb[ShaderLimits.MaxDecals];
-    private readonly float[] _fade = new float[ShaderLimits.MaxDecals];
-    private Decal[] _candidates = new Decal[ShaderLimits.MaxDecals];
+    private Candidate[] _candidates = new Candidate[ShaderLimits.MaxDecals];
     private float[] _candidateDistances = new float[ShaderLimits.MaxDecals];
-    private float[] _candidateFades = new float[ShaderLimits.MaxDecals];
-    private Aabb[] _candidateBounds = new Aabb[ShaderLimits.MaxDecals];
     private int[] _order = new int[ShaderLimits.MaxDecals];
     private readonly GpuBuffer?[] _buffers = new GpuBuffer?[IVulkanContext.MaxFramesInFlight];
+
+    // A decal of a node or an entity that the view sees.
+    private struct Candidate
+    {
+        public IDecalSettings Settings;
+        public Matrix4x4 Box;
+        public Aabb Bounds;
+        public Vector4 Modulate; // sRGB
+        public float Fade;
+    }
 
     /// <summary>Decals selected for the view this frame.</summary>
     public int Count { get; private set; }
 
-    /// <summary>The selected decals, nearest first when the view had more than the limit (else in world order).</summary>
-    public ReadOnlySpan<Decal> Selected => _selected.AsSpan(0, Count);
+    /// <summary>Selected decal <paramref name="k"/> (its node, or its entity's settings): nearest first when the view had more than the limit, else in world order.</summary>
+    public IDecalSettings Selected(int k) => _selected[k].Settings;
 
     /// <summary>The atlas the selection's tiles refer to (bound at set 0 binding 9 with this view).</summary>
     public DecalAtlas? Atlas { get; private set; }
@@ -61,31 +68,39 @@ internal sealed class DecalSelection
     /// Picks the view's decals among <paramref name="decals"/>: visible in the tree, inside the frustum, not faded out, with
     /// a texture; the nearest <see cref="ShaderLimits.MaxDecals"/> (by distance from the camera to the box) when more.
     /// </summary>
-    public void Select(List<Decal> decals, in Frustum frustum, Vector3 cameraPosition, DecalAtlas? atlas)
+    /// <param name="decals">The world's nodes.</param>
+    /// <param name="frustum">The view's.</param>
+    /// <param name="cameraPosition">Where it looks from.</param>
+    /// <param name="atlas">The atlas with their textures.</param>
+    /// <param name="entities">The decals of the world's entities, after the nodes.</param>
+    public void Select(List<Decal> decals, in Frustum frustum, Vector3 cameraPosition, DecalAtlas? atlas, List<EntityDecal>? entities = null)
     {
         Count = 0;
         Atlas = atlas;
-        if (decals.Count == 0)
-            return;
         var candidates = 0;
-        for (var i = 0; i < decals.Count; i++)
+        foreach (var decal in decals)
         {
-            var decal = decals[i];
             if (!decal.IsVisibleInTree() || !HasTexture(decal))
                 continue;
-            var bounds = decal.WorldBounds;
-            var distance = LodSelection.Distance(cameraPosition, bounds);
-            var fade = decal.DistanceFadeAt(distance);
-            if (fade <= 0f || !frustum.Intersects(bounds))
+            var box = decal.BoxMatrix;
+            var bounds = Decal.BoundsOf(box);
+            if (!Sees(decal, bounds, frustum, cameraPosition, out var distance, out var fade))
                 continue;
-            if (candidates == _candidates.Length)
-                Grow();
-            _candidates[candidates] = decal;
-            _candidateDistances[candidates] = distance;
-            _candidateFades[candidates] = fade;
-            _candidateBounds[candidates] = bounds;
-            _order[candidates] = candidates;
-            candidates++;
+            var modulate = decal.Modulate;
+            Add(ref candidates, distance, new Candidate
+            {
+                Settings = decal,
+                Box = box,
+                Bounds = bounds,
+                Modulate = new Vector4(modulate.R / 255f, modulate.G / 255f, modulate.B / 255f, modulate.A / 255f),
+                Fade = fade,
+            });
+        }
+
+        foreach (ref readonly var decal in CollectionsMarshal.AsSpan(entities))
+        {
+            if (Sees(decal.Settings, decal.Bounds, frustum, cameraPosition, out var distance, out var fade) && HasTexture(decal.Settings))
+                Add(ref candidates, distance, new Candidate { Settings = decal.Settings, Box = decal.Box, Bounds = decal.Bounds, Modulate = decal.Modulate, Fade = fade });
         }
 
         if (candidates > ShaderLimits.MaxDecals)
@@ -97,16 +112,31 @@ internal sealed class DecalSelection
         Count = Math.Min(candidates, ShaderLimits.MaxDecals);
         for (var k = 0; k < Count; k++)
         {
-            var i = _order[k];
-            _selected[k] = _candidates[i];
-            _bounds[k] = _candidateBounds[i];
-            _fade[k] = _candidateFades[i];
+            _selected[k] = _candidates[_order[k]];
+            _bounds[k] = _selected[k].Bounds;
         }
 
         Array.Clear(_candidates, 0, candidates); // drop the references
     }
 
-    private static bool HasTexture(Decal decal) =>
+    private static bool Sees(IDecalSettings settings, in Aabb bounds, in Frustum frustum, Vector3 cameraPosition, out float distance, out float fade)
+    {
+        distance = LodSelection.Distance(cameraPosition, bounds);
+        fade = Decal.DistanceFadeOf(settings, distance);
+        return fade > 0f && frustum.Intersects(bounds);
+    }
+
+    private void Add(ref int candidates, float distance, in Candidate candidate)
+    {
+        if (candidates == _candidates.Length)
+            Grow();
+        _candidates[candidates] = candidate;
+        _candidateDistances[candidates] = distance;
+        _order[candidates] = candidates;
+        candidates++;
+    }
+
+    private static bool HasTexture(IDecalSettings decal) =>
         decal.TextureAlbedo is not null || decal.TextureNormal is not null || decal.TextureOrm is not null || decal.TextureEmission is not null;
 
     private void Grow()
@@ -114,8 +144,6 @@ internal sealed class DecalSelection
         var size = _candidates.Length * 2;
         Array.Resize(ref _candidates, size);
         Array.Resize(ref _candidateDistances, size);
-        Array.Resize(ref _candidateFades, size);
-        Array.Resize(ref _candidateBounds, size);
         Array.Resize(ref _order, size);
     }
 
@@ -137,10 +165,11 @@ internal sealed class DecalSelection
     /// <summary>The UBO entry of selected decal <paramref name="k"/>, for positions relative to <paramref name="origin"/>.</summary>
     public DecalGpu Pack(int k, Vector3 origin = default)
     {
-        var decal = _selected[k];
-        var box = RenderOrigin.Model(decal.BoxMatrix, origin);
+        ref readonly var selected = ref _selected[k];
+        var decal = selected.Settings;
+        var box = RenderOrigin.Model(selected.Box, origin);
         Matrix4x4.Invert(box, out var toLocal);
-        var modulate = decal.Modulate;
+        var modulate = selected.Modulate;
         return new DecalGpu
         {
             ToLocalX = new Vector4(toLocal.M11, toLocal.M21, toLocal.M31, toLocal.M41),
@@ -150,11 +179,11 @@ internal sealed class DecalSelection
             NormalRect = Atlas?.RectOf(decal.TextureNormal) ?? default,
             OrmRect = Atlas?.RectOf(decal.TextureOrm) ?? default,
             EmissionRect = Atlas?.RectOf(decal.TextureEmission) ?? default,
-            Modulate = new Vector4(ColorSpace.SrgbToLinear(modulate.R / 255f), ColorSpace.SrgbToLinear(modulate.G / 255f),
-                ColorSpace.SrgbToLinear(modulate.B / 255f), modulate.A / 255f),
+            Modulate = new Vector4(ColorSpace.SrgbToLinear(modulate.X), ColorSpace.SrgbToLinear(modulate.Y),
+                ColorSpace.SrgbToLinear(modulate.Z), modulate.W),
             Fade = new Vector4(Math.Clamp(decal.AlbedoMix, 0f, 1f), Math.Clamp(decal.NormalFade, 0f, 0.999f),
                 Math.Max(decal.UpperFade, 0f), Math.Max(decal.LowerFade, 0f)),
-            Extra = new Vector4(Math.Max(decal.EmissionEnergy, 0f), _fade[k], 0f, 0f),
+            Extra = new Vector4(Math.Max(decal.EmissionEnergy, 0f), selected.Fade, 0f, 0f),
             AxisX = new Vector4(SafeNormalize(new Vector3(box.M11, box.M12, box.M13)), 0f),
             AxisY = new Vector4(SafeNormalize(new Vector3(box.M21, box.M22, box.M23)), 0f),
         };

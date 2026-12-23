@@ -16,6 +16,7 @@ public sealed class World3D
     private readonly List<WorldEnvironment> _environments = [];
     private readonly List<LightProbeVolume> _probeVolumes = [];
     private readonly List<ReflectionProbe3D> _reflectionProbes = [];
+    private readonly List<IReflectionProbe> _allReflectionProbes = [];
     private readonly List<Decal> _decals = [];
     private readonly List<Terrain3D> _terrains = [];
     private readonly List<Label3D> _labels = [];
@@ -125,6 +126,9 @@ public sealed class World3D
         }
     }
 
+    /// <summary>The light probes of the entities, while one has data; <see cref="ProbeVolume"/> goes first.</summary>
+    internal ILightProbes? EntityProbes { get; set; }
+
     internal void AddProbeVolume(LightProbeVolume volume)
     {
         _probeVolumes.Add(volume);
@@ -137,19 +141,27 @@ public sealed class World3D
     /// <summary>The reflection probes in this world (ADR 0307), in the order they entered.</summary>
     public IReadOnlyList<ReflectionProbe3D> ReflectionProbes => _reflectionProbes;
 
-    internal List<ReflectionProbe3D> ReflectionProbeList => _reflectionProbes;
+    /// <summary><see cref="ReflectionProbes"/> and those of entities, in the order they entered.</summary>
+    internal List<IReflectionProbe> ReflectionProbeList => _allReflectionProbes;
 
     /// <summary>The GPU atlas of the probes' captures (the render server's; null without probes or a renderer).</summary>
     internal ReflectionProbeAtlas? ReflectionAtlas { get; set; }
 
-    internal void AddReflectionProbe(ReflectionProbe3D probe)
+    internal void AddReflectionProbe(IReflectionProbe probe)
     {
-        _reflectionProbes.Add(probe);
-        if (_reflectionProbes.Count == ShaderLimits.MaxReflectionProbes + 1)
+        _allReflectionProbes.Add(probe);
+        if (probe is ReflectionProbe3D node)
+            _reflectionProbes.Add(node);
+        if (_allReflectionProbes.Count == ShaderLimits.MaxReflectionProbes + 1)
             Log.Warning($"World has more than {ShaderLimits.MaxReflectionProbes} reflection probes; the first {ShaderLimits.MaxReflectionProbes} are used.");
     }
 
-    internal void RemoveReflectionProbe(ReflectionProbe3D probe) => _reflectionProbes.Remove(probe);
+    internal void RemoveReflectionProbe(IReflectionProbe probe)
+    {
+        _allReflectionProbes.Remove(probe);
+        if (probe is ReflectionProbe3D node)
+            _reflectionProbes.Remove(node);
+    }
 
     /// <summary>
     /// The terrain whose macro texture this world's surfaces blend towards (ADR 0175,
@@ -171,6 +183,9 @@ public sealed class World3D
     public IReadOnlyList<Decal> Decals => _decals;
 
     internal List<Decal> DecalList => _decals;
+
+    /// <summary>The decals of the entities that are drawn in this world.</summary>
+    internal EntityDecals? EntityDecals { get; set; }
 
     /// <summary>Every <see cref="Label3D"/> in the world (the batched text renderer draws the unshaded ones, ADR 0258).</summary>
     internal List<Label3D> LabelList => _labels;
