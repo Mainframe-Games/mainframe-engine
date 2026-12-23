@@ -130,6 +130,35 @@ public sealed class SceneTreeEcsTests
     }
 
     [Fact]
+    public void NodesAreRelativeToTheOriginCell()
+    {
+        var tree = new SceneTree();
+        var parent = new Node3D { Position = new Vector3(100, 0, 0) };
+        var child = new Node3D { Position = Vector3.UnitY };
+        parent.AddChild(child);
+        tree.Root.AddChild(parent);
+        var world = tree.World;
+        tree.Tick(Frame);
+        Assert.Equal(new Vector3(100, 0, 0), parent.Position); // nodes do not change cells by themselves
+        Assert.Equal(default, world.Read<WorldCell>(parent.Entity));
+
+        var far = new WorldCell(800, 0, 0);
+        parent.GetWorld3D()!.OriginCell = far;
+        tree.Tick(Frame);
+        Assert.Equal(new Vector3(100, 0, 0), parent.Position);
+        Assert.Equal(far, world.Read<WorldCell>(child.Entity));
+        Assert.Equal(new WorldPosition(new WorldCell(802, 0, 0), new Vector3(-28, 1, 0)), child.GlobalWorldPosition);
+
+        child.GlobalWorldPosition = new WorldPosition(new WorldCell(801, 0, 0), new Vector3(1, 2, 3));
+        Assert.Equal(new Vector3(65, 2, 3), child.GlobalPosition);
+
+        var late = new Node3D();
+        tree.Root.AddChild(late);
+        Assert.Equal(far, world.Read<WorldCell>(late.Entity));
+        tree.Shutdown();
+    }
+
+    [Fact]
     public void ANode2DHasAnEntityToo()
     {
         var tree = new SceneTree();
