@@ -112,6 +112,8 @@ model.Dirty("health");                                                      // v
 
 ## `UiServer`, `UiLayer`, `UiDocument`
 
+A `UiLayer` has a `UiScreen` and a `UiDocument` a `UiView`: the layer and the document themselves, which [pages of entities](ui-of-entities.md) use without nodes.
+
 | Type | Role |
 |---|---|
 | `UiServer` ([UiServer.cs](../../MainframeEngine/Src/UI/UiServer.cs)) | `IFrameServer` + `IInputServer` registered by `Engine`. Owns RmlUi (init, shutdown), the render interface, fonts (every `.ttf`/`.otf` in `Assets/UI/fonts`), the system and file interfaces, one context per layer, input routing, hot reload, the debugger (F8), `engine://` textures (`RegisterTexture`), the `Translator` hook ([Localization](../localization/localization.md#game-ui-rmlui)) |

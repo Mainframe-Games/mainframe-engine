@@ -1,0 +1,110 @@
+# UI of entities
+
+## Purpose
+
+A HUD or a menu of a game without nodes is an entity with a `UiPage`: an RmlUi document that is on the screen while the entity lives. Systems give it values and read what the player presses.
+([ADR 0360](../../memory/decisions/0360-ui-pages-values-and-actions.md); documents, styles, widgets and scaling are those of [Game UI](game-ui.md))
+
+```csharp
+var hud = world.Spawn(new UiPage("Assets/UI/hud.rml") { AutoFocus = false });
+world.SetResource(new Hud(hud)); // so that systems find it
+
+[System]
+private static void ShowHealth(Res<Hud> hud, ResMut<UiPages> pages, Res<PlayerHealth> health) =>
+    pages.Value[hud.Value.Page].Set("health", health.Value.Now);
+```
+
+```html
+<body class="hud" data-model="page">
+  <progress class="health" data-attr-value="health / 100"/>
+  <div>{{ health }}</div>
+</body>
+```
+
+## The page
+
+| `UiPage` | |
+|---|---|
+| `Source` | The document. Another one takes its place and keeps the values |
+| `Layer` | Higher ones draw on top and get input first. Typical are 0 for a HUD, 10 for menus, 100 for what covers all |
+| `Visible` | A hidden page is loaded, so it opens at once, and costs nothing |
+| `Modal` | While it shows, nothing below it gets input, nor does the game |
+| `AutoFocus` | The keyboard and the gamepad go to it when it shows |
+| `ScaleMode`, `ReferenceResolution` | How large a `dp` is ([Scaling](game-ui.md#scaling)) |
+
+Each page is on its own: names, ids and focus of two pages do not meet. A page of which nobody has set a value waits one frame before it opens, so that systems can.
+
+## Values
+
+`ResMut<UiPages>` has the values of each page, by its entity. The document names their model `page`.
+
+- `Set(name, value)` for `bool`, whole and decimal numbers, `string` and enums. Set them every frame: the same value as before costs a comparison. A name keeps its type.
+- `Get<T>(name)` reads one, also what a control wrote with `data-value="volume"`.
+- `List(name, type)` is the list behind a `data-for`. Change it, then call `Changed(name)`:
+
+```csharp
+private static readonly RmlStructType<Good> s_good = new RmlStructType<Good>().Member("name", static g => g.Name).Member("price", static g => g.Price);
+
+var goods = pages.Value[shop].List("goods", s_good);     // data-for="good : goods", {{ good.name }}
+goods.Add(rope);
+pages.Value[shop].Changed("goods");
+```
+
+Give all values their first `Set` or `List` early. One that is new to a document that is already open has it loaded again.
+
+## Actions
+
+An element with an `action` attribute sends a `UiAction` event when the player uses it:
+
+```html
+<button action="buy" value="rope">Buy a rope</button>
+<input type="range" min="0" max="10" action="volume" data-value="volume"/>
+<form action="login"> … <button type="submit">Ok</button></form>
+```
+
+```csharp
+[System]
+private static void Shop(EventReader<UiAction> actions, ResMut<Purse> purse)
+{
+    foreach (ref readonly var it in actions)
+        if (it.Action == s_buy)
+            purse.Value.Buy(it.Value); // "rope"
+}
+```
+
+| Element | When | `Value` |
+|---|---|---|
+| `form` | It is submitted | The value of its button |
+| `input`, `select`, `textarea` | It changes | What it is now |
+| Any other, and buttons | It is clicked, or something in it | Its `value` attribute |
+
+The nearest element with an action from the one that was used up to the body counts. In a `data-for`, `data-attr-value="good.name"` tells the rows apart.
+
+## A pause menu
+
+A system pauses the game with `ResMut<GamePause>`. `Schedule.FixedUpdate` and `Schedule.Update` stand still from then on. `Schedule.PostUpdate` does not, so the menu's systems belong there:
+
+```csharp
+[System(Schedule.PostUpdate)]
+private static void Resume(EventReader<UiAction> actions, ResMut<GamePause> pause)
+{
+    foreach (ref readonly var it in actions)
+        if (it.Action == s_resume)
+            pause.Value.Paused = false;
+}
+```
+
+## More
+
+- `UiPages.ViewOf(page)` is the document itself, a [`UiView`](game-ui.md): elements, their C# events, more data models. RmlUi is for the main thread only, and systems may run on others, so this is for the setup, tools and tests.
+- Without a UI server (a headless server) pages do nothing, and their values can still be set and read.
+- `mfe scene upgrade` turns a `UiDocument` into a `UiPage` on the layer of its `UiLayer`. A type of the game's own is reported: its bindings become a system.
+
+## Tests
+
+`UiPageTests.cs`: values, rows, actions, layers, input, modal pages, pausing, and 0 B a frame. The documents are drawn by the same code as those of nodes, which the UI render tests cover.
+
+## Known limits
+
+- Markers and panels in the 3D world, the settings menu and the loading screen are still nodes.
+- A page covers the window; `Region` exists on a `UiLayer` only.

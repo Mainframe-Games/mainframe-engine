@@ -122,6 +122,9 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The walkers of the <see cref="Walker"/> entities.</summary>
     internal Walkers Walkers => field ??= new Walkers(this);
 
+    /// <summary>Its pages of UI.</summary>
+    internal UiPages UiPages => field ??= new UiPages(this);
+
     /// <summary>The chunk and row a living entity is in.</summary>
     internal Chunk Locate(Entity entity, out int row)
     {
