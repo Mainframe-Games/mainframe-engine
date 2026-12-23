@@ -518,7 +518,11 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
         record.Overlaps = null;
         if (record.HasBody)
+        {
             _backend.SetProperties(record, _delta);
+            _backend.WakeNeighbours(record); // touches are noticed in a step, and what sleeps takes part in none
+        }
+
         UpdateMembership(record);
     }
 
@@ -802,6 +806,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
         CheckJointBreaks(delta);
         ScanContacts();
         ScanAreas();
+        Entities?.SendContacts();
         Dispatch();
         DispatchJointBreaks();
     }

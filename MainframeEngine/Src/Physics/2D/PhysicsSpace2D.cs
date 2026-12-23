@@ -1011,6 +1011,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
         ReadJointEvents();
         ScanContacts();
         ScanAreas();
+        Entities?.SendContacts();
         Dispatch();
         DispatchJointBreaks();
     }

@@ -182,7 +182,7 @@ repo's `just forest` runs `Forest Demo.app`).
   blocks by `World.Spawn(prefab, …)`, ADR 0330; `IEntityReferences` names a component's `Entity` fields); per-column change ticks per
   chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
   `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
-  MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
+  MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `Events.cs`: `EventReader<T>`/`EventWriter<T>` parameters, a cursor per system, ADR 0352; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
   `LocalTransform`, `GlobalTransform`, their `…2D` twins, `Parent`, `WorldCell`/`WorldPosition` (64 m cells, ADR 0323); `World.Hierarchy`, the breadth-first index derived from `Parent`;
   `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
@@ -261,6 +261,8 @@ repo's `just forest` runs `Forest Demo.app`).
   bodies out of it; `TransformPropagation` draws them between two steps; `docs/physics/physics.md#bodies-of-entities`
 - `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `CharacterMover2D`
   is shared with `CharacterBody2D`; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
+- `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
+  (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)

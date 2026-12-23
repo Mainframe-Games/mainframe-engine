@@ -191,12 +191,37 @@ var crate = tree.World.Spawn(new LocalTransform2D(place), default(GlobalTransfor
 - `PhysicsSpace2D` and its `DirectSpaceState` have the same calls for entities, in px, px/s and kg·px/s.
 - Box2D steps on one core. The characters and the writing back use all.
 
+### Contacts and triggers of entities
+
+What entities touch comes as [events](../engine/ecs.md#events), sent after each step ([ADR 0353](../../memory/decisions/0353-contacts-of-entities-as-events.md)):
+
+```csharp
+commands.Spawn(new LocalTransform(muzzle), default(GlobalTransform), new Body3D(mass: 0.1f) { Continuous = true, ReportsContacts = true },
+    new Collider3D(bullet), new BodyVelocity3D { Linear = direction * 80f }, new Bullet { Damage = 10 });
+commands.Spawn(new LocalTransform(place), new Trigger3D(mask: Layers.Player), new Collider3D(pickupZone));
+
+[System]
+static void Hits(EventReader<ContactBegan> contacts, Commands commands) { foreach (ref readonly var contact in contacts) ... }
+```
+
+| Event | When | Which entities |
+|---|---|---|
+| `ContactBegan`, `ContactEnded` | `Other` started or stopped touching `Body` | bodies with `ReportsContacts = true`; when both have it, each gets an event of its own |
+| `TriggerEntered`, `TriggerExited` | the body of `Other` came into or left the `Trigger` | entities with a `Trigger3D` or `Trigger2D`, a collider and a local transform |
+
+- The events are the same in 2D and 3D. `Other` is the entity with the body; for the body of a node it is the node's entity (`SceneTree.NodeOf`).
+- A trigger is not a body: nothing collides with it, and it notices bodies on the layers of its `Mask`, static ones too. With a `Parent` it goes where that goes, and it notices the parent's body unless the mask
+  leaves it out. Other triggers and the areas of nodes are not noticed.
+- A despawned entity ends its contacts at the next step, so either entity of an ended pair may be gone: check `World.IsAlive`.
+- Events come in the same order on every run: what ended first, then what began, by entity.
+- Each reporting body and each trigger costs a look-up per step, so set `ReportsContacts` on what needs it: the bullet, not the wall.
+
 ### Cost and limits
 
 What they cost: only bodies that were awake, and chunks that somebody wrote, are looked at (`Step1kEntityBodies3D`, `Step50kStillEntityBodies3D`, `Walk1kCharacterEntities`,
 `Step1kEntityBodies2D`, `Walk1kCharacterEntities2D`).
 
-Not there yet: areas and contact signals do not report them, joints do not take them, and characters do not list each hit, as `GetSlideCollision` does.
+Not there yet: the areas and contact signals of nodes do not report entities, joints do not take them, contact events have no point or impulse, and characters do not list each hit, as `GetSlideCollision` does.
 
 ## Servers and spaces
 

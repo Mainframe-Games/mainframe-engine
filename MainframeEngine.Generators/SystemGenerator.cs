@@ -74,6 +74,12 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 Invalid("takes the same resource twice; one ResMut parameter reads and writes it");
         }
 
+        foreach (var group in parameters.Where(static p => p.Kind is SystemParameterKind.EventReader or SystemParameterKind.EventWriter).GroupBy(static p => p.Type))
+        {
+            if (group.Count() > 1)
+                Invalid("takes the same events twice; a system reads or sends one type of event, and sends to other systems, not to itself");
+        }
+
         if (parameters.Count(static p => p.Kind == SystemParameterKind.Commands) > 1)
             Invalid("takes Commands twice");
 
@@ -174,6 +180,10 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 return SystemParameterKind.Res;
             if (InEcs(generic.OriginalDefinition, "ResMut"))
                 return SystemParameterKind.ResMut;
+            if (InEcs(generic.OriginalDefinition, "EventReader"))
+                return SystemParameterKind.EventReader;
+            if (InEcs(generic.OriginalDefinition, "EventWriter"))
+                return SystemParameterKind.EventWriter;
             var name = generic.OriginalDefinition.ToDisplayString();
             if (name == "System.ReadOnlySpan<T>" && InEcs(subject, "Entity"))
                 return SystemParameterKind.Entities;
@@ -186,7 +196,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
         }
 
         reason = $"has type '{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}', which a system cannot take: use 'ref T' or 'in T' for "
-            + "a component, Entity, Res<T> or ResMut<T> for a world resource, Commands, or Span<T>/ReadOnlySpan<T> for whole columns";
+            + "a component, Entity, Res<T> or ResMut<T> for a world resource, EventReader<T> or EventWriter<T> for events, Commands, or Span<T>/ReadOnlySpan<T> for whole columns";
         return null;
     }
 
@@ -285,8 +295,10 @@ public sealed class SystemGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         for (var i = 0; i < parameters.Length; i++)
         {
-            if (parameters[i].Kind is SystemParameterKind.Res or SystemParameterKind.ResMut)
+            if (parameters[i].Kind is SystemParameterKind.Res or SystemParameterKind.ResMut or SystemParameterKind.EventWriter)
                 sb.Append("        private ").Append(G).Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).Append("> _p").Append(i).AppendLine(";");
+            else if (parameters[i].Kind == SystemParameterKind.EventReader)
+                sb.Append("        private ").Append(G).Append("EventCursor<").Append(parameters[i].Type).Append("> _p").Append(i).AppendLine(" = null!;");
         }
 
         sb.AppendLine("        /// <inheritdoc />");
@@ -305,6 +317,8 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 SystemParameterKind.In or SystemParameterKind.ReadOnlySpan => "Read<" + parameter.Type + ">",
                 SystemParameterKind.Res => "ReadResource<" + parameter.Type + ">",
                 SystemParameterKind.ResMut => "WriteResource<" + parameter.Type + ">",
+                SystemParameterKind.EventReader => "ReadsEvents<" + parameter.Type + ">",
+                SystemParameterKind.EventWriter => "SendsEvents<" + parameter.Type + ">",
                 SystemParameterKind.Commands => "Commands",
                 _ => null,
             };
@@ -329,14 +343,28 @@ public sealed class SystemGenerator : IIncrementalGenerator
             sb.Append("            access.RunsBefore(\"").Append(name).AppendLine("\");");
         sb.AppendLine("        }").AppendLine();
 
-        if (parameters.Any(static p => p.Kind is SystemParameterKind.Res or SystemParameterKind.ResMut))
+        if (parameters.Any(static p => p.Kind == SystemParameterKind.EventReader))
+        {
+            sb.AppendLine("        /// <inheritdoc />");
+            sb.Append("        protected override void Attach(").Append(G).AppendLine("World world)");
+            sb.AppendLine("        {");
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].Kind == SystemParameterKind.EventReader)
+                    sb.Append("            _p").Append(i).Append(" = ReadEvents<").Append(parameters[i].Type).AppendLine(">(world);");
+            }
+
+            sb.AppendLine("        }").AppendLine();
+        }
+
+        if (parameters.Any(static p => p.Kind is SystemParameterKind.Res or SystemParameterKind.ResMut or SystemParameterKind.EventWriter))
         {
             sb.AppendLine("        /// <inheritdoc />");
             sb.Append("        protected override void Bind(").Append(G).AppendLine("World world)");
             sb.AppendLine("        {");
             for (var i = 0; i < parameters.Length; i++)
             {
-                if (parameters[i].Kind is SystemParameterKind.Res or SystemParameterKind.ResMut)
+                if (parameters[i].Kind is SystemParameterKind.Res or SystemParameterKind.ResMut or SystemParameterKind.EventWriter)
                     sb.Append("            _p").Append(i).Append(" = world.").Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).AppendLine(">();");
             }
 
@@ -381,6 +409,10 @@ public sealed class SystemGenerator : IIncrementalGenerator
                     break;
                 case SystemParameterKind.Entities:
                     arguments.Add("chunk.Entities");
+                    break;
+                case SystemParameterKind.EventReader:
+                    sb.Append("            var p").Append(i).Append(" = new ").Append(G).Append("EventReader<").Append(p.Type).Append(">(_p").Append(i).AppendLine(");");
+                    arguments.Add("p" + i);
                     break;
                 case SystemParameterKind.Commands:
                     arguments.Add("Commands");
