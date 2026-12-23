@@ -1374,7 +1374,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             meshes.WaterSsr = WaterSsr;
             meshes.WaterSsrMaxDistance = WaterSsrMaxDistance;
             meshes.DrawTransparent(draws, cb);
-            draws.Scene = null;
         }
 
         if (transparentVisuals)
@@ -1387,6 +1386,10 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         // ADR 0258: the batched labels last (cutouts, blended back to front, then no-depth-test ones on top).
         if (world.LabelList.Count > 0)
             Text3D?.Draw(world, camera, cb, exposure, mainView: ReferenceEquals(draws, _mainDraws) && draws.Prepassed);
+
+        // #486: water's depth last, so the blended draws above tested the depth without the surface.
+        meshes?.DrawDepthAfterBlended(draws, cb);
+        draws.Scene = null;
     }
 
     // ── Picking ────────────────────────────────────────────────────────────────
