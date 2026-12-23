@@ -6,9 +6,9 @@ namespace MainframeEngine;
 /// The <see cref="ProceduralLocomotion3D"/> walkers of one tree that update together (G1g.2d,
 /// <see cref="ProceduralLocomotion3D.UseJobs"/>, docs/animation/animation.md#crowds-g1g2d). The first of them to process
 /// each frame updates them all: on the main thread the body's motion, the style, the feet and their ground probes
-/// (signals fire there); then the pose maths of every walker as one job, a few walkers a chunk, touching no node; then, on
-/// the main thread again, the rig writes. So a walker's pose is the same with or without the job. Also caches the camera
-/// the levels of detail are measured from, once a frame.
+/// (signals fire there); then the pose maths of every walker as one job, a few walkers a chunk, which also writes the
+/// skeletons (#367, ADR 0333); then, on the main thread again, the writes to rigs made of nodes. So a walker's pose is the
+/// same with or without the job. Also caches the camera the levels of detail are measured from, once a frame.
 /// </summary>
 internal sealed class LocomotionCrowd : IJobChunk
 {
@@ -20,6 +20,7 @@ internal sealed class LocomotionCrowd : IJobChunk
     private readonly List<ProceduralLocomotion3D?> _members = [];
     private int _holes;
     private ProceduralLocomotion3D[] _batch = new ProceduralLocomotion3D[16];
+    private bool[] _onWorker = new bool[16]; // the job writes the walker's rig too
     private int _count;
     private ulong _frame = ulong.MaxValue;
     private bool _running;
@@ -72,12 +73,18 @@ internal sealed class LocomotionCrowd : IJobChunk
                     walker.IsQueuedForDeletion || !walker.WantsProcess || !walker.CanProcess(paused) || !walker.Prepare(delta))
                     continue;
                 if (_count == _batch.Length)
+                {
                     Array.Resize(ref _batch, _count * 2);
+                    Array.Resize(ref _onWorker, _count * 2);
+                }
+
                 _batch[_count++] = walker;
             }
 
             if (_count == 0)
                 return;
+            for (var i = 0; i < _count; i++)
+                _onWorker[i] = _batch[i].ClaimSkeleton(_frame);
             // One chunk is cheaper here than waking a worker for it.
             var chunks = (_count + WalkersPerChunk - 1) / WalkersPerChunk;
             if (chunks == 1)
@@ -86,8 +93,8 @@ internal sealed class LocomotionCrowd : IJobChunk
                 (Scheduler ?? Jobs.Shared).Schedule(chunks, this, default, PosesMarker).Complete();
             for (var i = 0; i < _count; i++)
             {
-                var walker = _batch[i];
-                walker.Show(walker.Rig!, walker.FrameDelta);
+                if (!_onWorker[i])
+                    _batch[i].Show(_batch[i].Rig!, _batch[i].FrameDelta);
             }
         }
         finally
@@ -105,6 +112,8 @@ internal sealed class LocomotionCrowd : IJobChunk
         {
             var walker = _batch[i];
             walker.BuildPose(walker.FrameDelta);
+            if (_onWorker[i])
+                walker.ShowOnWorker(walker.FrameDelta);
         }
     }
 

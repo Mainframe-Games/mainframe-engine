@@ -1330,6 +1330,27 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         return true;
     }
 
+    /// <summary>
+    /// Whether a worker may write the rig this frame: a skeleton that no other walker of the frame writes (two walkers with
+    /// their own <see cref="WriteMask"/> can share one). Joints that are nodes are written on the main thread. Call after every
+    /// walker's <see cref="Prepare"/>: signals fire there, and a handler may ask for a clip's pose.
+    /// </summary>
+    internal bool ClaimSkeleton(ulong frame)
+    {
+        if (_rig!.JointsRoot is not null || _rig.Skeleton is not { } skeleton || skeleton.WalkerFrame == frame)
+            return false;
+        skeleton.WalkerFrame = frame;
+        skeleton.ExpectWrite();
+        return true;
+    }
+
+    /// <summary>On a worker, for a walker with <see cref="ClaimSkeleton"/>: the rig's write and its bones' matrices.</summary>
+    internal void ShowOnWorker(float delta)
+    {
+        Show(_rig!, delta);
+        _rig!.Skeleton.SolveGlobals();
+    }
+
     // What the pose maths reads of the nodes, read here on the main thread.
     private void Capture()
     {
