@@ -1271,7 +1271,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // null. No allocation once uploaded.
     private ProbeVolumeBinding? ProbeBinding(World3D world)
     {
-        if (world.ProbeVolume is not { } volume || Vulkan is not { } vk || volume.RenderData is not { } data || data.ToTexture() is not { } texture)
+        if ((world.ProbeVolume ?? world.EntityProbes) is not { } volume || Vulkan is not { } vk || volume.RenderData is not { } data || data.ToTexture() is not { } texture)
             return null;
         if (volume.Gpu is null || !ReferenceEquals(volume.Gpu.Texture, texture))
         {
