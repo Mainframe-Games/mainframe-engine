@@ -28,6 +28,8 @@ internal sealed class EntitySceneReader
 
     public Dictionary<string, Entity> Ids { get; } = new(StringComparer.Ordinal);
 
+    public List<(EntityScene Scene, string? Id, Entity[] Entities)> Instances { get; } = [];
+
     /// <summary>In the order of the file.</summary>
     public List<Entity> Entities { get; } = [];
 
@@ -133,6 +135,7 @@ internal sealed class EntitySceneReader
             throw new InvalidDataException($"{where} has no scene.");
         var spawned = new Entity[scene.Prefab.Count];
         _world.Spawn(scene.Prefab, spawned);
+        Instances.Add((scene, id, spawned));
         foreach (var number in scene.Order)
             Entities.Add(spawned[number]);
         if (id is not null)
