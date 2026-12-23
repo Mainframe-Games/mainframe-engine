@@ -1,45 +1,26 @@
-using Color = System.Drawing.Color;
-using System.Drawing;
 using System.Numerics;
+using Color = System.Drawing.Color;
 using MainframeEngine;
-using static Demo.DemoBuild;
+using MainframeEngine.Ecs;
+using static Demo.EntityBuild;
 
 namespace Demo;
 
-/// <summary>Game UI (RmlUi): a widget gallery with data binding, and a live counter of UI hot reloads.</summary>
+/// <summary>Game UI (RmlUi): a widget gallery with data binding, and a live counter of UI hot reloads (<see cref="UiShowcase"/>).</summary>
 public static class UiScene
 {
-    public static Node Build()
+    public static EntityScene Build()
     {
-        var root = new Node3D { Name = "ui" };
-        var camera = Add(root, root, new Camera3D { Name = "Camera", Current = true, Position = new Vector3(0, 3.5f, 9) });
-        // Looking at (0, 0.5f, 0), as literal angles: LookAt's float result differs between x64 and arm64.
-        camera.RotationDegrees = new Vector3(-18.43495f, 0, 0);
-        Add(root, root, new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
-        Add(root, root, new DirectionalLight3D { Name = "Sun", Energy = 1.4f, CastsShadows = true, RotationDegrees = new Vector3(-50, 30, 0) });
-        Add(root, root, new MeshInstance3D
+        using var world = new World();
+        var ids = new Dictionary<string, Entity>
         {
-            Name = "Floor",
-            Mesh = new PlaneMesh { Size = new Vector2(40, 40) },
-            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(58, 68, 92) },
-        });
-        Add(root, root, new MeshInstance3D
-        {
-            Name = "Cube",
-            Mesh = new BoxMesh { Size = new Vector3(1.2f, 1.2f, 1.2f) },
-            Position = new Vector3(-1.4f, 0.6f, 0),
-            RotationDegrees = new Vector3(0, 30, 0),
-            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(37, 99, 235) },
-        });
-        Add(root, root, new MeshInstance3D
-        {
-            Name = "Ball",
-            Mesh = new SphereMesh { Radius = 0.6f, Height = 1.2f },
-            Position = new Vector3(1.4f, 0.6f, 0),
-            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(225, 29, 72) },
-        });
-        var ui = Add(root, root, new UiLayer { Name = "Ui", Layer = 10 });
-        Add(root, ui, new UiShowcase { Name = "Showcase" });
-        return root;
+            ["camera"] = world.Spawn(new LocalTransform(new(0, 3.5f, 9), Turn(-18.43495f, 0)), new CameraView()), // looks at (0, 0.5, 0)
+            ["sun"] = world.Spawn(new LocalTransform(default, Turn(-50, 30)), new DirectionalLightSource { Energy = 1.4f }),
+            ["floor"] = world.Spawn(new LocalTransform(), Plain(new PlaneMesh { Size = new Vector2(40, 40) }, Color.FromArgb(58, 68, 92))),
+            ["cube"] = world.Spawn(new LocalTransform(new(-1.4f, 0.6f, 0), Turn(0, 30)), Plain(new BoxMesh { Size = new Vector3(1.2f, 1.2f, 1.2f) }, Color.FromArgb(37, 99, 235))),
+            ["ball"] = world.Spawn(new LocalTransform(new(1.4f, 0.6f, 0)), Plain(new SphereMesh { Radius = 0.6f, Height = 1.2f }, Color.FromArgb(225, 29, 72))),
+            ["showcase"] = world.Spawn(new UiPage("Assets/UI/showcase.rml") { Layer = 10, AutoFocus = false }, new Showcase()),
+        };
+        return EntityScene.FromWorld(world, ids, PlainSky());
     }
 }
