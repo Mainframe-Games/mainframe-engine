@@ -97,7 +97,8 @@ world.IsAlive(ball);                               // false, also after the inde
   by any archetype, at the same size; `TrimExcess` frees the pool.
 - **Groups** (internal, used by the [render world](../rendering/render-world.md#areas)). `World.SetGroup` moves an
   entity to chunks that hold only its group: an archetype object of its own with the same components, which queries find like any
-  other. An entity in a group cannot gain or lose components.
+  other. An entity in a group cannot gain or lose components. A spare group and a spare small chunk are kept, so an entity that travels
+  from group to group allocates nothing.
 - **Handles.** The world keeps one record per entity index: its chunk, its row and its generation. A despawn raises the
   generation and puts the index on a free list, so an old handle fails `IsAlive`, and `Get` on it throws, even after
   the index is reused.

@@ -81,9 +81,12 @@ internal struct RenderChunk
         }
     }
 
+    /// <summary>Forgets the instances. The list of sets is made here, so that the first caster in a chunk allocates nothing in the middle of a game.</summary>
+    public void Reset() => this = new RenderChunk { _castingSets = _castingSets ?? new int[4] };
+
     private void AddCastingSet(int set)
     {
-        var sets = _castingSets ??= new int[4];
+        var sets = _castingSets!;
         for (var i = _castingSetCount - 1; i >= Math.Max(0, _castingSetCount - RecentSets); i--)
             if (sets[i] == set)
                 return;
@@ -115,8 +118,14 @@ internal sealed partial class RenderWorld
             {
                 if (_rows.Chunks == _chunks.Length)
                     Array.Resize(ref _chunks, Math.Max(16, _chunks.Length * 2));
-                if (chunk.Chunk.Id >= _shared.Length)
-                    Array.Resize(ref _shared, Math.Max(chunk.Chunk.Id + 1, _shared.Length * 2));
+                if (chunk.Chunk.Id + 1 >= _shared.Length) // also the chunk the world keeps spare
+                {
+                    var length = _shared.Length;
+                    Array.Resize(ref _shared, Math.Max(chunk.Chunk.Id + 2, length * 2));
+                    foreach (ref var shared in _shared.AsSpan(length))
+                        shared.Reset();
+                }
+
                 _chunks[_rows.Chunks] = chunk;
                 _rows.Add(chunk);
             }
@@ -133,7 +142,8 @@ internal sealed partial class RenderWorld
     {
         if (!ReferenceEquals(_sharedOf, culling))
         {
-            Array.Clear(_shared);
+            foreach (ref var shared in _shared.AsSpan())
+                shared.Reset();
             _sharedOf = culling;
         }
 

@@ -662,4 +662,18 @@ public sealed class WorldTests
         foreach (var chunk in world.Query<Position>())
             Assert.Fail($"{chunk.Count} left");
     }
+
+    [Fact]
+    public void AnEntityThatEntersANewGroupAllocatesNothing()
+    {
+        Assert.Equal(0, AllocationGate.SmallestScenario(static () =>
+        {
+            using var world = new World();
+            var entity = world.Spawn(new Position { Value = new Vector3(1) });
+            world.SetGroup(entity, 1);
+            var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a world's first crossing happens once
+            world.SetGroup(entity, 2);
+            return GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: as above
+        }));
+    }
 }
