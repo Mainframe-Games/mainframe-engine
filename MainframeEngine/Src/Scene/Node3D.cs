@@ -165,7 +165,7 @@ public class Node3D : Node, ITransformNotifiable, ILinkedNode<LocalTransform>
         }
     }
 
-    /// <summary>World position.</summary>
+    /// <summary>World position, relative to the middle of <see cref="World3D.OriginCell"/>, which is the world's origin unless a game set it.</summary>
     public Vector3 GlobalPosition
     {
         get
@@ -178,6 +178,16 @@ public class Node3D : Node, ITransformNotifiable, ILinkedNode<LocalTransform>
             var parent = ParentNode3D;
             Position = parent is null ? value : parent.GlobalTransform.AffineInverse().TransformPoint(value);
         }
+    }
+
+    /// <summary>
+    /// Where the node is in a world of any size (docs/engine/transforms.md#cells): <see cref="GlobalPosition"/> with the
+    /// <see cref="World3D.OriginCell"/> it is relative to.
+    /// </summary>
+    public WorldPosition GlobalWorldPosition
+    {
+        get => new WorldPosition(GetWorld3D()?.OriginCell ?? default, GlobalPosition).Normalized();
+        set => GlobalPosition = value.RelativeTo(GetWorld3D()?.OriginCell ?? default);
     }
 
     /// <summary>World rotation.</summary>
@@ -223,9 +233,13 @@ public class Node3D : Node, ITransformNotifiable, ILinkedNode<LocalTransform>
 
     LocalTransform ILinkedNode<LocalTransform>.Local => new(_position, _rotation, _scale);
 
-    void ILinkedNode<LocalTransform>.Link(Entity entity, int slot)
+    void ILinkedNode<LocalTransform>.Link(World world, int slot)
     {
-        LinkedEntity = entity;
+        ILinkedNode<LocalTransform> node = this;
+        var cell = GetWorld3D()?.OriginCell ?? default;
+        LinkedEntity = node.ParentEntity is { IsNull: false } parent
+            ? world.Spawn(node.Local, default(GlobalTransform), cell, new NodeLink(slot), new Parent(parent))
+            : world.Spawn(node.Local, default(GlobalTransform), cell, new NodeLink(slot));
         _entitySlot = slot;
         _dirty = (_dirty | Dirty.Linked) & ~Dirty.Moved;
     }

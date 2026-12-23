@@ -10,7 +10,7 @@ namespace MainframeEngine.Ecs;
 public interface ITag;
 
 /// <summary>What the worlds know about a component type. Ids are per process, in order of first use.</summary>
-internal readonly struct ComponentInfo(Type type, int size, int alignment)
+internal readonly struct ComponentInfo(Type type, int size, int alignment, int[] entityOffsets)
 {
     public readonly Type Type = type;
 
@@ -18,6 +18,9 @@ internal readonly struct ComponentInfo(Type type, int size, int alignment)
     public readonly int Size = size;
 
     public readonly int Alignment = alignment;
+
+    /// <summary>Where the <see cref="Entity"/> fields are that <see cref="IEntityReferences"/> names, in bytes.</summary>
+    public readonly int[] EntityOffsets = entityOffsets;
 }
 
 /// <summary>The process-wide table of component types. Entries never change once published.</summary>
@@ -29,7 +32,7 @@ internal static class ComponentRegistry
 
     public static int Count => Volatile.Read(ref s_count);
 
-    public static int Register(Type type, int size, int alignment)
+    public static int Register(Type type, int size, int alignment, int[] entityOffsets)
     {
         lock (s_lock)
         {
@@ -40,7 +43,7 @@ internal static class ComponentRegistry
                 Volatile.Write(ref s_infos, infos);
             }
 
-            infos[s_count] = new ComponentInfo(type, size, alignment);
+            infos[s_count] = new ComponentInfo(type, size, alignment, entityOffsets);
             Volatile.Write(ref s_count, s_count + 1);
             return s_count - 1;
         }
@@ -67,7 +70,8 @@ public static class ComponentType<T>
     public static readonly int Id = ComponentRegistry.Register(
         typeof(T),
         Size,
-        IsTag ? 1 : Unsafe.SizeOf<AlignmentProbe>() - Unsafe.SizeOf<T>());
+        IsTag ? 1 : Unsafe.SizeOf<AlignmentProbe>() - Unsafe.SizeOf<T>(),
+        EntityVisitor.OffsetsIn<T>());
 
 #pragma warning disable CS0649, CS0169 // The fields only shape the struct: its size minus T's is T's alignment.
     private struct AlignmentProbe

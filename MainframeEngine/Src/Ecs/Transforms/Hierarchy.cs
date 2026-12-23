@@ -18,6 +18,7 @@ public sealed unsafe class Hierarchy
     private Slot[] _slots = new Slot[1];
     private int[] _firstChild = new int[2];
     private bool[] _dirty = new bool[1];
+    private CellSlot[] _cells = []; // like _slots, but only once an entity of the index has a WorldCell
     private int[] _levels = [0, 1]; // where each level starts, and the end
     private int _levelCount = 1;
     private int _count = 1;
@@ -61,7 +62,10 @@ public sealed unsafe class Hierarchy
     /// <summary>By slot: its global transform changed and those of its children must follow.</summary>
     internal Span<bool> Dirty => _dirty.AsSpan(0, _count);
 
-    /// <summary>The index was built again, or an entity got or lost its transforms, since the last propagation: every attached entity has to be worked out.</summary>
+    /// <summary>By slot: the world cells; empty in a world without them.</summary>
+    internal Span<CellSlot> Cells => _cells.AsSpan(0, Math.Min(_cells.Length, _count));
+
+    /// <summary>The index was built again, or an entity got or lost its transforms or cell, since the last propagation: every attached entity has to be worked out.</summary>
     internal bool AllDirty { get; set; }
 
     /// <summary>Where the trees are cut into jobs: slots of <see cref="SplitLevel"/>, <see cref="CutCount"/> + 1 of them.</summary>
@@ -257,6 +261,7 @@ public sealed unsafe class Hierarchy
             _slotOf[entity.Index] = slot;
             var chunk = _world.Locate(entity, out var row);
             Point(ref entry, chunk, row);
+            PointCell(slot, chunk, row);
         }
 
         _firstChild[slots] = slots;
@@ -291,7 +296,7 @@ public sealed unsafe class Hierarchy
                     ref var entry = ref _slots[slot];
                     var (hadPlace, was2D) = (entry.Global != null, entry.Is2D);
                     Point(ref entry, chunk, row);
-                    if (hadPlace != (entry.Global != null) || was2D != entry.Is2D)
+                    if (PointCell(slot, chunk, row) || hadPlace != (entry.Global != null) || was2D != entry.Is2D)
                         AllDirty = true; // its children were placed as roots are, or are now
                 }
             }
@@ -317,6 +322,23 @@ public sealed unsafe class Hierarchy
         slot.Local = placed ? (TLocal*)(chunk.Data + chunk.Offsets[local]) + row : null;
         slot.Global = placed ? (TGlobal*)(chunk.Data + chunk.Offsets[global]) + row : null;
         return placed;
+    }
+
+    /// <summary>Points at the entity's cell; true when it has got or lost one.</summary>
+    private bool PointCell(int slot, Chunk chunk, int row)
+    {
+        var column = chunk.Archetype.ColumnOf(ComponentType<WorldCell>.Id);
+        if (_cells.Length == 0)
+        {
+            if (column < 0)
+                return false;
+            _cells = new CellSlot[_slots.Length];
+        }
+
+        var cell = column < 0 ? null : (WorldCell*)(chunk.Data + chunk.Offsets[column]) + row;
+        var had = _cells[slot].Column != null;
+        _cells[slot].Column = cell;
+        return had != (cell != null);
     }
 
     /// <summary>
@@ -421,6 +443,18 @@ public sealed unsafe class Hierarchy
         _entities = new Entity[count];
         _dirty = new bool[count];
         _firstChild = new int[count + 1];
+        if (_cells.Length > 0)
+            _cells = new CellSlot[count];
+    }
+
+    /// <summary>The world cell of one entity of the index.</summary>
+    internal struct CellSlot
+    {
+        /// <summary>Its component; null when it has none.</summary>
+        public WorldCell* Column;
+
+        /// <summary>For an attached entity: the cell of the root it hangs from, passed on to its children.</summary>
+        public WorldCell Value;
     }
 
     /// <summary>One entity of the index.</summary>

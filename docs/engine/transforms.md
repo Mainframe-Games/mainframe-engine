@@ -37,6 +37,7 @@ world.Hierarchy.Despawn(tank);                           // with everything atta
 | `LocalTransform2D`, `GlobalTransform2D` | `Src/Ecs/Transforms/TransformComponents2D.cs` | The same for [2D](#2d) |
 | `Hierarchy` | `Src/Ecs/Transforms/Hierarchy.cs` | `world.Hierarchy`: `ChildrenOf`, `Despawn`, `Update`, `Count`, `Depth` |
 | `World.PropagateTransforms` | `Src/Ecs/World.cs` | The pass itself, for a world without `Schedules` |
+| `WorldCell`, `WorldPosition` | `Src/Ecs/Transforms/WorldPosition.cs` | Places in a world of any size, in [cells](#cells) |
 | `Node3D.Entity`, `Node2D.Entity`, `SceneTree.NodeOf` | `Src/Scene/Node3D.cs`, `Node2D.cs`, `SceneTree.Ecs.cs` | From a node to its entity and back |
 | `NodeEntities` | `Src/Scene/NodeEntities.cs` | Internal: keeps nodes and their entities the same |
 | `TransformPropagation` | `Src/Ecs/Transforms/TransformPropagation.cs` | Internal: the pass and its jobs |
@@ -91,6 +92,34 @@ nothing moved: 2 µs. With one entity attached elsewhere, which builds the index
 is, as a `Node2D` under a `Node3D` is. An entity has the transforms of one kind; if it has both, only the 3D ones count once it
 has a parent or children.
 
+## Cells
+
+A float steps by 4 mm at 50 km, so a position that far out cannot be one float vector. With a `WorldCell` component, an entity's
+transforms are relative to the middle of a 64 m cube of the world ([World coordinates](../proposals/world-coordinates.md),
+[ADR 0323](../../memory/decisions/0323-world-coordinates.md)).
+
+```csharp
+var ship = world.Spawn(new LocalTransform(new Vector3(3, 0, 0)), default(GlobalTransform), new WorldCell(15_000, 0, -200));
+world.Get<LocalTransform>(ship).Translation += velocity * dt;   // as anywhere else
+
+var position = new WorldPosition(world.Read<WorldCell>(ship), world.Read<GlobalTransform>(ship).Translation);
+Vector3 toShip = position - cameraPosition;                     // exact to micrometres, however far out both are
+```
+
+- **The propagation keeps offsets small.** An entity without a parent that is more than 40 m from the middle of its cell goes to the
+  one it is in: its `WorldCell` and `LocalTransform` change, the place does not. The next border is 72 m back, so walking along one
+  changes nothing.
+- **A tree has the cell of its root**, copied to every entity in it that has the component; writing the cell of an attached entity
+  has no effect. Transforms in a tree are never converted between cells.
+- **An entity without the component is in cell (0, 0, 0)** and stays there, however far it goes. 2D has no cells.
+- **`WorldPosition`** is a cell and an offset for code to pass around. `a - b` and `a.RelativeTo(cell)` give a `Vector3`; there is no
+  conversion that does not name an origin.
+- **Nodes** are relative to `World3D.OriginCell`, which is (0, 0, 0) unless a game sets it before it places nodes far out. They do not
+  change cells by themselves. `Node3D.GlobalWorldPosition` has the cell too.
+
+Rendering does not read cells yet: that comes with the render origin, the next part of
+[#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440).
+
 ## Nodes
 
 `tree.World` is the ECS world beside a scene tree. The first use makes it, and from then on every `Node3D` in the tree has an
@@ -118,8 +147,7 @@ var flame = tree.World.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTr
 
 - Attaching or detaching one entity builds the whole index again.
 - `Commands` cannot despawn a tree yet; call `Hierarchy.Despawn` between schedules.
-- World cells ([World coordinates](../proposals/world-coordinates.md)) come with
-  [#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440).
+- Drawing nodes and entities far from the origin, come with the render origin (#440).
 
 ## See also
 

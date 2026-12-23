@@ -107,6 +107,30 @@ public sealed unsafe partial class World
         _entityCount--;
     }
 
+    /// <summary>Removes every entity a query matches, a chunk at a time: much faster than one by one. Not while a query is being iterated.</summary>
+    public void Despawn(Query query)
+    {
+        ThrowIfIterating();
+        foreach (var archetype in query.Archetypes)
+        {
+            if (archetype.World != this)
+                throw new ArgumentException("The query is of another world.", nameof(query));
+            for (var i = archetype.ChunkCount - 1; i >= 0; i--)
+            {
+                var chunk = archetype.Chunks[i];
+                for (var row = chunk.Count - 1; row >= 0; row--)
+                    FreeIndex(chunk.Entities[row].Index);
+                chunk.Count = 0;
+                ReturnLastChunk(archetype);
+            }
+
+            _entityCount -= archetype.EntityCount;
+            archetype.EntityCount = 0;
+        }
+
+        _structureVersion++;
+    }
+
     /// <summary>
     /// Gives the entity a <typeparamref name="T"/>, moving it to the archetype that has it; when it already has one,
     /// overwrites the value in place.
@@ -327,11 +351,16 @@ public sealed unsafe partial class World
         last.Count--;
         archetype.EntityCount--;
         if (last.Count == 0)
-        {
-            archetype.Chunks[--archetype.ChunkCount] = null!;
-            last.Archetype = null!;
-            (last.IsLarge ? _largePool : _smallPool).Push(last);
-        }
+            ReturnLastChunk(archetype);
+    }
+
+    /// <summary>Puts the archetype's last chunk, which is empty, back into the pool.</summary>
+    private void ReturnLastChunk(Archetype archetype)
+    {
+        var last = archetype.Chunks[--archetype.ChunkCount];
+        archetype.Chunks[archetype.ChunkCount] = null!;
+        last.Archetype = null!;
+        (last.IsLarge ? _largePool : _smallPool).Push(last);
     }
 
     private ArchetypeEdge LinkWithAdded(Archetype source, int id)

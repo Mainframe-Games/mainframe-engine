@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -35,6 +36,26 @@ public sealed class World3D
 
     /// <summary>The 3D navigation map of this world (G3.11), created by the <see cref="NavigationServer3D"/> for its first region or agent.</summary>
     public NavigationMap3D? NavigationMap { get; internal set; }
+
+    /// <summary>
+    /// The cell the positions of this world's nodes are relative to the middle of (docs/engine/transforms.md#cells). Set it before
+    /// placing nodes in a part of the world kilometres from the origin: their positions are then small numbers again. A change does
+    /// not touch the nodes' positions, so it moves all of them.
+    /// </summary>
+    public WorldCell OriginCell
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            OriginChanges++;
+        }
+    }
+
+    /// <summary>How often an <see cref="OriginCell"/> of any world changed.</summary>
+    internal static int OriginChanges { get; private set; }
 
     /// <summary>Water queries over this world's water bodies (<see cref="River3D"/>, …): depth, surface height, flow.</summary>
     public WaterQueries Water { get; } = new();

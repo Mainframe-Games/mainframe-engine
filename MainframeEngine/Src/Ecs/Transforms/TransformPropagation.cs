@@ -19,6 +19,7 @@ internal sealed unsafe class TransformPropagation
     private readonly Query _roots2D;
     private readonly Query _attached;
     private readonly Query _attached2D;
+    private readonly Query _attachedCells;
     private readonly JobGraph _graph;
 
     private Chunk[] _rootChunks = new Chunk[16]; // those with something to do
@@ -26,6 +27,7 @@ internal sealed unsafe class TransformPropagation
     private int _firstChunk2D; // the 3D ones come before
     private bool[] _changed = []; // by chunk id: local transforms of attached entities were written
     private bool[] _written = []; // by chunk id: a global transform came out different
+    private bool[] _cellsWritten = []; // by chunk id: world cells changed, and with them the local transforms of roots
     private bool _childrenChanged;
     private uint _lastRun;
 
@@ -37,6 +39,7 @@ internal sealed unsafe class TransformPropagation
         _roots2D = world.QueryBuilder().With<LocalTransform2D>().With<GlobalTransform2D>().Without<Parent>().Build();
         _attached = world.QueryBuilder().With<LocalTransform>().With<GlobalTransform>().With<Parent>().Build();
         _attached2D = world.QueryBuilder().With<LocalTransform2D>().With<GlobalTransform2D>().With<Parent>().Build();
+        _attachedCells = world.Query<WorldCell, Parent>();
         _graph = new JobGraph(
         [
             new JobGraph.Node(new RootsJob(this), [], EngineMarkers.Transforms),
@@ -57,6 +60,7 @@ internal sealed unsafe class TransformPropagation
         {
             _written = new bool[_world.ChunkIdCount];
             _changed = new bool[_world.ChunkIdCount];
+            _cellsWritten = new bool[_world.ChunkIdCount];
         }
 
         _rootChunkCount = 0;
@@ -73,6 +77,7 @@ internal sealed unsafe class TransformPropagation
             Stamp<GlobalTransform2D>(_roots2D, tick);
             Stamp<GlobalTransform>(_attached, tick);
             Stamp<GlobalTransform2D>(_attached2D, tick);
+            StampCells(tick);
             _hierarchy.Dirty.Clear();
             _hierarchy.AllDirty = false;
         }
@@ -89,7 +94,7 @@ internal sealed unsafe class TransformPropagation
         foreach (var view in roots)
         {
             // A global transform written by itself (the pose physics draws a body at) stays, and its children follow it.
-            if (!view.HasChanged<TLocal>(_lastRun) && !view.HasChanged<TGlobal>(_lastRun))
+            if (!view.HasChanged<TLocal>(_lastRun) && !view.HasChanged<TGlobal>(_lastRun) && !CellsChanged(view.Chunk))
                 continue;
             if (_rootChunkCount == _rootChunks.Length)
                 Array.Resize(ref _rootChunks, _rootChunks.Length * 2);
@@ -106,13 +111,19 @@ internal sealed unsafe class TransformPropagation
         var entities = 0;
         foreach (var view in attached)
         {
-            var changed = view.HasChanged<TLocal>(_lastRun);
+            var changed = view.HasChanged<TLocal>(_lastRun) || CellsChanged(view.Chunk);
             _changed[view.Chunk.Id] = changed;
             if (changed)
                 entities += view.Count;
         }
 
         return entities;
+    }
+
+    private bool CellsChanged(Chunk chunk)
+    {
+        var column = chunk.Archetype.ColumnOf(ComponentType<WorldCell>.Id);
+        return column >= 0 && World.IsNewer(chunk.Ticks[column], _lastRun);
     }
 
     private void Propagate(int entities, JobScheduler jobs)
@@ -173,6 +184,41 @@ internal sealed unsafe class TransformPropagation
         }
     }
 
+    private void StampCells(uint tick)
+    {
+        foreach (var chunk in _rootChunks.AsSpan(0, _firstChunk2D))
+        {
+            if (!_cellsWritten[chunk.Id])
+                continue;
+            _cellsWritten[chunk.Id] = false;
+            chunk.Ticks[chunk.Archetype.ColumnOf(ComponentType<WorldCell>.Id)] = tick;
+            chunk.Ticks[chunk.Archetype.ColumnOf(ComponentType<LocalTransform>.Id)] = tick;
+        }
+
+        foreach (var view in _attachedCells)
+        {
+            var chunk = view.Chunk;
+            if (!_cellsWritten[chunk.Id])
+                continue;
+            _cellsWritten[chunk.Id] = false;
+            chunk.Ticks[chunk.Archetype.ColumnOf(ComponentType<WorldCell>.Id)] = tick;
+        }
+    }
+
+    /// <summary>Entities whose transforms are far from the middle of their cell go to the one they are in.</summary>
+    private void TakeIntoCells(Chunk chunk, LocalTransform* locals)
+    {
+        // A node's position is relative to its World3D's origin cell, and stays what was set.
+        if (chunk.Archetype.Has(ComponentType<NodeLink>.Id))
+            return;
+        var cells = (WorldCell*)(chunk.Data + chunk.Offsets[chunk.Archetype.ColumnOf(ComponentType<WorldCell>.Id)]);
+        var moved = false;
+        for (var i = 0; i < chunk.Count; i++)
+            moved |= cells[i].TakeIn(ref locals[i].Translation, WorldCell.Reach);
+        if (moved)
+            _cellsWritten[chunk.Id] = true;
+    }
+
     private void PlaceRoots(int index)
     {
         if (index < _firstChunk2D)
@@ -193,12 +239,21 @@ internal sealed unsafe class TransformPropagation
         var entities = chunk.Entities;
         var dirty = _hierarchy.Dirty;
         var hasTrees = dirty.Length > 1;
+        if (hasTrees && CellsChanged(chunk))
+        {
+            for (var i = 0; i < chunk.Count; i++)
+                dirty[_hierarchy.SlotOf(entities[i])] = true;
+        }
+
         if (!World.IsNewer(chunk.Ticks[localColumn], _lastRun))
         {
             for (var i = 0; hasTrees && i < chunk.Count; i++)
                 dirty[_hierarchy.SlotOf(entities[i])] = true;
             return;
         }
+
+        if (typeof(TLocal) == typeof(LocalTransform) && archetype.Has(ComponentType<WorldCell>.Id))
+            TakeIntoCells(chunk, (LocalTransform*)locals);
 
         var written = false;
         for (var i = 0; i < chunk.Count; i++)
@@ -233,6 +288,7 @@ internal sealed unsafe class TransformPropagation
         var firstChild = _hierarchy.FirstChild;
         var dirty = _hierarchy.Dirty;
         var all = _hierarchy.AllDirty;
+        var cells = _hierarchy.Cells;
         for (; level <= last; level++)
         {
             if (!_childrenChanged)
@@ -252,6 +308,7 @@ internal sealed unsafe class TransformPropagation
             var parentGlobal = GlobalTransform.Identity;
             var parentGlobal2D = Math2D.Identity;
             var parentDirty = false;
+            var parentCell = default(WorldCell);
             for (var i = start; i < end; i++)
             {
                 ref readonly var slot = ref slots[i];
@@ -264,9 +321,15 @@ internal sealed unsafe class TransformPropagation
                         (parentGlobal, parentGlobal2D) = (GlobalTransform.Identity, *(GlobalTransform2D*)above.Global);
                     else
                         (parentGlobal, parentGlobal2D) = (above.Global == null ? GlobalTransform.Identity : *(GlobalTransform*)above.Global, Math2D.Identity);
+                    if (!cells.IsEmpty)
+                        parentCell = level > 1 ? cells[parent].Value : CellOf(cells[parent]);
                 }
 
-                if (slot.Local == null || (!parentDirty && !_changed[slot.Chunk]))
+                if (!parentDirty && !_changed[slot.Chunk])
+                    continue;
+                if (!cells.IsEmpty)
+                    FollowCell(ref cells[i], parent == 0 ? CellOf(cells[i]) : parentCell, slot.Chunk, ref dirty[i]);
+                if (slot.Local == null)
                     continue;
                 if (!(slot.Is2D
                     ? Place<LocalTransform2D, GlobalTransform2D, Math2D>(slot, parentGlobal2D)
@@ -280,6 +343,24 @@ internal sealed unsafe class TransformPropagation
                     _written[slot.Chunk] = true;
             }
         }
+    }
+
+    private static WorldCell CellOf(in Hierarchy.CellSlot slot) => slot.Column == null ? default : *slot.Column;
+
+    /// <summary>Gives an attached entity the cell of its root, for its component and for its children.</summary>
+    private void FollowCell(ref Hierarchy.CellSlot slot, WorldCell cell, int chunk, ref bool dirty)
+    {
+        if (slot.Value != cell)
+        {
+            slot.Value = cell;
+            dirty = true;
+        }
+
+        if (slot.Column == null || *slot.Column == cell)
+            return;
+        *slot.Column = cell;
+        if (!_cellsWritten[chunk])
+            _cellsWritten[chunk] = true;
     }
 
     /// <summary>Works out one attached entity's place; false when it is where it was.</summary>
