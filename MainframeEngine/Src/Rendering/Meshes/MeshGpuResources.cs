@@ -984,6 +984,13 @@ internal sealed class MaterialGpu
     /// </summary>
     public bool RefractsScene;
 
+    /// <summary>
+    /// A <see cref="WaterMaterial3D"/> (#486): its colour draw writes no depth, so blended things under the surface that
+    /// draw after it (particles, labels, nearer blended meshes) still show; its depth is written once every blended draw
+    /// of the view is done (<see cref="MeshRenderer.DrawDepthAfterBlended"/>), for what reads the scene depth afterwards.
+    /// </summary>
+    public bool DepthAfterBlended;
+
     /// <summary>The material's vertex shaders read the second vertex stream whatever the surface (foliage, water).</summary>
     /// <summary>
     /// The surfaces take decals (G6.5): opaque or cutout <see cref="StandardMaterial3D"/>s and terrain splats, whose

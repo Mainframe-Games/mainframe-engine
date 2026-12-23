@@ -73,6 +73,13 @@ internal sealed class BodyRecord2D
     public Vector2 PreviousPosition, CurrentPosition, TargetPosition; // pixels
     public float PreviousRotation, CurrentRotation, TargetRotation;   // radians
     public Vector2 KinematicVelocity;                                  // px/s
+
+    /// <summary>
+    /// While <see cref="RenderAtCurrent"/> is false: the interpolated pose the node was given (world), and the local pose
+    /// that left on the node. A node whose local pose is still that one was moved by an ancestor, not written itself.
+    /// </summary>
+    public Vector2 RenderPosition, RenderLocalPosition;
+    public float RenderRotation, RenderLocalRotation;
     public float KinematicAngularVelocity;
 
     /// <summary>A kinematic body's velocities in its last step (px/s, rad/s): what reached a node-set target, or its own (G13.5).</summary>
@@ -724,6 +731,8 @@ public sealed partial class PhysicsSpace2D : IDisposable
                 record.PreviousRotation = record.CurrentRotation = rotation;
                 break;
             default:
+                if (CarryWithAncestor(record, position, rotation))
+                    break;
                 b2Body_SetTransform(record.Body, ToB2(position / PixelsPerMeter), b2MakeRot(rotation));
                 if (record.Kind == PhysicsBodyKind.Dynamic)
                     b2Body_SetAwake(record.Body, true);
@@ -735,6 +744,35 @@ public sealed partial class PhysicsSpace2D : IDisposable
                 break;
         }
     }
+
+    // A dynamic body whose node shows an interpolated pose (behind the physics pose) and was moved by an ancestor only:
+    // the node's pose is not where the body is, so teleporting the body there would put it back a part of a step every
+    // frame (at a whole-step frame, all of it: the body never moves, issue #487). The ancestor's move is applied to the
+    // physics pose instead: the body keeps its own motion and is carried. A write to the node itself still teleports.
+    private bool CarryWithAncestor(BodyRecord2D record, Vector2 position, float rotation)
+    {
+        if (record.Kind != PhysicsBodyKind.Dynamic || record.RenderAtCurrent || !record.HasBody)
+            return false;
+        var node = record.Node;
+        if (node.Position != record.RenderLocalPosition || node.Rotation != record.RenderLocalRotation)
+            return false;
+        var turn = AngleDelta(record.RenderRotation, rotation);
+        if (Vector2.DistanceSquared(position, record.RenderPosition) <= 1e-6f && MathF.Abs(turn) <= 1e-6f)
+            return true; // the ancestor was written but did not move: the body is left alone
+
+        var (sin, cos) = MathF.SinCos(turn);
+        record.PreviousPosition = position + Rotate(record.PreviousPosition - record.RenderPosition, sin, cos);
+        record.CurrentPosition = position + Rotate(record.CurrentPosition - record.RenderPosition, sin, cos);
+        record.PreviousRotation += turn;
+        record.CurrentRotation += turn;
+        record.RenderPosition = position;
+        record.RenderRotation = rotation;
+        b2Body_SetTransform(record.Body, ToB2(record.CurrentPosition / PixelsPerMeter), b2MakeRot(record.CurrentRotation));
+        b2Body_SetAwake(record.Body, true);
+        return true;
+    }
+
+    private static Vector2 Rotate(Vector2 v, float sin, float cos) => new(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
 
     private void WakeTouching(BodyRecord2D record)
     {
@@ -863,8 +901,19 @@ public sealed partial class PhysicsSpace2D : IDisposable
     {
         foreach (var record in _moving)
         {
-            if (!record.Interpolated || record.TransformDirty)
+            if (!record.Interpolated)
                 continue;
+            if (record.TransformDirty)
+            {
+                // No step ran since an ancestor moved the node: carry the body now, so this frame's pose is interpolated too.
+                if (record.Kind != PhysicsBodyKind.Dynamic || record.RenderAtCurrent || record.ShapesDirty)
+                    continue;
+                var moved = record.Node.GlobalTransform;
+                if (Vector2.DistanceSquared(moved.Scale, record.Scale) > 1e-10f || !CarryWithAncestor(record, moved.Origin, moved.Rotation))
+                    continue;
+                record.TransformDirty = false;
+            }
+
             if (record.PreviousPosition == record.CurrentPosition && record.PreviousRotation == record.CurrentRotation)
             {
                 if (!record.RenderAtCurrent)
@@ -880,6 +929,10 @@ public sealed partial class PhysicsSpace2D : IDisposable
             var rotation = record.PreviousRotation + AngleDelta(record.PreviousRotation, record.CurrentRotation) * alpha;
             record.Node.ApplyPhysicsPose(position, rotation, record.Scale);
             record.RenderAtCurrent = alpha >= 1f;
+            record.RenderPosition = position;
+            record.RenderRotation = rotation;
+            record.RenderLocalPosition = record.Node.Position;
+            record.RenderLocalRotation = record.Node.Rotation;
         }
     }
 

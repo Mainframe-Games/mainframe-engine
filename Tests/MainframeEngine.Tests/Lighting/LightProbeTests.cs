@@ -613,4 +613,23 @@ public class LightProbeTests
         Assert.Equal(plain.BakeHash, withFunction.BakeHash);
         Assert.Equal(plain.Coefficients.ToArray(), withFunction.Coefficients.ToArray());
     }
+
+    [Fact]
+    public void TerrainFollowingColumnsStandOnARaisedTerrain()
+    {
+        // The terrain's heights are relative to its node: 1.5 m of ground on a terrain at y = 20 is at 21.5.
+        var tree = new SceneTree { EditMode = true };
+        var root = new Node3D { Name = "Scene" };
+        var data = TerrainData.Create(TerrainProfile.Realistic, 16, 1f, 16);
+        data.SetHeightsFrom(static (_, _) => 1.5f);
+        Add(root, new Terrain3D { Name = "Terrain", Data = data, Position = new Vector3(-8f, 20f, -8f) });
+        var volume = FollowingVolume("Probes", root);
+        tree.Root.AddChild(root);
+
+        var scene = ProbeBakeSceneBuilder.Capture(root).Replay().Build();
+        Assert.Equal(21.5f, scene.GroundAt(1f, 2f)!.Value, 0.01f);
+        var baked = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        Assert.All(baked.Ground.ToArray(), static g => Assert.Equal(21.5f, g, 0.01f));
+        tree.Shutdown();
+    }
 }

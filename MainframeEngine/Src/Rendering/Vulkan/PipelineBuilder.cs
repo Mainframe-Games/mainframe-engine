@@ -63,6 +63,9 @@ internal enum BlendMode : byte
 
     /// <summary>A write mask, no blending: the colour replaces the destination's, the alpha is not written (ADR 0299).</summary>
     RgbOnly,
+
+    /// <summary>Nothing is written to the colour target: a depth-only draw inside a colour pass (water's depth, #486).</summary>
+    None,
 }
 
 /// <summary>Fixed-function state for <see cref="PipelineBuilder"/>; viewport and scissor are always dynamic.</summary>
@@ -105,7 +108,7 @@ internal static unsafe class PipelineBuilder
     public const float PresenceMark = 1f / 64f;
 
     public static Pipeline Create(IVulkanContext ctx, in PipelineState state, PipelineLayout layout, RenderPass renderPass,
-        string vertexSpv, string fragmentSpv,
+        string vertexSpv, string? fragmentSpv,
         ReadOnlySpan<VertexInputBindingDescription> bindings, ReadOnlySpan<VertexInputAttributeDescription> attributes,
         string what, SpecializationInfo* fragmentSpecialization = null)
     {
@@ -118,14 +121,18 @@ internal static unsafe class PipelineBuilder
             Module = ctx.Shaders.Get(vertexSpv),
             PName = (byte*)EntryPoint,
         };
-        stages[1] = new PipelineShaderStageCreateInfo
+        // No fragment stage (null): a depth-only draw, nothing shaded (the blend must write no colour, BlendMode.None).
+        if (fragmentSpv is not null)
         {
-            SType = StructureType.PipelineShaderStageCreateInfo,
-            Stage = ShaderStageFlags.FragmentBit,
-            Module = ctx.Shaders.Get(fragmentSpv),
-            PName = (byte*)EntryPoint,
-            PSpecializationInfo = fragmentSpecialization,
-        };
+            stages[1] = new PipelineShaderStageCreateInfo
+            {
+                SType = StructureType.PipelineShaderStageCreateInfo,
+                Stage = ShaderStageFlags.FragmentBit,
+                Module = ctx.Shaders.Get(fragmentSpv),
+                PName = (byte*)EntryPoint,
+                PSpecializationInfo = fragmentSpecialization,
+            };
+        }
 
         fixed (VertexInputBindingDescription* pBindings = bindings)
         fixed (VertexInputAttributeDescription* pAttributes = attributes)
@@ -194,7 +201,7 @@ internal static unsafe class PipelineBuilder
             var info = new GraphicsPipelineCreateInfo
             {
                 SType = StructureType.GraphicsPipelineCreateInfo,
-                StageCount = 2,
+                StageCount = fragmentSpv is null ? 1u : 2u,
                 PStages = stages,
                 PVertexInputState = &vertexInput,
                 PInputAssemblyState = &inputAssembly,
@@ -219,6 +226,7 @@ internal static unsafe class PipelineBuilder
         return mode switch
         {
             BlendMode.Opaque => new() { BlendEnable = false, ColorWriteMask = all },
+            BlendMode.None => new() { BlendEnable = false, ColorWriteMask = 0 },
             BlendMode.Alpha => new()
             {
                 BlendEnable = true,

@@ -120,6 +120,10 @@ public enum ShaderSetId : byte
 /// EQUAL, like a prepassed cutout, but keeps its discard: a stand-in coplanar with the instance it replaces has the same
 /// depth, so EQUAL alone would let it cover the other's pixels.
 /// </param>
+/// <param name="DepthOnly">
+/// Water's depth after every blended draw (#486, <see cref="MaterialGpu.DepthAfterBlended"/>): the colour pipeline's
+/// vertex shader with no fragment stage and no colour writes, depth written where the surface is the closest.
+/// </param>
 public readonly record struct PipelineKey(
     ShaderSetId Shaders,
     VertexLayoutId VertexLayout,
@@ -133,7 +137,8 @@ public readonly record struct PipelineKey(
     bool NoDepthTest = false,
     int UserShader = 0,
     bool DepthAndVelocity = false,
-    bool Fade = false)
+    bool Fade = false,
+    bool DepthOnly = false)
 {
     /// <summary>
     /// True for the shader sets with a fade variant (#309): those of <c>Mesh.vk.frag</c> (lit, unshaded, outlines) and
