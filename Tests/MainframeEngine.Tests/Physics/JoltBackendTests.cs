@@ -67,6 +67,17 @@ public sealed class JoltBackendTests : IDisposable
     }
 
     [Fact]
+    public void ALopsidedHullTurnsAboutItsBody()
+    {
+        var body = new RigidBody3D { GravityScale = 0f, LinearDamp = 0f, AngularDamp = 0f, AngularVelocity = new Vector3(0, 3, 0) };
+        body.AddChild(new CollisionShape3D { Shape = new ConvexPolygonShape3D { Points = [new(0, 0, 0), new(3, 0, 0), new(0, 1, 0), new(0, 0, 1)] } });
+        _h.Add(body);
+        _h.RunSeconds(1f);
+        Assert.True(body.Position.Length() < 1e-3f, $"{body.Position}");
+        Assert.True(MathF.Abs(body.RotationDegrees.Y) > 1f);
+    }
+
+    [Fact]
     public void BodiesAreTheSameOnAnyNumberOfThreads()
     {
         static List<Vector3> Heap(bool multiThreaded)

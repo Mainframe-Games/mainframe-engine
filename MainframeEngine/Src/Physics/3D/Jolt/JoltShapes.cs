@@ -82,7 +82,8 @@ internal static class JoltShapes
         var points = Outline(shape);
         for (var i = 0; i < points.Length; i++)
             points[i] = linear.Transform(points[i]);
-        return JoltShape.Convex(points, Sharp);
+        using var hull = JoltShape.Convex(points, Sharp);
+        return JoltShape.Centred(hull);
     }
 
     /// <summary>Points whose hull is the shape (close to it for round ones); a new array.</summary>

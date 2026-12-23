@@ -93,6 +93,14 @@ internal sealed unsafe class JoltShape : SafeHandle
         return new JoltShape(centred);
     }
 
+    /// <summary>The shape with its centre of mass at its origin: a body turns about its position, as in Godot.</summary>
+    public static JoltShape Centred(JoltShape shape)
+    {
+        var centred = MfJolt.ShapeCentred(shape.Pointer);
+        GC.KeepAlive(shape);
+        return new JoltShape(centred);
+    }
+
     /// <summary>For a body that has no shape yet.</summary>
     public static JoltShape Empty()
     {
