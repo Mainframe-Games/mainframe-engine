@@ -20,7 +20,6 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
     /// <summary>Bytes per vertex (<see cref="Vertex"/>): the colour pass and the shadow casters read the same buffer.</summary>
     internal const uint VertexStride = 40;
 
-    private float[] _worldVerticesPositions;
     private Vertex[] _vertices;
     private int _preparedVertexCount;
     private int _uploadedSlots; // bit per frame slot: vertices uploaded since the last BuildVertices
@@ -30,14 +29,10 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
     private const uint ShadowTexSetIndex = 1; // shadow casters: set 0 light VP, set 1 atlas page
 
     private readonly IVulkanContext? _vkCtx;
-    private GpuTexture[] _textures = [];
     private readonly GpuBuffer?[] _vertexBuffers = new GpuBuffer?[IVulkanContext.MaxFramesInFlight];
-    private DescriptorSetLayout _texLayout;
-    private DescriptorPool _descPool;
-    private DescriptorSet[] _texDescSets = []; // [texIdx]: static, shared by every frame slot
-    private PipelineLayout _pipelineLayout;
-    private Pipeline _pipeline;
-    private IShadowDescriptors? _shadowDescriptors;
+    private readonly SpineAtlasTextures _atlas;
+    private readonly bool _ownsAtlas;
+    private readonly int _initialVertexCapacity;
     private bool _disposed;
 
     // Per-frame draw batches: (texIdx, vertexStart)
@@ -46,8 +41,6 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
     // The model matrix of the last BuildVertices, before billboarding (SpineNode turns it per view).
     private Matrix4x4 _modelMatrix;
 
-    private readonly ShadowSystem? _shadowSystem;
-    private readonly bool _pma;
     private readonly Skeleton _skeleton;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -66,27 +59,21 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
         public Vector4   WorldNormal; // 16 bytes
     }
 
+    /// <summary>With atlas pages of its own.</summary>
     public SpineRenderer(IRenderer renderer, Skeleton skeleton, bool pma, SpineTextureLoader textureLoader,
         ShadowSystem? shadowSystem = null, int initialVertexCapacity = DefaultVertexCapacity)
+        : this(renderer, skeleton, new SpineAtlasTextures(renderer, textureLoader, pma, shadowSystem), initialVertexCapacity) => _ownsAtlas = true;
+
+    /// <summary>With the pages that several skeletons share; they outlive it.</summary>
+    public SpineRenderer(IRenderer renderer, Skeleton skeleton, SpineAtlasTextures atlas, int initialVertexCapacity)
     {
         ArgumentNullException.ThrowIfNull(skeleton);
-        ArgumentNullException.ThrowIfNull(textureLoader);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(initialVertexCapacity);
+        _vkCtx = renderer as IVulkanContext;
         _skeleton = skeleton;
-        _pma = pma;
-        _shadowSystem = shadowSystem;
-        _worldVerticesPositions = new float[Math.Max(8, initialVertexCapacity)]; // a region needs 8 floats
+        _atlas = atlas;
+        _initialVertexCapacity = initialVertexCapacity;
         _vertices = new Vertex[initialVertexCapacity];
-
-        if (renderer is IVulkanContext vkCtx)
-        {
-            _vkCtx = vkCtx;
-            CreateVkResources(vkCtx, textureLoader.VkImageData);
-            shadowSystem?.EnsureSpineCasters();
-        }
-
-        // The pixels live on the GPU now (or are not needed); keep only the dimensions.
-        textureLoader.ReleasePixelData();
     }
 
     /// <summary>Vertices built by the last <see cref="BuildVertices"/>.</summary>
@@ -100,6 +87,9 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 
     /// <summary>The shadow alpha threshold carried by prepared vertex <paramref name="index"/>.</summary>
     internal float PreparedShadowAlphaThreshold(int index) => _vertices[index].ShadowAlphaThreshold;
+
+    /// <summary>The box around the vertices of the last <see cref="BuildVertices"/>, before the model matrix.</summary>
+    internal Aabb PreparedBounds => _preparedVertexCount == 0 ? Aabb.Empty : new Aabb(_min, _max);
 
     /// <summary>Current CPU vertex capacity (grows on demand).</summary>
     internal int VertexCapacity => _vertices.Length;
@@ -119,6 +109,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
         _zSpacing = zSpacing;
         _shadowAlphaThreshold = float.IsNaN(shadowAlphaThreshold) ? 0f : Math.Max(0f, shadowAlphaThreshold);
         _buildVertexIndex = 0;
+        (_min, _max) = (new Vector3(float.PositiveInfinity), new Vector3(float.NegativeInfinity));
         _geometry.Build(_skeleton, this);
         _preparedVertexCount = _buildVertexIndex;
     }
@@ -126,6 +117,8 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
     private readonly SpineGeometry _geometry = new();
     private float _zSpacing;
     private int _buildVertexIndex;
+    private Vector3 _min;
+    private Vector3 _max;
 
     // ISpineGeometrySink: one attachment in draw order → triangle-list vertices, z pushed ZSpacing per draw-order slot.
     void ISpineGeometrySink.Add(in SpineDrawItem item)
@@ -187,9 +180,11 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 
     private void AddVertex(float x, float y, float z, float u, float v, in Vector4 color, ref int vertexIndex)
     {
+        var position = new Vector3(x, y, z);
+        (_min, _max) = (Vector3.Min(_min, position), Vector3.Max(_max, position));
         _vertices[vertexIndex++] = new Vertex
         {
-            Position = new Vector3(x, y, z),
+            Position = position,
             Uv = new Vector2(u, v),
             Color = color,
             ShadowAlphaThreshold = _shadowAlphaThreshold,
@@ -217,11 +212,11 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
     // push range with the plain caster layouts.
     private unsafe void DrawShadow(CommandBuffer cb, in Matrix4x4 model, bool point, Vector3 lightPos, float lightRange)
     {
-        if (_vkCtx is null || _shadowSystem is null || _preparedVertexCount == 0 || _vkBatches.Count == 0) return;
+        if (_vkCtx is null || _atlas.Shadows is not { } shadows || _preparedVertexCount == 0 || _vkBatches.Count == 0) return;
         var vk = _vkCtx.Vk;
         var buffer = UploadVertices(_vkCtx.FrameSlot);
-        var layout = _shadowSystem.SpineCasterLayout(point);
-        vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _shadowSystem.SpineCasterPipeline(point));
+        var layout = shadows.SpineCasterLayout(point);
+        vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, shadows.SpineCasterPipeline(point));
 
         var vb  = buffer.Handle;
         var off = 0ul;
@@ -251,7 +246,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
     {
         var bit = 1 << slot;
         var buffer = EnsureBuffer(ref _vertexBuffers[slot], (ulong)(_preparedVertexCount * sizeof(Vertex)),
-            (ulong)(DefaultVertexCapacity * sizeof(Vertex)), out var created);
+            (ulong)(_initialVertexCapacity * sizeof(Vertex)), out var created);
         if ((_uploadedSlots & bit) == 0 || created)
         {
             _uploadedSlots |= bit;
@@ -270,7 +265,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
             int count = b + 1 < _vkBatches.Count ? _vkBatches[b + 1].start - start : vertexCount - start;
             if (count <= 0) continue;
 
-            var texDs = _texDescSets[texIdx];
+            var texDs = _atlas.Sets[texIdx];
             vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, setIndex, 1, &texDs, 0, null);
             vk.CmdDraw(cb, (uint)count, 1, (uint)start, 0);
         }
@@ -298,7 +293,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
         // Compute world-space normal (sprite faces local +Z)
         var worldNormal = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, model));
 
-        vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _pipeline);
+        vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, _atlas.Pipeline);
 
         var vb       = buffer.Handle;
         var vbOffset = 0ul;
@@ -308,14 +303,14 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
         PipelineBuilder.SetViewport(vk, cb, ctx.Frame.Extent, flipY: true);
 
         // Set 0 frame (camera + lights), set 1 shadows (real or fallback)
-        frame.Bind(cb, _pipelineLayout, _shadowDescriptors);
+        frame.Bind(cb, _atlas.PipelineLayout, _atlas.ShadowDescriptors);
 
         // Push model matrix + world-space normal
         var push = new PushConstant { Model = RenderOrigin.Model(model, frame.Origin), WorldNormal = new Vector4(worldNormal, 0f) };
-        vk.CmdPushConstants(cb, _pipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(PushConstant), &push);
+        vk.CmdPushConstants(cb, _atlas.PipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(PushConstant), &push);
 
         // Draw each texture batch, binding the texture descriptor set per batch
-        DrawBatches(vk, cb, _pipelineLayout, TexSetIndex, vertexCount);
+        DrawBatches(vk, cb, _atlas.PipelineLayout, TexSetIndex, vertexCount);
     }
 
     // Grows a frame slot's streaming buffer (doubling, at least `initial`); the old one goes to the deletion queue.
@@ -334,71 +329,6 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 
     #endregion
 
-    #region Vulkan setup
-
-    /// <summary>
-    /// The atlas page set: one combined image sampler at binding 0, fragment stage. The colour pass binds it at set 2 and
-    /// the shadow casters (<see cref="ShadowSystem.EnsureSpineCasters"/>) at set 1; both layouts come from here, so they
-    /// are identically defined and a page's set works with either.
-    /// </summary>
-    internal static DescriptorSetLayout CreateTextureSetLayout(IVulkanContext ctx) => PipelineBuilder.CreateSetLayout(ctx,
-        [new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit }],
-        "Spine texture");
-
-    private unsafe void CreateVkResources(IVulkanContext ctx, List<(byte[] Pixels, int Width, int Height)> imageData)
-    {
-        var texCount = imageData.Count;
-        _shadowDescriptors = ShadowFallback.Resolve(_shadowSystem, ctx);
-
-        // --- Textures (uploaded by the upload queue at the start of the next frame) ---
-        // Straight-alpha atlases are sRGB images (decoded by the sampler). Premultiplied atlases were multiplied in
-        // sRGB space, so they are stored UNORM and the shader un-premultiplies, decodes and re-premultiplies.
-        var colorSpace = _pma ? TextureColorSpace.Linear : TextureColorSpace.Srgb;
-        _textures = new GpuTexture[texCount];
-        for (int t = 0; t < texCount; t++)
-        {
-            var (pixels, width, height) = imageData[t];
-            _textures[t] = GpuTexture.Create2D(ctx, (uint)width, (uint)height, pixels, colorSpace, TextureSampling.LinearClamp);
-        }
-
-        // --- Set 2: one combined image sampler per atlas page (set 1 of the shadow casters) ---
-        _texLayout = CreateTextureSetLayout(ctx);
-        _descPool = PipelineBuilder.CreatePool(ctx, (uint)Math.Max(1, texCount),
-            [new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = (uint)texCount }], "Spine textures");
-        _texDescSets = new DescriptorSet[texCount];
-        for (int t = 0; t < texCount; t++)
-        {
-            _texDescSets[t] = PipelineBuilder.AllocateSet(ctx, _descPool, _texLayout, "Spine texture");
-            PipelineBuilder.WriteImage(ctx, _texDescSets[t], 0, _textures[t].Descriptor);
-        }
-
-        // Set 0 = frame, set 1 = shadows (real or fallback), set 2 = texture: the same indices whether or not a
-        // ShadowSystem exists, matching SpineLit.vk.frag.
-        _pipelineLayout = ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_texLayout], "Spine");
-
-        // Vertex layout: Position(vec3,0) + UV(vec2,12) + Color(vec4,20) + ShadowAlphaThreshold(float,36) = stride 40
-        ReadOnlySpan<VertexInputBindingDescription> bindings =
-            [new VertexInputBindingDescription { Binding = 0, Stride = VertexStride, InputRate = VertexInputRate.Vertex }];
-        ReadOnlySpan<VertexInputAttributeDescription> attributes =
-        [
-            new() { Location = 0, Binding = 0, Format = Silk.NET.Vulkan.Format.R32G32B32Sfloat, Offset = 0 },
-            new() { Location = 1, Binding = 0, Format = Silk.NET.Vulkan.Format.R32G32Sfloat, Offset = 12 },
-            new() { Location = 2, Binding = 0, Format = Silk.NET.Vulkan.Format.R32G32B32A32Sfloat, Offset = 20 },
-        ];
-
-        // The fragment shader outputs premultiplied colour for both atlas kinds (constant 0 = atlas is PMA).
-        var premultiplied = _pma ? 1u : 0u;
-        var entry = new SpecializationMapEntry { ConstantID = 0, Offset = 0, Size = sizeof(uint) };
-        var specialization = new SpecializationInfo { MapEntryCount = 1, PMapEntries = &entry, DataSize = sizeof(uint), PData = &premultiplied };
-
-        var state = new PipelineState { DepthTest = true, DepthWrite = true, Blend = BlendMode.Premultiplied };
-        _pipeline = PipelineBuilder.Create(ctx, state, _pipelineLayout, ctx.RenderPass,
-            "Shaders/Spine/SpineLit.vk.vert.spv", "Shaders/Spine/SpineLit.vk.frag.spv", bindings, attributes, "Spine",
-            &specialization);
-    }
-
-    #endregion
-
     /// <summary>Releases every GPU object through the deletion queue (safe while frames are in flight).</summary>
     public void Dispose()
     {
@@ -407,13 +337,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 
         foreach (var buffer in _vertexBuffers)
             buffer?.Dispose();
-        foreach (var texture in _textures)
-            texture.Dispose();
-
-        var deletions = _vkCtx.Deletions;
-        deletions.Enqueue(GpuDeletion.Of(_pipeline));
-        deletions.Enqueue(GpuDeletion.Of(_pipelineLayout));
-        deletions.Enqueue(GpuDeletion.Of(_descPool));
-        deletions.Enqueue(GpuDeletion.Of(_texLayout));
+        if (_ownsAtlas)
+            _atlas.Dispose();
     }
 }

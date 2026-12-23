@@ -1,6 +1,7 @@
 using DrawingColor = System.Drawing.Color;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using MainframeEngine.Ecs;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
@@ -726,9 +727,12 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             }
         }
 
+        var figures = world.SpineFigures is { HasCasters: true } any ? any : null;
+        figures?.PrepareShadowCasting(camera);
+        unbounded |= figures is not null;
         var casterBounds = meshes is null ? Aabb.Empty : draws.CasterBounds;
         vk.Frame.Origin = world.RenderOrigin; // the casters drawn one by one read it too
-        shadows.RenderShadows(world.Lights, camera, casterBounds, new ShadowState(world.VisualList, meshes, draws, unbounded),
+        shadows.RenderShadows(world.Lights, camera, casterBounds, new ShadowState(world.VisualList, meshes, draws, figures, unbounded),
             static (ShadowState s, in ShadowPass pass) =>
                 (s.Meshes?.CullShadowCasters(s.Draws, pass) ?? false) | s.Unbounded, // always cull: it writes the instances
             static (ShadowState s, CommandBuffer cb, in ShadowPass pass) =>
@@ -745,11 +749,13 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
                     else
                         visual.DrawShadow2D(cb);
                 }
+
+                s.Figures?.DrawShadow(cb, pass);
             });
         return true;
     }
 
-    private readonly record struct ShadowState(List<VisualInstance3D> Visuals, MeshRenderer? Meshes, MeshViewDraws Draws, bool Unbounded);
+    private readonly record struct ShadowState(List<VisualInstance3D> Visuals, MeshRenderer? Meshes, MeshViewDraws Draws, SpineFigures? Figures, bool Unbounded);
 
     /// <summary>
     /// Records the skies' offscreen work (<see cref="SkyEnvironment.Prepare"/>: the physical sky's LUTs), the
@@ -1379,6 +1385,14 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             }
 
             visual.Draw(camera, world.Lights);
+        }
+
+        if (world.SpineFigures is { Any: true } figures)
+        {
+            if (!opaqueDrawn)
+                meshes!.DrawOpaque(draws, cb); // which their edges blend over
+            opaqueDrawn = true;
+            figures.Draw(camera, world.Lights);
         }
 
         world.EntityParticles?.Draw(camera, blended: false);
