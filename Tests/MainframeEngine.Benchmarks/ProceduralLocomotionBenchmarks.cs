@@ -75,7 +75,7 @@ public class ProceduralLocomotionBenchmarks
     }
 
     // Hips, three spine bones, neck, head; per side shoulder, upper and lower arm, hand, upper and lower leg, foot, toes.
-    private static Skeleton3D Humanoid()
+    internal static Skeleton3D Humanoid()
     {
         var skeleton = new Skeleton3D { Name = "Skeleton" };
         var at = new Dictionary<int, Vector3>();
