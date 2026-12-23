@@ -354,6 +354,12 @@ msgstr "[Löåð ~]"
 msgid "Save"
 msgstr "[Såvé ~]"
 
+msgid "Procedural gait"
+msgstr "[Pröçéðûrål gåît ~~~~]"
+
+msgid "Motion matching"
+msgstr "[Mötîöñ måtçhîñg ~~~~]"
+
 msgid ""
 "NOODLES\n"
 "Ramen  9\n"
@@ -603,8 +609,8 @@ msgstr "[Rösé ~]"
 msgid "World UI"
 msgstr "[Wörlð ÛÎ ~~]"
 
-msgid "Signs are Label3D text in the scene; nameplates, the prompt and the waypoint are UiMarker3D rows on one HUD document."
-msgstr "[Sîgñs åré Låbél3Ð téxt îñ thé sçéñé; ñåméplåtés, thé prömpt åñð thé wåýpöîñt åré ÛîMårkér3Ð röws öñ öñé HÛÐ ðöçûméñt. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Signs are TextLabels in the scene; nameplates, the prompt and the waypoint are UiMarker rows on one HUD document."
+msgstr "[Sîgñs åré TéxtLåbéls îñ thé sçéñé; ñåméplåtés, thé prömpt åñð thé wåýpöîñt åré ÛîMårkér röws öñ öñé HÛÐ ðöçûméñt. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Hide markers behind buildings"
 msgstr "[Hîðé mårkérs béhîñð bûîlðîñgs ~~~~~~~]"
@@ -618,8 +624,8 @@ msgstr "[Fîxéð-sîzé ðébûg tågs ~~~~~]"
 msgid "Orbit the camera"
 msgstr "[Örbît thé çåmérå ~~~~]"
 
-msgid "The terminal is a UiPanel3D: click its button to open the gate. Tab aims a crosshair at it instead."
-msgstr "[Thé térmîñål îs å ÛîPåñél3Ð: çlîçk îts bûttöñ tö öpéñ thé gåté. Tåb åîms å çrösshåîr åt ît îñstéåð. ~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "The terminal is a UiPanel: click its button to open the gate. Tab aims a crosshair at it instead."
+msgstr "[Thé térmîñål îs å ÛîPåñél: çlîçk îts bûttöñ tö öpéñ thé gåté. Tåb åîms å çrösshåîr åt ît îñstéåð. ~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Gate control"
 msgstr "[Gåté çöñtröl ~~~]"
@@ -703,6 +709,9 @@ msgstr "[Émptý ~]"
 
 msgid "Unreadable"
 msgstr "[Ûñréåðåblé ~~]"
+
+msgid "Aim at the terminal"
+msgstr "[Åîm åt thé térmîñål ~~~~]"
 
 msgid "Drop crate"
 msgstr "[Ðröp çråté ~~]"

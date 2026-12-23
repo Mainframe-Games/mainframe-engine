@@ -1,11 +1,20 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_2e75ded9526f",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky"
+    "SceneEnvironment_jlofm": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": { "res": "Sky_je212" }
+      }
     },
-    "StandardMaterial3D_4nwvp": {
+    "BoxMesh_monv2": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [40, 1, 40]
+      }
+    },
+    "StandardMaterial3D_monv2": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -13,19 +22,19 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_fo6k9": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [40, 1, 40]
-      }
-    },
-    "BoxShape3D_tdm26": {
+    "BoxShape3D_i7lq4": {
       "type": "BoxShape3D",
       "props": {
         "Size": [5, 5, 4]
       }
     },
-    "StandardMaterial3D_jp70o": {
+    "BoxMesh_bhv0t": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [5, 5, 4]
+      }
+    },
+    "StandardMaterial3D_bhv0t": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -33,19 +42,19 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_jpo90": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [5, 5, 4]
-      }
-    },
-    "BoxShape3D_23y00": {
+    "BoxShape3D_cm7li": {
       "type": "BoxShape3D",
       "props": {
         "Size": [5, 4, 4]
       }
     },
-    "StandardMaterial3D_e7mt6": {
+    "BoxMesh_qrgcz": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [5, 4, 4]
+      }
+    },
+    "StandardMaterial3D_qrgcz": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -53,19 +62,19 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_r1s3i": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [5, 4, 4]
-      }
-    },
-    "BoxShape3D_zt43d": {
+    "BoxShape3D_sb81d": {
       "type": "BoxShape3D",
       "props": {
         "Size": [2, 2.5, 1.2]
       }
     },
-    "StandardMaterial3D_ab2uf": {
+    "BoxMesh_s6s8c": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [2, 2.5, 1.2]
+      }
+    },
+    "StandardMaterial3D_s6s8c": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -73,13 +82,39 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_n5j9n": {
-      "type": "BoxMesh",
+    "LabelStyle_jycny": {
+      "type": "LabelStyle",
       "props": {
-        "Size": [2, 2.5, 1.2]
+        "FontSize": 64,
+        "OutlineSize": 0,
+        "LineSpacing": 4
       }
     },
-    "StandardMaterial3D_g5413": {
+    "LabelStyle_ezj79": {
+      "type": "LabelStyle",
+      "props": {
+        "FontSize": 96,
+        "OutlineSize": 16,
+        "OutlineColor": [1, 0.98039216, 0.92156863, 0.9019608],
+        "Billboard": "FixedY"
+      }
+    },
+    "LabelStyle_43s2g": {
+      "type": "LabelStyle",
+      "props": {
+        "OutlineSize": 0,
+        "Width": 340,
+        "Autowrap": "Word"
+      }
+    },
+    "CapsuleMesh_pba8g": {
+      "type": "CapsuleMesh",
+      "props": {
+        "Radius": 0.35,
+        "Height": 1.8
+      }
+    },
+    "StandardMaterial3D_pba8g": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -87,14 +122,25 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleMesh_c2gy3": {
-      "type": "CapsuleMesh",
+    "MarkerStyle_mfoie": {
+      "type": "MarkerStyle",
       "props": {
-        "Radius": 0.35,
-        "Height": 1.8
+        "ScaleWithDistance": true,
+        "ReferenceDistance": 18,
+        "Occlusion": "Physics"
       }
     },
-    "StandardMaterial3D_c457n": {
+    "LabelStyle_k9rwx": {
+      "type": "LabelStyle",
+      "props": {
+        "FontSize": 18,
+        "OutlineSize": 6,
+        "Billboard": "Enabled",
+        "FixedSize": true,
+        "NoDepthTest": true
+      }
+    },
+    "StandardMaterial3D_pnw9g": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -102,14 +148,7 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleMesh_ggne7": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.35,
-        "Height": 1.8
-      }
-    },
-    "StandardMaterial3D_102uw": {
+    "StandardMaterial3D_7zedt": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -117,14 +156,7 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleMesh_i7uyc": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.35,
-        "Height": 1.8
-      }
-    },
-    "StandardMaterial3D_1we2r": {
+    "StandardMaterial3D_lqpj0": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -132,14 +164,7 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleMesh_0dn9r": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.35,
-        "Height": 1.8
-      }
-    },
-    "StandardMaterial3D_vevv3": {
+    "StandardMaterial3D_avagg": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -147,14 +172,7 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleMesh_oy8n7": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.35,
-        "Height": 1.8
-      }
-    },
-    "StandardMaterial3D_amy3s": {
+    "StandardMaterial3D_zvxbt": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -162,20 +180,19 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleMesh_6rw9w": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.35,
-        "Height": 1.8
-      }
-    },
-    "BoxShape3D_judmp": {
+    "BoxShape3D_oku7t": {
       "type": "BoxShape3D",
       "props": {
         "Size": [0.9, 0.9, 0.9]
       }
     },
-    "StandardMaterial3D_mzqnz": {
+    "BoxMesh_zjw5g": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [0.9, 0.9, 0.9]
+      }
+    },
+    "StandardMaterial3D_zjw5g": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -183,19 +200,34 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_12ltf": {
-      "type": "BoxMesh",
+    "MarkerStyle_ysus2": {
+      "type": "MarkerStyle",
       "props": {
-        "Size": [0.9, 0.9, 0.9]
+        "Kind": "prompt",
+        "MaxDistance": 25
       }
     },
-    "BoxShape3D_ghext": {
+    "MarkerStyle_ut6dk": {
+      "type": "MarkerStyle",
+      "props": {
+        "Kind": "waypoint",
+        "MaxDistance": 0,
+        "Offscreen": "ClampToEdge"
+      }
+    },
+    "BoxShape3D_fu2vf": {
       "type": "BoxShape3D",
       "props": {
         "Size": [4, 3, 0.4]
       }
     },
-    "StandardMaterial3D_0nwpr": {
+    "BoxMesh_zzg22": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [4, 3, 0.4]
+      }
+    },
+    "StandardMaterial3D_zzg22": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -203,19 +235,19 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_410er": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [4, 3, 0.4]
-      }
-    },
-    "BoxShape3D_oldi8": {
+    "BoxShape3D_c5oza": {
       "type": "BoxShape3D",
       "props": {
         "Size": [1.5, 1.2, 0.5]
       }
     },
-    "StandardMaterial3D_nmnlm": {
+    "BoxMesh_qo79v": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [1.5, 1.2, 0.5]
+      }
+    },
+    "StandardMaterial3D_qo79v": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -223,604 +255,479 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_61jy6": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [1.5, 1.2, 0.5]
-      }
+    "Sky_je212": {
+      "type": "Sky"
     }
   },
-  "nodes": [
+  "environment": { "res": "SceneEnvironment_jlofm" },
+  "entities": [
     {
-      "name": "world_ui",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera3D",
-      "props": {
-        "Position": [-4.5, 4.5, 15],
-        "RotationDegrees": [-12, -8, 0],
-        "Current": true
+      "id": "camera",
+      "components": {
+        "CameraView": {},
+        "LocalTransform": {
+          "Translation": [-4.5, 4.5, 15],
+          "Rotation": [-0.104274, -0.069374, -0.007292, 0.992099]
+        },
+        "StreetCamera": {
+          "Aim": [-3.012, 1.7, 9.049]
+        }
       }
     },
     {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "v": 2,
-      "props": {
-        "Sky": { "res": "Sky_5kj71" }
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Energy": 1.1
+        },
+        "LocalTransform": {
+          "Rotation": [-0.32619, -0.282571, -0.102847, 0.896201]
+        }
       }
     },
     {
-      "name": "Sun",
-      "parent": ".",
-      "type": "DirectionalLight3D",
-      "props": {
-        "RotationDegrees": [-40, -35, 0],
-        "Energy": 1.1
+      "id": "street",
+      "components": {
+        "LocalTransform": {
+          "Translation": [0, -0.5, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_monv2" },
+          "Material": { "res": "StandardMaterial3D_monv2" }
+        }
       }
     },
     {
-      "name": "Street",
-      "parent": ".",
-      "type": "Node3D",
-      "props": {
-        "Position": [0, -0.5, 0]
+      "id": "noodleBar",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_i7lq4" }
+        },
+        "LocalTransform": {
+          "Translation": [-7, 2.5, -4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_bhv0t" },
+          "Material": { "res": "StandardMaterial3D_bhv0t" }
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "Street",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_4nwvp" },
-        "Mesh": { "res": "BoxMesh_fo6k9" }
+      "id": "market",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_cm7li" }
+        },
+        "LocalTransform": {
+          "Translation": [7, 2, -5]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_qrgcz" },
+          "Material": { "res": "StandardMaterial3D_qrgcz" }
+        }
       }
     },
     {
-      "name": "NoodleBar",
-      "parent": ".",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-7, 2.5, -4]
+      "id": "kiosk",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_sb81d" }
+        },
+        "LocalTransform": {
+          "Translation": [2.5, 1.25, 3]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_s6s8c" },
+          "Material": { "res": "StandardMaterial3D_s6s8c" }
+        }
       }
     },
     {
-      "name": "Shape",
-      "parent": "NoodleBar",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_tdm26" }
+      "id": "menuSign",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-7, 3.6, -1.95]
+        },
+        "TextLabel": {
+          "Text": "NOODLES\nRamen  9\nUdon  7",
+          "Style": { "res": "LabelStyle_jycny" },
+          "Color": [1, 0.8392157, 0.47058824, 1]
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "NoodleBar",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_jp70o" },
-        "Mesh": { "res": "BoxMesh_jpo90" }
+      "id": "marketSign",
+      "components": {
+        "LocalTransform": {
+          "Translation": [7, 4.8, -5]
+        },
+        "TextLabel": {
+          "Text": "Market",
+          "Style": { "res": "LabelStyle_ezj79" },
+          "Color": [0.15686275, 0.23529412, 0.3529412, 1]
+        }
       }
     },
     {
-      "name": "Market",
-      "parent": ".",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [7, 2, -5]
+      "id": "notice",
+      "components": {
+        "LocalTransform": {
+          "Translation": [2.5, 1.6, 3.62]
+        },
+        "TextLabel": {
+          "Text": "Please keep the gate closed after dark",
+          "Style": { "res": "LabelStyle_43s2g" },
+          "Color": [0.9607843, 0.9411765, 0.88235295, 1]
+        }
       }
     },
     {
-      "name": "Shape",
-      "parent": "Market",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_23y00" }
+      "id": "nell",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-9, 0.9, -1]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_pba8g" },
+          "Material": { "res": "StandardMaterial3D_pba8g" }
+        },
+        "Stroll": {
+          "Range": 2.5,
+          "Speed": 0.8
+        },
+        "UiMarker": {
+          "Text": "Nell",
+          "Subtext": "Trader",
+          "Offset": [0, 1.3, 0],
+          "Style": { "res": "MarkerStyle_mfoie" }
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "Market",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_e7mt6" },
-        "Mesh": { "res": "BoxMesh_r1s3i" }
+      "id": "nellTag",
+      "parent": "nell",
+      "components": {
+        "DebugTag": {},
+        "LocalTransform": {
+          "Translation": [0, -1.1, 0]
+        },
+        "TextLabel": {
+          "Text": "#1 walk",
+          "Style": { "res": "LabelStyle_k9rwx" },
+          "Color": [0.50980395, 1, 0.6666667, 0]
+        }
       }
     },
     {
-      "name": "Kiosk",
-      "parent": ".",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [2.5, 1.25, 3]
+      "id": "whitlock",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-5.4, 0.9, 1.5]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_pba8g" },
+          "Material": { "res": "StandardMaterial3D_pnw9g" }
+        },
+        "Stroll": {
+          "Range": 3.5,
+          "Speed": 1.05
+        },
+        "UiMarker": {
+          "Text": "Whitlock",
+          "Offset": [0, 1.3, 0],
+          "Style": { "res": "MarkerStyle_mfoie" }
+        }
       }
     },
     {
-      "name": "Shape",
-      "parent": "Kiosk",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_zt43d" }
+      "id": "whitlockTag",
+      "parent": "whitlock",
+      "components": {
+        "DebugTag": {},
+        "LocalTransform": {
+          "Translation": [0, -1.1, 0]
+        },
+        "TextLabel": {
+          "Text": "#2 walk",
+          "Style": { "res": "LabelStyle_k9rwx" },
+          "Color": [0.50980395, 1, 0.6666667, 0]
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "Kiosk",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_ab2uf" },
-        "Mesh": { "res": "BoxMesh_n5j9n" }
+      "id": "ada",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-1.8000002, 0.9, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_pba8g" },
+          "Material": { "res": "StandardMaterial3D_7zedt" }
+        },
+        "Stroll": {
+          "Range": 4.5,
+          "Speed": 1.3
+        },
+        "UiMarker": {
+          "Text": "Ada",
+          "Offset": [0, 1.3, 0],
+          "Style": { "res": "MarkerStyle_mfoie" }
+        }
       }
     },
     {
-      "name": "MenuSign",
-      "parent": ".",
-      "type": "Label3D",
-      "props": {
-        "Position": [-7, 3.6, -1.95],
-        "Text": "NOODLES\nRamen  9\nUdon  7",
-        "FontSize": 64,
-        "Modulate": [1, 0.8392157, 0.47058824, 1],
-        "OutlineSize": 0,
-        "LineSpacing": 4
+      "id": "adaTag",
+      "parent": "ada",
+      "components": {
+        "DebugTag": {},
+        "LocalTransform": {
+          "Translation": [0, -1.1, 0]
+        },
+        "TextLabel": {
+          "Text": "#3 walk",
+          "Style": { "res": "LabelStyle_k9rwx" },
+          "Color": [0.50980395, 1, 0.6666667, 0]
+        }
       }
     },
     {
-      "name": "MarketSign",
-      "parent": ".",
-      "type": "Label3D",
-      "props": {
-        "Position": [7, 4.8, -5],
-        "Text": "Market",
-        "FontSize": 96,
-        "Modulate": [0.15686275, 0.23529412, 0.3529412, 1],
-        "OutlineSize": 16,
-        "OutlineModulate": [1, 0.98039216, 0.92156863, 0.9019608],
-        "Billboard": "FixedY"
+      "id": "brann",
+      "components": {
+        "LocalTransform": {
+          "Translation": [1.7999992, 0.9, -1]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_pba8g" },
+          "Material": { "res": "StandardMaterial3D_lqpj0" }
+        },
+        "Stroll": {
+          "Range": 2.5,
+          "Speed": 1.55
+        },
+        "UiMarker": {
+          "Text": "Brann",
+          "Offset": [0, 1.3, 0],
+          "Style": { "res": "MarkerStyle_mfoie" }
+        }
       }
     },
     {
-      "name": "Notice",
-      "parent": ".",
-      "type": "Label3D",
-      "props": {
-        "Position": [2.5, 1.6, 3.62],
-        "Text": "Please keep the gate closed after dark",
-        "Modulate": [0.9607843, 0.9411765, 0.88235295, 1],
-        "OutlineSize": 0,
-        "Width": 340,
-        "Autowrap": "Word"
+      "id": "brannTag",
+      "parent": "brann",
+      "components": {
+        "DebugTag": {},
+        "LocalTransform": {
+          "Translation": [0, -1.1, 0]
+        },
+        "TextLabel": {
+          "Text": "#4 walk",
+          "Style": { "res": "LabelStyle_k9rwx" },
+          "Color": [0.50980395, 1, 0.6666667, 0]
+        }
       }
     },
     {
-      "name": "Walkers",
-      "parent": ".",
-      "type": "Node3D"
-    },
-    {
-      "name": "Nell",
-      "parent": "Walkers",
-      "type": "WorldUiWalker",
-      "props": {
-        "Position": [-9, 0.9, -1],
-        "Range": 2.5,
-        "Speed": 0.8
+      "id": "corin",
+      "components": {
+        "LocalTransform": {
+          "Translation": [5.3999996, 0.9, 1.5]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_pba8g" },
+          "Material": { "res": "StandardMaterial3D_avagg" }
+        },
+        "Stroll": {
+          "Range": 3.5,
+          "Speed": 1.8
+        },
+        "UiMarker": {
+          "Text": "Corin",
+          "Offset": [0, 1.3, 0],
+          "Style": { "res": "MarkerStyle_mfoie" }
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "Walkers/Nell",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_g5413" },
-        "Mesh": { "res": "CapsuleMesh_c2gy3" }
+      "id": "corinTag",
+      "parent": "corin",
+      "components": {
+        "DebugTag": {},
+        "LocalTransform": {
+          "Translation": [0, -1.1, 0]
+        },
+        "TextLabel": {
+          "Text": "#5 walk",
+          "Style": { "res": "LabelStyle_k9rwx" },
+          "Color": [0.50980395, 1, 0.6666667, 0]
+        }
       }
     },
     {
-      "name": "Nameplate",
-      "parent": "Walkers/Nell",
-      "type": "UiMarker3D",
-      "props": {
-        "Text": "Nell",
-        "Subtext": "Trader",
-        "WorldOffset": [0, 1.3, 0],
-        "ScaleWithDistance": true,
-        "ReferenceDistance": 18,
-        "Occlusion": "Physics"
+      "id": "maeve",
+      "components": {
+        "LocalTransform": {
+          "Translation": [9, 0.9, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_pba8g" },
+          "Material": { "res": "StandardMaterial3D_zvxbt" }
+        },
+        "Stroll": {
+          "Range": 4.5,
+          "Speed": 2.05
+        },
+        "UiMarker": {
+          "Text": "Maeve",
+          "Offset": [0, 1.3, 0],
+          "Style": { "res": "MarkerStyle_mfoie" }
+        }
       }
     },
     {
-      "name": "DebugTag",
-      "parent": "Walkers/Nell",
-      "type": "Label3D",
-      "props": {
-        "Position": [0, -1.1, 0],
-        "Visible": false,
-        "Text": "#1 walk",
-        "FontSize": 18,
-        "Modulate": [0.50980395, 1, 0.6666667, 1],
-        "OutlineSize": 6,
-        "FixedSize": true,
-        "Billboard": "Enabled",
-        "NoDepthTest": true
+      "id": "maeveTag",
+      "parent": "maeve",
+      "components": {
+        "DebugTag": {},
+        "LocalTransform": {
+          "Translation": [0, -1.1, 0]
+        },
+        "TextLabel": {
+          "Text": "#6 walk",
+          "Style": { "res": "LabelStyle_k9rwx" },
+          "Color": [0.50980395, 1, 0.6666667, 0]
+        }
       }
     },
     {
-      "name": "Whitlock",
-      "parent": "Walkers",
-      "type": "WorldUiWalker",
-      "props": {
-        "Position": [-5.4, 0.9, 1.5],
-        "Range": 3.5,
-        "Speed": 1.05
+      "id": "crate",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_oku7t" }
+        },
+        "LocalTransform": {
+          "Translation": [-2.5, 0.45, 6]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_zjw5g" },
+          "Material": { "res": "StandardMaterial3D_zjw5g" }
+        },
+        "UiMarker": {
+          "Text": "Open",
+          "Subtext": "E",
+          "Offset": [0, 0.8, 0],
+          "Style": { "res": "MarkerStyle_ysus2" }
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "Walkers/Whitlock",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_c457n" },
-        "Mesh": { "res": "CapsuleMesh_ggne7" }
+      "id": "waypoint",
+      "components": {
+        "LocalTransform": {
+          "Translation": [14, 1, -14]
+        },
+        "UiMarker": {
+          "Text": "Gate",
+          "Offset": [0, 0, 0],
+          "Style": { "res": "MarkerStyle_ut6dk" }
+        }
       }
     },
     {
-      "name": "Nameplate",
-      "parent": "Walkers/Whitlock",
-      "type": "UiMarker3D",
-      "props": {
-        "Text": "Whitlock",
-        "WorldOffset": [0, 1.3, 0],
-        "ScaleWithDistance": true,
-        "ReferenceDistance": 18,
-        "Occlusion": "Physics"
+      "id": "gate",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_fu2vf" }
+        },
+        "LocalTransform": {
+          "Translation": [14, 1.5, -14]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_zzg22" },
+          "Material": { "res": "StandardMaterial3D_zzg22" }
+        },
+        "SlidingGate": {
+          "Lift": 3.2
+        }
       }
     },
     {
-      "name": "DebugTag",
-      "parent": "Walkers/Whitlock",
-      "type": "Label3D",
-      "props": {
-        "Position": [0, -1.1, 0],
-        "Visible": false,
-        "Text": "#2 walk",
-        "FontSize": 18,
-        "Modulate": [0.50980395, 1, 0.6666667, 1],
-        "OutlineSize": 6,
-        "FixedSize": true,
-        "Billboard": "Enabled",
-        "NoDepthTest": true
+      "id": "terminal",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_c5oza" }
+        },
+        "LocalTransform": {
+          "Translation": [-3, 0.6, 9],
+          "Rotation": [0, -0.121869, 0, 0.992546]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_qo79v" },
+          "Material": { "res": "StandardMaterial3D_qo79v" }
+        }
       }
     },
     {
-      "name": "Ada",
-      "parent": "Walkers",
-      "type": "WorldUiWalker",
-      "props": {
-        "Position": [-1.8000002, 0.9, 4],
-        "Range": 4.5,
-        "Speed": 1.3
+      "id": "screen",
+      "parent": "terminal",
+      "components": {
+        "GateScreen": {},
+        "LocalTransform": {
+          "Translation": [0, 1.1, 0.05],
+          "Rotation": [-0.104528, 0, 0, 0.994522]
+        },
+        "UiPage": {
+          "Source": "Assets/WorldUi/terminal.rml",
+          "AutoFocus": false
+        },
+        "UiPanel": {
+          "Resolution": [640, 400],
+          "PixelSize": 0.0022,
+          "Background": [0.047058824, 0.08627451, 0.07058824, 1],
+          "Brightness": 1.4,
+          "MaxInteractDistance": 14,
+          "ClickAction": "use"
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "Walkers/Ada",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_102uw" },
-        "Mesh": { "res": "CapsuleMesh_i7uyc" }
+      "id": "markers",
+      "components": {
+        "MarkerBoard": {},
+        "UiPage": {
+          "Source": "Assets/UI/markers/markers.rml",
+          "Layer": 9,
+          "AutoFocus": false
+        }
       }
     },
     {
-      "name": "Nameplate",
-      "parent": "Walkers/Ada",
-      "type": "UiMarker3D",
-      "props": {
-        "Text": "Ada",
-        "WorldOffset": [0, 1.3, 0],
-        "ScaleWithDistance": true,
-        "ReferenceDistance": 18,
-        "Occlusion": "Physics"
+      "id": "panel",
+      "components": {
+        "StreetPanel": {},
+        "UiPage": {
+          "Source": "Assets/WorldUi/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
       }
-    },
-    {
-      "name": "DebugTag",
-      "parent": "Walkers/Ada",
-      "type": "Label3D",
-      "props": {
-        "Position": [0, -1.1, 0],
-        "Visible": false,
-        "Text": "#3 walk",
-        "FontSize": 18,
-        "Modulate": [0.50980395, 1, 0.6666667, 1],
-        "OutlineSize": 6,
-        "FixedSize": true,
-        "Billboard": "Enabled",
-        "NoDepthTest": true
-      }
-    },
-    {
-      "name": "Brann",
-      "parent": "Walkers",
-      "type": "WorldUiWalker",
-      "props": {
-        "Position": [1.7999992, 0.9, -1],
-        "Range": 2.5,
-        "Speed": 1.55
-      }
-    },
-    {
-      "name": "Mesh",
-      "parent": "Walkers/Brann",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_1we2r" },
-        "Mesh": { "res": "CapsuleMesh_0dn9r" }
-      }
-    },
-    {
-      "name": "Nameplate",
-      "parent": "Walkers/Brann",
-      "type": "UiMarker3D",
-      "props": {
-        "Text": "Brann",
-        "WorldOffset": [0, 1.3, 0],
-        "ScaleWithDistance": true,
-        "ReferenceDistance": 18,
-        "Occlusion": "Physics"
-      }
-    },
-    {
-      "name": "DebugTag",
-      "parent": "Walkers/Brann",
-      "type": "Label3D",
-      "props": {
-        "Position": [0, -1.1, 0],
-        "Visible": false,
-        "Text": "#4 walk",
-        "FontSize": 18,
-        "Modulate": [0.50980395, 1, 0.6666667, 1],
-        "OutlineSize": 6,
-        "FixedSize": true,
-        "Billboard": "Enabled",
-        "NoDepthTest": true
-      }
-    },
-    {
-      "name": "Corin",
-      "parent": "Walkers",
-      "type": "WorldUiWalker",
-      "props": {
-        "Position": [5.3999996, 0.9, 1.5],
-        "Range": 3.5,
-        "Speed": 1.8
-      }
-    },
-    {
-      "name": "Mesh",
-      "parent": "Walkers/Corin",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_vevv3" },
-        "Mesh": { "res": "CapsuleMesh_oy8n7" }
-      }
-    },
-    {
-      "name": "Nameplate",
-      "parent": "Walkers/Corin",
-      "type": "UiMarker3D",
-      "props": {
-        "Text": "Corin",
-        "WorldOffset": [0, 1.3, 0],
-        "ScaleWithDistance": true,
-        "ReferenceDistance": 18,
-        "Occlusion": "Physics"
-      }
-    },
-    {
-      "name": "DebugTag",
-      "parent": "Walkers/Corin",
-      "type": "Label3D",
-      "props": {
-        "Position": [0, -1.1, 0],
-        "Visible": false,
-        "Text": "#5 walk",
-        "FontSize": 18,
-        "Modulate": [0.50980395, 1, 0.6666667, 1],
-        "OutlineSize": 6,
-        "FixedSize": true,
-        "Billboard": "Enabled",
-        "NoDepthTest": true
-      }
-    },
-    {
-      "name": "Maeve",
-      "parent": "Walkers",
-      "type": "WorldUiWalker",
-      "props": {
-        "Position": [9, 0.9, 4],
-        "Range": 4.5,
-        "Speed": 2.05
-      }
-    },
-    {
-      "name": "Mesh",
-      "parent": "Walkers/Maeve",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_amy3s" },
-        "Mesh": { "res": "CapsuleMesh_6rw9w" }
-      }
-    },
-    {
-      "name": "Nameplate",
-      "parent": "Walkers/Maeve",
-      "type": "UiMarker3D",
-      "props": {
-        "Text": "Maeve",
-        "WorldOffset": [0, 1.3, 0],
-        "ScaleWithDistance": true,
-        "ReferenceDistance": 18,
-        "Occlusion": "Physics"
-      }
-    },
-    {
-      "name": "DebugTag",
-      "parent": "Walkers/Maeve",
-      "type": "Label3D",
-      "props": {
-        "Position": [0, -1.1, 0],
-        "Visible": false,
-        "Text": "#6 walk",
-        "FontSize": 18,
-        "Modulate": [0.50980395, 1, 0.6666667, 1],
-        "OutlineSize": 6,
-        "FixedSize": true,
-        "Billboard": "Enabled",
-        "NoDepthTest": true
-      }
-    },
-    {
-      "name": "Crate",
-      "parent": ".",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-2.5, 0.45, 6]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crate",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_judmp" }
-      }
-    },
-    {
-      "name": "Mesh",
-      "parent": "Crate",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_mzqnz" },
-        "Mesh": { "res": "BoxMesh_12ltf" }
-      }
-    },
-    {
-      "name": "Prompt",
-      "parent": "Crate",
-      "type": "UiMarker3D",
-      "props": {
-        "Kind": "prompt",
-        "Text": "Open",
-        "Subtext": "E",
-        "WorldOffset": [0, 0.8, 0],
-        "MaxDistance": 25
-      }
-    },
-    {
-      "name": "Gate",
-      "parent": ".",
-      "type": "UiMarker3D",
-      "props": {
-        "Position": [14, 1, -14],
-        "Kind": "waypoint",
-        "Text": "Gate",
-        "WorldOffset": [0, 0, 0],
-        "MaxDistance": 0,
-        "Offscreen": "ClampToEdge"
-      }
-    },
-    {
-      "name": "Gate2",
-      "parent": ".",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [14, 1.5, -14]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Gate2",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_ghext" }
-      }
-    },
-    {
-      "name": "Mesh",
-      "parent": "Gate2",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_0nwpr" },
-        "Mesh": { "res": "BoxMesh_410er" }
-      }
-    },
-    {
-      "name": "Terminal",
-      "parent": ".",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-3, 0.6, 9],
-        "RotationDegrees": [0, -14, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Terminal",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_oldi8" }
-      }
-    },
-    {
-      "name": "Mesh",
-      "parent": "Terminal",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_nmnlm" },
-        "Mesh": { "res": "BoxMesh_61jy6" }
-      }
-    },
-    {
-      "name": "Screen",
-      "parent": "Terminal",
-      "type": "UiPanel3D",
-      "props": {
-        "Position": [0, 1.1, 0.05],
-        "RotationDegrees": [-12, 0, 0],
-        "Resolution": [640, 400],
-        "PixelSize": 0.0022,
-        "Background": [0.047058824, 0.08627451, 0.07058824, 1],
-        "Brightness": 1.4,
-        "MaxInteractDistance": 14,
-        "ClickAction": "use"
-      }
-    },
-    {
-      "name": "Ui",
-      "parent": "Terminal/Screen",
-      "type": "WorldUiTerminal"
-    },
-    {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
-      }
-    },
-    {
-      "name": "Markers",
-      "parent": "Ui",
-      "type": "UiMarkerHost"
-    },
-    {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "WorldUiPanel"
     }
   ]
 }

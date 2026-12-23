@@ -66,13 +66,13 @@ msgstr "Golpe"
 #. RML <span>
 #: Examples/Demo/Assets/AdaptiveMusic/panel.rml:26
 #: Examples/Demo/Assets/Audio/panel2d.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:291
 msgid "Music"
 msgstr "Música"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Animation3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:288
 msgid "Animation 3D"
 msgstr "Animación 3D"
 
@@ -178,7 +178,7 @@ msgstr "Empujar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:289
 msgid "Audio 2D"
 msgstr "Audio 2D"
 
@@ -209,7 +209,7 @@ msgstr "Distancia máxima"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:290
 msgid "Audio 3D"
 msgstr "Audio 3D"
 
@@ -270,7 +270,7 @@ msgstr "Velocidad de órbita"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:251
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:276
 msgid "Basic 2D"
 msgstr "2D básico"
 
@@ -291,7 +291,7 @@ msgstr "Pausar animación"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:247
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:272
 msgid "Basic 3D"
 msgstr "3D básico"
 
@@ -342,7 +342,7 @@ msgstr "F12"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:260
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:285
 msgid "Navigation 3D"
 msgstr "Navegación 3D"
 
@@ -369,7 +369,7 @@ msgstr "Llegados"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:286
 msgid "Navigation Mesh 3D"
 msgstr "Malla de navegación 3D"
 
@@ -380,7 +380,7 @@ msgstr "Una malla de navegación horneada con Recast sobre un terreno irregular:
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:255
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:280
 msgid "Navigation Mesh 2D"
 msgstr "Malla de navegación 2D"
 
@@ -417,7 +417,7 @@ msgstr "Cruces en transbordador"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:254
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:279
 msgid "Navigation 2D"
 msgstr "Navegación 2D"
 
@@ -493,7 +493,7 @@ msgstr "Clic añade muros"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Particles/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:248
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:273
 msgid "Particles"
 msgstr "Partículas"
 
@@ -519,7 +519,7 @@ msgstr "Ráfaga de chispas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:256
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:281
 msgid "Paths 2D"
 msgstr "Trayectorias 2D"
 
@@ -537,7 +537,7 @@ msgstr "Pausa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:259
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:284
 msgid "Paths 3D"
 msgstr "Trayectorias 3D"
 
@@ -561,7 +561,7 @@ msgstr "Saltar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:257
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:282
 msgid "Physics 2D"
 msgstr "Física 2D"
 
@@ -596,7 +596,7 @@ msgstr "Reiniciar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:258
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:283
 msgid "Physics 3D"
 msgstr "Física 3D"
 
@@ -626,8 +626,18 @@ msgstr "Cargar"
 msgid "Save"
 msgstr "Guardar"
 
-#. node world_ui/MenuSign (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:364
+#. node procedural_locomotion/Walker/Tag (Label3D.Text)
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1577
+msgid "Procedural gait"
+msgstr "Marcha procedural"
+
+#. node procedural_locomotion/Matcher/Tag (Label3D.Text)
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1751
+msgid "Motion matching"
+msgstr "Motion matching"
+
+#. entity menuSign (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:361
 msgid ""
 "NOODLES\n"
 "Ramen  9\n"
@@ -637,99 +647,99 @@ msgstr ""
 "Ramen  9\n"
 "Udon  7"
 
-#. node world_ui/MarketSign (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:377
+#. entity marketSign (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:374
 msgid "Market"
 msgstr "Mercado"
 
-#. node world_ui/Notice (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:391
+#. entity notice (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:387
 msgid "Please keep the gate closed after dark"
 msgstr "Por favor, cierre la verja al anochecer"
 
-#. node world_ui/Walkers/Nell/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:427
+#. entity nell (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:408
 msgid "Nell"
 msgstr "Nell"
 
-#. node world_ui/Walkers/Nell/Nameplate (UiMarker3D.Subtext)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:428
+#. entity nell (UiMarker.Subtext)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:409
 msgid "Trader"
 msgstr "Comerciante"
 
-#. node world_ui/Walkers/Nell/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:442
+#. entity nellTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:424
 msgid "#1 walk"
 msgstr "#1 camina"
 
-#. node world_ui/Walkers/Whitlock/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:475
+#. entity whitlock (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:445
 msgid "Whitlock"
 msgstr "Whitlock"
 
-#. node world_ui/Walkers/Whitlock/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:489
+#. entity whitlockTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:460
 msgid "#2 walk"
 msgstr "#2 camina"
 
-#. node world_ui/Walkers/Ada/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:522
+#. entity ada (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:481
 msgid "Ada"
 msgstr "Ada"
 
-#. node world_ui/Walkers/Ada/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:536
+#. entity adaTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:496
 msgid "#3 walk"
 msgstr "#3 camina"
 
-#. node world_ui/Walkers/Brann/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:569
+#. entity brann (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:517
 msgid "Brann"
 msgstr "Brann"
 
-#. node world_ui/Walkers/Brann/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:583
+#. entity brannTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:532
 msgid "#4 walk"
 msgstr "#4 camina"
 
-#. node world_ui/Walkers/Corin/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:616
+#. entity corin (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:553
 msgid "Corin"
 msgstr "Corin"
 
-#. node world_ui/Walkers/Corin/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:630
+#. entity corinTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:568
 msgid "#5 walk"
 msgstr "#5 camina"
 
-#. node world_ui/Walkers/Maeve/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:663
+#. entity maeve (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:589
 msgid "Maeve"
 msgstr "Maeve"
 
-#. node world_ui/Walkers/Maeve/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:677
+#. entity maeveTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:604
 msgid "#6 walk"
 msgstr "#6 camina"
 
-#. node world_ui/Crate/Prompt (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:717
+#. entity crate (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:627
 msgid "Open"
 msgstr "Abrir"
 
-#. node world_ui/Crate/Prompt (UiMarker3D.Subtext)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:718
+#. entity crate (UiMarker.Subtext)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:628
 msgid "E"
 msgstr "E"
 
-#. node world_ui/Gate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:730
+#. entity waypoint (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:641
 msgid "Gate"
 msgstr "Verja"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Shaders/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:249
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:274
 msgid "Shaders"
 msgstr "Shaders"
 
@@ -761,7 +771,7 @@ msgstr "Golpear los objetos"
 
 #. RML <h1>
 #: Examples/Demo/Assets/SkyClouds/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:250
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:275
 msgid "Sky & Clouds"
 msgstr "Cielo y nubes"
 
@@ -788,7 +798,7 @@ msgstr "Sombras"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Spine/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:287
 msgid "Spine"
 msgstr "Spine"
 
@@ -805,7 +815,7 @@ msgstr "Cámara 2D"
 #. RML <span>
 #: Examples/Demo/Assets/Spine/panel.rml:11
 #: Examples/Demo/Assets/Sprites2D/panel.rml:10
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:239
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
 msgid "Animation"
 msgstr "Animación"
 
@@ -842,7 +852,7 @@ msgstr "Activado"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:252
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:277
 msgid "Sprites 2D"
 msgstr "Sprites 2D"
 
@@ -873,7 +883,7 @@ msgstr "Vueltas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:253
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:278
 msgid "Tiles 2D"
 msgstr "Mosaicos 2D"
 
@@ -1052,14 +1062,14 @@ msgstr "Rosa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/panel.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:293
 msgid "World UI"
 msgstr "UI en el mundo"
 
 #. RML <p>
 #: Examples/Demo/Assets/WorldUi/panel.rml:13
-msgid "Signs are Label3D text in the scene; nameplates, the prompt and the waypoint are UiMarker3D rows on one HUD document."
-msgstr "Los letreros son texto Label3D en la escena; las placas de nombre, el aviso y el punto de ruta son filas UiMarker3D de un solo documento del HUD."
+msgid "Signs are TextLabels in the scene; nameplates, the prompt and the waypoint are UiMarker rows on one HUD document."
+msgstr "Los letreros son TextLabel en la escena; las placas de nombre, el aviso y el punto de ruta son filas UiMarker de un solo documento del HUD."
 
 #. RML <span>
 #: Examples/Demo/Assets/WorldUi/panel.rml:14
@@ -1083,8 +1093,8 @@ msgstr "Orbitar la cámara"
 
 #. RML <p>
 #: Examples/Demo/Assets/WorldUi/panel.rml:18
-msgid "The terminal is a UiPanel3D: click its button to open the gate. Tab aims a crosshair at it instead."
-msgstr "La terminal es un UiPanel3D: haz clic en su botón para abrir la verja. Tab apunta a ella con una mira."
+msgid "The terminal is a UiPanel: click its button to open the gate. Tab aims a crosshair at it instead."
+msgstr "La terminal es un UiPanel: haz clic en su botón para abrir la verja. Tab apunta a ella con una mira."
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/terminal.rml:24
@@ -1121,34 +1131,34 @@ msgstr "Tab: apuntar con una mira"
 msgid "Crosshair: aim and press E · Tab: mouse"
 msgstr "Mira: apunta y pulsa E · Tab: ratón"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:161
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:186
 msgid "Effects"
 msgstr "Efectos"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:161
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:186
 msgid "Interface"
 msgstr "Interfaz"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:236
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
 msgid "3D"
 msgstr "3D"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:237
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
 msgid "2D"
 msgstr "2D"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:238
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
 msgid "Physics"
 msgstr "Física"
 
 #. RML <button>
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:240
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
 #: MainframeEngine/Assets/UI/settings/settings.rml:28
 msgid "Audio"
 msgstr "Audio"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:241
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:292
 msgid "UI"
 msgstr "Interfaz"
 
@@ -1204,6 +1214,11 @@ msgstr "Vacía"
 #: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:188
 msgid "Unreadable"
 msgstr "Ilegible"
+
+#. project.mfproj input action "aim"
+#: Examples/Demo/project.mfproj
+msgid "Aim at the terminal"
+msgstr "Apuntar a la terminal"
 
 #. project.mfproj input action "drop"
 #: Examples/Demo/project.mfproj

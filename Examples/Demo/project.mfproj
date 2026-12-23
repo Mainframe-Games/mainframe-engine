@@ -119,6 +119,14 @@
       ],
       "label": "Use the terminal",
       "group": "world_ui"
+    },
+    "aim": {
+      "bindings": [
+        "key:Tab",
+        "pad:Back"
+      ],
+      "label": "Aim at the terminal",
+      "group": "world_ui"
     }
   },
   "saves": {

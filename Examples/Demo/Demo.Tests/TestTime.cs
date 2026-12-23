@@ -14,3 +14,15 @@ internal static class TestTime
         tree.Tick((GameTime)time);
     }
 }
+
+internal static class TestScenes
+{
+    /// <summary>Makes it the current scene at once: one of nodes as its builder makes it, one of entities from its file.</summary>
+    public static void Show(this SceneTree tree, DemoSceneInfo scene)
+    {
+        if (scene.Nodes is { } nodes)
+            tree.ChangeScene(nodes());
+        else
+            tree.ChangeSceneToFile(scene.Path);
+    }
+}

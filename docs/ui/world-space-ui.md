@@ -239,10 +239,10 @@ panels, then game nodes.
 
 ## Demo
 
-The `world_ui` tab (UI category): a street with `Label3D` signs (a three-line menu, a billboarded market sign, an
+The `world_ui` tab (UI category), made of [entities](ui-of-entities.md): a street with `TextLabel` signs (a three-line menu, a billboarded market sign, an
 autowrapped notice), six walkers with nameplate markers whose bars drain and refill, a `FixedSize` + `NoDepthTest`
 debug tag per walker, a "press E" prompt on a crate and a waypoint that clamps to the screen edge. A terminal
-(`WorldUiTerminal` on a `UiPanel3D`) near the camera opens the gate across the far street. Tab switches it between the
+(a `UiPage` with a `UiPanel`) near the camera opens the gate across the far street. The `aim` action (Tab) switches it between the
 mouse and a crosshair: the camera then aims at it, and the `use` action (E, gamepad A) clicks. The side panel toggles
 occlusion, distance scale, the debug tags and a camera orbit. Translated into Spanish and `qps`.
 
@@ -258,8 +258,8 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
   with capture past the edge, line of sight, `UpdateMode`/distance/frustum gating, at most 8 renders per frame, emission
   with `IgnoreExposure`, 0 B with a panel updating), `PostExposureTests` (the effective exposure with and without auto
   exposure); editor `UiPreviewTests` (the panel preview button; a panel in the scene view bound to stand-ins, rebound when
-  its document changes, dropped when it leaves); Demo `WorldUiSceneTests` (the terminal opens the gate through
-  `PushPointer`, Tab switches to the crosshair).
+  its document changes, dropped when it leaves); Demo `WorldUiSceneTests` (the terminal's button opens the gate,
+  Tab switches to the crosshair and `use` clicks with it, the switches are followed).
 - Render: `label3d` (ADR 0200's name tags, unchanged by the batched renderer), `label3d-layout` (multi-line, autowrap, a
   Cyrillic fallback through Roboto Mono, alpha cut, two `FixedSize` tags equal on screen), `label3d-batch` (300 labels
   over two fonts and three sizes: the scene checks ≤ 3 draws per page group, nothing on the mesh batcher, a label picked

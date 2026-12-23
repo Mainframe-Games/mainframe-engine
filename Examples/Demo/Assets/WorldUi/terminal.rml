@@ -19,12 +19,12 @@
         .hint { position: absolute; left: 22dp; bottom: 18dp; font-size: 20dp; color: #8fb8a0; }
     </style>
 </head>
-<body data-model="terminal">
+<body data-model="page">
     <div id="frame">
         <h1>Gate control</h1>
         <p class="status open" data-if="open">Gate open</p>
         <p class="status closed" data-if="!open">Gate closed</p>
-        <button id="toggle"><span data-if="open">Close gate</span><span data-if="!open">Open gate</span></button>
+        <button id="toggle" action="gate"><span data-if="open">Close gate</span><span data-if="!open">Open gate</span></button>
         <p class="hint" data-if="!crosshair">Tab: aim with a crosshair</p>
         <p class="hint" data-if="crosshair">Crosshair: aim and press E · Tab: mouse</p>
     </div>

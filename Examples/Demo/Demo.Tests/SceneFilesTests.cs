@@ -14,17 +14,8 @@ public sealed class SceneFilesTests
     {
         foreach (var scene in DemoScenes.All)
         {
-            var root = scene.Build();
-            try
-            {
-                var committed = File.ReadAllText(Path.Combine(DemoRoot, scene.Path)).ReplaceLineEndings();
-                var uid = PackedSceneUid(committed);
-                Assert.Equal(committed, Encoding.UTF8.GetString(SceneSaver.ToJson(root, uid)).ReplaceLineEndings());
-            }
-            finally
-            {
-                root.Free();
-            }
+            var committed = File.ReadAllText(Path.Combine(DemoRoot, scene.Path)).ReplaceLineEndings();
+            Assert.Equal(committed, Encoding.UTF8.GetString(scene.ToJson(UidOf(committed))).ReplaceLineEndings());
         }
     }
 
@@ -38,13 +29,14 @@ public sealed class SceneFilesTests
         foreach (var _ in Enumerable.Range(0, 2))
             foreach (var scene in DemoScenes.All)
             {
-                tree.ChangeScene(scene.Build());
-                Assert.Single(tree.Root.Children, c => DemoScenes.ByRootName(c.Name) is not null);
+                tree.Show(scene);
+                Assert.Same(scene, DemoScenes.CurrentIn(tree));
+                Assert.Equal(scene.Nodes is null ? 0 : 1, tree.Root.Children.Count(c => DemoScenes.ByRootName(c.Name) is not null));
             }
 
         tree.Shutdown();
     }
 
-    private static string PackedSceneUid(string json) =>
+    private static string UidOf(string json) =>
         System.Text.Json.JsonDocument.Parse(json).RootElement.GetProperty("uid").GetString()!;
 }
