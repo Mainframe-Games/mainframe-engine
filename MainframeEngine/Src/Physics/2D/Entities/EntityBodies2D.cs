@@ -68,6 +68,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         _space = space;
         _pixelsPerMeter = space.PixelsPerMeter;
         _query = world.Query<Body2D, Collider2D, LocalTransform2D>();
+        _triggers = world.Query<Trigger2D, Collider2D, LocalTransform2D>();
         _characters = world.QueryBuilder().With<Character2D>().With<BodyVelocity2D>().With<Body2D>().With<Collider2D>().With<LocalTransform2D>().Without<Parent>().Build();
         _characterJob = new CharacterJob(this);
         world.AdvanceChangeTick(); // the tick before the first step is one that something can be newer than
@@ -76,10 +77,12 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     /// <summary>The bodies of entities in the space.</summary>
     public int Count => _count;
 
-    /// <summary>Whether a world has any: cheap enough to ask at every step.</summary>
+    /// <summary>Whether a world has any, or a trigger: cheap enough to ask at every step.</summary>
     public static bool AnyIn(World world)
     {
         foreach (var chunk in world.Query<Body2D, Collider2D, LocalTransform2D>())
+            return chunk.Count > 0;
+        foreach (var chunk in world.Query<Trigger2D, Collider2D, LocalTransform2D>())
             return chunk.Count > 0;
         return false;
     }
@@ -237,7 +240,11 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
             var shape = (changes & Changes.Shape) != 0 && (!Same(given.Collider, colliders[row]) || ResourceChanged(given.Collider)) ||
                 Vector2.DistanceSquared(given.Scale, place.Scale) > 1e-10f;
             if (settings)
+            {
+                _reportingChanged |= given.Body.ReportsContacts != body.ReportsContacts;
                 given.Body = body;
+            }
+
             if (shape)
             {
                 given.Collider = colliders[row];
@@ -390,6 +397,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
             DrivenAt = -1,
         };
         _count++;
+        _reportingChanged |= body.ReportsContacts;
 
         var def = b2DefaultBodyDef();
         def.type = TypeOf(body.Mode, attached || character);
@@ -443,6 +451,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
 
     private void Remove(int slot)
     {
+        _reportingChanged |= _given[slot].Body.ReportsContacts;
         _space.WakeTouching(_given[slot].Id);
         b2DestroyBody(_given[slot].Id);
         _given[slot] = default;
