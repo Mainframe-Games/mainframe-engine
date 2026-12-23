@@ -387,7 +387,7 @@ public sealed class SettingsMenu : UiOverlay
 
     private void BeginRebind(int action, int deviceClass, int slot)
     {
-        if ((uint)action >= (uint)_actions.Count )
+        if ((uint)action >= (uint)_actions.Count)
             return;
         var row = _actions[action];
         if (row.Locked)
