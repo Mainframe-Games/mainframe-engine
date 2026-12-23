@@ -294,14 +294,14 @@ return GameHost.Run(args, static game =>
 ```
 
 `GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`. With a scene of nodes, it starts after the setup.
-With a [scene of entities](../assets/entity-scenes.md), the setup finds them in the world already: `game.World.Resource<SceneEntities>()["player"]`.
+With a [scene of entities](../assets/entity-scenes.md), the setup waits until it is loaded and finds them in the world: `game.World.Resource<SceneEntities>()["player"]`.
 Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
 
 ### Async loading and the loading screen (ADR 0183)
 
 The start scene loads asynchronously by default, so the window shows a loading screen from its first frame instead of
 staying black and unresponsive (macOS's beachball) until the scene is ready. On the first update `GameHost` calls
-`GameSession.StartAsync` (input map and autoloads at once, then `SceneTree.ChangeSceneToFileAsync`) and adds a
+`GameSession.StartAsync` (input map and autoloads at once, then `SceneTree.ChangeSceneToFileAsync`) and shows a
 `LoadingScreen` (`loading.screen`, else the engine's branded one) over everything:
 
 ```mermaid
@@ -310,7 +310,7 @@ flowchart LR
     P --> D["ImagePrefetch: decode images, build coverage mips (thread pool)"]
     D --> E["main: the scene replaces the current one (OnReady)"]
     E --> U["main: warm-up frames behind the screen (GPU resources, pipelines; PollLoaded)"]
-    U --> F["Done: the screen fades out and frees itself"]
+    U --> F["Done: the screen fades out and closes"]
 ```
 
 Meanwhile the main loop runs normally (window events, audio, the screen's RCSS animations); only the warm-up frames,

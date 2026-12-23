@@ -150,16 +150,15 @@ public sealed class GameSession : IDisposable
     {
         Prepare();
         SceneLoad? load = null;
-        StartFailed = false;
-        if (StartScene is { Length: > 0 } level && ResourceLoader.IsEntityScene(level))
+        if (StartScene is { Length: > 0 } scene)
         {
-            StartFailed = !SpawnScene(level, "start");
-            CallSetup();
-        }
-        else if (StartScene is { Length: > 0 } scene)
-        {
-            CallSetup();
+            // The setup of a game finds the entities of its scene (SpawnScene), so it waits for them; for one of nodes it comes first.
+            var isOfEntities = ResourceLoader.IsEntityScene(scene);
+            if (!isOfEntities)
+                CallSetup();
             load = Tree.ChangeSceneToFileAsync(scene, options);
+            if (isOfEntities)
+                load.Entered = CallSetup;
             load.Completed += l =>
             {
                 if (l.Stage == SceneLoadStage.Failed)
@@ -176,9 +175,6 @@ public sealed class GameSession : IDisposable
         ReportStatus(force: true);
         return load;
     }
-
-    /// <summary>Whether <see cref="StartAsync"/> could not start a scene of entities, which it loads at once.</summary>
-    internal bool StartFailed { get; private set; }
 
     // A scene of entities goes into the world whole: nothing of it runs before the first frame. Before the game's setup, which
     // then finds its entities (the SceneEntities resource) and has the last word on the environment.
@@ -215,6 +211,7 @@ public sealed class GameSession : IDisposable
             Log.Warning($"[Project] '{Settings.Name}' was made with engine {Settings.EngineVersion}; this is {EngineInfo.Version}. Upgrade the project if something misbehaves.");
 
         Tree.Input.Map = Settings.Input;
+        Tree.LoadingScreenLook = (Settings.Loading.Screen, Settings.Name);
         Tree.MaxPhysicsStepsPerFrame = Settings.Physics.MaxStepsPerFrame;
         var window = Settings.Window;
         Tree.Root.ContentScaleMode = window.StretchMode;

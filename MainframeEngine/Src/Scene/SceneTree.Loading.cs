@@ -9,7 +9,7 @@ public sealed partial class SceneTree
     private int _loadingScreens;
 
     /// <summary>
-    /// Loads a scene by path or UID on a worker thread and makes it current when it is ready (Godot's
+    /// Loads a scene by path or UID, of nodes or of entities, on a worker thread and makes it current when it is ready (Godot's
     /// <c>ResourceLoader.load_threaded_request</c> then <c>change_scene_to_packed</c>): see <see cref="SceneLoad"/>.
     /// The current scene keeps running until the new one enters the tree. Show progress with a <see cref="LoadingScreen"/>
     /// (<see cref="GameHost"/> does for the start scene). A newer scene change — this or the synchronous ones — cancels a
@@ -76,6 +76,12 @@ public sealed partial class SceneTree
         ChangeSceneNow(root);
         _currentSceneResources.Add((root, packed));
     }
+
+    /// <summary>The same for a scene of entities, whose loader reference the tree has from here on.</summary>
+    internal void EnterLoadedScene(EntityScene scene) => ChangeSceneNow(scene);
+
+    /// <summary>The document and the title of loading screens that systems ask for (<see cref="NextScene.WithLoadingScreen"/>): the project's, set by its host.</summary>
+    internal (string? Source, string? Title) LoadingScreenLook { get; set; }
 
     // At the start of every tick, before anything processes: the scene enters as ChangeSceneToFile would have entered it
     // from the game loop, so its first tick is a whole one.

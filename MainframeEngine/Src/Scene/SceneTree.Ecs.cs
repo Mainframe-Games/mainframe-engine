@@ -16,6 +16,7 @@ public struct ScheduleTime
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "Shutdown disposes the world; one that is collected instead frees its memory itself.")]
 public sealed partial class SceneTree
 {
+    private static readonly SettingsMenuOptions s_settingsMenu = new() { PauseTree = true };
     private World? _world;
     private Schedules? _schedules;
     private NodeEntities<LocalTransform>? _entities3D;
@@ -71,6 +72,7 @@ public sealed partial class SceneTree
         _world.SetResource(Input);
         _world.SetResource(default(GameExit));
         _world.SetResource(default(NextScene));
+        _world.SetResource(default(SettingsScreen));
         _world.SetResource(SceneEntities.None);
         _world.SetResource(_world.Skeletons);
         _world.SetResource(_world.Walkers);
@@ -131,7 +133,9 @@ public sealed partial class SceneTree
         SyncEntities();
         _world!.Skeletons.Prepare();
         _world.SetResource(new ScheduleTime { Delta = delta });
-        _world.Resource<GamePause>().Paused = Paused;
+        var paused = Paused;
+        _world.Resource<GamePause>().Paused = paused;
+        _world.Resource<SettingsScreen>().Open = Overlay<SettingsMenu>() is not null;
         Input.BeginSystems();
         try
         {
@@ -143,12 +147,22 @@ public sealed partial class SceneTree
         }
 
         SyncEntities();
-        Paused = _world.Resource<GamePause>().Paused;
+        var settings = _world.Resource<SettingsScreen>();
+        if (!settings.Open)
+            Overlay<SettingsMenu>()?.Close(); // the game goes on if it did before, unless a system says otherwise
+        if (_world.Resource<GamePause>().Paused != paused)
+            Paused = !paused;
+        if (settings.Open && !EditMode)
+            SettingsMenu.Open(this, settings.Options ?? s_settingsMenu);
         ref var next = ref _world.Resource<NextScene>();
         if (next.Path is { } path)
         {
-            next.Path = null;
-            ChangeSceneToFile(path);
+            var withLoadingScreen = next.WithLoadingScreen;
+            next = default;
+            if (withLoadingScreen)
+                LoadBehindScreen(path);
+            else
+                ChangeSceneToFile(path);
         }
 
         ref var exit = ref _world.Resource<GameExit>();
@@ -156,6 +170,14 @@ public sealed partial class SceneTree
             return;
         exit.Code = null;
         Quit(code);
+    }
+
+    private void LoadBehindScreen(string path)
+    {
+        var load = ChangeSceneToFileAsync(path);
+        var (source, title) = LoadingScreenLook;
+        if (source is not "" && Servers.Get<UiServer>() is not null) // empty: the project has none
+            LoadingScreen.Show(this, load, source, title);
     }
 
     /// <summary>The systems that finish the frame's transforms, then the transforms themselves.</summary>

@@ -61,7 +61,9 @@ It happens between the callbacks of a frame, and the last change counts.
 - An `environment` goes with its scene. One that the game set as the world's `SceneEnvironment` itself stays.
 - `Res<SceneEntities>` has the entities of the new scene. `Find` gives none, and no error, for a name that this scene does not have, so systems can run in every scene.
 - `SceneTree.CurrentScenePath` is the file. `CurrentScene` is a node, so it is null in a scene of entities.
-- The file is read at once. `ChangeSceneToFileAsync`, which reads on a worker, is for scenes of nodes only.
+- The file is read at once, and the game stands still meanwhile. `new NextScene { Path = …, WithLoadingScreen = true }` reads it on a worker behind the project's
+  [loading screen](../ui/game-ui.md#loading-screen-adr-0183), and `SceneTree.ChangeSceneToFileAsync` does without one. The old scene goes on until the new one is ready, and for good if that cannot be read.
+- A project's start scene loads that way too. The [setup](../engine/project-and-gamehost.md#a-game-of-systems) of the game runs once its entities are there, before the first system.
 
 ## Models
 

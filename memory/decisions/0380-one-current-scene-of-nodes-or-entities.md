@@ -23,4 +23,4 @@ A scene of entities could only be a project's start scene (ADR 0354), and only `
 ## Consequences
 
 - Systems have to clean up what they spawn beside the scene, or attach it.
-- Reading on a worker, behind a loading screen, is still to come for scenes of entities.
+- Reading on a worker, behind a loading screen, came with [ADR 0382](0382-scenes-of-entities-load-on-a-worker.md).

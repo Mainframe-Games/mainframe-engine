@@ -90,7 +90,7 @@ public sealed class CrashPromptScene(HostOptions host) : RenderTestGame(host)
         var info = new CrashReportInfo(_folder, report.Id, report.Kind, report.Timestamp, report.Summary);
         _prompt = CrashPrompt.Show(Tree, new CrashPromptOptions { GameName = "Forest Demo", Settings = new UserSettings(new ConfigFile()) },
             [info, info with { Folder = _folder + "-earlier" }]);
-        if (_prompt?.Layer is { } layer)
+        if (_prompt?.Screen is { } layer)
         {
             layer.ScaleMode = UiScaleMode.ReferenceResolution;
             layer.ReferenceResolution = new Vector2(960, 600);
@@ -105,7 +105,7 @@ public sealed class CrashPromptScene(HostOptions host) : RenderTestGame(host)
             Fail("The prompt did not open.");
         else if (_prompt.Report?.Summary != "NullReferenceException in PlayerController.OnPhysicsProcess")
             Fail($"The prompt shows '{_prompt.Report?.Summary}'.");
-        else if (!_prompt.IsLoaded || _prompt.Document.GetElementById("crash-send").IsNull)
+        else if (!_prompt.View.IsLoaded || _prompt.View.Document.GetElementById("crash-send").IsNull)
             Fail("The prompt's Send report button is missing.");
     }
 

@@ -45,56 +45,56 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:109
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:102
 #, csharp-format
 msgctxt "crash"
 msgid "{0} closed unexpectedly last time"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:111
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:104
 #, csharp-format
 msgid "There is {0} earlier report in the same folder."
 msgid_plural "There are {0} earlier reports in the same folder."
 msgstr[0] ""
 msgstr[1] ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:117
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:110
 msgctxt "crash"
 msgid "The graphics driver stopped responding."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:118
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:111
 msgctxt "crash"
 msgid "The game stopped without saying why (a native crash, a forced quit or a power loss)."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:119
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:112
 msgctxt "crash"
 msgid "The game stopped responding."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:142
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:135
 #, csharp-format
 msgctxt "crash"
 msgid "The folder could not be opened: {0}"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:154
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:147
 msgctxt "crash"
 msgid "The report was copied."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:190
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:183
 msgctxt "crash"
 msgid "Sending…"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:203
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:196
 msgctxt "crash"
 msgid "The report was sent. Thank you!"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:208
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:201
 #, csharp-format
 msgctxt "crash"
 msgid "The report could not be sent: {0}"

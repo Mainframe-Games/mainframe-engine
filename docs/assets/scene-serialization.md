@@ -301,6 +301,7 @@ work runs on a worker thread:
   `LoadWeight` sets the node's share of the bar. Engine helpers for loadables: `Terrain3D.BuildNow()` (chunks,
   collision, water, foliage tiles) and `TreeScatter.Rebuild(progress)` (variants, impostors, batches) build before the
   node enters the tree, and their ready then skips the build.
+- **Scenes of entities** ([docs](entity-scenes.md#changing-scenes)) load the same way. Reading one makes everything, so `Instantiating` and `Preparing` do not occur, and `SceneLoad.Scene` stays null.
 - **Progress** (`Progress`, 0–1, never back) weights the stages: loading 6 %, instantiating 4 %, preparing 55 % (split
   by `LoadWeight`, each loadable reporting through its `SceneLoadProgress.Report(fraction, stage)`), decoding 12 %,
   entering 5 %, warming up 18 %. `StageText` is the newest label of a loadable still at work, else the stage's own.

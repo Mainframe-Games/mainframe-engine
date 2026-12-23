@@ -738,11 +738,7 @@ public class GameHost : Engine
     {
         var load = _startLoad = Session.StartAsync(new SceneLoadOptions { HoldSeconds = HostOptions.LoadingHoldSeconds });
         if (load is null)
-        {
-            if (Session.StartFailed)
-                Quit(ExitCode.Error);
             return;
-        }
 
         load.Completed += l =>
         {
@@ -753,7 +749,7 @@ public class GameHost : Engine
         if (Ui is not null && source.Length > 0)
         {
             LoadingScreen = MainframeEngine.LoadingScreen.Show(Tree, load, source, Settings.Name);
-            LoadingScreen.TreeExited += () => LoadingScreen = null;
+            LoadingScreen.Closed += () => LoadingScreen = null;
         }
     }
 

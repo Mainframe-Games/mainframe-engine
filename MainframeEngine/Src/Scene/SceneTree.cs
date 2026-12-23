@@ -539,7 +539,11 @@ public sealed partial class SceneTree
                 FlushDeferredCallsMaybeGuarded(); // Godot's process: the message queue flushes before the callbacks (calls queued by ready, input)
             var processStart = System.Diagnostics.Stopwatch.GetTimestamp();
             using (EngineMarkers.Process.Auto())
+            {
                 RunProcess(processTime);
+                ProcessOverlays(processTime.DeltaTime);
+            }
+
             if (!Paused && !EditMode)
             {
                 RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
@@ -822,6 +826,12 @@ public sealed partial class SceneTree
         var paused = Paused;
         var editMode = EditMode;
         Root.BeginInput();
+
+        if (PushInputToOverlays(inputEvent))
+        {
+            Root.SetInputAsHandled();
+            return true;
+        }
 
         // Godot's _input stage for the nodes that ask for it (InputBeforeUi), then the UI, then everyone else.
         var nodes = _input.Snapshot(this);
@@ -1241,6 +1251,7 @@ public sealed partial class SceneTree
             return;
 
         ShutdownSceneLoads();
+        CloseOverlays();
         CurrentScene = null;
         _pendingScene?.Free();
         _pendingScene = null;
@@ -1288,6 +1299,7 @@ public sealed partial class SceneTree
         if (_shutDown)
             return;
         Root.PropagateLocaleChanged();
+        RetranslateOverlays();
         LocaleChanged?.Invoke();
     }
 

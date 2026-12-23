@@ -21,10 +21,10 @@ public sealed class LoadingScreenScene(HostOptions host) : RenderTestGame(host)
             Title = "Render Test",
             Stage = "Growing trees",
             Progress = ShownProgress,
-            ScaleMode = UiScaleMode.ReferenceResolution,
-            ReferenceResolution = new System.Numerics.Vector2(1920, 1080),
         };
-        Tree.Root.AddChild(_screen);
+        _screen.Screen.ScaleMode = UiScaleMode.ReferenceResolution;
+        _screen.Screen.ReferenceResolution = new System.Numerics.Vector2(1920, 1080);
+        _screen.ShowIn(Tree);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -34,7 +34,7 @@ public sealed class LoadingScreenScene(HostOptions host) : RenderTestGame(host)
         {
             if (Math.Abs(_screen.ShownProgress - ShownProgress) > 1e-3f)
                 Fail($"The bar shows {_screen.ShownProgress}, expected {ShownProgress}.");
-            if (_screen.Document is not { IsLoaded: true } document)
+            if (_screen.View is not { IsLoaded: true } document)
             {
                 Fail("The loading screen's document did not load.");
                 return;
