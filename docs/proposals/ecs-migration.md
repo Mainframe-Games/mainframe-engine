@@ -249,7 +249,7 @@ The biggest risk is a long half-migrated period with two ways to do everything; 
 **Decisions for the owner**
 
 - [ ] Approve the direction: pure ECS end state, node tree deleted in phase 7.
-- [ ] Approve in-house ECS with a Friflo fallback decided by the phase 0 spike.
+- [x] Approve in-house ECS with a Friflo fallback decided by the phase 0 spike. Decided 2026-12-23: in-house, 0.42 to 1.06 times Friflo's time on the M5 (ADR 0322).
 - [ ] Confirm the M5 targets in the goals table, or give the entity counts your next game needs.
 - [ ] Pick the first game to port at phase 6 (Crowd or MOTH).
 
