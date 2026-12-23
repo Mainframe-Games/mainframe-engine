@@ -7,8 +7,8 @@ handles, components are plain structs stored in contiguous chunks of 16 or 128 K
 describes what is built. So far that is the storage core, command buffers, change ticks, and systems with their
 schedules (phase 0, issues [#356](https://github.com/Mainframe-Games/mainframe-engine/issues/356),
 [#357](https://github.com/Mainframe-Games/mainframe-engine/issues/357) and
-[#358](https://github.com/Mainframe-Games/mainframe-engine/issues/358)); nothing in the engine uses it yet, and the node
-tree is unchanged.
+[#358](https://github.com/Mainframe-Games/mainframe-engine/issues/358)); the renderer keeps its mesh
+instances in it ([Render world](../rendering/render-world.md)); the node tree is unchanged.
 
 | Piece | Status |
 |---|---|

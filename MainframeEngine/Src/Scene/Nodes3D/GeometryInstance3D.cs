@@ -1,6 +1,7 @@
 using DrawingColor = System.Drawing.Color;
 using System.Drawing;
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -16,7 +17,15 @@ public abstract class GeometryInstance3D : VisualInstance3D
 {
     /// <summary>Replaces the material of every surface (null: each surface's own material).</summary>
     [Export]
-    public Material? MaterialOverride { get; set; }
+    public Material? MaterialOverride
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>
     /// Drawn over every surface after its own material (Godot's <c>material_overlay</c>), with its
@@ -24,7 +33,15 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// exactly on the surface; they cast no shadows and are not picked.
     /// </summary>
     [Export]
-    public Material? MaterialOverlay { get; set; }
+    public Material? MaterialOverlay
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>
     /// Level-of-detail bias (G6.4, Godot's <c>lod_bias</c>): above 1 keeps finer levels of the mesh's surfaces
@@ -32,7 +49,15 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// </summary>
     [ExportGroup("LOD")]
     [Export(Range = "0.01,128,0.01")]
-    public float LodBias { get; set; } = 1f;
+    public float LodBias
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    } = 1f;
 
     /// <summary>The coarsest level of detail any surface drew in the last prepared view (G6.4; 0 = the surfaces).</summary>
     internal int RenderLod;
@@ -43,11 +68,27 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// </summary>
     [ExportGroup("Visibility range")]
     [Export(Range = "0,100000,0.01")]
-    public float VisibilityRangeBegin { get; set; }
+    public float VisibilityRangeBegin
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>Distance from which the instance is no longer drawn (Godot's <c>visibility_range_end</c>); 0 = no upper bound.</summary>
     [Export(Range = "0,100000,0.01")]
-    public float VisibilityRangeEnd { get; set; }
+    public float VisibilityRangeEnd
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>
     /// Half the width of the fade band around <see cref="VisibilityRangeBegin"/> (Godot's <c>visibility_range_begin_margin</c>):
@@ -55,7 +96,15 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// from <c>begin + margin</c>. Ignored with <see cref="VisibilityRangeFadeMode.Disabled"/>.
     /// </summary>
     [Export(Range = "0,100000,0.01")]
-    public float VisibilityRangeBeginMargin { get; set; }
+    public float VisibilityRangeBeginMargin
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>
     /// Half the width of the fade band around <see cref="VisibilityRangeEnd"/> (Godot's <c>visibility_range_end_margin</c>):
@@ -64,14 +113,30 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// this one leaves (give both the same <see cref="CustomAabb"/> so they measure the same distance).
     /// </summary>
     [Export(Range = "0,100000,0.01")]
-    public float VisibilityRangeEndMargin { get; set; }
+    public float VisibilityRangeEndMargin
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>
     /// How the instance crosses its visibility range's ends (Godot's <c>visibility_range_fade_mode</c>; default
     /// <see cref="VisibilityRangeFadeMode.Disabled"/>, a switch in one frame).
     /// </summary>
     [Export]
-    public VisibilityRangeFadeMode VisibilityRangeFadeMode { get; set; }
+    public VisibilityRangeFadeMode VisibilityRangeFadeMode
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>
     /// True when <paramref name="distance"/> lies in [<paramref name="begin"/>, <paramref name="end"/>), a bound of 0
@@ -156,7 +221,15 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// detail use it so far cascades and the far shadow draw cheap casters.
     /// </summary>
     [Export]
-    public ShadowCasterLod ShadowCasterLod { get; set; }
+    public ShadowCasterLod ShadowCasterLod
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>
     /// How the instance takes part in baked global illumination (Godot's <c>gi_mode</c>; ADR 0170): <see cref="GIMode.Static"/>
@@ -171,7 +244,15 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// caster culling and the visibility range (Godot's <c>custom_aabb</c>); null: the computed bounds. Levels of detail
     /// share one so they switch at the same distance (ADR 0158). Not saved.
     /// </summary>
-    public Aabb? CustomAabb { get; set; }
+    public Aabb? CustomAabb
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     internal override bool IsBatched => true;
 
@@ -203,7 +284,73 @@ public abstract class GeometryInstance3D : VisualInstance3D
     internal MeshExtraPass[] GpuExtraPasses = [];
 
     /// <summary>Bumped by subclasses when their generated mesh or materials change.</summary>
-    internal int RenderStamp;
+    internal int RenderStamp
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
+
+    /// <summary>The node's entity in its world's <see cref="RenderWorld"/> (<c>default</c> outside a tree).</summary>
+    internal Entity RenderEntity;
+
+    /// <summary>The node's place, from 1, among those waiting to be read again (<see cref="RenderWorld.MarkDirty"/>); 0: up to date.</summary>
+    internal int RenderDirtyPlace;
+
+    /// <summary>
+    /// True when everything the renderer reads from the node calls <see cref="MarkRenderDirty"/> as it changes, so an
+    /// unchanged node is not asked again; false: the renderer asks it for every view.
+    /// </summary>
+    internal virtual bool ReportsRenderChanges => false;
+
+    /// <summary>Whether the class may override <see cref="IsInVisibilityRange(Vector3, in Aabb)"/>: then it is called for every view.</summary>
+    internal virtual bool MayOverrideRange => true;
+
+    /// <summary>The distances the instance draws between, for the render world (<see cref="DrawnRange"/>).</summary>
+    internal RenderRange GetRenderRange(float maxScale)
+    {
+        var (begin, end) = DrawnRange;
+        return new RenderRange { Begin = begin, End = end, LodBias = LodBias, MaxScale = maxScale };
+    }
+
+    /// <summary>Has the renderer read the node again: call it when anything it reads has changed.</summary>
+    private protected sealed override void MarkRenderDirty()
+    {
+        if (VisualWorld is { } world && RenderEntity != default)
+            world.RenderWorld.MarkDirty(this);
+    }
+
+    /// <summary>The node's GPU objects are being released: nothing may draw from its columns before they are read again.</summary>
+    internal void DropRenderColumns()
+    {
+        if (VisualWorld is not { } world || RenderEntity == default)
+            return;
+        world.RenderWorld.Instance(this).Flags = RenderInstanceFlags.None;
+        world.RenderWorld.MarkDirty(this);
+    }
+
+    private protected override void OnGlobalTransformInvalidated() => MarkRenderDirty();
+
+    private protected override void OnVisibilityInTreeChanged()
+    {
+        base.OnVisibilityInTreeChanged();
+        MarkRenderDirty();
+    }
+
+    protected override void OnEnterTree()
+    {
+        TrackGlobalTransformChanges(true);
+        base.OnEnterTree();
+    }
+
+    protected override void OnExitTree()
+    {
+        TrackGlobalTransformChanges(false);
+        base.OnExitTree();
+    }
 
     /// <summary>Last frame's model matrix for motion vectors (ADR 0163), tracked while the depth prepass draws the node.</summary>
     internal MotionHistory Motion;
@@ -258,7 +405,15 @@ public enum GIMode : byte
 public class MeshInstance3D : GeometryInstance3D
 {
     [Export]
-    public Mesh? Mesh { get; set; }
+    public Mesh? Mesh
+    {
+        get;
+        set
+        {
+            field = value;
+            MarkRenderDirty();
+        }
+    }
 
     /// <summary>The skeleton a skinned mesh follows (Godot's <c>skeleton</c>; default the parent). Ignored for static meshes.</summary>
     [Export(NodeType = typeof(Skeleton3D))]
@@ -269,6 +424,11 @@ public class MeshInstance3D : GeometryInstance3D
     public Skin? Skin { get; set; }
 
     internal override Mesh? GetRenderMesh() => Mesh;
+
+    // Every property the renderer reads marks the node; a skinned mesh follows its skeleton and is asked each frame.
+    internal override bool ReportsRenderChanges => true;
+
+    internal override bool MayOverrideRange => GetType() != typeof(MeshInstance3D);
 
     // Render-server state: the palette and posed bounds (built once per frame while the instance is drawn).
     internal SkinState? SkinPose;

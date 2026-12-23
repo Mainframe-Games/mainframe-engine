@@ -118,6 +118,9 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Scene/` — Godot-style node tree: `Node`, `SceneTree`, `Node3D`/`Node2D`, transforms, `NodePath`,
   camera/light/sky/grid nodes (`Nodes3D/`, `Nodes2D/`), input events
 - `MainframeEngine/Src/Nodes/` — drawable/network nodes: `SpineNode`, `NetworkNode` (meshes: `Scene/Nodes3D/GeometryInstance3D.cs`)
+- Render world (#361, ADR 0325, `docs/rendering/render-world.md`): `Rendering/Meshes/RenderWorld.cs`, one ECS entity per
+  `GeometryInstance3D` of a `World3D` with its model matrix, bounds and ranges in columns; `MeshRenderer.Extract` reads only
+  nodes that called `MarkRenderDirty`, so a new property the renderer reads must call it (`ReportsRenderChanges`)
 - Rendering features (G6, `docs/rendering/rendering-features.md`): mesh levels of detail (ADR 0245: `MeshLod` in
   `Rendering/Resources/Mesh.cs`, `Rendering/Meshes/LodSelection.cs`, authored `_LODn` import in
   `Resources/Import/ModelLods.cs`), forward decals (ADR 0246: `Scene/Nodes3D/Decal.cs`, `Rendering/Meshes/DecalSelection.cs`
@@ -153,8 +156,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `JobGraph` (a fixed graph replayed each frame, ADR 0321), `IJobChunk` (thread
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
   gates); navigation's async queries run on it; see `docs/engine/jobs.md`
-- `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; phase 0,
-  nothing uses it yet): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
+- `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; used by
+  the render world so far): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
   structural and refused while a query iterates), `Archetype`s of native struct-of-arrays `Chunk`s (16 KB, then 128 KB), `Query` /
   `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
   recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); per-column change ticks per

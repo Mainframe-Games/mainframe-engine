@@ -11,6 +11,7 @@ public sealed class World3D
 {
     private readonly List<VisualInstance3D> _visuals = [];
     private readonly List<GeometryInstance3D> _geometry = [];
+    private RenderWorld? _renderWorld;
     private readonly List<WorldEnvironment> _environments = [];
     private readonly List<LightProbeVolume> _probeVolumes = [];
     private readonly List<ReflectionProbe3D> _reflectionProbes = [];
@@ -50,6 +51,9 @@ public sealed class World3D
     public IReadOnlyList<GeometryInstance3D> Geometry => _geometry;
 
     internal List<GeometryInstance3D> GeometryList => _geometry;
+
+    /// <summary>What the mesh renderer keeps of <see cref="Geometry"/>: one entity per node (created with the first).</summary>
+    internal RenderWorld RenderWorld => _renderWorld ??= new RenderWorld();
 
     /// <summary>The first <see cref="WorldEnvironment"/> in the world (sky and ambient light), or null.</summary>
     public WorldEnvironment? Environment => _environments.Count > 0 ? _environments[0] : null;
@@ -163,7 +167,11 @@ public sealed class World3D
             index--;
         _visuals.Insert(index, visual);
         if (visual is GeometryInstance3D geometry)
+        {
             _geometry.Add(geometry);
+            RenderWorld.Add(geometry);
+        }
+
         if (visual is Label3D label)
             _labels.Add(label);
     }
@@ -181,6 +189,7 @@ public sealed class World3D
             {
                 _geometry[g] = _geometry[^1];
                 _geometry.RemoveAt(_geometry.Count - 1);
+                RenderWorld.Remove(geometry);
             }
         }
 

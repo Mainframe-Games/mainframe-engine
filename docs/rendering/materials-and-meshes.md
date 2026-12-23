@@ -483,7 +483,8 @@ flowchart LR
 
 ### Build (`MeshRenderer.Prepare`, once per view per frame)
 
-For every `GeometryInstance3D` in the world's `GeometryList` that is visible in the tree and has a mesh:
+For every `GeometryInstance3D` in the world that is visible in the tree and has a mesh. Steps 1 and the bounds of step 3 run
+only for instances that changed; the others are taken from the [render world](render-world.md):
 
 1. **Sync**: compare against the node's resolved references. When they differ, acquire the new `MeshGpu` and
    `MaterialGpu`s and release the old ones (reference-counted, shared across nodes). Each mesh and material is then

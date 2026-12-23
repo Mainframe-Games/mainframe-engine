@@ -20,6 +20,8 @@ public sealed class TreeLod3D : MeshInstance3D
     internal Material? BarkMaterial;
     internal Material? LeafMaterial;
 
+    internal override bool MayOverrideRange => false;
+
     internal override Material GetRenderMaterial(Mesh mesh, int surface) =>
         TreeSurfaceMaterial(MaterialOverride, mesh, surface, BarkMaterial, LeafMaterial);
 

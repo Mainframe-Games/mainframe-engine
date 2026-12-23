@@ -43,6 +43,9 @@ internal sealed class MeshGpu
     /// <summary>Dense id for draw sort keys.</summary>
     public int Id { get; }
 
+    /// <summary>Its place in the renderer's table of meshes, reused after its release.</summary>
+    public int Slot { get; init; }
+
     public int RefCount { get; set; }
 
     /// <summary>Frame of the last <see cref="Update"/> (meshes are checked once per frame).</summary>

@@ -153,6 +153,7 @@ RenderTestGame game = options.Scene switch
     "pbr" => new PbrSpheresScene(options),
     "reflection-probe" => new ReflectionProbeScene(options),
     "lod" => new LodScene(options),
+    "render-extraction" => new RenderExtractionScene(options),
     "visibility-fade" => new VisibilityFadeScene(options),
     "visibility-fade-taa" => new VisibilityFadeScene(options, taa: true),
     "texture-compression" => new TextureCompressionScene(options),
