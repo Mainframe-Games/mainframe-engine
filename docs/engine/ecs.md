@@ -319,8 +319,8 @@ sync point are dropped, and the exception is rethrown from `Run`.
 
 ### In a scene tree
 
-`tree.Schedules` holds the systems of `tree.World` and `SceneTree.Tick` runs them, so a game adds its systems once, in a node's
-`OnReady` or an autoload:
+`tree.Schedules` holds the systems of `tree.World` and `SceneTree.Tick` runs them, so a game adds its systems once: in its
+[setup](project-and-gamehost.md#a-game-of-systems), or in a node's `OnReady` or an autoload:
 
 ```csharp
 MovementSystems.AddSystems(Tree!.Schedules);
@@ -333,7 +333,25 @@ MovementSystems.AddSystems(Tree!.Schedules);
 | `PostUpdate` | after those; ends with the global transforms ([Transforms](transforms.md#propagation)) |
 | `Extract` | after `OnTransformChanged` |
 
-`Res<ScheduleTime>` has the seconds the running schedule advances by. `FixedUpdate` and `Update` stand still while the tree is
+The world has these resources from the start:
+
+| Resource | What a system does with it |
+|---|---|
+| `ScheduleTime` | `Res`: the seconds the running schedule advances by |
+| `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions), as nodes read them. "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
+| `GameExit` | `ResMut`: `Quit()` ends the game after the frame |
+
+```csharp
+[System(Schedule.FixedUpdate)]
+[With(typeof(Player))]
+static void Jump(ref BodyVelocity3D velocity, Res<InputState> input)
+{
+    if (input.Value.IsActionJustPressed("jump"))
+        velocity.Linear.Y = 5f;
+}
+```
+
+`SceneEnvironment` is one the game sets itself ([Camera and environment of entities](../rendering/camera-and-environment-of-entities.md)). `FixedUpdate` and `Update` stand still while the tree is
 paused and in edit mode. Nodes and entities share transforms: [Transforms in the ECS](transforms.md#nodes).
 
 ### Countdowns

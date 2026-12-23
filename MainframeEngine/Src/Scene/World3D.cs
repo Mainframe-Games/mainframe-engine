@@ -14,6 +14,7 @@ public sealed class World3D
     private readonly List<GeometryInstance3D> _geometry = [];
     private RenderWorld? _renderWorld;
     private readonly List<WorldEnvironment> _environments = [];
+    private SceneEnvironment? _resourceEnvironment;
     private readonly List<LightProbeVolume> _probeVolumes = [];
     private readonly List<ReflectionProbe3D> _reflectionProbes = [];
     private readonly List<IReflectionProbe> _allReflectionProbes = [];
@@ -87,6 +88,30 @@ public sealed class World3D
     public WorldEnvironment? Environment => _environments.Count > 0 ? _environments[0] : null;
 
     /// <summary>
+    /// The settings the world is rendered with: <see cref="Environment"/>'s, else, in the world of the tree's root, the
+    /// <see cref="SceneEnvironment"/> resource of <see cref="SceneTree.World"/>; null without either.
+    /// </summary>
+    public SceneEnvironment? ActiveEnvironment => Environment?.Settings ?? _resourceEnvironment;
+
+    /// <summary>Takes the environment a game of systems gave its world (null: none), and lets go of the last one.</summary>
+    internal void ShowEnvironment(SceneEnvironment? environment)
+    {
+        if (ReferenceEquals(environment, _resourceEnvironment))
+            return;
+        if (_resourceEnvironment is { } last)
+        {
+            last.World = null;
+            last.ReleaseSky();
+        }
+
+        _resourceEnvironment = environment;
+        if (environment is not null)
+            environment.World = this;
+        if (ActiveEnvironment is { } current)
+            Lights.AmbientColor = current.AmbientColor;
+    }
+
+    /// <summary>
     /// An editor preview (G8b.3, the tree inspector's wind toggle): while the world has no wind of its own
     /// (<see cref="WorldEnvironment.WindStrength"/> 0 or no environment), foliage draws in a steady breeze (strength 1,
     /// the environment's default direction and frequency). Off by default; never saved.
@@ -99,7 +124,7 @@ public sealed class World3D
     /// </summary>
     public FrameEnvironment GetFrameEnvironment(bool volumetricFog = false, bool volumetricClouds = false)
     {
-        var environment = Environment;
+        var environment = ActiveEnvironment;
         var frame = environment?.GetFrameEnvironment(volumetricFog, volumetricClouds) ?? default;
         if (!PreviewWind || frame.Wind.W > 0f)
             return frame;
@@ -263,6 +288,7 @@ public sealed class World3D
     internal void AddEnvironment(WorldEnvironment environment)
     {
         _environments.Add(environment);
+        environment.Settings.World = this;
         if (_environments.Count > 1)
             Log.Warning($"World has more than one WorldEnvironment; '{_environments[0].Name}' is used.");
         Lights.AmbientColor = Environment!.AmbientColor;
@@ -271,7 +297,8 @@ public sealed class World3D
     internal void RemoveEnvironment(WorldEnvironment environment)
     {
         _environments.Remove(environment);
-        if (Environment is { } current)
+        environment.Settings.World = null;
+        if (ActiveEnvironment is { } current)
             Lights.AmbientColor = current.AmbientColor;
     }
 }

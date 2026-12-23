@@ -51,6 +51,9 @@ public sealed class GameSession : IDisposable
     /// <summary>The scene started by <see cref="Start"/>: <c>--scene</c>, else <see cref="ProjectSettings.MainScene"/>.</summary>
     public string? StartScene => Options.Scene ?? Settings.MainScene;
 
+    /// <summary>What <see cref="Start"/> calls after the autoloads and before the start scene: a game of systems fills its world here.</summary>
+    public Action<GameSetup>? Setup { get; set; }
+
     /// <summary>The autoload nodes, in project order.</summary>
     public IReadOnlyList<Node> Autoloads => _autoloads;
 
@@ -162,8 +165,11 @@ public sealed class GameSession : IDisposable
     private static bool IsLoadError(Exception e) => e is IOException or InvalidDataException or InvalidOperationException or InvalidCastException
         or NotSupportedException or System.Text.Json.JsonException;
 
-    private void WarnNoScene() =>
-        Log.Warning($"[Project] '{Settings.Name}' has no main scene (set \"mainScene\" in {ProjectSettings.FileName} or pass --scene).");
+    private void WarnNoScene()
+    {
+        if (Setup is null)
+            Log.Warning($"[Project] '{Settings.Name}' has no main scene (set \"mainScene\" in {ProjectSettings.FileName} or pass --scene).");
+    }
 
     // What both starts do before the scene: the input map, the root's content scale, the canvas colour and the autoloads.
     private void Prepare()
@@ -184,6 +190,7 @@ public sealed class GameSession : IDisposable
             canvas.ClearColor = Settings.Rendering.CanvasClearColor;
         UserSettings?.Apply(Tree); // input overrides, volumes, window mode, frame cap, UI scale, shadows (Off still works: no visuals yet)
         AddAutoloads();
+        Setup?.Invoke(new GameSetup(Tree, Settings));
     }
 
     /// <summary>

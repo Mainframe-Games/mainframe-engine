@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Polled input for one <see cref="SceneTree"/> (<see cref="SceneTree.Input"/>; the engine's tree is also reachable
-/// through the static <see cref="Input"/>): which keys, buttons and <see cref="InputMap"/> actions are held, their
+/// through the static <see cref="Input"/>, and a system takes it as <c>Res&lt;InputState&gt;</c>): which keys, buttons and <see cref="InputMap"/> actions are held, their
 /// strengths, and whether they were pressed or released this frame. Fed by every event pushed through the tree
 /// (<see cref="SceneTree.PushInput"/>), before the UI or nodes see it, so a UI that consumes a click does not leave
 /// an action stuck.
@@ -13,7 +13,7 @@ namespace MainframeEngine;
 /// <remarks>
 /// "Just pressed" follows Godot: in <see cref="Node.OnProcess"/> it is true for the process frame after the press;
 /// in <see cref="Node.OnPhysicsProcess"/> for the first physics step after it. Queries and event handling do not
-/// allocate (the action table is rebuilt only when the <see cref="InputMap"/> changes). Main thread only.
+/// allocate (the action table is rebuilt only when the <see cref="InputMap"/> changes). Main thread only; systems may query it from the threads they run on.
 /// </remarks>
 /// <summary>How the OS cursor behaves (Godot's <c>Input.MouseMode</c>, same ordinals; ADR 0125).</summary>
 public enum MouseMode
@@ -198,7 +198,10 @@ public sealed class InputState
             if (_mouseMode == value)
                 return;
             _mouseMode = value;
-            MouseModeChanged?.Invoke(AppliedMouseMode);
+            if (_inSystems)
+                _mouseModeWaits = true;
+            else
+                MouseModeChanged?.Invoke(AppliedMouseMode);
         }
     }
 
@@ -459,6 +462,29 @@ public sealed class InputState
         EnsureBuilt();
         index = _map.IndexOf(action);
         return index >= 0;
+    }
+
+    private bool _inSystems;
+    private bool _mouseModeWaits;
+
+    /// <summary>
+    /// Systems are about to run, on any thread: takes in the changes of <see cref="Map"/>, after which the queries only read, and keeps a new
+    /// <see cref="MouseMode"/> for <see cref="EndSystems"/>, since only the main thread may change the cursor.
+    /// </summary>
+    internal void BeginSystems()
+    {
+        EnsureBuilt();
+        _inSystems = true;
+    }
+
+    /// <summary>The systems have run.</summary>
+    internal void EndSystems()
+    {
+        _inSystems = false;
+        if (!_mouseModeWaits)
+            return;
+        _mouseModeWaits = false;
+        MouseModeChanged?.Invoke(AppliedMouseMode);
     }
 
     private void EnsureBuilt()

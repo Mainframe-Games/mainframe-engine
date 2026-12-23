@@ -134,9 +134,9 @@ public sealed partial class UiServer
     private bool IsDue(UiPanel3D panel, out float distance)
     {
         distance = 0f;
-        var camera = panel.GetViewport()?.ActiveCamera3D;
+        var camera = panel.GetViewport()?.ViewCamera;
         if (camera is not null)
-            distance = Vector3.Distance(camera.GlobalPosition, panel.GlobalPosition);
+            distance = Vector3.Distance(camera.Eye, panel.GlobalPosition);
         if (panel.Target.NeedsRender || panel.ContentChanged)
             return true;
         if (panel.IsEditorPanel)
@@ -152,7 +152,7 @@ public sealed partial class UiServer
                     return true;
                 if (panel.MaxUpdateDistance > 0f && distance > panel.MaxUpdateDistance)
                     return false;
-                return camera.GetFrustum().Intersects(panel.WorldBounds());
+                return camera.ViewFrustum().Intersects(panel.WorldBounds());
             default:
                 return false;
         }
@@ -275,7 +275,7 @@ public sealed partial class UiServer
     private bool TryPointerRay(UiPanel3D panel, bool mouseRaw, out Vector3 origin, out Vector3 direction)
     {
         origin = direction = default;
-        if (panel.GetViewport() is not { } viewport || viewport.ActiveCamera3D is not { } camera)
+        if (panel.GetViewport() is not { } viewport || viewport.ViewCamera is not { } camera)
             return false;
         Vector2 pixel;
         switch (panel.InputMode)
@@ -290,8 +290,7 @@ public sealed partial class UiServer
                 return false;
         }
 
-        origin = camera.ProjectRayOrigin(pixel);
-        direction = camera.ProjectRayNormal(pixel);
+        (origin, direction) = camera.RayThrough(pixel);
         return true;
     }
 

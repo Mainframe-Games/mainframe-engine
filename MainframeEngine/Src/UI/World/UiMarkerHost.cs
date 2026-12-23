@@ -121,18 +121,18 @@ public class UiMarkerHost : UiDocument
         base.PrepareFrame();
         if (_model is null || Layer?.Context is not { } context || Tree is not { } tree)
             return;
-        var camera = Camera.IsEmpty ? GetViewport()?.ActiveCamera3D : GetNodeOrNull<Camera3D>(Camera);
+        var camera = Camera.IsEmpty ? GetViewport()?.ViewCamera : GetNodeOrNull<Camera3D>(Camera);
         Update(tree, camera, new Vector2(context.Width, context.Height), context.DensityIndependentPixelRatio, tree.ProcessDeltaTime);
     }
 
     /// <summary>One frame of projection for a layer of <paramref name="layerSize"/> pixels (also called by tests).</summary>
-    internal void Update(SceneTree tree, Camera3D? camera, Vector2 layerSize, float dpRatio, float delta)
+    internal void Update(SceneTree tree, IViewCamera? camera, Vector2 layerSize, float dpRatio, float delta)
     {
         _markers.Clear();
         _sinceRefresh += delta;
         _stamp++;
         var all = tree.GetNodesInGroup(UiMarker3D.Group);
-        if (camera is null || !camera.IsInsideTree)
+        if (camera?.Viewport is null)
         {
             for (var i = 0; i < all.Count; i++)
                 if (all[i] is UiMarker3D hidden && Owns(hidden, camera))
@@ -147,7 +147,7 @@ public class UiMarkerHost : UiDocument
             return;
         }
 
-        var viewportSize = camera.GetViewport()?.Size ?? layerSize;
+        var viewportSize = camera.Viewport.Size;
         if (!(viewportSize.X > 0 && viewportSize.Y > 0))
             viewportSize = layerSize;
         var render = camera.SyncRenderCamera(viewportSize.X / viewportSize.Y);
@@ -156,7 +156,7 @@ public class UiMarkerHost : UiDocument
         var forward = render.Forward;
         var toLayer = layerSize / viewportSize;
         var center = layerSize * 0.5f;
-        var space = camera.GetWorld3D()?.DirectSpaceState;
+        var space = camera.Viewport.World3D.DirectSpaceState;
 
         for (var i = 0; i < all.Count; i++)
             if (all[i] is UiMarker3D marker && Owns(marker, camera) && marker.IsVisibleInTree())
@@ -323,11 +323,11 @@ public class UiMarkerHost : UiDocument
     }
 
     // Unclaimed markers belong to the first host whose camera shares their viewport.
-    private bool Owns(UiMarker3D marker, Camera3D? camera)
+    private bool Owns(UiMarker3D marker, IViewCamera? camera)
     {
         if (!marker.Host.IsEmpty)
             return ReferenceEquals(marker.GetNodeOrNull(marker.Host), this);
-        var viewport = camera?.GetViewport() ?? GetViewport();
+        var viewport = camera?.Viewport ?? GetViewport();
         if (!ReferenceEquals(marker.GetViewport(), viewport))
             return false;
         var hosts = Tree!.GetNodesInGroup(HostGroup);

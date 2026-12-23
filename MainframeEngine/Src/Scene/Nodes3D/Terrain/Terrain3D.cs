@@ -496,8 +496,8 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
         Vector3 camera;
         if (viewport.CameraOverride is { } overrideCamera)
             camera = overrideCamera.Position;
-        else if (viewport.ActiveCamera3D is { } active)
-            camera = active.GlobalPosition;
+        else if (viewport.ViewCamera is { } active)
+            camera = active.Eye;
         else
             return;
         UpdateLods(camera - GlobalPosition);

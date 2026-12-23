@@ -170,7 +170,13 @@ public class SceneViewport : Node
     /// </summary>
     public Camera3D? ActiveCamera3D { get; private set; }
 
-    /// <summary>The active 2D camera (used when there is no <see cref="ActiveCamera3D"/>).</summary>
+    /// <summary>The camera of an entity (<see cref="Ecs.CameraView"/>), used when there is no <see cref="ActiveCamera3D"/>; the root viewport's only.</summary>
+    internal EntityCamera? EntityCamera { get; set; }
+
+    /// <summary>What the 3D world is seen through: <see cref="ActiveCamera3D"/>, else the camera of an entity.</summary>
+    internal IViewCamera? ViewCamera => ActiveCamera3D as IViewCamera ?? EntityCamera;
+
+    /// <summary>The active 2D camera (used when there is no 3D camera).</summary>
     public Camera2D? ActiveCamera2D { get; private set; }
 
     /// <summary>True once a node handled the event being routed by <see cref="SceneTree.PushInput"/>.</summary>
