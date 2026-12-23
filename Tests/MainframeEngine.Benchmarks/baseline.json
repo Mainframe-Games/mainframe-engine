@@ -79,6 +79,21 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "CellCullBenchmarks.Cull100k",
+      "MeanNs": 77005.615,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "CellCullBenchmarks.Cull100kMoving",
+      "MeanNs": 231061.687,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "CellCullBenchmarks.CullShadowPass100k",
+      "MeanNs": 49044.652,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "ContentLoadBenchmarks.SceneText([Source=Encrypted])",
       "MeanNs": 135866.564,
       "AllocatedBytes": 1019843

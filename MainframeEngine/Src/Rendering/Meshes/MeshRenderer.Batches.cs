@@ -216,16 +216,24 @@ internal sealed unsafe partial class MeshRenderer
     // Updates each mesh in use once per frame, and has the instances of a changed one read again.
     private void CheckMeshes(RenderWorld render, ulong frame)
     {
-        if (_usedMeshes.Length < _meshTable.Count)
-            _usedMeshes = new byte[Math.Max(_meshTable.Count, _usedMeshes.Length * 2)];
-        Culling.FindMeshes(render, _usedMeshes);
-        for (var slot = 0; slot < _meshTable.Count; slot++)
+        if (render.MeshesVersion != render.Version)
         {
-            if (_usedMeshes[slot] == 0)
-                continue;
-            _usedMeshes[slot] = 0;
-            UpdateMesh(_meshTable[slot]!, frame);
+            if (_usedMeshes.Length < _meshTable.Count)
+                _usedMeshes = new byte[Math.Max(_meshTable.Count, _usedMeshes.Length * 2)];
+            Culling.FindMeshes(render, _usedMeshes);
+            render.MeshesVersion = render.Version;
+            render.Meshes.Clear();
+            for (var slot = 0; slot < _meshTable.Count; slot++)
+            {
+                if (_usedMeshes[slot] == 0)
+                    continue;
+                _usedMeshes[slot] = 0;
+                render.Meshes.Add(slot);
+            }
         }
+
+        foreach (var slot in render.Meshes)
+            UpdateMesh(_meshTable[slot]!, frame);
 
         if (render.SeenMeshChanges == _meshChanges)
             return;
@@ -259,11 +267,6 @@ internal sealed unsafe partial class MeshRenderer
         Stats.OutOfRange += Culling.OutOfRange;
         view.CasterBounds = Culling.CasterBounds;
         view.CasterCount = Culling.CasterCount;
-        if (lens.CollectCasters)
-        {
-            view.CasterWorldVersion = render.Version;
-            Culling.CopyCasterBounds(ref view.CasterSlices);
-        }
 
         var batches = Culling.Batches;
         foreach (ref var batch in batches)
@@ -350,7 +353,7 @@ internal sealed unsafe partial class MeshRenderer
         if (view.CasterCount == 0 || view.World is not { } render)
             return false;
         do
-            Culling.CullCasters(render, view.Lens, pass, view.CasterWorldVersion == render.Version ? view.CasterSlices : null);
+            Culling.CullCasters(render, view.Lens, pass);
         while (PrepareTouchedSets());
 
         var batches = Culling.Batches;

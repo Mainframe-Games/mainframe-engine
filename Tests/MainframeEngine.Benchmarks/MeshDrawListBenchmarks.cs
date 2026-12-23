@@ -26,7 +26,6 @@ public unsafe class MeshDrawListBenchmarks
     private readonly DrawList<int> _transparent = new(Few);
     private readonly Matrix4x4[] _models = new Matrix4x4[Few];
     private readonly Aabb _bounds = new BoxMesh().Bounds;
-    private Aabb[] _slices = [];
     private CullLens _part, _all;
     private ShadowPass _pass;
     private Vector3 _forward;
@@ -53,6 +52,7 @@ public unsafe class MeshDrawListBenchmarks
                 _models[i] = Matrix4x4.CreateTranslation(i % 100 - 50, 0, i / 100 - 50);
         }
 
+        _world.MoveToAreas();
         _part = Lens(new Vector3(0, 30, 60));
         _all = Lens(new Vector3(0, 300, 300));
         var view = Matrix4x4.CreateLookAt(_part.CameraPosition, Vector3.Zero, Vector3.UnitY);
@@ -104,7 +104,6 @@ public unsafe class MeshDrawListBenchmarks
     private int Cull(in CullLens lens)
     {
         _culling.CullView(_world, lens);
-        _culling.CopyCasterBounds(ref _slices);
         var count = _culling.Assign();
         fixed (PlacedInstance* target = _placed)
             _culling.PlaceView(target, null);
@@ -116,7 +115,7 @@ public unsafe class MeshDrawListBenchmarks
     [Benchmark(Description = "Cull and batch a shadow pass, 100k")]
     public int CullShadowPass()
     {
-        _culling.CullCasters(_world, _part, _pass, _slices);
+        _culling.CullCasters(_world, _part, _pass);
         for (var i = 0; i < _culling.Batches.Length; i++)
             if (_culling.Batches[i].Count > 0)
                 _culling.Order(i, (ulong)i);

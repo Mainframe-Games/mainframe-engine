@@ -116,7 +116,8 @@ internal sealed class ArchetypeEdge(Archetype target, RowCopies copies)
 
 /// <summary>
 /// Every entity with exactly one set of component types, stored in <see cref="Chunk"/>s. All chunks but the last are
-/// full: a removed row is filled from the last row of the last chunk.
+/// full: a removed row is filled from the last row of the last chunk. Entities that <see cref="World.SetGroup"/> puts in a
+/// group have an archetype object of their own, with the same components, so their chunks hold that group only.
 /// </summary>
 internal sealed class Archetype
 {
@@ -149,6 +150,18 @@ internal sealed class Archetype
     public int ChunkCount;
     public int EntityCount;
 
+    /// <summary>The archetype of the entities with these components outside any group; itself for that one.</summary>
+    public readonly Archetype Ungrouped;
+
+    /// <summary>The group its entities are in, when <see cref="IsGroup"/>.</summary>
+    public long Group;
+
+    /// <summary>The groups of this archetype that have entities, and archetype objects whose group emptied, for the next one.</summary>
+    public Dictionary<long, Archetype>? Groups;
+    public Stack<Archetype>? EmptyGroups;
+
+    public bool IsGroup => !ReferenceEquals(Ungrouped, this);
+
     private readonly int[] _columnById;
     private ArchetypeEdge?[] _withAdded = [];
     private ArchetypeEdge?[] _withRemoved = [];
@@ -156,6 +169,7 @@ internal sealed class Archetype
     public Archetype(World world, ReadOnlySpan<int> sortedIds, ulong hash)
     {
         World = world;
+        Ungrouped = this;
         Ids = sortedIds.ToArray();
         Hash = hash;
         Sizes = new int[Ids.Length];
@@ -185,6 +199,21 @@ internal sealed class Archetype
         // Columns of a large chunk start on a cache line, which costs it next to nothing.
         Large = Layout(Chunk.LargeBytes, bytesPerEntity, Chunk.MemoryAlignment);
         RowCopies = new RowCopies(this, this);
+    }
+
+    /// <summary>An archetype for a group of <paramref name="ungrouped"/>'s entities.</summary>
+    public Archetype(Archetype ungrouped)
+    {
+        World = ungrouped.World;
+        Ungrouped = ungrouped;
+        Ids = ungrouped.Ids;
+        Hash = ungrouped.Hash;
+        Sizes = ungrouped.Sizes;
+        Mask = ungrouped.Mask;
+        Small = ungrouped.Small;
+        Large = ungrouped.Large;
+        RowCopies = ungrouped.RowCopies;
+        _columnById = ungrouped._columnById;
     }
 
     /// <summary>The column of component <paramref name="id"/>, or -1 when the archetype does not have it.</summary>
