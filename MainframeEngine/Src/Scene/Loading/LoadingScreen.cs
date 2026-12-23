@@ -1,3 +1,4 @@
+using System.Globalization;
 using MainframeEngine.UI.Rml;
 
 namespace MainframeEngine;
@@ -5,7 +6,7 @@ namespace MainframeEngine;
 /// <summary>
 /// The loading screen (ADR 0183): an RmlUi document drawn over everything while a <see cref="SceneLoad"/> runs, showing
 /// the game's name, a progress bar driven by the load's real progress and its stage label, then fading out into the
-/// scene and freeing itself. <see cref="GameHost"/> shows one for the start scene (the project's <c>loading.screen</c>,
+/// scene and closing itself. <see cref="GameHost"/> shows one for the start scene (the project's <c>loading.screen</c>,
 /// else <see cref="DefaultSource"/>, the engine's branded one); games can show one for any
 /// <see cref="SceneTree.ChangeSceneToFileAsync"/> with <see cref="Show"/>.
 /// </summary>
@@ -21,7 +22,7 @@ namespace MainframeEngine;
 /// until the screen has faded out, so hosts start counting frames once the game is visible.
 /// </para>
 /// </remarks>
-public class LoadingScreen : UiLayer
+public sealed class LoadingScreen : UiOverlay
 {
     /// <summary>The engine's loading screen (Mainframe brand).</summary>
     public const string DefaultSource = "Assets/UI/loading/loading.rml";
@@ -29,32 +30,25 @@ public class LoadingScreen : UiLayer
     /// <summary>The layer it draws on: above game UI layers.</summary>
     public const int DefaultLayer = 10_000;
 
-    private UiDocument? _document;
     private RmlDataModel? _model;
     private float _shown;
     private int _percent = -1;
     private string _stage = "";
     private string _title = "";
     private float _fade = -1f; // < 0: not fading; else seconds into the fade
-    private bool _registered;
 
-    public LoadingScreen()
+    /// <summary>A screen that is still to be shown.</summary>
+    /// <param name="source">The document (<c>.rml</c>); null for <see cref="DefaultSource"/>.</param>
+    public LoadingScreen(string? source = null) : base("LoadingScreen", string.IsNullOrEmpty(source) ? DefaultSource : source, DefaultLayer)
     {
-        Name = "LoadingScreen";
-        Layer = DefaultLayer;
-        ProcessMode = ProcessMode.Always;
+        View.Modal = true;
+        View.AutoFocus = false;
     }
 
-    /// <summary>The document (<c>.rml</c>); default <see cref="DefaultSource"/>.</summary>
-    [Export]
-    public string Source { get; set; } = DefaultSource;
-
     /// <summary>The name shown (the game's).</summary>
-    [Export]
     public string Title { get; set; } = "";
 
     /// <summary>Seconds the screen takes to fade out once the load completes (0: it disappears at once).</summary>
-    [Export(Range = "0,3,0.05")]
     public float FadeSeconds { get; set; } = 0.45f;
 
     /// <summary>The load it follows; without one, <see cref="Progress"/> and <see cref="Stage"/> are shown as set (tests, previews).</summary>
@@ -73,7 +67,7 @@ public class LoadingScreen : UiLayer
     public bool IsFading => _fade >= 0f;
 
     /// <summary>
-    /// Starts fading out now (then the screen frees itself): for a screen without a <see cref="Load"/>, whose game decides
+    /// Starts fading out now (then the screen closes itself): for a screen without a <see cref="Load"/>, whose game decides
     /// when it is done. A screen following a load fades by itself once the load completes.
     /// </summary>
     public void FadeOut()
@@ -82,60 +76,42 @@ public class LoadingScreen : UiLayer
             BeginFade();
     }
 
-    /// <summary>The loaded document (null before it loads).</summary>
-    public UiDocument? Document => _document;
-
-    /// <summary>Adds a loading screen for <paramref name="load"/> under <paramref name="tree"/>'s root and returns it.</summary>
+    /// <summary>Shows a loading screen for <paramref name="load"/> in <paramref name="tree"/> and returns it.</summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="load">The load it follows.</param>
+    /// <param name="source">The document; null or empty for <see cref="DefaultSource"/>.</param>
+    /// <param name="title">The name shown.</param>
     public static LoadingScreen Show(SceneTree tree, SceneLoad load, string? source = null, string? title = null)
     {
-        ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(load);
-        var screen = new LoadingScreen { Load = load, Source = string.IsNullOrEmpty(source) ? DefaultSource : source, Title = title ?? "" };
-        tree.Root.AddChild(screen);
+        var screen = new LoadingScreen(source) { Load = load, Title = title ?? "" };
+        screen.ShowIn(tree);
         return screen;
     }
 
-    protected override void OnEnterTree()
-    {
-        base.OnEnterTree();
-        if (Tree is { } tree && !_registered)
-        {
-            tree.AddLoadingScreen();
-            _registered = true;
-        }
-    }
+    /// <summary>Shows it in <paramref name="tree"/>, once.</summary>
+    /// <param name="tree">The tree.</param>
+    public void ShowIn(SceneTree tree) => Present(tree);
 
-    protected override void OnExitTree()
+    private protected override void OnOpened(SceneTree tree)
     {
-        if (_registered)
-        {
-            Tree?.RemoveLoadingScreen();
-            _registered = false;
-        }
-
-        base.OnExitTree();
-    }
-
-    protected override void OnReady()
-    {
-        base.OnReady();
-        _document = new UiDocument { Name = "Document", Source = Source, Modal = true, AutoFocus = false };
-        AddChild(_document);
+        tree.AddLoadingScreen();
         _title = Title;
         Read(out var progress, out _stage);
         _shown = progress;
         _percent = Percent(_shown);
-        if (Context is not null)
-            _model = _document.CreateDataModel("loading")
-                .Bind("title", this, static s => s._title)
-                .Bind("stage", this, static s => s._stage)
-                .Bind("progress", this, static s => s._shown)
-                .Bind("percent", this, static s => s._percent);
+        _model = CreateModel("loading")?
+            .Bind("title", this, static s => s._title)
+            .Bind("stage", this, static s => s._stage)
+            .Bind("progress", this, static s => s._shown)
+            .Bind("percent", this, static s => s._percent);
     }
 
-    protected override void OnProcess(in GameTime gameTime)
+    private protected override void OnClosed(SceneTree tree) => tree.RemoveLoadingScreen();
+
+    internal override void Process(float delta)
     {
-        var delta = Math.Max(0f, gameTime.DeltaTime);
+        delta = Math.Max(0f, delta);
         Read(out var target, out var stage);
         var done = Load is { IsCompleted: true };
         if (done && Load!.IsDone)
@@ -191,17 +167,16 @@ public class LoadingScreen : UiLayer
     private void BeginFade()
     {
         _fade = 0f;
-        if (_document is { } document)
-            document.Modal = false; // the game gets input while the screen fades
+        View.Modal = false; // the game gets input while the screen fades
     }
 
     private void AdvanceFade(float delta)
     {
         _fade += delta;
         var alpha = FadeSeconds <= 0f ? 0f : 1f - Math.Clamp(_fade / FadeSeconds, 0f, 1f);
-        if (_document is { IsLoaded: true } document)
-            document.Document.AsElement().SetProperty("opacity", alpha.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
-        if (alpha <= 0f && !IsQueuedForDeletion)
-            QueueFree();
+        if (View.IsLoaded)
+            View.Document.AsElement().SetProperty("opacity", alpha.ToString("0.###", CultureInfo.InvariantCulture));
+        if (alpha <= 0f)
+            End();
     }
 }
