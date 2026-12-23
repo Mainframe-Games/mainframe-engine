@@ -210,6 +210,42 @@ public sealed class NodeSceneConverterTests : IDisposable
         root.GetNode<MeshInstance3D>("Body").Skeleton = "../Bones"; // gone: a mesh at its bind pose, as the node
         Assert.NotNull(NodeSceneConverter.Convert(root, out _));
     }
+
+    [Fact]
+    public void AnAnimationPlayerBecomesAnAnimatorWithItsTargets()
+    {
+        var root = new Node3D { Name = "Hero" };
+        var player = new AnimationPlayer { Name = "Player", Autoplay = "open", SpeedScale = 2f, PlaybackDefaultBlendTime = 0.2f, RootMotionTrack = "Bones", CallbackModeProcess = AnimationCallbackMode.Physics };
+        root.AddChild(player); // before what it moves
+        var skeleton = new Skeleton3D { Name = "Bones" };
+        skeleton.AddBone("Hip", -1, Transform3D.Identity);
+        root.AddChild(skeleton);
+        root.AddChild(new Node3D { Name = "Lid" });
+        var open = new MainframeEngine.Animation { Length = 1f };
+        open.AddTrack(new Position3DTrack { Path = "Bones", Bone = "Hip", Times = [0, 1], Values = [Vector3.Zero, Vector3.UnitY] });
+        open.AddTrack(new Position3DTrack { Path = "Lid", Times = [0, 1], Values = [Vector3.Zero, Vector3.UnitX] });
+        var library = new AnimationLibrary();
+        library.Add("open", open);
+        player.AddAnimationLibrary("", library);
+        var moves = new AnimationLibrary();
+        moves.Add("roll", new MainframeEngine.Animation { Length = 1f });
+        player.AddAnimationLibrary("moves", moves);
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var hero = scene!.Spawn(world);
+        var animator = world.Read<Animator>(hero["Player"]);
+        Assert.Equal(hero["Bones"], animator.Skeleton);
+        Assert.Equal(("open", 2f, 0.2f, true, "Hip"), (animator.Clip.Value, animator.Speed, animator.Blend, animator.FixedStep, animator.RootBone.Value));
+        Assert.Same(open, animator.Library.Value!.Get("open"));
+        Assert.NotNull(animator.Library.Value.Get("moves/roll"));
+        Assert.Equal(new AnimationTarget(hero["Player"], "Lid"), world.Read<AnimationTarget>(hero["Lid"]));
+
+        open.AddTrack(new ValueTrack { Path = "Lid:Visible" });
+        Assert.Null(NodeSceneConverter.Convert(root, out problems));
+        Assert.Contains("ValueTrack", Assert.Single(problems), StringComparison.Ordinal);
+    }
 }
 
 /// <summary>A game's node with a component to become.</summary>

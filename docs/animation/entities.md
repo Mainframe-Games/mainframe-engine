@@ -45,6 +45,57 @@ private static void Nod(Entity entity, in Nodding nodding, Res<Skeletons> skelet
 - The pose starts at the rests, stays as it is until somebody writes it, and is gone with the entity. A copy of the entity starts at the rests.
 - Where the bones are is worked out at the end of `Schedule.PostUpdate`, on the job workers, just before the transforms. So what stands on a bone, and everything below it, is right in the same frame.
 
+## Clips
+
+An `Animator` plays the clips of an `AnimationLibrary`, those that an `AnimationPlayer` plays, on the skeleton of its entity
+([ADR 0356](../../memory/decisions/0356-animators-play-the-clip-a-component-names.md)):
+
+```csharp
+world.Spawn(new LocalTransform(position), default(GlobalTransform), new Skeleton(bones), new Animator(clips, "idle") { Blend = 0.2f });
+
+[System]
+private static void Move(ref Animator animator, in BodyVelocity3D velocity) =>
+    animator.Clip = velocity.Linear.LengthSquared() > 0.1f ? s_walk : s_idle; // another name starts that clip; the same one goes on
+
+private static readonly StringName s_walk = "walk", s_idle = "idle";
+```
+
+| | |
+|---|---|
+| `Clip`, `Blend` | What plays. Writing another name starts it, over a crossfade of `Blend` seconds; one that starts during a crossfade goes from the mix as it is |
+| `Speed`, `Paused` | A negative speed plays backwards. A paused one leaves the bones to others |
+| `Next` | The clip to go on with when one that does not loop has ended |
+| `Play`, `Restart`, `Seek` | `Play` sets the above in one call. A clip at its end starts again with `Play` or `Restart` |
+| `Position`, `Finished` | Where it is |
+| `RootBone` | The bone whose movement along the ground and turning are not in the pose but in `RootPosition` and `RootYaw`, for a system to move the entity with. `RootVertical` takes the height too |
+| `FixedStep` | Goes on in each fixed step, before `Schedule.FixedUpdate`. For root motion that moves a body |
+| `Skeleton` | Another entity whose bones it moves. One animator per skeleton |
+
+- Animators go on just before `Schedule.PostUpdate`: `Update` picks the clip, `PostUpdate` can change the pose that came out. They stand still while the tree is paused.
+- A clip shows its first frame in the frame it starts in.
+- Each works on its own on the job workers, so a crowd costs the same per character however it is spread.
+
+**Events** come as events of the world, in the order of the entities: `ClipEvent` for each key of an `EventTrack` that was passed (not of a clip that is on its way out), `ClipFinished` when a clip that does not loop has ended.
+
+```csharp
+[System(Schedule.PostUpdate)]
+private static void Step(EventReader<ClipEvent> events, Commands commands)
+{
+    foreach (ref readonly var e in events)
+        if (e.Name == s_step) …
+}
+```
+
+**Tracks without a bone** move an entity with an `AnimationTarget`: the lid of a chest, the wheels of a cart. It names the animator's entity and the track's path, and the clip writes its `LocalTransform`.
+
+```csharp
+world.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform), new Parent(chest), new AnimationTarget(chest, "Lid"));
+```
+
+Value, bezier, method and audio tracks need a node to set things on, so an animator leaves them out and says so once. Have a system read `ClipEvent` or `Position` instead.
+
+A library can hold others: with one named `moves` in `AnimationLibrary.Libraries`, its clip `roll` is `moves/roll`.
+
 ## Drawing
 
 A skinned mesh is bent on the GPU before the frame's passes, like that of a node ([skinning](animation.md)). Its shadow, its motion vectors, its outline and picking all see the pose, and it is culled by the bounds of the pose.
@@ -56,13 +107,15 @@ A skinned mesh is bent on the GPU before the frame's passes, like that of a node
 ## In scene files
 
 All of it can be in a [scene of entities](../assets/entity-scenes.md). The `Rig` is a resource like others; bone names are text. `mfe scene upgrade` turns `Skeleton3D`, skinned `MeshInstance3D`s and `BoneAttachment3D` into these components.
+An `AnimationPlayer` becomes an entity with an `Animator`, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. Tracks that an animator does not play, and `BlendTimes`, are reported.
 
 ## Tests
 
 `SkeletonEntityTests.cs` (poses, attachments, 0 B with workers), `EntityMeshesTests.ASkinnedMeshIsBoundedByItsPose`, and the render tests `EntityLightingTests` with `skinned-crowd`: the picture, the motion TAA follows and the
-allocations of twelve characters, compared with the nodes'.
+allocations of twelve characters, compared with the nodes'. `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
 
 ## Known limits
 
-- Clips, IK and procedural walking are still for nodes: only code moves the bones of an entity so far.
+- IK and procedural walking are still for nodes.
+- An animator plays one clip, or two during a crossfade; there are no layers and no blend trees, as in an `AnimationPlayer`.
 - A model file (`.glb`) does not load as entities yet.

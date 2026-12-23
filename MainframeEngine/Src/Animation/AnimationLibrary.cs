@@ -12,6 +12,13 @@ public sealed class AnimationLibrary : Resource
     [Export]
     public List<Animation> Animations { get; set; } = [];
 
+    /// <summary>
+    /// Libraries inside this one, by their <see cref="Resource.ResourceName"/>: <c>roll</c> of the one named <c>moves</c> is <c>moves/roll</c> here. For an
+    /// <see cref="Ecs.Animator"/>, which has one library.
+    /// </summary>
+    [Export]
+    public List<AnimationLibrary> Libraries { get; set; } = [];
+
     /// <summary>The animation named <paramref name="name"/>, or null.</summary>
     public Animation? Get(ReadOnlySpan<char> name)
     {
@@ -19,6 +26,12 @@ public sealed class AnimationLibrary : Resource
         for (var i = 0; i < animations.Count; i++)
             if (animations[i] is { } animation && name.SequenceEqual(animation.ResourceName))
                 return animation;
+        var slash = name.IndexOf('/');
+        if (slash <= 0)
+            return null;
+        foreach (var library in Libraries)
+            if (library is not null && name[..slash].SequenceEqual(library.ResourceName))
+                return library.Get(name[(slash + 1)..]);
         return null;
     }
 
