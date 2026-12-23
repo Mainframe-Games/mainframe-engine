@@ -232,7 +232,7 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
         if (view.CasterCount > 0)
         {
             var culling = meshes.Culling;
-            culling.CullCasters(view.World!, view.Lens, pass, view.CasterWorldVersion == view.World!.Version ? view.CasterSlices : null);
+            culling.CullCasters(view.World!, view.Lens, pass);
             for (var i = 0; i < culling.Batches.Length; i++)
                 if (culling.Batches[i].Count > 0)
                     culling.Order(i, Key(meshes, culling.Batches[i]));

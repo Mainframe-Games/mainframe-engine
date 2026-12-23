@@ -49,6 +49,10 @@ public struct WorldPosition { public WorldCell Cell; public Vector3 Offset; } //
 
 Culling wants tight chunk bounds, so render chunks, unlike main-world ones, hold entities of one cell only.
 
+**Built** ([Areas](../rendering/render-world.md#areas), #441), with a key of two axes, blocks of 8 × 8 cells that split when they fill
+up, and bounds in world coordinates: the render world's floats have the range of the scene tree's, so a cell of its own per chunk
+waits until transforms come from the main world.
+
 - The render world's archetypes gain an optional **group key** (an `int3`): a row goes to a chunk with its key. `Extract`
   moves a row when its entity's cell changed. A render row is small and most of them never move.
 - Each render chunk keeps its cell and its bounds relative to that cell. Culling tests the bounds, then the rows.

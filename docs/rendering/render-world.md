@@ -38,8 +38,28 @@ flowchart LR
   `IsInVisibilityRange` is called for every view, because it may be overridden.
 - **Nodes without anything to draw yet** (no mesh, an empty mesh, a load that is still pacing its GPU uploads) stay on the list.
 
-All instances share one archetype, so rows keep the order in which nodes entered the tree, and a view draws the same
-instances as when every node is asked.
+A view draws the same instances as when every node is asked, in another order.
+
+## Areas
+
+Instances near each other share chunks, so culling can skip a whole chunk by the bounds its rows have in common (issue
+[#441](https://github.com/Mainframe-Games/mainframe-engine/issues/441), ADR 0331).
+
+```mermaid
+flowchart LR
+    B["Block, 512 m<br/>up to 1,024 instances"] -->|more| C["Its cells, 64 m each"]
+    W["Wider than 64 m"] --> G["One group for the world"]
+```
+
+- **An area is a block of 512 m along X and Z**, all heights together. When a block gets more than 1,024 instances it splits into its
+  64 cells of 64 m, until it is empty again. A thinly filled world would otherwise have a 16 KB chunk for every few props.
+- **An instance changes its area when it is 8 m past the border**, so one that moves to and fro on a border stays put.
+- **Rows move once per frame**, before the first view, because views refer to rows. What changes its area later in the frame is moved in
+  the next one; until then its chunk only has larger bounds.
+- **Instances wider than a cell** (terrain-sized meshes) are in one group and tested by row: their bounds would spoil an area's.
+- **Nodes that are asked every frame** (skinned meshes, sprites) and those with nothing to draw yet are in no area.
+
+Areas are groups of the [ECS](../engine/ecs.md#how-it-works): entities with the same components in chunks of their own.
 
 ## Culling
 
@@ -57,8 +77,13 @@ flowchart LR
 - **A set** (`RenderSet`) is a mesh with the materials it is drawn with, found by content: 100,000 boxes in four materials are
   four sets. **A batch** is one draw of a set (a surface, a next pass, an overlay) at one level of detail. One batch is one
   entry in the draw list, however many instances it has, so sorting and recording cost the same for ten as for ten thousand.
+- **Chunks are tested before rows.** Each knows the bounds of its drawn instances and of its casters, how many there are, their
+  furthest visibility range and which sets cast (`RenderChunk`). The worker that meets a chunk reads its rows again only when one
+  changed. A chunk out of view or out of range is then one test, and still counts in the statistics and the casters' bounds.
+- **What makes a chunk go by row:** an instance whose node must be asked (a game's class that may override
+  `IsInVisibilityRange`), one that casts from beyond its range, or, out of view, any with a range.
 - **Each shadow pass reads the rows itself**, with its own frustum and the view's levels of detail, instead of filtering a list of
-  every caster. A slice whose casters all lie outside the pass is skipped.
+  every caster. A chunk whose casters all lie outside the pass is skipped.
 - **A set's materials are prepared once a view or a pass needs it.** When that changes what culling was told (a material became
   see-through), the cull runs again.
 - **The result does not depend on the number of workers.** Slices are the same whatever runs them and are added up in order. A
@@ -120,7 +145,9 @@ The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
 
 - `RenderExtractionTests.RenderExtractionMatchesNodePath` (render tests): 300 instances of every kind, 12 random changes a frame
   for 240 frames; the instances drawn in the view and in four shadow passes compared every frame.
-- `RenderCullingTests` (unit tests): 9,000 rows on 0, 1, 3 and 7 workers against a plain loop, and the same places on any number.
+- `RenderCullingTests` (unit tests): 9,000 rows on 0, 1, 3 and 7 workers against a plain loop, and the same places on any number;
+  again in a 1.2 km world with areas, while instances move and leave.
+- `CellCullBenchmarks`: 100,000 instances in 1,600 cells: a view, a shadow pass, and a view after 1,000 moved, 0 B.
 - `MeshDrawListBenchmarks`: a view, a shadow pass and writing the instances of 100,000 rows, 0 B.
 - `InstanceWriterTests` (unit tests): 10,000 instances in runs of 1 to 5,001 on 0, 3 and 7 workers, and what counts as motion.
-- `RenderWorldTests` (unit tests): order, reuse of places, what marks a node, leaving the tree while changed.
+- `RenderWorldTests` (unit tests): order, which instances share chunks, when an area splits, reuse of places, what marks a node, leaving the tree while changed.

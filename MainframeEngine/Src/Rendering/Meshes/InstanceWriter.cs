@@ -91,15 +91,15 @@ internal sealed unsafe class RenderRows
     public ReadOnlySpan<RenderBounds> BoundsOf(int chunk) => new(_chunks[chunk].Bounds, _chunks[chunk].Count);
     public ReadOnlySpan<RenderRange> RangesOf(int chunk) => new(_chunks[chunk].Ranges, _chunks[chunk].Count);
 
-    public ref readonly RenderInstance Instance(int row) => ref _chunks[row >> 16].Instances[row & 0xFFFF];
-    public ref readonly Matrix4x4 Model(int row) => ref _chunks[row >> 16].Models[row & 0xFFFF].Value;
-    public ref readonly Aabb Bounds(int row) => ref _chunks[row >> 16].Bounds[row & 0xFFFF].World;
-    public ref readonly RenderRange Range(int row) => ref _chunks[row >> 16].Ranges[row & 0xFFFF];
+    public ref readonly RenderInstance Instance(int row) => ref _chunks[row >>> 16].Instances[row & 0xFFFF];
+    public ref readonly Matrix4x4 Model(int row) => ref _chunks[row >>> 16].Models[row & 0xFFFF].Value;
+    public ref readonly Aabb Bounds(int row) => ref _chunks[row >>> 16].Bounds[row & 0xFFFF].World;
+    public ref readonly RenderRange Range(int row) => ref _chunks[row >>> 16].Ranges[row & 0xFFFF];
 
     /// <summary>The model matrix the instance had in the frame before <paramref name="frame"/>.</summary>
     public ref readonly Matrix4x4 Previous(int row, uint frame)
     {
-        ref readonly var chunk = ref _chunks[row >> 16];
+        ref readonly var chunk = ref _chunks[row >>> 16];
         row &= 0xFFFF;
         return ref chunk.Instances[row].MovedFrame == frame ? ref chunk.Previous[row].Value : ref chunk.Models[row].Value;
     }
