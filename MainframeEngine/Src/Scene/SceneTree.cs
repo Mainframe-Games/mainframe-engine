@@ -677,6 +677,8 @@ public sealed partial class SceneTree
         {
             var fixedServers = Servers.FixedStepServers;
             var fixedMarkers = Servers.FixedStepServerMarkers;
+            if (_world is not null && Servers.Get<NavigationServer2D>() is { } navigation)
+                navigation.Tree = this;
             for (var i = 0; i < fixedServers.Length; i++)
             {
                 using var serverScope = fixedMarkers[i].Auto(); // "PhysicsServer3D.FixedStep", ...

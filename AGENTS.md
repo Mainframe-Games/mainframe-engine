@@ -155,7 +155,7 @@ repo's `just forest` runs `Forest Demo.app`).
 - Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`Path3D`, `PathFollow3D`: progress, rotation modes, `Speed`;
   `PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
-  `Resources/CurveBaker.cs`; moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
+  `Resources/CurveBaker.cs`; followers as entities in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/navigation/paths.md`
 - Water (G8c, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
   `WaterQueries`; `Ocean3D`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298),
@@ -184,7 +184,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
   `Baking/` (`INavigationGridBaker` seam, the physics baker through queries only, `TileMapLayerBaker`: live grids from a
   `TileMapLayer`, G3.6), `Avoidance/` (G3.7, ADR 0250: `Orca2D`, an RVO2 port under Apache-2.0 with
-  `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`) with `Nodes2D/NavigationObstacle2D`; `Polygons/` (G3.9, ADR 0261:
+  `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`, a job from 384 bodies on, ADR 0335, shared with entities that have an
+  `AvoidanceAgent2D`) with `Nodes2D/NavigationObstacle2D`; `Polygons/` (G3.9, ADR 0261:
   `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon
   A* and the funnel) with `Nodes2D/NavigationRegion2D`, `NavigationLink2D` and `Baking/NavigationPolygonBaker2D`;
   `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next

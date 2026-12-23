@@ -1,19 +1,23 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
 /// <summary>
-/// The avoidance step of one <see cref="NavigationMap2D"/> (G3.7): gathers the map's avoiding agents and obstacles, finds
-/// each agent's neighbours through a uniform hash grid and its obstacle edges through per-polygon bounds, and runs
-/// <see cref="Orca2D"/> for every agent that submitted a velocity this tick. Every buffer is owned here and only grows, so
-/// a steady crowd allocates nothing. Deterministic: entities are numbered in registration order (agents, then radius
-/// obstacles), neighbours sort by distance then number, and the maths is scalar.
+/// The avoidance step of one <see cref="NavigationMap2D"/> (G3.7): gathers the avoiding agents and obstacles, nodes and
+/// entities (<see cref="AvoidanceAgent2D"/>) alike, finds each agent's neighbours through a uniform hash grid and its obstacle
+/// edges through per-polygon bounds, and runs <see cref="Orca2D"/> on the job workers for every agent that wants to move. Every
+/// buffer is owned here and only grows, so a steady crowd allocates nothing. Deterministic on any number of workers: bodies are
+/// numbered in the order they are gathered (agent nodes, agent entities, then radius obstacles), neighbours sort by distance
+/// then number, the maths is scalar, and an agent reads only what was gathered.
 /// </summary>
-internal sealed class AvoidanceSimulation2D
+internal sealed class AvoidanceSimulation2D : IJobChunk
 {
+    private const int BodiesPerChunk = 32; // a chunk is some tens of microseconds in a dense crowd
+    private const int BodiesForJobs = 384; // fewer are done before a sleeping worker would have started
     private const float MinTimeHorizon = 0.01f;
 
-    private struct Entity
+    private struct Body
     {
         public Vector2 Position;
         public Vector2 Velocity;
@@ -39,7 +43,7 @@ internal sealed class AvoidanceSimulation2D
         public uint Layers;
     }
 
-    private Entity[] _entities = new Entity[16];
+    private Body[] _bodies = new Body[16];
     private NavigationAgent2D?[] _agentOf = new NavigationAgent2D?[16];
     private int _count;
     private OrcaObstacleVertex[] _vertices = new OrcaObstacleVertex[16];
@@ -50,28 +54,57 @@ internal sealed class AvoidanceSimulation2D
     private int[] _bucketStart = new int[17];
     private int[] _bucketItems = new int[16];
     private int[] _bucketCursor = new int[16];
-    private int[] _bucketSeen = new int[16]; // the stamp of the last neighbour search that read the bucket
     private int _bucketMask;
     private float _cellSize = 32f;
 
-    private OrcaNeighbor[] _neighbors = new OrcaNeighbor[16];
-    private float[] _neighborDistance = new float[16];
-    private int[] _neighborIndex = new int[16];
-    private int[] _edges = new int[16];
-    private float[] _edgeDistance = new float[16];
-    private OrcaLine[] _lines = new OrcaLine[32];
-    private OrcaLine[] _projected = new OrcaLine[32];
-    private int _stamp;
+    private Vector2[] _safe = new Vector2[16]; // the result of each body that avoids
+    private Scratch[] _scratch = [];           // by thread index
+    private float _delta;
+    private Query? _agentEntities;
+    private Query? _obstacleEntities;
+    private World? _queriesOf;
+    private int _firstAgentEntity;
 
-    /// <summary>Entities in the last step (agents and radius obstacles), for tests.</summary>
-    internal int EntityCount => _count;
+    /// <summary>What one thread needs to find an agent's neighbours and solve its half-planes.</summary>
+    private sealed class Scratch
+    {
+        public OrcaNeighbor[] Neighbors = new OrcaNeighbor[16];
+        public float[] NeighborDistance = new float[16];
+        public int[] NeighborIndex = new int[16];
+        public int[] Edges = new int[16];
+        public float[] EdgeDistance = new float[16];
+        public OrcaLine[] Lines = new OrcaLine[32];
+        public OrcaLine[] Projected = new OrcaLine[32];
+        public int[] BucketSeen = new int[16]; // the stamp of the last neighbour search that read the bucket
+        public int Stamp;
+
+        // Before the job, so that a thread that joins in late has nothing to allocate.
+        public void Fit(int neighbors, int vertices, int buckets)
+        {
+            Grow(ref Neighbors, neighbors);
+            Grow(ref NeighborDistance, neighbors);
+            Grow(ref NeighborIndex, neighbors);
+            Grow(ref Edges, vertices);
+            Grow(ref EdgeDistance, vertices);
+            Grow(ref Lines, neighbors + vertices);
+            Grow(ref Projected, neighbors + vertices);
+            Grow(ref BucketSeen, buckets); // stamps only increase: old and new entries are all below the next one
+        }
+    }
+
+    /// <summary>Bodies in the last step (agents and radius obstacles), for tests.</summary>
+    internal int BodyCount => _count;
 
     /// <summary>Polygon obstacle vertices in the last step, for tests.</summary>
     internal int VertexCount => _vertexCount;
 
-    public void Step(NavigationMap2D map, float delta)
+    /// <summary>The workers (tests set their own); null for the shared ones.</summary>
+    internal JobScheduler? Scheduler { get; set; }
+
+    /// <summary>One tick; <paramref name="world"/> is the ECS world whose entities belong to this map, or null.</summary>
+    public void Step(NavigationMap2D map, World? world, float delta)
     {
-        Gather(map);
+        Gather(map, world);
         if (!AnyAvoiding())
         {
             ClearSubmissions(map);
@@ -79,35 +112,75 @@ internal sealed class AvoidanceSimulation2D
         }
 
         BuildGrid();
-        for (var i = 0; i < _count; i++)
+        _delta = delta;
+        Grow(ref _safe, _count);
+        var threads = Scheduler?.ThreadSlots ?? Jobs.ThreadSlots;
+        if (_scratch.Length < threads)
         {
-            ref var self = ref _entities[i];
-            if (!self.Avoids)
-                continue;
-            var neighborCount = FindNeighbors(i);
-            var edgeCount = FindEdges(in self);
-            var lineCapacity = neighborCount + edgeCount;
-            Grow(ref _lines, lineCapacity);
-            Grow(ref _projected, lineCapacity);
-            var result = Orca2D.ComputeNewVelocity(self.Position, self.Velocity, self.Preferred, self.Radius, self.MaxSpeed,
-                self.TimeHorizon, self.TimeHorizonObstacles, delta, _vertices.AsSpan(0, _vertexCount), _edges.AsSpan(0, edgeCount),
-                _neighbors.AsSpan(0, neighborCount), _lines, _projected);
-            if (!float.IsFinite(result.X) || !float.IsFinite(result.Y))
-                result = Vector2.Zero;
-            _agentOf[i]!.SafeVelocity = result;
+            var had = _scratch.Length;
+            Array.Resize(ref _scratch, threads);
+            for (var i = had; i < _scratch.Length; i++)
+                _scratch[i] = new Scratch();
         }
 
-        // Every result first, then the signals: a handler that moves its body cannot change another agent's input.
+        var neighbors = 0;
         for (var i = 0; i < _count; i++)
-            if (_entities[i].Avoids)
+            neighbors = Math.Max(neighbors, _bodies[i].MaxNeighbors);
+        foreach (var scratch in _scratch)
+            scratch.Fit(Math.Min(neighbors, _count), _vertexCount, _bucketMask + 1);
+
+        var chunks = (_count + BodiesPerChunk - 1) / BodiesPerChunk;
+        if (_count >= BodiesForJobs)
+            (Scheduler ?? Jobs.Shared).Schedule(chunks, this, default, NavigationMarkers.AvoidanceJob).Complete();
+        else
+            for (var chunk = 0; chunk < chunks; chunk++)
+                Execute(chunk, 0);
+
+        // Every result first, then the signals: a handler that moves its body cannot change another agent's input.
+        if (world is not null)
+            WriteEntities();
+        for (var i = 0; i < _firstAgentEntity; i++)
+            if (_bodies[i].Avoids)
+                _agentOf[i]!.SafeVelocity = _safe[i];
+        for (var i = 0; i < _firstAgentEntity; i++)
+            if (_bodies[i].Avoids)
                 _agentOf[i]!.DispatchSafeVelocity();
         ClearSubmissions(map);
+    }
+
+    /// <summary>Works out the safe velocities of some bodies: reads what was gathered, writes only their own results.</summary>
+    void IJobChunk.Execute(int chunk, int thread) => Execute(chunk, thread);
+
+    private void Execute(int chunk, int thread)
+    {
+        var scratch = _scratch[thread];
+        var end = Math.Min(_count, (chunk + 1) * BodiesPerChunk);
+        for (var i = chunk * BodiesPerChunk; i < end; i++)
+        {
+            ref readonly var self = ref _bodies[i];
+            if (!self.Avoids)
+                continue;
+            var neighborCount = FindNeighbors(i, scratch);
+            var edgeCount = FindEdges(in self, scratch);
+            var result = Orca2D.ComputeNewVelocity(self.Position, self.Velocity, self.Preferred, self.Radius, self.MaxSpeed,
+                self.TimeHorizon, self.TimeHorizonObstacles, _delta, _vertices.AsSpan(0, _vertexCount),
+                scratch.Edges.AsSpan(0, edgeCount), scratch.Neighbors.AsSpan(0, neighborCount), scratch.Lines, scratch.Projected);
+            _safe[i] = float.IsFinite(result.X) && float.IsFinite(result.Y) ? result : Vector2.Zero;
+        }
+    }
+
+    /// <summary>Whether <paramref name="world"/> has an entity that avoids.</summary>
+    public static bool HasAgents(World world)
+    {
+        foreach (var chunk in world.Query<AvoidanceAgent2D, AvoidanceVelocity2D, LocalTransform2D>())
+            return chunk.Count > 0;
+        return false;
     }
 
     private bool AnyAvoiding()
     {
         for (var i = 0; i < _count; i++)
-            if (_entities[i].Avoids)
+            if (_bodies[i].Avoids)
                 return true;
         return false;
     }
@@ -119,7 +192,7 @@ internal sealed class AvoidanceSimulation2D
             agents[i].VelocitySubmitted = false;
     }
 
-    private void Gather(NavigationMap2D map)
+    private void Gather(NavigationMap2D map, World? world)
     {
         _count = 0;
         var agents = map.AgentList;
@@ -148,6 +221,10 @@ internal sealed class AvoidanceSimulation2D
                 agent.SafeVelocity = Vector2.Zero; // stopped: neighbours see it standing
         }
 
+        _firstAgentEntity = _count;
+        if (world is not null)
+            GatherEntities(world);
+
         _vertexCount = 0;
         _polygonCount = 0;
         var obstacles = map.ObstacleList;
@@ -170,16 +247,85 @@ internal sealed class AvoidanceSimulation2D
         }
     }
 
-    private ref Entity Add(NavigationAgent2D? agent)
+    private void GatherEntities(World world)
     {
-        if (_count == _entities.Length)
+        if (!ReferenceEquals(_queriesOf, world))
         {
-            Array.Resize(ref _entities, _count * 2);
+            _queriesOf = world;
+            _agentEntities = world.Query<AvoidanceAgent2D, AvoidanceVelocity2D, LocalTransform2D>();
+            _obstacleEntities = world.Query<AvoidanceObstacle2D, LocalTransform2D>();
+        }
+
+        foreach (var chunk in _agentEntities!)
+        {
+            var agents = chunk.ReadColumn<AvoidanceAgent2D>();
+            var velocities = chunk.ReadColumn<AvoidanceVelocity2D>();
+            for (var i = 0; i < agents.Length; i++)
+            {
+                ref readonly var agent = ref agents[i];
+                ref var b = ref Add(null);
+                b.Position = PositionOf(chunk, i);
+                b.Velocity = velocities[i].Safe;
+                b.Preferred = velocities[i].Preferred;
+                b.Radius = MathF.Max(0f, agent.Radius);
+                b.MaxSpeed = MathF.Max(0f, agent.MaxSpeed);
+                b.NeighborDistance = MathF.Max(0f, agent.NeighborDistance);
+                b.TimeHorizon = MathF.Max(MinTimeHorizon, agent.TimeHorizonAgents);
+                b.TimeHorizonObstacles = MathF.Max(MinTimeHorizon, agent.TimeHorizonObstacles);
+                b.Priority = agent.Priority;
+                b.Layers = agent.Layers;
+                b.Mask = agent.Mask;
+                b.MaxNeighbors = Math.Max(0, agent.MaxNeighbors);
+                b.Avoids = true;
+                b.IsAgent = true;
+            }
+        }
+
+        foreach (var chunk in _obstacleEntities!)
+        {
+            var obstacles = chunk.ReadColumn<AvoidanceObstacle2D>();
+            for (var i = 0; i < obstacles.Length; i++)
+            {
+                ref readonly var obstacle = ref obstacles[i];
+                if (!(obstacle.Radius > 0f))
+                    continue;
+                ref var b = ref Add(null);
+                b.Position = PositionOf(chunk, i);
+                b.Velocity = obstacle.Velocity;
+                b.Radius = obstacle.Radius;
+                b.Layers = obstacle.Layers;
+                b.Priority = float.PositiveInfinity;
+            }
+        }
+    }
+
+    // An entity on its own is where its local transform says, now; an attached one where it was at the end of the last frame.
+    private static Vector2 PositionOf(in ChunkView chunk, int row) =>
+        chunk.Has<Parent>() && chunk.Has<GlobalTransform2D>()
+            ? chunk.ReadColumn<GlobalTransform2D>()[row].Value.Origin
+            : chunk.ReadColumn<LocalTransform2D>()[row].Translation;
+
+    // The rows are those that were gathered: nothing structural happens in between.
+    private void WriteEntities()
+    {
+        var next = _firstAgentEntity;
+        foreach (var chunk in _agentEntities!)
+        {
+            foreach (ref var velocity in chunk.Column<AvoidanceVelocity2D>())
+                velocity.Safe = _safe[next++];
+        }
+    }
+
+    private ref Body Add(NavigationAgent2D? agent)
+    {
+        if (_count == _bodies.Length)
+        {
+            Array.Resize(ref _bodies, _count * 2);
             Array.Resize(ref _agentOf, _count * 2);
         }
 
         _agentOf[_count] = agent;
-        ref var e = ref _entities[_count++];
+        ref var e = ref _bodies[_count++];
         e = default;
         return ref e;
     }
@@ -225,12 +371,12 @@ internal sealed class AvoidanceSimulation2D
 
     private static float Determinant(Transform2D t) => t.X.X * t.Y.Y - t.X.Y * t.Y.X;
 
-    // Counting sort of the entities into hash buckets of square cells (4 × the largest radius, at least 8 px).
+    // Counting sort of the bodies into hash buckets of square cells (4 × the largest radius, at least 8 px).
     private void BuildGrid()
     {
         var maxRadius = 0f;
         for (var i = 0; i < _count; i++)
-            maxRadius = MathF.Max(maxRadius, _entities[i].Radius);
+            maxRadius = MathF.Max(maxRadius, _bodies[i].Radius);
         _cellSize = MathF.Max(8f, maxRadius * 4f);
 
         var buckets = 16;
@@ -242,7 +388,7 @@ internal sealed class AvoidanceSimulation2D
         Array.Clear(_bucketStart, 0, buckets + 1);
         for (var i = 0; i < _count; i++)
         {
-            ref var e = ref _entities[i];
+            ref var e = ref _bodies[i];
             e.Cell = Bucket(CellOf(e.Position.X), CellOf(e.Position.Y));
             _bucketStart[e.Cell + 1]++;
         }
@@ -253,8 +399,7 @@ internal sealed class AvoidanceSimulation2D
         Grow(ref _bucketCursor, buckets);
         Array.Copy(_bucketStart, _bucketCursor, buckets);
         for (var i = 0; i < _count; i++)
-            _bucketItems[_bucketCursor[_entities[i].Cell]++] = i;
-        Grow(ref _bucketSeen, buckets); // stamps only increase, so old and new entries are all below the next one
+            _bucketItems[_bucketCursor[_bodies[i].Cell]++] = i;
     }
 
     private int CellOf(float v)
@@ -266,21 +411,20 @@ internal sealed class AvoidanceSimulation2D
     private int Bucket(int cx, int cy) => (int)(((uint)cx * 92837111u ^ (uint)cy * 689287499u) & (uint)_bucketMask);
 
     // RVO2's agent neighbours: within NeighborDistance (centre to centre), the MaxNeighbors nearest, nearest first; ties
-    // by entity number. Rings of cells outwards until a ring is farther than the (shrinking) range.
-    private int FindNeighbors(int self)
+    // by body number. Rings of cells outwards until a ring is farther than the (shrinking) range.
+    private int FindNeighbors(int self, Scratch scratch)
     {
-        ref readonly var me = ref _entities[self];
+        ref readonly var me = ref _bodies[self];
         var max = me.MaxNeighbors;
         if (max == 0 || me.NeighborDistance <= 0f)
             return 0;
-        Grow(ref _neighbors, max);
-        Grow(ref _neighborDistance, max);
-        Grow(ref _neighborIndex, max);
-        if (++_stamp == int.MaxValue)
+        if (++scratch.Stamp == int.MaxValue)
         {
-            Array.Clear(_bucketSeen);
-            _stamp = 1;
+            Array.Clear(scratch.BucketSeen);
+            scratch.Stamp = 1;
         }
+
+        var (seen, stamp) = (scratch.BucketSeen, scratch.Stamp);
 
         var count = 0;
         var rangeSq = me.NeighborDistance * me.NeighborDistance;
@@ -298,27 +442,28 @@ internal sealed class AvoidanceSimulation2D
                 for (var x = cx - ring; x <= cx + ring; x += stepX)
                 {
                     var bucket = Bucket(x, y);
-                    if (_bucketSeen[bucket] == _stamp)
-                        continue; // another cell hashed to this bucket: its entities were read
-                    _bucketSeen[bucket] = _stamp;
+                    if (seen[bucket] == stamp)
+                        continue; // another cell hashed to this bucket: its bodies were read
+                    seen[bucket] = stamp;
                     for (var k = _bucketStart[bucket]; k < _bucketStart[bucket + 1]; k++)
-                        Consider(self, _bucketItems[k], ref count, max, ref rangeSq);
+                        Consider(self, _bucketItems[k], scratch, ref count, max, ref rangeSq);
                 }
             }
         }
 
         // The neighbour structs, nearest first.
         for (var i = 0; i < count; i++)
-            _neighbors[i] = NeighborOf(self, _neighborIndex[i]);
+            scratch.Neighbors[i] = NeighborOf(self, scratch.NeighborIndex[i]);
         return count;
     }
 
-    private void Consider(int self, int other, ref int count, int max, ref float rangeSq)
+    private void Consider(int self, int other, Scratch scratch, ref int count, int max, ref float rangeSq)
     {
         if (other == self)
             return;
-        ref readonly var me = ref _entities[self];
-        ref readonly var e = ref _entities[other];
+        var (distances, indices) = (scratch.NeighborDistance, scratch.NeighborIndex);
+        ref readonly var me = ref _bodies[self];
+        ref readonly var e = ref _bodies[other];
         if ((me.Mask & e.Layers) == 0 || e.IsAgent && e.Priority < me.Priority)
             return; // not on the mask, or a lower-priority agent this one does not make way for
         var distSq = Orca2D.AbsSq(e.Position - me.Position);
@@ -331,22 +476,22 @@ internal sealed class AvoidanceSimulation2D
         }
         else
         {
-            if (!Before(distSq, other, _neighborDistance[max - 1], _neighborIndex[max - 1]))
+            if (!Before(distSq, other, distances[max - 1], indices[max - 1]))
                 return; // full, and no nearer than the farthest kept
             i = max - 1;
         }
 
-        while (i > 0 && Before(distSq, other, _neighborDistance[i - 1], _neighborIndex[i - 1]))
+        while (i > 0 && Before(distSq, other, distances[i - 1], indices[i - 1]))
         {
-            _neighborDistance[i] = _neighborDistance[i - 1];
-            _neighborIndex[i] = _neighborIndex[i - 1];
+            distances[i] = distances[i - 1];
+            indices[i] = indices[i - 1];
             i--;
         }
 
-        _neighborDistance[i] = distSq;
-        _neighborIndex[i] = other;
+        distances[i] = distSq;
+        indices[i] = other;
         if (count == max)
-            rangeSq = _neighborDistance[max - 1];
+            rangeSq = distances[max - 1];
     }
 
     // Nearer, or as near with a lower number.
@@ -355,8 +500,8 @@ internal sealed class AvoidanceSimulation2D
 
     private OrcaNeighbor NeighborOf(int self, int other)
     {
-        ref readonly var me = ref _entities[self];
-        ref readonly var e = ref _entities[other];
+        ref readonly var me = ref _bodies[self];
+        ref readonly var e = ref _bodies[other];
         var position = e.Position;
         if (position == me.Position)
             position.X += self < other ? 0.001f : -0.001f; // coincident: apart by number (RVO2 would divide by zero)
@@ -367,12 +512,11 @@ internal sealed class AvoidanceSimulation2D
 
     // RVO2's obstacle neighbours: edges within TimeHorizonObstacles × MaxSpeed + Radius that the agent sees from outside
     // (it is right of the edge), nearest first; ties by vertex number.
-    private int FindEdges(in Entity me)
+    private int FindEdges(in Body me, Scratch scratch)
     {
         if (_polygonCount == 0)
             return 0;
-        Grow(ref _edges, _vertexCount);
-        Grow(ref _edgeDistance, _vertexCount);
+        var (edges, distances) = (scratch.Edges, scratch.EdgeDistance);
         var range = me.TimeHorizonObstacles * me.MaxSpeed + me.Radius;
         var rangeSq = range * range;
         var count = 0;
@@ -392,15 +536,15 @@ internal sealed class AvoidanceSimulation2D
                 if (distSq >= rangeSq)
                     continue;
                 var i = count++;
-                while (i > 0 && distSq < _edgeDistance[i - 1])
+                while (i > 0 && distSq < distances[i - 1])
                 {
-                    _edgeDistance[i] = _edgeDistance[i - 1];
-                    _edges[i] = _edges[i - 1];
+                    distances[i] = distances[i - 1];
+                    edges[i] = edges[i - 1];
                     i--;
                 }
 
-                _edgeDistance[i] = distSq;
-                _edges[i] = k;
+                distances[i] = distSq;
+                edges[i] = k;
             }
         }
 

@@ -42,6 +42,9 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
     /// </summary>
     public bool AsyncAgentsByDefault { get; set; }
 
+    /// <summary>The tree whose ECS world's agents this server moves; the tree sets it once it has a world.</summary>
+    internal SceneTree? Tree { get; set; }
+
     /// <summary>The job system the query lanes run on (tests set a private one).</summary>
     internal JobScheduler QueryScheduler
     {
@@ -93,8 +96,11 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
             _mapList[i].Sync();
         _syncedThisFrame = true;
         // G3.7: avoidance after every map synced (an agent's signal handler may move its body or set a new target).
+        // Avoiding entities have no viewport: they are on the map of the tree's root, with its nodes.
+        var entities = Tree?.WorldOrNull is { } world && AvoidanceSimulation2D.HasAgents(world) ? world : null;
+        var entityMap = entities is null ? null : MapOf(Tree!.Root);
         for (var i = 0; i < _mapList.Count; i++)
-            _mapList[i].StepAvoidance(delta);
+            _mapList[i].StepAvoidance(delta, ReferenceEquals(_mapList[i], entityMap) ? entities : null);
     }
 
     /// <summary>Per frame: syncs maps when no fixed step did; releases maps of worlds that left the tree; debug draws.</summary>
@@ -135,6 +141,7 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
             return;
         _disposed = true;
         _workers.Dispose();
+        Tree = null;
         foreach (var map in _mapList)
             if (ReferenceEquals(map.World.NavigationMap, map))
                 map.World.NavigationMap = null;
@@ -150,6 +157,7 @@ internal static class NavigationMarkers
     public static readonly ProfilerMarker Query = new("Navigation query", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker Bake = new("Navigation bake", ProfilerCategory.Loading, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker Avoidance = new("Navigation avoidance", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
+    public static readonly ProfilerMarker AvoidanceJob = new("Navigation avoidance job", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker AsyncWait = new("Navigation async wait", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker AsyncLane = new("Navigation async queries", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker DebugDraw = new("Navigation debug draw", ProfilerCategory.Render, ProfilerMarkerKind.Cpu, "", 0);
