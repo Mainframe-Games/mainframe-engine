@@ -4,8 +4,8 @@ A float steps by 4 mm at 50 km, which a view matrix turns into visible jitter. T
 **render origin** near the camera ([#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440),
 [ADR 0323](../../memory/decisions/0323-world-coordinates.md), design in [World coordinates](../proposals/world-coordinates.md#the-render-origin)).
 
-**It is off** (`RenderServer.FollowsCamera`, internal) until everything listed below subtracts it. Until then the
-origin is always zero and nothing changes.
+A game does nothing for it. Its nodes, shaders and compute passes keep the coordinates of the world, and near the world's origin
+every number is the same as without one.
 
 ## The rule
 
@@ -25,6 +25,7 @@ origin is always zero and nothing changes.
 | Camera, previous view-projection (motion vectors, TAA) | `FrameContext.Origin`, `WriteCamera`, `ViewHistory` |
 | Lights and light clusters | `LightEnvironment.WriteUbo`, `LightClusters.Build` |
 | Light probes, reflection probes, the terrain macro rectangle | `FrameContext.WriteCamera` |
+| Instances a game's compute pass wrote (`GpuInstanceSource`) | `Mesh/InstancesRelative.vk.comp` copies the list, and last frame's, right after the `BeforeShadows` stage; `MultiMeshGpu` owns the copies and the draws bind them |
 | Mesh instances, their previous transforms, shadow casters, multimeshes | `MeshInstanceData`, from `InstanceWriter`, `RenderCulling.PlaceCasters`, `MeshRenderer` and `MultiMeshGpu` |
 | Shadow maps | `ShadowPlanner.Plan`: plans relative to the origin; the frustum of a `ShadowPass` stays in the coordinates of the nodes |
 | Decals, Spine, 3D text, particles | Their model matrix, or the box of the decal, where they fill it in |
@@ -38,7 +39,19 @@ When the origin moves, the kept shadow maps are all drawn again in that frame, a
 
 The texels of the cascades stay fixed in the world (`ShadowMath.SphereLightMatrix`), so no shadow's edge moves with the origin.
 
-**Still to do:** GPU instance sources (a game's kernel writes world transforms) and the positions a game's own shaders see.
+## A game's own shaders
+
+[Surface shaders](../shaders/shaders.md#writing-shaders) see the world: `modelMatrix`, `viewMatrix`, `invViewMatrix`, `nodePositionWorld`
+and `cameraPositionWorld` have the origin added, so a pattern over the ground stays where it is and a global parameter with a place in it
+compares as before. The code generated around `vertex()` and `fragment()` (`SurfaceShaderCompiler`) works with relative positions and only
+adds the origin to what the game reads. What comes back is made relative again:
+
+- `v.vertex` in model space never goes through world coordinates, so a mesh with a `ShaderMaterial` is as steady at 50 km as any other.
+- With `[worldVertexCoords]`, vertices are places in the world, in steps of 4 mm at 50 km.
+- `modelViewMatrix`, `nodePositionView` and the view-space `s.vertex` are exact. Prefer them to `viewMatrix` times a world position.
+
+A compute pass has no origin either. The copy of its instances costs 84 bytes each on the GPU, twice with `PreviousInstances`,
+and only while the origin is not zero.
 
 ## Patterns
 

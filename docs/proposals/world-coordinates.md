@@ -101,9 +101,9 @@ UVs and the analytic grid. With a moving origin the pattern would jump.
   that spans metres.
 - **Heights stay absolute.** Fog, clouds and water level compare Y with a world height, so the CPU subtracts the origin's Y
   from those parameters.
-- **Game shaders** that compute a world position, through the model matrix or `invViewMatrix`, get one relative to the
-  origin, and a `worldPattern(period)` helper for patterns. This is an upgrade note of its own (an `MF2xxx` entry) when it
-  ships.
+- **Game shaders and compute passes** keep places in the world and need no change
+  ([details](../rendering/render-origin.md#a-games-own-shaders)). The plan was to hand them relative positions, with a helper for
+  patterns and an `MF2xxx` entry; the engine converts at the border instead, since only its own maths needs the precision.
 
 ## Physics, files, network and the node API
 
