@@ -181,6 +181,8 @@ internal enum SystemParameterKind
     Entities,
     Res,
     ResMut,
+    EventReader,
+    EventWriter,
     Commands,
 }
 

@@ -61,6 +61,12 @@ public struct Body3D(BodyMode mode)
     /// <summary>It may stop being simulated while it lies still.</summary>
     public bool CanSleep = true;
 
+    /// <summary>
+    /// What it touches after a step is told with <see cref="ContactBegan"/> and <see cref="ContactEnded"/> events. A static or kinematic body
+    /// only touches dynamic ones.
+    /// </summary>
+    public bool ReportsContacts;
+
     /// <summary>A dynamic body of <paramref name="mass"/> kg.</summary>
     /// <param name="mass">In kg; 0 takes it from the shape's volume.</param>
     public Body3D(float mass)

@@ -72,6 +72,7 @@ world.IsAlive(ball);                               // false, also after the inde
 | `Schedules` | `Src/Ecs/Systems/Schedules.cs` | A world's systems: `Add`, `Run(schedule)`, `Describe(schedule)`, `Count(schedule)` |
 | `EcsSystem`, `SystemAccess` | `Src/Ecs/Systems/EcsSystem.cs` | One system and its declared access; what the generator emits |
 | `Res<T>`, `ResMut<T>` | `Src/Ecs/Systems/Resources.cs` | A system's access to a world resource; `World.SetResource`, `Resource<T>`, `HasResource<T>` |
+| `EventReader<T>`, `EventWriter<T>`, `EventCursor<T>` | `Src/Ecs/Systems/Events.cs` | [Events](#events) in a system, and outside with `World.SendEvent` and `ReadEvents` |
 | `ResourceHandle<T>` | `Src/Ecs/ResourceHandle.cs` | A `Resource` (a curve, …) as a component can hold it: `ResourceHandle.Of(resource)`, `Value`, `ResourceHandle.Release(resource)` |
 | `Archetype`, `Chunk` | `Src/Ecs/Archetype.cs` | Internal: the layout of one component set, and one 16 or 128 KB block of it |
 
@@ -242,6 +243,7 @@ schedules.Run(Schedule.FixedUpdate);   // the host calls this once per fixed tic
 | `Entity` | the row's entity |
 | `Span<T>`, `ReadOnlySpan<T>`, `ReadOnlySpan<Entity>` | whole columns: the method is called once per chunk instead of once per entity |
 | `Res<T>`, `ResMut<T>` | reads or writes the world resource `T` |
+| `EventReader<T>`, `EventWriter<T>` | reads the events `T` sent since the system last ran, or sends some ([Events](#events)) |
 | `Commands` | the system's own command buffer, applied at the next sync point |
 
 | Attribute | Meaning |
@@ -278,6 +280,34 @@ Errors, reported while typing and in the build (`MainframeEngine.Generators`):
 A component with a reference in it (a string, an array, a class) also fails to compile wherever it reaches the world
 outside a system (`Spawn`, `Add`, `Query`: CS8377), because components are `unmanaged`. MFG015 does not see a local
 function passed as a delegate.
+
+### Events
+
+What happened, as opposed to what is, goes from system to system as an event: any type, usually a small struct.
+
+```csharp
+public readonly record struct Hit(Entity Target, float Damage);
+
+[System(Schedule.FixedUpdate)]
+static void Shoot(in Gun gun, EventWriter<Hit> hits) { ... hits.Send(new Hit(target, gun.Damage)); }
+
+[System]
+static void Sparks(EventReader<Hit> hits, Commands commands)
+{
+    foreach (ref readonly var hit in hits) ...
+}
+```
+
+- **Each system sees each event once**, whichever schedule it and the sender run in: a frame with no physics step loses none for a `FixedUpdate` system, and one with three does not repeat them
+  ([ADR 0352](../../memory/decisions/0352-events-with-a-cursor-per-system.md)).
+- A reader that runs after the writer sees the event in the same run of the schedule, else the next time it runs. Use `[After]` where that matters.
+- Every entity of a system with component parameters sees the same events. When the system had no entities to run on, the events of that run are over for it.
+- A system with an `EventWriter` runs on one thread, as one with `Commands` does, so events have the same order every time.
+- Events are kept until every reader has seen them, and dropped at once when nothing reads their type. Adding a system starts its reading.
+
+The engine sends `ContactBegan`, `ContactEnded`, `TriggerEntered` and `TriggerExited` ([Physics](../physics/physics.md#contacts-and-triggers-of-entities)).
+
+Outside systems, `world.SendEvent(new Hit(...))` sends, and `world.ReadEvents<Hit>()` gives an `EventCursor<Hit>` whose `Read()` returns the events since the last call. Dispose the cursor when done.
 
 ## Schedules
 

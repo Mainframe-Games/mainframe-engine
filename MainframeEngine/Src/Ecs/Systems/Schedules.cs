@@ -57,6 +57,7 @@ public sealed class Schedules
             system.Buffer = _world.CreateCommands();
         if (system.Access.HasQuery)
             system.Query = BuildQuery(system.Access);
+        system.AttachTo(_world);
 
         var stage = _stages[(int)system.Schedule];
         stage.Systems.Add(system);
@@ -125,7 +126,11 @@ public sealed class Schedules
     {
         var systems = segment.Systems;
         foreach (var system in systems)
+        {
             system.BindTo(_world);
+            foreach (var cursor in system.Cursors)
+                cursor.Begin();
+        }
 
         var jobs = _jobs ?? Jobs.Shared;
         var runs = jobs.ThreadSlots * RunsPerThread;
@@ -167,6 +172,8 @@ public sealed class Schedules
         foreach (var system in systems)
         {
             system.LastRun = system.RunTick;
+            foreach (var cursor in system.Cursors)
+                cursor.End();
             system.Buffer?.Apply();
         }
 

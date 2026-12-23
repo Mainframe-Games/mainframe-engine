@@ -94,6 +94,7 @@ public sealed class SystemGeneratorTests
     [InlineData("public static partial class S { [System] static int Run(ref Position p) => 0; }", "MFG013", "returns void")]
     [InlineData("public static partial class S { [System] static void Run(ref Position p, Span<Velocity> v) { } }", "MFG013", "one kind")]
     [InlineData("public static partial class S { [System] static void Run(ref Position a, in Position b) { } }", "MFG013", "twice")]
+    [InlineData("public static partial class S { [System] static void Run(EventReader<Position> r, EventWriter<Position> w) { } }", "MFG013", "same events twice")]
     [InlineData("public static partial class S { [System] static void Run(Entity e) { } }", "MFG013", "[With(typeof(...))]")]
     [InlineData("public static partial class S { [System] static void Run(ref Position p) { } [System] static void Run(ref Velocity v) { } }", "MFG013", "rename one")]
     [InlineData("public static partial class S { [System] static void Run(ref Name n) { } }", "MFG014", "its field 'Text' is a string")]

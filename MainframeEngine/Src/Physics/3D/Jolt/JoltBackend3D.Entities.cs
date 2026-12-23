@@ -170,7 +170,18 @@ internal sealed partial class JoltBackend3D
 
     private JoltBodyFlags FlagsOf(in Body3D body) =>
         (body.CanSleep && _settings.AllowDeactivation ? JoltBodyFlags.CanSleep : JoltBodyFlags.None) |
-        (body.Continuous && body.Mode == BodyMode.Dynamic ? JoltBodyFlags.Continuous : JoltBodyFlags.None);
+        (body.Continuous && body.Mode == BodyMode.Dynamic ? JoltBodyFlags.Continuous : JoltBodyFlags.None) |
+        (body.ReportsContacts ? JoltBodyFlags.ReportsTouch : JoltBodyFlags.None);
+
+    /// <summary>Wakes the body and what is within 5 cm of it.</summary>
+    public void WakeNeighbours(int slot) => _world.WakeNeighbours(_bodies[slot]);
+
+    /// <summary>The slots of the bodies that touch a body with <see cref="JoltBodyFlags.ReportsTouch"/> (one may come twice). Returns how many, which can be more than fit.</summary>
+    public int ReadTouching(int slot, Span<ulong> found) => _world.ReadTouching(_bodies[slot], found);
+
+    /// <summary>The slots of the bodies on a layer of <paramref name="mask"/> that overlap <paramref name="shape"/>. Returns how many, which can be more than fit.</summary>
+    public int ReadOverlapping(JoltShape shape, Vector3 position, Quaternion rotation, uint mask, Span<ulong> found) =>
+        _world.OverlapShape(shape, new JoltPlace(position, rotation), mask, MfJolt.NoBody, found);
 
     public void AddForce(int slot, Vector3 force, Vector3? position)
     {

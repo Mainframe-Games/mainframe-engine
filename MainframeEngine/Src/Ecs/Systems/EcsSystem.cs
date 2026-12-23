@@ -69,6 +69,14 @@ public sealed class SystemAccess
         return this;
     }
 
+    /// <summary>The system reads events of type <typeparamref name="T"/>, through <see cref="EcsSystem.ReadEvents{T}"/>.</summary>
+    /// <typeparam name="T">The event type.</typeparam>
+    public SystemAccess ReadsEvents<T>() => ReadResource<Events<T>>();
+
+    /// <summary>The system sends events of type <typeparamref name="T"/>, through <see cref="World.EventWriter{T}"/>.</summary>
+    /// <typeparam name="T">The event type.</typeparam>
+    public SystemAccess SendsEvents<T>() => WriteResource<Events<T>>();
+
     /// <summary>The system records structural changes in its <see cref="EcsSystem.Commands"/>.</summary>
     public SystemAccess Commands()
     {
@@ -132,6 +140,7 @@ public abstract class EcsSystem
     internal uint LastRun;
     internal uint RunTick;
     internal Commands? Buffer;
+    internal readonly List<IEventCursor> Cursors = [];
 
     /// <summary>The system's unique name, used for ordering and in the profiler: <c>Namespace.Class.Method</c> for generated systems.</summary>
     public abstract string Name { get; }
@@ -155,6 +164,24 @@ public abstract class EcsSystem
     /// <summary>Declares what the system touches. Called once.</summary>
     protected abstract void Describe(SystemAccess access);
 
+    /// <summary>Called once, when the system is added to the <see cref="Schedules"/> of <paramref name="world"/>: where it opens the events it reads.</summary>
+    protected virtual void Attach(World world)
+    {
+    }
+
+    /// <summary>
+    /// A cursor for the events the system reads from now on, for <see cref="Attach"/>. Only for systems that declared
+    /// <see cref="SystemAccess.ReadsEvents{T}"/>. The <see cref="Schedules"/> moves it on after each run.
+    /// </summary>
+    /// <typeparam name="T">The event type.</typeparam>
+    protected EventCursor<T> ReadEvents<T>(World world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var cursor = new EventCursor<T>(world.EventsOf<T>(), ofSystem: true);
+        Cursors.Add(cursor);
+        return cursor;
+    }
+
     /// <summary>Fetches what the system needs from the world (its resources) before each run. On the main thread.</summary>
     protected virtual void Bind(World world)
     {
@@ -168,6 +195,8 @@ public abstract class EcsSystem
     protected abstract void Execute(ChunkView chunk);
 
     internal void DescribeAccess() => Describe(Access);
+
+    internal void AttachTo(World world) => Attach(world);
 
     internal void BindTo(World world) => Bind(world);
 
