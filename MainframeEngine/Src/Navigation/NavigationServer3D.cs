@@ -9,6 +9,7 @@ namespace MainframeEngine;
 public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
 {
     private readonly List<NavigationMap3D> _maps = [];
+    private readonly PathAgents3D _pathAgents = new();
     private bool _syncedThisFrame;
     private bool _disposed;
 
@@ -16,6 +17,18 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
     public bool DebugDrawEnabled { get; set; }
 
     public IReadOnlyList<NavigationMap3D> Maps => _maps;
+
+    /// <summary>The tree whose ECS world's agents this server moves; the tree sets it once it has a world.</summary>
+    internal SceneTree? Tree { get; set; }
+
+    internal PathAgents3D PathAgents => _pathAgents;
+
+    /// <summary>The path an entity's agent follows, for its points and what they lie on; null when it has none. Do not change or keep it.</summary>
+    public NavigationPath3D? PathOf(in Ecs.PathAgent3D agent)
+    {
+        var copy = agent;
+        return _pathAgents.PathOf(ref copy);
+    }
 
     /// <summary>The tree's 3D navigation server, registering a default one if there is none.</summary>
     public static NavigationServer3D For(SceneTree tree)
@@ -55,6 +68,9 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         for (var i = 0; i < _maps.Count; i++)
             _maps[i].Sync();
         _syncedThisFrame = true;
+        // Entities have no viewport: they are on the map of the tree's root, with its nodes.
+        if (Tree?.WorldOrNull is { } entities && _pathAgents.HasAgents(entities))
+            _pathAgents.Step(entities, MapOf(Tree.Root));
     }
 
     public void Process(in GameTime gameTime)
@@ -92,6 +108,7 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         if (_disposed)
             return;
         _disposed = true;
+        Tree = null;
         foreach (var map in _maps)
             if (ReferenceEquals(map.World.NavigationMap, map))
                 map.World.NavigationMap = null;

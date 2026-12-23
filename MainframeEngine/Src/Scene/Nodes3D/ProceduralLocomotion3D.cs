@@ -203,6 +203,9 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     // Crowds (G1g.2d): what the pose job reads instead of nodes (captured on the main thread), and the level of detail.
     private Transform3D _space;
     private float _facingYaw;
+    private bool _facingRead; // ReadFacing
+    private Vector3 _facingNow;
+    private float _yawNow;
     private float _bodyY;
     private float _frameDelta;
     private LocomotionDetail _detail;
@@ -1322,7 +1325,16 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         _captureShown = towards.LengthSquared() > most * most ? _captureShown + Vector3.Normalize(towards) * most : _capture;
         TrackBody(delta);
         ChooseStyle();
-        StepFeet(delta);
+        ReadFacing();
+        try
+        {
+            StepFeet(delta);
+        }
+        finally
+        {
+            _facingRead = false;
+        }
+
         if (_detail == LocomotionDetail.Off)
             return false;
         Capture();
@@ -1355,7 +1367,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     private void Capture()
     {
         _space = _rig!.SpaceTransform;
-        _facingYaw = YawOf(Facing());
+        _facingYaw = FacingYaw();
         _bodyY = _body!.GlobalPosition.Y;
         CaptureMatching();
     }
@@ -1517,7 +1529,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     private void PlantFeet()
     {
         _lastBodyY = _lastPosition.Y;
-        _heading = YawOf(Facing());
+        _heading = FacingYaw();
         var p = _active!.Evaluate(0f, _legLength);
         for (var s = 0; s < 2; s++)
         {
@@ -1568,7 +1580,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         }
         else
         {
-            _heading = YawOf(Facing());
+            _heading = FacingYaw();
             _yawRate += (0f - _yawRate) * Blend(delta, 0.08f);
         }
     }
@@ -1671,7 +1683,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     private void KeepInReach()
     {
         var facing = Facing();
-        var facingYaw = YawOf(facing);
+        var facingYaw = FacingYaw();
         var left = Left(facing);
         var body = _body!.GlobalPosition;
         for (var s = 0; s < 2; s++)
@@ -1801,7 +1813,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
             (foot.Target, foot.TargetNormal) = Probe(landing);
             // Along the travel, but never more than MaxPlantedTwist from where the body will face (backwards or sideways
             // the feet stay with the body).
-            var facingThen = YawOf(Facing()) + _yawRate * timeToLand;
+            var facingThen = FacingYaw() + _yawRate * timeToLand;
             var along = _heading + _yawRate * timeToLand;
             foot.TargetYaw = facingThen + Math.Clamp(WrapAngle(along - facingThen), -MaxPlantedTwist, MaxPlantedTwist) + ToeOut(s, p.ToeOut);
             FitTread(s, ref foot);
@@ -1840,7 +1852,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
             anySwinging = true;
             (foot.Target, foot.TargetNormal) = RestSpot(s, p.TrackWidth);
             var stepLimit = _pivotTurn ? PivotStepAngle + 10f * Rad : _active!.TurnStepAngle * Rad;
-            foot.TargetYaw = foot.FromYaw + Math.Clamp(WrapAngle(YawOf(Facing()) + ToeOut(s, p.ToeOut) - foot.FromYaw), -stepLimit, stepLimit);
+            foot.TargetYaw = foot.FromYaw + Math.Clamp(WrapAngle(FacingYaw() + ToeOut(s, p.ToeOut) - foot.FromYaw), -stepLimit, stepLimit);
             if (foot.Duration <= 0f)
                 foot.Duration = MathF.Max((1f - foot.Progress) * StepDuration(), 0.1f) / MathF.Max(1f - foot.Progress, 0.05f);
             foot.Progress = MathF.Min(1f, foot.Progress + delta / foot.Duration);
@@ -1859,7 +1871,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         // Step the foot furthest from its rest spot (alternating on a tie), one at a time.
         var worst = -1;
         var worstError = 0f;
-        var facingYaw = YawOf(Facing());
+        var facingYaw = FacingYaw();
         var left0 = Left(Facing());
         for (var s = 0; s < 2; s++)
         {
@@ -1912,6 +1924,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         if (_moved && CurrentSpeed < 0.05f && _turnTo is null)
         {
             _moved = false;
+            _facingRead = false; // as in Land; nothing after it needs the facing
             Stopped?.Invoke();
         }
     }
@@ -2079,7 +2092,13 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         foot.Normal = foot.TargetNormal;
         foot.Yaw = foot.FromYaw + WrapAngle(foot.TargetYaw - foot.FromYaw);
         foot.Progress = 0f;
-        FootPlanted?.Invoke((Foot)s, foot.Position, foot.Normal);
+        if (FootPlanted is not { } planted)
+            return;
+        var read = _facingRead;
+        _facingRead = false; // the handler may turn the body, and ask for things that depend on where it faces
+        planted((Foot)s, foot.Position, foot.Normal);
+        if (read)
+            ReadFacing();
     }
 
     // Where a standing foot goes: beside the body at half the track width, on the ground.
@@ -2647,9 +2666,22 @@ public sealed partial class ProceduralLocomotion3D : Node3D
 
     // ── Helpers ──────────────────────────────────────────────────────────
 
+    // While the feet step they ask for the facing a dozen times, and it does not change: read once.
+    private void ReadFacing()
+    {
+        _facingRead = false;
+        _facingNow = Facing();
+        _yawNow = YawOf(_facingNow);
+        _facingRead = true;
+    }
+
+    private float FacingYaw() => _facingRead ? _yawNow : YawOf(Facing());
+
     // The character's facing (world, flattened): the rig's canonical forward.
     private Vector3 Facing()
     {
+        if (_facingRead)
+            return _facingNow;
         var space = _rig!.SpaceTransform;
         var forward = space.Basis * Vector3.Transform(Vector3.UnitZ, _rig.CharacterRotation);
         var flat = Flat(forward);
