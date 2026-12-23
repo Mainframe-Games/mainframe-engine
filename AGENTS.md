@@ -213,7 +213,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `GaitStyle` (built-ins `walk`, `run`, `sneak`, `limp` in code), `GaitCore` (phase clock, foot timing, landing
   prediction; structs), `LocomotionRecorder` (node output → clip for the checks and `mfe anim gait`); G1g.2: `Inertializer` (switches); stairs through `GaitStyle.StepHeight` and
   `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `LocomotionCrowd` (G1g.2d: a tree's walkers updated
-  together, the pose maths and the skeletons' writes as one job after the main-thread feet, ADR 0333; the camera for the levels of detail);
+  together: the feet (on Jolt, ADR 0345), then the pose maths and the skeletons' writes (ADR 0333), one job each; the camera for the levels of detail);
   G1g.3: `Balance` (capture point, support), `GetUpMotion` (canonical get-up from face up or down)); `Matching/` (G1g.4a:
   `MotionDatabase` + `.mfmotiondb` frames, `MotionFeatures`, `MotionDatabaseBuilder`; `mfe anim motiondb`; G1g.4b:
   `MotionSearch` (SIMD brute force) + `MotionSearchBounds` (block boxes), `MotionDatabase.Search`; G1g.4c:

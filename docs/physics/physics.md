@@ -274,7 +274,8 @@ space.IntersectPoint(point, results);
 - Queries see the bodies as of the last step plus node moves made since (pending static/dynamic moves are pushed
   first; kinematic and character moves apply at the next step, and wait in a list of their own that a query does not go
   through, so a query costs the same however many characters moved before it). Areas are never reported. Shape queries use the shape
-  at scale 1; concave shapes cannot be query shapes. Queries are main-thread only and allocation-free.
+  at scale 1; concave shapes cannot be query shapes. Queries are main-thread only and allocation-free; the engine's own walkers cast rays from job workers on Jolt
+  (`PhysicsBackend3D.ConcurrentQueries`), after the main thread has handed on what changed (`FlushForQuery`).
 - Jitter2 queries go through `DynamicTree.RayCast/SweepCast/Query` with cached filter delegates; Box2D queries through
   `b2World_CastRay/CastShape/OverlapShape/OverlapAABB` with static callbacks (the space is the context object).
   Box2D.NET 3.1 ray casts do hit sensors, so the callbacks skip area shapes.

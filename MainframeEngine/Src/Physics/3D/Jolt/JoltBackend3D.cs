@@ -513,6 +513,8 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
     // Queries
     // ------------------------------------------------------------------------------------------------------------
 
+    public override bool ConcurrentQueries => true;
+
     private static uint IdOf(BodyRecord3D? record) => record?.Jolt?.Id ?? MfJolt.NoBody;
 
     private static CollisionShape3D? OwnerOf(BodyRecord3D record, uint part) => part < record.Jolt!.Owners.Count ? record.Jolt.Owners[(int)part] : null;

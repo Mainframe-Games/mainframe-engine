@@ -100,6 +100,9 @@ internal abstract class PhysicsBackend3D : IDisposable
 
     public abstract void SetUnitInertia(BodyRecord3D record, float mass);
 
+    /// <summary>Whether <see cref="RayCast"/> may run on several threads at once.</summary>
+    public virtual bool ConcurrentQueries => false;
+
     // ---- joints (see PhysicsSpace3D.Joints) ----------------------------------------------------------------------
 
     /// <summary>
