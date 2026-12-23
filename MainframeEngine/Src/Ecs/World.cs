@@ -125,6 +125,9 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>Its pages of UI.</summary>
     internal UiPages UiPages => field ??= new UiPages(this);
 
+    /// <summary>The skeletons of its <see cref="SpineFigure"/>s.</summary>
+    internal SpineFigures SpineFigures => field ??= new SpineFigures(this);
+
     /// <summary>What its labels say.</summary>
     internal LabelTexts LabelTexts { get; } = new();
 

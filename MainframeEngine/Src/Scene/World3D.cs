@@ -215,11 +215,14 @@ public sealed class World3D
     /// <summary>The meshes of the entities that are drawn in this world.</summary>
     internal EntityMeshes? EntityMeshes { get; set; }
 
+    /// <summary>The Spine skeletons of the entities that are drawn in this world.</summary>
+    internal SpineFigures? SpineFigures { get; set; }
+
     /// <summary>Whether there is something for the mesh renderer.</summary>
     internal bool HasGeometry => _geometry.Count > 0 || EntityMeshes is { Any: true };
 
     /// <summary>Whether there is something that may cast a shadow.</summary>
-    internal bool HasVisuals => _visuals.Count > 0 || HasGeometry;
+    internal bool HasVisuals => _visuals.Count > 0 || HasGeometry || SpineFigures is { HasCasters: true };
 
     /// <summary>Every <see cref="Label3D"/> in the world (the batched text renderer draws the unshaded ones, ADR 0258).</summary>
     internal List<Label3D> LabelList => _labels;

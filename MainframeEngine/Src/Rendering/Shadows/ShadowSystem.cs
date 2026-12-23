@@ -1360,14 +1360,14 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     /// <summary>
     /// Builds the alpha-tested Spine caster pipelines (ADR 0204) once: double-sided, the Spine vertex (stride 40:
     /// position, UV, and tint alpha + threshold at offset 32), set 1 = one atlas page
-    /// (<see cref="SpineRenderer.CreateTextureSetLayout"/>). Their layouts keep set 0 and the push range of
+    /// (<see cref="SpineAtlasTextures.CreateTextureSetLayout"/>). Their layouts keep set 0 and the push range of
     /// <see cref="Shadow2DLayout"/>/<see cref="ShadowPointLayout"/>, so the pass's light VP stays bound.
     /// </summary>
     internal void EnsureSpineCasters()
     {
         if (_pipe2DSpine.Handle != 0)
             return;
-        _spineTextureLayout = SpineRenderer.CreateTextureSetLayout(_ctx);
+        _spineTextureLayout = SpineAtlasTextures.CreateTextureSetLayout(_ctx);
         _layout2DSpine = CreateCasterLayout(point: false, _spineTextureLayout, "shadow 2D Spine");
         _layoutPointSpine = CreateCasterLayout(point: true, _spineTextureLayout, "shadow point Spine");
         _pipe2DSpine = BuildPipeline(CasterShaders.Spine2D, CullMode.Disabled, mirrored: false, _layout2DSpine,

@@ -9,6 +9,8 @@
 Renders Spine skeletal animations as lit, shadow-casting geometry in the 3D scene. Use `SpineNode`;
 `SpineRenderer` and `SpineTextureLoader` are implementation details.
 
+Without nodes it is a [`SpineFigure`](spine-of-entities.md).
+
 Runtime: spine-csharp **4.3** (fork branch `4.3`, ADR 0116): binary `.skel` and `.json` exports. Two nodes draw it:
 `SpineNode` (3D, lit, shadow-casting; below) and **`SpineSprite`** (2D canvas, spine-godot's `SpineSprite`): set
 `SkeletonDataRes` (a `SpineSkeletonDataResource`: `AtlasRes`, `SkeletonFileRes`, `DefaultMix`, `AnimationMixes`), drive
@@ -21,7 +23,8 @@ Both build triangles with `SpineGeometry` (draw order, sequences, tints, clippin
 |---|---|---|
 | `SpineNode : VisualInstance3D` | [Nodes/SpineNode.cs](../../MainframeEngine/Src/Nodes/SpineNode.cs) | Loads the atlas and skeleton, drives animation in `OnProcess`, forwards draw calls (the design's `SpineSprite3D`); `ShadowAlphaThreshold`, `Billboard` (ADR 0204); `AnimationState`, track entries and animation events |
 | `SpineFolder` | same file | `readonly struct`: folder → `Name`, first `*.atlas`, first `*.json` (throws if missing) |
-| `SpineRenderer` (internal) | [Rendering/Spine/SpineRenderer.cs](../../MainframeEngine/Src/Rendering/Spine/SpineRenderer.cs) | Builds vertices, owns the pipeline, buffers and descriptor sets |
+| `SpineRenderer` (internal) | [Rendering/Spine/SpineRenderer.cs](../../MainframeEngine/Src/Rendering/Spine/SpineRenderer.cs) | Builds vertices, owns their buffers |
+| `SpineAtlasTextures` (internal) | [Rendering/Spine/SpineAtlasTextures.cs](../../MainframeEngine/Src/Rendering/Spine/SpineAtlasTextures.cs) | The atlas pages, their descriptor sets and the pipeline: a node's own, or shared by the figures of a folder |
 | `SpineTextureLoader` | [Rendering/Spine/SpineTextureLoader.cs](../../MainframeEngine/Src/Rendering/Spine/SpineTextureLoader.cs) | Decodes atlas pages to RGBA (StbImageSharp); `page.rendererObject = page index` |
 | Spine runtime | `Plugins/Spine/spine-csharp` | Vendored git submodule. Do not modify. |
 
@@ -132,7 +135,7 @@ Their layout (`SpineCasterLayout`) is the plain caster layout plus set 1:
 | Set | Contents |
 |---|---|
 | 0 | the light view-projection ring (dynamic offset), bound by `ShadowSystem.RecordPass`; compatible because the push ranges match the plain layouts (64 B vertex; 80 B vertex+fragment for points) |
-| 1 | the atlas page: the same descriptor set as the colour pass's set 2, from the identically defined `SpineRenderer.CreateTextureSetLayout` |
+| 1 | the atlas page: the same descriptor set as the colour pass's set 2, from the identically defined `SpineAtlasTextures.CreateTextureSetLayout` |
 
 The fragment discards where `atlas alpha × tint alpha < SpineNode.ShadowAlphaThreshold`. The threshold is exported, in
 the range 0–1, with a default of 0.5. It travels in each vertex: the 2D push range is full with the model matrix.
