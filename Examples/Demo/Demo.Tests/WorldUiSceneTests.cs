@@ -1,5 +1,7 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
+using Silk.NET.Input;
 
 namespace Demo.Tests;
 
@@ -12,11 +14,14 @@ public sealed class WorldUiSceneTests : IDisposable
 
     public WorldUiSceneTests()
     {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
+        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false, HeadlessViewport = new Vector2(1280, 720) }));
         _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(_servers);
+        _tree.Input.Map = ProjectSettings.Load(Path.Combine(AppContext.BaseDirectory, "project.mfproj")).Input;
         _tree.Root.SetSize(new Vector2(1280, 720));
-        _tree.ChangeScene(WorldUiScene.Build());
+        DemoSystems.AddTo(_tree);
+        _tree.Show(DemoScenes.ById("world_ui")!);
+        Tick(3);
     }
 
     public void Dispose()
@@ -25,81 +30,76 @@ public sealed class WorldUiSceneTests : IDisposable
         _servers.Dispose();
     }
 
-    private Node Scene => _tree.CurrentScene!;
+    private World World => _tree.World;
 
-    private void Tick(int frames = 1)
+    private Entity this[string id] => World.Resource<SceneEntities>()[id];
+
+    private UiView Page(string id) => World.Resource<UiPages>().ViewOf(this[id])!;
+
+    private void Tick(int frames)
     {
         for (var i = 0; i < frames; i++)
             TestTime.Tick(_tree, ref _frame);
     }
 
-    [Fact]
-    public void SignsAreLabelsAndWalkersCarryNameplatesOnOneHost()
+    private void Press(Key key)
     {
+        _tree.PushInput(new InputEventKey { Key = key, Pressed = true });
+        _tree.PushInput(new InputEventKey { Key = key, Pressed = false });
         Tick(3);
-        Assert.Equal(["NOODLES", "Ramen  9", "Udon  7"], Scene.GetNode<Label3D>("MenuSign").GetLines());
-        Assert.True(Scene.GetNode<Label3D>("Notice").GetLines().Count > 1); // autowrapped
-        var host = Scene.GetNode<UiMarkerHost>("Ui/Markers");
-        Assert.Equal(8, host.Markers.Count); // six nameplates, the prompt, the waypoint
-        Assert.Contains(host.Markers, m => m.Kind == "waypoint" && m.Offscreen == MarkerOffscreen.ClampToEdge);
     }
 
     [Fact]
-    public void ThePanelTogglesOcclusionAndTheDebugTags()
+    public void WalkersMoveWithTheirNameplatesAndHealthBars()
     {
-        Tick();
-        var panel = Scene.GetNode<WorldUiPanel>("Ui/Panel");
-        var walker = Scene.GetNode<WorldUiWalker>("Walkers/Nell");
-        panel.Occlusion = false;
-        Assert.Equal(MarkerOcclusion.None, walker.GetNode<UiMarker3D>("Nameplate").Occlusion);
-        panel.DebugTags = true;
-        Assert.True(walker.GetNode<Label3D>("DebugTag").Visible);
-        Assert.True(walker.GetNode<Label3D>("DebugTag").FixedSize);
+        var before = World.Read<LocalTransform>(this["nell"]).Translation;
+        var health = World.Read<UiMarker>(this["nell"]).Value;
+        Tick(60);
+        Assert.True(World.Read<LocalTransform>(this["nell"]).Translation.X > before.X + 0.3f);
+        Assert.True(World.Read<UiMarker>(this["nell"]).Value < health);
+        Assert.Contains("Nell", Page("markers").Document.AsElement().InnerRml, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheTerminalPanelOpensTheGateWhenItsButtonIsClicked()
+    public void TheSwitchesOfThePageAreFollowed()
     {
-        Tick(3);
-        var screen = Scene.GetNode<UiPanel3D>("Terminal/Screen");
-        var terminal = screen.GetNode<WorldUiTerminal>("Ui");
-        var gate = Scene.GetNode<Node3D>("Gate");
-        var closedY = gate.Position.Y;
-        Assert.True(screen.RenderCount > 0);
-        Assert.False(terminal.Open);
-
-        // A ray from 2 m in front of the panel through its button's centre (panel pixel 190, 206).
-        var size = screen.QuadSize;
-        var local = new Vector3((190f / screen.Resolution.X - 0.5f) * size.X, (0.5f - 206f / screen.Resolution.Y) * size.Y, 0f);
-        var point = screen.GlobalTransform * local;
-        var origin = screen.GlobalTransform * (local + new Vector3(0, 0, 2));
-        screen.PushPointer(origin, point - origin);
-        Assert.True(screen.HasPointer);
-        Assert.Equal(190, screen.PointerPosition.X, 1);
-        screen.PushButton(Silk.NET.Input.MouseButton.Left, true);
-        screen.PushButton(Silk.NET.Input.MouseButton.Left, false);
-        Tick();
-        Assert.Equal(1, terminal.Presses);
-        Assert.True(terminal.Open);
-        Assert.True(screen.HasFocus);
-
-        Tick(120); // the gate slides up
-        Assert.True(gate.Position.Y > closedY + 3f, $"gate at {gate.Position.Y}");
+        var switches = Page("panel").Document.AsElement().QuerySelectorAll("input");
+        Assert.Equal(4, switches.Length);
+        var style = World.Read<UiMarker>(this["ada"]).Style.Value!;
+        Assert.Equal((MarkerOcclusion.Physics, true, 0f), (style.Occlusion, style.ScaleWithDistance, World.Read<TextLabel>(this["adaTag"]).Color.A));
+        var camera = World.Read<LocalTransform>(this["camera"]);
+        foreach (var it in switches)
+            it.Click();
+        Tick(10);
+        Assert.Equal((MarkerOcclusion.None, false, 1f), (style.Occlusion, style.ScaleWithDistance, World.Read<TextLabel>(this["adaTag"]).Color.A));
+        Assert.NotEqual(camera.Translation, World.Read<LocalTransform>(this["camera"]).Translation);
     }
 
     [Fact]
-    public void TabSwitchesTheTerminalToACrosshairAimedAtIt()
+    public void TheButtonOfTheTerminalOpensTheGateAndClosesIt()
     {
-        Tick(3);
-        var panel = Scene.GetNode<WorldUiPanel>("Ui/Panel");
-        var screen = Scene.GetNode<UiPanel3D>("Terminal/Screen");
-        Assert.Equal(PanelInputMode.Mouse, screen.InputMode);
-        _tree.PushInput(new InputEventKey { Key = Silk.NET.Input.Key.Tab, Pressed = true });
-        _tree.PushInput(new InputEventKey { Key = Silk.NET.Input.Key.Tab, Pressed = false });
-        Tick(2);
-        Assert.True(panel.Crosshair);
-        Assert.Equal(PanelInputMode.Crosshair, screen.InputMode);
-        Assert.Same(screen, _tree.Servers.Get<UiServer>()!.HoveredPanel); // the camera aims the crosshair at it
-        Assert.Equal("use", screen.ClickAction);
+        var closed = World.Read<LocalTransform>(this["gate"]).Translation.Y;
+        Page("screen").GetElementById("toggle")!.PerformClick();
+        Tick(120);
+        Assert.Equal(closed + 3.2f, World.Read<LocalTransform>(this["gate"]).Translation.Y, 3);
+        Assert.Contains("Gate open", Page("screen").QuerySelector(".status.open")!.InnerRml, StringComparison.Ordinal);
+        Page("screen").GetElementById("toggle")!.PerformClick();
+        Tick(120);
+        Assert.Equal(closed, World.Read<LocalTransform>(this["gate"]).Translation.Y, 3);
+    }
+
+    [Fact]
+    public void TabAimsACrosshairAtTheTerminalAndUseClicksIt()
+    {
+        var before = World.Read<LocalTransform>(this["camera"]).Rotation;
+        Assert.Equal(PanelInputMode.Mouse, World.Read<UiPanel>(this["screen"]).InputMode);
+        Press(Key.Tab);
+        Assert.Equal(PanelInputMode.Crosshair, World.Read<UiPanel>(this["screen"]).InputMode);
+        Assert.Equal(this["screen"], World.Resource<UiPages>().PointedAt);
+        Press(Key.E);
+        Assert.Equal(this["screen"], World.Resource<UiPages>().Focused);
+        Press(Key.Tab);
+        Assert.Equal(PanelInputMode.Mouse, World.Read<UiPanel>(this["screen"]).InputMode);
+        Assert.Equal(before, World.Read<LocalTransform>(this["camera"]).Rotation);
     }
 }

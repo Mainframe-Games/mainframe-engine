@@ -502,7 +502,7 @@ public class GameHost : Engine
     // G15: what a crash report reads at crash time (never per frame).
     private void SetCrashContext()
     {
-        CrashContext.Scene = () => Tree.CurrentScene?.SceneFilePath;
+        CrashContext.Scene = () => Tree.CurrentScenePath;
         CrashContext.RenderedFrames = () => RenderedFrameCount;
         CrashContext.ProcessFrames = () => (long)Tree.ProcessFrames;
         CrashContext.Settings = () => CrashSettingsSnapshot(Settings, Renderer as IVulkanContext, UserSettings);
@@ -588,7 +588,7 @@ public class GameHost : Engine
             Renderer as IFrameStreamSource,
             Servers.Get<AudioServer>(),
             HostOptions.RecordOffline ? HostOptions.FixedFps : 0,
-            new CaptureInfoSource(Settings.Name, () => Tree.CurrentScene?.SceneFilePath ?? "", EngineInfo.Version));
+            new CaptureInfoSource(Settings.Name, () => Tree.CurrentScenePath ?? "", EngineInfo.Version));
         Session.AttachRecorder(recorder);
         recorder.Started += () => DevOverlayVisible = false; // F12 still brings it back, into the recording
         if (HostOptions.RecordPath is not null)
@@ -738,11 +738,7 @@ public class GameHost : Engine
     {
         var load = _startLoad = Session.StartAsync(new SceneLoadOptions { HoldSeconds = HostOptions.LoadingHoldSeconds });
         if (load is null)
-        {
-            if (Session.StartFailed)
-                Quit(ExitCode.Error);
             return;
-        }
 
         load.Completed += l =>
         {
@@ -753,7 +749,7 @@ public class GameHost : Engine
         if (Ui is not null && source.Length > 0)
         {
             LoadingScreen = MainframeEngine.LoadingScreen.Show(Tree, load, source, Settings.Name);
-            LoadingScreen.TreeExited += () => LoadingScreen = null;
+            LoadingScreen.Closed += () => LoadingScreen = null;
         }
     }
 

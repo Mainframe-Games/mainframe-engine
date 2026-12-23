@@ -42,6 +42,29 @@ world.Spawn(lamp.Prefab, places);                     // many at once; commands.
 A project whose `mainScene` is such a file starts with its entities in the world. They are there when the game's
 [setup](../engine/project-and-gamehost.md#a-game-of-systems) runs, and systems find them in the resource `Res<SceneEntities>`.
 
+## Changing scenes
+
+```csharp
+[System]
+private static void Play(EventReader<UiAction> actions, ResMut<NextScene> next)
+{
+    foreach (ref readonly var it in actions)
+        if (it.Action == s_play)
+            next.Value.Path = "Assets/Scenes/Street.mfscene";
+}
+```
+
+One scene is current, of entities or of nodes, and `NextScene` or `SceneTree.ChangeSceneToFile` puts another in its place ([ADR 0380](../../memory/decisions/0380-one-current-scene-of-nodes-or-entities.md)).
+It happens between the callbacks of a frame, and the last change counts.
+
+- The entities of the old scene are despawned with everything attached to them. What systems spawned beside them stays, such as a player who goes from level to level: attach to an entity of the scene what should go with it.
+- An `environment` goes with its scene. One that the game set as the world's `SceneEnvironment` itself stays.
+- `Res<SceneEntities>` has the entities of the new scene. `Find` gives none, and no error, for a name that this scene does not have, so systems can run in every scene.
+- `SceneTree.CurrentScenePath` is the file. `CurrentScene` is a node, so it is null in a scene of entities.
+- The file is read at once, and the game stands still meanwhile. `new NextScene { Path = …, WithLoadingScreen = true }` reads it on a worker behind the project's
+  [loading screen](../ui/game-ui.md#loading-screen-adr-0183), and `SceneTree.ChangeSceneToFileAsync` does without one. The old scene goes on until the new one is ready, and for good if that cannot be read.
+- A project's start scene loads that way too. The [setup](../engine/project-and-gamehost.md#a-game-of-systems) of the game runs once its entities are there, before the first system.
+
 ## Models
 
 A model file (`.glb`, `.gltf`, `.fbx`, `.obj`, `.dae`) loads as an `EntityScene` too, made from the same import as the model of nodes
@@ -137,7 +160,7 @@ a node type without an entry, a persistent group or a signal connection. Problem
 - **What is drawn in 2D** gets the colour, z, material, filter and layer that it had from the nodes above it, and its place in the order as `DrawOrder.Order`.
 - **A game's own node types** become components by hand. Code that converts scenes itself can teach the converter: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
 
-Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, skeletons, animation players, models, sprites, tile maps, 2D polygons, labels, lights, cameras and canvas layers, and bodies,
+Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, skeletons, animation players, models, Spine characters, sprites, tile maps, 2D polygons, labels, lights, cameras and canvas layers, and bodies,
 characters and areas with one shape, in 2D and 3D. For other types there are no components yet.
 
 ## Tests

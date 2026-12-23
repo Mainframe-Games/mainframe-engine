@@ -81,7 +81,7 @@ public sealed class HeadlessHost : IDisposable
         FrameRate = settings.Window.MaxFps > 0 ? settings.Window.MaxFps : _options.PhysicsTicksPerSecond;
 
         // G15: read only at crash time. No prompt headless: earlier reports are logged for the server's operator.
-        CrashContext.Scene = () => Tree.CurrentScene?.SceneFilePath;
+        CrashContext.Scene = () => Tree.CurrentScenePath;
         CrashContext.ProcessFrames = () => (long)Tree.ProcessFrames;
         CrashContext.Settings = () => GameHost.CrashSettingsSnapshot(settings, null, UserSettings);
         if (CrashReporter.IsInstalled && CrashReporter.PendingReports is { Count: > 0 } pending)

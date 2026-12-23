@@ -6,6 +6,9 @@ namespace MainframeEngine.RenderTests;
 /// <summary>#371, #374: meshes, lights, decals and probes of entities give the picture of the nodes they were made from (<c>RENDER_ENTITIES=1</c>).</summary>
 public class EntityLightingTests
 {
+    // The light turns by a rounding step through its quaternion, and a shadow that is cut out by an alpha test then has a pixel more or less at its edge.
+    private const int AlphaTestedShadow = 12;
+
     [Theory]
     [InlineData("multi-light", 30)] // a sun, a spot light and a point light, with shadows
     [InlineData("clustered-lights", 8)] // 204 lights in the clusters, 200 of them moving
@@ -24,16 +27,19 @@ public class EntityLightingTests
     [InlineData("volumetric-fog", 10)]
     [InlineData("post-dof", 6)]
     [InlineData("skinned-crowd", 20)] // characters that a skeleton of an entity bends
+    [InlineData("spine-shadow", 10, AlphaTestedShadow)]
+    [InlineData("spine-shadow-omni", 10, AlphaTestedShadow)]
+    [InlineData("spine-billboard", 10)] // one of them mirrored
     [InlineData("label3d-layout", 6)]
     [InlineData("label3d-exposure", 6)]
-    public void EntitiesLookLikeTheNodes(string scene, int frame)
+    public void EntitiesLookLikeTheNodes(string scene, int frame, int allowed = 0)
     {
         var nodes = Render(scene, frame, []);
         var entities = Render(scene, frame, new Dictionary<string, string> { ["RENDER_ENTITIES"] = "1" });
 
         // The rotation goes through a quaternion, which moves some values by a step.
         var result = ImageComparison.Compare(nodes, entities, channelTolerance: 1);
-        Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
+        Assert.True(result.SizeMatches && result.DifferingPixels <= allowed, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
     }
 
     /// <summary>The same, through the converter of <c>mfe scene upgrade</c> and a scene file. Scenes with textures made in code are left out: no file can hold those.</summary>
@@ -47,13 +53,14 @@ public class EntityLightingTests
     [InlineData("volumetric-fog", 10)]
     [InlineData("post-dof", 6)]
     [InlineData("label3d-exposure", 6)]
+    [InlineData("spine-shadow-spot", 10, AlphaTestedShadow)]
     [InlineData("ui-markers", 20)]
-    public void AConvertedSceneLooksTheSame(string scene, int frame)
+    public void AConvertedSceneLooksTheSame(string scene, int frame, int allowed = 0)
     {
         var nodes = Render(scene, frame, []);
         var entities = Render(scene, frame, new Dictionary<string, string> { ["RENDER_ENTITIES"] = "scene" });
         var result = ImageComparison.Compare(nodes, entities, channelTolerance: 1);
-        Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
+        Assert.True(result.SizeMatches && result.DifferingPixels <= allowed, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
     }
 
     /// <summary>The same in 2D, where the textures of the scenes are made in code, so without the file (ADR 0362).</summary>
@@ -86,6 +93,7 @@ public class EntityLightingTests
 
     [Theory]
     [InlineData("lit-shapes", 60)]
+    [InlineData("spine-billboard", 90)]
     [InlineData("skinned-crowd", 90, "--prepass", "--aa", "taa")]
     public void MovingMeshesAllocateNothingPerFrame(string scene, int warmup, params string[] arguments)
     {

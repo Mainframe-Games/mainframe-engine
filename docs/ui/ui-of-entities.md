@@ -26,7 +26,7 @@ private static void ShowHealth(Res<Hud> hud, ResMut<UiPages> pages, Res<PlayerHe
 | `UiPage` | |
 |---|---|
 | `Source` | The document. Another one takes its place and keeps the values |
-| `Layer` | Higher ones draw on top and get input first. Typical are 0 for a HUD, 10 for menus, 100 for what covers all |
+| `Layer` | Higher ones draw on top and get input first. Typical are 0 for a HUD, 10 for menus, 100 for what covers all. Pages that overlap need different ones: of the same layer, those that appear together have no promised order |
 | `Visible` | A hidden page is loaded, so it opens at once, and costs nothing |
 | `Modal` | While it shows, nothing below it gets input, nor does the game |
 | `AutoFocus` | The keyboard and the gamepad go to it when it shows |
@@ -94,6 +94,23 @@ private static void Resume(EventReader<UiAction> actions, ResMut<GamePause> paus
 }
 ```
 
+## The settings menu
+
+The engine's [settings menu](game-ui.md#settings-menu-g4) opens and closes with the resource `SettingsScreen`:
+
+```csharp
+[System(Schedule.PostUpdate)]
+private static void Settings(EventReader<UiAction> actions, ResMut<SettingsScreen> settings)
+{
+    foreach (ref readonly var it in actions)
+        if (it.Action == s_settings)
+            settings.Value.Open = true;
+}
+```
+
+`Open` is false again once the player has closed it. The game stands still in between, and goes on if it did before. For fewer tabs, other names or a restyled document, the setup sets the options:
+`game.World.Resource<SettingsScreen>().Options = new SettingsMenuOptions { PauseTree = true, Tabs = SettingsTabs.Audio | SettingsTabs.Controls };`
+
 ## Markers
 
 A `UiMarker` is a nameplate, a health bar, a prompt or a waypoint on the screen where its entity is. One page of the world shows them all, the one with a `MarkerBoard`:
@@ -137,7 +154,7 @@ var terminal = world.Spawn(place, new UiPage("Assets/UI/terminal.rml"), new UiPa
 
 ## Known limits
 
-- The settings menu and the loading screen are still nodes.
+- Capturing a key for a rebinding menu of a game's own needs an `InputRebinder` node.
 - A panel has one document, and no code can move its pointer (`PanelInputMode.Manual`). A marker has a row and does not move an element of another page.
 - There are no events for a marker that comes into view or a panel that is pointed at.
 - A page covers the window; `Region` exists on a `UiLayer` only.

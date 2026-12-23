@@ -14,6 +14,7 @@ and [Navigation](../navigation/README.md).
 | [Animated sprites](animated-sprites.md) | `SpriteFrames` and `AnimatedSprite2D`: frame animations from sprite sheets |
 | [Tile maps](tile-maps.md) | `TileSet` and `TileMap`, shown by `TileMapLayer` nodes or `TileLayer` entities: atlases, chunks, y-sorting and collision |
 | [Spine](spine.md) | `SpineNode`: Spine skeletons, their animations and shadows |
+| [Spine characters of entities](spine-of-entities.md) | `SpineFigure` and `SpineModel`: Spine without nodes, on all cores |
 
 ## Planned
 

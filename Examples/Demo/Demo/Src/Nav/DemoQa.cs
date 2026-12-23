@@ -81,7 +81,7 @@ public sealed class DemoQa : Node
             case 10:
                 {
                     var index = tree.Input.Map.Actions.ToList().FindIndex(a => a.Name == "rain");
-                    var buttons = SettingsMenu.Find(tree)!.Document.AsElement().QuerySelectorAll("button.binding");
+                    var buttons = SettingsMenu.Find(tree)!.View.Document.AsElement().QuerySelectorAll("button.binding");
                     if (index < 0 || buttons.Length <= index * 3)
                         return Fail("no binding button for 'rain'");
                     buttons[index * 3].Click(); // the first key slot

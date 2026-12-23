@@ -31,6 +31,7 @@ then.
 | `TwoBoneIk3D` | [`BoneIk`](../../animation/entities.md#ik), an entity per limb | Solved after `PostUpdate`; chains of nodes are gone | `mfe scene upgrade` |
 | `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; no falls yet | `mfe scene upgrade` |
 | `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events; the nodes work until the last ECS phase | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
+| `SpineNode` | [`SpineFigure`](../../2d/spine-of-entities.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
 | `Label3D` | [`TextLabel`](../../ui/labels-of-entities.md) with a `LabelStyle`; text made up at run time in `LabelTexts` | None for unshaded labels; no light and no shadow | `mfe scene upgrade` |
 | `Sprite2D`, `ZIndex`, `YSortEnabled` | [`Sprite`](../../2d/sprites-of-entities.md) with a `DrawOrder`; material, filter and light mask in a `CanvasLook` | Colour, visibility, z and material are not taken from a parent | `mfe scene upgrade` |
 | `AnimatedSprite2D` | [`SpriteAnimator`](../../2d/sprites-of-entities.md#animation) beside the `Sprite` | A system writes the animation's name; signals are events | `mfe scene upgrade` |
@@ -41,6 +42,7 @@ then.
 | `TileMapLayer` | [`TileLayer`](../../2d/tile-maps.md#entities) with a `TileMap`, which has the methods for cells | Entities that share a map share what is painted; hits name the entity | `mfe scene upgrade` |
 | `PointLight2D`, `CanvasModulate`, `CanvasEnvironment` | [`CanvasLight`](../../2d/sprites-of-entities.md#lights); `SceneEnvironment.Canvas` | The tint is for layer 0 only | `mfe scene upgrade` |
 | `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
+| `SettingsMenu`, `LoadingScreen`, `CrashPrompt` as nodes | The same classes without a node; systems use `SettingsScreen` | None | [MF2012](#MF2012) |
 | `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` has no counterpart | `mfe scene upgrade` |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
 | `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Removed; nodes in 1.3 | Hook order differs from node order | [MF2008](#MF2008) |
@@ -345,3 +347,39 @@ if (space.RayCast(from, to, out var hit) && hit.Collider is { } body)
 goes for `ShapeCastHit3D`, `KinematicCollision3D` and the 2D types.
 
 **Sameness:** a game without `Body3D` or `Body2D` components never sees null.
+
+<a id="MF2012"></a>
+
+### MF2012: The settings menu, the loading screen and the crash prompt are no nodes
+
+**Why:** nodes go in 2.0, and games of systems need these screens too ([Screens of the engine](../../ui/game-ui.md#screens-of-the-engine)). Opening, closing and following them
+is as before. What they had from `UiDocument`, `UiLayer` and `Node` moved.
+
+**Before:**
+
+```csharp
+var menu = SettingsMenu.Open(Tree);
+menu.GetElementById("settings");
+menu.Layer!.ScaleMode = UiScaleMode.Dpi;
+
+var screen = new LoadingScreen { Source = "Assets/UI/loading.rml", Title = "My Game" };
+Tree.Root.AddChild(screen);
+screen.TreeExited += Begin;
+```
+
+**After:**
+
+```csharp
+var menu = SettingsMenu.Open(Tree);
+menu.View.GetElementById("settings");
+menu.Screen.ScaleMode = UiScaleMode.Dpi;
+
+var screen = new LoadingScreen("Assets/UI/loading.rml") { Title = "My Game" };
+screen.ShowIn(Tree);
+screen.Closed += Begin;
+```
+
+**Automated:** no; the compiler reports each use. `SettingsMenu.LayerName` and `CrashPrompt.LayerName` are gone: use `SettingsMenu.Find`. `LoadingScreen` can no longer be
+derived from: restyle its document. A scene file cannot contain one any more.
+
+**Sameness:** they look the same. They now see input before every node, also before one with `InputBeforeUi`.
