@@ -265,6 +265,9 @@ public sealed partial class SceneTree
     /// <summary>The procedural walkers that update together (G1g.2d), made by the first one to enter.</summary>
     internal LocomotionCrowd? LocomotionCrowd { get; set; }
 
+    /// <summary>Skeleton poses the tree's animation players asked for, worked out together (#366).</summary>
+    internal SkeletonPoseQueue? SkeletonPoses { get; set; }
+
     /// <summary>Fixed physics steps run so far.</summary>
     public ulong PhysicsFrames { get; private set; }
 

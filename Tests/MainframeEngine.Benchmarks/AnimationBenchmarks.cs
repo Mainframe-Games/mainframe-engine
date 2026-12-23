@@ -20,7 +20,7 @@ public class AnimationBenchmarks
         [Export] public Vector2 Offset { get; set; }
     }
 
-    [GlobalSetup]
+    [GlobalSetup(Targets = [nameof(AnimationEvaluate1k), nameof(AnimationEvaluate1kCrossfade)])]
     public void Setup()
     {
         _player = Build(blend: false);
@@ -65,4 +65,54 @@ public class AnimationBenchmarks
 
     [Benchmark]
     public void AnimationEvaluate1kCrossfade() => _blending.Advance(1.0 / 60);
+
+    private const int Characters = 200;
+    private const int Bones = 50;
+    private SceneTree _crowd = null!;
+    private AnimationPlayer[] _characters = null!;
+
+    [GlobalSetup(Target = nameof(SkeletonPoses10k))]
+    public void SetupCrowd()
+    {
+        _crowd = new SceneTree(new ServerRegistry());
+        var clip = new Animation { ResourceName = "walk", Length = 2f, LoopMode = AnimationLoopMode.Linear };
+        for (var b = 0; b < Bones; b++)
+        {
+            clip.AddTrack(new Position3DTrack { Path = "Skeleton", Bone = $"B{b}", Times = [0f, 1f], Values = [Vector3.Zero, Vector3.One] });
+            clip.AddTrack(new Rotation3DTrack { Path = "Skeleton", Bone = $"B{b}", Times = [0f, 0.5f, 1f, 1.5f], Values = [.. Enumerable.Range(0, 4).Select(k => Quaternion.CreateFromAxisAngle(Vector3.UnitY, k * 0.3f))] });
+        }
+
+        var library = new AnimationLibrary();
+        library.Animations.Add(clip);
+        _characters = new AnimationPlayer[Characters];
+        for (var i = 0; i < Characters; i++)
+        {
+            var root = new Node3D { Name = $"C{i}" };
+            var skeleton = new Skeleton3D
+            {
+                Name = "Skeleton",
+                BoneNames = [.. Enumerable.Range(0, Bones).Select(b => $"B{b}")],
+                BoneParents = [.. Enumerable.Range(0, Bones).Select(b => b - 1)],
+                BoneRests = [.. Enumerable.Repeat(Transform3D.Identity, Bones)],
+            };
+            var player = new AnimationPlayer { Name = "Player", CallbackModeProcess = AnimationCallbackMode.Manual };
+            player.AddAnimationLibrary("", library);
+            root.AddChild(skeleton);
+            root.AddChild(player);
+            _crowd.Root.AddChild(root);
+            player.Play("walk", customSpeed: 1f + i * 0.001f);
+            _characters[i] = player;
+        }
+
+        SkeletonPoses10k();
+    }
+
+    /// <summary>One frame of 200 characters with 50 bones each (#366): 10 000 bones, position and rotation, to skeleton space.</summary>
+    [Benchmark]
+    public void SkeletonPoses10k()
+    {
+        foreach (var player in _characters)
+            player.Advance(1.0 / 60);
+        _crowd.FlushDeferred();
+    }
 }
