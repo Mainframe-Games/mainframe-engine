@@ -53,6 +53,9 @@ public sealed class HumanoidRig
     private readonly Quaternion _c;
     private readonly Quaternion _cInverse;
     private readonly RigJoints _joints;
+    private readonly int[] _parents;
+    private readonly ulong _used; // canonical bones the rig has, or has something below
+    private readonly Transform3D? _hipsParentInverse; // of the joint above the hips, at rest
 
     // Scratch for the 0 B whole-pose paths.
     private readonly Quaternion[] _rigGlobal;
@@ -90,11 +93,13 @@ public sealed class HumanoidRig
         _restPosition = new Vector3[count];
         _restLocalPosition = new Vector3[count];
         var depth = new int[count];
+        _parents = new int[count];
         for (var i = 0; i < count; i++)
         {
             var rest = joints.GetRest(i);
             _restLocal[i] = rest.Basis.GetRotation();
             _restLocalPosition[i] = rest.Origin;
+            _parents[i] = joints.GetParent(i);
             var global = joints.GetGlobalRest(i);
             _restGlobal[i] = global.Basis.GetRotation();
             _restPosition[i] = global.Origin;
@@ -121,6 +126,13 @@ public sealed class HumanoidRig
             if (_rigIndex[(int)required] < 0)
                 throw new ArgumentException($"The humanoid map has no {required} on this skeleton.", nameof(map));
         }
+
+        foreach (var bone in HumanoidBones.All)
+            if (_rigIndex[(int)bone] >= 0)
+                for (HumanoidBone? at = bone; at is { } used; at = HumanoidBones.GetParent(used))
+                    _used |= 1UL << (int)used;
+        if (_parents[_rigIndex[(int)HumanoidBone.Hips]] is var aboveHips and >= 0)
+            _hipsParentInverse = joints.GetGlobalRest(aboveHips).AffineInverse();
 
         MetresPerUnit = joints.MetresPerUnit;
         _c = CharacterFrame();
@@ -264,16 +276,19 @@ public sealed class HumanoidRig
         var global = CanonicalGlobals(pose, _canonicalGlobal);
         var rigGlobal = _rigGlobal;
         var writesUnmapped = full && _joints.WritesUnmapped;
+        // A skeleton's arrays are written directly: one check for the whole pose, not one a bone.
+        var skeleton = (_joints as SkeletonJoints)?.Skeleton;
+        var (positions, rotations) = skeleton?.OpenPose() ?? default;
         foreach (var i in _order)
         {
-            var parent = _joints.GetParent(i);
+            var parent = _parents[i];
             var parentGlobal = parent >= 0 ? rigGlobal[parent] : Quaternion.Identity;
             var mapped = _canonicalOf[i];
             var writes = mapped is { } b ? (writeMask & (1UL << (int)b)) != 0 : writesUnmapped;
             if (!writes)
             {
                 // A whole-pose write keeps unmapped joints at rest; a masked one leaves every unwritten joint as it is.
-                rigGlobal[i] = parentGlobal * (full ? _restLocal[i] : _joints.GetPoseRotation(i));
+                rigGlobal[i] = parentGlobal * (full ? _restLocal[i] : rotations is null ? _joints.GetPoseRotation(i) : rotations[i]);
                 continue;
             }
 
@@ -283,26 +298,40 @@ public sealed class HumanoidRig
             var local = Quaternion.Normalize(Quaternion.Conjugate(parentGlobal) * target);
             if (weight < 1f)
             {
-                local = Quaternion.Normalize(Quaternion.Slerp(_joints.GetPoseRotation(i), local, Math.Max(weight, 0f)));
+                local = Quaternion.Normalize(Quaternion.Slerp(rotations is null ? _joints.GetPoseRotation(i) : rotations[i], local, Math.Max(weight, 0f)));
                 target = parentGlobal * local;
             }
 
             rigGlobal[i] = target;
-            _joints.SetPoseRotation(i, local);
-            if (full)
+            if (rotations is null)
+                _joints.SetPoseRotation(i, local);
+            else
+                rotations[i] = local;
+            if (!full)
+                continue;
+            if (positions is null)
                 _joints.SetPosePosition(i, _restLocalPosition[i]);
+            else
+                positions[i] = _restLocalPosition[i];
         }
 
+        if ((writeMask & 1UL) != 0)
+            WriteHips(pose, weight, positions);
+        skeleton?.PoseWritten();
+    }
+
+    private void WriteHips(HumanoidPose pose, float weight, Vector3[]? positions)
+    {
         var hips = _rigIndex[(int)HumanoidBone.Hips];
-        if ((writeMask & 1UL) == 0)
-            return;
-        var hipsParent = _joints.GetParent(hips);
         var position = _restPosition[hips] + Vector3.Transform(pose.Hips.Offset, _c) / MetresPerUnit;
-        if (hipsParent >= 0)
-            position = _joints.GetGlobalRest(hipsParent).AffineInverse().TransformPoint(position);
+        if (_hipsParentInverse is { } inverse)
+            position = inverse.TransformPoint(position);
         if (weight < 1f)
-            position = Vector3.Lerp(_joints.GetPosePosition(hips), position, Math.Max(weight, 0f));
-        _joints.SetPosePosition(hips, position);
+            position = Vector3.Lerp(positions is null ? _joints.GetPosePosition(hips) : positions[hips], position, Math.Max(weight, 0f));
+        if (positions is null)
+            _joints.SetPosePosition(hips, position);
+        else
+            positions[hips] = position;
     }
 
     // ── For ProceduralLocomotion3D ──────────────────────────────────────────
@@ -335,10 +364,11 @@ public sealed class HumanoidRig
     {
         ArgumentNullException.ThrowIfNull(into);
         var rigGlobal = _rigGlobal;
+        var (_, rotations) = (_joints as SkeletonJoints)?.Skeleton.OpenPose() ?? default;
         foreach (var i in _order)
         {
-            var parent = _joints.GetParent(i);
-            var local = _joints.GetPoseRotation(i);
+            var parent = _parents[i];
+            var local = rotations is null ? _joints.GetPoseRotation(i) : rotations[i];
             rigGlobal[i] = parent >= 0 ? rigGlobal[parent] * local : local;
         }
 
@@ -377,12 +407,14 @@ public sealed class HumanoidRig
         return pose;
     }
 
-    // Global rotations of every canonical bone (canonical space) for a pose, into global.
-    private static Quaternion[] CanonicalGlobals(HumanoidPose pose, Quaternion[] global)
+    // Global rotations of the canonical bones the rig uses (canonical space) for a pose, into global.
+    private Quaternion[] CanonicalGlobals(HumanoidPose pose, Quaternion[] global)
     {
         global[0] = HipsRotation(pose.Hips);
         for (var b = 1; b < HumanoidBones.Count; b++)
         {
+            if ((_used & (1UL << b)) == 0)
+                continue; // most rigs have no fingers
             var bone = (HumanoidBone)b;
             var parent = HumanoidBones.GetParent(bone)!.Value;
             global[b] = Quaternion.Normalize(global[(int)parent] * JointRotation(bone, pose[bone]));
