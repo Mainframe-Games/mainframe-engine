@@ -39,6 +39,11 @@ The rules it keeps:
 ([Node patterns in 2.0](patterns.md)). The build raises the info-level ids to warnings for that one build only, and
 changes no file of the project.
 
+## Scenes of entities
+
+Scenes of nodes load in this engine as before. A game that moves to systems turns them into scenes of entities with `mfe scene upgrade`, which lists what has no component:
+[Scenes of entities](../../assets/entity-scenes.md#from-nodes).
+
 ## The FileFormats table
 
 `FileFormats` (in `MainframeEngine/Src/Serialization/FileFormats.cs`) is the one list of the file kinds the engine

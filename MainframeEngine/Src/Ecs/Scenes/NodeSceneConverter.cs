@@ -1,0 +1,522 @@
+using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Serialization;
+
+namespace MainframeEngine;
+
+/// <summary>
+/// Turns a scene of nodes into a scene of entities (<c>mfe scene upgrade</c>, docs/assets/entity-scenes.md#from-nodes). Every node type has an entry
+/// that says what its entity gets; whatever has no place in a component is a problem with the node's path, never left out in silence.
+/// A game adds its own node types with <see cref="Add{TNode}"/>.
+/// </summary>
+public static class NodeSceneConverter
+{
+    private sealed record Entry(string[] Carried, Action<NodeConversion, Node> Convert);
+
+    private static readonly Dictionary<Type, Entry> s_entries = [];
+    private static readonly string[] s_place = ["Position", "RotationDegrees", "Scale", "SkewDegrees", "Visible"];
+    private static readonly string[] s_range = ["VisibilityRangeBegin", "VisibilityRangeEnd", "VisibilityRangeBeginMargin", "VisibilityRangeEndMargin", "VisibilityRangeFadeMode"];
+    private static readonly string[] s_light = ["Color", "Energy", "CastsShadows", "ShadowResolution", "ShadowBias", "ShadowNormalBias", "ShadowOpacity"];
+    private static readonly string[] s_layers = ["CollisionLayer", "CollisionMask"];
+    private static readonly string[] s_body = [.. s_layers, "PhysicsMaterial"];
+    private static readonly string[] s_rigid = [.. s_body, "Freeze", "FreezeMode", "Mass", "GravityScale", "LinearDamp", "AngularDamp", "Ccd", "CanSleep", "ContactMonitor", "AxisLocks", "LinearVelocity", "AngularVelocity"];
+    private static readonly string[] s_character =
+        [.. s_layers, "Velocity", "UpDirection", "FloorMaxAngleDegrees", "FloorSnapLength", "FloorStopOnSlope", "MaxSlides", "SafeMargin", "PlatformOnLeave", "PlatformFloorLayers"];
+    private static readonly string[] s_sound = ["Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "MaxDistance", "PanningStrength", "StreamPaused"];
+
+    static NodeSceneConverter()
+    {
+        Add<Node>(static (_, _) => { });
+        Add<Node3D>(static (_, _) => { });
+        Add<Node2D>(static (_, _) => { });
+        Add<MeshInstance3D>(
+            static (to, node) =>
+            {
+                if (node.Mesh is null)
+                    return;
+                to.Entity(MeshInstance.From(node) with { Visible = to.Visible });
+                if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
+                    to.Entity(VisibilityRange.From(node));
+            },
+            ["Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
+        Add<Camera3D>(
+            static (to, node) => to.Entity(CameraView.From(node) with { Priority = node.Current ? 1 : 0 }),
+            "Current", "Fov", "Near", "Far", "Attributes", "ShadowQualityLimit");
+        Add<WorldEnvironment>(static (to, node) => to.Environment(node.Settings), "*");
+        Add<OmniLight3D>(static (to, node) => to.Shown(OmniLightSource.From(node)), [.. s_light, "Range"]);
+        Add<SpotLight3D>(static (to, node) => to.Shown(SpotLightSource.From(node)), [.. s_light, "Range", "InnerConeAngle", "OuterConeAngle"]);
+        Add<DirectionalLight3D>(
+            static (to, node) => to.Shown(DirectionalLightSource.From(node)),
+            [
+                .. s_light, "ShadowCascades", "ShadowSplitLambda", "ShadowMaxDistance", "ShadowCascadeBlend", "ShadowCacheMode", "ShadowCoarseCascades", "LightAngularDistance",
+                "ContactShadows", "ContactShadowLength", "FarShadowEnabled", "FarShadowDistance",
+            ]);
+        Add<ReflectionProbe3D>(static (to, node) => to.Shown(ReflectionProbe.From(node)), "Extents", "BoxProjection", "BlendDistance", "Intensity");
+        Add<Decal>(
+            static (to, node) =>
+            {
+                var tint = node.Modulate;
+                to.Shown(new DecalProjector(ResourceHandle.Of(DecalSettings.From(node)))
+                {
+                    Size = node.Size,
+                    Modulate = new Color(tint.R / 255f, tint.G / 255f, tint.B / 255f, tint.A / 255f),
+                });
+            },
+            "Size", "TextureAlbedo", "TextureNormal", "TextureOrm", "TextureEmission", "EmissionEnergy", "Modulate", "AlbedoMix", "NormalFade", "UpperFade", "LowerFade", "DistanceFadeEnabled",
+            "DistanceFadeBegin", "DistanceFadeLength");
+        Add<GpuParticles3D>(
+            static (to, node) => to.Shown(new ParticleEmitter3D(ResourceHandle.Of(ParticleEffect3D.From(node)))
+            {
+                Emitting = node.Emitting,
+                SpeedScale = node.SpeedScale,
+                AmountRatio = node.AmountRatio,
+                Seed = node.UseFixedSeed ? node.Seed : 0u,
+            }),
+            "ProcessMaterial", "SimulationTarget", "DrawPass1", "MaterialOverride", "DrawOrder", "Amount", "AmountRatio", "Lifetime", "OneShot", "Preprocess", "SpeedScale", "Explosiveness", "Randomness",
+            "FixedFps", "Interpolate", "UseFixedSeed", "Seed", "LocalCoords", "VisibilityAabb", "Emitting");
+        Add<AudioPlayer3D>(
+            static (to, node) => to.Entity(new AudioEmitter3D(Handle(node.Stream))
+            {
+                Bus = node.Bus,
+                Playing = node.Autoplay,
+                Loop = node.Loop,
+                Paused = node.StreamPaused,
+                VolumeDb = node.VolumeDb,
+                PitchScale = node.PitchScale,
+                Priority = node.Priority,
+                AttenuationModel = node.AttenuationModel,
+                UnitSize = node.UnitSize,
+                MaxDistance = node.MaxDistance,
+                RolloffFactor = node.RolloffFactor,
+                LowPassAtMaxDistance = node.LowPassAtMaxDistance,
+                PanningStrength = node.PanningStrength,
+                DopplerTracking = node.DopplerTracking,
+            }),
+            [.. s_sound, "AttenuationModel", "UnitSize", "RolloffFactor", "LowPassAtMaxDistance", "DopplerTracking"]);
+        Add<AudioPlayer2D>(
+            static (to, node) => to.Entity(new AudioEmitter2D(Handle(node.Stream))
+            {
+                Bus = node.Bus,
+                Playing = node.Autoplay,
+                Loop = node.Loop,
+                Paused = node.StreamPaused,
+                VolumeDb = node.VolumeDb,
+                PitchScale = node.PitchScale,
+                Priority = node.Priority,
+                MaxDistance = node.MaxDistance,
+                Attenuation = node.Attenuation,
+                PanningStrength = node.PanningStrength,
+            }),
+            [.. s_sound, "Attenuation"]);
+        Add<Timer>(
+            static (to, node) =>
+            {
+                if (!node.Autostart)
+                    to.Problem("a timer without Autostart is started by code; add a Countdown there");
+                to.Entity(new Countdown { WaitTime = node.WaitTime, OneShot = node.OneShot });
+            },
+            "WaitTime", "OneShot", "Autostart");
+        AddPhysics3D();
+        AddPhysics2D();
+        Add<Path3D>(static (_, _) => { }, "Curve", "DebugColor");
+        Add<Path2D>(static (_, _) => { }, "Curve", "DebugColor");
+        Add<PathFollow3D>(
+            static (to, node) => to.Entity(new PathFollower3D(Handle((node.Parent as Path3D)?.Curve), node.Speed)
+            {
+                Progress = node.Progress,
+                Offset = new Vector2(node.HOffset, node.VOffset),
+                RotationMode = node.RotationMode,
+                Loop = node.Loop,
+                PingPong = node.PingPong,
+                Cubic = node.CubicInterp,
+                Tilt = node.TiltEnabled,
+            }),
+            "Progress", "HOffset", "VOffset", "RotationMode", "CubicInterp", "Loop", "TiltEnabled", "Speed", "PingPong");
+        Add<PathFollow2D>(
+            static (to, node) => to.Entity(new PathFollower2D(Handle((node.Parent as Path2D)?.Curve), node.Speed)
+            {
+                Progress = node.Progress,
+                Offset = new Vector2(node.HOffset, node.VOffset),
+                Rotates = node.Rotates,
+                Loop = node.Loop,
+                PingPong = node.PingPong,
+                Cubic = node.CubicInterp,
+            }),
+            "Progress", "HOffset", "VOffset", "Rotates", "CubicInterp", "Loop", "Speed", "PingPong");
+    }
+
+    /// <summary>Says how nodes of a type become entities. A type without an entry is a problem, also when it derives from one that has it.</summary>
+    /// <typeparam name="TNode">The node type.</typeparam>
+    /// <param name="convert">Adds the components. The entity has its place already.</param>
+    /// <param name="carried">The properties this takes care of; another one that is not at its default is a problem.</param>
+    public static void Add<TNode>(Action<NodeConversion, TNode> convert, params string[] carried)
+        where TNode : Node
+    {
+        ArgumentNullException.ThrowIfNull(convert);
+        s_entries[typeof(TNode)] = new Entry(carried, (to, node) => convert(to, (TNode)node));
+    }
+
+    /// <summary>Converts the nodes from <paramref name="root"/> down. They are not in a tree, and stay as they are.</summary>
+    /// <param name="root">The root of the scene.</param>
+    /// <param name="problems">Gets what could not be converted: node path, type and why.</param>
+    /// <returns>The scene; null when there are problems.</returns>
+    public static EntityScene? Convert(Node root, out IReadOnlyList<string> problems)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        using var world = new World();
+        var work = new Work(world, root);
+        work.Convert(root, default, true);
+        problems = work.Problems;
+        return work.Problems.Count == 0 ? EntityScene.FromWorld(world, work.Ids, work.Environment) : null;
+    }
+
+    private static ResourceHandle<T> Handle<T>(T? resource)
+        where T : Resource => resource is null ? default : ResourceHandle.Of(resource);
+
+    private static void AddPhysics3D()
+    {
+        Add<StaticBody3D>(static (to, node) => to.Body(node, Body(node, BodyMode.Static, node.PhysicsMaterial)), s_body);
+        Add<AnimatableBody3D>(static (to, node) => to.Body(node, Body(node, BodyMode.Kinematic, node.PhysicsMaterial)), s_body);
+        Add<RigidBody3D>(
+            static (to, node) =>
+            {
+                var mode = !node.Freeze ? BodyMode.Dynamic : node.FreezeMode == FreezeMode.Static ? BodyMode.Static : BodyMode.Kinematic;
+                to.Body(node, Body(node, mode, node.PhysicsMaterial) with
+                {
+                    Mass = node.Mass,
+                    GravityScale = node.GravityScale,
+                    LinearDamping = node.LinearDamp,
+                    AngularDamping = node.AngularDamp,
+                    Continuous = node.Ccd,
+                    CanSleep = node.CanSleep,
+                    ReportsContacts = node.ContactMonitor,
+                    LockedAxes = node.AxisLocks,
+                });
+                if (node.LinearVelocity != Vector3.Zero || node.AngularVelocity != Vector3.Zero)
+                    to.Entity(new BodyVelocity3D(node.LinearVelocity, node.AngularVelocity));
+            },
+            s_rigid);
+        Add<CharacterBody3D>(
+            static (to, node) =>
+            {
+                to.Body(node, Body(node, BodyMode.Kinematic, null));
+                to.Entity(new BodyVelocity3D(node.Velocity));
+                to.Entity(new Character3D
+                {
+                    Up = node.UpDirection,
+                    FloorMaxAngle = node.FloorMaxAngle,
+                    FloorSnapLength = node.FloorSnapLength,
+                    MaxStepHeight = node.MaxStepHeight,
+                    FloorStopOnSlope = node.FloorStopOnSlope,
+                    MaxSlides = node.MaxSlides,
+                    SafeMargin = node.SafeMargin,
+                    PlatformOnLeave = node.PlatformOnLeave,
+                    PlatformFloorLayers = node.PlatformFloorLayers,
+                });
+            },
+            [.. s_character, "MaxStepHeight"]);
+        Add<Area3D>(
+            static (to, node) =>
+            {
+                to.Entity(new Trigger3D(node.CollisionMask));
+                to.Collider(node);
+            },
+            "CollisionMask", "Monitorable");
+        Add<CollisionShape3D>(static (to, node) => to.Problem("a shape belongs directly under a body or an area"), "*");
+
+        static Body3D Body(PhysicsBody3D node, BodyMode mode, PhysicsMaterial? material) => new(mode)
+        {
+            Layer = node.CollisionLayer,
+            Mask = node.CollisionMask,
+            Friction = material?.Friction ?? PhysicsMaterial.DefaultFriction,
+            Bounce = material?.Bounce ?? 0f,
+        };
+    }
+
+    private static void AddPhysics2D()
+    {
+        Add<StaticBody2D>(static (to, node) => to.Body(node, Body(node, BodyMode.Static, node.PhysicsMaterial)), s_body);
+        Add<AnimatableBody2D>(static (to, node) => to.Body(node, Body(node, BodyMode.Kinematic, node.PhysicsMaterial)), s_body);
+        Add<RigidBody2D>(
+            static (to, node) =>
+            {
+                var mode = !node.Freeze ? BodyMode.Dynamic : node.FreezeMode == FreezeMode.Static ? BodyMode.Static : BodyMode.Kinematic;
+                to.Body(node, Body(node, mode, node.PhysicsMaterial) with
+                {
+                    Mass = node.Mass,
+                    GravityScale = node.GravityScale,
+                    LinearDamping = node.LinearDamp,
+                    AngularDamping = node.AngularDamp,
+                    Continuous = node.Ccd,
+                    CanSleep = node.CanSleep,
+                    ReportsContacts = node.ContactMonitor,
+                    LockedAxes = node.AxisLocks,
+                });
+                if (node.LinearVelocity != Vector2.Zero || node.AngularVelocity != 0f)
+                    to.Entity(new BodyVelocity2D(node.LinearVelocity, node.AngularVelocity));
+            },
+            s_rigid);
+        Add<CharacterBody2D>(
+            static (to, node) =>
+            {
+                to.Body(node, Body(node, BodyMode.Kinematic, null));
+                to.Entity(new BodyVelocity2D(node.Velocity));
+                to.Entity(new Character2D
+                {
+                    Up = node.UpDirection,
+                    FloorMaxAngle = node.FloorMaxAngle,
+                    FloorSnapLength = node.FloorSnapLength,
+                    FloorStopOnSlope = node.FloorStopOnSlope,
+                    MaxSlides = node.MaxSlides,
+                    SafeMargin = node.SafeMargin,
+                    PlatformOnLeave = node.PlatformOnLeave,
+                    PlatformFloorLayers = node.PlatformFloorLayers,
+                    MotionMode = node.MotionMode,
+                    WallMinSlideAngle = float.DegreesToRadians(node.WallMinSlideAngleDegrees),
+                });
+            },
+            [.. s_character, "MotionMode", "WallMinSlideAngleDegrees"]);
+        Add<Area2D>(
+            static (to, node) =>
+            {
+                to.Entity(new Trigger2D(node.CollisionMask));
+                to.Collider(node);
+            },
+            "CollisionMask", "Monitorable");
+        Add<CollisionShape2D>(static (to, node) => to.Problem("a shape belongs directly under a body or an area"), "*");
+
+        static Body2D Body(PhysicsBody2D node, BodyMode mode, PhysicsMaterial? material) => new(mode)
+        {
+            Layer = node.CollisionLayer,
+            Mask = node.CollisionMask,
+            Friction = material?.Friction ?? PhysicsMaterial.DefaultFriction,
+            Bounce = material?.Bounce ?? 0f,
+        };
+    }
+
+    /// <summary>One scene on its way.</summary>
+    internal sealed class Work(World world, Node root)
+    {
+        private readonly HashSet<Node> _done = [];
+
+        public World World => world;
+
+        public List<string> Problems { get; } = [];
+
+        public Dictionary<string, Entity> Ids { get; } = new(StringComparer.Ordinal);
+
+        public SceneEnvironment? Environment { get; set; }
+
+        public void Problem(Node node, string text)
+        {
+            var type = node is MissingNode missing ? missing.OriginalType : TypeRegistry.GetNearest(node.GetType())?.Name ?? node.GetType().Name;
+            Problems.Add($"{(node == root ? node.Name : root.GetPathTo(node).Path)} ({type}): {text}");
+        }
+
+        public void Take(Node node) => _done.Add(node);
+
+        public void Convert(Node node, Entity parent, bool visible)
+        {
+            if (_done.Contains(node))
+                return;
+            visible &= node switch { Node3D spatial => spatial.Visible, CanvasItem item => item.Visible, _ => true };
+            CheckWiring(node);
+
+            Entity entity = default;
+            if (node is MissingNode || !s_entries.TryGetValue(node.GetType(), out var entry))
+            {
+                Problem(node, node is MissingNode ? "a type of the game; write its component, and add it to the entity" : "there are no components for this type");
+            }
+            else if (node != root && node.SceneFilePath is { Length: > 0 } file && !FileExtensions.Matches(file, SceneFormat.SceneExtension))
+            {
+                Problem(node, $"stands for the model '{file}', which cannot be in a scene of entities yet");
+                return;
+            }
+            else
+            {
+                CheckProperties(node, entry.Carried);
+                entity = Spawn(node, ref parent);
+                entry.Convert(new NodeConversion(this, node, entity, visible), node);
+            }
+
+            // As with nodes, what is under one without a place does not move with what is above it.
+            foreach (var child in node.Children)
+                Convert(child, entity.IsNull ? default : entity, visible);
+        }
+
+        private Entity Spawn(Node node, ref Entity parent)
+        {
+            Entity entity;
+            switch (node)
+            {
+                case Node3D spatial:
+                    if (spatial is RigidBody3D or CharacterBody3D || !Has<LocalTransform>(parent))
+                        parent = default; // an attached body goes where its parent goes, and does not fall
+                    entity = world.Spawn(PlaceOf(parent.IsNull ? InScene(spatial) : spatial.Transform));
+                    break;
+                case Node2D flat:
+                    if (flat is RigidBody2D or CharacterBody2D || !Has<LocalTransform2D>(parent))
+                        parent = default;
+                    var place = parent.IsNull ? InScene(flat) : flat.Transform;
+                    entity = world.Spawn(new LocalTransform2D(place.Origin, place.Rotation, place.Scale, place.Skew));
+                    break;
+                case Timer:
+                    entity = world.Spawn();
+                    parent = default;
+                    break;
+                default:
+                    return default;
+            }
+
+            if (!parent.IsNull)
+                world.Add(entity, new Parent(parent));
+            var id = node.Name;
+            if (id.Length == 0 || Ids.ContainsKey(id))
+                id = root.GetPathTo(node).Path;
+            Ids[id] = entity;
+            return entity;
+        }
+
+        private bool Has<T>(Entity entity)
+            where T : unmanaged => !entity.IsNull && world.Has<T>(entity);
+
+        private static Transform3D InScene(Node3D node)
+        {
+            var place = node.Transform;
+            for (var above = node.Parent as Node3D; above is not null; above = above.Parent as Node3D)
+                place = above.Transform * place;
+            return place;
+        }
+
+        private static Transform2D InScene(Node2D node)
+        {
+            var place = node.Transform;
+            for (var above = node.Parent as Node2D; above is not null; above = above.Parent as Node2D)
+                place = above.Transform * place;
+            return place;
+        }
+
+        private void CheckWiring(Node node)
+        {
+            foreach (var group in node.Groups)
+            {
+                if (group.Persistent)
+                    Problem(node, $"is in the group '{group.Name}'; give its entity a tag component");
+            }
+
+            foreach (var connection in node.GetSignalConnections())
+            {
+                if ((connection.Flags & ConnectFlags.Persist) != 0 && ReferenceEquals(connection.Source, node))
+                    Problem(node, $"its signal {connection.Signal} calls {connection.Method}; read the event in a system");
+            }
+        }
+
+        public void CheckProperties(Node node, string[] carried)
+        {
+            if (carried is ["*"] || TypeRegistry.GetNearest(node.GetType()) is not { DefaultInstance: { } fresh } info)
+                return;
+            foreach (var property in info.Properties)
+            {
+                if (!carried.Contains(property.Name) && !s_place.Contains(property.Name) && !property.ValueEquals(node, fresh))
+                    Problem(node, $"{property.Name} has no place in a component");
+            }
+        }
+    }
+
+    internal static LocalTransform PlaceOf(in Transform3D transform)
+    {
+        transform.Decompose(out var position, out var rotation, out var scale);
+        return new LocalTransform(position, rotation, scale);
+    }
+}
+
+/// <summary>A node becoming an entity: what <see cref="NodeSceneConverter.Add{TNode}"/> gives a conversion to work with.</summary>
+public readonly struct NodeConversion
+{
+    private readonly NodeSceneConverter.Work _work;
+    private readonly Node _node;
+    private readonly Entity _entity;
+
+    internal NodeConversion(NodeSceneConverter.Work work, Node node, Entity entity, bool visible)
+    {
+        _work = work;
+        _node = node;
+        _entity = entity;
+        Visible = visible;
+    }
+
+    /// <summary>Whether the node and all above it are visible.</summary>
+    public bool Visible { get; }
+
+    /// <summary>Gives the entity a component. Its type needs <see cref="ComponentAttribute"/>.</summary>
+    public void Entity<T>(T component)
+        where T : unmanaged
+    {
+        if (_entity.IsNull)
+            Problem($"has no place in the world to hold {typeof(T).Name}; derive it from Node3D or Node2D first");
+        else if (_work.World.Has<T>(_entity))
+            _work.World.Set(_entity, component);
+        else
+            _work.World.Add(_entity, component);
+    }
+
+    /// <summary>Says what cannot be converted. The scene is then not written.</summary>
+    public void Problem(string text) => _work.Problem(_node, text);
+
+    /// <summary>A component that has no way to be hidden.</summary>
+    internal void Shown<T>(T component)
+        where T : unmanaged
+    {
+        if (!Visible)
+            Problem($"is hidden, which {typeof(T).Name} cannot be; take the node out, or show it and hide it from a system");
+        Entity(component);
+    }
+
+    internal void Environment(SceneEnvironment environment)
+    {
+        if (_work.Environment is not null)
+            Problem("a scene has one environment");
+        _work.Environment = environment;
+    }
+
+    internal void Body<T>(Node body, T component)
+        where T : unmanaged
+    {
+        Entity(component);
+        Collider(body);
+    }
+
+    /// <summary>The shape nodes under a body, as the entity's collider.</summary>
+    internal void Collider(Node body)
+    {
+        var count = 0;
+        foreach (var child in body.Children)
+        {
+            switch (child)
+            {
+                case CollisionShape3D { Disabled: false, Shape: { } shape } node:
+                    var place = NodeSceneConverter.PlaceOf(node.Transform);
+                    if (Vector3.DistanceSquared(place.Scale, Vector3.One) > 1e-6f)
+                        _work.Problem(node, "is scaled; give the shape itself its size");
+                    Entity(new Collider3D(shape, place.Translation, place.Rotation));
+                    break;
+                case CollisionShape2D { Disabled: false, Shape: { } shape } node:
+                    if (Vector2.DistanceSquared(node.Transform.Scale, Vector2.One) > 1e-6f)
+                        _work.Problem(node, "is scaled; give the shape itself its size");
+                    Entity(new Collider2D(shape, node.Transform.Origin, node.Transform.Rotation));
+                    break;
+                case CollisionShape3D or CollisionShape2D:
+                    _work.Problem(child, "is disabled or has no shape; take it out");
+                    break;
+                default:
+                    continue;
+            }
+
+            _work.Take(child);
+            if (child.ChildCount > 0)
+                _work.Problem(child, "has nodes under it; put them under the body");
+            if (++count == 2)
+                Problem("has more than one shape, and a collider holds one");
+        }
+    }
+}
