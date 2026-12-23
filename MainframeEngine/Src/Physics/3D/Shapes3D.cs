@@ -17,6 +17,9 @@ public abstract class Shape3D : Resource
     /// <summary>Kept for <see cref="JoltShapes"/>; gone when a property changes.</summary>
     internal JoltShapes.Cached? JoltCache { get; set; }
 
+    /// <summary>The shape in the making (<see cref="JoltShapes.BuildAhead"/>); reads the resource's arrays until it is finished.</summary>
+    internal JoltShapes.Build? JoltBuild { get; set; }
+
     /// <summary>True for triangle-based shapes that only static (and kinematic) bodies may use.</summary>
     public virtual bool IsConcave => false;
 
@@ -52,6 +55,7 @@ public abstract class Shape3D : Resource
     {
         _queryShape = null;
         JoltCache = null;
+        JoltBuild = null;
         EmitChanged();
     }
 

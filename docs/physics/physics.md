@@ -91,9 +91,9 @@ from `Node3D`/`Node2D`; every property above is `[Export]`ed (scene files) and t
   a `CollisionShape*` child's transform, `Disabled`, or the body's global scale rebuilds that body's shapes at the
   next step. Scale is baked into the library shapes.
 - **Concave shapes** (`ConcavePolygonShape3D`, `HeightMapShape3D`, `SegmentShape2D`, `ConcavePolygonShape2D`) have
-  no volume: static and kinematic bodies only (a dynamic body logs an error once and ignores them). Jitter2 has no
-  height field, so `HeightMapShape3D` is a triangle mesh (`MapWidth × MapDepth` samples on a 1-unit grid centred on
-  the origin; scale the shape node for other cell sizes).
+  no volume: static and kinematic bodies only (a dynamic body logs an error once and ignores them).
+  `HeightMapShape3D` has `MapWidth × MapDepth` samples on a 1-unit grid centred on the origin; scale the shape node for
+  other cell sizes. Jitter2 has no height field and makes it a triangle mesh; [Jolt](#jolt) has one.
 - **Mass**: `RigidBody*.Mass` (kg) with inertia from the shapes (Jitter2 `SetMassInertia(mass)`; Box2D mass data
   scaled to the mass).
 - **Damping** is per second (Godot): Jitter2 gets `1 − e^(−d·dt)` per step; Box2D takes it directly.
@@ -385,7 +385,8 @@ water edit rewrites the faces in place and reassigns them; the body rebuilds at 
 at `End()`). `CollisionMode.All` builds every chunk; `NearBodies` is still a stub that does the same; `None` builds no
 bodies. Physics rays and `Terrain3D.Raycast` agree; a `CharacterBody3D` rests its safe margin (1 cm) above the
 surface. Jitter2 makes one `TriangleShape` per triangle: the forest's 256 m at 0.5 m (524k triangles) costs ≈ 2.1 s in
-the first step after the terrain enters (and ≈ 0.65 s more over the next second), ≈ 0.03 ms per step afterwards.
+the first step after the terrain enters (and ≈ 0.65 s more over the next second), ≈ 0.03 ms per step afterwards. On
+[Jolt](#jolt) the job workers make the chunks' meshes from the moment they enter the tree.
 
 ## Performance
 
@@ -428,6 +429,13 @@ the first step after the terrain enters (and ≈ 0.65 s more over the next secon
 - `JoltShapes` turns `Shape3D` resources into Jolt shapes. The scale of a `CollisionShape3D` goes into the shape; a primitive that its scale turns into
   something else (an uneven sphere, a sheared box) becomes the hull of its points. Bodies that use one resource at one scale share the shape.
 - A step takes one job worker for every 300 bodies that are awake: fewer cost more to wake than they save.
+- Large shapes are made on the job workers ([ADR 0346](../../memory/decisions/0346-large-shapes-built-on-the-workers.md)): when a static or kinematic
+  body with a `ConcavePolygonShape3D` or `HeightMapShape3D` of 256 triangles or heights and more enters a space, or the shape changes, a background job
+  starts on it, and the first step or query waits only for what is left. Code that rewrites a `Faces` array in place first calls `JoltBuild?.Finish()`,
+  as `Terrain3D` does. A terrain of 524k triangles, from entering to the end of the first step, takes 72 ms instead of 994 (`TerrainCollisionBenchmarks`, 4
+  threads in the cloud).
+- A `HeightMapShape3D` is a Jolt height field, a quarter turn around because Jolt splits its cells along the other diagonal. Jolt keeps a height to
+  1/255 of what the 2 × 2 samples around it span. Maps with a side under 4 samples or over four times the other, and mirrored ones, stay triangle meshes.
 - `JoltWorld` is the world below the nodes ([ADR 0341](../../memory/decisions/0341-mfjolt-native-shim.md)): bodies added and removed in batches, `Step`,
   `ReadActive` (the poses of the bodies that are awake), `MoveKinematic`, `CastRays`.
 - Joints and ragdolls: [Physics joints on Jolt](physics-joints.md#on-jolt).
@@ -463,7 +471,7 @@ draw; the fixed-step hooks; allocation gates (3D and 2D). Render tests: `physics
   1 cm constant); Godot's margin is about a millimetre.
 - `MoveAndSlide` climbs steps only in 3D with `MaxStepHeight` set (2D snaps down only), and has no
   constant-speed-on-slopes option.
-- `HeightMapShape3D` is a triangle mesh (memory grows with the map). Jitter2's sweeps have a few-millimetre tolerance.
+- On Jitter2 `HeightMapShape3D` is a triangle mesh (memory grows with the map). Jitter2's sweeps have a few-millimetre tolerance.
 - `DebugLinesRenderer` draws one batch per frame (one viewport); editor views will need per-call buffer offsets.
 - Spaces of sub-viewports are released once the viewport left the tree and has no bodies.
 - No physics-aware replication yet (M5): bodies simulate wherever they run, so a networked game simulates on the

@@ -442,6 +442,19 @@ public sealed partial class PhysicsSpace3D : IDisposable
     {
         record.ShapesDirty = true;
         AddDirty(record);
+        if (record.Kind == PhysicsBodyKind.Dynamic)
+            return; // no triangle meshes, the only shapes that take long
+        var node = record.Node;
+        for (var i = 0; i < node.ChildCount; i++)
+            if (node.GetChild(i) is CollisionShape3D { Disabled: false, Shape: { IsConcave: true } shape } owner)
+                _backend.BuildAhead(shape, PlaceOf(record, owner));
+    }
+
+    // Rotation and scale of a shape in its body.
+    private static Basis PlaceOf(BodyRecord3D record, CollisionShape3D owner)
+    {
+        var scale = record.Scale;
+        return new Basis(Vector3.UnitX * scale.X, Vector3.UnitY * scale.Y, Vector3.UnitZ * scale.Z) * owner.Transform.Basis;
     }
 
     private void AddDirty(BodyRecord3D record)
@@ -668,7 +681,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
         record.ShapeCount = 0;
         var node = record.Node;
         var scale = record.Scale;
-        var scaleBasis = new Basis(Vector3.UnitX * scale.X, Vector3.UnitY * scale.Y, Vector3.UnitZ * scale.Z);
         for (var i = 0; i < node.ChildCount; i++)
         {
             if (node.GetChild(i) is not CollisionShape3D { Disabled: false, Shape: { } shape } owner)
@@ -681,10 +693,9 @@ public sealed partial class PhysicsSpace3D : IDisposable
                 continue;
             }
 
-            var local = owner.Transform;
             try
             {
-                record.ShapeCount += _backend.AddShape(record, owner, shape, scaleBasis * local.Basis, local.Origin * scale);
+                record.ShapeCount += _backend.AddShape(record, owner, shape, PlaceOf(record, owner), owner.Transform.Origin * scale);
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
             {

@@ -2590,7 +2590,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     // and those handed back. A handed-back bone nobody wrote since (it still shows the hand-off's write) keeps its target.
     private void ReadOther(HumanoidRig rig)
     {
-        var watch = (~_mask | _takeOver | _releasing) & AllBones;
+        var watch = (~_mask | _takeOver | _releasing) & rig.MappedBones; // the others read as zero
         if (watch == 0)
         {
             _watched = 0;
@@ -2598,7 +2598,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         }
 
         _other.CopyTo(_otherBefore);
-        rig.ReadPose(_other);
+        rig.ReadPose(_other, watch);
         for (var b = 0; b < HumanoidBones.Count; b++)
         {
             var bit = 1UL << b;
@@ -2666,8 +2666,6 @@ public sealed partial class ProceduralLocomotion3D : Node3D
                 _handWritten[b] = rig.PoseRotation(joint);
         _handHips = rig.PosePosition(rig.GetRigBone(HumanoidBone.Hips));
     }
-
-    private static readonly ulong AllBones = HumanoidBones.Count >= 64 ? ulong.MaxValue : (1UL << HumanoidBones.Count) - 1;
 
     // The rotation taking `from` to `to`, with `fromUp`'s side of `from` turned towards `toUp`'s side of `to`.
     private static Quaternion Aim(Vector3 from, Vector3 fromUp, Vector3 to, Vector3 toUp)
@@ -2755,17 +2753,21 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         return (Aim(chain, Vector3.UnitZ, reachTo, pole), knee);
     }
 
-    private static JointAngles FootAngles(int s, Quaternion hipsRotation, Quaternion hipRotation, float knee, Quaternion flatFoot, float pitch)
+    private static JointAngles FootAngles(int s, Quaternion hipsRotation, Quaternion hipRotation, float knee, Quaternion flatFoot, float pitch) =>
+        HumanoidRig.JointAnglesOf(Leg((Foot)s).Foot, FootRotation(s, hipsRotation, hipRotation, knee, flatFoot, pitch));
+
+    // The foot's rotation in the lower leg.
+    private static Quaternion FootRotation(int s, Quaternion hipsRotation, Quaternion hipRotation, float knee, Quaternion flatFoot, float pitch)
     {
-        var (_, lower, foot) = Leg((Foot)s);
+        var (_, lower, _) = Leg((Foot)s);
         var lowerGlobal = hipsRotation * hipRotation * HumanoidRig.JointRotation(lower, new JointAngles(knee));
         var footGlobal = flatFoot * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -pitch * Rad);
-        return HumanoidRig.JointAnglesOf(foot, Quaternion.Conjugate(lowerGlobal) * footGlobal);
+        return Quaternion.Conjugate(lowerGlobal) * footGlobal;
     }
 
     // A planted foot's pitch: the gait's, or more in the same direction until the leg reaches its ankle (the heel for a
     // foot ahead of the hips, the ball for one behind) and, on the ball, the ankle is within HeelRiseDorsiflexion; at most
-    // 25° on the heel and 45° on the ball. Rolling further only helps both, so a bisection finds the least roll.
+    // 25° on the heel and 45° on the ball. Rolling further only helps both, so there is a least roll.
     private float PlantedPitch(int s, float gaitPitch, Vector3 toAnkle, Quaternion flatFoot, float footYaw, Quaternion hipsRotation)
     {
         var reach = (_upperLength[s] + _lowerLength[s]) * 0.985f;
@@ -2779,34 +2781,61 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         var sign = gaitPitch != 0f ? MathF.Sign(gaitPitch) : ahead ? 1f : -1f;
         if (Fits(gaitPitch))
             return gaitPitch;
-        if (sign > 0f && ahead && Reaches(0f) && !Fits(0f))
+        if (sign > 0f && ahead && OutOfReach(0f) <= 0f && !Fits(0f))
             sign = -1f;
         var low = MathF.Abs(gaitPitch);
         var high = sign < 0f ? 45f : 25f;
         if (!Fits(sign * high))
             return sign * high;
-        for (var i = 0; i < 10; i++)
+        low = Least(low, high, ankle: false);
+        return sign * (sign > 0f ? low : Least(low, high, ankle: true));
+
+        // Metres the leg is short of the ankle.
+        float OutOfReach(float pitch) => (toAnkle + Rolled(s, pitch, flatFoot)).Length() - reach;
+
+        // Degrees the ankle is past what it may bend.
+        float Overbent(float pitch)
         {
-            var mid = 0.5f * (low + high);
-            if (Fits(sign * mid))
-                high = mid;
-            else
-                low = mid;
+            var (hip, knee) = SolveLeg(s, toAnkle + Rolled(s, pitch, flatFoot), hipsRotation, footYaw);
+            return HumanoidRig.FlexOf(footBone, FootRotation(s, hipsRotation, hip, knee, flatFoot, pitch)) - (ahead ? dorsiflexion : heelRise);
         }
 
-        return sign * high;
+        bool Fits(float pitch) => OutOfReach(pitch) <= 0f && (pitch > 0f || Overbent(pitch) <= 0f);
 
-        bool Reaches(float pitch) => (toAnkle + Rolled(s, pitch, flatFoot)).Length() <= reach;
-
-        bool Fits(float pitch)
+        // The least roll in [from, to] that is enough, given that `to` is: regula falsi, halving the weight of an end that stays (Illinois), which takes
+        // three or four tries where a bisection takes ten.
+        float Least(float from, float to, bool ankle)
         {
-            var to = toAnkle + Rolled(s, pitch, flatFoot);
-            if (to.Length() > reach)
-                return false;
-            if (pitch > 0f)
-                return true;
-            var (hip, knee) = SolveLeg(s, to, hipsRotation, footYaw);
-            return FootAngles(s, hipsRotation, hip, knee, flatFoot, pitch).Flex <= (ahead ? dorsiflexion : heelRise);
+            var over = ankle ? Overbent(sign * from) : OutOfReach(sign * from);
+            if (over <= 0f)
+                return from;
+            var under = ankle ? Overbent(sign * to) : OutOfReach(sign * to);
+            var enough = ankle ? -0.05f : -1e-4f;
+            var side = 0;
+            for (var i = 0; i < 10 && to - from > 0.05f; i++)
+            {
+                // Aimed just past the root, so that the end that is enough comes in.
+                var at = Math.Clamp(from + (to - from) * (over - 0.5f * enough) / (over - under), from + 0.01f, to - 0.01f);
+                var value = ankle ? Overbent(sign * at) : OutOfReach(sign * at);
+                if (value <= 0f)
+                {
+                    (to, under) = (at, value);
+                    if (value >= enough)
+                        break;
+                    if (side < 0)
+                        over *= 0.5f;
+                    side = -1;
+                }
+                else
+                {
+                    (from, over) = (at, value);
+                    if (side > 0)
+                        under *= 0.5f;
+                    side = 1;
+                }
+            }
+
+            return to;
         }
     }
 

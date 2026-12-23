@@ -849,8 +849,10 @@ public sealed partial class Terrain3D : Node3D, ISceneSaveHook, IWaterBody3D, IR
     private void RebuildCollision(int chunk)
     {
         _pendingCollision[chunk] = false;
-        if (_shapes[chunk] is { } shape)
-            shape.Faces = BuildFaces(chunk, shape.Faces);
+        if (_shapes[chunk] is not { } shape)
+            return;
+        shape.JoltBuild?.Finish(); // it reads the faces that are about to change
+        shape.Faces = BuildFaces(chunk, shape.Faces);
     }
 
     /// <summary>Rebuilds the collision of chunks whose meshes changed while an edit recorded.</summary>
