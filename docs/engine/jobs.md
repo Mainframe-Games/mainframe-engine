@@ -201,10 +201,16 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
 - `JobBenchmarks`, at 0, 1 and the default worker count: a 1M-float parallel-for (limited by memory), one that only
   computes, an empty job's schedule and complete, and a replay of 40 empty nodes.
 
-## Known issues
+## Measured
 
-- One Jobs v2 target (#439) is not measured yet: a compute-bound loop scales at least 5× on all of an M5's workers
-  (`JobBenchmarks.ComputeFor`). The other is met: a replay of 40 nodes takes 4.1 µs on the M5, the limit is 30 µs.
+On an M5 with 10 cores (2026-12-23), against the targets of #439:
+
+| | Measured | Target |
+|---|---|---|
+| Replay of a graph of 40 empty nodes, all workers | 4.1 µs, 0 B | at most 30 µs |
+| A loop that only computes, all workers against one thread | 555 µs against 3,410 µs: 6.1× | at least 5× |
+
+A loop limited by memory gains less: 1M floats go from 245 µs to 108 µs, 2.3×.
 
 ## Changes from the proposal
 
