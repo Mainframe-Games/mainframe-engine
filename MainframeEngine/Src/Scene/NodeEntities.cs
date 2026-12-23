@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>Says which node an entity of <see cref="SceneTree.World"/> stands for.</summary>
-/// <param name="slot">Its place in <see cref="NodeEntities{TLocal,TGlobal}"/>.</param>
+/// <param name="slot">Its place in <see cref="NodeEntities{TLocal}"/>.</param>
 internal readonly struct NodeLink(int slot)
 {
     public readonly int Slot = slot;
@@ -23,7 +23,8 @@ internal interface ILinkedNode<TLocal>
     /// <summary>The node's transform as the ECS has it.</summary>
     TLocal Local { get; }
 
-    void Link(Entity entity, int slot);
+    /// <summary>Spawns the node's entity, attached as the node is.</summary>
+    void Link(World world, int slot);
 
     /// <summary>Forgets the entity; returns its slot.</summary>
     int Unlink();
@@ -40,10 +41,8 @@ internal interface ILinkedNode<TLocal>
 /// one, attached as the node is. <see cref="Sync"/> carries transforms both ways and touches only what was written.
 /// </summary>
 /// <typeparam name="TLocal">The local transform of the kind.</typeparam>
-/// <typeparam name="TGlobal">The global one.</typeparam>
-internal sealed class NodeEntities<TLocal, TGlobal>
+internal sealed class NodeEntities<TLocal>
     where TLocal : unmanaged
-    where TGlobal : unmanaged
 {
     private readonly World _world;
     private readonly Query _linked;
@@ -57,6 +56,9 @@ internal sealed class NodeEntities<TLocal, TGlobal>
         _world = world;
         _linked = world.Query<NodeLink, TLocal>();
     }
+
+    /// <summary>The nodes by slot, null where one has left.</summary>
+    public List<ILinkedNode<TLocal>?> Nodes => _nodes;
 
     /// <summary>The node an entity stands for, or null.</summary>
     public Node? NodeOf(Entity entity) =>
@@ -72,12 +74,7 @@ internal sealed class NodeEntities<TLocal, TGlobal>
         }
 
         _nodes[slot] = node;
-        var parent = node.ParentEntity;
-        node.Link(
-            parent.IsNull
-                ? _world.Spawn(node.Local, default(TGlobal), new NodeLink(slot))
-                : _world.Spawn(node.Local, default(TGlobal), new NodeLink(slot), new Parent(parent)),
-            slot);
+        node.Link(_world, slot);
     }
 
     public void Remove(ILinkedNode<TLocal> node)

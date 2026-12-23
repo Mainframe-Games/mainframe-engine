@@ -173,9 +173,12 @@ public class Node2D : CanvasItem, ITransformNotifiable, ILinkedNode<LocalTransfo
 
     LocalTransform2D ILinkedNode<LocalTransform2D>.Local => new(_position, _rotation, _scale, _skew);
 
-    void ILinkedNode<LocalTransform2D>.Link(Entity entity, int slot)
+    void ILinkedNode<LocalTransform2D>.Link(World world, int slot)
     {
-        LinkedEntity = entity;
+        ILinkedNode<LocalTransform2D> node = this;
+        LinkedEntity = node.ParentEntity is { IsNull: false } parent
+            ? world.Spawn(node.Local, default(GlobalTransform2D), new NodeLink(slot), new Parent(parent))
+            : world.Spawn(node.Local, default(GlobalTransform2D), new NodeLink(slot));
         _entitySlot = slot;
         _track = (_track | Track.Linked) & ~Track.Moved;
     }

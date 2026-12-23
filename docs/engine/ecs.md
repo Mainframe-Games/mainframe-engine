@@ -142,6 +142,34 @@ during iteration, so a loop never sees a chunk move.
 - **`Clear`** drops the recorded commands and gives back the indices their spawns reserved.
 - **A throwing command empties the buffer.** The commands before it were made; none is applied twice.
 
+## Prefabs
+
+A `Prefab` is a set of entities to spawn copies of: a tree, or everything in a world. Build it with the ordinary calls, capture it,
+and spawn it in any world ([ADR 0330](../../memory/decisions/0330-prefabs-captured-from-a-world.md)).
+
+```csharp
+using var workshop = new World();
+var tank = workshop.Spawn(LocalTransform.Identity, default(GlobalTransform), new Health { Value = 100 });
+workshop.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTransform), new Parent(tank));
+var prefab = Prefab.Capture(workshop, tank);              // the entity and everything attached to it
+
+var one = world.Spawn(prefab, new LocalTransform(place)); // the root, at a place of its own
+world.Spawn(prefab, places, roots);                       // many at once
+commands.Spawn(prefab, new LocalTransform(place));        // from a system, at the next sync point
+
+var block = Prefab.Capture(blockWorld);                   // a part of a level, with any number of roots
+world.Spawn(block, new WorldCell(12, 0, 3));              // added to the cell of everything in it
+world.Despawn(world.Query<Enemy>());                      // the other way: all that match, by chunk
+```
+
+- **Components are kept by column**, one part per set of components, and copied into chunks in blocks. 100,000 entities with
+  transforms, a cell and a parent take a few milliseconds, whether they are one copy or many (`PrefabBenchmarks`).
+- **Copies refer to themselves.** A `Parent` in a copy names the copy's own entity. So does an `Entity` field of any component that
+  implements `IEntityReferences`; one that does not keeps the handle it had. A handle to something outside the prefab becomes null.
+- **A prefab never changes** and does not keep the world it came from.
+- What a captured root is attached to is left out; attach a copy with `Add(copy, new Parent(…))`. A node's entity is captured as an
+  entity without a node.
+
 ## Change ticks
 
 The world has a clock, `ChangeTick`, starting at 1, and every chunk stores one tick per column: the clock's value at
@@ -329,6 +357,9 @@ with no query), the plan and its sync points, four writers of one component neve
 resource, determinism across worker counts, and the 0-byte gate. `SystemGeneratorTests.cs`: the emitted source
 compiles without warnings, and twelve kinds of method that cannot be a system each report MFG013 or MFG014.
 
+`Tests/MainframeEngine.Tests/Ecs/PrefabTests.cs`: copies whole and referring to themselves over many chunks, cells, commands, nodes,
+despawning by query, and the 0-byte gate.
+
 `EcsAnalyzerTests.cs`: MFG015 and MFG016. CI's `bench-allocations` holds `EcsBenchmarks` (100,000 entities, 1,000 spawns
 and despawns through commands, 40 systems) and the job graph at 0 B. `build/template-smoke.sh` gives its game three
 generated systems and checks what they left behind; CI's `native-aot` job runs them compiled by ILC on three systems.
@@ -345,7 +376,8 @@ generated systems and checks what they left behind; CI's `native-aot` job runs t
 - A `ref T` system marks every chunk it visits as changed, whether or not it changed a value.
 - `[System]` methods must be in a top-level, non-generic partial class or struct.
 - An entity can have at most 256 components.
-- `Spawn` takes up to four components; more are added with `Add`. Bundles and bulk prefab spawning come in phase 6.
+- `Spawn` takes up to five components; more are added with `Add`. Bundles, and prefabs in files, come in phase 6.
+- A component with an `Entity` field that does not implement `IEntityReferences` is copied by prefabs without a warning.
 - `World.GetCommands(thread)` buffers are applied by thread index, and which thread runs which chunk of a job is not
   fixed, so entities spawned from hand-rolled parallel jobs can get different indices from run to run. Systems do not
   have this problem: each has its own buffer and records in chunk order.

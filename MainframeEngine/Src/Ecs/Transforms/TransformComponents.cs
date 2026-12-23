@@ -145,10 +145,12 @@ public struct GlobalTransform : IEquatable<GlobalTransform>
 /// the world's <see cref="Hierarchy"/> finds out by itself. A parent that is not alive counts as none.
 /// </summary>
 /// <param name="value">The parent.</param>
-public struct Parent(Entity value)
+public struct Parent(Entity value) : IEntityReferences
 {
     /// <summary>The parent.</summary>
     public Entity Value = value;
+
+    void IEntityReferences.VisitEntities(EntityVisitor visitor) => visitor.Visit(ref Value);
 }
 
 /// <summary>The maths of one kind of transform, for the propagation.</summary>

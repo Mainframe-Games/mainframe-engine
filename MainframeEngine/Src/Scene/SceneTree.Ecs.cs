@@ -18,8 +18,9 @@ public sealed partial class SceneTree
 {
     private World? _world;
     private Schedules? _schedules;
-    private NodeEntities<LocalTransform, GlobalTransform>? _entities3D;
-    private NodeEntities<LocalTransform2D, GlobalTransform2D>? _entities2D;
+    private NodeEntities<LocalTransform>? _entities3D;
+    private NodeEntities<LocalTransform2D>? _entities2D;
+    private int _originChanges;
 
     /// <summary>
     /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
@@ -47,8 +48,9 @@ public sealed partial class SceneTree
     {
         ObjectDisposedException.ThrowIf(_shutDown, this);
         _world = new World();
-        _entities3D = new NodeEntities<LocalTransform, GlobalTransform>(_world);
-        _entities2D = new NodeEntities<LocalTransform2D, GlobalTransform2D>(_world);
+        _entities3D = new NodeEntities<LocalTransform>(_world);
+        _entities2D = new NodeEntities<LocalTransform2D>(_world);
+        _originChanges = World3D.OriginChanges;
         LinkSubtree(Root);
         return _world;
 
@@ -84,6 +86,14 @@ public sealed partial class SceneTree
     {
         _entities3D!.Sync();
         _entities2D!.Sync();
+        if (_originChanges == World3D.OriginChanges)
+            return;
+        _originChanges = World3D.OriginChanges;
+        foreach (var linked in _entities3D.Nodes)
+        {
+            if (linked is Node3D node && _world!.IsAlive(linked.LinkedEntity))
+                _world.Set(linked.LinkedEntity, node.GetWorld3D()?.OriginCell ?? default);
+        }
     }
 
     private void RunSchedule(Schedule schedule, float delta)
