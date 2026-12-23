@@ -251,6 +251,7 @@ repo's `just forest` runs `Forest Demo.app`).
   (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; `Generic6DofJoint3D` on the engine's own Jitter2
   constraints in `3D/Constraints/`, ADR 0234) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
   `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/physics/physics-joints.md`)
+- `MainframeEngine/Src/Physics/3D/PhysicsBackend3D.cs` — what a physics library does for a `PhysicsSpace3D` (ADR 0342); `JitterBackend3D` is today's, joints aside
 - `MainframeEngine/Src/Physics/3D/Jolt/` — 2.0's 3D backend in the making (ADRs 0313, 0341, `docs/proposals/jolt-physics.md`): `MfJolt` (the
   `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers); nothing uses it before J5
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
