@@ -47,6 +47,7 @@ component_inputs() {
 		mfsvg) echo "Native/CMakeLists.txt Native/Svg/CMakeLists.txt Native/Svg/include Native/Svg/shim Native/Svg/thorvg" ;;
 		mfmeshopt) echo "Native/CMakeLists.txt Native/MeshOpt/CMakeLists.txt Native/MeshOpt/include Native/MeshOpt/shim" ;;
 		mfbcn) echo "Native/CMakeLists.txt Native/Bcn/CMakeLists.txt Native/Bcn/include Native/Bcn/shim" ;;
+		mfjolt) echo "Native/CMakeLists.txt Native/Jolt/CMakeLists.txt Native/Jolt/include Native/Jolt/shim" ;;
 		*) return 1 ;;
 	esac
 }
@@ -58,6 +59,7 @@ component_submodules() {
 		mfsvg) echo "" ;;
 		mfmeshopt) echo "Native/MeshOpt/external/meshoptimizer" ;;
 		mfbcn) echo "Native/Bcn/external/bc7enc_rdo" ;;
+		mfjolt) echo "Native/Jolt/external/JoltPhysics" ;;
 		*) return 1 ;;
 	esac
 }
@@ -87,6 +89,7 @@ component_of() {
 		mfsvg.dll | libmfsvg.so | libmfsvg.dylib) echo mfsvg ;;
 		mfmeshopt.dll | libmfmeshopt.so | libmfmeshopt.dylib) echo mfmeshopt ;;
 		mfbcn.dll | libmfbcn.so | libmfbcn.dylib) echo mfbcn ;;
+		mfjolt.dll | libmfjolt.so | libmfjolt.dylib) echo mfjolt ;;
 		*) echo "" ;;
 	esac
 }
@@ -119,12 +122,13 @@ cmd_update() {
 		esac
 	done
 
-	local enet_inputs mfrmlui_inputs mfsvg_inputs mfmeshopt_inputs mfbcn_inputs
+	local enet_inputs mfrmlui_inputs mfsvg_inputs mfmeshopt_inputs mfbcn_inputs mfjolt_inputs
 	enet_inputs="$(inputs_hash enet)"
 	mfrmlui_inputs="$(inputs_hash mfrmlui)"
 	mfsvg_inputs="$(inputs_hash mfsvg)"
 	mfmeshopt_inputs="$(inputs_hash mfmeshopt)"
 	mfbcn_inputs="$(inputs_hash mfbcn)"
+	mfjolt_inputs="$(inputs_hash mfjolt)"
 
 	local tmp
 	tmp="$(mktemp)"
@@ -146,6 +150,8 @@ cmd_update() {
 		for sub in $(component_submodules mfmeshopt); do echo "submodule mfmeshopt $sub $(submodule_commit "$sub")"; done
 		echo "component mfbcn inputs $mfbcn_inputs"
 		for sub in $(component_submodules mfbcn); do echo "submodule mfbcn $sub $(submodule_commit "$sub")"; done
+		echo "component mfjolt inputs $mfjolt_inputs"
+		for sub in $(component_submodules mfjolt); do echo "submodule mfjolt $sub $(submodule_commit "$sub")"; done
 		echo
 
 		local path component sha old_sha old_inputs current
@@ -159,6 +165,7 @@ cmd_update() {
 				mfsvg) current="$mfsvg_inputs" ;;
 				mfmeshopt) current="$mfmeshopt_inputs" ;;
 				mfbcn) current="$mfbcn_inputs" ;;
+				mfjolt) current="$mfjolt_inputs" ;;
 				*) current="$mfrmlui_inputs" ;;
 			esac
 			old_sha="$(locked_field "$path" 2)"
@@ -182,7 +189,7 @@ cmd_verify() {
 	fi
 
 	local component expected locked
-	for component in enet mfrmlui mfsvg mfmeshopt mfbcn; do
+	for component in enet mfrmlui mfsvg mfmeshopt mfbcn mfjolt; do
 		expected="$(inputs_hash "$component")"
 		locked="$(awk -v c="$component" '$1 == "component" && $2 == c { print $4 }' "$lock_file")"
 		if [[ "$expected" != "$locked" ]]; then

@@ -1,0 +1,33 @@
+{
+  global:
+    mfjolt_abi_version;
+    mfjolt_library_version;
+    mfjolt_last_error;
+    mfjolt_allocated_bytes;
+    mfjolt_shape_box;
+    mfjolt_shape_sphere;
+    mfjolt_shape_capsule;
+    mfjolt_shape_cylinder;
+    mfjolt_shape_convex;
+    mfjolt_shape_mesh;
+    mfjolt_shape_height_field;
+    mfjolt_shape_compound;
+    mfjolt_shape_release;
+    mfjolt_world_create;
+    mfjolt_world_destroy;
+    mfjolt_world_set_gravity;
+    mfjolt_bodies_add;
+    mfjolt_bodies_remove;
+    mfjolt_body_count;
+    mfjolt_optimize;
+    mfjolt_move_kinematic;
+    mfjolt_step_begin;
+    mfjolt_work;
+    mfjolt_step;
+    mfjolt_active_count;
+    mfjolt_read_active;
+    mfjolt_read_poses;
+    mfjolt_cast_rays;
+    mfjolt_state_hash;
+  local: *;
+};

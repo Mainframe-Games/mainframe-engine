@@ -1,0 +1,282 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace MainframeEngine;
+
+/// <summary>What moves a <see cref="JoltBodyDesc"/>.</summary>
+internal enum JoltMotion : uint
+{
+    Static,
+    Kinematic,
+    Dynamic,
+}
+
+[Flags]
+internal enum JoltBodyFlags : uint
+{
+    None = 0,
+    CanSleep = 1,
+
+    /// <summary>Continuous collision detection.</summary>
+    Continuous = 2,
+    Sensor = 4,
+}
+
+/// <summary>Buffers of a step that were too small, so that contacts were ignored.</summary>
+[Flags]
+internal enum JoltStepProblems : uint
+{
+    None = 0,
+    ManifoldsFull = 1,
+    PairsFull = 2,
+    ContactsFull = 4,
+}
+
+/// <summary><c>mfjolt_world_desc</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltWorldDesc()
+{
+    public uint MaxBodies = 65536;
+    public uint MaxBodyPairs = 65536;
+    public uint MaxContacts = 16384;
+
+    /// <summary>Scratch memory of a step; more is taken from the heap when it runs out.</summary>
+    public uint TempBytes = 16u << 20;
+    public uint VelocitySteps = 10;
+    public uint PositionSteps = 2;
+    public Vector3 Gravity = new(0f, -9.81f, 0f);
+}
+
+/// <summary><c>mfjolt_body_desc</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltBodyDesc()
+{
+    public nint Shape;
+    public ulong UserData;
+    public Vector3 Position;
+    public Quaternion Rotation = Quaternion.Identity;
+    public Vector3 LinearVelocity;
+    public Vector3 AngularVelocity;
+
+    /// <summary>What it is: two bodies collide when either one's <see cref="Mask"/> has a bit of the other's layer (ADR 0021).</summary>
+    public uint Layer = 1;
+    public uint Mask = 1;
+    public JoltMotion Motion;
+    public JoltBodyFlags Flags = JoltBodyFlags.CanSleep;
+
+    /// <summary>In kg; 0: from the shape's volume.</summary>
+    public float Mass;
+    public float Friction = 0.5f;
+    public float Restitution;
+    public float LinearDamping;
+    public float AngularDamping;
+    public float GravityFactor = 1f;
+}
+
+/// <summary><c>mfjolt_pose</c>: where a body is and how it moves.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltPose
+{
+    public ulong UserData;
+    public Vector3 Position;
+    public Quaternion Rotation;
+    public Vector3 LinearVelocity;
+    public Vector3 AngularVelocity;
+
+    /// <summary><see cref="MfJolt.NoBody"/> when the body is not in the world.</summary>
+    public uint Body;
+}
+
+/// <summary><c>mfjolt_ray</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltRay
+{
+    public Vector3 From;
+
+    /// <summary>To the end of the ray, in metres.</summary>
+    public Vector3 Along;
+
+    /// <summary>Bodies with a layer in it are hit.</summary>
+    public uint Mask;
+}
+
+/// <summary><c>mfjolt_ray_hit</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltRayHit
+{
+    public ulong UserData;
+    public Vector3 Position;
+    public Vector3 Normal;
+
+    /// <summary>0 to 1 along the ray.</summary>
+    public float Fraction;
+
+    /// <summary><see cref="MfJolt.NoBody"/>: nothing was hit, and the rest is zero.</summary>
+    public uint Body;
+}
+
+/// <summary>
+/// The <c>mfjolt</c> native library (ADR 0341, <c>Native/Jolt/include/mfjolt.h</c>): Jolt Physics 5.7 behind a C ABI of arrays.
+/// Only <see cref="JoltWorld"/> and <see cref="JoltShape"/> call it.
+/// </summary>
+internal static unsafe partial class MfJolt
+{
+    public const uint NoBody = 0xffffffff;
+
+    private const string Library = "mfjolt";
+    private const uint AbiVersion = (0 << 16) | 1;
+
+    private static readonly Lock Gate = new();
+    private static int _state; // 0 unknown, 1 available, -1 missing or incompatible
+    private static string? _problem;
+
+    /// <summary>Whether <c>mfjolt</c> loads on this platform and matches the engine's ABI.</summary>
+    public static bool IsAvailable => EnsureLibrary();
+
+    /// <summary>Why <see cref="IsAvailable"/> is false (null when it is true).</summary>
+    public static string? Problem => EnsureLibrary() ? null : _problem;
+
+    /// <exception cref="InvalidOperationException">The native library is missing or incompatible.</exception>
+    public static void Require()
+    {
+        if (!EnsureLibrary())
+            throw new InvalidOperationException($"3D physics on Jolt needs the mfjolt native library: {_problem}");
+    }
+
+    /// <summary>Why the last call on this thread failed.</summary>
+    public static string LastError => Marshal.PtrToStringUTF8((nint)NativeLastError()) ?? "";
+
+    private static bool EnsureLibrary()
+    {
+        if (Volatile.Read(ref _state) is var known and not 0)
+            return known > 0;
+        lock (Gate)
+        {
+            if (_state != 0)
+                return _state > 0;
+            if (!NativeLibrary.TryLoad(Library, typeof(MfJolt).Assembly, null, out _))
+            {
+                _problem = $"{Library} is not shipped for {RuntimeInformation.RuntimeIdentifier}";
+                Volatile.Write(ref _state, -1);
+                return false;
+            }
+
+            var version = NativeAbiVersion();
+            if (version != AbiVersion) // exact while the major version is 0
+            {
+                _problem = $"{Library} ABI {version >> 16}.{version & 0xFFFF} does not match the engine's {AbiVersion >> 16}.{AbiVersion & 0xFFFF}";
+                Volatile.Write(ref _state, -1);
+                return false;
+            }
+
+            Volatile.Write(ref _state, 1);
+            return true;
+        }
+    }
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_abi_version")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial uint NativeAbiVersion();
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_last_error")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial byte* NativeLastError();
+
+    /// <summary>Bytes that Jolt has allocated now, for all worlds and shapes.</summary>
+    [LibraryImport(Library, EntryPoint = "mfjolt_allocated_bytes")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial ulong AllocatedBytes();
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_box")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeBox(Vector3* halfExtents, float convexRadius);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_sphere")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeSphere(float radius);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_capsule")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeCapsule(float halfHeight, float radius);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_cylinder")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeCylinder(float halfHeight, float radius, float convexRadius);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_convex")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeConvex(Vector3* points, uint count, float convexRadius);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_mesh")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeMesh(Vector3* vertices, uint vertexCount, int* indices, uint indexCount);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_height_field")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeHeightField(float* samples, uint size, Vector3* offset, Vector3* scale);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_release")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void ShapeRelease(nint shape);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_world_create")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint WorldCreate(JoltWorldDesc* desc);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_world_destroy")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void WorldDestroy(nint world);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_bodies_add")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int BodiesAdd(nint world, JoltBodyDesc* descs, uint count, uint* ids);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_bodies_remove")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodiesRemove(nint world, uint* ids, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_count")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial uint BodyCount(nint world);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_optimize")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void Optimize(nint world);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_move_kinematic")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void MoveKinematic(nint world, JoltPose* targets, uint count, float delta);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_step_begin")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void StepBegin(nint world, uint workers);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_work")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void Work(nint world);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_step")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial JoltStepProblems Step(nint world, float delta, uint substeps);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_active_count")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial uint ActiveCount(nint world);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_read_active")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial uint ReadActive(nint world, JoltPose* poses, uint capacity);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_read_poses")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void ReadPoses(nint world, uint* ids, JoltPose* poses, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_cast_rays")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void CastRays(nint world, JoltRay* rays, JoltRayHit* hits, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_state_hash")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial ulong StateHash(nint world);
+}

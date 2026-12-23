@@ -415,6 +415,17 @@ the first step after the terrain enters (and ≈ 0.65 s more over the next secon
 - Bodies, queries and nodes are main-thread only. Box2D keeps its worlds in a process-wide table, so 2D worlds must not
   be created or destroyed concurrently (the unit tests that use them share a non-parallel collection).
 
+## Jolt
+
+2.0 moves 3D from Jitter2 to Jolt ([proposal](../proposals/jolt-physics.md)). `Src/Physics/3D/Jolt` holds what is built so far, internal and used by
+no node yet ([ADR 0341](../../memory/decisions/0341-mfjolt-native-shim.md)):
+
+- `JoltWorld`: bodies added and removed in batches, `Step`, `ReadActive` (the poses of the bodies that are awake), `MoveKinematic`, `CastRays`.
+  Shapes are `JoltShape`s.
+- A step runs on the caller and the engine's job workers. Its result does not depend on how many there are, or on the platform.
+- `StateHash` is equal for equal simulations.
+- `JoltComparisonBenchmarks` runs both libraries on the same scenes.
+
 ## Testing
 
 Unit tests in [`Tests/MainframeEngine.Tests/Physics/`](../../Tests/MainframeEngine.Tests/Physics/): gravity, rest and
