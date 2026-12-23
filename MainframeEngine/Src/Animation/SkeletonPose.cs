@@ -117,6 +117,9 @@ public sealed class SkeletonPose
     /// <summary>The step of <see cref="Ecs.Animators"/> that last moved it: one animator may.</summary>
     internal uint AnimatedStep { get; set; }
 
+    /// <summary>In the last frame a <see cref="Ecs.BoneIk"/> changed it after everybody else.</summary>
+    internal bool HasIk { get; set; }
+
     /// <summary>Every bone's row-vector matrix in the space of the skeleton, until the pose changes.</summary>
     internal ReadOnlySpan<Matrix4x4> Globals
     {

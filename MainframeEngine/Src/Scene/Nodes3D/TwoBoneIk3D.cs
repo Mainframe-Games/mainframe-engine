@@ -24,7 +24,6 @@ public sealed class TwoBoneIk3D : Node3D
 {
     private const int Joints = 3;
     private readonly Node3D?[] _nodes = new Node3D?[Joints];
-    private readonly int[] _bones = new int[Joints];
     private readonly Quaternion[] _animated = new Quaternion[Joints];
     private readonly Quaternion[] _written = new Quaternion[Joints];
     private bool _hasWritten;
@@ -32,21 +31,12 @@ public sealed class TwoBoneIk3D : Node3D
     private Node3D? _target, _pole;
     private bool _resolved;
 
-    // On a skeleton: the bones from its root to the end, where the chain starts in them, and what a solve that waits needs.
-    private int[] _path = [];
-    private readonly int[] _inPath = new int[Joints];
+    // On a skeleton: the chain in it, and what a solve that waits needs.
+    private readonly BoneChain _chain = new();
     private int _bonesVersion;
     private bool _waits;
-    private Request _request;
+    private IkRequest _request;
     private float _distance;
-
-    private struct Request
-    {
-        public Vector3 Goal;
-        public Vector3? Pole;
-        public Quaternion? Rotation;
-        public float Weight;
-    }
 
     public TwoBoneIk3D()
     {
@@ -198,7 +188,7 @@ public sealed class TwoBoneIk3D : Node3D
         {
             // In the skeleton's space, from the nodes as they are now.
             var toSkeleton = skeleton.GlobalTransform.AffineInverse();
-            _request = new Request
+            _request = new IkRequest
             {
                 Goal = toSkeleton * target.GlobalTransform.Origin,
                 Pole = _pole is { IsInsideTree: true } poleNode ? toSkeleton * poleNode.GlobalTransform.Origin : null,
@@ -259,55 +249,8 @@ public sealed class TwoBoneIk3D : Node3D
     internal void SolveBones(Skeleton3D skeleton)
     {
         _waits = false;
-        var rotations = skeleton.UnfinishedPose.Rotations;
-        for (var j = 0; j < Joints; j++)
-        {
-            ref var rotation = ref rotations[_bones[j]];
-            if (_hasWritten && rotation == _written[j])
-                rotation = _animated[j];
-            else
-                _animated[j] = rotation;
-        }
-
-        _hasWritten = false;
-        var weight = _request.Weight;
-        if (weight <= 0f)
-            return;
-
-        skeleton.SolveChain(_path, 0);
-        var root = At(skeleton, 0);
-        var mid = At(skeleton, 1);
-        var pole = _request.Pole is { } towards ? towards - root : Vector3.Zero;
-        var newMid = TwoBoneIk.SolveMid(root, mid, At(skeleton, 2), _request.Goal, pole, out var reached);
-        TurnBone(skeleton, 0, mid - root, newMid - root, weight);
-        mid = At(skeleton, 1);
-        TurnBone(skeleton, 1, At(skeleton, 2) - mid, reached - mid, weight);
-        if (_request.Rotation is { } goalRotation)
-            SetBoneRotation(skeleton, 2, Quaternion.Normalize(Quaternion.Slerp(RotationOf(skeleton, _bones[2]), goalRotation, weight)));
-
-        _distance = Vector3.Distance(At(skeleton, 2), _request.Goal);
-        for (var j = 0; j < Joints; j++)
-            _written[j] = rotations[_bones[j]];
-        _hasWritten = true;
-    }
-
-    private Vector3 At(Skeleton3D skeleton, int j) => skeleton.SolvedGlobal(_bones[j]).Translation;
-
-    private static Quaternion RotationOf(Skeleton3D skeleton, int bone) =>
-        Quaternion.Normalize(Transform3D.FromMatrix4x4(skeleton.SolvedGlobal(bone)).Basis.GetRotation());
-
-    private void TurnBone(Skeleton3D skeleton, int j, Vector3 from, Vector3 to, float weight)
-    {
-        if (Arc(from, to, weight) is { } turn)
-            SetBoneRotation(skeleton, j, Quaternion.Normalize(turn * RotationOf(skeleton, _bones[j])));
-    }
-
-    private void SetBoneRotation(Skeleton3D skeleton, int j, Quaternion global)
-    {
-        var at = _inPath[j];
-        var parent = at > 0 ? RotationOf(skeleton, _path[at - 1]) : Quaternion.Identity;
-        skeleton.UnfinishedPose.Rotations[_bones[j]] = Quaternion.Normalize(Quaternion.Conjugate(parent) * global);
-        skeleton.SolveChain(_path, at);
+        _chain.Solve(skeleton.UnfinishedPose, _request);
+        _distance = _chain.Distance;
     }
 
     private void Resolve()
@@ -320,36 +263,17 @@ public sealed class TwoBoneIk3D : Node3D
         Array.Clear(_nodes);
         if (Parent is Skeleton3D skeleton && RootBone.Length > 0)
         {
-            _bones[0] = skeleton.FindBone(RootBone);
-            _bones[1] = skeleton.FindBone(MiddleBone);
-            _bones[2] = skeleton.FindBone(EndBone);
             _bonesVersion = skeleton.UpToDateBonesVersion;
-            if (_bones[0] < 0 || _bones[1] < 0 || _bones[2] < 0)
-                Log.Warning($"[Animation] TwoBoneIk3D '{Name}': the skeleton has no bone '{RootBone}', '{MiddleBone}' or '{EndBone}'.");
-            else if (!FindPath(skeleton))
-                Log.Warning($"[Animation] TwoBoneIk3D '{Name}': '{EndBone}' is not below '{MiddleBone}' below '{RootBone}'.");
-            else
+            if (_chain.Find(skeleton.UnfinishedPose, RootBone, MiddleBone, EndBone, out var problem))
                 _skeleton = skeleton;
+            else
+                Log.Warning($"[Animation] TwoBoneIk3D '{Name}': {problem}.");
             return;
         }
 
         _nodes[0] = Root.IsEmpty ? null : GetNodeOrNull<Node3D>(Root);
         _nodes[1] = Middle.IsEmpty ? null : GetNodeOrNull<Node3D>(Middle);
         _nodes[2] = End.IsEmpty ? null : GetNodeOrNull<Node3D>(End);
-    }
-
-    // The bones from the skeleton's root to the chain's end, and where the three joints are in them.
-    private bool FindPath(Skeleton3D skeleton)
-    {
-        var length = 0;
-        for (var bone = _bones[2]; bone >= 0; bone = skeleton.GetBoneParent(bone))
-            length++;
-        _path = new int[length];
-        for (var bone = _bones[2]; bone >= 0; bone = skeleton.GetBoneParent(bone))
-            _path[--length] = bone;
-        for (var j = 0; j < Joints; j++)
-            _inPath[j] = Array.IndexOf(_path, _bones[j]);
-        return _inPath[0] >= 0 && _inPath[0] < _inPath[1] && _inPath[1] < _inPath[2];
     }
 
     private bool ChainValid()
@@ -365,14 +289,9 @@ public sealed class TwoBoneIk3D : Node3D
     // Rotates joint j of a chain of nodes (globally, about itself) by `weight` of the shortest arc taking `from` to `to`.
     private void Turn(int j, Vector3 from, Vector3 to, float weight)
     {
-        if (Arc(from, to, weight) is { } turn)
+        if (BoneChain.Arc(from, to, weight) is { } turn)
             SetJointRotation(j, Quaternion.Normalize(turn * JointRotation(j)));
     }
-
-    private static Quaternion? Arc(Vector3 from, Vector3 to, float weight) =>
-        from.LengthSquared() < 1e-12f || to.LengthSquared() < 1e-12f
-            ? null
-            : Quaternion.Slerp(Quaternion.Identity, TwoBoneIk.FromTo(from, to), weight);
 
     private Vector3 JointPosition(int j) => _nodes[j]!.GlobalTransform.Origin;
 

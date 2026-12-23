@@ -212,6 +212,28 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void AnIkKeepsItsBonesAndItsTarget()
+    {
+        var root = new Node3D { Name = "Hero" };
+        var skeleton = new Skeleton3D { Name = "Bones" };
+        skeleton.AddBone("Hip", -1, Transform3D.Identity);
+        root.AddChild(skeleton);
+        skeleton.AddChild(new TwoBoneIk3D { Name = "Leg", RootBone = "Hip", MiddleBone = "Knee", EndBone = "Foot", Target = "../../Step", Influence = 0.5f, UseTargetRotation = true });
+        root.AddChild(new Node3D { Name = "Step" });
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var hero = scene!.Spawn(world);
+        var leg = world.Read<BoneIk>(hero["Leg"]);
+        Assert.Equal((hero["Bones"], hero["Step"], true, 0.5f, true), (leg.Skeleton, leg.Target, leg.Pole.IsNull, leg.Influence, leg.TurnsEnd));
+        Assert.Equal(("Hip", "Knee", "Foot"), (leg.RootBone.Value, leg.MiddleBone.Value, leg.EndBone.Value));
+
+        skeleton.GetNode<TwoBoneIk3D>("Leg").Pole = "../../Nowhere";
+        Assert.Null(NodeSceneConverter.Convert(root, out problems));
+        Assert.Contains("Pole", Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnAnimationPlayerBecomesAnAnimatorWithItsTargets()
     {
         var root = new Node3D { Name = "Hero" };
