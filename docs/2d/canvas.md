@@ -2,6 +2,8 @@
 
 ## Purpose
 
+> Games made of systems draw with [sprites of entities](sprites-of-entities.md), on the same canvas.
+
 Godot-compatible 2D drawing: canvas items (`Node2D`, `Sprite2D`, custom `OnDraw`), canvases and layers, draw order,
 modulation and blending exactly as Godot 4.7's `RendererCanvasCull` + `RendererCanvasRenderRD` with `hdr_2d` off, so a
 game ported from Godot draws the same pixels. Built for the Crash Site Defense port (its `docs/porting.md`, rows E2/E3);

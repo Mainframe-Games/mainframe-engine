@@ -32,6 +32,10 @@ then.
 | `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; no falls yet | `mfe scene upgrade` |
 | `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events; the nodes work until the last ECS phase | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
 | `Label3D` | [`TextLabel`](../../ui/labels-of-entities.md) with a `LabelStyle`; text made up at run time in `LabelTexts` | None for unshaded labels; no light and no shadow | `mfe scene upgrade` |
+| `Sprite2D`, `ZIndex`, `YSortEnabled` | [`Sprite`](../../2d/sprites-of-entities.md) with a `DrawOrder`; material, filter and light mask in a `CanvasLook` | Colour, visibility, z and material are not taken from a parent | `mfe scene upgrade` |
+| `AnimatedSprite2D` | [`SpriteAnimator`](../../2d/sprites-of-entities.md#animation) beside the `Sprite` | A system writes the animation's name; signals are events | `mfe scene upgrade` |
+| `Camera2D` | [`CameraView2D`](../../2d/sprites-of-entities.md#camera); the mouse on the canvas through `CanvasView` | Moves once a frame, after transforms; no `DragHorizontalOffset` | `mfe scene upgrade` |
+| `CanvasLayer` | `DrawOrder.Layer`; an entity to move what is on it | None, but for `FollowViewportEnabled`, which has no counterpart | `mfe scene upgrade` |
 | `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
 | `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` has no counterpart | `mfe scene upgrade` |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
