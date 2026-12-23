@@ -543,6 +543,7 @@ public sealed partial class SceneTree
                 ProcessParticles(processTime.DeltaTime);
             }
 
+            _world?.UiPages.Show(this);
             var frameServers = Servers.FrameServers;
             var frameMarkers = Servers.FrameServerMarkers;
             for (var i = 0; i < frameServers.Length; i++)

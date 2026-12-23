@@ -38,7 +38,7 @@ public enum PanelInputMode
 /// load and takes no input. A 1024×640 panel costs about 3.5 MB of texture with mips.
 /// </remarks>
 [EditorIcon("device-desktop", Family = EditorIconFamily.Ui)]
-public class UiPanel3D : GeometryInstance3D, IUiContextHost
+public class UiPanel3D : GeometryInstance3D, IUiContextHost, IUiHostNode
 {
     private readonly List<UiDocument> _documents = [];
     private readonly QuadMesh _quad = new();
@@ -218,19 +218,15 @@ public class UiPanel3D : GeometryInstance3D, IUiContextHost
     /// <summary>Set by a document load (edit mode renders again).</summary>
     internal bool ContentChanged { get; set; }
 
-    internal List<UiDocument> DocumentList => _documents;
+    internal List<UiView> Views { get; } = [];
 
-    List<UiDocument> IUiContextHost.DocumentList => _documents;
+    List<UiView> IUiContextHost.Views => Views;
 
-    void IUiContextHost.AddDocument(UiDocument document)
-    {
-        if (!_documents.Contains(document))
-            _documents.Add(document);
-    }
+    List<UiDocument> IUiHostNode.Documents => _documents;
 
-    void IUiContextHost.RemoveDocument(UiDocument document) => _documents.Remove(document);
+    IUiContextHost IUiHostNode.Host => this;
 
-    void IUiContextHost.OnDocumentLoaded(UiDocument document) => ContentChanged = true;
+    void IUiContextHost.OnLoaded(UiView view) => ContentChanged = true;
 
     /// <summary>Gives the panel keyboard focus (the previous panel loses it).</summary>
     public void GrabFocus() => Server?.SetPanelFocus(this);

@@ -29,6 +29,16 @@ public sealed class GameSetup
 }
 
 /// <summary>
+/// The world resource a system stops the game with, and lets it go on: <see cref="SceneTree.Paused"/>. While it is paused, <see cref="Ecs.Schedule.FixedUpdate"/> and
+/// <see cref="Ecs.Schedule.Update"/> do not run. <see cref="Ecs.Schedule.PostUpdate"/> does, so a pause menu's system belongs there.
+/// </summary>
+public struct GamePause
+{
+    /// <summary>The game stands still.</summary>
+    public bool Paused;
+}
+
+/// <summary>
 /// The world resource a system ends the game with: <c>static void Leave(Res&lt;InputState&gt; input, ResMut&lt;GameExit&gt; exit)</c> calls
 /// <see cref="Quit"/>, and the game quits as with <see cref="SceneTree.Quit"/>.
 /// </summary>
