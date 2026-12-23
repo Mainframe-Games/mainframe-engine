@@ -37,6 +37,8 @@ public readonly unsafe struct ChunkView
     /// </summary>
     internal int SliceRows => _chunk.IsLarge ? Math.Max(_chunk.Capacity / Archetype.SmallChunks, 1) + 63 & ~63 : _chunk.Capacity;
 
+    internal Chunk Chunk => _chunk;
+
     internal ChunkView At(uint tick) => new(_chunk, tick, _start, _count);
 
     internal ChunkView Slice(int start, int count) => new(_chunk, _tick, _start + start, count);
