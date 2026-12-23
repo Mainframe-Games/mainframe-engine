@@ -2,7 +2,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
-/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, skeletons, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.
+/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, skeletons, lights, decals, labels and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.
 /// With <c>scene</c> instead of 1, the scene is converted as <c>mfe scene upgrade</c> does, written as a file and loaded again (#376); it then stands still.</summary>
 internal sealed class EntityTwins
 {
@@ -63,6 +63,10 @@ internal sealed class EntityTwins
                         Modulate = new Color(tint.R / 255f, tint.G / 255f, tint.B / 255f, tint.A / 255f),
                     });
                     break;
+                case Label3D label:
+                    var color = label.Modulate;
+                    entity = world.Spawn(place, new TextLabel(label.Text, ResourceHandle.Of(LabelStyle.From(label))) { Color = new Color(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f) });
+                    break;
                 case ReflectionProbe3D probe:
                     entity = world.Spawn(place, ReflectionProbe.From(probe));
                     break;
@@ -120,7 +124,7 @@ internal sealed class EntityTwins
     {
         foreach (var child in node.Children)
             Collect(child, into);
-        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
     }
 

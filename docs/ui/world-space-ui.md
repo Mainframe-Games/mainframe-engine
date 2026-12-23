@@ -16,6 +16,8 @@ Text and UI in the 3D world: `Label3D` for signs and tags drawn in the scene, `U
 prompts and waypoints drawn on the HUD at a 3D point, `UiPanel3D` for terminals and in-world menus (a whole RmlUi context
 on a quad, clicked with the mouse, a crosshair or code), and the camera helpers they use.
 
+Entities have the same three as components: [labels](labels-of-entities.md), [markers](ui-of-entities.md#markers) and [panels](ui-of-entities.md#panels).
+
 | | `Label3D` | `UiMarker3D` | `UiPanel3D` |
 |---|---|---|---|
 | Drawn | in the scene pass, batched (HDR, tonemapped, fog) | after the tonemap, on a screen `UiLayer` (exact colours) | in the scene, from the panel's own texture |

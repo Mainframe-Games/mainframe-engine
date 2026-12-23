@@ -24,6 +24,8 @@ public static class NodeSceneConverter
         [.. s_layers, "Velocity", "UpDirection", "FloorMaxAngleDegrees", "FloorSnapLength", "FloorStopOnSlope", "MaxSlides", "SafeMargin", "PlatformOnLeave", "PlatformFloorLayers"];
     private static readonly string[] s_sound = ["Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "MaxDistance", "PanningStrength", "StreamPaused"];
 
+    private static readonly string[] s_document = ["Source", "Visible", "Modal", "AutoFocus"];
+
     static NodeSceneConverter()
     {
         Add<Node>(static (_, _) => { });
@@ -54,30 +56,54 @@ public static class NodeSceneConverter
             "Database", "MatchingStyle", "SearchInterval", "SwitchMargin", "MatchLegs", "MatchLegsStrength");
         Add<BoneAttachment3D>(static (to, node) => to.Entity(new BoneAttachment(node.BoneName)), "BoneName");
         Add<UiLayer>(static (_, _) => { }, "Layer", "Visible", "ScaleMode", "ReferenceResolution"); // which its documents take
-        Add<UiDocument>(
+        Add<UiDocument>(static (to, node) => ToPage(to, node), s_document);
+        Add<UiPanel3D>(
             static (to, node) =>
             {
-                Node? above = node.Parent;
-                while (above is not (null or UiLayer or UiPanel3D))
-                    above = above.Parent;
-                if (above is not UiLayer layer)
+                if (node.Children is not [UiDocument document])
                 {
-                    if (above is null) // a panel has been reported
-                        to.Problem("is on no layer");
+                    to.Problem("a panel of an entity has one document; make it the only child");
                     return;
                 }
 
-                to.Entity(new UiPage(node.Source)
+                if (node.InputMode == PanelInputMode.Manual)
+                    to.Problem("has a pointer that code moves (InputMode Manual), which panels of entities do not");
+                to.Entity(UiPanel.From(node));
+                to.Entity(new UiPage(document.Source) { Visible = document.Visible, AutoFocus = document.AutoFocus });
+                if (node.Mesh is not null || node.MaterialOverride is not null || !node.CastShadows || !to.Visible)
+                    to.Entity(new MeshInstance(Handle(node.Mesh), Handle(node.MaterialOverride)) { CastsShadows = node.CastShadows, Visible = to.Visible });
+                if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
+                    to.Entity(VisibilityRange.From(node));
+            },
+            [
+                "Resolution", "DpScale", "PixelSize", "Mesh", "Background", "Transparent", "Shaded", "Brightness", "IgnoreExposure", "UpdateMode", "MaxUpdateDistance", "InputMode",
+                "MaxInteractDistance", "RequireLineOfSight", "ClickAction", "MaterialOverride", "CastShadows", .. s_range,
+            ]);
+        Add<UiMarkerHost>(
+            static (to, node) =>
+            {
+                if (!node.Camera.IsEmpty)
+                    to.Problem("has a Camera of its own; markers of entities are seen by the camera of the view");
+                if (!ToPage(to, node))
+                    return;
+                to.Entity(new MarkerBoard
                 {
-                    Layer = layer.Layer,
-                    Visible = layer.Visible && node.Visible,
-                    Modal = node.Modal,
-                    AutoFocus = node.AutoFocus,
-                    ScaleMode = layer.ScaleMode,
-                    ReferenceResolution = layer.ReferenceResolution,
+                    SortByDistance = node.SortByDistance,
+                    OcclusionRaysPerFrame = node.OcclusionRaysPerFrame,
+                    OcclusionFadeSeconds = node.OcclusionFadeSeconds,
+                    ContentRefreshSeconds = node.ContentRefreshSeconds,
                 });
             },
-            "Source", "Visible", "Modal", "AutoFocus");
+            [.. s_document, "Camera", "SortByDistance", "OcclusionRaysPerFrame", "OcclusionFadeSeconds", "ContentRefreshSeconds"]);
+        Add<UiMarker3D>(
+            static (to, node) =>
+            {
+                if (node.HasTarget)
+                    to.Problem("moves an element (TargetElementId), which markers of entities do not");
+                to.Entity(new UiMarker(node.Text, ResourceHandle.Of(MarkerStyle.From(node))) { Subtext = node.Subtext, Icon = node.Icon, Value = node.Value, Offset = node.WorldOffset, Visible = to.Visible });
+            },
+            "Kind", "Text", "Subtext", "Value", "Icon", "WorldOffset", "ScreenOffset", "MaxDistance", "FadeDistance", "ScaleWithDistance", "ReferenceDistance", "MinScale", "Offscreen", "EdgeMargin",
+            "Occlusion", "OcclusionMask", "Host", "TargetDocument", "TargetElementId");
         Add<Camera3D>(
             static (to, node) => to.Entity(CameraView.From(node) with { Priority = node.Current ? 1 : 0 }),
             "Current", "Fov", "Near", "Far", "Attributes", "ShadowQualityLimit");
@@ -103,6 +129,22 @@ public static class NodeSceneConverter
             },
             "Size", "TextureAlbedo", "TextureNormal", "TextureOrm", "TextureEmission", "EmissionEnergy", "Modulate", "AlbedoMix", "NormalFade", "UpperFade", "LowerFade", "DistanceFadeEnabled",
             "DistanceFadeBegin", "DistanceFadeLength");
+        Add<Label3D>(
+            static (to, node) =>
+            {
+                if (node.Shaded)
+                    to.Problem("is lit (Shaded), which text of an entity is not");
+                if (node.AlphaCut == SpriteAlphaCut.Discard && node.CastShadows)
+                    to.Problem("casts shadows (AlphaCut, CastShadows), which text of an entity does not");
+                var color = node.Modulate;
+                to.Shown(new TextLabel(node.Text, ResourceHandle.Of(LabelStyle.From(node))) { Color = new Color(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f) });
+                if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
+                    to.Entity(VisibilityRange.From(node));
+            },
+            [
+                "Text", "Font", "FontSize", "PixelSize", "Modulate", "OutlineSize", "OutlineModulate", "HorizontalAlignment", "VerticalAlignment", "Width", "Autowrap", "LineSpacing", "Uppercase",
+                "FixedSize", "AlphaCut", "TextRenderPriority", "Offset", "Billboard", "NoDepthTest", "Shaded", "DoubleSided", "OutlineRenderPriority", "IgnoreExposure", "CastShadows", .. s_range,
+            ]);
         Add<GpuParticles3D>(
             static (to, node) => to.Shown(new ParticleEmitter3D(ResourceHandle.Of(ParticleEffect3D.From(node)))
             {
@@ -182,6 +224,31 @@ public static class NodeSceneConverter
                 Cubic = node.CubicInterp,
             }),
             "Progress", "HOffset", "VOffset", "Rotates", "CubicInterp", "Loop", "Speed", "PingPong");
+    }
+
+    // A document becomes a page on the layer it is on.
+    private static bool ToPage(NodeConversion to, UiDocument node)
+    {
+        Node? above = node.Parent;
+        while (above is not (null or UiLayer or UiPanel3D))
+            above = above.Parent;
+        if (above is not UiLayer layer)
+        {
+            if (above is null) // a panel has taken it, or has been reported
+                to.Problem("is on no layer");
+            return false;
+        }
+
+        to.Entity(new UiPage(node.Source)
+        {
+            Layer = layer.Layer,
+            Visible = layer.Visible && node.Visible,
+            Modal = node.Modal,
+            AutoFocus = node.AutoFocus,
+            ScaleMode = layer.ScaleMode,
+            ReferenceResolution = layer.ReferenceResolution,
+        });
+        return true;
     }
 
     /// <summary>Says how nodes of a type become entities. A type without an entry is a problem, also when it derives from one that has it.</summary>
@@ -791,6 +858,9 @@ public static class NodeSceneConverter
                     break;
                 case AnimationPlayer when !parent.IsNull && !world.Has<Animator>(parent):
                     _entities[node] = parent; // what its clips are of, which is what a game looks for
+                    return parent;
+                case UiDocument { Parent: UiPanel3D { Children.Count: 1 } }:
+                    _entities[node] = parent; // which has its page
                     return parent;
                 case Timer or AnimationPlayer or UiDocument:
                     entity = world.Spawn();

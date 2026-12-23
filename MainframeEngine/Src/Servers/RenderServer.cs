@@ -488,7 +488,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             _particles?.Simulator.AddView(world, camera);
         if (world.HasGeometry && camera is not null)
             Meshes!.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
-        if (world.LabelList.Count > 0)
+        if (world.HasLabels)
             Text3D?.Prepare(world); // ADR 0258: glyph runs and atlas pages before the frame records
 
         _shadowView = FindShadowView(root);
@@ -507,7 +507,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
                 _particles?.Simulator.AddView(sub.World3D, subCamera);
             if (sub.World3D.HasGeometry && subCamera is not null)
                 Meshes!.Prepare(EnsureTargets(sub).Draws, sub.World3D, subCamera, collectCasters: ReferenceEquals(sub, _shadowView), Extent(sub).Height);
-            if (sub.World3D.LabelList.Count > 0)
+            if (sub.World3D.HasLabels)
                 Text3D?.Prepare(sub.World3D);
         }
 
@@ -820,7 +820,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             meshes.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
             // ADR 0174: the main view's frame set and viewport are at its render size; picks are in window pixels.
             using var pickZone = vk.GpuProfiler.Zone(cb, EngineMarkers.GpuPicking);
-            picker.Render(cb, vk.RenderExtent, (meshes, _mainDraws, text: world.LabelList.Count > 0 ? Text3D : null, world, camera),
+            picker.Render(cb, vk.RenderExtent, (meshes, _mainDraws, text: world.HasLabels ? Text3D : null, world, camera),
                 static (s, c) =>
                 {
                     s.meshes.DrawObjectIds(s._mainDraws, c);
@@ -902,7 +902,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         else if ((sub.ObjectIds && colour) || picker is { HasQueued: true })
         {
             picker = targets.Picker ??= new ObjectIdPicker(vk, sub.Name);
-            picker.Render(cb, extent, (meshes, targets.Draws, text: world.LabelList.Count > 0 ? Text3D : null, world, camera),
+            picker.Render(cb, extent, (meshes, targets.Draws, text: world.HasLabels ? Text3D : null, world, camera),
                 static (s, c) =>
                 {
                     s.meshes?.DrawObjectIds(s.Draws, c);
@@ -1410,7 +1410,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         world.EntityParticles?.Draw(camera, blended: true);
 
         // ADR 0258: the batched labels last (cutouts, blended back to front, then no-depth-test ones on top).
-        if (world.LabelList.Count > 0)
+        if (world.HasLabels)
             Text3D?.Draw(world, camera, cb, exposure, mainView: ReferenceEquals(draws, _mainDraws) && draws.Prepassed);
 
         // #486: water's depth last, so the blended draws above tested the depth without the surface.

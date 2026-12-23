@@ -172,6 +172,7 @@ public sealed class WelcomeBanner : Node
 - `[Export(Translatable = true)]` marks player-facing text (`string`, `string[]`, `List<string>`; anything else is
   error **MFG010**). The generator sets `ExportHints.Translatable`; `NodeTypeInfo.TranslatableProperties` lists them
   (base types first). The stored value is always the source text (the msgid): saving never writes a translation.
+- A component marks a `StringName` field the same way, as `TextLabel.Text` and `UiMarker.Text` do; `mf-l10n` finds the text in scenes of entities too, and in what a scene changes in a prefab.
 - `Node.AutoTranslateMode` (`Inherit` / `Always` / `Disabled`, exported; the root translates) decides whether
   `Node.Atr(message, context)` and `AtrN` translate. Changing it re-runs `OnLocaleChanged` on the subtree.
 - On `Tr.SetLocale` every live `SceneTree` (tracked weakly) calls `Node.OnLocaleChanged` on its nodes, parents first,

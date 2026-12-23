@@ -21,18 +21,12 @@ public class Label3D : GeometryInstance3D
     /// <summary>The font used when <see cref="Font"/> is null.</summary>
     public const string DefaultFontPath = "Assets/UI/fonts/LatoLatin-Regular.ttf";
 
-    private static Font? _defaultFont;
     private readonly ArrayMesh _mesh = new();
     private readonly List<(bool Outline, Texture2D Page, StandardMaterial3D Material)> _materials = [];
-    private readonly List<GlyphQuad> _quads = [];
-    private readonly List<string> _lines = [];
     private int _builtStamp = -1;
-    private string? _builtLocale;
-    private int _builtFallbacks = -1;
-    private bool _builtBatched;
-    private TextGlyph[] _glyphs = [];
-    private int _glyphCount;
-    private Aabb _bounds;
+    private int _meshStamp = -1;
+    private int _meshVersion = -1;
+    private string _shown = "";
 
     [Export(Translatable = true)]
     public string Text
@@ -240,208 +234,126 @@ public class Label3D : GeometryInstance3D
     /// <summary>The label's local bounds as built (empty without text), for editor focus and culling.</summary>
     public Aabb GetAabb()
     {
-        if (Text.Length == 0)
-            return default;
-        Sync(DefaultOr(Font), IsBatchedText);
-        return _bounds;
+        SyncGlyphs();
+        return Run.Bounds;
     }
 
     /// <summary>The lines as last laid out (translated, wrapped).</summary>
     public IReadOnlyList<string> GetLines()
     {
-        if (Text.Length > 0)
-            Sync(DefaultOr(Font), IsBatchedText);
-        else
-            _lines.Clear();
-        return _lines;
+        SyncGlyphs();
+        return Run.Lines;
     }
 
     internal override Mesh? GetRenderMesh()
     {
         if (Text.Length == 0 || IsBatchedText)
             return null;
-        Sync(DefaultOr(Font), batched: false);
+        SyncGlyphs();
+        if (_meshVersion != Run.Version || _meshStamp != RenderStamp)
+        {
+            (_meshVersion, _meshStamp) = (Run.Version, RenderStamp);
+            BuildMesh();
+        }
+
         return _mesh.SurfaceCount > 0 ? _mesh : null;
     }
 
-    // ── Batched glyph run (ADR 0258) ─────────────────────────────────────────────────────────────────────────
+    /// <summary>The label's glyphs, as of <see cref="SyncGlyphs"/> (label space, world units).</summary>
+    internal LabelRun Run { get; } = new();
 
-    /// <summary>The glyph quads of a batched label (label space, world units), outline glyphs first.</summary>
-    internal ReadOnlySpan<TextGlyph> Glyphs => new(_glyphs, 0, _glyphCount);
+    /// <summary>How the batched renderer draws <see cref="Run"/>.</summary>
+    internal LabelLook Look => new()
+    {
+        Color = Linear(Modulate),
+        OutlineColor = Linear(OutlineModulate),
+        Billboard = Billboard,
+        FixedPixelSize = RenderFixedPixelSize,
+        Priority = TextRenderPriority,
+        OutlinePriority = OutlineRenderPriority,
+        ObjectId = ObjectId,
+        NoDepthTest = NoDepthTest,
+        Cutout = AlphaCut == SpriteAlphaCut.Discard,
+        DoubleSided = DoubleSided,
+        IgnoreExposure = IgnoreExposure,
+    };
 
-    /// <summary>The local bounds of the run last built (<see cref="SyncGlyphs"/>), without rebuilding.</summary>
-    internal Aabb RunBounds => _bounds;
-
-    /// <summary>Bumped whenever <see cref="Glyphs"/> is rebuilt.</summary>
-    internal int GlyphsVersion { get; private set; }
-
-    /// <summary>The renderer's per-label state (page slots), owned by <see cref="Text3DRenderer"/>.</summary>
-    internal Text3DRenderer.LabelState? TextState;
-
-    /// <summary>Rebuilds the glyph run when the text, a property or the locale changed (batched labels only).</summary>
+    /// <summary>Lays the glyphs out again when the text, a property or the locale changed.</summary>
     internal void SyncGlyphs()
     {
-        if (Text.Length == 0)
+        if (_builtStamp != RenderStamp)
         {
-            if (_glyphCount != 0)
-            {
-                _glyphCount = 0;
-                _bounds = default;
-                GlyphsVersion++;
-            }
-
-            return;
+            _builtStamp = RenderStamp;
+            _shown = IsInsideTree ? Atr(Text) : Text;
         }
 
-        Sync(DefaultOr(Font), batched: true);
+        Run.Update(_shown, new LabelLayout
+        {
+            Font = Font,
+            FontSize = FontSize,
+            PixelSize = PixelSize,
+            OutlineSize = OutlineModulate.A > 0 ? OutlineSize : 0,
+            HorizontalAlignment = HorizontalAlignment,
+            VerticalAlignment = VerticalAlignment,
+            Width = Width,
+            Autowrap = Autowrap,
+            LineSpacing = LineSpacing,
+            Uppercase = Uppercase,
+            Offset = Offset,
+        });
     }
 
     protected override void OnLocaleChanged() => RenderStamp++;
 
     protected override void OnExitTree()
     {
-        RenderServer?.Text3D?.Release(this);
+        RenderServer?.Text3D?.Release(Run);
         base.OnExitTree();
     }
 
     protected override void ReleaseRenderResources()
     {
-        RenderServer?.Text3D?.Release(this);
+        RenderServer?.Text3D?.Release(Run);
         base.ReleaseRenderResources();
     }
 
-    private static Font DefaultOr(Font? font) =>
-        font ?? (_defaultFont ??= Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(DefaultFontPath))));
-
-    private void Sync(Font font, bool batched)
+    // One surface per atlas page, the outline's first.
+    private void BuildMesh()
     {
-        var fallbacks = LocaleFallbackFonts.Current;
-        if (_builtStamp == RenderStamp && _builtBatched == batched && _builtFallbacks == fallbacks.Count &&
-            ReferenceEquals(_builtLocale, Localization.Tr.CurrentLocale))
-            return;
-        _builtStamp = RenderStamp;
-        _builtBatched = batched;
-        _builtFallbacks = fallbacks.Count;
-        _builtLocale = Localization.Tr.CurrentLocale;
         _mesh.ClearSurfaces();
-        _glyphCount = 0;
-        _bounds = default;
-        GlyphsVersion++;
-
-        var text = IsInsideTree ? Atr(Text) : Text;
-        if (Uppercase)
-            text = text.ToUpper(System.Globalization.CultureInfo.CurrentCulture);
-        _lines.Clear();
-        TextLayout.BreakLines(font, text, FontSize, Width, Autowrap, _lines, fallbacks);
-
-        // The block: the widest line (or Width when wrapping), the lines' height with their spacing.
-        var blockWidth = 0f;
-        foreach (var line in _lines)
-            blockWidth = MathF.Max(blockWidth, font.MeasureLine(line, FontSize, fallbacks));
-        if (Autowrap != AutowrapMode.Off && Width > 0f)
-            blockWidth = Width;
-        var lineHeight = font.GetHeight(FontSize);
-        var blockHeight = _lines.Count * lineHeight + Math.Max(0, _lines.Count - 1) * LineSpacing;
-        var left = HorizontalAlignment switch
+        var glyphs = Run.Glyphs;
+        for (var first = 0; first < glyphs.Length; first++)
         {
-            HorizontalAlignment.Center => -MathF.Round(blockWidth / 2),
-            HorizontalAlignment.Right => -blockWidth,
-            _ => 0f,
-        };
-        var top = VerticalAlignment switch
-        {
-            VerticalAlignment.Center => -MathF.Round(blockHeight / 2),
-            VerticalAlignment.Bottom => -blockHeight,
-            _ => 0f,
-        };
-
-        var bounds = Aabb.Empty;
-        if (OutlineSize > 0 && OutlineModulate.A > 0)
-            AddRun(font, left, top, lineHeight, blockWidth, fallbacks, OutlineSize, outline: true, batched, ref bounds);
-        AddRun(font, left, top, lineHeight, blockWidth, fallbacks, 0, outline: false, batched, ref bounds);
-        _bounds = bounds.IsEmpty ? default : bounds;
-    }
-
-    // Lays the lines out at outlineSize and adds them: as glyphs (batched) or as one mesh surface per atlas page.
-    private void AddRun(Font font, float left, float top, float lineHeight, float blockWidth, IReadOnlyList<Font> fallbacks, int outlineSize,
-        bool outline, bool batched, ref Aabb bounds)
-    {
-        _quads.Clear();
-        for (var i = 0; i < _lines.Count; i++)
-        {
-            var line = _lines[i];
-            if (line.Length == 0)
-                continue;
-            var width = font.MeasureLine(line, FontSize, fallbacks);
-            var x = HorizontalAlignment switch
-            {
-                HorizontalAlignment.Center => MathF.Round((blockWidth - width) / 2),
-                HorizontalAlignment.Right => blockWidth - width,
-                _ => 0f,
-            };
-            // Pixels, Y down from the node; the offset is +Y up like Sprite3D's.
-            var baseline = new Vector2(left + x + Offset.X, top + i * (lineHeight + LineSpacing) + font.GetAscent(FontSize) - Offset.Y);
-            font.Layout(line, baseline, FontSize, outlineSize, _quads, fallbacks);
-        }
-
-        var atlas = 1f / Font.AtlasPageSize;
-        foreach (var quad in _quads)
-        {
-            var r = quad.Rect;
-            bounds = bounds.Merge(new Aabb(new Vector3(r.Position.X, -r.End.Y, 0) * PixelSize, new Vector3(r.End.X, -r.Position.Y, 0) * PixelSize));
-        }
-
-        if (batched)
-        {
-            if (_glyphs.Length < _glyphCount + _quads.Count)
-                Array.Resize(ref _glyphs, Math.Max(_glyphs.Length * 2, _glyphCount + _quads.Count));
-            foreach (var quad in _quads)
-            {
-                var r = quad.Rect;
-                var s = quad.Source;
-                // Pixel Y down → label space Y up (x0, bottom, x1, top); UVs top-left (u0, v0) to bottom-right (u1, v1).
-                _glyphs[_glyphCount++] = new TextGlyph(
-                    new Vector4(r.Position.X, -r.End.Y, r.End.X, -r.Position.Y) * PixelSize,
-                    new Vector4(s.Position.X, s.Position.Y, s.End.X, s.End.Y) * atlas,
-                    quad.Page, outline);
-            }
-
-            _quads.Clear();
-            return;
-        }
-
-        for (var first = 0; first < _quads.Count; first++)
-        {
-            var page = _quads[first].Page;
-            if (IndexOfPage(page, first) != first)
-                continue; // done with an earlier quad on the same page
+            var (page, outline) = (glyphs[first].Page, glyphs[first].Outline);
+            if (IndexOf(glyphs, page, outline) != first)
+                continue; // done with an earlier glyph on the same page
             var count = 0;
-            for (var i = first; i < _quads.Count; i++)
-                if (ReferenceEquals(_quads[i].Page, page))
+            foreach (ref readonly var glyph in glyphs)
+            {
+                if (glyph.Outline == outline && ReferenceEquals(glyph.Page, page))
                     count++;
+            }
 
             var positions = new Vector3[count * 4];
             var normals = new Vector3[count * 4];
             var uvs = new Vector2[count * 4];
             var indices = new int[count * 6];
             var q = 0;
-            for (var i = first; i < _quads.Count; i++)
+            foreach (ref readonly var glyph in glyphs)
             {
-                var quad = _quads[i];
-                if (!ReferenceEquals(quad.Page, page))
+                if (glyph.Outline != outline || !ReferenceEquals(glyph.Page, page))
                     continue;
-                var r = quad.Rect;
-                var s = quad.Source;
+                var (r, uv) = (glyph.Rect, glyph.Uv);
                 var v = q * 4;
-                // Bottom-left, bottom-right, top-right, top-left facing +Z (QuadMesh's order); pixel Y down → world Y up.
-                positions[v] = new Vector3(r.Position.X, -r.End.Y, 0) * PixelSize;
-                positions[v + 1] = new Vector3(r.End.X, -r.End.Y, 0) * PixelSize;
-                positions[v + 2] = new Vector3(r.End.X, -r.Position.Y, 0) * PixelSize;
-                positions[v + 3] = new Vector3(r.Position.X, -r.Position.Y, 0) * PixelSize;
-                uvs[v] = new Vector2(s.Position.X, s.End.Y) * atlas;
-                uvs[v + 1] = new Vector2(s.End.X, s.End.Y) * atlas;
-                uvs[v + 2] = new Vector2(s.End.X, s.Position.Y) * atlas;
-                uvs[v + 3] = new Vector2(s.Position.X, s.Position.Y) * atlas;
+                // Bottom-left, bottom-right, top-right, top-left facing +Z (QuadMesh's order).
+                positions[v] = new Vector3(r.X, r.Y, 0);
+                positions[v + 1] = new Vector3(r.Z, r.Y, 0);
+                positions[v + 2] = new Vector3(r.Z, r.W, 0);
+                positions[v + 3] = new Vector3(r.X, r.W, 0);
+                uvs[v] = new Vector2(uv.X, uv.W);
+                uvs[v + 1] = new Vector2(uv.Z, uv.W);
+                uvs[v + 2] = new Vector2(uv.Z, uv.Y);
+                uvs[v + 3] = new Vector2(uv.X, uv.Y);
                 for (var n = 0; n < 4; n++)
                     normals[v + n] = Vector3.UnitZ;
                 var t = q * 6;
@@ -452,17 +364,18 @@ public class Label3D : GeometryInstance3D
 
             _mesh.AddSurface(positions, normals, uvs, indices, MaterialFor(outline, page));
         }
-
-        _quads.Clear();
     }
 
-    private int IndexOfPage(Texture2D page, int before)
+    private static int IndexOf(ReadOnlySpan<TextGlyph> glyphs, Texture2D page, bool outline)
     {
-        for (var i = 0; i < before; i++)
-            if (ReferenceEquals(_quads[i].Page, page))
-                return i;
-        return before;
+        var i = 0;
+        while (glyphs[i].Outline != outline || !ReferenceEquals(glyphs[i].Page, page))
+            i++;
+        return i;
     }
+
+    private static Vector4 Linear(DrawingColor c) =>
+        new(ColorSpace.SrgbToLinear(c.R / 255f), ColorSpace.SrgbToLinear(c.G / 255f), ColorSpace.SrgbToLinear(c.B / 255f), c.A / 255f);
 
     private StandardMaterial3D MaterialFor(bool outline, Texture2D page)
     {
@@ -493,10 +406,3 @@ public class Label3D : GeometryInstance3D
         RenderStamp++;
     }
 }
-
-/// <summary>One glyph quad of a batched <see cref="Label3D"/> (ADR 0258), in label space.</summary>
-/// <param name="Rect">x0, y0 (bottom), x1, y1 (top) in world units, +Y up.</param>
-/// <param name="Uv">u0, v0 (top-left), u1, v1 (bottom-right) in the atlas page.</param>
-/// <param name="Page">The font atlas page.</param>
-/// <param name="Outline">An outline glyph (drawn in the outline colour).</param>
-internal readonly record struct TextGlyph(Vector4 Rect, Vector4 Uv, Texture2D Page, bool Outline);

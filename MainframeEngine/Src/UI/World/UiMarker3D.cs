@@ -132,19 +132,19 @@ public class UiMarker3D : Node3D
     public event Action? ScreenExited;
 
     /// <summary>The marker's position in its layer's pixels, after clamping (as of the host's last frame).</summary>
-    public Vector2 ScreenPosition { get; internal set; }
+    public Vector2 ScreenPosition => new(Item.Row.X, Item.Row.Y);
 
     /// <summary>True while the point is inside the layer and in front of the camera.</summary>
-    public bool IsOnScreen { get; internal set; }
+    public bool IsOnScreen => Item.IsOnScreen;
 
     /// <summary>True while an occlusion ray hits something before the point.</summary>
-    public bool IsOccluded { get; internal set; }
+    public bool IsOccluded => Item.IsOccluded;
 
     /// <summary>Distance from the camera in world units.</summary>
-    public float Distance { get; internal set; }
+    public float Distance => Item.Row.Distance;
 
     /// <summary>The direction from the layer's centre to the point in degrees (0 = right, 90 = down), for edge arrows.</summary>
-    public float EdgeAngle { get; internal set; }
+    public float EdgeAngle => Item.Row.Angle;
 
     /// <summary>True while the marker is drawn (signals fire when it changes).</summary>
     public bool IsShown { get; private set; }
@@ -153,14 +153,8 @@ public class UiMarker3D : Node3D
 
     internal string ShownSubtext { get; private set; } = "";
 
-    /// <summary>Occlusion fade: 1 visible, 0 hidden; eased toward the last ray's answer.</summary>
-    internal float OcclusionAlpha = 1f;
-
-    /// <summary>This frame's row values (also for element-mode markers, which take no row).</summary>
-    internal MarkerRow Row;
-
-    /// <summary>The host update that last saw this marker (a marker that left the tree drops out of its rows).</summary>
-    internal int HostStamp;
+    /// <summary>What the host places on the screen.</summary>
+    internal NodeMarker Item => field ??= new NodeMarker(this);
 
     internal bool HasTarget => !TargetDocument.IsEmpty && TargetElementId.Length > 0;
 
@@ -196,5 +190,38 @@ public class UiMarker3D : Node3D
     {
         ShownText = Atr(Text);
         ShownSubtext = Atr(Subtext);
+    }
+}
+
+/// <summary>The marker of a node.</summary>
+internal sealed class NodeMarker(UiMarker3D node) : Marker
+{
+    /// <summary>Takes over what the node says now.</summary>
+    public void Read() => Look = new MarkerLook
+    {
+        Kind = node.Kind,
+        Text = node.ShownText,
+        Subtext = node.ShownSubtext,
+        Icon = node.Icon,
+        Value = node.Value,
+        Point = node.GlobalPosition + node.WorldOffset,
+        ScreenOffset = node.ScreenOffset,
+        MaxDistance = node.MaxDistance,
+        FadeDistance = node.FadeDistance,
+        ScaleWithDistance = node.ScaleWithDistance,
+        ReferenceDistance = node.ReferenceDistance,
+        MinScale = node.MinScale,
+        Offscreen = node.Offscreen,
+        EdgeMargin = node.EdgeMargin,
+        Occlusion = node.Occlusion,
+        OcclusionMask = node.OcclusionMask,
+    };
+
+    public override bool IsHidden(PhysicsDirectSpaceState3D space, Vector3 eye)
+    {
+        var body = node.Parent;
+        while (body is not (null or CollisionObject3D))
+            body = body.Parent;
+        return space.RayCast(eye, Look.Point, out _, Look.OcclusionMask, body as CollisionObject3D, hitFromInside: false);
     }
 }

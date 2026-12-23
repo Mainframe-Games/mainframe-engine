@@ -92,7 +92,7 @@ public sealed class NodeSceneConverterTests : IDisposable
     public void WhatHasNoComponentIsListed()
     {
         var root = new Node3D { Name = "Root" };
-        root.AddChild(new Label3D { Name = "Sign" });
+        root.AddChild(new Sprite3D { Name = "Sign" });
         root.AddChild(new CounterNode { Name = "Count" });
         root.AddChild(new OmniLight3D { Name = "Off", Visible = false });
         root.AddChild(new MeshInstance3D { Name = "Wall", Mesh = new BoxMesh(), GIMode = GIMode.Dynamic });
@@ -106,7 +106,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Null(NodeSceneConverter.Convert(root, out var problems));
         string[] expected =
         [
-            "Sign (Label3D): there are no components",
+            "Sign (Sprite3D): there are no components",
             "Count (CounterNode): there are no components",
             "Off (OmniLight3D): is hidden",
             "Wall (MeshInstance3D): GIMode has no place",
@@ -117,6 +117,24 @@ public sealed class NodeSceneConverterTests : IDisposable
         ];
         Assert.Equal(expected.Length, problems.Count);
         Assert.All(expected.Zip(problems), static pair => Assert.StartsWith(pair.First, pair.Second, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ALabelKeepsItsStyleTextAndColour()
+    {
+        var node = new Label3D { Name = "Sign", Text = "Inn", FontSize = 48, Billboard = BillboardMode.Enabled, Modulate = System.Drawing.Color.FromArgb(255, 255, 0, 0), VisibilityRangeEnd = 40f };
+        var scene = NodeSceneConverter.Convert(node, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var sign = EntityScene.Parse(scene!.ToJson(), "Sign").Spawn(world)["Sign"];
+        var label = world.Read<TextLabel>(sign);
+        Assert.Equal(("Inn", new Color(1f, 0f, 0f)), (label.Text.Value, label.Color));
+        Assert.Equal((48, BillboardMode.Enabled), (label.Style.Value!.FontSize, label.Style.Value.Billboard));
+        Assert.Equal(40f, world.Read<VisibilityRange>(sign).End);
+
+        node.Shaded = true;
+        NodeSceneConverter.Convert(node, out problems);
+        Assert.StartsWith("Sign (Label3D): is lit", Assert.Single(problems), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,13 +165,13 @@ public sealed class NodeSceneConverterTests : IDisposable
         house.GetChild(0).Owner = house;
         SceneSaver.Save(house, "Assets/house.mfscene");
         var sign = new Node3D { Name = "Street" };
-        sign.AddChild(new Label3D { Name = "Sign" });
+        sign.AddChild(new Sprite3D { Name = "Sign" });
         Save(sign, "Assets/street.mfscene");
         var room = File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene"));
 
         var all = Mfe("scene", "upgrade");
         Assert.Equal(1, all.Code);
-        Assert.Contains("Sign (Label3D)", all.Output, StringComparison.Ordinal);
+        Assert.Contains("Sign (Sprite3D)", all.Output, StringComparison.Ordinal);
         Assert.Contains("1 of 3 scenes cannot be converted yet. Nothing was written.", all.Output, StringComparison.Ordinal);
         Assert.Equal(room, File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene")));
 
@@ -255,6 +273,48 @@ public sealed class NodeSceneConverterTests : IDisposable
         root.AddChild(new UiDocument { Name = "Lost", Source = "Assets/UI/hud.rml" });
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
         Assert.Contains("layer", Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MarkersAndTheirHostBecomeMarkersAndABoard()
+    {
+        var root = new Node3D { Name = "Level" };
+        root.AddChild(new UiMarker3D { Name = "Gate", Kind = "waypoint", Text = "Gate", Subtext = "North", MaxDistance = 0f, WorldOffset = Vector3.Zero, Visible = false });
+        var layer = new UiLayer { Name = "Ui", Layer = 3 };
+        root.AddChild(layer);
+        layer.AddChild(new UiMarkerHost { Name = "Markers", OcclusionRaysPerFrame = 4 });
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var level = EntityScene.Parse(scene!.ToJson(), "Level").Spawn(world);
+        var gate = world.Read<UiMarker>(level["Gate"]);
+        Assert.Equal(("Gate", "North", Vector3.Zero, false), (gate.Text.Value, gate.Subtext.Value, gate.Offset, gate.Visible));
+        Assert.Equal(("waypoint", 0f), (gate.Style.Value!.Kind, gate.Style.Value.MaxDistance));
+        Assert.Equal((3, UiMarkerHost.DefaultSource), (world.Read<UiPage>(level["Markers"]).Layer, world.Read<UiPage>(level["Markers"]).Source.Value));
+        Assert.Equal(4, world.Read<MarkerBoard>(level["Markers"]).OcclusionRaysPerFrame);
+    }
+
+    [Fact]
+    public void APanelAndItsDocumentBecomeOneEntity()
+    {
+        var root = new Node3D { Name = "Level" };
+        var panel = new UiPanel3D { Name = "Screen", Resolution = new Vector2I(640, 400), Brightness = 2f, ClickAction = "use", Position = new Vector3(0, 1, 0), CastShadows = false };
+        panel.AddChild(new UiDocument { Name = "Ui", Source = "Assets/UI/terminal.rml" });
+        root.AddChild(panel);
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var level = EntityScene.Parse(scene!.ToJson(), "Level").Spawn(world);
+        var screen = level["Screen"];
+        Assert.True(level.Find("Ui").IsNull);
+        Assert.Equal("Assets/UI/terminal.rml", world.Read<UiPage>(screen).Source.Value);
+        var settings = world.Read<UiPanel>(screen);
+        Assert.Equal((new Vector2I(640, 400), 2f, "use"), (settings.Resolution, settings.Brightness, settings.ClickAction.Value));
+        Assert.Equal((null, false), (world.Read<MeshInstance>(screen).Mesh.Value, world.Read<MeshInstance>(screen).CastsShadows));
+
+        panel.AddChild(new UiDocument { Name = "Second", Source = "Assets/UI/terminal.rml" });
+        NodeSceneConverter.Convert(root, out problems);
+        Assert.StartsWith("Screen (UiPanel3D): a panel", Assert.Single(problems), StringComparison.Ordinal);
     }
 
     [Fact]
