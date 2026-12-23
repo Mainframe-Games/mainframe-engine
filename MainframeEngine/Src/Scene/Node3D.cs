@@ -21,7 +21,7 @@ namespace MainframeEngine;
 /// </para>
 /// </remarks>
 [EditorIcon("axis-x", Family = EditorIconFamily.Space3D)]
-public class Node3D : Node, ITransformNotifiable
+public class Node3D : Node, ITransformNotifiable, ILinkedNode<LocalTransform>
 {
     [Flags]
     private enum Dirty : byte
@@ -53,7 +53,6 @@ public class Node3D : Node, ITransformNotifiable
     private bool _notifyTransform;
     private bool _notificationQueued;
     private int _entitySlot;
-    private NodeEntities? _entities;
 
     /// <summary>Position relative to the parent.</summary>
     [Export]
@@ -216,39 +215,36 @@ public class Node3D : Node, ITransformNotifiable
         }
     }
 
-    /// <summary>The entity, null while the tree has no world.</summary>
-    internal Entity LinkedEntity { get; private set; }
+    private Entity LinkedEntity { get; set; }
 
-    /// <summary>The local transform as the ECS has it.</summary>
-    internal LocalTransform LocalTransform => new(_position, _rotation, _scale);
+    Entity ILinkedNode<LocalTransform>.LinkedEntity => LinkedEntity;
 
-    internal void Link(NodeEntities entities, Entity entity, int slot)
+    Entity ILinkedNode<LocalTransform>.ParentEntity => ParentNode3D?.LinkedEntity ?? default;
+
+    LocalTransform ILinkedNode<LocalTransform>.Local => new(_position, _rotation, _scale);
+
+    void ILinkedNode<LocalTransform>.Link(Entity entity, int slot)
     {
-        _entities = entities;
         LinkedEntity = entity;
         _entitySlot = slot;
         _dirty = (_dirty | Dirty.Linked) & ~Dirty.Moved;
     }
 
-    /// <summary>Forgets the entity; returns its slot.</summary>
-    internal int Unlink()
+    int ILinkedNode<LocalTransform>.Unlink()
     {
-        _entities = null;
         LinkedEntity = default;
         _dirty &= ~(Dirty.Linked | Dirty.Moved);
         return _entitySlot;
     }
 
-    /// <summary>Whether the transform was set since the entity last got it; false from now on.</summary>
-    internal bool TakeMoved()
+    bool ILinkedNode<LocalTransform>.TakeMoved()
     {
         var moved = (_dirty & Dirty.Moved) != 0;
         _dirty &= ~Dirty.Moved;
         return moved;
     }
 
-    /// <summary>A system may have written the entity's transform: takes it, unless the node's was set since.</summary>
-    internal void TakeFromEntity(in LocalTransform local)
+    void ILinkedNode<LocalTransform>.TakeFromEntity(in LocalTransform local)
     {
         if ((_dirty & Dirty.Moved) != 0 || (local.Translation == _position && local.Rotation == _rotation && local.Scale == _scale))
             return;
@@ -374,7 +370,7 @@ public class Node3D : Node, ITransformNotifiable
         if ((_dirty & (Dirty.Linked | Dirty.Moved)) == Dirty.Linked)
         {
             _dirty |= Dirty.Moved;
-            _entities!.OnMoved(this);
+            Tree!.OnNodeMoved(this);
         }
 
         InvalidateGlobal();

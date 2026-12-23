@@ -5,9 +5,8 @@
 Where entities are, relative to each other and in the world: the components game code writes, the index of which entity hangs
 from which, and the pass that works out world positions on all cores. Part of phase 2 of the
 [ECS migration](../proposals/ecs-migration.md) (issue [#364](https://github.com/Mainframe-Games/mainframe-engine/issues/364),
-[ADR 0328](../../memory/decisions/0328-transform-propagation.md)). A `Node3D` has an
-entity with the same transform ([below](#nodes)); `Node2D` follows in
-[#365](https://github.com/Mainframe-Games/mainframe-engine/issues/365).
+[ADR 0328](../../memory/decisions/0328-transform-propagation.md)). A `Node3D` or `Node2D`
+has an entity with the same transform ([below](#nodes)).
 
 ## From code
 
@@ -35,9 +34,10 @@ world.Hierarchy.Despawn(tank);                           // with everything atta
 | `LocalTransform` | `Src/Ecs/Transforms/TransformComponents.cs` | 40 bytes: translation, rotation, scale, relative to the parent. `default` has a scale of zero; use a constructor or `Identity` |
 | `GlobalTransform` | same | 48 bytes: a 3×4 matrix stored by rows. `Translation`, `ToTransform3D()`, `From(…)`, `*` |
 | `Parent` | same | The entity this one hangs from |
+| `LocalTransform2D`, `GlobalTransform2D` | `Src/Ecs/Transforms/TransformComponents2D.cs` | The same for [2D](#2d) |
 | `Hierarchy` | `Src/Ecs/Transforms/Hierarchy.cs` | `world.Hierarchy`: `ChildrenOf`, `Despawn`, `Update`, `Count`, `Depth` |
 | `World.PropagateTransforms` | `Src/Ecs/World.cs` | The pass itself, for a world without `Schedules` |
-| `Node3D.Entity`, `SceneTree.NodeOf` | `Src/Scene/Node3D.cs`, `SceneTree.Ecs.cs` | From a node to its entity and back |
+| `Node3D.Entity`, `Node2D.Entity`, `SceneTree.NodeOf` | `Src/Scene/Node3D.cs`, `Node2D.cs`, `SceneTree.Ecs.cs` | From a node to its entity and back |
 | `NodeEntities` | `Src/Scene/NodeEntities.cs` | Internal: keeps nodes and their entities the same |
 | `TransformPropagation` | `Src/Ecs/Transforms/TransformPropagation.cs` | Internal: the pass and its jobs |
 
@@ -80,10 +80,22 @@ its children follow it. That is for poses that are only for drawing, as physics 
 Products are never fused into multiply-adds, so every processor gives the same bits, and the result does not depend on the
 number of workers. Nothing is allocated in steady state, also when the index is built again at the same size.
 
+On the M5 (10 cores), with 100,000 entities in trees of 100 that all moved: 0.17 to 0.18 ms, 0.52 ms on one thread. With one tree or
+nothing moved: 2 µs. With one entity attached elsewhere, which builds the index again: 1.9 ms
+(`TransformBenchmarks`, `just bench`).
+
+## 2D
+
+`LocalTransform2D` (translation in pixels, rotation and skew in radians, scale) and `GlobalTransform2D` (a `Transform2D`) work as the
+3D ones do, in the same index and the same pass, with the same `Parent`. An entity under one of the other kind is placed as a root
+is, as a `Node2D` under a `Node3D` is. An entity has the transforms of one kind; if it has both, only the 3D ones count once it
+has a parent or children.
+
 ## Nodes
 
 `tree.World` is the ECS world beside a scene tree. The first use makes it, and from then on every `Node3D` in the tree has an
-entity with a `LocalTransform`, a `GlobalTransform` and, under another `Node3D`, a `Parent` (ADR 0329). A game that never uses it
+entity with a `LocalTransform`, a `GlobalTransform` and, under another `Node3D`, a `Parent` (ADR 0329). A `Node2D` has the 2D ones,
+and no `Parent` while it is `TopLevel`. A game that never uses it
 pays nothing.
 
 ```csharp
@@ -96,7 +108,8 @@ var flame = tree.World.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTr
   body counts it as moved). When both were written, the node's counts. Outside schedules, write to the node.
 - **Only what was written is visited:** nodes that were set, and the rows of chunks a system wrote.
 - **A node's global transform is right at any time**, as before. The entity's is as of the last `PostUpdate`, and then has the same
-  bits.
+  bits. The exception is a matrix assigned to `Node2D.Transform`: the node keeps it as it is, the entity gets its parts, and the two
+  differ by rounding.
 - **The entity goes when the node leaves the tree.** Entities attached to it stay, as ones without a parent.
 
 ## Limitations and future work
@@ -106,7 +119,7 @@ var flame = tree.World.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTr
 - Attaching or detaching one entity builds the whole index again.
 - `Commands` cannot despawn a tree yet; call `Hierarchy.Despawn` between schedules.
 - World cells ([World coordinates](../proposals/world-coordinates.md)) come with
-  [#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440); 2D transforms with #365.
+  [#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440).
 
 ## See also
 

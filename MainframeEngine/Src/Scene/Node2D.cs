@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -8,7 +9,7 @@ namespace MainframeEngine;
 /// rules as <see cref="Node3D"/>.
 /// </summary>
 [EditorIcon("axis-y", Family = EditorIconFamily.Space2D)]
-public class Node2D : CanvasItem, ITransformNotifiable
+public class Node2D : CanvasItem, ITransformNotifiable, ILinkedNode<LocalTransform2D>
 {
     private Vector2 _position;
     private float _rotation;
@@ -20,7 +21,8 @@ public class Node2D : CanvasItem, ITransformNotifiable
     private bool _globalDirty = true;
     private bool _notifyTransform;
     private bool _notificationQueued;
-    private Track _track; // engine-internal change hooks (physics)
+    private Track _track; // engine-internal change hooks (physics, the ECS)
+    private int _entitySlot;
 
     [Flags]
     private enum Track : byte
@@ -28,6 +30,10 @@ public class Node2D : CanvasItem, ITransformNotifiable
         None = 0,
         Global = 1,
         Local = 2,
+
+        // The node has an entity (NodeEntities), and its transform was set since the entity got it.
+        Linked = 4,
+        Moved = 8,
     }
 
     [Export]
@@ -108,6 +114,7 @@ public class Node2D : CanvasItem, ITransformNotifiable
             _localDirty = false;
             if ((_track & Track.Local) != 0)
                 OnLocalTransformChanged();
+            QueueForEntity();
             InvalidateGlobal();
         }
     }
@@ -144,6 +151,66 @@ public class Node2D : CanvasItem, ITransformNotifiable
     /// <summary>A local point in global (canvas) space (Godot's <c>to_global</c>).</summary>
     public Vector2 ToGlobal(Vector2 localPoint) => GlobalTransform.TransformPoint(localPoint);
 
+    /// <summary>
+    /// The node's entity in the tree's ECS world (docs/engine/transforms.md#nodes), as <see cref="Node3D.Entity"/>, with a
+    /// <see cref="LocalTransform2D"/> and a <see cref="GlobalTransform2D"/>.
+    /// </summary>
+    public Entity Entity
+    {
+        get
+        {
+            if (Tree is { } tree)
+                _ = tree.World;
+            return LinkedEntity;
+        }
+    }
+
+    private Entity LinkedEntity { get; set; }
+
+    Entity ILinkedNode<LocalTransform2D>.LinkedEntity => LinkedEntity;
+
+    Entity ILinkedNode<LocalTransform2D>.ParentEntity => ParentNode2D?.LinkedEntity ?? default;
+
+    LocalTransform2D ILinkedNode<LocalTransform2D>.Local => new(_position, _rotation, _scale, _skew);
+
+    void ILinkedNode<LocalTransform2D>.Link(Entity entity, int slot)
+    {
+        LinkedEntity = entity;
+        _entitySlot = slot;
+        _track = (_track | Track.Linked) & ~Track.Moved;
+    }
+
+    int ILinkedNode<LocalTransform2D>.Unlink()
+    {
+        LinkedEntity = default;
+        _track &= ~(Track.Linked | Track.Moved);
+        return _entitySlot;
+    }
+
+    bool ILinkedNode<LocalTransform2D>.TakeMoved()
+    {
+        var moved = (_track & Track.Moved) != 0;
+        _track &= ~Track.Moved;
+        return moved;
+    }
+
+    void ILinkedNode<LocalTransform2D>.TakeFromEntity(in LocalTransform2D local)
+    {
+        if ((_track & Track.Moved) != 0
+            || (local.Translation == _position && local.Rotation == _rotation && local.Scale == _scale && local.Skew == _skew))
+        {
+            return;
+        }
+
+        _position = local.Translation;
+        _rotation = local.Rotation;
+        _scale = local.Scale;
+        _skew = local.Skew;
+        _track |= Track.Moved; // the entity has it already: do not queue the node
+        MarkLocalDirty();
+        _track &= ~Track.Moved;
+    }
+
     /// <summary>The parent the transform is relative to: the parent <see cref="Node2D"/>, or null for roots and top-level nodes.</summary>
     public Node2D? ParentNode2D => TopLevel ? null : Parent as Node2D;
 
@@ -154,6 +221,7 @@ public class Node2D : CanvasItem, ITransformNotifiable
     // As in Godot, toggling top level does not move the node: its local transform is reinterpreted (as global or back).
     private protected override void OnTopLevelChanged()
     {
+        QueueForEntity(); // which gets another parent
         _globalDirty = false;
         InvalidateGlobal();
     }
@@ -191,7 +259,16 @@ public class Node2D : CanvasItem, ITransformNotifiable
         _localDirty = true;
         if ((_track & Track.Local) != 0)
             OnLocalTransformChanged();
+        QueueForEntity();
         InvalidateGlobal();
+    }
+
+    private void QueueForEntity()
+    {
+        if ((_track & (Track.Linked | Track.Moved)) != Track.Linked)
+            return;
+        _track |= Track.Moved;
+        Tree!.OnNodeMoved(this);
     }
 
     private void InvalidateGlobal()

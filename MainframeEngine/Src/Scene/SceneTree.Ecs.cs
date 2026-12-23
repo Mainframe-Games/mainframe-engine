@@ -18,11 +18,12 @@ public sealed partial class SceneTree
 {
     private World? _world;
     private Schedules? _schedules;
-    private NodeEntities? _nodeEntities;
+    private NodeEntities<LocalTransform, GlobalTransform>? _entities3D;
+    private NodeEntities<LocalTransform2D, GlobalTransform2D>? _entities2D;
 
     /// <summary>
-    /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> in the tree has an
-    /// <see cref="Node3D.Entity"/> in it whose transform is the node's (docs/engine/transforms.md#nodes). A game that never asks for
+    /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
+    /// in the tree has an <see cref="Node3D.Entity"/> in it whose transform is the node's (docs/engine/transforms.md#nodes). A game that never asks for
     /// it pays nothing.
     /// </summary>
     public World World => _world ?? CreateWorld();
@@ -36,20 +37,24 @@ public sealed partial class SceneTree
     public Schedules Schedules => _schedules ??= new Schedules(World);
 
     /// <summary>The node an entity of <see cref="World"/> stands for, or null for an entity of its own.</summary>
-    public Node3D? NodeOf(Entity entity) => _nodeEntities?.NodeOf(entity);
+    public Node? NodeOf(Entity entity) => _entities3D?.NodeOf(entity) ?? _entities2D?.NodeOf(entity);
+
+    internal void OnNodeMoved(Node3D node) => _entities3D!.OnMoved(node);
+
+    internal void OnNodeMoved(Node2D node) => _entities2D!.OnMoved(node);
 
     private World CreateWorld()
     {
         ObjectDisposedException.ThrowIf(_shutDown, this);
         _world = new World();
-        _nodeEntities = new NodeEntities(_world);
+        _entities3D = new NodeEntities<LocalTransform, GlobalTransform>(_world);
+        _entities2D = new NodeEntities<LocalTransform2D, GlobalTransform2D>(_world);
         LinkSubtree(Root);
         return _world;
 
         void LinkSubtree(Node node)
         {
-            if (node is Node3D node3D)
-                _nodeEntities.Add(node3D);
+            AddEntity(node);
             var children = node.Children;
             for (var i = 0; i < children.Count; i++)
             {
@@ -59,14 +64,36 @@ public sealed partial class SceneTree
         }
     }
 
+    private void AddEntity(Node node)
+    {
+        if (node is Node3D node3D)
+            _entities3D?.Add(node3D);
+        else if (node is Node2D node2D)
+            _entities2D?.Add(node2D);
+    }
+
+    private void RemoveEntity(Node node)
+    {
+        if (node is Node3D node3D)
+            _entities3D?.Remove(node3D);
+        else if (node is Node2D node2D)
+            _entities2D?.Remove(node2D);
+    }
+
+    private void SyncEntities()
+    {
+        _entities3D!.Sync();
+        _entities2D!.Sync();
+    }
+
     private void RunSchedule(Schedule schedule, float delta)
     {
         if (_schedules is null || _schedules.Count(schedule) == 0)
             return;
-        _nodeEntities!.Sync();
+        SyncEntities();
         _world!.SetResource(new ScheduleTime { Delta = delta });
         _schedules.Run(schedule);
-        _nodeEntities.Sync();
+        SyncEntities();
     }
 
     /// <summary>The systems that finish the frame's transforms, then the transforms themselves.</summary>
@@ -77,7 +104,7 @@ public sealed partial class SceneTree
         RunSchedule(Schedule.PostUpdate, delta);
         if (_schedules is not null && _schedules.Count(Schedule.PostUpdate) > 0)
             return; // ends by working them out
-        _nodeEntities!.Sync();
+        SyncEntities();
         _world.PropagateTransforms();
     }
 
@@ -86,6 +113,7 @@ public sealed partial class SceneTree
         _world?.Dispose();
         _world = null;
         _schedules = null;
-        _nodeEntities = null;
+        _entities3D = null;
+        _entities2D = null;
     }
 }

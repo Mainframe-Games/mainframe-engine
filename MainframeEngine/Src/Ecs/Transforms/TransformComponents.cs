@@ -150,3 +150,44 @@ public struct Parent(Entity value)
     /// <summary>The parent.</summary>
     public Entity Value = value;
 }
+
+/// <summary>The maths of one kind of transform, for the propagation.</summary>
+/// <typeparam name="TLocal">The local component.</typeparam>
+/// <typeparam name="TGlobal">The global one.</typeparam>
+internal interface ITransformMath<TLocal, TGlobal>
+    where TLocal : unmanaged
+    where TGlobal : unmanaged
+{
+    static abstract TGlobal Identity { get; }
+
+    static abstract TGlobal From(in TLocal local);
+
+    static abstract TGlobal Combine(in TGlobal parent, in TGlobal child);
+
+    static abstract bool Same(in TGlobal a, in TGlobal b);
+}
+
+internal readonly struct Math3D : ITransformMath<LocalTransform, GlobalTransform>
+{
+    public static GlobalTransform Identity => GlobalTransform.Identity;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static GlobalTransform From(in LocalTransform local) => GlobalTransform.From(local);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static GlobalTransform Combine(in GlobalTransform parent, in GlobalTransform child) => parent * child;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool Same(in GlobalTransform a, in GlobalTransform b) => a == b;
+}
+
+internal readonly struct Math2D : ITransformMath<LocalTransform2D, GlobalTransform2D>
+{
+    public static GlobalTransform2D Identity => new(Transform2D.Identity);
+
+    public static GlobalTransform2D From(in LocalTransform2D local) => GlobalTransform2D.From(local);
+
+    public static GlobalTransform2D Combine(in GlobalTransform2D parent, in GlobalTransform2D child) => new(parent.Value * child.Value);
+
+    public static bool Same(in GlobalTransform2D a, in GlobalTransform2D b) => a.Value == b.Value;
+}

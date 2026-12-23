@@ -223,6 +223,49 @@ public sealed class TransformTests
         Assert.Equal(Vector3.UnitX, world.Read<GlobalTransform>(entity).Translation);
     }
 
+    [Fact]
+    public void TwoDimensionsWorkTheSameWay()
+    {
+        using var world = new World();
+        using var jobs = new JobScheduler(3, "Test job worker");
+        var random = new Random(8);
+        var entities = new List<Entity>();
+        for (var i = 0; i < 6000; i++)
+        {
+            var local = new LocalTransform2D(new Vector2(random.NextSingle(), random.NextSingle()), random.NextSingle(), new Vector2(0.9f, 1f), 0.1f);
+            entities.Add(i % 4 == 0
+                ? world.Spawn(local, default(GlobalTransform2D))
+                : world.Spawn(local, default(GlobalTransform2D), new Parent(entities[random.Next(Math.Max(0, i - 50), i)])));
+        }
+
+        for (var frame = 0; frame < 5; frame++)
+        {
+            world.Get<LocalTransform2D>(entities[random.Next(entities.Count)]).Translation = new Vector2(frame, 2f);
+            world.PropagateTransforms(jobs);
+            foreach (var entity in entities)
+            {
+                var place = GlobalTransform2D.From(world.Read<LocalTransform2D>(entity)).Value;
+                for (var at = entity; world.TryGet<Parent>(at, out var parent); at = parent.Value)
+                    place = GlobalTransform2D.From(world.Read<LocalTransform2D>(parent.Value)).Value * place;
+                Assert.True(Vector2.Distance(place.Origin, world.Read<GlobalTransform2D>(entity).Value.Origin) < 1e-3f);
+            }
+        }
+    }
+
+    [Fact]
+    public void AnEntityOfTheOtherKindIsPlacedAsARootIs()
+    {
+        using var world = new World();
+        var flat = world.Spawn(new LocalTransform2D(new Vector2(5, 5)), default(GlobalTransform2D));
+        var solid = Spawn(world, Vector3.One, flat);
+        var flatAgain = world.Spawn(new LocalTransform2D(new Vector2(1, 2)), default(GlobalTransform2D), new Parent(solid));
+
+        world.PropagateTransforms();
+
+        Assert.Equal(Vector3.One, world.Read<GlobalTransform>(solid).Translation);
+        Assert.Equal(new Vector2(1, 2), world.Read<GlobalTransform2D>(flatAgain).Value.Origin);
+    }
+
     [Theory]
     [InlineData(0, 500)]
     [InlineData(3, 500)]

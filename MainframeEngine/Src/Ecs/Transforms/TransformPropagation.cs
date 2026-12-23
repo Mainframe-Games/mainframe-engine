@@ -1,9 +1,10 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Works out every <see cref="GlobalTransform"/> from the <see cref="LocalTransform"/>s (docs/engine/transforms.md#propagation):
+/// Works out every <see cref="GlobalTransform"/> from the <see cref="LocalTransform"/>s, and the 2D ones the same way (docs/engine/transforms.md#propagation):
 /// first the entities without a parent, chunk by chunk, then the trees of the <see cref="Hierarchy"/>, each job a run of subtrees.
 /// Skips chunks nobody wrote and everything below a transform that came out as it was.
 /// </summary>
@@ -15,11 +16,14 @@ internal sealed unsafe class TransformPropagation
     private readonly World _world;
     private readonly Hierarchy _hierarchy;
     private readonly Query _roots;
+    private readonly Query _roots2D;
     private readonly Query _attached;
+    private readonly Query _attached2D;
     private readonly JobGraph _graph;
 
     private Chunk[] _rootChunks = new Chunk[16]; // those with something to do
     private int _rootChunkCount;
+    private int _firstChunk2D; // the 3D ones come before
     private bool[] _changed = []; // by chunk id: local transforms of attached entities were written
     private bool[] _written = []; // by chunk id: a global transform came out different
     private bool _childrenChanged;
@@ -30,7 +34,9 @@ internal sealed unsafe class TransformPropagation
         _world = world;
         _hierarchy = hierarchy;
         _roots = world.QueryBuilder().With<LocalTransform>().With<GlobalTransform>().Without<Parent>().Build();
+        _roots2D = world.QueryBuilder().With<LocalTransform2D>().With<GlobalTransform2D>().Without<Parent>().Build();
         _attached = world.QueryBuilder().With<LocalTransform>().With<GlobalTransform>().With<Parent>().Build();
+        _attached2D = world.QueryBuilder().With<LocalTransform2D>().With<GlobalTransform2D>().With<Parent>().Build();
         _graph = new JobGraph(
         [
             new JobGraph.Node(new RootsJob(this), [], EngineMarkers.Transforms),
@@ -53,12 +59,20 @@ internal sealed unsafe class TransformPropagation
             _changed = new bool[_world.ChunkIdCount];
         }
 
-        var entities = GatherRoots() + GatherAttached();
+        _rootChunkCount = 0;
+        var entities = GatherRoots<LocalTransform, GlobalTransform>(_roots);
+        _firstChunk2D = _rootChunkCount;
+        entities += GatherRoots<LocalTransform2D, GlobalTransform2D>(_roots2D);
+        var attached = GatherAttached<LocalTransform>(_attached) + GatherAttached<LocalTransform2D>(_attached2D);
+        _childrenChanged = attached > 0 || _hierarchy.AllDirty;
+        entities += attached;
         if (entities > 0 || _hierarchy.AllDirty || _hierarchy.Dirty.Contains(true))
         {
             Propagate(entities, jobs ?? Jobs.Shared);
-            Stamp(_roots, tick);
-            Stamp(_attached, tick);
+            Stamp<GlobalTransform>(_roots, tick);
+            Stamp<GlobalTransform2D>(_roots2D, tick);
+            Stamp<GlobalTransform>(_attached, tick);
+            Stamp<GlobalTransform2D>(_attached2D, tick);
             _hierarchy.Dirty.Clear();
             _hierarchy.AllDirty = false;
         }
@@ -67,14 +81,15 @@ internal sealed unsafe class TransformPropagation
         _world.AdvanceChangeTick();
     }
 
-    private int GatherRoots()
+    private int GatherRoots<TLocal, TGlobal>(Query roots)
+        where TLocal : unmanaged
+        where TGlobal : unmanaged
     {
         var entities = 0;
-        _rootChunkCount = 0;
-        foreach (var view in _roots)
+        foreach (var view in roots)
         {
             // A global transform written by itself (the pose physics draws a body at) stays, and its children follow it.
-            if (!view.HasChanged<LocalTransform>(_lastRun) && !view.HasChanged<GlobalTransform>(_lastRun))
+            if (!view.HasChanged<TLocal>(_lastRun) && !view.HasChanged<TGlobal>(_lastRun))
                 continue;
             if (_rootChunkCount == _rootChunks.Length)
                 Array.Resize(ref _rootChunks, _rootChunks.Length * 2);
@@ -85,18 +100,18 @@ internal sealed unsafe class TransformPropagation
         return entities;
     }
 
-    private int GatherAttached()
+    private int GatherAttached<TLocal>(Query attached)
+        where TLocal : unmanaged
     {
         var entities = 0;
-        foreach (var view in _attached)
+        foreach (var view in attached)
         {
-            var changed = view.HasChanged<LocalTransform>(_lastRun);
+            var changed = view.HasChanged<TLocal>(_lastRun);
             _changed[view.Chunk.Id] = changed;
             if (changed)
                 entities += view.Count;
         }
 
-        _childrenChanged = entities > 0 || _hierarchy.AllDirty;
         return entities;
     }
 
@@ -106,7 +121,7 @@ internal sealed unsafe class TransformPropagation
         if (entities < JobsFrom)
         {
             for (var i = 0; i < _rootChunkCount; i++)
-                PlaceRoots(_rootChunks[i]);
+                PlaceRoots(i);
             rootJobs = 0;
             if (_childrenChanged ? _hierarchy.Count < JobsFrom : TryPlaceFewTrees())
             {
@@ -145,7 +160,8 @@ internal sealed unsafe class TransformPropagation
     }
 
     /// <summary>Marks the columns changed in which a transform came out different.</summary>
-    private void Stamp(Query query, uint tick)
+    private void Stamp<TGlobal>(Query query, uint tick)
+        where TGlobal : unmanaged
     {
         foreach (var view in query)
         {
@@ -153,16 +169,27 @@ internal sealed unsafe class TransformPropagation
             if (!_written[chunk.Id])
                 continue;
             _written[chunk.Id] = false;
-            chunk.Ticks[chunk.Archetype.ColumnOf(ComponentType<GlobalTransform>.Id)] = tick;
+            chunk.Ticks[chunk.Archetype.ColumnOf(ComponentType<TGlobal>.Id)] = tick;
         }
     }
 
-    private void PlaceRoots(Chunk chunk)
+    private void PlaceRoots(int index)
+    {
+        if (index < _firstChunk2D)
+            PlaceRoots<LocalTransform, GlobalTransform, Math3D>(_rootChunks[index]);
+        else
+            PlaceRoots<LocalTransform2D, GlobalTransform2D, Math2D>(_rootChunks[index]);
+    }
+
+    private void PlaceRoots<TLocal, TGlobal, TMath>(Chunk chunk)
+        where TLocal : unmanaged
+        where TGlobal : unmanaged
+        where TMath : ITransformMath<TLocal, TGlobal>
     {
         var archetype = chunk.Archetype;
-        var localColumn = archetype.ColumnOf(ComponentType<LocalTransform>.Id);
-        var locals = (LocalTransform*)(chunk.Data + chunk.Offsets[localColumn]);
-        var globals = (GlobalTransform*)(chunk.Data + chunk.Offsets[archetype.ColumnOf(ComponentType<GlobalTransform>.Id)]);
+        var localColumn = archetype.ColumnOf(ComponentType<TLocal>.Id);
+        var locals = (TLocal*)(chunk.Data + chunk.Offsets[localColumn]);
+        var globals = (TGlobal*)(chunk.Data + chunk.Offsets[archetype.ColumnOf(ComponentType<TGlobal>.Id)]);
         var entities = chunk.Entities;
         var dirty = _hierarchy.Dirty;
         var hasTrees = dirty.Length > 1;
@@ -176,8 +203,8 @@ internal sealed unsafe class TransformPropagation
         var written = false;
         for (var i = 0; i < chunk.Count; i++)
         {
-            var global = GlobalTransform.From(locals[i]);
-            if (global == globals[i])
+            var global = TMath.From(locals[i]);
+            if (TMath.Same(global, globals[i]))
                 continue;
             globals[i] = global;
             written = true;
@@ -206,7 +233,6 @@ internal sealed unsafe class TransformPropagation
         var firstChild = _hierarchy.FirstChild;
         var dirty = _hierarchy.Dirty;
         var all = _hierarchy.AllDirty;
-        var identity = GlobalTransform.Identity;
         for (; level <= last; level++)
         {
             if (!_childrenChanged)
@@ -223,7 +249,8 @@ internal sealed unsafe class TransformPropagation
                 return;
 
             var parent = -1;
-            var parentGlobal = identity;
+            var parentGlobal = GlobalTransform.Identity;
+            var parentGlobal2D = Math2D.Identity;
             var parentDirty = false;
             for (var i = start; i < end; i++)
             {
@@ -232,16 +259,22 @@ internal sealed unsafe class TransformPropagation
                 {
                     parent = slot.Parent;
                     parentDirty = all || (parent != 0 && dirty[parent]);
-                    var above = slots[parent].Global;
-                    parentGlobal = above == null ? identity : *above;
+                    ref readonly var above = ref slots[parent];
+                    if (above.Is2D)
+                        (parentGlobal, parentGlobal2D) = (GlobalTransform.Identity, *(GlobalTransform2D*)above.Global);
+                    else
+                        (parentGlobal, parentGlobal2D) = (above.Global == null ? GlobalTransform.Identity : *(GlobalTransform*)above.Global, Math2D.Identity);
                 }
 
                 if (slot.Local == null || (!parentDirty && !_changed[slot.Chunk]))
                     continue;
-                var global = parentGlobal * GlobalTransform.From(*slot.Local);
-                if (global == *slot.Global)
+                if (!(slot.Is2D
+                    ? Place<LocalTransform2D, GlobalTransform2D, Math2D>(slot, parentGlobal2D)
+                    : Place<LocalTransform, GlobalTransform, Math3D>(slot, parentGlobal)))
+                {
                     continue;
-                *slot.Global = global;
+                }
+
                 dirty[i] = true;
                 if (!_written[slot.Chunk])
                     _written[slot.Chunk] = true;
@@ -249,9 +282,23 @@ internal sealed unsafe class TransformPropagation
         }
     }
 
+    /// <summary>Works out one attached entity's place; false when it is where it was.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Place<TLocal, TGlobal, TMath>(in Hierarchy.Slot slot, in TGlobal parent)
+        where TLocal : unmanaged
+        where TGlobal : unmanaged
+        where TMath : ITransformMath<TLocal, TGlobal>
+    {
+        var global = TMath.Combine(parent, TMath.From(*(TLocal*)slot.Local));
+        if (TMath.Same(global, *(TGlobal*)slot.Global))
+            return false;
+        *(TGlobal*)slot.Global = global;
+        return true;
+    }
+
     private sealed class RootsJob(TransformPropagation propagation) : IJobChunk
     {
-        public void Execute(int chunk, int thread) => propagation.PlaceRoots(propagation._rootChunks[chunk]);
+        public void Execute(int chunk, int thread) => propagation.PlaceRoots(chunk);
     }
 
     private sealed class TopJob(TransformPropagation propagation) : IJobChunk
