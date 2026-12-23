@@ -207,41 +207,11 @@ public class PathFollow3D : Node3D
         if (PathCurve is not { } curve || curve.GetBakedLength() <= 0)
             return;
 
-        var offset = _progress;
-        var origin = curve.SampleBaked(offset, _cubic);
-        var tangent = curve.SampleBakedTangent(offset);
-        var tilt = _tiltEnabled ? curve.SampleBakedTilt(offset) : 0f;
-        Basis basis;
-        switch (_rotationMode)
-        {
-            case PathRotationMode.Y:
-                var flat = new Vector3(tangent.X, 0, tangent.Z);
-                basis = flat.LengthSquared() > 1e-12f ? Transform3D.BasisLookingAlong(flat, Vector3.UnitY) : Basis.Identity;
-                break;
-            case PathRotationMode.Oriented when curve.UpVectorEnabled:
-                var z = -tangent;
-                var y = curve.SampleBakedUpVector(offset);
-                basis = Roll(new Basis(Vector3.Cross(y, z), y, z), tangent, tilt);
-                break;
-            case PathRotationMode.XYZ or PathRotationMode.Oriented:
-                basis = Roll(Transform3D.BasisLookingAlong(tangent, Vector3.UnitY), tangent, tilt);
-                break;
-            default: // None (offsets use the XY frame) and XY
-                basis = Transform3D.BasisLookingAlong(tangent, Vector3.UnitY);
-                break;
-        }
-
+        var origin = curve.SampleBaked(_progress, _cubic);
+        var basis = PathMotion.BasisOn(curve, _progress, _rotationMode, _tiltEnabled);
         Position = origin + basis.X * _hOffset + basis.Y * _vOffset;
         if (_rotationMode != PathRotationMode.None)
             Rotation = basis.GetRotation();
-    }
-
-    private static Basis Roll(Basis basis, Vector3 axis, float angle)
-    {
-        if (angle == 0)
-            return basis;
-        var roll = Quaternion.CreateFromAxisAngle(axis, angle);
-        return new Basis(Vector3.Transform(basis.X, roll), Vector3.Transform(basis.Y, roll), basis.Z);
     }
 
     private void Advance(float delta)
