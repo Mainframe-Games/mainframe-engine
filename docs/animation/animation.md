@@ -585,19 +585,22 @@ Walkers with `UseJobs` (the default) update together: the tree's `LocomotionCrow
 holds every walker that enters it, and the first of them to process each frame updates them all, at its own place in
 the frame (priority 900).
 
-1. **Main thread, per walker:** the level of detail, the body's motion, the style, `GaitCore`'s clock, the feet and
-   their ground probes. Signals (`FootPlanted`, `Stopped`, …) fire here, so game code never runs on a worker. The
-   walker then copies what the pose maths reads of the nodes: the rig's world transform, the facing, the body's height.
-2. **Job ([Jobs](../engine/jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
+1. **Main thread, per walker:** the level of detail, the body's motion and the style, with their signals (`Arrived`, `GaitChanged`, …).
+2. **Job, on [Jolt](../physics/physics.md#jolt) (marker `Locomotion: feet`):** `GaitCore`'s clock, the feet and their ground probes, five rays for
+   a foot in the air ([ADR 0345](../../memory/decisions/0345-walkers-feet-on-the-workers.md)). On Jitter2, whose queries are for one thread, the main
+   thread does this.
+3. **Main thread, per walker:** `FootPlanted` and `Stopped`, so game code never runs on a worker. The walker then copies what the pose maths
+   reads of the nodes: the rig's world transform, the facing, the body's height.
+4. **Job ([Jobs](../engine/jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
    legs, the feet's roll, spine, head, look-at and arms. On a skeleton it goes on to the inertializer, the write of the
    bones (`HumanoidRig.ApplyPose`) and their matrices (#367, ADR 0333), which a skinned mesh then only copies. It touches no
    other node, and its temporaries are on the stack. A batch of one chunk runs on the main thread, where it costs less
    than waking a worker.
-3. **Main thread, per walker:** the inertializer and the writes of rigs made of nodes, and of a second walker on a skeleton that
+5. **Main thread, per walker:** the inertializer and the writes of rigs made of nodes, and of a second walker on a skeleton that
    another walker of the frame wrote.
 
 The poses are the same as with `UseJobs` off, each walker in its own `OnProcess`
-(`JobsAndTheMainThreadWriteIdenticalPoses` compares every written joint of twelve walkers over 420 frames). A walker
+(`JobsAndTheMainThreadWriteIdenticalPoses` compares every written joint of twelve walkers over 420 frames, on both physics libraries). A walker
 with a `Simulator`, and every walker in the editor, updates on its own.
 
 **Level of detail:** `Detail` (`LocomotionDetail`) follows the body's distance to its viewport's active camera, read

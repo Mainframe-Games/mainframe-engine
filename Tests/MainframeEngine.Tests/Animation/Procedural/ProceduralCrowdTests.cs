@@ -7,11 +7,13 @@ namespace MainframeEngine.Tests.Animation.Procedural;
 /// <summary>G1g.2d: crowds. The job path writes the poses the main thread writes, and the level of detail follows the camera.</summary>
 public sealed class ProceduralCrowdTests
 {
-    [Fact]
-    public void JobsAndTheMainThreadWriteIdenticalPoses()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the feet and their rays on the workers as well
+    public void JobsAndTheMainThreadWriteIdenticalPoses(bool jolt)
     {
-        var onTheMainThread = Record(jobs: false);
-        var onJobs = Record(jobs: true);
+        var onTheMainThread = Record(jobs: false, jolt);
+        var onJobs = Record(jobs: true, jolt);
 
         Assert.Equal(onTheMainThread.Count, onJobs.Count);
         for (var i = 0; i < onJobs.Count; i++)
@@ -20,10 +22,10 @@ public sealed class ProceduralCrowdTests
 
     // Twelve walkers (thirteen nodes: one skeleton has two), two chunks of the job (skeletons and robots of nodes) walking, turning, running, stopping, shoved, handing their arms over
     // and looking at a point, over a kerb; every written joint's rotation and the hips' position, every frame.
-    private static List<Vector4> Record(bool jobs)
+    private static List<Vector4> Record(bool jobs, bool jolt)
     {
         using var scheduler = new JobScheduler(3, "Test job worker");
-        using var harness = new PhysicsHarness3D();
+        using var harness = new PhysicsHarness3D(jolt: jolt);
         harness.AddFloor(size: 200f);
         harness.AddStaticBox(new Vector3(0f, 0.1f, 8f), new Vector3(40f, 0.2f, 2f), name: "Kerb");
         if (jobs)
@@ -92,9 +94,53 @@ public sealed class ProceduralCrowdTests
 
         foreach (var walker in walkers)
             Assert.True(walker.ParentNode3D!.GlobalPosition.Z > 3f, $"{walker.ParentNode3D.Name} did not walk");
-        // One pose job a frame on the job path (the first frames initialise), none on the main thread.
-        Assert.InRange(scheduler.ScheduledCount, jobs ? 400 : 0, jobs ? 420 : 0);
+        // One pose job a frame on the job path (the first frames initialise), and one of the feet on Jolt; none on the main thread.
+        var each = !jobs ? 0 : harness.Server.Settings.UsesJolt ? 2 : 1;
+        Assert.InRange(scheduler.ScheduledCount, 400 * each, 420 * each);
         return values;
+    }
+
+    [Fact]
+    public void AFootPlantedHandlerRunsOnTheMainThreadAndMayFreeAWalker()
+    {
+        using var scheduler = new JobScheduler(3, "Test job worker");
+        using var harness = new PhysicsHarness3D(jolt: true);
+        harness.AddFloor(size: 200f);
+        LocomotionCrowd.Of(harness.Tree).Scheduler = scheduler;
+        var bodies = new Node3D[20];
+        var thread = Environment.CurrentManagedThreadId;
+        var planted = 0;
+        for (var i = 0; i < bodies.Length; i++)
+        {
+            var (body, legs) = GaitScene.Character($"Walker{i}", robot: false);
+            body.Position = new Vector3(i * 3f - 30f, 0f, 0f);
+            var next = i + 1;
+            legs.FootPlanted += (_, position, normal) =>
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                Assert.InRange(position.Y, -0.01f, 0.01f);
+                Assert.Equal(1f, normal.Y, 3);
+                planted++;
+                if (next % 4 == 1 && bodies[next].Tree is not null)
+                    bodies[next].Free(); // it stepped in the same job
+            };
+            harness.Add(body);
+            bodies[i] = body;
+        }
+
+        harness.Run(30);
+        foreach (var body in bodies)
+            body.GetNode<ProceduralLocomotion3D>("Locomotion").SetDirection(Vector3.UnitZ);
+        harness.RunSeconds(2f);
+
+        Assert.True(planted > 40, $"{planted} steps");
+        for (var i = 0; i < bodies.Length; i++)
+        {
+            if (i % 4 == 1)
+                Assert.Null(bodies[i].Tree);
+            else
+                Assert.True(bodies[i].GlobalPosition.Z > 1f, $"{bodies[i].Name} did not walk");
+        }
     }
 
     [Fact]

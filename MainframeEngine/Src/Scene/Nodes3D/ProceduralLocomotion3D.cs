@@ -204,6 +204,8 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     private Transform3D _space;
     private float _facingYaw;
     private bool _facingRead; // ReadFacing
+    private readonly bool[] _landed = new bool[2]; // by StepFeet, for the signals of FinishFeet
+    private bool _stopped;
     private Vector3 _facingNow;
     private float _yawNow;
     private float _bodyY;
@@ -1278,6 +1280,10 @@ public sealed partial class ProceduralLocomotion3D : Node3D
 
         if (!Prepare(gameTime.DeltaTime))
             return;
+        ReadForFeet();
+        StepFeet();
+        if (!FinishFeet())
+            return;
         BuildPose(_frameDelta);
         Show(_rig!, _frameDelta);
     }
@@ -1285,8 +1291,9 @@ public sealed partial class ProceduralLocomotion3D : Node3D
     /// <summary>The walker updates with the tree's crowd (<see cref="UseJobs"/>).</summary>
     internal bool InCrowd => UseJobs && _simulator is null && Tree is { EditMode: false };
 
-    // The frame up to the pose maths, on the main thread: the body's motion, the style, the feet and their probes (signals
-    // fire here), and what the pose maths reads. False when there is no pose to build and write this frame.
+    // A frame is Prepare, ReadForFeet, StepFeet, FinishFeet, then the pose (BuildPose, Show). Only StepFeet and the pose may run on a worker.
+
+    // The frame up to the feet: the body's motion and the style (signals fire here). False when nothing more happens this frame.
     internal bool Prepare(float delta)
     {
         if (!_ready || !Enabled || _body is null || _active is null)
@@ -1325,27 +1332,53 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         _captureShown = towards.LengthSquared() > most * most ? _captureShown + Vector3.Normalize(towards) * most : _capture;
         TrackBody(delta);
         ChooseStyle();
+        _frameDelta = delta;
+        return true;
+    }
+
+    /// <summary>
+    /// Works out what <see cref="StepFeet"/> reads of the tree and the physics, so that a worker only reads. Call after every walker's
+    /// <see cref="Prepare"/>, whose signals may have moved this one.
+    /// </summary>
+    internal void ReadForFeet()
+    {
         ReadFacing();
-        try
+        _ = _body!.GlobalPosition;
+        GetWorld3D()?.PhysicsSpace?.FlushForQuery();
+    }
+
+    /// <summary>Whether the walker's ground probes may run on a worker.</summary>
+    internal bool FeetOnWorker => GetWorld3D()?.PhysicsSpace is not { ConcurrentQueries: false };
+
+    /// <summary>After the feet, on the main thread: their signals, then what the pose maths reads. False when there is no pose to build and write.</summary>
+    internal bool FinishFeet()
+    {
+        _facingRead = false; // a handler may turn the body, and ask for things that depend on where it faces
+        for (var s = 0; s < 2; s++)
         {
-            StepFeet(delta);
-        }
-        finally
-        {
-            _facingRead = false;
+            if (!_landed[s])
+                continue;
+            _landed[s] = false;
+            FootPlanted?.Invoke((Foot)s, _feet[s].Position, _feet[s].Normal);
         }
 
-        if (_detail == LocomotionDetail.Off)
+        if (_stopped)
+        {
+            _stopped = false;
+            Stopped?.Invoke();
+        }
+
+        // A handler may have taken the walker out of the tree.
+        if (_detail == LocomotionDetail.Off || Tree is null)
             return false;
         Capture();
-        _frameDelta = delta;
         return true;
     }
 
     /// <summary>
     /// Whether a worker may write the rig this frame: a skeleton that no other walker of the frame writes (two walkers with
     /// their own <see cref="WriteMask"/> can share one). Joints that are nodes are written on the main thread. Call after every
-    /// walker's <see cref="Prepare"/>: signals fire there, and a handler may ask for a clip's pose.
+    /// walker's <see cref="FinishFeet"/>: signals fire there, and a handler may ask for a clip's pose.
     /// </summary>
     internal bool ClaimSkeleton(ulong frame)
     {
@@ -1625,8 +1658,10 @@ public sealed partial class ProceduralLocomotion3D : Node3D
 
     // ── Feet ─────────────────────────────────────────────────────────────
 
-    private void StepFeet(float delta)
+    /// <summary>The gait's clock, the feet and their ground probes, after <see cref="ReadForFeet"/>; on any thread.</summary>
+    internal void StepFeet()
     {
+        var delta = _frameDelta;
         var style = _active!;
         var speed = CurrentSpeed;
         var travel = speed > 1e-3f ? _velocity / speed : Facing();
@@ -1924,8 +1959,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         if (_moved && CurrentSpeed < 0.05f && _turnTo is null)
         {
             _moved = false;
-            _facingRead = false; // as in Land; nothing after it needs the facing
-            Stopped?.Invoke();
+            _stopped = true;
         }
     }
 
@@ -2092,13 +2126,7 @@ public sealed partial class ProceduralLocomotion3D : Node3D
         foot.Normal = foot.TargetNormal;
         foot.Yaw = foot.FromYaw + WrapAngle(foot.TargetYaw - foot.FromYaw);
         foot.Progress = 0f;
-        if (FootPlanted is not { } planted)
-            return;
-        var read = _facingRead;
-        _facingRead = false; // the handler may turn the body, and ask for things that depend on where it faces
-        planted((Foot)s, foot.Position, foot.Normal);
-        if (read)
-            ReadFacing();
+        _landed[s] = true;
     }
 
     // Where a standing foot goes: beside the body at half the track width, on the ground.
