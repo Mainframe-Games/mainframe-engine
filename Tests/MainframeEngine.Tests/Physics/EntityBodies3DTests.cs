@@ -43,9 +43,11 @@ public sealed class EntityBodies3DTests : IDisposable
         var node = _h.AddBox(new Vector3(5, 10, 0));
         var box = Spawn(new Vector3(0, 10, 0));
 
-        _h.Run(30);
-
-        Assert.Equal(node.Position.Y, World.Read<GlobalTransform>(box).Translation.Y, 1e-5f); // both as drawn
+        for (var i = 0; i < 30; i++)
+        {
+            _h.Run(1);
+            Assert.Equal(node.Position.Y, World.Read<GlobalTransform>(box).Translation.Y, 1e-5f); // both as drawn
+        }
     }
 
     [Fact]
