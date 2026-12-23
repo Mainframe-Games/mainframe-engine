@@ -19,6 +19,13 @@
     mfjolt_shape_convex;
     mfjolt_shape_mesh;
     mfjolt_shape_height_field;
+    mfjolt_joint_add;
+    mfjolt_joint_remove;
+    mfjolt_joint_set;
+    mfjolt_joint_set_enabled;
+    mfjolt_joints_read;
+    mfjolt_pull_add;
+    mfjolt_pulls_set;
     mfjolt_shape_centred;
     mfjolt_shape_empty;
     mfjolt_shape_is_concave;

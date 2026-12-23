@@ -6,14 +6,20 @@ namespace MainframeEngine.Tests.Physics;
 /// Ragdoll3D drives and partial simulation (ADR 0311): a horizontal arm (shoulder, upper arm, forearm) whose simulating
 /// parts are pulled towards the pose code or an animation last wrote to their nodes.
 /// </summary>
-public sealed class RagdollDriveTests : IDisposable
+public class RagdollDriveTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly PhysicsHarness3D _h;
     private readonly Ragdoll3D _ragdoll;
     private readonly RigidBody3D _shoulder, _upper, _fore;
 
     public RagdollDriveTests()
+        : this(jolt: false)
     {
+    }
+
+    protected RagdollDriveTests(bool jolt)
+    {
+        _h = new PhysicsHarness3D(jolt: jolt);
         _ragdoll = Arm(_h);
         _shoulder = _ragdoll.GetNode<RigidBody3D>("Shoulder");
         _upper = _ragdoll.GetNode<RigidBody3D>("Upper");
@@ -164,12 +170,21 @@ public sealed class RagdollDriveTests : IDisposable
 
 /// <summary>The ragdoll drive allocation gate (ADR 0311): driven, held, partly simulated and animated steps allocate nothing.</summary>
 [Collection(nameof(SerialAllocationGates))]
-public sealed class RagdollDriveAllocationTests
+public class RagdollDriveAllocationTests
 {
+    private readonly bool _jolt;
+
+    public RagdollDriveAllocationTests()
+        : this(jolt: false)
+    {
+    }
+
+    protected RagdollDriveAllocationTests(bool jolt) => _jolt = jolt;
+
     [Fact]
     public void DrivenRagdollStepsDoNotAllocate()
     {
-        using var h = new PhysicsHarness3D();
+        using var h = new PhysicsHarness3D(jolt: _jolt);
         var ragdolls = new List<Ragdoll3D>();
         for (var i = 0; i < 4; i++)
         {

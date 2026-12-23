@@ -114,13 +114,13 @@ public sealed class DebugDrawTests
         using var h = new PhysicsHarness3D();
         var box = h.AddBox(Vector3.Zero, size: 0.3f);
         box.GravityScale = 0;
-        // Authored 0.2 m short of its limited range: stretched until the joint pulls it in.
+        // Authored 0.5 m short of its limited range: stretched until the joint pulls it in.
         var joint = new Generic6DofJoint3D
         {
             Name = "SixDof",
             LinearXMode = JointAxisMode.Limited,
-            LinearXLower = 0.2f,
-            LinearXUpper = 0.4f,
+            LinearXLower = 0.5f,
+            LinearXUpper = 0.7f,
             AngularZMode = JointAxisMode.Limited,
         };
         h.Add(joint);
@@ -131,12 +131,12 @@ public sealed class DebugDrawTests
         var count = lines.LineCount;
         // The anchor cross (3), three axes, the X track and its two ticks, and the Z limit arc with its two ends and the angle.
         Assert.True(count >= 3 + 3 + 3 + 4, $"{count} lines");
-        Assert.Contains(lines.Vertices.ToArray(), v => v.Color.Y < 0.5f); // red: 0.2 m short of its range
+        Assert.Contains(lines.Vertices.ToArray(), v => v.Color.Y < 0.5f); // red: short of its range
 
         h.RunSeconds(3f);
         lines.Clear();
         h.Run(1);
-        Assert.InRange(joint.GetLinearOffset().X, 0.18f, 0.42f); // pushed in (nothing damps it, so it may drift to the far limit)
+        Assert.InRange(joint.GetLinearOffset().X, 0.48f, 0.72f); // pushed in (nothing damps it, so it may drift to the far limit)
         Assert.DoesNotContain(lines.Vertices.ToArray(), v => v.Color.Y < 0.5f); // amber once it is inside its range
     }
 

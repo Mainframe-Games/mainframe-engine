@@ -687,11 +687,11 @@ public class Generic6DofJoint3D : Joint3D
         }
     }
 
-    internal override void CreateConstraints(JointRecord3D record) => record.Space.CreateSixDof(record);
+    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint) => backend.CreateSixDof(record);
 
-    internal override void ApplyLive(JointRecord3D record)
+    internal override void ApplyLive(JointRecord3D record, JitterJoint3D joint)
     {
-        if (record.SixDofLinear is { IsValid: true } linear)
+        if (joint.SixDofLinear is { IsValid: true } linear)
         {
             ref var data = ref linear.Data;
             data.Modes = Modes(LinearXMode, LinearYMode, LinearZMode);
@@ -700,7 +700,7 @@ public class Generic6DofJoint3D : Joint3D
             SetLimit(ref data.Rows[2], LinearZLower, LinearZUpper);
         }
 
-        if (record.SixDofAngular is { IsValid: true } angular)
+        if (joint.SixDofAngular is { IsValid: true } angular)
         {
             ref var data = ref angular.Data;
             data.Modes = Modes(AngularXMode, AngularYMode, AngularZMode);
@@ -709,7 +709,7 @@ public class Generic6DofJoint3D : Joint3D
             SetLimit(ref data.Rows[2], AngularZLower, AngularZUpper);
         }
 
-        if (record.SixDofLinearDrive is { IsValid: true } linearDrive)
+        if (joint.SixDofLinearDrive is { IsValid: true } linearDrive)
         {
             ref var data = ref linearDrive.Data;
             data.Flags = DriveFlags(LinearXMotorEnabled, LinearYMotorEnabled, LinearZMotorEnabled, LinearXSpringEnabled && LinearXSpringFrequency > 0f,
@@ -719,7 +719,7 @@ public class Generic6DofJoint3D : Joint3D
             SetDrive(ref data.Rows[2], LinearZMotorTargetVelocity, LinearZMotorMaxForce, LinearZSpringTarget, LinearZSpringFrequency, LinearZSpringDampingRatio);
         }
 
-        if (record.SixDofAngularDrive is { IsValid: true } angularDrive)
+        if (joint.SixDofAngularDrive is { IsValid: true } angularDrive)
         {
             ref var data = ref angularDrive.Data;
             data.Flags = DriveFlags(AngularXMotorEnabled, AngularYMotorEnabled, AngularZMotorEnabled, AngularXSpringEnabled && AngularXSpringFrequency > 0f,
@@ -731,6 +731,35 @@ public class Generic6DofJoint3D : Joint3D
             SetDrive(ref data.Rows[2], AngularZMotorTargetVelocity, AngularZMotorMaxTorque, AngularZSpringTarget, AngularZSpringFrequency,
                 AngularZSpringDampingRatio);
         }
+    }
+
+    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
+    {
+        Describe(ref joint.Linear[0], LinearXMode, LinearXLower, LinearXUpper, LinearXMotorEnabled, LinearXMotorTargetVelocity,
+            LinearXMotorMaxForce, LinearXSpringEnabled, LinearXSpringTarget, LinearXSpringFrequency, LinearXSpringDampingRatio);
+        Describe(ref joint.Linear[1], LinearYMode, LinearYLower, LinearYUpper, LinearYMotorEnabled, LinearYMotorTargetVelocity,
+            LinearYMotorMaxForce, LinearYSpringEnabled, LinearYSpringTarget, LinearYSpringFrequency, LinearYSpringDampingRatio);
+        Describe(ref joint.Linear[2], LinearZMode, LinearZLower, LinearZUpper, LinearZMotorEnabled, LinearZMotorTargetVelocity,
+            LinearZMotorMaxForce, LinearZSpringEnabled, LinearZSpringTarget, LinearZSpringFrequency, LinearZSpringDampingRatio);
+        Describe(ref joint.Angular[0], AngularXMode, AngularXLower, AngularXUpper, AngularXMotorEnabled, AngularXMotorTargetVelocity,
+            AngularXMotorMaxTorque, AngularXSpringEnabled, AngularXSpringTarget, AngularXSpringFrequency, AngularXSpringDampingRatio);
+        Describe(ref joint.Angular[1], AngularYMode, AngularYLower, AngularYUpper, AngularYMotorEnabled, AngularYMotorTargetVelocity,
+            AngularYMotorMaxTorque, AngularYSpringEnabled, AngularYSpringTarget, AngularYSpringFrequency, AngularYSpringDampingRatio);
+        Describe(ref joint.Angular[2], AngularZMode, AngularZLower, AngularZUpper, AngularZMotorEnabled, AngularZMotorTargetVelocity,
+            AngularZMotorMaxTorque, AngularZSpringEnabled, AngularZSpringTarget, AngularZSpringFrequency, AngularZSpringDampingRatio);
+    }
+
+    private static void Describe(ref JoltJointAxis axis, JointAxisMode mode, float lower, float upper, bool motor, float velocity, float max, bool spring,
+        float target, float frequency, float dampingRatio)
+    {
+        if (mode == JointAxisMode.Locked)
+            axis.Lock();
+        else if (mode == JointAxisMode.Limited)
+            axis.Limit(lower, upper);
+        if (motor)
+            axis.Drive(velocity, max);
+        if (spring && frequency > 0f)
+            axis.Spring(target, frequency, dampingRatio);
     }
 
     private static uint Modes(JointAxisMode x, JointAxisMode y, JointAxisMode z) => Set(Set(Set(0u, 0, (uint)x), 1, (uint)y), 2, (uint)z);

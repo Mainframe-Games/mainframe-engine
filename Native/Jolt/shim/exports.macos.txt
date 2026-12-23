@@ -17,6 +17,13 @@ _mfjolt_shape_cylinder
 _mfjolt_shape_convex
 _mfjolt_shape_mesh
 _mfjolt_shape_height_field
+_mfjolt_joint_add
+_mfjolt_joint_remove
+_mfjolt_joint_set
+_mfjolt_joint_set_enabled
+_mfjolt_joints_read
+_mfjolt_pull_add
+_mfjolt_pulls_set
 _mfjolt_shape_centred
 _mfjolt_shape_empty
 _mfjolt_shape_is_concave

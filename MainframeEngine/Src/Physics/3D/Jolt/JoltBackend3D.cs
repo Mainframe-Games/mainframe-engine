@@ -335,6 +335,56 @@ internal sealed class JoltBackend3D : PhysicsBackend3D
     public override void SetUnitInertia(BodyRecord3D record, float mass) => SetMass(record, mass);
 
     // ------------------------------------------------------------------------------------------------------------
+    // Joints
+    // ------------------------------------------------------------------------------------------------------------
+
+    public override void CreateJoint(JointRecord3D record) =>
+        record.Jolt = record.Node is BoneDrive3D ? _world.AddPull(IdOf(record.A), IdOf(record.B)) : _world.AddJoint(Describe(record));
+
+    private static JoltJointDesc Describe(JointRecord3D record)
+    {
+        var joint = new JoltJointDesc
+        {
+            Body1 = IdOf(record.A),
+            Body2 = IdOf(record.B),
+            Frame1 = new JoltPlace(record.FramePositionA, record.FrameRotationA),
+            Frame2 = new JoltPlace(record.FramePositionB, record.FrameRotationB),
+        };
+        record.Node.Describe(record, ref joint);
+        return joint;
+    }
+
+    public override void RemoveJoint(JointRecord3D record)
+    {
+        if (record.Jolt != 0)
+            _world.RemoveJoint(record.Jolt);
+        record.Jolt = 0;
+    }
+
+    public override void SetJointEnabled(JointRecord3D record, bool enabled) => JoltWorld.SetJointEnabled(record.Jolt, enabled);
+
+    public override void SetJoint(JointRecord3D record)
+    {
+        if (record.Node is BoneDrive3D drive)
+            SetPull(record, drive.Pull);
+        else
+            JoltWorld.SetJoint(record.Jolt, Describe(record));
+    }
+
+    public override void SetPull(JointRecord3D record, in JointPull3D pull) => JoltWorld.SetPull(record.Jolt, new JoltPull
+    {
+        Target = new JoltPlace(pull.TargetPosition, pull.TargetRotation),
+        AngularFrequency = pull.AngularFrequency,
+        AngularDamping = pull.AngularDampingRatio,
+        MaxTorque = pull.MaxTorque,
+        LinearFrequency = pull.LinearFrequency,
+        LinearDamping = pull.LinearDampingRatio,
+        MaxForce = pull.MaxForce,
+    });
+
+    public override JointLoad3D GetJointLoad(JointRecord3D record) => JoltWorld.ReadJoint(record.Jolt);
+
+    // ------------------------------------------------------------------------------------------------------------
     // Stepping
     // ------------------------------------------------------------------------------------------------------------
 

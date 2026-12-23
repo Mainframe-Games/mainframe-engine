@@ -2,10 +2,22 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>3D joints on Jitter2 (ADR 0211): accuracy, limits, motors, lifecycle and collision exclusion.</summary>
-public sealed class Joints3DTests : IDisposable
+/// <summary>3D joints (ADR 0211): accuracy, limits, motors, lifecycle and collision exclusion.</summary>
+public class Joints3DTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly bool _jolt;
+    private readonly PhysicsHarness3D _h;
+
+    public Joints3DTests()
+        : this(jolt: false)
+    {
+    }
+
+    protected Joints3DTests(bool jolt)
+    {
+        _jolt = jolt;
+        _h = new PhysicsHarness3D(jolt: jolt);
+    }
 
     public void Dispose() => _h.Dispose();
 
@@ -185,13 +197,13 @@ public sealed class Joints3DTests : IDisposable
         var bob = AddBall(new Vector3(0, -1, 0), "Bob");
         var pin = AddJoint(new PinJoint3D { Name = "Pin" }, Vector3.Zero, null, "Bob");
         _h.Run(2);
-        var socket = pin.Record!.Socket;
+        var created = (pin.Record!.Jitter, pin.Record.Jolt);
 
         pin.Enabled = false;
         _h.RunSeconds(0.5f);
         Assert.True(bob.Position.Y < -1.5f, "the bob falls while the pin is off");
         Assert.True(pin.IsActive); // kept, only disabled
-        Assert.Same(socket, pin.Record!.Socket);
+        Assert.Equal(created, (pin.Record!.Jitter, pin.Record.Jolt));
 
         pin.Enabled = true;
         pin.ProcessMode = ProcessMode.Disabled; // the node disabled: still off
@@ -203,7 +215,7 @@ public sealed class Joints3DTests : IDisposable
         bob.Teleport(Transform3D.FromTrs(new Vector3(0, -1, 0), Quaternion.Identity, Vector3.One));
         bob.LinearVelocity = Vector3.Zero;
         _h.RunSeconds(1f);
-        Assert.Same(socket, pin.Record!.Socket); // never re-created
+        Assert.Equal(created, (pin.Record!.Jitter, pin.Record.Jolt)); // never re-created
         Assert.InRange(bob.Position.Length(), 0.98f, 1.02f);
     }
 
@@ -651,12 +663,12 @@ public sealed class Joints3DTests : IDisposable
         _h.RunSeconds(0.5f);
         Assert.InRange(box.Position.Y, -0.01f, 0.01f);
         var record = joint.Record!;
-        var linear = record.SixDofLinear;
+        var created = (record.Jitter, record.Jolt);
 
         joint.LinearYMode = JointAxisMode.Free;
         _h.RunSeconds(0.5f);
         Assert.True(box.Position.Y < -1f, $"it falls once Y is free: {box.Position}");
-        Assert.Same(linear, joint.Record!.SixDofLinear);
+        Assert.Equal(created, (joint.Record!.Jitter, joint.Record.Jolt));
         Assert.True(joint.IsActive);
         Assert.False(joint.IsBroken);
     }
@@ -728,9 +740,9 @@ public sealed class Joints3DTests : IDisposable
     {
         // Jitter2 runs the 6-DOF constraints' Prepare/Iterate on its worker threads (ADR 0234): in deterministic mode two
         // runs of the same scene must agree to the bit.
-        static Vector3[] Run()
+        Vector3[] Run()
         {
-            using var h = new PhysicsHarness3D(new PhysicsSettings3D { MultiThreaded = true, Deterministic = true });
+            using var h = new PhysicsHarness3D(new PhysicsSettings3D { MultiThreaded = true, Deterministic = true }, _jolt);
             var bodies = new List<RigidBody3D>();
             for (var i = 0; i < 40; i++)
             {

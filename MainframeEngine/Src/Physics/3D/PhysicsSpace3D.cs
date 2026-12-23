@@ -269,6 +269,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
     internal PhysicsSpace3D(SceneViewport viewport, PhysicsSettings3D settings)
     {
+        _substeps = Math.Max(1, settings.SubstepCount);
         Viewport = viewport;
         _backend = settings.UsesJolt ? new JoltBackend3D(settings) : new JitterBackend3D(settings);
         World3D.PhysicsSpace = this;
@@ -825,7 +826,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
             }
         }
 
-        ApplyJointSprings(delta);
+        _backend.BeforeStep(delta);
         if (_gravityScaled.Count > 0)
             _backend.AddScaledGravity(_gravityScaled);
     }
@@ -1113,7 +1114,9 @@ public sealed partial class PhysicsSpace3D : IDisposable
         foreach (var joint in _joints)
         {
             joint.Removed = true;
-            joint.ForgetConstraints();
+            _backend.RemoveJoint(joint); // it has memory of its own on Jolt
+            joint.HasJoint = false;
+            joint.A = joint.B = null;
             joint.Node.Record = null;
         }
 
@@ -1128,7 +1131,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
         _dirtyJoints.Clear();
         _brokenJoints.Clear();
         _breakable.Clear();
-        _sprung.Clear();
         if (ReferenceEquals(World3D.PhysicsSpace, this))
             World3D.PhysicsSpace = null;
         _backend.Dispose();

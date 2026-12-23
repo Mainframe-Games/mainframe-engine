@@ -3,9 +3,16 @@ using System.Numerics;
 namespace MainframeEngine.Tests.Physics;
 
 /// <summary>Breaking 3D joints (ADR 0211): thresholds, the Broken signal, freeing in handlers, Rebuild.</summary>
-public sealed class JointBreakTests : IDisposable
+public class JointBreakTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly PhysicsHarness3D _h;
+
+    public JointBreakTests()
+        : this(jolt: false)
+    {
+    }
+
+    protected JointBreakTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
 
     public void Dispose() => _h.Dispose();
 
@@ -123,13 +130,14 @@ public sealed class JointBreakTests : IDisposable
     public void AJointRebuiltByABodySignalInTheStepItBrokeDoesNotSignalBroken()
     {
         // Review minor: Broken is dispatched after the body signals; a handler that rebuilt the joint meanwhile wins.
-        // A crate lands on a welded shelf: the shelf's contact starts in the step the impact breaks the weld.
+        // A crate is thrown down onto a welded shelf, already 5 mm into it: the shelf's contact starts in the step the impact breaks the weld.
         _h.AddStaticBox(new Vector3(0, 2, 0), new Vector3(0.2f, 4, 2), name: "Wall");
         var shelf = _h.AddBox(new Vector3(0.6f, 2, 0), size: 1f, name: "Shelf");
         shelf.ContactMonitor = true;
         var weld = AddJoint(new WeldJoint3D { Name = "Weld", BreakForce = 400 }, new Vector3(0.1f, 2, 0), "Wall", "Shelf");
         _h.RunSeconds(0.5f);
-        var crate = _h.AddBox(new Vector3(0.8f, 4.5f, 0), size: 0.5f, name: "Crate");
+        var crate = _h.AddBox(new Vector3(0.8f, 2.745f, 0), size: 0.5f, name: "Crate");
+        crate.LinearVelocity = new Vector3(0, -5, 0);
         crate.Mass = 40;
         var broken = 0;
         var rebuilt = 0;

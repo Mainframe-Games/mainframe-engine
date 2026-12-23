@@ -14,11 +14,7 @@ namespace MainframeEngine;
 /// </remarks>
 internal sealed class BoneDrive3D : Joint3D
 {
-    private uint _flags;
-    private float _angularFrequency, _angularDampingRatio, _maxTorque;
-    private float _linearFrequency, _linearDampingRatio, _maxForce;
-    private Quaternion _targetRotation = Quaternion.Identity;
-    private Vector3 _targetPosition;
+    private JointPull3D _pull = new() { TargetRotation = Quaternion.Identity };
 
     public BoneDrive3D()
     {
@@ -26,13 +22,13 @@ internal sealed class BoneDrive3D : Joint3D
     }
 
     /// <summary>The drive is on (some part has a strength above 0).</summary>
-    public bool IsDriving => _flags != 0;
+    public bool IsDriving => (_pull.AngularFrequency > 0f && _pull.MaxTorque > 0f) || (_pull.LinearFrequency > 0f && _pull.MaxForce > 0f);
 
     /// <summary>The simulator gave it a target this simulation (its readbacks mean something), driving or not.</summary>
     public bool HasTarget { get; private set; }
 
     /// <summary>Body B's target rotation in body A's frame (the world for a hold).</summary>
-    public Quaternion TargetRotation => _targetRotation;
+    public Quaternion TargetRotation => _pull.TargetRotation;
 
     /// <summary>
     /// Sets the drive for the next step: body B's target rotation (and, for a hold, centre) in body A's frame (the world
@@ -41,27 +37,29 @@ internal sealed class BoneDrive3D : Joint3D
     public void Drive(Quaternion targetRotation, Vector3 targetPosition, float angularFrequency, float angularDampingRatio, float maxTorque,
         float linearFrequency, float linearDampingRatio, float maxForce)
     {
-        _targetRotation = targetRotation;
-        _targetPosition = targetPosition;
-        _angularFrequency = angularFrequency;
-        _angularDampingRatio = angularDampingRatio;
-        _maxTorque = maxTorque;
-        _linearFrequency = linearFrequency;
-        _linearDampingRatio = linearDampingRatio;
-        _maxForce = maxForce;
-        _flags = (angularFrequency > 0f && maxTorque > 0f ? PoseDrive.AngularOn : 0u) | (linearFrequency > 0f && maxForce > 0f ? PoseDrive.LinearOn : 0u);
+        _pull = new JointPull3D
+        {
+            TargetRotation = targetRotation,
+            TargetPosition = targetPosition,
+            AngularFrequency = angularFrequency,
+            AngularDampingRatio = angularDampingRatio,
+            MaxTorque = maxTorque,
+            LinearFrequency = linearFrequency,
+            LinearDampingRatio = linearDampingRatio,
+            MaxForce = maxForce,
+        };
         HasTarget = true;
         if (Record is { } record)
-            Write(record, wake: _flags != 0);
+            Write(record, wake: IsDriving);
     }
 
     /// <summary>Turns the drive off and forgets its target (a held bone, or the simulation stopped).</summary>
     public void Stop()
     {
         HasTarget = false;
-        if (_flags == 0)
+        if (!IsDriving)
             return;
-        _flags = 0;
+        _pull.AngularFrequency = _pull.LinearFrequency = 0f;
         if (Record is { } record)
             Write(record, wake: true); // a body asleep in a perfect hold must wake to fall
     }
@@ -69,24 +67,36 @@ internal sealed class BoneDrive3D : Joint3D
     /// <summary>How far body B's rotation is from its target, in degrees (0 while not created).</summary>
     public float GetErrorDegrees()
     {
-        if (Record is not { HasJoint: true, BodyA: { } a, BodyB: { } b })
+        if (Record is not { HasJoint: true } record)
             return 0f;
-        var target = Quaternion.Normalize(a.Orientation.ToNumerics() * _targetRotation);
-        return float.RadiansToDegrees(PoseDrive.RotationError(b.Orientation.ToNumerics(), target).Length());
+        GetPoses(record, out _, out var a, out _, out var b);
+        return float.RadiansToDegrees(PoseDrive.RotationError(b, Quaternion.Normalize(a * _pull.TargetRotation)).Length());
     }
 
     /// <summary>How far body B's centre is from its target position, in metres (0 while not created).</summary>
     public float GetPositionError()
     {
-        if (Record is not { HasJoint: true, BodyA: { } a, BodyB: { } b })
+        if (Record is not { HasJoint: true } record)
             return 0f;
-        var target = a.Position.ToNumerics() + Vector3.Transform(_targetPosition, a.Orientation.ToNumerics());
-        return Vector3.Distance(b.Position.ToNumerics(), target);
+        GetPoses(record, out var a, out var rotation, out var b, out _);
+        return Vector3.Distance(b, a + Vector3.Transform(_pull.TargetPosition, rotation));
     }
 
-    internal override void CreateConstraints(JointRecord3D record) => record.PoseDrive = record.Space.CreatePoseDrive(record);
+    private static void GetPoses(JointRecord3D record, out Vector3 positionA, out Quaternion rotationA, out Vector3 positionB, out Quaternion rotationB)
+    {
+        (positionA, rotationA) = (positionB, rotationB) = (Vector3.Zero, Quaternion.Identity);
+        if (record.A is { } a)
+            record.Space.GetPose(a, out positionA, out rotationA);
+        if (record.B is { } b)
+            record.Space.GetPose(b, out positionB, out rotationB);
+    }
 
-    internal override void ApplyLive(JointRecord3D record) => Write(record, wake: false);
+    internal override void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint) => joint.PoseDrive = backend.CreatePoseDrive(record);
+
+    internal override void ApplyLive(JointRecord3D record, JitterJoint3D joint) => Write(record, wake: false);
+
+    /// <summary>The drive as it is now.</summary>
+    internal ref readonly JointPull3D Pull => ref _pull;
 
     // No debug shape: a drive is not a joint a person placed.
     internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
@@ -97,21 +107,12 @@ internal sealed class BoneDrive3D : Joint3D
 
     private void Write(JointRecord3D record, bool wake)
     {
-        if (record.PoseDrive is not { IsValid: true } drive)
+        if (record is not { HasJoint: true, Space: var space })
             return;
-        ref var data = ref drive.Data;
-        data.TargetRotation = _targetRotation.ToJ();
-        data.TargetPosition = _targetPosition.ToJ();
-        data.Flags = _flags;
-        data.AngularFrequency = _angularFrequency;
-        data.AngularDampingRatio = _angularDampingRatio;
-        data.MaxTorque = _maxTorque;
-        data.LinearFrequency = _linearFrequency;
-        data.LinearDampingRatio = _linearDampingRatio;
-        data.MaxForce = _maxForce;
-        // Waking also restarts Jitter2's sleep timer: a driven body follows a moving target and must not fall asleep in a
-        // still hold, and one whose drive stops must fall even if it had been still for long enough to sleep.
-        if (wake && record.BodyB is { } body)
-            body.SetActivationState(true);
+        space.SetPull(record, _pull);
+        // Waking also restarts the sleep timer: a driven body follows a moving target and must not fall asleep in a still
+        // hold, and one whose drive stops must fall even if it had been still for long enough to sleep.
+        if (wake)
+            space.WakeBodyB(record);
     }
 }

@@ -128,6 +128,99 @@ internal struct JoltPart
     public Quaternion Rotation;
 }
 
+[Flags]
+internal enum JoltJointFlags : uint
+{
+    None = 0,
+
+    /// <summary>The first linear axis is the distance between the anchors.</summary>
+    Length = 1,
+
+    /// <summary>The first angular axis is the twist about X, the second the angle between the two X axes.</summary>
+    Cone = 2,
+}
+
+/// <summary><c>mfjolt_joint_axis</c>: free by default.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltJointAxis
+{
+    private const uint Limited = 1, Locked = 3, HasMotor = 4, HasSpring = 8;
+
+    private uint _flags;
+    private float _lower, _upper;
+    private float _motorVelocity, _motorMax;
+    private float _springTarget, _springFrequency, _springDamping;
+
+    /// <summary>Holds the axis at 0.</summary>
+    public void Lock() => _flags |= Locked;
+
+    public void Limit(float from, float to)
+    {
+        _flags = (_flags & ~Locked) | Limited;
+        (_lower, _upper) = (MathF.Min(from, to), MathF.Max(from, to));
+    }
+
+    /// <summary>A motor of at most <paramref name="max"/> N or N·m.</summary>
+    public void Drive(float velocity, float max)
+    {
+        _flags |= HasMotor;
+        (_motorVelocity, _motorMax) = (velocity, max);
+    }
+
+    public void Spring(float target, float frequency, float dampingRatio)
+    {
+        _flags |= HasSpring;
+        (_springTarget, _springFrequency, _springDamping) = (target, frequency, dampingRatio);
+    }
+}
+
+[InlineArray(3)]
+internal struct JoltJointAxes
+{
+    private JoltJointAxis _axis;
+
+    /// <summary>Holds all three at 0.</summary>
+    public void Lock()
+    {
+        for (var i = 0; i < 3; i++)
+            this[i].Lock();
+    }
+}
+
+/// <summary><c>mfjolt_joint_desc</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltJointDesc()
+{
+    /// <summary><see cref="MfJolt.NoBody"/>: the world.</summary>
+    public uint Body1 = MfJolt.NoBody, Body2 = MfJolt.NoBody;
+
+    /// <summary>In the bodies' spaces.</summary>
+    public JoltPlace Frame1, Frame2;
+    public JoltJointFlags Flags;
+
+    /// <summary>Along frame 1's axes (m).</summary>
+    public JoltJointAxes Linear;
+
+    /// <summary>XYZ Euler angles of frame 2 in frame 1 (rad).</summary>
+    public JoltJointAxes Angular;
+
+    /// <summary>Turns both frames, in their own space.</summary>
+    public void TurnFrames(Quaternion turn)
+    {
+        Frame1.Rotation *= turn;
+        Frame2.Rotation *= turn;
+    }
+}
+
+/// <summary><c>mfjolt_pull</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltPull
+{
+    public JoltPlace Target;
+    public float AngularFrequency, AngularDamping, MaxTorque;
+    public float LinearFrequency, LinearDamping, MaxForce;
+}
+
 /// <summary><c>mfjolt_pose</c>: where a body is and how it moves.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct JoltPose
@@ -208,7 +301,7 @@ internal static unsafe partial class MfJolt
     public const uint NoBody = 0xffffffff;
 
     private const string Library = "mfjolt";
-    private const uint AbiVersion = (0 << 16) | 2;
+    private const uint AbiVersion = (0 << 16) | 3;
 
     private static readonly Lock Gate = new();
     private static int _state; // 0 unknown, 1 available, -1 missing or incompatible
@@ -362,6 +455,34 @@ internal static unsafe partial class MfJolt
     [LibraryImport(Library, EntryPoint = "mfjolt_shape_compound")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial nint ShapeCompound(JoltPart* parts, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_joint_add")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint JointAdd(nint world, JoltJointDesc* desc);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_pull_add")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint PullAdd(nint world, uint body1, uint body2);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_joint_set")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void JointSet(nint joint, JoltJointAxes* linear, JoltJointAxes* angular);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_pulls_set")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void PullsSet(nint* pulls, JoltPull* settings, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_joint_set_enabled")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void JointSetEnabled(nint joint, int enabled);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_joint_remove")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void JointRemove(nint world, nint joint);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_joints_read")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void JointsRead(nint* joints, JointLoad3D* loads, uint count);
 
     [LibraryImport(Library, EntryPoint = "mfjolt_shape_centred")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
