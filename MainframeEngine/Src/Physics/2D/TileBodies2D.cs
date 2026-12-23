@@ -12,9 +12,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// A <see cref="TileMapLayer"/>'s static bodies in its <see cref="PhysicsSpace2D"/>: one Box2D static body per chunk
-/// per tile set physics layer that has shapes (Godot's per-quadrant bodies). Full-tile squares merge into one
-/// rectangle per run of cells (rows, then equal runs below), other polygons become convex pieces of at most eight
-/// points. Bodies follow the layer's global transform (teleported). Rebuilds happen in the space's flush, never
+/// per tile set physics layer that has shapes (Godot's per-quadrant bodies, <see cref="TileShapes"/>). Bodies follow the layer's global transform (teleported). Rebuilds happen in the space's flush, never
 /// inside a step; collisions report the layer (<see cref="BodyRecord2D.Owner"/>). All Box2D calls stay here and in
 /// <see cref="PhysicsSpace2D"/>.
 /// </summary>
@@ -23,9 +21,8 @@ internal sealed class TileBodies2D : IDisposable
     private readonly PhysicsSpace2D _space;
     private readonly TileMapLayer _layer;
     private readonly List<TileChunk> _dirty = [];
-    private readonly List<Vector2[]> _pieces = [];
-    private readonly List<Vector2> _scratchPoints = [];
-    private bool[] _full = [];
+    private readonly List<ShapeGeometry2D> _geometry = [];
+    private readonly TileShapes _shapes = new();
     private bool _transformDirty;
     private bool _disposed;
     private Vector2 _builtScale = Vector2.One;
@@ -124,9 +121,9 @@ internal sealed class TileBodies2D : IDisposable
     private void Rebuild(TileChunk chunk)
     {
         var set = _layer.TileSet;
-        var layers = set is null || !_layer.Enabled || chunk.Used == 0 ? 0 : set.PhysicsLayers.Count;
+        var layers = set is null || chunk.Used == 0 ? 0 : set.PhysicsLayers.Count;
         var bodies = chunk.Bodies;
-        // Physics layers that no longer exist (or a disabled layer): no bodies.
+        // Physics layers that no longer exist: no bodies.
         if (bodies is not null)
             for (var l = bodies.Count - 1; l >= layers; l--)
             {
@@ -137,8 +134,9 @@ internal sealed class TileBodies2D : IDisposable
 
         for (var l = 0; l < layers; l++)
         {
-            CollectShapes(chunk, set!, l, out var rectangles);
-            var any = rectangles > 0 || _pieces.Count > 0;
+            _geometry.Clear();
+            _shapes.Collect(_layer.Map, chunk, l, _builtScale, _space.PixelsPerMeter, _geometry);
+            var any = _geometry.Count > 0;
             bodies = chunk.Bodies;
             var record = bodies is not null && l < bodies.Count ? bodies[l] : null;
             if (!any)
@@ -170,50 +168,7 @@ internal sealed class TileBodies2D : IDisposable
                 record.Mask = physicsLayer.CollisionMask;
             }
 
-            _space.SetTileBodyShapes(record, chunk, rectangles, _full, _pieces, set!.TileSize, _builtScale, set.PhysicsLayers[l]?.PhysicsMaterial);
-        }
-
-        _pieces.Clear();
-    }
-
-    // The chunk's shapes on physics layer `l`: full-tile cells marked in _full (counted), every other polygon as convex
-    // pieces in _pieces (layer-local pixels).
-    private void CollectShapes(TileChunk chunk, TileSet set, int l, out int fullCells)
-    {
-        fullCells = 0;
-        _pieces.Clear();
-        var size = chunk.Size;
-        if (_full.Length < size * size)
-            _full = new bool[size * size];
-        Array.Clear(_full, 0, size * size);
-        var tile = set.TileSize;
-        var half = new Vector2(tile.X, tile.Y) * 0.5f;
-        var origin = chunk.Origin;
-        for (var i = 0; i < chunk.Cells.Length; i++)
-        {
-            var cell = chunk.Cells[i];
-            if (cell.IsEmpty || set.GetTileData(cell) is not { Collision.Count: > 0 } data)
-                continue;
-            var centre = new Vector2((origin.X + i % size + 0.5f) * tile.X, (origin.Y + i / size + 0.5f) * tile.Y);
-            foreach (var polygon in data.Collision)
-            {
-                if (polygon is null || polygon.PhysicsLayer != l || polygon.Points.Length < 3)
-                    continue;
-                var points = polygon.Points;
-                if (TilePolygons.IsFullTile(points, half) && (!cell.Transpose || tile.X == tile.Y))
-                {
-                    if (!_full[i])
-                        fullCells++;
-                    _full[i] = true;
-                    continue;
-                }
-
-                _scratchPoints.Clear();
-                foreach (var p in points)
-                    _scratchPoints.Add(centre + TilePolygons.Transform(p, cell.FlipH, cell.FlipV, cell.Transpose));
-                if (!TilePolygons.Decompose(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_scratchPoints), _pieces))
-                    Log.Warning($"[TileMapLayer] '{_layer.Name}': a collision polygon of tile {cell.AtlasCoords} cannot be triangulated; ignored.");
-            }
+            _space.SetTileBodyShapes(record, _geometry, set!.PhysicsLayers[l]?.PhysicsMaterial);
         }
     }
 
@@ -373,9 +328,8 @@ public sealed partial class PhysicsSpace2D
         WakeTouching(record);
     }
 
-    // Replaces the body's shapes: merged rectangles of the full cells, then the convex pieces (layer-local pixels, scaled).
-    internal void SetTileBodyShapes(BodyRecord2D record, TileChunk chunk, int fullCells, bool[] full, List<Vector2[]> pieces, Vector2I tileSize,
-        Vector2 scale, PhysicsMaterial? material)
+    // Replaces the body's shapes.
+    internal void SetTileBodyShapes(BodyRecord2D record, List<ShapeGeometry2D> shapes, PhysicsMaterial? material)
     {
         if (!record.HasBody)
             return;
@@ -387,95 +341,28 @@ public sealed partial class PhysicsSpace2D
         }
 
         record.ClearShapes();
-        var def = b2DefaultShapeDef();
-        def.filter = PackFilter(record.Layer, record.Mask);
-        def.enableCustomFiltering = true;
+        var def = TileShapes.Definition(record.Layer, record.Mask, material);
         def.enableSensorEvents = true;
-        def.enableContactEvents = false;
-        def.updateBodyMass = false;
-        def.material.friction = material?.Friction ?? PhysicsMaterial.DefaultFriction;
-        def.material.restitution = material?.Bounce ?? 0f;
         def.userData = B2UserData.Ref(record);
-        var ppm = PixelsPerMeter;
-        Span<B2Vec2> points = stackalloc B2Vec2[TilePolygons.MaxVertices];
-
-        if (fullCells > 0)
+        foreach (var geometry in shapes)
         {
-            // Greedy rectangles: a row run of full cells, extended down while the rows below have the same run free.
-            var size = chunk.Size;
-            var origin = chunk.Origin;
-            var used = System.Buffers.ArrayPool<bool>.Shared.Rent(size * size);
-            Array.Clear(used, 0, size * size);
-            try
-            {
-                for (var y = 0; y < size; y++)
-                    for (var x = 0; x < size; x++)
-                    {
-                        if (!full[y * size + x] || used[y * size + x])
-                            continue;
-                        var x1 = x;
-                        while (x1 + 1 < size && full[y * size + x1 + 1] && !used[y * size + x1 + 1])
-                            x1++;
-                        var y1 = y;
-                        while (y1 + 1 < size && RunFree(full, used, size, y1 + 1, x, x1))
-                            y1++;
-                        for (var yy = y; yy <= y1; yy++)
-                            for (var xx = x; xx <= x1; xx++)
-                                used[yy * size + xx] = true;
-                        var min = new Vector2((origin.X + x) * tileSize.X, (origin.Y + y) * tileSize.Y) * scale;
-                        var max = new Vector2((origin.X + x1 + 1) * tileSize.X, (origin.Y + y1 + 1) * tileSize.Y) * scale;
-                        points[0] = ToB2(min / ppm);
-                        points[1] = ToB2(new Vector2(max.X, min.Y) / ppm);
-                        points[2] = ToB2(max / ppm);
-                        points[3] = ToB2(new Vector2(min.X, max.Y) / ppm);
-                        AddTilePolygon(record, def, points[..4]);
-                    }
-            }
-            finally
-            {
-                System.Buffers.ArrayPool<bool>.Shared.Return(used);
-            }
+            var id = b2CreatePolygonShape(record.Body, def, geometry.Polygon);
+            if (id.index1 == 0)
+                continue;
+            record.AddShape(id, geometry, owner: null);
+            _shapes[Key(id)] = new ShapeRef(record, null, record.Shapes.Count - 1);
         }
 
-        foreach (var piece in pieces)
-        {
-            var n = Math.Min(piece.Length, TilePolygons.MaxVertices);
-            for (var i = 0; i < n; i++)
-                points[i] = ToB2(piece[i] * scale / ppm);
-            AddTilePolygon(record, def, points[..n]);
-        }
-
-        WakeInBounds(record);
-    }
-
-    private static bool RunFree(bool[] full, bool[] used, int size, int y, int x0, int x1)
-    {
-        for (var x = x0; x <= x1; x++)
-            if (!full[y * size + x] || used[y * size + x])
-                return false;
-        return true;
-    }
-
-    private void AddTilePolygon(BodyRecord2D record, B2ShapeDef def, ReadOnlySpan<B2Vec2> points)
-    {
-        var hull = b2ComputeHull(points, points.Length);
-        if (hull.count < 3)
-            return; // degenerate at this scale
-        var polygon = b2MakePolygon(hull, 0f);
-        var id = b2CreatePolygonShape(record.Body, def, polygon);
-        if (id.index1 == 0)
-            return;
-        record.AddShape(id, new ShapeGeometry2D { Type = B2ShapeType.b2_polygonShape, Polygon = polygon }, owner: null);
-        _shapes[Key(id)] = new ShapeRef(record, null, record.Shapes.Count - 1);
+        WakeInBounds(record.Body);
     }
 
     // New shapes do not wake sleeping bodies resting where they appear: wake every dynamic body in the chunk's bounds.
-    private void WakeInBounds(BodyRecord2D record)
+    internal void WakeInBounds(B2BodyId tiles)
     {
-        if (record.Shapes.Count == 0)
+        if (b2Body_GetShapeCount(tiles) == 0)
             return;
-        var aabb = b2Body_ComputeAABB(record.Body);
-        foreach (var id in SpaceQuery2D.Own.Overlap(_world, aabb, uint.MaxValue, record.Body))
+        var aabb = b2Body_ComputeAABB(tiles);
+        foreach (var id in SpaceQuery2D.Own.Overlap(_world, aabb, uint.MaxValue, tiles))
         {
             var body = b2Shape_GetBody(id);
             if (b2Body_GetType(body) == B2BodyType.b2_dynamicBody)
