@@ -43,6 +43,40 @@ public sealed class PackedScene : Resource
     /// <summary>True for scenes produced by an importer (models): instances are clones of an imported node tree.</summary>
     public bool IsImported => _template is not null;
 
+    private readonly Lock _entitiesLock = new();
+    private EntityScene? _entities;
+    private Dictionary<Node, int> _entityNodes = [];
+
+    /// <summary>A model as entities; made when it is first asked for. The meshes, materials and clips are the same resources.</summary>
+    /// <exception cref="InvalidDataException">It is not a model, or has something in it that entities have no component for.</exception>
+    internal EntityScene Entities
+    {
+        get
+        {
+            lock (_entitiesLock)
+            {
+                if (_entities is not null)
+                    return _entities;
+                if (_template is null)
+                    throw new InvalidDataException($"'{ResourcePath}' is a scene of nodes, not of entities. Convert it with: mfe scene upgrade {ResourcePath}");
+                var scene = NodeSceneConverter.Convert(_template, out var problems, out _entityNodes)
+                    ?? throw new InvalidDataException($"The model '{ResourcePath}' cannot be entities:\n  {string.Join("\n  ", problems)}");
+                (scene.ResourcePath, scene.Uid, scene.Model) = (ResourcePath, Uid, this);
+                return _entities = scene;
+            }
+        }
+    }
+
+    /// <summary>The nodes of a model, and their entities' numbers in the prefab of <see cref="Entities"/>.</summary>
+    internal (Node Template, Dictionary<Node, int> Numbers) EntityNodes
+    {
+        get
+        {
+            _ = Entities;
+            return (_template!, _entityNodes);
+        }
+    }
+
     /// <summary>
     /// A scene whose instances are copies of <paramref name="template"/> (exported properties copied, resources
     /// shared); used by importers. The template must stay outside the scene tree.

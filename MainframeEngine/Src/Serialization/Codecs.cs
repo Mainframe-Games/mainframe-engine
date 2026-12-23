@@ -440,6 +440,8 @@ public static class Codecs
             // An unknown type (removed or not loaded yet) leaves the member empty; the resource table already warned.
             if (resource is MissingResource && !typeof(TResource).IsAssignableFrom(typeof(MissingResource)))
                 return null;
+            if (typeof(TResource) == typeof(EntityScene) && resource is PackedScene packed)
+                return (TResource)(Resource)packed.Entities;
             return resource as TResource
                    ?? throw new JsonException($"Resource '{key.GetString()}' is a {resource.GetType().Name}, not a {typeof(TResource).Name}.");
         }

@@ -235,12 +235,12 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Empty(problems);
         using var world = new World();
         var hero = scene!.Spawn(world);
-        var animator = world.Read<Animator>(hero["Player"]);
+        var animator = world.Read<Animator>(hero["Hero"]);
         Assert.Equal(hero["Bones"], animator.Skeleton);
         Assert.Equal(("open", 2f, 0.2f, true, "Hip"), (animator.Clip.Value, animator.Speed, animator.Blend, animator.FixedStep, animator.RootBone.Value));
         Assert.Same(open, animator.Library.Value!.Get("open"));
         Assert.NotNull(animator.Library.Value.Get("moves/roll"));
-        Assert.Equal(new AnimationTarget(hero["Player"], "Lid"), world.Read<AnimationTarget>(hero["Lid"]));
+        Assert.Equal(new AnimationTarget(hero["Hero"], "Lid"), world.Read<AnimationTarget>(hero["Lid"]));
 
         open.AddTrack(new ValueTrack { Path = "Lid:Visible" });
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
