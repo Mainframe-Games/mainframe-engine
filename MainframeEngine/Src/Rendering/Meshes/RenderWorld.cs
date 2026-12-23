@@ -49,6 +49,12 @@ internal struct RenderInstance
     /// <summary>The mesh's generation when the columns were read: a changed mesh has other bounds and surfaces.</summary>
     public int MeshGeneration;
 
+    /// <summary>The instance's <see cref="RenderSet"/>, while it is <see cref="RenderInstanceFlags.Ready"/>.</summary>
+    public int Set;
+
+    /// <summary>The node's <see cref="GeometryInstance3D.ObjectId"/>.</summary>
+    public uint ObjectId;
+
     public RenderInstanceFlags Flags;
 
     public ShadowCasterLod CasterLod;
@@ -75,6 +81,13 @@ internal struct RenderRange
 
     /// <summary>The model matrix's largest scale, which turns a mesh error into a world one.</summary>
     public float MaxScale;
+
+    /// <summary>The distances between which an instance that fades (<see cref="RenderInstanceFlags.Fades"/>) is whole.</summary>
+    public float WholeBegin;
+    public float WholeEnd;
+
+    /// <summary>Whether an instance that fades is in one of its bands at <paramref name="distance"/>.</summary>
+    public readonly bool IsFading(float distance) => distance < WholeBegin || distance > WholeEnd;
 }
 
 /// <summary>
@@ -112,6 +125,12 @@ internal sealed class RenderWorld
     /// <summary>The frame the renderer last checked every instance's mesh in.</summary>
     public ulong CheckedFrame { get; set; }
 
+    /// <summary>How often a mesh of the renderer had changed when the instances were last compared with their meshes.</summary>
+    public int SeenMeshChanges { get; set; }
+
+    /// <summary>Goes up when rows move or their values change.</summary>
+    public int Version { get; private set; }
+
     /// <summary>The renderer whose meshes the columns refer to.</summary>
     public MeshRenderer? Renderer { get; set; }
 
@@ -126,7 +145,8 @@ internal sealed class RenderWorld
         if (index == _nodes.Length)
             Array.Resize(ref _nodes, _nodes.Length * 2);
         _nodes[index] = node;
-        node.RenderEntity = _entities.Spawn(new RenderInstance { Node = index }, default(RenderModel), default(RenderBounds), default(RenderRange));
+        node.RenderEntity = _entities.Spawn(new RenderInstance { Node = index, ObjectId = node.ObjectId }, default(RenderModel), default(RenderBounds), default(RenderRange));
+        Version++;
         MarkDirty(node);
     }
 
@@ -135,6 +155,7 @@ internal sealed class RenderWorld
         var index = _entities.Read<RenderInstance>(node.RenderEntity).Node;
         _entities.Despawn(node.RenderEntity);
         node.RenderEntity = default;
+        Version++;
         _nodes[index] = null;
         if (_freeCount == _free.Length)
             Array.Resize(ref _free, _free.Length * 2);
@@ -181,7 +202,15 @@ internal sealed class RenderWorld
 
     public void FinishDirty() => _taken.Clear();
 
-    public ref RenderInstance Instance(GeometryInstance3D node) => ref _entities.Get<RenderInstance>(node.RenderEntity);
+    /// <summary>The node's row, to change.</summary>
+    public ref RenderInstance Instance(GeometryInstance3D node)
+    {
+        Version++;
+        return ref _entities.Get<RenderInstance>(node.RenderEntity);
+    }
+
+    /// <summary>The node's place in <see cref="NodeAt"/>.</summary>
+    public int IndexOf(GeometryInstance3D node) => _entities.Read<RenderInstance>(node.RenderEntity).Node;
 
     /// <summary>Stores everything read from a node.</summary>
     public void Write(GeometryInstance3D node, in Matrix4x4 model, in Aabb bounds, in RenderRange range)

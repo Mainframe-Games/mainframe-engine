@@ -31,14 +31,39 @@ flowchart LR
 - **Changes are reported.** Setting a property the renderer reads, moving the node or a parent, and showing or hiding
   either puts the node on a list. `Extract` empties it before the first view of the frame.
 - **Meshes are checked once per frame each**, not per instance. When one changed, the instances that show it are read again.
-- **Out of view means not touched.** An instance outside a view's range or frustum, which casts no shadow, costs only its row.
+- **Out of view means not touched.** An instance outside a view's range or frustum costs only its row, casting or not.
 - **Nodes that cannot report changes are asked for every view**, as before: skinned meshes, sprites, labels, UI panels,
   multimeshes, spray and terrain chunks. A game's subclass of `MeshInstance3D` is read from the columns, but its
   `IsInVisibilityRange` is called for every view, because it may be overridden.
 - **Nodes without anything to draw yet** (no mesh, an empty mesh, a load that is still pacing its GPU uploads) stay on the list.
 
-All instances share one archetype, so rows keep the order in which nodes entered the tree, and draw lists are the same as
-when every node is asked.
+All instances share one archetype, so rows keep the order in which nodes entered the tree, and a view draws the same
+instances as when every node is asked.
+
+## Culling
+
+`RenderCulling` tests the rows on all cores with [jobs](../engine/jobs.md) and hands back **batches** instead of one entry
+per mesh (issue [#362](https://github.com/Mainframe-Games/mainframe-engine/issues/362), ADR 0326).
+
+```mermaid
+flowchart LR
+    R["Rows, in slices<br/>of whole chunks"] -->|workers| T["Test: range, frustum,<br/>level of detail"]
+    T --> B["Count per batch"]
+    B -->|main thread| A["Add up, prepare materials,<br/>give each batch its places"]
+    A -->|workers| W["Write the instances<br/>to their places"]
+```
+
+- **A set** (`RenderSet`) is a mesh with the materials it is drawn with, found by content: 100,000 boxes in four materials are
+  four sets. **A batch** is one draw of a set (a surface, a next pass, an overlay) at one level of detail. One batch is one
+  entry in the draw list, however many instances it has, so sorting and recording cost the same for ten as for ten thousand.
+- **Each shadow pass reads the rows itself**, with its own frustum and the view's levels of detail, instead of filtering a list of
+  every caster. A slice whose casters all lie outside the pass is skipped.
+- **A set's materials are prepared once a view or a pass needs it.** When that changes what culling was told (a material became
+  see-through), the cull runs again.
+- **The result does not depend on the number of workers.** Slices are the same whatever runs them and are added up in order. A
+  world with one slice (about 2,000 rows) is culled without waking a worker.
+- **Some instances still go one by one** on the main thread: those the columns do not describe (skinned meshes, sprites,
+  multimeshes, a game's own range test), blended materials, which sort by depth, and instances fading at the end of their range.
 
 ## Adding a property the renderer reads
 
@@ -48,24 +73,24 @@ changes nodes at random and compares both ways of building the lists.
 
 ## Cost
 
-100,000 boxes and spheres in one view, about 800 of them visible, on a 4-core cloud machine:
+100,000 boxes and spheres in one view, about 800 of them visible, on a 4-core cloud machine. Shadows here are finding the
+casters; a pass is extra.
 
 | Moving | Asking every node | Render world | With shadows: every node | With shadows: render world |
 |---|---|---|---|---|
-| none | 17.0 ms | 1.7 ms | 25.8 ms | 20.1 ms |
-| 1,000 | 17.5 ms | 2.1 ms | 25.2 ms | 24.5 ms |
-| 10,000 | 14.8 ms | 2.4 ms | 24.9 ms | 23.5 ms |
-| all 100,000 | 25.1 ms | 25.4 ms | 33.7 ms | 49.3 ms |
+| none | 17.7 ms | 0.4 ms | 15.6 ms | 0.5 ms |
+| 1,000 | 7.8 ms | 1.0 ms | 14.3 ms | 0.7 ms |
+| 10,000 | 8.0 ms | 1.7 ms | 14.6 ms | 1.8 ms |
+| all 100,000 | 14.8 ms | 14.2 ms | 20.7 ms | 17.1 ms |
 
-The machine is shared, so single values vary by a few milliseconds. When everything moves, each instance is copied into the
-columns first, which costs more than it saves until transforms live in the ECS themselves (phase 2).
-
-The remaining cost with shadows is one shadow-caster entry per mesh, visible or not. Issue
-[#362](https://github.com/Mainframe-Games/mainframe-engine/issues/362) culls casters before listing them and splits the work
-over all cores.
+The machine is shared, so single values vary by a few milliseconds. Four shadow passes that draw 111,000 casters between
+them take another 1.9 ms there, 5.0 ms on one core. When everything moves, reading the nodes into the columns is nearly all of
+the time; that goes away when transforms live in the ECS themselves (phase 2).
 
 ## Tests
 
 - `RenderExtractionTests.RenderExtractionMatchesNodePath` (render tests): 300 instances of every kind, 12 random changes a frame
-  for 240 frames, both draw lists compared every frame.
+  for 240 frames; the instances drawn in the view and in four shadow passes compared every frame.
+- `RenderCullingTests` (unit tests): 9,000 rows on 0, 1, 3 and 7 workers against a plain loop, and the same places on any number.
+- `MeshDrawListBenchmarks`: a view and a shadow pass over 100,000 rows, 0 B.
 - `RenderWorldTests` (unit tests): order, reuse of places, what marks a node, leaving the tree while changed.
