@@ -61,7 +61,7 @@ public sealed partial class RenderServer
         frame.EnvironmentMaps = world.Environment?.SkyLightingMaps; // the capture reflects the sky, never the probes
         frame.ReflectionProbes = null;
         frame.Begin(camera, world.Lights, shadows: false);
-        var meshes = world.GeometryList.Count > 0 ? Meshes : null;
+        var meshes = world.HasGeometry ? Meshes : null;
         meshes?.Prepare(atlas.Draws, world, camera, collectCasters: false, extent.Height);
         Span<ClearValue> clears = [new ClearValue { Color = default }, new ClearValue { DepthStencil = DepthConvention.Clear }];
         target.Begin(cb, clears);

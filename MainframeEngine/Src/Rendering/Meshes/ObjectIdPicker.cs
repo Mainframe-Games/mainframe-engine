@@ -1,12 +1,16 @@
+using MainframeEngine.Ecs;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
 /// <summary>What is under a pixel of a view's object-ID target.</summary>
-/// <param name="ObjectId">The id written by the ID pass (a <see cref="GeometryInstance3D"/>'s <see cref="Node.Id"/>); 0 = nothing.</param>
+/// <param name="ObjectId">The id written by the ID pass (a <see cref="GeometryInstance3D"/>'s <see cref="Node.Id"/>, or an entity's index with the highest bit set); 0 = nothing.</param>
 /// <param name="Node">The node with that id while it is still inside the tree, else null.</param>
 public readonly record struct PickResult(uint ObjectId, Node? Node)
 {
+    /// <summary>The entity whose <see cref="MeshInstance"/> it is, while it is alive.</summary>
+    public Entity Entity { get; init; }
+
     /// <summary>True when the pixel shows a pickable instance.</summary>
     public bool Hit => ObjectId != 0;
 
@@ -96,6 +100,11 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
         _regionsQueued.Add(new PendingRegion(handle, x, y, Math.Max(0, width), Math.Max(0, height)));
         return new PickHandle(handle);
     }
+
+    /// <summary>What the ID pass wrote <paramref name="id"/> for, among what is still there.</summary>
+    internal static PickResult ResultOf(uint id, SceneTree? tree) => (id & EntityMeshes.ObjectIdBit) == 0
+        ? new PickResult(id, tree?.Find(new NodeId(id)))
+        : new PickResult(id, null) { Entity = tree?.WorldOrNull?.EntityAt((int)(id & ~EntityMeshes.ObjectIdBit)) ?? default };
 
     /// <summary>Appends the nodes of a finished region request to <paramref name="nodes"/> (true once per handle).</summary>
     public bool TryTakeRegion(PickHandle handle, List<Node> nodes)
@@ -293,7 +302,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
             for (var i = 0; i < batch.Count; i++)
             {
                 var id = ids[i];
-                var result = id == 0 ? PickResult.Miss : new PickResult(id, tree?.Find(new NodeId(id)));
+                var result = id == 0 ? PickResult.Miss : ResultOf(id, tree);
                 var request = batch[i];
                 if (request.Completion is { } completion)
                     completions.Add((completion, result));
