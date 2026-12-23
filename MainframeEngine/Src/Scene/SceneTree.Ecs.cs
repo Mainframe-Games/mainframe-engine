@@ -24,6 +24,8 @@ public sealed partial class SceneTree
     private ParticleEmitters? _particles;
     private EntityLighting? _lighting;
     private Animators? _animators;
+    private SpriteAnimators? _spriteAnimators;
+    private EntityCamera2D? _camera2D;
 
     /// <summary>
     /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
@@ -72,6 +74,7 @@ public sealed partial class SceneTree
         _world.SetResource(_world.Walkers);
         _world.SetResource(_world.UiPages);
         _world.SetResource(_world.LabelTexts);
+        _world.SetResource(new CanvasView { ToWindow = Transform2D.Identity }); // until the first frame
         _world.SetResource(default(GamePause));
         LinkSubtree(Root);
         return _world;
@@ -167,6 +170,10 @@ public sealed partial class SceneTree
             return;
         _animators ??= new Animators(_world);
         _animators.Advance(delta, fixedStep);
+        if (fixedStep)
+            return;
+        _spriteAnimators ??= new SpriteAnimators(_world);
+        _spriteAnimators.Advance(delta);
     }
 
     /// <summary>The particles of the entities, for tests; null before the first frame with a world.</summary>
@@ -179,6 +186,15 @@ public sealed partial class SceneTree
             return;
         _lighting ??= new EntityLighting(this, _world);
         _lighting.Gather();
+    }
+
+    // The 2D camera of the entities, once the frame's transforms are done.
+    private void MoveCanvas(float delta)
+    {
+        if (_world is null || EditMode)
+            return;
+        _camera2D ??= new EntityCamera2D(this, _world);
+        _camera2D.Update(Paused ? 0f : delta);
     }
 
     // The clouds of an environment that is a resource, which has no node to move them.
@@ -205,6 +221,8 @@ public sealed partial class SceneTree
         _particles?.Dispose();
         _particles = null;
         _animators = null;
+        _spriteAnimators = null;
+        _camera2D = null;
         _world?.UiPages.Close();
         _world?.Dispose();
         _world = null;

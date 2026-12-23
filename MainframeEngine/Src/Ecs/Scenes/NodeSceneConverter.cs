@@ -15,6 +15,8 @@ public static class NodeSceneConverter
 
     private static readonly Dictionary<Type, Entry> s_entries = [];
     private static readonly string[] s_place = ["Position", "RotationDegrees", "Scale", "SkewDegrees", "Visible"];
+    private static readonly string[] s_canvas = // which what is drawn takes from the nodes above it
+        ["Modulate", "SelfModulate", "ZIndex", "ZAsRelative", "YSortEnabled", "ShowBehindParent", "Material", "UseParentMaterial", "LightMask", "TextureFilter", "TextureRepeat"];
     private static readonly string[] s_range = ["VisibilityRangeBegin", "VisibilityRangeEnd", "VisibilityRangeBeginMargin", "VisibilityRangeEndMargin", "VisibilityRangeFadeMode"];
     private static readonly string[] s_light = ["Color", "Energy", "CastsShadows", "ShadowResolution", "ShadowBias", "ShadowNormalBias", "ShadowOpacity"];
     private static readonly string[] s_layers = ["CollisionLayer", "CollisionMask"];
@@ -189,6 +191,28 @@ public static class NodeSceneConverter
                 PanningStrength = node.PanningStrength,
             }),
             [.. s_sound, "Attenuation"]);
+        Add<CanvasLayer>(static (_, _) => { }, "Layer", "Visible", "Offset", "RotationDegrees", "Scale"); // which what is on it takes
+        Add<Sprite2D>(
+            static (to, node) => to.Drawn(Sprite.From(node) with { Color = to.Modulate, Visible = to.Visible }),
+            "Texture", "Centered", "Offset", "FlipH", "FlipV", "RegionEnabled", "RegionRect", "RegionFilterClipEnabled", "Hframes", "Vframes", "Frame");
+        Add<AnimatedSprite2D>(
+            static (to, node) =>
+            {
+                to.Drawn(new Sprite { Offset = node.Offset, Centered = node.Centered, FlipH = node.FlipH, FlipV = node.FlipV, Color = to.Modulate, Visible = to.Visible });
+                to.Entity(new SpriteAnimator(Handle(node.SpriteFrames), node.Autoplay.Length > 0 ? node.Autoplay : node.Animation)
+                {
+                    Speed = node.IsPlaying() ? node.GetPlayingSpeed() : node.SpeedScale,
+                    Paused = node.Autoplay.Length == 0 && !node.IsPlaying(),
+                    Frame = node.Frame,
+                    Progress = node.FrameProgress,
+                });
+            },
+            "SpriteFrames", "Animation", "Autoplay", "Frame", "FrameProgress", "SpeedScale", "Centered", "Offset", "FlipH", "FlipV");
+        Add<Camera2D>(
+            static (to, node) => to.Entity(CameraView2D.From(node) with { Priority = node.Current ? 1 : 0, Enabled = node.Enabled || node.Current }),
+            "Current", "Enabled", "AnchorMode", "IgnoreRotation", "ProcessCallback", "Zoom", "Offset", "LimitEnabled", "LimitLeft", "LimitTop", "LimitRight", "LimitBottom", "LimitSmoothed",
+            "PositionSmoothingEnabled", "PositionSmoothingSpeed", "RotationSmoothingEnabled", "RotationSmoothingSpeed", "DragHorizontalEnabled", "DragVerticalEnabled", "DragLeftMargin",
+            "DragTopMargin", "DragRightMargin", "DragBottomMargin", "Distance");
         Add<Timer>(
             static (to, node) =>
             {
@@ -448,6 +472,106 @@ public static class NodeSceneConverter
 
         public void Take(Node node) => _done.Add(node);
 
+        private Dictionary<Node, int>? _drawn; // the place of every node in the order they are drawn
+
+        private int DrawnAt(Node node)
+        {
+            if (_drawn is null)
+            {
+                _drawn = [];
+                Number(root);
+            }
+
+            return _drawn[node];
+
+            void Number(Node node)
+            {
+                foreach (var child in node.Children)
+                {
+                    if (child is CanvasItem { ShowBehindParent: true })
+                        Number(child);
+                }
+
+                _drawn!.Add(node, _drawn.Count);
+                foreach (var child in node.Children)
+                {
+                    if (child is not CanvasItem { ShowBehindParent: true })
+                        Number(child);
+                }
+            }
+        }
+
+        /// <summary>Where a node is among what is drawn. Entities do not take it from the ones above them, except as parts of one that is sorted by its height.</summary>
+        public DrawOrder OrderOf(CanvasItem node)
+        {
+            var order = new DrawOrder { Order = DrawnAt(node) };
+            for (var item = node; item is not null; item = item.CanvasParent)
+            {
+                order.Z += item.ZIndex;
+                if (!item.ZAsRelative)
+                    break;
+            }
+
+            order.Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax);
+            for (var above = node.Parent; above is not null and not SceneViewport; above = above.Parent)
+            {
+                if (above is not CanvasLayer layer)
+                    continue;
+                order.Layer = layer.Layer;
+                break;
+            }
+
+            for (var item = node; item is not null; item = item.CanvasParent)
+            {
+                if (!item.YSortEnabled && item.CanvasParent is not { YSortEnabled: true })
+                    continue;
+                if (item != node)
+                {
+                    order.Sort = DepthSort.WithParent;
+                    order.Order -= DrawnAt(item);
+                    break;
+                }
+
+                order.Sort = DepthSort.ByY;
+                var top = item;
+                while (top.CanvasParent is { YSortEnabled: true } above)
+                    top = above;
+                order.Order = DrawnAt(top);
+                break;
+            }
+
+            return order;
+        }
+
+        /// <summary>The colour of a node and all above it.</summary>
+        public static Color ModulateOf(CanvasItem node)
+        {
+            var color = node.SelfModulate;
+            for (var item = node; item is not null; item = item.CanvasParent)
+                color *= item.Modulate;
+            return Sprite.Mix(color);
+        }
+
+        /// <summary>The material, filter and lights of a node, with what it takes from those above it.</summary>
+        public static CanvasLook LookOf(CanvasItem node)
+        {
+            var look = new CanvasLook { LightMask = node.LightMask };
+            var owner = node;
+            while (owner is { UseParentMaterial: true, CanvasParent: { } above })
+                owner = above;
+            if (owner.Material is { } material)
+                look.Material = ResourceHandle.Of(material);
+            for (var item = node; item is not null; item = item.CanvasParent)
+            {
+                if (look.Filter == CanvasTextureFilter.ParentNode)
+                    look.Filter = item.TextureFilter;
+                if (look.Repeat == CanvasTextureRepeat.ParentNode)
+                    look.Repeat = item.TextureRepeat;
+            }
+
+            return look;
+        }
+
         public void Skinned(Node mesh, Entity entity, Skeleton3D skeleton, ResourceHandle<Skin> skin) => _skinned.Add((mesh, entity, skeleton, skin));
 
         public void Animator(AnimationPlayer player, Entity entity)
@@ -706,7 +830,7 @@ public static class NodeSceneConverter
         {
             if (_done.Contains(node))
                 return;
-            visible &= node switch { Node3D spatial => spatial.Visible, CanvasItem item => item.Visible, _ => true };
+            visible &= node switch { Node3D spatial => spatial.Visible, CanvasItem item => item.Visible, CanvasLayer layer => layer.Visible, _ => true };
             CheckWiring(node);
 
             Entity entity = default;
@@ -724,11 +848,13 @@ public static class NodeSceneConverter
                 CheckProperties(node, entry.Carried);
                 entity = Spawn(node, ref parent);
                 entry.Convert(new NodeConversion(this, node, entity, visible), node);
+                if (node is Node2D flat && !entity.IsNull && !world.Has<DrawOrder>(entity) && OrderOf(flat) is { Sort: not DepthSort.None } order)
+                    world.Add(entity, order); // for what is drawn under it to be sorted with
             }
 
             // As with nodes, what is under one without a place does not move with what is above it.
             foreach (var child in node.Children)
-                Convert(child, node is Node3D or Node2D ? entity : default, visible);
+                Convert(child, node is Node3D or Node2D or CanvasLayer ? entity : default, visible);
         }
 
         // A model stands in the scene as itself, with what the scene changed on it.
@@ -856,6 +982,10 @@ public static class NodeSceneConverter
                     var place = parent.IsNull ? InScene(flat) : flat.Transform;
                     entity = world.Spawn(new LocalTransform2D(place.Origin, place.Rotation, place.Scale, place.Skew));
                     break;
+                case CanvasLayer layer when layer.Transform != Transform2D.Identity:
+                    entity = world.Spawn(new LocalTransform2D(layer.Offset, layer.Rotation, layer.Scale));
+                    parent = default;
+                    break;
                 case AnimationPlayer when !parent.IsNull && !world.Has<Animator>(parent):
                     _entities[node] = parent; // what its clips are of, which is what a game looks for
                     return parent;
@@ -916,7 +1046,7 @@ public static class NodeSceneConverter
                 return;
             foreach (var property in info.Properties)
             {
-                if (!carried.Contains(property.Name) && !s_place.Contains(property.Name) && !property.ValueEquals(node, fresh))
+                if (!carried.Contains(property.Name) && !s_place.Contains(property.Name) && !(node is CanvasItem && s_canvas.Contains(property.Name)) && !property.ValueEquals(node, fresh))
                     Problem(node, $"{property.Name} has no place in a component");
             }
         }
@@ -957,6 +1087,26 @@ public readonly struct NodeConversion
             _work.World.Set(_entity, component);
         else
             _work.World.Add(_entity, component);
+    }
+
+    /// <summary>The colour of a <see cref="CanvasItem"/> and all above it, which entities do not take from each other.</summary>
+    public Color Modulate => _node is CanvasItem item ? NodeSceneConverter.Work.ModulateOf(item) : new Color(1f, 1f, 1f);
+
+    /// <summary>Gives the entity of a <see cref="CanvasItem"/> what is drawn, with its <see cref="DrawOrder"/> and, where it has something to say, its <see cref="CanvasLook"/>.</summary>
+    public void Drawn<T>(T component)
+        where T : unmanaged
+    {
+        if (_node is not CanvasItem item)
+        {
+            Problem($"is not on a canvas, where {typeof(T).Name} is");
+            return;
+        }
+
+        Entity(component);
+        Entity(_work.OrderOf(item));
+        var look = NodeSceneConverter.Work.LookOf(item);
+        if (look.Material != default || look.LightMask != 1 || look.Filter != default || look.Repeat != default)
+            Entity(look);
     }
 
     /// <summary>Says what cannot be converted. The scene is then not written.</summary>

@@ -125,6 +125,7 @@ RenderTestGame game = options.Scene switch
     "particles-2d-draw" => new Particle2DScene(options, Particle2DCheck.Draw),
     "polygon2d-skin" => new Polygon2DSkinScene(options),
     "animated-sprite" => new AnimatedSpriteScene(options),
+    "sprite-order" => new SpriteOrderScene(options),
     "navigation" => new NavigationScene(options),
     "tiles" => new TilesScene(options),
     "tiles-seam" => new TilesScene(options, seam: true),

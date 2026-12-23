@@ -539,6 +539,7 @@ public sealed partial class SceneTree
                 PostUpdateWorld(processTime.DeltaTime);
                 FlushTransformNotifications();
                 RunSchedule(Ecs.Schedule.Extract, processTime.DeltaTime);
+                MoveCanvas(processTime.DeltaTime);
                 GatherLighting();
                 ProcessParticles(processTime.DeltaTime);
             }

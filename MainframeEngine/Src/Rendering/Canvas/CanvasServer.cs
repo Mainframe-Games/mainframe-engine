@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -108,6 +109,7 @@ public sealed class CanvasServer : IFrameServer
         }
 
         _canvasCount = 0;
+        (_entities, _entitiesOf) = (null, null);
         Renderer?.ReleaseSceneTargets();
     }
 
@@ -128,7 +130,8 @@ public sealed class CanvasServer : IFrameServer
     // target, which the viewport's pass samples), then the viewport's pass with everything else.
     private void AppendViewport(CanvasFrame frame, SceneViewport viewport, Vector2 targetSize, SubViewport? sub, Vector4? clear)
     {
-        CullViewport(frame, viewport, targetSize);
+        var entities = sub is null && ReferenceEquals(viewport, _tree.Root) ? EntitiesOf(viewport, targetSize) : null;
+        CullViewport(frame, viewport, targetSize, entities);
         for (var c = 0; c < _canvasCount; c++)
             foreach (var item in _canvasEntries[c].Items)
                 if (item.ClipComposite && item.Item is CanvasGroup emptied)
@@ -165,18 +168,37 @@ public sealed class CanvasServer : IFrameServer
         }
 
         frame.BeginPass(sub, targetSize, clear);
-        var post = sub is null && frame.Post.Enabled;
         for (var c = 0; c < _canvasCount; c++)
         {
             var entry = _canvasEntries[c];
-            if (post && entry.Layer > frame.Post.MaxLayer)
-                frame.MarkPostSplit(); // canvases are in layer order: from here on, nothing is post-processed
+            AppendEntityLayers(frame, entities, entry.Layer, viewport.StretchTransform);
+            EnterLayer(frame, sub, entry.Layer);
+            var lights = entry.Lights.Count > 0 ? entry.Lights : null;
             _groupItems.Clear();
             foreach (var item in entry.Items)
-                if (item.ClipGroup is null || item.ClipComposite)
-                    _groupItems.Add(item);
-            frame.Append(_groupItems, entry.Modulate, entry.Transform, entry.Transform.AffineInverse(), entry.Lights.Count > 0 ? entry.Lights : null, entry.LightBase);
+            {
+                if (item.ClipGroup is not null && !item.ClipComposite)
+                    continue;
+                if (entities is not null && entities.TryPeek(out var layer, out var z) && layer == entry.Layer && z < item.Z)
+                {
+                    Flush();
+                    entities.Append(frame, entry.Layer, item.Z, entry.Modulate, entry.Transform, lights, entry.LightBase);
+                }
+
+                _groupItems.Add(item);
+            }
+
+            Flush();
+            entities?.Append(frame, entry.Layer, int.MaxValue, entry.Modulate, entry.Transform, lights, entry.LightBase);
+
+            void Flush()
+            {
+                frame.Append(_groupItems, entry.Modulate, entry.Transform, entry.Transform.AffineInverse(), lights, entry.LightBase);
+                _groupItems.Clear();
+            }
         }
+
+        AppendEntityLayers(frame, entities, int.MaxValue, viewport.StretchTransform);
 
         if (sub is not null || viewport.ViewCamera is null)
         {
@@ -195,6 +217,46 @@ public sealed class CanvasServer : IFrameServer
         _groupsDone.Clear();
     }
 
+    // Canvases are in layer order: from the first above it on, nothing is post-processed.
+    private static void EnterLayer(CanvasFrame frame, SubViewport? sub, int layer)
+    {
+        if (sub is null && frame.Post.Enabled && layer > frame.Post.MaxLayer)
+            frame.MarkPostSplit();
+    }
+
+    private EntityCanvas? _entities;
+    private World? _entitiesOf;
+
+    // What the entities show, culled and in order; null for nothing.
+    private EntityCanvas? EntitiesOf(SceneViewport viewport, Vector2 targetSize)
+    {
+        var world = _tree.WorldOrNull;
+        if (!ReferenceEquals(world, _entitiesOf))
+            (_entitiesOf, _entities) = (world, world is null ? null : new EntityCanvas(world));
+        if (_entities is null)
+            return null;
+        var stretch = viewport.StretchTransform;
+        _entities.Gather(stretch * viewport.RootCanvas.Transform, stretch, DrawnArea(viewport, targetSize));
+        return _entities.Count > 0 ? _entities : null;
+    }
+
+    // The entities on layers below one, which no canvas of nodes has.
+    private static void AppendEntityLayers(CanvasFrame frame, EntityCanvas? entities, int below, in Transform2D stretch)
+    {
+        while (entities is not null && entities.TryPeek(out var layer, out _) && layer < below)
+        {
+            EnterLayer(frame, null, layer);
+            entities.Append(frame, layer, int.MaxValue, Vector4.One, stretch, null, 0);
+        }
+    }
+
+    // The whole target, or the letterboxed rect of the content scale (canvas units × stretch).
+    private static Rect2 DrawnArea(SceneViewport viewport, Vector2 targetSize)
+    {
+        var scale = viewport.ContentScaleResult;
+        return scale.RenderSize.X > 0 ? new Rect2(scale.Margin, scale.RenderSize) : new Rect2(Vector2.Zero, targetSize);
+    }
+
     // One canvas's culled items, kept until every pass of the frame is built (pooled: no per-frame allocation).
     private sealed class CanvasEntry
     {
@@ -211,12 +273,10 @@ public sealed class CanvasServer : IFrameServer
     private readonly List<CulledCanvasItem> _groupItems = new(64);
     private readonly HashSet<CanvasItem> _groupsDone = new(ReferenceEqualityComparer.Instance);
 
-    private void CullViewport(CanvasFrame frame, SceneViewport viewport, Vector2 targetSize)
+    private void CullViewport(CanvasFrame frame, SceneViewport viewport, Vector2 targetSize, EntityCanvas? entities)
     {
         _canvasCount = 0;
-        // The drawn area: the whole target, or the letterboxed rect of the content scale (canvas units × stretch).
-        var scale = viewport.ContentScaleResult;
-        var clip = scale.RenderSize.X > 0 ? new Rect2(scale.Margin, scale.RenderSize) : new Rect2(Vector2.Zero, targetSize);
+        var clip = DrawnArea(viewport, targetSize);
         var stretch = viewport.StretchTransform;
 
         // Canvases by layer; the root canvas is layer 0 and draws before layers of equal number.
@@ -235,12 +295,13 @@ public sealed class CanvasServer : IFrameServer
         for (var i = 0; i < _canvases.Count; i++)
         {
             var canvas = _canvases[i].Canvas;
-            if (canvas.RootCount == 0)
+            var shared = entities is not null && entities.Any(_canvases[i].Layer); // entities are tinted and lit with what is on the canvas
+            if (canvas.RootCount == 0 && !shared)
                 continue;
             var transform = stretch * canvas.Transform;
             _culled.Clear();
             _culler.Cull(canvas, transform, clip, _culled);
-            if (_culled.Count == 0)
+            if (_culled.Count == 0 && !shared)
                 continue;
             var lightBase = frame.Lights.Count;
             var lights = CollectLights(frame, canvas, transform, clip);

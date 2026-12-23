@@ -262,7 +262,8 @@ struct with references, a tag, a type a system cannot take).
 
 Resources are one value per world for data that belongs to no entity: `world.SetResource(value)`,
 `world.Resource<T>()` (by reference), `world.HasResource<T>()`. A system that needs a resource the world does not have
-throws when its schedule runs, naming the resource. Resources may be classes; components may not.
+throws when its schedule runs, naming the resource. Resources may be classes; components may not. The engine sets some itself, such as
+`InputState` and [`CanvasView`](../2d/sprites-of-entities.md#camera).
 
 Hand-written systems subclass `EcsSystem` (`Name`, `Schedule`, `Describe(SystemAccess)`, optional `Bind(World)`,
 `Execute(ChunkView)`) and are added with `schedules.Add`. `Describe` must declare everything `Execute` touches: the
