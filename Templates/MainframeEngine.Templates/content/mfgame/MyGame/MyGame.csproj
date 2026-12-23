@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The game's code: node and resource types used by its scenes. The editor loads this assembly to edit them. -->
+  <!-- The game's code: its components, systems and level. -->
 
 <!--#if (UsePackage) -->
   <ItemGroup>
-    <!-- The engine, its source generator ([Export]/[Signal]/[Replicated] registration), natives and content. -->
+    <!-- The engine, its source generator ([System] methods), natives and content. -->
     <PackageReference Include="MainframeEngine" Version="$(MainframeEngineVersion)" />
   </ItemGroup>
 <!--#else -->
   <ItemGroup>
     <ProjectReference Include="$(MainframeEnginePath)/MainframeEngine/MainframeEngine.csproj" />
-    <!-- Registers [Export]/[Signal]/[Replicated] members so scenes can save and load this assembly's types. -->
+    <!-- Turns [System] methods into systems (AddSystems). -->
     <ProjectReference Include="$(MainframeEnginePath)/MainframeEngine.Generators/MainframeEngine.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
