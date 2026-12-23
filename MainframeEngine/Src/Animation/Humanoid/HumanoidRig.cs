@@ -113,8 +113,10 @@ public sealed class HumanoidRig
         {
             var index = lookup.Get(bone) is { } name ? joints.Find(name) : -1;
             _rigIndex[(int)bone] = index;
-            if (index >= 0)
-                _canonicalOf[index] = bone;
+            if (index < 0)
+                continue;
+            _canonicalOf[index] = bone;
+            MappedBones |= 1UL << (int)bone;
         }
 
         foreach (var required in new[]
@@ -360,7 +362,13 @@ public sealed class HumanoidRig
     }
 
     /// <summary>Reads the rig's current pose into <paramref name="into"/> (unmapped canonical bones read as zero). Allocates nothing.</summary>
-    public void ReadPose(HumanoidPose into)
+    public void ReadPose(HumanoidPose into) => ReadPose(into, ulong.MaxValue);
+
+    /// <summary>The canonical bones this rig has, a bit each.</summary>
+    internal ulong MappedBones { get; }
+
+    /// <summary><see cref="ReadPose(HumanoidPose)"/> for the bones in the mask <paramref name="bones"/>; what the others get is undefined.</summary>
+    internal void ReadPose(HumanoidPose into, ulong bones)
     {
         ArgumentNullException.ThrowIfNull(into);
         var rigGlobal = _rigGlobal;
@@ -386,7 +394,7 @@ public sealed class HumanoidRig
             }
 
             global[b] = Quaternion.Normalize(_cInverse * rigGlobal[index] * Quaternion.Conjugate(_k[b]));
-            if (bone == HumanoidBone.Hips)
+            if (bone == HumanoidBone.Hips || (bones & (1UL << b)) == 0)
                 continue;
             into[bone] = JointAnglesOf(bone, Quaternion.Conjugate(parentGlobal) * global[b]);
         }
@@ -456,6 +464,21 @@ public sealed class HumanoidRig
         var (t, a, f) = Decompose(canonicalLocal, HumanoidBones.GetAxis(bone, JointComponent.Twist),
             HumanoidBones.GetAxis(bone, JointComponent.Abduct), HumanoidBones.GetAxis(bone, JointComponent.Flex));
         return new JointAngles(f, a, t);
+    }
+
+    /// <summary>The flex of <see cref="JointAnglesOf"/> alone.</summary>
+    internal static float FlexOf(HumanoidBone bone, Quaternion canonicalLocal)
+    {
+        var first = HumanoidBones.GetAxis(bone, JointComponent.Twist);
+        var second = HumanoidBones.GetAxis(bone, JointComponent.Abduct);
+        var third = HumanoidBones.GetAxis(bone, JointComponent.Flex);
+        // The turned second and third axes seen along the first, as in Decompose.
+        var along = Vector3.Transform(first, Quaternion.Conjugate(Quaternion.Normalize(canonicalLocal)));
+        var (x, y) = (Vector3.Dot(along, first), Vector3.Dot(along, second));
+        if (x * x + y * y < 2e-6f)
+            return JointAnglesOf(bone, canonicalLocal).Flex;
+        var sign = Vector3.Dot(first, Vector3.Cross(second, third)) < 0f ? -1f : 1f;
+        return sign * MathF.Atan2(-y, x) * (180f / MathF.PI);
     }
 
     /// <summary>The hips' canonical global rotation: intrinsic yaw (turn left), pitch (lean forward), roll (lean left).</summary>
