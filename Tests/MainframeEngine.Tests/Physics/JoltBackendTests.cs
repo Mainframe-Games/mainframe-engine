@@ -11,6 +11,28 @@ public sealed class Physics3DQueryJoltTests() : Physics3DQueryTests(jolt: true);
 /// <summary><see cref="PhysicsEdgeCaseTests"/> on Jolt.</summary>
 public sealed class PhysicsEdgeCaseJoltTests() : PhysicsEdgeCaseTests(jolt: true);
 
+/// <summary><see cref="Joints3DTests"/> on Jolt.</summary>
+public sealed class Joints3DJoltTests() : Joints3DTests(jolt: true);
+
+/// <summary><see cref="JointBreakTests"/> on Jolt.</summary>
+public sealed class JointBreakJoltTests() : JointBreakTests(jolt: true);
+
+/// <summary><see cref="Ragdoll3DTests"/> on Jolt.</summary>
+public sealed class Ragdoll3DJoltTests() : Ragdoll3DTests(jolt: true);
+
+/// <summary><see cref="RagdollDriveTests"/> on Jolt.</summary>
+public sealed class RagdollDriveJoltTests() : RagdollDriveTests(jolt: true);
+
+/// <summary><see cref="RagdollDriveAllocationTests"/> on Jolt.</summary>
+[Collection(nameof(SerialAllocationGates))]
+public sealed class RagdollDriveAllocationJoltTests() : RagdollDriveAllocationTests(jolt: true);
+
+/// <summary><see cref="PoseDriveTests"/> on Jolt.</summary>
+public sealed class PoseDriveJoltTests() : PoseDriveTests(jolt: true);
+
+/// <summary><see cref="ActiveRagdollTests"/> on Jolt.</summary>
+public sealed class ActiveRagdollJoltTests() : ActiveRagdollTests(jolt: true);
+
 /// <summary>What is particular to <see cref="JoltBackend3D"/>: how shapes become Jolt shapes, and that threads change nothing.</summary>
 public sealed class JoltBackendTests : IDisposable
 {

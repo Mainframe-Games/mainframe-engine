@@ -10,9 +10,9 @@ namespace MainframeEngine;
 
 /// <summary>
 /// <see cref="PhysicsBackend3D"/> on Jitter2: one Jitter2 <c>World</c>. A body's record is its <c>Tag</c>, and the record
-/// holds the body and its shapes. Joints still reach the <see cref="World"/> themselves (<c>PhysicsSpace3D.Joints.cs</c>).
+/// holds the body and its shapes.
 /// </summary>
-internal sealed class JitterBackend3D : PhysicsBackend3D
+internal sealed partial class JitterBackend3D : PhysicsBackend3D
 {
     private readonly World _world;
     private readonly bool _multiThreaded;
@@ -37,9 +37,6 @@ internal sealed class JitterBackend3D : PhysicsBackend3D
         };
         _world.NarrowPhaseFilter = new SphereContactFilter(_world, _world.NarrowPhaseFilter);
     }
-
-    /// <summary>The Jitter2 world, for the joints' constraints.</summary>
-    public World World => _world;
 
     public override Vector3 Gravity
     {

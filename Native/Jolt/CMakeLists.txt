@@ -6,7 +6,7 @@
 # x64 needs SSE4.2 and no more. -DMF_JOLT_ASSERTS=ON turns Jolt's asserts on, for finding a bug.
 cmake_minimum_required(VERSION 3.25)
 
-project(mfjolt VERSION 0.2 LANGUAGES C CXX)
+project(mfjolt VERSION 0.3 LANGUAGES C CXX)
 
 if(PROJECT_IS_TOP_LEVEL)
 	include(CTest)
@@ -49,7 +49,7 @@ else()
 	target_link_libraries(mfjolt_jolt PUBLIC Threads::Threads)
 endif()
 
-add_library(mfjolt SHARED include/mfjolt.h shim/job_system.h shim/job_system.cpp shim/mfjolt.cpp shim/queries.cpp shim/world.h shim/world.cpp)
+add_library(mfjolt SHARED include/mfjolt.h shim/job_system.h shim/job_system.cpp shim/joints.h shim/joints.cpp shim/mfjolt.cpp shim/queries.cpp shim/world.h shim/world.cpp)
 target_include_directories(mfjolt PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_definitions(mfjolt PRIVATE MFJOLT_BUILDING)
 target_link_libraries(mfjolt PRIVATE mfjolt_jolt)
