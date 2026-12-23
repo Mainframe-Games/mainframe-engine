@@ -123,6 +123,7 @@ internal sealed unsafe class InstanceWriter(JobScheduler? jobs = null) : IJobChu
     private PlacedInstance[] _placed = [];
     private SingleInstance[] _singles = [];
     private uint _frame;
+    private Vector3 _origin;
     private MeshInstanceData* _target;
     private MeshInstanceData* _previous;
 
@@ -142,11 +143,12 @@ internal sealed unsafe class InstanceWriter(JobScheduler? jobs = null) : IJobChu
 
     /// <summary>
     /// Writes the added runs to <paramref name="target"/>, and their matrices of the frame before <paramref name="frame"/> to
-    /// <paramref name="previous"/> unless that is null.
+    /// <paramref name="previous"/> unless that is null, both relative to <paramref name="origin"/>.
     /// </summary>
-    public void Write(RenderRows rows, PlacedInstance[] placed, SingleInstance[] singles, uint frame, MeshInstanceData* target, MeshInstanceData* previous)
+    public void Write(RenderRows rows, PlacedInstance[] placed, SingleInstance[] singles, uint frame, MeshInstanceData* target, MeshInstanceData* previous,
+        Vector3 origin = default)
     {
-        (_rows, _placed, _singles, _frame) = (rows, placed, singles, frame);
+        (_rows, _placed, _singles, _frame, _origin) = (rows, placed, singles, frame, origin);
         _target = target;
         _previous = previous;
         var chunks = (_count + ChunkInstances - 1) / ChunkInstances;
@@ -193,16 +195,17 @@ internal sealed unsafe class InstanceWriter(JobScheduler? jobs = null) : IJobChu
     private void Write(ReadOnlySpan<PlacedInstance> placed, MeshInstanceData* target)
     {
         var rows = _rows;
+        var origin = _origin;
         foreach (ref readonly var instance in placed)
         {
             if (instance.Row >= 0)
             {
-                *target++ = new MeshInstanceData(rows.Model(instance.Row), rows.Instance(instance.Row).ObjectId, instance.DecalMask);
+                *target++ = new MeshInstanceData(rows.Model(instance.Row), origin, rows.Instance(instance.Row).ObjectId, instance.DecalMask);
             }
             else
             {
                 ref readonly var single = ref _singles[~instance.Row];
-                *target++ = new MeshInstanceData(single.Model, single.ObjectId, instance.DecalMask);
+                *target++ = new MeshInstanceData(single.Model, origin, single.ObjectId, instance.DecalMask);
             }
         }
     }
@@ -210,16 +213,17 @@ internal sealed unsafe class InstanceWriter(JobScheduler? jobs = null) : IJobChu
     private void WritePrevious(ReadOnlySpan<PlacedInstance> placed, MeshInstanceData* target)
     {
         var rows = _rows;
+        var origin = _origin;
         foreach (ref readonly var instance in placed)
         {
             if (instance.Row >= 0)
             {
-                *target++ = new MeshInstanceData(rows.Previous(instance.Row, _frame), rows.Instance(instance.Row).ObjectId);
+                *target++ = new MeshInstanceData(rows.Previous(instance.Row, _frame), origin, rows.Instance(instance.Row).ObjectId);
             }
             else
             {
                 ref readonly var single = ref _singles[~instance.Row];
-                *target++ = new MeshInstanceData(single.Previous, single.ObjectId);
+                *target++ = new MeshInstanceData(single.Previous, origin, single.ObjectId);
             }
         }
     }

@@ -17,6 +17,13 @@ bool lexLess(float3 u, float3 v)
     return u.x != v.x ? u.x < v.x : (u.y != v.y ? u.y < v.y : u.z < v.z);
 }
 
+struct Push
+{
+    float4 origin; // xyz = the render origin, which the vertices are not relative to
+};
+
+[[vk::push_constant]] ConstantBuffer<Push> push;
+
 struct VsOut
 {
     float4 position : SV_Position;
@@ -36,8 +43,8 @@ VsOut main([[vk::location(0)]] float3 inPosition,
     // (lavapipe) turn into stray fragments. Both ends of a line run the same arithmetic on the same ordered
     // segment p → q, so they agree on the clipped span (and on rejecting it).
     bool first = lexLess(inPosition, inOther);
-    float4 p = mul(float4(first ? inPosition : inOther, 1.0), frame.viewProjection);
-    float4 q = mul(float4(first ? inOther : inPosition, 1.0), frame.viewProjection);
+    float4 p = mul(float4((first ? inPosition : inOther) - push.origin.xyz, 1.0), frame.viewProjection);
+    float4 q = mul(float4((first ? inOther : inPosition) - push.origin.xyz, 1.0), frame.viewProjection);
     float t0 = 0.0, t1 = 1.0;
     clipPlane(kGuardBand * p.w + p.x, kGuardBand * q.w + q.x, t0, t1);
     clipPlane(kGuardBand * p.w - p.x, kGuardBand * q.w - q.x, t0, t1);

@@ -54,6 +54,9 @@ public sealed class World3D
         }
     }
 
+    /// <summary>What this frame's positions on the GPU are relative to, in the nodes' coordinates; the render server moves it.</summary>
+    internal Vector3 RenderOrigin { get; set; }
+
     /// <summary>How often an <see cref="OriginCell"/> of any world changed.</summary>
     internal static int OriginChanges { get; private set; }
 

@@ -53,6 +53,7 @@ internal sealed class ShadowPlanner
     private ShadowAtlasAllocator? _allocator;
 
     private readonly int[] _cubeLightIndex = new int[ShaderLimits.MaxShadowPoint];
+    private Vector3 _origin; // the render origin the results are relative to
     private int _primaryIndex = -1;
 
     // Staggered cascades (ADR 0167): what each cascade layer holds, and the settings it was rendered with.
@@ -204,11 +205,23 @@ internal sealed class ShadowPlanner
     /// <summary>
     /// Plans the frame's shadows for <paramref name="lights"/> seen by <paramref name="camera"/> (null: directional
     /// lights cover a fixed sphere around the origin). <paramref name="casterBounds"/> (world space, may be empty)
-    /// lets cascades pull their near plane back just far enough to include every caster.
+    /// lets cascades pull their near plane back just far enough to include every caster. All in the world's coordinates; the
+    /// results are relative to <paramref name="origin"/> (<see cref="RenderOrigin"/>), and so is the arithmetic, which stays precise.
     /// </summary>
-    public void Plan(LightEnvironment lights, ICamera? camera, in Aabb casterBounds)
+    public void Plan(LightEnvironment lights, ICamera? camera, in Aabb casterBounds, Vector3 origin = default)
     {
         ArgumentNullException.ThrowIfNull(lights);
+        if (_origin != origin)
+        {
+            _origin = origin;
+            InvalidateCache(); // the kept maps' matrices are relative to the old one
+        }
+
+        PlanFrame(lights, camera, casterBounds.IsEmpty ? casterBounds : new Aabb(casterBounds.Min - origin, casterBounds.Max - origin));
+    }
+
+    private void PlanFrame(LightEnvironment lights, ICamera? camera, in Aabb casterBounds)
+    {
         Uniforms = default;
         PassCount = 0;
         CascadeCount = 0;
@@ -297,7 +310,7 @@ internal sealed class ShadowPlanner
                     LightIndex = i,
                     Slot = cube,
                     Face = face,
-                    ViewProjection = ShadowMath.CubeFaceMatrix(light.Position, face, light.Range),
+                    ViewProjection = ShadowMath.CubeFaceMatrix(light.Position - _origin, face, light.Range),
                     Size = resolution,
                     LightPosition = light.Position,
                     LightRange = light.Range,
@@ -355,13 +368,13 @@ internal sealed class ShadowPlanner
         return string.Join("; ", parts);
     }
 
-    private static bool TryGetView(ICamera camera, out Matrix4x4 projection, out Matrix4x4 inverseView, out float near, out float far)
+    private bool TryGetView(ICamera camera, out Matrix4x4 projection, out Matrix4x4 inverseView, out float near, out float far)
     {
         projection = camera.ProjectionMatrix;
         (near, far) = FrameData.ClipPlanes(projection);
         if (projection.M34 == 0f) // orthographic: the near plane may be at (or behind) the camera
             near = Math.Max(near, 1e-3f);
-        var ok = Matrix4x4.Invert(camera.ViewMatrix, out inverseView) && Matrix4x4.Invert(projection, out _) &&
+        var ok = Matrix4x4.Invert(RenderOrigin.View(camera.ViewMatrix, camera.Position, _origin), out inverseView) && Matrix4x4.Invert(projection, out _) &&
                  float.IsFinite(near) && float.IsFinite(far) && near > 0f && far > near;
         return ok;
     }
@@ -698,7 +711,7 @@ internal sealed class ShadowPlanner
         else
         {
             var light = lights.SpotLights[index];
-            viewProjection = ShadowMath.SpotLightMatrix(light.Position, light.Direction, light.OuterConeAngle, light.Range);
+            viewProjection = ShadowMath.SpotLightMatrix(light.Position - _origin, light.Direction, light.OuterConeAngle, light.Range);
             parameters = new Vector4(ShadowMath.SpotTexelPerDistance(light.OuterConeAngle, tile.Size), 1f, light.ShadowBias, light.ShadowNormalBias);
             position = light.Position;
             range = light.Range;
@@ -728,7 +741,12 @@ internal sealed class ShadowPlanner
     private void AddPass(ShadowPass pass)
     {
         var index = PassCount++;
-        _passes[index] = pass with { Index = index, Frustum = new Frustum(pass.ViewProjection) };
+        _passes[index] = pass with
+        {
+            Index = index,
+            Origin = _origin,
+            Frustum = new Frustum(RenderOrigin.Rebase(pass.ViewProjection, _origin, Vector3.Zero)),
+        };
     }
 
     /// <summary>

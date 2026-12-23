@@ -222,6 +222,9 @@ internal sealed class MeshViewDraws
     /// <summary>The view's camera when it was prepared: foliage casters test per-instance visibility ranges against it (ADR 0172).</summary>
     public Vector3 CameraPosition;
 
+    /// <summary>What the view's instances are written relative to.</summary>
+    public Vector3 Origin;
+
     /// <summary>This frame's shadow draws: runs of culled casters per pass (<see cref="PassRuns"/>).</summary>
     public ShadowCasterRun[] ShadowRuns = new ShadowCasterRun[64];
     public int ShadowRunCount;
@@ -666,7 +669,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             return gpu;
         }
 
-        return gpu.Update(multimesh, model, mesh.Bounds, node.ObjectId, CurrentFrame >> 16) ? gpu : null;
+        var origin = node.GetWorld3D()?.RenderOrigin ?? default;
+        return gpu.Update(multimesh, model, mesh.Bounds, node.ObjectId, CurrentFrame >> 16, origin) ? gpu : null;
     }
 
     /// <summary>The render server's compute scheduler: GPU instance sources' buffers are created on it.</summary>
@@ -1098,6 +1102,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var frustum = new Frustum(viewMatrix * camera.ProjectionMatrix);
         var cameraPosition = camera.Position;
         view.CameraPosition = cameraPosition;
+        view.Origin = world.RenderOrigin;
         // Camera forward in world space: -Z of the view matrix's rotation (row-vector convention: its third column).
         var forward = -new Vector3(viewMatrix.M13, viewMatrix.M23, viewMatrix.M33);
         // G6.4: pixels per mesh unit at distance 1 (perspective) for the level-of-detail selection.
@@ -1147,7 +1152,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         view.Casters.Sort();
         if (decals.Count > 0)
         {
-            decals.Upload(_ctx);
+            decals.Upload(_ctx, view.Origin);
             if (!_decalSelections.Contains(decals))
                 _decalSelections.Add(decals);
         }
@@ -1599,7 +1604,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         fixed (MeshInstanceData* data = _instances.Allocate(view.Prepassed ? count * 2 : count, out var buffer, out var first))
         {
-            _instanceWriter.Write(view.Rows, view.Instances, view.Singles, (uint)_ctx.FrameNumber, data, view.Prepassed ? data + count : null);
+            _instanceWriter.Write(view.Rows, view.Instances, view.Singles, (uint)_ctx.FrameNumber, data, view.Prepassed ? data + count : null, view.Origin);
             view.InstanceBuffer = buffer;
             view.FirstInstance = first;
         }
@@ -2020,7 +2025,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             ref var item = ref casters[_visibleCasters[v]];
             if (item.Instances is null)
             {
-                data[written] = new MeshInstanceData(item.Model, item.Node.ObjectId);
+                data[written] = new MeshInstanceData(item.Model, view.Origin, item.Node.ObjectId);
                 if (v > 0 && SameCaster(ref casters[_visibleCasters[v - 1]], ref item))
                 {
                     view.ShadowRuns[view.ShadowRunCount - 1].InstanceCount++;
@@ -2078,7 +2083,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var vk = _ctx.Vk;
         var zero = 0ul;
         var point = pass.IsPoint;
-        var lightPosRange = new Vector4(pass.LightPosition, pass.LightRange);
+        var lightPosRange = new Vector4(pass.LightPosition - pass.Origin, pass.LightRange);
         if (point)
             vk.CmdPushConstants(cb, _shadows.ShadowPointLayout, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, 64, 16, &lightPosRange);
 
@@ -2096,7 +2101,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             {
                 // The casters' set 0 is the light matrix: the wind and time come as push constants (offset 0, unused by
                 // the instanced casters, whose model matrices are per instance).
-                var wind = new FoliageCasterWind(view.Environment, _ctx.Frame.Time, view.CameraPosition, pass);
+                var wind = new FoliageCasterWind(view.Environment, _ctx.Frame.Time, view.CameraPosition - view.Origin, pass);
                 vk.CmdPushConstants(cb, point ? _shadows.ShadowPointLayout : _shadows.Shadow2DLayout,
                     point ? ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit : ShaderStageFlags.VertexBit, 0,
                     (uint)sizeof(FoliageCasterWind), &wind);

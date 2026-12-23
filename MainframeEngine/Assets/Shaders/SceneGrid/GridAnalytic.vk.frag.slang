@@ -11,6 +11,7 @@
 struct Push
 {
     float4 params; // x = pixel scale, y = plane height, z = base cell size, w = unused
+    float4 origin; // the render origin: xy = its X and Z, zw = the same modulo 1000 cells
 };
 
 [[vk::push_constant]] ConstantBuffer<Push> push;
@@ -38,10 +39,10 @@ float lines(float2 pos, float2 footprint, float cell, float width)
     return max(cover.x, cover.y);
 }
 
-// Coverage of one line through 0 (an axis): `value` is the world distance across it.
-float axisLine(float value, float width)
+// Coverage of one line through 0 (an axis): `value` is the world distance across it, `footprint` its change per pixel.
+float axisLine(float value, float footprint, float width)
 {
-    float deriv = max(fwidth(value), 1e-6);
+    float deriv = max(footprint, 1e-6);
     return saturate(width * 0.5 + 0.5 - abs(value) / deriv);
 }
 
@@ -62,10 +63,9 @@ FsOut main([[vk::location(0)]] float3 world, float4 fragCoord : SV_Position)
 {
     float scale = push.params.x;
     float baseCell = push.params.z;
-    float2 pos = world.xz;
 
     // Level of detail from the screen footprint (world units per pixel) of the plane here.
-    float2 footprint = fwidth(pos);
+    float2 footprint = fwidth(world.xz);
     float perPixel = max(length(footprint) * 0.7071, 1e-6);
     float lod = max(0.0, log10(perPixel * kMinSpacing * scale / baseCell));
     float level = floor(lod);
@@ -73,6 +73,10 @@ FsOut main([[vk::location(0)]] float3 world, float4 fragCoord : SV_Position)
     float cellA = baseCell * pow(10.0, level); // minor
     float cellB = cellA * 10.0;                 // major (minor at the next level)
     float cellC = cellB * 10.0;                 // major at the next level
+
+    // `world` is relative to the render origin and the lines are not. Their pattern repeats every cellC, so near lines take
+    // the small remainder of the origin, which keeps their position precise far from the world's origin.
+    float2 pos = world.xz + (level < 2.0 ? push.origin.zw : push.origin.xy);
 
     float a = lines(pos, footprint, cellA, kMinorWidth * scale) * (1.0 - fade);
     float b = lines(pos, footprint, cellB, lerp(kMajorWidth, kMinorWidth, fade) * scale);
@@ -85,8 +89,8 @@ FsOut main([[vk::location(0)]] float3 world, float4 fragCoord : SV_Position)
     if (top.a > color.a)
         color = top;
 
-    float ax = axisLine(pos.y, kAxisWidth * scale); // the X axis runs along z = 0
-    float az = axisLine(pos.x, kAxisWidth * scale);
+    float ax = axisLine(world.z + push.origin.y, footprint.y, kAxisWidth * scale); // the X axis runs along z = 0
+    float az = axisLine(world.x + push.origin.x, footprint.x, kAxisWidth * scale);
     if (ax * kAxisX.a > color.a)
         color = float4(kAxisX.rgb, ax * kAxisX.a);
     if (az * kAxisZ.a > color.a)

@@ -227,18 +227,19 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
         var off = 0ul;
         vk.CmdBindVertexBuffers(cb, 0, 1, &vb, &off);
 
+        var relative = RenderOrigin.Model(model, _vkCtx.Frame.Origin);
         if (point)
         {
             // Point shadow push constant: mat4 model (64) + vec4 lightPosRange (16) = 80 bytes
             var push = stackalloc float[20];
-            *(Matrix4x4*)push = model;
-            push[16] = lightPos.X; push[17] = lightPos.Y; push[18] = lightPos.Z; push[19] = lightRange;
+            *(Matrix4x4*)push = relative;
+            var light = lightPos - _vkCtx.Frame.Origin;
+            push[16] = light.X; push[17] = light.Y; push[18] = light.Z; push[19] = lightRange;
             vk.CmdPushConstants(cb, layout, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, 0, 80, push);
         }
         else
         {
-            var m = model;
-            vk.CmdPushConstants(cb, layout, ShaderStageFlags.VertexBit, 0, 64, &m);
+            vk.CmdPushConstants(cb, layout, ShaderStageFlags.VertexBit, 0, 64, &relative);
         }
 
         DrawBatches(vk, cb, layout, ShadowTexSetIndex, _preparedVertexCount);
@@ -310,7 +311,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
         frame.Bind(cb, _pipelineLayout, _shadowDescriptors);
 
         // Push model matrix + world-space normal
-        var push = new PushConstant { Model = model, WorldNormal = new Vector4(worldNormal, 0f) };
+        var push = new PushConstant { Model = RenderOrigin.Model(model, frame.Origin), WorldNormal = new Vector4(worldNormal, 0f) };
         vk.CmdPushConstants(cb, _pipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(PushConstant), &push);
 
         // Draw each texture batch, binding the texture descriptor set per batch

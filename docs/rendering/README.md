@@ -13,6 +13,7 @@ expects: particles, reflections, clouds, level of detail, decals and texture str
 | [GPU resources](gpu-resources.md) | Memory allocation, buffers, images, uploads and deferred deletion |
 | [Materials and meshes](materials-and-meshes.md) | Meshes, `StandardMaterial3D`, textures, batching and model import |
 | [Render world](render-world.md) | What the renderer keeps of every mesh instance, and how nodes report changes |
+| [Render origin](render-origin.md) | What GPU positions are relative to, so that worlds can be any size |
 | [Lighting](lighting.md) | Directional, point and spot lights, light clusters, light probes, fog and the day and night cycle |
 | [Shadow system](shadow-system.md) | Cascades, the shadow atlas and point-light cube shadows |
 | [Sky](sky.md) | The procedural and physical sky, panoramas and image-based lighting |

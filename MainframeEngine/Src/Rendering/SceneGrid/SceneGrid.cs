@@ -90,6 +90,8 @@ public abstract class SceneGrid : IDisposable
         var offset = 0ul;
         vk.CmdBindVertexBuffers(cb, 0, 1, &vb, &offset);
         ctx.Frame.Bind(cb, _pipelineLayout);
+        var origin = new Vector4(ctx.Frame.Origin, 0f);
+        vk.CmdPushConstants(cb, _pipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(Vector4), &origin);
         vk.CmdDraw(cb, _vertexCount, 1, 0, 0);
     }
 

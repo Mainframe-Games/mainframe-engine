@@ -5,6 +5,7 @@
 struct Push
 {
     float4 params; // x = pixel scale (line widths are in points), y = plane height, z = base cell size, w = unused
+    float4 origin; // the render origin: xy = its X and Z, zw = the same modulo 1000 cells
 };
 
 [[vk::push_constant]] ConstantBuffer<Push> push;

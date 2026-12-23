@@ -162,6 +162,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     private CullLens _lens;
     private Frustum _passFrustum;
     private Vector3 _lightPosition;
+    private Vector3 _origin; // of the instances PlaceCasters writes
     private float _lightRange;
     private byte _passMask;
     private Aabb[]? _sliceBounds;
@@ -254,6 +255,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         _lens = lens;
         _passFrustum = pass.Frustum;
         _lightPosition = pass.LightPosition;
+        _origin = pass.Origin;
         _lightRange = pass.LightRange;
         _passMask = pass.Coarse ? MeshRenderer.CoarsePasses : MeshRenderer.FinePasses;
         _sliceBounds = sliceBounds;
@@ -731,6 +733,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         var groups = slice.Groups;
         var rows = Rows;
         foreach (ref readonly var seen in slice.Seen.AsSpan(0, slice.SeenCount))
-            target[groups[seen.Group].Next++] = new MeshInstanceData(rows.Model(seen.Row), rows.Instance(seen.Row).ObjectId);
+            target[groups[seen.Group].Next++] = new MeshInstanceData(rows.Model(seen.Row), _origin, rows.Instance(seen.Row).ObjectId);
     }
 }

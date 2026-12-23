@@ -396,6 +396,7 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         var records = _records.Allocate(count, out var recordBuffer, out var firstRecord);
         var glyphs = _glyphs.Allocate(glyphCount, out var glyphBuffer, out var firstGlyph);
         var invExposure = exposure > 1e-6f ? 1f / exposure : 1f;
+        var origin = _ctx.Frame.Origin;
         var runCount = 0;
         var written = 0;
         for (var k = 0; k < count; k++)
@@ -415,11 +416,11 @@ internal sealed unsafe class Text3DRenderer : IDisposable
 
             records[k] = new Text3DLabelRecord
             {
-                Model = _models[n],
+                Model = RenderOrigin.Model(_models[n], origin),
                 Color = Linear(label.Modulate, scale),
                 OutlineColor = Linear(label.OutlineModulate, scale),
                 ObjectId = label.ObjectId,
-                PreviousModel = previous,
+                PreviousModel = RenderOrigin.Model(previous, origin),
             };
 
             var depthTest = !label.NoDepthTest;
