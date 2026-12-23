@@ -144,6 +144,27 @@ Shared player properties: `Stream`, `Bus` (Master), `VolumeDb`, `PitchScale` (re
 to its end (not on `Stop`, stealing, layout changes, a streamed file failing to decode, or for loops). Players stop when they leave the tree and
 preload their stream when they enter it.
 
+### Emitters as entities
+
+An entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) sounds with an `AudioEmitter3D` and a `LocalTransform`, or their `…2D` twins
+([ADR 0338](../../memory/decisions/0338-audio-emitters-and-countdowns.md)):
+
+```csharp
+var crackle = ResourceHandle.Of(ResourceLoader.Load<AudioStream>("Assets/Audio/fire.mfres"));
+world.Spawn(new LocalTransform(place), new AudioEmitter3D(crackle) { Bus = "SFX", Loop = true, UnitSize = 2f, MaxDistance = 40f });
+
+world.Get<AudioEmitter3D>(bell).Play();            // from the start, also while it plays
+world.Get<AudioEmitter3D>(bell).Playing = false;   // stops
+```
+
+- **Settings and defaults** are the player nodes', and both go through the same maths (`VoiceSpace`). `CustomAttenuationCurve` is only on the
+  node. An emitter plays one sound at a time; for sounds that overlap there is `PlayOneShot`.
+- **`Playing`** starts and stops the sound, and is true from the constructor on. The server clears it when the sound has ended or lost its voice,
+  which takes the place of `Finished`.
+- **The `AudioServer`** goes through the emitters once a frame, so there is no system to add. Emitters that are silent cost a look at their row.
+- The sound stops with its entity. A copy of one that plays starts its own. Emitters hold while the tree is paused.
+- The listener is a node: the current `AudioListener3D`, or the active camera.
+
 ## Streams and resources
 
 `AudioStream` (resource) holds `File` (project path or `aud_` UID), `LoadMode`, `Loop`, `LoopStart`, `LoopEnd`
@@ -349,6 +370,7 @@ Games play music authored in the editor's song editor as sections, layers, param
   enqueue + drain ≈ 0.25 µs; spatial math for 32 emitters ≈ 0.25 µs; `AudioServer` frame for 32 moving positional
   voices ≈ 2.2 µs; mixing a 10 ms block of 32 voices ≈ 59 µs (≈0.6 % of one core); one adaptive-music instance's
   frame ≈ 0.4 µs and a 10 ms block of 16 music lanes ≈ 42 µs. All 0 B.
+- `AudioEmitterTests` holds the same for entities whose sounds start, move and end.
 - Adaptive music has its own gate (`AdaptiveMusicAllocationTests`: transitions, stingers, misses, pause), and the
   `showcase` scene plays an `AdaptiveMusicPlayer` too.
 
