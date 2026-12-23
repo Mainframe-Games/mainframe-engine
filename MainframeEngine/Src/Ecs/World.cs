@@ -86,6 +86,15 @@ public sealed unsafe partial class World : IDisposable
     internal int IndexCount => _recordCount;
 
     /// <summary>
+    /// The change tick before the last physics step wrote what it moved; 0 without bodies. Chunks whose <see cref="BodyVelocity3D"/> is newer
+    /// have some that are between two steps, <see cref="StepFraction"/> of the way.
+    /// </summary>
+    internal uint BodiesMovedSince { get; set; }
+
+    /// <summary>How far the frame is from the step before to the last one, from 0 to 1.</summary>
+    internal float StepFraction { get; set; } = 1f;
+
+    /// <summary>
     /// Works out the <see cref="GlobalTransform"/>s from the <see cref="LocalTransform"/>s that changed, parents before
     /// children, on the job workers (docs/engine/transforms.md#propagation). <see cref="Schedules"/> does this at the end of
     /// <see cref="Schedule.PostUpdate"/>; call it yourself in a world without schedules. Refused while a query is iterated.

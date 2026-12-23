@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -131,10 +132,7 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
                 return Vector3.Zero;
         }
 
-        var offset = point - CurrentPosition;
-        var angle = angular.Length() * delta;
-        var turned = angle > 1e-9f ? Vector3.Transform(offset, Quaternion.CreateFromAxisAngle(Vector3.Normalize(angular), angle)) : offset;
-        return turned - offset + linear * delta;
+        return JoltBackend3D.Displacement(point - CurrentPosition, linear, angular, delta);
     }
 
     internal static bool RotationsEqual(Quaternion a, Quaternion b) => MathF.Abs(Quaternion.Dot(a, b)) > 1f - 1e-9f;
@@ -273,8 +271,8 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
     public World3D World3D => Viewport.World3D;
 
-    /// <summary>Collision objects in the space.</summary>
-    public int ObjectCount => _records.Count;
+    /// <summary>Collision objects in the space, bodies of entities included.</summary>
+    public int ObjectCount => _records.Count + (Entities?.Count ?? 0);
 
     /// <summary>Bodies currently awake (simulated).</summary>
     public int ActiveBodyCount => _backend.ActiveBodyCount;
@@ -293,6 +291,27 @@ public sealed partial class PhysicsSpace3D : IDisposable
     public PhysicsDirectSpaceState3D DirectSpaceState => World3D.DirectSpaceState;
 
     internal JoltBackend3D Backend => _backend;
+
+    /// <summary>The bodies of the tree's entities; null in a space without any.</summary>
+    internal EntityBodies3D? Entities { get; private set; }
+
+    /// <summary>The space takes the <see cref="Body3D"/>s of <paramref name="world"/> from the next step on.</summary>
+    internal void AddEntities(World world) => Entities ??= new EntityBodies3D(world, this);
+
+    /// <summary>
+    /// Pushes an entity's dynamic body once, now, by <paramref name="impulse"/> (N·s) at a point of the world, or at its centre of mass; its
+    /// <see cref="BodyVelocity3D"/> changes with it. False when it has none in this space yet: a body is made in the first fixed step.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="impulse">In N·s.</param>
+    /// <param name="position">Where, in the world; null for its centre of mass.</param>
+    public bool ApplyImpulse(Entity entity, Vector3 impulse, Vector3? position = null) => Entities?.ApplyImpulse(entity, impulse, position) ?? false;
+
+    /// <summary>As <see cref="ApplyImpulse"/>, with a force (N) that acts during the next step.</summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="force">In N.</param>
+    /// <param name="position">Where, in the world; null for its centre of mass.</param>
+    public bool ApplyForce(Entity entity, Vector3 force, Vector3? position = null) => Entities?.ApplyForce(entity, force, position) ?? false;
 
     // ------------------------------------------------------------------------------------------------------------
     // Objects
@@ -774,7 +793,9 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
         Flush(stepping: true);
         PreStep(delta);
+        Entities?.Push(delta);
         _backend.Step(delta);
+        Entities?.WriteBack();
 
         _step++;
         PostStep();
@@ -1000,52 +1021,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
 
 
     // ------------------------------------------------------------------------------------------------------------
-    // Character queries
-    // ------------------------------------------------------------------------------------------------------------
-
-    /// <summary>
-    /// Sweeps every shape of <paramref name="record"/> from the given pose along <paramref name="motion"/>; the closest
-    /// hit wins. A body already touching is hit at fraction 0, with its surface normal where one can be found.
-    /// </summary>
-    internal bool CastBody(BodyRecord3D record, Vector3 position, Quaternion rotation, Vector3 motion, out BodyCastHit3D hit)
-    {
-        hit = default;
-        if (!record.HasBody || motion.LengthSquared() < 1e-14f)
-            return false;
-        FlushForQuery();
-        return _backend.CastBody(record, position, rotation, motion, out hit);
-    }
-
-    /// <summary>
-    /// Recovery: pushes <paramref name="position"/> out of everything the body's shapes penetrate or come closer to than
-    /// <paramref name="margin"/>, leaving <paramref name="margin"/> clearance. Everything within the margin counts as a
-    /// contact (that is how a resting character stays "on the floor"). Returns how many contacts were found (written to
-    /// <paramref name="contacts"/>, up to its length).
-    /// </summary>
-    internal int RecoverBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, Span<CharacterContact3D> contacts,
-        out bool pushed)
-    {
-        pushed = false;
-        if (!record.HasBody)
-            return 0;
-        FlushForQuery();
-        return _backend.RecoverBody(record, ref position, rotation, margin, contacts, out pushed);
-    }
-
-    /// <summary>
-    /// Moves a character body that a cast left a little short of <paramref name="collider"/> onto the safe margin
-    /// (ADR 0128); gaps larger than <paramref name="maxGap"/> beyond the margin are left alone. Returns true if the body
-    /// moved.
-    /// </summary>
-    internal bool SettleBody(BodyRecord3D record, ref Vector3 position, Quaternion rotation, float margin, CollisionObject3D collider, float maxGap)
-    {
-        if (!record.HasBody || collider.Record is not { HasBody: true, Removed: false } other)
-            return false;
-        FlushForQuery();
-        return _backend.SettleBody(record, ref position, rotation, margin, other, maxGap);
-    }
-
-    // ------------------------------------------------------------------------------------------------------------
     // Debug draw
     // ------------------------------------------------------------------------------------------------------------
 
@@ -1079,6 +1054,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
                     shape.DrawDebug(lines, owner.GlobalTransform, color);
         }
 
+        Entities?.DrawDebug(lines, StaticColor, DynamicColor, SleepingColor, KinematicColor);
         DrawJointsDebug(lines);
     }
 

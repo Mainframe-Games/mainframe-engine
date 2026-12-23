@@ -31,6 +31,9 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
     /// <summary>Draw the joints (ADR 0211) even while <see cref="DebugDrawEnabled"/> is off; on, it draws them anyway.</summary>
     public bool DebugDrawJoints { get; set; }
 
+    /// <summary>The tree whose ECS world's bodies are in the space of its root; the tree sets it once it has a world.</summary>
+    internal SceneTree? Tree { get; set; }
+
     /// <summary>The spaces created so far (one per world with physics objects).</summary>
     public IReadOnlyList<PhysicsSpace3D> Spaces => _spaceList;
 
@@ -52,10 +55,12 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
 
     internal JointRecord3D AddJoint(Joint3D node) => SpaceOf(node).AddJoint(node);
 
-    private PhysicsSpace3D SpaceOf(Node3D node)
+    private PhysicsSpace3D SpaceOf(Node3D node) =>
+        SpaceOf(node.GetViewport() ?? throw new InvalidOperationException($"'{node.Name}' is not inside a viewport."));
+
+    private PhysicsSpace3D SpaceOf(SceneViewport viewport)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var viewport = node.GetViewport() ?? throw new InvalidOperationException($"'{node.Name}' is not inside a viewport.");
         if (!_spaces.TryGetValue(viewport.World3D, out var space))
         {
             space = new PhysicsSpace3D(viewport, Settings);
@@ -83,6 +88,10 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
 
     public void FixedStep(float delta)
     {
+        // Entities have no viewport: they are in the space of the tree's root, with its nodes.
+        if (Tree?.WorldOrNull is { } entities && Tree.Root.World3D.PhysicsSpace?.Entities is null && EntityBodies3D.AnyIn(entities))
+            SpaceOf(Tree.Root).AddEntities(entities);
+
         // Several worlds step one at a time.
         for (var i = 0; i < _spaceList.Count; i++)
         {
@@ -124,6 +133,7 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
         if (_disposed)
             return;
         _disposed = true;
+        Tree = null;
         foreach (var space in _spaceList)
             space.Dispose();
         _spaceList.Clear();

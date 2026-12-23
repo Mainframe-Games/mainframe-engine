@@ -115,6 +115,71 @@ A body with several `CollisionShape3D` children, or one away from its origin, is
 radius of 0, [ADR 0343](../../memory/decisions/0343-3d-physics-on-jolt.md)).
 In 2D the transform is applied to the geometry before it is handed to Box2D.
 
+## Bodies of entities
+
+Entities of the tree's [ECS world](../engine/ecs.md) can have bodies too, in 3D ([ADR 0348](../../memory/decisions/0348-bodies-of-entities.md)). They are in the space of the
+tree's root, together with the nodes' bodies, and the two touch each other.
+
+```csharp
+var cube = new BoxShape3D();                        // one resource for all of them
+var crate = tree.World.Spawn(new LocalTransform(place), default(GlobalTransform),
+    new Body3D(mass: 20f), new Collider3D(cube), default(BodyVelocity3D));
+var ground = tree.World.Spawn(LocalTransform.Identity, new Body3D(BodyMode.Static), new Collider3D(terrainShape));
+
+[System(Schedule.FixedUpdate)]
+static void Wind(ref BodyVelocity3D velocity, in Body3D body, Res<ScheduleTime> time) =>
+    velocity.Linear += new Vector3(2f, 0f, 0f) * time.Value.Delta;
+```
+
+| Component | What |
+|---|---|
+| `Body3D` | Mode (`Static`, `Kinematic`, `Dynamic`), mass, damping, gravity scale, friction, bounce, layer and mask, locked axes, `Continuous`, `CanSleep` |
+| `Collider3D` | A `Shape3D`, with an offset and a rotation. Its size follows the scale of the entity |
+| `BodyVelocity3D` | Linear and angular velocity, and `Sleeping`. Optional; without it a body is not drawn smoothly between steps |
+
+- **Writing.** Write a component and the next fixed step takes it up. A new `LocalTransform` puts a dynamic or static body there; a kinematic one moves there within the step
+  and pushes what is in the way. A kinematic body whose transform is left alone moves by its velocity. Move kinematic bodies in `FixedUpdate`.
+- **Reading.** After the step, `LocalTransform` and `BodyVelocity3D` are the body's. `GlobalTransform` is between the last two steps, for drawing.
+- **Attached bodies.** With a `Parent`, a body goes where its parent goes, a dynamic one too: a crate in a hand. Remove the `Parent`, and set the
+  `LocalTransform` to where it is in the world, to let it fall. A body that only got its parent this frame is in the simulation from the next one on.
+- **Queries.** `RayHit3D.Entity` and `ShapeCastHit3D.Entity` name the entity; `Collider` is null then. `IntersectShape` also fills a `List<Entity>`. `RayCast` and `ShapeCast`
+  take an entity to skip. They see entities as of the last step.
+- **Pushes.** `PhysicsSpace3D.ApplyImpulse` and `ApplyForce` take an entity, from the main thread. A system changes the velocity instead.
+- **Shapes.** After changing a property of a shared shape resource, write the `Collider3D` of the entities that use it.
+- **Cells.** An entity with a [`WorldCell`](../engine/transforms.md#cells) has its body where the cell is. The simulation is single precision, so all bodies of one space should
+  be within some kilometres of `World3D.OriginCell`.
+
+### Characters of entities
+
+With a `Character3D`, an entity moves with collision response, by the rules and defaults of [`CharacterBody3D`](#characterbody-moveandslide): both run the same code
+(`CharacterMover3D`).
+
+```csharp
+var capsule = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f };
+var guard = tree.World.Spawn(new LocalTransform(place), default(GlobalTransform), new Body3D(BodyMode.Kinematic), new Collider3D(capsule));
+tree.World.Add(guard, default(BodyVelocity3D));
+tree.World.Add(guard, new Character3D { MaxStepHeight = 0.3f });
+
+[System(Schedule.FixedUpdate)]
+static void Walk(ref BodyVelocity3D velocity, in Character3D character, in Orders orders, Res<ScheduleTime> time)
+{
+    var fall = character.OnFloor && orders.Jump ? 5f : velocity.Linear.Y - 9.81f * time.Value.Delta;
+    velocity.Linear = new Vector3(orders.Direction.X * 3f, fall, orders.Direction.Y * 3f);
+}
+```
+
+There is no call to move it. The step after `FixedUpdate` moves every character by its velocity, on all cores, then lets its body follow in the simulation. Afterwards
+the velocity has lost what went into a surface, and `OnFloor`, `OnWall`, `OnCeiling`, `FloorNormal`, `Floor` and `PlatformVelocity` say what it touched. Each character sees the
+others where they were after the last step, so the result does not depend on their order. A `LocalTransform` written by the game is a jump to that place.
+
+A character stands on and is carried by bodies of both nodes and entities. A `CharacterBody3D` is carried by entities too.
+
+### Cost and limits
+
+What they cost: only bodies that were awake, and chunks that somebody wrote, are looked at (`Step1kEntityBodies3D`, `Step50kStillEntityBodies3D`, `Walk1kCharacterEntities`).
+
+Not there yet: areas and contact signals do not report them, joints do not take them, and characters do not list each hit, as `GetSlideCollision` does.
+
 ## Servers and spaces
 
 ```mermaid
