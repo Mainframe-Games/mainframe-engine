@@ -42,11 +42,11 @@ A `ReflectionProbe` captures once when it appears and again on `Update()`; `Capt
 `LightProbes` draws a bake and does not make one: a `LightProbeVolume` bakes, relights and re-bakes. A world uses one set of light probes, a visible
 volume of a node first.
 
-The baker reads nodes only, so lights and meshes that are entities are not in a bake yet.
+The baker reads nodes only, so lights and [meshes](render-world.md#entities) that are entities are not in a bake yet.
 
 ## Tests
 
-`EntityLightingTests` in the unit tests; in the render tests, a test of the same name compares five scenes with their nodes turned into entities. Any render
+`EntityLightingTests` in the unit tests; in the render tests, a test of the same name compares scenes with their nodes, meshes included, turned into entities. Any render
 test runs that way, against its own golden:
 
 ```bash

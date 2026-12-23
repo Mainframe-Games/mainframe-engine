@@ -2,7 +2,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
-/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the lights, decals and probes of its scene as entities (#371), for a picture to compare with the nodes'.</summary>
+/// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the meshes, lights, decals and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.</summary>
 internal sealed class EntityTwins
 {
     public const string Variable = "RENDER_ENTITIES";
@@ -10,7 +10,7 @@ internal sealed class EntityTwins
     public static bool Wanted { get; } = System.Environment.GetEnvironmentVariable(Variable) == "1";
 
     private readonly SceneTree _tree;
-    private readonly List<(Node3D Node, Entity Entity, System.Numerics.Vector3 At)> _twins = [];
+    private readonly List<(Node3D Node, Entity Entity, Node3D? Parent, Transform3D At)> _twins = [];
 
     public EntityTwins(SceneTree tree)
     {
@@ -20,10 +20,15 @@ internal sealed class EntityTwins
         foreach (var node in nodes)
         {
             var world = tree.World;
-            var place = new LocalTransform(node.GlobalPosition, System.Numerics.Quaternion.CreateFromRotationMatrix(node.ModelMatrix));
+            var place = PlaceOf(node.GlobalTransform);
             Entity entity = default;
             switch (node)
             {
+                case MeshInstance3D mesh:
+                    entity = world.Spawn(place, default(GlobalTransform), MeshInstance.From(mesh));
+                    if (mesh.VisibilityRangeBegin > 0f || mesh.VisibilityRangeEnd > 0f)
+                        world.Add(entity, VisibilityRange.From(mesh));
+                    break;
                 case DirectionalLight3D sun:
                     entity = world.Spawn(place, DirectionalLightSource.From(sun));
                     break;
@@ -49,7 +54,7 @@ internal sealed class EntityTwins
                     break;
             }
 
-            _twins.Add((node, entity, node.Position));
+            _twins.Add((node, entity, node.Parent as Node3D, node.GlobalTransform));
             node.Parent!.RemoveChild(node); // the scene may still hold it
         }
 
@@ -57,23 +62,30 @@ internal sealed class EntityTwins
             throw new InvalidOperationException($"{Variable}: the scene has nothing to replace.");
     }
 
-    /// <summary>Moves the entities by as much as the scene has moved the nodes.</summary>
+    /// <summary>Moves the entities as the scene has moved the nodes.</summary>
     public void Follow()
     {
         foreach (ref var twin in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_twins))
         {
-            if (twin.Node.Position == twin.At)
+            var at = twin.Parent is { } parent ? parent.GlobalTransform * twin.Node.Transform : twin.Node.Transform;
+            if (at == twin.At)
                 continue;
-            _tree.World.Get<LocalTransform>(twin.Entity).Translation += twin.Node.Position - twin.At;
-            twin.At = twin.Node.Position;
+            twin.At = at;
+            _tree.World.Set(twin.Entity, PlaceOf(at));
         }
+    }
+
+    private static LocalTransform PlaceOf(in Transform3D transform)
+    {
+        transform.Decompose(out var position, out var rotation, out var scale);
+        return new LocalTransform(position, rotation, scale);
     }
 
     private static void Collect(Node node, List<Node3D> into)
     {
         foreach (var child in node.Children)
             Collect(child, into);
-        if (node is Light3D or Decal or ReflectionProbe3D or LightProbeVolume && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Light3D or Decal or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: { IsSkinned: false }, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
     }
 }

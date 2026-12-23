@@ -37,11 +37,14 @@ internal enum RenderInstanceFlags : ushort
     Fades = 128,
 }
 
-/// <summary>Which node a render entity stands for, and the mesh its columns were read from.</summary>
+/// <summary>Which node or entity an instance stands for, and the mesh its columns were read from.</summary>
 internal struct RenderInstance
 {
-    /// <summary>The node's place in <see cref="RenderWorld.NodeAt"/>.</summary>
+    /// <summary>The node's place in <see cref="RenderWorld.NodeAt"/>; for an entity's, the complement of its place in <see cref="EntityMeshes"/>.</summary>
     public int Node;
+
+    /// <summary>It stands for an entity, and there is no node to ask.</summary>
+    public readonly bool IsEntity => Node < 0;
 
     /// <summary>The mesh's place in the renderer's table of meshes.</summary>
     public int Mesh;
@@ -100,8 +103,8 @@ internal struct RenderRange
 }
 
 /// <summary>
-/// The render side of a <see cref="World3D"/>'s <see cref="GeometryInstance3D"/>s (#361, docs/rendering/render-world.md): one entity
-/// per node, with what culling needs in columns. Nodes report changes with <see cref="MarkDirty"/>;
+/// The render side of a <see cref="World3D"/>'s <see cref="GeometryInstance3D"/>s and <see cref="MeshInstance"/>s (#361, docs/rendering/render-world.md):
+/// one entity for each, with what culling needs in columns. Nodes report changes with <see cref="MarkDirty"/>;
 /// <c>MeshRenderer.Extract</c> copies the changed ones once per frame, so an unchanged node costs a few bytes read
 /// from its chunk and is not touched itself.
 /// </summary>
@@ -165,6 +168,25 @@ internal sealed partial class RenderWorld
         MarkDirty(node);
     }
 
+    /// <summary>Adds the instance of an entity, not drawn yet. <see cref="EntityMeshes"/> keeps it up to date.</summary>
+    /// <param name="slot">Its place there.</param>
+    /// <param name="objectId">What the ID pass writes.</param>
+    public Entity AddEntity(int slot, uint objectId)
+    {
+        Version++;
+        RowVersion++;
+        return _entities.Spawn(new RenderInstance { Node = ~slot, ObjectId = objectId }, default(RenderModel), default(RenderPreviousModel), default(RenderBounds), default(RenderRange));
+    }
+
+    public void RemoveEntity(Entity instance)
+    {
+        if (_entities.GroupOf(instance) is { } area)
+            Leave(area);
+        _entities.Despawn(instance);
+        Version++;
+        RowVersion++;
+    }
+
     public void Remove(GeometryInstance3D node)
     {
         var index = _entities.Read<RenderInstance>(node.RenderEntity).Node;
@@ -221,10 +243,12 @@ internal sealed partial class RenderWorld
     public void FinishDirty() => _taken.Clear();
 
     /// <summary>The node's row, to change.</summary>
-    public ref RenderInstance Instance(GeometryInstance3D node)
+    public ref RenderInstance Instance(GeometryInstance3D node) => ref Instance(node.RenderEntity);
+
+    public ref RenderInstance Instance(Entity instance)
     {
         Version++;
-        return ref _entities.Get<RenderInstance>(node.RenderEntity);
+        return ref _entities.Get<RenderInstance>(instance);
     }
 
     /// <summary>The node's place in <see cref="NodeAt"/>.</summary>
@@ -236,14 +260,42 @@ internal sealed partial class RenderWorld
     /// </summary>
     public void Write(GeometryInstance3D node, in Matrix4x4 model, in Aabb bounds, in RenderRange range, uint frame, bool moves)
     {
-        ref var current = ref _entities.Get<RenderModel>(node.RenderEntity).Value;
-        ref var movedFrame = ref _entities.Get<RenderInstance>(node.RenderEntity).MovedFrame;
+        if (Write(node.RenderEntity, model, bounds, range, frame, moves))
+            _strays.Add(node.RenderEntity);
+    }
+
+    /// <summary>
+    /// The same for any instance. Threads may write different ones at a time: true asks for it to be passed to <see cref="AddStrays"/>, and after
+    /// all of them comes <see cref="OnWritten"/>.
+    /// </summary>
+    public bool Write(Entity instance, in Matrix4x4 model, in Aabb bounds, in RenderRange range, uint frame, bool moves)
+    {
+        // Looked up once for all columns: this runs for every instance that moves.
+        var chunk = _entities.Locate(instance, out var row);
+        ref var current = ref Column<RenderModel>(chunk, row).Value;
+        ref var movedFrame = ref Column<RenderInstance>(chunk, row).MovedFrame;
         if (!moves || movedFrame != frame) // read twice in a frame: the first time saw last frame's matrix
-            _entities.Get<RenderPreviousModel>(node.RenderEntity).Value = moves ? current : model;
+            Column<RenderPreviousModel>(chunk, row).Value = moves ? current : model;
         movedFrame = frame;
         current = model;
-        _entities.Get<RenderBounds>(node.RenderEntity).World = bounds;
-        _entities.Get<RenderRange>(node.RenderEntity) = range;
-        CheckArea(node.RenderEntity, bounds);
+        Column<RenderBounds>(chunk, row).World = bounds;
+        Column<RenderRange>(chunk, row) = range;
+        return !IsInArea(chunk.Archetype.IsGroup ? chunk.Archetype.Group : null, bounds);
     }
+
+    // Marks the column changed, as World.Get does.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private unsafe ref T Column<T>(Chunk chunk, int row)
+        where T : unmanaged
+    {
+        var column = chunk.Archetype.ColumnOf(ComponentType<T>.Id);
+        chunk.Ticks[column] = _entities.ChangeTick;
+        return ref ((T*)(chunk.Data + chunk.Offsets[column]))[row];
+    }
+
+    /// <summary>Lists instances that are outside their area.</summary>
+    public void AddStrays(List<Entity> strays) => _strays.AddRange(strays);
+
+    /// <summary>Instances were written without a node.</summary>
+    public void OnWritten() => Version++;
 }
