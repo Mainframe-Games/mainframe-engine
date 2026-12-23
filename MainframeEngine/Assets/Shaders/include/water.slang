@@ -48,16 +48,24 @@ float3 waterTap(float2 uv, float2 duvdx, float2 duvdy)
 // The far layer's rotation (36.87°): its ripples never line up with the near layer's.
 static const float2x2 kFarRotation = float2x2(0.8, -0.6, 0.6, 0.8);
 
+// renderOriginUv of a texture turned by kFarRotation (frame.slang: patterns fixed to the world).
+float2 waterFarOrigin(float repeats)
+{
+    return float2(renderOriginTurns(kFarRotation[0] * repeats), renderOriginTurns(kFarRotation[1] * repeats));
+}
+
 // Ripple normal in tangent space (+Y = towards −Z in world XZ): two scales of the normal map, each advected along the
 // flow in two phases (Vlachos, "Water Flow in Portal 2"), whiteout-blended.
 float3 waterRipples(float2 xz, float2 dx, float2 dy, float2 off0, float2 off1, float w0, float w1)
 {
     float near = waterInvScaleNear();
     float far = waterInvScaleFar();
-    float3 n0 = waterTap((xz - off0) * near, dx * near, dy * near) * w0 +
-                waterTap((xz - off1) * near, dx * near, dy * near) * w1;
-    float2 f0 = mul(kFarRotation, xz - off0 * 0.5) * far;
-    float2 f1 = mul(kFarRotation, xz - off1 * 0.5) * far;
+    float2 nearOrigin = renderOriginUv(near);
+    float2 farOrigin = waterFarOrigin(far);
+    float3 n0 = waterTap((xz - off0) * near + nearOrigin, dx * near, dy * near) * w0 +
+                waterTap((xz - off1) * near + nearOrigin, dx * near, dy * near) * w1;
+    float2 f0 = mul(kFarRotation, xz - off0 * 0.5) * far + farOrigin;
+    float2 f1 = mul(kFarRotation, xz - off1 * 0.5) * far + farOrigin;
     float2 fdx = mul(kFarRotation, dx) * far;
     float2 fdy = mul(kFarRotation, dy) * far;
     float3 n1 = waterTap(f0, fdx, fdy) * w0 + waterTap(f1, fdx, fdy) * w1;
@@ -69,11 +77,12 @@ float3 waterRipples(float2 xz, float2 dx, float2 dy, float2 off0, float2 off1, f
 
 // One ripple layer lookup: plain, or hex-tiled (WaterMaterial3D.AntiTiling, include/hex_tiling.slang). The map's +Y
 // points towards −v, so a lookup rotated by θ in UV turns its normal back by +θ in the map's frame.
-float3 waterTapTiled(float2 uv, float2 duvdx, float2 duvdy, bool hex)
+// `origin` and `fraction`: the render origin's UV, whole and modulo 1 (hexTiling).
+float3 waterTapTiled(float2 uv, float2 duvdx, float2 duvdy, bool hex, float2 origin, float2 fraction)
 {
     if (!hex)
-        return waterTap(uv, duvdx, duvdy);
-    HexTiling h = hexTiling(uv);
+        return waterTap(uv + fraction, duvdx, duvdy);
+    HexTiling h = hexTiling(uv, origin, fraction);
     float3 weights = hexWeights(h, float3(1.0));
     float3 n = float3(0.0);
     for (int k = 0; k < 3; k++)
@@ -103,8 +112,12 @@ float3 waterRipplesOcean(float2 xz, float2 dx, float2 dy, WaterFlow fl, float fo
     // A layer faded out is not sampled (far away, the hex-tiled taps are most of the surface's cost).
     float3 n0 = float3(0.0, 0.0, 1.0);
     if (aNear > 0.0)
-        n0 = waterTapTiled((xz - fl.off0) * near, dx * near, dy * near, hex) * fl.w0 +
-             waterTapTiled((xz - fl.off1) * near, dx * near, dy * near, hex) * fl.w1;
+    {
+        float2 origin = frame.renderOrigin.xz * near;
+        float2 fraction = renderOriginUv(near);
+        n0 = waterTapTiled((xz - fl.off0) * near, dx * near, dy * near, hex, origin, fraction) * fl.w0 +
+             waterTapTiled((xz - fl.off1) * near, dx * near, dy * near, hex, origin, fraction) * fl.w1;
+    }
     float3 n1 = float3(0.0, 0.0, 1.0);
     if (aFar > 0.0)
     {
@@ -112,7 +125,9 @@ float3 waterRipplesOcean(float2 xz, float2 dx, float2 dy, WaterFlow fl, float fo
         float2 f1 = mul(kFarRotation, xz - fl.off1 * 0.5) * far;
         float2 fdx = mul(kFarRotation, dx) * far;
         float2 fdy = mul(kFarRotation, dy) * far;
-        n1 = waterTapTiled(f0, fdx, fdy, hex) * fl.w0 + waterTapTiled(f1, fdx, fdy, hex) * fl.w1;
+        float2 origin = mul(kFarRotation, frame.renderOrigin.xz) * far;
+        float2 fraction = waterFarOrigin(far);
+        n1 = waterTapTiled(f0, fdx, fdy, hex, origin, fraction) * fl.w0 + waterTapTiled(f1, fdx, fdy, hex, origin, fraction) * fl.w1;
         n1.xy = mul(n1.xy, kFarRotation);
     }
 
@@ -232,7 +247,7 @@ WaterFlow waterFlow(float2 vertexFlow, float2 xz)
 {
     float cycle = waterFlowCycle();
     float2 flow = vertexFlow * waterFlowScale() + frame.wind.xz * (frame.wind.w * waterWindDrift());
-    float t = frame.clip.z / cycle + waterNoise(xz * 0.35);
+    float t = frame.clip.z / cycle + waterNoise(originToWorldXZ(xz) * 0.35);
     float p0 = frac(t);
     float p1 = frac(t + 0.5);
     WaterFlow f;
@@ -326,8 +341,9 @@ float waterFoamFromMask(float mask, float foamTexture, float foam0, float foam1,
 float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, float2 dy, WaterFlow f)
 {
     float invFoam = waterInvFoamScale();
-    float foam0 = albedoTexture.SampleGrad(materialSampler, (xz - f.off0) * invFoam, dx * invFoam, dy * invFoam).r;
-    float foam1 = albedoTexture.SampleGrad(materialSampler, (xz - f.off1) * invFoam, dx * invFoam, dy * invFoam).r;
+    float2 foamOrigin = renderOriginUv(invFoam);
+    float foam0 = albedoTexture.SampleGrad(materialSampler, (xz - f.off0) * invFoam + foamOrigin, dx * invFoam, dy * invFoam).r;
+    float foam1 = albedoTexture.SampleGrad(materialSampler, (xz - f.off1) * invFoam + foamOrigin, dx * invFoam, dy * invFoam).r;
     float foamTexture = foam0 * f.w0 + foam1 * f.w1;
     float shoreDistance = waterShoreFoam();
     float shore = shoreDistance > 0.0 ? 1.0 - saturate(column / shoreDistance) : 0.0;

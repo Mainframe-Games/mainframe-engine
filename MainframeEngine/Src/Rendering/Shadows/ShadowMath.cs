@@ -129,16 +129,27 @@ public static class ShadowMath
     /// </summary>
     /// <param name="texelWorldSize">World size of one shadow-map texel: 2·h / resolution, h = r·resolution / (resolution − 2).</param>
     public static Matrix4x4 SphereLightMatrix(in Matrix4x4 lightRotation, Vector3 worldCenter, float radius, int resolution,
-        float pullback, bool snap, out float texelWorldSize)
+        float pullback, bool snap, out float texelWorldSize) =>
+        SphereLightMatrix(lightRotation, worldCenter, radius, resolution, pullback, snap, default, out texelWorldSize);
+
+    /// <summary>
+    /// The same for a <paramref name="center"/> relative to a render origin (docs/rendering/render-origin.md). The texels stay
+    /// fixed in the world, not to the origin, or every shadow's edge would shift by part of a texel when the origin moves.
+    /// </summary>
+    internal static Matrix4x4 SphereLightMatrix(in Matrix4x4 lightRotation, Vector3 center, float radius, int resolution,
+        float pullback, bool snap, Vector3 origin, out float texelWorldSize)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(radius);
         ArgumentOutOfRangeException.ThrowIfLessThan(resolution, 4);
         // Half-size h with a one-texel margin: h = r + 2h / resolution.
         var half = radius * resolution / (resolution - 2f);
         texelWorldSize = 2f * half / resolution;
-        var center = Vector3.Transform(worldCenter, lightRotation);
+        center = Vector3.Transform(center, lightRotation);
         if (snap)
-            center = SnapToTexel(center, texelWorldSize);
+        {
+            var phase = TexelPhase(origin, lightRotation, texelWorldSize);
+            center = SnapToTexel(center + phase, texelWorldSize) - phase;
+        }
 
         // Light space looks down -Z: the window spans z in [c - h, c + h]; points nearer the light have larger z.
         // CreateOrthographicOffCenter maps view z = -zNear to depth 0 and z = -zFar to depth 1.
@@ -182,6 +193,19 @@ public static class ShadowMath
     {
         var penumbra = (receiverDepth - blockerDepth) * depthRange * tanHalfAngle / MathF.Max(texelWorldSize, 1e-6f);
         return Math.Clamp(penumbra, minTexels, maxTexels);
+    }
+
+    // Where `origin` lies between two texels of the world's grid, along the light's axes. In double: a float has lost it far out.
+    private static Vector3 TexelPhase(Vector3 origin, in Matrix4x4 rotation, float texel)
+    {
+        if (origin == Vector3.Zero)
+            return Vector3.Zero;
+        return new Vector3(
+            Phase((double)origin.X * rotation.M11 + (double)origin.Y * rotation.M21 + (double)origin.Z * rotation.M31, texel),
+            Phase((double)origin.X * rotation.M12 + (double)origin.Y * rotation.M22 + (double)origin.Z * rotation.M32, texel),
+            Phase((double)origin.X * rotation.M13 + (double)origin.Y * rotation.M23 + (double)origin.Z * rotation.M33, texel));
+
+        static float Phase(double value, double texel) => (float)(value - Math.Floor(value / texel) * texel);
     }
 
     /// <summary>Rounds each component down to a multiple of <paramref name="texel"/>.</summary>

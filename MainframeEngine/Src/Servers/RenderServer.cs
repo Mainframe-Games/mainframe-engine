@@ -520,10 +520,16 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// </summary>
     internal bool FollowsCamera { get; set; }
 
+    /// <summary>
+    /// Test hook: the origin of every world, wherever its camera is. A scene is to look the same with one and without, which shows
+    /// what does not subtract it (docs/rendering/render-origin.md#tests).
+    /// </summary>
+    internal Vector3? ForcedOrigin { get; set; }
+
     private void MoveOrigin(World3D world, ICamera? camera)
     {
         if (camera is not null)
-            world.RenderOrigin = FollowsCamera ? RenderOrigin.Follow(world.RenderOrigin, camera.Position) : Vector3.Zero;
+            world.RenderOrigin = ForcedOrigin ?? (FollowsCamera ? RenderOrigin.Follow(world.RenderOrigin, camera.Position) : Vector3.Zero);
     }
 
     /// <summary>

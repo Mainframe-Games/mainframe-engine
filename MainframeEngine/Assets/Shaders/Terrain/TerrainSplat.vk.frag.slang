@@ -98,9 +98,10 @@ LayerTexel fetchLayer(int layer, float2 uv, float2 dx, float2 dy)
 
 // Hex-tiling (include/hex_tiling.slang): three rotated, offset lookups blended by sharpened barycentric weights and
 // the samples' luminance. Normals are rotated back into the UV frame.
-LayerTexel fetchLayerHex(int layer, float2 uv, float2 dx, float2 dy)
+// `origin` and `fraction`: the render origin's UV, whole and modulo 1.
+LayerTexel fetchLayerHex(int layer, float2 uv, float2 dx, float2 dy, float2 origin, float2 fraction)
 {
-    HexTiling h = hexTiling(uv);
+    HexTiling h = hexTiling(uv, origin, fraction);
     LayerTexel texel[3];
     float3 luminance;
     for (int k = 0; k < 3; k++)
@@ -143,7 +144,13 @@ LayerSample sampleProjection(int layer, float3 P, float3 dPdx, float3 dPdy, floa
     float2 uv = float2(dot(P, ua), dot(P, va)) * tiling;
     float2 dx = float2(dot(dPdx, ua), dot(dPdx, va)) * tiling;
     float2 dy = float2(dot(dPdy, ua), dot(dPdy, va)) * tiling;
-    LayerTexel t = hex ? fetchLayerHex(layer, uv, dx, dy) : fetchLayer(layer, uv, dx, dy);
+    // The texture stays with the world, not with the render origin (frame.slang).
+    float2 fraction = float2(renderOriginTurns(ua.xz * tiling), renderOriginTurns(va.xz * tiling));
+    LayerTexel t;
+    if (hex)
+        t = fetchLayerHex(layer, uv, dx, dy, float2(dot(frame.renderOrigin.xyz, ua), dot(frame.renderOrigin.xyz, va)) * tiling, fraction);
+    else
+        t = fetchLayer(layer, uv + fraction, dx, dy);
     return toWorld(t, Ngeo, ua, va, na);
 }
 
@@ -321,7 +328,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 albedo = surface.albedo.rgb * input.inColor.rgb;
     if (macroStrength > 0.0)
     {
-        float2 q = P.xz * splat.slope.z;
+        float2 q = originToWorldXZ(P.xz) * splat.slope.z;
         float noise = valueNoise(q) * 0.65 + valueNoise(q * 3.7 + 17.3) * 0.35;
         float m = (noise - 0.5) * 2.0 * macroStrength;
         albedo *= max(float3(1.0) + m * float3(1.0, 0.9, 0.7), float3(0.0));

@@ -464,6 +464,21 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "PrefabBenchmarks.Level",
+      "MeanNs": 749643.092,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PrefabBenchmarks.Singles",
+      "MeanNs": 1153942.954,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PrefabBenchmarks.Trees",
+      "MeanNs": 1081844.388,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "ProbeRelightBenchmarks.RelightSlice",
       "MeanNs": 569991.775,
       "AllocatedBytes": 0
