@@ -47,6 +47,35 @@ internal static class EntityPlace
         return true;
     }
 
+    /// <summary>
+    /// Where the next propagation will put an entity, from the <see cref="LocalTransform"/>s as they are now, with a body between its last two steps. In the coordinates of
+    /// the <paramref name="cell"/> it finds.
+    /// </summary>
+    public static bool TryNext(World world, Entity entity, out GlobalTransform place, out WorldCell cell)
+    {
+        (place, cell) = (GlobalTransform.Identity, default);
+        if (!world.Has<LocalTransform>(entity))
+            return false;
+        while (world.TryGet<LocalTransform>(entity, out var local))
+        {
+            var attached = world.TryGet<Parent>(entity, out var parent) && !parent.Value.IsNull;
+            if (!attached && world.BodiesMovedSince != 0 && world.TryGet<BodyVelocity3D>(entity, out var velocity) && velocity.Moved)
+                local = velocity.Between(local, world.StepFraction);
+            place = GlobalTransform.From(local) * place;
+            if (attached)
+            {
+                entity = parent.Value;
+                continue;
+            }
+
+            if (world.TryGet<WorldCell>(entity, out var found))
+                cell = found;
+            break;
+        }
+
+        return true;
+    }
+
     /// <summary>From the middle of <paramref name="origin"/> to the middle of the entity's cell.</summary>
     public static Vector3 CellOffset(in ChunkView view, int row, WorldCell origin) =>
         view.Has<WorldCell>() ? view.ReadColumn<WorldCell>()[row].RelativeTo(origin) : Vector3.Zero;
