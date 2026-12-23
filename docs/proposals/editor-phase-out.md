@@ -52,7 +52,8 @@ code-built scenes and `mf-export` cover the loop. Game mode still costs:
 Each app is an `Engine` subclass with an RmlUi UI, like the editor today, in its own repository with the engine as
 its `engine/` submodule (the ADR 0289 layout). Working names: **Mainframe Music** and **Mainframe Video**.
 
-- **Mainframe Music** takes `MainframeEngine.Editor/Src/Music` (~22.5k lines), `Native/PluginHost` (`mfplughost`:
+- **Mainframe Music** (superseded 2026-12-21 by [Studio](studio-package.md), an engine package; this app is not
+  built) takes `MainframeEngine.Editor/Src/Music` (~22.5k lines), `Native/PluginHost` (`mfplughost`:
   VST3, MIDI, Vorbis) and its tests and goldens. It keeps the live link to a running game: watch, parameters,
   stingers, sections and reload after a bake (`EditorLink/MusicLink.cs`, protocol 6).
 - **Mainframe Video** takes `MainframeEngine.Editor/Src/Video` (~8.3k lines), the `MainframeEngine.Video` library
@@ -125,8 +126,9 @@ Phase 5 (engine cleanup):
 ## Task list
 
 - [x] **Phase 1: freeze Game mode** (2026-12-08: [ADR 0291](../../memory/decisions/0291-editor-game-mode-frozen.md), [Making games without the editor](../engine/making-games-without-the-editor.md), the editor repo's notice; the milestone row waits for the state sync).
-- [ ] **Phase 2: Mainframe Music.** New repo, its own shell, Music code and `mfplughost` moved with history, its own
-  release; Music mode removed from the editor.
+- [ ] **Phase 2: Studio.** Replaced (2026-12-21): Music moves into the engine as the opt-in `MainframeEngine.Studio`
+  package instead of a Mainframe Music app, which is never built ([Studio](studio-package.md)); Music mode is removed
+  from the editor when the package ships.
 - [ ] **Phase 3: Mainframe Video.** New repo, its own shell, Video code and `MainframeEngine.Video` moved with history,
   its own release; Video mode removed from the editor.
 - [ ] **Phase 4: delete Game mode.** When Phases 2 and 3 have shipped and the Human checklist's week holds: archive
