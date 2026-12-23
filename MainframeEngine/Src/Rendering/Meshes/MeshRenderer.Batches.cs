@@ -275,9 +275,10 @@ internal sealed unsafe partial class MeshRenderer
             batch.ReportsLod = !draw.Extra && _setTable[batch.Set]!.Mesh.MaxLevels > 1;
         }
 
+        view.Rows.CopyFrom(Culling.Rows);
         var count = Culling.Assign();
         var first = view.Reserve(count);
-        fixed (ViewInstance* instances = view.Instances)
+        fixed (PlacedInstance* instances = view.Instances)
             Culling.PlaceView(instances + first, view.Decals);
         Stats.DecalInstances += Culling.DecalInstances;
         foreach (ref readonly var batch in batches)
@@ -311,16 +312,16 @@ internal sealed unsafe partial class MeshRenderer
             {
                 foreach (var row in Culling.RowsOf(s))
                 {
-                    ref readonly var instance = ref Culling.Read<RenderInstance>(row);
+                    ref readonly var instance = ref Culling.Rows.Instance(row);
                     var node = render.NodeAt(instance.Node);
-                    RequestTextures(node, _meshTable[instance.Mesh]!, node.GpuMaterials, Culling.Read<RenderModel>(row).Value, Culling.Read<RenderBounds>(row).World,
+                    RequestTextures(node, _meshTable[instance.Mesh]!, node.GpuMaterials, Culling.Rows.Model(row), Culling.Rows.Bounds(row),
                         lens.CameraPosition, lens.LodPixelScale, lens.LodPerspective, pass.RequestNear);
                 }
             }
 
             foreach (var (row, colourOnly) in Culling.OneByOne(s))
             {
-                ref readonly var instance = ref Culling.Read<RenderInstance>(row);
+                ref readonly var instance = ref Culling.Rows.Instance(row);
                 var node = render.NodeAt(instance.Node);
                 if ((instance.Flags & RenderInstanceFlags.PerFrame) != 0)
                 {
@@ -328,13 +329,13 @@ internal sealed unsafe partial class MeshRenderer
                     continue;
                 }
 
-                ref readonly var bounds = ref Culling.Read<RenderBounds>(row).World;
-                ref readonly var range = ref Culling.Read<RenderRange>(row);
+                ref readonly var bounds = ref Culling.Rows.Bounds(row);
+                ref readonly var range = ref Culling.Rows.Range(row);
                 var inRange = colourOnly || node.IsInVisibilityRange(lens.CameraPosition, bounds);
                 var fade = inRange && !colourOnly ? node.GetVisibilityFade(lens.CameraPosition, bounds) : new Vector2(1f, 0f);
                 PrepareMaterials(node.GpuMaterials, node.GpuExtraPasses, CurrentFrame);
-                AddInstance(pass, node, _meshTable[instance.Mesh]!, Culling.Read<RenderModel>(row).Value, bounds, null,
-                    (instance.Flags & RenderInstanceFlags.Mirrored) != 0, inRange, fade, range.MaxScale, range.LodBias, casts: !colourOnly);
+                AddInstance(pass, node, _meshTable[instance.Mesh]!, Culling.Rows.Model(row), bounds, null,
+                    (instance.Flags & RenderInstanceFlags.Mirrored) != 0, inRange, fade, range.MaxScale, range.LodBias, casts: !colourOnly, row: row);
             }
         }
 
