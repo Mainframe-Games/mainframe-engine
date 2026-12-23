@@ -53,6 +53,31 @@ public static class NodeSceneConverter
             "LeftUpperArm", "LeftLowerArm", "RightUpperArm", "RightLowerArm", "LookAtWeight", "UseJobs", "FullDetailDistance", "ReducedDetailDistance", "FarDetailDistance",
             "Database", "MatchingStyle", "SearchInterval", "SwitchMargin", "MatchLegs", "MatchLegsStrength");
         Add<BoneAttachment3D>(static (to, node) => to.Entity(new BoneAttachment(node.BoneName)), "BoneName");
+        Add<UiLayer>(static (_, _) => { }, "Layer", "Visible", "ScaleMode", "ReferenceResolution"); // which its documents take
+        Add<UiDocument>(
+            static (to, node) =>
+            {
+                Node? above = node.Parent;
+                while (above is not (null or UiLayer or UiPanel3D))
+                    above = above.Parent;
+                if (above is not UiLayer layer)
+                {
+                    if (above is null) // a panel has been reported
+                        to.Problem("is on no layer");
+                    return;
+                }
+
+                to.Entity(new UiPage(node.Source)
+                {
+                    Layer = layer.Layer,
+                    Visible = layer.Visible && node.Visible,
+                    Modal = node.Modal,
+                    AutoFocus = node.AutoFocus,
+                    ScaleMode = layer.ScaleMode,
+                    ReferenceResolution = layer.ReferenceResolution,
+                });
+            },
+            "Source", "Visible", "Modal", "AutoFocus");
         Add<Camera3D>(
             static (to, node) => to.Entity(CameraView.From(node) with { Priority = node.Current ? 1 : 0 }),
             "Current", "Fov", "Near", "Far", "Attributes", "ShadowQualityLimit");
@@ -767,7 +792,7 @@ public static class NodeSceneConverter
                 case AnimationPlayer when !parent.IsNull && !world.Has<Animator>(parent):
                     _entities[node] = parent; // what its clips are of, which is what a game looks for
                     return parent;
-                case Timer or AnimationPlayer:
+                case Timer or AnimationPlayer or UiDocument:
                     entity = world.Spawn();
                     parent = default;
                     break;

@@ -371,6 +371,8 @@ The world has these resources from the start:
 |---|---|
 | `ScheduleTime` | `Res`: the seconds the running schedule advances by |
 | `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions), as nodes read them. "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
+| `GamePause` | `ResMut`: `Paused` stops `FixedUpdate` and `Update`, not `PostUpdate` ([a pause menu](../ui/ui-of-entities.md#a-pause-menu)) |
+| `UiPages` | `ResMut`: the values of the [UI pages](../ui/ui-of-entities.md) |
 | `GameExit` | `ResMut`: `Quit()` ends the game after the frame |
 
 ```csharp

@@ -236,6 +236,28 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void ADocumentBecomesAPageOnItsLayer()
+    {
+        var root = new Node3D { Name = "Level" };
+        var layer = new UiLayer { Name = "Ui", Layer = 10, ScaleMode = UiScaleMode.Pixels };
+        root.AddChild(layer);
+        layer.AddChild(new UiDocument { Name = "Hud", Source = "Assets/UI/hud.rml", AutoFocus = false });
+        layer.AddChild(new UiDocument { Name = "Menu", Source = "Assets/UI/menu.rml", Modal = true, Visible = false });
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var level = scene!.Spawn(world);
+        var hud = world.Read<UiPage>(level["Hud"]);
+        var menu = world.Read<UiPage>(level["Menu"]);
+        Assert.Equal(("Assets/UI/hud.rml", 10, true, false, false, UiScaleMode.Pixels), (hud.Source.Value, hud.Layer, hud.Visible, hud.Modal, hud.AutoFocus, hud.ScaleMode));
+        Assert.Equal((10, false, true, true), (menu.Layer, menu.Visible, menu.Modal, menu.AutoFocus));
+
+        root.AddChild(new UiDocument { Name = "Lost", Source = "Assets/UI/hud.rml" });
+        Assert.Null(NodeSceneConverter.Convert(root, out problems));
+        Assert.Contains("layer", Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AProceduralLocomotionBecomesAWalkerOfItsBody()
     {
         var root = new Node3D { Name = "Town" };
