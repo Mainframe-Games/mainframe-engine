@@ -7,7 +7,7 @@ using Color = System.Drawing.Color;
 /// <summary>Where <see cref="RenderOriginScene"/> stands and what its positions on the GPU are relative to (<c>--count</c>).</summary>
 public enum RenderOriginCase
 {
-    /// <summary>At the world's origin.</summary>
+    /// <summary>Near the world's origin, with the axes of the grid out of sight.</summary>
     Home = 0,
 
     /// <summary>50 km out, with a render origin near the camera.</summary>
@@ -25,7 +25,7 @@ public enum RenderOriginCase
 
 /// <summary>
 /// #440: the same scene in different places of the world, to look the same in each: batched and moving meshes, a multimesh, Blinn-Phong
-/// and PBR, and a shadowed sun, spot and point light beside clustered ones. Every position is a multiple of 1/64 m, which a float
+/// and PBR, everything with a renderer of its own (Spine, text, particles, decals, lines, gizmos, the grid), and a shadowed sun, spot and point light beside clustered ones. Every position is a multiple of 1/64 m, which a float
 /// still has 50 km out, so all differences come from rendering.
 /// </summary>
 public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
@@ -34,6 +34,8 @@ public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
     public const uint Captured = 12;
 
     private const float CameraStep = 0.125f; // a frame
+
+    private static readonly Vector3 Near = new(200f, 0f, -200f);
 
     private MeshInstance3D _mover = null!;
 
@@ -48,9 +50,9 @@ public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
         Servers.Render!.FollowsCamera = Case is RenderOriginCase.Far or RenderOriginCase.Passing;
         scene.Position = Case switch
         {
-            RenderOriginCase.Far or RenderOriginCase.FarWithoutOrigin => new Vector3(50f * 1024f, 0f, -50f * 1024f),
+            RenderOriginCase.Far or RenderOriginCase.FarWithoutOrigin => Near + new Vector3(50f * 1024f, 0f, -50f * 1024f),
             RenderOriginCase.Passing or RenderOriginCase.PassingWithoutOrigin => new Vector3(1024f - (Captured - 1) * CameraStep, 0f, 0f),
-            _ => Vector3.Zero,
+            _ => Near,
         };
 
         Camera.Position = new Vector3(0f, 6f, 14f);
@@ -76,21 +78,70 @@ public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
             posts.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(-11f + i * 2f, 1.25f, -9f)));
         scene.AddChild(new MultiMeshInstance3D { Name = "Posts", Multimesh = posts, MaterialOverride = Plain(90, 140, 90) });
 
+        AddThingsWithTheirOwnRenderer(scene);
+
         _mover = new MeshInstance3D { Name = "Mover", Mesh = new SphereMesh(), MaterialOverride = metal };
         scene.AddChild(_mover);
 
         scene.AddChild(Sun(new Vector3(-0.5f, -1f, -0.4f), 0.5f));
         scene.AddChild(Aim(new SpotLight3D
         {
-            Name = "Spot", Position = new Vector3(-6f, 6f, 2f), Color = new Vector3(1f, 0.8f, 0.5f), Energy = 3f, Range = 14f,
-            OuterConeAngle = 30f, InnerConeAngle = 20f, CastsShadows = true,
+            Name = "Spot",
+            Position = new Vector3(-6f, 6f, 2f),
+            Color = new Vector3(1f, 0.8f, 0.5f),
+            Energy = 3f,
+            Range = 14f,
+            OuterConeAngle = 30f,
+            InnerConeAngle = 20f,
+            CastsShadows = true,
         }, new Vector3(0.1f, -1f, -0.2f)));
         scene.AddChild(new OmniLight3D { Name = "Omni", Position = new Vector3(6f, 3f, 1.5f), Color = new Vector3(0.5f, 0.7f, 1f), Energy = 2f, Range = 9f, CastsShadows = true });
         for (var i = 0; i < 6; i++)
             scene.AddChild(new OmniLight3D
             {
-                Name = $"Lamp{i}", Position = new Vector3(-10f + i * 4f, 1.5f, -6f), Color = new Vector3(i % 2, 1f, 0.3f), Energy = 1.5f, Range = 4f, CastsShadows = false,
+                Name = $"Lamp{i}",
+                Position = new Vector3(-10f + i * 4f, 1.5f, -6f),
+                Color = new Vector3(i % 2, 1f, 0.3f),
+                Energy = 1.5f,
+                Range = 4f,
+                CastsShadows = false,
             });
+    }
+
+    private void AddThingsWithTheirOwnRenderer(Node3D scene)
+    {
+        scene.AddChild(new Grid3D { Name = "Grid", Style = GridStyle.Analytic, Position = new Vector3(0f, 0.015625f, 0f) });
+        scene.AddChild(new Label3D { Name = "Label", Position = new Vector3(0f, 4f, -4f), Text = "50 km", FontSize = 160, OutlineSize = 20 });
+        scene.AddChild(new SpineNode { Name = "Spine", Folder = "Assets/Models/Spine/SpineBoy", Animation = "idle", Position = new Vector3(4.5f, 0f, 6f), SpineScale = 0.005f });
+        scene.AddChild(new Decal { Name = "Decal", Position = new Vector3(2f, 0f, 7f), Size = new Vector3(3f, 1f, 3f), TextureAlbedo = Checks() });
+        // Particles in world coordinates move in steps of 4 mm at 50 km, on the CPU already, so those cases keep them local.
+        scene.AddChild(new GpuParticles3D
+        {
+            Name = "Particles",
+            Position = new Vector3(-3f, 2f, 7f),
+            LocalCoords = !Passes,
+            Amount = 24,
+            Lifetime = 2f,
+            Preprocess = 2f,
+            UseFixedSeed = true,
+            Seed = 7,
+            DrawPass1 = new QuadMesh { Size = new Vector2(0.25f, 0.25f) },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, VertexColorUseAsAlbedo = true, BillboardMode = BillboardMode.Particles },
+            ProcessMaterial = new ParticleProcessMaterial { Spread = 45f, InitialVelocityMin = 1f, InitialVelocityMax = 2f, Gravity = new Vector3(0f, -1f, 0f), Color = new Vector4(1f, 0.8f, 0.2f, 1f) },
+        });
+    }
+
+    private static Texture2D Checks()
+    {
+        const int size = 32;
+        var pixels = new byte[size * size * 4];
+        for (var i = 0; i < size * size; i++)
+        {
+            var on = (i % size / 8 + i / size / 8) % 2 == 0;
+            (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) = (on ? (byte)230 : (byte)30, 40, on ? (byte)60 : (byte)200, 255);
+        }
+
+        return Texture2D.FromPixels(size, size, pixels);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -99,5 +150,9 @@ public sealed class RenderOriginScene(HostOptions host) : ShadowSceneBase(host)
         _mover.Position = new Vector3(-4f + frame * 0.25f, 3f, 5f);
         if (Passes)
             Camera.Position = new Vector3(frame * CameraStep, 6f, 14f);
+
+        var corner = Scene.Position + new Vector3(-9f, 0.125f, 8f);
+        Tree.Root.DebugLines.AddLine(corner, corner + new Vector3(18f, 3f, 0f), new Vector4(1f, 0f, 1f, 1f));
+        Tree.Root.Gizmos.Line(corner, corner + new Vector3(18f, 1f, 0f), new Vector4(0f, 1f, 1f, 1f), 3f);
     }
 }

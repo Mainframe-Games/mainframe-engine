@@ -134,11 +134,11 @@ internal sealed class DecalSelection
         return mask;
     }
 
-    /// <summary>The UBO entry of selected decal <paramref name="k"/>.</summary>
-    public DecalGpu Pack(int k)
+    /// <summary>The UBO entry of selected decal <paramref name="k"/>, for positions relative to <paramref name="origin"/>.</summary>
+    public DecalGpu Pack(int k, Vector3 origin = default)
     {
         var decal = _selected[k];
-        var box = decal.BoxMatrix;
+        var box = RenderOrigin.Model(decal.BoxMatrix, origin);
         Matrix4x4.Invert(box, out var toLocal);
         var modulate = decal.Modulate;
         return new DecalGpu
@@ -173,14 +173,14 @@ internal sealed class DecalSelection
         return buffer;
     }
 
-    /// <summary>Writes the selection into the current frame slot's UBO.</summary>
-    public void Upload(IVulkanContext ctx)
+    /// <summary>Writes the selection into the current frame slot's UBO, relative to <paramref name="origin"/>.</summary>
+    public void Upload(IVulkanContext ctx, Vector3 origin)
     {
         var span = BufferFor(ctx, ctx.FrameSlot).MappedSpan;
         MemoryMarshal.Write(span, new Vector4(BitConverter.Int32BitsToSingle(Count), 0f, 0f, 0f));
         var entries = MemoryMarshal.Cast<byte, DecalGpu>(span[16..]);
         for (var k = 0; k < Count; k++)
-            entries[k] = Pack(k);
+            entries[k] = Pack(k, origin);
     }
 
     /// <summary>Releases the UBOs (the mesh renderer does, when it is disposed).</summary>

@@ -338,9 +338,6 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
 
     internal ShadowPlanner Planner => _planner;
 
-    /// <summary>What the light matrices are relative to (<see cref="RenderOrigin"/>): the render server sets the world's before each frame's shadows.</summary>
-    internal Vector3 Origin { get; set; }
-
     /// <summary>A 2D view of cascade layer <paramref name="cascade"/> (debug display; default while there are no cascades).</summary>
     internal ImageView CascadeLayerView(int cascade) => _cascadeLayerViews[cascade];
 
@@ -430,7 +427,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         var frameSlot = _ctx.FrameSlot;
 
         var gpuZone = _ctx.GpuProfiler.Begin(cb, EngineMarkers.GpuShadows.Id);
-        _planner.Plan(lights, camera, casterBounds, Origin);
+        _planner.Plan(lights, camera, casterBounds, _ctx.Frame.Origin);
         var passes = _planner.Passes;
         for (var i = 0; i < passes.Length; i++)
             _planner.SetHasCasters(i, cull(state, passes[i]));

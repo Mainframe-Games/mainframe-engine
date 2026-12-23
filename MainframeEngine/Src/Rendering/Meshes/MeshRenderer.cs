@@ -1152,7 +1152,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         view.Casters.Sort();
         if (decals.Count > 0)
         {
-            decals.Upload(_ctx);
+            decals.Upload(_ctx, view.Origin);
             if (!_decalSelections.Contains(decals))
                 _decalSelections.Add(decals);
         }

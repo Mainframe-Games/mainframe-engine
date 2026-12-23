@@ -28,6 +28,16 @@ internal static class RenderOrigin
     }
 
     /// <summary>
+    /// A camera's own view matrix, in the world's coordinates. Far out it does not look at a point ahead, because
+    /// <c>position + forward</c> rounds the direction away there (a quarter of a degree at 50 km). Nearer it does, as 1.x: the two
+    /// differ in the last bits, and a scene around the world's origin is to look exactly as it did.
+    /// </summary>
+    public static Matrix4x4 CameraView(Vector3 position, Vector3 forward, Vector3 up) =>
+        MathF.Abs(position.X) > Step || MathF.Abs(position.Z) > Step
+            ? Matrix4x4.CreateLookTo(position, forward, up)
+            : Matrix4x4.CreateLookAt(position, position + forward, up);
+
+    /// <summary>
     /// The view matrix of a camera at <paramref name="position"/>, for positions relative to <paramref name="origin"/>. Made anew
     /// from the rotation, because the far-away translation has lost what the origin is there to keep.
     /// </summary>
@@ -43,6 +53,23 @@ internal static class RenderOrigin
     /// <summary><paramref name="matrix"/>, which takes positions relative to <paramref name="from"/>, for ones relative to <paramref name="to"/>.</summary>
     public static Matrix4x4 Rebase(in Matrix4x4 matrix, Vector3 from, Vector3 to) =>
         from == to ? matrix : Matrix4x4.CreateTranslation(to - from) * matrix;
+
+    /// <summary>Copies <paramref name="vertices"/> of lines and gizmos, in the world's coordinates, to <paramref name="target"/> relative to <paramref name="origin"/>.</summary>
+    public static void Copy(ReadOnlySpan<DebugLineVertex> vertices, Span<DebugLineVertex> target, Vector3 origin)
+    {
+        for (var i = 0; i < vertices.Length; i++)
+            target[i] = new DebugLineVertex(vertices[i].Position - origin, vertices[i].Color);
+    }
+
+    /// <inheritdoc cref="Copy(ReadOnlySpan{DebugLineVertex}, Span{DebugLineVertex}, Vector3)"/>
+    public static void Copy(ReadOnlySpan<GizmoVertex> vertices, Span<GizmoVertex> target, Vector3 origin)
+    {
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            ref readonly var v = ref vertices[i];
+            target[i] = new GizmoVertex(v.Position - origin, v.Other - origin, v.Color, v.Uv, v.Line);
+        }
+    }
 
     /// <summary>A model matrix whose result is relative to <paramref name="origin"/>.</summary>
     public static Matrix4x4 Model(in Matrix4x4 model, Vector3 origin) =>

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 
@@ -102,7 +103,11 @@ internal sealed class GizmoRenderer : IDisposable
         var size = (ulong)vertices.Length * (ulong)sizeof(GizmoVertex);
         var buffer = EnsureVertexBuffer(slot, size);
         var offset = _usedBytes[slot];
-        buffer.Write(vertices, offset);
+        var origin = _ctx.Frame.Origin;
+        if (origin == Vector3.Zero)
+            buffer.Write(vertices, offset);
+        else
+            RenderOrigin.Copy(vertices, MemoryMarshal.Cast<byte, GizmoVertex>(buffer.MappedSpan.Slice((int)offset, (int)size)), origin);
         _usedBytes[slot] = offset + size;
 
         var vk = _ctx.Vk;
@@ -115,7 +120,7 @@ internal sealed class GizmoRenderer : IDisposable
         _ctx.Frame.Bind(cb, _pipelineLayout);
         var set = AtlasSet(list.Atlas);
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _pipelineLayout, 1, 1, &set, 0, null);
-        var push = new GizmoPush { Params = new System.Numerics.Vector4(exposure > 1e-6f ? 1f / exposure : 1f, 0f, 0f, 0f) };
+        var push = new GizmoPush { Params = new Vector4(exposure > 1e-6f ? 1f / exposure : 1f, 0f, 0f, 0f) };
         vk.CmdPushConstants(cb, _pipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(GizmoPush), &push);
         vk.CmdDraw(cb, (uint)vertices.Length, 1, 0, 0);
     }

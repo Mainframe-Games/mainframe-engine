@@ -104,8 +104,12 @@ public struct MeshInstanceData
         DecalMask = 0;
     }
 
+    /// <summary>The same with the decals that touch the instance.</summary>
+    public MeshInstanceData(in Matrix4x4 model, uint objectId, uint decalMask)
+        : this(model, objectId) => DecalMask = decalMask;
+
     /// <summary>With the model matrix's position relative to <paramref name="origin"/> (<see cref="RenderOrigin"/>).</summary>
-    public MeshInstanceData(in Matrix4x4 model, Vector3 origin, uint objectId, uint decalMask = 0)
+    internal MeshInstanceData(in Matrix4x4 model, Vector3 origin, uint objectId, uint decalMask = 0)
         : this(model, objectId)
     {
         Model.M41 -= origin.X;

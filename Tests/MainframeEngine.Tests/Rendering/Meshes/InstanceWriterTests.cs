@@ -94,7 +94,7 @@ public sealed class InstanceWriterTests : IDisposable
                 var own = i % 7 == 0;
                 var moved = i % 3 == 0;
                 var id = own ? (uint)(1_000_000 + i) : _nodes[i].ObjectId;
-                Assert.Equal(new MeshInstanceData(own ? At(0.5f + i) : At(moved ? -i : i), Vector3.Zero, id, (uint)i), data[at]);
+                Assert.Equal(new MeshInstanceData(own ? At(0.5f + i) : At(moved ? -i : i), id, (uint)i), data[at]);
                 Assert.Equal(new MeshInstanceData(own ? At(0.25f + i) : At(i), id), data[Count + at]);
             }
         }

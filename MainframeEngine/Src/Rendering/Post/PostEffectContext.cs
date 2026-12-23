@@ -117,7 +117,8 @@ internal sealed class SceneTextures
 
 /// <summary>
 /// The camera of the view being post-processed (ADR 0163). <see cref="Projection"/> and <see cref="ViewProjection"/> are
-/// unjittered; <see cref="JitteredProjection"/> is what the view rasterised with this frame.
+/// unjittered; <see cref="JitteredProjection"/> is what the view rasterised with this frame. Views and <see cref="Position"/>
+/// are relative to the view's render origin, as the shaders' positions are.
 /// </summary>
 internal readonly record struct PostCamera(
     Matrix4x4 View,

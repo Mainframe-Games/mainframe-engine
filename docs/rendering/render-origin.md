@@ -4,7 +4,7 @@ A float steps by 4 mm at 50 km, which a view matrix turns into visible jitter. T
 **render origin** near the camera ([#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440),
 [ADR 0323](../../memory/decisions/0323-world-coordinates.md), design in [World coordinates](../proposals/world-coordinates.md#the-render-origin)).
 
-**It is off** (`RenderServer.FollowsCamera`, internal) until everything in the second table below subtracts it. Until then the
+**It is off** (`RenderServer.FollowsCamera`, internal) until everything listed below subtracts it. Until then the
 origin is always zero and nothing changes.
 
 ## The rule
@@ -27,15 +27,24 @@ origin is always zero and nothing changes.
 | Light probes, reflection probes, the terrain macro rectangle | `FrameContext.WriteCamera` |
 | Mesh instances, their previous transforms, shadow casters, multimeshes | `MeshInstanceData`, from `InstanceWriter`, `RenderCulling.PlaceCasters`, `MeshRenderer` and `MultiMeshGpu` |
 | Shadow maps | `ShadowPlanner.Plan`: plans relative to the origin; the frustum of a `ShadowPass` stays in the coordinates of the nodes |
+| Decals, Spine, 3D text, particles | Their model matrix, or the box of the decal, where they fill it in |
+| Debug lines and gizmos | Every vertex, while it is copied to the GPU, and only when the origin is not zero |
+| The scene grids | A push constant; the analytic grid takes the origin modulo 1,000 cells for its near lines |
+| Post effects | `PostCamera`: view, position and previous view-projection |
 
 When the origin moves, the kept shadow maps are all drawn again in that frame, and a multimesh writes its instances again.
 
-| Still in the coordinates of the nodes |
-| --- |
-| Spine, 3D text, particles, debug lines, gizmos, the grid, decals |
-| Skinned meshes drawn from a GPU source, GPU instance sources |
-| Water and ocean, clouds, sky, volumetric fog, reflections |
-| Patterns fixed to the world: wind, waves, hex tiling, world-space UVs |
+**Still to do:** GPU instance sources (a game's kernel writes world transforms), water and ocean, clouds, volumetric fog, and patterns
+fixed to the world (wind, waves, hex tiling, world-space UVs).
+
+## What it does not fix
+
+What the CPU computes in the coordinates of the nodes keeps the precision of those: at 50 km a node moves in steps of 4 mm, and so do
+particles simulated in world coordinates, on the CPU and the GPU. Slow smoke stops there. Use local coordinates, or set
+`World3D.OriginCell` near the place of the action.
+
+Within 1,024 m of the origin of the nodes, cameras also make their view matrix exactly as in 1.x (`RenderOrigin.CameraView`), so
+those scenes do not change by a pixel.
 
 ## Tests
 

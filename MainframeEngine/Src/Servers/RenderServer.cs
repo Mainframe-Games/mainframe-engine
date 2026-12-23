@@ -721,7 +721,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         }
 
         var casterBounds = meshes is null ? Aabb.Empty : draws.CasterBounds;
-        shadows.Origin = world.RenderOrigin;
+        vk.Frame.Origin = world.RenderOrigin; // the casters drawn one by one read it too
         shadows.RenderShadows(world.Lights, camera, casterBounds, new ShadowState(world.VisualList, meshes, draws, unbounded),
             static (ShadowState s, in ShadowPass pass) =>
                 (s.Meshes?.CullShadowCasters(s.Draws, pass) ?? false) | s.Unbounded, // always cull: it writes the instances
