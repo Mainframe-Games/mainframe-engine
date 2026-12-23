@@ -365,7 +365,7 @@ public abstract class GeometryInstance3D : VisualInstance3D
         base.OnExitTree();
     }
 
-    /// <summary>Last frame's model matrix for motion vectors (ADR 0163), tracked while the depth prepass draws the node.</summary>
+    /// <summary>Last frame's model matrix for motion vectors (ADR 0163), for nodes the render world does not hold the matrix of; tracked while the depth prepass draws the node.</summary>
     internal MotionHistory Motion;
 
     /// <summary>A skinned instance's own pre-skinned vertex buffers (ADR 0207), else null.</summary>

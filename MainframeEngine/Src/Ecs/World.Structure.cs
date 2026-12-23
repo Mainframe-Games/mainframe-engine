@@ -70,6 +70,30 @@ public sealed unsafe partial class World
         return entity;
     }
 
+    /// <summary>Creates an entity with five components of different types.</summary>
+    /// <typeparam name="T1">A component or tag type.</typeparam>
+    /// <typeparam name="T2">Another one.</typeparam>
+    /// <typeparam name="T3">Another one.</typeparam>
+    /// <typeparam name="T4">Another one.</typeparam>
+    /// <typeparam name="T5">Another one.</typeparam>
+    public Entity Spawn<T1, T2, T3, T4, T5>(in T1 c1, in T2 c2, in T3 c3, in T4 c4, in T5 c5)
+        where T1 : unmanaged
+        where T2 : unmanaged
+        where T3 : unmanaged
+        where T4 : unmanaged
+        where T5 : unmanaged
+    {
+        var archetype = SpawnArchetype<(T1, T2, T3, T4, T5)>(
+            [ComponentType<T1>.Id, ComponentType<T2>.Id, ComponentType<T3>.Id, ComponentType<T4>.Id, ComponentType<T5>.Id]);
+        var entity = Create(archetype, out var chunk, out var row);
+        SetNew(chunk, row, c1);
+        SetNew(chunk, row, c2);
+        SetNew(chunk, row, c3);
+        SetNew(chunk, row, c4);
+        SetNew(chunk, row, c5);
+        return entity;
+    }
+
     /// <summary>
     /// Removes the entity and its components. Every handle to it stops being alive; its index is reused by a later
     /// spawn with a new generation. The last entity of the archetype takes the freed row, so chunks stay full.

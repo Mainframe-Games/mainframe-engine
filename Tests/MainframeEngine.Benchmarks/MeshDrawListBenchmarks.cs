@@ -6,7 +6,7 @@ namespace MainframeEngine.Benchmarks;
 /// <summary>
 /// The CPU side of the mesh batcher for 100 000 instances, without a GPU (#362): <see cref="RenderCulling"/> over a render world,
 /// on the engine's workers. Four sets of one box, half of them with three coarser levels of detail; every instance casts.
-/// The blended draws, which sort one by one, and writing the instance data are measured for 10 000.
+/// The blended draws, which sort one by one, are measured for 10 000.
 /// </summary>
 [MemoryDiagnoser]
 public unsafe class MeshDrawListBenchmarks
@@ -18,8 +18,11 @@ public unsafe class MeshDrawListBenchmarks
 
     private readonly RenderWorld _world = new();
     private readonly RenderCulling _culling = new();
-    private readonly ViewInstance[] _placed = new ViewInstance[Count];
-    private readonly MeshInstanceData[] _instances = new MeshInstanceData[Count];
+    private readonly PlacedInstance[] _placed = new PlacedInstance[Count];
+    private readonly PlacedInstance[] _all100k = new PlacedInstance[Count];
+    private readonly InstanceWriter _writer = new();
+    private readonly RenderRows _rows = new();
+    private readonly MeshInstanceData[] _instances = new MeshInstanceData[Count * 2];
     private readonly DrawList<int> _transparent = new(Few);
     private readonly Matrix4x4[] _models = new Matrix4x4[Few];
     private readonly Aabb _bounds = new BoxMesh().Bounds;
@@ -42,7 +45,7 @@ public unsafe class MeshDrawListBenchmarks
             var node = new MeshInstance3D();
             _world.Add(node);
             var model = Matrix4x4.CreateRotationY(i % 90) * Matrix4x4.CreateTranslation(i % 400 - 200, 0, i / 400 - 125);
-            _world.Write(node, model, _bounds.Transform(model), new RenderRange { LodBias = 1f, MaxScale = 1f });
+            _world.Write(node, model, _bounds.Transform(model), new RenderRange { LodBias = 1f, MaxScale = 1f }, 1, moves: false);
             ref var instance = ref _world.Instance(node);
             instance.Set = i & 3;
             instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows;
@@ -60,6 +63,20 @@ public unsafe class MeshDrawListBenchmarks
         CullViewAllSeen();
         CullShadowPass();
         BuildAndSortTransparent10k();
+
+        // Every instance, by set, as a view that sees them all places them.
+        var rows = new List<PlacedInstance>();
+        var next = 0;
+        foreach (var chunk in _world.Instances)
+        {
+            for (var row = 0; row < chunk.Count; row++)
+                rows.Add(new PlacedInstance { Row = next << 16 | row });
+            _rows.Add(chunk);
+            next++;
+        }
+
+        rows.OrderBy(r => _rows.Instance(r.Row).Set).ToArray().CopyTo(_all100k, 0);
+        WriteInstancesAndPrevious();
     }
 
     private static CullLens Lens(Vector3 camera)
@@ -89,7 +106,7 @@ public unsafe class MeshDrawListBenchmarks
         _culling.CullView(_world, lens);
         _culling.CopyCasterBounds(ref _slices);
         var count = _culling.Assign();
-        fixed (ViewInstance* target = _placed)
+        fixed (PlacedInstance* target = _placed)
             _culling.PlaceView(target, null);
         _culling.Release();
         return count;
@@ -128,16 +145,21 @@ public unsafe class MeshDrawListBenchmarks
         return _transparent.Count;
     }
 
-    /// <summary>Writes placed instances' data (what each frame copies into the instance buffer).</summary>
-    [Benchmark]
-    public int WriteInstances10k()
-    {
-        for (var k = 0; k < Few; k++)
-        {
-            ref readonly var instance = ref _placed[k];
-            _instances[k] = new MeshInstanceData(instance.Model, instance.ObjectId, instance.DecalMask);
-        }
+    /// <summary>Writes 100 000 placed instances from the columns into the instance buffer (#363).</summary>
+    [Benchmark(Description = "Write instances, 100k")]
+    public int WriteInstances() => Write(previous: false);
 
-        return Few;
+    /// <summary>The same with last frame's matrices next to them, as a view with a depth prepass needs.</summary>
+    [Benchmark(Description = "Write instances and previous matrices, 100k")]
+    public int WriteInstancesAndPrevious() => Write(previous: true);
+
+    private int Write(bool previous)
+    {
+        _writer.Clear();
+        for (var set = 0; set < 4; set++)
+            _writer.Add(set * (Count / 4), Count / 4);
+        fixed (MeshInstanceData* target = _instances)
+            _writer.Write(_rows, _all100k, [], 2, target, previous ? target + Count : null);
+        return Count;
     }
 }
