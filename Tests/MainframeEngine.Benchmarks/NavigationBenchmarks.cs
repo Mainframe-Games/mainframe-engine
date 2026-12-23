@@ -1,12 +1,13 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
 /// Navigation (G3a): one corner-to-corner query on a 256 × 256 grid — an open field and a maze of walls with gaps — with
 /// A* and jump point search, 8-way (no corner cutting, octile) and 4-way (Manhattan); and one fixed step of a tree whose
-/// 64 agents all repath (a door toggles every step) on a 128 × 128 maze. All 0 B.
+/// 64 agents all repath (a door toggles every step) on a 128 × 128 maze; entities on the same maze. All 0 B.
 /// </summary>
 [MemoryDiagnoser]
 public class NavigationBenchmarks : IDisposable
@@ -16,6 +17,9 @@ public class NavigationBenchmarks : IDisposable
     private AStarGrid2D _open = null!;
     private AStarGrid2D _maze = null!;
     private SceneTree _tree = null!;
+    private SceneTree _few = null!;
+    private SceneTree _many = null!;
+    private SceneTree _crowd = null!;
     private NavigationGrid2D _door = null!;
     private readonly GameTime _step = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
     private bool _closed;
@@ -43,6 +47,7 @@ public class NavigationBenchmarks : IDisposable
                 _maze.SetPointSolid(new Vector2I(i, j), false); // more openings so most rooms connect
 
         SetupAgents();
+        SetupEntities();
     }
 
     private static void Configure(AStarGrid2D grid, bool jumping, bool fourWay)
@@ -90,18 +95,73 @@ public class NavigationBenchmarks : IDisposable
         _tree.Tick(_step);
     }
 
+    /// <summary>The same with 64 entities (<see cref="PathAgent2D"/>, #369) in place of the nodes, on the job workers.</summary>
+    [Benchmark]
+    public void Repath64EntitiesTick() => RepathEntities(_few);
+
+    /// <summary>1,000 entities that all find a new path.</summary>
+    [Benchmark]
+    public void Repath1kEntitiesTick() => RepathEntities(_many);
+
+    /// <summary>10,000 entities that follow the paths they have.</summary>
+    [Benchmark]
+    public void Follow10kEntitiesTick() => _crowd.Tick(_step);
+
+    private void RepathEntities(SceneTree tree)
+    {
+        _closed = !_closed;
+        var door = tree.Root.GetNode<NavigationGrid2D>("Scene/Grid");
+        for (var y = 0; y < 4; y++)
+            door.SetCellSolid(new Vector2I(64, 60 + y), _closed);
+        tree.Tick(_step);
+    }
+
+    // The maze of the 64 agents with entities that never move. The server is on its own: no physics, no rendering.
+    private static SceneTree Entities(int count)
+    {
+        var servers = new ServerRegistry();
+        servers.Register(new NavigationServer2D());
+        var tree = new SceneTree(servers);
+        var scene = new Node2D { Name = "Scene" };
+        scene.AddChild(Maze());
+        tree.ChangeScene(scene);
+        for (var i = 0; i < count; i++)
+            tree.World.Spawn(new LocalTransform2D(new Vector2(8 + i % 8 * 32, 8 + i / 8 % 8 * 250)),
+                new PathAgent2D(new Vector2(2040 - i % 8 * 32, 2040 - i / 8 % 8 * 250)));
+        return tree;
+    }
+
+    private static NavigationGrid2D Maze()
+    {
+        var grid = new NavigationGrid2D { Name = "Grid", Region = new Rect2I(0, 0, 128, 128), CellSize = new Vector2(16) };
+        for (var x = 16; x < 128; x += 16)
+            for (var y = 0; y < 128; y++)
+                if (y % 64 is not (8 or 9 or 40 or 41))
+                    grid.SetCellSolid(new Vector2I(x, (y + x) % 128), true);
+        return grid;
+    }
+
+    private void SetupEntities()
+    {
+        _few = Entities(64);
+        _many = Entities(1000);
+        _crowd = Entities(10_000);
+        for (var i = 0; i < 20; i++)
+        {
+            Repath64EntitiesTick();
+            Repath1kEntitiesTick();
+            Follow10kEntitiesTick();
+        }
+    }
+
     private void SetupAgents()
     {
         var servers = new ServerRegistry();
         servers.Register(new NavigationServer2D());
         _tree = new SceneTree(servers);
         var scene = new Node2D { Name = "Scene" };
-        _door = new NavigationGrid2D { Name = "Grid", Region = new Rect2I(0, 0, 128, 128), CellSize = new Vector2(16) };
+        _door = Maze();
         scene.AddChild(_door);
-        for (var x = 16; x < 128; x += 16)
-            for (var y = 0; y < 128; y++)
-                if (y % 64 is not (8 or 9 or 40 or 41))
-                    _door.SetCellSolid(new Vector2I(x, (y + x) % 128), true);
         for (var i = 0; i < 64; i++)
         {
             var walker = new BenchWalker { Name = $"Walker{i}", Position = new Vector2(8 + i % 8 * 32, 8 + i / 8 * 250) };
@@ -118,8 +178,12 @@ public class NavigationBenchmarks : IDisposable
 
     public void Dispose()
     {
-        _tree?.Shutdown();
-        _tree?.Servers.Dispose();
+        foreach (var tree in (SceneTree?[])[_tree, _few, _many, _crowd])
+        {
+            tree?.Shutdown();
+            tree?.Servers.Dispose();
+        }
+
         GC.SuppressFinalize(this);
     }
 

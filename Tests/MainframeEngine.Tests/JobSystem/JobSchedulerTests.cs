@@ -116,19 +116,23 @@ public sealed class JobSchedulerTests
     {
         // Jobs scheduled now and then (texture streaming's reads) reach some workers long after the others; a worker's first
         // job must not show its start-up bytes in that window.
-        using var jobs = new JobScheduler(8, "Test job worker");
-        var job = new Noop();
-        jobs.Schedule(1, job, default, default).Complete(); // starts the workers; the caller may run the chunk itself
-        Thread.Sleep(200); // the threads start: their start-up bytes are reported before the window
-        var before = jobs.WorkerAllocatedBytes;
-        for (var round = 0; round < 40; round++)
+        // A scenario of its own each time: under load the runtime's counter is off by up to 8 KB a thread, and there are eight.
+        Assert.Equal(0, AllocationGate.SmallestScenario(static () =>
         {
-            var handle = jobs.Schedule(16, job, default, default);
-            Thread.Sleep(1); // the caller waits, so every worker gets chunks
-            handle.Complete();
-        }
+            using var jobs = new JobScheduler(8, "Test job worker");
+            var job = new Noop();
+            jobs.Schedule(1, job, default, default).Complete(); // starts the workers; the caller may run the chunk itself
+            Thread.Sleep(200); // the threads start: their start-up bytes are reported before the window
+            var before = jobs.WorkerAllocatedBytes;
+            for (var round = 0; round < 40; round++)
+            {
+                var handle = jobs.Schedule(16, job, default, default);
+                Thread.Sleep(1); // the caller waits, so every worker gets chunks
+                handle.Complete();
+            }
 
-        Assert.Equal(0, jobs.WorkerAllocatedBytes - before);
+            return jobs.WorkerAllocatedBytes - before;
+        }));
     }
 
     [Fact]

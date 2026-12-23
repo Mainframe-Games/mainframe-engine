@@ -24,6 +24,11 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "AnimationBenchmarks.LegIk1k",
+      "MeanNs": 221900,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "AnimationBenchmarks.SkeletonPoses10k",
       "MeanNs": 137000,
       "AllocatedBytes": 0
@@ -56,6 +61,16 @@
     {
       "Name": "AvoidanceBenchmarks.Avoid256AgentsTick",
       "MeanNs": 207481.453,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AvoidanceBenchmarks.Avoid2560AgentsTick",
+      "MeanNs": 530170,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AvoidanceBenchmarks.Avoid2560EntitiesTick",
+      "MeanNs": 446950,
       "AllocatedBytes": 0
     },
     {
@@ -466,6 +481,16 @@
     {
       "Name": "PathBenchmarks.Tick1000Followers",
       "MeanNs": 48591.562,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PathBenchmarks.Tick10kFollowerEntities",
+      "MeanNs": 168750,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PathBenchmarks.Tick10kFollowers",
+      "MeanNs": 456490,
       "AllocatedBytes": 0
     },
     {

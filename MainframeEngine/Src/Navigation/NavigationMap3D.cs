@@ -143,16 +143,23 @@ public sealed class NavigationMap3D
     {
         ArgumentNullException.ThrowIfNull(result);
         using var scope = NavigationMarkers.Query.Auto();
+        return Query(query, result, null, 0);
+    }
+
+    // On a scratch and a thread's own Detour query; null and 0 are the main thread's. Reads the map only, so workers may run it between
+    // syncs (after DetourMesh3D.PrepareThreads).
+    internal GridPathStatus Query(in NavigationPathQuery3D query, NavigationPath3D result, NavigationQueryScratch? scratch, int thread)
+    {
         result.Clear();
         result.MapIteration = IterationId;
         var region = FindRegion(query.Start, query.NavigationLayers);
         if (region is null)
         {
             // G3.12: the navigation mesh region closest to the start (within its search extents) answers.
-            var mesh = FindMeshRegion(query.Start, query.NavigationLayers);
+            var mesh = FindMeshRegion(query.Start, query.NavigationLayers, thread);
             if (mesh is null)
                 return result.Status = GridPathStatus.InvalidPoint;
-            var meshStatus = mesh.Runtime.FindPath(query.Start, query.Target, query.AllowPartialPath, query.Postprocessing, result, mesh);
+            var meshStatus = mesh.Runtime.FindPath(query.Start, query.Target, query.AllowPartialPath, query.Postprocessing, result, mesh, thread);
             if (meshStatus is GridPathStatus.NotFound or GridPathStatus.InvalidPoint)
                 result.Clear();
             result.MapIteration = IterationId;
@@ -163,7 +170,7 @@ public sealed class NavigationMap3D
         var flat = result.Flat;
         var flatQuery = new NavigationPathQuery2D(new Vector2(query.Start.X, query.Start.Z), new Vector2(query.Target.X, query.Target.Z),
             query.NavigationLayers, query.Postprocessing, query.AllowPartialPath);
-        var status = NavigationMap2D.QueryGrid(grid, flatQuery, flat, grid.Search);
+        var status = NavigationMap2D.QueryGrid(grid, flatQuery, flat, scratch?.GridFor(grid) ?? grid.Search);
         if (status is GridPathStatus.NotFound or GridPathStatus.InvalidPoint)
             return result.Status = status;
         var owners = flat.OwnerBuffer;
@@ -217,14 +224,14 @@ public sealed class NavigationMap3D
     }
 
     // The enabled navmesh region on the layers whose closest point to `position` is nearest (ties: registration order).
-    internal NavigationRegion3D? FindMeshRegion(Vector3 position, uint layers)
+    internal NavigationRegion3D? FindMeshRegion(Vector3 position, uint layers, int thread = 0)
     {
         NavigationRegion3D? best = null;
         var bestDistance = float.PositiveInfinity;
         for (var i = 0; i < _meshRegions.Count; i++)
         {
             var mesh = _meshRegions[i];
-            if (!mesh.Enabled || (mesh.NavigationLayers & layers) == 0 || !mesh.Runtime.ClosestPoint(position, out var closest, out _))
+            if (!mesh.Enabled || (mesh.NavigationLayers & layers) == 0 || !mesh.Runtime.ClosestPoint(position, out var closest, out _, thread))
                 continue;
             var d = Vector3.DistanceSquared(closest, position);
             if (d < bestDistance)

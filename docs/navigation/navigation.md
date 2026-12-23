@@ -230,6 +230,35 @@ public sealed class Chaser : CharacterBody2D
 - Agents run where the body's movement runs (the server or host in multiplayer); paths depend only on the map at the
   last sync and the query.
 
+### Paths of entities
+
+`PathAgent2D` is the agent for an entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree), and `PathAgent3D` the one in metres
+([ADR 0337](../../memory/decisions/0337-path-finding-for-entities-in-the-navigation-step.md)):
+
+```csharp
+world.Spawn(new LocalTransform2D(place), new PathAgent2D(target: there));
+
+[System(Schedule.FixedUpdate)]
+static void Walk(ref LocalTransform2D transform, in PathAgent2D agent, Res<ScheduleTime> time)
+{
+    if (agent.State == PathAgentState.Following)
+        transform.Translation = transform.Translation.MoveToward(agent.Next, 120f * time.Value.Delta);
+}
+```
+
+- **Rules and defaults** are the node's: `Target`, `PathDesiredDistance`, `TargetDesiredDistance`, `PathMaxDistance`, `TargetRepathDistance`,
+  `Layers`, `Postprocessing`; `HeightOffset` in 3D. A new path comes with a new target, a changed map, or a push off the path.
+- **`Next`** is the point to move towards, and where the entity stands when there is nowhere to go. It is worked out after each fixed step's map
+  sync and read in the next `FixedUpdate`, so a new target takes effect one tick later.
+- **`State`** takes the place of the signals: `Following`, `Arrived`, `Ended` (at the end of a path that does not reach the target),
+  `NoPath` (tried again when the map changes) and `Idle` (not `Active`, or not seen yet).
+- **The path** is `NavigationServer2D.PathOf(agent)` (`NavigationServer3D` in 3D), with `agent.PathIndex` the point it heads for. On a link the
+  agent heads straight for the far end; `Owners` has the link for a game that wants to jump.
+- **Jobs.** Paths are searched and followed on the job workers, with the same result on any number of them. A map change makes every agent
+  on it search in the same tick: raise `TargetRepathDistance` for moving targets, and change the map in one go.
+- With avoidance: write the velocity towards `Next` to [`AvoidanceVelocity2D.Preferred`](#avoidance-of-entities) and move with `Safe`.
+- Entities are on the map of the tree's root viewport. One with a `Parent` navigates from its global transform.
+
 ## Avoidance (G3.7)
 
 Godot's agent avoidance on ORCA (optimal reciprocal collision avoidance; van den Berg et al. 2011): each avoiding agent
@@ -537,6 +566,8 @@ and `Navigation debug draw`, plus the server's own
   without avoidance the pass-through); the allocation gate's second case: **0 bytes** over 300 ticks of 64 avoiding
   agents on paths with four orbiting radius obstacles, a sliding polygon and the debug draw on. `EntityAvoidanceTests` (#369: two entities,
   an entity and a node, both kinds of obstacle, an attached entity, 500 entities the same on 0, 1 and 5 workers, 0 bytes).
+- `PathAgentTests` (#369: the node's path and arrival, map changes, moved targets and pushes, unreachable targets, paths given back, 600
+  entities the same on 0, 1 and 5 workers, 0 bytes); `NavigationMesh3DTests` walks 100 entities up its ramp.
 - G3.9: `NavigationPolygonBuilderTests` (a square, an L, holes, islands, carved and radius-grown obstructions, merged and
   splitting obstructions, many bridged holes, the baking rectangle, degenerate input, either winding, a star with holes
   against Clipper's own area, deterministic output; every polygon convex), `NavigationMeshQueryTests` (sync, the funnel
