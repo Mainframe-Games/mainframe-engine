@@ -287,7 +287,7 @@ The dialog re-runs it on every edit; the CLI before each preset.
 |---|---|---|
 | `sdk-missing` | error | no .NET SDK ≥ 10 (the message ends with the download URL) |
 | `no-desktop-project` | error | `GameProjectLayout.DesktopProjectOf` is null |
-| `main-scene` | error | `mainScene` empty or not resolvable (UID through the project's `AssetDatabase`, or an `Assets/` path) |
+| `main-scene` | error | `mainScene` not resolvable (UID through the project's `AssetDatabase`, or an `Assets/` path) |
 | `main-scene-excluded` | error | the main scene, an enabled autoload scene or the bus layout is filtered out |
 | `rid-unsupported` | error | no engine natives for the RID, or a RID of another platform |
 | `host-unsupported` | error | a macOS target from a non-macOS host |

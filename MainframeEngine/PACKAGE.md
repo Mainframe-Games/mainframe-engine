@@ -7,7 +7,7 @@ animation.
 This package is everything a game needs to build and run, with no engine checkout and no editor required:
 
 - `MainframeEngine.dll` (and the bundled `spine-csharp.dll`)
-- the source generator for `[Export]`, `[Signal]`, `[Replicated]` and `[Rpc]` members
+- the source generator for `[System]` methods and `[Export]`, `[Signal]`, `[Replicated]` and `[Rpc]` members
 - the native libraries for `win-x64`, `linux-x64` and `osx-arm64`/`osx-x64`, Valve's `steam_api` included
 - Steam integration over Facepunch.Steamworks (bundled), which starts when the Steam client runs, Apple Silicon too
 - the engine content (compiled shaders, UI widgets, fonts), which is copied into your app's `Assets/` folder
@@ -32,8 +32,12 @@ dotnet add package MainframeEngine
 ```csharp
 using MainframeEngine;
 
-// Reads project.mfproj next to the app (window, input map, autoloads, main scene) and runs it.
-return GameHost.Run(args, typeof(MyNode).Assembly);
+// Reads project.mfproj next to the app (window, input map) and runs the game; the setup adds systems and entities.
+return GameHost.Run(args, static game =>
+{
+    MySystems.AddSystems(game.Schedules);
+    game.World.Spawn(new LocalTransform(new(0f, 2f, 6f)), new CameraView());
+}, typeof(MySystems).Assembly);
 ```
 
 Copy `project.mfproj` and your `Assets/` to the output folder, as the template's desktop project does.
