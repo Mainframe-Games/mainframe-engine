@@ -55,7 +55,9 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
                 root.AddChild(_additive);
                 break;
             case Particle2DCheck.Golden:
-                root.AddChild(new Backdrop { Name = "Backdrop" });
+                // A dark floor and a pale wall, so the light and the canvas modulate show (the floor runs past 270: Expand at 4:3).
+                root.AddChild(new Polygon2D { Name = "Wall", Polygon = [new(0f, 0f), new(0f, 200f), new(480f, 200f), new(480f, 0f)], Color = new Vector4(0.35f, 0.4f, 0.5f, 1f) });
+                root.AddChild(new Polygon2D { Name = "Floor", Polygon = [new(0f, 200f), new(0f, 400f), new(480f, 400f), new(480f, 200f)], Color = new Vector4(0.2f, 0.18f, 0.15f, 1f) });
                 root.AddChild(new CanvasModulate { Name = "Dusk", Color = new Vector4(0.55f, 0.55f, 0.7f, 1f) });
                 root.AddChild(new PointLight2D { Name = "Light", Texture = CanvasScene.Radial(), TextureScale = 6f, Position = new Vector2(150f, 150f), Energy = 1.5f, Color = new Vector4(1f, 0.8f, 0.5f, 1f) });
                 root.AddChild(Fountain(disc, new Vector2(150f, 240f)));
@@ -290,15 +292,5 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
     {
         if (!_checked)
             Fail($"the {check} self-check did not run");
-    }
-
-    // A dark floor and a pale wall, so the light and the canvas modulate show (the floor runs past 270: Expand at 4:3).
-    private sealed class Backdrop : Node2D
-    {
-        protected override void OnDraw()
-        {
-            DrawRect(new Rect2(Vector2.Zero, new Vector2(480f, 200f)), new Vector4(0.35f, 0.4f, 0.5f, 1f));
-            DrawRect(new Rect2(new Vector2(0f, 200f), new Vector2(480f, 200f)), new Vector4(0.2f, 0.18f, 0.15f, 1f));
-        }
     }
 }

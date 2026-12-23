@@ -2,7 +2,7 @@
 
 ## Purpose
 
-2D games of systems: pictures, their order, frame animations, drawings, text, lights and the camera without nodes. An entity with a `Sprite` and a `LocalTransform2D` is drawn on the canvas, in pixels with Y down.
+2D games of systems: pictures, their order, frame animations, drawings, particles, text, lights and the camera without nodes. An entity with a `Sprite` and a `LocalTransform2D` is drawn on the canvas, in pixels with Y down.
 ([ADR 0362](../../memory/decisions/0362-sprites-and-the-2d-camera-of-entities.md), [ADR 0363](../../memory/decisions/0363-drawings-labels-and-lights-on-the-canvas.md); the rules are the ones of the [2D canvas](canvas.md))
 
 ```csharp
@@ -22,6 +22,7 @@ world.Spawn(
 | `Drawing` | a `CanvasDrawing`: shapes, textures and text drawn by code |
 | `TextLabel` | text, with a `LabelStyle` |
 | `TileLayer` | a [tile map](tile-maps.md#entities) |
+| `ParticleEmitter2D` | particles, with a `ParticleEffect2D` |
 | `CanvasLight` | a light |
 | `CameraView2D` | the camera |
 
@@ -78,6 +79,18 @@ This is also the way to bring over a node with an `OnDraw`: the method stays as 
 
 A [`TextLabel`](../ui/labels-of-entities.md) at an entity with a `LocalTransform2D` is on the canvas, in pixels. Its `LabelStyle` can have a shadow there. `Offset` has Y down, and what is only for the 3D world (billboards, depth, exposure) is not used.
 
+## Particles
+
+([ADR 0365](../../memory/decisions/0365-particles-on-the-canvas-of-entities.md)) A `ParticleEffect2D` has the settings of a [`GpuParticles2D`](canvas.md#particles), for any number of entities:
+
+```csharp
+var sparks = ResourceHandle.Of(new ParticleEffect2D { Texture = dot, ProcessMaterial = material, Amount = 40, OneShot = true, Explosiveness = 1f });
+var burst = world.Spawn(new LocalTransform2D(at), new ParticleEmitter2D(sparks));
+```
+
+`Emitting`, `Restart()`, `LiveCount`, `Finished`, `Seed` and what happens on a despawn are as [in 3D](../rendering/particles-3d.md#emitters-as-entities). `Color` tints and fades all of its particles.
+On the GPU, which is the default, the particles are drawn while the effect's `VisibilityRect` is on the screen. On the CPU they are culled by where they are, and `SceneTree.GetParticles` reads them.
+
 ## Lights
 
 `CanvasLight` adds the picture of its texture to what is under it, takes it away or mixes it in. It lights one `Layer`, there what shares a bit with its `LightMask` and has a `Z` in its range, nodes too. Eight are drawn in a frame.
@@ -117,12 +130,13 @@ draw for each sprite. Drawings and labels keep their vertices and are copied; on
 
 `SpriteTests.cs`: the vertices of the node, the order with parts and among nodes, layers, culling, batches, 20,000 on the workers, cameras and animations step by step beside the node's, `CanvasView`, a scene file, 0 B.
 `CanvasDrawingTests.cs`: drawings, polygons, labels and lights against the nodes, when `OnDraw` runs, the look, a scene file, 0 B.
+`ParticleEmitter2DTests.cs`: particles and quads of the node, order, one-shot effects, workers, a scene file, 0 B.
 `NodeSceneConverterTests` has the converter, and `EntityLightingTests.AConvertedCanvasLooksTheSame` compares pictures with the nodes'.
 
 ## Known limits
 
 - Colour, visibility, z and material are an entity's own. It does not take them from its `Parent`, as a node does; the converter works them out.
 - Only the canvas of the tree's root viewport shows entities. No picture is clipped by another one, and a layer does not follow the camera at its own pace.
-- Several labels, drawings or lights need an entity each. An entity with a tile map, a sprite, a drawing and a label shows them in that order.
+- Several labels, drawings or lights need an entity each. An entity with a tile map, a sprite, a drawing, an emitter and a label shows them in that order.
 - A polygon does not follow a skeleton, and `CanvasProfile.Modulate` is for layer 0 only.
-- Particles in 2D are still nodes.
+- An emitter is sorted as a whole, by where its entity is.

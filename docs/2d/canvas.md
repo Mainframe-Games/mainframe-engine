@@ -190,6 +190,8 @@ turbulence. See [Particles → 2D on the same kernels](../rendering/particles-3d
 A canvas `ShaderMaterial` without a `vertex()` function draws GPU particles with its fragment function; one with a
 `vertex()` function draws them with the default shader, since its vertex stage does not run on GPU particles.
 
+Entities emit with a [`ParticleEmitter2D`](sprites-of-entities.md#particles).
+
 ## Lights (ADR 0117)
 
 `PointLight2D` (Godot's names and formula): its texture, centred on the node plus `Offset` and scaled by `TextureScale`,
