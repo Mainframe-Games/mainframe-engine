@@ -592,7 +592,15 @@ public sealed partial class PhysicsSpace3D : IDisposable
     // A kinematic move becomes a velocity at the step.
     private static bool WaitsForStep(BodyRecord3D record) => record.Kind is PhysicsBodyKind.Kinematic or PhysicsBodyKind.Character;
 
-    internal void FlushForQuery() => Flush(stepping: false);
+    /// <summary>Hands on what nodes changed. Without changes it only reads, so queries on several threads may call it.</summary>
+    internal void FlushForQuery()
+    {
+        if (_dirty.Count > 0 || _dirtyJoints.Count > 0 || _retryPendingJoints)
+            Flush(stepping: false);
+    }
+
+    /// <summary>Whether rays may be cast on several threads at once, between steps and after <see cref="FlushForQuery"/>.</summary>
+    internal bool ConcurrentQueries => _backend.ConcurrentQueries;
 
     private void PushTransform(BodyRecord3D record)
     {
