@@ -147,6 +147,25 @@ public static class NodeSceneConverter
                 "Text", "Font", "FontSize", "PixelSize", "Modulate", "OutlineSize", "OutlineModulate", "HorizontalAlignment", "VerticalAlignment", "Width", "Autowrap", "LineSpacing", "Uppercase",
                 "FixedSize", "AlphaCut", "TextRenderPriority", "Offset", "Billboard", "NoDepthTest", "Shaded", "DoubleSided", "OutlineRenderPriority", "IgnoreExposure", "CastShadows", .. s_range,
             ]);
+        Add<SpineNode>(
+            static (to, node) =>
+            {
+                var clip = node.Animation;
+                if (clip.Length == 0)
+                {
+                    try
+                    {
+                        clip = node.CurrentAnimation?.Name ?? node.Skeleton.Data.Animations.Items.FirstOrDefault()?.Name ?? ""; // a node plays the first one
+                    }
+                    catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException)
+                    {
+                        to.Problem($"has no Animation, and its first one is not known: {e.Message}");
+                    }
+                }
+
+                to.Entity(new SpineFigure(ResourceHandle.Of(SpineModel.From(node)), clip) { Visible = to.Visible });
+            },
+            "Folder", "Animation", "SpineScale", "ZSpacing", "UpdateType", "ShadowAlphaThreshold", "Billboard", "CastShadows");
         Add<GpuParticles3D>(
             static (to, node) => to.Shown(new ParticleEmitter3D(ResourceHandle.Of(ParticleEffect3D.From(node)))
             {

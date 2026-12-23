@@ -288,6 +288,7 @@ repo's `just forest` runs `Forest Demo.app`).
   exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`)
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
   `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
+- Spine of entities (ADR 0370, `docs/2d/spine-of-entities.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (shared with `SpineNode`)
 - 2D of entities (ADRs 0362, 0363, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,
   `SpriteClock` shared with `AnimatedSprite2D`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D` shared with `Camera2D`)
 - UI of entities (ADR 0360, `docs/ui/ui-of-entities.md`): `UI/Entities/` (`UiPage`, `UiPages` + `UiValues`, `UiAction`), shown by `SceneTree.Tick` before the frame servers;

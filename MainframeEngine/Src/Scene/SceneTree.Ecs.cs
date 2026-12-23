@@ -74,6 +74,7 @@ public sealed partial class SceneTree
         _world.SetResource(_world.Walkers);
         _world.SetResource(_world.UiPages);
         _world.SetResource(_world.LabelTexts);
+        _world.SetResource(_world.SpineFigures);
         _world.SetResource(new CanvasView { ToWindow = Transform2D.Identity }); // until the first frame
         _world.SetResource(default(GamePause));
         LinkSubtree(Root);
@@ -174,6 +175,7 @@ public sealed partial class SceneTree
             return;
         _spriteAnimators ??= new SpriteAnimators(_world);
         _spriteAnimators.Advance(delta);
+        _world.SpineFigures.Advance(delta);
     }
 
     /// <summary>The particles of the entities, for tests; null before the first frame with a world.</summary>
@@ -186,6 +188,7 @@ public sealed partial class SceneTree
             return;
         _lighting ??= new EntityLighting(this, _world);
         _lighting.Gather();
+        _world.SpineFigures.Gather(Root.World3D, Servers.Render);
     }
 
     // The 2D camera of the entities, once the frame's transforms are done.
@@ -224,6 +227,7 @@ public sealed partial class SceneTree
         _spriteAnimators = null;
         _camera2D = null;
         _world?.UiPages.Close();
+        _world?.SpineFigures.Clear();
         _world?.Dispose();
         _world = null;
         _schedules = null;

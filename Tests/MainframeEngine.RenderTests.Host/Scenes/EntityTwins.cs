@@ -67,6 +67,9 @@ internal sealed class EntityTwins
                     var color = label.Modulate;
                     entity = world.Spawn(place, new TextLabel(label.Text, ResourceHandle.Of(LabelStyle.From(label))) { Color = new Color(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f) });
                     break;
+                case SpineNode spine:
+                    entity = world.Spawn(place, new SpineFigure(ResourceHandle.Of(SpineModel.From(spine)), spine.Animation) { Flipped = spine.Skeleton.ScaleX < 0f });
+                    break;
                 case ReflectionProbe3D probe:
                     entity = world.Spawn(place, ReflectionProbe.From(probe));
                     break;
@@ -124,7 +127,7 @@ internal sealed class EntityTwins
     {
         foreach (var child in node.Children)
             Collect(child, into);
-        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or MeshInstance3D { Mesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or SpineNode or MeshInstance3D { Mesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
     }
 
