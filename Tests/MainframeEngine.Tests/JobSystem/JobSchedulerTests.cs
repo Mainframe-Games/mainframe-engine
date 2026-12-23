@@ -97,18 +97,23 @@ public sealed class JobSchedulerTests
         var data = new float[64 * 1024];
         var chain = new Chain(jobs, data);
         chain.Rounds(200); // warm-up: the slot table, the workers, the JIT
+        var rounds = 200;
 
         long caller = long.MaxValue, workers = long.MaxValue;
         for (var attempt = 0; attempt < AllocationGate.MaxWindows && (caller != 0 || workers != 0); attempt++)
         {
             var workersBefore = jobs.WorkerAllocatedBytes;
-            caller = Math.Min(caller, AllocationGate.SmallestWindow(() => chain.Rounds(100)));
+            caller = Math.Min(caller, AllocationGate.SmallestWindow(() =>
+            {
+                chain.Rounds(100);
+                rounds += 100; // the gate may need more than one window
+            }));
             workers = Math.Min(workers, jobs.WorkerAllocatedBytes - workersBefore);
         }
 
         Assert.Equal(0, caller);
         Assert.Equal(0, workers);
-        Assert.Equal(300f * 3, data[12345]); // every round added 1 three times
+        Assert.Equal(rounds * 3f, data[12345]); // every round added 1 three times
     }
 
     [Fact]

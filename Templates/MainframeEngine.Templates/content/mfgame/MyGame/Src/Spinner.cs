@@ -4,7 +4,8 @@ using MainframeEngine.Ecs;
 
 namespace MyGame;
 
-/// <summary>A component: data only. An entity that has it turns, because <see cref="SpinSystems"/> says so.</summary>
+/// <summary>A component: data only. An entity that has it turns, because <see cref="SpinSystems"/> says so. [Component] lets scene files hold it.</summary>
+[Component]
 public struct Spinner
 {
     /// <summary>Speed around Y, in degrees per second.</summary>

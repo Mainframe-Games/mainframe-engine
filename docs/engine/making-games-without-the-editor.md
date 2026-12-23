@@ -12,7 +12,7 @@ is [Editor phase-out](../proposals/editor-phase-out.md).
 | Day to day | [Mainframe Harness](https://github.com/Mainframe-Games/mainframe-harness): the project's Claude Code sessions, docs, Git and `just` recipes in one window |
 | Play | A `just` recipe run from the harness, or `dotnet run --project MyGame.Desktop` (`GameHost` flags in [Projects & GameHost](project-and-gamehost.md); `--scene <path>` starts another scene) |
 | Debug | Any .NET debugger on `MyGame.Desktop` (Rider, Visual Studio, VS Code with the C# extension) |
-| Build a level | Code that spawns entities and prefabs ([recipes](#recipes)). For nodes: node code, or `.mfscene` JSON ([Scene serialization](../assets/scene-serialization.md)); scenes generated from code as the Demo does (`--write-scenes`, [Demo](../tools/demo.md)) |
+| Build a level | A `.mfscene` file of entities ([Scenes of entities](../assets/entity-scenes.md)), or code that spawns entities and prefabs ([recipes](#recipes)). For nodes: node code, or `.mfscene` JSON ([Scene serialization](../assets/scene-serialization.md)); scenes generated from code as the Demo does (`--write-scenes`, [Demo](../tools/demo.md)) |
 | Project settings | Edit `project.mfproj` (versioned JSON, migrated on load) |
 | Export | `mf-export` / `just export` with the presets in `project.mfproj` ([Game export](../export/game-export.md)) |
 | Profile | F12 dev overlay → Profiler ([Developer overlay](../tools/dev-overlay.md)); `--profile-trace` for a Chrome trace ([Profiler](../tools/profiler.md)) |
@@ -28,7 +28,7 @@ is [Editor phase-out](../proposals/editor-phase-out.md).
 
 ## Recipes
 
-A game is components (data), systems (what happens to it) and a setup that adds both to the world. The template is a small complete one: `Game.Setup`, a level, a spinner, crates that fall, and a save.
+A game is components (data), systems (what happens to it) and a setup that adds both to the world. The template is a small complete one: `Game.Setup`, a level file, a spinner, crates that fall, and a save.
 These are the usual next steps; each system goes into a `static partial class` whose `AddSystems` the setup calls ([Systems](ecs.md#systems)).
 
 **A thing in the world** is an entity with components: a place, a look, a body, and data of the game's own.

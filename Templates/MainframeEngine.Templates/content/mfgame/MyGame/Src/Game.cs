@@ -15,6 +15,8 @@ public static class Game
         // World resources: one value each, which systems take as Res<T> or ResMut<T>.
         game.World.SetResource(new SaveGame(game.Tree));
 
-        Level.Spawn(game.World);
+        // The level, Assets/Scenes/Main.mfscene, is in the world by now: project.mfproj names it as the main scene.
+        // World.Resource<SceneEntities>()["spinner"] finds one of its entities. Other scenes are loaded here, to spawn copies of later.
+        game.World.SetResource(new CrateSupply { Crate = ResourceLoader.Load<EntityScene>("Assets/Scenes/Crate.mfscene").Prefab });
     }
 }

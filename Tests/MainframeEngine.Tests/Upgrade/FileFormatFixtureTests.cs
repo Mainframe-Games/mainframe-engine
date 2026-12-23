@@ -97,10 +97,11 @@ public sealed class FileFormatFixtureTests
     {
         var format = Kind(kind);
         var root = Read(FixturePath(format, format.Current));
-        root[format.VersionKey] = format.Current + 1;
+        var newer = format == FileFormats.Scene ? EntityScene.Format + 1 : format.Current + 1; // 3 is a scene of entities
+        root[format.VersionKey] = newer;
         var before = root.ToJsonString();
         var error = Assert.Throws<InvalidDataException>(() => FileFormats.Upgrade(format, root, "newer"));
-        Assert.Contains($"{format.Current + 1}", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"{newer}", error.Message, StringComparison.Ordinal);
         Assert.Equal(before, root.ToJsonString());
     }
 
