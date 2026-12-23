@@ -26,7 +26,7 @@ private static void ShowHealth(Res<Hud> hud, ResMut<UiPages> pages, Res<PlayerHe
 | `UiPage` | |
 |---|---|
 | `Source` | The document. Another one takes its place and keeps the values |
-| `Layer` | Higher ones draw on top and get input first. Typical are 0 for a HUD, 10 for menus, 100 for what covers all |
+| `Layer` | Higher ones draw on top and get input first. Typical are 0 for a HUD, 10 for menus, 100 for what covers all. Pages that overlap need different ones: of the same layer, those that appear together have no promised order |
 | `Visible` | A hidden page is loaded, so it opens at once, and costs nothing |
 | `Modal` | While it shows, nothing below it gets input, nor does the game |
 | `AutoFocus` | The keyboard and the gamepad go to it when it shows |
