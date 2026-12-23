@@ -164,7 +164,8 @@ repo's `just forest` runs `Forest Demo.app`).
   the render world and beside the scene tree so far): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
   structural and refused while a query iterates), `Archetype`s of native struct-of-arrays `Chunk`s (16 KB, then 128 KB), `Query` /
   `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
-  recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); per-column change ticks per
+  recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); `Prefab` (captured from a world, copied in
+  blocks by `World.Spawn(prefab, …)`, ADR 0330; `IEntityReferences` names a component's `Entity` fields); per-column change ticks per
   chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
   `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
   MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`; `Schedules` plans each

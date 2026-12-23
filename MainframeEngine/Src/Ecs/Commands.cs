@@ -29,9 +29,11 @@ public sealed unsafe class Commands
     private const int OpDespawn = 2;
     private const int OpAdd = 3;
     private const int OpRemove = 4;
+    private const int OpSpawnPrefab = 5;
 
     private readonly World _world;
     private byte[] _data = new byte[1024];
+    private readonly List<Prefab> _prefabs = [];
     private int _length;
     private int _count;
 
@@ -119,6 +121,26 @@ public sealed unsafe class Commands
         return entity;
     }
 
+    /// <summary>
+    /// Records <see cref="World.Spawn(Prefab, in LocalTransform)"/> and returns the root's handle now; see <see cref="Spawn()"/>.
+    /// Use the world's bulk <see cref="World.Spawn(Prefab, ReadOnlySpan{LocalTransform}, Span{Entity})"/> for many copies.
+    /// </summary>
+    public Entity Spawn(Prefab prefab, in LocalTransform place)
+    {
+        World.ThrowIfNotPlaceable(prefab);
+        var root = _world.Reserve();
+        var number = _prefabs.IndexOf(prefab);
+        if (number < 0)
+        {
+            number = _prefabs.Count;
+            _prefabs.Add(prefab);
+        }
+
+        WriteHeader(OpSpawnPrefab, root, number);
+        Unsafe.WriteUnaligned(ref Reserve(sizeof(LocalTransform)), place);
+        return root;
+    }
+
     /// <summary>Records a despawn. Applying it to an entity that is no longer alive does nothing.</summary>
     public void Despawn(Entity entity) => WriteHeader(OpDespawn, entity, 0);
 
@@ -164,6 +186,10 @@ public sealed unsafe class Commands
                         case OpSpawn:
                             at = _world.ApplySpawn(header.Entity, at, header.Argument);
                             break;
+                        case OpSpawnPrefab:
+                            _world.ApplySpawn(_prefabs[header.Argument], header.Entity, Unsafe.ReadUnaligned<LocalTransform>(at));
+                            at += sizeof(LocalTransform);
+                            break;
                         case OpDespawn:
                             if (_world.IsAlive(header.Entity))
                                 _world.Despawn(header.Entity);
@@ -181,6 +207,7 @@ public sealed unsafe class Commands
         finally
         {
             // A command that throws must not be applied again with the ones before it.
+            _prefabs.Clear();
             _length = 0;
             _count = 0;
         }
@@ -197,14 +224,17 @@ public sealed unsafe class Commands
             {
                 var header = Unsafe.ReadUnaligned<Header>(at);
                 at += sizeof(Header);
-                if (header.Op == OpSpawn)
+                if (header.Op is OpSpawn or OpSpawnPrefab)
                     _world.Release(header.Entity);
+                if (header.Op == OpSpawnPrefab)
+                    at += sizeof(LocalTransform);
                 var components = header.Op == OpSpawn ? header.Argument : header.Op == OpAdd ? 1 : 0;
                 for (var i = 0; i < components; i++)
                     at += sizeof(ComponentHeader) + Unsafe.ReadUnaligned<ComponentHeader>(at).Size;
             }
         }
 
+        _prefabs.Clear();
         _length = 0;
         _count = 0;
     }
