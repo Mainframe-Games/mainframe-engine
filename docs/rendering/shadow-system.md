@@ -318,6 +318,9 @@ This is what fixed GitHub issue #2 in M1: every pass used to execute with the la
 
 ### Caster culling
 
+Instances in the [render world](render-world.md#culling) are culled for each pass straight from its columns, on all cores, and
+become one run per batch. The rest of this section is about the others: skinned meshes, sprites, multimeshes and fading instances.
+
 `MeshRenderer.Prepare` collects one caster item per shadow-casting surface: cull mode, mirrored, cutout material,
 mesh, surface and world bounds. Casters are sorted `[cull][mirrored][cutout material][mesh][surface]`, and their
 bounds are merged into `CasterBounds`.

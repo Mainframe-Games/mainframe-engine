@@ -483,14 +483,16 @@ flowchart LR
 
 ### Build (`MeshRenderer.Prepare`, once per view per frame)
 
-For every `GeometryInstance3D` in the world that is visible in the tree and has a mesh. Steps 1 and the bounds of step 3 run
-only for instances that changed; the others are taken from the [render world](render-world.md):
+For every `GeometryInstance3D` in the world that is visible in the tree and has a mesh. Most are taken from the
+[render world](render-world.md), which reads only changed nodes and culls on all cores into batches of equal draws; the steps
+below are the same, but one draw item stands for the whole batch. Skinned meshes, sprites, multimeshes, blended materials and
+fading instances go through them one by one:
 
 1. **Sync**: compare against the node's resolved references. When they differ, acquire the new `MeshGpu` and
    `MaterialGpu`s and release the old ones (reference-counted, shared across nodes). Each mesh and material is then
    refreshed at most once per frame: re-upload on a version change, rewrite the material set if one of its textures
    was re-uploaded.
-2. **Shadow casters**, main view only: one entry per surface whose material casts shadows, with its world bounds, at the
+2. **Shadow casters**, main view only (batched instances have none: each pass finds them in the render world): one entry per surface whose material casts shadows, with its world bounds, at the
    level of detail the camera picked. The key is (cull mode, mirrored, cutout material, mesh, surface, level). Casters are not culled against the camera but
    against each shadow pass (see [Shadow system](shadow-system.md#caster-culling)).
 3. **Cull**: transform the mesh `Aabb` by the model matrix (Arvo's method), then test it against the camera
@@ -704,7 +706,7 @@ Measured on an Apple M5 with MoltenVK:
   - 8.3 ms per frame (≈120 fps, the display rate with VSync off) in both Debug and Release, with validation off.
   - **0 B** of managed allocation per frame (render test `TenThousandInstancesAllocateNothingPerFrame`).
 - **CPU side** ([baseline.json](../../Tests/MainframeEngine.Benchmarks/baseline.json)), for 10k instances:
-  - `MeshDrawListBenchmarks.BuildAndSortOpaque10k` ≈ 0.14 ms (cull + key + sort);
+  - culling and batching: see [Render world → Cost](render-world.md#cost);
   - `WriteInstances10k` ≈ 0.05 ms;
   - 0 B allocated.
 

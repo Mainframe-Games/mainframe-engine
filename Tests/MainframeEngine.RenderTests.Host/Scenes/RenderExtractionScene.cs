@@ -5,9 +5,10 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// #361: 300 instances of every kind under 20 groups, a few of them changed at random each frame (transforms, visibility,
+/// #361, #362: 300 instances of every kind under 20 groups, a few of them changed at random each frame (transforms, visibility,
 /// parents, meshes, materials, ranges, bounds, leaving and entering the tree). Every frame it prepares two views of the
-/// world, one from the render world's columns and one by asking every node, and fails when their draw lists differ.
+/// world, one culled in batches from the render world's columns and one by asking every node, and fails when the instances
+/// they draw differ, in the view or in one of four shadow passes.
 /// </summary>
 public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(host)
 {
@@ -25,7 +26,7 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
     private StandardMaterial3D[] _materials = [];
     private Camera3D _camera = null!;
     private int _failures;
-    private int _drawn, _casters, _culled;
+    private int _drawn, _batched, _casters, _culled;
 
     /// <summary>A game's node with a range of its own: only its lower half of the ground draws.</summary>
     private sealed class GameMesh : MeshInstance3D
@@ -100,9 +101,12 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
         meshes.AsksEveryNode = false;
 
         var frame = gameTime.FrameCount;
-        Compare(frame, "opaque", Draws(_fromColumns.Opaque), Draws(_fromNodes.Opaque));
-        Compare(frame, "transparent", Draws(_fromColumns.Transparent), Draws(_fromNodes.Transparent));
-        Compare(frame, "casters", Casters(_fromColumns.Casters), Casters(_fromNodes.Casters));
+        Compare(frame, "opaque", Draws(_fromColumns, _fromColumns.Opaque), Draws(_fromNodes, _fromNodes.Opaque));
+        Compare(frame, "transparent", Draws(_fromColumns, _fromColumns.Transparent), Draws(_fromNodes, _fromNodes.Transparent));
+        foreach (var pass in Passes())
+            Compare(frame, $"casters of pass {pass.Index}", Casters(meshes, _fromColumns, pass), Casters(meshes, _fromNodes, pass));
+        if (_fromColumns.CasterCount + _fromColumns.Casters.Count != _fromNodes.Casters.Count)
+            Report($"frame {frame}: {_fromColumns.CasterCount} + {_fromColumns.Casters.Count} casters against {_fromNodes.Casters.Count}");
         if (_fromColumns.CasterBounds != _fromNodes.CasterBounds)
             Report($"frame {frame}: caster bounds {_fromColumns.CasterBounds} against {_fromNodes.CasterBounds}");
         var nodes = meshes.Stats;
@@ -110,10 +114,11 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
             Report($"frame {frame}: {columns.Instances}/{columns.Culled}/{columns.OutOfRange} instances/culled/out of range against {nodes.Instances}/{nodes.Culled}/{nodes.OutOfRange}");
 
         _drawn += _fromNodes.Opaque.Count + _fromNodes.Transparent.Count;
-        _casters += _fromNodes.Casters.Count;
+        _batched += _fromColumns.InstanceCount - _fromColumns.Opaque.Count;
+        _casters += _fromColumns.CasterCount;
         _culled += nodes.Culled;
-        if (frame == 200 && (_drawn == 0 || _casters == 0 || _culled == 0))
-            Fail($"the scene tests nothing: {_drawn} draws, {_casters} casters, {_culled} culled");
+        if (frame == 200 && (_drawn == 0 || _batched <= 0 || _casters == 0 || _culled == 0))
+            Fail($"the scene tests nothing: {_drawn} draws, {_batched} saved by batches, {_casters} casters, {_culled} culled");
     }
 
     private void ChangeSomething()
@@ -176,33 +181,84 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
         Fail(failure);
     }
 
-    // As sorted text: equal keys keep no order in a draw list.
-    private static List<string> Draws(DrawList<MeshDrawItem> list)
+    // A fine and a coarse pass over everything, one over a part of the scene, and a light with a range.
+    private static ShadowPass[] Passes()
     {
-        var items = new List<string>();
-        for (var i = 0; i < list.Count; i++)
+        static ShadowPass Pass(int index, float size, bool coarse, float range = 0f)
         {
-            ref var item = ref list[i];
-            items.Add($"{list.KeyAt(i):x16} {item.Node.Name} mesh {item.Mesh.Id} material {item.Material.Id} surface {item.Surface} lod {item.Lod} "
-                + $"extra {item.Extra} mirrored {item.Mirrored} fade {item.Fades} {item.Fade} x{item.InstanceCount} {item.Model}");
+            var light = new Vector3(4f, 20f, 3f);
+            var projection = Matrix4x4.CreateLookAt(light, new Vector3(4f, 0f, 2f), Vector3.UnitY)
+                * Matrix4x4.CreateOrthographicOffCenter(-size, size, -size, size, 60f, -60f); // reversed depth
+            return new ShadowPass { Index = index, Coarse = coarse, ViewProjection = projection, Frustum = new Frustum(projection), LightPosition = light, LightRange = range };
         }
 
-        items.Sort(StringComparer.Ordinal);
-        return items;
+        return [Pass(0, 200f, coarse: false), Pass(1, 200f, coarse: true), Pass(2, 9f, coarse: false), Pass(3, 200f, coarse: false, range: 22f)];
     }
 
-    private static List<string> Casters(DrawList<ShadowCasterItem> list)
+    // One line per instance, as sorted text: equal keys keep no order in a draw list, and batches none of their own.
+    private static List<string> Draws(MeshViewDraws view, DrawList<MeshDrawItem> list)
     {
-        var items = new List<string>();
+        var lines = new List<string>();
         for (var i = 0; i < list.Count; i++)
         {
             ref var item = ref list[i];
-            items.Add($"{list.KeyAt(i):x16} {item.Node.Name} mesh {item.Mesh.Id} surface {item.Surface} lod {item.Lod} passes {item.Passes} "
-                + $"mirrored {item.Mirrored} fade {item.Fades} {item.Fade} x{item.InstanceCount} {item.Bounds} {item.Model}");
+            foreach (var instance in view.Instances.AsSpan(item.First, item.Count))
+                lines.Add($"{list.KeyAt(i):x16} {view.World!.NodeAt(instance.Node).Name} {instance.ObjectId} mesh {item.Mesh.Id} material {item.Material.Id} "
+                    + $"surface {item.Surface} lod {item.Lod} extra {item.Extra} mirrored {item.Mirrored} fade {item.Fades} {item.Fade} x{item.InstanceCount} "
+                    + $"decals {instance.DecalMask} {instance.Model}");
         }
 
-        items.Sort(StringComparer.Ordinal);
-        return items;
+        lines.Sort(StringComparer.Ordinal);
+        return lines;
+    }
+
+    // What one shadow pass draws of the view's casters: its own list, and those culled from the columns.
+    private static unsafe List<string> Casters(MeshRenderer meshes, MeshViewDraws view, in ShadowPass pass)
+    {
+        var lines = new List<string>();
+        var mask = pass.Coarse ? MeshRenderer.CoarsePasses : MeshRenderer.FinePasses;
+        for (var i = 0; i < view.Casters.Count; i++)
+        {
+            ref var item = ref view.Casters[i];
+            if ((item.Passes & mask) != 0 && pass.Frustum.Intersects(item.Bounds)
+                && (pass.LightRange <= 0f || MeshRenderer.SphereIntersects(item.Bounds, pass.LightPosition, pass.LightRange)))
+                lines.Add($"{view.Casters.KeyAt(i):x16} {item.Node.ObjectId} mesh {item.Mesh.Id} surface {item.Surface} lod {item.Lod} "
+                    + $"fade {item.Fades} {item.Fade} x{item.InstanceCount} {item.Model}");
+        }
+
+        if (view.CasterCount > 0)
+        {
+            var culling = meshes.Culling;
+            culling.CullCasters(view.World!, view.Lens, pass, view.CasterWorldVersion == view.World!.Version ? view.CasterSlices : null);
+            for (var i = 0; i < culling.Batches.Length; i++)
+                if (culling.Batches[i].Count > 0)
+                    culling.Order(i, Key(meshes, culling.Batches[i]));
+            var order = culling.AssignOrdered(out var count);
+            var instances = new MeshInstanceData[count];
+            fixed (MeshInstanceData* target = instances)
+                culling.PlaceCasters(target);
+            foreach (var index in order)
+            {
+                var batch = culling.Batches[index];
+                var set = meshes.SetAt(batch.Set);
+                foreach (var instance in instances.AsSpan(batch.First, batch.Count))
+                    lines.Add($"{Key(meshes, batch):x16} {instance.ObjectId} mesh {set.Mesh.Id} surface {set.Casters[batch.Draw].Surface} lod {batch.Lod} "
+                        + $"fade {false} {default(Vector2)} x0 {instance.Model}");
+            }
+
+            culling.Release();
+        }
+
+        lines.Sort(StringComparer.Ordinal);
+        return lines;
+
+        static ulong Key(MeshRenderer meshes, in RenderBatch batch)
+        {
+            var set = meshes.SetAt(batch.Set);
+            var draw = set.Casters[batch.Draw];
+            var cutout = draw.Material.State.Alpha == AlphaMode.Cutout ? draw.Material.Id : 0;
+            return MeshRenderer.CasterKey(draw.Material.State.EffectiveCull, set.Mirrored, cutout, set.Mesh.Id, draw.Surface, batch.Lod);
+        }
     }
 
     private Vector3 RandomPosition() => new((_random.NextSingle() - 0.5f) * 40f, _random.NextSingle() * 3f, (_random.NextSingle() - 0.5f) * 40f);
