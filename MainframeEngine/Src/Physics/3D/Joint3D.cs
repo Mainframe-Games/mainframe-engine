@@ -197,11 +197,11 @@ public abstract class Joint3D : Node3D
         localRotation = Quaternion.Normalize(inverse * rotation);
     }
 
-    /// <summary>Creates the type's Jitter2 constraints into <paramref name="record"/> (bodies and frames are set).</summary>
-    internal abstract void CreateConstraints(JointRecord3D record);
+    /// <summary>Creates the type's Jitter2 constraints into <paramref name="joint"/> (bodies and frames are set).</summary>
+    internal abstract void CreateConstraints(JitterBackend3D backend, JointRecord3D record, JitterJoint3D joint);
 
     /// <summary>Applies the properties Jitter2 can change in place (limits, motors).</summary>
-    internal virtual void ApplyLive(JointRecord3D record)
+    internal virtual void ApplyLive(JointRecord3D record, JitterJoint3D joint)
     {
     }
 
@@ -211,6 +211,18 @@ public abstract class Joint3D : Node3D
     /// <summary>Applies the joint's spring for one step of <paramref name="delta"/> seconds.</summary>
     internal virtual void ApplySpring(JointRecord3D record, float delta)
     {
+    }
+
+    /// <summary>What the joint holds, limits and drives, for <see cref="JoltBackend3D"/>; every axis comes in free.</summary>
+    internal virtual void Describe(JointRecord3D record, ref JoltJointDesc joint)
+    {
+    }
+
+    /// <summary>The angle (−π…π) about <paramref name="axis"/> of <paramref name="rotation"/>, whatever else it turns.</summary>
+    private protected static float AngleAbout(Quaternion rotation, Vector3 axis)
+    {
+        var angle = 2f * MathF.Atan2(Vector3.Dot(new Vector3(rotation.X, rotation.Y, rotation.Z), axis), rotation.W);
+        return SixDofMath.AngleDifference(angle, 0f);
     }
 
     /// <summary>Where body B is anchored, given the joint's global pose (the joint's origin unless a type says otherwise).</summary>

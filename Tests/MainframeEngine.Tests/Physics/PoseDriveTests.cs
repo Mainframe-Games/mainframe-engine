@@ -5,9 +5,16 @@ using Jitter2;
 namespace MainframeEngine.Tests.Physics;
 
 /// <summary>The active-ragdoll drive (G9.10c, ADR 0235): <see cref="PoseDrive"/> through its <see cref="BoneDrive3D"/> node.</summary>
-public sealed class PoseDriveTests : IDisposable
+public class PoseDriveTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly PhysicsHarness3D _h;
+
+    public PoseDriveTests()
+        : this(jolt: false)
+    {
+    }
+
+    protected PoseDriveTests(bool jolt) => _h = new PhysicsHarness3D(jolt: jolt);
 
     public void Dispose() => _h.Dispose();
 

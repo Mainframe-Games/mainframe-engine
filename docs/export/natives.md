@@ -58,8 +58,8 @@ Native/
     external/bc7enc_rdo/    submodule (richgel999/bc7enc_rdo @ b9438627)
   Jolt/
     CMakeLists.txt          shared library `mfjolt` (Jolt, static; the deterministic build; SSE4.2 on x64); MF_JOLT_ASSERTS=ON for Jolt's asserts
-    include/mfjolt.h        public C header: shapes, worlds, bodies and changes to them, poses and rays in arrays, shape queries, the step and its workers, state hash
-    shim/                   C++ implementation, `job_system` (Jolt's jobs on the caller's threads), `world` (layers, contacts), `queries`, export lists
+    include/mfjolt.h        public C header: shapes, worlds, bodies and changes to them, poses and rays in arrays, shape queries, joints, the step and its workers, state hash
+    shim/                   C++ implementation, `job_system` (Jolt's jobs on the caller's threads), `world` (layers, contacts), `queries`, `joints`, export lists
     tests/                  mfjolt_smoke
     external/JoltPhysics/   submodule (jrouwe/JoltPhysics @ v5.7.0)
 MainframeEngine/runtimes/
@@ -139,7 +139,7 @@ Cross-compiling is not supported. Windows and Linux binaries come from CI.
 | `mfrmlui_exports` | Resolves every function declared in `mfrmlui.h`; the list is parsed from the header at configure time, currently 121 |
 | `mfrmlui_smoke` | A C11 client of the header (details below) |
 | `mfbcn_smoke` | ABI version and block sizes; BC1/BC3/BC4/BC5/BC7 round trips above a PSNR floor at 64², 30×18 (edge blocks) and 1×1; null pointers, unknown formats, block ranges outside the image and short buffers return errors |
-| `mfjolt_smoke` | A pile of 400 bodies on a mesh ends in the same state on the caller alone and with three workers, and that state is one constant for every platform and compiler; layers and masks; rays; casts, overlaps and collisions of shapes; every change to a body; contacts; wrong arguments and a full world return errors; all memory is given back |
+| `mfjolt_smoke` | A pile of 400 bodies on a mesh ends in the same state on the caller alone and with three workers, and that state is one constant for every platform and compiler; layers and masks; rays; casts, overlaps and collisions of shapes; every change to a body; contacts; joints of every kind (also with one end state everywhere); wrong arguments and a full world return errors; all memory is given back |
 | `mfmeshopt_smoke` | ABI and library version; a flat grid collapses to two triangles, locked borders keep every border vertex, a bumpy grid with normals halves with a positive error; the vertex cache order keeps every index; out-of-range indices, bad counts and strides return 0 |
 
 What `mfrmlui_smoke` exercises:
