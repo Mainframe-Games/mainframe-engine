@@ -76,7 +76,10 @@ result is compared with what is there: only a different one is stored, passed on
 `GlobalTransform` column changed. Below 2,048 entities to do, everything runs on the calling thread.
 
 A `GlobalTransform` written directly on an entity without a parent stays until its `LocalTransform` column is written again, and
-its children follow it. That is for poses that are only for drawing, as physics interpolation makes them.
+its children follow it. That is for poses that are only for drawing.
+
+An entity with a moving [body](../physics/physics.md#bodies-of-entities) is placed between its last two physics steps instead of at its
+`LocalTransform`, in every frame, and its children with it.
 
 Products are never fused into multiply-adds, so every processor gives the same bits, and the result does not depend on the
 number of workers. Nothing is allocated in steady state, also when the index is built again at the same size.

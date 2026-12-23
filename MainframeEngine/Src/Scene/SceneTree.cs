@@ -509,8 +509,11 @@ public sealed partial class SceneTree
             PhysicsProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(physicsStart).TotalSeconds;
             PhysicsInterpolationFraction = (float)Math.Clamp(_accumulator / step, 0, 1);
             if (stepServers)
+            {
+                _world?.StepFraction = PhysicsInterpolationFraction;
                 foreach (var server in Servers.FixedStepServers)
                     server.AfterFixedSteps(PhysicsInterpolationFraction);
+            }
 
             // Godot's rule (main.cpp, Main::iteration): process sees the frame's time minus the physics steps it dropped, so a
             // long hitch (a load, the first frame) reads as at most the steps physics ran, not the whole stall.
@@ -681,6 +684,8 @@ public sealed partial class SceneTree
             var fixedMarkers = Servers.FixedStepServerMarkers;
             if (_world is not null)
             {
+                if (Servers.Get<PhysicsServer3D>() is { } physics3D)
+                    physics3D.Tree = this;
                 if (Servers.Get<NavigationServer2D>() is { } navigation2D)
                     navigation2D.Tree = this;
                 if (Servers.Get<NavigationServer3D>() is { } navigation3D)
