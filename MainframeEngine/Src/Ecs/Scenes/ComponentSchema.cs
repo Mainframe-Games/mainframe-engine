@@ -89,6 +89,9 @@ namespace MainframeEngine.Serialization
         /// <summary>The version of its fields.</summary>
         public int Version { get; }
 
+        /// <summary>The id of the component type.</summary>
+        internal abstract int Component { get; }
+
         /// <summary>
         /// Gives an entity the component as a file has it. Fields that are not in the file keep the value of the entity's component, or for one
         /// that has none yet the value of a new one.
@@ -97,6 +100,12 @@ namespace MainframeEngine.Serialization
 
         /// <summary>Writes the fields of an entity's component that differ from a new one.</summary>
         internal abstract void Write(Utf8JsonWriter writer, World world, Entity entity, SerializationContext context);
+
+        /// <summary>Whether an entity's component is saved as that of <paramref name="other"/>, whose references mean those in <paramref name="meant"/>.</summary>
+        internal abstract bool Same(World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant);
+
+        /// <summary>Writes the fields of an entity's component that differ from that of <paramref name="other"/>, whose references mean those in <paramref name="meant"/>.</summary>
+        internal abstract void WriteChanges(Utf8JsonWriter writer, World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant, SerializationContext context);
 
         /// <summary>The fields of a file, as this version has them.</summary>
         private protected IEnumerable<(string Name, JsonElement Value)> Upgrade(JsonElement fields, int version, string where)
@@ -132,6 +141,8 @@ namespace MainframeEngine.Serialization
         : ComponentSchema(name, typeof(T), version, migrations)
         where T : unmanaged
     {
+        internal override int Component => ComponentType<T>.Id;
+
         internal override void Apply(World world, Entity entity, JsonElement value, int version, DeserializationContext context, string where)
         {
             var component = world.TryGet<T>(entity, out var existing) ? existing : create();
@@ -153,6 +164,29 @@ namespace MainframeEngine.Serialization
             }
 
             StructFields.Write(fields, writer, world.Read<T>(entity), create(), context);
+        }
+
+        internal override bool Same(World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant)
+        {
+            if (ComponentType<T>.IsTag)
+                return true;
+            var (value, without) = (world.Read<T>(entity), Meant(world, other, meant));
+            return Array.TrueForAll(fields, field => field.Same(value, without));
+        }
+
+        internal override void WriteChanges(Utf8JsonWriter writer, World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant, SerializationContext context) =>
+            StructFields.Write(fields, writer, world.Read<T>(entity), Meant(world, other, meant), context);
+
+        private static unsafe T Meant(World world, Entity other, Dictionary<Entity, Entity> meant)
+        {
+            var component = world.Read<T>(other);
+            foreach (var offset in ComponentRegistry.Info(ComponentType<T>.Id).EntityOffsets)
+            {
+                ref var reference = ref *(Entity*)((byte*)&component + offset);
+                reference = meant.GetValueOrDefault(reference, reference);
+            }
+
+            return component;
         }
     }
 
