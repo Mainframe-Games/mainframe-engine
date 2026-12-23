@@ -2,16 +2,55 @@ using MainframeEngine;
 
 namespace Demo;
 
-public sealed record DemoSceneInfo(string Id, string Title, string Category, string Icon, string Path, Func<Node> Build);
+/// <summary>A scene of the nav bar. One of nodes has <paramref name="Nodes"/>, one of entities <paramref name="Entities"/> (docs/assets/entity-scenes.md).</summary>
+public sealed record DemoSceneInfo(string Id, string Title, string Category, string Icon, string Path, Func<Node>? Nodes, Func<EntityScene>? Entities)
+{
+    /// <summary>The scene as its file has it.</summary>
+    /// <param name="uid">The file's UID.</param>
+    public byte[] ToJson(string uid)
+    {
+        if (Entities is not null)
+            return Entities().ToJson(uid);
+        var root = Nodes!();
+        try
+        {
+            return SceneSaver.ToJson(root, uid);
+        }
+        finally
+        {
+            root.Free();
+        }
+    }
+
+    /// <summary>Writes the file.</summary>
+    /// <returns>Its UID.</returns>
+    public string Save(string path)
+    {
+        if (Entities is not null)
+            return Entities().Save(path);
+        var root = Nodes!();
+        try
+        {
+            return SceneSaver.Save(root, path);
+        }
+        finally
+        {
+            root.Free();
+        }
+    }
+}
 
 /// <summary>A nav-bar category: the top row's tabs, each holding a few scenes (the second row).</summary>
 public sealed record DemoCategoryInfo(string Id, string Title);
 
-/// <summary>The Demo's scenes, in nav-bar order (grouped by category). A scene's root node is named after its id.</summary>
+/// <summary>The Demo's scenes, in nav-bar order (grouped by category). The root node of a scene of nodes is named after its id.</summary>
 public static class DemoScenes
 {
     private static DemoSceneInfo Scene(string id, string title, string category, string icon, Func<Node> build) =>
-        new(id, title, category, icon, $"Assets/Scenes/{id}.mfscene", build);
+        new(id, title, category, icon, $"Assets/Scenes/{id}.mfscene", build, null);
+
+    private static DemoSceneInfo EntityScene(string id, string title, string category, string icon, Func<EntityScene> build) =>
+        new(id, title, category, icon, $"Assets/Scenes/{id}.mfscene", null, build);
 
     public static IReadOnlyList<DemoCategoryInfo> Categories { get; } =
     [
@@ -46,13 +85,17 @@ public static class DemoScenes
         Scene("audio_2d", "Audio 2D", "audio", "volume", Audio2DScene.Build),
         Scene("audio_3d", "Audio 3D", "audio", "headphones", Audio3DScene.Build),
         Scene("adaptive_music", "Music", "audio", "playlist", AdaptiveMusicScene.Build),
-        Scene("ui", "UI", "ui", "layout", UiScene.Build),
-        Scene("world_ui", "World UI", "ui", "map-pin", WorldUiScene.Build),
+        EntityScene("ui", "UI", "ui", "layout", UiScene.Build),
+        EntityScene("world_ui", "World UI", "ui", "map-pin", WorldUiScene.Build),
     ];
 
     public static DemoSceneInfo? ById(string id) => All.FirstOrDefault(s => s.Id == id);
 
     public static DemoSceneInfo? ByRootName(string? name) => name is null ? null : All.FirstOrDefault(s => s.Id == name);
+
+    /// <summary>The scene that is current in <paramref name="tree"/>, from a file or built from its nodes; null for none of these.</summary>
+    public static DemoSceneInfo? CurrentIn(SceneTree tree) =>
+        ByRootName(tree.CurrentScene?.Name) ?? All.FirstOrDefault(s => s.Entities is not null && s.Path == tree.CurrentScenePath);
 
     /// <summary>The index of <paramref name="categoryId"/> in <see cref="Categories"/>, or -1.</summary>
     public static int CategoryIndex(string categoryId)

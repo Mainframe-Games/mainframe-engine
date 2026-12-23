@@ -39,7 +39,7 @@ public sealed class DemoNavTests : IDisposable
 
     private void Show(int index)
     {
-        _tree.ChangeScene(DemoScenes.All[index].Build());
+        _tree.Show(DemoScenes.All[index]);
         Tick();
     }
 
@@ -178,7 +178,7 @@ public sealed class DemoNavActionTests : IDisposable
         var layer = new DemoNavLayer();
         _tree.Root.AddChild(layer);
         _nav = layer.GetNode<DemoNav>("NavBar");
-        _tree.ChangeScene(DemoScenes.All[0].Build());
+        _tree.Show(DemoScenes.All[0]);
         Tick();
     }
 

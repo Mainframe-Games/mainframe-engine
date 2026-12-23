@@ -1,66 +1,67 @@
 using System.Globalization;
 using MainframeEngine;
-using MainframeEngine.UI.Rml;
+using MainframeEngine.Ecs;
 
 namespace Demo;
 
-/// <summary>Widget gallery + live data binding; counts UI hot reloads (edit showcase.rcss/.rml and save).</summary>
-public sealed class UiShowcase : UiDocument
+/// <summary>On the page of the widget gallery.</summary>
+[Component]
+public struct Showcase
 {
-    private RmlDataModel? _model;
-    private UiServer? _ui;
-    private int _reloads;
-    private string _last = "—";
+    /// <summary>How many UI hot reloads the page has seen since the last reset.</summary>
+    internal int Reloads;
+}
 
-    public UiShowcase()
+/// <summary>Whether this build reloads UI files that change.</summary>
+public readonly record struct HotReload(bool Enabled);
+
+/// <summary>A UI file was saved, and the pages show it.</summary>
+public readonly record struct UiReloaded;
+
+/// <summary>Widget gallery with live values; counts UI hot reloads (edit showcase.rcss/.rml and save).</summary>
+public static partial class UiShowcase
+{
+    private static readonly StringName s_reset = "reset", s_hot = "hot", s_reloads = "reloads", s_last = "last";
+
+    public static void AddTo(SceneTree tree)
     {
-        Source = "Assets/UI/showcase.rml";
-        AutoFocus = false;
+        var world = tree.World;
+        var ui = tree.Servers.Get<UiServer>();
+        world.SetResource(new HotReload(ui?.HotReloadEnabled ?? false));
+        if (ui is not null)
+            ui.HotReloaded += (_, _) => world.SendEvent(new UiReloaded());
+        AddSystems(tree.Schedules);
     }
 
-    public float Volume { get; set; } = 0.7f;
-    public int Quality { get; set; } = 2;
-    public string PlayerName { get; set; } = "Ada";
-    public string Accent { get; set; } = "#2563eb";
-
-    /// <summary>How many UI hot reloads this document has seen since the last reset.</summary>
-    public int Reloads => _reloads;
-
-    protected override void OnReady()
+    [System]
+    private static void Show(Entity page, ref Showcase showcase, EventReader<UiReloaded> reloaded, EventReader<UiAction> actions, Res<HotReload> hot, ResMut<UiPages> pages)
     {
-        _ui = Tree?.Servers.Get<UiServer>();
-        if (_ui is not null)
-            _ui.HotReloaded += OnHotReloaded;
-        _model = CreateDataModel("showcase")
-            .Bind("hot", this, static d => d._ui?.HotReloadEnabled ?? false)
-            .Bind("reloads", this, static d => d._reloads)
-            .Bind("last", this, static d => d._last)
-            .Bind("volume", this, static d => d.Volume, static (d, v) => d.Volume = v)
-            .Bind("quality", this, static d => d.Quality, static (d, v) => d.Quality = v)
-            .Bind("name", this, static d => d.PlayerName, static (d, v) => d.PlayerName = v)
-            .Bind("accent", this, static d => d.Accent, static (d, v) => d.Accent = v)
-            .Event("reset", () =>
-            {
-                _reloads = 0;
-                _last = "—";
-                _model?.Dirty("reloads");
-                _model?.Dirty("last");
-            });
-    }
+        var values = pages.Value[page];
+        if (values.Get<string>("name") is null)
+        {
+            // What the controls start with. They write what the player changes.
+            values.Set("name", "Ada");
+            values.Set("volume", 0.7f);
+            values.Set("quality", 2);
+            values.Set("accent", "#2563eb");
+            values.Set(s_last, "—");
+        }
 
-    protected override void OnExitTree()
-    {
-        if (_ui is not null)
-            _ui.HotReloaded -= OnHotReloaded;
-        _ui = null;
-        base.OnExitTree();
-    }
+        foreach (ref readonly var _ in reloaded)
+        {
+            showcase.Reloads++;
+            values.Set(s_last, DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+        }
 
-    private void OnHotReloaded(UiReloadKind kind, string? path)
-    {
-        _reloads++;
-        _last = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        _model?.Dirty("reloads");
-        _model?.Dirty("last");
+        foreach (ref readonly var it in actions)
+        {
+            if (it.Page != page || it.Action != s_reset)
+                continue;
+            showcase.Reloads = 0;
+            values.Set(s_last, "—");
+        }
+
+        values.Set(s_hot, hot.Value.Enabled);
+        values.Set(s_reloads, showcase.Reloads);
     }
 }
