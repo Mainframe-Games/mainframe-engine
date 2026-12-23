@@ -90,8 +90,8 @@ internal sealed class SkeletonPoser(Skeleton3D skeleton)
         _fromSnapshot = fromSnapshot;
         _weight = weight;
         _root = root;
-        if (!IsPending)
-            skeleton.FinishPose(); // another player's
+        if (!IsPending || skeleton.IkWaits)
+            skeleton.FinishPose(); // another player's, or an IK that solves the pose before
         IsPending = true;
         skeleton.PoseRequested(this);
     }
@@ -131,7 +131,7 @@ internal sealed class SkeletonPoser(Skeleton3D skeleton)
         }
     }
 
-    /// <summary>Works out the requested pose. On any thread, while no other uses the skeleton.</summary>
+    /// <summary>Works out the requested pose, without the bones' matrices. On any thread, while no other uses the skeleton.</summary>
     public void Run()
     {
         IsPending = false;
@@ -171,8 +171,6 @@ internal sealed class SkeletonPoser(Skeleton3D skeleton)
             else // the root bone's movement is not in the pose: it stays at its rest
                 bones.Positions[slot.Bone] = slot.Bone == _root.Bone ? new Vector3(_root.RestPosition.X, _root.Vertical ? _root.RestPosition.Y : v.Y, _root.RestPosition.Z) : v;
         }
-
-        skeleton.SolveGlobals();
     }
 
     private static void Sample(Span<Slot> slots, in Layer layer, bool to)
@@ -208,8 +206,9 @@ internal sealed class SkeletonPoser(Skeleton3D skeleton)
 }
 
 /// <summary>
-/// The poses of one tree's skeletons that were requested and not worked out yet. The first reader of any of them has all of them
-/// done, on all cores; so has the end of the frame's process. A pose is therefore the same as if it had been set at once.
+/// The skeletons of one tree with work that waits: a pose an <see cref="AnimationPlayer"/> asked for, and the chains
+/// <see cref="TwoBoneIk3D"/>s solve on it (#368). The first reader of any of them has all of them done, on all cores; so has the
+/// end of the frame's process. A pose is therefore the same as if it had been set at once.
 /// </summary>
 internal sealed class SkeletonPoseQueue : IJobChunk
 {
@@ -217,7 +216,7 @@ internal sealed class SkeletonPoseQueue : IJobChunk
     private const int PosesPerChunk = 8;
     private static readonly ProfilerMarker PosesMarker = new("Animation: poses");
 
-    private SkeletonPoser[] _pending = new SkeletonPoser[16];
+    private Skeleton3D[] _pending = new Skeleton3D[16];
     private int _count;
 
     /// <summary>The scheduler the poses are worked out on (tests use their own); null: the shared <see cref="Jobs"/> workers.</summary>
@@ -225,11 +224,11 @@ internal sealed class SkeletonPoseQueue : IJobChunk
 
     public static SkeletonPoseQueue Of(SceneTree tree) => tree.SkeletonPoses ??= new SkeletonPoseQueue();
 
-    public void Add(SkeletonPoser poser)
+    public void Add(Skeleton3D skeleton)
     {
         if (_count == _pending.Length)
             Array.Resize(ref _pending, _count * 2);
-        _pending[_count++] = poser;
+        _pending[_count++] = skeleton;
     }
 
     /// <summary>Works out every requested pose.</summary>
@@ -250,6 +249,6 @@ internal sealed class SkeletonPoseQueue : IJobChunk
     {
         var end = Math.Min(_count, (chunk + 1) * PosesPerChunk);
         for (var i = chunk * PosesPerChunk; i < end; i++)
-            _pending[i].Run();
+            _pending[i].RunWaiting();
     }
 }

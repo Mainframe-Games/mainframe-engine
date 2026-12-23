@@ -83,6 +83,9 @@ joint bending towards a pole. It plants a foot while kneeling or on stairs, or r
   animated poses. A partial influence is then stable frame after frame.
 - **Order:** `ProcessPriority` 900, after the `AnimationPlayer` and before a `PhysicalBoneSimulator3D` (1000); in the
   editor only inside a running Simulate. 0 B per frame.
+- **On all cores** (#368, [ADR 0334](../../memory/decisions/0334-ik-with-the-poses-ragdoll-drives-with-jolt.md)): on a skeleton the node only notes the target, the pole and the weight in its update. The chain
+  is solved with the poses that wait (below), after the clip's pose and before the matrices. `AnimationBenchmarks.LegIk1k`, 500
+  characters with both feet on targets: 0.55 ms on a 4-core cloud machine, 1.85 ms before.
 
 ## AnimationPlayer
 
@@ -1225,7 +1228,8 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
   `AnimationMethodsGetInvokersAndInvalidOnesAreReported` (MFG011). Benchmark: `AnimationBenchmarks`.
 - **Runtime IK** (`TwoBoneIk3DTests`): a node chain reaching its target with the knee towards the pole and the bones'
   lengths kept, a target out of reach, a partial influence that does not feed on itself and a re-posed hip, influence 0
-  and the target's rotation, skeleton bones, and 0 B a frame.
+  and the target's rotation, skeleton bones, 40 characters' chains solved together the same as one by one, a clip under an IK, bones
+  assigned anew, and 0 B a frame.
 - **Rigs of nodes** (`NodeRigTests`, `HumanoidRigAllocationTests`, G1g.1): the `NodeRobot` test asset (MOTH's
   robot shape, built in code) measured, posed and read back within 0.5°, a knee flex bending its node backwards, the rest
   pose restoring every joint, unmapped joints left to the game, missing joints named, detection of its hips and legs, and

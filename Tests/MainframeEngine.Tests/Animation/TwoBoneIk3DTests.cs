@@ -135,6 +135,148 @@ public sealed class TwoBoneIk3DTests : IDisposable
         Assert.True(skeleton.GetBoneGlobalPose(knee).Origin.Z > 0.05f, "the knee bends towards the pole");
     }
 
+    // A character of a spine with two legs of a hip, a knee, a foot and a toe, each leg with an IK.
+    private (Skeleton3D Skeleton, TwoBoneIk3D[] Legs) AddWalker(string name, float x)
+    {
+        var skeleton = Add(new Skeleton3D { Name = name, Position = new Vector3(x, 0, 0), Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, x) });
+        var legs = new TwoBoneIk3D[2];
+        var pelvis = skeleton.AddBone("Pelvis", -1, Transform3D.FromTrs(new Vector3(0, 1, 0), Quaternion.Identity, Vector3.One));
+        for (var s = 0; s < 2; s++)
+        {
+            var side = s == 0 ? 0.1f : -0.1f;
+            var hip = skeleton.AddBone($"Hip{s}", pelvis, Transform3D.FromTrs(new Vector3(side, 0, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, side), Vector3.One));
+            var knee = skeleton.AddBone($"Knee{s}", hip, Transform3D.FromTrs(new Vector3(0, -0.5f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.2f), Vector3.One));
+            var foot = skeleton.AddBone($"Foot{s}", knee, Transform3D.FromTrs(new Vector3(0, -0.5f, 0), Quaternion.Identity, Vector3.One));
+            skeleton.AddBone($"Toe{s}", foot, Transform3D.FromTrs(new Vector3(0, 0, 0.1f), Quaternion.Identity, Vector3.One));
+        }
+
+        skeleton.ResetBonePoses();
+        for (var s = 0; s < 2; s++)
+        {
+            Add(new Node3D { Name = $"{name}Target{s}" });
+            skeleton.AddChild(legs[s] = new TwoBoneIk3D
+            {
+                Name = $"Ik{s}",
+                RootBone = $"Hip{s}",
+                MiddleBone = $"Knee{s}",
+                EndBone = $"Foot{s}",
+                Target = $"../../{name}Target{s}",
+                Pole = "../../Pole",
+                UseTargetRotation = s == 0,
+                Influence = s == 0 ? 1f : 0.6f,
+            });
+        }
+
+        return (skeleton, legs);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void ChainsSolvedTogetherAreTheOnesSolvedOneByOne(int workers)
+    {
+        using var jobs = new JobScheduler(workers, "IK test");
+        SkeletonPoseQueue.Of(_tree).Scheduler = jobs;
+        const int count = 20;
+        var together = Enumerable.Range(0, count).Select(i => AddWalker($"T{i}", i * 0.3f)).ToArray();
+        var alone = Enumerable.Range(0, count).Select(i => AddWalker($"A{i}", i * 0.3f)).ToArray();
+        for (var frame = 0; frame < 12; frame++)
+        {
+            for (var i = 0; i < count; i++)
+                foreach (var (walker, name) in new[] { (together[i], $"T{i}"), (alone[i], $"A{i}") })
+                {
+                    if (frame % 3 != 0) // else nothing poses the leg since the last solve
+                        walker.Skeleton.SetBonePoseRotation(walker.Skeleton.FindBone("Hip0"), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.05f * (frame + i)));
+                    for (var s = 0; s < 2; s++)
+                    {
+                        var target = _scene.GetNode<Node3D>($"{name}Target{s}");
+                        target.Position = new Vector3(i * 0.3f, 0.2f + 0.01f * frame, 0.1f * s);
+                        target.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.1f * frame);
+                    }
+                }
+
+            foreach (var (skeleton, legs) in alone)
+                foreach (var leg in legs)
+                {
+                    leg.Solve();
+                    skeleton.GetBoneGlobalPose(0); // reading it has it solved now
+                }
+
+            foreach (var (_, legs) in together)
+                foreach (var leg in legs)
+                    leg.Solve();
+
+            for (var i = 0; i < count; i++)
+            {
+                for (var bone = 0; bone < alone[i].Skeleton.GetBoneCount(); bone++)
+                    Assert.Equal(alone[i].Skeleton.GetBoneGlobalPose(bone), together[i].Skeleton.GetBoneGlobalPose(bone));
+                Assert.Equal(alone[i].Legs[1].DistanceToTarget, together[i].Legs[1].DistanceToTarget);
+                Assert.InRange(together[i].Legs[0].DistanceToTarget, 0f, 2e-3f);
+            }
+        }
+    }
+
+    [Fact]
+    public void AClipUnderTheIkIsPlayedOnceAFrame()
+    {
+        var (skeleton, legs) = AddWalker("W", 0f);
+        _scene.GetNode<Node3D>("WTarget0").Position = new Vector3(0.1f, 0.3f, 0.2f);
+        _scene.GetNode<Node3D>("WTarget1").Position = new Vector3(-0.1f, 0.2f, 0f);
+        var clip = new MainframeEngine.Animation { ResourceName = "swing", Length = 1f, LoopMode = AnimationLoopMode.Linear };
+        clip.AddTrack(new Rotation3DTrack
+        {
+            Path = "W",
+            Bone = "Hip0",
+            Times = [0f, 0.5f],
+            Values = [Quaternion.Identity, Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.6f)],
+        });
+        var library = new AnimationLibrary();
+        library.Animations.Add(clip);
+        var player = new AnimationPlayer { Name = "Player" };
+        player.AddAnimationLibrary("", library);
+        Add(player);
+        player.Play("swing");
+        Frame(7);
+        Assert.InRange(legs[0].DistanceToTarget, 0f, 1e-3f);
+
+        // The clip asked for again on top of a chain that waits: the chain is solved on the pose before, then again on the new one.
+        player.Advance(0.1);
+        legs[0].Solve();
+        player.Advance(0.1);
+        legs[0].Solve();
+        Assert.InRange(legs[0].DistanceToTarget, 0f, 1e-3f);
+        legs[0].Influence = 0f;
+        legs[0].Solve();
+        Assert.NotEqual(Quaternion.Identity, skeleton.GetBonePoseRotation(skeleton.FindBone("Hip0")));
+        var animated = skeleton.GetBonePoseRotation(skeleton.FindBone("Hip0"));
+        Assert.InRange(MathF.Abs(animated.Y) + MathF.Abs(animated.Z), 0f, 1e-5f); // the clip's own rotation is back: about X only
+    }
+
+    [Fact]
+    public void BonesAssignedAnewAreFoundAgain()
+    {
+        var (skeleton, legs) = AddWalker("W", 0f);
+        _scene.GetNode<Node3D>("WTarget0").Position = new Vector3(0.1f, 0.3f, 0.2f);
+        Frame(2);
+        skeleton.AddBone("Tail", 0, Transform3D.Identity);
+        Frame(1);
+        Assert.InRange(legs[0].DistanceToTarget, 0f, 1e-3f);
+        skeleton.BoneNames = ["Pelvis"];
+        skeleton.BoneParents = [-1];
+        skeleton.BoneRests = [Transform3D.Identity];
+        Frame(2); // its bones are gone: a warning, nothing solved
+        Assert.Equal(1, skeleton.GetBoneCount());
+    }
+
+    [Fact]
+    public void SolvingBonesAllocatesNothing()
+    {
+        for (var i = 0; i < 20; i++)
+            AddWalker($"W{i}", i);
+        Frame(30);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() => Frame(60)));
+    }
+
     [Fact]
     public void SolvingAllocatesNothing()
     {
