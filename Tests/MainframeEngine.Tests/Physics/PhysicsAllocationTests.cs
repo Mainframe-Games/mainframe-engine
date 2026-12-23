@@ -7,17 +7,19 @@ namespace MainframeEngine.Tests.Physics;
 /// monitors, areas, characters, debug draw, queries) allocate no managed memory on the main thread. Single-threaded,
 /// everything (Jitter2 included) must allocate nothing; multi-threaded, Jitter2's worker pool rarely allocates 56 B
 /// inside <c>World.Step</c> (about once per 5 000 steps), so that run excludes what the library allocated inside its
-/// steps. Runs alone: it allocates heavily while setting up, which would disturb other tests' allocation gates.
+/// steps. On Jolt nothing is excluded. Runs alone: it allocates heavily while setting up, which would disturb other tests' allocation gates.
 /// </summary>
 [Collection(nameof(SerialAllocationGates))]
 public sealed class PhysicsAllocationTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SteadyState3DPhysicsDoesNotAllocate(bool multiThreaded)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void SteadyState3DPhysicsDoesNotAllocate(bool multiThreaded, bool jolt)
     {
-        using var h = new PhysicsHarness3D(new PhysicsSettings3D { MultiThreaded = multiThreaded });
+        using var h = new PhysicsHarness3D(new PhysicsSettings3D { MultiThreaded = multiThreaded }, jolt);
         h.Server.DebugDrawEnabled = true;
         h.AddFloor(size: 200);
         // 480 boxes in a loose grid falling onto the floor and stacking a little; some monitor contacts.
@@ -62,7 +64,7 @@ public sealed class PhysicsAllocationTests
         for (var i = 0; i < 240; i++)
             Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
 
-        PhysicsSpace3D.MeasureLibraryAllocations = multiThreaded;
+        PhysicsSpace3D.MeasureLibraryAllocations = multiThreaded && !jolt;
         try
         {
             // Single-threaded, nothing is excluded: the library's bytes are only counted when it steps multi-threaded.

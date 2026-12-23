@@ -203,8 +203,8 @@ public sealed partial class PhysicsSpace3D
     private bool _retryPendingJoints;
     private long _jointSequence;
 
-    // Joints are made of Jitter2 constraints and reach its world themselves (ADR 0342).
-    private Jitter2.World JointWorld => _backend.World;
+    // Joints are made of Jitter2 constraints and reach its world themselves (ADR 0342); on Jolt there are none before J3.
+    private Jitter2.World JointWorld => ((JitterBackend3D)_backend).World;
 
     /// <summary>Joints in the space (created or waiting for their bodies).</summary>
     public int JointCount => _joints.Count;
@@ -346,6 +346,12 @@ public sealed partial class PhysicsSpace3D
     private void TryCreate(JointRecord3D record)
     {
         var node = record.Node;
+        if (_backend is not JitterBackend3D)
+        {
+            LogOnce(record, $"[Physics] Joint '{node.Name}': joints do not work on Jolt yet; not created.");
+            return;
+        }
+
         if (!TryResolve(record, node.NodeA, out var a) || !TryResolve(record, node.NodeB, out var b))
             return;
         if (a is null && b is null)
@@ -516,17 +522,17 @@ public sealed partial class PhysicsSpace3D
         {
             a.Excluded = With(a.Excluded, b);
             b.Excluded = With(b.Excluded, a);
-            // Resting contacts survive filter changes: drop them so the pair separates now (as layer changes do).
-            if (a.HasBody)
-                _backend.OnExcluded(a);
-            if (b.HasBody)
-                _backend.OnExcluded(b);
         }
         else
         {
             a.Excluded = Without(a.Excluded, b);
             b.Excluded = Without(b.Excluded, a);
         }
+
+        if (a.HasBody)
+            _backend.OnExclusionsChanged(a, exclude);
+        if (b.HasBody)
+            _backend.OnExclusionsChanged(b, exclude);
     }
 
     // Copy-on-write: Jitter2's worker threads may read the old array during a step (this runs between steps).

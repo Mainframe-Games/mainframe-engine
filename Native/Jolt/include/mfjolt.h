@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 /* ABI version: major << 16 | minor. */
-#define MFJOLT_ABI_VERSION ((0u << 16) | 1u)
+#define MFJOLT_ABI_VERSION ((0u << 16) | 2u)
 
 #define MFJOLT_OK 0
 #define MFJOLT_ERROR_ARGUMENT 1
@@ -66,6 +66,16 @@ enum { MFJOLT_STATIC = 0, MFJOLT_KINEMATIC = 1, MFJOLT_DYNAMIC = 2 };
 #define MFJOLT_BODY_CAN_SLEEP 1u
 #define MFJOLT_BODY_CONTINUOUS 2u  /* continuous collision detection */
 #define MFJOLT_BODY_SENSOR 4u
+#define MFJOLT_BODY_CHANGES_MOTION 8u   /* mfjolt_body_set_motion may be called; costs a static body its motion data */
+#define MFJOLT_BODY_REPORTS_TOUCH 16u   /* mfjolt_read_touching may be called */
+
+/* Bits of locked axes: the body does not move along, or turn about, the world's axis. */
+#define MFJOLT_LOCK_X 1u
+#define MFJOLT_LOCK_Y 2u
+#define MFJOLT_LOCK_Z 4u
+#define MFJOLT_LOCK_TURN_X 8u
+#define MFJOLT_LOCK_TURN_Y 16u
+#define MFJOLT_LOCK_TURN_Z 32u
 
 typedef struct mfjolt_body_desc
 {
@@ -80,12 +90,33 @@ typedef struct mfjolt_body_desc
 	uint32_t motion;           /* MFJOLT_STATIC ... */
 	uint32_t flags;            /* MFJOLT_BODY_* */
 	float mass;                /* kg; 0: from the shape's volume */
+	float friction;            /* of two bodies the larger counts, for restitution too */
+	float restitution;
+	float linear_damping;      /* per second: v' = -damping * v */
+	float angular_damping;
+	float gravity_factor;
+	uint32_t group;            /* bodies of the same group never collide; 0: none */
+	uint32_t locked_axes;      /* MFJOLT_LOCK_*, dynamic bodies only */
+} mfjolt_body_desc;
+
+/* What of a body can change while it is in the world, beside its pose, its shape and its filter. */
+typedef struct mfjolt_body_settings
+{
+	uint32_t flags;            /* MFJOLT_BODY_CAN_SLEEP, _CONTINUOUS and _REPORTS_TOUCH; the others stay as they are */
+	uint32_t locked_axes;
+	float mass;                /* kg, with the inertia of the shape; 0: from the shape's volume */
 	float friction;
 	float restitution;
 	float linear_damping;
 	float angular_damping;
 	float gravity_factor;
-} mfjolt_body_desc;
+} mfjolt_body_settings;
+
+typedef struct mfjolt_place
+{
+	mfjolt_real3 position;
+	mfjolt_quat rotation;
+} mfjolt_place;
 
 typedef struct mfjolt_pose
 {
@@ -102,7 +133,12 @@ typedef struct mfjolt_ray
 	mfjolt_real3 from;
 	mfjolt_float3 along;       /* to the end of the ray, in metres */
 	uint32_t mask;             /* bodies with a layer in it are hit */
+	uint32_t exclude;          /* a body that is not hit, or MFJOLT_NO_BODY */
+	uint32_t flags;            /* MFJOLT_RAY_* */
 } mfjolt_ray;
+
+/* Without it a ray that starts inside a convex shape hits it at once, with fraction 0 and no normal. */
+#define MFJOLT_RAY_SKIPS_INSIDE 1u
 
 typedef struct mfjolt_ray_hit
 {
@@ -111,7 +147,21 @@ typedef struct mfjolt_ray_hit
 	mfjolt_float3 normal;
 	float fraction;            /* 0..1 along the ray */
 	uint32_t body;             /* MFJOLT_NO_BODY: nothing was hit, and the rest is zero */
+	uint32_t part;             /* of a compound shape: its number in mfjolt_shape_compound's parts */
+	uint32_t reserved;
 } mfjolt_ray_hit;
+
+/* Where another shape meets a body. */
+typedef struct mfjolt_shape_hit
+{
+	uint64_t user_data;
+	mfjolt_real3 position;     /* on the body's surface */
+	mfjolt_float3 normal;      /* of the body's surface, towards the other shape; a unit vector or zero */
+	float fraction;            /* of a cast: how far the shape moved, 0..1 */
+	float depth;               /* how deep the shapes overlap; negative: how far they are apart */
+	uint32_t body;
+	uint32_t part;
+} mfjolt_shape_hit;
 
 /* A piece of a compound shape. */
 typedef struct mfjolt_part
@@ -142,6 +192,12 @@ MFJOLT_API mfjolt_shape *mfjolt_shape_mesh(const mfjolt_float3 *vertices, uint32
 /* samples: size * size heights, row by row along z; the first is at `offset`, neighbours are scale.x and scale.z apart. */
 MFJOLT_API mfjolt_shape *mfjolt_shape_height_field(const float *samples, uint32_t size, const mfjolt_float3 *offset, const mfjolt_float3 *scale);
 MFJOLT_API mfjolt_shape *mfjolt_shape_compound(const mfjolt_part *parts, uint32_t count);
+/* The shape with its centre of mass at its origin, so that a body turns about its position. */
+MFJOLT_API mfjolt_shape *mfjolt_shape_centred(const mfjolt_shape *shape);
+/* Nothing: for a body that has no shape yet. */
+MFJOLT_API mfjolt_shape *mfjolt_shape_empty(void);
+/* 1 for shapes that only static and kinematic bodies can have (meshes, height fields and what is made of them). */
+MFJOLT_API int32_t mfjolt_shape_is_concave(const mfjolt_shape *shape);
 MFJOLT_API void mfjolt_shape_release(mfjolt_shape *shape);
 
 MFJOLT_API mfjolt_world *mfjolt_world_create(const mfjolt_world_desc *desc);
@@ -155,6 +211,28 @@ MFJOLT_API void mfjolt_bodies_remove(mfjolt_world *world, const uint32_t *ids, u
 MFJOLT_API uint32_t mfjolt_body_count(const mfjolt_world *world);
 /* Rebuilds the search tree; after adding many bodies in small batches. */
 MFJOLT_API void mfjolt_optimize(mfjolt_world *world);
+
+/*
+ * Changes to one body. All of them ignore a body that is not in the world, and none wakes a body unless it says so.
+ */
+MFJOLT_API void mfjolt_body_set(mfjolt_world *world, uint32_t body, const mfjolt_body_settings *settings);
+/* Needs MFJOLT_BODY_CHANGES_MOTION. Follow it with mfjolt_body_set, which gives the body its mass. */
+MFJOLT_API void mfjolt_body_set_motion(mfjolt_world *world, uint32_t body, uint32_t motion);
+/* Follow it with mfjolt_body_set for a dynamic body. Returns an MFJOLT_* code. */
+MFJOLT_API int32_t mfjolt_body_set_shape(mfjolt_world *world, uint32_t body, const mfjolt_shape *shape);
+MFJOLT_API void mfjolt_body_set_filter(mfjolt_world *world, uint32_t body, uint32_t layer, uint32_t mask, uint32_t group);
+/* The bodies that `body` never collides with; each of them must be told of `body` as well. */
+MFJOLT_API void mfjolt_body_set_excluded(mfjolt_world *world, uint32_t body, const uint32_t *others, uint32_t count);
+MFJOLT_API void mfjolt_body_set_place(mfjolt_world *world, uint32_t body, const mfjolt_place *place);
+/* Wakes the body when a velocity is not zero, as the next four do. */
+MFJOLT_API void mfjolt_body_set_velocity(mfjolt_world *world, uint32_t body, const mfjolt_float3 *linear, const mfjolt_float3 *angular);
+/* Newtons, for the next step, at a point in the world or (NULL) the centre of mass. */
+MFJOLT_API void mfjolt_body_add_force(mfjolt_world *world, uint32_t body, const mfjolt_float3 *force, const mfjolt_real3 *at);
+MFJOLT_API void mfjolt_body_add_torque(mfjolt_world *world, uint32_t body, const mfjolt_float3 *torque);
+MFJOLT_API void mfjolt_body_add_impulse(mfjolt_world *world, uint32_t body, const mfjolt_float3 *impulse, const mfjolt_real3 *at);
+MFJOLT_API void mfjolt_body_wake(mfjolt_world *world, uint32_t body);
+/* Wakes the bodies whose bounds are within 5 cm of this one's: what rests on it, before it goes or changes. */
+MFJOLT_API void mfjolt_body_wake_neighbours(mfjolt_world *world, uint32_t body);
 
 /* Moves kinematic bodies so that they arrive at the poses after `delta` seconds. */
 MFJOLT_API void mfjolt_move_kinematic(mfjolt_world *world, const mfjolt_pose *targets, uint32_t count, float delta);
@@ -178,6 +256,26 @@ MFJOLT_API void mfjolt_read_poses(const mfjolt_world *world, const uint32_t *ids
 
 /* The nearest hit of each ray. Split a large batch over threads by calling it on parts. */
 MFJOLT_API void mfjolt_cast_rays(const mfjolt_world *world, const mfjolt_ray *rays, mfjolt_ray_hit *hits, uint32_t count);
+
+/* The user data of the bodies that touch a body with MFJOLT_BODY_REPORTS_TOUCH after the last step: returns how many, writes at most `capacity`. */
+MFJOLT_API uint32_t mfjolt_read_touching(const mfjolt_world *world, uint32_t body, uint64_t *user_data, uint32_t capacity);
+
+/* mfjolt_cast_shape and mfjolt_collide_shape take a convex shape or a compound of them; two concave shapes never overlap. `exclude` is a body or MFJOLT_NO_BODY. */
+
+/* Moves a shape from a place along `motion`; 1 when it meets a body, and the first one. */
+MFJOLT_API int32_t mfjolt_cast_shape(const mfjolt_world *world, const mfjolt_shape *shape, const mfjolt_place *place, const mfjolt_float3 *motion,
+	uint32_t mask, uint32_t exclude, mfjolt_shape_hit *hit);
+/* Everything that is closer than `distance`, the deepest first: returns how many hits there are, writes at most `capacity`. */
+MFJOLT_API uint32_t mfjolt_collide_shape(const mfjolt_world *world, const mfjolt_shape *shape, const mfjolt_place *place, float distance,
+	uint32_t mask, uint32_t exclude, mfjolt_shape_hit *hits, uint32_t capacity);
+/* The user data of each body that overlaps the shape, once: returns how many there are, writes at most `capacity`. */
+MFJOLT_API uint32_t mfjolt_overlap_shape(const mfjolt_world *world, const mfjolt_shape *shape, const mfjolt_place *place, uint32_t mask,
+	uint32_t exclude, uint64_t *user_data, uint32_t capacity);
+MFJOLT_API uint32_t mfjolt_overlap_point(const mfjolt_world *world, const mfjolt_real3 *point, uint32_t mask, uint32_t exclude,
+	uint64_t *user_data, uint32_t capacity);
+/* 1 when two shapes at two places overlap; needs no world. */
+MFJOLT_API int32_t mfjolt_shapes_overlap(const mfjolt_shape *first, const mfjolt_place *first_place, const mfjolt_shape *second,
+	const mfjolt_place *second_place);
 
 /* A hash of everything that the next step depends on: equal for equal simulations. */
 MFJOLT_API uint64_t mfjolt_state_hash(const mfjolt_world *world);

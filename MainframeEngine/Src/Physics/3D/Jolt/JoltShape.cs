@@ -79,6 +79,35 @@ internal sealed unsafe class JoltShape : SafeHandle
             return new JoltShape(MfJolt.ShapeHeightField(s, (uint)size, &offset, &scale));
     }
 
+    /// <summary>Several shapes as one, which turns about its origin; a hit names the part by its number. Keeps the shapes of the parts.</summary>
+    public static JoltShape Compound(ReadOnlySpan<JoltPart> parts)
+    {
+        MfJolt.Require();
+        nint joined;
+        fixed (JoltPart* p = parts)
+            joined = MfJolt.ShapeCompound(p, (uint)parts.Length);
+        if (joined == 0)
+            return new JoltShape(0);
+        var centred = MfJolt.ShapeCentred(joined);
+        MfJolt.ShapeRelease(joined);
+        return new JoltShape(centred);
+    }
+
+    /// <summary>The shape with its centre of mass at its origin: a body turns about its position, as in Godot.</summary>
+    public static JoltShape Centred(JoltShape shape)
+    {
+        var centred = MfJolt.ShapeCentred(shape.Pointer);
+        GC.KeepAlive(shape);
+        return new JoltShape(centred);
+    }
+
+    /// <summary>For a body that has no shape yet.</summary>
+    public static JoltShape Empty()
+    {
+        MfJolt.Require();
+        return new JoltShape(MfJolt.ShapeEmpty());
+    }
+
     protected override bool ReleaseHandle()
     {
         MfJolt.ShapeRelease(handle);

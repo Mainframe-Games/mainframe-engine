@@ -21,6 +21,21 @@ internal enum JoltBodyFlags : uint
     /// <summary>Continuous collision detection.</summary>
     Continuous = 2,
     Sensor = 4,
+
+    /// <summary><see cref="MfJolt.BodySetMotion"/> may be called.</summary>
+    ChangesMotion = 8,
+
+    /// <summary><see cref="MfJolt.ReadTouching"/> may be called.</summary>
+    ReportsTouch = 16,
+}
+
+[Flags]
+internal enum JoltRayFlags : uint
+{
+    None = 0,
+
+    /// <summary>A convex shape that the ray starts in is not hit; without it, it is hit at once, with no normal.</summary>
+    SkipsInside = 1,
 }
 
 /// <summary>Buffers of a step that were too small, so that contacts were ignored.</summary>
@@ -72,6 +87,45 @@ internal struct JoltBodyDesc()
     public float LinearDamping;
     public float AngularDamping;
     public float GravityFactor = 1f;
+
+    /// <summary>Bodies of the same group never collide; 0: none.</summary>
+    public uint Group;
+
+    /// <summary>Dynamic bodies only.</summary>
+    public AxisLock LockedAxes;
+}
+
+/// <summary><c>mfjolt_body_settings</c>: what of a body can change beside its pose, shape and filter.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltBodySettings
+{
+    public JoltBodyFlags Flags;
+    public AxisLock LockedAxes;
+
+    /// <summary>In kg; 0: from the shape's volume.</summary>
+    public float Mass;
+    public float Friction;
+    public float Restitution;
+    public float LinearDamping;
+    public float AngularDamping;
+    public float GravityFactor;
+}
+
+/// <summary><c>mfjolt_place</c>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltPlace(Vector3 position, Quaternion rotation)
+{
+    public Vector3 Position = position;
+    public Quaternion Rotation = rotation;
+}
+
+/// <summary><c>mfjolt_part</c>: a piece of a compound shape.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltPart
+{
+    public nint Shape;
+    public Vector3 Position;
+    public Quaternion Rotation;
 }
 
 /// <summary><c>mfjolt_pose</c>: where a body is and how it moves.</summary>
@@ -90,7 +144,7 @@ internal struct JoltPose
 
 /// <summary><c>mfjolt_ray</c>.</summary>
 [StructLayout(LayoutKind.Sequential)]
-internal struct JoltRay
+internal struct JoltRay()
 {
     public Vector3 From;
 
@@ -99,6 +153,10 @@ internal struct JoltRay
 
     /// <summary>Bodies with a layer in it are hit.</summary>
     public uint Mask;
+
+    /// <summary>A body that is not hit.</summary>
+    public uint Exclude = MfJolt.NoBody;
+    public JoltRayFlags Flags;
 }
 
 /// <summary><c>mfjolt_ray_hit</c>.</summary>
@@ -114,6 +172,31 @@ internal struct JoltRayHit
 
     /// <summary><see cref="MfJolt.NoBody"/>: nothing was hit, and the rest is zero.</summary>
     public uint Body;
+
+    /// <summary>Which part of a compound shape.</summary>
+    public uint Part;
+    private readonly uint _reserved;
+}
+
+/// <summary><c>mfjolt_shape_hit</c>: where another shape meets a body.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltShapeHit
+{
+    public ulong UserData;
+
+    /// <summary>On the body's surface.</summary>
+    public Vector3 Position;
+
+    /// <summary>Of the body's surface, towards the other shape; a unit vector or zero.</summary>
+    public Vector3 Normal;
+
+    /// <summary>Of a cast: how far the shape moved, 0 to 1.</summary>
+    public float Fraction;
+
+    /// <summary>How deep the shapes overlap; negative: how far they are apart.</summary>
+    public float Depth;
+    public uint Body;
+    public uint Part;
 }
 
 /// <summary>
@@ -125,7 +208,7 @@ internal static unsafe partial class MfJolt
     public const uint NoBody = 0xffffffff;
 
     private const string Library = "mfjolt";
-    private const uint AbiVersion = (0 << 16) | 1;
+    private const uint AbiVersion = (0 << 16) | 2;
 
     private static readonly Lock Gate = new();
     private static int _state; // 0 unknown, 1 available, -1 missing or incompatible
@@ -275,6 +358,98 @@ internal static unsafe partial class MfJolt
     [LibraryImport(Library, EntryPoint = "mfjolt_cast_rays")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial void CastRays(nint world, JoltRay* rays, JoltRayHit* hits, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_compound")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeCompound(JoltPart* parts, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_centred")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeCentred(nint shape);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_empty")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial nint ShapeEmpty();
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shape_is_concave")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int ShapeIsConcave(nint shape);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_world_set_gravity")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void WorldSetGravity(nint world, Vector3* gravity);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_set")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodySet(nint world, uint body, JoltBodySettings* settings);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_set_motion")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodySetMotion(nint world, uint body, JoltMotion motion);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_set_shape")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int BodySetShape(nint world, uint body, nint shape);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_set_filter")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodySetFilter(nint world, uint body, uint layer, uint mask, uint group);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_set_excluded")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodySetExcluded(nint world, uint body, uint* others, uint count);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_set_place")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodySetPlace(nint world, uint body, JoltPlace* place);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_set_velocity")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodySetVelocity(nint world, uint body, Vector3* linear, Vector3* angular);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_add_force")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodyAddForce(nint world, uint body, Vector3* force, Vector3* at);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_add_torque")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodyAddTorque(nint world, uint body, Vector3* torque);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_add_impulse")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodyAddImpulse(nint world, uint body, Vector3* impulse, Vector3* at);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_wake")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodyWake(nint world, uint body);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_body_wake_neighbours")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void BodyWakeNeighbours(nint world, uint body);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_read_touching")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial uint ReadTouching(nint world, uint body, ulong* userData, uint capacity);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_cast_shape")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int CastShape(nint world, nint shape, JoltPlace* place, Vector3* motion, uint mask, uint exclude, JoltShapeHit* hit);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_collide_shape")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial uint CollideShape(nint world, nint shape, JoltPlace* place, float distance, uint mask, uint exclude, JoltShapeHit* hits, uint capacity);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_overlap_shape")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial uint OverlapShape(nint world, nint shape, JoltPlace* place, uint mask, uint exclude, ulong* userData, uint capacity);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_overlap_point")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial uint OverlapPoint(nint world, Vector3* point, uint mask, uint exclude, ulong* userData, uint capacity);
+
+    [LibraryImport(Library, EntryPoint = "mfjolt_shapes_overlap")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int ShapesOverlap(nint first, JoltPlace* firstPlace, nint second, JoltPlace* secondPlace);
 
     [LibraryImport(Library, EntryPoint = "mfjolt_state_hash")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
