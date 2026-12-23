@@ -3,12 +3,12 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
 /// <summary><c>RENDER_ENTITIES=1</c> runs any render test with the camera, environment, meshes, skeletons, lights, decals, labels and probes of its scene as entities (#371, #374), for a picture to compare with the nodes'.
-/// With <c>scene</c> instead of 1, the scene is converted as <c>mfe scene upgrade</c> does, written as a file and loaded again (#376); it then stands still.</summary>
+/// With <c>scene</c> instead of 1, the scene is converted as <c>mfe scene upgrade</c> does, written as a file and loaded again (#376); it then stands still. <c>converted</c> leaves the file out, for scenes with textures made in code.</summary>
 internal sealed class EntityTwins
 {
     public const string Variable = "RENDER_ENTITIES";
 
-    public static bool Wanted { get; } = System.Environment.GetEnvironmentVariable(Variable) is "1" or "scene";
+    public static bool Wanted { get; } = System.Environment.GetEnvironmentVariable(Variable) is "1" or "scene" or "converted";
 
     private readonly SceneTree _tree;
     private readonly List<(Node3D Node, Entity Entity, Node3D? Parent, Transform3D At)> _twins = [];
@@ -16,9 +16,9 @@ internal sealed class EntityTwins
     public EntityTwins(SceneTree tree)
     {
         _tree = tree;
-        if (System.Environment.GetEnvironmentVariable(Variable) == "scene")
+        if (System.Environment.GetEnvironmentVariable(Variable) is "scene" or "converted")
         {
-            Convert(tree);
+            Convert(tree, asFile: System.Environment.GetEnvironmentVariable(Variable) == "scene");
             return;
         }
 
@@ -89,14 +89,14 @@ internal sealed class EntityTwins
             throw new InvalidOperationException($"{Variable}: the scene has nothing to replace.");
     }
 
-    private static void Convert(SceneTree tree)
+    private static void Convert(SceneTree tree, bool asFile)
     {
         foreach (var child in tree.Root.Children.ToArray())
         {
-            if (child is not (Node3D or WorldEnvironment))
+            if (child is not (Node3D or Node2D or WorldEnvironment))
                 continue; // the test game's own
             var scene = NodeSceneConverter.Convert(child, out var problems) ?? throw new InvalidOperationException(string.Join('\n', problems));
-            EntityScene.Parse(scene.ToJson(), child.Name).Spawn(tree.World);
+            (asFile ? EntityScene.Parse(scene.ToJson(), child.Name) : scene).Spawn(tree.World);
             child.Parent!.RemoveChild(child); // the scene may still hold it
         }
     }

@@ -415,6 +415,50 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
         Assert.Contains("ValueTrack", Assert.Single(problems), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void WhatIsDrawnIn2DTakesWhatItHasFromTheNodesAboveIt()
+    {
+        var picture = Texture2D.FromPixels(8, 8, new byte[8 * 8 * 4]);
+        var frames = new SpriteFrames();
+        frames.AddAnimation("run").AddFrame(picture);
+        var glow = new CanvasItemMaterial { BlendMode = CanvasBlendMode.Add };
+        var root = new Node2D { Name = "Level", Modulate = new Vector4(0.5f, 1f, 1f, 1f), ZIndex = 3, TextureFilter = CanvasTextureFilter.Nearest, Material = glow };
+        var crowd = new Node2D { Name = "Crowd", YSortEnabled = true };
+        var hero = new AnimatedSprite2D { Name = "Hero", SpriteFrames = frames, Autoplay = "run", SpeedScale = 2f, UseParentMaterial = false, LightMask = 5 };
+        hero.AddChild(new Sprite2D { Name = "Shadow", Texture = picture, ShowBehindParent = true, ZIndex = -1 });
+        crowd.AddChild(hero);
+        root.AddChild(crowd);
+        root.AddChild(new Sprite2D { Name = "Sun", Texture = picture, UseParentMaterial = true, ZIndex = 1, ZAsRelative = false, SelfModulate = new Vector4(1f, 0.5f, 1f, 1f) });
+        root.AddChild(new Camera2D { Name = "Eye", Zoom = new Vector2(3f), Current = true });
+        var hud = new CanvasLayer { Name = "Hud", Layer = 4, Offset = new Vector2(10, 20), Visible = false };
+        hud.AddChild(new Sprite2D { Name = "Icon", Texture = picture, Position = new Vector2(1, 2) });
+        root.AddChild(hud);
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var level = scene!.Spawn(world);
+        Assert.Equal(new SpriteAnimator(ResourceHandle.Of(frames), "run") { Speed = 2f }, world.Read<SpriteAnimator>(level["Hero"]));
+        var (body, shadow) = (world.Read<DrawOrder>(level["Hero"]), world.Read<DrawOrder>(level["Shadow"]));
+        Assert.Equal((3, DepthSort.ByY), (body.Z, body.Sort));
+        Assert.Equal((2, DepthSort.WithParent, -1), (shadow.Z, shadow.Sort, shadow.Order));
+        Assert.Equal(DepthSort.ByY, world.Read<DrawOrder>(level["Crowd"]).Sort);
+        Assert.Equal((1, DepthSort.None), (world.Read<DrawOrder>(level["Sun"]).Z, world.Read<DrawOrder>(level["Sun"]).Sort));
+        Assert.Equal(new Color(0.5f, 0.5f, 1f), world.Read<Sprite>(level["Sun"]).Color);
+        Assert.Equal(new CanvasLook { Material = ResourceHandle.Of<Material>(glow), Filter = CanvasTextureFilter.Nearest }, world.Read<CanvasLook>(level["Sun"]));
+        Assert.Equal(new CanvasLook { LightMask = 5, Filter = CanvasTextureFilter.Nearest }, world.Read<CanvasLook>(level["Hero"]));
+        Assert.Equal((new Vector2(3f), 1), (world.Read<CameraView2D>(level["Eye"]).Zoom, world.Read<CameraView2D>(level["Eye"]).Priority));
+
+        var icon = level["Icon"];
+        Assert.Equal((4, 0), (world.Read<DrawOrder>(icon).Layer, world.Read<DrawOrder>(icon).Z));
+        Assert.Equal((new Color(1f, 1f, 1f), false), (world.Read<Sprite>(icon).Color, world.Read<Sprite>(icon).Visible));
+        Assert.Equal(new Vector2(10, 20), world.Read<LocalTransform2D>(world.Read<Parent>(icon).Value).Translation);
+
+        crowd.ClipChildren = ClipChildrenMode.Only;
+        Assert.Null(NodeSceneConverter.Convert(root, out problems));
+        Assert.Contains("ClipChildren", Assert.Single(problems), StringComparison.Ordinal);
+    }
 }
 
 /// <summary>A game's node with a component to become.</summary>
