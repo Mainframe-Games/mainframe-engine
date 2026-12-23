@@ -91,6 +91,8 @@ public sealed partial class AudioServer : IFrameServer
     private readonly AudioStreamer _streamer = new();
     private readonly List<AudioGraph> _retiring = [];
     private readonly List<AudioListener3D> _listeners = [];
+    private readonly EmitterVoices3D _emitters3D = new();
+    private readonly EmitterVoices2D _emitters2D = new();
 
     private AudioGraph _graph;
     private AudioBus[] _buses = [];
@@ -749,6 +751,7 @@ public sealed partial class AudioServer : IFrameServer
         UpdateBusGains();
 
         var paused = Tree?.Paused ?? false;
+        UpdateEmitters(paused);
         for (var i = 0; i < _slots.Length; i++)
         {
             ref var slot = ref _slots[i];
@@ -797,6 +800,14 @@ public sealed partial class AudioServer : IFrameServer
             // G15: the game plays on in silence; a non-fatal report says why (once per exception type).
             CrashReporter.ReportError(fault, CrashKind.AudioThread, "The audio mixer stopped after an error on the audio thread; the game kept running without sound.");
         }
+    }
+
+    // Entities with a sound (docs/audio/audio.md#emitters-as-entities). In edit mode they are silent, as the nodes are.
+    private void UpdateEmitters(bool paused)
+    {
+        var world = Tree is { EditMode: false } tree ? tree.WorldOrNull : null;
+        _emitters3D.Update(this, world, paused);
+        _emitters2D.Update(this, world, paused);
     }
 
     private static bool CanProcess(ProcessMode mode, bool paused) => mode switch
@@ -1251,7 +1262,7 @@ public sealed partial class AudioServer : IFrameServer
     }
 }
 
-/// <summary>A node that plays voices through the <see cref="AudioServer"/> (the audio player nodes).</summary>
+/// <summary>What plays voices through the <see cref="AudioServer"/>: the audio player nodes, and the entities' <see cref="EmitterVoice"/>s.</summary>
 internal interface IAudioVoiceOwner
 {
     /// <summary>Whether the owner's voices may play now (process mode vs pause, <c>StreamPaused</c>).</summary>

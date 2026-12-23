@@ -178,7 +178,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
   `LocalTransform`, `GlobalTransform`, their `…2D` twins, `Parent`, `WorldCell`/`WorldPosition` (64 m cells, ADR 0323); `World.Hierarchy`, the breadth-first index derived from `Parent`;
   `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
-  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; 0 B in steady state; see `docs/engine/ecs.md`
+  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
@@ -232,7 +232,8 @@ repo's `just forest` runs `Forest Demo.app`).
   global parameters from `struct Globals` (ADR 0308: `RenderServer.SetGlobalShaderParameter`, `GlobalShaderParameters`)
 - `MainframeEngine/Src/Servers/` — `ServerRegistry`, `RenderServer`
 - `MainframeEngine/Src/Audio/` — `AudioServer` (SoundFlow; null device when there is no audio device), buses,
-  `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`); adaptive music in `Music/` (`MusicDirector`,
+  `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`), sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`,
+  `AudioBusName`; gathered by `AudioServer.Process`); adaptive music in `Music/` (`MusicDirector`,
   `.mfmusic`, ADR 0196, shared with the editor's songs; the runtime: `AdaptiveMusic` resource, `AdaptiveMusicInstance`,
   `AdaptiveMusicPlayer` node, `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free

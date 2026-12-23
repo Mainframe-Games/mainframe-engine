@@ -54,9 +54,7 @@ internal sealed class PathAgents3D : PathAgents<PathAgent3D, NavigationPath3D>
 
     protected override void StepAgent(ref PathAgent3D agent, in ChunkView view, int row, NavigationPath3D? path, int thread)
     {
-        var position = view.Has<Parent>() && view.Has<GlobalTransform>()
-            ? view.ReadColumn<GlobalTransform>()[row].Translation
-            : view.ReadColumn<LocalTransform>()[row].Translation;
+        var position = EntityPlace.In3D(view, row);
         if (path is null)
         {
             agent.Progress = default;

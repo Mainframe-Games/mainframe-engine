@@ -264,7 +264,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
             {
                 ref readonly var agent = ref agents[i];
                 ref var b = ref Add(null);
-                b.Position = PositionOf(chunk, i);
+                b.Position = EntityPlace.In2D(chunk, i);
                 b.Velocity = velocities[i].Safe;
                 b.Preferred = velocities[i].Preferred;
                 b.Radius = MathF.Max(0f, agent.Radius);
@@ -290,7 +290,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
                 if (!(obstacle.Radius > 0f))
                     continue;
                 ref var b = ref Add(null);
-                b.Position = PositionOf(chunk, i);
+                b.Position = EntityPlace.In2D(chunk, i);
                 b.Velocity = obstacle.Velocity;
                 b.Radius = obstacle.Radius;
                 b.Layers = obstacle.Layers;
@@ -298,12 +298,6 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
             }
         }
     }
-
-    // An entity on its own is where its local transform says, now; an attached one where it was at the end of the last frame.
-    internal static Vector2 PositionOf(in ChunkView chunk, int row) =>
-        chunk.Has<Parent>() && chunk.Has<GlobalTransform2D>()
-            ? chunk.ReadColumn<GlobalTransform2D>()[row].Value.Origin
-            : chunk.ReadColumn<LocalTransform2D>()[row].Translation;
 
     // The rows are those that were gathered: nothing structural happens in between.
     private void WriteEntities()

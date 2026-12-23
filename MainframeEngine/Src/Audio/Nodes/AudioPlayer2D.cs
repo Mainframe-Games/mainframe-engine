@@ -134,13 +134,7 @@ public class AudioPlayer2D : Node2D, IAudioVoiceOwner
     {
         if (_cachedFrame == server.FrameIndex)
             return _cached;
-        Spatialize(GlobalPosition, server.Listener2D, server.CanvasTransform2D, server.ScreenSize2D, MaxDistance, Attenuation, PanningStrength,
-            server.PanningStrength2D, out var gain, out var left, out var right);
-        var parameters = VoiceParams.Default;
-        parameters.Gain = AudioMath.DbToLinear(_volumeDb) * gain;
-        parameters.Pitch = _pitchScale;
-        parameters.PanLeft = left;
-        parameters.PanRight = right;
+        var parameters = VoiceSpace.Place(server, new VoiceSpace2D(_volumeDb, _pitchScale, MaxDistance, Attenuation, PanningStrength), GlobalPosition);
         _cached = parameters;
         _cachedFrame = server.FrameIndex;
         return parameters;

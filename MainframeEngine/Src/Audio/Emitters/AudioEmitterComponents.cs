@@ -1,0 +1,128 @@
+using System.Numerics;
+using MainframeEngine.Audio;
+
+namespace MainframeEngine.Ecs;
+
+/// <summary>
+/// Plays a sound from where an entity is, in 3D: what <see cref="AudioPlayer3D"/> is for a node, with the same rules and defaults, one sound at a time
+/// (docs/audio/audio.md#emitters-as-entities). With a <see cref="LocalTransform"/> the tree's <see cref="AudioServer"/> plays it; there is no system to add.
+/// It plays from when it is spawned on, unless <see cref="Playing"/> is cleared, and stops with its entity.
+/// </summary>
+/// <param name="stream">The sound, from <see cref="ResourceHandle.Of{T}"/>.</param>
+public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
+{
+    /// <summary>The sound. A change is heard from the next <see cref="Play"/> on.</summary>
+    public ResourceHandle<AudioStream> Stream = stream;
+
+    /// <summary>The bus it plays on, as of the next <see cref="Play"/>.</summary>
+    public AudioBusName Bus;
+
+    /// <summary>
+    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, or lost
+    /// its voice to one that matters more.
+    /// </summary>
+    public bool Playing = true;
+
+    /// <summary>Goes on at the start after the end.</summary>
+    public bool Loop;
+
+    /// <summary>Holds the sound without stopping it.</summary>
+    public bool Paused;
+
+    /// <summary>Where in the sound it starts, in seconds.</summary>
+    public float From;
+
+    /// <summary>Volume in dB.</summary>
+    public float VolumeDb;
+
+    /// <summary>Speed and pitch; 1 is as recorded.</summary>
+    public float PitchScale = 1f;
+
+    /// <summary>When a bus has no voice left, the lowest goes first.</summary>
+    public int Priority;
+
+    /// <summary>How it fades with distance. <c>Custom</c> needs a curve, which only the node has.</summary>
+    public AttenuationModel AttenuationModel = AttenuationModel.Inverse;
+
+    /// <summary>Within this many metres it is at full volume.</summary>
+    public float UnitSize = 10f;
+
+    /// <summary>Beyond this many metres it is silent; 0 is no limit.</summary>
+    public float MaxDistance;
+
+    /// <summary>How steeply it fades.</summary>
+    public float RolloffFactor = 1f;
+
+    /// <summary>The cutoff in Hz of the low-pass at the largest distance; 0 is none.</summary>
+    public float LowPassAtMaxDistance;
+
+    /// <summary>How far it goes to one side; 0 stays in the middle.</summary>
+    public float PanningStrength = 1f;
+
+    /// <summary>Shifts the pitch with its speed and the listener's.</summary>
+    public bool DopplerTracking;
+
+    internal bool Restart;
+    internal int Voice; // its voice in EmitterVoices, from 1
+
+    /// <summary>Starts the sound, from the start if it is playing.</summary>
+    public void Play()
+    {
+        Playing = true;
+        Restart = true;
+    }
+}
+
+/// <summary>Plays a sound from where an entity is, in 2D, by its <see cref="LocalTransform2D"/>: what <see cref="AudioPlayer2D"/> is for a node. As <see cref="AudioEmitter3D"/>, in pixels.</summary>
+/// <param name="stream">The sound, from <see cref="ResourceHandle.Of{T}"/>.</param>
+public struct AudioEmitter2D(ResourceHandle<AudioStream> stream)
+{
+    /// <summary>The sound. A change is heard from the next <see cref="Play"/> on.</summary>
+    public ResourceHandle<AudioStream> Stream = stream;
+
+    /// <summary>The bus it plays on, as of the next <see cref="Play"/>.</summary>
+    public AudioBusName Bus;
+
+    /// <summary>
+    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, or lost
+    /// its voice to one that matters more.
+    /// </summary>
+    public bool Playing = true;
+
+    /// <summary>Goes on at the start after the end.</summary>
+    public bool Loop;
+
+    /// <summary>Holds the sound without stopping it.</summary>
+    public bool Paused;
+
+    /// <summary>Where in the sound it starts, in seconds.</summary>
+    public float From;
+
+    /// <summary>Volume in dB.</summary>
+    public float VolumeDb;
+
+    /// <summary>Speed and pitch; 1 is as recorded.</summary>
+    public float PitchScale = 1f;
+
+    /// <summary>When a bus has no voice left, the lowest goes first.</summary>
+    public int Priority;
+
+    /// <summary>Beyond this many pixels from the middle of the view it is silent.</summary>
+    public float MaxDistance = 2000f;
+
+    /// <summary>How it fades: 1 evenly, higher sooner.</summary>
+    public float Attenuation = 1f;
+
+    /// <summary>How far it goes to one side; 0 stays in the middle.</summary>
+    public float PanningStrength = 1f;
+
+    internal bool Restart;
+    internal int Voice; // its voice in EmitterVoices, from 1
+
+    /// <summary>Starts the sound, from the start if it is playing.</summary>
+    public void Play()
+    {
+        Playing = true;
+        Restart = true;
+    }
+}

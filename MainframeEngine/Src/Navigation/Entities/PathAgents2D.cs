@@ -52,7 +52,7 @@ internal sealed class PathAgents2D : PathAgents<PathAgent2D, NavigationPath2D>
 
     protected override void StepAgent(ref PathAgent2D agent, in ChunkView view, int row, NavigationPath2D? path, int thread)
     {
-        var origin = AvoidanceSimulation2D.PositionOf(view, row);
+        var origin = EntityPlace.In2D(view, row);
         if (path is null)
         {
             agent.Progress = default;
