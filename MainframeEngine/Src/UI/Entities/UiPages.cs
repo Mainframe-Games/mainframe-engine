@@ -9,14 +9,17 @@ public sealed class UiPages
 {
     private readonly World _world;
     private readonly Query _query;
+    private readonly EntityMarkers _markers;
     private readonly Dictionary<Entity, Page> _pages = [];
     private readonly List<Entity> _gone = [];
+    private readonly List<Page> _moved = [];
     private int _step;
 
     internal UiPages(World world)
     {
         _world = world;
         _query = world.Query<UiPage>();
+        _markers = new EntityMarkers(world);
     }
 
     /// <summary>Pages with a document, for tests.</summary>
@@ -36,6 +39,15 @@ public sealed class UiPages
     /// <param name="page">The entity with the <see cref="UiPage"/>.</param>
     public UiView? ViewOf(Entity page) => _pages.GetValueOrDefault(page)?.View;
 
+    /// <summary>The rows of a page with a <see cref="MarkerBoard"/>, for tests.</summary>
+    internal MarkerRows? MarkersOf(Entity page) => _pages.GetValueOrDefault(page)?.Markers;
+
+    /// <summary>The entity whose <see cref="UiPanel"/> the mouse or the middle of the screen points at, as of the last frame; none if so.</summary>
+    public Entity PointedAt { get; private set; }
+
+    /// <summary>The entity whose <see cref="UiPanel"/> gets the keys, because it was clicked, as of the last frame; none if so.</summary>
+    public Entity Focused { get; private set; }
+
     private Page Of(Entity entity)
     {
         if (!_pages.TryGetValue(entity, out var page))
@@ -46,10 +58,13 @@ public sealed class UiPages
     /// <summary>Opens, changes and closes documents as the components say. Before the UI server's frame.</summary>
     internal void Show(SceneTree tree)
     {
+        (PointedAt, Focused) = (default, default);
         if (_pages.Count == 0 && _query.IsEmpty)
             return;
         _step++;
         var server = tree.EditMode ? null : tree.Servers.Get<UiServer>();
+        PointedAt = (server?.PanelUnderPointer?.Owner as EntityPanel)?.Entity ?? default;
+        Focused = (server?.PanelInFocus?.Owner as EntityPanel)?.Entity ?? default;
         foreach (var chunk in _query)
         {
             var pages = chunk.ReadColumn<UiPage>();
@@ -57,15 +72,31 @@ public sealed class UiPages
             {
                 var page = Of(chunk.Entities[i]);
                 page.Seen = _step;
-                if (server is not null)
+                if (server is null)
+                    continue;
+                var onPanel = chunk.Has<UiPanel>() && chunk.Has<LocalTransform>();
+                if (page.View is not null && onPanel != page.Panel is not null)
+                    _moved.Add(page);
+                else if (onPanel)
+                    page.Show(server, pages[i], tree, ref chunk.Column<UiPanel>()[i]);
+                else
                     page.Show(server, pages[i]);
+                if (chunk.Has<MarkerBoard>())
+                    page.ShowMarkers(tree, _markers, chunk.ReadColumn<MarkerBoard>()[i]);
+                page.View?.EnsureLoaded(); // also a hidden one, so that it opens at once
             }
         }
 
+        // Its panel came or went: it opens at the other place in the next frame, with the same values.
+        foreach (var page in _moved)
+            page.Close();
+        _moved.Clear();
         foreach (var (entity, page) in _pages)
         {
             if (page.Seen != _step)
                 _gone.Add(entity);
+            else
+                page.Panel?.Dress();
         }
 
         foreach (var entity in _gone)
@@ -91,37 +122,92 @@ public sealed class UiPages
         private RmlDocument _heard;
         private UiScreen? _screen;
         private bool _waited;
+        private MarkerRows? _rows;
+        private MarkerBoard _board;
 
         public UiValues Values { get; } = new();
 
         public UiView? View { get; private set; }
 
+        /// <summary>The markers it shows, or null.</summary>
+        public MarkerRows? Markers => _rows;
+
+        /// <summary>Where it is in the 3D world, or null for over the game.</summary>
+        public EntityPanel? Panel { get; private set; }
+
         public int Seen;
 
+        /// <summary>Over the game.</summary>
         public void Show(UiServer server, in UiPage page)
         {
-            if (View is not { } view)
+            if (!IsReady(page))
+                return;
+            if (_screen is null)
             {
-                // Systems have had no chance yet to give a page its values that a command or a scene spawned.
-                if (page.Source.IsEmpty || (Values.IsEmpty && !_waited))
-                {
-                    _waited = true;
-                    return;
-                }
-
                 _screen = new UiScreen { Name = page.Source.Value };
                 server.AddScreen(_screen);
-                View = view = new UiView { Name = page.Source.Value };
-                view.Attach(_screen);
-                view.Loaded += Listen;
-                view.Reloaded += Listen;
+                Open(_screen);
             }
 
-            (_screen!.Layer, _screen.ScaleMode, _screen.ReferenceResolution) = (page.Layer, page.ScaleMode, page.ReferenceResolution);
-            (view.Source, view.AutoFocus, view.Modal, view.Visible) = (page.Source.Value, page.AutoFocus, page.Modal, page.Visible);
-            _screen.Visible = page.Visible;
-            Values.Show(view);
-            view.EnsureLoaded(); // also a hidden one, so that it opens at once
+            (_screen.Layer, _screen.ScaleMode, _screen.ReferenceResolution, _screen.Visible) = (page.Layer, page.ScaleMode, page.ReferenceResolution, page.Visible);
+            Set(page);
+        }
+
+        /// <summary>On a panel.</summary>
+        public void Show(UiServer server, in UiPage page, SceneTree tree, ref UiPanel panel)
+        {
+            if (!IsReady(page))
+                return;
+            var isNew = Panel is null;
+            Panel ??= new EntityPanel(tree, world, entity, page.Source.Value);
+            Panel.Set(ref panel);
+            if (isNew)
+            {
+                Panel.Host.Open(server, editor: false);
+                Open(Panel.Host);
+            }
+
+            Set(page);
+        }
+
+        // Systems have had no chance yet to give a page its values that a command or a scene spawned: it waits a frame then.
+        private bool IsReady(in UiPage page)
+        {
+            if (View is not null || (!page.Source.IsEmpty && (_waited || !Values.IsEmpty)))
+                return true;
+            _waited = true;
+            return false;
+        }
+
+        private void Open(IUiContextHost host)
+        {
+            View = new UiView { Name = host.Name };
+            View.Attach(host);
+            View.Loaded += Listen;
+            View.Reloaded += Listen;
+        }
+
+        private void Set(in UiPage page)
+        {
+            (View!.Source, View.AutoFocus, View.Modal, View.Visible) = (page.Source.Value, page.AutoFocus, page.Modal, page.Visible);
+            Values.Show(View);
+        }
+
+        public void ShowMarkers(SceneTree tree, EntityMarkers markers, in MarkerBoard board)
+        {
+            _board = board;
+            if (View is null || _rows is not null)
+                return;
+            _rows = new MarkerRows(View);
+            _rows.Bind();
+            // When the transforms of the frame are final.
+            View.Preparing = () =>
+            {
+                if (_screen?.Context is not { } context)
+                    return;
+                markers.Gather(_rows.Markers, tree.Root.World3D.OriginCell);
+                _rows.Update(tree.Root.ViewCamera, new System.Numerics.Vector2(context.Width, context.Height), context.DensityIndependentPixelRatio, tree.ProcessDeltaTime, _board);
+            };
         }
 
         public void Close()
@@ -129,7 +215,9 @@ public sealed class UiPages
             View?.Detach();
             if (_screen is { Server: { } server } screen)
                 server.RemoveScreen(screen);
-            (View, _screen) = (null, null);
+            Panel?.Close();
+            Values.Release();
+            (View, _screen, Panel, _rows) = (null, null, null, null);
         }
 
         private void Listen()

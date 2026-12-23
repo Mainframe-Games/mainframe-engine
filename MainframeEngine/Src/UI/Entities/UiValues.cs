@@ -108,6 +108,14 @@ public sealed class UiValues
         }
     }
 
+    /// <summary>The document is closed; another one can show the values.</summary>
+    internal void Release()
+    {
+        _model = null;
+        _unbound.Clear();
+        _unbound.AddRange(_values.Values);
+    }
+
     private abstract class Value(StringName name)
     {
         public StringName Name => name;
