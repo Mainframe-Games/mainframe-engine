@@ -273,12 +273,17 @@ public sealed class JobGraphTests
             var start = Interlocked.Increment(ref clock[0]);
             Thread.SpinWait(50);
             var end = Interlocked.Increment(ref clock[0]);
-            lock (this)
+
+            // No lock: the first time two threads meet at one, it allocates 40 B, which the 0-byte test took for the scheduler's.
+            for (int seen; start < (seen = Volatile.Read(ref _first)) && Interlocked.CompareExchange(ref _first, start, seen) != seen;)
             {
-                _first = Math.Min(_first, start);
-                _last = Math.Max(_last, end);
-                _ran++;
             }
+
+            for (int seen; end > (seen = Volatile.Read(ref _last)) && Interlocked.CompareExchange(ref _last, end, seen) != seen;)
+            {
+            }
+
+            Interlocked.Increment(ref _ran);
         }
     }
 
