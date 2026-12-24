@@ -15,7 +15,7 @@ public sealed class ProceduralLocomotionAllocationTests
         for (var i = 0; i < walkers.Length; i++)
         {
             // Half skeletons, half robots of nodes, on a 10 × 10 grid 4 m apart.
-            var (body, legs) = GaitScene.Character($"Walker{i}", robot: i % 2 == 1);
+            var (body, legs) = NodeWalkers.Character($"Walker{i}", robot: i % 2 == 1);
             body.Position = new Vector3(i % 10 * 4f - 18f, 0f, i / 10 * 4f - 18f);
             harness.Add(body);
             walkers[i] = legs;
@@ -91,7 +91,7 @@ public sealed class ProceduralLocomotionAllocationTests
         var walkers = new ProceduralLocomotion3D[1000];
         for (var i = 0; i < walkers.Length; i++)
         {
-            var (body, legs) = GaitScene.Character($"Walker{i}", robot: i % 2 == 1);
+            var (body, legs) = NodeWalkers.Character($"Walker{i}", robot: i % 2 == 1);
             body.Position = new Vector3(i % 32 * 4f - 62f, 0f, i / 32 * 4f - 62f);
             harness.Add(body);
             walkers[i] = legs;

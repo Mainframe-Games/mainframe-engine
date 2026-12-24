@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.TestAssets;
 
@@ -55,6 +56,34 @@ public static class NodeRobot
         [HumanoidBone.RightUpperLeg] = "Body/Pelvis/HipR",
         [HumanoidBone.RightLowerLeg] = "Body/Pelvis/HipR/Knee",
     });
+
+    // Its joints in the order of Build, with the angle about X they rest at.
+    private static readonly (string Path, Vector3 At, float Degrees)[] s_joints =
+    [
+        ("Body", Vector3.Zero, 0f), ("Body/Pelvis", new(0, 0.95f, 0), 0f), ("Body/Pelvis/Torso", new(0, 0.08f, 0), 0f), ("Body/Pelvis/Torso/Head", new(0, 0.62f, 0), 0f),
+        ("Body/Pelvis/Torso/ShoulderL", new(-0.3f, 0.48f, 0), 0f), ("Body/Pelvis/Torso/ShoulderL/Elbow", new(0, -0.32f, 0), 15f),
+        ("Body/Pelvis/HipL", new(-0.11f, -0.05f, 0), 0f), ("Body/Pelvis/HipL/Knee", new(0, -0.42f, 0), 0f),
+        ("Body/Pelvis/Torso/ShoulderR", new(0.3f, 0.48f, 0), 0f), ("Body/Pelvis/Torso/ShoulderR/Elbow", new(0, -0.32f, 0), 15f),
+        ("Body/Pelvis/HipR", new(0.11f, -0.05f, 0), 0f), ("Body/Pelvis/HipR/Knee", new(0, -0.42f, 0), 0f),
+    ];
+
+    /// <summary>The robot as entities under <paramref name="parent"/>, its joints those of <paramref name="walker"/>.</summary>
+    /// <returns>The joints by their paths.</returns>
+    public static Dictionary<string, Entity> Spawn(World world, Entity parent, Entity walker)
+    {
+        var bones = Map().ToDictionary().ToDictionary(pair => pair.Value, pair => pair.Key);
+        var joints = new Dictionary<string, Entity>();
+        foreach (var (path, at, degrees) in s_joints)
+        {
+            var under = path.Contains('/') ? joints[path[..path.LastIndexOf('/')]] : parent;
+            var joint = world.Spawn(new LocalTransform(at, Quaternion.CreateFromAxisAngle(Vector3.UnitX, float.DegreesToRadians(degrees)), Vector3.One), default(GlobalTransform), new Parent(under));
+            if (bones.TryGetValue(path, out var bone))
+                world.Add(joint, new WalkerJoint(walker, bone));
+            joints.Add(path, joint);
+        }
+
+        return joints;
+    }
 
     private static Node3D Joint(Node3D parent, string name, Vector3 at)
     {

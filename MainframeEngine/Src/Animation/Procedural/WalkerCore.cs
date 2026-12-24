@@ -1492,6 +1492,11 @@ internal sealed partial class WalkerCore(WalkerHost host)
             }
         }
 
+        // A foot in the middle of a standing step goes on from where it is: it was on its way to its rest spot, and lands well ahead of that now.
+        ref var swinging = ref _feet[first];
+        if (!swinging.Planted)
+            Lift(ref swinging);
+
         // The left foot lifts at phase = duty, the right at duty − 0.5 (no limp: the strikes are half a cycle apart). The
         // clock starts 40 % into the first foot's swing, so the standing foot lifts before the body leaves it behind; the
         // swing itself still starts from the ground (its progress catches up).

@@ -127,7 +127,7 @@ On the GPU, which is the default, the particles are drawn while the effect's `Vi
 
 ## Lights
 
-`CanvasLight` adds the picture of its texture to what is under it, takes it away or mixes it in. It lights one `Layer`, there what shares a bit with its `LightMask` and has a `Z` in its range, nodes too. Eight are drawn in a frame.
+`CanvasLight` adds the picture of its texture to what is under it, takes it away or mixes it in. It lights one `Layer`, there what shares a bit with its `LightMask` and has a `Z` in its range, nodes too. 32 are drawn in a frame, with at most 8 different textures.
 
 ## The look of the canvas
 

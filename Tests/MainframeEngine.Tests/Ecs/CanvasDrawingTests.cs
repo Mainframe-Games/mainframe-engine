@@ -112,6 +112,38 @@ public sealed class CanvasDrawingTests : IDisposable
         AssertDrawsAs(node, world => world.Spawn(new LocalTransform2D(new Vector2(50, 50)), new Drawing(ResourceHandle.Of<CanvasDrawing>(PolygonDrawing.From(node)))));
     }
 
+    [Fact]
+    public void APolygonHasTheColoursAndTheTextureOfItsPoints()
+    {
+        _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 50)), new Drawing(ResourceHandle.Of<CanvasDrawing>(new PolygonDrawing
+        {
+            Polygon = [new(0, 0), new(40, 0), new(40, 20), new(0, 20)],
+            UV = [new(0, 0), new(64, 0), new(64, 32), new(0, 32)],
+            Texture = Texture2D.FromPixels(64, 32, new byte[64 * 32 * 4]),
+            VertexColors = [Colors.Red, Colors.Green, Colors.Blue, Colors.White],
+            Offset = new Vector2(5, 5),
+        })));
+        Step();
+        Assert.Equal(6, Assert.Single(_server.Frame.Batches).IndexCount);
+        var vertices = _server.Frame.Vertices;
+        Assert.Equal((new Vector2(105, 55), new Vector2(145, 75)), (vertices[0].Position, vertices[2].Position));
+        Assert.Equal((new Vector2(1, 0), new Vector2(1, 1)), (vertices[1].Uv, vertices[2].Uv));
+        Assert.Equal((Vector4)Colors.Blue, vertices[2].Color);
+    }
+
+    [Fact]
+    public void PointsInsideAPolygonAreForItsPartsOnly()
+    {
+        var square = new PolygonDrawing { Polygon = [new(0, 0), new(20, 0), new(20, 20), new(0, 20), new(10, 10)], InternalVertexCount = 1 };
+        _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 50)), new Drawing(ResourceHandle.Of<CanvasDrawing>(square)));
+        Step();
+        Assert.Equal(6, Assert.Single(_server.Frame.Batches).IndexCount);
+        square.Polygons = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]];
+        square.QueueRedraw();
+        Step();
+        Assert.Equal(12, Assert.Single(_server.Frame.Batches).IndexCount);
+    }
+
     [Theory]
     [InlineData(HorizontalAlignment.Left, VerticalAlignment.Top)]
     [InlineData(HorizontalAlignment.Center, VerticalAlignment.Center)]
@@ -231,6 +263,47 @@ public sealed class CanvasDrawingTests : IDisposable
     }
 
     [Fact]
+    public void TheTextureOfALightIsAroundItsEntity()
+    {
+        var world = _tree.World;
+        var glow = ResourceHandle.Of(Texture2D.FromPixels(64, 32, new byte[64 * 32 * 4]));
+        world.Spawn(new LocalTransform2D(new Vector2(100, 50)), new CanvasLight(glow) { Scale = 2f, Offset = new Vector2(8, 0), Color = new Color(1f, 0.5f, 0.25f, 0.5f), Energy = 2f });
+        world.Spawn(new LocalTransform2D(new Vector2(100, 50)), new CameraView2D { Zoom = new Vector2(2f) }); // at 200, 150 of the window
+        world.Spawn(new LocalTransform2D(new Vector2(100, 50)), new Sprite(glow));
+        Step();
+        var light = Assert.Single(_server.Frame.Lights);
+        Vector2 Uv(float x, float y) => new(light.MatrixX.X * x + light.MatrixX.Y * y + light.MatrixX.Z, light.MatrixY.X * x + light.MatrixY.Y * y + light.MatrixY.Z);
+        Assert.Equal(new Vector2(0.5f), Uv(216, 150));
+        Assert.Equal(new Vector2(0f, 0.5f), Uv(216 - 128, 150)); // 64 pixels, twice as large, seen twice as large
+        Assert.Equal((new Vector4(1f, 0.5f, 0.25f, 1f), (uint)Light2DBlendMode.Add), (light.Color, light.Blend));
+    }
+
+    [Fact]
+    public void AFrameHasSoManyLightsAndSoManyTexturesOfThem()
+    {
+        var world = _tree.World;
+        Texture2D Glow() => Texture2D.FromPixels(8, 8, new byte[256]);
+        var (one, two) = (Glow(), Glow());
+        world.Spawn(new LocalTransform2D(new Vector2(100, 100)), new Sprite(ResourceHandle.Of(one)));
+        var lights = new List<Entity>();
+        for (var i = 0; i < CanvasFrame.MaxLights + 2; i++)
+            lights.Add(world.Spawn(new LocalTransform2D(new Vector2(100 + i, 100)), new CanvasLight(ResourceHandle.Of(i % 2 == 0 ? one : two))));
+        Step();
+        Assert.Equal((CanvasFrame.MaxLights, uint.MaxValue), (_server.Frame.Lights.Count, Assert.Single(_server.Frame.Batches).LightMask));
+        Assert.Equal([one, two], _server.Frame.LightTextures);
+
+        foreach (var light in lights)
+            world.Get<CanvasLight>(light).Texture = ResourceHandle.Of(Glow());
+        Step();
+        Assert.Equal((CanvasFrame.MaxLightTextures, CanvasFrame.MaxLightTextures), (_server.Frame.Lights.Count, _server.Frame.LightTextures.Count));
+        foreach (var light in lights)
+            world.Get<LocalTransform2D>(light).Translation.X = -500; // off the screen they take no place
+        world.Get<LocalTransform2D>(lights[^1]).Translation.X = -2; // the edge of it is seen
+        Step();
+        Assert.Single(_server.Frame.Lights);
+    }
+
+    [Fact]
     public void ALightOfAnEntityIsTheOneOfTheNode()
     {
         var node = new PointLight2D
@@ -272,6 +345,26 @@ public sealed class CanvasDrawingTests : IDisposable
         world.Resource<SceneEnvironment>()!.Canvas!.Enabled = false;
         Step();
         Assert.False(_server.Frame.Post.Enabled);
+    }
+
+    [Fact]
+    public void OnlyTheLayersOfTheProfileArePostProcessed()
+    {
+        var world = _tree.World;
+        var picture = ResourceHandle.Of(Texture2D.FromPixels(4, 4, new byte[64]));
+        foreach (var layer in new[] { -1, 0, 1 })
+            world.Spawn(new LocalTransform2D(new Vector2(100, 100)), new Sprite(picture), new DrawOrder { Layer = layer });
+        Step();
+        Assert.Equal((false, -1), (_server.Frame.Post.Enabled, _server.Frame.Passes[^1].PostSplit));
+
+        var profile = new CanvasProfile { Saturation = 0.5f, VignetteStrength = 0.3f };
+        world.SetResource(new SceneEnvironment { Canvas = profile });
+        Step();
+        Assert.Equal((3, 2), (_server.Frame.Batches.Count, _server.Frame.Passes[^1].PostSplit)); // the layers −1 and 0 are
+        Assert.Equal((0.5f, 0.3f), (_server.Frame.Post.Saturation, _server.Frame.Post.VignetteStrength));
+        profile.Saturation = 0.25f;
+        Step();
+        Assert.Equal(0.25f, _server.Frame.Post.Saturation);
     }
 
     [Fact]

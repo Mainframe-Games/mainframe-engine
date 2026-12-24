@@ -56,7 +56,7 @@ public sealed class WalkerTests : IDisposable
         _harness.AddFloor(size: 200f);
         _harness.AddStaticBox(new Vector3(0f, 0.1f, 6f), new Vector3(20f, 0.2f, 2f), name: "Kerb");
         // Bodies that the test moves: a node, and an entity beside it.
-        var (character, legs) = GaitScene.Character("Character", robot);
+        var (character, legs) = NodeWalkers.Character("Character", robot);
         var body = new Node3D { Name = "Body" };
         foreach (var part in character.Children.ToArray())
         {
@@ -69,7 +69,13 @@ public sealed class WalkerTests : IDisposable
         _harness.Add(body);
         var entity = World.Spawn(LocalTransform.Identity, default(GlobalTransform));
         var joints = new List<(Node3D Node, Entity Entity)>();
-        var bones = robot ? Robot(body.GetNode<Node3D>("Robot"), entity, entity, joints) : SkeletonUnder(entity);
+        var bones = robot ? Entity.Null : SkeletonUnder(entity);
+        if (robot)
+        {
+            foreach (var (path, joint) in NodeRobot.Spawn(World, entity, entity))
+                joints.Add((body.GetNode<Node3D>($"Robot/{path}"), joint));
+        }
+
         var settings = new WalkerSettings { LegEnd = NodeRobot.LegEnd };
         World.Add(entity, new Walker(bones) { Settings = ResourceHandle.Of(settings) });
 
@@ -122,26 +128,6 @@ public sealed class WalkerTests : IDisposable
         }
 
         Assert.Equal(legs.Phase, World.Read<Walker>(entity).Phase, 3);
-    }
-
-    // The robot's nodes as entities, those of its map as joints.
-    private Entity Robot(Node3D node, Entity parent, Entity walker, List<(Node3D Node, Entity Entity)> joints, string path = "")
-    {
-        var entity = World.Spawn(new LocalTransform(node.Position, node.Rotation, node.Scale), default(GlobalTransform), new Parent(parent));
-        joints.Add((node, entity));
-        foreach (var (bone, name) in NodeRobot.Map().ToDictionary())
-        {
-            if (name == path)
-                World.Add(entity, new WalkerJoint(walker, bone));
-        }
-
-        foreach (var child in node.Children)
-        {
-            if (child is Node3D part and not MeshInstance3D)
-                Robot(part, entity, walker, joints, path.Length == 0 ? part.Name : $"{path}/{part.Name}");
-        }
-
-        return entity;
     }
 
     [Fact]

@@ -132,4 +132,14 @@ public sealed class PhysicsDirectSpaceState3D
         space.FlushForQuery();
         return space.Backend.IntersectPoint(point, results, collisionMask, exclude?.Record);
     }
+
+    /// <summary>Adds the entities whose bodies contain <paramref name="point"/> to <paramref name="results"/>; returns how many were added.</summary>
+    public int IntersectPoint(Vector3 point, List<Entity> results, uint collisionMask = CollisionLayers.All)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        if (Space is not { } space)
+            return 0;
+        space.FlushForQuery();
+        return space.Backend.IntersectPoint(point, results, collisionMask);
+    }
 }

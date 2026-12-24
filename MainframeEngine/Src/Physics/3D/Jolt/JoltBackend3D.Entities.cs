@@ -232,6 +232,20 @@ internal sealed partial class JoltBackend3D
         int count;
         while ((count = _world.OverlapShape(query, new JoltPlace(position, rotation), mask, MfJolt.NoBody, _found)) > _found.Length)
             _found = new ulong[count * 2];
+        return Collect(count, results);
+    }
+
+    /// <summary>The entities whose bodies contain <paramref name="point"/>.</summary>
+    public int IntersectPoint(Vector3 point, List<Entity> results, uint mask)
+    {
+        int count;
+        while ((count = _world.OverlapPoint(point, mask, MfJolt.NoBody, _found)) > _found.Length)
+            _found = new ulong[count * 2];
+        return Collect(count, results);
+    }
+
+    private int Collect(int count, List<Entity> results)
+    {
         var added = 0;
         foreach (var slot in _found.AsSpan(0, count))
         {

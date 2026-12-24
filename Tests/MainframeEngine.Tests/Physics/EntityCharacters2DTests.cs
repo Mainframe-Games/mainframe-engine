@@ -64,6 +64,104 @@ public sealed class EntityCharacters2DTests : IDisposable
         Assert.True(PositionOf(entity).X > 300f);
     }
 
+    private Entity SpawnBlock(Vector2 position, Shape2D shape) => World.Spawn(new LocalTransform2D(position), new Body2D(BodyMode.Static), new Collider2D(shape));
+
+    private Entity SpawnBlock(Vector2 position, Vector2 size) => SpawnBlock(position, new RectangleShape2D { Size = size });
+
+    private ref readonly Character2D Of(Entity entity) => ref World.Read<Character2D>(entity);
+
+    [Fact]
+    public void ItLandsAndAWallStopsIt()
+    {
+        SpawnBlock(new Vector2(0, 50), new Vector2(4000, 100));
+        SpawnBlock(new Vector2(300, -100), new Vector2(50, 200)); // from x = 275
+        var entity = Spawn(new Vector2(0, -200), default);
+        _h.RunSeconds(1);
+        Assert.True(Of(entity).OnFloor);
+        Assert.InRange(PositionOf(entity).Y, -42.5f, -40.5f); // half its height and the margin
+
+        World.Get<Walk2D>(entity).Velocity = new Vector2(300, 0);
+        _h.RunSeconds(1.5f);
+        Assert.True(Of(entity) is { OnFloor: true, OnWall: true });
+        Assert.Equal(-1, Of(entity).WallNormal.X, 3);
+        Assert.InRange(PositionOf(entity).X, 275 - 20 - 2.5f, 275 - 20 - 0.5f);
+    }
+
+    [Fact]
+    public void AFloatingOneSlidesAlongAWallAndStopsHeadOn()
+    {
+        SpawnBlock(new Vector2(300, 0), new Vector2(50, 2000));
+        var entity = Spawn(Vector2.Zero, new Vector2(300, 100), CharacterMotionMode2D.Floating); // 18 degrees off
+        _h.RunSeconds(2);
+        Assert.True(Of(entity) is { OnFloor: false, OnWall: true });
+        Assert.Equal(new Vector2(300, 100), World.Read<BodyVelocity2D>(entity).Linear); // it stays as it was set
+        var slid = PositionOf(entity).Y;
+        Assert.True(slid > 150);
+
+        World.Get<Walk2D>(entity).Velocity = new Vector2(300, 50); // below 15 degrees
+        _h.RunSeconds(0.5f);
+        Assert.InRange(PositionOf(entity).Y - slid, -5f, 5f);
+    }
+
+    [Fact]
+    public void ItWalksUpASlopeAndStandsOnIt()
+    {
+        SpawnBlock(new Vector2(0, 50), new Vector2(4000, 100));
+        SpawnBlock(new Vector2(200, 0), new ConvexPolygonShape2D { Points = [new(0, 0), new(600, 0), new(600, -600 * MathF.Tan(MathF.PI / 6))] });
+        var entity = Spawn(new Vector2(0, -42), new Vector2(250, 0));
+        _h.RunSeconds(2);
+        Assert.True(Of(entity).OnFloor);
+        Assert.True(PositionOf(entity).Y < -150);
+        Assert.Equal(30, float.RadiansToDegrees(MathF.Acos(-Of(entity).FloorNormal.Y)), 0.5);
+
+        World.Get<Walk2D>(entity).Velocity = default;
+        _h.RunSeconds(0.25f);
+        var standing = PositionOf(entity);
+        _h.RunSeconds(1);
+        Assert.True(Vector2.Distance(standing, PositionOf(entity)) < 2);
+    }
+
+    [Fact]
+    public void ItIsPushedOutOfTheGroundAndACeilingStopsAJump()
+    {
+        SpawnBlock(new Vector2(0, 50), new Vector2(4000, 100));
+        SpawnBlock(new Vector2(0, -200), new Vector2(400, 100)); // down to y = -150
+        var entity = Spawn(new Vector2(0, -20), default); // 20 px in the ground
+        _h.Run(2);
+        Assert.InRange(PositionOf(entity).Y, -43f, -40f);
+        Assert.True(Of(entity).OnFloor);
+
+        World.Get<BodyVelocity2D>(entity).Linear.Y = -600;
+        var (ceiling, highest) = (false, 0f);
+        for (var i = 0; i < 60; i++)
+        {
+            _h.Run(1);
+            highest = MathF.Min(highest, PositionOf(entity).Y);
+            ceiling |= Of(entity).OnCeiling;
+        }
+
+        Assert.True(ceiling);
+        Assert.InRange(highest, -150 + 40 + 0.5f, -150 + 40 + 2.5f);
+    }
+
+    [Fact]
+    public void ItSnapsToAFloorThatIsALittleLower()
+    {
+        SpawnBlock(new Vector2(-500, 50), new Vector2(1000, 100));
+        SpawnBlock(new Vector2(500, 55), new Vector2(1000, 100));
+        var entity = Spawn(new Vector2(-100, -42), new Vector2(300, 0));
+        World.Get<Character2D>(entity).FloorSnapLength = 8;
+        _h.RunSeconds(0.3f);
+        for (var i = 0; i < 40; i++)
+        {
+            _h.Run(1);
+            Assert.True(Of(entity).OnFloor);
+        }
+
+        Assert.True(PositionOf(entity).X > 50);
+        Assert.InRange(PositionOf(entity).Y, -38, -35);
+    }
+
     [Fact]
     public void AnEntityCarriesIt()
     {
