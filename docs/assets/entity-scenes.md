@@ -140,7 +140,13 @@ This is how a tool or a game's own code writes levels. A file keeps its UID when
 A component without `[Component]` cannot be saved, and the error names it.
 
 A scene that was loaded, and has scenes or models in it, is written with references to them and what differs on their entities. A file cannot say that a component or an entity was taken out of one, so that is an error. `FromWorld` does not know what the
-entities of a world came from: it writes them all out, with the meshes of a model.
+entities of a world came from: it writes them all out, with the meshes of a model. Give it what `Spawn` returned, and it writes references:
+
+```csharp
+var guard = ResourceLoader.Load<EntityScene>("Assets/Models/guard.glb").Spawn(world);
+world.Get<LocalTransform>(guard["guard"]).Translation = post;
+EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["east"] = guard["guard"] }, environment, scenes: [guard]).Save(path);
+```
 
 ## From nodes
 
