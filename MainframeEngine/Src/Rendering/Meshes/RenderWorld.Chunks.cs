@@ -64,7 +64,7 @@ internal struct RenderChunk
         {
             ref readonly var instance = ref instances[i];
             var flags = instance.Flags;
-            ByRow |= (flags & (RenderInstanceFlags.PerFrame | RenderInstanceFlags.AsksRange)) != 0;
+            ByRow |= (flags & (RenderInstanceFlags.PerFrame | RenderInstanceFlags.AsksRange | RenderInstanceFlags.FacesCamera)) != 0;
             if ((flags & drawn) != drawn)
                 continue;
             Drawn++;

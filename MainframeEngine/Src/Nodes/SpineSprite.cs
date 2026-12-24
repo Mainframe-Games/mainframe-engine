@@ -67,14 +67,20 @@ public sealed class SpineSkeletonDataResource : Resource
         {
             if (_stateData is not null)
                 return _stateData;
-            var state = new AnimationStateData(SkeletonData) { DefaultMix = DefaultMix };
-            foreach (var mix in AnimationMixes)
-                if (SkeletonData.FindAnimation(mix.From) is { } from && SkeletonData.FindAnimation(mix.To) is { } to)
-                    state.SetMix(from, to, mix.Mix);
-                else
-                    Log.Warning($"[Spine] '{ResourcePath ?? ResourceName}': mix {mix.From} → {mix.To} names an unknown animation.");
-            return _stateData = state;
+            return _stateData = MixesOf(SkeletonData);
         }
+    }
+
+    /// <summary>The mixes for skeleton data from these files.</summary>
+    internal AnimationStateData MixesOf(SkeletonData data)
+    {
+        var state = new AnimationStateData(data) { DefaultMix = DefaultMix };
+        foreach (var mix in AnimationMixes)
+            if (data.FindAnimation(mix.From) is { } from && data.FindAnimation(mix.To) is { } to)
+                state.SetMix(from, to, mix.Mix);
+            else
+                Log.Warning($"[Spine] '{ResourcePath ?? ResourceName}': mix {mix.From} → {mix.To} names an unknown animation.");
+        return state;
     }
 
     // Atlas pages → engine textures, so the canvas samples them like any Sprite2D texture (straight, as spine-godot draws
@@ -83,9 +89,7 @@ public sealed class SpineSkeletonDataResource : Resource
     {
         public void Load(AtlasPage page, string path)
         {
-            // Through the loader (its .mfmeta import settings) when the page is in the project, else straight from the file.
-            var project = AssetDatabase.Current.ToProjectPath(path);
-            var texture = ResourceLoader.Exists(project) ? ResourceLoader.Load<Texture2D>(project) : Texture2D.FromFile(path);
+            var texture = SpineCanvas.LoadPage(path);
             page.rendererObject = texture;
             page.width = texture.Width;
             page.height = texture.Height;
@@ -118,11 +122,8 @@ public enum SpineSpriteUpdateMode : byte
 [EditorIcon("bone", Family = EditorIconFamily.Space2D)]
 public class SpineSprite : Node2D, ISpineGeometrySink
 {
-    private readonly SpineGeometry _geometry = new();
+    private readonly SpineCanvas _canvas = new();
     private SpineSkeletonDataResource? _dataRes;
-    private Vector2[] _points = new Vector2[256];
-    private Vector2[] _uvs = new Vector2[256];
-    private Vector4[] _colors = new Vector4[256];
     private bool _warnedBlend;
 
     [Export]
@@ -235,40 +236,16 @@ public class SpineSprite : Node2D, ISpineGeometrySink
     {
         if (!EnsureSkeleton() || Skeleton!.FindBone(boneName) is not { } bone)
             return GlobalTransform;
-        var pose = bone.AppliedPose;
-        // Y-up world matrix M; the Y-down frame spine-godot reports is F·M·F (F = diag(1, −1)), origin F·world.
-        var local = new Transform2D(new Vector2(pose.A, -pose.C), new Vector2(-pose.B, pose.D), new Vector2(pose.WorldX, -pose.WorldY));
-        return GlobalTransform * local;
+        return GlobalTransform * SpineCanvas.PlaceOf(bone, 1f);
     }
 
     protected override void OnDraw()
     {
         if (Skeleton is null)
             return;
-        _geometry.Build(Skeleton, this);
+        _canvas.Build(Skeleton, DrawList, 1f, static page => page.rendererObject as Texture2D);
     }
 
-    void ISpineGeometrySink.Add(in SpineDrawItem item)
-    {
-        var vertices = item.Vertices;
-        var count = vertices.Length / 2;
-        if (count > _points.Length)
-        {
-            var size = Math.Max(count, _points.Length * 2);
-            Array.Resize(ref _points, size);
-            Array.Resize(ref _uvs, size);
-            Array.Resize(ref _colors, size);
-        }
-
-        var uvs = item.Uvs;
-        for (var i = 0; i < count; i++)
-        {
-            _points[i] = new Vector2(vertices[i * 2], -vertices[i * 2 + 1]);
-            _uvs[i] = new Vector2(uvs[i * 2], uvs[i * 2 + 1]);
-            _colors[i] = item.Color;
-        }
-
-        DrawTriangles(_points.AsSpan(0, count), item.Triangles, _colors.AsSpan(0, count), _uvs.AsSpan(0, count),
-            item.Region.page.rendererObject as Texture2D);
-    }
+    // Public in 1.x. Only while it draws.
+    void ISpineGeometrySink.Add(in SpineDrawItem item) => ((ISpineGeometrySink)_canvas).Add(item);
 }

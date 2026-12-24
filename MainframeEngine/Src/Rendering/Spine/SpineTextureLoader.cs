@@ -12,6 +12,9 @@ public class SpineTextureLoader : TextureLoader
     /// </summary>
     public List<(byte[] Pixels, int Width, int Height)> VkImageData { get; } = [];
 
+    /// <summary>Where each page is from.</summary>
+    internal List<string> Paths { get; } = [];
+
     public void Load(AtlasPage page, string path)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -21,6 +24,7 @@ public class SpineTextureLoader : TextureLoader
         using var stream = ContentFiles.OpenRead(ContentPaths.Resolve(path));
         var img = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
         int idx = VkImageData.Count;
+        Paths.Add(path);
         VkImageData.Add((img.Data, img.Width, img.Height));
         page.rendererObject = idx;
         page.width = img.Width;

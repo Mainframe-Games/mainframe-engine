@@ -11,7 +11,10 @@ public sealed class SpineModel : Resource
     /// <inheritdoc cref="SpineNode.Folder"/>
     [Export(Directory = true)] public string Folder { get; set; } = "";
 
-    /// <summary>Skeleton units to metres. Applied to what is drawn, not to the skeleton; a negative one stands on its head.</summary>
+    /// <summary>The export by its files, with the crossfades of its animations, instead of the <see cref="Folder"/>.</summary>
+    [Export] public SpineSkeletonDataResource? Data { get; set; }
+
+    /// <summary>Skeleton units to metres, or to pixels on the canvas. Applied to what is drawn, not to the skeleton; a negative one stands on its head.</summary>
     [Export] public float Scale { get; set; } = SpineNode.DefaultSpineScale;
 
     /// <inheritdoc cref="SpineNode.ZSpacing"/>
@@ -28,6 +31,14 @@ public sealed class SpineModel : Resource
 
     /// <summary>Has its figures face the camera, whatever their rotation; shadows fall from the pose that the main view sees.</summary>
     [Export] public BillboardMode Billboard { get; set; }
+
+    /// <summary>The settings of a sprite on the canvas. What it plays belongs to the entity.</summary>
+    /// <param name="node">The node.</param>
+    public static SpineModel From(SpineSprite node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return new SpineModel { Data = node.SkeletonDataRes, Scale = 1f, Physics = Spine.Physics.Update };
+    }
 
     /// <summary>The settings of <paramref name="node"/>. What it plays belongs to the entity.</summary>
     /// <param name="node">The node.</param>

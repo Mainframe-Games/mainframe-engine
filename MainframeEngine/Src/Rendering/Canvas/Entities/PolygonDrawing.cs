@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>A filled polygon as a <see cref="CanvasDrawing"/>: what a <see cref="Polygon2D"/> without a skeleton is for a node. After a change, call <see cref="CanvasDrawing.QueueRedraw"/>.</summary>
+/// <summary>A filled polygon as a <see cref="CanvasDrawing"/>: what a <see cref="Polygon2D"/> is for a node. After a change, call <see cref="CanvasDrawing.QueueRedraw"/>.</summary>
 [EditorIcon("polygon", Family = EditorIconFamily.Resource)]
 public sealed class PolygonDrawing : CanvasDrawing
 {
@@ -39,6 +39,15 @@ public sealed class PolygonDrawing : CanvasDrawing
     /// <inheritdoc cref="Polygon2D.InternalVertexCount"/>
     [Export(Range = "0,100000,1")] public int InternalVertexCount { get; set; }
 
+    /// <summary>
+    /// For each bone of a skeleton a weight per point, for an entity with a <see cref="Ecs.CanvasSkin"/>; the number of a bone is its <see cref="Ecs.CanvasBone.Index"/>. A point
+    /// follows its four heaviest bones. An empty list is a bone that moves nothing.
+    /// </summary>
+    [Export] public float[][] BoneWeights { get; set; } = [];
+
+    /// <summary>As of the last time it was drawn; null without weights.</summary>
+    internal PolygonSkin? Skin { get; private set; }
+
     /// <summary>The polygon of a node, as it is without its skeleton.</summary>
     /// <param name="node">The node.</param>
     public static PolygonDrawing From(Polygon2D node)
@@ -63,6 +72,7 @@ public sealed class PolygonDrawing : CanvasDrawing
     /// <inheritdoc/>
     protected override void OnDraw()
     {
+        Skin = BoneWeights.Length > 0 ? new PolygonSkin(Polygon.Length, BoneWeights) : null;
         var indices = Polygon.Length < 3 ? [] : PolygonShape.Triangles(Polygon, Polygons, InternalVertexCount);
         if (indices.Length == 0)
             return;

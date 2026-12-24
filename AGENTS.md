@@ -127,7 +127,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`;
   `InstanceWriter.cs` (#363, ADR 0327) writes them from the columns into the instance buffer on the workers
 - Meshes of entities (#374, ADR 0350, `docs/rendering/render-world.md#entities`): `Rendering/Meshes/MeshComponents.cs` (`MeshInstance`, `VisibilityRange`), `EntityMeshes.cs` (changed chunks of the
-  game's world into the render world, on the workers), `MeshRenderer.Entities.cs` (`EntityLook`: mesh and materials that entities share), `EntityMultiMeshes.cs` (`MultiMeshInstance`, ADR 0368)
+  game's world into the render world, on the workers), `MeshRenderer.Entities.cs` (`EntityLook`: mesh and materials that entities share), `EntityMultiMeshes.cs` (`MultiMeshInstance`, ADR 0368), `FacesCamera` (billboards, posed per view in `MeshRenderer.Entities.cs`)
 - A game of systems (#374, ADR 0351, `docs/rendering/camera-and-environment-of-entities.md`): `Rendering/Camera/` (`CameraView`; `IViewCamera`: engine code asks `SceneViewport.ViewCamera`, never `ActiveCamera3D`),
   `Scene/SceneEnvironment.cs` (the settings and sky of a `WorldEnvironment` or a world resource; the renderer reads `World3D.ActiveEnvironment`), `Project/GameSetup.cs` (`GameHost.Run(args, setup, …)`, `GameExit`)
 - Lights, decals and probes of entities (#371, ADR 0340, `docs/rendering/lights-of-entities.md`): `Lighting/Entities/` (`OmniLightSource`, `SpotLightSource`,
@@ -250,7 +250,7 @@ repo's `just forest` runs `Forest Demo.app`).
   global parameters from `struct Globals` (ADR 0308: `RenderServer.SetGlobalShaderParameter`, `GlobalShaderParameters`)
 - `MainframeEngine/Src/Servers/` — `ServerRegistry`, `RenderServer`
 - `MainframeEngine/Src/Audio/` — `AudioServer` (SoundFlow; null device when there is no audio device), buses,
-  `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`), sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`,
+  `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`), sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`, `AudioEmitter` without a place,
   `AudioBusName`, `AudioListener`, and `MusicPlayer` + `MusicPlayers` for adaptive music, ADR 0390; gathered by `AudioServer.Process`); adaptive music in `Music/` (`MusicDirector`,
   `.mfmusic`, ADR 0196, shared with the editor's songs; the runtime: `AdaptiveMusic` resource, `AdaptiveMusicInstance`,
   `AdaptiveMusicPlayer` node, `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
@@ -296,11 +296,11 @@ repo's `just forest` runs `Forest Demo.app`).
   exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`)
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
   `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
-- Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`)
+- Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`), `Scene/Input/InputRebinding.cs` ("press a key", on `InputCapture` as the `InputRebinder` node)
 - Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs` (shared with `PhysicalBoneSimulator3D`); walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
-- Spine of entities (ADR 0370, `docs/2d/spine-of-entities.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (shared with `SpineNode`)
+- Spine of entities (ADR 0370, `docs/2d/spine-of-entities.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (shared with `SpineNode`), `SpineCanvas.cs` (triangles on the 2D canvas, shared with `SpineSprite`)
 - 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,
-  `SpriteClock` shared with `AnimatedSprite2D`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, the resource that `TileMapLayer` nodes have inside (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D` shared with `Camera2D`)
+  `SpriteClock` shared with `AnimatedSprite2D`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, the resource that `TileMapLayer` nodes have inside (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin` shared with `Polygon2D`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D` shared with `Camera2D`)
 - Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`), run by `Scene/SceneTree.Overlays.cs`
 - UI of entities (ADR 0360, `docs/ui/ui-of-entities.md`): `UI/Entities/` (`UiPage`, `UiPages` + `UiValues`, `UiAction`), shown by `SceneTree.Tick` before the frame servers;
   `UiScreen` and `UiView` are a layer and a document without nodes, which `UiLayer` and `UiDocument` forward to; `GamePause` (`Project/GameSetup.cs`);

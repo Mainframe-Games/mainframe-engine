@@ -4,6 +4,62 @@ using MainframeEngine.Audio;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
+/// Plays a sound that comes from nowhere, such as a voice-over, wind or a click: what <see cref="AudioPlayer"/> is for a node, one sound at a time
+/// (docs/audio/audio.md#emitters-as-entities). It needs no place. Sounds that may overlap are <see cref="AudioServer.PlayOneShot"/>, and music that follows the
+/// game is a <see cref="MusicPlayer"/>.
+/// </summary>
+/// <param name="stream">The sound, from <see cref="ResourceHandle.Of{T}"/>.</param>
+[Component]
+public struct AudioEmitter(ResourceHandle<AudioStream> stream)
+{
+    /// <summary>The sound. A change is heard from the next <see cref="Play"/> on.</summary>
+    public ResourceHandle<AudioStream> Stream = stream;
+
+    /// <summary>The bus it plays on, as of the next <see cref="Play"/>.</summary>
+    public AudioBusName Bus;
+
+    /// <summary>
+    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, or lost
+    /// its voice to one that matters more.
+    /// </summary>
+    public bool Playing = true;
+
+    /// <summary>Goes on at the start after the end.</summary>
+    public bool Loop;
+
+    /// <summary>Holds the sound without stopping it.</summary>
+    public bool Paused;
+
+    /// <summary>Where in the sound it starts, in seconds.</summary>
+    public float From;
+
+    /// <summary>Volume in dB.</summary>
+    public float VolumeDb;
+
+    /// <summary>Speed and pitch; 1 is as recorded.</summary>
+    public float PitchScale = 1f;
+
+    /// <summary>When a bus has no voice left, the lowest goes first.</summary>
+    public int Priority;
+
+    internal bool Restart;
+    internal int Voice; // its voice in EmitterVoices, from 1
+
+    /// <summary>No sound yet.</summary>
+    public AudioEmitter()
+        : this(default(ResourceHandle<AudioStream>))
+    {
+    }
+
+    /// <summary>Starts the sound, from the start if it is playing.</summary>
+    public void Play()
+    {
+        Playing = true;
+        Restart = true;
+    }
+}
+
+/// <summary>
 /// Plays a sound from where an entity is, in 3D: what <see cref="AudioPlayer3D"/> is for a node, with the same rules and defaults, one sound at a time
 /// (docs/audio/audio.md#emitters-as-entities). With a <see cref="LocalTransform"/> the tree's <see cref="AudioServer"/> plays it; there is no system to add.
 /// It plays from when it is spawned on, unless <see cref="Playing"/> is cleared, and stops with its entity.

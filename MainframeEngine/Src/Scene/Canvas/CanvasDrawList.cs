@@ -186,6 +186,27 @@ public sealed class CanvasDrawList
         AddIndices(texture, CanvasPrimitive.Triangles, first, CanvasPrimitives.QuadIndices); // not a constant span: see QuadIndices
     }
 
+    /// <summary>Makes this a copy of <paramref name="source"/> with its points moved.</summary>
+    internal void Bend(CanvasDrawList source, PolygonSkin skin, ReadOnlySpan<Transform2D> moves)
+    {
+        Clear();
+        Ensure(ref _vertices, source.VertexCount);
+        Ensure(ref _indices, source.IndexCount);
+        Ensure(ref _commands, source.CommandCount);
+        for (var i = 0; i < source.VertexCount; i++)
+        {
+            var vertex = source._vertices[i];
+            vertex.Position = skin.Move(i, vertex.Position, moves);
+            _min = Vector2.Min(_min, vertex.Position);
+            _max = Vector2.Max(_max, vertex.Position);
+            _vertices[i] = vertex;
+        }
+
+        source.Indices.CopyTo(_indices);
+        source.Commands.CopyTo(_commands);
+        (VertexCount, IndexCount, CommandCount) = (source.VertexCount, source.IndexCount, source.CommandCount);
+    }
+
     private static void Ensure<T>(ref T[] array, int count)
     {
         if (array.Length >= count)

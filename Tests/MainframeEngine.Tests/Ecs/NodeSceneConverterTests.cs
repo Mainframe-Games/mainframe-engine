@@ -198,10 +198,30 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void SpritesThatLookAlikeShareTheirQuad()
+    {
+        var root = new Node3D { Name = "Root" };
+        var texture = Texture2D.FromPixels(2, 1, new byte[8]);
+        root.AddChild(new Sprite3D { Name = "A", Texture = texture, PixelSize = 0.5f });
+        root.AddChild(new Sprite3D { Name = "B", Texture = texture, PixelSize = 0.5f, Billboard = BillboardMode.FixedY });
+        root.AddChild(new Sprite3D { Name = "C", Texture = texture, PixelSize = 0.5f, FlipH = true });
+        var scene = NodeSceneConverter.Convert(root, out var problems)!;
+        Assert.Empty(problems);
+        var world = new World();
+        var entities = scene.Spawn(world);
+        var (a, b, c) = (world.Read<MeshInstance>(entities["A"]), world.Read<MeshInstance>(entities["B"]), world.Read<MeshInstance>(entities["C"]));
+        Assert.Equal(new Vector2(1f, 0.5f), Assert.IsType<QuadMesh>(a.Mesh.Value).Size);
+        Assert.Equal((a.Mesh, a.Material), (b.Mesh, b.Material));
+        Assert.NotEqual(a.Material, c.Material);
+        Assert.False(world.Has<FacesCamera>(entities["A"]));
+        Assert.Equal(BillboardMode.FixedY, world.Read<FacesCamera>(entities["B"]).Mode);
+    }
+
+    [Fact]
     public void WhatHasNoComponentIsListed()
     {
         var root = new Node3D { Name = "Root" };
-        root.AddChild(new Sprite3D { Name = "Sign" });
+        root.AddChild(new RayCast3D { Name = "Sign" });
         root.AddChild(new CounterNode { Name = "Count" });
         root.AddChild(new OmniLight3D { Name = "Off", Visible = false });
         root.AddChild(new MeshInstance3D { Name = "Wall", Mesh = new BoxMesh(), ProcessPriority = 3 });
@@ -211,20 +231,19 @@ public sealed class NodeSceneConverterTests : IDisposable
         body.AddToGroup("walls", persistent: true);
         root.AddChild(body);
         var flat = new StaticBody2D { Name = "Flat" };
-        flat.AddChild(new CollisionShape2D { Name = "A", Shape = new CircleShape2D() });
-        flat.AddChild(new CollisionShape2D { Name = "B", Shape = new CircleShape2D() });
+        flat.AddChild(new CollisionShape2D { Name = "A", Shape = new CircleShape2D(), Disabled = true });
         root.AddChild(flat);
 
         Assert.Null(NodeSceneConverter.Convert(root, out var problems));
         string[] expected =
         [
-            "Sign (Sprite3D): there are no components",
+            "Sign (RayCast3D): is no thing of its own",
             "Count (CounterNode): there are no components",
             "Off (OmniLight3D): is hidden",
             "Wall (MeshInstance3D): ProcessPriority has no place",
             "Fuse (Timer): a timer without Autostart",
             "Body (StaticBody3D): is in the group 'walls'",
-            "Flat (StaticBody2D): has more than one shape",
+            "Flat/A (CollisionShape2D): is disabled",
         ];
         Assert.Equal(expected.Length, problems.Count);
         Assert.All(expected.Zip(problems), static pair => Assert.StartsWith(pair.First, pair.Second, StringComparison.Ordinal));
@@ -276,13 +295,13 @@ public sealed class NodeSceneConverterTests : IDisposable
         house.GetChild(0).Owner = house;
         SceneSaver.Save(house, "Assets/house.mfscene");
         var sign = new Node3D { Name = "Street" };
-        sign.AddChild(new Sprite3D { Name = "Sign" });
+        sign.AddChild(new RayCast3D { Name = "Sign" });
         Save(sign, "Assets/street.mfscene");
         var room = File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene"));
 
         var all = Mfe("scene", "upgrade");
         Assert.Equal(1, all.Code);
-        Assert.Contains("Sign (Sprite3D)", all.Output, StringComparison.Ordinal);
+        Assert.Contains("Sign (RayCast3D)", all.Output, StringComparison.Ordinal);
         Assert.Contains("1 of 3 scenes cannot be converted yet. Nothing was written.", all.Output, StringComparison.Ordinal);
         Assert.Equal(room, File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene")));
 
@@ -600,8 +619,10 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal((Colors.Red, 4), (more.Read<TextLabel>(level["Score"]).Color, more.Read<DrawOrder>(level["Score"]).Layer));
 
         crowd.ClipChildren = ClipChildrenMode.Only;
-        Assert.Null(NodeSceneConverter.Convert(root, out problems));
-        Assert.Contains("ClipChildren", Assert.Single(problems), StringComparison.Ordinal);
+        scene = NodeSceneConverter.Convert(root, out problems);
+        Assert.Empty(problems);
+        using var cut = new World();
+        Assert.True(cut.Read<SpriteGroup>(scene!.Spawn(cut)["Crowd"]).Clips);
     }
 }
 

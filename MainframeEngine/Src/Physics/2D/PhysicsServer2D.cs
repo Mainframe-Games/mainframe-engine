@@ -112,7 +112,7 @@ public sealed class PhysicsDirectSpaceState2D
 
     private static B2ShapeProxy MakeProxy(PhysicsSpace2D space, Shape2D shape, in Transform2D transform)
     {
-        if (shape.IsConcave && shape is not SegmentShape2D)
+        if (shape is CompoundShape2D || (shape.IsConcave && shape is not SegmentShape2D))
             throw new NotSupportedException($"{shape.GetType().Name} cannot be used as a query shape.");
         var geometry = t_geometry ??= new List<ShapeGeometry2D>(4);
         geometry.Clear();

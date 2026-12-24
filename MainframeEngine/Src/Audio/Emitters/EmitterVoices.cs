@@ -40,6 +40,8 @@ internal abstract class EmitterVoices<T>
     /// <summary>What every kind of emitter has.</summary>
     protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused);
 
+    protected virtual bool IsPositional => true;
+
     protected abstract Query QueryOf(World world);
 
     protected abstract bool IsIdle(in T emitter); // not playing, and nothing to stop
@@ -121,7 +123,7 @@ internal abstract class EmitterVoices<T>
         voice.Active = !paused && !sound.Paused;
         voice.Track = VoiceTrack.None;
         voice.Params = Place(server, emitter, view, row, ref voice.Track);
-        voice.Handle = server.PlayForOwner(voice, stream, sound.Bus.Value, sound.Priority, sound.From, sound.Loop, positional: true, voice.Params);
+        voice.Handle = server.PlayForOwner(voice, stream, sound.Bus.Value, sound.Priority, sound.From, sound.Loop, IsPositional, voice.Params);
         if (voice.Handle.IsValid)
             return index;
         Free(index);
@@ -138,6 +140,31 @@ internal abstract class EmitterVoices<T>
     {
         _server!.Stop(voice.Handle);
         voice.Handle = default;
+    }
+}
+
+/// <summary>The <see cref="AudioEmitter"/>s, which have no place.</summary>
+internal sealed class EmitterVoicesAnywhere : EmitterVoices<AudioEmitter>
+{
+    protected override bool IsPositional => false;
+
+    protected override Query QueryOf(World world) => world.Query<AudioEmitter>();
+
+    protected override bool IsIdle(in AudioEmitter emitter) => !emitter.Playing && emitter.Voice == 0;
+
+    protected override Sound SoundOf(in AudioEmitter e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused);
+
+    protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
+
+    protected override void SetState(ref AudioEmitter emitter, bool playing, int voice) =>
+        (emitter.Playing, emitter.Restart, emitter.Voice) = (playing, false, voice);
+
+    protected override VoiceParams Place(AudioServer server, in AudioEmitter e, in ChunkView view, int row, ref VoiceTrack track)
+    {
+        var parameters = VoiceParams.Default;
+        parameters.Gain = AudioMath.DbToLinear(e.VolumeDb);
+        parameters.Pitch = e.PitchScale;
+        return parameters;
     }
 }
 

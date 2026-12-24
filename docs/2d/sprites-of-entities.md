@@ -23,6 +23,9 @@ world.Spawn(
 | `TextLabel` | text, with a `LabelStyle` |
 | `TileLayer` | a [tile map](tile-maps.md#entities) |
 | `ParticleEmitter2D` | particles, with a `ParticleEffect2D` |
+| `SpriteGroup` | [one picture](#groups) of an entity and all below it, or cut to its shape |
+| `CanvasBone`, `CanvasSkin` | [bones](#bones), and a drawing that bends with them |
+| `SpineFigure` | a [Spine skeleton](spine-of-entities.md#on-the-2d-canvas) |
 | `CanvasLight` | a light |
 | `CameraView2D` | the camera |
 
@@ -74,6 +77,37 @@ public sealed class Gauge : CanvasDrawing
 ```
 
 This is also the way to bring over a node with an `OnDraw`: the method stays as it is. `PolygonDrawing` is the one of a `Polygon2D`. `Drawing.Color` tints and fades a drawing without drawing it again.
+
+## Groups
+
+([ADR 0398](../../memory/decisions/0398-the-smaller-nodes-as-entities.md)) A `SpriteGroup` draws its entity and all that is below it into one picture, and that onto the canvas. Fading the group does not show where its parts overlap:
+
+```csharp
+var ghost = world.Spawn(place, default(GlobalTransform2D), new SpriteGroup { Color = new Color(1f, 1f, 1f, 0.4f) });
+world.Spawn(new LocalTransform2D(hat), default(GlobalTransform2D), new Parent(ghost), new Sprite(sheet) { Region = s_hat });
+```
+
+- **Cut to a shape.** With `new SpriteGroup(clips: true)`, what is below the entity shows only where the entity's own sprite or drawing is: a health bar in a rounded frame, a view through a window.
+- **Order.** The picture is where the `DrawOrder` of the group says. The orders of the parts count among themselves.
+- **`Visible = false`** hides all that is below it, which is otherwise each entity's own matter.
+- Each group is a picture of the size of the window and a pass. A group in a group is parts of the outer one, and 255 are drawn at once.
+
+## Bones
+
+A polygon bends with bones, which are entities. A bone names its skeleton, its number and where it is when nothing is bent; the polygon has a weight per bone and point:
+
+```csharp
+var arm = new PolygonDrawing { Texture = sleeve, Polygon = outline, UV = outline, BoneWeights = [upper, lower] };
+var skeleton = world.Spawn(place, default(GlobalTransform2D));
+var shoulder = world.Spawn(LocalTransform2D.Identity, default(GlobalTransform2D), new Parent(skeleton), new CanvasBone(skeleton, 0, Transform2D.Identity));
+var elbow = world.Spawn(new LocalTransform2D(at), default(GlobalTransform2D), new Parent(shoulder), new CanvasBone(skeleton, 1, Transform2D.FromTrs(at, 0f, Vector2.One)));
+world.Spawn(place, default(GlobalTransform2D), new Drawing(ResourceHandle.Of<CanvasDrawing>(arm)), new CanvasSkin(skeleton));
+```
+
+- Any entity with a place can be a bone, so a soft body is a polygon whose bones are the `Body2D`s themselves. Nodes needed a `RemoteTransform2D` for that.
+- Many entities can share a drawing, each with a skeleton of its own.
+- As on a `Polygon2D`, the four heaviest weights of a point count, and they are made to sum to one. `PolygonSkin` has that for both.
+- For characters drawn in Spine there is the [`SpineFigure`](spine-of-entities.md#on-the-2d-canvas).
 
 ## Text
 
@@ -132,12 +166,13 @@ draw for each sprite. Drawings and labels keep their vertices and are copied; on
 `SpriteTests.cs`: the vertices of the node, the order with parts and among nodes, layers, culling, batches, 20,000 on the workers, cameras and animations step by step beside the node's, `CanvasView`, a scene file, 0 B.
 `CanvasDrawingTests.cs`: drawings, polygons, labels and lights against the nodes, when `OnDraw` runs, the look, a scene file, 0 B.
 `ParticleEmitter2DTests.cs`: particles and quads of the node, order, one-shot effects, workers, a scene file, 0 B.
+`SpriteGroupTests.cs`: groups and clips against the node's, order, groups in groups, hidden and empty ones, 0 B. `CanvasBonesTests.cs`: bent polygons against the node's, shared drawings, 0 B.
 `NodeSceneConverterTests` has the converter, and `EntityLightingTests.AConvertedCanvasLooksTheSame` compares pictures with the nodes'.
 
 ## Known limits
 
 - Colour, visibility, z and material are an entity's own. It does not take them from its `Parent`, as a node does; the converter works them out.
-- Only the canvas of the tree's root viewport shows entities. No picture is clipped by another one, and a layer does not follow the camera at its own pace.
+- Only the canvas of the tree's root viewport shows entities. A layer does not follow the camera at its own pace.
 - Several labels, drawings or lights need an entity each. An entity with a tile map, a sprite, a drawing, an emitter and a label shows them in that order.
-- A polygon does not follow a skeleton, and `CanvasProfile.Modulate` is for layer 0 only.
+- `CanvasProfile.Modulate` is for layer 0 only.
 - An emitter is sorted as a whole, by where its entity is.

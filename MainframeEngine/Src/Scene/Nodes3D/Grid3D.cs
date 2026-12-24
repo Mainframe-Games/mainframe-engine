@@ -22,8 +22,7 @@ public enum GridStyle
 [EditorIcon("grid-3x3")]
 public sealed class Grid3D : VisualInstance3D
 {
-    private SceneGrid3d? _grid;
-    private SceneGridAnalytic? _analytic;
+    private GridDrawing? _drawing;
 
     public Grid3D()
     {
@@ -45,47 +44,18 @@ public sealed class Grid3D : VisualInstance3D
     /// </summary>
     public float LineScale { get; set; } = 1f;
 
-    protected override void InitializeRenderResources(RenderServer server)
-    {
-        if (Style == GridStyle.Analytic)
-            _analytic = new SceneGridAnalytic(server.Renderer);
-        else
-            _grid = new SceneGrid3d(server.Renderer, (uint)Math.Max(1, GridSize));
-    }
+    protected override void InitializeRenderResources(RenderServer server) => _drawing = new GridDrawing(server.Renderer, Style, GridSize);
 
     protected override void ReleaseRenderResources()
     {
-        _grid?.Dispose();
-        _grid = null;
-        _analytic?.Dispose();
-        _analytic = null;
+        _drawing?.Dispose();
+        _drawing = null;
     }
 
-    public override void Draw(in ICamera camera, in LightEnvironment lightEnvironment)
-    {
-        _grid?.Draw(camera);
-        if (_analytic is not null)
-        {
-            Sync(_analytic);
-            _analytic.Draw(camera);
-        }
-    }
+    public override void Draw(in ICamera camera, in LightEnvironment lightEnvironment) => _drawing?.Draw(camera, GlobalPosition.Y, LineScale);
 
     internal override bool DrawsAfterPost => true;
 
-    internal override void DrawAfterPost(ICamera camera, Silk.NET.Vulkan.RenderPass renderPass)
-    {
-        _grid?.DrawAfterPost(camera, renderPass);
-        if (_analytic is not null)
-        {
-            Sync(_analytic);
-            _analytic.DrawAfterPost(camera, renderPass);
-        }
-    }
-
-    private void Sync(SceneGridAnalytic grid)
-    {
-        grid.PixelScale = LineScale;
-        grid.PlaneY = GlobalPosition.Y;
-    }
+    internal override void DrawAfterPost(ICamera camera, Silk.NET.Vulkan.RenderPass renderPass) =>
+        _drawing?.DrawAfterPost(camera, renderPass, GlobalPosition.Y, LineScale);
 }

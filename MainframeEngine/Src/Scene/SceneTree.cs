@@ -544,6 +544,7 @@ public sealed partial class SceneTree
             {
                 RunProcess(processTime);
                 ProcessOverlays(processTime.DeltaTime);
+                _rebinding?.Process(processTime.DeltaTime);
             }
 
             if (!Paused && !EditMode)
@@ -838,7 +839,7 @@ public sealed partial class SceneTree
         var editMode = EditMode;
         Root.BeginInput();
 
-        if (PushInputToOverlays(inputEvent))
+        if (PushInputToOverlays(inputEvent) || _rebinding?.Handle(inputEvent) == true)
         {
             Root.SetInputAsHandled();
             return true;

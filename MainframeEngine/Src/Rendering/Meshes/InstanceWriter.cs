@@ -29,6 +29,9 @@ internal struct SingleInstance
 
     /// <summary>The instance's row when its columns are up to date, else -1: its node keeps its previous matrix itself.</summary>
     public int Row;
+
+    /// <summary>The model is the row's turned to the camera.</summary>
+    public bool FacesCamera;
 }
 
 /// <summary>Instances one draw item places next to each other.</summary>

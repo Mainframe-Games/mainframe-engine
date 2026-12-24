@@ -1391,6 +1391,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         /// <summary>Its shadow has a range of its own and does not fade with it.</summary>
         public bool ShadowRange { get; init; }
+
+        /// <summary><see cref="SingleInstance.FacesCamera"/>.</summary>
+        public bool FacesCamera { get; init; }
     }
 
     private static InstanceLook LookOf(GeometryInstance3D node, int place, in ViewPass pass, in Aabb bounds, bool inRange, bool casts = true) => new()
@@ -1454,7 +1457,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var depth = Vector3.Dot(bounds.Center - pass.Lens.CameraPosition, pass.Forward);
         var lods = mesh.Lods;
         var nodeLod = 0;
-        var single = view.AddSingle(new SingleInstance { Model = model, ObjectId = look.ObjectId, Node = look.Place, Row = row });
+        var single = view.AddSingle(new SingleInstance { Model = model, ObjectId = look.ObjectId, Node = look.Place, Row = row, FacesCamera = look.FacesCamera });
         var decalMask = decals.Count > 0 && multiInstances is null ? decals.MaskFor(bounds) : 0u;
         if (decalMask != 0u)
             Stats.DecalInstances++;
@@ -1690,7 +1693,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         PlaceDraws(view.Transparent);
         if (view.Prepassed)
             foreach (ref var single in view.Singles.AsSpan(0, view.SingleCount))
-                single.Previous = single.Row >= 0 ? view.Rows.Previous(single.Row, (uint)_ctx.FrameNumber)
+                single.Previous = single.FacesCamera ? single.Model with { Translation = view.Rows.Previous(single.Row, (uint)_ctx.FrameNumber).Translation }
+                    : single.Row >= 0 ? view.Rows.Previous(single.Row, (uint)_ctx.FrameNumber)
                     : single.Node < 0 ? single.Model // an entity's multimesh, whose buffer says how its instances moved
                     : world.NodeAt(single.Node).Motion.Previous(single.Model, _ctx.FrameNumber);
 
