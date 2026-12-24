@@ -252,8 +252,10 @@ public sealed class DebugLinkTests : IDisposable
         var report = Play((client, _, entity) =>
         {
             Ask(client, "watch.start", ("target", entity.ToString()), ("fields", "position,LocalTransform.Translation"));
-            for (var changes = 0; changes < 8; changes++)
-                Assert.NotNull(client.Next(TimeSpan.FromSeconds(10)));
+            while (client.Next(TimeSpan.FromSeconds(10))!.Value.GetProperty("params").GetProperty("tick").GetInt64() < 300)
+            {
+                // By tick, not by time: a loop that sleeps runs 64 times a second on Windows.
+            }
         }, "--fail-on", "alloc");
         Assert.InRange(report.Allocations.Frames, 100, int.MaxValue);
     }
