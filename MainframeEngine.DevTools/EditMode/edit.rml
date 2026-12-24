@@ -23,6 +23,15 @@
   <button class="tool" data-event-click="frame()">Frame</button>
   <button id="leave" class="tool" data-event-click="leave()">Leave</button>
 </div>
+<div id="handles">
+  <button id="move" class="tool" data-class-on="mode == 0" data-event-click="mode(0)">Move</button>
+  <button id="turn" class="tool" data-class-on="mode == 1" data-event-click="mode(1)">Turn</button>
+  <button id="scale" class="tool" data-class-on="mode == 2" data-event-click="mode(2)">Scale</button>
+  <span class="space"></span>
+  <button id="axes" class="tool" data-event-click="axes()">{{own ? 'Own' : 'World'}}</button>
+  <button id="snap" class="tool" data-class-on="snaps" data-event-click="snap()">Snap</button>
+  <button id="signs" class="tool" data-class-on="icons" data-event-click="signs()">Icons</button>
+</div>
 <div id="hierarchy">
   <div class="title"><span>Entities</span><span class="count">{{count}}</span></div>
   <input id="filter" type="text" data-value="filter" placeholder="Name or component"/>

@@ -1,6 +1,6 @@
 # Edit mode
 
-**Status:** 🚧 steps IE1, IE2 and IE5 of the [in-game editor](../proposals/in-game-editor.md) are in `2.0`: look around, play, select, and change components. Handles to move things come with IE3, saving with IE4
+**Status:** 🚧 steps IE1, IE2, IE3 and IE5 of the [in-game editor](../proposals/in-game-editor.md) are in `2.0`: look around, play, select, change components, and move things by handles. Copying, deleting and saving come with IE4
 ([ADR 0317](../../memory/decisions/0317-in-game-editor.md), [ADR 0450](../../memory/decisions/0450-edit-mode-holds-the-game.md))
 
 ## Purpose
@@ -22,8 +22,11 @@ A program that wants to look at entities uses the [debug link](debug-link.md).
 | Space | play or hold the game |
 | `.` | one fixed step |
 | F | look at the selection from as far as shows all of it |
+| W, E, R | handles that move, turn, scale |
+| X | handles along the world's axes or the entity's own |
+| Ctrl, held during a drag | in steps, or without them when **Snap** is on |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y (Cmd on a Mac) | undo and redo |
-| Esc | leave a text field, then deselect, then close |
+| Esc | put back what is being dragged, leave a text field, then deselect, then close |
 
 The bar has buttons for the same, and for the speed of the game's time (1/16 to 4 times).
 
@@ -71,6 +74,23 @@ On the right are the components of the selection, each with its fields. The game
 
 A change is an ordinary write to the component, so systems that ask for what has changed see it in the same frame. Something that writes the same field each frame, such as an animation, wins while the game plays.
 
+## Handles
+
+What is selected has handles, always on top and as large from far away as from near by:
+
+- **Move:** an arrow goes along its axis, a square along two, and the circle in the middle across the view.
+- **Turn:** a circle for each axis. The drag goes along the circle from where it was taken hold of, and on past a whole turn.
+- **Scale:** a box for each axis, along the entity's own, and the one in the middle for all three.
+
+**Snap** goes in steps of 0.25 m, 15 degrees and a tenth of the size, counted from where the drag began. What is attached to something else is moved in the world, whatever its parent's place, and a whole drag is one change to undo.
+
+A handle writes one field of the `LocalTransform`, as typing it does. A body goes where it is dragged also while the game plays, and does not gather speed meanwhile.
+
+Lights, cameras and sounds have **icons**, because there is nothing else to see of them. A click on one selects it, before what is behind it. The selected one shows how far it reaches or what it sees.
+Icons go up to 300 m from the camera, and the **Icons** button hides them.
+
+2D entities have no handles.
+
 ## Release builds
 
 Edit mode is in `MainframeEngine.DevTools`, which only Debug builds of a game reference, with its document embedded. A Release build or an export has no code and no file of it; `just template-smoke` checks that.
@@ -93,9 +113,12 @@ Closed, it costs a key check: nothing is made before it is first opened. Open wi
 | `Numbers` | [Numbers.cs](../../MainframeEngine.DevTools/EditMode/Numbers.cs) | Vectors, rotations and number types as numbers |
 | `ComponentSwitch` | [ComponentSwitch.cs](../../MainframeEngine.DevTools/EditMode/ComponentSwitch.cs) | Adding and removing a component, and undoing that |
 | `EditHistory` | [EditHistory.cs](../../MainframeEngine.DevTools/EditMode/EditHistory.cs) | Undo and redo |
+| `TransformHandles` | [TransformHandles.cs](../../MainframeEngine.DevTools/EditMode/TransformHandles.cs) | The handles: where they are, what a drag does, drawing them |
+| `HandleView` | [HandleView.cs](../../MainframeEngine.DevTools/EditMode/HandleView.cs) | From the world to the window and back |
+| `EntityIcons` | [EntityIcons.cs](../../MainframeEngine.DevTools/EditMode/EntityIcons.cs) | Signs of lights, cameras and sounds, and their shapes |
 | `EntityBox` | [EntityBox.cs](../../MainframeEngine.DevTools/EditMode/EntityBox.cs) | The box around the selection |
 | `EditModeLink`, `IEngineTool` | [EditModeLink.cs](../../MainframeEngine/Src/Debugging/EditMode/EditModeLink.cs) | How the engine finds it |
 
 ## Tests
 
-`EditModeTests` and `InspectorTests` (unit), and `EditModeRenderTests`, which clicks a box in a drawn scene.
+`EditModeTests`, `InspectorTests` and `TransformHandlesTests` (unit), and `EditModeRenderTests`, which clicks a box in a drawn scene.
