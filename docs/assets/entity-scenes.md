@@ -160,7 +160,9 @@ a node type without an entry, a persistent group or a signal connection. Problem
 - **What is drawn in 2D** gets the colour, z, material, filter and layer that it had from the nodes above it, and its place in the order as `DrawOrder.Order`.
 - **A game's own node types** become components by hand. Code that converts scenes itself can teach the converter: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
 
-Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers, skeletons, animation players, models, Spine characters, sprites, tile maps, 2D polygons, particles, labels, lights, cameras and canvas layers, navigation areas, grids, links, agents and obstacles, and bodies,
+Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers,
+skeletons, animation players, models, ragdolls, Spine characters,
+sprites, tile maps, 2D polygons, particles, labels, lights, cameras and canvas layers, navigation areas, grids, links, agents and obstacles, and bodies,
 characters and areas with one shape, in 2D and 3D. For other types there are no components yet.
 
 ## Tests

@@ -1,5 +1,7 @@
 # Physics joints and ragdolls
 
+This page is about nodes. A skeleton without nodes has a [`Ragdoll`](../animation/entities.md#ragdolls).
+
 The current state of G9 ([milestones](../milestones.md#physics-and-paths-)): joint nodes over Jolt (3D) and Box2D
 (2D) with limits, motors, springs and breaking; their debug draw and editor gizmo; rigid-part ragdolls
 (`Ragdoll3D`); skeleton ragdolls (`PhysicalBone3D`, `PhysicalBoneSimulator3D`) and the editor's Create physical

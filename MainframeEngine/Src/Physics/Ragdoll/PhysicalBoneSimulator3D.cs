@@ -22,26 +22,14 @@ namespace MainframeEngine;
 [EditorIcon("sitemap", Family = EditorIconFamily.Physics)]
 public sealed class PhysicalBoneSimulator3D : Node3D
 {
-    private static int s_groups;
-
     private PhysicalBone3D[] _bones = [];
     private PhysicalBone3D?[] _byBone = [];
     private Transform3D[] _inverseOffsets = [];
     private Transform3D[] _readyPoses = [];
-    private Transform3D[] _globals = [];
 
-    // Per skeleton bone: the animated pose the blend mixes with, and what the blend last wrote. A bone whose pose still
-    // equals what was written was not re-posed by the animation (no track, paused, physics-rate animation at a higher
-    // frame rate), so the stored animated pose is used again instead of feeding the blend back into itself.
-    private Vector3[] _animatedPositions = [];
-    private Quaternion[] _animatedRotations = [];
-    private Vector3[] _writtenPositions = [];
-    private Quaternion[] _writtenRotations = [];
-    private bool[] _written = [];
+    private readonly RagdollPose _blend = new();
 
-    // Active ragdolls: each skeleton bone's animated pose in skeleton space this fixed step, and per physical bone the
-    // index (into _bones) of the body its local drive pulls against (−1: none, a root).
-    private Transform3D[] _animatedGlobals = [];
+    // Per physical bone the index (into _bones) of the body its local drive pulls against (−1: none, a root).
     private int[] _driveParents = [];
     private Skeleton3D? _skeleton;
     private int _group;
@@ -172,8 +160,7 @@ public sealed class PhysicalBoneSimulator3D : Node3D
             bone.HeldKinematic = false;
             bone.LinearVelocity = linear;
             bone.AngularVelocity = angular;
-            if (bone.BoneIndex >= 0 && bone.BoneIndex < _written.Length)
-                _written[bone.BoneIndex] = false; // the blend starts from the pose the animation has now
+            _blend.Forget(bone.BoneIndex); // the blend starts from the pose the animation has now
             IsSimulating = true;
         }
     }
@@ -198,13 +185,7 @@ public sealed class PhysicalBoneSimulator3D : Node3D
         _skeleton = skeleton;
         var count = skeleton.GetBoneCount();
         _byBone = new PhysicalBone3D?[count];
-        _globals = new Transform3D[count];
-        _animatedPositions = new Vector3[count];
-        _animatedRotations = new Quaternion[count];
-        _writtenPositions = new Vector3[count];
-        _writtenRotations = new Quaternion[count];
-        _written = new bool[count];
-        _animatedGlobals = new Transform3D[count];
+        _blend.Reset(count);
         var bones = new List<PhysicalBone3D>();
         foreach (var child in Children)
         {
@@ -226,7 +207,7 @@ public sealed class PhysicalBoneSimulator3D : Node3D
         _inverseOffsets = new Transform3D[_bones.Length];
         _readyPoses = new Transform3D[_bones.Length];
         if (_group == 0)
-            _group = Interlocked.Increment(ref s_groups);
+            _group = PhysicsSpace3D.NewExclusionGroup();
         for (var i = 0; i < _bones.Length; i++)
         {
             var bone = _bones[i];
@@ -296,25 +277,10 @@ public sealed class PhysicalBoneSimulator3D : Node3D
     // Active ragdolls: the simulated bones' drive targets from the animated pose, every step while simulating (a strength
     // of 0 keeps the target, for the error readbacks, and turns the force off). Not the skeleton's current pose: while
     // bones are simulated, OnProcess writes the bodies into the skeleton, and reading it back would make the bodies chase
-    // themselves. The animated local pose is what OnProcess keeps (a bone whose pose still equals what it wrote has not
-    // been re-posed by the animation since); parents come first in a skeleton, so the globals compose in one pass.
+    // themselves.
     private void UpdateDrives(Skeleton3D skeleton)
     {
-        for (var i = 0; i < _animatedGlobals.Length; i++)
-        {
-            var position = skeleton.GetBonePosePosition(i);
-            var rotation = skeleton.GetBonePoseRotation(i);
-            if (_written[i] && position == _writtenPositions[i] && rotation == _writtenRotations[i])
-            {
-                position = _animatedPositions[i];
-                rotation = _animatedRotations[i];
-            }
-
-            var local = Transform3D.FromTrs(position, rotation, skeleton.GetBonePoseScale(i));
-            var parent = skeleton.GetBoneParent(i);
-            _animatedGlobals[i] = parent >= 0 ? _animatedGlobals[parent] * local : local;
-        }
-
+        var animated = _blend.Animated(skeleton.Pose);
         var toWorld = skeleton.GlobalTransform;
         for (var i = 0; i < _bones.Length; i++)
         {
@@ -325,11 +291,11 @@ public sealed class PhysicalBoneSimulator3D : Node3D
                 continue;
             }
 
-            AnimatedBody(toWorld, i, out var position, out var rotation);
+            AnimatedBody(toWorld, animated, i, out var position, out var rotation);
             var drive = DriveStrength * bone.DriveStrength;
             if (bone.LocalDrive is { } local && _driveParents[i] >= 0)
             {
-                AnimatedBody(toWorld, _driveParents[i], out _, out var parentRotation);
+                AnimatedBody(toWorld, animated, _driveParents[i], out _, out var parentRotation);
                 local.Drive(Quaternion.Normalize(Quaternion.Conjugate(parentRotation) * rotation), Vector3.Zero, DriveFrequency * drive, DriveDampingRatio,
                     DriveMaxTorque * drive, 0f, 0f, 0f);
             }
@@ -341,10 +307,10 @@ public sealed class PhysicalBoneSimulator3D : Node3D
     }
 
     // Physical bone i's body in the world at the animated pose.
-    private void AnimatedBody(in Transform3D toWorld, int i, out Vector3 position, out Quaternion rotation)
+    private void AnimatedBody(in Transform3D toWorld, ReadOnlySpan<Transform3D> animated, int i, out Vector3 position, out Quaternion rotation)
     {
         var bone = _bones[i];
-        (toWorld * _animatedGlobals[bone.BoneIndex] * bone.BodyOffset).Decompose(out position, out rotation, out _);
+        (toWorld * animated[bone.BoneIndex] * bone.BodyOffset).Decompose(out position, out rotation, out _);
         rotation = Quaternion.Normalize(rotation);
     }
 
@@ -358,42 +324,13 @@ public sealed class PhysicalBoneSimulator3D : Node3D
     {
         if (!_ready || !IsSimulating || _skeleton is not { } skeleton)
             return;
-        // Parents first: each bone's skeleton-space pose is its parent's (as written this frame) times its local pose.
         var toSkeleton = skeleton.GlobalTransform.AffineInverse();
-        var influence = Influence;
-        var physical = 0;
-        for (var i = 0; i < _globals.Length; i++)
-        {
-            var parent = skeleton.GetBoneParent(i);
-            var parentGlobal = parent >= 0 ? _globals[parent] : Transform3D.Identity;
-            if (_byBone[i] is not { HeldKinematic: false } body)
-            {
-                _globals[i] = parentGlobal * skeleton.GetBonePose(i);
-                continue;
-            }
-
-            while (!ReferenceEquals(_bones[physical], body))
-                physical++;
-            var boneGlobal = toSkeleton * body.GlobalTransform * _inverseOffsets[physical];
-            var local = parentGlobal.AffineInverse() * boneGlobal;
-            local.Decompose(out var position, out var rotation, out _);
-            var posedPosition = skeleton.GetBonePosePosition(i);
-            var posedRotation = skeleton.GetBonePoseRotation(i);
-            if (!_written[i] || posedPosition != _writtenPositions[i] || posedRotation != _writtenRotations[i])
-            {
-                _animatedPositions[i] = posedPosition; // the animation posed the bone since our last write
-                _animatedRotations[i] = posedRotation;
-            }
-
-            position = Vector3.Lerp(_animatedPositions[i], position, influence);
-            rotation = Quaternion.Normalize(Quaternion.Slerp(_animatedRotations[i], Quaternion.Normalize(rotation), influence));
-            skeleton.SetBonePosePosition(i, position);
-            skeleton.SetBonePoseRotation(i, rotation);
-            _writtenPositions[i] = skeleton.GetBonePosePosition(i);
-            _writtenRotations[i] = skeleton.GetBonePoseRotation(i);
-            _written[i] = true;
-            _globals[i] = parentGlobal * Transform3D.FromTrs(position, rotation, skeleton.GetBonePoseScale(i));
-        }
+        var pose = skeleton.Pose;
+        for (var i = 0; i < _bones.Length; i++)
+            if (_bones[i] is { HeldKinematic: false } body && ReferenceEquals(_byBone[body.BoneIndex], body))
+                _blend.Place(body.BoneIndex, toSkeleton * body.GlobalTransform * _inverseOffsets[i]);
+        _blend.Write(pose, Influence);
+        skeleton.PoseWritten();
     }
 
     /// <summary>A bone's <see cref="PhysicalBone3D.BodyOffset"/> changed: the pose write uses the new one at once.</summary>
@@ -492,33 +429,17 @@ public sealed class PhysicalBoneSimulator3D : Node3D
     {
         ArgumentNullException.ThrowIfNull(skeleton);
         var simulator = new PhysicalBoneSimulator3D { Name = "PhysicalBoneSimulator3D" };
-        var count = skeleton.GetBoneCount();
-        for (var bone = 0; bone < count; bone++)
+        foreach (var part in RagdollPart.Of(skeleton.Pose, minBoneLength))
         {
-            var child = -1;
-            for (var c = bone + 1; c < count && child < 0; c++)
-                if (skeleton.GetBoneParent(c) == bone)
-                    child = c;
-            if (child < 0)
-                continue;
-            var toChild = skeleton.GetBoneRest(child).Origin; // in the bone's space
-            var length = toChild.Length();
-            if (length < minBoneLength)
-                continue;
-
-            // The body sits halfway along the bone, its Y (the capsule's axis) along the bone; the joint is at the bone's
-            // start with its X (the cone-twist axis) along the bone.
-            var offset = Transform3D.FromTrs(toChild / 2, FromTo(Vector3.UnitY, toChild / length), Vector3.One);
-            var radius = length * 0.2f;
             var body = new PhysicalBone3D
             {
-                Name = "Bone_" + SafeName(skeleton.GetBoneName(bone)),
-                BoneName = skeleton.GetBoneName(bone),
-                BodyOffset = offset,
-                JointOffset = Transform3D.FromTrs(new Vector3(0, -length / 2, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2), Vector3.One),
-                Transform = skeleton.GetBoneGlobalRest(bone) * offset,
+                Name = "Bone_" + SafeName(skeleton.GetBoneName(part.Bone)),
+                BoneName = skeleton.GetBoneName(part.Bone),
+                BodyOffset = part.Offset,
+                JointOffset = part.JointOffset,
+                Transform = skeleton.GetBoneGlobalRest(part.Bone) * part.Offset,
             };
-            body.AddChild(new CollisionShape3D { Name = "Shape", Shape = new CapsuleShape3D { Radius = radius, Height = length } });
+            body.AddChild(new CollisionShape3D { Name = "Shape", Shape = new CapsuleShape3D { Radius = part.Radius, Height = part.Length } });
             if (simulator.ChildCount == 0)
                 body.HoldStrength = 1f; // the root body: an active ragdoll stands on it
             simulator.AddChild(body);
@@ -535,17 +456,6 @@ public sealed class PhysicalBoneSimulator3D : Node3D
             if (name[i] is '.' or ':' or '@' or '/' or '"' or '%')
                 name[i] = '_';
         return new string(name);
-    }
-
-    // The shortest rotation taking unit vector a to unit vector b.
-    private static Quaternion FromTo(Vector3 a, Vector3 b)
-    {
-        var dot = Vector3.Dot(a, b);
-        if (dot > 0.99999f)
-            return Quaternion.Identity;
-        if (dot < -0.99999f)
-            return Quaternion.CreateFromAxisAngle(MathF.Abs(a.X) < 0.9f ? Vector3.UnitX : Vector3.UnitZ, MathF.PI);
-        return Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(a, b)), MathF.Acos(dot)));
     }
 
     private static Transform3D Target(Skeleton3D skeleton, PhysicalBone3D bone) =>

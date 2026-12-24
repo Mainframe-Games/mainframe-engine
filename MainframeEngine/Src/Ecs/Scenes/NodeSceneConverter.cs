@@ -389,21 +389,69 @@ public static class NodeSceneConverter
             static (to, node) =>
             {
                 var mode = !node.Freeze ? BodyMode.Dynamic : node.FreezeMode == FreezeMode.Static ? BodyMode.Static : BodyMode.Kinematic;
-                to.Body(node, Body(node, mode, node.PhysicsMaterial) with
-                {
-                    Mass = node.Mass,
-                    GravityScale = node.GravityScale,
-                    LinearDamping = node.LinearDamp,
-                    AngularDamping = node.AngularDamp,
-                    Continuous = node.Ccd,
-                    CanSleep = node.CanSleep,
-                    ReportsContacts = node.ContactMonitor,
-                    LockedAxes = node.AxisLocks,
-                });
+                to.Body(node, Rigid(node, mode));
                 if (node.LinearVelocity != Vector3.Zero || node.AngularVelocity != Vector3.Zero)
                     to.Entity(new BodyVelocity3D(node.LinearVelocity, node.AngularVelocity));
             },
             s_rigid);
+        Add<PhysicalBoneSimulator3D>(
+            static (to, node) =>
+            {
+                if (node.Skeleton is null)
+                {
+                    to.Problem("is not under a skeleton");
+                    return;
+                }
+
+                to.Entity(new Ragdoll
+                {
+                    Influence = node.Influence,
+                    DriveStrength = node.DriveStrength,
+                    DriveFrequency = node.DriveFrequency,
+                    DriveDamping = node.DriveDampingRatio,
+                    DriveMaxTorque = node.DriveMaxTorque,
+                    HoldStrength = node.HoldStrength,
+                    HoldFrequency = node.HoldFrequency,
+                    HoldDamping = node.HoldDampingRatio,
+                    HoldMaxForce = node.HoldMaxForce,
+                    HoldMaxTorque = node.HoldMaxTorque,
+                });
+            },
+            "Influence", "DriveStrength", "DriveFrequency", "DriveDampingRatio", "DriveMaxTorque", "HoldStrength", "HoldFrequency", "HoldDampingRatio", "HoldMaxForce", "HoldMaxTorque");
+        Add<PhysicalBone3D>(
+            static (to, node) =>
+            {
+                if (node.Simulator?.Skeleton is not { } skeleton || to.EntityOf(skeleton) is not { IsNull: false } bones)
+                {
+                    to.Problem("is not under the simulator of a skeleton");
+                    return;
+                }
+
+                to.Body(node, Rigid(node, BodyMode.Kinematic));
+                to.Entity(new BodyVelocity3D());
+                var (body, joint) = (PlaceOf(node.BodyOffset), PlaceOf(node.JointOffset));
+                if (Vector3.DistanceSquared(body.Scale, Vector3.One) > 1e-6f || Vector3.DistanceSquared(joint.Scale, Vector3.One) > 1e-6f)
+                    to.Problem("has a scale in its BodyOffset or JointOffset; give the shape itself its size");
+                var slides = node.JointType == PhysicalBoneJointType.Slider;
+                to.Entity(new RagdollBone(bones, node.BoneName)
+                {
+                    Offset = body.Translation,
+                    Rotation = body.Rotation,
+                    Joint = node.JointType,
+                    JointOffset = joint.Translation,
+                    JointRotation = joint.Rotation,
+                    Swing = float.DegreesToRadians(node.SwingSpanDegrees),
+                    Twist = float.DegreesToRadians(node.TwistSpanDegrees),
+                    Lower = slides ? node.LowerDistance : node.JointType == PhysicalBoneJointType.Hinge ? float.DegreesToRadians(node.LowerAngleDegrees) : 0f,
+                    Upper = slides ? node.UpperDistance : node.JointType == PhysicalBoneJointType.Hinge ? float.DegreesToRadians(node.UpperAngleDegrees) : 0f,
+                    DriveStrength = node.DriveStrength,
+                    HoldStrength = node.HoldStrength,
+                });
+            },
+            [
+                .. s_rigid, "BoneName", "BodyOffset", "JointType", "JointOffset", "SwingSpanDegrees", "TwistSpanDegrees", "LowerAngleDegrees", "UpperAngleDegrees", "LowerDistance", "UpperDistance",
+                "DriveStrength", "HoldStrength",
+            ]);
         Add<CharacterBody3D>(
             static (to, node) =>
             {
@@ -431,6 +479,18 @@ public static class NodeSceneConverter
             },
             "CollisionMask", "Monitorable");
         Add<CollisionShape3D>(static (to, node) => to.Problem("a shape belongs directly under a body or an area"), "*");
+
+        static Body3D Rigid(RigidBody3D node, BodyMode mode) => Body(node, mode, node.PhysicsMaterial) with
+        {
+            Mass = node.Mass,
+            GravityScale = node.GravityScale,
+            LinearDamping = node.LinearDamp,
+            AngularDamping = node.AngularDamp,
+            Continuous = node.Ccd,
+            CanSleep = node.CanSleep,
+            ReportsContacts = node.ContactMonitor,
+            LockedAxes = node.AxisLocks,
+        };
 
         static Body3D Body(PhysicsBody3D node, BodyMode mode, PhysicsMaterial? material) => new(mode)
         {
@@ -1205,6 +1265,9 @@ public static class NodeSceneConverter
             Entity entity;
             switch (node)
             {
+                case PhysicalBoneSimulator3D when !parent.IsNull && world.Has<Skeleton>(parent):
+                    _entities[node] = parent;
+                    return parent;
                 case Node3D spatial:
                     if (spatial is RigidBody3D or CharacterBody3D || !Has<LocalTransform>(parent))
                         parent = default; // an attached body goes where its parent goes, and does not fall
@@ -1361,6 +1424,9 @@ public readonly struct NodeConversion
 
     /// <summary>Says what cannot be converted. The scene is then not written.</summary>
     public void Problem(string text) => _work.Problem(_node, text);
+
+    /// <summary>The entity of a node above this one; null without.</summary>
+    internal Entity EntityOf(Node node) => _work.Entities.GetValueOrDefault(node);
 
     internal void Skinned(Skeleton3D skeleton, ResourceHandle<Skin> skin) => _work.Skinned(_node, _entity, skeleton, skin);
 
