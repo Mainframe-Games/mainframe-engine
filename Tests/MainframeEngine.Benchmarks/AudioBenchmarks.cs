@@ -26,6 +26,7 @@ public class AudioBenchmarks : IDisposable
     private SceneTree _entityTree = null!;
     private AudioServer _entityServer = null!;
     private readonly Entity[] _entities = new Entity[Emitters];
+    private AudioServer _granularServer = null!;
     private readonly float[] _curve = [1f, 0.7f, 0.4f, 0.2f, 0f];
 
     [GlobalSetup]
@@ -75,6 +76,26 @@ public class AudioBenchmarks : IDisposable
             if (i < Emitters)
                 _entities[i] = entity;
         }
+
+        // One texture with about 24 grains at a time, alone on its server.
+        _granularServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null });
+        _granularServer.PlayOneShot(new GranularSound
+        {
+            Seed = 1,
+            Parameters = [new GranularParameter { Name = "speed", Default = 0.5f }],
+            Layers =
+            [
+                new GranularLayer
+                {
+                    Clips = [stream],
+                    Density = 120f,
+                    LengthMs = 200f,
+                    PitchSpread = 3f,
+                    Curves = [new GranularCurve { Parameter = "speed", Target = GranularTarget.Cutoff, Points = [new(0, 500), new(1, 9000)] }],
+                },
+            ],
+        }, "SFX");
+        _granularServer.RenderNullDevice(48000);
 
         for (var i = 0; i < 30; i++)
         {
@@ -154,6 +175,10 @@ public class AudioBenchmarks : IDisposable
     [Benchmark]
     public void MixBlock480Frames32Voices() => _server.RenderNullDevice(480);
 
+    /// <summary>The audio thread making one device block of a <see cref="GranularSound"/> with about 24 grains and a low-pass (#401).</summary>
+    [Benchmark]
+    public void MixBlock480FramesGranular() => _granularServer.RenderNullDevice(480);
+
     [GlobalCleanup]
     public void Dispose()
     {
@@ -161,5 +186,6 @@ public class AudioBenchmarks : IDisposable
         _server.Dispose();
         _entityTree.Shutdown();
         _entityServer.Dispose();
+        _granularServer.Dispose();
     }
 }
