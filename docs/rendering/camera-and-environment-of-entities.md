@@ -1,6 +1,6 @@
 # Camera and environment of entities
 
-A game of [systems](../engine/ecs.md#systems) needs no nodes for what it shows: the camera is a component and the environment a resource of the tree's
+The camera is a component and the environment a resource of the tree's
 [ECS world](../engine/ecs.md#in-a-scene-tree) ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)).
 
 ## Camera
@@ -96,7 +96,7 @@ view, `Capture` it and make a `Texture2D.FromPixels`.
 
 ## Known limits
 
-- Offscreen views have no shadows: the shadow maps are fitted to the window's camera. At most 7 are drawn in a frame, as with [`SubViewport`s](materials-and-meshes.md#offscreen-views-subviewport).
+- Offscreen views have no shadows: the shadow maps are fitted to the window's camera. At most 7 are drawn in a frame, ([how they are drawn](materials-and-meshes.md#offscreen-views-subviewport)).
 - The systems of the game do not run in a view's own world, nor do physics and navigation, and terrain, water and trees of entities are not shown there.
 - In another look at the game's world, the levels of terrain and ocean are those for the window's camera.
 - A view can be drawn for one entity at a time; a second one waits until the first is gone.

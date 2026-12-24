@@ -36,14 +36,14 @@ public sealed class CrashUploadTests
             Gpu = new CrashGpuInfo { Name = "Apple M3 Pro", VendorId = "0x106b" },
         };
         report.Session.Scene = "Assets/Scenes/Forest.mfscene";
-        report.Session.Callback = "OnPhysicsProcess";
+        report.Session.System = "PlayerSystems.Move";
         report.Exception.Add(new CrashException
         {
             Type = "System.InvalidOperationException",
             Message = "outer",
             Frames =
             [
-                new CrashFrame { Method = "Game.Player.OnPhysicsProcess(Single)", File = "Src/Player.cs", Line = 42, Module = "Game.dll" },
+                new CrashFrame { Method = "Game.PlayerSystems.Move(ref LocalTransform)", File = "Src/Player.cs", Line = 42, Module = "Game.dll" },
                 new CrashFrame { Method = "MainframeEngine.SceneTree.RunPhysicsStepCore(Single)", Module = "MainframeEngine.dll" },
             ],
         });
@@ -82,6 +82,7 @@ public sealed class CrashUploadTests
         Assert.Equal(42, frames[1].GetProperty("lineno").GetInt32());
         Assert.True(frames[1].GetProperty("in_app").GetBoolean());
         Assert.Equal("Apple M3 Pro", root.GetProperty("contexts").GetProperty("gpu").GetProperty("name").GetString());
+        Assert.Equal("PlayerSystems.Move", root.GetProperty("tags").GetProperty("system").GetString());
         Assert.Equal("north-ridge", root.GetProperty("extra").GetProperty("level").GetString());
         var crumbs = root.GetProperty("breadcrumbs").GetProperty("values");
         Assert.Equal(2, crumbs.GetArrayLength());

@@ -88,7 +88,7 @@ public sealed class MusicPlayerTests : IDisposable
     }
 
     [Fact]
-    public void APauseMenusMusicPlaysOnAndAnEditedSceneHasNone()
+    public void APauseMenusMusicPlaysOn()
     {
         var entity = World.Spawn(new MusicPlayer(ResourceHandle.Of(Music())) { PlaysWhilePaused = true });
         _tree.Paused = true;
@@ -97,14 +97,6 @@ public sealed class MusicPlayerTests : IDisposable
         World.Get<MusicPlayer>(entity).PlaysWhilePaused = false;
         Peak();
         Assert.Equal(0f, Peak());
-
-        World.Despawn(entity);
-        _tree.Paused = false;
-        Peak(4096);
-        _tree.EditMode = true;
-        World.Spawn(new MusicPlayer(ResourceHandle.Of(Music())) { PlaysWhilePaused = true });
-        _tree.Tick(AudioTestUtil.Frame);
-        Assert.Equal(0f, Peak(4096));
     }
 
     [Fact]

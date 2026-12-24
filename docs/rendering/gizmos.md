@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How the editor draws its viewport gizmos: the transform gizmo, the scene icons of lights, cameras and audio nodes, and
+How the editor draws its viewport gizmos: the transform gizmo, the scene icons of lights, cameras and sounds, and
 their shapes. All of these are drawn by the engine's **gizmo draw list**: lines with a real width in pixels and
 anti-aliased edges, solid shaded shapes, and icons rasterised from SVG. Collision shapes, selection boxes, paths and
 navigation stay [debug lines](#debug-lines-on-surfaces) (1 pixel). Games draw their own guides, grids and footprints
@@ -49,7 +49,7 @@ the HDR scene, so they crawl as the camera moves and bloom at night under auto e
 their viewport instead, re-adding the lines every frame:
 
 ```csharp
-var lines = GetViewport()!.Gizmos; // depth-tested; OverlayGizmos draws on top
+var lines = tree.Root.Gizmos; // depth-tested; OverlayGizmos draws on top
 lines.Line(a, b, new Vector4(1f, 1f, 1f, 0.6f), 0.05f, LineWidthUnit.Meters, ignoreExposure: true);
 lines.Polyline(roadGuide, guideColour, 3f, LineWidthUnit.Pixels);
 ```
@@ -93,7 +93,7 @@ Sizes are in points × `PixelScale` (= the view's `ViewScale`), so they keep the
 |---|---|
 | Shafts and rings | `LineWidth` 3 pt; hovered or dragged `HoverLineWidth` 4.5 pt |
 | Translate | shaft from `CenterGap` (0.14 of the length) to a solid cone (`ConeHeight` 0.24, `ConeRadius` 0.075) |
-| Scale | shaft to a solid cube (`CubeHalf` 0.065) in the node's local axes; the centre is a cube too (uniform scale) |
+| Scale | shaft to a solid cube (`CubeHalf` 0.065) in the entity's local axes; the centre is a cube too (uniform scale) |
 | Centre (translate) | a screen-facing white disc with a dark rim |
 | Rotate | three rings (96 segments): the far half of each at 28 % alpha, drawn before the near halves; a faint silhouette circle; while dragging, a translucent yellow sector from the grab direction through the applied angle |
 | Hover | the axis colour lightened 45 % toward white, wider shaft, heads 15 % larger |
@@ -109,13 +109,13 @@ centre square with a dark rim, a 3 pt rotation ring with a spoke and a dot at th
 
 ## Scene icons
 
-Lights, cameras and audio nodes show an icon: a dark disc badge with a white glyph (the editor repo's `MainframeEngine.Editor/Assets/
+Lights, cameras and sounds show an icon: a dark disc badge with a white glyph (the editor repo's `MainframeEngine.Editor/Assets/
 gizmos/*.svg`: `light-directional`, `light-omni`, `light-spot`, `camera`, `audio`, `audio-listener`; glyphs redrawn from
 Tabler Icons, MIT). `ViewportController.EnsureIconAtlas` rasterises them with ThorVG (`Svg.Rasterize`) at `IconPoints`
 (28) × `ViewScale` pixels into a `GizmoIconAtlas`, again only when the view scale changes, so they are crisp at any
 display scale. Each icon is a camera-facing quad in `OverlayGizmos` (on top, like Godot's), ringed in an accent colour:
 the light's own colour at full brightness, violet for cameras, cyan for audio, the selection colour (and a wider ring)
-when selected. Clicking within the icon's radius selects the node.
+when selected. Clicking within the icon's radius selects the entity.
 
 Their shapes are depth-tested gizmo lines 1.5 pt wide in the accent colour: a directional light's arrow, a spot light's
 cone (to its range when selected), an omni light's or audio player's range when selected (three faint great circles

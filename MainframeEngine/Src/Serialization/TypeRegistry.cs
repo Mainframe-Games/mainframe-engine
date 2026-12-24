@@ -3,7 +3,7 @@ using System.Reflection;
 namespace MainframeEngine.Serialization;
 
 /// <summary>
-/// All registered node and resource types, by scene type name and by CLR type. Generated module initializers
+/// All registered resource types, by their name in files and by CLR type. Generated module initializers
 /// (one per assembly compiled with <c>MainframeEngine.Generators</c>) call <see cref="Register"/> when the
 /// assembly loads; the editor calls <see cref="UnregisterAssembly"/> before unloading a game assembly and the
 /// reloaded assembly registers itself again.
@@ -11,8 +11,8 @@ namespace MainframeEngine.Serialization;
 public static class TypeRegistry
 {
     private static readonly Lock Gate = new();
-    private static readonly Dictionary<string, NodeTypeInfo> ByName = new(StringComparer.Ordinal);
-    private static readonly Dictionary<Type, NodeTypeInfo> ByType = [];
+    private static readonly Dictionary<string, ResourceTypeInfo> ByName = new(StringComparer.Ordinal);
+    private static readonly Dictionary<Type, ResourceTypeInfo> ByType = [];
     private static readonly HashSet<System.Reflection.Assembly> Examined = [];
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Assembly, object> ExaminedCollectible = new();
     private static readonly object Marker = new();
@@ -24,7 +24,7 @@ public static class TypeRegistry
     /// Registers <paramref name="info"/>. A second type with the same name throws, unless it is the same type
     /// from a newer load of its assembly (editor reload), which replaces the old one.
     /// </summary>
-    public static void Register(NodeTypeInfo info)
+    public static void Register(ResourceTypeInfo info)
     {
         ArgumentNullException.ThrowIfNull(info);
         lock (Gate)
@@ -77,7 +77,7 @@ public static class TypeRegistry
     /// the engine get their module initializers run (registration happens on first access to an assembly, which
     /// may not have happened yet) and the lookup is retried.
     /// </summary>
-    public static NodeTypeInfo? Get(string name)
+    public static ResourceTypeInfo? Get(string name)
     {
         lock (Gate)
         {
@@ -101,7 +101,7 @@ public static class TypeRegistry
         "Only the referenced assemblies' names are compared; one trimming removed is never loaded, so it has nothing to register.")]
     internal static void InitializeLoadedAssemblies()
     {
-        var engine = typeof(Node).Assembly.GetName().Name;
+        var engine = typeof(Resource).Assembly.GetName().Name;
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
             lock (Gate)
@@ -122,14 +122,14 @@ public static class TypeRegistry
 
             if (assembly.IsDynamic)
                 continue;
-            if (assembly == typeof(Node).Assembly
+            if (assembly == typeof(Resource).Assembly
                 || assembly.GetReferencedAssemblies().Any(a => string.Equals(a.Name, engine, StringComparison.Ordinal)))
                 EnsureRegistered(assembly);
         }
     }
 
     /// <summary>The info generated for exactly <paramref name="type"/>, or null.</summary>
-    public static NodeTypeInfo? Get(Type type)
+    public static ResourceTypeInfo? Get(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
         EnsureModuleInitialized(type);
@@ -138,7 +138,7 @@ public static class TypeRegistry
     }
 
     /// <summary>The info for <paramref name="type"/> or its nearest registered base type, or null.</summary>
-    public static NodeTypeInfo? GetNearest(Type type)
+    public static ResourceTypeInfo? GetNearest(Type type)
     {
         for (var t = type; t is not null; t = t.BaseType)
             if (Get(t) is { } info)
@@ -147,25 +147,18 @@ public static class TypeRegistry
     }
 
     /// <summary>Like <see cref="GetNearest"/> but throws a helpful error when nothing is registered.</summary>
-    public static NodeTypeInfo GetRequired(Type type) =>
+    public static ResourceTypeInfo GetRequired(Type type) =>
         GetNearest(type) ?? throw new InvalidOperationException(
             $"{type.FullName} is not registered. Reference MainframeEngine.Generators as an analyzer in its project.");
 
     /// <summary>Every registered type (a snapshot).</summary>
-    public static IReadOnlyList<NodeTypeInfo> All
+    public static IReadOnlyList<ResourceTypeInfo> All
     {
         get
         {
             lock (Gate)
                 return [.. ByName.Values];
         }
-    }
-
-    /// <summary>Creates a node of the registered type <paramref name="name"/>.</summary>
-    public static Node CreateNode(string name)
-    {
-        var info = Get(name) ?? throw new InvalidOperationException($"Unknown node type '{name}'.");
-        return info.CreateInstance() as Node ?? throw new InvalidOperationException($"'{name}' is not a node type.");
     }
 
     // A type's module initializer runs on first access to its assembly, which may not have happened yet when a

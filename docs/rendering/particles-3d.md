@@ -114,8 +114,8 @@ emitter's space each step.
 
 ## Simulation
 
-`ParticleSimulation3D` (`Src/Scene/Particles/ParticleSimulation3D.cs`, internal) is the CPU target of both nodes and the
-specification the kernels follow. `ParticleEmitterDriver` (same folder) holds what the two nodes share around it: the
+`ParticleSimulation3D` (`Src/Scene/Particles/ParticleSimulation3D.cs`, internal) is the CPU target in 2D and 3D and the
+specification the kernels follow. `ParticleEmitterDriver` (same folder) holds what the two share around it: the
 clock and step accumulator, `Preprocess`, `Restart`, the one-shot end, the switch between the targets, the CPU steps,
 the GPU runs and the `EmitParticle` queue.
 
@@ -163,7 +163,7 @@ mesh batcher.
   own set 2: one sampler and the albedo and emission images (`TextureGpu`, white 1 × 1 when empty), from a
   `MaterialDescriptorAllocator`. Both are reference-counted by the emitters. The material's parameters ride in the
   128-byte push constants (`ParticlePush`: emitter matrix, linear albedo, emission × energy and alpha cutoff, UV
-  transform, flags). Emitters prepare them in `OnProcess`, before the frame records, so uploads join the frame.
+  transform, flags). Emitters prepare them after the systems, before the frame records, so uploads join the frame.
 - **Instances.** Per view, `ParticleInstances.Write` orders the live particles, interpolates them, samples `ScaleCurve`
   and `ColorRamp` at age / life and writes 48-byte `ParticleInstance`s (position + scale, velocity + angle, linear
   colour) into a per-frame-slot ring (`ParticleInstanceRing`, doubling when full). `ViewDepth` sorts with
@@ -200,7 +200,7 @@ mesh batcher.
 ## GPU simulation
 
 ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a render server; otherwise (`Cpu`, headless,
-`SimulateWithoutRenderer`) the CPU target runs. The node's `OnProcess` picks the path each frame through
+`SimulateWithoutRenderer`) the CPU target runs. The path is picked each frame by
 `ParticleEmitterDriver`; switching restarts the emitter.
 
 - **`ParticleSimulator`** (`Src/Rendering/Particles/ParticleSimulator.cs`, `ParticleRenderer.Simulator`), built like
@@ -214,7 +214,7 @@ ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a rende
   constants. A free list (one `uint` per slot), per-frame-slot `EmitParticle` request buffers (64 B each, doubling past
   16) and, while a surface mixes, the sort keys (8 B per entry, the slots padded to a power of two of at least 1,024)
   complete it. Buffers are created on first use and resized when `Amount` changes (clear and reconfigure).
-- **The frame.** `OnProcess` turns the frame's fixed steps into runs (`steps`, `dt`, start time; a `Preprocess` is split
+- **The frame.** The driver turns the frame's fixed steps into runs (`steps`, `dt`, start time; a `Preprocess` is split
   into runs of at most 256 steps) and queues the emitter. `RenderServer.SimulateParticles`, after skinning and before
   the `BeforeShadows` compute stage, records every queued emitter: fill the counters; round by round, one dispatch per
   emitter per run (the kernel loops its steps), with one compute → compute barrier per round across all emitters; then
@@ -240,7 +240,7 @@ ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a rende
   round. A scatter then writes the instance of sorted entry *i* into `instances[i]`. Keys use the camera of the first
   view of the emitter's world that renders this frame: the root viewport's when it sees that world, otherwise (the
   editor) its scene sub-viewport's. Other views draw in that order.
-- **`EmitParticle`** (phase 3). The node queues requests; `OnProcess` hands them to the emitter, and the dispatch writes
+- **`EmitParticle`** (phase 3). `EmitParticle` queues requests; the driver hands them to the emitter, and the dispatch writes
   them into this frame slot's request buffer. The simulate pass's last chunk appends the slots it left dead to the free
   list; then the simulate kernel in manual mode gives request *r* the slot `free[r]`, or drops it when fewer are free.
   The particle is `ParticleSimulation3D.EmitManual`'s: random from `(seed, slot, 0x80000000 | key)` with a per-emitter

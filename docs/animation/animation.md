@@ -29,7 +29,7 @@ flowchart LR
 
 Code: [`Src/Animation/`](../../MainframeEngine/Src/Animation/) (`Animation`, tracks, `AnimationLibrary`, `Rig`, `SkeletonPose`,
 `PoseMixer`, `ClipClock`, `RootMotionTracks`, `AnimationValueOps`; `Entities/` has the components and `Animators`),
-[`Skin.cs`](../../MainframeEngine/Src/Scene/Nodes3D/Skin.cs) (`Skin`, `SkinState`),
+[`Skin.cs`](../../MainframeEngine/Src/Animation/Skin.cs) (`Skin`, `SkinState`),
 [`Rendering/Meshes/MeshSkinning.cs`](../../MainframeEngine/Src/Rendering/Meshes/MeshSkinning.cs) (`MeshSkinner`,
 `SkinnedMeshGpu`), [`Assets/Shaders/Skinning/Skin.vk.comp.slang`](../../MainframeEngine/Assets/Shaders/Skinning/Skin.vk.comp.slang),
 [`Resources/Import/ModelAnimationImport.cs`](../../MainframeEngine/Src/Resources/Import/ModelAnimationImport.cs).
@@ -170,6 +170,8 @@ The editor lives in [its own repository](https://github.com/Mainframe-Games/main
 scenes; it has not been moved to entities.
 
 ### Animation panel
+
+> The editor and its panels know the scenes of 1.x: a node below is one of those. See [Editor phase-out](../proposals/editor-phase-out.md).
 
 ![The Animation panel](../images/editor-animation.png)
 
@@ -512,7 +514,7 @@ phase c. The recommended budget is about 21 MB per 100 k frames (about 28 minute
 `MotionDatabase.Search(query, out cost, tag, skipFrom, skipTo, maxCost)` returns the frame whose normalised features are
 nearest the query (squared distance), or −1. A tag keeps the search to its clips; `[skipFrom, skipTo)` leaves out the
 frames around the one playing; `maxCost` is the cost of carrying on with the frame playing, so only a better frame is
-returned. It allocates nothing and touches no node, so crowds can run it on the job workers.
+returned. It allocates nothing and touches no entity, so crowds can run it on the job workers.
 
 `MotionSearch` (`Animation/Matching/`) is the kernel: brute force over the frames with 128-bit SIMD (SSE on x64, NEON on
 arm64; a scalar path elsewhere), dropping a frame as soon as its trajectory part costs more than the best so far.
@@ -1152,4 +1154,4 @@ instancing identical skinned characters.
 
 [Animation authoring](../proposals/animation-authoring.md) · [Asset pipeline](../assets/asset-pipeline.md) ·
 [Materials & meshes](../rendering/materials-and-meshes.md) · [GPU resources](../rendering/gpu-resources.md) ·
-[Post-processing](../rendering/post-processing.md) · [Shadow system](../rendering/shadow-system.md) · [Scene graph & nodes](../engine/scene-graph-and-nodes.md)
+[Post-processing](../rendering/post-processing.md) · [Shadow system](../rendering/shadow-system.md) · [Scene tree](../engine/scene-graph-and-nodes.md)

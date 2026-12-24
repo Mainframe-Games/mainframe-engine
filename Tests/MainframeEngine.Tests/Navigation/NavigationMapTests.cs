@@ -34,13 +34,11 @@ public sealed class NavigationMapTests
     public void MapsSyncInProcessWhenNoFixedStepRuns()
     {
         using var h = new NavigationHarness(physics: false);
-        h.Tree.EditMode = true; // the editor: fixed-step servers do not step
+        h.Tree.Paused = true; // fixed-step servers do not step
         h.Cells(4, 4, 32f, out var cells);
         h.Run(1);
         var there = new Vector2(48, 48);
         Assert.Equal(there, h.Map.GetClosestPoint(there));
-        h.Tree.EditMode = false;
-        h.Tree.Paused = true;
         cells.SetCellSolid(Vector2I.One, true);
         h.Run(1);
         Assert.NotEqual(there, h.Map.GetClosestPoint(there));

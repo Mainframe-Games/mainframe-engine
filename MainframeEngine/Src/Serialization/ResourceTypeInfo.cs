@@ -1,77 +1,35 @@
 namespace MainframeEngine.Serialization;
 
-[Flags]
-public enum NodeTypeTraits
-{
-    None = 0,
-
-    /// <summary>The type derives from <see cref="Node"/>.</summary>
-    Node = 1,
-
-    /// <summary>The type derives from <see cref="MainframeEngine.Resource"/>.</summary>
-    Resource = 2,
-
-    /// <summary>Marked <see cref="ToolAttribute"/>: processes in the editor.</summary>
-    Tool = 4,
-
-    /// <summary>Abstract (no factory).</summary>
-    Abstract = 8,
-}
-
 /// <summary>
-/// Everything the scene serializer and the editor need to know about a <see cref="Node"/> or
-/// <see cref="MainframeEngine.Resource"/> type: its scene type name, a factory, its <see cref="ExportAttribute"/>
-/// properties (typed getter/setter delegates, hints, groups), its <see cref="SignalAttribute"/> events and its
-/// serialized version with migrations. Emitted by <c>MainframeEngine.Generators</c> for every node and resource
-/// type and registered with <see cref="TypeRegistry"/> from a module initializer.
+/// Everything the readers and writers of files and an inspector need to know about a <see cref="Resource"/> type: its name in
+/// files, a factory, its <see cref="ExportAttribute"/> properties (typed getter and setter delegates, hints, groups) and its
+/// serialized version with migrations. Emitted by <c>MainframeEngine.Generators</c> for every resource type and registered
+/// with <see cref="TypeRegistry"/> from a module initializer. Components have a <see cref="ComponentSchema"/>.
 /// </summary>
-public sealed class NodeTypeInfo
+public sealed class ResourceTypeInfo
 {
     private readonly Func<object>? _factory;
     private readonly Lock _lock = new();
     private IReadOnlyList<ExportPropertyInfo>? _allProperties;
     private Dictionary<string, ExportPropertyInfo>? _propertiesByName;
-    private IReadOnlyList<SignalInfo>? _allSignals;
     private IReadOnlyList<ExportPropertyInfo>? _translatable;
     private object? _defaultInstance;
 
-    /// <summary>The registration of games built before G1.4 (no animation methods): kept so their assemblies still load.</summary>
-    public NodeTypeInfo(
+    public ResourceTypeInfo(
         string name,
         Type type,
         Type? baseType,
         Func<object>? factory,
         ExportPropertyInfo[] properties,
-        SignalInfo[] signals,
         MigrationInfo[] migrations,
         int version,
-        NodeTypeTraits flags,
-        string? icon,
-        EditorIconFamily iconFamily,
-        string? description)
-        : this(name, type, baseType, factory, properties, signals, migrations, version, flags, icon, iconFamily, description, animationMethods: null)
-    {
-    }
-
-    public NodeTypeInfo(
-        string name,
-        Type type,
-        Type? baseType,
-        Func<object>? factory,
-        ExportPropertyInfo[] properties,
-        SignalInfo[] signals,
-        MigrationInfo[] migrations,
-        int version,
-        NodeTypeTraits flags,
         string? icon = null,
         EditorIconFamily iconFamily = EditorIconFamily.Inherit,
-        string? description = null,
-        AnimationMethodInfo[]? animationMethods = null)
+        string? description = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(properties);
-        ArgumentNullException.ThrowIfNull(signals);
         ArgumentNullException.ThrowIfNull(migrations);
         ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
 
@@ -80,41 +38,17 @@ public sealed class NodeTypeInfo
         BaseType = baseType;
         _factory = factory;
         DeclaredProperties = properties;
-        DeclaredSignals = signals;
         Migrations = [.. migrations.OrderBy(m => m.FromVersion)];
         Version = version;
-        Flags = flags | (factory is null ? NodeTypeTraits.Abstract : NodeTypeTraits.None);
         Icon = string.IsNullOrEmpty(icon) ? null : icon;
         IconFamily = iconFamily;
         Description = string.IsNullOrEmpty(description) ? null : description;
 
         foreach (var p in properties)
             p.DeclaringType = this;
-        foreach (var s in signals)
-            s.DeclaringType = this;
-        DeclaredAnimationMethods = animationMethods ?? [];
-        foreach (var m in DeclaredAnimationMethods)
-            m.DeclaringType = this;
     }
 
-    /// <summary>The <see cref="AnimationMethodAttribute"/> methods this type declares (G1.4).</summary>
-    public IReadOnlyList<AnimationMethodInfo> DeclaredAnimationMethods { get; }
-
-    /// <summary>The <see cref="AnimationMethodAttribute"/> method named <paramref name="name"/> here or in a base type, or null.</summary>
-    public AnimationMethodInfo? FindAnimationMethod(string name)
-    {
-        for (var info = this; info is not null; info = info.Base)
-            foreach (var method in info.DeclaredAnimationMethods)
-                if (method.Name == name)
-                    return method;
-        return null;
-    }
-
-    /// <summary>Every <see cref="AnimationMethodAttribute"/> method, base types first (the editor's method key picker).</summary>
-    public IEnumerable<AnimationMethodInfo> AnimationMethods =>
-        (Base?.AnimationMethods ?? []).Concat(DeclaredAnimationMethods);
-
-    /// <summary>The type name written to scene files (class name unless <see cref="TypeNameAttribute"/>).</summary>
+    /// <summary>The type name written to files (class name unless <see cref="TypeNameAttribute"/>).</summary>
     public string Name { get; }
 
     public Type Type { get; }
@@ -123,9 +57,7 @@ public sealed class NodeTypeInfo
     public Type? BaseType { get; }
 
     /// <summary>Info of the nearest registered base type.</summary>
-    public NodeTypeInfo? Base => BaseType is null ? null : TypeRegistry.GetNearest(BaseType);
-
-    public NodeTypeTraits Flags { get; }
+    public ResourceTypeInfo? Base => BaseType is null ? null : TypeRegistry.GetNearest(BaseType);
 
     /// <summary>
     /// The editor icon declared on this type with <see cref="EditorIconAttribute"/> (a Tabler icon name), or null to use
@@ -136,13 +68,11 @@ public sealed class NodeTypeInfo
     /// <summary>The icon colour family declared on this type (<see cref="EditorIconFamily.Inherit"/>: the base type's).</summary>
     public EditorIconFamily IconFamily { get; }
 
-    /// <summary>The type's XML doc <c>&lt;summary&gt;</c> as plain text (the editor's Add Node description), or null.</summary>
+    /// <summary>The type's XML doc <c>&lt;summary&gt;</c> as plain text (an inspector's description), or null.</summary>
     public string? Description { get; }
 
-    public bool IsNode => (Flags & NodeTypeTraits.Node) != 0;
-    public bool IsResource => (Flags & NodeTypeTraits.Resource) != 0;
-    public bool IsTool => (Flags & NodeTypeTraits.Tool) != 0;
-    public bool IsAbstract => (Flags & NodeTypeTraits.Abstract) != 0;
+    /// <summary>It has no factory: abstract, or without a parameterless constructor.</summary>
+    public bool IsAbstract => _factory is null;
 
     /// <summary>Current serialized layout version (<see cref="SerializedVersionAttribute"/>, default 1).</summary>
     public int Version { get; }
@@ -152,8 +82,6 @@ public sealed class NodeTypeInfo
 
     /// <summary>Exported members declared on this type, in declaration order.</summary>
     public IReadOnlyList<ExportPropertyInfo> DeclaredProperties { get; }
-
-    public IReadOnlyList<SignalInfo> DeclaredSignals { get; }
 
     /// <summary>All exported members, base types first (a redeclared name replaces the base's).</summary>
     public IReadOnlyList<ExportPropertyInfo> Properties
@@ -183,24 +111,9 @@ public sealed class NodeTypeInfo
         }
     }
 
-    /// <summary>All signals, base types first.</summary>
-    public IReadOnlyList<SignalInfo> Signals
-    {
-        get
-        {
-            if (_allSignals is not null)
-                return _allSignals;
-            lock (_lock)
-            {
-                _allSignals ??= [.. Base?.Signals ?? [], .. DeclaredSignals];
-                return _allSignals;
-            }
-        }
-    }
-
     /// <summary>
     /// Exported members marked <see cref="ExportAttribute.Translatable"/> (base types first): the strings
-    /// <c>mf-l10n</c> extracts from scenes and the editor checks against the translation template.
+    /// <c>mf-l10n</c> extracts from scenes and resources and checks against the translation template.
     /// </summary>
     public IReadOnlyList<ExportPropertyInfo> TranslatableProperties
     {
@@ -226,21 +139,12 @@ public sealed class NodeTypeInfo
         return _propertiesByName!.GetValueOrDefault(name);
     }
 
-    public SignalInfo? FindSignal(string name)
-    {
-        foreach (var s in Signals)
-            if (string.Equals(s.Name, name, StringComparison.Ordinal))
-                return s;
-        return null;
-    }
-
     /// <summary>A new instance (throws for abstract types).</summary>
     public object CreateInstance() =>
         _factory?.Invoke() ?? throw new InvalidOperationException($"'{Name}' is abstract or has no accessible parameterless constructor.");
 
     /// <summary>
-    /// A pristine instance used to tell default from non-default property values when saving. Created once,
-    /// never added to a tree. Null for abstract types.
+    /// A pristine instance used to tell default from non-default property values when saving. Created once. Null for abstract types.
     /// </summary>
     public object? DefaultInstance
     {
@@ -278,7 +182,6 @@ public sealed record ExportHints
     /// <summary>Saved but hidden from the inspector (<see cref="ExportAttribute.Storage"/>).</summary>
     public bool Storage { get; init; }
     public bool Flags { get; init; }
-    public Type? NodeType { get; init; }
 
     /// <summary>Player-facing text extracted for translation (<see cref="ExportAttribute.Translatable"/>).</summary>
     public bool Translatable { get; init; }
@@ -288,9 +191,6 @@ public sealed record ExportHints
 
     /// <summary>The member's XML doc <c>&lt;summary&gt;</c> as plain text (inspector tooltip), or null.</summary>
     public string? Description { get; init; }
-
-    /// <summary>The stock viewport handle (<see cref="ExportAttribute.Handle"/>; G7.3).</summary>
-    public HandleHint Handle { get; init; }
 
     /// <summary>Parses <see cref="Range"/> (<c>"min,max[,step]"</c>).</summary>
     public bool TryGetRange(out double min, out double max, out double step)

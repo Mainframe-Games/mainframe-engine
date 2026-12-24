@@ -61,7 +61,7 @@ internal struct ParticlePush
 /// images; the parameters are push constants), reference-counted by the emitters; one per-frame-slot instance ring; and
 /// pipelines per blend mode, culling and view (the main view's blended passes mark TAA's reactive mask in the scene alpha,
 /// like water). Every emitter is one instanced draw per draw-pass surface, recorded in the scene pass after the blended
-/// meshes (or after the opaque ones when nothing blends). Resources are prepared from the emitters' <c>OnProcess</c>,
+/// meshes (or after the opaque ones when nothing blends). Resources are prepared while the tree processes the emitters,
 /// before the frame records; draws allocate nothing.
 /// </summary>
 internal sealed unsafe class ParticleRenderer : IDisposable
@@ -153,7 +153,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     /// <summary>
     /// Resolves an emitter's draw pass (<paramref name="mesh"/>, else <see cref="DefaultQuad"/>; each surface's material or
     /// <paramref name="materialOverride"/>, else <see cref="DefaultMaterial"/>) and uploads what changed. Call before the
-    /// frame records (the emitter's <c>OnProcess</c>): uploads then join the frame. Allocates only when something changes.
+    /// frame records (while the tree processes the emitters): uploads then join the frame. Allocates only when something changes.
     /// </summary>
     public void Prepare(ParticleDrawState state, Mesh? mesh, Material? materialOverride)
     {

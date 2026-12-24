@@ -4,8 +4,8 @@
 
 Cameras provide view and projection matrices to every drawable. In a scene the camera is an entity with
 a [`CameraView`](../rendering/camera-and-environment-of-entities.md); the matrix math lives in
-`PerspectiveCamera` / `OrthographicCamera`, which tree-less code can still use directly. Input from the
-window is routed through the scene tree as `InputEvent`s (`Node.OnInput` / `OnUnhandledInput`); games
+`PerspectiveCamera` / `OrthographicCamera`, which code without a scene can use directly. Input from the
+window is routed through the scene tree as `InputEvent`s, and reaches [systems](../engine/ecs.md#input) as actions; games
 can also read Silk's `InputContext` directly.
 
 ## Key types
@@ -82,24 +82,23 @@ The engine creates `InputContext` in `OnLoad` (Silk's **SDL** input backend: key
 and an `InputRouter` that turns its callbacks into events pushed through the scene tree
 (`SceneTree.PushInput`): `InputEventKey` (key, scancode, pressed), `InputEventText`,
 `InputEventMouseButton`, `InputEventMouseMotion` (position, relative), `InputEventMouseWheel`,
-`InputEventGamepadButton`, `InputEventGamepadAxis` (sticks, triggers). Nodes get them in `OnInput` in
-reverse tree order, then `OnUnhandledInput`, until one calls `GetViewport().SetInputAsHandled()`; paused
-nodes get none. A mouse button event carries the position of the last motion event before it, where SDL says the click
+`InputEventGamepadButton`, `InputEventGamepadAxis` (sticks, triggers). The [game UI](../ui/game-ui.md#input-routing) and other `IInputServer`s get them in turn until one takes it;
+what is left becomes [`ActionInput` events](../engine/ecs.md#input) for systems, none while the tree is paused. A mouse button event carries the position of the last motion event before it, where SDL says the click
 happened: Silk's `IMouse.Position` is `SDL_GetMouseState`, the pointer after the frame's whole event pump, and a click
-stamped with it could miss the button it was made on. Events are reused instances (read them in the callback, `Clone()`
-to keep one). On macOS the click that activates the window reaches the game as well (`SDL_MOUSE_FOCUS_CLICKTHROUGH`,
+stamped with it could miss the button it was made on. Events are reused instances (`Clone()` one
+to keep it). On macOS the click that activates the window reaches the game as well (`SDL_MOUSE_FOCUS_CLICKTHROUGH`,
 set in `Engine.UseSdl`), so a button clicked after switching back to the game reacts on the first click. Devices
-connected later are picked up. See [Scene graph & nodes](../engine/scene-graph-and-nodes.md#input).
+connected later are picked up. See [Scene tree](../engine/scene-graph-and-nodes.md#input).
 
 **Input actions (M10).** Every tree also keeps polled state (`SceneTree.Input`, an `InputState`) fed by `PushInput`
-before the UI and nodes: `InputMap` actions (keys, mouse buttons, gamepad buttons and axis directions, from
+before the UI and the systems: `InputMap` actions (keys, mouse buttons, gamepad buttons and axis directions, from
 `project.mfproj`), read with `Input.IsActionPressed/JustPressed/JustReleased`, `GetActionStrength`, `GetAxis`,
 `GetVector`, or on events with `inputEvent.IsActionPressed("jump")`. See
 [Projects & GameHost → Input actions](../engine/project-and-gamehost.md#input-actions).
 
 `CursorMode.Raw` maps to SDL relative mouse mode. The render test `ASyntheticRightDragLooksAroundThroughTheInputPath`
 (the host's `--input <frame>` and its `mouse-look` scene) pushes a synthetic SDL right-button drag and checks that it
-reaches a node's `OnInput` through SDL → Silk `IMouse` → `InputRouter` and turns the camera. The path allocates nothing
+reaches a system through SDL → Silk `IMouse` → `InputRouter` and turns the camera. The path allocates nothing
 per event, Silk's SDL pump included ([ADR 0139](../../memory/decisions/0139-sdl-event-pump-without-allocation.md)):
 the `gamehost` allocation gate pushes mouse motion, keys and window events every measured frame.
 
@@ -120,7 +119,7 @@ SDL's keyboard focus, read from the window flags at load and then from `IWindow.
 and frees a captured cursor, while `MouseMode` keeps reading `Captured`: the engine applies
 `InputState.AppliedMouseMode`, which is `Visible` while capture waits for focus, and mouse motion over the unfocused
 window reports no `Relative`. Capture comes back when focus does (a click into the window, or switching back to it), so
-a game that captures in `OnReady` cannot trap the cursor over another app, even when its window opens behind one. A
+a game that captures at its start cannot trap the cursor over another app, even when its window opens behind one. A
 game shows its own "click to play" with `Input.MouseMode == MouseMode.Captured && !Input.IsWindowFocused`. Godot and
 Unreal re-capture on focus-in rather than on the next click; on macOS the click that activates a window is not
 delivered to it (SDL's `SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH` is off), so waiting for a click would take two. The click
@@ -185,15 +184,15 @@ panel, and the click-driven scenes (Audio 2D, Physics 2D and 3D) map the mouse i
 the root viewport's transforms (`CanvasInput`), the ray in `SceneView` for Physics 3D. Number keys 1–6 open the nav
 bar's categories, Page Down/Up step through the scenes and Escape quits.
 
-Tree-less code (no scene tree) can use the math cameras directly; in 2D, mouse movement pans and the wheel zooms.
+Code without a scene can use the math cameras directly; in 2D, mouse movement pans and the wheel zooms.
 
 ## Known issues
 
 - README says "right-click to capture, Alt to release". The code is hold-right-click to move, and Alt only toggles the cursor.
-- The dev overlay and game UI see input before the tree (`UiServer`, M8); a consumed event never reaches nodes.
+- The dev overlay and game UI see input before the game (`UiServer`, M8); a consumed event never reaches systems.
 - A captured mouse is not released when the window loses focus (Godot keeps the mode too, but the OS releases it).
 
 ## Related docs
 
 [Coordinate conventions](../math/coordinate-conventions.md) · [Demo](../tools/demo.md) · [Developer overlay](../tools/dev-overlay.md) ·
-[Scene graph & nodes](../engine/scene-graph-and-nodes.md)
+[Scene tree](../engine/scene-graph-and-nodes.md)

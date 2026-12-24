@@ -149,7 +149,8 @@ public sealed class ModelImportTests : IDisposable
         var ids = new Dictionary<string, Entity> { ["cart"] = model["test_model"] };
         var json = EntityScene.FromWorld(world, ids, scenes: [model]).ToJson();
 
-        var file = SceneJson.Parse(json);
+        using var document = JsonDocument.Parse(json);
+        var file = document.RootElement;
         var entry = Assert.Single(file.GetProperty("entities").EnumerateArray());
         var reference = file.GetProperty("resources").GetProperty(entry.GetProperty("scene").GetProperty("res").GetString()!);
         Assert.Equal(TestModel.ModelUid, reference.GetProperty("ref").GetString());

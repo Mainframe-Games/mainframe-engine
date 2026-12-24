@@ -328,8 +328,8 @@ the centre, as in Godot; until 2026-10-06 it was equal-power around the camera p
 
 An emitter holds while `SceneTree.Paused`, unless it `PlaysWhilePaused` (menu sounds), and while it is `Paused` itself.
 Transitions send pause/resume commands (SoundFlow `Pause`/`Play` on the audio thread), so a voice resumes exactly where
-it stopped. A one-shot has a `ProcessMode`: `Pausable` (the default) holds while the tree is paused, `Always` keeps
-playing, `WhenPaused` plays only then and `Disabled` never.
+it stopped. A one-shot (`AudioServer.PlayOneShot`) holds while the tree is paused, unless
+`whilePaused` is true.
 
 ## Adaptive music
 
@@ -399,12 +399,11 @@ Games play music authored in the editor's song editor as sections, layers, param
   disposed under it.
 - SoundFlow 1.4.1 reports the miniaudio backend through an enum that is off by one; the engine names backends by
   native value.
-- Editor integration: previews are in [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews)
-  (edit mode is silent: nothing plays while `SceneTree.EditMode`); range
+- Editor integration: previews are in [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews); range
   handles are still open.
 
 ## Related docs
 
-[Scene graph & nodes](../engine/scene-graph-and-nodes.md) · [Scene serialization](../assets/scene-serialization.md) ·
+[Scene tree](../engine/scene-graph-and-nodes.md) · [Scene serialization](../assets/scene-serialization.md) ·
 [Engine lifecycle](../engine/engine-lifecycle.md) · [Testing](../tools/testing.md) · [Demo](../tools/demo.md) ·
 [Game UI](../ui/game-ui.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md)

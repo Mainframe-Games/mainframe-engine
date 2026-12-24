@@ -59,7 +59,7 @@ internal sealed class DevOverlayProfilerStats
     public long Frame;
     public int DrawCalls, Gen0;
     public float TrianglesK, AllocatedKiB;
-    public int Nodes;
+    public int Entities;
 
     /// <summary>The spike threshold (ms, 0 = off) and auto-freeze, bound to the section's controls.</summary>
     public float SpikeMs
@@ -121,7 +121,7 @@ internal sealed class DevOverlayProfilerStats
         TrianglesK = snapshot.GetCounter(selected, EngineCounters.Triangles) / 1000f;
         AllocatedKiB = snapshot.GetCounter(selected, EngineCounters.ManagedAllocated) / 1024f;
         Gen0 = (int)snapshot.GetCounter(selected, EngineCounters.Gen0);
-        Nodes = (int)snapshot.GetCounter(selected, EngineCounters.Nodes);
+        Entities = (int)snapshot.GetCounter(selected, EngineCounters.Entities);
 
         // Top scopes and zones over the frames since the last refresh (the newest few when paused).
         _cpu.Clear();
@@ -205,7 +205,7 @@ internal static class DevOverlayProfiler
         <div class="dev-scope" data-for="s : cpuTop"><span class="dev-scope-name">{{s.name}}</span><div class="dev-scope-bar" data-style-width="s.w + 'dp'"></div><span class="v">{{s.ms | format(2)}}</span></div>
         <div class="dev-heading" data-if="has">GPU zones (ms / frame)</div>
         <div class="dev-scope" data-for="s : gpuTop"><span class="dev-scope-name">{{s.approx ? '≈ ' : ''}}{{s.name}}</span><div class="dev-scope-bar gpu" data-style-width="s.w + 'dp'"></div><span class="v">{{s.ms | format(2)}}</span></div>
-        <div class="dev-row" data-if="has"><span>Draws / ktris / alloc KiB / gen0 / nodes</span><span class="v">{{draws}} / {{tris | format(1)}} / {{alloc | format(1)}} / {{gen0}} / {{nodes}}</span></div>
+        <div class="dev-row" data-if="has"><span>Draws / ktris / alloc KiB / gen0 / entities</span><span class="v">{{draws}} / {{tris | format(1)}} / {{alloc | format(1)}} / {{gen0}} / {{entities}}</span></div>
         <div class="dev-row" data-if="!has"><span class="v">Recording…</span></div>
         """;
 
@@ -226,7 +226,7 @@ internal static class DevOverlayProfiler
             .Bind("tris", stats, static s => s.TrianglesK)
             .Bind("alloc", stats, static s => s.AllocatedKiB)
             .Bind("gen0", stats, static s => s.Gen0)
-            .Bind("nodes", stats, static s => s.Nodes)
+            .Bind("entities", stats, static s => s.Entities)
             .BindList("bars", stats.Bars, BarType)
             .BindList("cpuTop", stats.CpuTop, ScopeType)
             .BindList("gpuTop", stats.GpuTop, ScopeType)

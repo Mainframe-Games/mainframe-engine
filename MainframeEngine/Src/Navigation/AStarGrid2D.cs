@@ -60,7 +60,7 @@ public partial class AStarGrid2D
         }
     }
 
-    /// <summary>A cell's size in world units (pixels for 2D nodes); positive.</summary>
+    /// <summary>A cell's size in world units (pixels in 2D); positive.</summary>
     public Vector2 CellSize
     {
         get => _cellSize;

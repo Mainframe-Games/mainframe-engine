@@ -13,7 +13,7 @@ public sealed class EntityReplicationGeneratorTests
     private static readonly ImmutableArray<MetadataReference> s_references =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p)),
-        MetadataReference.CreateFromFile(typeof(Node).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Resource).Assembly.Location),
     ];
 
     private static (string Generated, string[] Reported) Run(string components)

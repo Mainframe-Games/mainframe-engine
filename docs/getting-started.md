@@ -121,7 +121,7 @@ all of it.
 
 ## The Demo
 
-[Examples/Demo](../Examples/Demo) is a standalone game project (`project.mfproj`, a node library and its desktop
+[Examples/Demo](../Examples/Demo) is a standalone game project (`project.mfproj`, a library of components and systems and its desktop
 project) with one scene per feature: Basic 3D and 2D, Audio 2D and 3D, UI, Physics 2D and 3D, and Spine. A
 navigation bar switches scenes and every scene has a small RmlUi panel with its controls. Press F12 in the Demo (or in
 any game) to open the developer overlay: frame, renderer, shadow-map, GPU, audio, physics and network panels, plus
@@ -177,10 +177,10 @@ new EngineOptions
 
 The frame loop order is:
 1. `OnUpdate` — game logic (legacy hook)
-2. Scene tree tick — fixed-step `OnPhysicsProcess` + physics, `OnProcess`, deferred calls and `QueueFree`, transform
-   sync, UI update
+2. Scene tree tick — fixed-step `FixedUpdate` + physics, `Update`, deferred calls, `PostUpdate` with the transforms,
+   UI update
 3. Frame preparation — the render server culls, sorts and uploads meshes
-4. Shadow pass — `OnShadowPass`, then the render server's shadow casters; then sub-viewports and picking passes
+4. Shadow pass — `OnShadowPass`, then the render server's shadow casters; then views into textures and picking passes
 5. Main pass — the render server draws the sky and visuals into the HDR target, then `OnRenderMainPass`
 6. Overlay — tonemap, 2D canvas, screen gizmos, game UI, then the dev overlay on top
 
@@ -263,9 +263,9 @@ played often so it does not repeat. See [Audio](audio/audio.md#sounds-and-genera
 label  = Tr._("Settings");                                // allocation-free lookup
 status = Tr.N("{0} enemy left", "{0} enemies left", n);    // plural rules per language; n is {0}
 open   = Tr.P("menu", "Open");                            // context
-Tr.SetLocale("es");                                       // runtime switch: nodes re-translate (OnLocaleChanged)
+Tr.SetLocale("es");                                       // runtime switch: labels, markers and the UI follow
 
-[Export(Translatable = true)] public string Title { get; set; } = "";   // scene text, shown with Atr(Title)
+[Export(Translatable = true)] public StringName Title;   // a component's text in a scene, extracted for translation
 ```
 
 - Catalogs: `Assets/locale/<locale>/LC_MESSAGES/messages.mo`, fallback chain `pt_BR → pt → en`; compiled from `.po`
@@ -289,15 +289,15 @@ mainframe-engine/
 ├── MainframeEngine/             # Core engine library
 │   ├── Src/
 │   │   ├── Core/                # Engine base class, EngineOptions, timing
-│   │   ├── Scene/               # Node, SceneTree, Node2D/Node3D, transforms, camera/light/sky/mesh nodes, input
+│   │   ├── Scene/               # SceneTree, World3D, transforms, sprites, tiles, terrain, water, particles, input
 │   │   ├── Resources/           # Resource, ResourceLoader/Saver, AssetDatabase, UIDs, importers
-│   │   ├── Serialization/       # [Export]/[Signal] attributes, TypeRegistry, JSON scene reader/writer
+│   │   ├── Serialization/       # [Export] attribute, TypeRegistry, JSON scene reader/writer
 │   │   ├── Servers/             # ServerRegistry, RenderServer
 │   │   ├── Rendering/           # Vulkan renderer, GPU memory, meshes/materials/textures, sky, shadows, post, Spine
-│   │   ├── Lighting/            # LightEnvironment and the lights behind the light nodes
+│   │   ├── Lighting/            # LightEnvironment, light components, probes
 │   │   ├── UI/                  # RmlUi binding, VulkanUiRenderer, UiServer, UiPage
 │   │   ├── Physics/             # PhysicsServer3D (Jolt) / PhysicsServer2D (Box2D.NET), bodies, shapes, queries
-│   │   ├── Audio/               # AudioServer, buses, audio nodes, streams, decoders (SoundFlow)
+│   │   ├── Audio/               # AudioServer, buses, sounds of entities, streams, decoders (SoundFlow)
 │   │   ├── Recording/           # GameRecorder: gameplay recording through an ffmpeg child process
 │   │   ├── Networking/          # MultiplayerApi replication, messages, transports, pooled buffers
 │   │   ├── Localization/        # Tr (gettext catalogs, locale switching), RML text, font fallback
@@ -308,7 +308,7 @@ mainframe-engine/
 │   │   └── Imaging/, Utils/     # PNG codec, helpers
 │   ├── Assets/                 # Shaders (Slang + committed SPIR-V), UI widgets and fonts, brand icons
 │   └── runtimes/                # Native libraries per RID (mfrmlui, ENet, Valve's steam_api)
-├── MainframeEngine.Generators/  # Roslyn source generator: node/resource registration, replication, editor icons
+├── MainframeEngine.Generators/  # Roslyn source generator: components, systems, resources, replication, editor icons
 ├── Examples/                    # Demo (one scene per feature; README screenshots)
 ├── Templates/                   # `dotnet new mfgame` game template
 ├── Tools/MainframeEngine.L10n/  # mf-l10n: extract (RML, scenes), update, pseudo-locale, .po -> .mo compiler

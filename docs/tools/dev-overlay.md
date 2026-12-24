@@ -33,7 +33,7 @@ Files: [Debugging/DevOverlay/](../../MainframeEngine/Src/Debugging/DevOverlay/) 
 | `audio` | Audio | Device name, voices / steals / underruns, and one row per bus: dB fader, mute, solo, peak meter (writes go through `AudioServer` commands) |
 | `music` | Music | Added at the first refresh that finds adaptive music playing ([Adaptive music](../audio/adaptive-music.md#editor-link-and-dev-overlay)). Per playing instance: the music, section and bar.beat, the scheduled transition and its countdown, a gain bar per layer, a slider, stepper or label buttons per parameter, Fire per stinger and Next (the matching transition, else the first from the section). Writes go through the instance, like game code |
 | `physics` | Physics | Toggles for collision shapes, navigation (G3a: `NavigationServer2D.DebugDrawEnabled`), light gizmos and the axis gizmo; 3D and 2D body counts (awake), joints (active) and joints broken per second |
-| `network` | Network | Mode, tick, networked nodes and entities, clients, bytes per second in and out; "Offline" while no `MultiplayerApi` session is active |
+| `network` | Network | Mode, tick, networked entities, clients, bytes per second in and out; "Offline" while no `MultiplayerApi` session is active |
 | `entities` | Entities | The world of the [ECS](../engine/ecs.md), **collapsed** by default: [below](#entities) |
 
 A panel whose server is not registered (no `RenderServer`, no `AudioServer`, ...) shows "—" instead of its rows.
@@ -52,22 +52,19 @@ While the section is collapsed or the overlay hidden, nothing is read and nothin
 
 `DevOverlay.AddPanel(id, title, rml, bind)` appends a section and returns its `DevOverlayPanel`. `rml` is an RML
 fragment (the section body); `bind` runs once the overlay document can create data models, with `panel.Model` set (the
-model is named `dev_{id}`). Duplicate ids throw. `RemovePanel(id)` removes one. Add panels from a node's `OnReady`:
+model is named `dev_{id}`). Duplicate ids throw. `RemovePanel(id)` removes one. Add panels in the game's [setup](../engine/project-and-gamehost.md#a-game-of-systems):
 
 ```csharp
-public sealed class EnemyCounter : Node
+public static void AddTo(GameSetup game)
 {
-    private int _enemies;
-
-    protected override void OnReady()
-    {
-        if (Tree?.Servers.Get<DevOverlay>() is not { } overlay)
-            return;
-        var panel = overlay.AddPanel("enemies", "Enemies", """
-            <div class="dev-row"><span>Alive</span><span class="v">{{alive}}</span></div>
-            """, p => p.Model!.Bind("alive", this, static n => n._enemies));
-        overlay.Refreshed += () => panel.Dirty("alive"); // 4 Hz, only while visible
-    }
+    if (game.Tree.Servers.Get<DevOverlay>() is not { } overlay)
+        return; // --headless
+    var world = game.World;
+    var enemies = world.Query<Enemy>();
+    var panel = overlay.AddPanel("enemies", "Enemies", """
+        <div class="dev-row"><span>Alive</span><span class="v">{{alive}}</span></div>
+        """, p => p.Model!.Bind("alive", enemies, static q => q.EntityCount));
+    overlay.Refreshed += () => panel.Dirty("alive"); // 4 Hz, only while visible
 }
 ```
 
@@ -108,7 +105,7 @@ flags)` (not public API), which asks the source every frame the image is drawn, 
 - An `engine://` source image with no view at document load reports 0×0, so size such `<img>` elements explicitly in
   RCSS (the overlay does: `img.dev-map` 78 dp square, `img.dev-atlas` 256 dp).
 
-Other engine textures (a `GpuTexture`, a `RenderTarget` colour attachment, e.g. a `SubViewport`) are published with the
+Other engine textures (a `GpuTexture`, a `RenderTarget` colour attachment, e.g. an offscreen view) are published with the
 public `RegisterTexture` overloads; see [Game UI](../ui/game-ui.md).
 
 ## Screen gizmos

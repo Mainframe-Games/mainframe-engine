@@ -10,7 +10,7 @@ descriptor set (set 1 of every lit scene pipeline: meshes, Spine) that the main 
 - **One shadow atlas** for spot lights and the other directional lights, with a tile per light.
 - **One cube array** for point lights (a cube per light).
 - **PCF** everywhere (hard, 3×3 or Poisson 16; a 20-tap disc for cubes), with receiver depth and normal-offset bias.
-- **Per-light settings** (`CastsShadows`, `ShadowResolution`, biases, cascade settings), exported on the light nodes.
+- **Per-light settings** (`CastsShadows`, `ShadowResolution`, biases, cascade settings), in the light components.
 - **Per-pass caster culling**; passes nothing casts into are skipped. Cutout materials cast alpha-tested shadows; spatial
   shaders (ADR 0205) cast through their own shadow stages (their `vertex()` and alpha scissor).
 - **Shadow quality (G8e.2, [ADR 0167](../../memory/decisions/0167-shadow-quality-staggered-pcss-contact-far.md))**, opt-in

@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using generators::MainframeEngine.Generators;
 using MainframeEngine.Serialization;
+using MainframeEngine.Tests.Resources;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -28,7 +29,7 @@ public sealed class GeneratorTests
         return
         [
             .. trusted.Select(p => MetadataReference.CreateFromFile(p)),
-            MetadataReference.CreateFromFile(typeof(Node).Assembly.Location),
+            MetadataReference.CreateFromFile(typeof(Resource).Assembly.Location),
             MetadataReference.CreateFromFile(typeof(Spine.Skeleton).Assembly.Location),
         ];
     }
@@ -42,7 +43,7 @@ public sealed class GeneratorTests
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new NodeRegistrationGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new TypeRegistrationGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
         return (output, diagnostics, driver.GetRunResult());
     }
@@ -62,7 +63,7 @@ public sealed class GeneratorTests
         public enum Team { Red, Blue }
 
         [SerializedVersion(2)]
-        public class GenPlayer : Node3D
+        public class GenPlayer : Resource
         {
             [Export(Range = "0,20,0.5")] public float Speed { get; set; } = 5;
             [Export] public Team Team { get; set; }
@@ -72,12 +73,6 @@ public sealed class GeneratorTests
             [Export(File = "*.ogg")] public string Sound { get; set; } = "";
             [Export] public int Health = 100;
             [Export] internal bool Internal { get; set; }
-
-            [Signal] public event Action<int>? Hit;
-            [Signal] public event Action? Died;
-
-            public void TakeHit(int damage) => Hit?.Invoke(damage);
-            public void Die() => Died?.Invoke();
 
             [SerializedMigration(1)]
             internal static void FromV1(PropertyBag bag) => bag.Rename("Velocity", "Speed");
@@ -93,16 +88,16 @@ public sealed class GeneratorTests
             [Export] public int Mana { get; set; }
         }
 
-        [Tool, TypeName("Game.Editor.GenGizmo")]
-        internal sealed class GenGizmo : Node { }
+        [TypeName("Game.Editor.GenGizmo")]
+        internal sealed class GenGizmo : Resource { }
 
-        public abstract class GenBase : Node { [Export] public int BaseValue { get; set; } }
+        public abstract class GenBase : Resource { [Export] public int BaseValue { get; set; } }
 
         public sealed class GenDerived : GenBase { }
 
-        public class GenGeneric<T> : Node { [Export] public int Value { get; set; } }
+        public class GenGeneric<T> : Resource { [Export] public int Value { get; set; } }
 
-        public class NotANode { [Export] public int Ignored { get; set; } }
+        public class NotAResource { [Export] public int Ignored { get; set; } }
         """;
 
     [Fact]
@@ -122,7 +117,7 @@ public sealed class GeneratorTests
         Assert.Contains("name: \"GenDerived\"", generated, StringComparison.Ordinal);
         Assert.Contains("name: \"GenBase\"", generated, StringComparison.Ordinal);
         Assert.DoesNotContain("GenGeneric", generated, StringComparison.Ordinal);
-        Assert.DoesNotContain("NotANode", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotAResource", generated, StringComparison.Ordinal);
         Assert.Contains("Codecs.EnumOf<global::Game.Team>()", generated, StringComparison.Ordinal);
         Assert.Contains("Codecs.ResourceOf<global::Game.GenStats>()", generated, StringComparison.Ordinal);
         Assert.Contains("Codecs.ListOf(global::MainframeEngine.Serialization.Codecs.Get<int>())", generated, StringComparison.Ordinal);
@@ -152,7 +147,6 @@ public sealed class GeneratorTests
             var player = TypeRegistry.Get("GenPlayer")!;
             Assert.Equal(2, player.Version);
             Assert.Single(player.Migrations);
-            Assert.True(player.IsNode);
             Assert.Equal(
                 ["Speed", "Team", "Stats", "Scores", "Sound", "Health", "Internal"],
                 player.DeclaredProperties.Select(p => p.Name));
@@ -162,33 +156,22 @@ public sealed class GeneratorTests
             Assert.Equal("*.ogg", player.FindProperty("Sound")!.Hints.File);
             Assert.True(player.FindProperty("Speed")!.Hints.TryGetRange(out var min, out var max, out var step));
             Assert.Equal((0d, 20d, 0.5d), (min, max, step));
-            Assert.NotNull(player.FindProperty("Position")); // inherited from Node3D
+            Assert.NotNull(player.FindProperty("ResourceName")); // inherited from Resource
 
-            var node = (Node)player.CreateInstance();
+            var instance = player.CreateInstance();
             var speed = player.FindProperty("Speed")!;
-            Assert.Equal(5f, speed.GetValue(node));
-            speed.SetValue(node, 9f);
-            Assert.Equal(9f, speed.GetValue(node));
-            player.FindProperty("Health")!.SetValue(node, 3); // a field
-            Assert.Equal(3, player.FindProperty("Health")!.GetValue(node));
+            Assert.Equal(5f, speed.GetValue(instance));
+            speed.SetValue(instance, 9f);
+            Assert.Equal(9f, speed.GetValue(instance));
+            player.FindProperty("Health")!.SetValue(instance, 3); // a field
+            Assert.Equal(3, player.FindProperty("Health")!.GetValue(instance));
 
-            // Signals connect by name through the generated accessors.
-            var hits = new List<object?>();
-            var hit = player.FindSignal("Hit")!;
-            Assert.Equal([typeof(int)], hit.ParameterTypes);
-            hit.Add(node, hit.CreateForwarder(args => hits.Add(args[0])));
-            node.GetType().GetMethod("TakeHit")!.Invoke(node, [7]);
-            Assert.Equal([7], hits);
-
-            var gizmo = TypeRegistry.Get("Game.Editor.GenGizmo")!;
-            Assert.True(gizmo.IsTool);
             var abstractBase = TypeRegistry.Get("GenBase")!;
             Assert.True(abstractBase.IsAbstract);
             Assert.Throws<InvalidOperationException>(() => abstractBase.CreateInstance());
             Assert.NotNull(TypeRegistry.Get("GenDerived")!.FindProperty("BaseValue"));
-            Assert.True(TypeRegistry.Get("GenStats")!.IsResource);
+            Assert.Equal(typeof(Resource), TypeRegistry.Get("GenStats")!.BaseType);
 
-            node.Free();
             TypeRegistry.UnregisterAssembly(assembly);
             Assert.Null(TypeRegistry.Get("GenPlayer"));
         }
@@ -206,10 +189,10 @@ public sealed class GeneratorTests
             namespace Game;
 
             /// <summary>
-            /// The player: moves with <see cref="Speed"/>, a <c>Node3D</c> with &lt;feelings&gt;.
+            /// The player: moves with <see cref="Speed"/>, a <c>Resource</c> with &lt;feelings&gt;.
             /// </summary>
             [EditorIcon("run", Family = EditorIconFamily.Physics)]
-            public class IconPlayer : Node3D
+            public class IconPlayer : Resource
             {
                 /// <summary>Metres per second.</summary>
                 [Export(Icon = "gauge")] public float Speed { get; set; }
@@ -224,14 +207,14 @@ public sealed class GeneratorTests
             public class IconChild : IconPlayer;
 
             [EditorIcon("", Family = EditorIconFamily.Audio)]
-            public class FamilyOnly : Node3D;
+            public class FamilyOnly : Resource;
             """;
         var (output, diagnostics, result) = Run(source, "GenIcons");
         Assert.Empty(diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning));
         var generated = Generated(result);
         Assert.Contains("icon: \"run\"", generated, StringComparison.Ordinal);
         Assert.Contains("iconFamily: (global::MainframeEngine.EditorIconFamily)6", generated, StringComparison.Ordinal);
-        Assert.Contains("description: \"The player: moves with Speed, a Node3D with <feelings>.\"", generated, StringComparison.Ordinal);
+        Assert.Contains("description: \"The player: moves with Speed, a Resource with <feelings>.\"", generated, StringComparison.Ordinal);
         Assert.Contains("Icon = \"gauge\", Description = \"Metres per second.\"", generated, StringComparison.Ordinal);
         Assert.Contains("Icon = \"heart\", Description = \"Health points.\"", generated, StringComparison.Ordinal);
 
@@ -247,7 +230,7 @@ public sealed class GeneratorTests
             var player = TypeRegistry.Get("IconPlayer")!;
             Assert.Equal("run", player.Icon);
             Assert.Equal(EditorIconFamily.Physics, player.IconFamily);
-            Assert.Equal("The player: moves with Speed, a Node3D with <feelings>.", player.Description);
+            Assert.Equal("The player: moves with Speed, a Resource with <feelings>.", player.Description);
             Assert.Equal("gauge", player.FindProperty("Speed")!.Hints.Icon);
             Assert.Equal("Metres per second.", player.FindProperty("Speed")!.Hints.Description);
             Assert.Equal("heart", player.FindProperty("Health")!.Hints.Icon);
@@ -267,7 +250,7 @@ public sealed class GeneratorTests
     [Theory]
     [InlineData("<summary>Plain.</summary>", "Plain.")]
     [InlineData(" <summary>\n Two\n lines.\n </summary>\n <remarks>x</remarks>", "Two lines.")]
-    [InlineData("<summary>See <see cref=\"T:MainframeEngine.Node3D\"/> and <see cref=\"Node.Name\"/>.</summary>", "See Node3D and Name.")]
+    [InlineData("<summary>See <see cref=\"T:MainframeEngine.Resource\"/> and <see cref=\"Resource.ResourceName\"/>.</summary>", "See Resource and ResourceName.")]
     [InlineData("<summary>A <see langword=\"null\"/> <paramref name=\"x\"/> <c>code</c>.</summary>", "A null x code.")]
     [InlineData("<summary><see cref=\"X\">custom text</see></summary>", "custom text")]
     [InlineData("<remarks>No summary.</remarks>", null)]
@@ -284,52 +267,18 @@ public sealed class GeneratorTests
                     "public partial class PartialPlayer { [MainframeEngine.Export] public int Ammo { get; set; } }",
                     path: "A.Input.cs", cancellationToken: TestContext.Current.CancellationToken),
                 CSharpSyntaxTree.ParseText(
-                    "public partial class PartialPlayer : MainframeEngine.Node3D { }",
+                    "public partial class PartialPlayer : MainframeEngine.Resource { }",
                     path: "B.cs", cancellationToken: TestContext.Current.CancellationToken),
             ],
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new NodeRegistrationGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new TypeRegistrationGenerator());
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
 
         var generated = Generated(driver.GetRunResult());
         Assert.Equal(1, CountOccurrences(generated, "name: \"PartialPlayer\""));
         Assert.Contains("\"Ammo\"", generated, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AnimationMethodsGetInvokersAndInvalidOnesAreReported()
-    {
-        const string source = """
-            using System.Numerics;
-            using MainframeEngine;
-
-            public enum Mood { Calm, Angry }
-
-            public class Door : Node3D
-            {
-                public int Opened;
-                public string Last = "";
-
-                [AnimationMethod] public void Open() => Opened++;
-                [AnimationMethod] internal int Say(string text, Vector3 at, Mood mood) { Last = $"{text} {at.X} {mood}"; return 1; }
-                [AnimationMethod] public static void Static() { }
-                [AnimationMethod] public void Generic<T>() { }
-                [AnimationMethod] public void ByRef(ref int value) { }
-                [AnimationMethod] public void WithResource(Texture2D texture) { }
-                [AnimationMethod] private void Hidden() { }
-            }
-            """;
-
-        var (output, diagnostics, result) = Run(source, "GenAnimationMethods");
-        Assert.Equal(5, diagnostics.Count(d => d.Id == "MFG011"));
-        var generated = Generated(result);
-        Assert.Contains("animationMethods:", generated, StringComparison.Ordinal);
-        Assert.Contains("\"Open\"", generated, StringComparison.Ordinal);
-        Assert.Contains("\"Say\"", generated, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"Static\"", generated, StringComparison.Ordinal);
-        Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "MFG011"));
     }
 
     [Fact]
@@ -341,25 +290,24 @@ public sealed class GeneratorTests
             using MainframeEngine;
             using MainframeEngine.Serialization;
 
-            public class Bad : Node
+            public class Bad : Resource
             {
                 [Export] private int Hidden { get; set; }
                 [Export] public int ReadOnly { get; }
                 [Export] public int InitOnly { get; init; }
                 [Export] public readonly int ReadOnlyField = 1;
                 [Export] public Dictionary<string, int>? Map { get; set; }
-                [Signal] public static event Action? StaticSignal;
                 [SerializedMigration(1)] public void NotStatic(PropertyBag bag) { }
                 [SerializedMigration(2)] private static void Private(PropertyBag bag) { }
             }
 
-            public class Twin : Node { }
-            namespace Other { public class Twin : MainframeEngine.Node { } }
+            public class Twin : Resource { }
+            namespace Other { public class Twin : MainframeEngine.Resource { } }
 
             public class Outer
             {
-                private sealed class Secret : Node { [Export] public int Value { get; set; } }
-                private sealed class Silent : Node { }
+                private sealed class Secret : Resource { [Export] public int Value { get; set; } }
+                private sealed class Silent : Resource { }
             }
             """;
 
@@ -368,7 +316,6 @@ public sealed class GeneratorTests
 
         Assert.Equal(4, ids.Count(id => id == "MFG001"));
         Assert.Contains(diagnostics, d => d.Id == "MFG002" && d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains("Map", StringComparison.Ordinal));
-        Assert.Single(ids, id => id == "MFG003");
         Assert.Equal(2, ids.Count(id => id == "MFG004")); // both Twins
         Assert.Equal(2, ids.Count(id => id == "MFG005"));
         Assert.Single(ids, id => id == "MFG006"); // Secret (Silent has nothing to register, so it is skipped quietly)
@@ -391,7 +338,7 @@ public sealed class GeneratorTests
 
             namespace Game;
 
-            public class Label : Node
+            public class Label : Resource
             {
                 [Export(Translatable = true)] public string Text { get; set; } = "";
                 [Export(Translatable = true)] public string[] Lines { get; set; } = [];
@@ -420,12 +367,12 @@ public sealed class GeneratorTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new NodeRegistrationGenerator().AsSourceGenerator()],
+            [new TypeRegistrationGenerator().AsSourceGenerator()],
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
         var first = Generated(driver.GetRunResult());
 
-        // Edit a file that declares no nodes.
+        // Edit a file that declares no resources.
         var utilTree = compilation.SyntaxTrees.Single(t => t.FilePath == "Util.cs");
         var edited = compilation.ReplaceSyntaxTree(utilTree, CSharpSyntaxTree.ParseText("public static class Util { public static int X; }", path: "Util.cs", cancellationToken: TestContext.Current.CancellationToken));
         driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
@@ -439,40 +386,30 @@ public sealed class GeneratorTests
     [Fact]
     public void EngineTypesAreRegisteredWithTheirExports()
     {
-        foreach (var name in new[] { "Node", "Node3D", "Sky", "BoxMesh", "StandardMaterial3D", "Texture2D", "SubViewport", "EntityScene" })
+        foreach (var name in new[] { "Resource", "Sky", "BoxMesh", "StandardMaterial3D", "Texture2D", "EntityScene" })
             Assert.NotNull(TypeRegistry.Get(name));
 
-        var node3D = TypeRegistry.Get(typeof(Node3D))!;
-        Assert.Equal(["Position", "RotationDegrees", "Scale", "Visible"], node3D.DeclaredProperties.Select(p => p.Name));
-        // Base members first; within a type, declaration order (partial files by path: Node.Groups.cs, Node.Localization.cs,
-        // Node.Processing.cs).
-        Assert.Equal(["UniqueNameInOwner", "AutoTranslateMode", "ProcessMode", "ProcessPriority", "Position", "RotationDegrees", "Scale", "Visible"],
-            node3D.Properties.Select(p => p.Name));
-        Assert.Same(TypeRegistry.Get(typeof(Node)), node3D.Base);
-        Assert.Equal(["TreeEntered", "Ready", "TreeExiting", "TreeExited", "Renamed", "ChildEnteredTree", "ChildExitingTree"],
-            TypeRegistry.Get(typeof(Node))!.DeclaredSignals.Select(s => s.Name));
+        // Base members first; within a type, declaration order.
+        var box = TypeRegistry.Get(typeof(BoxMesh))!;
+        Assert.Equal(["ResourceName", "FlipFaces", "Material", "Size"], box.Properties.Select(p => p.Name));
+        Assert.Same(TypeRegistry.Get(typeof(PrimitiveMesh)), box.Base);
         Assert.Equal("0,180,0.1", TypeRegistry.Get("Sky")!.FindProperty("CustomFov")!.Hints.Range);
         Assert.Equal(["Procedural", "Sun", "Physical", "Night", "Clouds"], TypeRegistry.Get("Sky")!.DeclaredProperties.Select(p => p.Group).OfType<string>().Distinct());
-        Assert.IsType<Node3D>(TypeRegistry.CreateNode("Node3D"));
-        Assert.Throws<InvalidOperationException>(() => TypeRegistry.CreateNode("Sky"));
-
-        Assert.True(TypeRegistry.Get(typeof(ToolNode))!.IsTool);
-        Assert.Equal("Custom.Renamed", TypeRegistry.Get(typeof(RenamedTypeNode))!.Name);
+        Assert.Equal("Custom.Renamed", TypeRegistry.Get(typeof(RenamedTypeResource))!.Name);
         Assert.Null(TypeRegistry.Get(typeof(TestFlags)));
         // Types the generator cannot register (inside a generic type) fall back to their nearest registered base.
-        Assert.Null(TypeRegistry.Get(typeof(Holder<int>.NotRegistered3D)));
-        Assert.Same(TypeRegistry.Get(typeof(Node3D)), TypeRegistry.GetNearest(typeof(Holder<int>.NotRegistered3D)));
+        Assert.Null(TypeRegistry.Get(typeof(Holder<int>.NotRegistered)));
+        Assert.Same(TypeRegistry.Get(typeof(Resource)), TypeRegistry.GetNearest(typeof(Holder<int>.NotRegistered)));
     }
 
     [Fact]
     public void DefaultInstancesExposeTypeDefaults()
     {
-        var info = TypeRegistry.Get(typeof(AllTypesNode))!;
-        var defaults = (AllTypesNode)info.DefaultInstance!;
+        var info = TypeRegistry.Get(typeof(AllTypesResource))!;
+        var defaults = (AllTypesResource)info.DefaultInstance!;
         Assert.Equal(7, defaults.Int);
         Assert.Equal("default", defaults.Text);
         Assert.Same(defaults, info.DefaultInstance);
-        Assert.False(defaults.IsInsideTree);
     }
 
     private static int CountOccurrences(string text, string value)
@@ -504,10 +441,10 @@ public sealed class GeneratorTests
     private static (Compilation Output, ImmutableArray<Diagnostic> Diagnostics, GeneratorDriverRunResult Result) RunWithPackKey(string? packKey)
     {
         var compilation = CSharpCompilation.Create("PackKeyGame",
-            [CSharpSyntaxTree.ParseText("namespace Game; public sealed class Thing : MainframeEngine.Node { }", path: "Game.cs", cancellationToken: TestContext.Current.CancellationToken)],
+            [CSharpSyntaxTree.ParseText("namespace Game; public sealed class Thing : MainframeEngine.Resource { }", path: "Game.cs", cancellationToken: TestContext.Current.CancellationToken)],
             References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var properties = packKey is null ? [] : new Dictionary<string, string> { ["build_property.MainframePackKey"] = packKey };
-        GeneratorDriver driver = CSharpGeneratorDriver.Create([new NodeRegistrationGenerator().AsSourceGenerator()], optionsProvider: new BuildProperties(properties));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new TypeRegistrationGenerator().AsSourceGenerator()], optionsProvider: new BuildProperties(properties));
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
         return (output, diagnostics, driver.GetRunResult());
     }
@@ -547,8 +484,8 @@ public sealed class GeneratorTests
     }
 }
 
-/// <summary>A node type the generator skips: generic contexts cannot be registered.</summary>
+/// <summary>A type the generator skips: generic contexts cannot be registered.</summary>
 internal static class Holder<T>
 {
-    internal sealed class NotRegistered3D : Node3D;
+    internal sealed class NotRegistered : Resource;
 }

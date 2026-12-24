@@ -1,6 +1,6 @@
 namespace MainframeEngine;
 
-/// <summary>Requests a node makes of the engine that runs the tree (Godot's <c>get_tree().quit()</c>, viewport capture).</summary>
+/// <summary>Requests a game makes of the engine that runs the tree (Godot's <c>get_tree().quit()</c>, viewport capture).</summary>
 public sealed partial class SceneTree
 {
     private readonly List<Action<FrameCapture>> _captureCallbacks = [];

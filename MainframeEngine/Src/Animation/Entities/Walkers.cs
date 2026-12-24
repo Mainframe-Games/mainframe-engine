@@ -56,7 +56,7 @@ public sealed class Walkers : IJobChunk
     /// </summary>
     /// <param name="entity">The entity with the <see cref="Walker"/>, or with a <see cref="RagdollBone"/> of its skeleton: whatever a ray hit.</param>
     /// <param name="impulse">In N·s.</param>
-    /// <param name="position">Where it hits, in the coordinates of the nodes.</param>
+    /// <param name="position">Where it hits, relative to the world's origin cell.</param>
     /// <returns>False when it does not walk, or not yet.</returns>
     public bool ApplyImpulse(Entity entity, Vector3 impulse, Vector3 position)
     {
@@ -88,7 +88,7 @@ public sealed class Walkers : IJobChunk
     /// <param name="foot">Which leg.</param>
     public float InjuryOf(Entity entity, Foot foot) => Find(entity)?.Core!.GetInjury(foot) ?? 0f;
 
-    /// <summary>Where a foot is, in the coordinates of the nodes: on the ground, or in its swing.</summary>
+    /// <summary>Where a foot is, relative to the world's origin cell: on the ground, or in its swing.</summary>
     /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
     /// <param name="foot">Which.</param>
     /// <param name="position">Where.</param>

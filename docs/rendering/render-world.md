@@ -106,7 +106,7 @@ flowchart LR
 - **Instances wider than a cell** (terrain-sized meshes) are in one group and tested by row: their bounds would spoil an area's.
 - **What is posed for every view** (skinned meshes, what faces the camera) and those with nothing to draw yet are in no area.
 
-Areas are groups of the [ECS](../engine/ecs.md#how-it-works): entities with the same components in chunks of their own.
+Areas are groups of the [ECS](../engine/ecs.md): entities with the same components in chunks of their own.
 
 ## Culling
 

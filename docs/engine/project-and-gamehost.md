@@ -39,8 +39,6 @@ MyGame/                      ← dotnet new mfgame -n MyGame --engine-version X.
 ├─ Assets/                   ← icon, audio buses, a sample shader
 ├─ MyGame/MyGame.csproj      ← class library: components, systems, Game.Setup (generator as analyzer)
 ├─ MyGame.Desktop/           ← exe: return GameHost.Run(args, MyGame.Game.Setup, typeof(MyGame.Game).Assembly);
-├─ Directory.Build.props     ← TargetFramework, warnings as errors, MainframeEnginePath
-├─ MyGame.slnx · global.json · .gitignore · .gitattributes (LFS rules)
 ```
 
 `MyGame.Desktop` is the game's desktop *head*: the executable for Windows, macOS and Linux. The planned mobile heads
@@ -277,7 +275,7 @@ The profiler's settings are `EngineOptions.Profiler` (`ProfilerOptions`: `Record
 
 ### A game of systems
 
-A game without nodes hands `Run` a setup ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)). It is called once, after the input map and the player's settings are in place and before the
+A game hands `Run` a setup ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)). It is called once, after the input map and the player's settings are in place and before the
 first frame, also with `--headless`:
 
 ```csharp
@@ -289,7 +287,7 @@ return GameHost.Run(args, static game =>
 }, typeof(PlayerSystems).Assembly);
 ```
 
-`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`.
+`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`. The project needs no `mainScene`.
 With a [scene](../assets/entity-scenes.md), the setup waits until it is loaded and finds them in the world: `game.World.Resource<SceneEntities>()["player"]`.
 Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
 
@@ -437,21 +435,20 @@ gamepad button or one direction of a gamepad axis, on any pad or one pad index; 
 file: `key:Space`, `mouse:Left`, `pad:A`, `pad1:Start`, `axis:LeftX-`, `axis:RightTrigger+` (stick Y is SDL's: positive
 down).
 
-Every `SceneTree` has an `InputState` (`tree.Input`), fed by `SceneTree.PushInput` **before** the UI and nodes (an
+Every `SceneTree` has an `InputState` (`tree.Input`), fed by `SceneTree.PushInput` **before** the UI and the systems (an
 event the UI consumes still updates polled state, so keys never stick). The engine points the static `Input` at its
 tree's state:
 
 ```csharp
 if (Input.IsActionJustPressed("jump")) Jump();
 var move = Input.GetVector("move_left", "move_right", "move_up", "move_down"); // length ≤ 1
-protected override void OnUnhandledInput(InputEvent e) { if (e.IsActionPressed("pause")) ... }
 ```
 
-Systems get `ActionInput` events instead of `OnUnhandledInput` ([Input of systems](ecs.md#input)).
+Systems take `Res<InputState>` for this, and `ActionInput` events for what neither the UI nor another system took ([Input of systems](ecs.md#input)).
 
 - Strength: 1 for keys/buttons; axes past the deadzone rescale 0..1; an action takes the strongest of its inputs.
-- "Just pressed/released" follow Godot 4: true in the process frame after the change, and in `OnPhysicsProcess` only
-  for the first physics step after it; a change made during a physics step (`ActionPress` from `OnPhysicsProcess`)
+- "Just pressed/released" follow Godot 4: true in the process frame after the change, and in `FixedUpdate` only
+  for the first physics step after it; a change made during a physics step (`ActionPress` from `FixedUpdate`)
   counts from the next step, and a tap released again before that step still reads as just pressed
   ([ADR 0129](../../memory/decisions/0129-godot-just-pressed-timing.md)).
 - `ActionPress`/`ActionRelease` simulate input; `ReleaseAll` clears everything (focus loss). Editing or replacing the
@@ -623,8 +620,7 @@ sequenceDiagram
     G->>E: Hello (protocol, pid, project, engine version)
     loop while running
         G-->>E: Log entries · Status (state, frame, fps, scene) every 0.5 s and on change
-        E-->>G: Command: Stop · Pause · Resume · ReloadScene [scene] · Ping · RequestTree · StartRecording [path] · StopRecording · ProfilerStart [args] · ProfilerStop
-        G-->>E: Tree (on RequestTree: depth-first nodes)
+        E-->>G: Command: Stop · Pause · Resume · ReloadScene [scene] · Ping · StartRecording [path] · StopRecording · ProfilerStart [args] · ProfilerStop
         G-->>E: Recording (Started · Stopped · Failed)
         G-->>E: ProfileMarkers · ProfileFrame · ProfileDropped (between ProfilerStart and ProfilerStop)
         E-->>G: Command: WatchMusic · UnwatchMusic · SetMusicParameter · TriggerMusicStinger · GoToMusicSection · ReloadMusic (protocol 8)
@@ -637,7 +633,7 @@ sequenceDiagram
 
 - **Wire format** (`EditorLinkProtocol`): `u32 length` (type byte + payload, ≤ 1 MiB) · `u8 type` · payload,
   little-endian; strings `u32` byte count + UTF-8 (strict). Oversized log text is truncated to fit. A malformed frame
-  closes the connection. `EditorLinkProtocol.Version` is checked from the hello (version 3 added the welcome, version 4 the recording commands and message, version 5 the crash report and the profiler messages and commands, version 6 adaptive music, version 7 entities).
+  closes the connection. `EditorLinkProtocol.Version` is checked from the hello (version 3 added the welcome, version 4 the recording commands and message, version 5 the crash report and the profiler messages and commands, version 6 adaptive music, version 7 entities, version 8 music of entities; version 9 took the tree of nodes out).
 - **Game side** (`EditorLinkClient`): a background thread connects (and reconnects with back-off when the editor goes
   away), sends a hello per connection and waits for the editor's welcome; only then does the connection count
   (`IsConnected`, `ConnectionCount`) and drain queued logs (batched up to 64 KB), the latest status and the goodbye.
@@ -653,10 +649,8 @@ sequenceDiagram
   counted.
 - **Commands in the game**: Stop → `Quit(Ok)`; Pause/Resume → `Tree.Paused`; ReloadScene → re-read cached scenes from
   disk (`ResourceLoader.RefreshCachedScenes`) and `ChangeSceneToFile` the given scene or the current one (what the
-  game's setup spawned stays); Ping → status now; RequestTree → `GameSession.SnapshotTree(Tree.Root)` sent as a `Tree` message (protocol
-  version 2, [0133](../../memory/decisions/0133-remote-scene-tree.md)): `u8 truncated, i32 count`, then per node `i32 depth,
-  str name, str type` depth-first from the root (depth 0); at most `MaxTreeNodes` (3000) nodes and names/types cut to 48
-  characters, so the worst case fits a frame. The latest snapshot waits next to the status (a newer one replaces it).
+  game's setup spawned stays); Ping → status now. Ask for what is in
+  the world with the commands under Entities below; `RequestTree` and `Tree` are gone (protocol version 9).
 - **Recording** (protocol version 4, [Gameplay recording](../tools/recording.md#recording-from-the-editor)). Editor → game:
   `StartRecording` (command argument: the `.mp4` path) and `StopRecording`. Game → editor: a `Recording` message,
   `u8 state (0 Started, 1 Stopped, 2 Failed), str path, f32 elapsed seconds, i64 dropped frames, i64 duplicated frames,
@@ -666,8 +660,8 @@ sequenceDiagram
   that fails on the first update is reported `Failed` (`GameSession.ReportRecordingFailed`) before the game quits with
   its error code; the session then waits up to about 3 s for the link to connect so the report and the goodbye reach
   the editor. The editor gives a stopped game that is recording or saving 2 min 15 s to exit (the game's own two-minute
-  finalise cap plus a margin) instead of the usual 3 s, and refuses to record games whose hello reports a protocol below 4. Unlike the latest-wins status
-  and tree, recording events are **queued** in `EditorLinkClient` (`MaxQueuedRecordings` 64, never coalesced) and written
+  finalise cap plus a margin) instead of the usual 3 s, and refuses to record games whose hello reports a protocol below 4. Unlike the latest-wins
+  status, recording events are **queued** in `EditorLinkClient` (`MaxQueuedRecordings` 64, never coalesced) and written
   before the goodbye. The editor treats a recording as failed by itself only when the game's link is gone. A game must
   have been started with `--frame-capture` (the editor always does) for a mid-session start to succeed.
 - **Crash reports** (protocol version 5, [Crash reporting](../tools/crash-reporting.md#editor-game-crashes-and-its-own)). Game →
@@ -688,7 +682,7 @@ sequenceDiagram
   `sng_` UIDs, section, bar, beat, seconds, pending section and seconds, parameter values, layer gains), latest-wins,
   at most every 0.1 s while watched and only on change. `GameSession` hands the commands to `MusicLink`; `ReloadMusic`
   reads the new bake from the editor's project folder on a worker and switches each player at its next pass. A
-  version 5 game drops its link on an unknown command and versions 6 and 7 name nodes, so the editor sends these only to
+  version 5 game drops its link on an unknown command and versions 6 and 7 name nodes of 1.x, so the editor sends these only to
   games whose hello reports 8 or later (`PlayInstance.CanMusic`).
 - **Entities** (protocol version 7). What the dev overlay's [Entities panel](../tools/dev-overlay.md#entities) shows, on request. Editor → game: `RequestArchetypes = 17`; `RequestEntities = 18`
   (`archetype\nskip`: an archetype's id, or -1 for all entities, and how many to pass over); `RequestEntity = 19` (`Entity.Bits` as a decimal number). Game → editor: `Archetypes = 14` (at most 200: id, entities, chunks,
@@ -712,7 +706,7 @@ var dll = GameAssemblyLoader.FindBuildOutput("MyGame/MyGame.csproj")!; // newest
 using var loader = new GameAssemblyLoader(dll);
 loader.Load();                    // collectible context; its [Export] types register
 // … edit scenes using game types …
-// serialize open scenes, free every node of game types, then:
+// save open scenes, despawn what uses game types, then:
 if (!loader.Unload()) Log.Warning("game code still referenced");   // collected (GC-verified) or not
 loader.Load();                    // the rebuilt dll; re-instantiate the scenes
 ```
@@ -721,8 +715,8 @@ loader.Load();                    // the rebuilt dll; re-instantiate the scenes
   dependencies load into its context from the build folder (`.deps.json` when present). Files are read into memory,
   so the build can overwrite them.
 - `Unload` releases what would pin the context: type and replication registrations (with M9's translatable-property
-  metadata, which lives in `NodeTypeInfo`), cached resources of game types and cached scenes' inline tables holding
-  them (`ResourceLoader.ReleaseTypesOf`), `Node`'s per-type caches (weak for collectible types), and — for game code
+  metadata, which lives in `ResourceTypeInfo`), cached resources of game types and cached scenes' inline tables holding
+  them (`ResourceLoader.ReleaseTypesOf`) and — for game code
   that forgot to clean up — handlers of game code left on `Tr.LocaleChanged` and on any live `SceneTree`'s events
   (`Tr.ReleaseCodeOf`), and in the game UI (`UiServer.ReleaseCodeOf`): data models still bound to game delegates,
   owners or types are disposed, documents closed since the last UI frame are destroyed (their element listeners) and
@@ -764,7 +758,7 @@ A new game's `project.mfproj` spells out the defaults it starts from: a 1280×72
 `Localization.targets`, from the package or imported from the checkout, so a `.po` added there is compiled and shipped) and `High` shadows.
 
 The game library is a [game of systems](#a-game-of-systems): `Game.Setup` adds the systems. The level is a [scene of entities](../assets/entity-scenes.md), `Assets/Scenes/Main.mfscene` (a camera, a light, a floor, a spinner that the arrow keys
-speed up), and `Crate.mfscene` is what Space drops copies of. It has no nodes.
+speed up), and `Crate.mfscene` is what Space drops copies of.
 
 Its `SaveGame` (`MyGame/Src/SaveGame.cs`, a world resource) shows the
 [save API](#save-games) in about 60 lines: a `SaveData` record with a source-generated `JsonSerializerContext` (no

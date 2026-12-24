@@ -1,7 +1,7 @@
 # Input
 
-Input from the window travels through the scene tree as `InputEvent`s: the UI sees an event first, then nodes get it
-in `OnInput` and `OnUnhandledInput`. Games name their controls as actions in `project.mfproj` and ask
+Input from the window goes through the scene tree as `InputEvent`s: the UI sees an event first, and what it leaves reaches
+systems as `ActionInput` events. Games name their controls as actions in `project.mfproj` and ask
 `Input.IsActionPressed("jump")`, so keyboard, mouse and gamepad bindings can change without touching code. Cameras are
 described on the same page.
 
@@ -9,7 +9,7 @@ described on the same page.
 
 | Page | What it covers |
 |---|---|
-| [Cameras and input](cameras-and-input.md) | Camera nodes and their maths, input events, actions and the input map |
+| [Cameras and input](cameras-and-input.md) | Cameras and their maths, input events, actions and the input map |
 | [Seeded runs and input replay](input-replay.md) | `--seed` and `GameRandom`, recording input to `.mfinput` files and replaying them, screenshots at chosen frames |
 
 ## Planned
@@ -21,4 +21,4 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 
 ## Related
 
-- [Game UI](../ui/game-ui.md): how the UI takes input before nodes do
+- [Game UI](../ui/game-ui.md): how the UI takes input before the game does

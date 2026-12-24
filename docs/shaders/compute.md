@@ -157,9 +157,9 @@ multimesh.GpuInstances = new GpuInstanceSource(visible, counts, countIndex: 0)
 
 - **The list** is `MeshInstanceData` (84 bytes, 21 words: the world matrix, the object id, `INSTANCE_CUSTOM` as four
   halves, `INSTANCE_ID`, the decal mask). Bind it in the kernel as `RWStructuredBuffer<uint>` and write 21 words per
-  instance: std430 would pad a struct holding a `float4x4` to 96 bytes. Instances are in world space (the node's
+  instance: std430 would pad a struct holding a `float4x4` to 96 bytes. Instances are in world space (the entity's
   transform does not apply; more than 1 km out the engine draws a copy relative to its
-  [render origin](../rendering/render-origin.md)); write the node's `ObjectId` for picking. The list must be created with
+  [render origin](../rendering/render-origin.md)); write the entity's `ObjectId` for picking. The list must be created with
   `GpuBufferUsage.Vertex`.
 - **The count** is element `countIndex` of a `GpuStorageBuffer<uint>`, any layout (several levels' counters in one
   buffer, or a counter inside a larger record). The kernel owns it: reset it each frame before appending (a clear pass,
@@ -167,10 +167,10 @@ multimesh.GpuInstances = new GpuInstanceSource(visible, counts, countIndex: 0)
 - **When:** write the list and the count in `BeforeShadows`. Right after that stage, `MeshRenderer.RecordIndirectArgs`
   writes each surface's command (its index range at the source's `Lod`, with `vkCmdUpdateBuffer`, only when it changed)
   and copies the count into each command's `instanceCount` (`vkCmdCopyBuffer`, 4 bytes per surface). The commands
-  belong to the node, so a mesh with several surfaces draws each one, and the game never writes index ranges.
+  belong to the entity, so a mesh with several surfaces draws each one, and the game never writes index ranges.
 - **Barriers:** before the copies, the counts' writers (compute, uploads) and last frame's indirect reads and copies;
   after them, transfer → indirect reads. The list's own writes reach the vertex input through the stage's end barrier.
-- **Culling and levels:** the source's `Bounds` replace the multimesh's bounds (and the node's `CustomAabb`) for the
+- **Culling and levels:** the source's `Bounds` replace the multimesh's bounds (and the component's own) for the
   frustum, shadow-caster and visibility-range tests; `Bounds` left empty draws nothing. The level is the source's, not
   picked by distance (the kernel picks levels by appending to one source per level).
 - **Motion vectors:** the prepass binds `PreviousInstances` at binding 3; without it, the list itself (zero velocity).
@@ -197,7 +197,7 @@ kernels belong to the game.
 - Unit: `GpuInstanceSourceTests` (vertex lists, the count index, the level, the 84-byte `MeshInstanceData`).
 - Render (`GpuInstanceTests`, scene `gpu-instances` in `Scenes/GpuInstanceScenes.cs`): `GpuInstancesDrawWrittenCount`
   (a pass appends 3 of 10 boxes: the golden shows those 3 and their shadows; the count read back is 3; the colour,
-  prepass and shadow passes draw indirect; a pick of a drawn box is the node, of an empty slot the floor),
+  prepass and shadow passes draw indirect; a pick of a drawn box is the entity, of an empty slot the floor),
   `GpuInstancesWriteMotionVectors`, `GpuInstancesWithoutPreviousHaveNoVelocity` (the velocity view),
   `GpuInstancesCulledByBounds` (no indirect draw), `GpuInstancesAllocateNothingPerFrame`, `GpuInstancesSurviveResize`
   (`--count 4`: every buffer, the uploaded-once slots included, grows in frame 5; the mode-0 golden, count and picks
@@ -229,7 +229,7 @@ Resize and copy (#243, from the Crowd game):
 Phase 2:
 
 - No `DrawArgs` type: the count is an element of any `GpuStorageBuffer<uint>`, and the engine owns the indirect
-  commands (one per surface, per node) and copies the count into them. Meshes with several surfaces draw right, and the
+  commands (one per surface, per entity) and copies the count into them. Meshes with several surfaces draw right, and the
   kernel needs no knowledge of index ranges.
 - `GpuInstanceSource.Lod` pins the level (the proposal had one source per LOD slot of a shared argument buffer).
 - `MeshDrawStats.IndirectDrawCalls` is new; the scenario tests' names are the proposal's.

@@ -5,6 +5,18 @@ using Silk.NET.Input;
 
 namespace MainframeEngine.Tests.Scene;
 
+internal sealed record HeardActions(List<string> Seen);
+
+internal static partial class HearingSystems
+{
+    [System]
+    private static void Hear(EventReader<ActionInput> input, ResMut<HeardActions> heard)
+    {
+        foreach (ref readonly var it in input)
+            heard.Value.Seen.Add($"{(it.Pressed ? '+' : '-')}{it.Action.Value} held={Input.IsActionPressed(it.Action.Value)}");
+    }
+}
+
 public sealed class InputMapTests
 {
     private static readonly InputEventKey KeyEvent = new();
@@ -247,56 +259,6 @@ public sealed class InputMapTests
     }
 
     [Fact]
-    public void ASceneStartedByAClickNeverSeesThatClickAsJustPressed()
-    {
-        // Godot's order: the click's frame runs process without the new scene, which is added after it (the scene change
-        // flush), so its first process is a frame later, when the press is no longer "just". (The port's world used to
-        // swing the starting crew member's hand on its first frame.)
-        var tree = Tree(Map());
-        var next = new ActionProbe { Name = "Next" };
-        tree.ChangeScene(new SceneStarter { Next = next });
-        tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-
-        MouseEvent.Button = MouseButton.Left;
-        MouseEvent.Pressed = true;
-        tree.PushInput(MouseEvent); // fire → SceneStarter changes the scene
-        MouseEvent.Pressed = false;
-        tree.PushInput(MouseEvent); // a quick click: released before the frame
-        tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        Assert.Same(next, tree.CurrentScene); // added at the end of the click's frame…
-        Assert.Equal(0, next.Frames);         // …after that frame's process
-        tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        Assert.Equal(1, next.Frames);
-        Assert.False(next.SawJustPressed);
-        tree.Shutdown();
-    }
-
-    private sealed class SceneStarter : Node
-    {
-        public required Node Next { get; init; }
-
-        protected override void OnInput(InputEvent inputEvent)
-        {
-            if (inputEvent is InputEventMouseButton { Pressed: true } && Tree!.Input.IsActionPressed("fire"))
-                Tree.ChangeScene(Next);
-        }
-    }
-
-    private sealed class ActionProbe : Node
-    {
-        public int Frames { get; private set; }
-        public bool SawJustPressed { get; private set; }
-
-        protected override void OnReady() => SetProcess(true);
-
-        protected override void OnProcess(in GameTime gameTime)
-        {
-            Frames++;
-            SawJustPressed |= Tree!.Input.IsActionJustPressed("fire");
-        }
-    }
-
-    [Fact]
     public void ActionPressAndReleaseSimulateInput()
     {
         var tree = Tree(Map());
@@ -485,39 +447,27 @@ public sealed class InputMapTests
         }
     }
 
-    private sealed class ActionListener : Node
-    {
-        public readonly List<string> Seen = [];
-
-        protected override void OnUnhandledInput(InputEvent inputEvent)
-        {
-            if (inputEvent.IsActionPressed("jump"))
-                Seen.Add($"jump down held={Input.IsActionPressed("jump")}");
-            else if (inputEvent.IsActionReleased("jump"))
-                Seen.Add("jump up");
-        }
-    }
-
     [Fact]
-    public void ParsedActionEventsReachUnhandledInputAtTheEndOfTheFrameAndDriveTheState()
+    public void ParsedActionEventsReachTheSystemsOfTheNextFrameAndDriveTheState()
     {
         var tree = Tree(Map());
         var previous = Input.Current;
         try
         {
             Input.Current = tree.Input;
-            var listener = new ActionListener { Name = "Listener" };
-            tree.ChangeScene(listener);
+            var seen = new List<string>();
+            tree.World.SetResource(new HeardActions(seen));
+            HearingSystems.AddSystems(tree.Schedules);
             Input.ParseInputEvent(new InputEventAction { Action = "jump", Pressed = true });
-            Assert.Empty(listener.Seen); // deferred to the end of the frame
+            Assert.False(Input.IsActionPressed("jump")); // deferred to the frame
             tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-            Assert.Equal(["jump down held=True"], listener.Seen);
+            Assert.Equal(["+jump held=True"], seen);
             Assert.True(Input.IsActionPressed("jump"));
 
             Input.ParseInputEvent(new InputEventAction { Action = "jump", Pressed = false });
-            Input.ParseInputEvent(new InputEventAction { Action = "fire", Pressed = true }); // another action: ignored by the listener
+            Input.ParseInputEvent(new InputEventAction { Action = "fire", Pressed = true });
             tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-            Assert.Equal(["jump down held=True", "jump up"], listener.Seen);
+            Assert.Equal(["+jump held=True", "-jump held=False", "+fire held=True"], seen);
             Assert.False(Input.IsActionPressed("jump"));
             Assert.True(Input.IsActionPressed("fire"));
             Assert.False(new InputEventAction { Action = "fire", Pressed = true }.IsAction("jump", tree.Input.Map));

@@ -82,8 +82,7 @@ public sealed class CrashPromptScene(HostOptions host) : RenderTestGame(host)
             Timestamp = new DateTime(2026, 10, 11, 10, 42, 7, DateTimeKind.Utc),
         };
         report.Exception.Add(new CrashException { Type = "System.NullReferenceException", Message = "Object reference not set to an instance of an object." });
-        report.Session.NodeType = "Game.PlayerController";
-        report.Session.Callback = "OnPhysicsProcess";
+        report.Session.System = "Game.PlayerController.OnPhysicsProcess";
         File.WriteAllBytes(Path.Combine(_folder, CrashReport.FileName), report.ToJson());
 
         CrashReporter.Uploader = new NoUpload();

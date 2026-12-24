@@ -110,7 +110,7 @@ internal sealed class InputCapture
     private void Stop() => _phase = Phase.Idle;
 
     // Marks every input held right now: ignored until released, and that release goes on to whoever saw the press. Inputs
-    // whose press this node took keep their state, so their release is still handled.
+    // whose press this took keep their state, so their release is still handled.
     private void Snapshot(InputState input)
     {
         var inputs = _inputs ??= new byte[InputCount];
@@ -169,7 +169,7 @@ internal sealed class InputCapture
         }
 
         if (state == EatRelease)
-            return true; // a repeat of a press this node took
+            return true; // a repeat of a press this took
         if (!IsCapturing)
             return false;
         if (state == PassRelease)

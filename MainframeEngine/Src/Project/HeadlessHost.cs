@@ -248,7 +248,7 @@ public sealed class HeadlessHost : IDisposable
         _inputRun?.Dispose();
         Profiler.Release(_profilerToken);
         Session.Shutdown(_exitCode);
-        Jobs.CompleteAll(); // no job outlives the nodes it reads
+        Jobs.CompleteAll(); // no job outlives what it reads
         Tree.Shutdown();
         Tree.Servers.Dispose();
         ResourceLoader.ClearCache();

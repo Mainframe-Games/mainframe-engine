@@ -19,7 +19,7 @@ public enum VerticalAlignment : byte
     Bottom,
 }
 
-/// <summary>How a text node breaks lines that do not fit its width (Godot's <c>TextServer.AutowrapMode</c>).</summary>
+/// <summary>How a label breaks lines that do not fit its width (Godot's <c>TextServer.AutowrapMode</c>).</summary>
 public enum AutowrapMode : byte
 {
     /// <summary>No wrapping: only newlines break lines.</summary>
@@ -41,7 +41,7 @@ public enum AutowrapMode : byte
 /// pen positions rounded to whole pixels) into shared atlas pages, once per size and outline width; GPOS/kern pair
 /// kerning is applied. Metrics follow FreeType's rounding: ascent and descent are the <c>hhea</c> values scaled and
 /// rounded. A character the face lacks comes from the first of <see cref="Fallbacks"/> that has it (G11.2); its glyphs
-/// share this font's atlas pages. No shaping beyond kerning; one line per call (multi-line layout is the nodes', through
+/// share this font's atlas pages. No shaping beyond kerning; one line per call (multi-line layout is the labels', through
 /// <c>TextLayout</c>).
 /// </summary>
 [EditorIcon("typography")]

@@ -49,9 +49,9 @@ public sealed record SceneLoadOptions
     public float HoldSeconds { get; init; }
 
     /// <summary>
-    /// Spread the warm-up over more frames so none stalls the main loop (ADR 0238; default off, the editor turns it on):
+    /// Spread the warm-up over more frames so none stalls the main loop (ADR 0238; default off):
     /// textures that process-wide caches created before the load decode on the pool when their upload first needs them
-    /// (<see cref="ImagePrefetch.AcceptLateTextures"/>), and the renderer creates the GPU resources of new nodes within a
+    /// (<see cref="ImagePrefetch.AcceptLateTextures"/>), and the renderer creates the GPU resources of new meshes within a
     /// per-frame budget (<see cref="SceneLoadPacing"/>); the warm-up waits for both. Off, the warm-up keeps its frame count,
     /// which games' captures and physics timelines rely on.
     /// </summary>

@@ -209,12 +209,12 @@ public sealed class AudioServerTests
     }
 
     [Fact]
-    public void OneShotsUseTheirProcessModeAgainstTreePause()
+    public void OneShotsWaitForAPausedTreeUnlessTheyPlayThroughIt()
     {
         var tree = new SceneTree();
         using var server = AudioTestUtil.CreateServer(tree);
         server.PlayOneShot(AudioTestUtil.Constant(0.25f, 5f), bus: "SFX");
-        server.PlayOneShot(AudioTestUtil.Constant(0.5f, 5f), bus: "UI", processMode: ProcessMode.Always);
+        server.PlayOneShot(AudioTestUtil.Constant(0.5f, 5f), bus: "UI", whilePaused: true);
         Assert.Equal(0.75f, AudioTestUtil.Render(server, 512, tree)[1000], 3);
         tree.Paused = true;
         Assert.Equal(0.5f, AudioTestUtil.Render(server, 512, tree)[1000], 3); // the menu click keeps playing

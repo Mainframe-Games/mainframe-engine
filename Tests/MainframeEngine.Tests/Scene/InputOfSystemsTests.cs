@@ -93,10 +93,10 @@ public sealed class InputOfSystemsTests : IDisposable
     }
 
     [Fact]
-    public void WhatAUiOrANodeTookDoesNotCome()
+    public void WhatAUiTookDoesNotCome()
     {
-        var taker = new Taker();
-        Tree.Root.AddChild(taker);
+        var taker = new Taker { Tree = Tree };
+        Tree.Servers.Register(taker);
         Seen();
         Press(Key.F);
         Assert.Equal("", Seen());
@@ -105,7 +105,7 @@ public sealed class InputOfSystemsTests : IDisposable
         Press(Key.F, pressed: false);
         Assert.Equal("-fire", Seen());
 
-        // One that a node makes while it handles another comes before it.
+        // One that is pushed while another is handled comes before it.
         taker.Pushes = new InputEventAction { Action = "aim", Pressed = true };
         Press(Key.F);
         Assert.Equal("+aim +fire", Seen());
@@ -145,19 +145,23 @@ public sealed class InputOfSystemsTests : IDisposable
         Assert.Equal(0, AllocationGate.SmallestWindow(Window));
     }
 
-    private sealed class Taker : Node
+    private sealed class Taker : IInputServer
     {
         public bool Takes = true;
         public InputEvent? Pushes;
+        public required SceneTree Tree;
 
-        protected override void OnUnhandledInput(InputEvent inputEvent)
+        public bool HandleInput(InputEvent inputEvent)
         {
-            if (Takes)
-                GetViewport()!.SetInputAsHandled();
             if (Pushes is not { } next)
-                return;
+                return Takes;
             Pushes = null;
-            Tree!.PushInput(next);
+            Tree.PushInput(next);
+            return Takes;
+        }
+
+        public void Dispose()
+        {
         }
     }
 }

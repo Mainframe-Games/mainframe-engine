@@ -175,7 +175,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>
     /// A camera cut (ADR 0166): forgets every view's motion history, so the next frame has no camera motion vectors and
     /// TAA starts a new history instead of blending in what the camera saw before. Call it after teleporting the camera,
-    /// before the frame renders (e.g. from <c>OnProcess</c>). Switching the tree's current camera does this by itself.
+    /// before the frame renders (e.g. from a system). Switching to another camera does this by itself.
     /// </summary>
     public void ResetTemporalHistory() => Vulkan?.Frame.ResetHistory();
 
@@ -395,7 +395,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>The shadow system if it already exists (never creates one).</summary>
     public ShadowSystem? ExistingShadows => _shadows;
 
-    /// <summary>Number of live GPU resource owners (nodes, environments) created through this server.</summary>
+    /// <summary>Number of live GPU resource owners created through this server.</summary>
     public int ResourceOwnerCount => _owners.Count;
 
     /// <summary>Mesh draw counters of the current frame (instances, culled, draw calls, binds).</summary>
@@ -408,8 +408,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     public (int Meshes, int Materials, int Textures) ResidentResources =>
         _meshes is null ? default : (_meshes.MeshCount, _meshes.MaterialCount, _meshes.TextureCount);
 
-    /// <summary>Offscreen views registered (inside a tree).</summary>
-    public IReadOnlyList<SubViewport> SubViewports => _subViewports;
+    /// <summary>The offscreen views that are drawn.</summary>
+    internal IReadOnlyList<SubViewport> SubViewports => _subViewports;
 
     /// <summary>The main view's draws of the frame (tests).</summary>
     internal MeshViewDraws MainDraws => _mainDraws;
@@ -551,7 +551,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>
     /// Texture streaming phase 1 (ADR 0302): every frame, work out the finest mip level each drawn material texture and
     /// terrain layer needs (<see cref="TextureMipRequest"/>), for the dev overlay's Textures panel. Off by default (it costs
-    /// a little CPU per drawn node); the panel turns it on while it is shown.
+    /// a little CPU per drawn mesh); the panel turns it on while it is shown.
     /// </summary>
     internal bool TextureRequests { get; set; }
 
@@ -1539,7 +1539,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     /// <summary>
-    /// Releases what nodes still hold (nodes not freed before shutdown), the offscreen views' targets, the mesh
+    /// Releases the offscreen views' targets, the mesh
     /// renderer, then the shadow system.
     /// </summary>
     public void Dispose()

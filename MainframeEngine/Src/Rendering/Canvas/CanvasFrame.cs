@@ -70,7 +70,7 @@ internal readonly record struct CanvasLightRange(uint Mask, int ZMin, int ZMax)
 /// </summary>
 public struct CanvasPass
 {
-    public SubViewport? Viewport;
+    internal SubViewport? Viewport;
 
     /// <summary>What an <see cref="Ecs.SpriteGroup"/> has, whose picture this is: a target of its own the canvas's size, drawn before the main canvas. Null for another pass.</summary>
     internal object? Group;
@@ -129,7 +129,7 @@ public sealed class CanvasFrame
     public List<CanvasPass> Passes => _passes;
 
     /// <summary>Starts a pass: batches appended until <see cref="EndPass"/> draw into it (and never merge across passes).</summary>
-    public void BeginPass(SubViewport? viewport, Vector2 size, Vector4? clearColor)
+    internal void BeginPass(SubViewport? viewport, Vector2 size, Vector4? clearColor)
     {
         _passStart = _batches.Count;
         _passes.Add(new CanvasPass { Viewport = viewport, FirstBatch = _passStart, Size = size, ClearColor = clearColor, PostSplit = -1 });

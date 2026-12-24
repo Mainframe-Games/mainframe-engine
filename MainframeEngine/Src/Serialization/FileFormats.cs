@@ -204,7 +204,7 @@ public static class FileFormats
     public static bool UpgradeTypes(JsonObject root, ICollection<TypeUpgrade>? log = null) => UpgradeTypes(root, TypeRegistry.Get, log);
 
     /// <summary>As the other, with the types that <paramref name="types"/> knows: the upgrade tool has the node types of 1.x.</summary>
-    internal static bool UpgradeTypes(JsonObject root, Func<string, NodeTypeInfo?> types, ICollection<TypeUpgrade>? log)
+    internal static bool UpgradeTypes(JsonObject root, Func<string, ResourceTypeInfo?> types, ICollection<TypeUpgrade>? log)
     {
         ArgumentNullException.ThrowIfNull(root);
         var changed = false;
@@ -347,7 +347,7 @@ public static class FileFormats
         settings["shading"] ??= "blinnPhong";
     }
 
-    private static bool UpgradeEntry(JsonObject? entry, Func<string, NodeTypeInfo?> types, ICollection<TypeUpgrade>? log)
+    private static bool UpgradeEntry(JsonObject? entry, Func<string, ResourceTypeInfo?> types, ICollection<TypeUpgrade>? log)
     {
         if (entry?["type"] is not JsonValue typeValue || !typeValue.TryGetValue<string>(out var type) || types(type) is not { } info)
             return false;

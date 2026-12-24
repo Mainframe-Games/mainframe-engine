@@ -36,7 +36,7 @@ internal static class CodeReload
                 continue;
             result = Delegate.Remove(result, handler);
             Log.Warning($"[GameAssembly] Removed a {eventName} handler of unloaded game code " +
-                        $"({handler.Method.DeclaringType?.FullName}.{handler.Method.Name}); unsubscribe when the node leaves the tree.");
+                        $"({handler.Method.DeclaringType?.FullName}.{handler.Method.Name}); unsubscribe when the scene ends.");
         }
 
         return (TDelegate?)result;

@@ -3,9 +3,9 @@
 ## Purpose
 
 Mainframe Engine is a C# (.NET 11) game engine built on Vulkan 1.2 through Silk.NET. It is a
-learning-oriented engine with a Godot-style scene model: a game is a project (`project.mfproj`) whose node library
-`GameHost` runs (or, for the editor and tests, an `Engine` subclass), with nodes in the engine-owned `SceneTree`,
-usually loaded from a scene file. The engine provides windowing, a Vulkan renderer, the node tree with servers behind
+learning-oriented engine built on an [ECS](ecs.md): a game is a project (`project.mfproj`) of components and systems that
+`GameHost` runs (or, for the editor and tests, an `Engine` subclass), with its entities in the world of the engine's `SceneTree`,
+usually loaded from a scene file. The engine provides windowing, a Vulkan renderer, the ECS with servers behind
 it, scene/resource files, materials and model import, lighting, cascaded shadows, skies, Spine skeletal animation,
 RmlUi game UI, physics, audio, replication, localization and an RmlUi developer overlay (F12); the
 [editor](https://github.com/Mainframe-Games/mainframe-editor), in its own repository, is built on the same engine and UI stack.
@@ -17,12 +17,12 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | Project | Kind | Role |
 |---|---|---|
 | [`MainframeEngine`](../../MainframeEngine/MainframeEngine.csproj) | class library | The engine. Ships `Assets/**` (compiled `.spv` shaders, assets) to dependants' output; shaders compile during the build (`build/Shaders.targets`). |
-| [`MainframeEngine.Generators`](../../MainframeEngine.Generators/MainframeEngine.Generators.csproj) | Roslyn source generator (netstandard2.0, referenced as an analyzer) | Registers every node/resource type's `[Export]` properties and `[Signal]` events. See [Scene serialization](../assets/scene-serialization.md#source-generator). |
+| [`MainframeEngine.Generators`](../../MainframeEngine.Generators/MainframeEngine.Generators.csproj) | Roslyn source generator (netstandard2.0, referenced as an analyzer) | Registers components, systems and the `[Export]` properties of resource types. See [Scene serialization](../assets/scene-serialization.md#source-generator). |
 | [`MainframeEngine.L10n`](../../Tools/MainframeEngine.L10n/MainframeEngine.L10n.csproj) (`mf-l10n`) | exe (build tool) | Localization tooling: RML/scene extraction, `.po` update, pseudo-locale, `.po` → `.mo` compiler run by `build/Localization.targets`. See [Localization](../localization/localization.md). |
 | [`Examples/Demo`](../../Examples/Demo/) | game project (own solution, not in `MainframeEngine.slnx`) | The Demo: a `GameHost` game with one scene per engine feature. See [Demo](../tools/demo.md). |
 | [`mainframe-engine-showcase`](https://github.com/Mainframe-Games/mainframe-engine-showcase) | separate repository (the engine as a submodule) | The Forest and Neon showcases, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). |
 | [`mainframe-editor`](https://github.com/Mainframe-Games/mainframe-editor) | separate repository (the engine as a submodule) | The editor and its video library, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). It loads game projects' assemblies into collectible contexts and plays them in separate processes over the [editor link](project-and-gamehost.md). |
-| [`Templates/MainframeEngine.Templates`](../../Templates/MainframeEngine.Templates/) | `dotnet new` template package (not in the solution) | `mfgame`: a game's node library + `GameHost` desktop project + `project.mfproj`. See [Projects & GameHost](project-and-gamehost.md). |
+| [`Templates/MainframeEngine.Templates`](../../Templates/MainframeEngine.Templates/) | `dotnet new` template package (not in the solution) | `mfgame`: a game's library of components and systems + `GameHost` desktop project + `project.mfproj`. See [Projects & GameHost](project-and-gamehost.md). |
 | `Tests/*` | xUnit v3 test projects, render-test host, BenchmarkDotNet | See [Testing](../tools/testing.md). |
 | `Plugins/Spine/spine-csharp` | class library (git submodule) | Spine C# runtime. Vendored — do not modify. |
 
@@ -31,27 +31,26 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | Folder | Contents | Doc |
 |---|---|---|
 | `Core/` | `Engine`, `EngineOptions`, `GameTime`, `FPSCounter`, `ExitCode`, `RenderingBackend` | [Engine lifecycle](engine-lifecycle.md) |
-| `Scene/` | `Node`, `SceneTree`, `SceneViewport`, `World3D`, `Node3D`/`Node2D`, `Transform3D`/`Transform2D`, `NodePath`, `NodeId`; `Input/` | [Scene graph & nodes](scene-graph-and-nodes.md) |
-| `Scene/SubViewport.cs` | `SubViewport` | [Materials & meshes](../rendering/materials-and-meshes.md) |
+| `Scene/` | `SceneTree`, `SceneViewport`, `World3D`, `SceneEnvironment`, `Transform3D`/`Transform2D`, `NodePath`; `Input/`, `Sprites/`, `Tiles/`, `Terrain/`, `Water/`, `Particles/`, `Paths/` | [Scene tree](scene-graph-and-nodes.md) |
 | `Rendering/Resources/` | `Mesh`/`ArrayMesh`/`MeshSurface`, primitive meshes, `StandardMaterial3D`, `Texture2D` | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Rendering/Meshes/` | `MeshRenderer` (batching), `PipelineStateCache`, `DrawList`, `Aabb`/`Frustum`, picking, sub-viewport compositor | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Resources/Import/` | `AssetImporters`, `TextureImporter`, `ModelImporter` (Assimp) | [Asset pipeline](../assets/asset-pipeline.md) |
-| `Servers/` | `IServer`, `ServerRegistry`, `RenderServer` | [Scene graph & nodes](scene-graph-and-nodes.md#servers-and-render-nodes) |
+| `Servers/` | `IServer`, `ServerRegistry`, `RenderServer` | [Scene tree](scene-graph-and-nodes.md#servers-and-render-nodes) |
 | `Resources/` | `Resource`, `ResourceLoader`, `ResourceSaver`, `AssetDatabase`, `AssetUid` | [Scene serialization](../assets/scene-serialization.md) |
-| `Serialization/` | attributes, `TypeRegistry`, `NodeTypeInfo`, codecs, scene reader/writer | [Scene serialization](../assets/scene-serialization.md) |
+| `Serialization/` | attributes, `TypeRegistry`, `ResourceTypeInfo`, codecs, scene reader/writer | [Scene serialization](../assets/scene-serialization.md) |
 | `Rendering/Vulkan/` | `VulkanRenderer`, `IVulkanContext`, `VulkanLoaderBootstrap` | [Vulkan renderer](../rendering/vulkan-renderer.md) |
 | `Rendering/Shadows/` | `ShadowSystem` | [Shadow system](../rendering/shadow-system.md) |
 | `Rendering/Sky/` | `SkyEnvironment` + Procedural/Panoramic/Cubemap | [Sky](../rendering/sky.md) |
 | `Rendering/Spine/` | `SpineRenderer`, `SpineTextureLoader` | [Spine](../2d/spine.md) |
 | `Rendering/SceneGrid/` | `SceneGrid`, `SceneGrid2d`, `SceneGrid3d` | [Scene grid](../rendering/scene-grid.md) |
-| `Rendering/Camera/` | `ICamera`, `PerspectiveCamera`, `OrthographicCamera` (math; the nodes wrap them) | [Cameras & input](../input/cameras-and-input.md) |
+| `Rendering/Camera/` | `ICamera`, `PerspectiveCamera`, `OrthographicCamera` (math; `CameraView` and `CameraProjection` are the components) | [Cameras & input](../input/cameras-and-input.md) |
 | `Rendering/Gizmos/`, `Debugging/DevOverlay/` | `GizmoDrawList`, `GizmoIconAtlas`; `ScreenGizmoBatch`, `LightGizmos`, `AxisGizmo`, `DevOverlay` | [Gizmos](../rendering/gizmos.md), [Developer overlay](../tools/dev-overlay.md) |
 | `Debugging/`, `Utils/` | `Log` and its sinks | [Project & GameHost](project-and-gamehost.md#log-routing) |
 | `Lighting/` | `LightEnvironment`, `Light` + Directional/Point/Spot | [Lighting](../rendering/lighting.md) |
 | `Networking/` | `MultiplayerApi` (replication, messages as events), messages, transports (ENet, loopback, simulated), `PeerId`, `NetBuffer*` | [Networking](../networking/networking.md) |
-| `Physics/` | `PhysicsServer3D` (Jolt), `PhysicsServer2D` (Box2D.NET), body/area/shape nodes, queries, `DebugLines` | [Physics](../physics/physics.md) |
+| `Physics/` | `PhysicsServer3D` (Jolt), `PhysicsServer2D` (Box2D.NET), components for bodies, shapes, joints and characters, queries, `DebugLines` | [Physics](../physics/physics.md) |
 | `Navigation/` | `AStarGrid2D` (A*, JPS), `AStar2D`/`AStar3D`, `NavigationServer2D` and maps, `WalkableGrid2D` and the other ground, `GroundBaker`, `PathAgent2D` | [Navigation](../navigation/navigation.md) |
-| `Audio/` | `AudioServer` (SoundFlow), buses, audio nodes, streams, decoders | [Audio](../audio/audio.md) |
+| `Audio/` | `AudioServer` (SoundFlow), buses, components for sounds and music, streams, decoders | [Audio](../audio/audio.md) |
 | `Recording/` | `GameRecorder` (`SceneTree.Recorder`), ffmpeg child-process backend, `.mfcap.json` sidecar | [Recording](../tools/recording.md) |
 | `UI/` | `Rml/` binding over `mfrmlui`, `VulkanUiRenderer`, `UiServer`, `UiPage` | [Game UI](../ui/game-ui.md) |
 | `Project/`, `EditorLink/` | `ProjectSettings`, `GameHost`/`GameSession`, `InputMap`, `GameAssemblyLoader`; the game ↔ editor protocol | [Projects & GameHost](project-and-gamehost.md) |
@@ -73,8 +72,8 @@ updates its entry here.
   `PackKeys`; the project's `packKey`, format 6; `docs/assets/asset-pipeline.md#packs`, ADRs 0240, 0247)
 - `MainframeEngine/Src/Math/` — 2D value types from GodotSharp (MIT): `Mathf`, `Vector2I`, `Rect2I`, `Color`/`Colors`, Godot's
   `Vector2` members as extensions on `System.Numerics.Vector2` (the one 2D vector). See `docs/math/math.md`
-- `MainframeEngine/Src/Scene/` — Godot-style node tree: `Node`, `SceneTree`, `Node3D`/`Node2D`, transforms, `NodePath`,
-  the 2D nodes (`Nodes2D/`), input events
+- `MainframeEngine/Src/Scene/` — `SceneTree` (the frame: `docs/engine/scene-graph-and-nodes.md`), `SceneViewport`, `World3D`, transforms, `NodePath`,
+  input events, and what entities show in 2D and 3D (sprites, tiles, paths, terrain, water, particles)
 - Render world (#361, ADR 0325, `docs/rendering/render-world.md`): `Rendering/Meshes/RenderWorld.cs`, one row per
   mesh of a `World3D` with its model matrix, bounds and ranges in columns; `MeshRenderer.Extract` reads only what changed; `RenderWorld.Areas.cs`/`.Chunks.cs`
   (#441, ADR 0331) keep neighbours in the same chunks (blocks of 512 m, cells of 64 m) and what a chunk shares, so culling skips whole chunks; `RenderCulling.cs` (#362, ADR 0326) culls the
@@ -87,13 +86,12 @@ updates its entry here.
   game's world into the render world, on the workers), `MeshRenderer.Entities.cs` (`EntityLook`: mesh and materials that entities share), `EntityMultiMeshes.cs` (`MultiMeshInstance`, ADR 0368), `FacesCamera` (billboards, posed per view in `MeshRenderer.Entities.cs`)
 - A game of systems (#374, ADR 0351, `docs/rendering/camera-and-environment-of-entities.md`): `Rendering/Camera/` (`CameraView`, `CameraProjection`; engine code asks `SceneViewport.ViewCamera`),
   `Scene/SceneEnvironment.cs` (a world resource with the sky, fog, wind and effects; the renderer reads `World3D.ActiveEnvironment`), `Project/GameSetup.cs` (`GameHost.Run(args, setup, …)`, `GameExit`)
-- Views into a texture (ADR 0399, `docs/rendering/camera-and-environment-of-entities.md#views-into-a-texture`): `Rendering/Camera/OffscreenView.cs` (`OffscreenView`, `RendersTo`), `OffscreenViews.cs` (a `SubViewport` outside of the
-  tree for each; a world of its own is worked out there too, so what the tree does each frame to show its world must be done in `Studio` as well)
+- Views into a texture (ADR 0399, `docs/rendering/camera-and-environment-of-entities.md#views-into-a-texture`): `Rendering/Camera/OffscreenView.cs` (`OffscreenView`, `RendersTo`), `OffscreenViews.cs` (an internal `SubViewport` for each; a world of its own is worked out there too, so what the tree does each frame to show its world must be done in `Studio` as well)
 - Lights, decals and probes of entities (#371, ADR 0340, `docs/rendering/lights-of-entities.md`): `Lighting/Entities/` (`OmniLightSource`, `SpotLightSource`,
   `DirectionalLightSource`, `ReflectionProbe`, `LightProbes`; `EntityLighting` gathers all once a frame), `Rendering/Meshes/EntityDecals.cs`
   (`DecalProjector` + `DecalSettings`); `LightProbeBake` and the world resource `LightProbeBakes` (ADR 0397), on `Lighting/Probes/ProbeBaking.cs`; `DayCycle` (ADR 0390; `DayCycles` moves its lights before `PostUpdate`)
 - Render origin (#440, ADR 0323, `docs/rendering/render-origin.md`): `Rendering/RenderOrigin.cs`; whatever is written for a shader
-  is relative to `World3D.RenderOrigin` (`FrameContext.Origin`), CPU code stays in node coordinates;
+  is relative to `World3D.RenderOrigin` (`FrameContext.Origin`), CPU code stays in world coordinates;
   shader patterns fixed to the world put it back (`originToWorld`, `renderOriginUv` in `include/frame.slang`); `RENDER_ORIGIN=1024,-2048` runs any render test
   with one. Game surface shaders and compute passes keep world coordinates: `SurfaceShaderCompiler` and
   `Mesh/InstancesRelative.vk.comp` convert
@@ -111,23 +109,23 @@ updates its entry here.
   on the physical sky (ADR 0297: `Rendering/Sky/CloudField.cs`, `Assets/Shaders/include/clouds.slang`, the baked field at set 0 binding 12,
   `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/rendering/clouds.md`)
 - Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, the CPU
-  target of both nodes (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
-  `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`; `ParticleEffect3D` + `ParticleEmitter3D`, run by `ParticleEmitters`:
+  target of both (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
+  `ParticleEmitterDriver`, the clock and target switch both share; `ParticleSimulationTarget`, `ParticleState`; `ParticleEffect3D` + `ParticleEmitter3D`, run by `ParticleEmitters`:
   particles of entities, #370, ADR 0339; `ParticleEffect2D` + `ParticleEmitter2D` on the canvas, run by `ParticleEmitters2D`, ADR 0365; `ParticleQuads`),
   `Scene/Particles/ParticleEmitter3D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
   own pipelines, not `MeshRenderer`; `ParticleSimulator`: the GPU target's compute kernels
   `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/`ParticleSort` (bitonic) with `include/particles.slang`,
   GPU `EmitParticle`, and indirect draws; 2D draws in the canvas, `Canvas/CanvasParticle.vk.vert`, one
   `vkCmdDrawIndirect` per emitter); see `docs/rendering/particles-3d.md`
-- Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`PathMotion`, `CurveTerrainFit`) over `Resources/Curve3D.cs`
+- Paths (ADRs 0215, 0242, 0243): `Scene/Paths/` (`PathMotion`, `CurveTerrainFit`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
   `Resources/CurveBaker.cs`; followers in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are kinematic bodies that a `Character3D`/`2D` rides; see
   `docs/navigation/paths.md`
-- Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain itself, and `Entities/Terrains.cs`, which shows it for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
+- Terrain (`docs/worlds/terrain.md`): `Scene/Terrain/` (`TerrainGround`, the terrain itself, and `Entities/Terrains.cs`, which shows it for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
   materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
 - Trees of entities (ADR 0396, `docs/worlds/procedural-trees.md#trees-of-entities`): `Src/Trees/Entities/` (`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`), on `Src/Trees/TreeStand.cs`;
   `SurfaceMaterials` is a material per surface behind one handle, `MultiMesh.Range` who sees a batch, `Physics/3D/CompoundShape3D.cs` several shapes in one collider
-- Water (G8c, ADR 0395, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`RiverWater` with its builder, `RiverChannel` for carving, `WaterQueries`;
+- Water (G8c, ADR 0395, `docs/worlds/water.md`): `Scene/Water/` (`RiverWater` with its builder, `RiverChannel` for carving, `WaterQueries`;
   `OceanSurface`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298; `SprayMesh`), its `Entities/` (`River`, `Ocean`, `SprayCards`; `Rivers`),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
   with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
@@ -148,7 +146,7 @@ updates its entry here.
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
   `LocalTransform`, `GlobalTransform`, their `…2D` twins, `Parent`, `WorldCell`/`WorldPosition` (64 m cells, ADR 0323); `World.Hierarchy`, the breadth-first index derived from `Parent`;
   `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
-  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (a timer); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
+  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`); `Timers/Countdown.cs` (a timer); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`; the tag `WithScene`: spawned beside a scene and despawned with it), `EntitySceneReader`,
   `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
   models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `EntityScene.FromModel`, ADR 0357) and stay references in files (`SceneInstance`)
@@ -172,7 +170,7 @@ updates its entry here.
   in canonical terms), `PoseEditScript` + `PoseScriptParser.ParseEdit`, `PoseEditor` (edits on top of the keys), `TrackKeys`; G1.15: `AnimationChecks` (ground, foot slide, range, flips,
   spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances)); `Procedural/` (G1g.1:
   `GaitStyle` (built-ins `walk`, `run`, `sneak`, `limp` in code), `GaitCore` (phase clock, foot timing, landing
-  prediction; structs), `LocomotionRecorder` (node output → clip for the checks and `mfe anim gait`); G1g.2: `Inertializer` (switches); stairs through `GaitStyle.StepHeight` and
+  prediction; structs), `LocomotionRecorder` (an entity's motion → clip for the checks and `mfe anim gait`); G1g.2: `Inertializer` (switches); stairs through `GaitStyle.StepHeight` and
   `Character3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `WalkerCore` (the walker itself, in the world through a `WalkerHost`, ADR 0359); `WalkerBatch` (G1g.2d: all walkers updated
   together: the feet (on Jolt, ADR 0345), then the pose maths and the skeletons' writes (ADR 0333), one job each; the camera for the levels of detail);
   G1g.3: `Balance` (capture point, support), `GetUpMotion` (canonical get-up from face up or down)); `Matching/` (G1g.4a:
@@ -181,7 +179,7 @@ updates its entry here.
   `WalkerSettings.Database`, playback in `Procedural/WalkerCore.Matching.cs`); `Import/` (G1g.4d:
   `BvhFile`, `BvhImport`: retarget onto any rig, 100STYLE's XSens map; `mfe anim bvh`, BVH in `mfe anim motiondb build`) with
   `HumanoidRig` over a skeleton's bones or a robot's `WalkerJoint`s (`RigJoints`);
-  `Scene/Nodes3D/Skin.cs`; compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
+  `Animation/Skin.cs`; compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
   glTF/FBX import (ADR 0208). See `docs/animation/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;
@@ -219,8 +217,8 @@ updates its entry here.
 - `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
   (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, loader and saver, `AssetDatabase`;
-  `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
-- `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)
+  the `[Export]` attribute, `TypeRegistry`, JSON scene format
+- `MainframeEngine.Generators/` — Roslyn source generator for components, systems and resource types (referenced as an analyzer)
 - `MainframeEngine.Steamworks/` — the only code that touches Facepunch.Steamworks: `Src/` built twice under one assembly
   name (`Win64/`, `Posix/`, against Facepunch's two builds), copied to `<output>/steamworks/{win64,posix}/`
 - `MainframeEngine/Src/Rendering/` — Vulkan renderer, meshes/materials/textures, camera math, sky, shadows, scene grids,
@@ -243,8 +241,8 @@ updates its entry here.
 - Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs`; walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
 - Spine of entities (ADR 0370, `docs/2d/spine.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (of the figures of an export), `SpineCanvas.cs` (triangles on the 2D canvas), `SpineFolder.cs`, `SpineSkeletonDataResource.cs`
 - 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the `CanvasFrame`; `SpriteAnimator`,
-  with `SpriteClock`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, a resource (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D`)
-- Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`, `DevOverlayDocument`), run by `Scene/SceneTree.Overlays.cs`
+  with `SpriteClock`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, a resource (`Scene/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D`)
+- Screens of the engine (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`, `DevOverlayDocument`), run by `Scene/SceneTree.Overlays.cs`
 - UI of entities (ADR 0360, `docs/ui/ui-of-entities.md`): `UI/Entities/` (`UiPage`, `UiPages` + `UiValues`, `UiAction`), shown by `SceneTree.Tick` before the frame servers;
   `UiScreen` and `UiView` are its layer and its document; `GamePause` (`Project/GameSetup.cs`);
   in the world (ADR 0361): `UiMarker` + `MarkerBoard` (`MarkerRows`), `UiPanel` (`PanelHost`); `Rendering/Text/` `TextLabel`, `LabelStyle`, `LabelTexts` (`LabelRun`; `docs/ui/labels-of-entities.md`)
@@ -279,7 +277,7 @@ updates its entry here.
   `MainframeEngine.Generators/UnseededRandomAnalyzer.cs` (MF2001)
 - `MainframeEngine/Src/Project/` — `ProjectSettings` (`project.mfproj`), `UserSettings` (`settings.json`), `GameHost`/`GameSession`, `GameAssemblyLoader`
   (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 7: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
-- `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`, no nodes), the `MainframeEngine.Templates` NuGet package
+- `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`), the `MainframeEngine.Templates` NuGet package
   (the editor ships a copy too; defaults to the `MainframeEngine` package of its own version, `--engine-source project`
   for a checkout; `build/template-smoke.sh`)
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
@@ -294,7 +292,7 @@ updates its entry here.
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
   submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
 - `Tools/MainframeEngine.Upgrade/` — scenes of 1.x (ADR 0403, `docs/assets/entity-scenes.md#from-nodes`): the node types as data without behaviour (`Nodes/`; `NodeTypes` reads them by reflection), `NodeScene` (formats 1 and 2, models),
-  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`; tests that compare live nodes with entities go through `NodeTwins` (`Tests/MainframeEngine.Tests/TestAssets`)
+  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
   authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/animation/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
   G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx;
@@ -362,14 +360,13 @@ flowchart LR
 
 ## Design principles in the current code
 
-- **Games are node libraries.** A game project's code is node types; `GameHost` runs it from `project.mfproj` (no
+- **Games are libraries of components and systems.** `GameHost` runs a game from its setup and `project.mfproj` (no
   `Engine` subclass). An `Engine` subclass is still supported (the editor, the render-test host); its three legacy hooks
   (`OnUpdate`, `OnShadowPass`, `OnRenderMainPass`) are optional.
-- **The engine owns the scene.** A `SceneTree` (Godot model) runs lifecycle, physics/process, deferred
-  calls, transform sync and input for every node; behaviour is C# node subclasses. Scenes are data
-  (`.mfscene`) loaded through `ResourceLoader`; node properties are discovered by a source generator, not
-  reflection.
-- **Nodes are front-ends to servers.** Nodes hold editable state; servers (`RenderServer`, the physics servers
+- **The engine owns the scene.** A `SceneTree` has the world and runs its schedules, physics, scene changes, deferred
+  calls and input once a frame; behaviour is systems. Scenes are data (`.mfscene`) loaded through `ResourceLoader`;
+  components and properties are discovered by a source generator, not reflection.
+- **Components are front-ends to servers.** Components hold editable state; servers (`RenderServer`, the physics servers
   `PhysicsServer3D`/`PhysicsServer2D` (M6), `NavigationServer2D` (G3a), `AudioServer` (M7), `UiServer` (M8)) hold GPU, simulation, audio and native
   objects and are reached through `SceneTree.Servers`. Physics library calls (Jolt, Box2D.NET) never leave the
   physics spaces ([Physics](../physics/physics.md)).
@@ -378,21 +375,20 @@ flowchart LR
 - **Shared GPU state.** Meshes are batched by the render server with pipelines from a state-hash
   `PipelineStateCache`, shared per-frame descriptor sets (set 0/1) and memory from the in-house `GpuAllocator`
   ([GPU resources](../rendering/gpu-resources.md), [Materials & meshes](../rendering/materials-and-meshes.md)); the sky, grid and Spine
-  renderers keep their own pipelines, created through the render server when their node enters the tree.
+  renderers keep their own pipelines, created through the render server when they are first needed.
 - **Per-frame-slot resources.** Uniform buffers, dynamic vertex buffers and their descriptor sets are
   indexed by `IVulkanContext.FrameSlot` (`MaxFramesInFlight = 2`), never by swapchain image, so they
   survive swapchain image-count changes (see [Vulkan renderer](../rendering/vulkan-renderer.md#per-frame-slot-resources)).
-- **No static service locators for nodes.** The old `Node.Initialize(renderer, shadowSystem)` globals are
-  gone; per-world state lives in `World3D`, so the editor can render several worlds.
+- **No static service locators.** Per-world state lives in `World3D` and in the resources of the ECS world, so the editor can render several worlds.
 
 ## Ownership & disposal
 
 | Object | Created by | Disposed by |
 |---|---|---|
 | Window | `Engine` ctor | `Engine.Dispose` |
-| `SceneTree` (root viewport, `World3D` with its `LightEnvironment`) | `Engine` ctor | `Engine.OnClose` (`Tree.Shutdown()` frees every node) |
+| `SceneTree` (root viewport, `World3D` with its `LightEnvironment`) | `Engine` ctor | `Engine.OnClose` (`Tree.Shutdown()` ends the world) |
 | Input context, `VulkanRenderer`, servers (`RenderServer` → `ShadowSystem`, `DebugLinesRenderer`; `PhysicsServer3D/2D` → one space per world) | `Engine.OnLoad` | `Engine.OnClose` (servers after the tree, before the renderer) |
-| Nodes and their GPU objects (shapes, Spine, sky, grid) | the game (GPU objects: the render server on enter) | `Free`/`QueueFree`, else the tree shutdown; orphans by the render server |
+| Entities and their GPU objects (meshes, Spine, sky, grid) | the game (GPU objects: the render server when they are first drawn) | `Despawn` or the end of their scene, else the tree shutdown; orphans by the render server |
 | Loaded resources (`EntityScene`, `.mfres`) | `ResourceLoader.Load` | last `Release()`, else `ResourceLoader.ClearCache()` in `Engine.OnClose` |
 
 ## Related docs

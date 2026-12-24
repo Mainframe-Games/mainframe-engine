@@ -1,10 +1,8 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// A path to a node, as in Godot. Relative paths start from the node they are resolved on
-/// (<c>"Camera"</c>, <c>"../Player/Camera"</c>, <c>"."</c>); absolute paths start at the tree root
-/// (<c>"/root/Main"</c>). A segment <c>%Name</c> looks up a scene-unique node
-/// (<see cref="Node.UniqueNameInOwner"/>). Resolution (<see cref="Node.GetNode{T}"/>) does not allocate.
+/// A path to something by the names on the way to it, as in Godot: what a track of an <see cref="Animation"/> animates
+/// (<c>"Door/Hinge:rotation"</c>, <c>"%Skeleton:Hips"</c>). A clip that plays on an entity finds the entity with it.
 /// </summary>
 public readonly struct NodePath : IEquatable<NodePath>
 {
@@ -24,7 +22,7 @@ public readonly struct NodePath : IEquatable<NodePath>
 
     public bool IsAbsolute => _path is { Length: > 0 } p && p[0] == '/';
 
-    /// <summary>The path's node names (allocates; for tooling, not per-frame lookups).</summary>
+    /// <summary>The names in it (allocates; for tooling, not per-frame lookups).</summary>
     public string[] GetNames() => Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
 
     public static implicit operator NodePath(string path) => new(path);

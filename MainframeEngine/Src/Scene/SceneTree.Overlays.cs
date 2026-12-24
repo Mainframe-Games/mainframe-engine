@@ -1,6 +1,6 @@
 namespace MainframeEngine;
 
-/// <content>What the engine shows over the game without nodes (<see cref="UiOverlay"/>).</content>
+/// <content>What the engine shows over the game (<see cref="UiOverlay"/>).</content>
 public sealed partial class SceneTree
 {
     private UiOverlay[] _overlays = []; // replaced and never changed, since one may open or close another

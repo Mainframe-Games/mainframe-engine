@@ -69,11 +69,6 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "CameraBenchmarks.Node3DModelMatrix",
-      "MeanNs": 10.143,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "CellCullBenchmarks.Cull100k",
       "MeanNs": 77005.615,
       "AllocatedBytes": 0
@@ -604,24 +599,9 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "SceneTreeBenchmarks.GetNodePathLookup",
-      "MeanNs": 34.089,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "SceneTreeBenchmarks.ProcessTick10k",
-      "MeanNs": 53938.771,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "SceneTreeBenchmarks.SceneSaveLoadRoundTrip1k",
       "MeanNs": 2681882.586,
       "AllocatedBytes": 4047307
-    },
-    {
-      "Name": "SceneTreeBenchmarks.TransformPropagationDirtySubtree10k",
-      "MeanNs": 94341.452,
-      "AllocatedBytes": 0
     },
     {
       "Name": "ShadowSetupBenchmarks.PackAtlasElevenTiles",

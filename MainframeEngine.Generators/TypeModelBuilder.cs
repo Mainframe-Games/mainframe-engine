@@ -8,22 +8,18 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace MainframeEngine.Generators;
 
-/// <summary>Turns a class declaration into a <see cref="TypeModel"/> when it is a node or resource type.</summary>
+/// <summary>Turns a class declaration into a <see cref="TypeModel"/> when it is a resource type.</summary>
 internal static class TypeModelBuilder
 {
-    public const string NodeType = "MainframeEngine.Node";
     public const string ResourceType = "MainframeEngine.Resource";
     private const string ExportAttribute = "MainframeEngine.ExportAttribute";
     private const string ExportGroupAttribute = "MainframeEngine.ExportGroupAttribute";
-    private const string SignalAttribute = "MainframeEngine.SignalAttribute";
-    private const string ToolAttribute = "MainframeEngine.ToolAttribute";
     private const string EditorIconAttribute = "MainframeEngine.EditorIconAttribute";
     internal const string TypeNameAttribute = "MainframeEngine.TypeNameAttribute";
     internal const string SerializedVersionAttribute = "MainframeEngine.SerializedVersionAttribute";
     internal const string SerializedMigrationAttribute = "MainframeEngine.SerializedMigrationAttribute";
     private const string PropertyBagType = "MainframeEngine.Serialization.PropertyBag";
     internal const string ReplicatedAttribute = "MainframeEngine.ReplicatedAttribute";
-    private const string AnimationMethodAttribute = "MainframeEngine.AnimationMethodAttribute";
     private const string TransferableInterface = "MainframeEngine.Networking.INetworkTransferable";
 
     /// <summary>Most <c>[Replicated]</c> members one type may declare (one bit each in a 64-bit change mask).</summary>
@@ -46,12 +42,12 @@ internal static class TypeModelBuilder
     ];
 
     /// <summary>
-    /// Cheap syntactic filter: classes that could derive from Node/Resource (or be them). Every part of a partial
+    /// Cheap syntactic filter: classes that could derive from Resource (or be it). Every part of a partial
     /// class qualifies, because only one part needs the base list and the type is built from its first part.
     /// </summary>
     public static bool IsCandidate(SyntaxNode node) =>
         node is ClassDeclarationSyntax c
-        && (c.BaseList is not null || c.Modifiers.Any(SyntaxKind.PartialKeyword) || c.Identifier.Text is "Node" or "Resource");
+        && (c.BaseList is not null || c.Modifiers.Any(SyntaxKind.PartialKeyword) || c.Identifier.Text is "Resource");
 
     public static TypeModel? Build(GeneratorSyntaxContext context, CancellationToken ct)
     {
@@ -64,33 +60,28 @@ internal static class TypeModelBuilder
         if (first is not null && (first.SyntaxTree != declaration.SyntaxTree || first.Span != declaration.Span))
             return null;
 
-        var kind = Classify(type);
-        if (kind is null || type.IsStatic || IsGenericOrInGeneric(type) || type.IsFileLocal)
+        if (!IsResource(type) || type.IsStatic || IsGenericOrInGeneric(type) || type.IsFileLocal)
             return null;
 
-        return Build(type, kind.Value, ct);
+        return Build(type, ct);
     }
 
-    internal static TypeModel? Build(INamedTypeSymbol type, RegisteredKind kind, CancellationToken ct)
+    internal static TypeModel? Build(INamedTypeSymbol type, CancellationToken ct)
     {
         var diagnostics = new List<DiagnosticInfo>();
         var members = OrderedMembers(type);
-        var hasAnnotatedMembers = members.Any(m => HasAttribute(m, ExportAttribute) || HasAttribute(m, SignalAttribute)
-                                                   || HasAttribute(m, AnimationMethodAttribute));
 
         if (!IsAccessibleFromAssembly(type))
         {
-            if (!hasAnnotatedMembers)
+            if (!members.Any(m => GetAttribute(m, ExportAttribute) is not null))
                 return null;
             diagnostics.Add(new DiagnosticInfo(Diagnostics.TypeNotAccessible.Id, LocationInfo.From(type.Locations.FirstOrDefault()),
                 type.ToDisplayString(), ""));
-            return Empty(type, kind, diagnostics);
+            return Empty(type, diagnostics);
         }
 
         var exports = new List<ExportModel>();
-        var signals = new List<SignalModel>();
         var migrations = new List<MigrationModel>();
-        var animationMethods = new List<AnimationMethodModel>();
         string? group = null;
 
         foreach (var member in members)
@@ -99,21 +90,10 @@ internal static class TypeModelBuilder
             if (GetAttribute(member, ExportGroupAttribute) is { } groupAttribute)
                 group = groupAttribute.ConstructorArguments.FirstOrDefault().Value as string is { Length: > 0 } g ? g : null;
 
-            if (member is IMethodSymbol animated && HasAttribute(animated, AnimationMethodAttribute))
-            {
-                if (BuildAnimationMethod(animated, diagnostics) is { } model)
-                    animationMethods.Add(model);
-            }
-
             if (GetAttribute(member, ExportAttribute) is { } export)
             {
                 if (BuildExport(member, export, group, diagnostics, ct) is { } model)
                     exports.Add(model);
-            }
-            else if (member is IEventSymbol evt && HasAttribute(evt, SignalAttribute))
-            {
-                if (BuildSignal(evt, diagnostics) is { } model)
-                    signals.Add(model);
             }
             else if (member is IMethodSymbol method && GetAttribute(method, SerializedMigrationAttribute) is { } migration)
             {
@@ -126,18 +106,13 @@ internal static class TypeModelBuilder
             FullName: type.ToDisplayString(TypeFormat),
             TypeName: GetAttribute(type, TypeNameAttribute)?.ConstructorArguments.FirstOrDefault().Value as string ?? type.Name,
             BaseType: type.BaseType is { SpecialType: not SpecialType.System_Object } baseType ? baseType.ToDisplayString(TypeFormat) : null,
-            Kind: kind,
-            IsAbstract: type.IsAbstract,
             HasFactory: !type.IsAbstract && HasAccessibleParameterlessConstructor(type),
-            IsTool: HasAttribute(type, ToolAttribute),
             Version: GetAttribute(type, SerializedVersionAttribute)?.ConstructorArguments.FirstOrDefault().Value as int? ?? 1,
             Exports: EquatableArray.From(exports),
-            Signals: EquatableArray.From(signals),
             Migrations: EquatableArray.From(migrations),
             Location: LocationInfo.From(type.Locations.FirstOrDefault()),
             Diagnostics: EquatableArray.From(diagnostics))
         {
-            AnimationMethods = EquatableArray.From(animationMethods),
             Icon = IconName(type),
             IconFamily = GetAttribute(type, EditorIconAttribute) is { } icon
                 ? icon.NamedArguments.FirstOrDefault(a => a.Key == "Family").Value.Value is int family ? family : 0
@@ -151,23 +126,20 @@ internal static class TypeModelBuilder
         GetAttribute(symbol, EditorIconAttribute)?.ConstructorArguments.FirstOrDefault().Value as string is { Length: > 0 } name ? name : null;
 
     // Inaccessible types are reported, never registered (see RegistrationEmitter).
-    private static TypeModel Empty(INamedTypeSymbol type, RegisteredKind kind, List<DiagnosticInfo> diagnostics) =>
-        new(type.ToDisplayString(TypeFormat), type.Name, null, kind, type.IsAbstract, false, false, 1,
-            EquatableArray<ExportModel>.Empty, EquatableArray<SignalModel>.Empty, EquatableArray<MigrationModel>.Empty,
+    private static TypeModel Empty(INamedTypeSymbol type, List<DiagnosticInfo> diagnostics) =>
+        new(type.ToDisplayString(TypeFormat), type.Name, null, false, 1,
+            EquatableArray<ExportModel>.Empty, EquatableArray<MigrationModel>.Empty,
             LocationInfo.From(type.Locations.FirstOrDefault()), EquatableArray.From(diagnostics));
 
-    internal static RegisteredKind? Classify(INamedTypeSymbol type)
+    internal static bool IsResource(INamedTypeSymbol type)
     {
         for (var t = type; t is not null; t = t.BaseType)
         {
-            var name = t.ToDisplayString();
-            if (name == NodeType)
-                return RegisteredKind.Node;
-            if (name == ResourceType)
-                return RegisteredKind.Resource;
+            if (t.ToDisplayString() == ResourceType)
+                return true;
         }
 
-        return null;
+        return false;
     }
 
     private static ExportModel? BuildExport(ISymbol member, AttributeData attribute, string? group, List<DiagnosticInfo> diagnostics,
@@ -209,9 +181,8 @@ internal static class TypeModelBuilder
             return null;
         }
 
-        string? range = null, file = null, nodeType = null, icon = IconName(member);
+        string? range = null, file = null, icon = IconName(member);
         bool directory = false, multiline = false, flags = false, translatable = false, storage = false;
-        var handle = 0;
         foreach (var named in attribute.NamedArguments)
         {
             switch (named.Key)
@@ -222,10 +193,8 @@ internal static class TypeModelBuilder
                 case "Multiline": multiline = named.Value.Value is true; break;
                 case "Storage": storage = named.Value.Value is true; break;
                 case "Flags": flags = named.Value.Value is true; break;
-                case "NodeType": nodeType = (named.Value.Value as ITypeSymbol)?.ToDisplayString(TypeFormat); break;
                 case "Translatable": translatable = named.Value.Value is true; break;
                 case "Icon" when named.Value.Value is string { Length: > 0 } name: icon = name; break;
-                case "Handle" when named.Value.Value is int hint: handle = hint; break;
             }
         }
 
@@ -235,8 +204,8 @@ internal static class TypeModelBuilder
             translatable = false;
         }
 
-        return new ExportModel(member.Name, valueType.ToDisplayString(TypeFormat), codec, range, file, directory, multiline, flags, nodeType, group,
-            translatable, icon, DocComments.SummaryOf(member, ct), handle, storage);
+        return new ExportModel(member.Name, valueType.ToDisplayString(TypeFormat), codec, range, file, directory, multiline, flags, group,
+            translatable, icon, DocComments.SummaryOf(member, ct), storage);
     }
 
     /// <summary><c>string</c>, <c>string[]</c> or <c>List&lt;string&gt;</c>: the types <c>Translatable</c> accepts.</summary>
@@ -292,25 +261,10 @@ internal static class TypeModelBuilder
         if (metadataName == "System.Collections.Generic.List<T>" && named.TypeArguments.Length == 1)
             return CodecFor(named.TypeArguments[0]) is { } element ? $"{Codecs}.ListOf({element})" : null;
 
-        if (named.TypeKind == Microsoft.CodeAnalysis.TypeKind.Class && Classify(named) == RegisteredKind.Resource)
+        if (named.TypeKind == Microsoft.CodeAnalysis.TypeKind.Class && IsResource(named))
             return $"{Codecs}.ResourceOf<{display}>()";
 
         return null;
-    }
-
-    private static SignalModel? BuildSignal(IEventSymbol evt, List<DiagnosticInfo> diagnostics)
-    {
-        var location = LocationInfo.From(evt.Locations.FirstOrDefault());
-        if (evt.IsStatic || !IsAccessible(evt) || evt.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke } delegateType)
-        {
-            diagnostics.Add(new DiagnosticInfo(Diagnostics.SignalNotAccessible.Id, location, evt.Name, ""));
-            return null;
-        }
-
-        var parameters = invoke.Parameters.Select(p => p.Type.ToDisplayString(TypeFormat)).ToImmutableArray();
-        var canForward = invoke.ReturnsVoid && invoke.Parameters.Length <= 8
-                         && invoke.Parameters.All(p => p.RefKind == RefKind.None && !p.Type.IsRefLikeType);
-        return new SignalModel(evt.Name, delegateType.ToDisplayString(TypeFormat), new EquatableArray<string>(parameters), canForward);
     }
 
     internal static ReplicatedModel? BuildReplicated(ISymbol member, AttributeData attribute, List<DiagnosticInfo> diagnostics)
@@ -360,40 +314,6 @@ internal static class TypeModelBuilder
         }
 
         return new ReplicatedModel(value, interpolate);
-    }
-
-    private static AnimationMethodModel? BuildAnimationMethod(IMethodSymbol method, List<DiagnosticInfo> diagnostics)
-    {
-        var location = LocationInfo.From(method.Locations.FirstOrDefault());
-        if (method.IsStatic || method.IsGenericMethod || !IsAccessible(method) || method.MethodKind != MethodKind.Ordinary)
-        {
-            diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidAnimationMethod.Id, location, method.Name,
-                "must be a non-static, non-generic public or internal method"));
-            return null;
-        }
-
-        var parameters = new List<AnimationParameterModel>();
-        foreach (var parameter in method.Parameters)
-        {
-            if (parameter.RefKind != RefKind.None || parameter.IsParams)
-            {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidAnimationMethod.Id, location, method.Name,
-                    $"parameter '{parameter.Name}' must be passed by value (no ref, out, in or params)"));
-                return null;
-            }
-
-            var codec = CodecFor(parameter.Type);
-            if (codec is null || codec.Contains("ResourceOf<"))
-            {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidAnimationMethod.Id, location, method.Name,
-                    $"parameter '{parameter.Name}' has type '{parameter.Type.ToDisplayString()}', which a key cannot store (use a type [Export] supports, not a resource)"));
-                return null;
-            }
-
-            parameters.Add(new AnimationParameterModel(parameter.Name, parameter.Type.ToDisplayString(TypeFormat), codec));
-        }
-
-        return new AnimationMethodModel(method.Name, EquatableArray.From(parameters));
     }
 
     private static readonly HashSet<string> BuiltInNetTypes =
@@ -510,8 +430,6 @@ internal static class TypeModelBuilder
 
     internal static AttributeData? GetAttribute(ISymbol symbol, string attributeName) =>
         symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attributeName);
-
-    private static bool HasAttribute(ISymbol symbol, string attributeName) => GetAttribute(symbol, attributeName) is not null;
 
     /// <summary>A member name usable in generated code (keywords escaped).</summary>
     public static string Identifier(string name) =>

@@ -13,7 +13,7 @@ cut from sprite sheets, and a `SpriteAnimator` plays one on the `Sprite` of its 
 
 | Type | File | Role |
 |---|---|---|
-| `SpriteSheetGrid` | `MainframeEngine/Src/Scene/Nodes2D/Sprites/SpriteSheetGrid.cs` | A uniform grid over an image: cell size, margins (top-left), separation |
+| `SpriteSheetGrid` | `MainframeEngine/Src/Scene/Sprites/SpriteSheetGrid.cs` | A uniform grid over an image: cell size, margins (top-left), separation |
 | `SpriteFrame` | `Sprites/SpriteFrames.cs` | `[SerializableValue]` record struct: texture index, region (texture pixels), relative duration |
 | `SpriteAnimation` | same | Inline resource: `Name`, `Speed` (fps, default 5), `Loop` (default on), `Textures`, `Frames` |
 | `SpriteFrames` | same | Resource (`.mfres`): `Animations` with cached, allocation-free name lookups |

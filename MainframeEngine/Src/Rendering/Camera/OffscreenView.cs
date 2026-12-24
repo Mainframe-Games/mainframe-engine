@@ -3,8 +3,8 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine
 {
     /// <summary>
-    /// A picture that the engine draws beside the window's: a minimap, the screen of a security camera, a mirror, an item for the inventory. What
-    /// <see cref="SubViewport"/> is for nodes (docs/rendering/camera-and-environment-of-entities.md#views-into-a-texture). It is drawn while an entity of the game has a
+    /// A picture that the engine draws beside the window's: a minimap, the screen of a security camera, a mirror, an item for the inventory
+    /// (docs/rendering/camera-and-environment-of-entities.md#views-into-a-texture). It is drawn while an entity of the game has a
     /// <see cref="RendersTo"/> with it, and shows either the game's world through the camera of that entity, or the <see cref="World"/> of its own through the camera in there.
     /// </summary>
     public sealed class OffscreenView : Resource

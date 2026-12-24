@@ -15,207 +15,68 @@ internal static partial class SceneSystems
         transform.Translation += drift.Velocity * time.Value.Delta;
 }
 
-/// <summary>Nodes and their entities, and schedules run by the tree (docs/engine/transforms.md#nodes).</summary>
+/// <summary>Schedules run by the tree, over the entities of its world (docs/engine/transforms.md).</summary>
 public sealed class SceneTreeEcsTests
 {
     private static readonly GameTime Frame = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
 
     [Fact]
-    public void EveryNode3DInTheTreeHasAnEntityOnceTheWorldIsUsed()
-    {
-        var tree = new SceneTree();
-        var parent = new Node3D { Position = new Vector3(1, 0, 0) };
-        var child = new Node3D { Position = new Vector3(0, 1, 0) };
-        parent.AddChild(child);
-        Assert.True(child.Entity.IsNull); // not in a tree
-        tree.Root.AddChild(parent);
-
-        var later = new Node3D();
-        _ = tree.World;
-        child.AddChild(later);
-
-        Assert.Equal(parent.Entity, tree.World.Read<Parent>(child.Entity).Value);
-        Assert.Equal(child.Entity, tree.World.Read<Parent>(later.Entity).Value);
-        Assert.False(tree.World.Has<Parent>(parent.Entity));
-        Assert.Same(child, tree.NodeOf(child.Entity));
-        Assert.Null(tree.NodeOf(tree.World.Spawn()));
-
-        var entity = later.Entity;
-        later.Free();
-        Assert.False(tree.World.IsAlive(entity));
-        Assert.Null(tree.NodeOf(entity));
-        child.Reparent(tree.Root);
-        Assert.False(tree.World.Has<Parent>(child.Entity));
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void ANodeUnderAPlainNodeHasNoParentEntity()
-    {
-        var tree = new SceneTree();
-        var top = new Node3D();
-        var plain = new Node();
-        var below = new Node3D();
-        plain.AddChild(below);
-        top.AddChild(plain);
-        tree.Root.AddChild(top);
-
-        Assert.False(tree.World.Has<Parent>(below.Entity));
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void TheGlobalTransformOfAnEntityIsExactlyItsNodes()
-    {
-        var random = new Random(5);
-        var tree = new SceneTree();
-        var nodes = new List<Node3D>();
-        for (var i = 0; i < 300; i++)
-        {
-            var node = new Node3D();
-            (i > 0 && i % 5 != 0 ? (Node)nodes[random.Next(Math.Max(0, i - 20), i)] : tree.Root).AddChild(node);
-            nodes.Add(node);
-        }
-
-        _ = tree.World;
-        for (var frame = 0; frame < 10; frame++)
-        {
-            for (var i = 0; i < 30; i++)
-            {
-                var node = nodes[random.Next(nodes.Count)];
-                node.Position = new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle());
-                node.RotationDegrees = new Vector3(random.Next(360), random.Next(360), random.Next(360));
-                node.Scale = new Vector3(0.9f + (random.NextSingle() * 0.2f));
-            }
-
-            tree.Tick(Frame);
-            foreach (var node in nodes)
-                Assert.Equal(GlobalTransform.From(node.GlobalTransform), tree.World.Read<GlobalTransform>(node.Entity));
-        }
-
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void ASystemMovesANodeAndWhatHangsFromIt()
+    public void ASystemMovesAnEntityAndWhatHangsFromIt()
     {
         var tree = new SceneTree();
         SceneSystems.AddSystems(tree.Schedules);
-        var parent = new Node3D { RotationDegrees = new Vector3(0, 90, 0) };
-        var child = new NotifyingNode3D { Position = Vector3.UnitY };
-        parent.AddChild(child);
-        tree.Root.AddChild(parent);
-        tree.World.Add(parent.Entity, new Drift { Velocity = new Vector3(60, 0, 0) });
-        var rider = tree.World.Spawn(new LocalTransform(Vector3.UnitZ), default(GlobalTransform), new Parent(child.Entity));
-        tree.Tick(Frame);
-        var notified = child.Notifications;
+        var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+        var parent = tree.World.Spawn(new LocalTransform(Vector3.Zero) { Rotation = turned }, default(GlobalTransform), new Drift { Velocity = new Vector3(60, 0, 0) });
+        var child = tree.World.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTransform), new Parent(parent));
+        var rider = tree.World.Spawn(new LocalTransform(Vector3.UnitZ), default(GlobalTransform), new Parent(child));
 
         tree.Tick(Frame);
-
-        Assert.Equal(2f, parent.Position.X, 1e-4f);
-        Assert.Equal(2f, child.GlobalPosition.X, 1e-4f);
-        Assert.Equal(90f, parent.RotationDegrees.Y, 1e-3f);
-        Assert.Equal(notified + 1, child.Notifications);
-        Assert.True(Vector3.Distance(new Vector3(3, 1, 0), tree.World.Read<GlobalTransform>(rider).Translation) < 1e-4f);
-
-        // Set on the node: the system goes on from there.
-        parent.Position = new Vector3(10, 0, 0);
         tree.Tick(Frame);
-        Assert.Equal(11f, parent.Position.X, 1e-4f);
+        Near(new Vector3(2, 1, 0), child);
+        Near(new Vector3(3, 1, 0), rider);
+
+        // Set from outside: the system goes on from there.
+        tree.World.Get<LocalTransform>(parent).Translation = new Vector3(10, 0, 0);
+        tree.Tick(Frame);
+        Near(new Vector3(11, 0, 0), parent);
 
         tree.Paused = true;
         tree.Tick(Frame);
-        Assert.Equal(11f, parent.Position.X, 1e-4f);
+        Near(new Vector3(11, 0, 0), parent);
         tree.Shutdown();
+
+        void Near(Vector3 expected, Entity entity)
+        {
+            var actual = tree.World.Read<GlobalTransform>(entity).Translation;
+            Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"expected {expected}, got {actual}");
+        }
     }
 
+    /// <summary>The unit-level allocation gate for a frame: fixed step, systems, transforms and input over 10,000 entities, a hundred of them parents that move.</summary>
     [Fact]
-    public void NodesAreRelativeToTheOriginCell()
-    {
-        var tree = new SceneTree();
-        var parent = new Node3D { Position = new Vector3(100, 0, 0) };
-        var child = new Node3D { Position = Vector3.UnitY };
-        parent.AddChild(child);
-        tree.Root.AddChild(parent);
-        var world = tree.World;
-        tree.Tick(Frame);
-        Assert.Equal(new Vector3(100, 0, 0), parent.Position); // nodes do not change cells by themselves
-        Assert.Equal(default, world.Read<WorldCell>(parent.Entity));
-
-        var far = new WorldCell(800, 0, 0);
-        parent.GetWorld3D()!.OriginCell = far;
-        tree.Tick(Frame);
-        Assert.Equal(new Vector3(100, 0, 0), parent.Position);
-        Assert.Equal(far, world.Read<WorldCell>(child.Entity));
-        Assert.Equal(new WorldPosition(new WorldCell(802, 0, 0), new Vector3(-28, 1, 0)), child.GlobalWorldPosition);
-
-        child.GlobalWorldPosition = new WorldPosition(new WorldCell(801, 0, 0), new Vector3(1, 2, 3));
-        Assert.Equal(new Vector3(65, 2, 3), child.GlobalPosition);
-
-        var late = new Node3D();
-        tree.Root.AddChild(late);
-        Assert.Equal(far, world.Read<WorldCell>(late.Entity));
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void WhenBothAreWrittenTheNodeCounts()
-    {
-        var tree = new SceneTree();
-        var node = new Node3D();
-        tree.Root.AddChild(node);
-        tree.Tick(Frame);
-
-        tree.World.Get<LocalTransform>(node.Entity).Translation = Vector3.UnitX;
-        tree.Tick(Frame);
-        Assert.Equal(Vector3.UnitX, node.Position);
-
-        tree.World.Get<LocalTransform>(node.Entity).Translation = Vector3.UnitY;
-        node.Position = Vector3.UnitZ;
-        tree.Tick(Frame);
-        Assert.Equal(Vector3.UnitZ, node.Position);
-        Assert.Equal(Vector3.UnitZ, tree.World.Read<GlobalTransform>(node.Entity).Translation);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void AnEntityDespawnedByGameCodeLeavesItsNodeAlone()
-    {
-        var tree = new SceneTree();
-        var node = new Node3D();
-        tree.Root.AddChild(node);
-        tree.World.Despawn(node.Entity);
-        node.Position = Vector3.UnitX;
-
-        tree.Tick(Frame);
-
-        Assert.Equal(Vector3.UnitX, node.GlobalPosition);
-        node.Free();
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void ASteadyFrameWithSystemsAllocatesNothing()
+    public void ASteadyFrameOverTenThousandEntitiesAllocatesNothing()
     {
         var tree = new SceneTree();
         SceneSystems.AddSystems(tree.Schedules);
-        for (var i = 0; i < 500; i++)
+        for (var branch = 0; branch < 100; branch++)
         {
-            var node = new SpinnerNode3D();
-            node.AddChild(new NotifyingNode3D());
-            tree.Root.AddChild(node);
-            if (i % 2 == 0)
-                tree.World.Add(node.Entity, new Drift { Velocity = Vector3.One });
+            var parent = tree.World.Spawn(new LocalTransform(new Vector3(branch, 0, 0)), default(GlobalTransform), new Drift { Velocity = Vector3.One });
+            for (var leaf = 0; leaf < 99; leaf++)
+                tree.World.Spawn(new LocalTransform(new Vector3(0, leaf, 0)), default(GlobalTransform), new Parent(parent));
         }
 
-        for (var i = 0; i < 30; i++)
-            tree.Tick(Frame);
-
-        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        var input = new InputEventMouseMotion();
+        void Run(int frames)
         {
-            for (var i = 0; i < 60; i++)
+            for (var i = 0; i < frames; i++)
+            {
                 tree.Tick(Frame);
-        }));
+                tree.PushInput(input);
+            }
+        }
+
+        Run(30);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() => Run(120)));
         tree.Shutdown();
     }
 }

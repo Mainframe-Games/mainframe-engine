@@ -44,10 +44,11 @@ Profiler text is developer-facing English, like the rest of the dev overlay; it 
 private static readonly ProfilerMarker Think = new("Enemy.Think", ProfilerCategory.Script); // once, static readonly
 private static readonly ProfilerCounter Enemies = new("Enemies");                            // ProfilerCounterUnit.Count
 
-protected override void OnPhysicsProcess(float delta)
+[System(Schedule.FixedUpdate)]
+static void Plan(Res<EnemyPlans> plans)
 {
     using var _ = Think.Auto();      // or Think.Begin() ... Think.End() where a using block does not fit
-    Enemies.Set(_alive.Count);       // Add(n) accumulates over the frame instead
+    Enemies.Set(plans.Value.Count);  // Add(n) accumulates over the frame instead
 }
 
 using (Profiler.Scope("Rebuild nav")) { /* a literal name: registered on first use, then looked up by reference */ }
@@ -223,8 +224,7 @@ GPU zone markers have their own ids: the CPU scope `Shadows` and the GPU zone `S
 | `Mix` | the audio callback ("Audio" lane, opt-in) |
 | `Navigation sync`, `Navigation query`, `Navigation bake`, `Navigation debug draw` | a navigation map's sync, `NavigationMap2D.QueryPath` (agents' repaths included), bakes, the debug draw ([Navigation](../navigation/navigation.md#profiler)) |
 
-Node callbacks are not wrapped one by one (a scope per node per frame);
-games mark their own hot paths ([ADR 0219](../../memory/decisions/0219-profiler-recording-model.md)).
+Every system has a marker of its own, named after it; games mark the parts of a long one ([ADR 0219](../../memory/decisions/0219-profiler-recording-model.md)).
 `SceneTree.ProcessSeconds` and `PhysicsProcessSeconds` are unchanged.
 
 ## Counters
@@ -257,7 +257,7 @@ opens the section, and hiding the overlay lets go of the profiler. Contents (see
 - The selected frame's CPU / GPU / wait ms (the newest frame whose GPU data is in).
 - The **top 5 CPU scopes** (self ms per frame, `Frame` left out) and the **top 5 GPU zones** over the frames since the
   last refresh (the newest eight while paused), as bars.
-- A counters line: draws, ktris, allocated KiB, gen 0 collections, nodes.
+- A counters line: draws, ktris, allocated KiB, gen 0 collections, entities.
 
 It refreshes on `DevOverlay.Refreshed` (4 Hz) into one reused `DevOverlayProfilerStats`; numbers bind as `int`/`float`
 and names are the markers' cached strings, so a refresh allocates nothing. F12 stays the overlay's only key.

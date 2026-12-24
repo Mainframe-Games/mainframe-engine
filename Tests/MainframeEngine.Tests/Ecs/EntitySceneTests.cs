@@ -392,11 +392,8 @@ public sealed partial class EntitySceneTests : IDisposable
         Assert.Null(tree.CurrentScenePath);
         Assert.True(tree.World.Resource<SceneEntities>().Find("door").IsNull);
 
-        var root = new Node3D { Name = "Root" };
-        tree.ChangeScene(root);
         tree.ChangeSceneToFile("Assets/one.mfscene");
-        Assert.True(root.IsFreed);
-        Assert.Equal((null, "Assets/one.mfscene"), (tree.CurrentScene, tree.CurrentScenePath));
+        Assert.Equal("Assets/one.mfscene", tree.CurrentScenePath);
         var door = tree.World.Resource<SceneEntities>()["door"];
         var handle = tree.World.Spawn(new Parent(door));
         var dropped = tree.World.Spawn(new SceneHealth());
@@ -442,17 +439,15 @@ public sealed partial class EntitySceneTests : IDisposable
         tree.Tick(frame);
         Assert.Equal("Assets/two.mfscene", tree.CurrentScenePath); // asked for once
 
-        // The last change of a frame counts, whichever kind it is of.
+        // The last change of a frame counts.
         tree.CallDeferred(static state =>
         {
             var tree = (SceneTree)state!;
-            tree.ChangeScene(new Node { Name = "Dropped" });
             tree.ChangeSceneToFile("Assets/two.mfscene");
-            tree.ChangeScene(new Node { Name = "Last" });
+            tree.ChangeSceneToFile("Assets/one.mfscene");
         }, tree);
         tree.Tick(frame);
-        tree.Tick(frame);
-        Assert.Equal("Last", tree.CurrentScene!.Name);
+        Assert.Equal("Assets/one.mfscene", tree.CurrentScenePath);
         tree.Shutdown();
     }
 }

@@ -102,7 +102,7 @@ internal static class EngineCounters
     public static readonly ProfilerCounter BodiesAwake = new("Bodies awake");
     public static readonly ProfilerCounter Bodies = new("Bodies");
     public static readonly ProfilerCounter PhysicsAllocated = new("Physics allocated", ProfilerCounterUnit.Bytes);
-    public static readonly ProfilerCounter Nodes = new("Nodes");
+    public static readonly ProfilerCounter Entities = new("Entities");
     public static readonly ProfilerCounter AudioVoices = new("Audio voices");
     public static readonly ProfilerCounter DroppedEvents = new("Profiler dropped");
 
@@ -119,7 +119,7 @@ internal static class EngineCounters
     }
 
     /// <summary>
-    /// Reads the O(1) statistics that already exist (mesh draws, canvas and UI draws, GPU memory, uploads, physics, nodes,
+    /// Reads the O(1) statistics that already exist (mesh draws, canvas and UI draws, GPU memory, uploads, physics, entities,
     /// audio voices) into the counters. The GC counters are the profiler's own (<see cref="Profiler.EndFrame"/>).
     /// </summary>
     public static void Sample(SceneTree tree, IVulkanContext? vk, ref State state)
@@ -164,7 +164,7 @@ internal static class EngineCounters
         BodiesAwake.Set(awake);
         PhysicsAllocated.Set(Math.Max(0, physicsAllocated - state.PhysicsAllocated));
         state.PhysicsAllocated = physicsAllocated;
-        Nodes.Set(tree.NodeCount);
+        Entities.Set(tree.WorldOrNull?.EntityCount ?? 0);
         AudioVoices.Set(servers.Get<AudioServer>()?.Stats.ActiveVoices ?? 0);
         DroppedEvents.Set(Profiler.DroppedEvents);
     }
