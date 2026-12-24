@@ -51,6 +51,11 @@
     <ProjectReference Include="..\..\Tools\MainframeEngine.Upgrade\MainframeEngine.Upgrade.csproj" />
   </ItemGroup>
 
+  <!-- The debug server of Debug builds of games. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" />
+  </ItemGroup>
+
   <!-- G1c: mfe (in-process CLI). -->
   <ItemGroup>
     <ProjectReference Include="..\..\Tools\MainframeEngine.Cli\MainframeEngine.Cli.csproj" />

@@ -40,6 +40,9 @@ device and leaves the rest. Without a name, `mfe perf` runs the scenarios that h
 
 For this repository the baseline is the M5 MacBook's. A pull request that should make something faster, or could make it slower, has the output of `mfe perf` in its description.
 
+On that Mac `city` and `city_headless` repeat within 10%. `city_gpu_culling` does not: of three passes in a row, one had a p50 10.9% higher and one a p95 10.6% lower. Run it again before believing a
+verdict on it.
+
 ## The scale scene
 
 `Examples/Scale` is a game that is only there to be timed: a city of 4 × 4 km with 454,400 walls, roofs, trees and lamps, and 100,000 pedestrians who walk round its blocks, each an
