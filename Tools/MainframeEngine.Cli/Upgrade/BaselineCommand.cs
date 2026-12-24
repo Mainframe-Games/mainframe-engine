@@ -70,6 +70,8 @@ internal static class BaselineCommand
             throw new InputException($"{shown}/{missing.Name} has no baseline; record it with 'mfe upgrade baseline'.");
         var executable = desktop is not null ? Path.GetFullPath(desktop, root) : FindDesktop(root);
         var watch = Path.Combine(root, "upgrade", "watch.json");
+        // With a watch list the run writes the names of the list, which are those of the recording.
+        var maps = check && !File.Exists(watch) ? NodeUpgrade.ReadMap(Path.Combine(root, NodeUpgrade.MapFileName)) : [];
         var failures = 0;
         foreach (var unit in units)
         {
@@ -97,7 +99,7 @@ internal static class BaselineCommand
                     continue;
                 }
 
-                var result = Baseline.Compare(saved, target);
+                var result = Baseline.Compare(saved, target, maps.GetValueOrDefault(unit.Scene));
                 if (result.Failure is { } failure)
                 {
                     failures++;

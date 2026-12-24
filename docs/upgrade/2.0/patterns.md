@@ -134,7 +134,7 @@ var roll = Random.Shared.Next(6);
 var roll = GameRandom.Next(6);
 ```
 
-**Automated:** no. The analyzer finds every place; the change is by hand. `new Random(seed)` with your own seed is
+**Automated:** on 1.3 no: the analyzer finds every place, and the change is by hand. [`mfe upgrade --to 2.0`](converting.md) replaces `Random.Shared`. `new Random(seed)` with your own seed is
 fine and is not reported.
 
 **Sameness:** the numbers differ from the old ones once, by design. After the change, the same `--seed` gives the same
@@ -239,7 +239,7 @@ public struct Robot()
 }
 ```
 
-**Automated:** `mfe scene upgrade` converts the engine's nodes in scenes, and reports a game's own node types. Those and their behaviour are ported by hand.
+**Automated:** [`mfe upgrade --to 2.0`](converting.md) makes the component, gives it the values that scenes had, and puts the old code in comments beside it. The behaviour is ported by hand.
 
 **Sameness:** defaults must match exactly, because files omit values that equal the default.
 
@@ -264,7 +264,7 @@ static void Move(ref LocalTransform place, in Velocity velocity, Res<ScheduleTim
     place.Translation += velocity.Value * time.Value.Delta;
 ```
 
-**Automated:** no.
+**Automated:** [`mfe upgrade --to 2.0`](converting.md) makes a system for each callback, with the old body in a comment. The body is ported by hand.
 
 **Sameness:** `OnPhysicsProcess` keeps its 60 Hz tick and step cap. The order changes: nodes ran in tree order and by
 `ProcessPriority`, systems run in schedule order. When one type relied on another running first, say so with an
@@ -286,7 +286,7 @@ var hud = GetNode<Hud>("../Hud");
 **After:** an `Entity` field on the component, which a scene file fills in by name, `Res<SceneEntities>` for an entity of the scene by name, or a query for the
 component the code was looking for.
 
-**Automated:** `mfe scene upgrade` turns the paths of the engine's nodes into entities. Paths in code are ported by hand.
+**Automated:** [`mfe upgrade --to 2.0`](converting.md) turns `NodePath` exports into `Entity` fields, with the entities that scenes named. Paths in code are in its worklist and ported by hand.
 
 **Sameness:** a path resolved at run time could find a node that was added later. An entity reference cannot; that
 case needs a query.
@@ -307,7 +307,7 @@ thread. A 2.0 event is written to a queue and read by the systems that want it.
 **After:** an event struct (`readonly record struct Damaged(Entity Target, int Amount)`) that one system sends with an
 `EventWriter<Damaged>` and others read with an `EventReader<Damaged>` ([Events](../../engine/ecs.md#events)), or change detection on the component the signal described.
 
-**Automated:** no. `mfe scene upgrade` lists the signal connections stored in scenes.
+**Automated:** [`mfe upgrade --to 2.0`](converting.md) makes an event struct for each signal, and lists the connections stored in scenes. Sending and reading are by hand.
 
 **Sameness:** handlers no longer run before the line after the raise. Code that reads a handler's result straight
 after raising the signal must move into a system that runs after the readers.
@@ -328,7 +328,7 @@ foreach (var enemy in Tree!.GetNodesInGroup("enemies")) { /* ... */ }
 
 **After:** an empty `struct Enemy` on the entity, and a query over it.
 
-**Automated:** no. `mfe scene upgrade` lists the groups stored in scenes.
+**Automated:** [`mfe upgrade --to 2.0`](converting.md) gives entities a tag for each group that a scene put them in (`"enemies"` is `EnemiesGroup`). Groups in code are in its worklist and ported by hand.
 
 **Sameness:** a query's order is not a group's order (groups list nodes in the order they joined). Sort when the order
 matters.
@@ -357,7 +357,7 @@ commands.Spawn(bullet.Prefab, new LocalTransform(muzzle));                      
 
 `PackedScene` and `SceneSaver` are gone, and `ResourceLoader` reads only [scenes of entities](../../assets/entity-scenes.md). A model file loads as an `EntityScene` too.
 
-**Automated:** `mfe scene upgrade` converts the files. The engine refuses one that is still of nodes, and names that command. Calls in code are ported by hand.
+**Automated:** [`mfe upgrade --to 2.0`](converting.md) converts the files, and turns `PackedScene` exports into `ResourceHandle<EntityScene>`. The engine refuses a scene that is still of nodes. Calls in code are ported by hand.
 
 **Sameness:** a spawned entity appears at the next sync point, not on the next line. Set its starting values in the
 spawn command, and do not read it back in the same system.
@@ -580,7 +580,7 @@ Remove `autoloads` from `project.mfproj`. Until then every start logs an error t
 | `tree.CurrentScene`, `SceneFilePath` | `Res<SceneEntities>` and its `Path` |
 | `ChangeSceneToFile`, `Quit`, `SettingsMenu.Open` | The resources `NextScene`, `GameExit`, `SettingsScreen` |
 
-**Automated:** no; `GameSession.Autoloads` and `AutoloadSettings` are gone, and the error at the start names what the project file still has.
+**Automated:** [`mfe upgrade --to 2.0`](converting.md) spawns each autoload in the setup that it writes, as an entity with the component that the class became, and takes `autoloads` out of `project.mfproj`. What is only data is better a resource, by hand.
 
 **Sameness:** entities of the setup stay when the scene changes, as autoloads did. A start scene of entities is loaded first, so the setup finds its entities; with the loading
 screen, what the setup makes appears after it.

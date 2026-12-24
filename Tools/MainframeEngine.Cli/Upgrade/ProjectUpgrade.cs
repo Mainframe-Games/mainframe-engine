@@ -69,7 +69,7 @@ internal static class ProjectUpgrade
         {
             var name = System.IO.Path.GetFileName(file);
             var relative = Relative(root, file);
-            if (relative == ReportFileName)
+            if (relative is ReportFileName or NodeUpgrade.MapFileName)
                 continue;
 
             var target = file;
@@ -102,6 +102,13 @@ internal static class ProjectUpgrade
     /// <summary>Renames and rewrites the plan's files, then writes <see cref="ReportFileName"/>.</summary>
     public static void Apply(string root, UpgradePlan plan, IReadOnlyList<CodeDiagnostic>? code = null)
     {
+        Rewrite(root, plan);
+        File.WriteAllBytes(System.IO.Path.Combine(root, ReportFileName), Report(plan, code, applied: true));
+    }
+
+    /// <summary>Renames and rewrites the plan's files.</summary>
+    public static void Rewrite(string root, UpgradePlan plan)
+    {
         if (plan.Errors.Count > 0)
             throw new InvalidOperationException("A plan with errors is not applied.");
         foreach (var change in plan.Files)
@@ -112,8 +119,6 @@ internal static class ProjectUpgrade
             if (change.Content is { } content)
                 File.WriteAllBytes(path, content);
         }
-
-        File.WriteAllBytes(System.IO.Path.Combine(root, ReportFileName), Report(plan, code, applied: true));
     }
 
     /// <summary>
@@ -143,7 +148,7 @@ internal static class ProjectUpgrade
     }
 
     /// <summary>The plan as one JSON document (<c>--json</c>, and the report file).</summary>
-    public static byte[] Report(UpgradePlan plan, IReadOnlyList<CodeDiagnostic>? code, bool applied)
+    public static byte[] Report(UpgradePlan plan, IReadOnlyList<CodeDiagnostic>? code, bool applied, NodeUpgrade? nodes = null)
     {
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream, SceneFormat.WriteOptions))
@@ -151,7 +156,7 @@ internal static class ProjectUpgrade
             w.WriteStartObject();
             w.WriteString("engine", EngineInfo.Version);
             w.WriteBoolean("applied", applied);
-            w.WriteBoolean("upToDate", plan.UpToDate);
+            w.WriteBoolean("upToDate", plan.UpToDate && nodes is not { IsEmpty: false });
             w.WriteStartArray("files");
             foreach (var change in plan.Files)
             {
@@ -206,6 +211,7 @@ internal static class ProjectUpgrade
                 w.WriteEndArray();
             }
 
+            nodes?.Write(w);
             w.WriteEndObject();
         }
 
@@ -213,7 +219,7 @@ internal static class ProjectUpgrade
         return stream.ToArray();
     }
 
-    private static void WriteStrings(Utf8JsonWriter w, string name, List<string> values)
+    internal static void WriteStrings(Utf8JsonWriter w, string name, IEnumerable<string> values)
     {
         w.WriteStartArray(name);
         foreach (var value in values)
@@ -288,7 +294,8 @@ internal static class ProjectUpgrade
         return format == FileFormats.Project && System.IO.Path.GetDirectoryName(file) != root ? null : format;
     }
 
-    private static IEnumerable<string> Walk(string root)
+    /// <summary>The project's files, without build output and hidden folders.</summary>
+    internal static IEnumerable<string> Walk(string root)
     {
         var pending = new Stack<string>();
         pending.Push(root);
