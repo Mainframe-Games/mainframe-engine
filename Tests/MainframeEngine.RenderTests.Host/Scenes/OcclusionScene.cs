@@ -19,8 +19,9 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
 
     private readonly GpuBuffer?[] _args = new GpuBuffer?[Last + 1]; // by frame
     private readonly int[] _draws = new int[Last + 1];
-    private Entity _camera, _wall, _runner;
-    private uint _runnerIndices;
+    private Entity _camera, _wall, _runner, _walker;
+    private readonly List<Entity> _walkers = []; // of the street
+    private uint _runnerIndices, _walkerIndices;
 
     protected override void LoadScene()
     {
@@ -42,9 +43,17 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
             World.Spawn(new LocalTransform(new Vector3((i % 20 - 9.5f) * 0.9f, i / 20 * 0.5f - 3f, -21f - i % 7 * 2f)), new MeshInstance(box));
         for (var i = 0; i < InFront; i++) // the first ones lie flat on it
             World.Spawn(new LocalTransform(new Vector3(i * 2f - 5f, 1f, -19f + i / 3)), new MeshInstance(box));
+        AddWalker();
         var sphere = new SphereMesh { RadialSegments = 32, Rings = 16 };
         _runnerIndices = (uint)sphere.GetSurface(0).Indices.Length;
         _runner = World.Spawn(new LocalTransform(new Vector3(0f, 2f, -16f)), new MeshInstance(ResourceHandle.Of<Mesh>(sphere), ResourceHandle.Of<Material>(new StandardMaterial3D { AlbedoColor = Color.IndianRed })));
+    }
+
+    private void AddWalker()
+    {
+        var sphere = new SphereMesh { RadialSegments = 16, Rings = 8 };
+        _walkerIndices = (uint)sphere.GetSurface(0).Indices.Length;
+        _walker = World.Spawn(new LocalTransform(new Vector3(0f, 8f, -40f)), new MeshInstance(ResourceHandle.Of<Mesh>(sphere)));
     }
 
     private void LoadStreet()
@@ -64,8 +73,10 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
                 {
                     var size = 0.2f + random.NextSingle();
                     var place = new Vector3(random.NextSingle() - 0.5f, 0f, random.NextSingle() - 0.5f) * 14f;
-                    World.Spawn(new LocalTransform(block + place + new Vector3(0f, size / 2f, 0f), Quaternion.CreateFromYawPitchRoll(i, 0f, 0f), new Vector3(size)),
+                    var piece = World.Spawn(new LocalTransform(block + place + new Vector3(0f, size / 2f, 0f), Quaternion.CreateFromYawPitchRoll(i, 0f, 0f), new Vector3(size)),
                         new MeshInstance(box, colors[random.Next(4)]));
+                    if (i < 8)
+                        _walkers.Add(piece);
                 }
             }
     }
@@ -75,6 +86,13 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
         var frame = (int)gameTime.FrameCount;
         if (street)
         {
+            foreach (var walker in _walkers)
+            {
+                ref var place = ref World.Get<LocalTransform>(walker);
+                place.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.05f) * place.Rotation;
+                place.Translation += Vector3.Transform(Vector3.UnitZ, place.Rotation) * 0.1f;
+            }
+
             // Along one street and round the corner into the next, looking about.
             var at = frame * 0.1f;
             World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(MathF.Max(at - 14f, 0f), 1.7f, 14f - MathF.Min(at, 14f)),
@@ -82,6 +100,7 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
             return;
         }
 
+        World.Get<LocalTransform>(_walker) = new LocalTransform(new Vector3(MathF.Sin(frame * 0.2f) * 3f, 8f, -40f), Quaternion.CreateFromYawPitchRoll(frame * 0.1f, 0f, 0f));
         if (frame is WallGoes or WallComes)
             World.Get<MeshInstance>(_wall).Visible = frame == WallComes;
         if (frame is >= Runs and < Stops) // so fast that each frame it is wholly behind where its own front was, then back
@@ -114,9 +133,11 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
         Expect(WallGoes - 1, others + 1, "behind the wall nothing is drawn");
         Expect(WallGoes + 1, others + Behind - 10, "a frame after the wall went, what no box hides is drawn", atLeast: true);
         Expect(WallComes + 1, others + 1, "a frame after it came back, nothing behind it is");
+        Expect(WallGoes - 1, 0, "what walks behind the wall is not drawn", indices: _walkerIndices);
+        Expect(WallGoes + 1, 1, "nor missing when the wall is gone", indices: _walkerIndices);
         for (var frame = Runs; frame < Stops; frame++)
             Expect(frame, 1, "what runs away is not hidden by where it was", indices: _runnerIndices);
-        Expect(Jumps, others + Behind + 1, "the first frame from another place hides nothing");
+        Expect(Jumps, others + Behind + 2, "the first frame from another place hides nothing");
     }
 
     private void Expect(int frame, int count, string what, bool atLeast = false, uint indices = 0)

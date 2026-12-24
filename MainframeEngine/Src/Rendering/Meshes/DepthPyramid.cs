@@ -55,7 +55,8 @@ internal sealed unsafe class DepthPyramid(IVulkanContext ctx) : IDisposable
     }
 
     private readonly ComputeShader _shader = new("Shaders/Mesh/DepthPyramid.vk.comp.spv",
-        new ComputeShaderLayout([new ComputeBufferSlot("pyramid", 0, ReadOnly: false)], sizeof(Push), GroupSize, GroupSize, 1), "DepthPyramid") { ReadsImage = true };
+        new ComputeShaderLayout([new ComputeBufferSlot("pyramid", 0, ReadOnly: false)], sizeof(Push), GroupSize, GroupSize, 1), "DepthPyramid")
+    { ReadsImage = true };
 
     private readonly DescriptorSet[] _sets = new DescriptorSet[Slots];
     private DescriptorPool _pool;

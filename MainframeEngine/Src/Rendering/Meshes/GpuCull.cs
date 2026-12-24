@@ -88,12 +88,12 @@ internal readonly struct GpuCullPush(uint count)
 /// <summary>The kernels of <see cref="GpuCull"/> (<c>Assets/Shaders/Mesh/Scene*.vk.comp.slang</c>), shared by every view.</summary>
 internal sealed class GpuCullKernels(IVulkanContext ctx) : IDisposable
 {
-    private readonly ComputeShader _cull = Shader("SceneCull", 11, 5, 6, 7);
+    private readonly ComputeShader _cull = Shader("SceneCull", 12, 5, 6, 7);
     private readonly ComputeShader _args = Shader("SceneArgs", 4, 2, 3);
     private readonly ComputeShader _instances = Shader("SceneInstances", 11, 8, 9, 10);
 
     /// <summary>The most storage buffers one of them binds.</summary>
-    public const int StorageBuffers = 11;
+    public const int StorageBuffers = 12;
 
     public ComputeKernel Cull => _cull.Kernel(ctx);
     public ComputeKernel Args => _args.Kernel(ctx);
@@ -350,7 +350,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         VkBufferHandle bounds = scene.Bounds!.Handle, seen = _seen!.Handle, counts = _counts!.Handle, instances = Instances!.Handle;
         kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts, Distances?.Buffer!.Handle ?? counts, // the kernel does not write it then
             scene.Details!.Handle,
-            _views[0].Occlusion.Levels != 0 ? pyramid!.Buffer!.Handle : counts, scene.Models!.Handle]);
+            _views[0].Occlusion.Levels != 0 ? pyramid!.Buffer!.Handle : counts, scene.Models!.Handle, scene.Moved.Handle]);
         kernels.Args.WriteSet(sets[1], [buckets, input[4]!.Handle, counts, Args!.Handle]);
         kernels.Instances.WriteSet(sets[2], [views, groups, setTable, buckets, bounds, scene.Models!.Handle, scene.Moved.Handle, seen, counts, instances,
             PreviousInstances?.Handle ?? _counts.Handle]); // the kernel does not write it then

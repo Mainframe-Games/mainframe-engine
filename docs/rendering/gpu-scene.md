@@ -66,8 +66,8 @@ Tree.Servers.Render!.OcclusionCulling = true;   // off by default; turns the dep
 - **After the depth prepass, `DepthPyramid` keeps the farthest depth of every 4x4 pixels**, and of ever larger squares up to 512 pixels, in a buffer. Two dispatches make its eight levels.
 - **The next frame's `SceneCull` projects the bounds of each instance as last frame's camera saw them** and compares their nearest corner with at most 3x3 texels of the level that fits. An instance
   is hidden when all of them are nearer to the camera. The camera may turn as it likes in between: what it did not see last frame counts as visible.
-- **Whatever it cannot tell counts as visible**: an instance that was partly outside the view, touches the near plane or covers more than three of the largest texels, one that moves (the depth may
-  be its own, from where it was), and everything in the first frame, after `ResetTemporalHistory`, with another camera, or when the camera moved more than 2 m since the last frame.
+- **Whatever it cannot tell counts as visible**: an instance that was partly outside the view, touches the near plane or covers more than three of the largest texels, and everything in the first frame, after `ResetTemporalHistory`, with another camera, or when the camera moved more than 2 m since the last frame.
+- **What moves is tested with a box that also holds where it was last frame.** Otherwise the depth it drew there itself could hide it when it moves away from the camera.
 - **What comes out from behind something is one frame late** if it was wholly hidden: the camera has moved since the depth was drawn, or what was in front of it has. The same happens when a mesh is swapped for a much smaller one.
 - Only the instances the GPU culls are left out, but everything in the depth prepass hides them, skinned meshes and terrain too. Shadow passes are not tested: what is hidden may still cast into the view.
 - Textures of hidden instances are still requested, so they are there when it comes out.
@@ -88,7 +88,7 @@ The CPU keeps a list of these rows for each chunk, and goes through no others.
 - Blended materials, which sort by depth. The GPU culls their shadows.
 - The shadows of instances whose range has a margin to fade in.
 - Sub-viewports and [offscreen views](camera-and-environment-of-entities.md#views-into-a-texture).
-- Everything, on a device without `drawIndirectFirstInstance` or with fewer than 11 storage buffers per shader stage, and in a view that may show
+- Everything, on a device without `drawIndirectFirstInstance` or with fewer than 12 storage buffers per shader stage, and in a view that may show
   more instances than one buffer holds (1.5 million where buffers end at 128 MB, as on lavapipe).
 
 ## Limits

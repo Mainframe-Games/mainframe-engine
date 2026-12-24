@@ -14,8 +14,9 @@ phase only if its lag shows.
 - **One phase.** The pyramid is made after the depth prepass and read by the next frame's culling, with the view it was drawn with. Turning is exact; only moving can hide something for a frame that is
   seen from the new place, so nothing is tested after a step of more than 2 m, a cut or another camera.
 - **In doubt it is drawn.** Partly outside last frame's view, across the near plane, too large on the screen: visible.
-- **What moves is not tested in that frame.** Its bounds are new and the depth is old, so an instance that moves away from the camera would be hidden by itself, every other frame.
-- **The pyramid is a storage buffer**, all levels one after the other, not an image with mips: `SceneCull` binds buffers only, 11 of them now, which is what `SceneInstances` needs already. Two dispatches
+- **What moves is tested with bounds that also hold its last place.** The depth is a frame old, so an instance that moves away from the camera would be hidden by itself, every other frame. Not testing
+  movers at all would draw every pedestrian behind the houses.
+- **The pyramid is a storage buffer**, all levels one after the other, not an image with mips: `SceneCull` binds buffers only. It binds 12 of them now, one more than a kernel did before; the CPU culls on a device that allows fewer. Two dispatches
   with group-shared memory make eight levels, instead of a pass and a barrier for each.
 - **Sizes round up**, so that a texel stands for exactly the pixels under it, and nothing is missed at odd sizes.
 - **A flag of its own, off by default**: it needs the depth prepass, which costs where nothing is hidden.

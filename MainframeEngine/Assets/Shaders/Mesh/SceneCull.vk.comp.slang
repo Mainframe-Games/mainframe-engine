@@ -16,6 +16,7 @@
 [[vk::binding(8, 0)]] StructuredBuffer<SceneDetail> details;
 [[vk::binding(9, 0)]] StructuredBuffer<float> pyramid; // DepthPyramid.vk.comp's, of last frame
 [[vk::binding(10, 0)]] StructuredBuffer<SceneModel> models;
+[[vk::binding(11, 0)]] StructuredBuffer<uint> moved; // the matrices before this frame's moves, 12 words each
 
 struct Push
 {
@@ -144,6 +145,30 @@ bool isHidden(uint v, float3 lower, float3 upper)
     return true;
 }
 
+float4 movedWords(uint word)
+{
+    return float4(asfloat(moved[word]), asfloat(moved[word + 1]), asfloat(moved[word + 2]), asfloat(moved[word + 3]));
+}
+
+// Grows the box of an instance that moves by where it was last frame. Else the depth it drew there itself could hide it.
+void includeLastPlace(SceneModel m, inout float3 lower, inout float3 upper)
+{
+    float4 a = movedWords(m.previous);
+    float4 b = movedWords(m.previous + 4);
+    float4 c = movedWords(m.previous + 8);
+    float3x3 now = float3x3(m.m0.xyz, float3(m.m0.w, m.m1.xy), float3(m.m1.zw, m.m2.x));
+    float3x3 turn = float3x3(a.xyz, float3(a.w, b.xy), float3(b.zw, c.x)) - now;
+    float3 at = m.m2.yzw;
+    // A point of the box at p was at p + step + (p - at) now⁻¹ turn. The least the matrix scales by is at least its determinant over the square of the most.
+    float reach = length(max(abs(lower - at), abs(upper - at)));
+    float most = dot(now[0], now[0]) + dot(now[1], now[1]) + dot(now[2], now[2]);
+    float turned = sqrt(dot(turn[0], turn[0]) + dot(turn[1], turn[1]) + dot(turn[2], turn[2]));
+    float3 slack = turned > 0.0 ? reach * turned * most / max(abs(determinant(now)), 1e-20) : 0.0;
+    float3 step = c.yzw - at;
+    lower = min(lower, lower + step - slack);
+    upper = max(upper, upper + step + slack);
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
@@ -181,11 +206,16 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     float error = set.levels > 1 ? allowedError(v, b, detail) : 0.0;
     seen[item] = error;
     noteDistance(v, b, detail); // also when hidden: its textures are there when it comes out
-    // Where something was that moves, last frame's depth may be its own.
-    if (views[v].occlusionLevels != 0 && models[rows.firstRow + thread].movedFrame != views[v].frame && isHidden(v, b.lower, b.upper))
+    if (views[v].occlusionLevels != 0)
     {
-        seen[item] = kUnseen;
-        return;
+        SceneModel m = models[rows.firstRow + thread];
+        if (m.movedFrame == views[v].frame)
+            includeLastPlace(m, b.lower, b.upper);
+        if (isHidden(v, b.lower, b.upper))
+        {
+            seen[item] = kUnseen;
+            return;
+        }
     }
 
     for (uint i = 0; i < set.lists; i++)
