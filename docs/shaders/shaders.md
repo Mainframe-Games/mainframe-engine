@@ -149,7 +149,7 @@ shaders' SPIR-V when the engine moved to Slang):
   `Mesh/MeshId.vk.vert`, and each mesh pipeline passes only the attributes its vertex shader reads
   (`VertexLayouts.MeshAttributes` / `MeshIdAttributes`). Unused *resources* are dropped too; that needs nothing (the
   pipeline layouts come from C#).
-- **No Metal keywords as names** (`vertex`, `fragment`, `kernel`, `constant`, `device`, …): Slang keeps local names in
+- **No Metal keywords as names** (`vertex`, `fragment`, `kernel`, `constant`, `device`, `half`, …): Slang keeps local names in
   the SPIR-V, and MoltenVK's SPIRV-Cross passes them into the Metal source, which then fails to compile.
 - **No 16-bit types.** `f32tof16`/`f16tof32` (and `half`, `uint16_t`) declare the `Float16`/`Int16` capabilities,
   outside ADR 0285's Vulkan 1.1 baseline: the validation gate fails on them. Pack halves with `packHalf2x16` and read

@@ -247,7 +247,7 @@ Phase 5 (two-phase occlusion, optional):
   colour/prepass/shadow/object-id; `PreviousInstances` motion vectors; docs `compute.md`, `materials-and-meshes.md`.
 - [ ] Phase 3: `GpuCulling` on `MultiMeshInstance3D`: upload, batched cull kernel, per-LOD compaction, visibility
   ranges, per-shadow-pass frustums; docs `rendering-features.md`.
-- [ ] Phase 4: Hi-Z pyramid in `AfterPrepass`, last-frame reprojection, occlusion test, cut handling.
+- [x] Phase 4 ([GPU scene → Occlusion](../rendering/gpu-scene.md#occlusion), on the GPU scene): Hi-Z pyramid in `AfterPrepass`, last-frame reprojection, occlusion test, cut handling.
 - [ ] Phase 5 (optional): two-phase occlusion.
 
 Rough sizes for one engineer: phase 1, 1–2 weeks; phase 2, about 1 week; phase 3, 1–2 weeks; phase 4, 1–2 weeks;
