@@ -357,13 +357,17 @@ The first step of [animation authoring](../proposals/animation-authoring.md) (G1
   the rig lacks pass their rotation on to the next mapped bone); `RestKind` (T, A, other), `RestArmAngle`,
   `Proportions` (metres) and `MetresPerUnit` describe the rig. `ApplyPose(pose)` and `ReadPose(into)` allocate nothing
   (scratch owned by the rig), so a gait can run them every frame (G1g.1).
+- **Bones without a node ([ADR 0401](../../memory/decisions/0401-clips-are-made-on-bones.md)):** `new HumanoidRig(rig.CreatePose(), map)` binds the bones of a
+  `Rig`, as entities have them, and `HumanoidRig.Pose` is the pose it reads and writes. The authoring tools (baker, edits,
+  describe, checks, motion databases, BVH import) work on that pose, so a clip bakes to the same keys either way.
+  `ModelImporter.ImportEntities(path)` gives a tool the model's entities, its `Rig` and its clips.
 - **Rigs of nodes (G1g.1):** `HumanoidRig(jointsRoot, map, legEndOffset)` binds a humanoid made of `Node3D` joints with
   no `Skeleton3D` (MOTH's robots, #347): the map's names are node paths from the root, the joints are the mapped nodes
   and their ancestors, and the rest pose is their local transforms at construction. Hips and both upper and lower legs
   are required. A leg with no foot node ends at a virtual joint `legEndOffset` from its lower leg (lower-leg local space;
   default the upper leg's length along the hip-to-knee direction), which takes no writes. Whole-pose writes set only
   mapped joints, so an unmapped ancestor (a game's body node, its bob or crouch) stays the game's. `JointsRoot`,
-  `GetJointNode` and `GetJointGlobalPose` read the joints; `Skeleton` throws on such a rig, so the skeleton-only
+  `GetJointNode` and `GetJointGlobalPose` read the joints; `Skeleton` and `Pose` throw on such a rig, so the skeleton-only
   authoring tools (baker, describe, checks) refuse it. `HumanoidMap.Detect(jointsRoot, overrides, out report)` detects
   one: the joints are the descendants whose type is exactly `Node3D` (meshes and bodies hung on them are not), names are
   matched on each node's own name, legs may end at the knee, and a rig with no toes to tell is taken to face −Z (a
@@ -826,7 +830,7 @@ database from 100STYLE. The engine ships none of 100STYLE: a game downloads it a
   (`Zrotation Xrotation Yrotation` is Rz·Rx·Ry). Position channels replace the joint's offset. `GuessScale` reads a
   skeleton over 10 units tall as centimetres. Damaged text throws `InvalidDataException` with the line number. The code
   has no dependency.
-- **The skeleton.** `BvhImport.ToSkeleton` makes a `Skeleton3D` of the joints at rest, in metres. `ToAnimation` turns
+- **The skeleton.** `BvhImport.ToRig` makes a `Rig` of the joints at rest, in metres, and `ToSkeleton` a `Skeleton3D` of the same. `ToAnimation` turns
   the frames into a clip on that skeleton. `Map` gives the humanoid map. When every XSens joint is present, the map is
   `BvhImport.XsensMap`; otherwise names are detected. Name detection would misread XSens: its `RightShoulder` is the
   upper arm, its `RightHip` the thigh, and four `ChestN` joints all match "chest". `Chest2` has no canonical bone, so
@@ -1164,7 +1168,7 @@ the current directory; a game project runs `dotnet run --project <engine checkou
 | `mfe anim render <library> <clip> --model <m> -o <png> [--frames n] [--views …] [--size px] [--frame t] [--flat]` | A contact sheet ([below](#contact-sheets-g1c)). Takes `check`'s `--root`, `--start`, `--end` and `--tolerance` for its report. |
 | `mfe anim motiondb build <library>[:clip,…]\|<file.bvh>\|<folder>… --model <model> -o <db.mfres> [--styles a,b] [--tag style] [--mirror] [--credit text]`, `mfe anim motiondb describe <db.mfres>` | Builds a `MotionDatabase` (G1g.4) from checked clips and retargeted BVH takes (errors cut out); describes one: frames, clips (with each one's step asymmetry), tags, size, weights, credit. |
 | `mfe anim bvh <file.bvh> --model <model> -o <library> [--from s] [--seconds s] [--name clip] [--replace] [--no-link]` | Retargets a BVH take (100STYLE's XSens skeleton, or bones mapped by name) onto the model into a root-motion library clip, then runs the checks ([BVH import](#bvh-import-and-retargeting-g1g4d)). |
-| `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
+| `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model, an entity with a `Walker` on a `Character3D`, in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
 
 - **Project:** `--project <dir>`, else the nearest `project.mfproj` above the working directory. A run points
   `ContentPaths.ProjectDirectory` and `AssetDatabase.Current` at it and restores both. Models and libraries are project

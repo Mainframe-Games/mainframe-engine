@@ -65,6 +65,19 @@ public static class BvhImport
         return skeleton;
     }
 
+    /// <summary>The bones of <see cref="ToSkeleton"/> without a node.</summary>
+    public static Rig ToRig(BvhFile bvh, float scale, string name = "Skeleton")
+    {
+        ArgumentNullException.ThrowIfNull(bvh);
+        return new Rig
+        {
+            ResourceName = name,
+            BoneNames = [.. bvh.Joints.Select(static joint => joint.Name)],
+            BoneParents = [.. bvh.Joints.Select(static joint => joint.Parent)],
+            BoneRests = [.. bvh.Joints.Select(joint => Transform3D.FromTrs(joint.Offset * scale, Quaternion.Identity, Vector3.One))],
+        };
+    }
+
     /// <summary>
     /// The frames <c>[first, first + count)</c> (all by default) as a clip for <see cref="ToSkeleton"/>'s skeleton at
     /// <paramref name="path"/>: a rotation track per joint, a position track per joint with position channels (the root's:
@@ -121,7 +134,7 @@ public static class BvhImport
         if (first < 0 || count < 2 || first + count > bvh.FrameCount)
             throw new ArgumentOutOfRangeException(nameof(count), $"Frames {first}..{first + count} of {bvh.FrameCount} (at least two).");
         var scale = bvh.GuessScale();
-        var skeleton = ToSkeleton(bvh, scale);
+        var skeleton = ToRig(bvh, scale).CreatePose();
         var source = new HumanoidRig(skeleton, Map(bvh, skeleton, out _));
         var sourceRest = source.RestCanonicalPosition(HumanoidBone.Hips);
         var targetRest = target.RestCanonicalPosition(HumanoidBone.Hips);
@@ -132,8 +145,8 @@ public static class BvhImport
         {
             for (var j = 0; j < bvh.Joints.Count; j++)
             {
-                skeleton.SetBonePoseRotation(j, bvh.LocalRotation(first + f, j));
-                skeleton.SetBonePosePosition(j, bvh.LocalPosition(first + f, j) * scale);
+                skeleton.SetRotation(j, bvh.LocalRotation(first + f, j));
+                skeleton.SetPosition(j, bvh.LocalPosition(first + f, j) * scale);
             }
 
             var pose = poses[f] = source.ReadPose();
@@ -180,6 +193,10 @@ public static class BvhImport
 
         return low;
     }
+
+    /// <summary>The humanoid map of the bones of <see cref="ToRig"/>: <see cref="XsensMap"/> for 100STYLE, else detected from the names.</summary>
+    public static HumanoidMap Map(BvhFile bvh, SkeletonPose skeleton, out HumanoidMapReport report) =>
+        HumanoidMap.Detect(skeleton, IsXsens(bvh) ? XsensMap : null, out report);
 
     /// <summary>The humanoid map of <see cref="ToSkeleton"/>'s skeleton: <see cref="XsensMap"/> for 100STYLE, else detected from the names.</summary>
     public static HumanoidMap Map(BvhFile bvh, Skeleton3D skeleton, out HumanoidMapReport report) =>

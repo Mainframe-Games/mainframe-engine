@@ -120,7 +120,7 @@ public sealed class MfeCliTests : IDisposable
         Assert.Contains("Baked 'squat' (1.6 s) into Assets/Characters/hero_anims.mfres (a new library); linked to Assets/Characters/hero.glb.",
             Output, StringComparison.Ordinal);
         Assert.Contains("Checks: 0 error(s), 0 warning(s)", Output, StringComparison.Ordinal);
-        Assert.Contains("Play it: AnimationPlayer.Play(\"squat\")", Output, StringComparison.Ordinal);
+        Assert.Contains("Play it: Animator.Play(\"squat\")", Output, StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(_root, Library)));
         Assert.Contains("hero_anims.mfres", File.ReadAllText(Path.Combine(_root, Model + ".mfmeta")), StringComparison.Ordinal);
 

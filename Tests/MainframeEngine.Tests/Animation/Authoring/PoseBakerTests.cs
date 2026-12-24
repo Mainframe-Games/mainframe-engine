@@ -238,4 +238,21 @@ public class PoseBakerTests
 
         Assert.Equal(before, skeleton.GetBonePoseRotation(bone));
     }
+
+    [Fact]
+    public void BakesOnBonesWithoutANodeAsOnASkeletonNode()
+    {
+        var (root, skeleton, onNode) = Character();
+        var pose = Rig.From(skeleton).CreatePose();
+        var onBones = new HumanoidRig(pose, HumanoidMap.Detect(pose, null, out _));
+        var script = PoseScriptParser.Parse(PoseScriptParserTests.Jump);
+        var path = root.GetPathTo(skeleton);
+
+        var expected = PoseBaker.Bake(script, onNode, path).Animation;
+        var actual = PoseBaker.Bake(script, onBones, path).Animation;
+
+        Assert.NotEmpty(expected.BakedHash);
+        Assert.Equal(expected.BakedHash, actual.BakedHash);
+        Assert.Equal(AnimationHash.Compute(expected), AnimationHash.Compute(actual));
+    }
 }

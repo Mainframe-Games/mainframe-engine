@@ -70,7 +70,7 @@ public static class PoseBaker
 
     private sealed class Baking(PoseScript script, HumanoidRig rig, NodePath skeletonPath, float gravity, float tolerance)
     {
-        private readonly Skeleton3D _skeleton = rig.Skeleton;
+        private readonly SkeletonPose _skeleton = rig.Pose;
         private readonly List<string> _notes = [];
         private readonly HumanoidBone[] _bones = [.. HumanoidBones.All.Where(b => rig.GetRigBone(b) >= 0)];
         private readonly int _hips = rig.GetRigBone(HumanoidBone.Hips);
@@ -94,7 +94,7 @@ public static class PoseBaker
                 Animation = animation,
                 Notes = _notes,
                 RefinementKeys = refinements,
-                HipsBone = _skeleton.GetBoneName(_hips),
+                HipsBone = _skeleton.NameOf(_hips),
             };
         }
 
@@ -232,7 +232,7 @@ public static class PoseBaker
                 var pose = poses[k].Clone();
                 if (_arcs.Count > 0)
                     pose.Hips = pose.Hips with { Offset = pose.Hips.Offset with { Y = pose.Hips.Offset.Y + ArcOffset(key.Time) } };
-                _skeleton.ResetBonePoses();
+                _skeleton.Reset();
                 rig.ApplyPose(pose);
 
                 // A pin holds through its release key: the effector leaves its spot after it.
@@ -253,7 +253,7 @@ public static class PoseBaker
                         // unless the key gives the end bone's angles.
                         var end = Chain(effector).End;
                         Quaternion? endRotation = command.Pin && !key.Joints.ContainsKey(end)
-                            ? _skeleton.GetBoneGlobalRest(rig.GetRigBone(end)).Basis.GetRotation()
+                            ? _skeleton.GlobalRestOf(rig.GetRigBone(end)).Basis.GetRotation()
                             : null;
                         Reach(effector, rig.ToSkeletonSpace(command.Target), endRotation, $"keys[{k}] (t = {Seconds(key.Time)} s)");
                     }
@@ -262,13 +262,13 @@ public static class PoseBaker
                 {
                     if (command is not ({ Kind: IkCommandKind.Pin } or { Kind: IkCommandKind.Target, Pin: true }))
                         continue;
-                    var end = _skeleton.GetBoneGlobalPose(rig.GetRigBone(Chain(effector).End));
+                    var end = _skeleton.GlobalOf(rig.GetRigBone(Chain(effector).End));
                     pins[effector] = new Pin(end.Origin, end.Basis.GetRotation());
                 }
 
                 _pinsAfter.Add(new Dictionary<IkEffector, Pin>(pins));
-                frames.Add(new Frame(key.Time, [.. _bones.Select(b => _skeleton.GetBonePoseRotation(rig.GetRigBone(b)))],
-                    _skeleton.GetBonePosePosition(_hips), key.Ease ?? 1f));
+                frames.Add(new Frame(key.Time, [.. _bones.Select(b => _skeleton.GetRotation(rig.GetRigBone(b)))],
+                    _skeleton.GetPosition(_hips), key.Ease ?? 1f));
             }
 
             return frames;
@@ -304,7 +304,7 @@ public static class PoseBaker
             for (var j = 0; j < _bones.Length; j++)
             {
                 var index = rig.GetRigBone(_bones[j]);
-                var rest = _skeleton.GetBoneRest(index).Basis.GetRotation();
+                var rest = _skeleton.RestOf(index).Basis.GetRotation();
                 var values = frames.Select(f => f.Rotations[j]).ToArray();
                 if (!ikBones.Contains(_bones[j]) && values.All(q => MathF.Abs(Quaternion.Dot(q, rest)) > 0.9999999f))
                     continue; // never moves
@@ -314,7 +314,7 @@ public static class PoseBaker
                 animation.Tracks.Add(new Rotation3DTrack
                 {
                     Path = skeletonPath,
-                    Bone = _skeleton.GetBoneName(index),
+                    Bone = _skeleton.NameOf(index),
                     Interpolation = AnimationInterpolation.Cubic,
                     Times = [.. times],
                     Values = values,
@@ -322,14 +322,14 @@ public static class PoseBaker
                 });
             }
 
-            var restPosition = _skeleton.GetBoneRest(_hips).Origin;
+            var restPosition = _skeleton.RestOf(_hips).Origin;
             var positions = frames.Select(f => f.HipsPosition).ToArray();
             if (_arcs.Count > 0 || positions.Any(p => Vector3.DistanceSquared(p, restPosition) > 1e-12f))
             {
                 animation.Tracks.Add(new Position3DTrack
                 {
                     Path = skeletonPath,
-                    Bone = _skeleton.GetBoneName(_hips),
+                    Bone = _skeleton.NameOf(_hips),
                     Interpolation = AnimationInterpolation.Cubic,
                     Times = [.. times],
                     Values = positions,
@@ -366,16 +366,16 @@ public static class PoseBaker
                     PosePlayed(animation, time);
                     foreach (var (effector, pin) in PinsAt(time))
                     {
-                        var at = _skeleton.GetBoneGlobalPose(rig.GetRigBone(Chain(effector).End)).Origin;
+                        var at = _skeleton.GlobalOf(rig.GetRigBone(Chain(effector).End)).Origin;
                         var error = Vector3.Distance(at, pin.Position) * rig.MetresPerUnit;
-                        if (error > worst && !HasKey(animation, _skeleton.GetBoneName(rig.GetRigBone(Chain(effector).Upper)), time))
+                        if (error > worst && !HasKey(animation, _skeleton.NameOf(rig.GetRigBone(Chain(effector).Upper)), time))
                             (worst, worstTime, worstSource, worstEffector) = (error, time, Source.Pin, effector);
                     }
 
                     if (InArc(time))
                     {
-                        var error = Vector3.Distance(_skeleton.GetBoneGlobalPose(_hips).Origin, IntendedHips(time)) * rig.MetresPerUnit;
-                        if (error > worst && !HasKey(animation, _skeleton.GetBoneName(_hips), time))
+                        var error = Vector3.Distance(_skeleton.GlobalOf(_hips).Origin, IntendedHips(time)) * rig.MetresPerUnit;
+                        if (error > worst && !HasKey(animation, _skeleton.NameOf(_hips), time))
                             (worst, worstTime, worstSource) = (error, time, Source.Arc);
                     }
                 }
@@ -415,7 +415,7 @@ public static class PoseBaker
 
         private void PosePlayed(Animation animation, double time)
         {
-            _skeleton.ResetBonePoses();
+            _skeleton.Reset();
             ClipSampler.Apply(animation, _skeleton, skeletonPath, time);
         }
 
@@ -433,16 +433,16 @@ public static class PoseBaker
         {
             var offset = _keyedHips!.Sample(time);
             offset.Y += ArcOffset(time);
-            var restGlobal = _skeleton.GetBoneGlobalRest(_hips).Origin;
+            var restGlobal = _skeleton.GlobalRestOf(_hips).Origin;
             return restGlobal + rig.ToSkeletonSpace(offset);
         }
 
         private void SetHipsGlobal(Vector3 position)
         {
-            var parent = _skeleton.GetBoneParent(_hips);
+            var parent = _skeleton.ParentOf(_hips);
             if (parent >= 0)
-                position = _skeleton.GetBoneGlobalPose(parent).AffineInverse().TransformPoint(position);
-            _skeleton.SetBonePosePosition(_hips, position);
+                position = _skeleton.GlobalOf(parent).AffineInverse().TransformPoint(position);
+            _skeleton.SetPosition(_hips, position);
         }
 
         // True when the bone's track already has a key at `time` (a key there cannot be refined further).
@@ -469,14 +469,14 @@ public static class PoseBaker
         // quaternion hemisphere; the new key takes the ease of the segment it splits).
         private void Insert(Animation animation, int bone, double time, bool position)
         {
-            var name = _skeleton.GetBoneName(bone);
+            var name = _skeleton.NameOf(bone);
             var t = (float)time;
             foreach (var track in animation.Tracks)
             {
                 if (track is Rotation3DTrack rotation && !position && rotation.Bone == name)
-                    TrackKeys.SetRotation(rotation, t, _skeleton.GetBonePoseRotation(bone));
+                    TrackKeys.SetRotation(rotation, t, _skeleton.GetRotation(bone));
                 else if (track is Position3DTrack positionTrack && position && positionTrack.Bone == name)
-                    TrackKeys.SetPosition(positionTrack, t, _skeleton.GetBonePosePosition(bone));
+                    TrackKeys.SetPosition(positionTrack, t, _skeleton.GetPosition(bone));
             }
 
             animation.NotifyChanged();
@@ -484,10 +484,10 @@ public static class PoseBaker
 
         public (Vector3, Quaternion, Vector3)[] SavePose()
         {
-            var count = _skeleton.GetBoneCount();
+            var count = _skeleton.BoneCount;
             var saved = new (Vector3, Quaternion, Vector3)[count];
             for (var i = 0; i < count; i++)
-                saved[i] = (_skeleton.GetBonePosePosition(i), _skeleton.GetBonePoseRotation(i), _skeleton.GetBonePoseScale(i));
+                saved[i] = (_skeleton.GetPosition(i), _skeleton.GetRotation(i), _skeleton.GetScale(i));
             return saved;
         }
 
@@ -495,9 +495,9 @@ public static class PoseBaker
         {
             for (var i = 0; i < saved.Length; i++)
             {
-                _skeleton.SetBonePosePosition(i, saved[i].Position);
-                _skeleton.SetBonePoseRotation(i, saved[i].Rotation);
-                _skeleton.SetBonePoseScale(i, saved[i].Scale);
+                _skeleton.SetPosition(i, saved[i].Position);
+                _skeleton.SetRotation(i, saved[i].Rotation);
+                _skeleton.SetScale(i, saved[i].Scale);
             }
         }
     }
