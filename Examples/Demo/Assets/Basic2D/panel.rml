@@ -3,7 +3,7 @@
     <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
     <link type="text/rcss" href="/Assets/UI/demo.rcss"/>
 </head>
-<body class="hud" data-model="basic2d">
+<body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Basic 2D</h1>
         <p class="hint">Canvas items: gradients, polygons, circles, lines and a sprite, Godot-style.</p>

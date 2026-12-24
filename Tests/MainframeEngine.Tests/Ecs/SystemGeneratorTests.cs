@@ -65,6 +65,9 @@ public sealed class SystemGeneratorTests
 
                 [System(Schedule.PostUpdate)]
                 static void Tick(ResMut<Clock> clock) => clock.Value.Delta = 1f;
+
+                [System]
+                static void Chase(ref Velocity velocity, in Position position, Lookup<Position> positions, LookupMut<Clock> clocks) { }
             }
 
             public partial struct Other
@@ -82,6 +85,8 @@ public sealed class SystemGeneratorTests
         Assert.Contains("access.Write<global::Game.Position>();", source, StringComparison.Ordinal);
         Assert.Contains("access.Read<global::Game.Velocity>();", source, StringComparison.Ordinal);
         Assert.Contains("access.ReadResource<global::Game.Clock>();", source, StringComparison.Ordinal);
+        Assert.Contains("access.LooksUp<global::Game.Position>();", source, StringComparison.Ordinal);
+        Assert.Contains("access.LooksUpToWrite<global::Game.Clock>();", source, StringComparison.Ordinal);
         Assert.Contains("access.HasNot<global::Game.Frozen>();", source, StringComparison.Ordinal);
         Assert.Contains("access.RunsAfter(\"Game.Movement.Integrate\");", source, StringComparison.Ordinal);
         Assert.Contains("if (!(chunk.HasChanged<global::Game.Position>(LastRunTick)))", source, StringComparison.Ordinal);
@@ -95,6 +100,9 @@ public sealed class SystemGeneratorTests
     [InlineData("public static partial class S { [System] static void Run(ref Position p, Span<Velocity> v) { } }", "MFG013", "one kind")]
     [InlineData("public static partial class S { [System] static void Run(ref Position a, in Position b) { } }", "MFG013", "twice")]
     [InlineData("public static partial class S { [System] static void Run(EventReader<Position> r, EventWriter<Position> w) { } }", "MFG013", "same events twice")]
+    [InlineData("public static partial class S { [System] static void Run(ref Position p, Lookup<Position> l) { } }", "MFG013", "only as LookupMut")]
+    [InlineData("public static partial class S { [System] static void Run(in Position p, LookupMut<Position> l) { } }", "MFG013", "only as LookupMut")]
+    [InlineData("public static partial class S { [System] static void Run(ref Position p, Lookup<Frozen> l) { } }", "MFG014", "[With(typeof(Frozen))]")]
     [InlineData("public static partial class S { [System] static void Run(Entity e) { } }", "MFG013", "[With(typeof(...))]")]
     [InlineData("public static partial class S { [System] static void Run(ref Position p) { } [System] static void Run(ref Velocity v) { } }", "MFG013", "rename one")]
     [InlineData("public static partial class S { [System] static void Run(ref Name n) { } }", "MFG014", "its field 'Text' is a string")]

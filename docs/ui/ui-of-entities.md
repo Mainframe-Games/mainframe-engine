@@ -39,7 +39,7 @@ Each page is on its own: names, ids and focus of two pages do not meet. A page o
 `ResMut<UiPages>` has the values of each page, by its entity. The document names their model `page`.
 
 - `Set(name, value)` for `bool`, whole and decimal numbers, `string` and enums. Set them every frame: the same value as before costs a comparison. A name keeps its type.
-- `Get<T>(name)` reads one, also what a control wrote with `data-value="volume"`.
+- `Get<T>(name)` reads one, also what a control wrote with `data-value="volume"`. `Get("volume", 0.7f)` is the same for a control that starts at 0.7.
 - `List(name, type)` is the list behind a `data-for`. Change it, then call `Changed(name)`:
 
 ```csharp

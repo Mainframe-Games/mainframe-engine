@@ -75,6 +75,7 @@ public sealed partial class SceneTree
         _entities2D = new NodeEntities<LocalTransform2D>(_world);
         _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
+        _world.SetResource(Servers);
         _world.SetResource(default(GameExit));
         _world.SetResource(default(NextScene));
         _world.SetResource(default(SettingsScreen));
@@ -90,6 +91,8 @@ public sealed partial class SceneTree
         _world.SetResource(default(SceneView));
         _world.SetResource(new CanvasView { ToWindow = Transform2D.Identity }); // until the first frame
         _world.SetResource(default(GamePause));
+        _world.SetResource(Root.DebugLines);
+        _world.SetResource<SceneEnvironment>(null!); // none, which systems can see, instead of an error
         LinkSubtree(Root);
         return _world;
 

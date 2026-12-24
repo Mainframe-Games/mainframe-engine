@@ -46,6 +46,18 @@ public sealed class UiValues
     /// <param name="name">What the document calls it.</param>
     public T? Get<T>(StringName name) => Find<Single<T>>(name) is { } known ? known.Now : default;
 
+    /// <summary>A value as it is now, which a control of the page may have changed. When nobody has set it, it is <paramref name="start"/> from then on.</summary>
+    /// <typeparam name="T">The type, as for <see cref="Set"/>.</typeparam>
+    /// <param name="name">What the document calls it.</param>
+    /// <param name="start">What a control shows first.</param>
+    public T Get<T>(StringName name, T start)
+    {
+        if (Find<Single<T>>(name) is { } known)
+            return known.Now;
+        Set(name, start);
+        return start;
+    }
+
     /// <summary>
     /// The rows of a <c>data-for="row : name"</c>. Fill the list, and say so with <see cref="Changed"/>.
     /// </summary>

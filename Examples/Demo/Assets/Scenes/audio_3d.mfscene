@@ -1,11 +1,21 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_180848afc544",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky"
+    "SceneEnvironment_jlofm": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": { "res": "Sky_je212" },
+        "AmbientColor": [0.34, 0.4, 0.58]
+      }
     },
-    "StandardMaterial3D_s8kz4": {
+    "PlaneMesh_w1haf": {
+      "type": "PlaneMesh",
+      "props": {
+        "Size": [200, 200]
+      }
+    },
+    "StandardMaterial3D_w1haf": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -13,13 +23,10 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "PlaneMesh_dcv7g": {
-      "type": "PlaneMesh",
-      "props": {
-        "Size": [200, 200]
-      }
+    "SphereMesh_m8wlv": {
+      "type": "SphereMesh"
     },
-    "StandardMaterial3D_g5tlr": {
+    "StandardMaterial3D_m8wlv": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -27,10 +34,21 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "SphereMesh_d4vtf": {
-      "type": "SphereMesh"
+    "AudioStream_pu3fb": {
+      "type": "AudioStream",
+      "props": {
+        "File": "Assets/Audio/ambient_hum.ogg",
+        "LoadMode": "Stream",
+        "Loop": true
+      }
     },
-    "StandardMaterial3D_fnbyk": {
+    "BoxMesh_aze1m": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [0.8, 1.1, 0.8]
+      }
+    },
+    "StandardMaterial3D_aze1m": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -40,143 +58,92 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_26t34": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [0.8, 1.1, 0.8]
-      }
-    },
-    "AudioStream_z55l0": {
-      "type": "AudioStream",
-      "props": {
-        "File": "Assets/Audio/ambient_hum.ogg",
-        "LoadMode": "Stream",
-        "Loop": true
-      }
+    "Sky_je212": {
+      "type": "Sky"
     }
   },
-  "nodes": [
+  "environment": { "res": "SceneEnvironment_jlofm" },
+  "entities": [
     {
-      "name": "audio_3d",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera3D",
-      "props": {
-        "Position": [0, 13, 15.5],
-        "RotationDegrees": [-39.986885, 0, 0],
-        "Current": true
+      "id": "camera",
+      "components": {
+        "CameraView": {},
+        "LocalTransform": {
+          "Translation": [0, 13, 15.5],
+          "Rotation": [-0.341913, 0, 0, 0.939732]
+        }
       }
     },
     {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "v": 2,
-      "props": {
-        "Sky": { "res": "Sky_5kj71" },
-        "AmbientColor": [0.34, 0.4, 0.58]
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Energy": 1.1
+        },
+        "LocalTransform": {
+          "Rotation": [-0.408218, 0.23457, 0.109382, 0.875426]
+        }
       }
     },
     {
-      "name": "Sun",
-      "parent": ".",
-      "type": "DirectionalLight3D",
-      "props": {
-        "RotationDegrees": [-50, 30, 0],
-        "Energy": 1.1
+      "id": "floor",
+      "components": {
+        "LocalTransform": {},
+        "MeshInstance": {
+          "Mesh": { "res": "PlaneMesh_w1haf" },
+          "Material": { "res": "StandardMaterial3D_w1haf" }
+        }
       }
     },
     {
-      "name": "Floor",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_s8kz4" },
-        "Mesh": { "res": "PlaneMesh_dcv7g" }
+      "id": "listener",
+      "components": {
+        "AudioListener": {},
+        "LocalTransform": {
+          "Translation": [0, 1, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "SphereMesh_m8wlv" },
+          "Material": { "res": "StandardMaterial3D_m8wlv" }
+        },
+        "Rings": {
+          "Range": 12,
+          "Path": 6
+        }
       }
     },
     {
-      "name": "Listener",
-      "parent": ".",
-      "type": "AudioListener3D",
-      "props": {
-        "Position": [0, 1, 0],
-        "Current": true
+      "id": "speaker",
+      "components": {
+        "AudioEmitter3D": {
+          "Stream": { "res": "AudioStream_pu3fb" },
+          "Bus": "SFX",
+          "Loop": true,
+          "VolumeDb": -6,
+          "UnitSize": 2,
+          "MaxDistance": 12
+        },
+        "LocalTransform": {
+          "Translation": [6, 1, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_aze1m" },
+          "Material": { "res": "StandardMaterial3D_aze1m" }
+        },
+        "Orbiting": {
+          "Radius": 6
+        }
       }
     },
     {
-      "name": "Head",
-      "parent": "Listener",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_g5tlr" },
-        "Mesh": { "res": "SphereMesh_d4vtf" }
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Audio/panel3d.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
       }
-    },
-    {
-      "name": "Range",
-      "parent": "Listener",
-      "type": "DistanceRing",
-      "props": {
-        "Radius": 12
-      }
-    },
-    {
-      "name": "OrbitPath",
-      "parent": "Listener",
-      "type": "DistanceRing",
-      "props": {
-        "Radius": 6,
-        "Color": [1, 1, 1, 0.22]
-      }
-    },
-    {
-      "name": "Orbit",
-      "parent": ".",
-      "type": "Orbiter",
-      "props": {
-        "Position": [0, 1, 0]
-      }
-    },
-    {
-      "name": "Speaker",
-      "parent": "Orbit",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_fnbyk" },
-        "Mesh": { "res": "BoxMesh_26t34" }
-      }
-    },
-    {
-      "name": "Emitter",
-      "parent": "Orbit",
-      "type": "AudioPlayer3D",
-      "props": {
-        "Stream": { "res": "AudioStream_z55l0" },
-        "Bus": "SFX",
-        "VolumeDb": -6,
-        "Autoplay": true,
-        "UnitSize": 2,
-        "MaxDistance": 12,
-        "LowPassAtMaxDistance": 1200,
-        "DopplerTracking": true
-      }
-    },
-    {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
-      }
-    },
-    {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Audio3DPanel"
     }
   ]
 }

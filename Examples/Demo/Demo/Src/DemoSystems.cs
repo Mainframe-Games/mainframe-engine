@@ -1,4 +1,5 @@
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo;
 
@@ -10,10 +11,26 @@ public static class DemoSystems
 
     public static void AddTo(SceneTree tree)
     {
+        BorrowedSettings.AddTo(tree);
+        Pace.AddSystems(tree.Schedules);
+        PathFollowers.AddSystems(tree.Schedules);
         AnimationSystems.AddTo(tree);
         RagdollSystems.AddTo(tree);
         SpineSystems.AddTo(tree);
         WalkSystems.AddTo(tree);
+        OrbitViews.AddSystems(tree.Schedules);
+        ParticlesSystems.AddSystems(tree.Schedules);
+        ShaderShowSystems.AddTo(tree);
+        SkyClouds.AddSystems(tree.Schedules);
+        Basic2D.AddSystems(tree.Schedules);
+        Basic3D.AddSystems(tree.Schedules);
+        Sprites2D.AddSystems(tree.Schedules);
+        Tiles2D.AddSystems(tree.Schedules);
+        Paths2D.AddSystems(tree.Schedules);
+        Paths3D.AddSystems(tree.Schedules);
+        Audio2D.AddSystems(tree.Schedules);
+        Audio3D.AddSystems(tree.Schedules);
+        Soundtracks.AddSystems(tree.Schedules);
         UiShowcase.AddTo(tree);
         WorldUiSystems.AddTo(tree);
     }

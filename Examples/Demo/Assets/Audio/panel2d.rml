@@ -3,7 +3,7 @@
     <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
     <link type="text/rcss" href="/Assets/UI/demo.rcss"/>
 </head>
-<body class="hud" data-model="audio2d">
+<body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Audio 2D</h1>
         <p class="hint">The emitter sweeps past the camera (the listener). Click anywhere to play a blip there.</p>
