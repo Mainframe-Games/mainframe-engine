@@ -29,7 +29,7 @@ flowchart LR
 - **`GpuScene` keeps every row of the [render world](render-world.md) in three tables on the GPU**: what culling reads of every instance (32 bytes), what it
   reads of those with a visibility range or in view (16 bytes), and what drawing needs besides (64 bytes). A chunk of the world has a run of places for as long as it exists.
 - **Only rows that changed are written again.** Each row of the render world has a revision, and `GpuScene` remembers whose row, of which revision, every place holds. The changed ones go
-  into one buffer, and a compute pass (`SceneRows`) puts them in their places. One pedestrian among a thousand walls costs one row; a world that stands still uploads nothing. When the tables get too small, what is in them is copied to larger ones on the GPU.
+  into one buffer, and a compute pass (`SceneRows`) puts them in their places. One pedestrian among a thousand walls costs one row; a world that stands still uploads nothing. Tables have a quarter more room than a world needs when it is loaded. When nine tenths are used, larger ones are made on a worker, and what is in the old ones is copied over on the GPU when they are full.
 - **A bucket holds the instances of a set at one level of detail.** There is one for every level of every set in the chunks in view, because the CPU does not
   know which ones the GPU will pick. Empty ones draw no instances.
 - **Draws share buckets.** Writing the instances is most of the work, so an instance is written once for all draws of its set that pick the same level: a next

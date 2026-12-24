@@ -260,6 +260,8 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
     private readonly Dictionary<int, Stack<int>> _free = []; // by capacity: chunks have one of two
     private int _used;
     private int _capacity;
+    private int _nextCapacity; // of larger tables that are being made; 0 for none
+    private GpuBuffer? _nextBounds, _nextDetails, _nextModels;
     private readonly GpuBuffer?[] _staging = new GpuBuffer?[Slots];
     private readonly GpuBuffer?[] _moved = new GpuBuffer?[Slots];
     private Copy[] _copies = new Copy[64];
@@ -285,6 +287,9 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
 
     /// <summary>The matrices before this frame's moves (<see cref="GpuSceneModel.Previous"/>), in the frame that is recorded.</summary>
     public GpuBuffer Moved => _moved[ctx.FrameSlot]!;
+
+    /// <summary>How often larger tables were there when they were needed (tests).</summary>
+    public int GrownAhead { get; private set; }
 
     /// <summary>Rows the last <see cref="Upload"/> wrote (tests).</summary>
     public int UploadedRows => _staged;
@@ -454,35 +459,83 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         return buffer = GpuBuffer.Create(ctx, Math.Max(Math.Max(size, Math.Min(size + size / 2, largest)), 64 << 10), usage, GpuMemoryUsage.Dynamic);
     }
 
-    // Makes the tables as large as the places given away. What is in them moves along on the GPU: writing every row again would take tens of milliseconds.
+    // Makes the tables as large as the places given away. What is in them moves along on the GPU: writing every row again would take tens of milliseconds. So does
+    // making large buffers, so the next ones are made on a worker while there is still room.
     private void Grow(CommandBuffer cb)
     {
-        if (_used <= _capacity && Bounds is not null)
+        if (Bounds is null)
+        {
+            _capacity = Math.Max(InitialRows, WithRoom(_used, 4));
+            (Bounds, Details, Models) = (Table(GpuSceneBounds.Size), Table(GpuSceneDetail.Size), Table(GpuSceneModel.Size));
+            _held = new Held[_capacity];
+            Array.Fill(_held, new Held(-1, 0));
             return;
+        }
+
+        if (_used <= _capacity)
+        {
+            if (_nextCapacity == 0 && _used > _capacity / 10 * 9 && WithRoom(_capacity, 2) is var next && next > _capacity)
+            {
+                _nextCapacity = next;
+                _nextBounds = Table(GpuSceneBounds.Size, ahead: true);
+                _nextDetails = Table(GpuSceneDetail.Size, ahead: true);
+                _nextModels = Table(GpuSceneModel.Size, ahead: true);
+            }
+
+            return;
+        }
+
+        if (_nextCapacity < _used) // more came at once than there was room for
+        {
+            DropNext();
+            _nextCapacity = Math.Max(WithRoom(_capacity, 2), WithRoom(_used, 4));
+        }
+        else
+        {
+            GrownAhead++;
+        }
+
         var before = _capacity;
-        _capacity = Math.Max(Math.Max(InitialRows, _used), (int)Math.Min((ulong)(_capacity + _capacity / 2), MaxRows));
-        if (before > 0)
-            ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit, PipelineStageFlags.TransferBit, AccessFlags.TransferReadBit);
-        Bounds = Larger(cb, Bounds, before, GpuSceneBounds.Size);
-        Details = Larger(cb, Details, before, GpuSceneDetail.Size);
-        Models = Larger(cb, Models, before, GpuSceneModel.Size);
-        if (before > 0)
-            ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.ComputeShaderBit,
-                AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit);
+        _capacity = _nextCapacity;
+        ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit, PipelineStageFlags.TransferBit, AccessFlags.TransferReadBit);
+        Bounds = MoveTo(cb, Bounds, ref _nextBounds, before, GpuSceneBounds.Size);
+        Details = MoveTo(cb, Details!, ref _nextDetails, before, GpuSceneDetail.Size);
+        Models = MoveTo(cb, Models!, ref _nextModels, before, GpuSceneModel.Size);
+        ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.ComputeShaderBit,
+            AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit);
+        _nextCapacity = 0;
         Array.Resize(ref _held, _capacity);
         Array.Fill(_held, new Held(-1, 0), before, _capacity - before);
     }
 
-    private GpuBuffer Larger(CommandBuffer cb, GpuBuffer? table, int rows, int rowSize)
+    // A quarter or a half more, as far as a buffer can be.
+    private int WithRoom(int rows, int part) => Math.Max(rows, (int)Math.Min((ulong)rows + ((ulong)rows / (ulong)part), MaxRows));
+
+    private GpuBuffer Table(int rowSize, bool ahead = false)
     {
-        var larger = GpuBuffer.Create(ctx, (ulong)_capacity * (ulong)rowSize,
-            BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferSrcBit | BufferUsageFlags.TransferDstBit, GpuMemoryUsage.DeviceLocal);
-        if (table is null)
-            return larger;
+        const BufferUsageFlags usage = BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferSrcBit | BufferUsageFlags.TransferDstBit;
+        var size = (ulong)(ahead ? _nextCapacity : _capacity) * (ulong)rowSize;
+        return ahead ? GpuBuffer.CreateAhead(ctx, size, usage, GpuMemoryUsage.DeviceLocal) : GpuBuffer.Create(ctx, size, usage, GpuMemoryUsage.DeviceLocal);
+    }
+
+    private GpuBuffer MoveTo(CommandBuffer cb, GpuBuffer table, ref GpuBuffer? next, int rows, int rowSize)
+    {
+        var larger = next ?? Table(rowSize);
+        next = null;
+        larger.WaitUntilBound();
         var region = new BufferCopy { Size = (ulong)rows * (ulong)rowSize };
         ctx.Vk.CmdCopyBuffer(cb, table.Handle, larger.Handle, 1, in region);
         table.Dispose(); // once the GPU is done with it
         return larger;
+    }
+
+    private void DropNext()
+    {
+        _nextBounds?.Dispose();
+        _nextDetails?.Dispose();
+        _nextModels?.Dispose();
+        _nextBounds = _nextDetails = _nextModels = null;
+        _nextCapacity = 0;
     }
 
     private void ListChanges()
@@ -600,6 +653,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         Bounds?.Dispose();
         Details?.Dispose();
         Models?.Dispose();
+        DropNext();
         foreach (var staging in _staging)
             staging?.Dispose();
         foreach (var moved in _moved)

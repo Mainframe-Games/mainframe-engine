@@ -108,6 +108,14 @@ public sealed class GpuSceneScene(HostOptions host, bool all = false) : RenderTe
             for (var i = _entities.Count; i > 0; i--) // more than the GPU's tables have room for: what is in them moves to larger ones
                 Spawn();
         }
+        else if (frame > Round * 6 && frame % Round == 1)
+        {
+            for (var i = _entities.Count / 20; i > 0; i--) // and so few that those are made before they are needed
+                Spawn();
+        }
+
+        if (frame == Host.MaxFrames - 1 && Servers.Render!.Meshes!.Scene is { GrownAhead: 0 })
+            Fail("the tables never grew ahead of time");
         if (frame > Round && !IsShadowRound(frame) && frame % Round == 4)
             Reference();
         if (frame > Round && IsShadowRound(frame) && frame % Round == 5)
