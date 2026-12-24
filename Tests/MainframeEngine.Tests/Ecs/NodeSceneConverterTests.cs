@@ -108,6 +108,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Empty(problems);
         using var world = new World();
         var bridge = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+        Assert.True(world.Has<BodyVelocity3D>(bridge["Plank"])); // which has it drawn between its steps
         var hinge = world.Read<BodyJoint3D>(bridge["Hinge"]);
         Assert.Equal((Entity.Null, bridge["Plank"], JointKind3D.Hinge, 70f, true), (hinge.A, hinge.B, hinge.Kind, hinge.BreakForce, hinge.BodiesCollide));
         Assert.Equal((JointAxisMode.Limited, 45f), (hinge.Axis.Mode, float.RadiansToDegrees(hinge.Axis.Upper)));
@@ -152,6 +153,7 @@ public sealed class NodeSceneConverterTests : IDisposable
             Assert.Equal(joints[i].Name.ToString() is "Soft" or "Pull", world.Has<JointPull2D>(cart[joints[i].Name]));
         }
 
+        Assert.True(world.Has<BodyVelocity2D>(cart["Body"]));
         Assert.Equal(12f, world.Read<BodyJoint2D>(cart["Pin"]).Stiffness);
         Assert.Equal(new Vector2(0, 20), world.Read<BodyJoint2D>(cart["Groove"]).AnchorB);
         Assert.Equal(8f, world.Read<BodyJoint2D>(cart["Wheel"]).Axis.MotorSpeed);
@@ -524,6 +526,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         var robot = scene!.Spawn(world);
         var walker = world.Read<Walker>(robot["Moth"]);
         Assert.Equal((robot[parts.Name], NodeRobot.LegEnd), (walker.Skeleton, walker.Settings.Value!.LegEnd));
+        Assert.Equal(0f, walker.LookWeight); // nothing has given it a point to look at
         var bones = new List<HumanoidBone>();
         foreach (var chunk in world.Query<WalkerJoint>())
         {

@@ -528,7 +528,7 @@ public static class NodeSceneConverter
             {
                 var mode = !node.Freeze ? BodyMode.Dynamic : node.FreezeMode == FreezeMode.Static ? BodyMode.Static : BodyMode.Kinematic;
                 to.Body(node, Rigid(node, mode));
-                if (node.LinearVelocity != Vector3.Zero || node.AngularVelocity != Vector3.Zero)
+                if (mode != BodyMode.Static) // with which it is drawn between its steps, as the node was
                     to.Entity(new BodyVelocity3D(node.LinearVelocity, node.AngularVelocity));
             },
             s_rigid);
@@ -686,7 +686,7 @@ public static class NodeSceneConverter
                     ReportsContacts = node.ContactMonitor,
                     LockedAxes = node.AxisLocks,
                 });
-                if (node.LinearVelocity != Vector2.Zero || node.AngularVelocity != 0f)
+                if (mode != BodyMode.Static)
                     to.Entity(new BodyVelocity2D(node.LinearVelocity, node.AngularVelocity));
             },
             s_rigid);
@@ -1067,11 +1067,10 @@ public static class NodeSceneConverter
                 if (!node.Simulator.IsEmpty && ((node.GetNodeOrNull(node.Simulator) as PhysicalBoneSimulator3D)?.Skeleton is not { } falls || !_entities.TryGetValue(falls, out var bones) || bones != skeleton))
                     Problem(node, $"its Simulator '{node.Simulator}' is no simulator of its skeleton");
                 _entities.TryAdd(node, entity); // what a game looks for
-                world.Add(entity, new Walker(skeleton == entity ? default : skeleton)
+                world.Add(entity, new Walker(skeleton == entity ? default : skeleton) // no LookWeight: only code gives a node a point to look at
                 {
                     Settings = SettingsOf(node),
                     Style = node.Style,
-                    LookWeight = node.LookAtWeight,
                     Enabled = node.Enabled,
                     Steers = node.DriveBody,
                     Weight = node.Weight,

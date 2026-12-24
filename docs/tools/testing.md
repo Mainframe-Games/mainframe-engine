@@ -181,7 +181,10 @@ sequenceDiagram
   output folder; the runner launches it with `DOTNET_HOST_PATH`.
 - **Deterministic frames.** `EngineOptions.FixedDeltaTime` gives every update the same delta, so frame
   *N* always shows the same pose. `CapturesAreDeterministicAcrossRuns` checks two runs are bit-identical.
-- **Scenes** (in the host, built as node trees that the engine's scene tree and render server draw):
+- **Scenes** (in the host). Most are described with the 1.x node types of `Tools/MainframeEngine.Upgrade`, which are data, and shown as the
+  entities that `mfe scene upgrade` makes of them (`RenderTestGame.Show`, `ShownScene`): the scene class moves the data nodes and `ShownScene`
+  writes their places to the entities, and `Shown.Get<T>(node)` is a component of a node's entity. A scene whose nodes have no counterpart
+  fails (`LeftBehind`). The others are still trees of engine nodes:
   `lit-shapes` (procedural sky, grid, floor quad,
   two boxes, one shadow-casting directional light), `multi-light` (same geometry, directional + spot +
   point shadow casters; self-checks that every shadow sub-pass's ring slot holds its own matrix),

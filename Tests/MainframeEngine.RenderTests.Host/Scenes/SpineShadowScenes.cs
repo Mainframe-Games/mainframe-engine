@@ -1,6 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// SpineBoy's shadow under a low sun (about 20° up, CSM), seen from above so the long shadow lies on a plain floor
@@ -39,18 +42,20 @@ public sealed class SpineShadowLightsScene(HostOptions host, bool omni) : Shadow
         else
             scene.AddChild(Aim(new SpotLight3D { Name = "Spot", Position = position, Color = new Vector3(1f, 0.9f, 0.75f), Energy = 2.5f, Range = 16f, InnerConeAngle = 35f, OuterConeAngle = 50f, CastsShadows = true },
                 new Vector3(-0.15f, -0.8f, -1f)));
-        scene.AddChild(SpineShadowScenes.Boy(Host.Count == 1 ? 0f : SpineNode.DefaultShadowAlphaThreshold));
+        scene.AddChild(SpineShadowScenes.Boy(Host.Count == 1 ? 0f : MainframeEngine.SpineNode.DefaultShadowAlphaThreshold));
     }
 }
 
 /// <summary>
 /// <see cref="SpineNode.Billboard"/> (ADR 0204): two SpineBoys turned 90° from the camera, so that without billboarding it
 /// sees them edge-on. Left: <see cref="BillboardMode.FixedY"/>; right: <see cref="BillboardMode.Enabled"/> with
-/// <see cref="SpineNode.FlipX"/>. A fixed sun casts their shadows from the poses the camera sees.
+/// <see cref="SpineFigure.Flipped"/>. A fixed sun casts their shadows from the poses the camera sees.
 /// <paramref name="yaw"/> orbits the camera about the pair (degrees); <c>--count 1</c> turns billboarding off.
 /// </summary>
 public sealed class SpineBillboardScene(HostOptions host, float yaw) : ShadowSceneBase(host)
 {
+    private SpineNode _flipped = null!;
+
     protected override void Build(Node3D scene)
     {
         var orbit = Matrix4x4.CreateRotationY(yaw * MathF.PI / 180f);
@@ -61,20 +66,26 @@ public sealed class SpineBillboardScene(HostOptions host, float yaw) : ShadowSce
 
         var billboards = Host.Count != 1;
         var right = Vector3.Transform(Vector3.UnitX, orbit);
-        var fixedY = SpineShadowScenes.Boy(SpineNode.DefaultShadowAlphaThreshold);
+        var fixedY = SpineShadowScenes.Boy(MainframeEngine.SpineNode.DefaultShadowAlphaThreshold);
         fixedY.Name = "FixedY";
         fixedY.Position = -1.3f * right;
         fixedY.RotationDegrees = new Vector3(0, yaw + 90f, 0); // edge-on to the camera unless billboarded
         fixedY.Billboard = billboards ? BillboardMode.FixedY : BillboardMode.Disabled;
         scene.AddChild(fixedY);
 
-        var enabled = SpineShadowScenes.Boy(SpineNode.DefaultShadowAlphaThreshold);
+        var enabled = SpineShadowScenes.Boy(MainframeEngine.SpineNode.DefaultShadowAlphaThreshold);
         enabled.Name = "EnabledFlipX";
         enabled.Position = 1.3f * right;
         enabled.RotationDegrees = new Vector3(0, yaw - 90f, 0);
         enabled.Billboard = billboards ? BillboardMode.Enabled : BillboardMode.Disabled;
-        enabled.FlipX(true);
         scene.AddChild(enabled);
+        _flipped = enabled;
+    }
+
+    protected override void LoadScene()
+    {
+        base.LoadScene();
+        Shown.Get<SpineFigure>(_flipped).Flipped = true;
     }
 }
 

@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// <see cref="Sprite3D.Billboard"/> and the flips (ADR 0199): three lit, alpha-cut flag sprites stand on a plain floor
 /// under a sun from behind the camera, each turned so that without billboarding the camera sees it edge-on. Left: Y-billboard; middle:
