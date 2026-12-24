@@ -393,7 +393,7 @@ sync point are dropped, and the exception is rethrown from `Run`.
 ### In a scene tree
 
 `tree.Schedules` holds the systems of `tree.World` and `SceneTree.Tick` runs them, so a game adds its systems once: in its
-[setup](project-and-gamehost.md#a-game-of-systems), or in a node's `OnReady` or an autoload:
+[setup](project-and-gamehost.md#a-game-of-systems), or in a node's `OnReady`:
 
 ```csharp
 MovementSystems.AddSystems(Tree!.Schedules);

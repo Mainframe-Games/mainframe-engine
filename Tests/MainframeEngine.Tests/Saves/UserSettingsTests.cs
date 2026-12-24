@@ -374,18 +374,22 @@ public sealed class UserSettingsTests : IDisposable
     }
 
     [Fact]
-    public void TheSessionAppliesSettingsBeforeTheAutoloads()
+    public void TheSessionAppliesSettingsBeforeTheSetup()
     {
         var project = Project();
-        project.Autoloads.Add(new AutoloadSettings { Name = "Probe", Type = nameof(SettingsProbeNode) });
         var settings = Load("""{ "input": { "interact": ["key:F"] } }""", project);
         var tree = new SceneTree();
-        using var session = new GameSession(tree, project) { UserSettings = settings };
+        string? binding = null;
+        using var session = new GameSession(tree, project)
+        {
+            UserSettings = settings,
+            Setup = game => binding = game.Tree.Input.Map.GetAction("interact")?.Bindings[0].ToString(),
+        };
 
-        session.Start(); // no main scene: logs a warning, still prepares
+        session.Start();
 
         Assert.Same(tree, settings.Tree);
-        Assert.Equal("key:F", ((SettingsProbeNode)tree.Root.GetNode("/root/Probe")).InteractOnReady);
+        Assert.Equal("key:F", binding);
         tree.Shutdown();
     }
 
@@ -445,14 +449,6 @@ public sealed class UserSettingsLanguageTests
         Assert.Equal(Tr.ResolveStartupLocale(null), Tr.CurrentLocale);
         Assert.Equal(2, changes.Count);
     }
-}
-
-/// <summary>An autoload that records what the player's settings had done to the input map when it became ready.</summary>
-internal sealed class SettingsProbeNode : Node
-{
-    public string? InteractOnReady { get; private set; }
-
-    protected override void OnReady() => InteractOnReady = Tree?.Input.Map.GetAction("interact")?.Bindings[0].ToString();
 }
 
 /// <summary>A window for tests: remembers what was set.</summary>

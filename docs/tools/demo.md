@@ -17,9 +17,9 @@ user project (engine by project reference, `MainframeEnginePath` in `Directory.B
 Examples/Demo/
 ├── Demo.slnx, Directory.Build.props, global.json, .gitignore, .gitattributes   (template copies)
 ├── project.mfproj            "Mainframe Demo", main scene basic_3d, window.icon, canvas_items stretch,
-│                             UI scaled with the screen from its 1280 × 720 base (ADR 0181), autoload Nav (DemoNavLayer), locales
+│                             UI scaled with the screen from its 1280 × 720 base (ADR 0181), locales
 ├── Demo/                     the game library: Src/{Nav,Basic3D,Basic2D,Audio,Ui,Physics,Spine,Particles,Animation3D,Shaders,Sprites2D,Tiles2D,Navigation,Paths2D,Paths3D,Music,Shared}
-├── Demo.Desktop/            `GameHost.Run(args, typeof(Demo.DemoScenes).Assembly)` + `--write-scenes <dir>`
+├── Demo.Desktop/            `GameHost.Run(args, Demo.DemoSystems.Setup, typeof(Demo.DemoScenes).Assembly)` + `--write-scenes <dir>`
 ├── Demo.Tests/               xUnit v3 tests of the Demo (see Tests and CI)
 └── Assets/
     ├── Scenes/{basic_3d,basic_2d,audio_2d,audio_3d,ui,physics_2d,physics_3d,spine,particles,animation_3d,procedural_locomotion,shaders,sky_clouds,sprites_2d,tiles_2d,navigation_2d,navmesh_2d,paths_2d,paths_3d,navigation_3d,navmesh_3d,adaptive_music,world_ui}.mfscene
@@ -38,10 +38,8 @@ and `.mo` are plain files so the localization check works without LFS.
 
 ## Navigation
 
-`project.mfproj` declares the autoload `Nav` (`DemoNavLayer`). `GameSession.AddAutoloads` adds it as `/root/Nav`
-before the main scene, so it survives scene changes (`SceneTree.ChangeSceneToFile` replaces only `CurrentScene`).
-`DemoNavLayer` is a `UiLayer` (`Layer = 100`, above any scene UI) holding `DemoNav : UiDocument`
-(`Assets/Nav/nav.rml`):
+The nav bar is a [page](../ui/ui-of-entities.md) that the Demo's setup spawns (`DemoNav.AddTo`), beside the scenes, so it stays when they change. Its document
+is `Assets/Nav/nav.rml` on layer 100, above any scene UI; the resource `DemoNav` holds what it knows, and two systems run it:
 
 - **two rows** (72 dp; every scene panel starts below them, `top: 88dp` in `Assets/UI/demo.rcss`): the top row holds
   the logo, one tab per **category** (`DemoScenes.Categories`: 3D, 2D, Physics, Animation, Audio, UI) and, on the
@@ -57,13 +55,12 @@ before the main scene, so it survives scene changes (`SceneTree.ChangeSceneToFil
 - the project's input actions (`project.mfproj`, labelled and grouped, so the menu's Controls tab lists them):
   `scene_next`/`scene_prev` (Page Down/Up, RB/LB) step through every scene, crossing categories and wrapping,
   `settings` (F10, Start) opens the menu, `quit` (Escape, `"rebindable": false`) quits; in Physics 3D `drop` (Mouse
-  Left, RT) and `rain` (R, Y). Keys **1–6** open the categories, and without a project map (tests) Escape and the left
-  button keep working. The tabs are widget-library buttons (`tab-index: auto`, `nav: auto`), so RmlUi's focus
+  Left, RT) and `rain` (R, Y). The actions `category_…` (keys **1–6**) open the categories. The tabs are widget-library buttons (`tab-index: auto`, `nav: auto`), so RmlUi's focus
   navigation (Tab, and the gamepad's D-pad and A) reaches them like any other button.
 
-The layer keeps processing while the menu pauses the game (`ProcessMode.Always`: FPS and the active tab update).
+The systems are in `Schedule.PostUpdate`, which also runs while the menu pauses the game.
 
-`DemoNav` follows the current scene (`DemoScenes.CurrentIn`: the root's name, or the file of a scene of entities) and highlights its tab and its
+`DemoNav` follows the current scene (`SceneEntities.Path`) and highlights its tab and its
 category, so `--scene` and the editor's "play this scene" light the right tabs. Switching frees the previous scene.
 
 ## Scenes
@@ -157,7 +154,7 @@ grid shows them all at one size, beside the Forest's 16:9 shots. The scene PNGs 
 README's Showcase gallery; re-take them when a scene changes visibly. They need the display awake (`caffeinate -u`).
 
 The website's feature clips (`docs/images/clips/`, `docs-site`'s landing page) are recorded with `--record` and the
-Demo's own `++ --clean` argument (`DemoNavLayer.CleanArg`), which hides the nav bar and the scene's info panel so only the
+Demo's own `++ --clean` argument (`DemoNav.CleanArg`), which hides the nav bar and the scene's info panel so only the
 scene is in the frame:
 
 ```bash
@@ -188,8 +185,8 @@ Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's
   missing screenshot or an `[ERROR]`/`[FATAL]` line in the scene's log. It only cleans the per-scene folders and PNGs it
   creates under the work directory.
 - Saves and settings: `Physics3DSaveTests` (save, change the scene, load and compare every crate; a version-1 save
-  migrates; an empty slot), `DemoNavActionTests` (F10 opens the menu, Escape closes it before it can quit, Page Down/Up
-  step and wrap, the menu in Spanish and `qps`) and `ProjectFileTests` (actions, the locked `quit`, the saves section).
+  migrates; an empty slot), `DemoNavTests` (F10 opens the menu, Escape closes it before it can quit, Page Down/Up
+  step and wrap, the bar and the menu in Spanish and `qps`) and `ProjectFileTests` (actions, the locked `quit`, the saves section).
 - `just qa-settings` (`build/qa-demo-settings.sh`) runs the real Demo three times with its own user-data folder
   (`artifacts/qa-settings`) through `DemoQa` (`++ --qa settings|check|saves`): F10, rebind "rain" by pressing F in the
   menu, change volumes/mute/VSync/max FPS/UI scale/language, Escape (saves); restart and check every value came back

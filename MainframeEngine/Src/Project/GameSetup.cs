@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// What a game of systems starts from: <see cref="GameHost.Run(string[], Action{GameSetup}, System.Reflection.Assembly[])"/> hands it over once, after the input
-/// map, the player's settings, the autoloads and a start scene of entities are in place, and before anything of the game runs. The game adds its systems and fills its
+/// map, the player's settings and a start scene of entities are in place, and before anything of the game runs. The game adds its systems and fills its
 /// world (docs/engine/project-and-gamehost.md#a-game-of-systems).
 /// </summary>
 public sealed class GameSetup

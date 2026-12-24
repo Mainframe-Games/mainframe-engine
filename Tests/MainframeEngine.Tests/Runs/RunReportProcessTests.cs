@@ -92,7 +92,7 @@ public sealed class RunReportProcessTests : IDisposable
 
         Assert.True(run.ExitCode == (int)ExitCode.Crashed, run.Output);
         Assert.Equal("crash", report.Exit.Reason);
-        Assert.Contains("The fixture failed in OnPhysicsProcess.", report.Exit.Detail, StringComparison.Ordinal);
+        Assert.Contains("The fixture failed in its system.", report.Exit.Detail, StringComparison.Ordinal);
         Assert.True(Directory.Exists(report.CrashReport), report.CrashReport);
 
         (_, report) = Start("thread"); // the runtime ends the process, with the report written before

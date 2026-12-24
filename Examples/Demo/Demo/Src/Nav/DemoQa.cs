@@ -1,4 +1,5 @@
 using MainframeEngine;
+using MainframeEngine.Ecs;
 using MainframeEngine.Localization;
 using Silk.NET.Input;
 
@@ -16,24 +17,28 @@ namespace Demo;
 /// previous save and keeps the damaged file.</item>
 /// </list>
 /// </summary>
-public sealed class DemoQa : Node
+public sealed partial class DemoQa
 {
+    private readonly SceneTree _tree;
     private readonly string _mode;
     private readonly List<string> _failures = [];
     private Task<SaveResult>? _save;
     private int _frame;
     private int _step;
 
-    public DemoQa() : this("") { }
+    private DemoQa(SceneTree tree, string mode) => (_tree, _mode) = (tree, mode);
 
-    public DemoQa(string mode)
+    /// <summary>Has the run follow its script, if the Demo's arguments ask for one.</summary>
+    public static void AddTo(SceneTree tree)
     {
-        _mode = mode;
-        ProcessMode = ProcessMode.Always;
+        if (ModeFromArgs() is not { } mode)
+            return;
+        tree.World.SetResource(new DemoQa(tree, mode));
+        AddSystems(tree.Schedules);
     }
 
     /// <summary>The QA mode from <see cref="GameHost.UserArgs"/> (<c>++ --qa mode</c>), or null.</summary>
-    public static string? ModeFromArgs()
+    private static string? ModeFromArgs()
     {
         var args = GameHost.UserArgs;
         for (var i = 0; i < args.Count - 1; i++)
@@ -45,11 +50,16 @@ public sealed class DemoQa : Node
         return null;
     }
 
-    protected override void OnProcess(in GameTime gameTime)
+    /// <summary>One step a frame, also while the settings menu pauses the game: outside the systems, since it presses keys and looks at menus.</summary>
+    [System(Schedule.PostUpdate)]
+    private static void Go(Res<DemoQa> qa) => qa.Value._tree.CallDeferred(static self => ((DemoQa)self!).Step(), qa.Value);
+
+    private void Step()
     {
         _frame++;
-        if (_frame < 30 || Tree is not { } tree)
+        if (_frame < 30 || _step == int.MaxValue)
             return; // let the start scene and the UI settle
+        var tree = _tree;
         var done = _mode switch
         {
             "settings" => Settings(tree),

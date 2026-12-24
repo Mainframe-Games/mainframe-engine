@@ -51,7 +51,7 @@ internal static class SceneCommands
         {
             var path = assets.ToProjectPath(file);
             var scene = NodeSceneConverter.Convert(NodeScene.Load(path, out var uid), out var problems);
-            problems = [.. problems, .. UsesOf(path, uid, all.Except(files), project)];
+            problems = [.. problems, .. UsesOf(path, uid, all.Except(files))];
             if (scene is null || problems.Count > 0)
             {
                 failed++;
@@ -100,19 +100,13 @@ internal static class SceneCommands
     }
 
     /// <summary>What still needs the scene as nodes.</summary>
-    private static IEnumerable<string> UsesOf(string path, string? uid, IEnumerable<string> remaining, MfeProject project)
+    private static IEnumerable<string> UsesOf(string path, string? uid, IEnumerable<string> remaining)
     {
         foreach (var other in remaining)
         {
             var text = File.ReadAllText(other);
             if (text.Contains($"\"{path}\"", StringComparison.Ordinal) || (uid is not null && text.Contains($"\"{uid}\"", StringComparison.Ordinal)))
                 yield return $"is part of {AssetDatabase.Current.ToProjectPath(other)}, which holds nodes; convert both";
-        }
-
-        foreach (var autoload in project.Settings.Autoloads)
-        {
-            if (autoload.Scene is { } scene && (scene == path || scene == uid))
-                yield return $"is the autoload '{autoload.Name}', and autoloads are nodes";
         }
     }
 }

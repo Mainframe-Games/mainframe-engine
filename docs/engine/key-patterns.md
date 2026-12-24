@@ -10,7 +10,7 @@ natives, content; `docs/export/distribution-nuget.md`). `dotnet new mfgame -n My
 `--engine-source project --engine-path <checkout>`; template in `Templates/`, `just template-smoke[-package]`) creates
 `MyGame` (components, systems, `Game.Setup` + generator), `MyGame.Desktop`
 (`return GameHost.Run(args, Game.Setup, typeof(Game).Assembly);`; a game of nodes passes no setup and has a `mainScene`) and `project.mfproj` (`ProjectSettings`: main scene, window,
-physics, input map, audio, localization, rendering, Steam, autoloads; versioned JSON with migrations). Steam demo
+physics, input map, audio, localization, rendering, Steam; versioned JSON with migrations). Steam demo
 builds: `isDemo` in `project.mfproj` (or `-p:MainframeDemo=true`) defines `DEMO` for game code (`#if DEMO`) through
 `build/MainframeGame.props`, which the template's `Directory.Build.props` imports; `GameHost.IsDemo` at run time. `GameHost` flags:
 `--scene`, `--editor-port`, `--max-frames`, `--hidden`, `--fixed-fps`, `--time-scale` (`SceneTree.TimeScale`), `--headless` (`HeadlessHost`: dedicated servers, no window/Vulkan/audio device),

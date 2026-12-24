@@ -23,7 +23,7 @@ then.
 | `Node3D` parent and child | `Parent`/`Children`, `LocalTransform`/`GlobalTransform` | Propagation happens once per frame at a fixed point | |
 | `PackedScene.Instantiate()` | A prefab spawned through `Commands` | Spawned entities appear at the next sync point | [MF2007](#MF2007) |
 | `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
-| Autoloads | Resources (singletons) | Created before the first scene, as today | |
+| Autoloads | What the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources, entities and systems | The setup runs after a start scene of entities is loaded, not before | [MF2014](#MF2014) |
 | `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
 | `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
 | `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
@@ -123,7 +123,7 @@ public partial class Spawner : Node
 }
 ```
 
-Game-wide logic goes in an autoload node (`project.mfproj` `autoloads`). Hand-drawn geometry becomes a visual node in
+Game-wide logic goes in an autoload node (`project.mfproj` `autoloads`), and with 2.0 in a system ([MF2014](#MF2014)). Hand-drawn geometry becomes a visual node in
 the tree (`MeshInstance3D`, `Sprite3D`, `SpineNode`): the render server draws it and its shadows. A `GameHost` game
 never needed the hooks.
 
@@ -462,3 +462,68 @@ mp.SendToServer(new Thrust { Ship = networked.Id, Way = way });
 **Automated:** no; the compiler reports each use, and MFG007 a `[Replicated]` member of a class.
 
 **Sameness:** the same delay and blending. Peers of 1.x and 2.0 cannot play together. A `string` cannot be a component's field: send it in a message, or replicate a number that stands for it.
+
+<a id="MF2014"></a>
+
+### MF2014: Autoloads become part of the game's setup
+
+**Why:** an autoload was a node under the root, and nodes go in 2.0. What lives for the whole game is now what the game's
+[setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources for data, entities for what is seen or heard, and systems.
+
+**Before:**
+
+```jsonc
+"autoloads": [ { "name": "Score", "type": "ScoreBar" } ]   // project.mfproj
+```
+
+```csharp
+public sealed class ScoreBar : UiLayer
+{
+    public int Points { get; set; }
+    protected override void OnReady() => AddChild(new UiDocument { Source = "Assets/UI/score.rml" });
+}
+
+Tree.Root.GetNode<ScoreBar>("Score").Points += 10;
+```
+
+**After:**
+
+```csharp
+return GameHost.Run(args, Score.Setup, typeof(Score).Assembly);
+
+public sealed partial class Score
+{
+    private Entity _page;
+    public int Points;
+
+    public static void Setup(GameSetup game)
+    {
+        game.World.SetResource(new Score { _page = game.World.Spawn(new UiPage("Assets/UI/score.rml") { Layer = 10, AutoFocus = false }) });
+        AddSystems(game.Schedules);
+    }
+
+    [System]
+    private static void Show(Res<Score> score, ResMut<UiPages> pages) => pages.Value[score.Value._page].Set("points", score.Value.Points);
+}
+
+[System]
+private static void Collect(ResMut<Score> score, EventReader<CoinTaken> coins)
+{
+    foreach (ref readonly var _ in coins)
+        score.Value.Points += 10;
+}
+```
+
+Remove `autoloads` from `project.mfproj`. Until then every start logs an error that names them.
+
+| 1.x | 2.0 |
+|---|---|
+| An autoload scene | `ResourceLoader.Load<EntityScene>(path).Spawn(game.World)` in the setup |
+| `ProcessMode.Always` | A system in `Schedule.PostUpdate`, which also runs while the game is paused |
+| `tree.CurrentScene`, `SceneFilePath` | `Res<SceneEntities>` and its `Path` |
+| `ChangeSceneToFile`, `Quit`, `SettingsMenu.Open` | The resources `NextScene`, `GameExit`, `SettingsScreen` |
+
+**Automated:** no; `GameSession.Autoloads` and `AutoloadSettings` are gone, and the error at the start names what the project file still has.
+
+**Sameness:** entities of the setup stay when the scene changes, as autoloads did. A start scene of entities is loaded first, so the setup finds its entities; with the loading
+screen, what the setup makes appears after it.
