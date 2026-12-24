@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -38,6 +39,19 @@ internal static class NavigationDebugDraw3D
         for (var i = 0; i < agents.Count; i++)
             if (all || agents[i].DebugEnabled)
                 DrawAgent(lines, agents[i]);
+    }
+
+    /// <summary>The paths of entities, as those of nodes.</summary>
+    public static void DrawEntities(World world, NavigationServer3D server, DebugLines lines)
+    {
+        foreach (var chunk in world.Query<PathAgent3D, LocalTransform>())
+        {
+            foreach (ref readonly var agent in chunk.ReadColumn<PathAgent3D>())
+            {
+                if (server.PathOf(agent) is { } path)
+                    DrawPath(lines, path.Points, agent.State == PathAgentState.Following ? agent.PathIndex : -1, agent.Target, agent.TargetDesiredDistance);
+            }
+        }
     }
 
     private static void DrawGrid(DebugLines lines, MapGrid region)
@@ -102,19 +116,21 @@ internal static class NavigationDebugDraw3D
         }
     }
 
-    private static void DrawAgent(DebugLines lines, NavigationAgent3D agent)
+    private static void DrawAgent(DebugLines lines, NavigationAgent3D agent) =>
+        DrawPath(lines, agent.GetCurrentNavigationPath(), agent.IsNavigationFinishedNoUpdate ? -1 : agent.GetCurrentNavigationPathIndex(), agent.TargetPosition, agent.TargetDesiredDistance);
+
+    // The point it heads for and the target only while it is on its way: with an index from 0.
+    private static void DrawPath(DebugLines lines, ReadOnlySpan<Vector3> path, int index, Vector3 goal, float arrives)
     {
-        var path = agent.GetCurrentNavigationPath();
         var lift = new Vector3(0f, Lift, 0f);
         var color = NavigationDebugColors.Path;
         for (var i = 1; i < path.Length; i++)
             lines.AddLine(path[i - 1] + lift, path[i] + lift, color);
-        if (path.Length == 0 || agent.IsNavigationFinishedNoUpdate)
+        if (path.Length == 0 || index < 0)
             return;
-        var index = Math.Clamp(agent.GetCurrentNavigationPathIndex(), 0, path.Length - 1);
-        Cross(lines, path[index] + lift, 0.25f, NavigationDebugColors.NextPosition);
-        var target = agent.TargetPosition + lift;
-        var radius = MathF.Max(agent.TargetDesiredDistance, 0.1f);
+        Cross(lines, path[Math.Min(index, path.Length - 1)] + lift, 0.25f, NavigationDebugColors.NextPosition);
+        var target = goal + lift;
+        var radius = MathF.Max(arrives, 0.1f);
         lines.AddCircle(Transform3D.Identity, target, Vector3.UnitX, Vector3.UnitZ, radius, NavigationDebugColors.Target);
         Cross(lines, target, radius * 0.6f, NavigationDebugColors.Target);
     }
