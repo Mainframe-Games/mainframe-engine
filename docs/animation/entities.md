@@ -110,9 +110,29 @@ private static void Go(ref LocalTransform place, ref BodyVelocity3D velocity, in
 world.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform), new Parent(chest), new AnimationTarget(chest, "Lid"));
 ```
 
-Value, bezier, method and audio tracks need a node to set things on, so an animator leaves them out and says so once. Have a system read `ClipEvent` or `Position` instead: in the workshop of the [Demo's](../tools/demo.md) `animation_3d`, events unlock the door, dim the lamp and ring the chime.
-
 A library can hold others: with one named `moves` in `AnimationLibrary.Libraries`, its clip `roll` is `moves/roll`.
+
+### Values
+
+The other tracks need an `AnimationTarget` too, and no place
+([ADR 0400](../../memory/decisions/0400-clips-set-fields-of-components.md)):
+
+```csharp
+flicker.AddTrack(new ValueTrack { Path = "Lamp", Property = "OmniLightSource.Energy", Times = [0f, 0.1f, 0.2f], Values = [4f, 1f, 4f] });
+world.Spawn(new LocalTransform(over), default(GlobalTransform), new OmniLightSource(), new AnimationTarget(door, "Lamp"));
+```
+
+| Track | What it does |
+|---|---|
+| `ValueTrack`, `BezierTrack` | Writes a field of a `[Component]`, the game's own as well: `Component.Field`, or `Field` where one component of the entity has it. `Color:a` or `Offset:x` is one float of it. Numbers, vectors, colours and rotations go from key to key; bools, integers and enums flip at the keys |
+| `MethodTrack` | Sends a `ClipEvent` with the method's name, the `Target` entity and the `Arguments` as JSON. A system does what the method did |
+| `AudioTrack` | Gives the target's `AudioEmitter3D`, `AudioEmitter2D` or `AudioEmitter` the sound and plays it from the key's offset. It plays to its end, also when the clip does not |
+
+- `Position`, `RotationDegrees` and, in 2D, `SkewDegrees` are the place under the names that nodes have. In 2D there are no transform tracks: a clip moves a sprite with `Position` and `RotationDegrees`.
+- A crossfade mixes values like bones, and flips switches half way. A value that only the clip on its way out had goes back to what it was when the crossfade started.
+- A clip writes only what its tracks name; a system may write the rest. A value that stays the same is not written, so its chunk does not count as changed.
+- The entity needs the component when the clip starts. A track without one, or with a field that several have, is left out, and the log says why.
+- A field inside a struct in a component, such as `Shadow` of a light, cannot be named.
 
 ## IK
 

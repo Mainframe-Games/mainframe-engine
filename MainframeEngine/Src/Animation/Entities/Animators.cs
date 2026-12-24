@@ -31,7 +31,7 @@ internal sealed class Animators : IJobChunk
     {
         _world = world;
         _animators = world.Query<Animator>();
-        _targets = world.Query<AnimationTarget, LocalTransform>();
+        _targets = world.Query<AnimationTarget>();
         world.AdvanceChangeTick();
     }
 
@@ -63,9 +63,14 @@ internal sealed class Animators : IJobChunk
         public int Version;
         public BoundTrack[]? Bones;
         public BoundTrack[]? Targets;
-        public (float[] Times, StringName[] Names)[] Events = [];
+        public BoundTrack[]? Values;
+        public int[] Moves = []; // the targets whose place it writes
+        public (float[] Times, Mark[] Marks)[] Events = [];
         public RootMotionTracks Root;
     }
+
+    /// <summary>A key of an event, method or audio track.</summary>
+    private readonly record struct Mark(StringName Name, Entity Target = default, StringName Arguments = default, ResourceHandle<AudioStream> Sound = default, float From = 0f);
 
     private sealed class Playing
     {
@@ -88,6 +93,8 @@ internal sealed class Animators : IJobChunk
         public readonly SkeletonPose TargetPose = new();
         public PoseMixer? Targets;
         public Entity[] TargetEntities = [];
+        public bool[] Moved = []; // the targets whose place a clip writes now
+        public ValueMixer Values = new();
         public int TargetsVersion = -1;
         public PoseMixer.RootBone Root;
 
@@ -98,7 +105,16 @@ internal sealed class Animators : IJobChunk
         public bool Finishes;
         public Vector3 RootPosition;
         public float RootYaw;
-        public readonly List<StringName> Events = [];
+        public readonly List<Mark> Events = [];
+
+        /// <summary>Takes note of the targets that the current clip moves; with <paramref name="more"/>, besides those before.</summary>
+        public void Moves(bool more)
+        {
+            if (!more)
+                Array.Clear(Moved);
+            foreach (var target in Current.Clip?.Moves ?? [])
+                Moved[target] = true;
+        }
 
         public void Forget()
         {
@@ -107,6 +123,8 @@ internal sealed class Animators : IJobChunk
             (Library, Name, RootBone) = (default, default, default);
             (Pose, Bones, Targets) = (null, null, null);
             TargetEntities = [];
+            Moved = [];
+            Values = new ValueMixer();
             (Blends, FromSnapshot) = (false, false);
             TargetsVersion = -1;
         }
@@ -211,7 +229,11 @@ internal sealed class Animators : IJobChunk
         if (starts)
             Start(playing, ref animator);
         else if (playing.Current.Clip is { } bound && bound.Version != bound.Animation.Version)
+        {
             playing.Current.Clip = Bind(playing, bound.Animation, bound.Name);
+            playing.Moves(more: true);
+        }
+
         animator.Restarts = false;
         if (playing.Current.Clip is not { } clip)
         {
@@ -295,6 +317,7 @@ internal sealed class Animators : IJobChunk
         playing.Blends = playing.FromSnapshot = false;
         if (playing.Current.Clip is { } clip)
             playing.Current.Clip = Bind(playing, clip.Animation, clip.Name);
+        playing.Moves(more: false);
         return true;
     }
 
@@ -321,11 +344,13 @@ internal sealed class Animators : IJobChunk
         for (var i = 0; i < targets.Count; i++)
         {
             (names[i], entities[i], parents[i]) = (targets[i].Path.Value, targets[i].Entity, -1);
-            var place = _world.Read<LocalTransform>(entities[i]);
+            var place = _world.TryGet<LocalTransform>(entities[i], out var there) ? there : LocalTransform.Identity;
             rests[i] = Transform3D.FromTrs(place.Translation, place.Rotation, place.Scale);
         }
 
         playing.TargetEntities = entities;
+        playing.Moved = new bool[targets.Count];
+        playing.Values = new ValueMixer();
         playing.TargetPose.SetBones(names, parents, rests);
         playing.Targets = targets.Count == 0 ? null : new PoseMixer(playing.TargetPose);
         return true;
@@ -361,6 +386,7 @@ internal sealed class Animators : IJobChunk
             {
                 playing.Bones?.CaptureSnapshot();
                 playing.Targets?.CaptureSnapshot();
+                playing.Values.CaptureSnapshot();
             }
 
             (playing.Before, playing.Current) = (playing.Current, playing.Before);
@@ -368,6 +394,7 @@ internal sealed class Animators : IJobChunk
             (playing.BlendTime, playing.BlendElapsed) = (animator.Blend, 0);
             playing.Bones?.CaptureBases(rests: true);
             playing.Targets?.CaptureBases(rests: false);
+            playing.Values.CaptureBases();
         }
         else
         {
@@ -376,6 +403,7 @@ internal sealed class Animators : IJobChunk
 
         var current = playing.Current;
         (current.Clip, current.Direction, current.Starts) = (clip, 1f, true);
+        playing.Moves(more: playing.Blends);
         current.Position = animator.Speed < 0f ? clip.Animation.Length : 0;
         animator.Position = current.Position;
     }
@@ -401,48 +429,80 @@ internal sealed class Animators : IJobChunk
         playing.Clips[animation] = clip;
         var bones = new List<BoundTrack>();
         var targets = new List<BoundTrack>();
-        var events = new List<(float[], StringName[])>();
+        var moved = new HashSet<int>();
+        var values = new List<BoundTrack>();
+        var events = new List<(float[], Mark[])>();
         var left = 0;
         Position3DTrack? moves = null;
         Rotation3DTrack? turns = null;
         foreach (var track in animation.Tracks)
         {
-            if (track is EventTrack marks)
+            string? problem = null;
+            switch (track)
             {
-                events.Add((marks.Times, Array.ConvertAll(marks.Names, StringName.Of)));
-                continue;
+                case EventTrack marks:
+                    events.Add((marks.Times, Array.ConvertAll(marks.Names, static name => new Mark(StringName.Of(name)))));
+                    continue;
+                case MethodTrack calls:
+                    var called = TargetAt(playing, calls.Path);
+                    events.Add((calls.Times, [.. calls.Methods.Select((method, i) => new Mark(StringName.Of(method), called, i < calls.Arguments.Length ? calls.Arguments[i] : ""))]));
+                    continue;
+                case AudioTrack sounds:
+                    var emitter = TargetAt(playing, sounds.Path);
+                    if (!emitter.IsNull && !_world.Has<AudioEmitter3D>(emitter) && !_world.Has<AudioEmitter2D>(emitter) && !_world.Has<AudioEmitter>(emitter))
+                        problem = "the entity has no AudioEmitter";
+                    else if (!emitter.IsNull)
+                        events.Add((sounds.Times, [.. sounds.Streams.Select((stream, i) => new Mark(default, emitter, default, stream is null ? default : ResourceHandle.Of(stream), i < sounds.StartOffsets.Length ? sounds.StartOffsets[i] : 0f))]));
+                    left += emitter.IsNull ? 1 : 0;
+                    break;
+                case ValueTrack or BezierTrack:
+                    var target = TargetAt(playing, track.Path);
+                    left += target.IsNull ? 1 : 0;
+                    if (!target.IsNull && playing.Values.SlotFor(_world, target, track, out problem) is var slot and >= 0)
+                        values.Add(new BoundTrack { Track = track, Slot = slot, Cursor = -1 });
+                    break;
+                case Position3DTrack or Rotation3DTrack or Scale3DTrack:
+                    var (kind, bone) = track switch
+                    {
+                        Position3DTrack p => (PoseMixer.KindPosition, p.Bone),
+                        Rotation3DTrack r => (PoseMixer.KindRotation, r.Bone),
+                        _ => (PoseMixer.KindScale, ((Scale3DTrack)track).Bone),
+                    };
+                    var of = bone.Length > 0 ? playing.Bones : playing.Targets;
+                    var index = of is null ? -1 : bone.Length > 0 ? playing.Pose!.FindBone(bone) : playing.TargetPose.FindBone(track.Path.Path);
+                    if (index < 0 || (bone.Length == 0 && !_world.Has<LocalTransform>(playing.TargetEntities[index])))
+                    {
+                        left++;
+                        continue;
+                    }
+
+                    (bone.Length > 0 ? bones : targets).Add(new BoundTrack { Track = track, Slot = of!.SlotFor(index, kind), Cursor = -1, Kind = kind });
+                    if (bone.Length == 0)
+                        moved.Add(index);
+                    if (bone.Length == 0 || index != playing.Root.Bone || !track.Enabled)
+                        continue;
+                    moves = track as Position3DTrack ?? moves;
+                    turns = track as Rotation3DTrack ?? turns;
+                    continue;
             }
 
-            var (kind, bone) = track switch
-            {
-                Position3DTrack p => (PoseMixer.KindPosition, p.Bone),
-                Rotation3DTrack r => (PoseMixer.KindRotation, r.Bone),
-                Scale3DTrack s => (PoseMixer.KindScale, s.Bone),
-                _ => ((byte)255, ""),
-            };
-            var of = bone.Length > 0 ? playing.Bones : playing.Targets;
-            var index = kind == 255 || of is null ? -1 : bone.Length > 0 ? playing.Pose!.FindBone(bone) : playing.TargetPose.FindBone(track!.Path.Path);
-            if (index < 0)
-            {
-                left += track is null ? 0 : 1;
-                continue;
-            }
-
-            (bone.Length > 0 ? bones : targets).Add(new BoundTrack { Track = track!, Slot = of!.SlotFor(index, kind), Cursor = -1, Kind = kind });
-            if (bone.Length == 0 || index != playing.Root.Bone || !track!.Enabled)
-                continue;
-            moves = track as Position3DTrack ?? moves;
-            turns = track as Rotation3DTrack ?? turns;
+            var property = (track as ValueTrack)?.Property ?? (track as BezierTrack)?.Property ?? "";
+            if (problem is not null && _reported.Add((playing.Library, StringName.Of($"{name}/{track!.Path}/{property}"))))
+                Log.Warning($"[Animator] a {track.GetType().Name} of the clip '{name}' on '{track.Path}:{property}' is skipped: {problem}.");
         }
 
         if (left > 0 && _reported.Add((playing.Library, name)))
-            Log.Warning($"[Animator] {left} track(s) of the clip '{name}' have no bone and no AnimationTarget, or are of a kind that only nodes play; they are skipped.");
+            Log.Warning($"[Animator] {left} track(s) of the clip '{name}' have no bone and no AnimationTarget; they are skipped.");
         clip.Bones = bones.Count > 0 ? [.. bones] : null;
         clip.Targets = targets.Count > 0 ? [.. targets] : null;
+        clip.Values = values.Count > 0 ? [.. values] : null;
+        clip.Moves = [.. moved];
         clip.Events = [.. events];
         clip.Root = new RootMotionTracks(moves, turns, playing.Root.RestYaw, animation.Length);
         return clip;
     }
+
+    private static Entity TargetAt(Playing playing, NodePath path) => playing.TargetPose.FindBone(path.Path) is var index and >= 0 ? playing.TargetEntities[index] : default;
 
     private void Report(in Animator animator, string problem)
     {
@@ -456,8 +516,15 @@ internal sealed class Animators : IJobChunk
         ref var animator = ref _world.Get<Animator>(playing.Owner);
         animator.Position = playing.Current.Position;
         (animator.RootPosition, animator.RootYaw) = (playing.RootPosition, playing.RootYaw);
-        foreach (var name in playing.Events)
-            _world.SendEvent(new ClipEvent(playing.Owner, animator.Clip, name));
+        var clip = animator.Clip;
+        foreach (var mark in playing.Events)
+        {
+            if (!mark.Name.IsEmpty)
+                _world.SendEvent(new ClipEvent(playing.Owner, clip, mark.Name) { Target = mark.Target, Arguments = mark.Arguments });
+            else if (mark.Sound != default && _world.IsAlive(mark.Target))
+                Sound(mark);
+        }
+
         playing.Events.Clear();
         if (!playing.Finishes)
             return;
@@ -467,6 +534,30 @@ internal sealed class Animators : IJobChunk
             return;
         animator.Restarts |= animator.Next == animator.Clip;
         (animator.Clip, animator.Next) = (animator.Next, default);
+    }
+
+    private void Sound(in Mark mark)
+    {
+        if (_world.Has<AudioEmitter3D>(mark.Target))
+        {
+            ref var emitter = ref _world.Get<AudioEmitter3D>(mark.Target);
+            (emitter.Stream, emitter.From) = (mark.Sound, mark.From);
+            emitter.Play();
+        }
+
+        if (_world.Has<AudioEmitter2D>(mark.Target))
+        {
+            ref var emitter = ref _world.Get<AudioEmitter2D>(mark.Target);
+            (emitter.Stream, emitter.From) = (mark.Sound, mark.From);
+            emitter.Play();
+        }
+
+        if (_world.Has<AudioEmitter>(mark.Target))
+        {
+            ref var emitter = ref _world.Get<AudioEmitter>(mark.Target);
+            (emitter.Stream, emitter.From) = (mark.Sound, mark.From);
+            emitter.Play();
+        }
     }
 
     // ── On any thread ──────────────────────────────────────────────────────────
@@ -509,8 +600,13 @@ internal sealed class Animators : IJobChunk
             PlaceTargets(playing);
         }
 
-        if (done)
-            playing.Blends = playing.FromSnapshot = false; // it was applied once more at full weight
+        if (current.Clip!.Values is not null || playing.Blends)
+            playing.Values.Run(held ? default : LayerOf(before, before.Clip!.Values), LayerOf(current, current.Clip.Values), playing.Blends, playing.FromSnapshot, weight);
+
+        if (!done)
+            return;
+        playing.Blends = playing.FromSnapshot = false; // it was applied once more at full weight
+        playing.Moves(more: false);
     }
 
     private bool Advance(Playing playing, Playback playback, float speed, bool events)
@@ -533,14 +629,14 @@ internal sealed class Animators : IJobChunk
             if (!events || clip.Events.Length == 0 || (from == to && !includeFrom))
                 return;
             var forward = to >= from;
-            foreach (var (times, names) in clip.Events)
+            foreach (var (times, marks) in clip.Events)
             {
-                var count = Math.Min(times.Length, names.Length);
+                var count = Math.Min(times.Length, marks.Length);
                 for (var k = 0; k < count; k++)
                 {
                     var i = forward ? k : count - 1 - k;
                     if (ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
-                        playing.Events.Add(names[i]);
+                        playing.Events.Add(marks[i]);
                 }
             }
         }
@@ -559,7 +655,7 @@ internal sealed class Animators : IJobChunk
         var pose = playing.TargetPose;
         for (var i = 0; i < playing.TargetEntities.Length; i++)
         {
-            if (!_world.TryGet<LocalTransform>(playing.TargetEntities[i], out var place))
+            if (!playing.Moved[i] || !_world.TryGet<LocalTransform>(playing.TargetEntities[i], out var place))
                 continue;
             var (position, rotation, scale) = (pose.GetPosition(i), pose.GetRotation(i), pose.GetScale(i));
             if (place.Translation != position || place.Rotation != rotation || place.Scale != scale)

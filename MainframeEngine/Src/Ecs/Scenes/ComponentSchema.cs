@@ -38,6 +38,9 @@ namespace MainframeEngine.Serialization
 
         /// <summary>Writes the value of the field.</summary>
         public abstract void Write(Utf8JsonWriter writer, in T source, SerializationContext context);
+
+        /// <summary>The field, or with <paramref name="part"/> one float of it, for an animation; null when its values cannot be animated.</summary>
+        internal abstract FieldFloats<T>? AsFloats(int part);
     }
 
     /// <inheritdoc cref="ComponentField{T}"/>
@@ -65,6 +68,10 @@ namespace MainframeEngine.Serialization
 
         /// <inheritdoc/>
         public override void Write(Utf8JsonWriter writer, in T source, SerializationContext context) => codec.Write(writer, get(source), context);
+
+        /// <inheritdoc/>
+        internal override FieldFloats<T>? AsFloats(int part) =>
+            AnimationValueOps.Get<TValue>() is { } ops && part < ops.Components ? new FieldFloats<T, TValue>(get, set, ops, part) : null;
     }
 
     /// <summary>How a component type is saved in a scene file. Generated for every struct with <see cref="ComponentAttribute"/>.</summary>
@@ -91,6 +98,12 @@ namespace MainframeEngine.Serialization
 
         /// <summary>The id of the component type.</summary>
         internal abstract int Component { get; }
+
+        /// <summary>Whether it has a saved field of this name.</summary>
+        internal abstract bool HasField(string name);
+
+        /// <summary>A field of an entity's component for an animation, or one float of it; null when its values cannot be animated.</summary>
+        internal abstract EntityValue? Bind(World world, Entity entity, string property, string field, int part);
 
         /// <summary>
         /// Gives an entity the component as a file has it. Fields that are not in the file keep the value of the entity's component, or for one
@@ -142,6 +155,11 @@ namespace MainframeEngine.Serialization
         where T : unmanaged
     {
         internal override int Component => ComponentType<T>.Id;
+
+        internal override bool HasField(string name) => Array.Exists(fields, field => field.Name == name);
+
+        internal override EntityValue? Bind(World world, Entity entity, string property, string field, int part) =>
+            Array.Find(fields, each => each.Name == field)?.AsFloats(part) is { } floats ? new EntityValue<T>(world, entity, property, floats) : null;
 
         internal override void Apply(World world, Entity entity, JsonElement value, int version, DeserializationContext context, string where)
         {

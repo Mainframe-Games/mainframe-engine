@@ -558,9 +558,24 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.NotNull(animator.Library.Value.Get("moves/roll"));
         Assert.Equal(new AnimationTarget(hero["Hero"], "Lid"), world.Read<AnimationTarget>(hero["Lid"]));
 
-        open.AddTrack(new ValueTrack { Path = "Lid:Visible" });
+        root.AddChild(new OmniLight3D { Name = "Lamp" });
+        root.AddChild(new AudioPlayer3D { Name = "Bell" });
+        open.AddTrack(new ValueTrack { Path = "Lamp", Property = "Energy" });
+        open.AddTrack(new ValueTrack { Path = "Lid", Property = "RotationDegrees", Components = 3 });
+        open.AddTrack(new AudioTrack { Path = "Bell" });
+        open.AddTrack(new MethodTrack { Path = "Lid", Methods = ["Open"], Times = [0f] });
+        scene = NodeSceneConverter.Convert(root, out problems);
+        Assert.Empty(problems);
+        hero = scene!.Spawn(world);
+        Assert.Equal(new AnimationTarget(hero["Hero"], "Lamp"), world.Read<AnimationTarget>(hero["Lamp"]));
+        Assert.Equal(new AnimationTarget(hero["Hero"], "Bell"), world.Read<AnimationTarget>(hero["Bell"]));
+
+        open.AddTrack(new ValueTrack { Path = "Lamp", Property = "CastsShadows" });
+        open.AddTrack(new AudioTrack { Path = "Lid" });
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
-        Assert.Contains("ValueTrack", Assert.Single(problems), StringComparison.Ordinal);
+        Assert.Equal(2, problems.Count);
+        Assert.Contains("CastsShadows", problems[0], StringComparison.Ordinal);
+        Assert.Contains("no AudioEmitter", problems[1], StringComparison.Ordinal);
     }
 
     [Fact]

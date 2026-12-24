@@ -87,8 +87,8 @@ public struct Animator(ResourceHandle<AnimationLibrary> library, StringName clip
 }
 
 /// <summary>
-/// Has the clips of an <see cref="Animator"/> move this entity: tracks without a bone whose path is <see cref="Path"/> write its <see cref="LocalTransform"/>.
-/// A lid, a wheel, a door.
+/// Has the clips of an <see cref="Animator"/> move this entity: tracks without a bone whose path is <see cref="Path"/> write its <see cref="LocalTransform"/>
+/// (a lid, a wheel, a door), value and bezier tracks the fields of its components, and audio tracks play on its <see cref="AudioEmitter3D"/>.
 /// </summary>
 /// <param name="animator">The entity with the <see cref="Animator"/>.</param>
 /// <param name="path">The <see cref="AnimationTrack.Path"/> of its tracks.</param>
@@ -111,11 +111,18 @@ public struct AnimationTarget(Entity animator, StringName path) : IEntityReferen
     public void VisitEntities(EntityVisitor visitor) => visitor.Visit(ref Animator);
 }
 
-/// <summary>An <see cref="Animator"/> passed an <see cref="EventTrack"/>'s event: a foot on the ground, a sword at its reach.</summary>
+/// <summary>An <see cref="Animator"/> passed a key of an <see cref="EventTrack"/>, such as a foot on the ground or a sword at its reach, or of a <see cref="MethodTrack"/>.</summary>
 /// <param name="Entity">The entity with the animator.</param>
 /// <param name="Clip">The clip.</param>
-/// <param name="Name">The event's name.</param>
-public readonly record struct ClipEvent(Entity Entity, StringName Clip, StringName Name);
+/// <param name="Name">The event's name, or the method's.</param>
+public readonly record struct ClipEvent(Entity Entity, StringName Clip, StringName Name)
+{
+    /// <summary>For a <see cref="MethodTrack"/>, the entity with its path in an <see cref="AnimationTarget"/>, if there is one.</summary>
+    public Entity Target { get; init; }
+
+    /// <summary>For a <see cref="MethodTrack"/>, the key's arguments as the JSON array that the clip has.</summary>
+    public StringName Arguments { get; init; }
+}
 
 /// <summary>A clip of an <see cref="Animator"/> that does not loop came to its end.</summary>
 /// <param name="Entity">The entity with the animator.</param>
