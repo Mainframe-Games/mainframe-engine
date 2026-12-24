@@ -53,6 +53,27 @@ that has up to a third of them in view (`gpu-scene`), in ms per frame:
 
 The GPU time grows with the instances drawn: a million that are all in view take 2.0 ms. Most of that is writing the instances, not testing them.
 
+## Occlusion
+
+With `RenderServer.OcclusionCulling` on top (issue [#444](https://github.com/Mainframe-Games/mainframe-engine/issues/444),
+[ADR 0409](../../memory/decisions/0409-occlusion-is-tested-against-last-frame.md)), the main view also leaves out what is behind something else: a street does not draw the city behind its houses.
+
+```csharp
+Tree.Servers.Render!.GpuCulling = true;
+Tree.Servers.Render!.OcclusionCulling = true;   // off by default; turns the depth prepass on
+```
+
+- **After the depth prepass, `DepthPyramid` keeps the farthest depth of every 4x4 pixels**, and of ever larger squares up to 512 pixels, in a buffer. Two dispatches make its eight levels.
+- **The next frame's `SceneCull` projects the bounds of each instance as last frame's camera saw them** and compares their nearest corner with at most 3x3 texels of the level that fits. An instance
+  is hidden when all of them are nearer to the camera. The camera may turn as it likes in between: what it did not see last frame counts as visible.
+- **Whatever it cannot tell counts as visible**: an instance that was partly outside the view, touches the near plane or covers more than three of the largest texels, one that moves (the depth may
+  be its own, from where it was), and everything in the first frame, after `ResetTemporalHistory`, with another camera, or when the camera moved more than 2 m since the last frame.
+- **What comes out from behind something is one frame late** if it was wholly hidden: the camera has moved since the depth was drawn, or what was in front of it has. The same happens when a mesh is swapped for a much smaller one.
+- Only the instances the GPU culls are left out, but everything in the depth prepass hides them, skinned meshes and terrain too. Shadow passes are not tested: what is hidden may still cast into the view.
+- Textures of hidden instances are still requested, so they are there when it comes out.
+
+It costs the pyramid, and the depth prepass if nothing else needs that, so it is for views that hide much.
+
 ## Texture streaming
 
 [Texture requests](texture-streaming.md) need the distance of the nearest visible instance of each set. `SceneCull` keeps the least one per set (`GpuSetDistances`),
@@ -90,12 +111,16 @@ entities that change, compares it with the CPU's culling for the view and every 
 `gpu-scene --count 1000000` runs the comparison with a million, and with `--alloc 60:240 --profile --no-shadows` it prints the GPU time of `Culling`
 for a camera among them. `gpu-scene-all` does so for one that sees them all.
 
+`RENDER_OCCLUSION_CULLING=1` besides turns occlusion on. `OcclusionTests` counts what is drawn behind a wall that goes away and comes back, of a ball that runs away and after the camera jumps, and
+compares a walk round a street corner and whole scenes with the pictures without occlusion.
+
 ## Key files
 
 | File (`MainframeEngine/`) | What |
 |---|---|
 | `Src/Rendering/Meshes/GpuScene.cs` | The tables, their places and uploads |
 | `Src/Rendering/Meshes/GpuCull.cs` | The buckets, buffers and compute passes of a view, or of a frame's shadow passes |
+| `Src/Rendering/Meshes/DepthPyramid.cs`, `Assets/Shaders/Mesh/DepthPyramid.vk.comp.slang` | The farthest depths of the last frame |
 | `Src/Rendering/Meshes/GpuSetDistances.cs` | How near each set's instances are, read back for texture requests |
 | `Src/Rendering/Meshes/MeshRenderer.GpuScene.cs` | When a view and its shadow passes use it, and their draws |
 | `Assets/Shaders/Mesh/Scene*.vk.comp.slang`, `include/gpu_scene.slang` | The kernels |

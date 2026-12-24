@@ -3,6 +3,7 @@
 // The tests are RenderCulling's: GeometryInstance3D.IsInVisibilityRange, Frustum.Intersects, LodSelection.AllowedError.
 
 #include "gpu_scene.slang"
+#include "depth.slang"
 
 [[vk::binding(0, 0)]] StructuredBuffer<CullView> views;
 [[vk::binding(1, 0)]] StructuredBuffer<CullGroup> groups;
@@ -13,6 +14,8 @@
 [[vk::binding(6, 0)]] RWStructuredBuffer<uint> counts; // per bucket: how many
 [[vk::binding(7, 0)]] RWStructuredBuffer<uint> nearest; // per set, of the view with texture requests: two distances (GpuSetDistance)
 [[vk::binding(8, 0)]] StructuredBuffer<SceneDetail> details;
+[[vk::binding(9, 0)]] StructuredBuffer<float> pyramid; // DepthPyramid.vk.comp's, of last frame
+[[vk::binding(10, 0)]] StructuredBuffer<SceneModel> models;
 
 struct Push
 {
@@ -92,6 +95,55 @@ float allowedError(uint v, SceneBounds b, SceneDetail detail)
     return views[v].lodThreshold / detail.lodBias / pixels;
 }
 
+// How much farther than the depth in front of it something has to be: more than the rounding of a box that lies in a wall's surface.
+static const float kBehind = 1.001;
+
+// Whether everything last frame's view shows where the box was is nearer than the box. Anything it cannot tell counts as seen.
+bool isHidden(uint v, float3 lower, float3 upper)
+{
+    uint levels = views[v].occlusionLevels;
+    if (levels == 0)
+        return false;
+    float2 low = 1e9;
+    float2 high = -1e9;
+    float nearest = kDepthFar;
+    for (uint c = 0; c < 8; c++)
+    {
+        float3 corner = float3((c & 1) != 0 ? upper.x : lower.x, (c & 2) != 0 ? upper.y : lower.y, (c & 4) != 0 ? upper.z : lower.z)
+            - views[v].occlusionOrigin;
+        float4 clip = corner.x * views[v].occlusionRows[0] + corner.y * views[v].occlusionRows[1] + corner.z * views[v].occlusionRows[2]
+            + views[v].occlusionRows[3];
+        if (!(clip.w > 0.0) || clipInsideNear(clip) <= 0.0)
+            return false;
+        float3 ndc = clip.xyz / clip.w;
+        float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        low = min(low, uv);
+        high = max(high, uv);
+        nearest = nearerDepth(nearest, ndc.z);
+    }
+
+    int2 size = views[v].occlusionSize;
+    if (any(low < 0.0) || any(high > 1.0))
+        return false; // it was partly outside the view
+    // A pixel more on each side, for the jitter the depth was drawn with.
+    int2 from = max(int2(floor(low * size)) - 1, 0);
+    int2 to = min(int2(floor(high * size)) + 1, size - 1);
+    uint level = 0;
+    while (level < levels && any((to >> (kPyramidShift + level)) - (from >> (kPyramidShift + level)) > 2))
+        level++;
+    if (level == levels)
+        return false;
+    uint shift = kPyramidShift + level;
+    uint start = views[v].occlusionStarts[level / 4][level % 4];
+    int width = (size.x + (1 << shift) - 1) >> shift;
+    float behind = nearest * kBehind;
+    for (int y = from.y >> shift; y <= to.y >> shift; y++)
+        for (int x = from.x >> shift; x <= to.x >> shift; x++)
+            if (!isNearer(pyramid[start + y * width + x], behind))
+                return false;
+    return true;
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
@@ -128,7 +180,14 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 
     float error = set.levels > 1 ? allowedError(v, b, detail) : 0.0;
     seen[item] = error;
-    noteDistance(v, b, detail);
+    noteDistance(v, b, detail); // also when hidden: its textures are there when it comes out
+    // Where something was that moves, last frame's depth may be its own.
+    if (views[v].occlusionLevels != 0 && models[rows.firstRow + thread].movedFrame != views[v].frame && isHidden(v, b.lower, b.upper))
+    {
+        seen[item] = kUnseen;
+        return;
+    }
+
     for (uint i = 0; i < set.lists; i++)
     {
         uint first = set.firstBucket + i * set.levels;

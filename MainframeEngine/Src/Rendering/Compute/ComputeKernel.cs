@@ -23,12 +23,20 @@ internal sealed unsafe class ComputeKernel : IDisposable
         _ctx = ctx;
         _shader = shader;
         var slots = shader.Layout.Buffers;
-        Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[slots.Count];
+        Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[slots.Count + (shader.ReadsImage ? 1 : 0)];
         for (var i = 0; i < slots.Count; i++)
             bindings[i] = new DescriptorSetLayoutBinding
             {
                 Binding = (uint)slots[i].Binding,
                 DescriptorType = DescriptorType.StorageBuffer,
+                DescriptorCount = 1,
+                StageFlags = ShaderStageFlags.ComputeBit,
+            };
+        if (shader.ReadsImage)
+            bindings[slots.Count] = new DescriptorSetLayoutBinding
+            {
+                Binding = (uint)slots.Count,
+                DescriptorType = DescriptorType.SampledImage,
                 DescriptorCount = 1,
                 StageFlags = ShaderStageFlags.ComputeBit,
             };
@@ -46,7 +54,11 @@ internal sealed unsafe class ComputeKernel : IDisposable
     public DescriptorPool CreatePool(int sets)
     {
         var buffers = Math.Max(1, _shader.Layout.Buffers.Count);
-        ReadOnlySpan<DescriptorPoolSize> sizes = [new() { Type = DescriptorType.StorageBuffer, DescriptorCount = (uint)(buffers * sets) }];
+        ReadOnlySpan<DescriptorPoolSize> sizes =
+        [
+            new() { Type = DescriptorType.StorageBuffer, DescriptorCount = (uint)(buffers * sets) },
+            new() { Type = DescriptorType.SampledImage, DescriptorCount = (uint)sets },
+        ];
         return PipelineBuilder.CreatePool(_ctx, (uint)sets, sizes, _shader.Name);
     }
 
@@ -73,6 +85,22 @@ internal sealed unsafe class ComputeKernel : IDisposable
         }
 
         _ctx.Vk.UpdateDescriptorSets(_ctx.Device, (uint)buffers.Length, writes, 0, null);
+    }
+
+    /// <summary>Points the image of <paramref name="set"/> (<see cref="ComputeShader.ReadsImage"/>) at <paramref name="view"/>.</summary>
+    public void WriteImage(DescriptorSet set, ImageView view, ImageLayout layout)
+    {
+        var info = new DescriptorImageInfo { ImageView = view, ImageLayout = layout };
+        var write = new WriteDescriptorSet
+        {
+            SType = StructureType.WriteDescriptorSet,
+            DstSet = set,
+            DstBinding = (uint)_shader.Layout.Buffers.Count,
+            DescriptorCount = 1,
+            DescriptorType = DescriptorType.SampledImage,
+            PImageInfo = &info,
+        };
+        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 1, &write, 0, null);
     }
 
     public void ReleasePool(DescriptorPool pool)

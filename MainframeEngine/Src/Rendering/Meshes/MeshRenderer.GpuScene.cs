@@ -31,6 +31,9 @@ internal sealed unsafe partial class MeshRenderer
         set => field = value && _ctx is IGpuSceneHost { MaxGpuSceneBuffer: > 0 };
     }
 
+    /// <summary>What was in front of what in the last frame of the main view (#444); null: nothing is tested against it.</summary>
+    public DepthPyramid? Pyramid { get; set; }
+
     /// <summary>The scene's tables, once a view was culled on the GPU (tests).</summary>
     internal GpuScene? Scene => _scene;
 
@@ -298,7 +301,7 @@ internal sealed unsafe partial class MeshRenderer
                 continue;
             using var zone = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuCulling);
             _scene!.Upload(cb); // for the shadow passes too
-            view.Gpu!.Record(cb, _scene, _cullKernels ??= new GpuCullKernels(_ctx));
+            view.Gpu!.Record(cb, _scene, _cullKernels ??= new GpuCullKernels(_ctx), Pyramid);
         }
     }
 

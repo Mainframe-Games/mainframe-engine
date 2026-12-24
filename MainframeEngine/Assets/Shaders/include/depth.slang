@@ -18,6 +18,12 @@ float nearerDepth(float a, float b)
     return max(a, b);
 }
 
+// The depth of whichever of two samples is farther from the camera.
+float fartherDepth(float a, float b)
+{
+    return min(a, b);
+}
+
 // True when depth a is closer to the camera than depth b.
 bool isNearer(float a, float b)
 {
