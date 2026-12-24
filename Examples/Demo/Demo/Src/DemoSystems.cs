@@ -21,6 +21,8 @@ public static class DemoSystems
         SkyClouds.AddSystems(tree.Schedules);
         Basic2D.AddSystems(tree.Schedules);
         Basic3D.AddSystems(tree.Schedules);
+        Sprites2D.AddSystems(tree.Schedules);
+        Tiles2D.AddSystems(tree.Schedules);
         Paths2D.AddSystems(tree.Schedules);
         Paths3D.AddSystems(tree.Schedules);
         Audio2D.AddSystems(tree.Schedules);

@@ -192,14 +192,6 @@
         "LineColor": [0, 0, 0, 0]
       }
     },
-    "DemoShape_10lom": {
-      "type": "DemoShape",
-      "props": {
-        "Kind": "Circle",
-        "Radius": 4,
-        "Color": [1, 0.6, 0.2, 0.9]
-      }
-    },
     "DemoShape_cgw7m": {
       "type": "DemoShape",
       "props": {
@@ -242,7 +234,7 @@
         ]
       }
     },
-    "DemoShape_3jry1": {
+    "DemoShape_4274o": {
       "type": "DemoShape",
       "props": {
         "Kind": "Polygon",
@@ -252,6 +244,14 @@
           [10, 5]
         ],
         "Color": [1, 1, 1, 0.85]
+      }
+    },
+    "DemoShape_10lom": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Circle",
+        "Radius": 4,
+        "Color": [1, 0.6, 0.2, 0.9]
       }
     }
   },
@@ -428,19 +428,6 @@
       }
     },
     {
-      "id": "carrot",
-      "parent": "route",
-      "components": {
-        "DrawOrder": {
-          "Z": 2
-        },
-        "Drawing": {
-          "Picture": { "res": "DemoShape_10lom" }
-        },
-        "LocalTransform2D": {}
-      }
-    },
-    {
       "id": "guard",
       "parent": "route",
       "components": {
@@ -451,8 +438,7 @@
           "Picture": { "res": "DemoShape_cgw7m" }
         },
         "Guard2D": {
-          "Route": { "res": "Curve2D_ie3pj" },
-          "Carrot": "carrot"
+          "Route": { "res": "Curve2D_ie3pj" }
         },
         "LocalTransform2D": {}
       }
@@ -464,7 +450,23 @@
           "Z": 4
         },
         "Drawing": {
-          "Picture": { "res": "DemoShape_3jry1" }
+          "Picture": { "res": "DemoShape_4274o" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "carrot",
+      "parent": "route",
+      "components": {
+        "CarrotOf": {
+          "Guard": "guard"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_10lom" }
         },
         "LocalTransform2D": {}
       }

@@ -32,7 +32,7 @@ public sealed class Road : CanvasDrawing
 /// </summary>
 /// <param name="route">The route, a closed curve.</param>
 [Component]
-public struct Guard2D(ResourceHandle<Curve2D> route) : IEntityReferences
+public struct Guard2D(ResourceHandle<Curve2D> route)
 {
     public ResourceHandle<Curve2D> Route = route;
 
@@ -42,9 +42,6 @@ public struct Guard2D(ResourceHandle<Curve2D> route) : IEntityReferences
     /// <summary>In pixels.</summary>
     public float LookAhead = 36f;
 
-    /// <summary>The entity that shows the place it steps toward.</summary>
-    public Entity Carrot;
-
     public Guard2D()
         : this(default)
     {
@@ -53,16 +50,26 @@ public struct Guard2D(ResourceHandle<Curve2D> route) : IEntityReferences
     /// <summary>Pixels walked along the route while on it.</summary>
     public float Travelled { readonly get; internal set; }
 
-    internal float? Offset;
+    /// <summary>The place it steps toward, relative to its <see cref="Parent"/>.</summary>
+    public Vector2 Carrot { readonly get; internal set; }
 
-    public void VisitEntities(EntityVisitor visitor) => visitor.Visit(ref Carrot);
+    internal float? Offset;
+}
+
+/// <summary>Shows the place that a <see cref="Guard2D"/> steps toward.</summary>
+[Component]
+public struct CarrotOf : IEntityReferences
+{
+    public Entity Guard;
+
+    public void VisitEntities(EntityVisitor visitor) => visitor.Visit(ref Guard);
 }
 
 /// <summary>The Paths 2D scene: the guard. The engine's <see cref="PathFollowers"/> move the cars and the lift, as fast as <see cref="Pace"/> says.</summary>
 public static partial class Paths2D
 {
     [System]
-    private static void Walk(ref LocalTransform2D place, ref Guard2D guard, ResMut<UiPages> pages, Res<SceneEntities> scene, Res<ScheduleTime> time, Commands commands)
+    private static void Walk(ref LocalTransform2D place, ref Guard2D guard, ResMut<UiPages> pages, Res<SceneEntities> scene, Res<ScheduleTime> time)
     {
         if (guard.Route.Value is not { } curve || curve.GetBakedLength() is not (> 0f and var length))
             return;
@@ -73,13 +80,16 @@ public static partial class Paths2D
             guard.Offset = offset;
         }
 
-        var carrot = curve.SampleBaked((offset + guard.LookAhead) % length, cubic: true);
-        commands.Add(guard.Carrot, new LocalTransform2D(carrot));
-        var way = carrot - place.Translation;
+        guard.Carrot = curve.SampleBaked((offset + guard.LookAhead) % length, cubic: true);
+        var way = guard.Carrot - place.Translation;
         var distance = way.Length();
         if (distance <= 1e-3f)
             return;
         place.Translation += way * (MathF.Min(guard.Speed * Pace.Of(pages.Value, scene.Value) * time.Value.Delta, distance) / distance);
         place.Rotation = MathF.Atan2(way.Y, way.X);
     }
+
+    [System]
+    [After(typeof(Paths2D), nameof(Walk))]
+    private static void ShowCarrot(ref LocalTransform2D place, in CarrotOf carrot, Lookup<Guard2D> guards) => place.Translation = guards[carrot.Guard].Carrot;
 }

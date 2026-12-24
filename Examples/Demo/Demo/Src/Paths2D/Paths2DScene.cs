@@ -107,15 +107,19 @@ public static class Paths2DScene
             new LocalTransform2D(new Vector2(260, 200)),
             Drawn(new Road { Curve = curve, Width = 4f, Color = new Vector4(0.4f, 0.75f, 0.55f, 0.5f), LineColor = Vector4.Zero }),
             new DrawOrder(1));
-        var carrot = ids["carrot"] = world.Spawn(
-            new LocalTransform2D(), new Parent(route), Drawn(new DemoShape { Kind = DemoShapeKind.Circle, Radius = 4f, Color = new Vector4(1f, 0.6f, 0.2f, 0.9f) }), new DrawOrder(2));
         var body = new DemoShape { Kind = DemoShapeKind.Circle, Radius = 12f, Color = new Vector4(0.4f, 0.85f, 0.6f, 1), Outline = new Vector4(0, 0, 0, 0.45f), OutlineWidth = 2f };
         var guard = ids["guard"] = world.Spawn(new LocalTransform2D(), new Parent(route), Drawn(body), new DrawOrder(3));
-        world.Add(guard, new Guard2D(ResourceHandle.Of(curve)) { Carrot = carrot });
+        world.Add(guard, new Guard2D(ResourceHandle.Of(curve)));
         world.Spawn(
             new LocalTransform2D(),
             new Parent(guard),
             Drawn(new DemoShape { Kind = DemoShapeKind.Polygon, Points = [new(20, 0), new(10, -5), new(10, 5)], Color = new Vector4(1, 1, 1, 0.85f) }),
             new DrawOrder(4));
+        ids["carrot"] = world.Spawn(
+            new LocalTransform2D(),
+            new Parent(route),
+            Drawn(new DemoShape { Kind = DemoShapeKind.Circle, Radius = 4f, Color = new Vector4(1f, 0.6f, 0.2f, 0.9f) }),
+            new DrawOrder(2));
+        world.Add(ids["carrot"], new CarrotOf { Guard = guard });
     }
 }

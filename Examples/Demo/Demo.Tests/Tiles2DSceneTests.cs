@@ -1,42 +1,20 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>
-/// Tiles 2D (G2b, G3.6): the generated atlas and tile set, the level's layers, the hero walking the map, the shadow chasing it
-/// on a navigation grid read from the walls layer, and the panel.
-/// </summary>
+/// <summary>Tiles 2D: the generated atlas and tile set, the level's layers, the hero walking the map, the shadow chasing it over the ground between the walls, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
-public sealed class Tiles2DSceneTests : IDisposable
+public sealed class Tiles2DSceneTests() : SceneTest("tiles_2d", static servers =>
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private uint _frame;
+    servers.Register(new PhysicsServer2D(new PhysicsSettings2D()));
+    servers.Register(new NavigationServer2D());
+})
+{
+    private TileMap Walls => Read<TileLayer>("walls").Map.Value!;
 
-    public Tiles2DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(Tiles2DScene.Build());
-        Tick();
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private Tiles2DPanel Panel => Scene.GetNode<Tiles2DPanel>("Ui/Panel");
-
-    private void Tick(int frames = 1)
-    {
-        for (var i = 0; i < frames; i++)
-            TestTime.Tick(_tree, ref _frame);
-    }
+    private Vector2 PlaceOf(string id) => Read<LocalTransform2D>(id).Translation;
 
     [Fact]
     public void TheCommittedAtlasAndTileSetAreTheGeneratedOnes()
@@ -63,123 +41,116 @@ public sealed class Tiles2DSceneTests : IDisposable
     }
 
     [Fact]
-    public void TheLevelFillsThreeLayersAndTheObjectsLayerSortsTheHero()
+    public void TheLevelFillsThreeLayers()
     {
-        var ground = Scene.GetNode<TileMapLayer>("Ground");
-        var walls = Scene.GetNode<TileMapLayer>("Walls");
-        var objects = Scene.GetNode<TileMapLayer>("Objects");
-        Assert.Equal(Tiles2DScene.Level.Length * Tiles2DScene.Level[0].Length, ground.UsedCellCount);
-        Assert.Equal(Tiles2DScene.Level.Sum(row => row.Count(c => c is '#' or '~')), walls.UsedCellCount);
-        Assert.True(objects.YSortEnabled);
-        Assert.IsType<TileHero2D>(objects.GetNode("Hero"));
-        Assert.Equal(new Rect2I(0, 0, 42, 20), walls.GetUsedRect());
+        Assert.Equal(Tiles2DScene.Level.Length * Tiles2DScene.Level[0].Length, Read<TileLayer>("ground").Map.Value!.UsedCellCount);
+        Assert.Equal(Tiles2DScene.Level.Sum(row => row.Count(c => c is '#' or '~')), Walls.UsedCellCount);
+        Assert.Equal(new Rect2I(0, 0, 42, 20), Walls.GetUsedRect());
     }
 
     [Fact]
-    public void TheHeroWalksTheMapWithoutLeavingItAndReportsTheSurface()
+    public void TheHeroWalksTheMapAndTellsTheSurface()
     {
-        var hero = Scene.GetNode<TileHero2D>("Objects/Hero");
-        var start = hero.Position;
+        var start = PlaceOf("hero");
         var surfaces = new HashSet<string>();
         for (var i = 0; i < 600; i++)
         {
             Tick();
-            surfaces.Add(Panel.Surface);
+            surfaces.Add(Panel.Get<string>("surface")!);
+            Assert.True(Walls.GetCell(Walls.LocalToMap(PlaceOf("hero"))).IsEmpty);
         }
 
-        Assert.True(Vector2.Distance(start, hero.Position) > 20f, $"the hero stayed at {hero.Position}");
-        var walls = Scene.GetNode<TileMapLayer>("Walls");
-        var cell = walls.LocalToMap(hero.Position);
-        Assert.InRange(cell.X, 1, 40);
-        Assert.InRange(cell.Y, 1, 18);
+        Assert.True(Vector2.Distance(start, PlaceOf("hero")) > 20f, $"the hero stayed at {PlaceOf("hero")}");
         Assert.Contains("dirt", surfaces);
-        Assert.Equal("run", hero.GetNode<AnimatedSprite2D>("Sprite").Animation);
+        Assert.Equal("run", Read<SpriteAnimator>("hero figure").Animation.Value);
+
+        Panel.Set("autopilot", false);
+        Tick(5);
+        Assert.Equal("idle", Read<SpriteAnimator>("hero figure").Animation.Value);
     }
 
     [Fact]
     public void TheShadowChasesTheHeroRoundWallsAndWater()
     {
-        var hero = Scene.GetNode<TileHero2D>("Objects/Hero");
-        var shadow = Scene.GetNode<TileShadow2D>("Objects/Shadow");
-        var walls = Scene.GetNode<TileMapLayer>("Walls");
-        var grid = Scene.GetNode<NavigationGrid2D>("Navigation");
-        Assert.Equal(walls.GetUsedRect(), grid.Region);
-        Assert.Equal(new Vector2(TilesArt.Cell), grid.CellSize);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(8, 3)));  // water
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(19, 7))); // stone
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(13, 9)));
-
-        hero.Autopilot = false; // stands still at its start
-        Assert.True(Vector2.Distance(shadow.GlobalPosition, hero.GlobalPosition) > 300f);
+        Panel.Set("autopilot", false); // it stands still
+        Assert.True(Vector2.Distance(PlaceOf("shadow"), PlaceOf("hero")) > 300f);
         for (var i = 0; i < 1500; i++)
         {
             Tick();
-            var cell = walls.LocalToMap(walls.ToLocal(shadow.GlobalPosition));
-            Assert.True(walls.GetCell(cell).IsEmpty, $"the shadow stepped on {cell} at tick {i}");
+            var cell = Walls.LocalToMap(PlaceOf("shadow"));
+            Assert.True(Walls.GetCell(cell).IsEmpty, $"the shadow stepped on {cell} at tick {i}");
         }
 
-        Assert.True(Vector2.Distance(shadow.GlobalPosition, hero.GlobalPosition) <= shadow.CatchDistance + 1f,
-            $"the shadow stopped at {shadow.GlobalPosition}, the hero is at {hero.GlobalPosition}");
+        Assert.True(Vector2.Distance(PlaceOf("shadow"), PlaceOf("hero")) <= 15f, $"the shadow stopped at {PlaceOf("shadow")}, the hero is at {PlaceOf("hero")}");
     }
 
     [Fact]
-    public void AWallOnTheShadowsPathMakesItRepath()
+    public void AClickOnTheShadowsPathPutsAWallThereThatItGoesRound()
     {
-        Scene.GetNode<TileHero2D>("Objects/Hero").Autopilot = false;
-        var shadow = Scene.GetNode<TileShadow2D>("Objects/Shadow");
-        var grid = Scene.GetNode<NavigationGrid2D>("Navigation");
+        Panel.Set("autopilot", false);
         Tick(30);
-        // Paths are string-pulled (corners only): block the cell halfway along the longest leg.
-        var points = shadow.Agent!.CurrentPath.Points.ToArray();
-        Assert.True(points.Length >= 2, $"the path has {points.Length} points");
-        var leg = 0;
-        for (var i = 1; i < points.Length - 1; i++)
-            if (Vector2.Distance(points[i], points[i + 1]) > Vector2.Distance(points[leg], points[leg + 1]))
-                leg = i;
-        var blocked = grid.CellAt((points[leg] + points[leg + 1]) * 0.5f);
-        Assert.Contains(blocked, CellsAlong(grid, points));
-        Panel.ToggleWall(blocked);
+        var cell = LongestLeg();
+        Assert.Contains(cell, CellsOfPath());
+        var before = Panel.Get<int>("walls");
+        ClickOn(cell);
+        Assert.False(Walls.GetCell(cell).IsEmpty);
+        Assert.Equal(before + 1, Panel.Get<int>("walls"));
         Tick(2);
-        Assert.True(grid.Grid.IsPointSolid(blocked));
-        var repathed = shadow.Agent.CurrentPath.Points.ToArray();
-        Assert.True(repathed.Length >= 2);
-        Assert.DoesNotContain(blocked, CellsAlong(grid, repathed));
+        Assert.DoesNotContain(cell, CellsOfPath());
+        Assert.Equal(PathAgentState.Following, Read<PathAgent2D>("shadow").State);
+
+        ClickOn(cell); // and away again
+        Assert.Equal(before, Panel.Get<int>("walls"));
+        ClickOn(Walls.LocalToMap(PlaceOf("hero"))); // not where somebody stands
+        Assert.Equal(before, Panel.Get<int>("walls"));
     }
 
-    // The cells a polyline passes through, sampled every pixel.
-    private static HashSet<Vector2I> CellsAlong(NavigationGrid2D grid, Vector2[] points)
+    [Fact]
+    public void TheControlsSortTheObjectsAndShowWhatIsSolid()
     {
+        Panel.Set("ysort", false);
+        Panel.Set("collision", true);
+        Panel.Set("navigation", true);
+        Tick();
+        Assert.False(Read<TileLayer>("objects").Map.Value!.YSortEnabled);
+        Assert.True(Servers.Get<PhysicsServer2D>()!.DebugDrawEnabled);
+        Assert.True(Servers.Get<NavigationServer2D>()!.DebugDrawEnabled);
+        Tree.Show(DemoScenes.ById("sprites_2d")!);
+        Tick(2);
+        Assert.False(Servers.Get<PhysicsServer2D>()!.DebugDrawEnabled);
+        Assert.False(Servers.Get<NavigationServer2D>()!.DebugDrawEnabled);
+    }
+
+    private void ClickOn(Vector2I cell) => Click(World.Resource<CanvasView>().ToWindow.TransformPoint(Walls.MapToLocal(cell)));
+
+    private ReadOnlySpan<Vector2> Path() => Servers.Get<NavigationServer2D>()!.PathOf(Read<PathAgent2D>("shadow"))!.Points;
+
+    // Paths have only their corners: the cell halfway along the longest leg.
+    private Vector2I LongestLeg()
+    {
+        var points = Path();
+        var leg = 0;
+        for (var i = 1; i < points.Length - 1; i++)
+        {
+            if (Vector2.Distance(points[i], points[i + 1]) > Vector2.Distance(points[leg], points[leg + 1]))
+                leg = i;
+        }
+
+        return Walls.LocalToMap((points[leg] + points[leg + 1]) * 0.5f);
+    }
+
+    // The cells its path goes through, looked at every pixel.
+    private HashSet<Vector2I> CellsOfPath()
+    {
+        var points = Path();
         var cells = new HashSet<Vector2I>();
         for (var i = 0; i + 1 < points.Length; i++)
         {
             var steps = Math.Max(1, (int)Vector2.Distance(points[i], points[i + 1]));
             for (var s = 0; s <= steps; s++)
-                cells.Add(grid.CellAt(Vector2.Lerp(points[i], points[i + 1], s / (float)steps)));
+                cells.Add(Walls.LocalToMap(Vector2.Lerp(points[i], points[i + 1], s / (float)steps)));
         }
 
         return cells;
-    }
-
-    [Fact]
-    public void ThePanelTogglesCollisionYSortAndWallCells()
-    {
-        var walls = Scene.GetNode<TileMapLayer>("Walls");
-        var before = walls.UsedCellCount;
-        Panel.ShowCollision = true;
-        Assert.Equal(DebugVisibilityMode.ForceShow, walls.CollisionVisibilityMode);
-        Panel.YSort = false;
-        Assert.False(Scene.GetNode<TileMapLayer>("Objects").YSortEnabled);
-        Panel.ToggleWall(new Vector2I(5, 5));
-        Assert.Equal(before + 1, Panel.WallCells);
-        Panel.ToggleWall(new Vector2I(5, 5));
-        Assert.Equal(before, Panel.WallCells);
-        Panel.ToggleWall(new Vector2I(0, 0)); // removes a border wall
-        Assert.True(walls.GetCell(new Vector2I(0, 0)).IsEmpty);
-        Panel.Speed = 500f;
-        Assert.Equal(200f, Panel.Speed);
-        Panel.Chase = false;
-        Assert.False(Scene.GetNode<TileShadow2D>("Objects/Shadow").Chasing);
-        Panel.ShowNavigation = true;
-        Assert.True(_tree.Servers.Get<NavigationServer2D>()!.DebugDrawEnabled);
     }
 }
