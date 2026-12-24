@@ -38,7 +38,7 @@ flowchart LR
   [render origin](render-origin.md), with their decals and, for the depth prepass, last frame's matrices.
 - **Shadow passes are views too**: every cascade, spot light and cube face of the frame has its own frustum, light range and buckets, and one more set of
   the three compute passes culls them all. They follow the rules for [caster levels](shadow-system.md) and pick the main view's levels of detail, as on the CPU.
-- **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`.
+- **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`, and the copies of changed chunks before them as `Scene upload`.
 
 ## When to turn it on
 
@@ -72,7 +72,18 @@ Tree.Servers.Render!.OcclusionCulling = true;   // off by default; turns the dep
 - Only the instances the GPU culls are left out, but everything in the depth prepass hides them, skinned meshes and terrain too. Shadow passes are not tested: what is hidden may still cast into the view.
 - Textures of hidden instances are still requested, so they are there when it comes out.
 
-It costs the pyramid, and the depth prepass if nothing else needs that, so it is for views that hide much.
+It costs the pyramid (`Depth pyramid` in the profiler), a test per instance, and the depth prepass if nothing else needs that. So it pays where much is hidden that is dear to draw: many triangles, or
+draws that shade what is painted over later. It does not in a city of plain boxes: `Examples/Scale` on an M5 at 2560x1440, in ms per frame (2026-12-25):
+
+| | GPU culling | and the depth prepass | and occlusion |
+|---|---|---|---|
+| GPU, whole frame | 6.33 | 6.36 | 6.40 |
+| Depth prepass | | 0.94 | 0.30 |
+| Main pass | 3.36 | 2.62 | 2.63 |
+| Culling, with the scene's upload and the pyramid | 2.50 | 2.42 | 2.96 |
+| CPU | 9.7 | 10.6 | 10.3 |
+
+Here the testing uses up what the prepass saves, also for a game that has the prepass anyway (ambient occlusion, temporal anti-aliasing). Measure your own scene: `mfe run --report` has the GPU zones.
 
 ## Texture streaming
 

@@ -21,8 +21,15 @@ public class OcclusionTests
     [Fact]
     public void OcclusionNoFalseCulls()
     {
-        // A walk along a street and round a corner.
+        // A walk along a street and round a corner. What comes out from behind a house may be a frame late: a few pixels.
         AssertSame("occlusion-street", ["60", "100", "120", "140", "160", "180", "200", "220"]);
+    }
+
+    [Fact]
+    public void OcclusionHidesNothingInSightOfACameraThatStandsStill()
+    {
+        // The scene of the walk stands still from frame 220 on: nothing is late any more, so not one pixel may be missing.
+        AssertSame("occlusion-street", ["225"], maxPercent: 0);
     }
 
     [Theory]
@@ -45,7 +52,7 @@ public class OcclusionTests
         Assert.True(result.AllocatedBytes == 0, $"frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
-    private static void AssertSame(string scene, string[] frames)
+    private static void AssertSame(string scene, string[] frames, double maxPercent = 0.05)
     {
         string[] arguments = ["--capture", string.Join(',', frames), "--prepass"];
         var without = Run(occlusion: false, scene, arguments);
@@ -57,7 +64,7 @@ public class OcclusionTests
         {
             var result = ImageComparison.Compare(Png.ReadRgba8(a.Path), Png.ReadRgba8(b.Path));
             TestContext.Current.SendDiagnosticMessage(string.Create(CultureInfo.InvariantCulture, $"{b.Path}: {result.DifferingPercent:F3} % differ, by up to {result.MaxChannelDelta}"));
-            Assert.True(ImageComparison.IsMatch(result, 0.05), $"{b.Path}: {result.DifferingPercent:F3} % of the pixels differ, by up to {result.MaxChannelDelta}");
+            Assert.True(ImageComparison.IsMatch(result, maxPercent), $"{b.Path}: {result.DifferingPercent:F3} % of the pixels differ, by up to {result.MaxChannelDelta}");
         }
     }
 

@@ -1183,7 +1183,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         _prepassFrame = vk.FrameNumber;
         if (_pyramid is not null)
         {
-            using var zone = vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuCulling);
+            using var zone = vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuDepthPyramid);
             ref readonly var history = ref frame.History(0);
             _pyramid.Record(vk.CurrentCommandBuffer, vk.SceneTarget.Depth!, vk.SceneTarget.Extent, history.ViewProjection, history.Origin, camera!.Position);
         }

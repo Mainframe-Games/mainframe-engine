@@ -16,6 +16,7 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
 {
     private const int Behind = 400, InFront = 6;
     private const int WallGoes = 20, WallComes = 30, Runs = 40, Stops = 60, Jumps = 70, Last = 72;
+    private const int Stands = 220; // OcclusionTests
 
     private readonly GpuBuffer?[] _args = new GpuBuffer?[Last + 1]; // by frame
     private readonly int[] _draws = new int[Last + 1];
@@ -86,14 +87,15 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
         var frame = (int)gameTime.FrameCount;
         if (street)
         {
-            foreach (var walker in _walkers)
+            foreach (var walker in frame < Stands ? _walkers : [])
             {
                 ref var place = ref World.Get<LocalTransform>(walker);
                 place.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.05f) * place.Rotation;
                 place.Translation += Vector3.Transform(Vector3.UnitZ, place.Rotation) * 0.1f;
             }
 
-            // Along one street and round the corner into the next, looking about.
+            // Along one street and round the corner into the next, looking about, and then it stands still.
+            frame = Math.Min(frame, Stands);
             var at = frame * 0.1f;
             World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(MathF.Max(at - 14f, 0f), 1.7f, 14f - MathF.Min(at, 14f)),
                 Quaternion.CreateFromYawPitchRoll(-MathF.PI / 2f * Math.Clamp((at - 9f) / 8f, 0f, 1f) + 0.3f * MathF.Sin(frame * 0.05f), 0f, 0f));

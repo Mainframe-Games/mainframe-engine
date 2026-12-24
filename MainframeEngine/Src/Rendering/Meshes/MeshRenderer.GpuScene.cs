@@ -299,8 +299,9 @@ internal sealed unsafe partial class MeshRenderer
         {
             if (!view.UsesGpuScene || IsStale(view) || view.World is not { } world || view.RowVersion != world.RowVersion)
                 continue;
+            using (_ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuSceneUpload))
+                _scene!.Upload(cb); // for the shadow passes too
             using var zone = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuCulling);
-            _scene!.Upload(cb); // for the shadow passes too
             view.Gpu!.Record(cb, _scene, _cullKernels ??= new GpuCullKernels(_ctx), Pyramid);
         }
     }
