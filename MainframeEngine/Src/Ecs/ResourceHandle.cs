@@ -6,7 +6,7 @@ namespace MainframeEngine.Ecs;
 /// from one run to the next. <c>default</c> is no resource.
 /// </summary>
 /// <typeparam name="T">The type of the resource.</typeparam>
-public readonly struct ResourceHandle<T> : IEquatable<ResourceHandle<T>>
+public readonly struct ResourceHandle<T> : IEquatable<ResourceHandle<T>>, IResourceHandle
     where T : Resource
 {
     private readonly int _index; // from 1
@@ -20,6 +20,8 @@ public readonly struct ResourceHandle<T> : IEquatable<ResourceHandle<T>>
 
     /// <summary>The resource; null for <c>default</c> and after <see cref="ResourceHandle.Release{T}"/>. Any thread may ask.</summary>
     public T? Value => ResourceTable<T>.Find(_index, _generation);
+
+    Resource? IResourceHandle.Resource => Value;
 
     /// <inheritdoc/>
     public bool Equals(ResourceHandle<T> other) => _index == other._index && _generation == other._generation;
@@ -44,6 +46,12 @@ public readonly struct ResourceHandle<T> : IEquatable<ResourceHandle<T>>
 
     /// <summary>Another resource.</summary>
     public static bool operator !=(ResourceHandle<T> left, ResourceHandle<T> right) => !left.Equals(right);
+}
+
+/// <summary>A <see cref="ResourceHandle{T}"/> for a tool that knows its type only at run time.</summary>
+internal interface IResourceHandle
+{
+    Resource? Resource { get; }
 }
 
 /// <summary>Gives resources their <see cref="ResourceHandle{T}"/>s.</summary>
