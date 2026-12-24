@@ -236,6 +236,7 @@ public sealed class SceneEntities
     private readonly Entity[] _entities; // in the order of the file
     private readonly Entity[] _numbered; // by number in the prefab, as the names have them
     private readonly Dictionary<string, int> _ids;
+    private Dictionary<Entity, string>? _names; // once somebody asks
 
     internal SceneEntities(EntityScene? scene, Entity[] numbered, int[] order, Dictionary<string, int> ids)
     {
@@ -264,6 +265,19 @@ public sealed class SceneEntities
 
     /// <summary>The entity that the file calls <paramref name="id"/>, or <see cref="Entity.Null"/>.</summary>
     public Entity Find(string id) => _ids.TryGetValue(id, out var number) ? _numbered[number] : default;
+
+    /// <summary>What the file calls <paramref name="entity"/>; empty for one that is not of this scene.</summary>
+    public string NameOf(Entity entity)
+    {
+        if (_names is null)
+        {
+            _names = [];
+            foreach (var (id, number) in _ids)
+                _names[_numbered[number]] = id;
+        }
+
+        return _names.GetValueOrDefault(entity, "");
+    }
 
     /// <summary>Despawns what is left of them, with everything attached.</summary>
     public void Despawn(World world)

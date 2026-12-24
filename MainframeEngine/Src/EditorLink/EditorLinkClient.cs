@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.EditorLink;
 
@@ -47,6 +48,9 @@ public sealed class EditorLinkClient : IDisposable
     private EditorLinkTreeNode[]? _tree;
     private bool _treeTruncated;
     private EditorLinkMusicInstance[]? _music; // guarded by _statusGate
+    private ArchetypeInfo[]? _archetypes; // and so are these
+    private EditorLinkEntity[]? _entities;
+    private EditorLinkEntityValues? _entity;
     private int _queued;
     private long _droppedPending;
     private long _droppedTotal;
@@ -301,6 +305,24 @@ public sealed class EditorLinkClient : IDisposable
         _signal.Set();
     }
 
+    /// <summary>Queues the answer to <see cref="EditorCommandKind.RequestArchetypes"/>; a newer one replaces it.</summary>
+    public void SendArchetypes(ArchetypeInfo[] archetypes) => Answer(ref _archetypes, archetypes);
+
+    /// <summary>Queues the answer to <see cref="EditorCommandKind.RequestEntities"/>; a newer one replaces it.</summary>
+    public void SendEntities(EditorLinkEntity[] entities) => Answer(ref _entities, entities);
+
+    /// <summary>Queues the answer to <see cref="EditorCommandKind.RequestEntity"/>; a newer one replaces it.</summary>
+    public void SendEntity(EditorLinkEntityValues entity) => Answer(ref _entity, entity);
+
+    private void Answer<T>(ref T? field, T answer)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        lock (_statusGate)
+            field = answer;
+        _signal.Set();
+    }
+
     /// <summary>Queues an adaptive music report (protocol 6); a newer one replaces it.</summary>
     public void ReportMusic(EditorLinkMusicInstance[] instances)
     {
@@ -462,6 +484,14 @@ public sealed class EditorLinkClient : IDisposable
                     EditorLinkProtocol.WriteMusic(buffer, music);
                     _music = null;
                 }
+
+                if (_archetypes is { } archetypes)
+                    EditorLinkProtocol.WriteArchetypes(buffer, archetypes);
+                if (_entities is { } entities)
+                    EditorLinkProtocol.WriteEntities(buffer, entities);
+                if (_entity is { } entity)
+                    EditorLinkProtocol.WriteEntity(buffer, entity);
+                (_archetypes, _entities, _entity) = (null, null, null);
 
                 while (_recordings.TryDequeue(out var recording))
                     EditorLinkProtocol.WriteRecording(buffer, recording);

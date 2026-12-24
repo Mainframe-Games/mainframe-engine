@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 using MainframeEngine.EditorLink;
 using MainframeEngine.Tests.Scene;
 
@@ -469,6 +470,34 @@ public sealed class GameSessionEditorLinkTests
             Assert.False(snapshot.TreeTruncated);
             Assert.Equal(0, snapshot.Tree![0].Depth);
             Assert.Contains(new EditorLinkTreeNode(1, "World", nameof(Node2D)), snapshot.Tree);
+
+            // The world: its archetypes, the entities of one, and one of them.
+            var target = tree.World.Spawn(new Countdown());
+            var archetype = Assert.Single(Ask(EditorCommandKind.RequestArchetypes, "", EditorLinkMessageType.Archetypes).Archetypes!, static a => a.Components == nameof(Countdown));
+            var listed = Ask(EditorCommandKind.RequestEntities, $"{archetype.Id}\n0", EditorLinkMessageType.Entities).Entities!;
+            Assert.Equal([new EditorLinkEntity(target, "")], listed);
+            Assert.Equal(nameof(Countdown), Assert.Single(Ask(EditorCommandKind.RequestEntity, $"{target.Bits}", EditorLinkMessageType.Entity).Entity!.Components).Name);
+            Assert.Empty(Ask(EditorCommandKind.RequestEntities, "nonsense", EditorLinkMessageType.Entities).Entities!);
+            Assert.Empty(Ask(EditorCommandKind.RequestEntity, "nonsense", EditorLinkMessageType.Entity).Entity!.Components);
+
+            EditorLinkMessage Ask(EditorCommandKind kind, string argument, EditorLinkMessageType answer)
+            {
+                Assert.Equal(1, server.SendCommand(new EditorLinkCommand(kind, argument)));
+                EditorLinkMessage answered = default;
+                Assert.True(Wait.Until(() =>
+                {
+                    session.Update(time);
+                    while (server.TryRead(out var m))
+                    {
+                        seen.Add(m);
+                        if (m.Type == answer)
+                            answered = m;
+                    }
+
+                    return answered.Type == answer;
+                }));
+                return answered;
+            }
 
             Assert.Equal(1, server.SendCommand(new EditorLinkCommand(EditorCommandKind.Stop)));
             Assert.True(Wait.Until(() =>

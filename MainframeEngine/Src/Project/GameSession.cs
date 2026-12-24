@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Reflection;
+using MainframeEngine.Ecs;
 using MainframeEngine.EditorLink;
 using MainframeEngine.Serialization;
 
@@ -401,6 +403,15 @@ public sealed class GameSession : IDisposable
             case EditorCommandKind.RequestTree:
                 Link?.SendTree(SnapshotTree(Tree.Root, out var truncated), truncated);
                 break;
+            case EditorCommandKind.RequestArchetypes:
+                Link?.SendArchetypes(Tree.WorldOrNull is { } world ? WorldInspector.Archetypes(world) : []);
+                break;
+            case EditorCommandKind.RequestEntities:
+                Link?.SendEntities(ListEntities(command.Argument));
+                break;
+            case EditorCommandKind.RequestEntity:
+                Link?.SendEntity(DescribeEntity(command.Argument));
+                break;
             case EditorCommandKind.StartRecording:
                 StartRecording(command.Argument);
                 break;
@@ -423,6 +434,26 @@ public sealed class GameSession : IDisposable
         }
 
         ReportStatus(force: true);
+    }
+
+    private EditorLinkEntity[] ListEntities(string argument)
+    {
+        if (Tree.WorldOrNull is not { } world || argument.Split('\n') is not [var first, var second]
+            || !int.TryParse(first, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var archetype)
+            || !int.TryParse(second, NumberStyles.None, CultureInfo.InvariantCulture, out var skip))
+            return [];
+        var entities = new Entity[EditorLinkProtocol.MaxEntities];
+        var count = WorldInspector.Entities(world, archetype, skip, entities);
+        return Array.ConvertAll(entities[..count], entity => new EditorLinkEntity(entity, WorldInspector.NameOf(world, entity)));
+    }
+
+    private EditorLinkEntityValues DescribeEntity(string argument)
+    {
+        _ = ulong.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out var bits); // 0, the null entity, if it is no number
+        var entity = Entity.FromBits(bits);
+        return Tree.WorldOrNull is { } world
+            ? new EditorLinkEntityValues(entity, WorldInspector.NameOf(world, entity), WorldInspector.Describe(world, entity))
+            : new EditorLinkEntityValues(entity, "", []);
     }
 
     /// <summary>

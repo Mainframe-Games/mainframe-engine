@@ -36,3 +36,8 @@ img.dev-atlas { display: inline-block; width: 358dp; height: 358dp; background-c
 .dev-scope-name { flex: 1 1 auto; overflow: hidden; white-space: nowrap; }
 .dev-scope-bar { height: 8dp; margin: 0 8dp; background-color: #60a5fa; }
 .dev-scope-bar.gpu { background-color: #4ade80; }
+.dev-link { display: flex; justify-content: space-between; margin: 1dp 0; }
+.dev-link:hover { background-color: #ffffff18; }
+.dev-link span.v { color: #93c5fd; font-family: "Roboto Mono"; }
+.dev-link-name { flex: 1 1 auto; margin-right: 8dp; }
+.dev-value { flex: 1 1 auto; margin-left: 12dp; text-align: right; word-break: break-word; }

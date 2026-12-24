@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.EditorLink;
 
@@ -58,8 +59,17 @@ public enum EditorLinkMessageType : byte
     /// </summary>
     Music = 13,
 
+    /// <summary>Game → editor (protocol 7): the sets of components in the world (<see cref="EditorLinkMessage.Archetypes"/>), on request.</summary>
+    Archetypes = 14,
+
+    /// <summary>Game → editor (protocol 7): a list of entities (<see cref="EditorLinkMessage.Entities"/>), on request.</summary>
+    Entities = 15,
+
     /// <summary>Editor → game: an <see cref="EditorLinkCommand"/>.</summary>
     Command = 16,
+
+    /// <summary>Game → editor (protocol 7): one entity with its values (<see cref="EditorLinkMessage.Entity"/>), on request.</summary>
+    Entity = 17,
 
     /// <summary>Local only (<see cref="EditorLinkServer"/>): the game's connection closed. Never sent on the wire.</summary>
     Disconnected = 255,
@@ -121,6 +131,18 @@ public enum EditorCommandKind : byte
     /// from the project folder (the bake's source; a game reads its build's copy otherwise) and switch at the next pass.
     /// </summary>
     ReloadMusic = 16,
+
+    /// <summary>Protocol 7: ask for <see cref="EditorLinkMessageType.Archetypes"/>.</summary>
+    RequestArchetypes = 17,
+
+    /// <summary>
+    /// Protocol 7: ask for <see cref="EditorLinkMessageType.Entities"/>. The argument is <c>archetype\nskip</c>: an <see cref="ArchetypeInfo.Id"/>, or -1 for
+    /// all, and how many entities to pass over.
+    /// </summary>
+    RequestEntities = 18,
+
+    /// <summary>Protocol 7: ask for an <see cref="EditorLinkMessageType.Entity"/>; the argument is its <see cref="Ecs.Entity.Bits"/> as a decimal number.</summary>
+    RequestEntity = 19,
 }
 
 /// <summary>
@@ -289,6 +311,15 @@ public readonly record struct EditorLinkMessage
 
     /// <summary><see cref="EditorLinkMessageType.Music"/>: the playing instances (empty when none plays).</summary>
     public EditorLinkMusicInstance[]? Music { get; init; }
+
+    /// <summary><see cref="EditorLinkMessageType.Archetypes"/>: the most common first, <see cref="EditorLinkProtocol.MaxArchetypes"/> at most.</summary>
+    public ArchetypeInfo[]? Archetypes { get; init; }
+
+    /// <summary><see cref="EditorLinkMessageType.Entities"/>: <see cref="EditorLinkProtocol.MaxEntities"/> at most; ask again for the next ones.</summary>
+    public EditorLinkEntity[]? Entities { get; init; }
+
+    /// <summary><see cref="EditorLinkMessageType.Entity"/>: the entity and its values.</summary>
+    public EditorLinkEntityValues? Entity { get; init; }
 }
 
 /// <summary>A crash report, game → editor: <c>report.json</c> (at most <see cref="EditorLinkProtocol.MaxCrashReportBytes"/>) and the bundle folder.</summary>
@@ -315,12 +346,15 @@ public readonly record struct EditorLinkCrashReport(string Json, string Folder);
 /// <item>ProfileDropped: <c>i64 frames</c></item>
 /// <item>Music: <c>u8 count, count × (str nodePath, str music, str song, str section, u16 bar, u8 beat, f32 seconds, str pending,
 /// f32 pendingSeconds, u8 parameters × (str name, f32 value), u8 layers × (str id, f32 gainDb))</c></item>
+/// <item>Archetypes: <c>i32 count, count × (i32 id, i32 entities, i32 chunks, i64 bytes, str components)</c></item>
+/// <item>Entities: <c>i32 count, count × (u64 entity, str name)</c></item>
+/// <item>Entity: <c>u64 entity, str name, i32 components × (str name, i32 fields × (str name, str value, u64 entity))</c></item>
 /// </list>
 /// </summary>
-public static class EditorLinkProtocol
+public static partial class EditorLinkProtocol
 {
     /// <summary>Bumped on any incompatible wire change; the editor checks <see cref="EditorLinkHello.ProtocolVersion"/>.</summary>
-    public const int Version = 6;   // 2: Tree / RequestTree · 3: Welcome · 4: StartRecording / StopRecording / Recording · 5: CrashReport (G15), profiler (G10) · 6: adaptive music
+    public const int Version = 7;   // 2: Tree / RequestTree · 3: Welcome · 4: StartRecording / StopRecording / Recording · 5: CrashReport (G15), profiler (G10) · 6: adaptive music · 7: entities
 
     /// <summary>The first protocol whose games send <see cref="EditorLinkMessageType.CrashReport"/>.</summary>
     public const int MinCrashReportVersion = 5;
@@ -814,7 +848,7 @@ public static class EditorLinkProtocol
             case EditorLinkMessageType.Command:
                 if (!r.Byte(out var kind) || !r.String(out var argument))
                     return false;
-                if (kind is < (byte)EditorCommandKind.Stop or > (byte)EditorCommandKind.ReloadMusic)
+                if (kind is < (byte)EditorCommandKind.Stop or > (byte)EditorCommandKind.RequestEntity)
                     return false;
                 message = new EditorLinkMessage { Type = type, Command = new EditorLinkCommand((EditorCommandKind)kind, argument) };
                 break;
@@ -850,6 +884,21 @@ public static class EditorLinkProtocol
                 if (!TryDecodeMusic(ref r, out var music))
                     return false;
                 message = new EditorLinkMessage { Type = type, Music = music };
+                break;
+            case EditorLinkMessageType.Archetypes:
+                if (!TryDecodeArchetypes(ref r, out var archetypes))
+                    return false;
+                message = new EditorLinkMessage { Type = type, Archetypes = archetypes };
+                break;
+            case EditorLinkMessageType.Entities:
+                if (!TryDecodeEntities(ref r, out var entities))
+                    return false;
+                message = new EditorLinkMessage { Type = type, Entities = entities };
+                break;
+            case EditorLinkMessageType.Entity:
+                if (!TryDecodeEntity(ref r, out var values))
+                    return false;
+                message = new EditorLinkMessage { Type = type, Entity = values };
                 break;
             case EditorLinkMessageType.ProfileDropped:
                 if (!r.Int64(out var profileDropped) || profileDropped < 0)
