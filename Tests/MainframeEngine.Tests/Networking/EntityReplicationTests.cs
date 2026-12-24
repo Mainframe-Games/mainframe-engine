@@ -243,6 +243,20 @@ public sealed class EntityReplicationTests
     }
 
     [Fact]
+    public void SomethingNewIsAttachedToWhatIsThereAlready()
+    {
+        using var net = Harness();
+        var client = net.Join();
+        var hull = net.Server.Spawn(s_tank, LocalTransform.Identity);
+        net.Step(5);
+        var flag = net.ServerTree.World.Spawn(LocalTransform.Identity, new Networked(), new Parent(hull), new NetHealth());
+        net.Step(5);
+        Assert.True(client.Api.IsConnected);
+        Assert.Equal(Copy(net, client, hull), client.Tree.World.Read<Parent>(Copy(net, client, flag)).Value);
+        Assert.Equal(3, client.Api.Stats.NetworkedEntities);
+    }
+
+    [Fact]
     public void ScenesInsideASceneAreCountedWithIt()
     {
         using var content = new World();

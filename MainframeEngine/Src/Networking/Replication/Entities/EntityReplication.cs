@@ -57,7 +57,7 @@ internal sealed partial class EntityReplication(SceneTree tree)
         public uint Level; // Kind.Level: the hash of the level
         public int Root; // Kind.Part: the slot of the root
         public int[]? Parts; // Kind.Scene: the slots of the other networked entities; 0 for one that is gone
-        public uint Visited; // server: the last walk that wrote it
+        public uint Due; // server: the walk that is to write it
     }
 
     /// <summary>The world, if there is one.</summary>
@@ -186,6 +186,8 @@ internal sealed partial class EntityReplication(SceneTree tree)
         Array.Resize(ref _latest, capacity * _components.Length);
         Array.Resize(ref _touched, capacity * _words);
         Array.Resize(ref _origins, capacity);
+        if (InterestCellSize > 0f)
+            Array.Resize(ref _places, capacity);
         foreach (var component in _components)
             component.EnsureSlots(capacity);
         foreach (var peer in _peers)
@@ -239,18 +241,46 @@ internal sealed partial class EntityReplication(SceneTree tree)
 }
 
 /// <summary>Which entities a client is known to have in which state.</summary>
-internal sealed class EntityAcknowledgements
+/// <param name="id">The client.</param>
+internal sealed class EntityAcknowledgements(PeerId id)
 {
-    private readonly List<int>[] _sent = new List<int>[PeerState.SentSnapshotSlots];
+    private readonly List<int>[] _sent = [.. Enumerable.Range(0, PeerState.SentSnapshotSlots).Select(static _ => new List<int>())];
 
-    public EntityAcknowledgements()
-    {
-        for (var i = 0; i < _sent.Length; i++)
-            _sent[i] = [];
-    }
+    public PeerId Id => id;
 
-    /// <summary>By slot: the newest acknowledged tick of a snapshot that had the entity.</summary>
+    /// <summary>Whether it has joined.</summary>
+    public bool IsReady { get; set; }
+
+    /// <summary>Whether its <see cref="Cells"/> are to be found again: something of its own moved.</summary>
+    public bool IsOutdated { get; set; } = true;
+
+    /// <summary>With a <see cref="EntityReplication.InterestCellSize"/>: the cells it sees.</summary>
+    public HashSet<long> Cells { get; } = [];
+
+    /// <summary>As <see cref="Cells"/>, by slot: what it has of each entity.</summary>
+    public Sight[] Sights { get; private set; } = [];
+
+    /// <summary>As <see cref="Cells"/>, by slot: the <see cref="Ticks"/> of what it has <see cref="Sight.Kept"/>.</summary>
+    public uint[] Kept { get; private set; } = [];
+
+    /// <summary>As <see cref="Cells"/>: what it had of the last <see cref="EntityReplication.Gone"/>.</summary>
+    public List<uint> Gone { get; } = [];
+
+    /// <summary>As <see cref="Cells"/>: what it does not see any more since the last tick.</summary>
+    public List<uint> OutOfSight { get; } = [];
+
+    /// <summary>As <see cref="Cells"/>: the slots of what it is to have since the last tick.</summary>
+    public List<int> Arrived { get; } = [];
+
+    /// <summary>By slot: the newest acknowledged tick of a snapshot that had the entity. The largest number for one that it is not told about.</summary>
     public uint[] Ticks { get; private set; } = [];
+
+    public void ClearNews()
+    {
+        Gone.Clear();
+        OutOfSight.Clear();
+        Arrived.Clear();
+    }
 
     /// <summary>Where the next snapshot starts when the last was cut short.</summary>
     public int Cursor { get; set; }
@@ -262,6 +292,10 @@ internal sealed class EntityAcknowledgements
         var ticks = Ticks;
         Array.Resize(ref ticks, capacity);
         Ticks = ticks;
+        var (sights, kept) = (Sights, Kept);
+        Array.Resize(ref sights, capacity);
+        Array.Resize(ref kept, capacity);
+        (Sights, Kept) = (sights, kept);
         foreach (var sent in _sent)
             sent.EnsureCapacity(capacity);
     }

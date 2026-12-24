@@ -3,7 +3,7 @@ using MainframeEngine.Networking;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// An entity that the server shows to every client (docs/networking/replication-of-entities.md). While a <see cref="MultiplayerApi"/> is a
+/// An entity that the server shows to the clients (docs/networking/replication-of-entities.md). While a <see cref="MultiplayerApi"/> is a
 /// server, clients have a copy of it with its <see cref="ReplicatedAttribute"/> components, its transform and its <see cref="Authority"/>, which follow the
 /// server's; when it is despawned or loses this component, the copies go. Without a server it does nothing.
 /// </summary>
@@ -16,6 +16,9 @@ public struct Networked
 {
     /// <summary>Whether <see cref="LocalTransform"/> or <see cref="LocalTransform2D"/> is replicated, smoothly. Turn it off for what stands still or what clients move themselves.</summary>
     public bool Transform = true;
+
+    /// <summary>On the server, with a <see cref="MultiplayerApi.InterestCellSize"/>: whether all clients have it, however far away they are.</summary>
+    public bool Everywhere;
 
     internal int Slot; // server and client: its number in EntityReplication; -1 for one that cannot be shown
     internal uint Scene; // the hash of the registered scene it came from; 0 for none
@@ -42,4 +45,5 @@ public readonly record struct NetworkSpawned(Entity Entity);
 
 /// <summary>An event on a client: the server has despawned an entity, or the connection has ended. It is gone when systems read this.</summary>
 /// <param name="Id">Its <see cref="Networked.Id"/>.</param>
-public readonly record struct NetworkDespawned(uint Id);
+/// <param name="IsOutOfSight">Whether it is still there on the server, and only too far away (<see cref="MultiplayerApi.InterestCellSize"/>). It has the same id when it comes back.</param>
+public readonly record struct NetworkDespawned(uint Id, bool IsOutOfSight = false);
