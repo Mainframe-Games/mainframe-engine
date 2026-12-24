@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -76,7 +78,7 @@ public sealed class DayNightScene(HostOptions host) : RenderTestGame(host)
             DayLengthSeconds = Host.Count == 3 ? 2f : 0f,
             MoonEnergy = 0.6f,
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

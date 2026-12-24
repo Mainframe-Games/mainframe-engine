@@ -93,9 +93,5 @@ higher one cast the shadows, and gives the night to the sky and the ambient ligh
 
 ## Tests
 
-`EntityLightingTests`, `EntityProbeBakeTests` and `DayCycleTests` in the unit tests; in the render tests, a test of the same name compares scenes with their nodes, meshes included, turned into entities. Any render
-test runs that way, against its own golden:
-
-```bash
-RENDER_ENTITIES=1 just test-render-filter ShadowTests
-```
+`EntityLightingTests`, `EntityProbeBakeTests` and `DayCycleTests` in the unit tests; in the render tests, a test of the same name compares scenes with their nodes, meshes included, turned into entities. The
+shadow, cluster and decal scenes are entities already, so their goldens test these components.

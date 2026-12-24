@@ -3,7 +3,7 @@
     <title>Render test HUD</title>
     <link type="text/rcss" href="hud.rcss"/>
 </head>
-<body data-model="hud">
+<body data-model="page">
     <div id="stats" class="panel">
         <h1>Mainframe</h1>
         <p id="frame">Frame {{ frame }}</p>

@@ -3,6 +3,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// The lit-shapes geometry under three shadow-casting lights — directional, spot and point — so the
 /// frame shows three shadows from three different light matrices (GitHub issue #2: before M1 every

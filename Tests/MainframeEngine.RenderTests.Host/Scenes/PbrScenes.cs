@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -52,7 +54,7 @@ public sealed class PbrSpheresScene(HostOptions host) : RenderTestGame(host)
             }
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -64,11 +66,11 @@ public sealed class PbrSpheresScene(HostOptions host) : RenderTestGame(host)
         }
 
         // The lighting is captured before the first frame's views draw.
-        if (gameTime.FrameCount == 3 && _environment.Radiance is not { IsBaked: true })
+        if (gameTime.FrameCount == 3 && ActiveEnvironment?.Radiance is not { IsBaked: true })
             Fail("the sky was not captured for image-based lighting");
 
         // A moving sun re-bakes, at most every SkyRadiance.MinFramesBetweenBakes frames; a still sky bakes once.
-        if (gameTime.FrameCount == 120 && _environment.Radiance is { } radiance)
+        if (gameTime.FrameCount == 120 && ActiveEnvironment?.Radiance is { } radiance)
         {
             var expected = Host.Count == 1 ? 120 / SkyRadiance.MinFramesBetweenBakes - 2 : 1;
             if (Host.Count == 1 ? radiance.BakeCount < expected || radiance.BakeCount > 120 / SkyRadiance.MinFramesBetweenBakes + 1
@@ -135,7 +137,7 @@ public sealed class FogScene(HostOptions host) : RenderTestGame(host)
             }
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

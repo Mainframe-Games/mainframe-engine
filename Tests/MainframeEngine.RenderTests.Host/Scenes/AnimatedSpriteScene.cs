@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// <see cref="AnimatedSprite2D"/> (ADR 0223) through the canvas, at Godot's 480×270 canvas_items stretch with nearest
 /// filtering: one generated 4×2 sheet of 16 px cells (a colour per cell, a white notch in the top-left corner that
@@ -34,40 +36,45 @@ public sealed class AnimatedSpriteScene(HostOptions host) : RenderTestGame(host)
                     Position = new Vector2(8 + i % 40 * 12, 8 + i / 40 % 22 * 12),
                     Scale = new Vector2(0.5f),
                     SpeedScale = 0.5f + i % 5 * 0.5f,
+                    Autoplay = i % 4 == 0 ? "once" : "run",
                 };
                 root.AddChild(sprite);
-                sprite.Play(i % 4 == 0 ? "once" : "run");
             }
 
-            Tree.ChangeScene(root);
+            Show(root);
             return;
         }
 
-        AnimatedSprite2D Add(string name, Vector2 position, string animation = "run")
+        AnimatedSprite2D Add(string name, Vector2 position, string animation = "run", bool plays = true)
         {
-            var sprite = new AnimatedSprite2D { Name = name, SpriteFrames = frames, Animation = animation, Position = position, Scale = new Vector2(4) };
+            var sprite = new AnimatedSprite2D
+            {
+                Name = name,
+                SpriteFrames = frames,
+                Animation = animation,
+                Autoplay = plays ? animation : "",
+                Position = position,
+                Scale = new Vector2(4),
+            };
             root.AddChild(sprite);
             return sprite;
         }
 
-        Add("Plain", new Vector2(60, 60)).Play();
+        Add("Plain", new Vector2(60, 60));
         var flipped = Add("Flipped", new Vector2(160, 60));
         flipped.FlipH = true;
         flipped.FlipV = true;
-        flipped.Play();
         var offset = Add("Offset", new Vector2(220, 28));
         offset.Centered = false;
         offset.Offset = new Vector2(4, 2);
-        offset.Play();
         var fast = Add("Fast", new Vector2(380, 60));
         fast.SpeedScale = 3f;
-        fast.Play();
-        Add("Backwards", new Vector2(60, 180)).PlayBackwards("run");
-        Add("Durations", new Vector2(160, 180), "uneven").Play();
-        var stopped = Add("Stopped", new Vector2(260, 180), "once");
+        Add("Backwards", new Vector2(60, 180)).SpeedScale = -1f;
+        Add("Durations", new Vector2(160, 180), "uneven");
+        var stopped = Add("Stopped", new Vector2(260, 180), "once", plays: false);
         stopped.Frame = 2;
 
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     // "run": row 0 at 10 fps, looping; "once": row 1, not looping; "uneven": row 0 with durations 3, 1, 1, 1.

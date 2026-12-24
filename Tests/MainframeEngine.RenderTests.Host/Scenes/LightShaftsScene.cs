@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -59,7 +61,7 @@ public sealed class LightShaftsScene(HostOptions host) : RenderTestGame(host)
             Sky = new Sky { Mode = SkyEnvironmentType.Physical },
             PostProcess = new PostProcessProfile { LightShaftsEnabled = Host.Count != 1 },
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

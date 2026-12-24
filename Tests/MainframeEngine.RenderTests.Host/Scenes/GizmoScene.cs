@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// The editor gizmo list (<see cref="GizmoDrawList"/>) and debug lines on surfaces. The camera looks straight at the
 /// z = 0 plane over a dark background. On top (<see cref="SceneViewport.OverlayGizmos"/>): a red line
@@ -18,17 +20,16 @@ public sealed class GizmoScene(HostOptions host) : ShadowSceneBase(host)
     public const float ThinY = 0.9f;
     public const float ThickY = -0.9f;
 
-    private Node3D _scene = null!;
+    private MeshInstance3D _crate = null!;
 
     protected override bool HasSky => false;
 
     protected override void Build(Node3D scene)
     {
-        _scene = scene;
         Camera.Position = new Vector3(0, 0, 6f);
         Camera.LookAt(Vector3.Zero);
         scene.AddChild(Sun(new Vector3(-0.3f, -0.5f, -0.8f)));
-        scene.AddChild(new MeshInstance3D
+        scene.AddChild(_crate = new MeshInstance3D
         {
             Name = "Crate",
             Position = new Vector3(2.2f, 0f, 0f),
@@ -51,15 +52,14 @@ public sealed class GizmoScene(HostOptions host) : ShadowSceneBase(host)
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-        if (_scene.GetViewport() is not { } viewport || _scene.GetNodeOrNull("Crate") is not MeshInstance3D crate)
-            return;
+        var viewport = Tree.Root;
         var gizmos = viewport.OverlayGizmos;
         gizmos.SetCamera(Camera.GlobalPosition, Camera.GlobalForward, Vector3.UnitY, orthographic: false);
         gizmos.Line(new Vector3(-3f, ThinY, 0f), new Vector3(1f, ThinY, 0f), new Vector4(1f, 0.2f, 0.2f, 1f), ThinWidth);
         gizmos.Line(new Vector3(-3f, ThickY, 0f), new Vector3(1f, ThickY, 0f), new Vector4(0.2f, 0.4f, 1f, 1f), ThickWidth);
         gizmos.Cone(new Vector3(-1.2f, 0.25f, 0f), Vector3.Normalize(new Vector3(0.6f, 0.5f, 0.5f)), 0.8f, 0.3f, new Vector4(0.4f, 0.9f, 0.2f, 1f));
         gizmos.Box(new Vector3(0.2f, 0f, 0f), new Vector3(0.25f, 0f, 0.1f), new Vector3(0f, 0.25f, 0f), new Vector3(-0.1f, 0f, 0.25f), new Vector4(0.9f, 0.9f, 0.9f, 1f));
-        var transform = crate.GlobalTransform;
+        var transform = _crate.GlobalTransform;
         var yellow = new Vector4(1f, 0.9f, 0.1f, 1f);
         viewport.DebugLines.AddBox(transform, new Vector3(0.6f), yellow);
         for (var i = -1; i <= 1; i++)

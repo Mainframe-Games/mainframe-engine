@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// A code-created <see cref="Texture2D"/> whose pixels change every frame (<see cref="Texture2D.SetPixels(ReadOnlySpan{byte})"/>,
 /// as a video preview does): one 64×64 sprite filling a 64×64 canvas, set to pure red, green and blue in turn, one colour
@@ -24,7 +26,7 @@ public sealed class CanvasTextureUpdateScene(HostOptions host) : RenderTestGame(
         _texture = Texture2D.FromPixels(Size, Size, _colours[0]);
         var root = new Node2D { Name = "Canvas", TextureFilter = CanvasTextureFilter.Nearest };
         root.AddChild(new Sprite2D { Name = "Frame", Texture = _texture, Centered = false });
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

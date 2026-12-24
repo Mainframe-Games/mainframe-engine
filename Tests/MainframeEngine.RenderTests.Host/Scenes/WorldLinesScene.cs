@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// World lines (issue #305): <see cref="GizmoDrawList"/> lines with a width in metres, depth-tested in
 /// <see cref="SceneViewport.Gizmos"/>. The camera stands <see cref="EyeHeight"/> above a long grey floor and looks
@@ -60,9 +62,7 @@ public sealed class WorldLinesScene(HostOptions host) : ShadowSceneBase(host)
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-        if (Scene.GetViewport() is not { } viewport)
-            return;
-        var lines = viewport.Gizmos;
+        var lines = Tree.Root.Gizmos;
         lines.Line(new Vector3(0, 0, 4f), new Vector3(0, 0, -1200f), White, GroundWidth, LineWidthUnit.Meters);
         lines.Line(new Vector3(-12f, 0, -CrossDistance), new Vector3(12f, 0, -CrossDistance), White, CrossWidth, LineWidthUnit.Meters);
         lines.Line(new Vector3(-PostX, PostBottom, -PostDistance), new Vector3(-PostX, PostTop, -PostDistance), Orange, PostWidth,
