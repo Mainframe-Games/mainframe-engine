@@ -23,7 +23,7 @@ Command line (documented in `GameHostOptions` and [Projects & GameHost](../engin
 
 | Flag | Effect |
 |---|---|
-| `--record <file.mp4>` | Record until quit or `Recorder.Stop()`. Implies frame capture. Offline when `--fixed-fps` is also given, else live. Rejected with `--headless` (exit code 2, like any invalid argument): `HeadlessHost` has no renderer to record. |
+| `--record <file.mp4>` | Record until quit or `Recorder.Stop()`. Implies frame capture. Offline when `--fixed-fps` is also given, else live. Rejected with `--headless` (exit code 64, like any invalid argument): `HeadlessHost` has no renderer to record. |
 | `--record-scale <n>` | `EngineOptions.ContentScale`: pixels per point of the window size (a 1920×1080-point window at 2 is 3840×2160). Needs a display big enough for the scaled window, see [Known issues](#known-issues). |
 | `--ffmpeg <path>` | The ffmpeg to use; else `MAINFRAME_FFMPEG`, then `PATH`, then common install folders. |
 

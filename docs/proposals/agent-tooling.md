@@ -2,6 +2,8 @@
 
 **Status:** proposed (2026-12-21). The owner asked for the design and decided 2.0 ships after ECS phase 7; the other
 decisions in [Risks, decisions and open questions](#risks-decisions-and-open-questions) are still open.
+**Shipped:** step A0 ([Run reports](../tools/run-reports.md), [ADR 0430](../../memory/decisions/0430-a-run-says-whether-it-worked.md) says where it differs from
+this text).
 **Milestone:** [Agent tooling](https://github.com/Mainframe-Games/mainframe-engine/milestone/14), one issue per step A0 to A4.
 **Pulled by:** the owner builds with agents; every ECS phase gate is a claim an agent has to prove.
 **Related:** [ECS migration](ecs-migration.md),
@@ -257,7 +259,7 @@ The main risk is building tooling nobody's agents use; tying each step to the EC
 **Decisions for the owner**
 
 - [ ] Approve the six pieces and the A0 to A4 order tied to the ECS phases.
-- [ ] Slim the engine `AGENTS.md` to about 150 lines and move the structure map to `architecture-overview.md`.
+- [x] Slim the engine `AGENTS.md` to about 150 lines and move the structure map to `architecture-overview.md`.
 - [ ] Merge the in-game editor and debug server into one Debug-only `MainframeEngine.DevTools` assembly.
 - [ ] Self-hosted M5 runner for timing gates, or keep timings as a local step whose JSON is pasted into the PR.
 - [x] Decided: 2.0 ships after ECS phase 7 (node tree deleted) and A4.
