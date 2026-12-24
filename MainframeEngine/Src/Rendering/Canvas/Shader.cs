@@ -38,6 +38,21 @@ public sealed class Shader : Resource
     public string? SpatialSpvPath(SpatialPass pass, bool vertex) =>
         SpvBasePath is null ? null : SpvBasePath + SpatialShaderProgram.PassSuffix(pass) + (vertex ? ".vert.spv" : ".frag.spv");
 
+    /// <summary>Goes up when <see cref="Reload"/> gave it another program: what renderers built for it is out of date.</summary>
+    internal int Version { get; private set; }
+
+    /// <summary>Reads its file, layout and SPIR-V paths again (hot reload). The materials that have it draw with the new one from the next frame on.</summary>
+    /// <exception cref="FormatException">As <see cref="Load"/>. The shader stays as it was.</exception>
+    internal void Reload()
+    {
+        if (ResourcePath is not { } path)
+            return;
+        var fresh = Load(AssetDatabase.Current.ToAbsolutePath(path));
+        (Program, Spatial, SpvBasePath) = (fresh.Program, fresh.Spatial, fresh.SpvBasePath);
+        Version++;
+        EmitChanged();
+    }
+
     /// <summary>True when the shader defines <c>vertex()</c>: its canvas items keep local vertices and get the model matrix.</summary>
     public bool HasVertexFunction => Program?.HasVertexFunction ?? Spatial?.HasVertexFunction ?? false;
 
