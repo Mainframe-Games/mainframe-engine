@@ -106,6 +106,10 @@ public sealed class NavigationGridData : Resource
     /// <param name="cell">In cell coordinates, as <see cref="Region"/>.</param>
     public bool IsCellSolid(Vector2I cell) => Cells().IsPointSolid(cell);
 
+    /// <summary>How much slower a cell is to cross: 1 is the usual.</summary>
+    /// <param name="cell">In cell coordinates, as <see cref="Region"/>.</param>
+    public float GetCellWeight(Vector2I cell) => Cells().GetPointWeightScale(cell);
+
     // The cells to edit. The strings are written again when someone reads them.
     private AStarGrid2D Cells()
     {

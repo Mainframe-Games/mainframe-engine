@@ -89,6 +89,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
         if (parameters.Count(static p => p.Kind == SystemParameterKind.Commands) > 1)
             Invalid("takes Commands twice");
 
+        var takesWorld = parameters.Any(static p => p.Kind == SystemParameterKind.World);
         var with = new List<string>();
         var without = new List<string>();
         var changed = new List<string>();
@@ -108,7 +109,9 @@ public sealed class SystemGenerator : IIncrementalGenerator
             }
         }
 
-        if (components.Count == 0 && with.Count == 0 && changed.Count == 0)
+        if (takesWorld && (perEntity || perChunk || with.Count > 0 || without.Count > 0 || changed.Count > 0 || parameters.Any(static p => p.Kind is SystemParameterKind.Lookup or SystemParameterKind.LookupMut)))
+            Invalid("takes the World, which has every entity already: it runs once, without component, Entity or Lookup parameters and without [With], [Without] or [Changed]");
+        else if (components.Count == 0 && with.Count == 0 && changed.Count == 0)
         {
             if (parameters.Any(static p => p.Kind is SystemParameterKind.Entity or SystemParameterKind.Entities))
                 Invalid("takes entities without saying which: add a component parameter or [With(typeof(...))]");
@@ -187,6 +190,8 @@ public sealed class SystemGenerator : IIncrementalGenerator
             return SystemParameterKind.Entity;
         if (InEcs(type, "Commands"))
             return SystemParameterKind.Commands;
+        if (InEcs(type, "World"))
+            return SystemParameterKind.World;
         if (type is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } generic)
         {
             subject = generic.TypeArguments[0];
@@ -217,7 +222,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
         }
 
         reason = $"has type '{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}', which a system cannot take: use 'ref T' or 'in T' for "
-            + "a component, Entity, Res<T> or ResMut<T> for a world resource, EventReader<T> or EventWriter<T> for events, Lookup<T> or LookupMut<T> for a component of other entities, Commands, or Span<T>/ReadOnlySpan<T> for whole columns";
+            + "a component, Entity, Res<T> or ResMut<T> for a world resource, EventReader<T> or EventWriter<T> for events, Lookup<T> or LookupMut<T> for a component of other entities, Commands, World for a system that runs alone, or Span<T>/ReadOnlySpan<T> for whole columns";
         return null;
     }
 
@@ -343,6 +348,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 SystemParameterKind.Lookup => "LooksUp<" + parameter.Type + ">",
                 SystemParameterKind.LookupMut => "LooksUpToWrite<" + parameter.Type + ">",
                 SystemParameterKind.Commands => "Commands",
+                SystemParameterKind.World => "WholeWorld",
                 _ => null,
             };
             if (access is not null)
@@ -439,6 +445,9 @@ public sealed class SystemGenerator : IIncrementalGenerator
                     break;
                 case SystemParameterKind.Commands:
                     arguments.Add("Commands");
+                    break;
+                case SystemParameterKind.World:
+                    arguments.Add("World");
                     break;
                 default:
                     arguments.Add("_p" + i);

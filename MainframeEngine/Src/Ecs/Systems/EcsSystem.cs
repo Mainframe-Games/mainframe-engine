@@ -19,6 +19,8 @@ public sealed class SystemAccess
 
     internal bool UsesCommands { get; private set; }
 
+    internal bool TakesWorld { get; private set; }
+
     /// <summary>The system reads component <typeparamref name="T"/> of the entities it visits.</summary>
     /// <typeparam name="T">The component type.</typeparam>
     public SystemAccess Read<T>()
@@ -104,6 +106,16 @@ public sealed class SystemAccess
         return this;
     }
 
+    /// <summary>
+    /// The system does anything with the <see cref="EcsSystem.World"/>, structural changes too. It runs alone on the calling thread, once, after the commands of the
+    /// systems before it. It can declare resources, events and commands besides, but no components.
+    /// </summary>
+    public SystemAccess WholeWorld()
+    {
+        TakesWorld = true;
+        return this;
+    }
+
     /// <summary>The system runs after the system named <paramref name="system"/> (<see cref="EcsSystem.Name"/>) and sees its commands applied.</summary>
     public SystemAccess RunsAfter(string system)
     {
@@ -124,7 +136,8 @@ public sealed class SystemAccess
     internal bool Sequential => UsesCommands || ResourceWrites.Count > 0 || LookupWrites.Count > 0;
 
     internal bool ConflictsWith(SystemAccess other) =>
-        (UsesCommands && other.UsesCommands)
+        TakesWorld || other.TakesWorld
+        || (UsesCommands && other.UsesCommands)
         || WritesWhatIsUsedBy(other) || other.WritesWhatIsUsedBy(this)
         || Overlaps(ResourceWrites, other.ResourceWrites) || Overlaps(ResourceWrites, other.ResourceReads)
         || Overlaps(ResourceReads, other.ResourceWrites);
@@ -185,6 +198,10 @@ public abstract class EcsSystem
     /// </summary>
     protected Commands Commands =>
         Buffer ?? throw new InvalidOperationException($"System {Name} uses Commands without declaring access.Commands() in Describe.");
+
+    /// <summary>The world, for a system that runs alone. Only for systems that declared <see cref="SystemAccess.WholeWorld"/>.</summary>
+    protected World World =>
+        Access.TakesWorld ? Owner!.World : throw new InvalidOperationException($"System {Name} uses World without declaring access.WholeWorld() in Describe.");
 
     /// <summary>Declares what the system touches. Called once.</summary>
     protected abstract void Describe(SystemAccess access);

@@ -10,4 +10,5 @@ namespace MainframeEngine;
 /// <param name="Action">The name of the action.</param>
 /// <param name="Pressed">It was pressed, not released. An action with several inputs is released with the last of them.</param>
 /// <param name="Position">Where the mouse was, in the window: for <see cref="SceneView.RayThrough"/> and <see cref="CanvasView.ToCanvas"/>.</param>
-public readonly record struct ActionInput(StringName Action, bool Pressed, Vector2 Position);
+/// <param name="ByMouse">A mouse button did it, so the player means what is at <paramref name="Position"/>. A key or a gamepad says nothing about that.</param>
+public readonly record struct ActionInput(StringName Action, bool Pressed, Vector2 Position, bool ByMouse = false);

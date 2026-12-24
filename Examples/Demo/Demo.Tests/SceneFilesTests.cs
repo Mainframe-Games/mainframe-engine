@@ -15,7 +15,7 @@ public sealed class SceneFilesTests
         foreach (var scene in DemoScenes.All)
         {
             var committed = File.ReadAllText(Path.Combine(DemoRoot, scene.Path)).ReplaceLineEndings();
-            Assert.Equal(committed, Encoding.UTF8.GetString(scene.ToJson(UidOf(committed))).ReplaceLineEndings());
+            Assert.Equal(committed, Encoding.UTF8.GetString(scene.Build().ToJson(UidOf(committed))).ReplaceLineEndings());
         }
     }
 
@@ -26,12 +26,13 @@ public sealed class SceneFilesTests
         using var servers = new ServerRegistry();
         servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
         var tree = new SceneTree(servers);
+        var entities = new Dictionary<string, int>();
         foreach (var _ in Enumerable.Range(0, 2))
             foreach (var scene in DemoScenes.All)
             {
                 tree.Show(scene);
                 Assert.Same(scene, DemoScenes.CurrentIn(tree));
-                Assert.Equal(scene.Nodes is null ? 0 : 1, tree.Root.Children.Count(c => DemoScenes.ByRootName(c.Name) is not null));
+                Assert.True(entities.TryAdd(scene.Id, tree.World.EntityCount) || entities[scene.Id] == tree.World.EntityCount, $"{scene.Id} has others beside it");
             }
 
         tree.Shutdown();

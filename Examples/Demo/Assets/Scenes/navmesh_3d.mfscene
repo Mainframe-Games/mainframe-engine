@@ -1,11 +1,14 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_ed28141b6403",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky"
+    "SceneEnvironment_jlofm": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": { "res": "Sky_je212" }
+      }
     },
-    "NavigationMesh_72k06": {
+    "NavigationMesh_qzow6": {
       "type": "NavigationMesh",
       "props": {
         "Vertices": [
@@ -153,13 +156,19 @@
         "AgentMaxClimb": 0.3
       }
     },
-    "BoxShape3D_coip4": {
+    "BoxShape3D_pwnjb": {
       "type": "BoxShape3D",
       "props": {
         "Size": [24, 1, 16]
       }
     },
-    "StandardMaterial3D_6n0dp": {
+    "BoxMesh_prt7a": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [24, 1, 16]
+      }
+    },
+    "StandardMaterial3D_prt7a": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -167,19 +176,19 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_td1pd": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [24, 1, 16]
-      }
-    },
-    "BoxShape3D_5l3nr": {
+    "BoxShape3D_vz6ry": {
       "type": "BoxShape3D",
       "props": {
         "Size": [8, 1.5, 8]
       }
     },
-    "StandardMaterial3D_g8qou": {
+    "BoxMesh_s10or": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [8, 1.5, 8]
+      }
+    },
+    "StandardMaterial3D_s10or": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -187,19 +196,19 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_bfx2y": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [8, 1.5, 8]
-      }
-    },
-    "BoxShape3D_2uyl6": {
+    "BoxShape3D_a8u15": {
       "type": "BoxShape3D",
       "props": {
         "Size": [4.6, 0.2, 2.4]
       }
     },
-    "StandardMaterial3D_g6oo3": {
+    "BoxMesh_7wl84": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [4.6, 0.2, 2.4]
+      }
+    },
+    "StandardMaterial3D_7wl84": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -207,19 +216,19 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_5od4f": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [4.6, 0.2, 2.4]
-      }
-    },
-    "BoxShape3D_vfpk1": {
+    "BoxShape3D_l3czc": {
       "type": "BoxShape3D",
       "props": {
         "Size": [6, 1.2, 5]
       }
     },
-    "StandardMaterial3D_9h5qc": {
+    "BoxMesh_62jjd": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [6, 1.2, 5]
+      }
+    },
+    "StandardMaterial3D_62jjd": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -227,39 +236,19 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_o26js": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [6, 1.2, 5]
-      }
-    },
-    "BoxShape3D_nhb98": {
+    "BoxShape3D_ukscb": {
       "type": "BoxShape3D",
       "props": {
         "Size": [1.4, 1.2, 1.4]
       }
     },
-    "StandardMaterial3D_7r99d": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.5803922, 0.6392157, 0.72156864, 1],
-        "Roughness": 0.85
-      }
-    },
-    "BoxMesh_at9h9": {
+    "BoxMesh_971lm": {
       "type": "BoxMesh",
       "props": {
         "Size": [1.4, 1.2, 1.4]
       }
     },
-    "BoxShape3D_b4umz": {
-      "type": "BoxShape3D",
-      "props": {
-        "Size": [1, 2, 1]
-      }
-    },
-    "StandardMaterial3D_a9wmq": {
+    "StandardMaterial3D_971lm": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -267,19 +256,19 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_as0ti": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [1, 2, 1]
-      }
-    },
-    "BoxShape3D_xi9bi": {
+    "BoxShape3D_3ygzm": {
       "type": "BoxShape3D",
       "props": {
         "Size": [1, 2, 1]
       }
     },
-    "StandardMaterial3D_epbvr": {
+    "BoxMesh_km1lb": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [1, 2, 1]
+      }
+    },
+    "StandardMaterial3D_km1lb": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -287,99 +276,99 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_0j4ej": {
+    "BoxShape3D_3p6lp": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [1, 2, 1]
+      }
+    },
+    "BoxMesh_uyhk8": {
       "type": "BoxMesh",
       "props": {
         "Size": [1, 2, 1]
       }
     },
-    "BoxShape3D_gf911": {
+    "StandardMaterial3D_uyhk8": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5803922, 0.6392157, 0.72156864, 1],
+        "Roughness": 0.85
+      }
+    },
+    "BoxShape3D_n2moq": {
       "type": "BoxShape3D",
       "props": {
         "Size": [0.25, 0.2, 2]
       }
     },
-    "StandardMaterial3D_ijaa0": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
-        "Roughness": 0.85
-      }
-    },
-    "BoxMesh_x95ac": {
+    "BoxMesh_f1847": {
       "type": "BoxMesh",
       "props": {
         "Size": [0.25, 0.2, 2]
       }
     },
-    "BoxShape3D_wzb32": {
+    "StandardMaterial3D_f1847": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
+        "Roughness": 0.85
+      }
+    },
+    "BoxShape3D_jxto3": {
       "type": "BoxShape3D",
       "props": {
         "Size": [0.25, 0.4, 2]
       }
     },
-    "StandardMaterial3D_zariv": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
-        "Roughness": 0.85
-      }
-    },
-    "BoxMesh_ku2kb": {
+    "BoxMesh_mb34y": {
       "type": "BoxMesh",
       "props": {
         "Size": [0.25, 0.4, 2]
       }
     },
-    "BoxShape3D_i34zv": {
+    "StandardMaterial3D_mb34y": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
+        "Roughness": 0.85
+      }
+    },
+    "BoxShape3D_pse10": {
       "type": "BoxShape3D",
       "props": {
         "Size": [0.25, 0.6, 2]
       }
     },
-    "StandardMaterial3D_nlq3m": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
-        "Roughness": 0.85
-      }
-    },
-    "BoxMesh_7e4ra": {
+    "BoxMesh_10mjp": {
       "type": "BoxMesh",
       "props": {
         "Size": [0.25, 0.6, 2]
       }
     },
-    "BoxShape3D_ec0rw": {
+    "StandardMaterial3D_10mjp": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
+        "Roughness": 0.85
+      }
+    },
+    "BoxShape3D_kq6kl": {
       "type": "BoxShape3D",
       "props": {
         "Size": [0.25, 0.8, 2]
       }
     },
-    "StandardMaterial3D_jo07l": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
-        "Roughness": 0.85
-      }
-    },
-    "BoxMesh_96bhp": {
+    "BoxMesh_92u8g": {
       "type": "BoxMesh",
       "props": {
         "Size": [0.25, 0.8, 2]
       }
     },
-    "BoxShape3D_5ekup": {
-      "type": "BoxShape3D",
-      "props": {
-        "Size": [0.25, 1, 2]
-      }
-    },
-    "StandardMaterial3D_a6b78": {
+    "StandardMaterial3D_92u8g": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -387,19 +376,19 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_zmwt4": {
+    "BoxShape3D_wc1vq": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [0.25, 1, 2]
+      }
+    },
+    "BoxMesh_4eg5f": {
       "type": "BoxMesh",
       "props": {
         "Size": [0.25, 1, 2]
       }
     },
-    "BoxShape3D_h05sa": {
-      "type": "BoxShape3D",
-      "props": {
-        "Size": [0.25, 1.2, 2]
-      }
-    },
-    "StandardMaterial3D_9ul3n": {
+    "StandardMaterial3D_4eg5f": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -407,20 +396,27 @@
         "Roughness": 0.85
       }
     },
-    "BoxMesh_wu93z": {
+    "BoxShape3D_aal6n": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [0.25, 1.2, 2]
+      }
+    },
+    "BoxMesh_ymf32": {
       "type": "BoxMesh",
       "props": {
         "Size": [0.25, 1.2, 2]
       }
     },
-    "StandardMaterial3D_mkfxv": {
+    "StandardMaterial3D_ymf32": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
-        "AlbedoColor": [1, 0.4509804, 0.8509804, 1]
+        "AlbedoColor": [0.47058824, 0.5254902, 0.627451, 1],
+        "Roughness": 0.85
       }
     },
-    "CylinderMesh_pj5mn": {
+    "CylinderMesh_bm44c": {
       "type": "CylinderMesh",
       "props": {
         "TopRadius": 0.3,
@@ -428,760 +424,636 @@
         "Height": 0.1
       }
     },
-    "CapsuleShape3D_i52t4": {
+    "StandardMaterial3D_bm44c": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [1, 0.4509804, 0.8509804, 1]
+      }
+    },
+    "CapsuleShape3D_j4f3o": {
       "type": "CapsuleShape3D",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "StandardMaterial3D_ffb5p": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.9764706, 0.8, 0.078431375, 1]
-      }
-    },
-    "CapsuleMesh_cm701": {
+    "CapsuleMesh_x394l": {
       "type": "CapsuleMesh",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "CapsuleShape3D_53rh3": {
+    "StandardMaterial3D_x394l": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.9764706, 0.8, 0.078431375, 1],
+        "Roughness": 0.5
+      }
+    },
+    "CapsuleShape3D_ss2np": {
       "type": "CapsuleShape3D",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "StandardMaterial3D_5x8xa": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.5882353, 0.8117647, 0.3372549, 1]
-      }
-    },
-    "CapsuleMesh_eigne": {
+    "CapsuleMesh_ln674": {
       "type": "CapsuleMesh",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "CapsuleShape3D_xzsve": {
+    "StandardMaterial3D_ln674": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5882353, 0.8117647, 0.3372549, 1],
+        "Roughness": 0.5
+      }
+    },
+    "CapsuleShape3D_dd39m": {
       "type": "CapsuleShape3D",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "StandardMaterial3D_ki8c3": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.2, 0.827451, 0.6, 1]
-      }
-    },
-    "CapsuleMesh_2pb9b": {
+    "CapsuleMesh_p85pj": {
       "type": "CapsuleMesh",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "CapsuleShape3D_3hvld": {
+    "StandardMaterial3D_p85pj": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.2, 0.827451, 0.6, 1],
+        "Roughness": 0.5
+      }
+    },
+    "CapsuleShape3D_k6ioz": {
       "type": "CapsuleShape3D",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "StandardMaterial3D_pq9lg": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.23137255, 0.6862745, 0.76862746, 1]
-      }
-    },
-    "CapsuleMesh_d0kag": {
+    "CapsuleMesh_c2e5u": {
       "type": "CapsuleMesh",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "CapsuleShape3D_292x8": {
+    "StandardMaterial3D_c2e5u": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.23137255, 0.6862745, 0.76862746, 1],
+        "Roughness": 0.5
+      }
+    },
+    "CapsuleShape3D_vuppc": {
       "type": "CapsuleShape3D",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "StandardMaterial3D_xd71t": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.26666668, 0.54901963, 0.9372549, 1]
-      }
-    },
-    "CapsuleMesh_ivsjx": {
+    "CapsuleMesh_sch9d": {
       "type": "CapsuleMesh",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "CapsuleShape3D_mp8kr": {
+    "StandardMaterial3D_sch9d": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.26666668, 0.54901963, 0.9372549, 1],
+        "Roughness": 0.5
+      }
+    },
+    "CapsuleShape3D_0ykcx": {
       "type": "CapsuleShape3D",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
     },
-    "StandardMaterial3D_c11z6": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.5882353, 0.45490196, 0.5921569, 1]
-      }
-    },
-    "CapsuleMesh_4vgae": {
+    "CapsuleMesh_r7pu4": {
       "type": "CapsuleMesh",
       "props": {
         "Radius": 0.3,
         "Height": 1.4
       }
+    },
+    "StandardMaterial3D_r7pu4": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5882353, 0.45490196, 0.5921569, 1],
+        "Roughness": 0.5
+      }
+    },
+    "Sky_je212": {
+      "type": "Sky"
     }
   },
-  "nodes": [
-    {
-      "name": "navmesh_3d",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera3D",
-      "props": {
-        "Position": [-3, 15, 15],
-        "RotationDegrees": [-46.974937, 0, 0],
-        "Current": true
-      }
-    },
-    {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "v": 2,
-      "props": {
-        "Sky": { "res": "Sky_5kj71" }
-      }
-    },
-    {
-      "name": "Sun",
-      "parent": ".",
-      "type": "DirectionalLight3D",
-      "props": {
-        "RotationDegrees": [-60, -35, 0],
-        "Energy": 1.2
-      }
-    },
-    {
-      "name": "Level",
-      "parent": ".",
-      "type": "NavigationRegion3D",
-      "props": {
-        "NavigationMesh": { "res": "NavigationMesh_72k06" }
-      }
-    },
-    {
-      "name": "Block0",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [0, -0.5, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Block0",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_coip4" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Block0",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_6n0dp" },
-        "Mesh": { "res": "BoxMesh_td1pd" }
-      }
-    },
-    {
-      "name": "Block1",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [7, 0.75, -3]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Block1",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_5l3nr" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Block1",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_g8qou" },
-        "Mesh": { "res": "BoxMesh_bfx2y" }
-      }
-    },
-    {
-      "name": "Block2",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [0.9, 0.75, -5.5],
-        "RotationDegrees": [0, 0, 20]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Block2",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_2uyl6" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Block2",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_g6oo3" },
-        "Mesh": { "res": "BoxMesh_5od4f" }
-      }
-    },
-    {
-      "name": "Block3",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-6, 0.6, 4]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Block3",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_vfpk1" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Block3",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_9h5qc" },
-        "Mesh": { "res": "BoxMesh_o26js" }
-      }
-    },
-    {
-      "name": "Block4",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-3, 0.6, -3]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Block4",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_nhb98" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Block4",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_7r99d" },
-        "Mesh": { "res": "BoxMesh_at9h9" }
-      }
-    },
-    {
-      "name": "Block5",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [2, 1, 3]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Block5",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_b4umz" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Block5",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_a9wmq" },
-        "Mesh": { "res": "BoxMesh_as0ti" }
-      }
-    },
-    {
-      "name": "Block6",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [8, 2.5, -1]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Block6",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_xi9bi" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Block6",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_epbvr" },
-        "Mesh": { "res": "BoxMesh_0j4ej" }
-      }
-    },
-    {
-      "name": "Step0",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-1.625, 0.1, 4]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Step0",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_gf911" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Step0",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_ijaa0" },
-        "Mesh": { "res": "BoxMesh_x95ac" }
-      }
-    },
-    {
-      "name": "Step1",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-1.875, 0.2, 4]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Step1",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_wzb32" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Step1",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_zariv" },
-        "Mesh": { "res": "BoxMesh_ku2kb" }
-      }
-    },
-    {
-      "name": "Step2",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-2.125, 0.3, 4]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Step2",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_i34zv" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Step2",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_nlq3m" },
-        "Mesh": { "res": "BoxMesh_7e4ra" }
-      }
-    },
-    {
-      "name": "Step3",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-2.375, 0.4, 4]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Step3",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_ec0rw" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Step3",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_jo07l" },
-        "Mesh": { "res": "BoxMesh_96bhp" }
-      }
-    },
-    {
-      "name": "Step4",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-2.625, 0.5, 4]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Step4",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_5ekup" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Step4",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_a6b78" },
-        "Mesh": { "res": "BoxMesh_zmwt4" }
-      }
-    },
-    {
-      "name": "Step5",
-      "parent": "Level",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [-2.875, 0.6, 4]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Level/Step5",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_h05sa" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Level/Step5",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_9ul3n" },
-        "Mesh": { "res": "BoxMesh_wu93z" }
-      }
-    },
-    {
-      "name": "Target",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [8, 1.55, -5],
-        "MaterialOverride": { "res": "StandardMaterial3D_mkfxv" },
-        "Mesh": { "res": "CylinderMesh_pj5mn" }
-      }
-    },
-    {
-      "name": "Chasers",
-      "parent": ".",
-      "type": "Node3D"
-    },
-    {
-      "name": "Chaser0",
-      "parent": "Chasers",
-      "type": "NavChaser3D",
-      "props": {
-        "Position": [-10, 0.7, -6],
-        "CollisionLayer": 2
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser0",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_i52t4" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser0",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_ffb5p" },
-        "Mesh": { "res": "CapsuleMesh_cm701" }
-      }
-    },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser0",
-      "type": "NavigationAgent3D",
-      "props": {
-        "PathDesiredDistance": 0.4,
-        "TargetDesiredDistance": 0.35,
-        "TargetRepathDistance": 0.1,
-        "PathHeightOffset": 0.7
-      }
-    },
-    {
-      "name": "Chaser1",
-      "parent": "Chasers",
-      "type": "NavChaser3D",
-      "props": {
-        "Position": [-8.9, 0.7, -6],
-        "CollisionLayer": 2
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser1",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_53rh3" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser1",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_5x8xa" },
-        "Mesh": { "res": "CapsuleMesh_eigne" }
-      }
-    },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser1",
-      "type": "NavigationAgent3D",
-      "props": {
-        "PathDesiredDistance": 0.4,
-        "TargetDesiredDistance": 0.35,
-        "TargetRepathDistance": 0.1,
-        "PathHeightOffset": 0.7
-      }
-    },
-    {
-      "name": "Chaser2",
-      "parent": "Chasers",
-      "type": "NavChaser3D",
-      "props": {
-        "Position": [-7.8, 0.7, -6],
-        "CollisionLayer": 2
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser2",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_xzsve" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser2",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_ki8c3" },
-        "Mesh": { "res": "CapsuleMesh_2pb9b" }
-      }
-    },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser2",
-      "type": "NavigationAgent3D",
-      "props": {
-        "PathDesiredDistance": 0.4,
-        "TargetDesiredDistance": 0.35,
-        "TargetRepathDistance": 0.1,
-        "PathHeightOffset": 0.7
-      }
-    },
-    {
-      "name": "Chaser3",
-      "parent": "Chasers",
-      "type": "NavChaser3D",
-      "props": {
-        "Position": [-10, 0.7, -4.9],
-        "CollisionLayer": 2
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser3",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_3hvld" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser3",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_pq9lg" },
-        "Mesh": { "res": "CapsuleMesh_d0kag" }
-      }
-    },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser3",
-      "type": "NavigationAgent3D",
-      "props": {
-        "PathDesiredDistance": 0.4,
-        "TargetDesiredDistance": 0.35,
-        "TargetRepathDistance": 0.1,
-        "PathHeightOffset": 0.7
-      }
-    },
-    {
-      "name": "Chaser4",
-      "parent": "Chasers",
-      "type": "NavChaser3D",
-      "props": {
-        "Position": [-8.9, 0.7, -4.9],
-        "CollisionLayer": 2
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser4",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_292x8" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser4",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_xd71t" },
-        "Mesh": { "res": "CapsuleMesh_ivsjx" }
-      }
-    },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser4",
-      "type": "NavigationAgent3D",
-      "props": {
-        "PathDesiredDistance": 0.4,
-        "TargetDesiredDistance": 0.35,
-        "TargetRepathDistance": 0.1,
-        "PathHeightOffset": 0.7
-      }
-    },
-    {
-      "name": "Chaser5",
-      "parent": "Chasers",
-      "type": "NavChaser3D",
-      "props": {
-        "Position": [-7.8, 0.7, -4.9],
-        "CollisionLayer": 2
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser5",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_mp8kr" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser5",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_c11z6" },
-        "Mesh": { "res": "CapsuleMesh_4vgae" }
-      }
-    },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser5",
-      "type": "NavigationAgent3D",
-      "props": {
-        "PathDesiredDistance": 0.4,
-        "TargetDesiredDistance": 0.35,
-        "TargetRepathDistance": 0.1,
-        "PathHeightOffset": 0.7
-      }
-    },
-    {
-      "name": "Controller",
-      "parent": ".",
-      "type": "NavigationDemo3D",
-      "props": {
-        "KeepHitHeight": true,
-        "Ring": 0.8
-      }
-    },
-    {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
-      }
-    },
-    {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Navigation3DPanel",
-      "props": {
-        "Source": "Assets/Navigation/navmesh_3d_panel.rml"
+  "environment": { "res": "SceneEnvironment_jlofm" },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {},
+        "LocalTransform": {
+          "Translation": [-3, 15, 15],
+          "Rotation": [-0.398548, 0, 0, 0.917147]
+        }
+      }
+    },
+    {
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Energy": 1.2
+        },
+        "LocalTransform": {
+          "Rotation": [-0.476858, -0.260419, -0.150353, 0.825943]
+        }
+      }
+    },
+    {
+      "id": "level",
+      "components": {
+        "LocalTransform": {},
+        "WalkableArea3D": {
+          "Mesh": { "res": "NavigationMesh_qzow6" }
+        }
+      }
+    },
+    {
+      "id": "block0",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_pwnjb" }
+        },
+        "LocalTransform": {
+          "Translation": [0, -0.5, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_prt7a" },
+          "Material": { "res": "StandardMaterial3D_prt7a" }
+        }
+      }
+    },
+    {
+      "id": "block1",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_vz6ry" }
+        },
+        "LocalTransform": {
+          "Translation": [7, 0.75, -3]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_s10or" },
+          "Material": { "res": "StandardMaterial3D_s10or" }
+        }
+      }
+    },
+    {
+      "id": "block2",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_a8u15" }
+        },
+        "LocalTransform": {
+          "Translation": [0.9, 0.75, -5.5],
+          "Rotation": [0, 0, 0.173648, 0.984808]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_7wl84" },
+          "Material": { "res": "StandardMaterial3D_7wl84" }
+        }
+      }
+    },
+    {
+      "id": "block3",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_l3czc" }
+        },
+        "LocalTransform": {
+          "Translation": [-6, 0.6, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_62jjd" },
+          "Material": { "res": "StandardMaterial3D_62jjd" }
+        }
+      }
+    },
+    {
+      "id": "block4",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_ukscb" }
+        },
+        "LocalTransform": {
+          "Translation": [-3, 0.6, -3]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_971lm" },
+          "Material": { "res": "StandardMaterial3D_971lm" }
+        }
+      }
+    },
+    {
+      "id": "block5",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_3ygzm" }
+        },
+        "LocalTransform": {
+          "Translation": [2, 1, 3]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_km1lb" },
+          "Material": { "res": "StandardMaterial3D_km1lb" }
+        }
+      }
+    },
+    {
+      "id": "block6",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_3p6lp" }
+        },
+        "LocalTransform": {
+          "Translation": [8, 2.5, -1]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_uyhk8" },
+          "Material": { "res": "StandardMaterial3D_uyhk8" }
+        }
+      }
+    },
+    {
+      "id": "step0",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_n2moq" }
+        },
+        "LocalTransform": {
+          "Translation": [-1.625, 0.1, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_f1847" },
+          "Material": { "res": "StandardMaterial3D_f1847" }
+        }
+      }
+    },
+    {
+      "id": "step1",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_jxto3" }
+        },
+        "LocalTransform": {
+          "Translation": [-1.875, 0.2, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_mb34y" },
+          "Material": { "res": "StandardMaterial3D_mb34y" }
+        }
+      }
+    },
+    {
+      "id": "step2",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_pse10" }
+        },
+        "LocalTransform": {
+          "Translation": [-2.125, 0.3, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_10mjp" },
+          "Material": { "res": "StandardMaterial3D_10mjp" }
+        }
+      }
+    },
+    {
+      "id": "step3",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_kq6kl" }
+        },
+        "LocalTransform": {
+          "Translation": [-2.375, 0.4, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_92u8g" },
+          "Material": { "res": "StandardMaterial3D_92u8g" }
+        }
+      }
+    },
+    {
+      "id": "step4",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_wc1vq" }
+        },
+        "LocalTransform": {
+          "Translation": [-2.625, 0.5, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_4eg5f" },
+          "Material": { "res": "StandardMaterial3D_4eg5f" }
+        }
+      }
+    },
+    {
+      "id": "step5",
+      "parent": "level",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_aal6n" }
+        },
+        "LocalTransform": {
+          "Translation": [-2.875, 0.6, 4]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_ymf32" },
+          "Material": { "res": "StandardMaterial3D_ymf32" }
+        }
+      }
+    },
+    {
+      "id": "target",
+      "components": {
+        "ChaseTarget3D": {
+          "KeepsHeight": true
+        },
+        "LocalTransform": {
+          "Translation": [8, 1.55, -5]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CylinderMesh_bm44c" },
+          "Material": { "res": "StandardMaterial3D_bm44c" }
+        }
+      }
+    },
+    {
+      "id": "chaser0",
+      "components": {
+        "Body3D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Character3D": {},
+        "Chaser3D": {},
+        "Collider3D": {
+          "Shape": { "res": "CapsuleShape3D_j4f3o" }
+        },
+        "LocalTransform": {
+          "Translation": [-10, 0.7, -6]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_x394l" },
+          "Material": { "res": "StandardMaterial3D_x394l" }
+        },
+        "PathAgent3D": {
+          "Target": [8, 1.5, -5],
+          "PathDesiredDistance": 0.4,
+          "TargetDesiredDistance": 0.35,
+          "TargetRepathDistance": 0.1,
+          "HeightOffset": 0.7
+        }
+      }
+    },
+    {
+      "id": "chaser1",
+      "components": {
+        "Body3D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Character3D": {},
+        "Chaser3D": {
+          "Spot": [0.8, 0, 0]
+        },
+        "Collider3D": {
+          "Shape": { "res": "CapsuleShape3D_ss2np" }
+        },
+        "LocalTransform": {
+          "Translation": [-8.9, 0.7, -6]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_ln674" },
+          "Material": { "res": "StandardMaterial3D_ln674" }
+        },
+        "PathAgent3D": {
+          "Target": [8, 1.5, -5],
+          "PathDesiredDistance": 0.4,
+          "TargetDesiredDistance": 0.35,
+          "TargetRepathDistance": 0.1,
+          "HeightOffset": 0.7
+        }
+      }
+    },
+    {
+      "id": "chaser2",
+      "components": {
+        "Body3D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Character3D": {},
+        "Chaser3D": {
+          "Spot": [0.2472, 0, 0.7608]
+        },
+        "Collider3D": {
+          "Shape": { "res": "CapsuleShape3D_dd39m" }
+        },
+        "LocalTransform": {
+          "Translation": [-7.8, 0.7, -6]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_p85pj" },
+          "Material": { "res": "StandardMaterial3D_p85pj" }
+        },
+        "PathAgent3D": {
+          "Target": [8, 1.5, -5],
+          "PathDesiredDistance": 0.4,
+          "TargetDesiredDistance": 0.35,
+          "TargetRepathDistance": 0.1,
+          "HeightOffset": 0.7
+        }
+      }
+    },
+    {
+      "id": "chaser3",
+      "components": {
+        "Body3D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Character3D": {},
+        "Chaser3D": {
+          "Spot": [-0.6472, 0, 0.4702]
+        },
+        "Collider3D": {
+          "Shape": { "res": "CapsuleShape3D_k6ioz" }
+        },
+        "LocalTransform": {
+          "Translation": [-10, 0.7, -4.9]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_c2e5u" },
+          "Material": { "res": "StandardMaterial3D_c2e5u" }
+        },
+        "PathAgent3D": {
+          "Target": [8, 1.5, -5],
+          "PathDesiredDistance": 0.4,
+          "TargetDesiredDistance": 0.35,
+          "TargetRepathDistance": 0.1,
+          "HeightOffset": 0.7
+        }
+      }
+    },
+    {
+      "id": "chaser4",
+      "components": {
+        "Body3D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Character3D": {},
+        "Chaser3D": {
+          "Spot": [-0.6472, 0, -0.4702]
+        },
+        "Collider3D": {
+          "Shape": { "res": "CapsuleShape3D_vuppc" }
+        },
+        "LocalTransform": {
+          "Translation": [-8.9, 0.7, -4.9]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_sch9d" },
+          "Material": { "res": "StandardMaterial3D_sch9d" }
+        },
+        "PathAgent3D": {
+          "Target": [8, 1.5, -5],
+          "PathDesiredDistance": 0.4,
+          "TargetDesiredDistance": 0.35,
+          "TargetRepathDistance": 0.1,
+          "HeightOffset": 0.7
+        }
+      }
+    },
+    {
+      "id": "chaser5",
+      "components": {
+        "Body3D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Character3D": {},
+        "Chaser3D": {
+          "Spot": [0.2472, 0, -0.7608]
+        },
+        "Collider3D": {
+          "Shape": { "res": "CapsuleShape3D_0ykcx" }
+        },
+        "LocalTransform": {
+          "Translation": [-7.8, 0.7, -4.9]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_r7pu4" },
+          "Material": { "res": "StandardMaterial3D_r7pu4" }
+        },
+        "PathAgent3D": {
+          "Target": [8, 1.5, -5],
+          "PathDesiredDistance": 0.4,
+          "TargetDesiredDistance": 0.35,
+          "TargetRepathDistance": 0.1,
+          "HeightOffset": 0.7
+        }
+      }
+    },
+    {
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Navigation/navmesh_3d_panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
       }
     }
   ]

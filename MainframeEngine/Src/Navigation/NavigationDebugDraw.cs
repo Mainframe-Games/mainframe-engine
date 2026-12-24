@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -46,15 +47,57 @@ internal static class NavigationDebugDraw
             DrawObstacle(lines, obstacles[i], NavigationDebugColors.Obstacle);
     }
 
+    /// <summary>What entities look for paths, avoid and are avoided, as nodes that do.</summary>
+    public static void DrawEntities(World world, NavigationServer2D server, DebugLines lines)
+    {
+        foreach (var chunk in world.Query<AvoidanceAgent2D, AvoidanceVelocity2D, LocalTransform2D>())
+        {
+            var agents = chunk.ReadColumn<AvoidanceAgent2D>();
+            var velocities = chunk.ReadColumn<AvoidanceVelocity2D>();
+            for (var i = 0; i < agents.Length; i++)
+                DrawAvoidance(lines, EntityPlace.In2D(chunk, i), agents[i].Radius, velocities[i].Safe);
+        }
+
+        foreach (var chunk in world.Query<PathAgent2D, LocalTransform2D>())
+        {
+            foreach (ref readonly var agent in chunk.ReadColumn<PathAgent2D>())
+            {
+                if (server.PathOf(agent) is { } path)
+                    DrawPath(lines, path.Points, agent.State == PathAgentState.Following ? agent.PathIndex : -1, agent.Target, agent.TargetDesiredDistance);
+            }
+        }
+
+        foreach (var chunk in world.Query<AvoidanceObstacle2D, LocalTransform2D>())
+        {
+            var obstacles = chunk.ReadColumn<AvoidanceObstacle2D>();
+            for (var i = 0; i < obstacles.Length; i++)
+            {
+                ref readonly var obstacle = ref obstacles[i];
+                var place = EntityPlace.Transform2D(chunk, i);
+                var color = NavigationDebugColors.Obstacle;
+                if (obstacle.Layers == 0)
+                    color.W *= 0.4f;
+                DrawObstacle(lines, place, obstacle.Radius, default, color);
+                if (obstacle.Outline.Value is not { } outline)
+                    continue;
+                foreach (var polygon in outline.Outlines)
+                    DrawObstacle(lines, place, 0f, polygon, color);
+            }
+        }
+    }
+
     /// <summary>G3.7: an obstacle's radius circle and polygon outline (also the editor's selection gizmo, in its colour).</summary>
     internal static void DrawObstacle(DebugLines lines, NavigationObstacle2D obstacle, Vector4 color)
     {
         if (!obstacle.AvoidanceEnabled)
             color.W *= 0.4f;
-        var transform = obstacle.GlobalTransform;
-        if (obstacle.Radius > 0f)
-            lines.AddCircle2D(Transform2D.Identity, transform.Origin, obstacle.Radius, color);
-        var vertices = obstacle.VerticesSpan;
+        DrawObstacle(lines, obstacle.GlobalTransform, obstacle.Radius, obstacle.VerticesSpan, color);
+    }
+
+    private static void DrawObstacle(DebugLines lines, in Transform2D transform, float radius, ReadOnlySpan<Vector2> vertices, Vector4 color)
+    {
+        if (radius > 0f)
+            lines.AddCircle2D(Transform2D.Identity, transform.Origin, radius, color);
         if (vertices.Length < 2)
             return;
         var previous = transform.TransformPoint(vertices[^1]);
@@ -147,7 +190,14 @@ internal static class NavigationDebugDraw
     {
         var camera = viewport.CameraOverride ?? viewport.ActiveCamera2D?.RenderCamera ?? viewport.EntityCamera2D?.SyncRenderCamera();
         if (camera is null)
-            return null;
+        {
+            // An entity's camera, or none: what the canvas shows, unless a 3D camera looks at the lines.
+            return viewport.ViewCamera is null && viewport.Tree is { WorldOrNull: { } world } tree && ReferenceEquals(viewport, tree.Root) && world.HasResource<CanvasView>()
+                && world.Resource<CanvasView>().Seen is { Size: { X: > 0f, Y: > 0f } } seen
+                ? (seen.Position, seen.End)
+                : null;
+        }
+
         var projection = camera.ProjectionMatrix;
         if (projection.M44 != 1f || !Matrix4x4.Invert(camera.ViewMatrix * projection, out var inverse))
             return null; // perspective (a 3D view): no culling
@@ -238,24 +288,28 @@ internal static class NavigationDebugDraw
     private static void DrawAgent(DebugLines lines, NavigationAgent2D agent)
     {
         if (agent.AvoidanceEnabled && agent.Parent is Node2D body)
-        {
-            // G3.7: the avoidance radius, and the last safe velocity (a quarter second of travel) when moving.
-            var at = body.GlobalPosition;
-            lines.AddCircle2D(Transform2D.Identity, at, agent.Radius, NavigationDebugColors.Avoidance);
-            if (agent.SafeVelocity != Vector2.Zero)
-                Line(lines, at, at + agent.SafeVelocity * 0.25f, NavigationDebugColors.Avoidance);
-        }
+            DrawAvoidance(lines, body.GlobalPosition, agent.Radius, agent.SafeVelocity);
+        DrawPath(lines, agent.GetCurrentNavigationPath(), agent.IsNavigationFinishedNoUpdate ? -1 : agent.GetCurrentNavigationPathIndex(), agent.TargetPosition, agent.TargetDesiredDistance);
+    }
 
-        var path = agent.GetCurrentNavigationPath();
+    // G3.7: the avoidance radius, and the last safe velocity (a quarter second of travel) when moving.
+    private static void DrawAvoidance(DebugLines lines, Vector2 at, float radius, Vector2 safe)
+    {
+        lines.AddCircle2D(Transform2D.Identity, at, radius, NavigationDebugColors.Avoidance);
+        if (safe != Vector2.Zero)
+            Line(lines, at, at + safe * 0.25f, NavigationDebugColors.Avoidance);
+    }
+
+    // The point it heads for and the target only while it is on its way: with an index from 0.
+    private static void DrawPath(DebugLines lines, ReadOnlySpan<Vector2> path, int index, Vector2 target, float arrives)
+    {
         var color = NavigationDebugColors.Path;
         for (var i = 1; i < path.Length; i++)
             Line(lines, path[i - 1], path[i], color);
-        if (path.Length == 0 || agent.IsNavigationFinishedNoUpdate)
+        if (path.Length == 0 || index < 0)
             return;
-        var index = Math.Clamp(agent.GetCurrentNavigationPathIndex(), 0, path.Length - 1);
-        Cross(lines, path[index], 5f, NavigationDebugColors.NextPosition);
-        var target = agent.TargetPosition;
-        var radius = MathF.Max(agent.TargetDesiredDistance, 4f);
+        Cross(lines, path[Math.Min(index, path.Length - 1)], 5f, NavigationDebugColors.NextPosition);
+        var radius = MathF.Max(arrives, 4f);
         lines.AddCircle2D(Transform2D.Identity, target, radius, NavigationDebugColors.Target);
         Cross(lines, target, radius * 0.6f, NavigationDebugColors.Target);
     }

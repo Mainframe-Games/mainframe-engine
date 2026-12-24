@@ -3,7 +3,7 @@
     <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
     <link type="text/rcss" href="/Assets/UI/demo.rcss"/>
 </head>
-<body class="hud" data-model="navigation2d">
+<body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Navigation 2D</h1>
         <p class="hint">A grid baked from the walls, mud that costs three times as much, and chasers whose agents walk to the clicked point, steering round each other and the rolling boulder.</p>
@@ -24,7 +24,6 @@
         <div class="demo-row"><span>Jump point search</span><input type="checkbox" data-checked="jumping"/></div>
         <div class="demo-row"><span>Visible navigation</span><input type="checkbox" data-checked="debug"/></div>
         <div class="demo-row"><span>Avoidance</span><input type="checkbox" data-checked="avoidance"/></div>
-        <div class="demo-row"><span>Async paths</span><input type="checkbox" data-checked="async"/></div>
         <div class="demo-row"><span>Click adds walls</span><input type="checkbox" data-checked="walls"/></div>
         <div class="demo-row"><span>Arrived</span><span>{{arrived}} / {{total}}</span></div>
     </div>

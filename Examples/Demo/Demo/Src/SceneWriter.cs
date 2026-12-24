@@ -16,7 +16,7 @@ public static class SceneWriter
         Tiles2DScene.WriteAssets(Path.GetFullPath(Path.Combine(directory, "..")));
         foreach (var scene in DemoScenes.All)
         {
-            var uid = scene.Save(Path.Combine(directory, scene.Id + ".mfscene"));
+            var uid = scene.Build().Save(Path.Combine(directory, scene.Id + ".mfscene"));
             Log.Info($"Wrote {scene.Id}.mfscene ({uid})");
         }
 

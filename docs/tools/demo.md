@@ -2,7 +2,7 @@
 
 ## Purpose
 
-[`Examples/Demo`](../../Examples/Demo/) ("Mainframe Demo") is a real game project: a `project.mfproj`, a node library
+[`Examples/Demo`](../../Examples/Demo/) ("Mainframe Demo") is a real game project: a `project.mfproj`, a library of components and systems
 and a `GameHost` desktop project (`Demo.Desktop`), built from the `mfgame` template and opened by the editor like any user game. It has one
 isolated scene per engine feature, switched from a nav bar, and every scene is a README screenshot. It replaced the
 old test game (an `Engine` subclass the editor could not open) and the editor-screenshot project. The proposal it was
@@ -18,7 +18,7 @@ Examples/Demo/
 ├── Demo.slnx, Directory.Build.props, global.json, .gitignore, .gitattributes   (template copies)
 ├── project.mfproj            "Mainframe Demo", main scene basic_3d, window.icon, canvas_items stretch,
 │                             UI scaled with the screen from its 1280 × 720 base (ADR 0181), autoload Nav (DemoNavLayer), locales
-├── Demo/                     the node library: Src/{Nav,Basic3D,Basic2D,Audio,Ui,Physics,Spine,Particles,Animation3D,Shaders,Sprites2D,Tiles2D,Navigation,Paths2D,Paths3D,Music,Shared}
+├── Demo/                     the game library: Src/{Nav,Basic3D,Basic2D,Audio,Ui,Physics,Spine,Particles,Animation3D,Shaders,Sprites2D,Tiles2D,Navigation,Paths2D,Paths3D,Music,Shared}
 ├── Demo.Desktop/            `GameHost.Run(args, typeof(Demo.DemoScenes).Assembly)` + `--write-scenes <dir>`
 ├── Demo.Tests/               xUnit v3 tests of the Demo (see Tests and CI)
 └── Assets/
@@ -68,12 +68,11 @@ category, so `--scene` and the editor's "play this scene" light the right tabs. 
 
 ## Scenes
 
-Every scene is self-contained: its own camera, environment and lights, and a small RmlUi side panel (a `UiLayer` with
-`Layer = 10` inside the scene) for its controls. A scene's root node is named after its id.
-
-The Demo is being ported from nodes to [systems](../engine/ecs.md#systems), one scene at a time (#377). Those marked `EntityScene` in `DemoScenes.All` are [scenes of entities](../assets/entity-scenes.md): their builders return an
-`EntityScene`, their code is in `[System]` methods that `DemoSystems.AddTo` registers, and their side panel is an entity called `panel` with a `UiPage`. A system has something to do only while the
-entities with its components are there, which is while its scene is open.
+Every scene is self-contained: its own camera, environment and lights, and a small RmlUi side panel for its controls.
+All of them are [scenes of entities](../assets/entity-scenes.md): the builders in `DemoScenes.All` return an
+`EntityScene`, their code is in [`[System]` methods](../engine/ecs.md#systems) that `DemoSystems.AddTo` registers, and
+the side panel is an entity called `panel` with a `UiPage`. A system has something to do only while the entities with
+its components are there, which is while its scene is open.
 
 | Id (tab) | What it shows | Controls |
 |---|---|---|
@@ -83,8 +82,8 @@ entities with its components are there, which is while its scene is open.
 | `audio_3d` (Audio 3D) | An `AudioEmitter3D` orbiting an `AudioListener` (`Orbiting`), its audible range drawn with `DebugLines` (`Rings`); all of it in `Audio3D` | attenuation model, low-pass at distance, Doppler, orbit speed |
 | `ui` (UI) | The RmlUi widget gallery and a form bound to page values (entities; `UiShowcase`, `Assets/UI/showcase.rml`), plus a live counter of UI hot reloads | accent, name, volume, quality, reset counter |
 | `world_ui` (World UI) | G11 ([World-space UI](../ui/world-space-ui.md#demo)): a street of entities with `TextLabel` signs (a three-line menu, a billboarded market sign, an autowrapped notice), six walkers (`Stroll`) with `UiMarker` nameplates whose bars drain and refill, a `FixedSize` + `NoDepthTest` debug tag per walker, a "press E" prompt on a crate and a waypoint that clamps to the screen edge; buildings have colliders, so nameplates behind them fade out; a terminal (a `UiPage` on a `UiPanel`) opens the gate (the `aim` action, Tab, switches between mouse and crosshair, and `use` clicks); all of it in `WorldUiSystems` | occlusion, distance scale, debug tags, camera orbit; Tab |
-| `physics_2d` (Physics 2D) | Box2D: a funnel and pegboard of `StaticBody2D`s, `RigidBody2D` circles and boxes raining in (`Spawner2D`); joints (G9, `Joints2DBuild`): a swinging chain of `PinJoint2D`s, a car on sprung, motorised `WheelJoint2D`s that turns at the ends of the ground (`Car2D`), a plank bridge on breakable pins, and a lift: a platform a `MotorJoint2D` pulls up and down (`Lift2D` sets its offset and velocity) carrying two crates | click to spawn, collision shapes, joints, reset (bodies, the bridge and the lift) |
-| `physics_3d` (Physics 3D) | A crate stack, a ramp, a `CharacterBody3D` pusher that shoves crates (`Pusher3D`), click-to-drop crates by ray query (`Dropper3D`); joints (G9, `Joints3DBuild`): a rope bridge of `HingeJoint3D` planks, a shop sign on a breakable `WeldJoint3D` a capsule mannequin (`Mannequin3D`, a `Ragdoll3D`) that falls when a crate hits it, and two `Generic6DofJoint3D` props (G9.10b, `Joints3DBuild.AddSixDof`): a gimbal dish that tilts up to 40° about X and Z and springs back level, and a drawer that slides 0.4 m out of its cabinet and soft-closes; three **save slots** (below) | click the floor, rain crates, collision shapes, joints, reset (crates, mannequin, sign), save/load |
+| `physics_2d` (Physics 2D) | Box2D on [bodies of entities](../physics/physics.md#bodies-of-entities): a funnel and pegs (static `Body2D`s), circles and boxes raining in (`Rain2D`) and [joints](../physics/physics-joints.md#joints-of-entities): a swinging chain of pins, a car on wheels with motors and springs that turns at the ends of the ground (`Car2D`), a plank bridge on breakable pins, and a lift: a platform that a `Pull` joint moves up and down (`Lift2D` sets its offset and velocity) carrying two crates; what falls has the tag `WithScene`; all of it in `Physics2D` | click to spawn, collision shapes, joints, reset (bodies, the bridge and the lift) |
+| `physics_3d` (Physics 3D) | A crate stack (`CratePile`), a ramp, a `Character3D` that shoves crates (`Pusher3D`), a click that drops a crate where its ray hits; joints: a rope bridge of hinged planks, a shop sign on a breakable weld, a capsule mannequin (`Mannequin3D`) whose parts turn from kinematic to dynamic when a `ContactBegan` tells of a crate, and two joints of six axes (`JointAxes3D`): a dish that tilts up to 40° about X and Z and springs back level, and a drawer that slides 0.4 m out of its cabinet and closes softly; all of it in `Physics3D`; three **save slots** (below) | click the floor, rain crates, collision shapes, joints, reset (crates, mannequin, sign), save/load |
 | `paths_3d` (Paths 3D) | G13.5/G13.6 ([Paths](../navigation/paths.md#demo-and-the-forest)): kinematic bodies on `PathFollower3D`s with `FixedStep` carry the capsule (`Rider`, a `Character3D`: WASD / arrows / left stick walk, Space or the panel's Jump jumps): a lift ping-pongs up to a landing, a ferry shuttles between two pads, a `Turntable` turns; a guard (`Guard3D`, a `Character3D`) walks a patrol route by the carrot recipe with the hinted closest query; a closed rail takes a camera (`LooksAt`) round the yard; `Dotted` shows the curves; all of it in `Paths3D` | speed multiplier, pause, ride the camera rail, jump |
 | `spine` (Spine) | SpineBoy (a [`SpineFigure`](../2d/spine-of-entities.md)) on a lit floor, casting his shadow onto a backdrop wall (3D view), seen by a `CameraView` or a `CameraView2D` | 2D camera toggle, animation picker; 3D view: shaped (alpha-tested) shadow, turned away, billboard mode (ADR 0204) |
 | `particles` (Particles) | `ParticleEmitter3D`s at night (ADR 0206): a campfire's additive HDR flames and velocity-aligned embers that glow, lit smoke sorted back to front, a one-shot spark burst and a 3,000-streak rain box, with fog (`Assets/Particles/soft.png` is the soft sprite); controls in `ParticlesSystems` | rain, glow, burst of sparks |
@@ -94,10 +93,10 @@ entities with its components are there, which is while its scene is open.
 | `sky_clouds` (Sky & Clouds) | The physical sky (`Sky.Mode = Physical`) under a `DayCycle`, with its cloud layer drifting on the wind and the clouds' shadows crossing the ground and six pillars (ADR 0297); `SkyClouds` sets the time and the clouds | time of day, coverage, wind, shadows |
 | `sprites_2d` (Sprites 2D) | `SpriteAnimator`s (ADR 0362) on one generated 4×4 sheet (`HeroArt`: a blob idling, running and jumping, a spinning coin; numbered frames) sliced into `Assets/Sprites2D/hero.mfres`, drawn with nearest filtering: a showcase hero, a hero patrolling the ground (`Patrol2D`, flipped at each turn) and five coins at different speeds (`Spinning`), one backwards (`Sprites2D`) | animation, speed, backwards, flip, pause; frame and loop readouts (`SpriteAnimationLooped` events) |
 | `tiles_2d` (Tiles 2D) | `TileLayer`s (ADR 0364, [Tile maps](../2d/tile-maps.md#demo-scene)) painted from an ASCII level with one generated atlas (`TilesArt`, `Assets/Tiles2D/tiles.png` + `tiles.mfres`: collision on stone, water, trunks and bushes; `surface` custom data): Ground, Walls (stone and water) and a y-sorted Objects layer in which the Sprites 2D hero (`TileHero`, a `Character2D`) walks the paths behind and in front of trees, followed by a limited `CameraView2D`; a `TileShadow` chases it with a `PathAgent2D` over the ground between the walls (`WalkableTiles2D`, [Navigation](../navigation/navigation.md#ground-of-entities)); click the map to add or remove a wall and the shadow repaths | show collision, y-sort, walk speed, autopilot, shadow chases, show navigation; surface and wall-cell readouts; WASD / arrows / left stick walk (`move_*` actions) |
-| `navigation_2d` (Navigation 2D) | G3a ([Navigation](../navigation/navigation.md)): a maze of `StaticBody2D` walls on a 26 × 15 `NavigationGrid2D` of 32 px cells whose `Data` (written by code as a physics bake gives it; `Demo.Tests` checks it against a real bake) holds the walls and three mud patches (weight 3); twelve `NavChaser` character bodies (collision layer 2, slower in mud) with `NavigationAgent2D`s walk to the clicked point, each to its own spot on two rings (`NavigationDemo2D`); G3.7: the agents avoid each other, the walls (each wall body has a `NavigationObstacle2D` rectangle) and a boulder (`NavPatrol`, a moving radius obstacle) rolling up and down before the target, moving by the safe velocity from `VelocityComputed`; arrived chasers hold their spot and make way for late ones; "Click adds walls" turns clicks into wall blocks (`SetCellSolid`: every chaser repaths) | diagonal mode, heuristic, jump point search, Visible Navigation (the server's debug draw, restored on leaving), avoidance, async paths (G3.10: every agent's `PathMode` `Async`), click adds walls; arrived count |
-| `navmesh_2d` (Navigation Mesh 2D) | G3.9 ([Navigation meshes](../navigation/navigation.md#navigation-meshes-g39)): a hall of three slanted walls and two round pillars (`StaticBody2D`s under the `Hall` `NavigationRegion2D`, whose `NavigationPolygon` is baked from its baking rectangle with a 12 px agent radius when the scene is built, saved inline; `Demo.Tests` checks it against a fresh bake), a pond carved by a `NavigationObstacle2D` with `AffectNavigationMesh`, a river (a static body and an avoidance obstacle, parsed by neither region) and a far `Bank` region joined only by two ferries (`NavigationLink2D`s); ten `NavChaser`s follow funnel paths to the clicked point (`NavigationMeshDemo2D`), avoid each other and hop across a ferry on `LinkReached`; outer walls keep pushed chasers in | carve the pond (re-bakes), Visible Navigation, avoidance, Bake again with the polygon count and bake time; ferry crossings, arrived count |
-| `navigation_3d` (Navigation 3D) | G3.11 ([3D grids](../navigation/navigation.md#3d-grids-g311)): six walls on a 24 × 16 m floor, a `NavigationGrid3D` of half-metre cells (its `Data` written by code as a physics bake gives it, 0.35 m agent radius; `Demo.Tests` checks it against a real bake) and eight `NavChaser3D` capsules (`CharacterBody3D`, gravity) whose `NavigationAgent3D`s (`PathHeightOffset` 0.7) walk to the clicked floor point, on a ring (`NavigationDemo3D`) | Visible Navigation (the 3D server's debug draw, restored on leaving); arrived count |
-| `navmesh_3d` (Navigation Mesh 3D) | G3.12 ([3D navigation meshes](../navigation/navigation.md#3d-navigation-meshes-g312)): uneven ground under a `NavigationRegion3D` — a floor, a terrace 1.5 m up reached by a 20° ramp, a deck reached by six 0.2 m stairs, a crate and pillars (static boxes with visuals) — whose `NavigationMesh` (0.35 m agent radius, 0.3 m climb, 0.15 m cells) is baked with Recast when the scene is built and saved inline (`Demo.Tests` checks it against a fresh bake); six `NavChaser3D` capsules walk to the clicked surface (`NavigationDemo3D` with `KeepHitHeight`) | Visible Navigation (the polygons); arrived count |
+| `navigation_2d` (Navigation 2D) | G3a ([Navigation](../navigation/navigation.md)): a maze of static `Body2D` walls on a 26 × 15 `WalkableGrid2D` of 32 px cells whose data (written by code as a bake gives it; `Demo.Tests` checks it against a real bake) holds the walls and three mud patches (weight 3); twelve `Chaser2D`s (`Character2D` on layer 2, slower in mud) with a `PathAgent2D` walk to the clicked point, each to its own spot on two rings (`Chase2D`); they avoid each other, the walls (each has an `AvoidanceObstacle2D`) and a `Rolling` boulder before the target, walking with the safe velocity of `AvoidanceVelocity2D`; "Click adds walls" turns clicks into wall blocks: every chaser finds a new path | diagonal mode, heuristic, jump point search, Visible Navigation (the server's debug draw, restored on leaving), avoidance, click adds walls; arrived count |
+| `navmesh_2d` (Navigation Mesh 2D) | G3.9 ([Navigation meshes](../navigation/navigation.md#navigation-meshes-g39)): a hall of three slanted walls and two round pillars on a `WalkableArea2D` whose polygon is baked with a 12 px agent radius when the scene is built and saved inline (`Demo.Tests` checks it against a fresh bake), a `Pond` cut out of it, a river and a far bank joined only by two ferries (`PathLink2D`s); ten `Chaser2D`s follow funnel paths to the clicked point, avoid each other and hop across a ferry (`Chase2D`); outer walls keep pushed chasers in | carve the pond (re-bakes, in a system that takes the `World`), Visible Navigation, avoidance, Bake again with the polygon count and bake time; ferry crossings, arrived count |
+| `navigation_3d` (Navigation 3D) | G3.11 ([3D grids](../navigation/navigation.md#3d-grids-g311)): six walls on a 24 × 16 m floor, a `WalkableGrid3D` of half-metre cells (its data written by code as a bake gives it, 0.35 m agent radius; `Demo.Tests` checks it against a real bake) and eight `Chaser3D` capsules (`Character3D`, gravity) whose `PathAgent3D`s lead them to the clicked floor point, on a ring (`Chase3D`) | Visible Navigation (the 3D server's debug draw, restored on leaving); arrived count |
+| `navmesh_3d` (Navigation Mesh 3D) | G3.12 ([3D navigation meshes](../navigation/navigation.md#3d-navigation-meshes-g312)): uneven ground, a `WalkableArea3D`: a floor, a terrace 1.5 m up reached by a 20° ramp, a deck reached by six 0.2 m stairs, a crate and pillars, whose `NavigationMesh` (0.35 m agent radius, 0.3 m climb, 0.15 m cells) is baked with Recast when the scene is built and saved inline (`Demo.Tests` checks it against a fresh bake); six `Chaser3D` capsules walk to the clicked surface (`Chase3D`, a `ChaseTarget3D` with `KeepsHeight`) | Visible Navigation (the polygons); arrived count |
 | `paths_2d` (Paths 2D) | G13 ([Paths](../navigation/paths.md#demo-and-the-forest)): a closed oval curve whose four `PathFollower2D` cars lap at their own speeds (turning with the curve, a quarter lap apart), an open arc whose lift ping-pongs (`Loop` off, `PingPong`), and a guard (`Guard2D`, in `Paths2D`) walking a rounded patrol route by the carrot recipe from a start inside it; a `Road` draws each curve | speed multiplier, pause |
 | `adaptive_music` (Music) | [Adaptive music](../audio/adaptive-music.md): a `MusicPlayer` playing `Assets/Music/adaptive_theme.mfmusic`, baked with `just bake-song` from `adaptive_theme.mfsong` (voiced with the editor's ZzFX instrument, which the editor is dropping, so a re-bake needs it re-voiced first; 140 BPM: Intro → Explore and Combat, both looping; a Hit stinger; a Perc layer (hats) and a Lead layer with a low-pass, both over `intensity`; `area` moves Explore to Combat at the next bar and back with the stinger). `MusicPicture` draws the sections (the playing one lit, the scheduled one outlined), the bar's beats pulsing on `MusicEvent`s and one bar per layer (height: gain, brightness: the low-pass cutoff), captioned in the engine's Lato | intensity, area, Hit stinger, music on/off; section, bar.beat and the next section's countdown |
 
@@ -105,14 +104,13 @@ entities with its components are there, which is while its scene is open.
 ([Projects → Save games](../engine/project-and-gamehost.md#save-games)): three slots (`physics-1`…`3`) with a thumbnail, the
 description ("16 crates"), play time and save time. The payload is `CrateSave` (`Src/Physics/CrateSave.cs`: positions,
 rotations, velocities, colours and the spawn counter) with a source-generated JSON context; the schema is at version 2
-with one migration (version 1 had no spawn counter), so the pattern is visible. `Dropper3D.Snapshot()`/`Restore()`
+with one migration (version 1 had no spawn counter), so the pattern is visible. `Physics3D.Snapshot`/`Restore`
 convert between crates and the payload. `project.mfproj` keeps two backups and turns thumbnails on (which enables frame
-capture); after a save the panel drops RmlUi's cached thumbnail texture (`UiServer.Reload(document, Textures)`). A load
+capture); `CrateSaves` runs the slots; after a save it drops RmlUi's cached thumbnail texture (`UiServer.Reload(view, Textures)`). A load
 that had to fall back to a backup says so ("restored the copy from 10:02").
 
-Mouse input in the 2D scenes is mapped from window points to canvas units through the root viewport's stretch and
-camera transforms (`CanvasInput.WindowToCanvas`); Physics 3D uses `Camera3D.ProjectRayOrigin/ProjectRayNormal` and
-`DirectSpaceState`.
+Clicks come as [`ActionInput`](../engine/ecs.md#input) events: the 2D scenes ask `CanvasView.ToCanvas` where that is, and the 3D ones cast the ray of `SceneView.RayThrough` into the
+physics.
 
 ### Spine: a camera for 3D and one for 2D
 
@@ -122,12 +120,12 @@ Both cameras are in the scene file, and the switch sets which one is `Enabled`.
 ### Panels restore global state
 
 Several controls change state that is not part of the scene: the renderer's exposure (Basic 3D), the audio bus volumes (Audio 2D) and the physics servers' collision-shape
-drawing (Physics 2D and 3D). A scene of entities changes it through the resource `BorrowedSettings`, which **puts it back when the scene is left**, so that no scene changes how
-the next one looks or sounds. A panel of a scene of nodes records the value in `OnReady` and restores it in `OnExitTree`.
+drawing (Physics 2D and 3D). A scene changes it through the resource `BorrowedSettings`, which **puts it back when the scene is left**, so that no scene changes how
+the next one looks or sounds.
 
 ## Scene files: `--write-scenes` and the contract
 
-Scenes are built in code (the builders in `DemoScenes.All`, helpers in `EntityBuild`, and in `DemoBuild` for scenes of nodes) and saved as `.mfscene`. The committed files are generated:
+Scenes are built in code (the builders in `DemoScenes.All`, helpers in `EntityBuild`) and saved as `.mfscene`. The committed files are generated:
 
 ```bash
 dotnet run --project Examples/Demo/Demo.Desktop -- --write-scenes Examples/Demo/Assets/Scenes
@@ -138,7 +136,7 @@ and SpriteFrames (`Assets/Sprites2D/hero.png` + `hero.mfres`, first, because the
 `SceneFilesTests.CommittedScenesMatchTheBuilders` is the contract: for every scene, building it and serializing it with
 the committed scene's UID must reproduce the committed file byte for byte. Change a builder, regenerate, commit the
 scenes; a regeneration that leaves a diff means the file was stale (or an asset's `.mfmeta` is missing, see Layout).
-The scenes stay editable in the editor, which loads the Demo's node types from its assembly (no `MissingNode`s).
+The editor loads the Demo's component types from its assembly, so the scenes stay editable there once it edits scenes of entities.
 
 ## Hot reload
 
@@ -174,13 +172,13 @@ Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's
 ## Tests and CI
 
 - `Demo.Tests` (`dotnet test Examples/Demo/Demo.Tests`): the scene registry (order, categories in contiguous runs,
-  paths, root-name mapping), the nav bar (`DemoNavTests`: the second row shows the current scene's category, both
+  paths), the nav bar (`DemoNavTests`: the second row shows the current scene's category, both
   rows render with one active tab each, a category reopens its last scene, every scene is reachable from the bar,
   number keys open categories), the scene
   file contract above, switching every tab twice leaves exactly one scene, the project file (stretch mode, main scene
-  and icon exist), canvas mouse mapping, `DemoShape2D`, and one test class per scene for its builder and panel
+  and icon exist), `DemoShape`, and one test class per scene for its builder and panel
   (including that leaving a Physics scene restores the collision-shape overlay and toggling Spine back restores the
-  `Camera3D`; every recording in `Assets/Audio` has a licence row in `SOURCES.md` (`DemoAudioSourcesTests`); Music: the committed bake loads
+  3D camera; every recording in `Assets/Audio` has a licence row in `SOURCES.md` (`DemoAudioSourcesTests`); Music: the committed bake loads
   with every stem, Intro continues to Explore, intensity brings the layers in and opens the filter, area moves to Combat
   on the bar and back, the stinger is heard, and the music stops at a bar and starts again). Tests that touch RmlUi are in the `SerialRmlUi` collection.
 - `build/demo-smoke.sh <work-dir> [frames]` (CI job `template`; `just` has no recipe, run it directly) builds

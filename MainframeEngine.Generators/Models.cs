@@ -185,6 +185,7 @@ internal enum SystemParameterKind
     EventWriter,
     Lookup,
     LookupMut,
+    World,
     Commands,
 }
 

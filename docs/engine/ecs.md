@@ -248,6 +248,7 @@ schedules.Run(Schedule.FixedUpdate);   // the host calls this once per fixed tic
 | `Lookup<T>`, `LookupMut<T>` | reads or writes component `T` of [other entities](#other-entities) |
 | `EventReader<T>`, `EventWriter<T>` | reads the events `T` sent since the system last ran, or sends some ([Events](#events)) |
 | `Commands` | the system's own command buffer, applied at the next sync point |
+| `World` | everything, structural changes too: the system [runs alone](#the-whole-world) |
 
 | Attribute | Meaning |
 |---|---|
@@ -289,6 +290,24 @@ static void Aim(ref LocalTransform place, in Turret turret, Lookup<GlobalTransfo
 - `lookup[entity]` throws for an entity that is gone or has no `T`; `Has` and `TryGet` do not.
 - `LookupMut<T>` writes. The system then runs on one thread, so prefer a `Lookup<T>` in a system that runs on the entities that are written.
 - A system cannot take the `T` it writes as a `Lookup<T>` too (MFG013), because another thread may be writing it. It takes `Entity` and a `LookupMut<T>` instead.
+
+### The whole world
+
+For what needs more than parameters can say, such as baking the ground of a level again or saving, a system takes the `World`
+([ADR 0392](../../memory/decisions/0392-a-system-can-take-the-world.md)):
+
+```csharp
+[System]
+static void Rebuild(World world, EventReader<WallMoved> moved)
+{
+    foreach (ref readonly var it in moved)
+        GroundBaker.Bake(world, it.Level, out _);
+}
+```
+
+- It runs alone, on the calling thread, once. The commands of the systems before it are applied, and it can spawn, despawn, query and bake at once.
+- It takes resources, events and `Commands` besides, but no components, `Lookup`, `[With]` or `[Without]` (MFG013).
+- Every such system is a sync point where all workers wait, also in a frame in which it does nothing. So a game has a few of them, not one for each thing.
 
 ### Analyzer rules
 
@@ -437,7 +456,7 @@ static void Shoot(EventReader<ActionInput> input, Res<SceneView> view, ResMut<Ph
 }
 ```
 
-- An event has the name of the action, whether it was pressed or released, and where the mouse was. Name every button in the [input map](project-and-gamehost.md#input-actions); then players can rebind it.
+- An event has the name of the action, whether it was pressed or released, where the mouse was, and with `ByMouse` whether a mouse button did it: only then the player means that place. Name every button in the [input map](project-and-gamehost.md#input-actions); then players can rebind it.
 - In 2D, `Res<CanvasView>` has `ToCanvas(it.Position)`.
 - None come while the tree is paused, as for nodes. A pause menu's system reads `InputState`.
 - `SceneView` shows the last frame, as the player saw it.

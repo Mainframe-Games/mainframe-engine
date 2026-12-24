@@ -286,6 +286,7 @@ public sealed class InputState
     {
         ArgumentNullException.ThrowIfNull(inputEvent);
         _changes = changes;
+        _byMouse = inputEvent is InputEventMouseButton;
         try
         {
             Process(inputEvent);
@@ -297,6 +298,7 @@ public sealed class InputState
     }
 
     private List<ActionInput>? _changes;
+    private bool _byMouse;
 
     private void Process(InputEvent inputEvent)
     {
@@ -438,7 +440,7 @@ public sealed class InputState
             state.ReleasedPhysicsFrame = nextPhysicsFrame;
         }
 
-        _changes?.Add(new ActionInput(action.Name, pressed, MousePosition));
+        _changes?.Add(new ActionInput(action.Name, pressed, MousePosition, _byMouse));
     }
 
     private float Evaluate(InputAction action, InputBinding binding)
