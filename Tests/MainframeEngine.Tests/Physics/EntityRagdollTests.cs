@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary><see cref="Ragdoll"/> (ADR 0371): bones moved by bodies, without nodes and beside <see cref="PhysicalBoneSimulator3D"/>.</summary>
+/// <summary><see cref="Ragdoll"/> (ADR 0371): bones moved by bodies.</summary>
 public sealed class EntityRagdollTests : IDisposable
 {
     private readonly PhysicsHarness3D _h = new();
@@ -12,7 +12,7 @@ public sealed class EntityRagdollTests : IDisposable
 
     private World World => _h.Tree.World;
 
-    // As in ActiveRagdollTests: an arm along +X from (0, 2, 0), 0.5 m from bone to bone.
+    // An arm along +X from (0, 2, 0), 0.5 m from bone to bone.
     private static Skeleton3D Arm(params string[] names)
     {
         var skeleton = new Skeleton3D { Name = "Skeleton", Position = new Vector3(0, 2, 0) };
@@ -158,46 +158,20 @@ public sealed class EntityRagdollTests : IDisposable
         Assert.Equal(objects - 3, _h.Space.ObjectCount);
     }
 
-    [Theory]
-    [InlineData(0f, 0f)]
-    [InlineData(1f, 1f)]
-    [InlineData(0.6f, 0f)]
-    public void ASceneOfNodesFallsTheSame(float drive, float hold)
+    [Fact]
+    public void AHingeStopsAtItsLimitAndTheErrorIsHowFarItIsFromTheClips()
     {
-        using var other = new PhysicsHarness3D();
-        other.AddFloor();
-        _h.AddFloor();
-        var node = Arm();
-        var simulator = PhysicalBoneSimulator3D.Build(node);
-        simulator.DriveStrength = drive;
-        simulator.HoldStrength = hold;
-        var elbow = simulator.GetNode<PhysicalBone3D>("Bone_B");
-        elbow.JointType = PhysicalBoneJointType.Hinge;
-        elbow.LowerAngleDegrees = -20f;
-        elbow.UpperAngleDegrees = 100f;
-        elbow.Mass = 2f;
-        node.AddChild(simulator);
-
-        var scene = NodeTwins.Convert(node, out var problems);
-        Assert.Empty(problems);
-        var entities = scene!.Spawn(World);
-        other.Add(node);
-        other.Run(2);
-        _h.Run(2);
-        var skeleton = entities["Skeleton"];
-        simulator.PhysicalBonesStartSimulation();
+        var (skeleton, bones) = Spawn(new Ragdoll { HoldStrength = 1f });
+        ref var elbow = ref World.Get<RagdollBone>(bones[2]);
+        (elbow.Joint, elbow.Lower, elbow.Upper) = (PhysicalBoneJointType.Hinge, -MathF.PI / 9f, MathF.PI / 9f); // 20 degrees about Z
+        foreach (var bone in new[] { 1, 3 })
+            World.Get<RagdollBone>(bones[bone]).Swing = World.Get<RagdollBone>(bones[bone]).Twist = 0.01f;
         World.Get<Ragdoll>(skeleton).Simulated = true;
-
-        for (var frame = 0; frame < 90; frame++)
-        {
-            other.Run(1);
-            _h.Run(1);
-            var pose = PoseOf(skeleton);
-            for (var bone = 0; bone < 4; bone++)
-                Assert.True(Vector3.Distance(node.GetBoneGlobalPose(bone).Origin, pose.GlobalOf(bone).Origin) < 2e-3f, $"frame {frame}, bone {bone}: {node.GetBoneGlobalPose(bone).Origin} and {pose.GlobalOf(bone).Origin}");
-        }
-
-        Assert.Equal(elbow.GetDriveErrorDegrees(), float.RadiansToDegrees(World.Read<RagdollBone>(entities["Bone_B"]).DriveError), 0.5f);
+        _h.RunSeconds(2f);
+        Assert.InRange(float.RadiansToDegrees(World.Read<RagdollBone>(bones[2]).DriveError), 17f, 23f); // it hangs on the limit
+        var turned = PoseOf(skeleton).GetRotation(2);
+        Assert.InRange(float.RadiansToDegrees(2f * MathF.Asin(turned.Z * MathF.Sign(turned.W))), -23f, -17f); // downwards
+        Assert.InRange(new Vector2(turned.X, turned.Y).Length(), 0f, 0.03f); // and about Z alone
     }
 
     [Fact]

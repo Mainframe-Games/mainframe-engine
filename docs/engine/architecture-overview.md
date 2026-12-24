@@ -32,7 +32,6 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 |---|---|---|
 | `Core/` | `Engine`, `EngineOptions`, `GameTime`, `FPSCounter`, `ExitCode`, `RenderingBackend` | [Engine lifecycle](engine-lifecycle.md) |
 | `Scene/` | `Node`, `SceneTree`, `SceneViewport`, `World3D`, `Node3D`/`Node2D`, `Transform3D`/`Transform2D`, `NodePath`, `NodeId`, `Timer`; `Nodes3D/` (`VisualInstance3D`, `Camera3D`, lights, `WorldEnvironment`, `Grid3D`), `Nodes2D/` (`Camera2D`), `Input/` | [Scene graph & nodes](scene-graph-and-nodes.md) |
-| `Nodes/` | `SpineNode`, `NetworkNode` | [Scene graph & nodes](scene-graph-and-nodes.md) |
 | `Scene/Nodes3D/GeometryInstance3D.cs`, `Scene/SubViewport.cs` | `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D`, `SubViewport` | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Rendering/Resources/` | `Mesh`/`ArrayMesh`/`MeshSurface`, primitive meshes, `StandardMaterial3D`, `Texture2D` | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Rendering/Meshes/` | `MeshRenderer` (batching), `PipelineStateCache`, `DrawList`, `Aabb`/`Frustum`, picking, sub-viewport compositor | [Materials & meshes](../rendering/materials-and-meshes.md) |
@@ -49,9 +48,9 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | `Rendering/Gizmos/`, `Debugging/DevOverlay/` | `GizmoDrawList`, `GizmoIconAtlas`; `ScreenGizmoBatch`, `LightGizmos`, `AxisGizmo`, `DevOverlay` | [Gizmos](../rendering/gizmos.md), [Developer overlay](../tools/dev-overlay.md) |
 | `Debugging/`, `Utils/` | `Log` and its sinks | [Project & GameHost](project-and-gamehost.md#log-routing) |
 | `Lighting/` | `LightEnvironment`, `Light` + Directional/Point/Spot | [Lighting](../rendering/lighting.md) |
-| `Networking/` | `MultiplayerApi` (replication, RPCs), messages, transports (ENet, loopback, simulated), `PeerId`, `NetBuffer*` | [Networking](../networking/networking.md) |
+| `Networking/` | `MultiplayerApi` (replication, messages as events), messages, transports (ENet, loopback, simulated), `PeerId`, `NetBuffer*` | [Networking](../networking/networking.md) |
 | `Physics/` | `PhysicsServer3D` (Jolt), `PhysicsServer2D` (Box2D.NET), body/area/shape nodes, queries, `DebugLines` | [Physics](../physics/physics.md) |
-| `Navigation/` | `AStarGrid2D` (A*, JPS), `AStar2D`/`AStar3D`, `NavigationServer2D` and maps, `NavigationGrid2D` (physics bake), `NavigationAgent2D` | [Navigation](../navigation/navigation.md) |
+| `Navigation/` | `AStarGrid2D` (A*, JPS), `AStar2D`/`AStar3D`, `NavigationServer2D` and maps, `WalkableGrid2D` and the other ground, `GroundBaker`, `PathAgent2D` | [Navigation](../navigation/navigation.md) |
 | `Audio/` | `AudioServer` (SoundFlow), buses, audio nodes, streams, decoders | [Audio](../audio/audio.md) |
 | `Recording/` | `GameRecorder` (`SceneTree.Recorder`), ffmpeg child-process backend, `.mfcap.json` sidecar | [Recording](../tools/recording.md) |
 | `UI/` | `Rml/` binding over `mfrmlui`, `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument` | [Game UI](../ui/game-ui.md) |
@@ -76,7 +75,6 @@ updates its entry here.
   `Vector2` members as extensions on `System.Numerics.Vector2` (the one 2D vector). See `docs/math/math.md`
 - `MainframeEngine/Src/Scene/` — Godot-style node tree: `Node`, `SceneTree`, `Node3D`/`Node2D`, transforms, `NodePath`,
   camera/light/sky/grid nodes (`Nodes3D/`, `Nodes2D/`), input events
-- `MainframeEngine/Src/Nodes/` — drawable/network nodes: `SpineNode`, `NetworkNode` (meshes: `Scene/Nodes3D/GeometryInstance3D.cs`)
 - Render world (#361, ADR 0325, `docs/rendering/render-world.md`): `Rendering/Meshes/RenderWorld.cs`, one ECS entity per
   `GeometryInstance3D` of a `World3D` with its model matrix, bounds and ranges in columns; `MeshRenderer.Extract` reads only
   nodes that called `MarkRenderDirty`, so a new property the renderer reads must call it (`ReportsRenderChanges`); `RenderWorld.Areas.cs`/`.Chunks.cs`
@@ -157,28 +155,20 @@ updates its entry here.
 - `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`; the tag `WithScene`: spawned beside a scene and despawned with it), `EntitySceneReader`,
   `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
   models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `PackedScene.Entities`, ADR 0357) and stay references in files (`SceneInstance`)
-- `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](../../memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
-  A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
-  `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
-  `Baking/` (`INavigationGridBaker` seam, the physics baker through queries only, `TileMapLayerBaker`: live grids from a
-  `TileMapLayer`, G3.6), `Avoidance/` (G3.7, ADR 0250: `Orca2D`, an RVO2 port under Apache-2.0 with
-  `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`, a job from 384 bodies on, ADR 0335, shared with entities that have an
-  `AvoidanceAgent2D`) with `Nodes2D/NavigationObstacle2D`; `Polygons/` (G3.9, ADR 0261:
-  `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon
-  A* and the funnel) with `Nodes2D/NavigationRegion2D`, `NavigationLink2D` and `Baking/NavigationPolygonBaker2D`;
-  `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next
-  sync);
-  `NavigationServer3D`/`NavigationMap3D` with `Nodes3D/` (`NavigationGrid3D`, `NavigationAgent3D`) and
-  `Baking/GridPhysicsBaker3D` (G3.11, ADR 0263: grids on the XZ plane, the 2D grid code shared); `Meshes3D/`
-  (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D` — the only DotRecast callers) with
-  `Nodes3D/NavigationRegion3D`; `Entities/` (#369, ADR 0337: `PathAgent2D`/`PathAgent3D`, moved on by the servers after the sync as a job,
-  paths in slots; `PathOf(agent)`; ADR 0366: ground of entities, `WalkableArea2D`/`3D`, `WalkableGrid2D`/`3D`, `WalkableTiles2D`, `PathLink2D`, compared with the map's parts
-  (`MapParts.cs`, which nodes fill too) before each sync by `WalkableEntities`; ADR 0367: `Baking/GroundBaker.cs` bakes it from components, without physics); see
+- `MainframeEngine/Src/Navigation/` — ground, paths and avoidance of entities ([ADRs 0227/0228](../../memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
+  A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`; `NavigationServer2D`/`NavigationServer3D` with one map per world, synced after each fixed
+  step; `Entities/` (ADRs 0337 and 0366: `WalkableArea2D`/`3D`, `WalkableGrid2D`/`3D` with a `NavigationGridData`, `WalkableTiles2D`, `PathLink2D`, compared with the map's
+  parts, `MapParts.cs`, before each sync by `WalkableEntities`; `PathAgent2D`/`PathAgent3D`, moved on by the servers after the sync as a job, paths in slots, `PathOf(agent)`);
+  `Baking/` (ADR 0367: `GroundBaker` bakes ground from components, without physics; `TileMapWalls` reads tiles); `Avoidance/` (G3.7, ADR 0250: `Orca2D`, an RVO2 port under
+  Apache-2.0 with `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`, a job from 384 bodies on, ADR 0335); `Polygons/` (G3.9, ADR 0261:
+  `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon A* and the funnel);
+  `Meshes3D/` (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D`, the only DotRecast callers);
+  `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next sync); see
   `docs/navigation/navigation.md`
 - `MainframeEngine/Src/Animation/` — `Animation` (transform, value, bezier, method, audio and event tracks; cubic, transitions),
   `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `SkeletonPoser` + `SkeletonPoseQueue` (#366, ADR 0332: a player asks for a
   skeleton's pose, the first reader has all of the tree's worked out as one job; `Skeleton3D.FinishPose`), `SkeletonPose` (bones and pose, of nodes and entities),
-  `Entities/` (ADR 0355, `docs/animation/entities.md`: `Skeleton` of a `Rig`, `Skinned`, `BoneAttachment`; `Skeletons` has the poses, finished at the start of the transform propagation; ADR 0356: `Animator`, `AnimationTarget`, `ClipEvent`, played by `Animators` before `PostUpdate`; `ClipClock`, `PoseMixer` and `RootMotionTracks` are shared with `AnimationPlayer`; ADR 0400: `EntityValues.cs`, value tracks into component fields through `ComponentSchema`; ADR 0358: `BoneIk`, an entity per limb, `BoneChain` shared with `TwoBoneIk3D`; ADR 0359: `Walker`, `WalkerJoint`, `WalkerSettings`, walked by `Walkers`), `PropertyBinding`/`AnimationValueOps` (typed property writes),
+  `Entities/` (ADR 0355, `docs/animation/entities.md`: `Skeleton` of a `Rig`, `Skinned`, `BoneAttachment`; `Skeletons` has the poses, finished at the start of the transform propagation; ADR 0356: `Animator`, `AnimationTarget`, `ClipEvent`, played by `Animators` before `PostUpdate`; `ClipClock`, `PoseMixer` and `RootMotionTracks` are shared with `AnimationPlayer`; ADR 0400: `EntityValues.cs`, value tracks into component fields through `ComponentSchema`; ADR 0358: `BoneIk`, an entity per limb, `BoneChain`; ADR 0359: `Walker`, `WalkerJoint`, `WalkerSettings`, walked by `Walkers`), `PropertyBinding`/`AnimationValueOps` (typed property writes),
   `[AnimationMethod]` (generated invokers, MFG011); `Humanoid/` (G1c, ADR 0281: `HumanoidBone` (VRM set), `JointAngles`,
   `HumanoidMap.Detect` (names, structure, `.mfmeta` `humanoid` overrides), `HumanoidRig` (canonical angles ↔ rig rotations),
   `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (on `HumanoidRig.Pose`, bones with or without a node: `Rig.CreatePose`, ADR 0401; G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
@@ -188,17 +178,15 @@ updates its entry here.
   spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances)); `Procedural/` (G1g.1:
   `GaitStyle` (built-ins `walk`, `run`, `sneak`, `limp` in code), `GaitCore` (phase clock, foot timing, landing
   prediction; structs), `LocomotionRecorder` (node output → clip for the checks and `mfe anim gait`); G1g.2: `Inertializer` (switches); stairs through `GaitStyle.StepHeight` and
-  `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `WalkerCore` (the walker itself, of nodes and entities through a `WalkerHost`, ADR 0359); `LocomotionCrowd` (G1g.2d: a tree's walkers updated
+  `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `WalkerCore` (the walker itself, in the world through a `WalkerHost`, ADR 0359); `WalkerBatch` (G1g.2d: all walkers updated
   together: the feet (on Jolt, ADR 0345), then the pose maths and the skeletons' writes (ADR 0333), one job each; the camera for the levels of detail);
   G1g.3: `Balance` (capture point, support), `GetUpMotion` (canonical get-up from face up or down)); `Matching/` (G1g.4a:
   `MotionDatabase` + `.mfmotiondb` frames, `MotionFeatures`, `MotionDatabaseBuilder`; `mfe anim motiondb`; G1g.4b:
   `MotionSearch` (SIMD brute force) + `MotionSearchBounds` (block boxes), `MotionDatabase.Search`; G1g.4c:
-  `ProceduralLocomotion3D.Database`, playback in `Procedural/WalkerCore.Matching.cs`); `Import/` (G1g.4d:
+  `WalkerSettings.Database`, playback in `Procedural/WalkerCore.Matching.cs`); `Import/` (G1g.4d:
   `BvhFile`, `BvhImport`: retarget onto any rig, 100STYLE's XSens map; `mfe anim bvh`, BVH in `mfe anim motiondb build`) with
-  `Scene/Nodes3D/ProceduralLocomotion3D.cs` (clip-free walking on skeletons and `Node3D` joint rigs: planted, rolling feet,
-  `DriveBody`, `MoveTo`, `WriteMask` with clip layers handed over both ways, `LookAt`; `UseJobs` and `Detail`
-  (`LocomotionDetail`: Full, Reduced, Far, Off by camera distance); `ApplyImpulse`: staggers, sway, the upper body active through `Simulator`, falls and get-up; `Injure`/`GetInjury`: per-leg injury, limps); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);
-  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311; on bones solved with the waiting poses, `Skeleton3D.RunWaiting`, ADR 0334); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
+  `HumanoidRig` over a skeleton's bones or a robot's `WalkerJoint`s (`RigJoints`: `SkeletonJoints`, `PoseJoints`);
+  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D}.cs`; compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
   glTF/FBX import (ADR 0208). See `docs/animation/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;
@@ -212,10 +200,10 @@ updates its entry here.
   global parameters from `struct Globals` (ADR 0308: `RenderServer.SetGlobalShaderParameter`, `GlobalShaderParameters`)
 - `MainframeEngine/Src/Servers/` — `ServerRegistry`, `RenderServer`
 - `MainframeEngine/Src/Audio/` — `AudioServer` (SoundFlow; null device when there is no audio device), buses,
-  `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`), sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`, `AudioEmitter` without a place,
+  `AudioStream`, the sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`, `AudioEmitter` without a place,
   `AudioBusName`, `AudioListener`, and `MusicPlayer` + `MusicPlayers` for adaptive music, ADR 0390; gathered by `AudioServer.Process`); adaptive music in `Music/` (`MusicDirector`,
   `.mfmusic`, ADR 0196, shared with the editor's songs; the runtime: `AdaptiveMusic` resource, `AdaptiveMusicInstance`,
-  `AdaptiveMusicPlayer` node, `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
+  `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free
   rings + streaming in `Threading/`, decoders in `Decoding/`. Game code never calls SoundFlow: it goes through
   `AudioServer` (commands to the audio thread). `Synthesis/GranularSound.cs` + `Graph/GranularSource.cs`: textures of
@@ -227,8 +215,7 @@ updates its entry here.
 - `MainframeEngine/Src/Physics/` — M6 physics: `PhysicsServer3D` (Jolt) / `PhysicsServer2D` (Box2D.NET), spaces, body
   nodes (`StaticBody*`, `RigidBody*`, `CharacterBody*`, `Area*`), `CollisionShape*`, shape resources, queries; joints
   (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; the 3D ones
-  on one constraint of the engine's in Jolt's solver, `Native/Jolt/shim/joints.cpp`, ADR 0344) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
-  `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/physics/physics-joints.md`)
+  on one constraint of the engine's in Jolt's solver, `Native/Jolt/shim/joints.cpp`, ADR 0344; `docs/physics/physics-joints.md`)
 - `MainframeEngine/Src/Physics/3D/Jolt/` — the only code that calls Jolt (ADRs 0313, 0341, 0343, 0344, 0347; large shapes made on the workers when their body enters, ADR 0346): `MfJolt` (the
   `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers), `JoltBackend3D` + `JoltShapes` (what `PhysicsSpace3D` runs on); joints in `JoltWorld.Joints.cs`
 - `MainframeEngine/Src/Physics/3D/Entities/` — bodies of entities (#372, ADR 0348): `Body3D`, `Collider3D`, `BodyVelocity3D`, `Character3D` (moved together by `EntityBodies3D.Characters.cs` with `CharacterMover3D`, shared with `CharacterBody3D`); `EntityBodies3D` syncs written chunks into Jolt and awake
@@ -261,8 +248,8 @@ updates its entry here.
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
   `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
 - Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`), `Scene/Input/InputRebinding.cs` ("press a key", on `InputCapture` as the `InputRebinder` node)
-- Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs` (shared with `PhysicalBoneSimulator3D`); walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
-- Spine of entities (ADR 0370, `docs/2d/spine-of-entities.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (shared with `SpineNode`), `SpineCanvas.cs` (triangles on the 2D canvas, shared with `SpineSprite`)
+- Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs`; walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
+- Spine of entities (ADR 0370, `docs/2d/spine.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (of the figures of an export), `SpineCanvas.cs` (triangles on the 2D canvas), `SpineFolder.cs`, `SpineSkeletonDataResource.cs`
 - 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,
   `SpriteClock` shared with `AnimatedSprite2D`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, the resource that `TileMapLayer` nodes have inside (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin` shared with `Polygon2D`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D` shared with `Camera2D`)
 - Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`), run by `Scene/SceneTree.Overlays.cs`
@@ -276,7 +263,7 @@ updates its entry here.
   volumes, ADR 0170; `ProbeRelighter`: the bounce follows a `DayNightCycle`, ADR 0300; `ReflectionProbe3D`, ADR 0307: captured
   by `Rendering/Sky/ReflectionProbeAtlas.cs` one face a frame from `Servers/RenderServer.ReflectionProbes.cs`, bound at set 0
   binding 2 as cubes 1..N after the sky's cube 0; `docs/rendering/reflection-probes.md`)
-- `MainframeEngine/Src/Networking/` — messages, transports, `MultiplayerApi` replication (`[Replicated]`/`[Rpc]`, generated by `MainframeEngine.Generators`); entities with a `Networked` in `Replication/Entities/` (ADR 0393,
+- `MainframeEngine/Src/Networking/` — messages, transports, `MultiplayerApi` replication (`[Replicated]` components, codecs generated by `MainframeEngine.Generators`); entities with a `Networked` in `Replication/Entities/` (ADR 0393,
   `docs/networking/replication-of-entities.md`: slots shared by all peers, change ticks, `IReplicationCodec<T>` from `ReplicatedComponentGenerator.cs`; game messages as events, `Received<T>`, in `Replication/MultiplayerApi.Messages.cs`, ADR 0407)
 - `MainframeEngine/Src/Steamworks/` — Steam API wrappers over Facepunch.Steamworks via the `MainframeEngine.Steamworks` shim
   (`SteamworksLoader` loads this OS's shim build; see `docs/networking/steamworks.md`)

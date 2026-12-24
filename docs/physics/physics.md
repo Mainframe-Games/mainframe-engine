@@ -349,9 +349,8 @@ a solver ([ADR 0022](../../memory/decisions/0022-physics-signal-dispatch.md)):
 `DampedSpringJoint2D`, `SliderJoint2D`, `GrooveJoint2D`, `WeldJoint2D`, `WheelJoint2D`, `MotorJoint2D` over Box2D joints, with limits,
 motors, springs, breaking (`Broken`, `Rebuild()`), collision exclusion and debug draw. Joints are created at the space's
 flush after their bodies, keep their authored frames when bodies leave and return or switch Dynamic ↔ Kinematic, and
-wait (3D) while neither body is dynamic. `Ragdoll3D` turns its rigid-body children into a ragdoll; `PhysicalBone3D`
-bodies under a `PhysicalBoneSimulator3D` ragdoll a `Skeleton3D`, and can be active ragdolls (drives and holds towards
-the animation, ADR 0235). A 2D lattice of 121 bodies and 431 pins at 120 Hz
+wait (3D) while neither body is dynamic. A [`Ragdoll`](../animation/entities.md#ragdolls) lets bodies move the bones of a skeleton, limp or
+driven towards the animation (ADR 0235). A 2D lattice of 121 bodies and 431 pins at 120 Hz
 with 4 substeps settles under 0.1 px of separation and steps in about 0.27 ms in a Debug build (ADR 0201).
 
 ## Queries
@@ -382,8 +381,7 @@ space.IntersectPoint(point, results);
 - 3D queries go to `mfjolt`, one call each; Box2D queries through
   `b2World_CastRay/CastShape/OverlapShape/OverlapAABB` with static callbacks (the space is the context object).
   Box2D.NET 3.1 ray casts do hit sensors, so the callbacks skip area shapes.
-- Navigation bakes its grids through these queries only (G3a, [Navigation](../navigation/navigation.md#navigationgrid2d-and-navigationgriddata)):
-  one 2D `IntersectShape` per cell with a reused rectangle, static bodies only, so physics library calls stay here.
+- Navigation asks no queries: it bakes from the colliders of static bodies as components ([Baking from entities](../navigation/navigation.md#baking-from-entities)).
 
 ### `RayCast3D` node
 

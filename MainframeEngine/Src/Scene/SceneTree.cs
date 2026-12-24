@@ -262,9 +262,6 @@ public sealed partial class SceneTree
     /// <summary>Frames processed by <see cref="Tick"/>.</summary>
     public ulong ProcessFrames { get; private set; }
 
-    /// <summary>The procedural walkers that update together (G1g.2d), made by the first one to enter.</summary>
-    internal LocomotionCrowd? LocomotionCrowd { get; set; }
-
     /// <summary>Skeleton poses the tree's animation players asked for, worked out together (#366).</summary>
     internal SkeletonPoseQueue? SkeletonPoses { get; set; }
 

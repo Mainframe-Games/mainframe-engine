@@ -148,12 +148,12 @@ world.Get<BoneIk>(foot).Influence = 0.5f;                    // half way from th
 - `Target` names another entity as the goal, `Pole` one that the knee or elbow points to. They are read where they stand in this frame, also when they are attached to something that moved.
 - `Distance` is how far the end was from the goal, for a limb that is too short.
 - Limbs of a skeleton are solved in the order of their entities, all skeletons at once on the job workers. A pose and goals that did not change are not solved again.
-- The solver is that of [`TwoBoneIk3D`](animation.md). A chain of entities instead of bones cannot be solved.
+- A chain of entities instead of bones cannot be solved.
 
 ## Walking
 
 A `Walker` walks a humanoid skeleton without clips: feet that plant on slopes and stairs, limps, stumbles
-([ADR 0359](../../memory/decisions/0359-one-walker-for-nodes-and-entities.md)). It is the walker of [`ProceduralLocomotion3D`](animation.md#procedural-locomotion-g1g), step for step.
+([ADR 0359](../../memory/decisions/0359-one-walker-for-nodes-and-entities.md)). [Procedural locomotion](animation.md#procedural-locomotion-g1g) has how it walks, in detail.
 It goes on the entity that moves. With a `Character3D` there, a system says where to, and the walker steers:
 
 ```csharp
@@ -248,7 +248,7 @@ private static void Die(in Health health, ref Ragdoll ragdoll) => ragdoll.Simula
 - The ragdoll writes the `Mode` of a `Body3D`. Everything else about it is yours: mass, layers, friction, `ReportsContacts`. To shove a bone, `PhysicsSpace3D.ApplyImpulse(body, …)`.
 - Bodies of one ragdoll never touch each other. They have no `Parent`, and are despawned with the skeleton.
 - Bones follow their bodies after the clips and all systems, before `BoneIk`. Bones without a body stand to the one above as the clips have them.
-- Drives need at least 2 physics substeps, or a stack of bones sags.
+- Drives turn bones alone, so a tall upper body sags: hold the head or the chest too, with its `HoldStrength`.
 
 A system cannot call `Build`, which spawns at once. It spawns what `BodiesOf` gives, changed as it likes:
 
@@ -279,10 +279,10 @@ A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `An
 ## Tests
 
 `SkeletonEntityTests.cs` (poses, attachments, 0 B with workers), `EntityMeshesTests.ASkinnedMeshIsBoundedByItsPose`, and the render tests `EntityLightingTests` with `skinned-crowd`: the picture, the motion TAA follows and the
-allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` does the same for a leg and `TwoBoneIk3D`, and `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
-`EntityRagdollTests.cs` has an arm of nodes and the same converted fall side by side, limp and driven: no bone is more than 2 mm apart in 90 frames. It also has partial falls, holds, limbs that come off, and 0 B.
-`WalkerTests.cs` has a node and an entity walk, run and turn over a kerb side by side for 700 frames, as a skeleton and as a robot: no joint is more than 1 mm apart. `LocomotionCrowdBenchmarks.EntityFrame1k` is `Frame1k` with entities.
-`WalkerFallTests.cs` has hits, falls to the front and the back and getting up, with the checks of the node's `ProceduralReactionTests`: no visible pop, both feet planted at the end, 0 B.
+allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` has legs that reach their goals, goals out of reach and part of the influence. `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
+`EntityRagdollTests.cs` has an arm that falls, limp and driven, partial falls, holds, a hinge at its limit, limbs that come off, and 0 B.
+`WalkerTests.cs` has the component: steering, events, new skeletons, 0 B. The `Procedural…Tests.cs` beside it have the walking itself, as a skeleton and as a robot: slopes, stairs, turns, shoves, limps.
+`WalkerFallTests.cs` has hits, falls to the front and the back and getting up, no visible pop, both feet planted at the end, 0 B.
 
 ## Known limits
 

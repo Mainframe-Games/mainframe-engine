@@ -20,14 +20,14 @@ public class AudioBenchmarks : IDisposable
     private Transform3D _listener;
     private SceneTree _tree = null!;
     private AudioServer _server = null!;
-    private readonly AudioPlayer3D[] _players = new AudioPlayer3D[Emitters];
+    private readonly Entity[] _emitters = new Entity[Emitters];
     private readonly GameTime _time = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
+    private readonly float _maxDistance = 40f;
     private float _phase;
     private SceneTree _entityTree = null!;
     private AudioServer _entityServer = null!;
     private readonly Entity[] _entities = new Entity[Emitters];
     private AudioServer _granularServer = null!;
-    private readonly float[] _curve = [1f, 0.7f, 0.4f, 0.2f, 0f];
 
     [GlobalSetup]
     public void Setup()
@@ -38,7 +38,7 @@ public class AudioBenchmarks : IDisposable
             _positions[i] = new Vector3(MathF.Cos(i) * (2 + i), 0.5f * i, MathF.Sin(i) * (2 + i));
         _listener = new Transform3D(Basis.FromQuaternion(Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.3f)), new Vector3(1, 2, 3));
 
-        // 32 looping positional voices in a tree, on the manual null device.
+        // 32 looping positional voices, on the manual null device.
         _tree = new SceneTree();
         _server = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null }, _tree);
         _tree.Servers.Register(_server);
@@ -46,29 +46,14 @@ public class AudioBenchmarks : IDisposable
         for (var i = 0; i < tone.Length; i++)
             tone[i] = 0.1f * MathF.Sin(2 * MathF.PI * 220 * i / 48000f);
         var stream = AudioStream.FromSamples(tone, 1, 48000, "bench tone");
-        var scene = new Node3D();
-        _tree.ChangeScene(scene);
+        var sound = ResourceHandle.Of(stream);
         for (var i = 0; i < Emitters; i++)
-        {
-            _players[i] = new AudioPlayer3D
-            {
-                Stream = stream,
-                Bus = "SFX",
-                Loop = true,
-                Autoplay = true,
-                UnitSize = 1f,
-                MaxDistance = 100f,
-                LowPassAtMaxDistance = i % 2 == 0 ? 2000f : 0f,
-                Position = _positions[i],
-            };
-            scene.AddChild(_players[i]);
-        }
+            _emitters[i] = _tree.World.Spawn(new LocalTransform(_positions[i]), new AudioEmitter3D(sound) { Bus = "SFX", Loop = true, UnitSize = 1f, MaxDistance = 100f, LowPassAtMaxDistance = i % 2 == 0 ? 2000f : 0f });
 
-        // The same voices as entities, among 10,000 that are silent.
+        // The same voices among 10,000 that are silent.
         _entityTree = new SceneTree();
         _entityServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null }, _entityTree);
         _entityTree.Servers.Register(_entityServer);
-        var sound = ResourceHandle.Of(stream);
         for (var i = 0; i < 10_000; i++)
         {
             var emitter = new AudioEmitter3D(sound) { Bus = "SFX", Loop = true, UnitSize = 1f, MaxDistance = 100f, LowPassAtMaxDistance = i % 2 == 0 ? 2000f : 0f, Playing = i < Emitters };
@@ -120,10 +105,10 @@ public class AudioBenchmarks : IDisposable
     public float AttenuationCurvesAllModels()
     {
         var sum = 0f;
-        for (var model = AttenuationModel.Disabled; model <= AttenuationModel.Custom; model++)
+        for (var model = AttenuationModel.Disabled; model <= AttenuationModel.Exponential; model++)
         {
             for (var d = 0; d < 64; d++)
-                sum += AudioMath.Attenuation(model, d * 0.75f, 2f, 40f, 1f, _curve);
+                sum += AudioMath.Attenuation(model, d * 0.75f, 2f, _maxDistance, 1f);
         }
 
         return sum;
@@ -154,8 +139,8 @@ public class AudioBenchmarks : IDisposable
     public void ServerFrame32PositionalVoices()
     {
         _phase += 0.01f;
-        for (var i = 0; i < _players.Length; i++)
-            _players[i].Position = _positions[i] + new Vector3(MathF.Sin(_phase + i), 0, 0);
+        for (var i = 0; i < _emitters.Length; i++)
+            _tree.World.Get<LocalTransform>(_emitters[i]).Translation = _positions[i] + new Vector3(MathF.Sin(_phase + i), 0, 0);
         _tree.Tick(_time);
         _server.RenderNullDevice(1);
     }

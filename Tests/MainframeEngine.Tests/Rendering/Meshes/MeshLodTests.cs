@@ -198,7 +198,7 @@ public sealed class MeshLodSettingsTests
     [Fact]
     public void RenderServerValidatesTheThreshold()
     {
-        using var server = new RenderServer(new MainframeEngine.Tests.Nodes.SpineNodeTests.HeadlessRenderer());
+        using var server = new RenderServer(new HeadlessRenderer());
         server.MeshLodThreshold = 0f;
         Assert.Equal(0f, server.MeshLodThreshold);
         Assert.Throws<ArgumentOutOfRangeException>(() => server.MeshLodThreshold = float.NaN);

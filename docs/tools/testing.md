@@ -61,24 +61,21 @@ test node and resource types in `TestNodes.cs` (registered by the source generat
 | `GeneratorTests` | `CSharpGeneratorDriver` over game-like sources: emitted registration compiles, loads in a collectible context and works (properties, groups, hints, signals, migrations, abstract/tool/TypeName), every diagnostic, incremental caching; the engine's own registrations |
 | `SceneTreeAllocationTests` | **0 bytes** over 120 steady-state ticks of a 10 002-node tree (physics, process, transform propagation and notifications, input, groups) and over `GetNode` lookups |
 
-The networking suites live under [`Networking/`](../../Tests/MainframeEngine.Tests/Networking/), with networked test
-node types in `ReplicationTestNodes.cs` and `NetHarness` (a server and clients, each with its own `SceneTree` and
+The networking suites live under [`Networking/`](../../Tests/MainframeEngine.Tests/Networking/), with `NetHarness` (a server and clients, each with its own `SceneTree` and
 `MultiplayerApi`, over `LoopbackTransport`, optionally degraded by a seeded `SimulatedTransport`, stepped at a fixed
 60 Hz on a manual clock):
 
 | Suite | Covers |
 |---|---|
-| `ReplicationTests` | handshake and peer ids, spawn with initial state, networked descendants, every codec type, delta size (only the changed member), derived types, spawn under networked/path parents, nested spawn and despawn cascade, spawn+free in one frame, freeing a descendant, late join (full state, absent descendants, authority), authority replication, locally freed nodes not stalling acks, bandwidth stats, tick rate |
-| `RpcTests` | authority client → server with `RemoteSender`, local refusal and forged calls rejected by the server, server-only RPCs, targeted calls, unreliable `AnyPeer`, `CallLocal`, offline calls, derived wire indices, RPC after a same-frame spawn, unknown ids and bad indices |
-| `InterpolationTests` | buffer blending, hold samples, extrapolation clamp, capacity, every blend type (quaternion extrapolation), client motion matching the server's samples at `RenderTick`, extrapolation stopping when snapshots stop, still members not drifting, interpolation off |
-| `ConnectionLifecycleTests` | owned nodes despawned (or handed back) when a client leaves, server shutdown, kicks, registry and replication fingerprint mismatches, handshake timeouts (both sides), silent peers, misuse |
-| `TransportTests` | multi-client loopback, `SimulatedTransport` latency, seeded loss/duplication, jitter reordering (reliable stays ordered), replication converging under 10–30 % loss with jitter and duplication |
+| `EntityReplicationTests` | spawns of scenes, of scenes inside scenes, of loose entities and of the level's, changed fields, blending, components and tags that come and go, despawns and used slots, late join, a bad network, authority when a client leaves, world cells, **0 bytes** per tick |
+| `EntityConnectionTests` | peers that come and go in between ticks, broken spawns, messages as events and who gets them, offline, **0 bytes** for messages |
+| `EntityReplicationGeneratorTests` | the codecs of `[Replicated]` components compile, and what MFG007 and MFG009 report |
+| `InterpolationTests` | blending between samples, hold samples, extrapolation clamp, capacity, every blend type (quaternion extrapolation), client motion matching the server's samples at `RenderTick`, what stands still not drifting |
+| `ConnectionLifecycleTests` | handshake and peer ids, bandwidth stats, tick rate, who left and why, kicks, registry mismatches, handshake timeouts (both sides), silent peers, misuse |
+| `ReplicationRobustnessTests` | snapshot byte budgets (spread and converge), every client the same under 10–30 % loss with jitter and duplication, stalled acknowledgements disconnect, bad snapshot lengths, connect-string fallback after a failed attempt, misuse (tick rate while running, kicked peers stop receiving) |
+| `TransportTests` | multi-client loopback, `SimulatedTransport` latency, seeded loss/duplication, jitter reordering (reliable stays ordered) |
 | `TransportHandoffTests` | `NetworkAddress` parsing/formatting, connect lists, selector fallback, a lobby connect string connecting a `MultiplayerApi` over loopback |
-| `ReplicationGeneratorTests` | emitted state/dispatch/senders compile, load and round-trip in a collectible context, RPC parameter names that clash with generated locals, every MFG007–MFG009 diagnostic, the handshake fingerprint ignoring unrelated registered types |
-| `NestedSceneReplicationTests` | scenes registered by path and UID from `.mfscene` files, nested scene instances replicating |
-| `EnetReplicationTests` | real ENet: a server and two clients in-process (spawn, authority RPCs, server RPCs, leave, shutdown) |
-| `ReplicationRobustnessTests` | review regressions: a throwing client RPC is contained (and optionally kicks), despawn handlers freeing other nodes, snapshot byte budgets (spread and converge, also under loss), stalled acknowledgements disconnect, malformed spawns and snapshot lengths, connect-string fallback after a failed attempt, misuse (tick rate while running, unknown authority, kicked peers stop receiving), messages from non-server peers ignored |
-| `ReplicationAllocationTests` | **0 bytes** over 240 frames of a server and a client with 100 interpolated boxes moving and RPCs both ways |
+| `EnetReplicationTests` | real ENet: a server and two clients in-process (spawn, messages, leave, shutdown) |
 
 Audio (M7) suites live under [`Audio/`](../../Tests/MainframeEngine.Tests/Audio/). They run the real SoundFlow mixer
 graph on the **manual null device** (`AudioDeviceMode.NullManual`): `RenderNullDevice(frames, capture)` renders on the
@@ -88,12 +85,12 @@ and FLAC; WAV layouts are written by the tests themselves.
 
 | Suite | Covers |
 |---|---|
-| `AudioMathTests` | dB conversions, every attenuation curve against its formula (monotonic, max-distance cut, rolloff, custom curve, NaN safety), listener-space projection (orientation, elevation, scale), the pan law, doppler, 2D attenuation |
+| `AudioMathTests` | dB conversions, every attenuation curve against its formula (monotonic, max-distance cut, rolloff, NaN safety), listener-space projection (orientation, elevation, scale), the pan law, doppler, 2D attenuation |
 | `SpscRingTests` | the lock-free ring: FIFO across wrap-around, batch publishing, slot references released, a two-thread 2-million-item ordering stress |
 | `AudioDecoderTests` | WAV 8/16/24/32-bit PCM, float 32/64, `EXTENSIBLE`, extra chunks; 5.1 downmix; OGG (NVorbis), MP3 and FLAC (miniaudio) content checks; sample-accurate decoder seeks; memory/stream/auto load modes, shared clips, error reporting; `.mfmeta` import settings |
-| `AudioServerTests` | default layout, real-time null device, broken layout fallback, unity gain through the bus chain, voice × bus × master volumes, mute and solo (incl. nested solo), one-shot finish, click-free stop, play + stop in one batch, stealing (priority → quietest → oldest, rejection), node polyphony, `Finished` only on natural ends, autoplay/exit, pause vs `ProcessMode` (`Pausable`, `Always`, `WhenPaused`, `Disabled`, `StreamPaused`), resampling and pitch, seek/position, 3D panning/attenuation/zipper bound/listener rotation, camera as listener, distance low-pass, doppler, streamed loop continuity and finish, streamed vs memory sample equality, bus layout save/load/apply with effects, runtime layout swap, unknown bus / broken stream |
-| `AudioSerializationTests` | every audio node property and a shared inline `AudioStream` round-trip through `.mfscene` byte-identically; defaults write nothing; scene audio plays in a tree; the showcase fixture scene's ambience plays |
-| `AudioRegressionTests` | review regressions: the engine reverb (tail, decay, 0 B), a bus with every effect mixing at 0 B, a seek racing a stream's natural end, stream seek position, a stream whose file vanishes (error, no `Finished`), stream generations never read into the next one, NaN pitch/velocity sanitizing, listener switches not causing doppler, whole-or-nothing command batches, unsent graph swaps disposed |
+| `AudioServerTests` | default layout, real-time null device, broken layout fallback, unity gain through the bus chain, voice × bus × master volumes, mute and solo (incl. nested solo), one-shot finish, click-free stop, play + stop in one batch, stealing (priority → quietest → oldest, rejection), one-shots against pause, seek/position, streamed vs memory sample equality, bus layout save/load/apply with effects, runtime layout swap, unknown bus / broken stream |
+| `AudioEmitterTests`, `AudioListenerEntityTests` | the sounds of entities: place, sides, distance, low-pass, doppler, pitch, pause and `PlaysWhilePaused`, edit mode, the end of a sound, a stolen voice, streamed loops, other buses, **0 bytes** with 500 emitters; which listener is heard from |
+| `AudioRegressionTests` | review regressions: the engine reverb (tail, decay, 0 B), a bus with every effect mixing at 0 B, a seek racing a stream's natural end, stream seek position, a stream whose file vanishes (an error), stream generations never read into the next one, NaN pitch/velocity sanitizing, listener switches not causing doppler, whole-or-nothing command batches, unsent graph swaps disposed |
 | `GranularSoundTests` | granular sounds: the same grains for a seed and for every block size, a parameter sweep against recorded loudness, each curve target, density at constant power, regions, durations, the grain limit, `GranularParams`, changes waiting on a full command ring, what is left out, `.mfres` round-trip; **0 bytes** with sweeps and short sounds taking over voices |
 | `AudioAllocationTests` | **0 bytes** over 300 frames of tree tick + `AudioServer.Process` + rendering on the same thread, with 8 moving 3D voices (every attenuation model, low-pass, doppler), a streamed music loop, a 2D voice, UI one-shots finishing and restarting, `PlayOneShot`, pause toggles and bus fader changes |
 
@@ -107,9 +104,9 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 | `Physics3DQueryTests` | raycasts (closest, exclude, mask, misses, moved bodies, areas ignored), shape casts, overlaps, concave/height-map shapes, every shape with scale, `MoveAndSlide` (floor, walls, 30° slope, steep slope, ceiling, snap down a step, recovery, pushing crates), interpolation (exact lerp, physics pose in `OnPhysicsProcess`, teleport, pause) |
 | `Physics2DTests` | the same behaviours on Box2D in pixels |
 | `PhysicsSerializationTests` | every 3D/2D body and shape round-trips through `.mfscene` (shared resources stay shared), a loaded 2D scene simulates, every type is registered |
-| `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, the physics bake, the RLE data, agents; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents chasing moving targets on a 128 × 128 grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
+| `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, bakes, the RLE data, agents, avoidance; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents that avoid each other on a grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
 | `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, monitors, areas, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
-| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `Ragdoll3DTests`, `PhysicalBonesTests`, `JointAllocationTests` | joints, breaking, ragdolls and physical bones ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
+| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `EntityRagdollTests`, `BoneDriveTests`, `JointAllocationTests` | joints, breaking, ragdolls and their drives ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
 | `JobSystem/` (#242) | the [job system](../engine/jobs.md): every chunk once, dependencies, completion on the caller, failures, stale handles, the thread index, worker-count changes, profiler zones per thread; `ScheduleAndCompleteAllocateNothing`: **0 bytes** on the caller and the workers (`JobScheduler.WorkerAllocatedBytes`: `GC.GetAllocatedBytesForCurrentThread` sees one thread) over 100 rounds of a three-job chain |
 | `DebugDrawTests`, `FixedStepHookTests` | `DebugLines` primitives and cap, server debug draw; `BeforeFixedSteps`/`AfterFixedSteps` order and pause |
 
@@ -591,7 +588,7 @@ alloc/free and churn; audio: `CommandBatchEnqueueAndDrain64`, `AttenuationCurves
 lookups, formatting, `TranslateMarkup`, locale switch; `ShadowSetupBenchmarks`: `PlanSunCascades`, `PlanEveryLightType`,
 `PackAtlasElevenTiles`; `ProfilerBenchmarks` (G10): `ScopeOff` (the `AppContext` switch set, in its own process),
 `ScopeIdle`, `ScopeRecording`, `ScopeRecordingWithAllocations`, `CounterAdd`, `EndFrame500Events`, `GpuZoneOffCpuSide`,
-all 0 B; `NavigationBenchmarks` (G3a): 256² open field and maze, A* and JPS, 8- and 4-way, and a 64-agent repath tick,
+all 0 B; `NavigationBenchmarks` (G3a): 256² open field and maze, A* and JPS, 8- and 4-way,
 all 0 B) and compares with
 [`baseline.json`](../../Tests/MainframeEngine.Benchmarks/baseline.json): a benchmark
 fails when its mean is **more than 10 % slower** or it allocates more per operation. A run fails too when a benchmark produces no result

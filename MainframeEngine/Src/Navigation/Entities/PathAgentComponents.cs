@@ -35,8 +35,7 @@ internal struct PathProgress
 }
 
 /// <summary>
-/// Finds an entity's way in 2D (docs/navigation/navigation.md#paths-of-entities): what <see cref="NavigationAgent2D"/> is for a node,
-/// with the same rules and defaults. With a <see cref="LocalTransform2D"/> the entity gets a path to <see cref="Target"/> on the map of the
+/// Finds an entity's way in 2D (docs/navigation/navigation.md#paths-of-entities). With a <see cref="LocalTransform2D"/> the entity gets a path to <see cref="Target"/> on the map of the
 /// tree's root, and <see cref="Next"/> is the point to move towards. It moves nothing itself. <c>default</c> goes nowhere: start from
 /// the constructor.
 /// </summary>
@@ -90,14 +89,14 @@ public struct PathAgent2D(Vector2 target)
 }
 
 /// <summary>
-/// Finds an entity's way in 3D: what <see cref="NavigationAgent3D"/> is for a node, in metres. As <see cref="PathAgent2D"/>, with a
+/// Finds an entity's way in 3D, in metres. As <see cref="PathAgent2D"/>, with a
 /// <see cref="LocalTransform"/>.
 /// </summary>
 /// <param name="target">Where to go, in metres.</param>
 [Component]
 public struct PathAgent3D(Vector3 target)
 {
-    /// <summary>Where to go, in metres and in the coordinates of the nodes, whatever <see cref="WorldCell"/> the entity is in. A new path is found when it changes.</summary>
+    /// <summary>Where to go, in metres and from the middle of the cell that is the zero of the world, whatever <see cref="WorldCell"/> the entity is in. A new path is found when it changes.</summary>
     public Vector3 Target = target;
 
     /// <summary>Off, it goes nowhere and its path is given back.</summary>

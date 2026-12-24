@@ -1,14 +1,32 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Networking;
 
 namespace MainframeEngine.Tests.Networking;
 
-/// <summary>The interpolation buffer, the blends, and client-side interpolation end to end.</summary>
+/// <summary>The ring of samples, the blends, and client-side interpolation end to end.</summary>
 public sealed class InterpolationTests
 {
+    /// <summary>A ring with a span of its own.</summary>
+    private sealed class Samples
+    {
+        public const int Capacity = 32;
+
+        private readonly InterpolationSample<float>[] _samples = new InterpolationSample<float>[Capacity];
+        private InterpolationRing _ring;
+
+        public int Count => _ring.Count;
+
+        public uint NewestTick => _ring.NewestTick<float>(_samples);
+
+        public void Push(uint tick, float value, uint previousTick) => _ring.Push(_samples, tick, in value, previousTick);
+
+        public bool Sample(in InterpolationTime time, out float from, out float to, out float t) => _ring.Sample(_samples, in time, out from, out to, out t);
+    }
+
     private static InterpolationTime At(double renderTick, uint latest, double maxExtrapolation = 0) => new(renderTick, latest, maxExtrapolation);
 
-    private static float Sample(InterpolationBuffer<float> buffer, in InterpolationTime time)
+    private static float Sample(Samples buffer, in InterpolationTime time)
     {
         Assert.True(buffer.Sample(in time, out var from, out var to, out var t));
         return NetLerp.Lerp(from, to, t);
@@ -17,7 +35,7 @@ public sealed class InterpolationTests
     [Fact]
     public void BlendsBetweenTheBracketingSamples()
     {
-        var buffer = new InterpolationBuffer<float>();
+        var buffer = new Samples();
         Assert.False(buffer.Sample(At(1, 1), out _, out _, out _));
 
         buffer.Push(10, 0f, 10);
@@ -37,7 +55,7 @@ public sealed class InterpolationTests
     public void AMemberThatWasStillHoldsUntilThePreviousSnapshot()
     {
         // Still at 0 from tick 10; the next change arrives with the snapshot of tick 20 (previous snapshot: 19).
-        var buffer = new InterpolationBuffer<float>();
+        var buffer = new Samples();
         buffer.Push(10, 0f, 10);
         buffer.Push(20, 10f, 19);
         Assert.Equal(3, buffer.Count);                    // a hold sample at 19
@@ -48,7 +66,7 @@ public sealed class InterpolationTests
     [Fact]
     public void ExtrapolatesLateDataButOnlyAsFarAsTheClamp()
     {
-        var buffer = new InterpolationBuffer<float>();
+        var buffer = new Samples();
         buffer.Push(10, 0f, 10);
         buffer.Push(11, 1f, 10);
 
@@ -63,19 +81,16 @@ public sealed class InterpolationTests
     [Fact]
     public void KeepsTheNewestSamplesAndIgnoresOldOnes()
     {
-        var buffer = new InterpolationBuffer<float>();
+        var buffer = new Samples();
         for (uint tick = 1; tick <= 40; tick++)
             buffer.Push(tick, tick, tick - 1);
-        Assert.Equal(InterpolationBuffer<float>.Capacity, buffer.Count);
+        Assert.Equal(Samples.Capacity, buffer.Count);
         Assert.Equal(9f, Sample(buffer, At(0, 40))); // the oldest kept
 
         buffer.Push(30, -1f, 29);                     // older than the newest: ignored
         buffer.Push(40, 400f, 39);                    // same tick: replaced
         Assert.Equal(400f, Sample(buffer, At(40, 40)));
         Assert.Equal(219.5f, Sample(buffer, At(39.5, 40)));
-
-        buffer.Clear();
-        Assert.Equal(0, buffer.Count);
     }
 
     [Fact]
@@ -103,91 +118,56 @@ public sealed class InterpolationTests
     [Fact]
     public void ClientsShowInterpolatedMotionDelayedByTheInterpolationDelay()
     {
-        using var net = new NetHarness();
+        using var net = NetHarness.WithTanks();
         var client = net.Join();
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
+        var tank = net.SpawnTank();
         net.Step(3);
-        var copy = client.Find<NetBox>(box.NetworkId)!;
+        var copy = net.Copy(client, tank);
+        var (server, world) = (net.ServerTree.World, client.Tree.World);
 
         // Server: constant velocity along X, recorded at every network tick.
         var samples = new SortedDictionary<uint, float>();
         var checkedFrames = 0;
         for (var frame = 0; frame < 240; frame++)
         {
-            box.NetPosition += new Vector3(0.05f, 0, 0);
+            server.Get<LocalTransform>(tank).Translation.X += 0.05f;
             net.Step();
-            samples.TryAdd(net.Server.Tick, box.Position.X); // captured when the tick advanced
+            samples.TryAdd(net.Server.Tick, X(server, tank)); // captured when the tick advanced
 
             var render = client.Api.RenderTick;
             if (frame < 30 || !TryInterpolate(samples, render, out var expected))
                 continue;
-            Assert.Equal(expected, copy.Position.X, 3);
-            Assert.True(copy.Position.X < box.Position.X, "the client shows the past");
+            Assert.Equal(expected, X(world, copy), 3);
+            Assert.True(X(world, copy) < X(server, tank), "the client shows the past");
             checkedFrames++;
         }
 
         Assert.True(checkedFrames > 150, $"only {checkedFrames} frames had a bracketing pair");
         // About InterpolationDelay (0.1 s = 3 ticks at 30 Hz = 6 frames of 0.05) behind.
-        Assert.InRange(box.Position.X - copy.Position.X, 0.2f, 0.45f);
+        Assert.InRange(X(server, tank) - X(world, copy), 0.2f, 0.45f);
     }
 
     [Fact]
-    public void ExtrapolationStopsAtTheClampWhenSnapshotsStop()
+    public void WhatStandsStillDoesNotDriftAndMotionBeginsNoEarlierThanItDid()
     {
-        using var net = new NetHarness(conditions: NetworkConditions.None);
+        using var net = NetHarness.WithTanks();
         var client = net.Join();
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
+        var tank = net.SpawnTank(5);
         net.Step(3);
-        var copy = client.Find<NetBox>(box.NetworkId)!;
-        for (var frame = 0; frame < 60; frame++)
-        {
-            box.NetPosition += new Vector3(0.05f, 0, 0);
-            net.Step();
-        }
-
-        // Every snapshot is lost from now on, while the box keeps moving on the server.
-        ((SimulatedTransport)net.Server.Bus!.Transport).Conditions = new NetworkConditions { Loss = 1 };
-        var lastReceived = 0f;
-        for (var frame = 0; frame < 60; frame++)
-        {
-            box.NetPosition += new Vector3(0.05f, 0, 0);
-            net.Step();
-            if (frame == 0)
-                lastReceived = box.Position.X - 0.05f; // the last snapshot sent before the loss
-        }
-
-        // 0.25 s of extrapolation at 3 units/s (0.05 per frame) = 0.75 past the newest sample, then it stops.
-        var stoppedAt = copy.Position.X;
-        net.Step(30);
-        Assert.Equal(stoppedAt, copy.Position.X);
-        Assert.InRange(stoppedAt, lastReceived + 0.6f, lastReceived + 0.85f);
-    }
-
-    [Fact]
-    public void StillMembersDoNotDriftAndInterpolationCanBeDisabled()
-    {
-        using var net = new NetHarness();
-        var client = net.Join();
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        box.NetPosition = new Vector3(5, 0, 0);
-        net.Step(3);
-        var copy = client.Find<NetBox>(box.NetworkId)!;
-        Assert.Equal(new Vector3(5, 0, 0), copy.Position); // spawn state applies at once
+        var copy = net.Copy(client, tank);
+        var (server, world) = (net.ServerTree.World, client.Tree.World);
+        Assert.Equal(5, X(world, copy)); // what it is spawned with is there at once
         net.Step(60);
-        Assert.Equal(new Vector3(5, 0, 0), copy.Position);
+        Assert.Equal(5, X(world, copy));
 
-        // Moving after standing still: blends from the hold sample, never moves before the server did.
-        box.NetPosition = new Vector3(6, 0, 0);
+        server.Get<LocalTransform>(tank).Translation.X = 6;
         net.Step(2);
-        Assert.Equal(new Vector3(5, 0, 0), copy.Position); // still in the delayed past
+        Assert.Equal(5, X(world, copy)); // still in the delayed past
         net.Step(30);
-        Assert.Equal(new Vector3(6, 0, 0), copy.Position);
-
-        client.Api.Interpolation = false;
-        box.NetPosition = new Vector3(7, 0, 0);
-        net.Step(3);
-        Assert.Equal(new Vector3(7, 0, 0), copy.Position); // snaps on arrival
+        Assert.Equal(6, X(world, copy));
     }
+
+    private static float X(World world, Entity entity) => world.Read<LocalTransform>(entity).Translation.X;
 
     private static bool TryInterpolate(SortedDictionary<uint, float> samples, double tick, out float value)
     {

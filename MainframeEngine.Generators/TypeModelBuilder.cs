@@ -23,7 +23,6 @@ internal static class TypeModelBuilder
     internal const string SerializedMigrationAttribute = "MainframeEngine.SerializedMigrationAttribute";
     private const string PropertyBagType = "MainframeEngine.Serialization.PropertyBag";
     internal const string ReplicatedAttribute = "MainframeEngine.ReplicatedAttribute";
-    private const string RpcAttribute = "MainframeEngine.RpcAttribute";
     private const string AnimationMethodAttribute = "MainframeEngine.AnimationMethodAttribute";
     private const string TransferableInterface = "MainframeEngine.Networking.INetworkTransferable";
 
@@ -77,7 +76,6 @@ internal static class TypeModelBuilder
         var diagnostics = new List<DiagnosticInfo>();
         var members = OrderedMembers(type);
         var hasAnnotatedMembers = members.Any(m => HasAttribute(m, ExportAttribute) || HasAttribute(m, SignalAttribute)
-                                                   || HasAttribute(m, ReplicatedAttribute) || HasAttribute(m, RpcAttribute)
                                                    || HasAttribute(m, AnimationMethodAttribute));
 
         if (!IsAccessibleFromAssembly(type))
@@ -92,8 +90,6 @@ internal static class TypeModelBuilder
         var exports = new List<ExportModel>();
         var signals = new List<SignalModel>();
         var migrations = new List<MigrationModel>();
-        var replicated = new List<ReplicatedModel>();
-        var rpcs = new List<RpcModel>();
         var animationMethods = new List<AnimationMethodModel>();
         string? group = null;
 
@@ -103,23 +99,10 @@ internal static class TypeModelBuilder
             if (GetAttribute(member, ExportGroupAttribute) is { } groupAttribute)
                 group = groupAttribute.ConstructorArguments.FirstOrDefault().Value as string is { Length: > 0 } g ? g : null;
 
-            // Networking attributes are independent of [Export]: a member may be both saved and replicated.
-            if (GetAttribute(member, ReplicatedAttribute) is { } replicatedAttribute)
-            {
-                if (BuildReplicated(member, replicatedAttribute, diagnostics) is { } model)
-                    replicated.Add(model);
-            }
-
             if (member is IMethodSymbol animated && HasAttribute(animated, AnimationMethodAttribute))
             {
                 if (BuildAnimationMethod(animated, diagnostics) is { } model)
                     animationMethods.Add(model);
-            }
-
-            if (member is IMethodSymbol rpcMethod && GetAttribute(rpcMethod, RpcAttribute) is { } rpcAttribute)
-            {
-                if (BuildRpc(rpcMethod, rpcAttribute, diagnostics) is { } model)
-                    rpcs.Add(model);
             }
 
             if (GetAttribute(member, ExportAttribute) is { } export)
@@ -139,13 +122,6 @@ internal static class TypeModelBuilder
             }
         }
 
-        if (replicated.Count > MaxReplicatedPerType)
-        {
-            diagnostics.Add(new DiagnosticInfo(Diagnostics.TooManyReplicated.Id, LocationInfo.From(type.Locations.FirstOrDefault()),
-                type.Name, replicated.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            replicated.RemoveRange(MaxReplicatedPerType, replicated.Count - MaxReplicatedPerType);
-        }
-
         return new TypeModel(
             FullName: type.ToDisplayString(TypeFormat),
             TypeName: GetAttribute(type, TypeNameAttribute)?.ConstructorArguments.FirstOrDefault().Value as string ?? type.Name,
@@ -161,12 +137,7 @@ internal static class TypeModelBuilder
             Location: LocationInfo.From(type.Locations.FirstOrDefault()),
             Diagnostics: EquatableArray.From(diagnostics))
         {
-            Replicated = EquatableArray.From(replicated),
-            Rpcs = EquatableArray.From(rpcs),
             AnimationMethods = EquatableArray.From(animationMethods),
-            Namespace = type.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : null,
-            IsPublic = IsPublicFromOutside(type),
-            FlatName = FlatName(type),
             Icon = IconName(type),
             IconFamily = GetAttribute(type, EditorIconAttribute) is { } icon
                 ? icon.NamedArguments.FirstOrDefault(a => a.Key == "Family").Value.Value is int family ? family : 0
@@ -373,7 +344,7 @@ internal static class TypeModelBuilder
                 return null;
         }
 
-        var value = NetValue(member.Name, valueType, requireEquatable: true, out var error);
+        var value = NetValue(member.Name, valueType, out var error);
         if (value is null)
         {
             diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidReplicated.Id, location, member.Name, error ?? ""));
@@ -425,62 +396,6 @@ internal static class TypeModelBuilder
         return new AnimationMethodModel(method.Name, EquatableArray.From(parameters));
     }
 
-    private static RpcModel? BuildRpc(IMethodSymbol method, AttributeData attribute, List<DiagnosticInfo> diagnostics)
-    {
-        var location = LocationInfo.From(method.Locations.FirstOrDefault());
-        if (method.IsStatic || !method.ReturnsVoid || method.IsGenericMethod || !IsAccessible(method)
-            || method.MethodKind != MethodKind.Ordinary)
-        {
-            diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidRpc.Id, location, method.Name,
-                "must be a non-static, non-generic public or internal method returning void"));
-            return null;
-        }
-
-        var parameters = new List<NetValueModel>();
-        foreach (var parameter in method.Parameters)
-        {
-            if (parameter.RefKind != RefKind.None || parameter.IsParams)
-            {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidRpc.Id, location, method.Name,
-                    $"parameter '{parameter.Name}' must be passed by value (no ref, out, in or params)"));
-                return null;
-            }
-
-            if (parameter.Name.StartsWith("__mf", System.StringComparison.Ordinal))
-            {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidRpc.Id, location, method.Name,
-                    $"parameter '{parameter.Name}' uses the '__mf' prefix reserved for generated code"));
-                return null;
-            }
-
-            var value = NetValue(parameter.Name, parameter.Type, requireEquatable: false, out var error);
-            if (value is null)
-            {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidRpc.Id, location, method.Name, $"parameter '{parameter.Name}' {error}"));
-                return null;
-            }
-
-            parameters.Add(value);
-        }
-
-        // Enum arguments arrive boxed as the enum's underlying type (RpcMode is a byte).
-        var mode = attribute.ConstructorArguments.FirstOrDefault().Value is System.IConvertible m
-            ? m.ToInt32(System.Globalization.CultureInfo.InvariantCulture)
-            : 1; // RpcMode.Authority
-        var reliable = true;
-        var callLocal = false;
-        foreach (var named in attribute.NamedArguments)
-        {
-            if (named.Key == "Reliable")
-                reliable = named.Value.Value is true;
-            else if (named.Key == "CallLocal")
-                callLocal = named.Value.Value is true;
-        }
-
-        return new RpcModel(method.Name, mode, reliable, callLocal, method.DeclaredAccessibility == Accessibility.Public,
-            EquatableArray.From(parameters));
-    }
-
     private static readonly HashSet<string> BuiltInNetTypes =
     [
         "System.Numerics.Vector2", "System.Numerics.Vector3", "System.Numerics.Vector4", "System.Numerics.Quaternion",
@@ -493,7 +408,7 @@ internal static class TypeModelBuilder
     ];
 
     /// <summary>How the network codec handles <paramref name="type"/>, or null (with <paramref name="error"/>).</summary>
-    internal static NetValueModel? NetValue(string name, ITypeSymbol type, bool requireEquatable, out string? error)
+    internal static NetValueModel? NetValue(string name, ITypeSymbol type, out string? error)
     {
         error = null;
         var display = type.ToDisplayString(TypeFormat);
@@ -516,14 +431,6 @@ internal static class TypeModelBuilder
                 return new NetValueModel(name, display, NetCodecKind.Builtin, null);
         }
 
-        // RPC parameters may be arrays of bytes, ints, floats or strings (bulk payloads; replicated members need cheap equality).
-        if (!requireEquatable && type is IArrayTypeSymbol
-            {
-                Rank: 1, ElementType.SpecialType: SpecialType.System_Byte or SpecialType.System_Int32
-                or SpecialType.System_Single or SpecialType.System_String
-            })
-            return new NetValueModel(name, display, NetCodecKind.Builtin, null);
-
         if (type is INamedTypeSymbol named)
         {
             if (named.TypeKind == Microsoft.CodeAnalysis.TypeKind.Enum && named.EnumUnderlyingType is { } underlying)
@@ -535,7 +442,7 @@ internal static class TypeModelBuilder
             if (named.TypeKind == Microsoft.CodeAnalysis.TypeKind.Struct && !named.IsRefLikeType
                 && named.AllInterfaces.Any(i => i.ToDisplayString() == TransferableInterface))
             {
-                if (requireEquatable && !named.AllInterfaces.Any(i =>
+                if (!named.AllInterfaces.Any(i =>
                         i.OriginalDefinition.ToDisplayString() == "System.IEquatable<T>"
                         && SymbolEqualityComparer.Default.Equals(i.TypeArguments[0], named)))
                 {
@@ -549,30 +456,13 @@ internal static class TypeModelBuilder
         }
 
         error = $"has type '{type.ToDisplayString()}', which the network codec cannot send (bool, integers, float, double, decimal, " +
-                "char, string, enums, Vector2/3/4, Quaternion, Color, Transform3D/2D, PeerId and INetworkTransferable structs; RPC parameters " +
-                "also byte[], int[], float[] and string[])";
+                "char, string, enums, Vector2/3/4, Quaternion, Color, Transform3D/2D, PeerId and INetworkTransferable structs)";
         return null;
     }
 
     internal static bool IsInterpolatable(ITypeSymbol type) =>
         type.SpecialType is SpecialType.System_Single or SpecialType.System_Double
         || InterpolatableTypes.Contains(type.OriginalDefinition.ToDisplayString());
-
-    private static bool IsPublicFromOutside(INamedTypeSymbol type)
-    {
-        for (var t = type; t is not null; t = t.ContainingType)
-            if (t.DeclaredAccessibility != Accessibility.Public)
-                return false;
-        return true;
-    }
-
-    private static string FlatName(INamedTypeSymbol type)
-    {
-        var parts = new List<string>();
-        for (var t = type; t is not null; t = t.ContainingType)
-            parts.Insert(0, t.Name);
-        return string.Join("_", parts);
-    }
 
     internal static MigrationModel? BuildMigration(IMethodSymbol method, AttributeData attribute, List<DiagnosticInfo> diagnostics)
     {

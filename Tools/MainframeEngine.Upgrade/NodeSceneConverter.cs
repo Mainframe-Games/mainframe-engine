@@ -254,24 +254,37 @@ public static class NodeSceneConverter
             }),
             "Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "ProcessMode");
         Add<AudioPlayer3D>(
-            static (to, node) => to.Entity(new AudioEmitter3D(Handle(node.Stream))
+            static (to, node) =>
             {
-                Bus = node.Bus,
-                Playing = node.Autoplay,
-                Loop = node.Loop,
-                VolumeDb = node.VolumeDb,
-                PitchScale = node.PitchScale,
-                Priority = node.Priority,
-                AttenuationModel = node.AttenuationModel,
-                UnitSize = node.UnitSize,
-                MaxDistance = node.MaxDistance,
-                RolloffFactor = node.RolloffFactor,
-                LowPassAtMaxDistance = node.LowPassAtMaxDistance,
-                PanningStrength = node.PanningStrength,
-                DopplerTracking = node.DopplerTracking,
-                PlaysWhilePaused = PlaysWhilePaused(to, node),
-            }),
-            [.. s_sound, "AttenuationModel", "UnitSize", "RolloffFactor", "LowPassAtMaxDistance", "DopplerTracking"]);
+                if (node.AttenuationModel == AttenuationKind.Custom)
+                    to.Problem("fades by a curve of its own (CustomAttenuationCurve), which sounds of entities do not; choose another AttenuationModel");
+                to.Entity(new AudioEmitter3D(Handle(node.Stream))
+                {
+                    Bus = node.Bus,
+                    Playing = node.Autoplay,
+                    Loop = node.Loop,
+                    VolumeDb = node.VolumeDb,
+                    PitchScale = node.PitchScale,
+                    Priority = node.Priority,
+                    AttenuationModel = node.AttenuationModel switch
+                    {
+                        AttenuationKind.Disabled => AttenuationModel.Disabled,
+                        AttenuationKind.Inverse => AttenuationModel.Inverse,
+                        AttenuationKind.InverseSquare => AttenuationModel.InverseSquare,
+                        AttenuationKind.Logarithmic => AttenuationModel.Logarithmic,
+                        AttenuationKind.Exponential => AttenuationModel.Exponential,
+                        _ => AttenuationModel.Linear,
+                    },
+                    UnitSize = node.UnitSize,
+                    MaxDistance = node.MaxDistance,
+                    RolloffFactor = node.RolloffFactor,
+                    LowPassAtMaxDistance = node.LowPassAtMaxDistance,
+                    PanningStrength = node.PanningStrength,
+                    DopplerTracking = node.DopplerTracking,
+                    PlaysWhilePaused = PlaysWhilePaused(to, node),
+                });
+            },
+            [.. s_sound, "AttenuationModel", "CustomAttenuationCurve", "UnitSize", "RolloffFactor", "LowPassAtMaxDistance", "DopplerTracking"]);
         Add<AudioPlayer2D>(
             static (to, node) => to.Entity(new AudioEmitter2D(Handle(node.Stream))
             {

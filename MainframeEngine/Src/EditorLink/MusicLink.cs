@@ -1,11 +1,12 @@
 using System.Globalization;
 using MainframeEngine.Audio.Music;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.EditorLink;
 
 /// <summary>
-/// The game side of the editor link's adaptive music (protocol 6, <see cref="GameSession"/>): applies the music commands
-/// to the tree's <see cref="AdaptiveMusicPlayer"/>s and, while the editor watches, reports the playing instances
+/// The game side of the editor link's adaptive music (protocol 8, <see cref="GameSession"/>): applies the music commands
+/// to the <see cref="MusicPlayer"/>s of the tree's world and, while the editor watches, reports the playing instances
 /// (<see cref="EditorLinkMessageType.Music"/>) at most every <see cref="ReportInterval"/> and only when something it shows
 /// changed. <see cref="EditorCommandKind.ReloadMusic"/> reads a new bake on a worker, then switches every player of that
 /// music at its next pass (its next bar 1): the section starts again at its downbeat in the new bake, with the parameters'
@@ -41,7 +42,7 @@ internal sealed class MusicLink(SceneTree tree)
                 Watching = false;
                 return true;
             case EditorCommandKind.SetMusicParameter:
-                if (Split(command.Argument, 3) is [var path, var name, var value] && Find(path) is { } player)
+                if (Split(command.Argument, 3) is [var entity, var name, var value] && Find(entity) is { } player)
                 {
                     if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
                         player.SetParameter(name, number);
@@ -51,11 +52,11 @@ internal sealed class MusicLink(SceneTree tree)
 
                 return true;
             case EditorCommandKind.TriggerMusicStinger:
-                if (Split(command.Argument, 2) is [var stingerPath, var stinger] && Find(stingerPath) is { } stung)
+                if (Split(command.Argument, 2) is [var stingerPlayer, var stinger] && Find(stingerPlayer) is { } stung)
                     stung.TriggerStinger(stinger);
                 return true;
             case EditorCommandKind.GoToMusicSection:
-                if (Split(command.Argument, 2) is [var sectionPath, var section] && Find(sectionPath) is { } moved)
+                if (Split(command.Argument, 2) is [var sectionPlayer, var section] && Find(sectionPlayer) is { } moved)
                     moved.GoToSection(section);
                 return true;
             case EditorCommandKind.ReloadMusic:
@@ -83,18 +84,18 @@ internal sealed class MusicLink(SceneTree tree)
             return;
         _mustReport = false;
         _reportedHash = hash;
-        link.ReportMusic(Snapshot(server));
+        link.ReportMusic(Snapshot(tree.World, server));
     }
 
-    /// <summary>What the editor is shown of every playing player (at most <see cref="EditorLinkProtocol.MaxMusicInstances"/>).</summary>
-    internal static EditorLinkMusicInstance[] Snapshot(AudioServer? server)
+    /// <summary>What the editor is shown of the music of every entity (at most <see cref="EditorLinkProtocol.MaxMusicInstances"/>).</summary>
+    internal static EditorLinkMusicInstance[] Snapshot(World world, AudioServer? server)
     {
         if (server is null)
             return [];
         var list = new List<EditorLinkMusicInstance>(server.MusicInstances.Count);
         foreach (var instance in server.MusicInstances)
         {
-            if (instance.Player is not { IsInsideTree: true } player || instance.Director is not { } director || list.Count == EditorLinkProtocol.MaxMusicInstances)
+            if (!world.IsAlive(instance.Player) || instance.Director is not { } director || list.Count == EditorLinkProtocol.MaxMusicInstances)
                 continue;
             var plan = director.Plan;
             var position = instance.GetPosition();
@@ -107,7 +108,8 @@ internal sealed class MusicLink(SceneTree tree)
             var music = instance.Music!;
             list.Add(new EditorLinkMusicInstance
             {
-                NodePath = player.GetPath().ToString(),
+                Player = instance.Player,
+                Name = WorldInspector.NameOf(world, instance.Player),
                 Music = music.Uid ?? music.Manifest.Uid,
                 Song = music.Manifest.Song ?? "",
                 Section = position.Section ?? "",
@@ -132,7 +134,7 @@ internal sealed class MusicLink(SceneTree tree)
             return 0;
         foreach (var instance in server.MusicInstances)
         {
-            if (instance.Player is not { IsInsideTree: true } || instance.Director is not { } director)
+            if (instance.Player == default || instance.Director is not { } director)
                 continue;
             var position = instance.GetPosition();
             hash.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(instance));
@@ -150,11 +152,12 @@ internal sealed class MusicLink(SceneTree tree)
         return hash.ToHashCode();
     }
 
-    private AdaptiveMusicPlayer? Find(string path)
+    private AdaptiveMusicInstance? Find(string entity)
     {
-        if (tree.Root.GetNodeOrNull(path) is AdaptiveMusicPlayer player)
-            return player;
-        Log.Warning($"[EditorLink] No AdaptiveMusicPlayer at '{path}'; the music command is ignored.");
+        if (ulong.TryParse(entity, NumberStyles.None, CultureInfo.InvariantCulture, out var bits) &&
+            tree.World.MusicPlayers.Of(Entity.FromBits(bits)) is { } music)
+            return music;
+        Log.Warning($"[EditorLink] No MusicPlayer at the entity '{entity}'; the music command is ignored.");
         return null;
     }
 
@@ -171,8 +174,16 @@ internal sealed class MusicLink(SceneTree tree)
         var fields = (argument ?? "").Split(EditorLinkProtocol.MusicArgumentSeparator);
         var uid = fields[0];
         var projectFolder = fields.Length > 1 ? fields[1] : "";
-        var players = new List<AdaptiveMusicPlayer>();
-        Collect(tree.Root, uid, players);
+        var players = new List<AdaptiveMusicInstance>();
+        foreach (var chunk in tree.World.Query<MusicPlayer>())
+        {
+            foreach (var entity in chunk.Entities)
+            {
+                if (tree.World.MusicPlayers.Of(entity) is { } player && Plays(player, uid))
+                    players.Add(player);
+            }
+        }
+
         if (players.Count == 0)
             return; // nothing plays that music here
         var relative = AssetDatabase.Current.GetPath(uid) ?? players[0].Music!.ResourcePath;
@@ -193,13 +204,8 @@ internal sealed class MusicLink(SceneTree tree)
         _reloads.Add(reload);
     }
 
-    private static void Collect(Node node, string uid, List<AdaptiveMusicPlayer> into)
-    {
-        if (node is AdaptiveMusicPlayer { Music: { } music } player && (music.Uid ?? music.Manifest.Uid) == uid)
-            into.Add(player);
-        foreach (var child in node.Children)
-            Collect(child, uid, into);
-    }
+    private static bool Plays(AdaptiveMusicInstance player, string uid) =>
+        player.Player != default && player.Music is { } music && (music.Uid ?? music.Manifest.Uid) == uid;
 
     private void UpdateReloads()
     {
@@ -219,15 +225,15 @@ internal sealed class MusicLink(SceneTree tree)
             for (var p = reload.Players.Count - 1; p >= 0; p--)
             {
                 var player = reload.Players[p];
-                if (!player.IsInsideTree || player.Music is not { } current || (current.Uid ?? current.Manifest.Uid) != reload.Uid)
+                if (!Plays(player, reload.Uid))
                 {
-                    reload.Drop(p); // left the tree, or plays something else now
+                    reload.Drop(p); // its entity is gone, or plays something else now
                     continue;
                 }
 
                 if (player.Playing && !reload.AtBoundary(p))
                     continue; // waits for its next pass
-                Swap(player, music);
+                tree.World.MusicPlayers.Swap(player.Player, music);
                 reload.Drop(p);
             }
 
@@ -239,38 +245,13 @@ internal sealed class MusicLink(SceneTree tree)
         }
     }
 
-    // The new bake, the parameters' values kept, from the downbeat of the section that played (else the start).
-    internal static void Swap(AdaptiveMusicPlayer player, AdaptiveMusic music)
-    {
-        var playing = player.Playing;
-        var section = player.CurrentSection;
-        var values = new List<(string, float)>();
-        if (player.Instance?.Director is { } old)
-        {
-            for (var i = 0; i < old.Parameters.Count; i++)
-                values.Add((old.Parameters.NameOf(i), old.Parameters.GetTarget(i)));
-        }
-
-        player.Music = music;
-        foreach (var (name, value) in values)
-        {
-            if (player.GetParameterIndex(name) >= 0)
-                player.SetParameterImmediate(name, value);
-        }
-
-        if (!playing)
-            return;
-        var index = section is null ? -1 : music.Plan.FindSection(section);
-        player.Play(index >= 0 && music.Plan.Sections[index].Kind == MusicSectionKind.Section ? section : null);
-    }
-
     // One bake loading for the players of its music; each player switches at its next bar 1 (a pass start).
     private sealed class Reload
     {
         private readonly List<bool> _boundary = [];
         private readonly List<Action<int>> _handlers = [];
 
-        public Reload(string uid, List<AdaptiveMusicPlayer> players, Task<AdaptiveMusic> load)
+        public Reload(string uid, List<AdaptiveMusicInstance> players, Task<AdaptiveMusic> load)
         {
             Uid = uid;
             Players = players;
@@ -290,7 +271,7 @@ internal sealed class MusicLink(SceneTree tree)
 
         public string Uid { get; }
 
-        public List<AdaptiveMusicPlayer> Players { get; }
+        public List<AdaptiveMusicInstance> Players { get; }
 
         public Task<AdaptiveMusic> Load { get; }
 

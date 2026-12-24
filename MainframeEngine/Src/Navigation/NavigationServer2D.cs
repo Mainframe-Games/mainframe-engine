@@ -1,11 +1,11 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// The 2D navigation server (Godot's <c>NavigationServer2D</c>): one <see cref="NavigationMap2D"/> per
+/// The 2D navigation server: one <see cref="NavigationMap2D"/> per
 /// <see cref="World2D"/>. Registered by the engine right after <see cref="PhysicsServer2D"/> (so its fixed step runs after
 /// the physics step) and by <see cref="HeadlessHost"/>; unit tests get one from <see cref="For"/>. Maps sync after every
 /// fixed step, or in <see cref="Process"/> on frames without one (edit mode, a paused tree); <see cref="Process"/> also
-/// debug-draws. After each fixed step's sync it runs avoidance (G3.7) per map. Navigation never calls Box2D: bakes read collision through <see cref="PhysicsDirectSpaceState2D"/>.
+/// debug-draws. After each fixed step's sync it runs avoidance (G3.7) per map. Navigation never calls Box2D.
 /// </summary>
 public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
 {
@@ -37,12 +37,6 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
         get => _workers.WorkerCount;
         set => _workers.WorkerCount = value;
     }
-
-    /// <summary>
-    /// G3.10: whether agents whose <see cref="NavigationAgent2D.PathMode"/> is <see cref="NavigationPathMode.ProjectDefault"/>
-    /// path asynchronously (<c>project.mfproj</c>'s <c>navigation.asyncAgents</c>; default off).
-    /// </summary>
-    public bool AsyncAgentsByDefault { get; set; }
 
     /// <summary>The tree whose ECS world's agents this server moves; the tree sets it once it has a world.</summary>
     internal SceneTree? Tree { get; set; }
@@ -91,13 +85,11 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
         return map;
     }
 
-    /// <summary>The map of <paramref name="node"/>'s viewport (which also becomes the map's debug-draw viewport).</summary>
-    internal NavigationMap2D MapOf(Node node)
+    /// <summary>The map of the tree's root, which the entities are on. The debug draw of the map writes there.</summary>
+    private NavigationMap2D RootMap(SceneTree tree)
     {
-        var viewport = node.GetViewport() ?? throw new InvalidOperationException($"'{node.Name}' is not inside a viewport.");
-        var map = GetMap(viewport.World2D);
-        if (map.Viewport is null || !map.Viewport.IsInsideTree)
-            map.Viewport = viewport;
+        var map = GetMap(tree.Root.World2D);
+        map.Viewport = tree.Root;
         return map;
     }
 
@@ -105,20 +97,18 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
     {
         SyncMaps();
         _syncedThisFrame = true;
-        // Entities have no viewport: they are on the map of the tree's root, with its nodes.
+        // Entities have no viewport: they are on the map of the tree's root.
         var entities = Tree?.WorldOrNull;
         if (entities is not null && _pathAgents.HasAgents(entities))
-            _pathAgents.Step(entities, MapOf(Tree!.Root));
-        // G3.7: avoidance after every map synced (an agent's signal handler may move its body or set a new target).
-        var entityMap = entities is not null && AvoidanceSimulation2D.IsIn(entities) ? MapOf(Tree!.Root) : null;
-        for (var i = 0; i < _mapList.Count; i++)
-            _mapList[i].StepAvoidance(delta, ReferenceEquals(_mapList[i], entityMap) ? entities : null);
+            _pathAgents.Step(entities, RootMap(Tree!));
+        if (entities is not null && AvoidanceSimulation2D.IsIn(entities))
+            RootMap(Tree!).StepAvoidance(delta, entities);
     }
 
     private void SyncMaps()
     {
         var world = Tree?.WorldOrNull;
-        var entityMap = _walkable.IsIn(world) ? MapOf(Tree!.Root) : null;
+        var entityMap = _walkable.IsIn(world) ? RootMap(Tree!) : null;
         for (var i = 0; i < _mapList.Count; i++)
         {
             _mapList[i].Entities = ReferenceEquals(_mapList[i], entityMap) ? _walkable : null;
@@ -149,11 +139,11 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
             var map = _mapList[i];
             if (map.Viewport is not { IsInsideTree: true } viewport)
                 continue;
-            if (DebugDrawEnabled || NavigationDebugDraw.HasDebugAgents(map))
+            if (DebugDrawEnabled)
             {
                 using var scope = NavigationMarkers.DebugDraw.Auto();
-                NavigationDebugDraw.Draw(map, viewport, DebugDrawEnabled);
-                if (DebugDrawEnabled && ReferenceEquals(viewport, Tree?.Root) && Tree.WorldOrNull is { } entities)
+                NavigationDebugDraw.Draw(map, viewport);
+                if (ReferenceEquals(viewport, Tree?.Root) && Tree.WorldOrNull is { } entities)
                     NavigationDebugDraw.DrawEntities(entities, this, viewport.DebugLines);
             }
         }

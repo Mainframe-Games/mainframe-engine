@@ -12,7 +12,7 @@ internal record struct IkRequest
 }
 
 /// <summary>
-/// Three bones of a skeleton that reach for a goal by <see cref="TwoBoneIk"/>: what <see cref="TwoBoneIk3D"/> and <see cref="Ecs.BoneIk"/> share. It keeps the rotations it
+/// Three bones of a skeleton that reach for a goal by <see cref="TwoBoneIk"/>, for an <see cref="Ecs.BoneIk"/>. It keeps the rotations it
 /// was given, so that a pose nobody has written since the last solve is solved from those, and not from its own result.
 /// </summary>
 internal sealed class BoneChain

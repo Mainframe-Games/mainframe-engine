@@ -20,13 +20,14 @@ ITransport server = EnetTransport.Listen(7777, 8);
 if (SteamSocketsTransport.TryListen(0, 8, out var steam))
     server = new MultiServerTransport(steam, server);
 mp.StartServer(server);
-var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), NetworkAddress.Enet(NetworkNode.LocalIp, 7777));
+var localIp = NetworkUtils.TryGetPrimaryLocalIPv4(out var address) ? address.ToString() : "127.0.0.1";
+var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), NetworkAddress.Enet(localIp, 7777));
 await SteamLobby.CreateLobbyAsync("QA", 8, connectAddress: connect);
 SteamOverlay.InviteFriendToGame(connect);
 ```
 
 and joins from `SteamLobby.OnLobbyJoined` (`mp.TryConnect(lobby.ConnectAddress)`), plus something that sends a reliable
-RPC and something replicated every tick (a moving `[Replicated]` node is enough).
+message and something replicated every tick (a moving entity with a `Networked` is enough).
 
 ## Steps
 
@@ -36,11 +37,11 @@ RPC and something replicated every tick (a moving `[Replicated]` node is enough)
    steam:<A's id>`, `Steam relay client connecting to <A's id>`, then `joined the server as …`. On A:
    `Steam peer connected …` with B's SteamID and `client connected`. Not `enet:` (that would mean the Steam attempt
    failed; look for `cannot use 'steam:…'`).
-3. **Reliable traffic.** Trigger the reliable RPC both ways several times: every call arrives once, in order.
+3. **Reliable traffic.** Send the reliable message both ways several times: each arrives once, in order.
 4. **Unreliable traffic.** Watch the replicated node on B for 30 s: it moves smoothly; the network panel of the dev
    overlay (F12) shows snapshots applied and bytes per second on both sides.
 5. **Bad network.** On B call `SteamSocketsTransport.SimulateNetworkConditions(150, 10)` (from a debug key or console):
-   movement stays smooth behind the interpolation delay, RPCs still arrive (later). Set it back to `(0, 0)`.
+   movement stays smooth behind the interpolation delay, messages still arrive (later). Set it back to `(0, 0)`.
 6. **Kick.** On A, `mp.Kick(peerOfB)`: B logs a disconnect with `Kicked` and frees the host's nodes.
 7. **Leave.** Join again (new peer id on A), then quit B normally: A logs `Steam peer disconnected …: Shutdown`.
 8. **Host quits.** Join again, then quit A: B logs `Shutdown` and goes offline.

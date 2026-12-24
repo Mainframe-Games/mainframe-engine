@@ -151,42 +151,9 @@ public class AnimationBenchmarks
         _entities.World.PropagateTransforms();
     }
 
-    private SceneTree _legs = null!;
-    private Node3D[] _targets = null!;
-    private int _legsFrame;
-
-    [GlobalSetup(Target = nameof(LegIk1k))]
-    public void SetupLegs()
-    {
-        _legs = new SceneTree(new ServerRegistry());
-        _targets = new Node3D[1000];
-        for (var i = 0; i < _targets.Length / 2; i++)
-        {
-            var root = new Node3D { Name = $"C{i}", Position = new Vector3(i % 25, 0, i / 25) };
-            var skeleton = ProceduralLocomotionBenchmarks.Humanoid();
-            root.AddChild(skeleton);
-            for (var s = 0; s < 2; s++)
-            {
-                var side = s == 0 ? "Left" : "Right";
-                root.AddChild(_targets[i * 2 + s] = new Node3D { Name = side + "Target" });
-                skeleton.AddChild(new TwoBoneIk3D
-                {
-                    Name = side + "Ik",
-                    RootBone = $"mixamorig:{side}UpLeg",
-                    MiddleBone = $"mixamorig:{side}Leg",
-                    EndBone = $"mixamorig:{side}Foot",
-                    Target = $"../../{side}Target",
-                });
-            }
-
-            _legs.Root.AddChild(root);
-        }
-
-        LegIk1k();
-    }
-
     private World _entityLegs = null!;
     private Entity[] _goals = null!;
+    private int _legsFrame;
 
     [GlobalSetup(Target = nameof(EntityLegIk1k))]
     public void SetupEntityLegs()
@@ -210,7 +177,7 @@ public class AnimationBenchmarks
         EntityLegIk1k();
     }
 
-    /// <summary>The same legs as entities (#377), whose goals are attached to the character.</summary>
+    /// <summary>One frame of 500 characters whose two feet follow goals attached to them (#368, #377): 1 000 chains solved, and every bone's matrix.</summary>
     [Benchmark]
     public void EntityLegIk1k()
     {
@@ -218,15 +185,5 @@ public class AnimationBenchmarks
         for (var i = 0; i < _goals.Length; i++)
             _entityLegs.Get<LocalTransform>(_goals[i]).Translation = new Vector3((i & 1) == 0 ? 0.1f : -0.1f, height, 0.1f);
         _entityLegs.PropagateTransforms();
-    }
-
-    /// <summary>One frame of 500 characters whose two feet follow targets (#368): 1 000 chains solved, and every bone's matrix.</summary>
-    [Benchmark]
-    public void LegIk1k()
-    {
-        var height = 0.2f + 0.1f * MathF.Sin(_legsFrame++ * 0.1f);
-        for (var i = 0; i < _targets.Length; i++)
-            _targets[i].Position = new Vector3((i & 1) == 0 ? 0.1f : -0.1f, height, 0.1f);
-        _legs.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 });
     }
 }

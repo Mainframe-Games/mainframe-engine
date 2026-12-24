@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Navigation;
 
-/// <summary>#369: entities with an <see cref="AvoidanceAgent2D"/> avoid each other, nodes and obstacles, the same on any number of workers.</summary>
+/// <summary>#369: entities with an <see cref="AvoidanceAgent2D"/> avoid each other and obstacles, the same on any number of workers.</summary>
 public sealed class EntityAvoidanceTests
 {
     private const float Speed = 100f;
@@ -46,31 +46,12 @@ public sealed class EntityAvoidanceTests
     }
 
     [Fact]
-    public void AnEntityAndANodeMakeWayForEachOther()
+    public void AnOutlineAndADiscAreGoneRound()
     {
         using var h = new NavigationHarness(physics: false);
         EntityWalkSystems.AddSystems(h.Tree.Schedules);
-        var node = h.AddAvoider(new Vector2(0, 0), new Vector2(400, 0));
-        var entity = Walker(h.Tree, new Vector2(400, 0), Vector2.Zero);
-        float closest = float.PositiveInfinity, nodeSwerve = 0f, entitySwerve = 0f;
-        for (var i = 0; i < 600; i++)
-        {
-            h.Run(1);
-            closest = MathF.Min(closest, Vector2.Distance(node.GlobalPosition, At(h.Tree, entity)));
-            nodeSwerve = MathF.Max(nodeSwerve, MathF.Abs(node.GlobalPosition.Y));
-            entitySwerve = MathF.Max(entitySwerve, MathF.Abs(At(h.Tree, entity).Y));
-        }
-
-        Assert.True(closest >= 19.5f, $"closest {closest}");
-        Assert.True(nodeSwerve > 1f && entitySwerve > 1f, $"swerved {nodeSwerve} and {entitySwerve}");
-    }
-
-    [Fact]
-    public void ObstaclesOfBothKindsAreGoneRound()
-    {
-        using var h = new NavigationHarness(physics: false);
-        EntityWalkSystems.AddSystems(h.Tree.Schedules);
-        h.Add(new NavigationObstacle2D { Position = new Vector2(200, 22), Vertices = [new(-20, -20), new(20, -20), new(20, 20), new(-20, 20)] });
+        var square = new NavigationPolygon { Outlines = [[new(-20, -20), new(20, -20), new(20, 20), new(-20, 20)]] };
+        h.World.Spawn(new LocalTransform2D(new Vector2(200, 22)), new AvoidanceObstacle2D { Outline = ResourceHandle.Of(square) });
         h.Tree.World.Spawn(new LocalTransform2D(new Vector2(400, 5)), new AvoidanceObstacle2D(30f));
         var walker = Walker(h.Tree, Vector2.Zero, new Vector2(600, 0));
         var closest = float.PositiveInfinity;

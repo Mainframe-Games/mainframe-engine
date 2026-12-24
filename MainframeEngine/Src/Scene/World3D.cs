@@ -37,7 +37,7 @@ public sealed class World3D
     /// <summary>The physics space simulating this world, created by the <see cref="PhysicsServer3D"/> for its first body.</summary>
     public PhysicsSpace3D? PhysicsSpace { get; internal set; }
 
-    /// <summary>The 3D navigation map of this world (G3.11), created by the <see cref="NavigationServer3D"/> for its first region or agent.</summary>
+    /// <summary>The 3D navigation map of this world (G3.11), created by the <see cref="NavigationServer3D"/> for its first entity.</summary>
     public NavigationMap3D? NavigationMap { get; internal set; }
 
     /// <summary>
@@ -356,6 +356,6 @@ public sealed class World2D
     /// <summary>The physics space simulating this world, created by the <see cref="PhysicsServer2D"/> for its first body.</summary>
     public PhysicsSpace2D? PhysicsSpace { get; internal set; }
 
-    /// <summary>The navigation map of this world, created by the <see cref="NavigationServer2D"/> for its first region or agent.</summary>
+    /// <summary>The navigation map of this world, created by the <see cref="NavigationServer2D"/> for its first entity.</summary>
     public NavigationMap2D? NavigationMap { get; internal set; }
 }

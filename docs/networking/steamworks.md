@@ -249,7 +249,8 @@ ITransport server = EnetTransport.Listen(7777, 8);
 if (SteamSocketsTransport.TryListen(virtualPort: 0, maxPeers: 8, out var steam))
     server = new MultiServerTransport(steam, server);
 mp.StartServer(server);
-var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), NetworkAddress.Enet(NetworkNode.LocalIp, 7777));
+var localIp = NetworkUtils.TryGetPrimaryLocalIPv4(out var address) ? address.ToString() : "127.0.0.1";
+var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), NetworkAddress.Enet(localIp, 7777));
 var lobby = await SteamLobby.CreateLobbyAsync("My game", 8, connectAddress: connect);
 
 // Member (after JoinLobbyAsync or an accepted invite, SteamLobby.OnLobbyJoined)

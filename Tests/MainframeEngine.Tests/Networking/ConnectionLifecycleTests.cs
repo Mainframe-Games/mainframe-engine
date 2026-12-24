@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 using MainframeEngine.Networking;
 
 namespace MainframeEngine.Tests.Networking;
@@ -6,18 +7,39 @@ namespace MainframeEngine.Tests.Networking;
 public sealed class ConnectionLifecycleTests
 {
     [Fact]
-    public void ALeavingClientsNodesAreDespawnedForEveryoneElse()
+    public void ClientsCompleteTheHandshakeAndGetPeerIds()
+    {
+        using var net = new NetHarness();
+        var joined = new List<PeerId>();
+        net.Server.PeerJoined += joined.Add;
+        var connected = 0;
+
+        var a = net.AddClient(api => api.ConnectedToServer += () => connected++);
+        var b = net.AddClient(api => api.ConnectedToServer += () => connected++);
+        Assert.False(a.Api.IsConnected);
+        Assert.Equal(MultiplayerApi.UnassignedPeerId, a.Api.LocalPeerId);
+        net.StepUntil(() => a.Api.IsConnected && b.Api.IsConnected);
+
+        Assert.Equal(2, connected);
+        Assert.Equal([a.Api.LocalPeerId, b.Api.LocalPeerId], joined);
+        Assert.NotEqual(a.Api.LocalPeerId, b.Api.LocalPeerId);
+        Assert.NotEqual(MultiplayerApi.ServerPeerId, a.Api.LocalPeerId);
+        Assert.Equal(joined, net.Server.ConnectedPeers.ToArray());
+        Assert.True(net.Server.IsServer);
+        Assert.True(a.Api.IsClient);
+        Assert.False(a.Api.IsServer);
+        Assert.Equal(MultiplayerApi.DefaultTickRate, a.Api.ServerTickRate);
+        Assert.Equal(net.Server.ReplicationFingerprint, a.Api.ReplicationFingerprint);
+    }
+
+    [Fact]
+    public void TheServerIsToldWhoLeftAndWhy()
     {
         using var net = new NetHarness();
         var leaving = net.Join();
         var staying = net.Join();
         var left = new List<(PeerId, DisconnectReason)>();
         net.Server.PeerLeft += (peer, reason) => left.Add((peer, reason));
-
-        var owned = net.Server.Spawn<NetPlayer>(NetHarness.PlayerScene, authority: leaving.Api.LocalPeerId);
-        var shared = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        net.Step(3);
-        var ownedCopy = staying.Find<NetPlayer>(owned.NetworkId)!;
         var leavingId = leaving.Api.LocalPeerId;
 
         leaving.Api.Stop();
@@ -26,51 +48,49 @@ public sealed class ConnectionLifecycleTests
 
         Assert.Equal((leavingId, DisconnectReason.Shutdown), Assert.Single(left));
         Assert.Equal([staying.Api.LocalPeerId], net.Server.ConnectedPeers.ToArray());
-        Assert.True(owned.IsFreed);
-        Assert.True(ownedCopy.IsFreed);
-        Assert.NotNull(staying.Api.FindNode(shared.NetworkId));
         Assert.False(net.Server.GetPeerStats(leavingId, out _));
-
-        // The client that left freed everything the server had spawned there.
-        Assert.Empty(leaving.Tree.CurrentScene!.Children);
     }
 
     [Fact]
-    public void OwnedNodesCanBeHandedBackToTheServerInstead()
+    public void BandwidthStatsAreReported()
     {
-        using var net = new NetHarness(configure: api => api.DespawnOwnedOnDisconnect = false);
-        var leaving = net.Join();
-        var staying = net.Join();
-        var owned = net.Server.Spawn<NetPlayer>(NetHarness.PlayerScene, authority: leaving.Api.LocalPeerId);
-        net.Step(3);
-
-        leaving.Api.Stop();
-        net.Step(3);
-        Assert.False(owned.IsFreed);
-        Assert.True(owned.IsNetworkAuthority);
-        Assert.Equal(MultiplayerApi.ServerPeerId, staying.Find<NetPlayer>(owned.NetworkId)!.NetworkAuthority);
-    }
-
-    [Fact]
-    public void ClientsSeeTheServerShutDownAndFreeReplicatedNodes()
-    {
-        using var net = new NetHarness();
+        using var net = NetHarness.WithTanks();
         var client = net.Join();
-        var reasons = new List<DisconnectReason>();
-        client.Api.Disconnected += reasons.Add;
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        net.Step(3);
-        var copy = client.Find<NetBox>(box.NetworkId)!;
+        var tanks = Enumerable.Range(0, 10).Select(_ => net.SpawnTank()).ToArray();
+        for (var frame = 0; frame < 120; frame++)
+        {
+            foreach (var tank in tanks)
+                net.ServerTree.World.Get<LocalTransform>(tank).Translation.X += 0.01f;
+            net.Step();
+        }
 
-        net.Server.Stop();
-        Assert.False(box.IsFreed);          // the server keeps its nodes…
-        Assert.False(box.IsNetworked);      // …as plain nodes
-        net.Step(2);
+        var server = net.Server.Stats;
+        var clientStats = client.Api.Stats;
+        Assert.True(server.BytesSent > 0);
+        Assert.True(server.SendBytesPerSecond > 0);
+        Assert.True(clientStats.ReceiveBytesPerSecond > 0);
+        Assert.True(clientStats.SendBytesPerSecond > 0); // acks
+        Assert.InRange(server.Snapshots, 55, 65); // ~30 Hz for 2 s
+        Assert.Equal((20, 20), (server.NetworkedEntities, clientStats.NetworkedEntities));
+        Assert.Equal(10, clientStats.Spawns);
+        Assert.True(net.Server.GetPeerStats(client.Api.LocalPeerId, out var peer));
+        Assert.True(peer.Ready);
+        Assert.True(peer.BytesSent > server.LastSnapshotBytes);
+        Assert.True(peer.SnapshotsSent > 0);
+        Assert.True(peer.RoundTripTime > 0);
+        Assert.False(net.Server.GetPeerStats(new PeerId(999), out _));
+    }
 
-        Assert.Equal([DisconnectReason.Shutdown], reasons);
-        Assert.Equal(MultiplayerMode.Offline, client.Api.Mode);
-        Assert.True(copy.IsFreed);
-        Assert.Equal(0, client.Api.Stats.NetworkedNodes);
+    [Fact]
+    public void TickRateIsConfigurable()
+    {
+        using var net = new NetHarness(configure: api => api.TickRate = 10);
+        var client = net.Join();
+        var start = net.Server.Stats.Snapshots;
+        net.Step(60);
+        Assert.InRange(net.Server.Stats.Snapshots - start, 9, 11);
+        Assert.Equal(10, client.Api.ServerTickRate);
+        Assert.Throws<ArgumentOutOfRangeException>(() => net.Server.TickRate = 0);
     }
 
     [Fact]
@@ -110,27 +130,6 @@ public sealed class ConnectionLifecycleTests
     }
 
     [Fact]
-    public void AMismatchedReplicationFingerprintIsRefusedInTheHandshake()
-    {
-        using var net = new NetHarness();
-        var joined = 0;
-        net.Server.PeerJoined += _ => joined++;
-        var reasons = new List<DisconnectReason>();
-        // Same messages, but one more spawnable scene: spawn indices would disagree.
-        var client = net.AddClient(api =>
-        {
-            api.RegisterScene(PackedScene.Pack(new Node { Name = "Extra" }), "scn_00000000beef");
-            api.Disconnected += reasons.Add;
-        });
-        Assert.NotEqual(net.Server.ReplicationFingerprint, client.Api.ReplicationFingerprint);
-        net.Step(5);
-
-        Assert.Equal([DisconnectReason.ProtocolMismatch], reasons);
-        Assert.Equal(0, joined);
-        Assert.Empty(net.Server.ConnectedPeers.ToArray());
-    }
-
-    [Fact]
     public void ConnectionsThatNeverSayHelloTimeOut()
     {
         using var net = new NetHarness(configure: api => api.HandshakeTimeout = 0.5f);
@@ -165,23 +164,6 @@ public sealed class ConnectionLifecycleTests
         net.Step(90);
         Assert.Equal((frozen.Api.LocalPeerId, DisconnectReason.Timeout), Assert.Single(left));
         Assert.Equal([alive.Api.LocalPeerId], net.Server.ConnectedPeers.ToArray());
-    }
-
-    [Fact]
-    public void ClientsTimeOutWhenTheServerGoesSilent()
-    {
-        using var net = new NetHarness(conditions: NetworkConditions.None, configure: api => api.PeerTimeout = 1f);
-        var client = net.Join();
-        var reasons = new List<DisconnectReason>();
-        client.Api.Disconnected += reasons.Add;
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        net.Step(3);
-
-        // The server's packets stop arriving (its snapshots all lost; it is still running).
-        ((SimulatedTransport)net.Server.Bus!.Transport).Conditions = new NetworkConditions { Loss = 1 };
-        net.Step(90);
-        Assert.Equal([DisconnectReason.Timeout], reasons);
-        Assert.Null(client.Api.FindNode(box.NetworkId));
     }
 
     [Fact]
@@ -225,7 +207,7 @@ public sealed class ConnectionLifecycleTests
         Assert.Throws<ArgumentException>(() => api.StartClient(server));
         api.StartServer(server);
         Assert.Throws<InvalidOperationException>(() => api.StartServer(LoopbackTransport.CreateServer()));
-        Assert.Throws<InvalidOperationException>(() => api.RegisterScene(NetHarness.BoxScene, "scn_000000000001"));
+        Assert.Throws<InvalidOperationException>(() => api.RegisterScene(NetHarness.TankScene, "scn_000000000001"));
         Assert.Throws<ArgumentException>(() => new MultiplayerApi(tree, api.Messages)); // frozen registry
         api.Stop();
         api.Stop();

@@ -1,12 +1,10 @@
 # Physics joints and ragdolls
 
-This page is about nodes, but for [joints of entities](#joints-of-entities). A skeleton without nodes has a [`Ragdoll`](../animation/entities.md#ragdolls).
+This page is about nodes, but for [joints of entities](#joints-of-entities) and [ragdolls](#ragdolls).
 
 The current state of G9 ([milestones](../milestones.md#physics-and-paths-)): joint nodes over Jolt (3D) and Box2D
-(2D) with limits, motors, springs and breaking; their debug draw and editor gizmo; rigid-part ragdolls
-(`Ragdoll3D`); skeleton ragdolls (`PhysicalBone3D`, `PhysicalBoneSimulator3D`) and the editor's Create physical
-skeleton; limit handles in the editor's viewport (G9.7); `MotorJoint2D` (G9.10a); `Generic6DofJoint3D` (G9.10b); active ragdolls (G9.10c); drives and partial simulation on `Ragdoll3D` (issue #313,
-[ADR 0311](../../memory/decisions/0311-ragdoll-drives-from-node-writes.md)). G9 is complete. Decisions: [ADR 0201](../../memory/decisions/0201-2d-joints-on-box2d.md) (the first 2D joints),
+(2D) with limits, motors, springs and breaking; their debug draw and editor gizmo; ragdolls of skeletons, limp and active (G9.10c);
+limit handles in the editor's viewport (G9.7); `MotorJoint2D` (G9.10a); `Generic6DofJoint3D` (G9.10b). G9 is complete. Decisions: [ADR 0201](../../memory/decisions/0201-2d-joints-on-box2d.md) (the first 2D joints),
 [ADR 0211](../../memory/decisions/0211-3d-joints-on-jitter2.md) (3D joints, the other 2D joints, breaking, editor) and
 [ADR 0212](../../memory/decisions/0212-ragdolls-and-physical-bones.md) (ragdolls); the limit handles use the G7.3 handle
 API ([ADR 0213](../../memory/decisions/0213-viewport-tools-gizmo-resources-handles.md)). [ADR 0344](../../memory/decisions/0344-3d-joints-on-jolt.md) records the 3D constraint and
@@ -29,7 +27,7 @@ Rebuild and Swap A/B](../images/editor-joints.png)
 | [`Physics/JointComponents.cs`](../../MainframeEngine/Src/Physics/JointComponents.cs), [`3D/Entities/JointComponents3D.cs`](../../MainframeEngine/Src/Physics/3D/Entities/JointComponents3D.cs), [`2D/Entities/JointComponents2D.cs`](../../MainframeEngine/Src/Physics/2D/Entities/JointComponents2D.cs) | The components of entities, and what a joint of either kind is in Jolt |
 | [`3D/Entities/EntityJoints3D.cs`](../../MainframeEngine/Src/Physics/3D/Entities/EntityJoints3D.cs), [`2D/Entities/EntityJoints2D.cs`](../../MainframeEngine/Src/Physics/2D/Entities/EntityJoints2D.cs) | Joining before a step, breaking and `JointState` after it |
 | [`2D/JointMaker2D.cs`](../../MainframeEngine/Src/Physics/2D/JointMaker2D.cs) | Makes and changes Box2D's joints, for nodes and entities |
-| [`Physics/Ragdoll/`](../../MainframeEngine/Src/Physics/Ragdoll/) | `Ragdoll3D`, `PhysicalBone3D`, `PhysicalBoneSimulator3D`, `BoneDrive3D` (active ragdolls' internal drive nodes) |
+| [`3D/Entities/EntityRagdolls3D.cs`](../../MainframeEngine/Src/Physics/3D/Entities/EntityRagdolls3D.cs), [`Physics/Ragdoll/`](../../MainframeEngine/Src/Physics/Ragdoll/) | The bodies, joints and drives of ragdolls; the pose that they and the clips make |
 | [`Editor/Src/Inspector/JointInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/JointInspector.cs), [`Skeleton3DInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/Skeleton3DInspector.cs) | Rebuild, Swap A/B; Create physical skeleton |
 | [`Editor/Src/Viewport/Handles/JointHandles.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Viewport/Handles/JointHandles.cs) | The limit handles (G9.7): `JointFrame`, the shared angle and drawing math, a provider per joint type |
 
@@ -216,7 +214,6 @@ joint is authored) and are drawn in light blue over the selected joint's debug d
 | `ConeTwistJoint3D` | `SwingSpanDegrees` on the cone's rim (on the side towards the camera's right), `TwistSpanDegrees` at the end of the twist arc (from local Y towards Z) |
 | `DistanceJoint3D` | `MinLength`, `MaxLength` on the line to `AnchorB` |
 | `Generic6DofJoint3D` | Per axis that isn't locked, a lower and an upper handle: on the axis for linear limits, on an arc about the axis for angular ones (the arcs at 100 %, 85 % and 70 % of the radius). A `Free` axis has hollow handles; dragging one makes it `Limited` in the same undo entry |
-| `PhysicalBone3D` | Its `JointType`'s "Joint" group (cone-twist spans, hinge angles or slider distances) at body × `JointOffset`; none for Pin and None |
 | `PinJoint2D` | `AngularLimitLower`, `AngularLimitUpper` (radians; the label shows degrees) |
 | `SliderJoint2D`, `WheelJoint2D` | `LowerTranslation`, `UpperTranslation` on local X |
 | `GrooveJoint2D`, `DampedSpringJoint2D` | `Length` on local +Y: the groove's end, the spring's longest stretch (re-creates the joint) |
@@ -234,136 +231,23 @@ joint is authored) and are drawn in light blue over the selected joint's debug d
 
 ## Ragdolls
 
-### `Ragdoll3D`
+A [`Ragdoll`](../animation/entities.md#ragdolls) on a skeleton of entities has a body per bone ([ADR 0212](../../memory/decisions/0212-ragdolls-and-physical-bones.md),
+[ADR 0371](../../memory/decisions/0371-each-bone-of-a-ragdoll-is-a-body.md)): what it can do is there. How it holds together:
 
-A node whose **direct** `RigidBody3D` children are the parts, joined by ordinary joint nodes under it. Parts are flat
-siblings because a parent's physics pose write teleports body children. Visuals hang under each part.
-
-| Member | Notes |
-|---|---|
-| `Simulating` | Some parts are dynamic. Off: the parts are held kinematic and follow their nodes (an `AnimationPlayer` or code moves them; they push what they touch). Setting it starts or stops every part. Saved |
-| `ExcludePartCollisions` | Default true: the parts never collide with each other, joined or not |
-| `StartSimulation()`, `StartSimulation(parts)` | Every part (or the listed ones) dynamic, each with the velocity of its last kinematic move; `SimulationStarted` when the first parts start |
-| `StopSimulation()`, `StopSimulation(parts)` | Every part (or the listed ones) held kinematic where it is; `SimulationStopped` when the last ones stop |
-| `IsPartSimulating(part)` | |
-| `ApplyImpulse(part, impulse, position)`, `GetParts(list)` | |
-| "Drive" group | `DriveStrength`, `HoldStrength`, `HoldPart` and their frequencies and caps: [Ragdoll drives](#ragdoll-drives-and-partial-simulation) |
-
-Holding is run-time state (`RigidBody3D.HeldKinematic`, internal): the parts' saved `Mode` is untouched. Held bodies are
-not interpolated, so moving their nodes every frame becomes exact kinematic velocities. Joints between two held parts
-wait and come back, at their authored frames, when the simulation starts. Exclusion is a group id shared by the parts
-(`CollisionObject3D.ExclusionGroup`), checked by the broad-phase filter. A part that leaves the ragdoll (removed,
-reparented: a dismembered arm) drops both and is an ordinary body again; one that is added picks them up.
-
-### Ragdoll drives and partial simulation
-
-Issue #313 ([ADR 0311](../../memory/decisions/0311-ragdoll-drives-from-node-writes.md)), for hit reactions on box-limbed
-characters with no `Skeleton3D`: shot in the knee, one leg goes limp and the body drops onto it, then the leg recovers;
-shot in the shoulder, the arm swings back and returns. Unreal's physical animation component is the model (orientation
-strength, max torque, a strength multiplier, simulating the bodies below a bone).
-
-| `Ragdoll3D` ("Drive" group) | Default | Notes |
-|---|---|---|
-| `DriveStrength` | 0 | 0–1: every joint between two parts pulls their relative rotation towards the animated one. 0 is a passive ragdoll |
-| `DriveFrequency`, `DriveDampingRatio`, `DriveMaxTorque` | 30 Hz, 1, 200 N·m | At full strength |
-| `HoldStrength` | 0 | 0–1: `HoldPart`, while it simulates, towards its animated world pose |
-| `HoldPart` | empty | The held part (empty: the first part) |
-| `HoldFrequency`, `HoldDampingRatio`, `HoldMaxForce`, `HoldMaxTorque` | 15 Hz, 1, 2 000 N, 500 N·m | At full strength |
-
-- **Partial simulation:** `StartSimulation([shin, foot])` simulates one leg while the others stay kinematic and keep
-  following their nodes; the drive at the knee then works against the animated thigh.
-- **The animated pose** of a simulating part is what code or an `AnimationPlayer` last wrote to its own node: while a
-  part simulates, a write to its position or rotation does not move the body (it is not a teleport, as it was before
-  ADR 0311). `RigidBody3D.KeepsAnimatedPose` (internal) keeps it, per component (a rotation-only track leaves the position
-  as it was), and `RestorePhysicsPose` puts the physics pose back: the ragdoll calls it before each step and in
-  `OnProcess` at `ProcessPriority` 1000 (after the `AnimationPlayer`), so what is drawn is the body. Code that must move a
-  simulating part calls `RigidBody3D.Teleport`. A kinematic part's animated pose is its node's.
-- **Drives:** one internal `BoneDrive3D` per joint between two parts (anchored at the joint, frames from the ready pose;
-  no owner: not saved) and one hold, created when the ragdoll is ready (not in the editor's edit mode). Every step while
-  some part simulates, each drive's target is the parts' animated relative rotation (they are siblings, so no world
-  transform is needed) and the hold's target is the held part's animated pose times the ragdoll's transform. A drive
-  between two held parts is off. Strengths are read every step: fade `DriveStrength` to 0 and back to buckle and recover.
-- **Stiffness** follows the bodies, as for physical bones: a hold's is the held part's mass × (2π·frequency)², so a light
-  held part lets a long limb sag (the tests hold a 10 kg torso).
-- **Moving the ragdoll node** still teleports its simulating parts, even when a part's node was also written that frame
-  (the restore compares the parent's pose and teleports).
-- **Not done:** per-part drive strengths (simulate only the limb you want driven instead), a physics blend weight (the
-  parts are the visuals: there is no separate animated pose to blend with).
-
-### `PhysicalBone3D` and `PhysicalBoneSimulator3D`
-
-Godot 4.3's structure: a `PhysicalBoneSimulator3D` is a child of a `Skeleton3D` and its `PhysicalBone3D` children
-(rigid bodies) drive bones.
-
-| `PhysicalBone3D` | Notes |
-|---|---|
-| `BoneName` | The bone it drives |
-| `BodyOffset` | The body relative to the bone (live) |
-| `JointType` | `None`, `Pin`, `ConeTwist` (default), `Hinge`, `Slider`: the joint to the physical bone of the nearest ancestor bone |
-| `JointOffset` | The joint frame relative to the body. Changing it or `JointType` re-creates the joint, at the ready pose |
-| "Joint" group | `SwingSpanDegrees` (45), `TwistSpanDegrees` (30), `LowerAngleDegrees`/`UpperAngleDegrees`, `LowerDistance`/`UpperDistance`: live |
-
-| `PhysicalBoneSimulator3D` | Notes |
-|---|---|
-| `Influence` | 0–1: how much of a simulated bone's pose comes from its body (the rest from the animation) |
-| `PhysicalBonesStartSimulation(names)` | Empty: every bone. Each keeps its last kinematic velocity |
-| `PhysicalBonesStopSimulation()`, `IsSimulating`, `PhysicalBones` | |
-| `Build(skeleton)` | A physical skeleton for the skeleton (see below), not added |
-
-On ready (in the editor only inside a running Simulate, G7.5) the simulator puts each body at its bone's pose × `BodyOffset`, remembers
-that ready pose, and creates each joint as an internal child node (no owner: not saved, not in the editor's tree) whose
-frames are set from the ready poses, so joint limits are measured from the pose the skeleton had then — also for a
-joint re-created at run time by a new `JointType` or `JointOffset`. Held bodies follow the animated bones in the fixed
-step (kinematic moves: they push and are hit by rays). Simulated bones' poses are written in `OnProcess` at process
-priority 1000 — after `AnimationPlayer`, before skinning — from their bodies' rendered poses, parents first, blended
-by `Influence` with the animated pose. The animated pose is kept per bone: a bone still holding what the blend wrote
-last frame (no track, a paused clip, an animation stepped at the physics rate) blends with the stored one, so the blend
-never feeds back into itself. The bodies of one simulator never collide with each other; a physical bone that leaves
-the simulator is an ordinary body again.
-
-![Create physical skeleton on the Demo's character: capsules on its limbs](../images/editor-physical-skeleton.png)
-
-**Create physical skeleton** is the Skeleton3D inspector's `bone` button (hidden once the skeleton has a simulator): it
-adds `PhysicalBoneSimulator3D.Build(skeleton)` as one undo step. `Build` makes a body per bone at least 5 cm long: a
-capsule from the bone to its first child, radius 20 % of the length, centred halfway with its axis along the bone, and
-a 45°/30° cone-twist at the bone with its twist axis along the bone. Every body keeps the default 1 kg: equal masses
-keep a chain of joints stiff (ADR 0212). The limits are generic; hinged knees and elbows from a humanoid map wait for
-G1c's `HumanoidMap`/`HumanoidLimits` ([Animation authoring](../proposals/animation-authoring.md)).
-
-### Active ragdolls
-
-G9.10c ([ADR 0235](../../memory/decisions/0235-active-ragdolls-in-solver-pose-drives.md)): simulated physical bones
-pulled towards the animation, so a character staggers when hit and keeps standing.
-
-| `PhysicalBoneSimulator3D` ("Drive" group) | Default | Notes |
-|---|---|---|
-| `DriveStrength` | 0 | 0–1: every local drive (each simulated bone towards its animated rotation relative to its parent bone's body). 0 is a passive ragdoll |
-| `DriveFrequency`, `DriveDampingRatio`, `DriveMaxTorque` | 30 Hz, 1, 200 N·m | At full strength |
-| `HoldStrength` | 0 | 0–1: every world hold (a bone with a `HoldStrength` towards its animated world pose) |
-| `HoldFrequency`, `HoldDampingRatio`, `HoldMaxForce`, `HoldMaxTorque` | 15 Hz, 1, 2 000 N, 500 N·m | At full strength |
-
-| `PhysicalBone3D` ("Drive" group) | Default | Notes |
-|---|---|---|
-| `DriveStrength` | 1 | Scales the simulator's for this bone (0: a limp bone in an active body) |
-| `HoldStrength` | 0 | This bone's hold. `Build` sets 1 on the root body (the pelvis) |
-| `GetDriveErrorDegrees()`, `GetHoldError()` | | How far the body is from its animated rotation (relative to its parent's body) and position, while simulated, at any strength: fade a hold out and read it to tell a character has fallen |
-
-- **How:** each bone gets two internal `BoneDrive3D` joint nodes (no owner: not saved, not in the editor's tree), a
-  local drive to its nearest ancestor's body and a hold to the world, each a pull in the solver. Strength × the
-  frequency and maximum are written every fixed step with the target; 0 turns the force off (a call's cost).
-- **Targets** are the animated pose the simulator keeps per bone (the pose the animation set, not what the blend wrote
-  back), composed parents first, so the bodies never chase themselves.
+- **`Ragdoll.Build`** makes a body per bone at least 5 cm long: a capsule from the bone to its first child, radius 20 % of the length, centred halfway
+  with its axis along the bone, and a 45°/30° cone at the bone with its twist axis along it. Every body weighs 1 kg: equal masses
+  keep a chain of joints stiff (ADR 0212). The limits are generic; hinges for knees and elbows are yours to set.
+- **Drives and holds** ([ADR 0235](../../memory/decisions/0235-active-ragdolls-in-solver-pose-drives.md)) are pulls in the solver: a drive turns a falling bone
+  towards its clip against the body above, a hold draws a body to where the clip has it. Targets are the clips' pose, not the one the bodies
+  made, so the bodies never chase themselves.
 - **Stiffness:** a drive's is its body's inertia × (2π·frequency)², a hold's its body's mass × (2π·frequency)², and a
-  spine drive or pelvis hold carries the whole body: hence the 30 Hz and 15 Hz defaults. A held body follows a moving
-  target and is kept awake (its sleep timer restarts), and one whose drive stops falls.
-- **Substeps:** one is enough (Jitter2 needed two): pushed with 40 N·s, the Demo character's chest staggers 19 cm and is back within 3 cm 1.5 s later.
-- **Partial bodies:** `PhysicalBonesStartSimulation(["Shoulder.L", …])` makes one limb active against the held rest
-  (the drive works against a kinematic parent).
-- **Limits:** Create physical skeleton's generic cone-twists (45°/30°, at the ready pose) don't reach every animated
-  pose: the Demo's upper arms stay about 29° off. Humanoid limits are G1c.
+  spine drive or pelvis hold carries the whole body: hence the 30 Hz and 15 Hz defaults. A driven body is kept awake, and one whose drive stops falls.
+- **Substeps:** one is enough: pushed with 40 N·s, the Demo character's chest staggers 19 cm and is back within 3 cm 1.5 s later.
+- **Limits:** the generic cones don't reach every animated pose: the Demo's upper arms stay about 29° off.
 - **The Demo** (Animation 3D): holds on the pelvis and the head (a spine drive alone lets the tall upper body sag),
-  and Active (fades both strengths in over 0.3 s), Push (40 N·s to the chest) and Let go (fades them out:
-  it falls).
+  and Active (fades both strengths in over 0.3 s), Push (40 N·s to the chest) and Let go (fades them out: it falls).
+- **A body of separate parts** falls the same way once it has a `Rig` with a bone per part and a `Skeleton`, or as plain bodies with
+  [joints](#joints-of-entities), without drives.
 
 ## Networking and determinism
 
@@ -375,14 +259,12 @@ of threads ([Physics › Jolt](physics.md#jolt)).
 
 Joint records and exclusion arrays are allocated when joints are created; per step, breaking, readback and debug draw iterate pre-sized lists.
 On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-DOF joints 101 µs, 50 rigid ragdolls of 11 parts (500 joints) 479 µs,
-20 passive skeleton characters 348 µs, all without allocating.
+20 passive skeleton characters 348 µs (nodes, before their ragdolls became entities), all without allocating.
 
 ## Tests
 
 - **Unit** ([`Tests/MainframeEngine.Tests/Physics/`](../../Tests/MainframeEngine.Tests/Physics/)): `BoneDriveTests` (a target rotation reached, a hold against gravity, the torque cap, mass independence, a turned body A, stopping),
-  `ActiveRagdollTests` (on a four-bone arm: passive by default, drives keep it straight, a held root and a weak drive,
-  stopping, the hold error with the hold off, targets from the animation not the write-back, round trips without the
-  drive nodes, 0 B a step), `JointMathTests`
+  `EntityRagdollTests` ([tests](../animation/entities.md#tests)), `JointMathTests`
   (Euler round trips, angles between rotations), `Joints3DTests`
   (pendulum period within 2 %, anchors within 1 cm under load, hinge limits, motor speed and torque, slider range and
   `AllowTwist`, cone and twist spans, rope slack, spring period, a welded cantilever; joints before their
@@ -391,9 +273,7 @@ On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-D
   limits, per-axis angular limits, an angular motor, a spring's period, a live mode change, breaking, a round trip, and a
   scene of 900 that steps the same with and without workers), `JointBreakTests`, `Physics2DJointTests` (every 2D type, `Enabled`, pin
   springs; the motor joint's offsets, world-axes velocity, friction, hertz 0, live offset, `Enabled` and breaking),
-  `Ragdoll3DTests`, `RagdollDriveTests` (one limb simulated against the animated rest, buckle and recover, writes that
-  are targets not teleports, a held torso, the ragdoll moved the frame a part was written, and a 0 B gate),
-  `PhysicalBonesTests`, `DebugDrawTests` (`DebugDrawJoints`, the motor joint's target), and allocation
+  `DebugDrawTests` (`DebugDrawJoints`, the motor joint's target), and allocation
   gates (`JointAllocationTests`: 370 3D joints, 50 of them 6-DOF; the 2D gate has one joint of each type, the motor joint's offset changed
   every frame).
 - **Entities**: `EntityJoints3DTests` and `EntityJoints2DTests` run every kind beside its node for 90 steps with a hit, and compare the places; then waiting, breaking and joining again,
@@ -419,7 +299,7 @@ On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-D
 - **One constraint for every type.** A joint node describes three linear and three angular axes (`Joint3D.Describe`), each free, limited or locked,
   with a motor and a spring. `Native/Jolt/shim/joints.cpp` solves them: locked axes together with Jolt's own parts, the rest as rows. The cone of
   `ConeTwistJoint3D` and the length of `DistanceJoint3D` are two flags.
-- **Drives and holds** (`BoneDrive3D`) are one `mfjolt_pull`: soft springs on all three axes at once, with one maximum for the whole force and one for
+- **Drives and holds** of a ragdoll are one `mfjolt_pull`: soft springs on all three axes at once, with one maximum for the whole force and one for
   the torque. They are stable at any frequency and are not clamped.
 - **Chains.** Bodies in a joint get up to 10 position steps in place of 2; an anchor within 0.5 mm of its partner is left alone. Eight 5 kg links
   swinging on each other stay within 1 cm.
@@ -430,14 +310,12 @@ On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-D
 - **A breaking 3D joint is destroyed** (as in 2D), not disabled.
 - **Frames are captured as soon as both bodies exist**, not at the first creation, so limits of joints between
   kinematic bodies are measured from the authored pose.
-- **Ragdoll parts and physical bones share an exclusion group** instead of pairwise exclusion; `Ragdoll3D` holds parts
-  through internal state rather than writing their `Mode`.
-- **Physical-bone joints are internal child nodes** of the simulator (unowned), reusing the joint machinery.
-- **`Build` gives every body 1 kg** instead of a mass from its volume.
+- **The bodies of a ragdoll share a group** instead of pairwise exclusion.
+- **`Ragdoll.Build` gives every body 1 kg** instead of a mass from its volume.
 - **No new icon SVGs**: joint icons reuse the editor atlas (no `cone`, `steering-wheel`, `accessible`).
 - **The 2D pin keeps ADR 0201's radians names** (`AngularLimitLower`…) rather than `LowerAngleDegrees`.
 - **The showcase render-allocation scene has no joint chain**: it would change its goldens; the unit gate covers joints.
-- **Limit handles also cover `PhysicalBone3D`, the 2D groove and spring lengths, and off limits** (hollow handles that
+- **Limit handles also cover the 2D groove and spring lengths, and off limits** (hollow handles that
   turn the limit on); the mockup showed only a hinge's arc. They are drawn at a view-relative radius, not the debug
   draw's fixed one.
 - **Not yet:** humanoid limits (G1c).
@@ -455,10 +333,10 @@ three phases; the proposal now lives on this page. What changed while building i
   to its own anchor (the exact derivative's blew up a flailing chain). The benchmark chain's joints act as pins: 82 µs a
   step against the pins' 57 µs (1.4×).
 - **Active ragdolls** (G9.10c, ADR 0235): defaults of 30 Hz drives and 15 Hz holds, not 10 and 4 (too soft to hold a
-  person); at least 2 physics substeps; the Demo holds the head as well as the pelvis and pushes with 40 N·s, not 20;
+  person); the Demo holds the head as well as the pelvis and pushes with 40 N·s, not 20;
   readbacks work at any strength (for balance detection); drives are kept awake; the one-arm check holds the forearm
   and hand within 10° (the upper arm is at its generic limit). Effective inertia about the joint was tried and diverged.
-- **Not done, as proposed:** `PhysicalBone3D.JointType.SixDof` and moving the hinge, slider and distance springs into
+- **Not done, as proposed:** six-axis joints between bones, and moving the hinge, slider and distance springs into
   the solver (the proposal's open questions, default no).
 
 ## Related

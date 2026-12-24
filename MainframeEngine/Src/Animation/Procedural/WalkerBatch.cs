@@ -2,8 +2,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The walkers of one frame, after their <see cref="WalkerCore.Prepare"/>: the feet and their ground probes as one job (ADR 0345), their signals on the calling
-/// thread, then the pose maths of every walker as one job which also writes the skeletons (#367, ADR 0333), and on the calling thread again the rigs made of
-/// nodes. A walker's pose is the same as without jobs.
+/// thread, then the pose maths of every walker as one job which also writes the skeletons (#367, ADR 0333). A walker's pose is the same as without jobs.
 /// </summary>
 internal sealed class WalkerBatch : IJobChunk
 {

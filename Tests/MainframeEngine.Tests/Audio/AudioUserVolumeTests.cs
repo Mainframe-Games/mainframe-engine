@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 namespace MainframeEngine.Tests.Audio;
 
 /// <summary>
@@ -84,9 +85,7 @@ public sealed class AudioUserVolumeTests
         using var server = AudioTestUtil.CreateServer(tree);
         var loop = AudioTestUtil.Sine(330f, 1f);
         loop.Loop = true;
-        var player = new AudioPlayer { Stream = loop, Bus = "Music", Autoplay = true };
-        tree.ChangeScene(new Node { Name = "Scene" });
-        tree.CurrentScene!.AddChild(player);
+        tree.World.Spawn(new AudioEmitter(ResourceHandle.Of(loop)) { Bus = "Music" });
         var music = server.GetBus("Music")!;
         var buffer = new float[800 * 2];
 

@@ -600,47 +600,22 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equal(EngineInfo.Version, new ProjectSettings().EngineVersion);
     }
 
-    /// <summary>An <see cref="IRenderer"/> that is not an <see cref="IVulkanContext"/> (no shadow system is ever created).</summary>
-    private sealed class HeadlessRenderer : IRenderer
-    {
-        public RenderingBackend Backend => RenderingBackend.Vulkan;
-        public bool VSync { get; set; }
-        public void OnResize(Silk.NET.Maths.Vector2D<int> newSize) { }
-        public void BeginFrame() { }
-        public void EndFrame() { }
-        public void SetClearColor(float r, float g, float b, float a = 1) { }
-        public void Clear() { }
-        public void EnableDepthTest() { }
-        public void DisableDepthTest() { }
-        public void RequestCapture() { }
-
-        public bool TryTakeCapture([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out FrameCapture? capture)
-        {
-            capture = null;
-            return false;
-        }
-
-        public void Dispose() { }
-    }
 
     [Fact]
     public void TheNavigationSectionRoundTripsAndConfiguresTheServer()
     {
         var settings = ProjectSettings.Parse("""{ "format": 7, "name": "Nav", "navigation": { "workers": 2, "asyncAgents": true } }"""u8);
         Assert.Equal(2, settings.Navigation.Workers);
-        Assert.True(settings.Navigation.AsyncAgents);
         var json = JsonNode.Parse(Text(settings))!;
         Assert.Equal(2, (int)json["navigation"]!["workers"]!);
-        Assert.True((bool)json["navigation"]!["asyncAgents"]!);
+        Assert.Null(json["navigation"]!["asyncAgents"]); // which was for the agents of 1.x
 
         using var server = new NavigationServer2D();
         settings.Navigation.ApplyTo(server);
         Assert.Equal(2, server.QueryWorkerCount);
-        Assert.True(server.AsyncAgentsByDefault);
 
         var plain = ProjectSettings.Parse("""{ "format": 6, "name": "Old" }"""u8); // 6 → 7 changes nothing
         Assert.Null(plain.Navigation.Workers);
-        Assert.False(plain.Navigation.AsyncAgents);
         Assert.Null(JsonNode.Parse(Text(plain))!["navigation"]); // all defaults: no section
         Assert.Throws<InvalidDataException>(() => ProjectSettings.Parse("""{ "format": 7, "navigation": { "workers": 65 } }"""u8));
     }

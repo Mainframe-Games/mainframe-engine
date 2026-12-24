@@ -12,7 +12,6 @@ public sealed class Navigation3DTests : IDisposable
 {
     private readonly SceneTree _tree;
     private readonly NavigationServer3D _navigation = new();
-    private readonly Node3D _scene = new() { Name = "Scene" };
 
     public Navigation3DTests()
     {
@@ -20,7 +19,6 @@ public sealed class Navigation3DTests : IDisposable
         servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         servers.Register(_navigation);
         _tree = new SceneTree(servers);
-        _tree.ChangeScene(_scene);
     }
 
     public void Dispose()
@@ -38,24 +36,12 @@ public sealed class Navigation3DTests : IDisposable
             _tree.Tick(time);
     }
 
-    private T Add<T>(T node) where T : Node
-    {
-        _scene.AddChild(node);
-        return node;
-    }
-
-    private StaticBody3D AddBox(Vector3 centre, Vector3 size, string name = "Box")
-    {
-        var body = Add(new StaticBody3D { Name = name, Position = centre });
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
-        return body;
-    }
-
     private World World => _tree.World;
 
     private Entity Solid(Vector3 centre, Vector3 size) =>
         World.Spawn(new LocalTransform(centre), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }));
 
+    // A 20 × 12 m grid of 1 m cells at the origin, a floor slab under it, a wall across x = 10 from z = 0 to 9.
     private Entity Ground(out NavigationGridData cells, float height = 0f)
     {
         Solid(new Vector3(10, height - 0.5f, 6), new Vector3(30, 1, 20));
@@ -65,48 +51,6 @@ public sealed class Navigation3DTests : IDisposable
         Assert.True(GroundBaker.Bake(World, grid, out var error), error);
         Run(1);
         return grid;
-    }
-
-    // A 20 × 12 m grid of 1 m cells at the origin, a floor slab under it, a wall across x = 10 from z = 0 to 9.
-    private NavigationGrid3D Level(float height = 0f)
-    {
-        AddBox(new Vector3(10, height - 0.5f, 6), new Vector3(30, 1, 20), "Floor");
-        AddBox(new Vector3(10.5f, height + 1f, 4.5f), new Vector3(1, 2, 9), "Wall");
-        var grid = Add(new NavigationGrid3D { Name = "Grid", Position = new Vector3(0, height, 0), Region = new Rect2I(0, 0, 20, 12) });
-        Run(1);
-        Assert.True(grid.Bake());
-        Run(1);
-        return grid;
-    }
-
-    [Fact]
-    public void TheBakeMarksCellsUnderStaticBodiesButNotTheFloor()
-    {
-        var grid = Level();
-        Assert.Equal(9, grid.Data!.SolidCount); // the wall's cells (10, 0..8); the floor is below AgentMaxClimb
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(10, 4)));
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(10, 9)));
-        Assert.False(grid.IsBakeOutOfDate());
-
-        var low = AddBox(new Vector3(3.5f, 0.1f, 3.5f), new Vector3(1, 0.2f, 1), "Step"); // under the climb height
-        var high = AddBox(new Vector3(5.5f, 3f, 3.5f), new Vector3(1, 1, 1), "Shelf");     // above the agent
-        Run(1);
-        Assert.False(grid.IsBakeOutOfDate()); // neither is in the agent's height band
-        _scene.GetNode<StaticBody3D>("Wall").Position = new Vector3(12.5f, 1f, 4.5f);
-        Run(1);
-        Assert.True(grid.IsBakeOutOfDate());
-        Assert.True(grid.Bake());
-        Run(1);
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(3, 3)));
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(5, 3)));
-        grid.AgentRadius = 0.6f; // grows each box into the neighbouring cells
-        Assert.True(grid.Bake());
-        Run(1);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(11, 4)));
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(13, 4)));
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(10, 4)));
-        low.QueueFree();
-        high.QueueFree();
     }
 
     [Fact]

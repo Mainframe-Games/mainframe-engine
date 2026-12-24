@@ -42,7 +42,7 @@ public sealed class SpineShadowLightsScene(HostOptions host, bool omni) : Shadow
         else
             scene.AddChild(Aim(new SpotLight3D { Name = "Spot", Position = position, Color = new Vector3(1f, 0.9f, 0.75f), Energy = 2.5f, Range = 16f, InnerConeAngle = 35f, OuterConeAngle = 50f, CastsShadows = true },
                 new Vector3(-0.15f, -0.8f, -1f)));
-        scene.AddChild(SpineShadowScenes.Boy(Host.Count == 1 ? 0f : MainframeEngine.SpineNode.DefaultShadowAlphaThreshold));
+        scene.AddChild(SpineShadowScenes.Boy(Host.Count == 1 ? 0f : SpineModel.DefaultShadowAlphaThreshold));
     }
 }
 
@@ -66,14 +66,14 @@ public sealed class SpineBillboardScene(HostOptions host, float yaw) : ShadowSce
 
         var billboards = Host.Count != 1;
         var right = Vector3.Transform(Vector3.UnitX, orbit);
-        var fixedY = SpineShadowScenes.Boy(MainframeEngine.SpineNode.DefaultShadowAlphaThreshold);
+        var fixedY = SpineShadowScenes.Boy(SpineModel.DefaultShadowAlphaThreshold);
         fixedY.Name = "FixedY";
         fixedY.Position = -1.3f * right;
         fixedY.RotationDegrees = new Vector3(0, yaw + 90f, 0); // edge-on to the camera unless billboarded
         fixedY.Billboard = billboards ? BillboardMode.FixedY : BillboardMode.Disabled;
         scene.AddChild(fixedY);
 
-        var enabled = SpineShadowScenes.Boy(MainframeEngine.SpineNode.DefaultShadowAlphaThreshold);
+        var enabled = SpineShadowScenes.Boy(SpineModel.DefaultShadowAlphaThreshold);
         enabled.Name = "EnabledFlipX";
         enabled.Position = 1.3f * right;
         enabled.RotationDegrees = new Vector3(0, yaw - 90f, 0);

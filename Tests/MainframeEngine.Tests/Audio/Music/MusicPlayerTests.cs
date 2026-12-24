@@ -5,7 +5,7 @@ using static MainframeEngine.Tests.Audio.Music.MusicTestStems;
 
 namespace MainframeEngine.Tests.Audio.Music;
 
-/// <summary>#377: an entity with a <see cref="MusicPlayer"/> plays adaptive music as <see cref="AdaptiveMusicPlayer"/> does.</summary>
+/// <summary>#377: an entity with a <see cref="MusicPlayer"/> plays adaptive music.</summary>
 [Collection(nameof(Scene.SerialResources))]
 public sealed class MusicPlayerTests : IDisposable
 {

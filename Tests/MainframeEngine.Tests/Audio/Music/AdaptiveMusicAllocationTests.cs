@@ -1,10 +1,11 @@
 using MainframeEngine.Audio.Music;
+using MainframeEngine.Ecs;
 using static MainframeEngine.Tests.Audio.Music.MusicTestStems;
 
 namespace MainframeEngine.Tests.Audio.Music;
 
 /// <summary>
-/// The adaptive-music allocation gate: an <see cref="AdaptiveMusicPlayer"/> with four layers (streamed sections, a
+/// The adaptive-music allocation gate: a <see cref="MusicPlayer"/> with four layers (streamed sections, a
 /// memory transition segment and boss section, tails, a tail point, filters) goes through transitions, stingers, parameter sweeps,
 /// misses (the streaming thread held) and tree pause/resume, and a steady-state frame allocates nothing on the game
 /// thread (tree tick + <see cref="AudioServer.Process"/>) or the audio thread (here the same thread, rendering the null
@@ -26,8 +27,9 @@ public sealed class AdaptiveMusicAllocationTests
 
         var tree = new SceneTree();
         using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AdaptiveMusicPlayer { Music = music, Autoplay = true };
-        tree.ChangeScene(player);
+        var entity = tree.World.Spawn(new MusicPlayer(ResourceHandle.Of(music)));
+        tree.Tick(AudioTestUtil.Frame);
+        var player = tree.World.MusicPlayers.Of(entity)!;
         var signals = 0;
         player.Beat += (_, _) => signals++;
         player.SectionStarted += _ => signals++;

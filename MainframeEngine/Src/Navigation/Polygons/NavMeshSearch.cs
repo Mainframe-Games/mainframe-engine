@@ -5,8 +5,8 @@ namespace MainframeEngine;
 /// <summary>
 /// G3.9: the scratch of navmesh queries (one per thread that queries; the map's own serves the main thread). A* over the
 /// polygons of a <see cref="NavMesh2D"/> with Godot's cost model — the distance between entry points (each the closest
-/// point of the next portal to the previous entry) times the region's <see cref="NavigationRegion2D.TravelCost"/>, plus
-/// <see cref="NavigationRegion2D.EnterCost"/> when the path enters another region, and a link's own costs — and the
+/// point of the next portal to the previous entry) times the area's <see cref="Ecs.WalkableArea2D.TravelCost"/>, plus
+/// <see cref="Ecs.WalkableArea2D.EnterCost"/> when the path enters another area, and a link's own costs — and the
 /// straight-line distance to the end as the estimate. Ties break by the lower polygon index, so paths are the same on every
 /// run. Then the corridor becomes points: the funnel algorithm per stretch between links (<see cref="NavigationPathPostprocessing.CorridorFunnel"/>),
 /// portal midpoints (<see cref="NavigationPathPostprocessing.EdgeCentered"/>) or the entry points (<see cref="NavigationPathPostprocessing.None"/>).
