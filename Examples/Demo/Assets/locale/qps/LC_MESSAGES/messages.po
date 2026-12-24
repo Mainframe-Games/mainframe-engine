@@ -291,6 +291,12 @@ msgstr "[Råîñ ~]"
 msgid "Glow"
 msgstr "[Glöw ~]"
 
+msgid "Wind sound"
+msgstr "[Wîñð söûñð ~~]"
+
+msgid "Fire sound"
+msgstr "[Fîré söûñð ~~]"
+
 msgid "Burst of sparks"
 msgstr "[Bûrst öf spårks ~~~]"
 

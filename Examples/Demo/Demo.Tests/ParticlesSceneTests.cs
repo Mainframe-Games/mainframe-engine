@@ -25,6 +25,18 @@ public sealed class ParticlesSceneTests() : SceneTest("particles")
     }
 
     [Fact]
+    public void TheSlidersSetTheWindAndTheFire()
+    {
+        Assert.Equal((0.4f, 0.5f), (Read<GranularParams>("wind").First.Value, Read<GranularParams>("fire").First.Value));
+        Panel.Set("wind", 1f);
+        Panel.Set("fire", 0.1f);
+        Tick();
+        Assert.Equal((1f, 0.1f), (Read<GranularParams>("wind").First.Value, Read<GranularParams>("fire").First.Value));
+        foreach (var sound in (ReadOnlySpan<AudioStream>)[Read<AudioEmitter>("wind").Stream.Value!, Read<AudioEmitter3D>("fire").Stream.Value!])
+            Assert.True(Assert.IsType<GranularSound>(sound).Preload(), sound.LoadError);
+    }
+
+    [Fact]
     public void ThePanelTogglesTheRainAndTheGlowAndFiresTheSparks()
     {
         var post = World.Resource<SceneEnvironment>().PostProcess!;

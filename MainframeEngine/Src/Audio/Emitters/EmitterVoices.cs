@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Audio;
@@ -9,6 +10,7 @@ internal sealed class EmitterVoice : IAudioVoiceOwner
     public VoiceParams Params;
     public VoiceTrack Track;
     public bool Active;
+    public GranularParams Sent;
 
     bool IAudioVoiceOwner.VoicesActive => Active;
 
@@ -94,6 +96,7 @@ internal abstract class EmitterVoices<T>
             {
                 voice.Active = !paused && !SoundOf(emitter).Paused;
                 voice.Params = Place(server, emitter, view, row, ref voice.Track);
+                SendParams(server, view, row, voice);
                 return;
             }
 
@@ -125,9 +128,26 @@ internal abstract class EmitterVoices<T>
         voice.Params = Place(server, emitter, view, row, ref voice.Track);
         voice.Handle = server.PlayForOwner(voice, stream, sound.Bus.Value, sound.Priority, sound.From, sound.Loop, IsPositional, voice.Params);
         if (voice.Handle.IsValid)
+        {
+            voice.Sent = default;
+            SendParams(server, view, row, voice);
             return index;
+        }
+
         Free(index);
         return 0;
+    }
+
+    // A granular sound's parameters, when they have changed.
+    private static void SendParams(AudioServer server, in ChunkView view, int row, EmitterVoice voice)
+    {
+        if (!view.Has<GranularParams>())
+            return;
+        ref readonly var now = ref view.ReadColumn<GranularParams>()[row];
+        if (MemoryMarshal.AsBytes(new ReadOnlySpan<GranularParams>(in now)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<GranularParams>(in voice.Sent))))
+            return;
+        voice.Sent = now;
+        now.SendTo(server, voice.Handle);
     }
 
     private void Free(int index)
