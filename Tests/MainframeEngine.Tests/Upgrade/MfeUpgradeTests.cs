@@ -75,9 +75,8 @@ public sealed class MfeUpgradeTests : IDisposable
         Assert.Equal("""{ "format": 1 }""", Read("Saves/settings.json"));
 
         // The scene loads, with the old defaults its types had.
-        var scene = PackedScene.Parse(File.ReadAllBytes(Path.Combine(_root, "Assets/Scenes/Main.mfscene"))).Instantiate();
-        Assert.True(scene.GetNode<OmniLight3D>("Lamp").CastsShadows);
-        scene.Free();
+        var scene = MainframeEngine.Upgrade.NodeScene.Parse(File.ReadAllBytes(Path.Combine(_root, "Assets/Scenes/Main.mfscene")));
+        Assert.True(scene.GetNodeOrNull<MainframeEngine.Upgrade.OmniLight3D>("Lamp")!.CastsShadows);
 
         using var report = JsonDocument.Parse(Read(ProjectUpgrade.ReportFileName));
         Assert.True(report.RootElement.GetProperty("applied").GetBoolean());

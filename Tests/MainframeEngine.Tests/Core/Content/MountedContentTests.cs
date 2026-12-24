@@ -1,4 +1,5 @@
 using System.Text;
+using MainframeEngine.Ecs;
 using MainframeEngine.Audio;
 using MainframeEngine.L10n.Gettext;
 using MainframeEngine.Localization;
@@ -124,9 +125,9 @@ public sealed class MountedResourceTests : IDisposable
             AssetDatabase.Current = new AssetDatabase(authoring);
             AssetDatabase.Current.Refresh(createMissingMeta: true);
             ResourceLoader.ClearCache();
-            var root = new Sprite2D { Name = "Root", Texture = ResourceLoader.Load<Texture2D>("Assets/checker.png") };
-            SceneSaver.Save(root, Path.Combine(assets, "main.mfscene"));
-            root.Free();
+            using var world = new World();
+            world.Spawn(new Sprite(ResourceHandle.Of(ResourceLoader.Load<Texture2D>("Assets/checker.png"))));
+            EntityScene.FromWorld(world).Save(Path.Combine(assets, "main.mfscene"));
             foreach (var file in Directory.EnumerateFiles(assets))
                 _project.Source.Add("Assets/" + Path.GetFileName(file), File.ReadAllBytes(file));
         }
@@ -137,12 +138,13 @@ public sealed class MountedResourceTests : IDisposable
         }
 
         UseProject();
-        var instance = (Sprite2D)ResourceLoader.Load<PackedScene>("Assets/main.mfscene").Instantiate();
+        using var shipped = new World();
+        var loaded = ResourceLoader.Load<EntityScene>("Assets/main.mfscene").Spawn(shipped);
+        var texture = shipped.Read<Sprite>(loaded.All[0]).Texture.Value;
 
         Assert.True(ResourceLoader.Exists("Assets/main.mfscene"));
-        Assert.NotNull(instance.Texture);
-        Assert.Equal(Texture2D.FromFile(Path.Combine(ContentPaths.Root, "Models/TestModel/checker.png")).Width, instance.Texture.Width);
-        instance.Free();
+        Assert.NotNull(texture);
+        Assert.Equal(Texture2D.FromFile(Path.Combine(ContentPaths.Root, "Models/TestModel/checker.png")).Width, texture.Width);
     }
 
     [Theory]

@@ -10,14 +10,14 @@ public sealed partial class SceneTree
     private EntityScene? _pendingEntityScene;
     private Query? _withScene;
 
-    /// <summary>The file of the current scene, of nodes or of entities; null for none, and for one that was built in code.</summary>
+    /// <summary>The file of the current scene; null for none, and for one that was built in code.</summary>
     public string? CurrentScenePath => CurrentScene is { } scene ? scene.SceneFilePath : _entityScene?.ResourcePath;
 
     /// <summary>The current scene, whatever it is of; another object after every change.</summary>
     internal object? CurrentSceneObject => CurrentScene ?? (object?)(_entityScene is null ? null : World.Resource<SceneEntities>());
 
     /// <summary>
-    /// Replaces the current scene, of nodes or of entities, with the entities of <paramref name="scene"/>, at the moment that <see cref="ChangeScene(Node)"/> would.
+    /// Replaces the current scene with the entities of <paramref name="scene"/>, at the moment that <see cref="ChangeScene(Node)"/> would.
     /// They are in the world resource <see cref="SceneEntities"/>, and <see cref="CurrentScene"/> is null. When the scene is replaced in turn, they are despawned with
     /// everything attached to them, and its <see cref="EntityScene.Environment"/> goes. What systems spawned beside them stays, but for what has a <see cref="WithScene"/>.
     /// </summary>
@@ -87,8 +87,7 @@ public sealed partial class SceneTree
 
     private static void Release(EntityScene? scene)
     {
-        Resource? loaded = scene?.Model is { } model ? model : scene; // the entities of a model are released through it
-        if (loaded is { ReferenceCount: > 0 })
-            loaded.Release();
+        if (scene is { ReferenceCount: > 0 })
+            scene.Release();
     }
 }

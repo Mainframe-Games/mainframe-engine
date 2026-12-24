@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text;
 using System.Text.Json;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Scene;
 
@@ -152,90 +153,11 @@ public sealed class SceneEdgeCaseTests : IDisposable
     }
 
     [Fact]
-    public void ResavingACachedSceneKeepsResourcesUsedByLiveInstances()
-    {
-        var uid = ResourceSaver.Save(new TestResource { Value = 3 }, ContentPath("Shared.mfres"));
-        var root = new AllTypesNode { Name = "Main" };
-        root.Data = ResourceLoader.Load<TestResource>(uid);
-        var scenePath = ContentPath("S.mfscene");
-        SceneSaver.Save(root, scenePath);
-        root.Data.Release();
-        root.Free();
-        ResourceLoader.ClearCache();
-
-        var scene = ResourceLoader.Load<PackedScene>(scenePath);
-        var live = scene.Instantiate<AllTypesNode>();
-        var resource = live.Data!;
-
-        // Re-save (the editor's Save): the cached PackedScene gets the new content.
-        live.Int = 42;
-        SceneSaver.Save(live, scenePath);
-
-        Assert.True(ResourceLoader.IsCached(uid));
-        Assert.Same(resource, ResourceLoader.Load<TestResource>(uid));
-        Assert.Equal(42, scene.Instantiate<AllTypesNode>().Int);
-        live.Free();
-    }
-
-    [Fact]
-    public void InstanceOverridesAreMigratedWithTheirOwnVersion()
-    {
-        Directory.CreateDirectory(ContentPath("Scenes"));
-        var sub = new Node3D { Name = "Sub" };
-        var migrated = new MigratedNode { Name = "Engine" };
-        sub.AddChild(migrated);
-        migrated.Owner = sub;
-        var subUid = SceneSaver.Save(sub, ContentPath("Scenes/Sub.mfscene"));
-        sub.Free();
-
-        // An override written when MigratedNode was version 1 ("Velocity").
-        var json = $$"""
-            { "format": 1,
-              "root": { "type": "Node3D", "name": "Level",
-                "children": [ { "instance": "{{subUid}}", "path": "Assets/Scenes/Sub.mfscene", "name": "Sub",
-                                "overrides": { "Engine": { "Velocity": 9 } }, "overrideVersions": { "Engine": 1 } } ] } }
-            """;
-        var level = PackedScene.Parse(Encoding.UTF8.GetBytes(json)).Instantiate();
-        Assert.Equal(9f, level.GetNode<MigratedNode>("Sub/Engine").Speed);
-
-        // Written back with the current version.
-        var saved = SceneJson.Node(SceneJson.Parse(SceneSaver.ToJson(level)), "Sub");
-        Assert.Equal(3, saved.GetProperty("overrideVersions").GetProperty("Engine").GetInt32());
-        level.Free();
-    }
-
-    [Fact]
-    public void ReloadedSubScenesDoNotTurnInlineResourcesIntoOverrides()
-    {
-        Directory.CreateDirectory(ContentPath("Scenes"));
-        var sub = new AllTypesNode { Name = "Sub", Data = new TestResource { Value = 7 } };
-        SceneSaver.Save(sub, ContentPath("Scenes/Sub.mfscene"));
-        sub.Free();
-
-        var level = new Node3D { Name = "Level" };
-        var instance = ResourceLoader.Load<PackedScene>("Assets/Scenes/Sub.mfscene").Instantiate();
-        level.AddChild(instance);
-        instance.Owner = level;
-        ResourceLoader.ClearCache(); // the writer reloads the sub-scene: new inline resource instances
-
-        var entry = SceneJson.Node(SceneJson.Parse(SceneSaver.ToJson(level)), "Sub");
-        Assert.False(entry.TryGetProperty("props", out _));
-        level.Free();
-    }
-
-    [Fact]
-    public void EquivalentColorsAreNotWrittenAsOverrides()
-    {
-        var quad = new Sprite3D { Modulate = Color.FromArgb(255, 255, 255, 255) }; // equal to Color.White by value
-        var root = SceneJson.Root(SceneJson.Parse(SceneSaver.ToJson(quad)));
-        Assert.False(root.TryGetProperty("props", out _));
-        quad.Free();
-    }
-
-    [Fact]
     public void ChangeSceneToFileHoldsAndReleasesItsReference()
     {
-        var uid = SceneSaver.Save(new Node3D { Name = "Level" }, ContentPath("Level.mfscene"));
+        using var world = new World();
+        world.Spawn(new LocalTransform(System.Numerics.Vector3.Zero));
+        var uid = EntityScene.FromWorld(world).Save(ContentPath("Level.mfscene"));
         ResourceLoader.ClearCache();
 
         _tree.ChangeSceneToFile(uid);

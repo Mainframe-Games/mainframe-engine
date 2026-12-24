@@ -9,11 +9,11 @@ namespace MainframeEngine;
 /// <summary>
 /// A <c>.mfscene</c> file of entities (format 3, docs/assets/entity-scenes.md): a level, or one thing to spawn many of. Load it with
 /// <c>ResourceLoader.Load&lt;EntityScene&gt;(path)</c>, then <see cref="Spawn"/> it once, or its <see cref="Prefab"/> any number of times.
-/// Code that builds a level saves it with <see cref="FromWorld"/> and <see cref="Save"/>.
+/// Code that builds a level saves it with <see cref="FromWorld"/> and <see cref="Save"/>. A model (glTF, FBX, ...) loads as one too.
 /// </summary>
 public sealed class EntityScene : Resource
 {
-    /// <summary>The number of the file format. Lower ones hold nodes: <see cref="PackedScene"/>.</summary>
+    /// <summary>The number of the file format. Files with a lower one hold the nodes of 1.x: <c>mfe scene upgrade</c> converts them.</summary>
     public const int Format = 3;
 
     private Prefab? _prefab;
@@ -33,8 +33,19 @@ public sealed class EntityScene : Resource
     /// <summary>The scenes and models in it, which its file refers to.</summary>
     internal List<SceneInstance> Instances { get; private set; } = [];
 
-    /// <summary>The model that this is the entities of, for one that was not read from a <c>.mfscene</c>.</summary>
-    internal PackedScene? Model { get; set; }
+    /// <summary>What a model was read as; null for a scene.</summary>
+    internal ModelPart? Model { get; private set; }
+
+    /// <summary>The parts of a <see cref="Model"/> by the numbers that their entities have in the prefab.</summary>
+    internal IReadOnlyDictionary<ModelPart, int> ModelNumbers { get; private set; } = new Dictionary<ModelPart, int>();
+
+    /// <summary>A model as entities.</summary>
+    internal static EntityScene FromModel(ModelPart model)
+    {
+        var scene = model.ToEntities(out var numbers);
+        (scene.Model, scene.ModelNumbers) = (model, numbers);
+        return scene;
+    }
 
     /// <summary>
     /// Creates its entities in <paramref name="world"/>, which also gets the <see cref="Environment"/>, if it has one, as its <see cref="SceneEnvironment"/>
@@ -201,8 +212,10 @@ public sealed class EntityScene : Resource
             root = document.RootElement.Clone();
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) || !format.TryGetInt32(out var number))
             throw new InvalidDataException($"'{source}' is not a scene file (expected an object with a \"format\").");
-        if (number != Format)
-            throw new InvalidDataException($"'{source}' has format {number}; scenes of entities have format {Format}.{(number > Format ? " Update the engine." : "")}");
+        if (number < Format)
+            throw new InvalidDataException($"'{source}' is a scene of nodes (format {number}). Convert it with: mfe scene upgrade {source}");
+        if (number > Format)
+            throw new InvalidDataException($"'{source}' has format {number}; this engine reads {Format}. Update the engine.");
 
         using var world = new World();
         var reader = new EntitySceneReader(world, root, source);

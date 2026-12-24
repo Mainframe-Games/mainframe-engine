@@ -22,6 +22,10 @@ then.
 | `GetNode<T>(path)`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
 | `Node3D` parent and child | `Parent`/`Children`, `LocalTransform`/`GlobalTransform` | Propagation happens once per frame at a fixed point | |
 | `PackedScene.Instantiate()` | A prefab spawned through `Commands` | Spawned entities appear at the next sync point | [MF2007](#MF2007) |
+| `PackedScene.Pack`, `SceneSaver.Save` | [`EntityScene.FromWorld(…).Save`](../../assets/entity-scenes.md#saving) | Every component is written; there is no `Owner` that leaves some out | [MF2007](#MF2007) |
+| `ISceneLoadable` | None: start a task in the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems), and have a system take its result | The loading screen does not wait for it | |
+| `SceneTree.InstantiateSceneAsync`, `SceneLoad.Scene` | `ResourceLoader.LoadThreaded<EntityScene>`, then `Spawn` | Spawn on the main thread or through `Commands` | |
+| `RemovedNodeTypes`, `MissingNode` | A `[SerializedMigration]` on the component | A component that no type has is an error, not kept as it was | |
 | `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
 | Autoloads | What the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources, entities and systems | The setup runs after a start scene of entities is loaded, not before | [MF2014](#MF2014) |
 | `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
@@ -300,9 +304,16 @@ bullet.Position = muzzle;
 AddChild(bullet);
 ```
 
-**After:** `commands.Spawn(BulletPrefab).Set(new Position(muzzle))`.
+**After:**
 
-**Automated:** scenes become prefabs. Calls in code are ported by hand.
+```csharp
+var bullet = ResourceLoader.Load<EntityScene>("Assets/Scenes/Bullet.mfscene"); // once
+commands.Spawn(bullet.Prefab, new LocalTransform(muzzle));                      // from a system
+```
+
+`PackedScene` and `SceneSaver` are gone, and `ResourceLoader` reads only [scenes of entities](../../assets/entity-scenes.md). A model file loads as an `EntityScene` too.
+
+**Automated:** `mfe scene upgrade` converts the files. The engine refuses one that is still of nodes, and names that command. Calls in code are ported by hand.
 
 **Sameness:** a spawned entity appears at the next sync point, not on the next line. Set its starting values in the
 spawn command, and do not read it back in the same system.

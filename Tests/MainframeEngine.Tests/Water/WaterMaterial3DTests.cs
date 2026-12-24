@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Water;
@@ -133,12 +134,11 @@ public sealed class WaterMaterial3DTests
         material.RibbonEdgeFoam = false;
         Assert.Equal(version + 12, material.Version); // every setter raises Changed
 
-        var root = new Node3D { Name = "Root" };
-        var mesh = new MeshInstance3D { Name = "Sea", MaterialOverride = material };
-        root.AddChild(mesh);
-        mesh.Owner = root;
-        var copy = Assert.IsType<WaterMaterial3D>(PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate()
-            .GetNode<MeshInstance3D>("Sea").MaterialOverride);
+        using var world = new World();
+        world.Spawn(new MeshInstance(default, ResourceHandle.Of<Material>(material)));
+        using var other = new World();
+        var loaded = EntityScene.Parse(EntityScene.FromWorld(world).ToJson()).Spawn(other);
+        var copy = Assert.IsType<WaterMaterial3D>(other.Read<MeshInstance>(loaded.All[0]).Material.Value);
         Assert.Equal(1.5f, copy.WaveHeight);
         Assert.Equal(80f, copy.WaveLength);
         Assert.Equal(0.4f, copy.WaveChoppiness);

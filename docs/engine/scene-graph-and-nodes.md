@@ -60,7 +60,6 @@ classDiagram
     Node <|-- SceneViewport
     Node <|-- WorldEnvironment
     Node <|-- Timer
-    Node <|-- MissingNode
     Node3D <|-- VisualInstance3D
     Node3D <|-- Camera3D
     Node3D <|-- Light3D
@@ -83,7 +82,7 @@ classDiagram
 | `SceneTree`, `SceneTreeTimer` | [Scene/SceneTree.cs](../../MainframeEngine/Src/Scene/SceneTree.cs) | frame loop, process lists, groups, deferred queue, `NodeId` registry |
 | `SceneViewport`, `World3D`, `World2D` | [Scene/](../../MainframeEngine/Src/Scene/) | root viewport, render scenario |
 | `Node3D`, `Node2D`, `Transform3D`, `Basis`, `Transform2D`, `EulerAngles` | [Scene/](../../MainframeEngine/Src/Scene/) | cached, dirty-flagged transforms |
-| `NodePath`, `NodeId`, `ProcessMode`, `Timer`, `MissingNode` | [Scene/](../../MainframeEngine/Src/Scene/) | |
+| `NodePath`, `NodeId`, `ProcessMode`, `Timer` | [Scene/](../../MainframeEngine/Src/Scene/) | |
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) | SDL/Silk input → tree |
 | `VisualInstance3D`, `Camera3D`, `Light3D` (+3), `WorldEnvironment`, `Sky`, `Grid3D` | [Scene/Nodes3D/](../../MainframeEngine/Src/Scene/Nodes3D/) | render front-ends |
 | `Camera2D` | [Scene/Nodes2D/](../../MainframeEngine/Src/Scene/Nodes2D/) | |
@@ -209,15 +208,15 @@ and the backlog beyond `MaxPhysicsStepsPerFrame`), as Godot does, so a stall rea
 
 ## Groups, deferred calls, timers
 
-- `AddToGroup(name, persistent)` / `RemoveFromGroup` / `IsInGroup`; persistent groups are saved with
-  the scene. The tree tracks members while they are inside it: `GetNodesInGroup` (tree order, live list),
+- `AddToGroup(name, persistent)` / `RemoveFromGroup` / `IsInGroup`; persistent groups were saved with
+  scenes of nodes. The tree tracks members while they are inside it: `GetNodesInGroup` (tree order, live list),
   `GetFirstNodeInGroup`, `CallGroup(name, action)` and the allocation-free
   `CallGroup<TState>(name, state, static action)`, which iterate a snapshot.
 - `CallDeferred(Action)` and the allocation-free `CallDeferred(Action<object?>, state)` (on nodes inside a
   tree, or on `SceneTree`) run at step 3.
 - `SceneTree.CreateTimer(seconds)` returns a one-shot `SceneTreeTimer` (`Timeout` event);
   the `Timer` node (`WaitTime`, `OneShot`, `Autostart`, `ProcessCallback`) is the saveable kind.
-- `SceneTree.ChangeScene(Node | PackedScene)` / `ChangeSceneToFile(pathOrUid)` replace `CurrentScene`. Outside a tick
+- `SceneTree.ChangeScene(Node | EntityScene)` / `ChangeSceneToFile(pathOrUid)` replace the current scene. Outside a tick
   and outside input dispatch (start-up, tools) the swap is immediate. During a tick or a `PushInput` (UI clicks run there,
   outside the tick) it waits for Godot's scene change flush: after the frame's process callbacks and deferred calls,
   before timers ([0137](../../memory/decisions/0137-scene-change-flush.md)). So a click handler never frees or builds a

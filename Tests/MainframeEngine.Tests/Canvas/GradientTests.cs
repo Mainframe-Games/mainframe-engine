@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Canvas;
 
@@ -67,21 +68,12 @@ public sealed class GradientTests
     [Fact]
     public void AGradientTextureSavesWithTheSceneAsASubResource()
     {
-        var node = new GradientHolder
-        {
-            Name = "GradientHolder",
-            Texture = new GradientTexture2D { Width = 8, Height = 4, Fill = GradientTexture2D.FillEnum.Square, Gradient = Torch() },
-        };
-        var copy = PackedScene.Parse(SceneSaver.ToJson(node)).Instantiate<GradientHolder>();
-        var texture = Assert.IsType<GradientTexture2D>(copy.Texture);
+        using var world = new World();
+        world.Spawn(new Sprite(ResourceHandle.Of<Texture2D>(new GradientTexture2D { Width = 8, Height = 4, Fill = GradientTexture2D.FillEnum.Square, Gradient = Torch() })));
+        using var other = new World();
+        var loaded = EntityScene.Parse(EntityScene.FromWorld(world).ToJson()).Spawn(other);
+        var texture = Assert.IsType<GradientTexture2D>(other.Read<Sprite>(loaded.All[0]).Texture.Value);
         Assert.Equal((8, 4, GradientTexture2D.FillEnum.Square), (texture.Width, texture.Height, texture.Fill));
         Assert.Equal([0f, 0.55f, 1f], texture.Gradient!.Offsets);
-        node.Free();
-        copy.Free();
     }
-}
-
-public sealed class GradientHolder : Node2D
-{
-    [Export] public Texture2D? Texture { get; set; }
 }

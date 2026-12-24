@@ -3,42 +3,6 @@ using MainframeEngine.Serialization;
 namespace MainframeEngine;
 
 /// <summary>
-/// Saves node trees as <c>.mfscene</c> files (Godot's "Save Scene"): writes the nodes owned by the root, nested
-/// instances as references plus overrides, non-default property values, the resources they use and persisted
-/// signal connections. A file's UID survives re-saving.
-/// </summary>
-public static class SceneSaver
-{
-    /// <summary>Writes the scene rooted at <paramref name="root"/> to <paramref name="path"/>; returns its UID.</summary>
-    public static string Save(Node root, string path)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        var assets = AssetDatabase.Current;
-        var fullPath = assets.ToAbsolutePath(path);
-        var projectPath = assets.ToProjectPath(fullPath);
-        var uid = ResourceSaver.ExistingUid(fullPath, projectPath) ?? AssetUid.Generate(AssetUid.ScenePrefix);
-
-        var json = new SceneWriter().WriteScene(root, uid);
-        ResourceSaver.WriteAtomically(fullPath, json);
-        assets.Register(uid, projectPath);
-        root.SceneFilePath = projectPath;
-
-        // A cached copy of this scene (instanced elsewhere) picks up the new content.
-        if (ResourceLoader.GetCached(uid) is PackedScene cached)
-            cached.SetContent(json, projectPath);
-        return uid;
-    }
-
-    /// <summary>Serializes the scene rooted at <paramref name="root"/> to JSON without touching disk.</summary>
-    public static byte[] ToJson(Node root, string? uid = null)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        return new SceneWriter().WriteScene(root, uid);
-    }
-}
-
-/// <summary>
 /// Saves resources as <c>.mfres</c> files. After saving, the resource is external: scenes reference it by UID
 /// instead of embedding it.
 /// </summary>
@@ -49,8 +13,6 @@ public static class ResourceSaver
     {
         ArgumentNullException.ThrowIfNull(resource);
         ArgumentException.ThrowIfNullOrEmpty(path);
-        if (resource is PackedScene)
-            throw new ArgumentException("Save scenes with SceneSaver.Save(root, path).", nameof(resource));
         if (resource is EntityScene entities)
             return entities.Save(path);
 

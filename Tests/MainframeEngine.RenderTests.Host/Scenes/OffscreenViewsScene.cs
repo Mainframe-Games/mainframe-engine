@@ -68,8 +68,7 @@ public sealed class OffscreenViewsScene(HostOptions host) : RenderTestGame(host)
 
     private static void Character(World world, Vector3 at)
     {
-        var model = ResourceLoader.Load<PackedScene>(SkinnedScene.CharacterPath);
-        var character = model.Entities.Spawn(world);
+        var character = ResourceLoader.Load<EntityScene>(SkinnedScene.CharacterPath).Spawn(world);
         foreach (var entity in character.All)
         {
             if (!world.Has<Parent>(entity) && world.Has<LocalTransform>(entity))

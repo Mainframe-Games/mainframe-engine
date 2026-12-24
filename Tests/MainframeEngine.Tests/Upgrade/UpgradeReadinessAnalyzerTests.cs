@@ -57,11 +57,24 @@ public sealed class UpgradeReadinessAnalyzerTests
         }
         """;
 
+    // What the analyzer looks for in a 1.x engine and this one no longer has.
+    private const string Engine = """
+        namespace MainframeEngine;
+
+        public class PackedScene
+        {
+            public T Instantiate<T>() where T : Node, new() => new T();
+        }
+        """;
+
     private static ImmutableArray<Diagnostic> Analyze(string source, string assemblyName = "Game", ReportDiagnostic general = ReportDiagnostic.Default)
     {
         var compilation = CSharpCompilation.Create(
             assemblyName,
-            [CSharpSyntaxTree.ParseText(source, path: "Game.cs", cancellationToken: TestContext.Current.CancellationToken)],
+            [
+                CSharpSyntaxTree.ParseText(source, path: "Game.cs", cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(Engine, path: "Engine.cs", cancellationToken: TestContext.Current.CancellationToken),
+            ],
             References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, generalDiagnosticOption: general));
         Assert.Empty(compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(static d => d.Severity == DiagnosticSeverity.Error));

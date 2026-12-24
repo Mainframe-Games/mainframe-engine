@@ -133,7 +133,7 @@ public sealed class EntityTerrainTests : IDisposable
     public void ObjectsAreEntitiesOfTheirPrefabAndFollowTheGround()
     {
         var data = TerrainData.Create(TerrainProfile.Realistic, 32, 1f, 16);
-        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Prefabs = [Rock()], SinkMeters = 0.25f }];
+        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Scenes = [Rock()], SinkMeters = 0.25f }];
         var first = data.AddObject(0, 5, 6, 90, 2);
         var entity = Spawn(data, new Vector3(100, 1, 0));
         _h.Run(1);
@@ -183,7 +183,7 @@ public sealed class EntityTerrainTests : IDisposable
     {
         var before = EntityScene.FromWorld(World).Prefab.Count;
         var data = Hills(32);
-        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Prefabs = [Rock()] }];
+        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Scenes = [Rock()] }];
         data.AddObject(0, 5, 6, 0, 1);
         Spawn(data, new Vector3(1, 2, 3));
         _h.Run(2);

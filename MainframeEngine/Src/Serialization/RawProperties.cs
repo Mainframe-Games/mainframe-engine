@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MainframeEngine.Serialization;
 
 /// <summary>
-/// Keeps the resource references inside the raw properties of a <see cref="MissingNode"/>/<see cref="MissingResource"/>
+/// Keeps the resource references inside the raw properties of a <see cref="MissingResource"/>
 /// alive across a save: <c>{"res": "key"}</c> objects are resolved when the file is read and re-keyed into the new
 /// file's resource table when it is written, so inline resources used only by an unknown type are not dropped.
 /// </summary>
