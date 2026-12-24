@@ -887,10 +887,10 @@ public static class NodeSceneConverter
                     continue;
                 }
 
-                if (!node.Simulator.IsEmpty)
-                    Problem(node, "has a Simulator, and ragdolls of entities do not exist yet");
                 if (SkeletonOf(node, entity) is not { } skeleton)
                     continue;
+                if (!node.Simulator.IsEmpty && ((node.GetNodeOrNull(node.Simulator) as PhysicalBoneSimulator3D)?.Skeleton is not { } falls || !_entities.TryGetValue(falls, out var bones) || bones != skeleton))
+                    Problem(node, $"its Simulator '{node.Simulator}' is no simulator of its skeleton");
                 _entities.TryAdd(node, entity); // what a game looks for
                 world.Add(entity, new Walker(skeleton == entity ? default : skeleton)
                 {
@@ -903,6 +903,8 @@ public static class NodeSceneConverter
                     Parts = node.WriteMask,
                     HurtLeg = node.HurtLeg,
                     Mass = node.Mass,
+                    UsesRagdoll = !node.Simulator.IsEmpty || !world.Has<Ragdoll>(skeleton),
+                    ReactionTime = node.ReactionTime,
                 });
             }
         }

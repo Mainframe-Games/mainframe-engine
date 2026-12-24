@@ -534,26 +534,13 @@ public sealed class ProceduralLocomotion3D : Node3D
         {
             if (!Simulator.IsEmpty)
                 Log.Warning($"[Animation] ProceduralLocomotion3D '{Name}': no PhysicalBoneSimulator3D on its skeleton at '{Simulator}'.");
-            _core.SetSimulator(null, []);
+            _core.SetRagdoll(null);
             return;
         }
 
         if (simulator.DriveStrength <= 0f)
             Log.Warning($"[Animation] ProceduralLocomotion3D '{Name}': the simulator's DriveStrength is 0, so a hit leaves the upper body limp.");
-        // The spine and every bone under it (arms, head, fingers): a held body jointed to a simulated one would fight it.
-        var skeleton = rig.Skeleton;
-        var spine = rig.GetRigBone(HumanoidBone.Spine);
-        var names = new List<string>();
-        for (var bone = 0; bone < skeleton.GetBoneCount() && spine >= 0; bone++)
-        {
-            var up = bone;
-            while (up >= 0 && up != spine)
-                up = skeleton.GetBoneParent(up);
-            if (up == spine)
-                names.Add(skeleton.GetBoneName(bone));
-        }
-
-        _core.SetSimulator(simulator, [.. names]);
+        _core.SetRagdoll(new NodeRagdoll(simulator, WalkerCore.UpperBodyOf(rig, rig.Skeleton.Pose)));
     }
 
     private IEnumerable<(HumanoidBone, NodePath)> JointPaths()
@@ -603,9 +590,49 @@ public sealed class ProceduralLocomotion3D : Node3D
     }
 
     /// <summary>The walker updates with the tree's crowd (<see cref="UseJobs"/>).</summary>
-    internal bool InCrowd => UseJobs && !_core.HasSimulator && Tree is { EditMode: false };
+    internal bool InCrowd => UseJobs && !_core.HasRagdoll && Tree is { EditMode: false };
 
     internal WalkerCore Core => _core;
+
+    /// <summary>The bodies of the <see cref="Simulator"/>.</summary>
+    private sealed class NodeRagdoll(PhysicalBoneSimulator3D simulator, bool[] upper) : WalkerRagdoll
+    {
+        private readonly string[] _upperBody = [.. Enumerable.Range(0, upper.Length).Where(bone => upper[bone]).Select(simulator.Skeleton!.GetBoneName)];
+
+        public override int Count => simulator.PhysicalBones.Length;
+
+        public override bool HasUpperBody => _upperBody.Length > 0;
+
+        public override float DriveStrength
+        {
+            get => simulator.DriveStrength;
+            set => simulator.DriveStrength = value;
+        }
+
+        public override float HoldStrength
+        {
+            get => simulator.HoldStrength;
+            set => simulator.HoldStrength = value;
+        }
+
+        public override void Simulate(bool upperBodyOnly) => simulator.PhysicalBonesStartSimulation(upperBodyOnly ? _upperBody : default);
+
+        public override void Stop() => simulator.PhysicalBonesStopSimulation();
+
+        public override bool IsSimulated(int body) => simulator.PhysicalBones[body].IsSimulatingPhysics;
+
+        public override float MassOf(int body) => simulator.PhysicalBones[body].Mass;
+
+        public override Transform3D PlaceOf(int body) => simulator.PhysicalBones[body].GlobalTransform;
+
+        public override Vector3 VelocityOf(int body) => simulator.PhysicalBones[body].LinearVelocity;
+
+        public override void AddVelocity(int body, Vector3 change) => simulator.PhysicalBones[body].LinearVelocity += change;
+
+        public override void ApplyImpulse(int body, Vector3 impulse, Vector3 position) => simulator.PhysicalBones[body].ApplyImpulse(impulse, position);
+
+        public override void Teleport(int body, in Transform3D place) => simulator.PhysicalBones[body].Teleport(place);
+    }
 
     /// <summary>What the walker finds in the tree.</summary>
     private sealed class NodeHost(ProceduralLocomotion3D node) : WalkerHost

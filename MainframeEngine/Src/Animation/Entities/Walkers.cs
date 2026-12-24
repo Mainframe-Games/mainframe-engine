@@ -27,6 +27,7 @@ public sealed class Walkers : IJobChunk
     private SceneTree? _tree;
     private Walking[] _driven = new Walking[16];
     private int _drivenCount;
+    private readonly List<Walking> _reacting = []; // they move bodies: not for a worker
     private float _delta;
     private ulong _step;
     private WorldCell _origin;
@@ -48,7 +49,7 @@ public sealed class Walkers : IJobChunk
 
     /// <summary>
     /// A hit or a shove. What of it is horizontal pushes the character, whose feet step after it until they have caught it; above the hips it bends the upper body,
-    /// and on a leg it hurts that. As <see cref="ProceduralLocomotion3D.ApplyImpulse"/> without a simulator.
+    /// and on a leg it hurts that. With a <see cref="Ragdoll"/> on its skeleton, a big one knocks it down. As <see cref="ProceduralLocomotion3D.ApplyImpulse"/>.
     /// </summary>
     /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
     /// <param name="impulse">In N·s.</param>
@@ -134,19 +135,29 @@ public sealed class Walkers : IJobChunk
                 walking.CanDrive = true;
                 walking.Velocity = velocities[i].Linear;
                 walking.Turned = 0f;
+                walking.IsPlaced = false;
+                if (walking.Core.NeedsMainThread)
+                {
+                    _reacting.Add(walking);
+                    continue;
+                }
+
                 if (_drivenCount == _driven.Length)
                     Array.Resize(ref _driven, _drivenCount * 2);
                 _driven[_drivenCount++] = walking;
             }
         }
 
-        if (_drivenCount == 0)
+        if (_drivenCount + _reacting.Count == 0)
             return;
         tree.Root.World3D.PhysicsSpace?.FlushForQuery();
+        foreach (var walking in _reacting)
+            walking.Core!.Drive(delta);
+        _reacting.Clear();
         var chunks = (_drivenCount + DrivesPerChunk - 1) / DrivesPerChunk;
         if (chunks > 1)
             (jobs ?? Jobs.Shared).Schedule(chunks, this, default, s_marker).Complete();
-        else
+        else if (chunks == 1)
             ((IJobChunk)this).Execute(0, 0);
         Array.Clear(_driven, 0, _drivenCount);
 
@@ -163,6 +174,8 @@ public sealed class Walkers : IJobChunk
                 chunk.Column<BodyVelocity3D>()[i].Linear = walking.Velocity;
                 if (chunk.ReadColumn<Character3D>()[i].MaxStepHeight != walking.StepHeight)
                     chunk.Column<Character3D>()[i].MaxStepHeight = walking.StepHeight;
+                if (walking.IsPlaced)
+                    chunk.Column<LocalTransform>()[i].Translation = walking.PlacedAt;
                 if (walking.Turned != 0f)
                 {
                     ref var place = ref chunk.Column<LocalTransform>()[i];
@@ -240,6 +253,7 @@ public sealed class Walkers : IJobChunk
                 var walking = _slots[walker.Slot];
                 if (walking.Core is not { } core)
                     continue;
+                (walker.IsDown, walker.IsGettingUp, walker.IsReacting) = (core.IsDown, core.IsGettingUp, core.IsReacting);
                 (walker.CurrentSpeed, walker.Phase, walker.IsMoving, walker.IsStaggering, walker.Detail) =
                     (core.CurrentSpeed, core.Phase, core.IsMoving, core.IsStaggering, core.Detail);
                 Answer(walking, ref walker);
@@ -272,7 +286,14 @@ public sealed class Walkers : IJobChunk
                     chunk.Column<Walker>()[i].Slot = slot;
                 }
 
-                Bind(_slots[slot], entities[i], walkers[i]);
+                var walking = _slots[slot];
+                Bind(walking, entities[i], walkers[i]);
+                if (walking is { Core.Rig: { } rig, Parts: null })
+                {
+                    var ragdoll = walkers[i].UsesRagdoll ? _world.Ragdolls?.For(walking.Skeleton, rig, walking.Ragdoll) : null;
+                    if (!ReferenceEquals(ragdoll, walking.Ragdoll))
+                        walking.Core.SetRagdoll(walking.Ragdoll = ragdoll);
+                }
             }
         }
 
@@ -400,6 +421,7 @@ public sealed class Walkers : IJobChunk
         if (core.WriteMask != walker.Parts)
             core.WriteMask = walker.Parts;
         core.Mass = MathF.Max(walker.Mass, 1f);
+        core.ReactionTime = walker.ReactionTime;
         core.LookAtWeight = 1f;
         core.LookAt(walker.LookWeight > 0f ? walker.LooksAt : null);
         if (walker.LookWeight > 0f)
@@ -449,6 +471,9 @@ public sealed class Walkers : IJobChunk
     private sealed class Walking(Walkers walkers) : WalkerHost
     {
         private Vector3 _position;
+        private Vector3 _cell; // where its cell is from the origin
+        private bool _fell;
+        private bool _gotUp;
         private readonly bool[] _planted = new bool[2];
         private readonly Vector3[] _plantedAt = new Vector3[2];
         private readonly Vector3[] _plantedOn = new Vector3[2];
@@ -459,6 +484,7 @@ public sealed class Walkers : IJobChunk
         public WalkerCore? Core;
         public PoseJoints? Joints;
         public EntityJoints? Parts; // of a robot
+        public WalkerRagdoll? Ragdoll;
         public int JointsVersion;
         public int BonesVersion;
         public Entity Entity;
@@ -471,12 +497,15 @@ public sealed class Walkers : IJobChunk
         // A fixed step.
         public bool CanDrive;
         public float Turned;
+        public bool IsPlaced;
+        public Vector3 PlacedAt; // in its cell
         public float StepHeight;
         public bool HasArrived;
 
         public void Forget()
         {
-            (Core, Joints, BonesVersion, Parts, JointsVersion) = (null, null, 0, null, 0);
+            (Core, Joints, BonesVersion, Parts, JointsVersion, Ragdoll) = (null, null, 0, null, 0, null);
+            _fell = _gotUp = false;
             (Entity, Skeleton, Style, HurtLeg) = (default, default, default, Foot.Right);
             (_gait, _stopped, _blocked, HasArrived) = (null, false, false, false);
             (_planted[0], _planted[1]) = (false, false);
@@ -487,7 +516,8 @@ public sealed class Walkers : IJobChunk
         {
             if (!EntityPlace.TryNext(world, Entity, out var body, out var cell, drawn))
                 return false;
-            _position = body.Translation + cell.RelativeTo(origin);
+            _cell = cell.RelativeTo(origin);
+            _position = body.Translation + _cell;
             if (Skeleton != Entity && !EntityPlace.TryNext(world, Skeleton, out body, out cell, drawn))
                 return false;
             Space = body.ToTransform3D();
@@ -513,6 +543,11 @@ public sealed class Walkers : IJobChunk
                 world.SendEvent(new WalkerArrived(Entity));
             if (_blocked)
                 world.SendEvent(new WalkerBlocked(Entity));
+            if (_fell)
+                world.SendEvent(new WalkerFell(Entity));
+            if (_gotUp)
+                world.SendEvent(new WalkerGotUp(Entity, Core!.GotUpFromFaceDown));
+            _fell = _gotUp = false;
             (_gait, _stopped, _blocked, HasArrived) = (null, false, false, false);
         }
 
@@ -532,6 +567,12 @@ public sealed class Walkers : IJobChunk
         }
 
         public override void Turn(float yaw) => Turned += yaw;
+
+        public override void Place(Vector3 position, float yaw)
+        {
+            (IsPlaced, PlacedAt) = (true, position - _cell);
+            Turned += yaw;
+        }
 
         public override bool RayCast(Vector3 from, Vector3 to, out RayHit3D hit)
         {
@@ -556,5 +597,9 @@ public sealed class Walkers : IJobChunk
         public override void Arrived() => HasArrived = true;
 
         public override void Blocked() => _blocked = true;
+
+        public override void Fallen() => _fell = true;
+
+        public override void GotUp() => _gotUp = true;
     }
 }
