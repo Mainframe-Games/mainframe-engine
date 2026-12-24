@@ -44,7 +44,7 @@ public static class NodeSceneConverter
                 if (node.GetSkeleton() is { } skeleton)
                     to.Skinned(skeleton, Handle(node.Skin));
             },
-            ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
+            ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", "GIMode", .. s_range]);
         Add<Terrain3D>(
             static (to, node) =>
             {
@@ -80,7 +80,7 @@ public static class NodeSceneConverter
                 if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
                     to.Entity(VisibilityRange.From(node));
             },
-            ["Multimesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
+            ["Multimesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", "GIMode", .. s_range]);
         Add<Skeleton3D>(static (to, node) => to.Entity(new Skeleton(ResourceHandle.Of(Rig.From(node)))), "BoneNames", "BoneParents", "BoneRests");
         Add<AnimationPlayer>(
             static (to, node) => to.Animator(node),
@@ -156,6 +156,10 @@ public static class NodeSceneConverter
             ]);
         Add<ReflectionProbe3D>(static (to, node) => to.Shown(ReflectionProbe.From(node)), "Extents", "BoxProjection", "BlendDistance", "Intensity", "UpdateMode",
             "DayNightCycle");
+        Add<LightProbeVolume>(
+            static (to, node) => to.Probes(node),
+            "Size", "Layout", "ProbeSpacing", "LayerHeights", "Terrain", "RaysPerProbe", "Bounces", "Energy", "SkyOcclusion", "OcclusionTint", "Data", "Relight", "RelightRays",
+            "RelightProbesPerFrame", "DayNightCycle", "BakeWhenStale", "RebakeProbesPerFrame");
         Add<DayNightCycle>(
             static (to, node) => to.Day(node),
             "TimeOfDay", "DayLengthSeconds", "Latitude", "DayOfYear", "NorthDegrees", "SunStepDegrees", "SunIlluminance", "MoonEnergy", "MoonColor", "NightAmbientFloor");
@@ -423,6 +427,7 @@ public static class NodeSceneConverter
         work.FollowTiles();
         work.Join();
         work.Day();
+        work.Probes();
         problems = work.Problems;
         numbers = [];
         if (work.Problems.Count > 0)
@@ -792,6 +797,7 @@ public static class NodeSceneConverter
         private readonly List<NavigationGrid2D> _tileGrids = [];
         private readonly List<(Node Node, Entity Entity)> _joints = [];
         private readonly List<(DayNightCycle Node, Entity Entity)> _days = [];
+        private readonly List<(LightProbeVolume Node, Entity Entity)> _probes = [];
         private readonly List<WalkerSettings> _walkerSettings = []; // in use, each once
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
@@ -1093,6 +1099,18 @@ public static class NodeSceneConverter
                 if (Environment is { } environment)
                     day.DayAmbient = environment.AmbientEnergy;
                 Give(entity, day);
+            }
+        }
+
+        public void Probes(LightProbeVolume node, Entity entity) => _probes.Add((node, entity));
+
+        /// <summary>Gives the bakes of light probes the terrain they follow, which may come after them.</summary>
+        public void Probes()
+        {
+            foreach (var (node, entity) in _probes)
+            {
+                var ground = node.Terrain.IsEmpty ? null : node.GetNodeOrNull(node.Terrain);
+                Give(entity, LightProbeBake.From(node) with { Terrain = ground is null ? default : _entities.GetValueOrDefault(ground) });
             }
         }
 
@@ -1577,6 +1595,14 @@ public readonly struct NodeConversion
     internal void FollowTiles(NavigationGrid2D node) => _work.FollowTiles(node);
 
     internal void Day(DayNightCycle node) => _work.Day(node, _entity);
+
+    internal void Probes(LightProbeVolume node)
+    {
+        Shown(LightProbes.From(node));
+        if (!node.DayNightCycle.IsEmpty && node.FindCycle() is null)
+            Problem($"follows '{node.DayNightCycle}', which is no DayNightCycle");
+        _work.Probes(node, _entity);
+    }
 
     internal void Join(Node joint) => _work.Join(joint, _entity);
 

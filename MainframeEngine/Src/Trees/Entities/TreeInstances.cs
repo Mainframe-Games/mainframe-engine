@@ -77,7 +77,7 @@ internal sealed class TreeInstances
 
     public void Clear() => _slots.Clear(_release);
 
-    private static int VariantOf(in TreeInstance tree, TreeSpecies species) => (int)((uint)tree.Variant % (uint)species.VariantCount);
+    internal static int VariantOf(in TreeInstance tree, TreeSpecies species) => (int)((uint)tree.Variant % (uint)species.VariantCount);
 
     // Whether it has spawned something.
     private bool Apply(Shown it)
