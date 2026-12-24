@@ -170,8 +170,8 @@ public sealed class BaselineTests : IDisposable
         File.WriteAllText(list, """{ "format": 1, "watch": [ { "node": "Mover", "values": ["position", "rotation", "Scale", "Nope"] }, { "node": "Clock", "values": ["OneShot", "Lifetime"] }, { "node": "Later", "values": ["position"] } ] }""");
         var output = Path.Combine(_root, "out", "watch.jsonl");
         var tree = new SceneTree(new ServerRegistry());
-        var scene = new Node2D { Name = "Main" };
-        var mover = new Node2D { Name = "Mover", Position = new Vector2(3, 4) };
+        var scene = new Node3D { Name = "Main" };
+        var mover = new Node3D { Name = "Mover", Position = new Vector3(3, 4, 0) };
         scene.AddChild(mover);
         scene.AddChild(new WatchedNode { Name = "Clock", OneShot = true, Lifetime = 2.5f });
         tree.Root.AddChild(scene);
@@ -181,7 +181,7 @@ public sealed class BaselineTests : IDisposable
         using (var run = WatchRun.For(options, new ProjectSettings { Name = "T", MainScene = "Assets/Scenes/Main.mfscene" }, tree, "Test GPU")!)
         {
             run.Update();
-            mover.Position = new Vector2(5, 4);
+            mover.Position = new Vector3(5, 4, 0);
             run.Update();
         }
 
@@ -193,7 +193,7 @@ public sealed class BaselineTests : IDisposable
         Assert.Equal("scene", lines[1].GetProperty("event").GetString());
         var first = lines[2].GetProperty("values");
         Assert.Equal(3f, first.GetProperty("Mover").GetProperty("position")[0].GetSingle());
-        Assert.Equal(0f, first.GetProperty("Mover").GetProperty("rotation").GetSingle());
+        Assert.Equal(1f, first.GetProperty("Mover").GetProperty("rotation")[3].GetSingle());
         Assert.Equal(1f, first.GetProperty("Mover").GetProperty("Scale")[1].GetSingle());
         Assert.Equal(JsonValueKind.Null, first.GetProperty("Mover").GetProperty("Nope").ValueKind);
         Assert.True(first.GetProperty("Clock").GetProperty("OneShot").GetBoolean());

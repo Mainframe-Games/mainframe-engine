@@ -33,7 +33,7 @@ internal static class JointShapes3D
                 lines.AddSphere(frame, 0.08f, color);
                 break;
             case JointKind3D.Hinge:
-                DrawHinge(lines, joint.Axis, frame, Joint3D.AngleAbout(turn, Vector3.UnitZ), color);
+                DrawHinge(lines, joint.Axis, frame, JointMath.AngleAbout(turn, Vector3.UnitZ), color);
                 break;
             case JointKind3D.Slider:
                 DrawSlider(lines, joint.Axis, frame, Vector3.Dot(anchorB - frame.Origin, frame.Basis.X), color);

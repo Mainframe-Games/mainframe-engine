@@ -91,58 +91,6 @@ public struct BodyJoint2D(Entity a, Entity b, JointKind2D kind = JointKind2D.Pin
     {
     }
 
-    /// <summary>What <paramref name="node"/> is, between no bodies.</summary>
-    /// <param name="node">One of the engine's joints.</param>
-    /// <exception cref="ArgumentException">It is of a type without a counterpart.</exception>
-    public static BodyJoint2D From(Joint2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var joint = new BodyJoint2D
-        {
-            Enabled = node.Enabled,
-            BodiesCollide = !node.DisableCollision,
-            Stiffness = node.ConstraintHertz,
-            Damping = node.ConstraintDampingRatio,
-            BreakForce = node.BreakForce,
-            BreakTorque = node.BreakTorque,
-        };
-        switch (node)
-        {
-            case PinJoint2D pin:
-                joint.Axis = BodyJoint3D.AxisOf(pin.AngularLimitEnabled, pin.AngularLimitLower, pin.AngularLimitUpper, pin.MotorEnabled, pin.MotorTargetVelocity, pin.MotorMaxTorque,
-                    pin.SpringEnabled, pin.SpringTargetAngle, pin.SpringHertz, pin.SpringDampingRatio);
-                break;
-            case DampedSpringJoint2D spring:
-                (joint.Kind, joint.AnchorB) = (JointKind2D.Spring, new Vector2(0f, spring.Length));
-                joint.Axis = JointAxis.Between(0f, spring.Length).WithSpring(spring.SpringHertz, spring.SpringDampingRatio, spring.RestLength);
-                break;
-            case SliderJoint2D slider:
-                joint.Kind = JointKind2D.Slider;
-                joint.Axis = BodyJoint3D.AxisOf(slider.UseLimit, slider.LowerTranslation, slider.UpperTranslation, slider.MotorEnabled, slider.MotorTargetVelocity, slider.MotorMaxForce,
-                    slider.SpringEnabled, slider.SpringTargetTranslation, slider.SpringHertz, slider.SpringDampingRatio);
-                break;
-            case GrooveJoint2D groove:
-                (joint.Kind, joint.AnchorB) = (JointKind2D.Groove, new Vector2(0f, MathF.Min(groove.InitialOffset, groove.Length)));
-                joint.Axis = JointAxis.Between(0f, groove.Length);
-                break;
-            case WeldJoint2D:
-                joint.Kind = JointKind2D.Weld;
-                break;
-            case WheelJoint2D wheel:
-                joint.Kind = JointKind2D.Wheel;
-                joint.Axis = BodyJoint3D.AxisOf(wheel.UseLimit, wheel.LowerTranslation, wheel.UpperTranslation, wheel.MotorEnabled, wheel.MotorTargetVelocity, wheel.MotorMaxTorque,
-                    wheel.SpringEnabled, 0f, wheel.SpringHertz, wheel.SpringDampingRatio);
-                break;
-            case MotorJoint2D:
-                joint.Kind = JointKind2D.Pull;
-                break;
-            default:
-                throw new ArgumentException($"{node.GetType().Name} has no counterpart.", nameof(node));
-        }
-
-        return joint;
-    }
-
     /// <inheritdoc />
     public void VisitEntities(EntityVisitor visitor)
     {
@@ -198,36 +146,6 @@ public struct JointPull2D
     /// <summary>Pulls to where the bodies were joined.</summary>
     public JointPull2D()
     {
-    }
-
-    /// <summary>What <paramref name="node"/> does.</summary>
-    /// <param name="node">The node.</param>
-    public static JointPull2D From(MotorJoint2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new JointPull2D
-        {
-            Offset = node.LinearOffset,
-            Angle = node.AngularOffset,
-            Frequency = node.LinearHertz,
-            Damping = node.LinearDampingRatio,
-            MaxForce = node.MaxSpringForce,
-            TurnFrequency = node.AngularHertz,
-            TurnDamping = node.AngularDampingRatio,
-            MaxTorque = node.MaxSpringTorque,
-            Velocity = node.LinearVelocity,
-            Spin = node.AngularVelocity,
-            VelocityMaxForce = node.MaxVelocityForce,
-            SpinMaxTorque = node.MaxVelocityTorque,
-        };
-    }
-
-    /// <summary>The give of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static JointPull2D From(WeldJoint2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new JointPull2D { Frequency = node.LinearHertz, Damping = node.LinearDampingRatio, TurnFrequency = node.AngularHertz, TurnDamping = node.AngularDampingRatio };
     }
 
     /// <summary>What a joint without one has.</summary>

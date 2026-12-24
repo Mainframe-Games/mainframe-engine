@@ -21,7 +21,6 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 | `PathFollower3D`, `PathFollower2D`, `PathFollowers` | `MainframeEngine/Src/Ecs/Paths/PathFollowers.cs` | Followers of a curve, in 3D and 2D, and their systems |
 | `CurveBaker` (internal) | `MainframeEngine/Src/Resources/CurveBaker.cs` | The bake both curves share: adaptive subdivision, equal-arc resampling, tangents |
 | `PathMotion` (internal) | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
-| `AnimatableBody3D`, `AnimatableBody2D` | `MainframeEngine/Src/Physics/3D/CollisionObject3D.cs`, `…/2D/CollisionObject2D.cs` | Kinematic bodies moved by their node; carry characters |
 | `CurveTerrainFit` | `MainframeEngine/Src/Scene/Nodes3D/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
 | `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | [`MainframeEngine.Editor/Src/Viewport/Curves/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport/Curves) (editor repo) | The editor's curve tool, 2D and 3D |
 
@@ -127,28 +126,22 @@ Demo's `Guard2D` and `Guard3D` are this recipe; with G3's agents the carrot beco
 
 ## Moving platforms (G13.5)
 
-`AnimatableBody3D` and `AnimatableBody2D` (Godot's names, icon `elevator`) are static bodies that their node moves: as
-for a kinematic `RigidBody*`, each move reaches the physics body in one step as a velocity, so it pushes rigid bodies.
-Move them from `OnPhysicsProcess`: a follower in `PathProcessCallback.Physics`, or code. `GetStepVelocity()` and
-`GetStepAngularVelocity()` report the last step's motion. The body records now keep that motion (`StepVelocity`,
-`MovedByTarget`), so a kinematic `RigidBody*` moved by its node reports its real `LinearVelocity` too (setting one
-takes over again).
+A platform is an entity with a kinematic `Body3D` or `Body2D`. The game moves its place in `FixedUpdate`, or a follower with `FixedStep` does; each move reaches the simulation within
+the step as a velocity, so it pushes rigid bodies. (1.x: `AnimatableBody3D`, `AnimatableBody2D`.)
 
-`CharacterBody3D` and `CharacterBody2D` ride what they stand on:
+A [`Character3D`](../physics/physics.md#characters-of-entities) and a `Character2D` ride what they stand on:
 
-- **Carrying.** After its own slide, `MoveAndSlide` moves the body by where its floor's rigid motion takes it in the
-  coming step (`BodyRecord*.PlatformDisplacement`): exact for a kinematic body whose node already moved this step
+- **Carrying.** After its own slide, a character moves by where its floor's rigid motion takes it in the
+  coming step: exact for a kinematic body that was moved already in this step
   (rotation included, so a turntable carries a rider in a circle with no outward drift), else from the body's last
   step (dynamic bodies: their current velocities). Moving after the slide keeps a descending lift from fighting the
-  recovery pass. Put platforms before riders in the tree so they move first in each step.
+  recovery pass.
 - **`PlatformFloorLayers`** (all by default): only floors on these layers carry. Walls never do.
-- **`PlatformOnLeave`** (`AddVelocity`, `AddUpwardVelocity`, `DoNothing`): what `Velocity` keeps of the platform's
-  velocity when the body leaves it, by jumping or walking off.
-- **`GetPlatformVelocity()`**: the floor's velocity in the last `MoveAndSlide`.
+- **`PlatformOnLeave`** (`AddVelocity`, `AddUpwardVelocity`, `DoNothing`): what the velocity keeps of the platform's
+  when the character leaves it, by jumping or walking off.
+- **`PlatformVelocity`**: how fast the floor moved in the last step. `Floor` is its entity.
 
-`MovingPlatformTests` (3D and 2D): a rider stays within 1 cm of its spot on a ping-pong lift for 10 s and on a
-sideways ferry, a turntable rider keeps its radius within 1 cm over 10 s, each `PlatformOnLeave` mode on a jump,
-`PlatformFloorLayers`, a pushed box, and a kinematic `RigidBody*`'s reported velocity.
+`EntityCharacters3DTests` and `EntityCharacters2DTests` have a lift, a turntable and each `PlatformOnLeave`.
 
 ## Editor
 

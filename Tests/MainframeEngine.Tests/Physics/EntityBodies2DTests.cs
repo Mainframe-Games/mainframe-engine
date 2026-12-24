@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>#373: <see cref="Body2D"/>s of entities in the simulation, beside the bodies of nodes. Pixels, Y down.</summary>
+/// <summary>#373: <see cref="Body2D"/>s in the simulation. Pixels, Y down.</summary>
 [Collection(nameof(SerialBox2D))]
 public sealed class EntityBodies2DTests : IDisposable
 {
@@ -38,37 +38,6 @@ public sealed class EntityBodies2DTests : IDisposable
         Assert.Equal(PositionOf(box), World.Read<GlobalTransform2D>(box).Value.Origin);
         Assert.Equal(2, _h.Space.ObjectCount);
         Assert.Equal(0, _h.Space.ActiveBodyCount);
-    }
-
-    [Fact]
-    public void ABodyMovesAsANodesDoes()
-    {
-        _h.AddGround();
-        var node = _h.AddBox(new Vector2(500, -200));
-        node.Rotation = 0.4f;
-        var box = Spawn(new Vector2(0, -200));
-        World.Get<LocalTransform2D>(box).Rotation = 0.4f;
-
-        for (var i = 0; i < 120; i++)
-        {
-            _h.Run(1);
-            var global = World.Read<GlobalTransform2D>(box).Value; // both as drawn
-            Assert.True(Vector2.Distance(node.Position - new Vector2(500, 0), global.Origin) < 0.05f, $"step {i}: {node.Position}, {global.Origin}");
-            Assert.Equal(node.Rotation, global.Rotation, 1e-3f);
-        }
-    }
-
-    [Fact]
-    public void NodesAndEntitiesRestOnEachOther()
-    {
-        _h.AddGround();
-        var lower = Spawn(new Vector2(0, -25));
-        var upper = _h.AddBox(new Vector2(0, -80));
-
-        _h.RunSeconds(2);
-
-        Assert.InRange(PositionOf(lower).Y, -26f, -24f);
-        Assert.InRange(upper.Position.Y, -76f, -73f);
     }
 
     [Fact]
@@ -227,7 +196,7 @@ public sealed class EntityBodies2DTests : IDisposable
             if (i > 0)
             {
                 Assert.Equal(2.5f, now.Origin.X - last.Origin.X, 0.05f);
-                Assert.Equal(0.025f, BodyRecord2D.AngleBetween(last.Rotation, now.Rotation), 5e-3f);
+                Assert.Equal(0.025f, PhysicsSpace2D.AngleBetween(last.Rotation, now.Rotation), 5e-3f);
             }
 
             last = now;
@@ -261,17 +230,12 @@ public sealed class EntityBodies2DTests : IDisposable
     {
         var box = Spawn(new Vector2(0, -500), BodyMode.Static);
         var below = Spawn(new Vector2(0, -200), BodyMode.Static);
-        var node = _h.AddStaticBox(new Vector2(500, -500), new Vector2(50));
         _h.Run(1);
 
         Assert.True(_h.Query.RayCast(new Vector2(0, -800), Vector2.Zero, out var hit));
         Assert.Equal(box, hit.Entity);
-        Assert.Null(hit.Collider);
-        Assert.True(_h.Query.RayCast(new Vector2(0, -800), Vector2.Zero, box, out hit));
+        Assert.True(_h.Query.RayCast(new Vector2(0, -800), Vector2.Zero, out hit, exclude: box));
         Assert.Equal(below, hit.Entity);
-        Assert.True(_h.Query.RayCast(new Vector2(500, -800), new Vector2(500, 0), out hit));
-        Assert.Same(node, hit.Collider);
-        Assert.True(hit.Entity.IsNull);
 
         Assert.True(_h.Query.ShapeCast(_box, Transform2D.FromTrs(new Vector2(0, -800), 0f, Vector2.One), new Vector2(0, 600), out var cast));
         Assert.Equal(box, cast.Entity);
@@ -279,28 +243,9 @@ public sealed class EntityBodies2DTests : IDisposable
         var found = new List<Entity>();
         Assert.Equal(1, _h.Query.IntersectShape(_box, over, found));
         Assert.Equal([box], found);
-        Assert.Equal(0, _h.Query.IntersectShape(_box, over, new List<Node2D>()));
-        Assert.Equal(0, _h.Query.IntersectPoint(new Vector2(0, -500), new List<Node2D>()));
-    }
-
-    [Fact]
-    public void AreasAndContactMonitorsLeaveEntitiesOut()
-    {
-        _h.AddGround();
-        var seen = 0;
-        var area = new Area2D { Position = new Vector2(0, -25) };
-        area.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(200) } });
-        area.BodyEntered += _ => seen++;
-        _h.Add(area);
-        var node = _h.AddBox(new Vector2(500, -80));
-        node.ContactMonitor = true;
-        node.BodyEntered += _ => seen++;
-        Spawn(new Vector2(0, -25));
-        Spawn(new Vector2(500, -25));
-
-        _h.Run(30);
-
-        Assert.Equal(1, seen); // the ground in the area
+        found.Clear();
+        Assert.Equal(1, _h.Query.IntersectPoint(new Vector2(0, -500), found));
+        Assert.Equal([box], found);
     }
 
     [Fact]

@@ -21,7 +21,6 @@ public sealed partial class SceneTree
     private World? _world;
     private Schedules? _schedules;
     private NodeEntities<LocalTransform>? _entities3D;
-    private NodeEntities<LocalTransform2D>? _entities2D;
     private int _originChanges;
     private ParticleEmitters? _particles;
     private ParticleEmitters2D? _particles2D;
@@ -35,7 +34,7 @@ public sealed partial class SceneTree
     private CanvasEntities? _canvas;
 
     /// <summary>
-    /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
+    /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/>
     /// in the tree has an <see cref="Node3D.Entity"/> in it whose transform is the node's (docs/engine/transforms.md#nodes). A game that never asks for
     /// it pays nothing.
     /// </summary>
@@ -50,7 +49,7 @@ public sealed partial class SceneTree
     public Schedules Schedules => _schedules ??= new Schedules(World);
 
     /// <summary>The node an entity of <see cref="World"/> stands for, or null for an entity of its own.</summary>
-    public Node? NodeOf(Entity entity) => _entities3D?.NodeOf(entity) ?? _entities2D?.NodeOf(entity);
+    public Node? NodeOf(Entity entity) => _entities3D?.NodeOf(entity);
 
     /// <summary>
     /// Copies the live particles of an entity's <see cref="ParticleEmitter3D"/> into <paramref name="destination"/> (up to its length). Returns how many; 0 for an entity without particles.
@@ -83,8 +82,6 @@ public sealed partial class SceneTree
 
     internal void OnNodeMoved(Node3D node) => _entities3D!.OnMoved(node);
 
-    internal void OnNodeMoved(Node2D node) => _entities2D!.OnMoved(node);
-
     /// <summary><see cref="World"/> if it was asked for: reading this does not create it.</summary>
     internal World? WorldOrNull => _world;
 
@@ -93,7 +90,6 @@ public sealed partial class SceneTree
         ObjectDisposedException.ThrowIf(_shutDown, this);
         _world = new World();
         _entities3D = new NodeEntities<LocalTransform>(_world);
-        _entities2D = new NodeEntities<LocalTransform2D>(_world);
         _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
         _rebinding = new InputRebinding(Input);
@@ -142,22 +138,17 @@ public sealed partial class SceneTree
     {
         if (node is Node3D node3D)
             _entities3D?.Add(node3D);
-        else if (node is Node2D node2D)
-            _entities2D?.Add(node2D);
     }
 
     private void RemoveEntity(Node node)
     {
         if (node is Node3D node3D)
             _entities3D?.Remove(node3D);
-        else if (node is Node2D node2D)
-            _entities2D?.Remove(node2D);
     }
 
     private void SyncEntities()
     {
         _entities3D!.Sync();
-        _entities2D!.Sync();
         if (_originChanges == World3D.OriginChanges)
             return;
         _originChanges = World3D.OriginChanges;
@@ -375,6 +366,5 @@ public sealed partial class SceneTree
         _rebinding = null;
         _schedules = null;
         _entities3D = null;
-        _entities2D = null;
     }
 }

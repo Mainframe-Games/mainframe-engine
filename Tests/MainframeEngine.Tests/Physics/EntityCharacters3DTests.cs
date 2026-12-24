@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>#372: <see cref="Character3D"/>s move as <see cref="CharacterBody3D"/>s do.</summary>
+/// <summary>#372: <see cref="Character3D"/>s walk, slide, climb and ride.</summary>
 public sealed class EntityCharacters3DTests : IDisposable
 {
     private readonly PhysicsHarness3D _h = new();
@@ -23,44 +23,22 @@ public sealed class EntityCharacters3DTests : IDisposable
         return entity;
     }
 
-    private WalkerCharacter3D AddNode(Vector3 position, Vector3 walk, float maxStepHeight = 0f)
-    {
-        var walker = new WalkerCharacter3D { Position = position, Walk = walk, MaxStepHeight = maxStepHeight };
-        walker.AddChild(new CollisionShape3D { Shape = _capsule });
-        return _h.Add(walker);
-    }
-
     private Vector3 PositionOf(Entity entity) => World.Read<LocalTransform>(entity).Translation;
 
-    private void Course(float z)
-    {
-        _h.AddStaticBox(new Vector3(3, 0.1f, z), new Vector3(1, 0.2f, 4), name: "Kerb");
-        _h.AddStaticBox(new Vector3(6, 0, z), new Vector3(3, 1, 4), new Vector3(0, 0, 20), "Ramp");
-        _h.AddStaticBox(new Vector3(11, 1, z), new Vector3(0.5f, 4, 6), new Vector3(0, 30, 0), "Wall");
-    }
-
+    // Over a kerb, up a ramp and down behind it, along a wall that stands askew.
     [Theory]
     [InlineData(0f)]
     [InlineData(0.3f)]
-    public void ItWalksACourseAsANodeDoes(float maxStepHeight)
+    public void ItWalksACourse(float maxStepHeight)
     {
         _h.AddFloor(size: 80);
-        Course(0);
-        Course(20);
-        var walk = new Vector3(3, 0, 0.2f);
-        var node = AddNode(new Vector3(0, 1.5f, 0), walk, maxStepHeight);
-        var entity = Spawn(new Vector3(0, 1.5f, 20), walk, maxStepHeight);
-
-        for (var i = 0; i < 300; i++)
-        {
-            _h.Run(1);
-            var expected = node.GlobalPosition + new Vector3(0, 0, 20); // both as drawn
-            Assert.True(Vector3.Distance(expected, World.Read<GlobalTransform>(entity).Translation) < 2e-3f, $"step {i}: {expected}, {PositionOf(entity)}");
-            Assert.Equal(node.IsOnFloor(), World.Read<Character3D>(entity).OnFloor);
-            Assert.Equal(node.IsOnWall(), World.Read<Character3D>(entity).OnWall);
-        }
-
-        Assert.True(PositionOf(entity).X > 2f);
+        _h.AddStaticBox(new Vector3(3, 0.1f, 0), new Vector3(1, 0.2f, 4));
+        _h.AddStaticBox(new Vector3(6, 0, 0), new Vector3(3, 1, 4), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, float.DegreesToRadians(20)));
+        _h.AddStaticBox(new Vector3(11, 1, 0), new Vector3(0.5f, 4, 6), Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(30)));
+        var entity = Spawn(new Vector3(0, 1.5f, 0), new Vector3(3, 0, 0.2f), maxStepHeight);
+        _h.RunSeconds(5);
+        Assert.Equal(11.8f, PositionOf(entity).X, 0.1f);
+        Assert.True(Of(entity).OnFloor);
     }
 
     [Fact]
@@ -86,33 +64,22 @@ public sealed class EntityCharacters3DTests : IDisposable
     }
 
     [Fact]
-    public void ACharacterNodeRidesAnEntity()
-    {
-        var platform = World.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), new Body3D(BodyMode.Kinematic), new Collider3D(new BoxShape3D { Size = new Vector3(6, 1, 6) }),
-            new BodyVelocity3D(new Vector3(1, 0, 0)));
-        var rider = AddNode(new Vector3(1, 1, 0), default);
-        _h.Run(30);
-        var before = rider.GlobalPosition.X - PositionOf(platform).X;
-        _h.Run(60);
-        Assert.Equal(before, rider.GlobalPosition.X - PositionOf(platform).X, 0.02f);
-    }
-
-    [Fact]
-    public void ItMeetsBoxesAsANodeDoesAndIsStoppedByOthers()
+    public void ItPushesWhatItDoesNotLookForAndIsStoppedByTheRest()
     {
         _h.AddFloor();
-        var box = World.Spawn(new LocalTransform(new Vector3(2, 0.5f, 0)), new Body3D(1f), new Collider3D(new BoxShape3D()), default(BodyVelocity3D), default(GlobalTransform));
+        var light = _h.AddBox(new Vector3(2, 0.5f, 0));
+        _h.BodyOf(light) = new Body3D(0.2f) { Layer = CollisionLayers.Layer(2) }; // the box looks for the character, not the other way around
         Spawn(new Vector3(0, 0.95f, 0), new Vector3(2, 0, 0));
         var one = Spawn(new Vector3(-3, 0.95f, 5), new Vector3(2, 0, 0));
         var other = Spawn(new Vector3(3, 0.95f, 5), new Vector3(-2, 0, 0));
-
         var crate = _h.AddBox(new Vector3(2, 0.5f, 12));
-        AddNode(new Vector3(0, 0.95f, 12), new Vector3(2, 0, 0));
+        var stopped = Spawn(new Vector3(0, 0.95f, 12), new Vector3(2, 0, 0));
 
         _h.RunSeconds(2.5f);
 
-        Assert.Equal(crate.GlobalPosition.X, World.Read<GlobalTransform>(box).Translation.X, 0.05f);
+        Assert.True(PositionOf(light).X > 2.3f, $"{PositionOf(light)}");
         Assert.InRange(PositionOf(other).X - PositionOf(one).X, 0.55f, 0.7f);
+        Assert.InRange(PositionOf(crate).X - PositionOf(stopped).X, 0.75f, 0.85f);
     }
 
     [Fact]

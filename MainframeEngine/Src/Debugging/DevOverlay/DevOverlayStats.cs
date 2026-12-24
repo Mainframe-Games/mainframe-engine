@@ -373,15 +373,15 @@ internal sealed class PhysicsStats(DevOverlaySources sources)
         }
     }
 
-    public void Refresh(SceneViewport root)
+    public void Refresh()
     {
         var server3D = Server3D;
         var server2D = Server2D;
         Has = server3D is not null || server2D is not null;
-        (Bodies3D, Awake3D) = server3D?.FindSpace(root.World3D) is { } space3D ? (space3D.ObjectCount, space3D.ActiveBodyCount) : (0, 0);
-        (Bodies2D, Awake2D) = server2D?.FindSpace(root.World2D) is { } space2D ? (space2D.ObjectCount, space2D.ActiveBodyCount) : (0, 0);
-        var joints3D = server3D?.FindSpace(root.World3D);
-        var joints2D = server2D?.FindSpace(root.World2D);
+        (Bodies3D, Awake3D) = server3D?.Space is { } space3D ? (space3D.ObjectCount, space3D.ActiveBodyCount) : (0, 0);
+        (Bodies2D, Awake2D) = server2D?.Space is { } space2D ? (space2D.ObjectCount, space2D.ActiveBodyCount) : (0, 0);
+        var joints3D = server3D?.Space;
+        var joints2D = server2D?.Space;
         Joints = (joints3D?.JointCount ?? 0) + (joints2D?.JointCount ?? 0);
         ActiveJoints = (joints3D?.ActiveJointCount ?? 0) + (joints2D?.ActiveJointCount ?? 0);
 

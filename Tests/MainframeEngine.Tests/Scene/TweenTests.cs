@@ -4,10 +4,10 @@ namespace MainframeEngine.Tests.Scene;
 
 public sealed class TweenTests
 {
-    private static (SceneTree Tree, Node2D Node) Setup()
+    private static (SceneTree Tree, Tweened Node) Setup()
     {
         var tree = new SceneTree();
-        var node = new Node2D { Name = "N" };
+        var node = new Tweened { Name = "N" };
         tree.Root.AddChild(node);
         return (tree, node);
     }
@@ -98,4 +98,17 @@ public sealed class TweenTests
                 Assert.Equal(1f, Tween.InterpolateValue(0, 1, 1, 1, trans, ease), 2);
             }
     }
+}
+
+/// <summary>Something with values of a few types.</summary>
+public sealed class Tweened : Node
+{
+    [Export]
+    public System.Numerics.Vector2 Position { get; set; }
+
+    [Export]
+    public System.Numerics.Vector2 Scale { get; set; } = System.Numerics.Vector2.One;
+
+    [Export]
+    public float Rotation { get; set; }
 }

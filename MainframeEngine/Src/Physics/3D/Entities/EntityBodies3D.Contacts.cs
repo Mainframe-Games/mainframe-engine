@@ -65,9 +65,7 @@ internal sealed unsafe partial class EntityBodies3D
     {
         for (var i = 0; i < count; i++)
         {
-            var slot = (int)_touching[i];
-            var other = _backend.EntityOf(slot);
-            pairs.Add(of, other.IsNull ? _backend.NodeOf(slot)?.Entity ?? Entity.Null : other);
+            pairs.Add(of, _backend.EntityOf((int)_touching[i]));
         }
     }
 }

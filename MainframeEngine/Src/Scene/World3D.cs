@@ -32,9 +32,9 @@ public sealed class World3D
     public NavigationMap3D? NavigationMap { get; internal set; }
 
     /// <summary>
-    /// The cell the positions of this world's nodes are relative to the middle of (docs/engine/transforms.md#cells). Set it before
-    /// placing nodes in a part of the world kilometres from the origin: their positions are then small numbers again. A change does
-    /// not touch the nodes' positions, so it moves all of them.
+    /// The cell that positions of this world without a <see cref="Ecs.WorldCell"/> are relative to the middle of (docs/engine/transforms.md#cells). Set it before
+    /// placing things in a part of the world kilometres from the origin: their positions are then small numbers again. A change does
+    /// not touch the positions, so it moves all of them.
     /// </summary>
     public WorldCell OriginCell
     {
@@ -48,7 +48,7 @@ public sealed class World3D
         }
     }
 
-    /// <summary>What this frame's positions on the GPU are relative to, in the nodes' coordinates; the render server moves it.</summary>
+    /// <summary>What this frame's positions on the GPU are relative to, in the world's coordinates; the render server moves it.</summary>
     internal Vector3 RenderOrigin { get; set; }
 
     /// <summary>How often an <see cref="OriginCell"/> of any world changed.</summary>

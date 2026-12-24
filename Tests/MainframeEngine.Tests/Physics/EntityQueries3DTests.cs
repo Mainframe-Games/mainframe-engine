@@ -73,7 +73,7 @@ public sealed class EntityQueries3DTests : IDisposable
         Assert.Equal(0, hit.Position.Y, 2);
 
         Assert.False(_h.Query.ShapeCast(sphere, from, new Vector3(0, -3, 0), out _));
-        Assert.False(_h.Query.ShapeCast(sphere, from, new Vector3(0, -10, 0), floor, out _));
+        Assert.False(_h.Query.ShapeCast(sphere, from, new Vector3(0, -10, 0), out _, exclude: floor));
         Assert.Throws<NotSupportedException>(() => _h.Query.ShapeCast(new ConcavePolygonShape3D(), from, Vector3.UnitY, out _));
     }
 
@@ -227,5 +227,93 @@ public sealed class EntityQueries3DTests : IDisposable
         _h.Run(10, PhysicsHarness3D.Step * 1.37f);
         Assert.Equal(at, World.Read<GlobalTransform>(box));
         Assert.Equal(steps, _h.Space.StepCount);
+    }
+
+    /// <summary>A height map and its triangles as a mesh, side by side: rays from everywhere hit both alike.</summary>
+    [Theory]
+    [InlineData(17, 17, 1f, 1f, 1f, 0f)]
+    [InlineData(12, 7, 1f, 1f, 1f, 0f)] // rays past the shorter side find nothing
+    [InlineData(5, 18, 2f, 0.5f, 1.5f, 0.6f)]
+    [InlineData(40, 4, 0.5f, 1f, 1f, 0f)] // too long for a square
+    [InlineData(3, 9, 1f, 1f, 1f, 0f)]
+    [InlineData(9, 9, 1f, 1f, -1f, 0.6f)] // mirrored
+    [InlineData(9, 9, -1f, 1f, 1f, 0f)]
+    public void HeightMapsAreTheirTriangles(int width, int depth, float x, float y, float z, float turn)
+    {
+        var rng = new Random(width * 100 + depth);
+        var map = new HeightMapShape3D { MapWidth = width, MapDepth = depth, MapData = [.. Enumerable.Range(0, width * depth).Select(_ => rng.NextSingle() * 2f)] };
+        var place = new Transform3D(Basis.FromQuaternion(Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)) *
+            new Basis(Vector3.UnitX * x, Vector3.UnitY * y, Vector3.UnitZ * z), new Vector3(3, 1, -2));
+        var apart = new Vector3(0, 0, 200);
+        Shape3D[] shapes = [map, new ConcavePolygonShape3D { Faces = map.GetFaces().ToArray() }];
+        for (var i = 0; i < shapes.Length; i++)
+        {
+            World.Spawn(new LocalTransform(place.Origin + apart * i, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn), new Vector3(x, y, z)), new Body3D(BodyMode.Static),
+                new Collider3D(shapes[i]));
+        }
+
+        _h.Run(1);
+
+        var hits = 0;
+        var reach = new Vector3(width, 0, depth) * 0.6f * MathF.Max(MathF.Abs(x), MathF.Abs(z));
+        for (var i = 0; i < 1000; i++)
+        {
+            var from = place.Origin + new Vector3(rng.NextSingle() * 2 - 1, 0, rng.NextSingle() * 2 - 1) * reach + new Vector3(0, i % 4 == 0 ? -6 : 8, 0);
+            var to = place.Origin + new Vector3(rng.NextSingle() * 2 - 1, 0, rng.NextSingle() * 2 - 1) * reach + new Vector3(0, i % 4 == 0 ? 8 : -6, 0);
+            var found = _h.Query.RayCast(from, to, out var hit);
+            var wanted = _h.Query.RayCast(from + apart, to + apart, out var expected);
+            if (found != wanted) // only within a hair of an edge
+            {
+                Assert.True(_h.Query.RayCast(from, to + new Vector3(0.02f, 0, 0.02f), out _) != found || _h.Query.RayCast(from, to - new Vector3(0.02f, 0, 0.02f), out _) != found,
+                    $"ray {i}: {found}, its triangles {wanted}");
+                continue;
+            }
+
+            if (!found)
+                continue;
+            hits++;
+            Assert.InRange(Vector3.Distance(hit.Position + apart, expected.Position), 0f, 0.03f);
+        }
+
+        Assert.InRange(hits, 200, 999);
+    }
+
+    [Fact]
+    public void AShapeWithoutAVolumeDoesNotStopTheOthers()
+    {
+        Spawn(Vector3.Zero, new ConvexPolygonShape3D { Points = [Vector3.Zero, Vector3.UnitX, Vector3.UnitZ, new(1, 0, 1)] });
+        var squashed = Spawn(new Vector3(5, 0, 0), new BoxShape3D(), BodyMode.Dynamic);
+        World.Get<LocalTransform>(squashed).Scale = new Vector3(1, 0, 1);
+        var sound = SpawnBox(new Vector3(10, 0, 0), Vector3.One);
+        _h.Run(5); // says so in the log
+
+        Assert.False(_h.Query.RayCast(new Vector3(5, 5, 0), new Vector3(5, -5, 0), out _));
+        Assert.True(_h.Query.RayCast(new Vector3(10, 5, 0), new Vector3(10, -5, 0), out var hit));
+        Assert.Equal(sound, hit.Entity);
+    }
+
+    [Fact]
+    public void ALockedAxisIsNoHindranceToAKinematicBody()
+    {
+        var body = Spawn(Vector3.Zero, new BoxShape3D(), BodyMode.Kinematic);
+        World.Get<Body3D>(body).LockedAxes = AxisLock.LinearX;
+        _h.Run(1);
+        World.Get<LocalTransform>(body).Translation = new Vector3(3, 0, 0);
+        _h.Run(2);
+        Assert.True(_h.Query.RayCast(new Vector3(3, 5, 0), new Vector3(3, -5, 0), out _));
+    }
+
+    [Fact]
+    public void ABallThatRollsOnABoxKeepsItsLineAndSlowsDown()
+    {
+        SpawnBox(new Vector3(0, -5, 0), new Vector3(100, 10, 100));
+        var ball = Spawn(new Vector3(0, 0.04f, 0), new SphereShape3D { Radius = 0.0446f }, BodyMode.Dynamic);
+        World.Get<Body3D>(ball).AngularDamping = 0.1f;
+        _h.Run(1);
+        World.Get<BodyVelocity3D>(ball).Linear = new Vector3(0, 0, -2);
+        _h.RunSeconds(3);
+
+        Assert.Equal(0f, World.Read<LocalTransform>(ball).Translation.X, 3);
+        Assert.InRange(World.Read<BodyVelocity3D>(ball).Linear.Z, -1.99f, -0.5f);
     }
 }

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Moves an entity with collision response, by the rules and defaults of <see cref="CharacterBody2D"/> (docs/physics/physics.md#characters-of-entities). The
+/// Moves an entity with collision response, as <see cref="Character3D"/> does (docs/physics/physics.md#characters-of-entities). The
 /// entity needs a kinematic <see cref="Body2D"/>, a <see cref="Collider2D"/> with a convex shape and a <see cref="BodyVelocity2D"/>. Systems write the velocity in
 /// <see cref="Schedule.FixedUpdate"/>, gravity included; the step that follows moves the entity by it, takes out of it what goes into a surface, and
 /// says here what the entity touches. <c>default</c> does not work: start from <c>new Character2D()</c>.
@@ -61,6 +61,6 @@ public struct Character2D()
     /// <summary>How fast the floor under it moves; after it left one, how fast that moved then.</summary>
     public readonly Vector2 PlatformVelocity => State.PlatformVelocity;
 
-    /// <summary>The entity it stands on; null when that is a node's body, or nothing.</summary>
+    /// <summary>The entity it stands on; null when on nothing.</summary>
     public Entity Floor { readonly get; internal set; }
 }

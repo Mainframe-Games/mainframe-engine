@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace MainframeEngine;
 
-/// <summary>Jolt shapes of the <see cref="Shape3D"/> resources. The scale of a <see cref="CollisionShape3D"/> goes into the shape, its rotation into the part.</summary>
+/// <summary>Jolt shapes of the <see cref="Shape3D"/> resources. The scale of an entity goes into the shape, the rotation of its <see cref="Ecs.Collider3D"/> into the part.</summary>
 internal static class JoltShapes
 {
     private const int RoundSteps = 12;
@@ -41,22 +41,24 @@ internal static class JoltShapes
 
     /// <summary>
     /// Starts making the shape on the job workers when it is a large triangle mesh or height field; <see cref="Get"/> takes the result, and waits for
-    /// what is left of it. Called when a shape comes into a space, so a level's ground is ready, or nearly, by the first step.
+    /// what is left of it.
     /// </summary>
     public static void BuildAhead(Shape3D shape, in Basis linear)
     {
-        var large = shape switch
-        {
-            ConcavePolygonShape3D polygon => polygon.Faces.Length >= LargeMesh * 3,
-            HeightMapShape3D map => IsField(map.MapWidth, map.MapDepth) && map.MapWidth * map.MapDepth >= LargeMesh,
-            _ => false,
-        };
-        if (!large || !HasScale(linear) || !Split(linear, out var scale, out _))
+        if (!IsLarge(shape) || !HasScale(linear) || !Split(linear, out var scale, out _))
             return;
         if (shape.JoltBuild is { } build ? build.Scale == scale : shape.JoltCache is { } cached && cached.Scale == scale)
             return;
         shape.JoltBuild = new Build(shape, scale);
     }
+
+    /// <summary>Whether <see cref="BuildAhead"/> does something for it.</summary>
+    public static bool IsLarge(Shape3D shape) => shape switch
+    {
+        ConcavePolygonShape3D polygon => polygon.Faces.Length >= LargeMesh * 3,
+        HeightMapShape3D map => IsField(map.MapWidth, map.MapDepth) && map.MapWidth * map.MapDepth >= LargeMesh,
+        _ => false,
+    };
 
     private static bool HasScale(in Basis linear) =>
         linear.GetScale() is var scale && Smallest(scale) > 1e-6f && float.IsFinite(scale.X + scale.Y + scale.Z);

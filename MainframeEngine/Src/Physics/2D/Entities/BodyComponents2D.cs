@@ -4,8 +4,7 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// Makes an entity a body in the 2D physics (docs/physics/physics.md#bodies-of-entities), together with a <see cref="Collider2D"/> and a
-/// <see cref="LocalTransform2D"/>. One that moves should have a <see cref="BodyVelocity2D"/> too. It shares the space of the tree's root with the
-/// bodies of nodes. <c>default</c> is a static body on no layer: start from a constructor.
+/// <see cref="LocalTransform2D"/>. One that moves should have a <see cref="BodyVelocity2D"/> too. <c>default</c> is a static body on no layer: start from a constructor.
 /// </summary>
 /// <param name="mode">What moves it.</param>
 [Component]

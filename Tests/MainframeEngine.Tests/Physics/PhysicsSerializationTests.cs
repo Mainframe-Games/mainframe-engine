@@ -80,10 +80,8 @@ public sealed class PhysicsSerializationTests
     {
         Type[] types =
         [
-            typeof(StaticBody3D), typeof(RigidBody3D), typeof(CharacterBody3D), typeof(Area3D), typeof(CollisionShape3D),
             typeof(BoxShape3D), typeof(SphereShape3D), typeof(CapsuleShape3D), typeof(CylinderShape3D), typeof(ConvexPolygonShape3D),
             typeof(ConcavePolygonShape3D), typeof(HeightMapShape3D), typeof(PhysicsMaterial),
-            typeof(StaticBody2D), typeof(RigidBody2D), typeof(CharacterBody2D), typeof(Area2D), typeof(CollisionShape2D),
             typeof(RectangleShape2D), typeof(CircleShape2D), typeof(CapsuleShape2D), typeof(ConvexPolygonShape2D),
             typeof(SegmentShape2D), typeof(ConcavePolygonShape2D),
         ];
@@ -93,10 +91,5 @@ public sealed class PhysicsSerializationTests
             Assert.True(info is not null, type.Name);
             Assert.NotNull(info.CreateInstance());
         }
-
-        Assert.Contains(TypeRegistry.Get(typeof(RigidBody3D))!.Signals, s => s.Name == "BodyEntered");
-        Assert.Contains(TypeRegistry.Get(typeof(Area2D))!.Signals, s => s.Name == "BodyExited");
-        Assert.Contains(TypeRegistry.Get(typeof(Area3D))!.Signals, s => s.Name == "AreaEntered");
-        Assert.Contains(TypeRegistry.Get(typeof(Area2D))!.Signals, s => s.Name == "AreaExited");
     }
 }

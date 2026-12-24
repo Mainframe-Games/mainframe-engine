@@ -37,7 +37,7 @@ public partial class Lantern3D : Node3D   // `partial` is not required
     [Export] public Vector3 Color { get; set; } = Vector3.One;
     [Export(Range = "0,16,0.01")] public float Energy { get; set; } = 1f;
     [ExportGroup("Shadow")] [Export] public bool CastsShadows { get; set; } = true;
-    [Signal] public event Action<Node3D>? BodyEntered;
+    [Signal] public event Action<Node>? Opened;
 }
 ```
 

@@ -178,7 +178,6 @@ public sealed class Walkers : IJobChunk
 
         if (_drivenCount + _reacting.Count == 0)
             return;
-        tree.Root.World3D.PhysicsSpace?.FlushForQuery();
         foreach (var walking in _reacting)
             walking.Core!.Drive(delta);
         _reacting.Clear();
@@ -255,7 +254,6 @@ public sealed class Walkers : IJobChunk
                 }
             }
 
-            tree.Root.World3D.PhysicsSpace?.FlushForQuery();
             _batch.Run(_step, jobs ?? Scheduler);
         }
         finally
@@ -606,7 +604,7 @@ public sealed class Walkers : IJobChunk
         {
             hit = default;
             var mask = walkers._world.TryGet<Body3D>(Entity, out var body) ? body.Mask : CollisionLayers.All;
-            return walkers._space is { } space && space.RayCast(from, to, Entity, out hit, mask);
+            return walkers._space is { } space && space.RayCast(from, to, out hit, mask, Entity);
         }
 
         public override bool Camera(out Vector3 eye, out Frustum frustum)

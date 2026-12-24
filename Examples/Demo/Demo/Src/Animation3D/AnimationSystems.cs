@@ -162,7 +162,7 @@ public static partial class AnimationSystems
         }
     }
 
-    /// <summary>What <see cref="CharacterBody3D.ApplyRootMotion"/> does for a node, and gravity.</summary>
+    /// <summary>The root motion as the velocity, and gravity.</summary>
     [System(Schedule.FixedUpdate)]
     private static void GoRound(ref LocalTransform place, ref BodyVelocity3D velocity, ref Animator animator, ref Rounds rounds, Res<ScheduleTime> time)
     {
