@@ -44,6 +44,7 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
     public GIMode GIMode = GIMode.Static;
 
     /// <summary>The entity's place in <see cref="EntityMeshes"/>, from 1. A copy of the component does not share it.</summary>
+    [NoStateHash] // only where there is a renderer
     internal int Slot;
 
     /// <summary>No mesh yet.</summary>
@@ -104,6 +105,7 @@ public struct MultiMeshInstance(ResourceHandle<MultiMesh> instances, ResourceHan
     /// <inheritdoc cref="MeshInstance.GIMode"/>
     public GIMode GIMode = GIMode.Static;
 
+    [NoStateHash]
     internal int Slot; // in EntityMultiMeshes, from 1
 
     /// <summary>Nothing to draw yet.</summary>

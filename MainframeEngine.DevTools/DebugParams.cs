@@ -55,6 +55,8 @@ internal sealed class DebugParams
         };
     }
 
+    public string[] OptionalTexts(string name) => TryGet(name, out _) ? Texts(name) : [];
+
     private bool TryGet(string name, out JsonElement value)
     {
         value = default;

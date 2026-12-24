@@ -110,6 +110,19 @@ public sealed class Schedules
         return text.ToString();
     }
 
+    /// <summary>The plan of <paramref name="schedule"/>, in order: what <see cref="Describe"/> writes, for tools.</summary>
+    internal IEnumerable<PlannedSystem> Plan(Schedule schedule)
+    {
+        var stage = _stages[(int)schedule];
+        var segments = stage.Plan ??= MakePlan(stage.Systems);
+        for (var s = 0; s < segments.Length; s++)
+        {
+            var segment = segments[s];
+            for (var i = 0; i < segment.Systems.Length; i++)
+                yield return new PlannedSystem(segment.Systems[i], Array.ConvertAll(segment.After[i], after => segment.Systems[after]), s);
+        }
+    }
+
     private Query BuildQuery(SystemAccess access)
     {
         var builder = _world.QueryBuilder();
@@ -372,3 +385,6 @@ public sealed class Schedules
         }
     }
 }
+
+/// <summary>A system in the plan of its schedule: those it waits for, and how many times commands were applied before it.</summary>
+internal readonly record struct PlannedSystem(EcsSystem System, EcsSystem[] After, int Sync);

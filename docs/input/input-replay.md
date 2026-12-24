@@ -63,7 +63,8 @@ A replay sets up the run it repeats:
 - Real devices are ignored, and the window counts as focused whatever the desktop does.
 - The window opens windowed at the project's size, as for every automated run.
 
-`--headless` replays too (a dedicated server's logic, a test). It has no devices to record and takes no screenshots.
+`--headless` replays too (a dedicated server's logic, a test). It has no devices to record and takes no screenshots. The [state hashes](#state-hashes) are those of a run with a window,
+except in a scene with particle emitters or UI panels in the world: both only run where there is a renderer. An emitter without a `Seed` takes one from `GameRandom` then.
 
 `--replay-input a.mfinput --record-input b.mfinput` records a replay: `b` has the events of `a` and the state hashes of this run. That is how a file
 written by hand gets its hashes, and how a recording gets new ones after the game was changed on purpose.
@@ -87,7 +88,7 @@ report's `replay` has the tick either way.
 
 - **In the hash:** every component of every entity, which entities there are and in which order they are stored, and how many numbers were drawn from `GameRandom`.
 - **Not in it:** `ResourceHandle`s and pointers, which are numbers of the process; the bytes between fields; entities the engine makes to show
-  others (the chunks of a terrain); and what systems keep outside components, such as world resources and `Local`s. A difference there shows as soon as it reaches a component.
+  others (the chunks of a terrain); the renderer's places for them; and what systems keep outside components, such as world resources and `Local`s. A difference there shows as soon as it reaches a component.
 - **`[NoStateHash]`** on a component or a field leaves it out, for a time from the clock or a network statistic.
 
 The hash costs under 1 ms for 100,000 entities the first time, then only for the columns that were written (measured on a 2.3 GHz Xeon; `StateHashBenchmarks`).
