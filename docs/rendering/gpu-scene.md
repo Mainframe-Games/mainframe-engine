@@ -48,6 +48,8 @@ the same level as with the CPU's culling, a few frames later. Nothing is measure
 
 ## What the CPU still draws
 
+The CPU keeps a list of these rows for each chunk, and goes through no others.
+
 - Instances that fade, face the camera, have a game's own range test or are asked every frame (skinned meshes, sprites, multimeshes).
 - Blended materials, which sort by depth. The GPU culls their shadows.
 - The shadows of instances whose range has a margin to fade in.
