@@ -1,0 +1,72 @@
+# GPU scene
+
+## Purpose
+
+With `RenderServer.GpuCulling` the GPU culls the main view's static meshes and picks their levels of detail. The CPU then only
+finds the [chunks](render-world.md#areas) in view, so its part of a frame no longer grows with the number of instances
+(issue [#442](https://github.com/Mainframe-Games/mainframe-engine/issues/442), phase S4 of the
+[engine scaling](../proposals/engine-scaling.md) proposal, [ADR 0410](../../memory/decisions/0410-the-gpu-culls-the-main-view.md)).
+
+```csharp
+Tree.Servers.Render!.GpuCulling = true;   // off by default; from the next frame on
+```
+
+It draws the same picture as the [CPU's culling](render-world.md#culling), and nothing else changes for a game.
+
+## How it works
+
+```mermaid
+flowchart LR
+    W["Render world:<br/>changed chunks"] -->|copies| T["Tables:<br/>bounds, models"]
+    W --> C["CPU: chunks in view,<br/>a bucket per draw and level"]
+    C --> K1["SceneCull:<br/>test, count"]
+    T --> K1
+    K1 --> K2["SceneArgs: places,<br/>indirect draws"]
+    K2 --> K3["SceneInstances:<br/>write"]
+    K3 --> D["One indirect draw<br/>per bucket"]
+```
+
+- **`GpuScene` keeps every row of the [render world](render-world.md) in two tables on the GPU**: what culling reads (48 bytes) and what drawing
+  needs besides (64 bytes). A chunk of the world has a run of places for as long as it exists. A chunk with a change is written again as a whole;
+  a world that stands still uploads nothing.
+- **A bucket is what a batch is on the CPU**: one draw of a set at one level of detail, and one entry in the draw list. There is one for every level
+  of every set in the chunks in view, because the CPU does not know which ones the GPU will pick. Empty ones draw no instances.
+- **Three compute passes run before the shadow passes.** `SceneCull` tests range and frustum and counts each instance into its buckets.
+  `SceneArgs` gives every bucket its places and its indirect draw. `SceneInstances` writes the instances there, relative to the
+  [render origin](render-origin.md), with their decals and, for the depth prepass, last frame's matrices.
+- **The profiler** shows the passes as `Culling` among the GPU zones.
+
+## What the CPU still draws
+
+- Instances that fade, face the camera, have a game's own range test or are asked every frame (skinned meshes, sprites, multimeshes).
+- Blended materials, which sort by depth.
+- Shadow passes, sub-viewports and [offscreen views](camera-and-environment-of-entities.md#views-into-a-texture).
+- Everything, while [textures stream](texture-streaming.md): the streamer asks how near each instance is.
+- Everything, on a device without `drawIndirectFirstInstance` or with fewer than 11 storage buffers per shader stage, and in a view that may show
+  more instances than one buffer holds (1.5 million where buffers end at 128 MB, as on lavapipe).
+
+## Limits
+
+- The order of the instances in a bucket differs from frame to frame. Opaque surfaces at exactly the same depth may swap.
+- `MeshStats.GpuInstances` says how many instances the GPU tested. How many it drew is not read back.
+
+## Tests
+
+`RENDER_GPU_CULLING=1` turns it on in any render test, for comparison:
+
+```bash
+RENDER_GPU_CULLING=1 just test-render-filter Lod
+```
+
+A few scenes check the CPU's draw lists themselves and fail then. `GpuSceneTests` (render tests) reads back what the GPU draws in a scene of 20,000
+entities that change, compares it with the CPU's culling, compares whole scenes, and checks that frames allocate nothing.
+`gpu-scene --count 1000000` runs the comparison with a million.
+
+## Key files
+
+| File (`MainframeEngine/`) | What |
+|---|---|
+| `Src/Rendering/Meshes/GpuScene.cs` | The tables, their places and uploads |
+| `Src/Rendering/Meshes/GpuCull.cs` | One view's buckets, buffers and compute passes |
+| `Src/Rendering/Meshes/MeshRenderer.GpuScene.cs` | When a view uses it, and its draws |
+| `Assets/Shaders/Mesh/Scene*.vk.comp.slang`, `include/gpu_scene.slang` | The kernels |

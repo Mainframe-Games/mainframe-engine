@@ -1,0 +1,27 @@
+# ADR 0410 — The GPU culls the main view
+
+- **Date:** 2026-12-24
+- **Status:** accepted
+- **Docs:** docs/rendering/gpu-scene.md, docs/proposals/engine-scaling.md
+
+## Context
+
+Culling, sorting out levels of detail and writing the instances on the CPU's workers grows with the number of instances in view. Phase S4 of the scaling proposal (#442) wants a million static meshes, and
+Hi-Z occlusion (S6) needs the instances on the GPU.
+
+## Decision
+
+- **The render world stays the truth, and the GPU has a copy of its rows** in two tables, updated chunk by chunk through the ECS change ticks. A changed chunk is copied as a whole: rows have no ticks of their own.
+- **The CPU still culls chunks.** It is one test for up to 600 instances, it keeps the compute passes to what may be in view, and it names the sets whose materials and pipelines must be ready.
+- **One indirect draw per bucket** (a draw of a set at a level of detail), each its own `vkCmdDrawIndexedIndirect` with a count of instances that may be 0. Vulkan's guaranteed minimum has neither
+  `multiDrawIndirect` nor `drawIndirectCount` (ADR 0285), and the number of buckets does not grow with that of instances.
+- **Count, add up, write**, in three compute passes, so that the instance buffer holds what is in view and not every bucket's worst case.
+- **`drawIndirectFirstInstance` is optional.** Devices without it, and everything the tables do not describe (fading, facing the camera, blended, asked every frame), stay on the CPU's path in the same draw list.
+- **Off by default** (`RenderServer.GpuCulling`) until shadow passes and texture streaming work with it and it has been measured on the M5.
+
+## Consequences
+
+- The CPU does not know how many instances were drawn; statistics count what the GPU tested.
+- Instances have no fixed order within a bucket.
+- Each view that the GPU culls has its own buffers. Only the main view does so far.
+- The kernels repeat `LodSelection`, the frustum test and the decal test. `GpuSceneCullMatchesCpuReference` holds them against the CPU's.
