@@ -15,6 +15,7 @@ namespace MainframeEngine;
 public sealed unsafe class GpuBuffer : IDisposable
 {
     private readonly IVulkanContext _ctx;
+    private Task? _binding;
     private bool _disposed;
 
     private GpuBuffer(IVulkanContext ctx, VkBufferHandle handle, ulong size, BufferUsageFlags usage, GpuAllocation allocation)
@@ -44,7 +45,22 @@ public sealed unsafe class GpuBuffer : IDisposable
     /// Creates a buffer. <see cref="GpuMemoryUsage.DeviceLocal"/> buffers get <c>TRANSFER_DST</c> added so the
     /// upload queue can fill them.
     /// </summary>
-    public static GpuBuffer Create(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage)
+    public static GpuBuffer Create(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage) => Create(ctx, size, usage, memoryUsage, onWorker: false);
+
+    /// <summary>
+    /// As <see cref="Create"/>, with the slow part on a worker: drivers make large buffers when they get their memory (MoltenVK takes 10 ms for 70 MB). Nothing may use the
+    /// buffer before <see cref="WaitUntilBound"/>.
+    /// </summary>
+    internal static GpuBuffer CreateAhead(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage) => Create(ctx, size, usage, memoryUsage, onWorker: true);
+
+    /// <summary>For a buffer of <see cref="CreateAhead"/>.</summary>
+    internal void WaitUntilBound()
+    {
+        _binding?.GetAwaiter().GetResult();
+        _binding = null;
+    }
+
+    private static GpuBuffer Create(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage, bool onWorker)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentOutOfRangeException.ThrowIfZero(size);
@@ -72,9 +88,15 @@ public sealed unsafe class GpuBuffer : IDisposable
             throw;
         }
 
-        vk.BindBufferMemory(ctx.Device, buffer, allocation.Memory, allocation.Offset).Check("vkBindBufferMemory");
-        return new GpuBuffer(ctx, buffer, size, usage, allocation);
+        var result = new GpuBuffer(ctx, buffer, size, usage, allocation);
+        if (onWorker)
+            result._binding = Task.Run(result.Bind);
+        else
+            result.Bind();
+        return result;
     }
+
+    private void Bind() => _ctx.Vk.BindBufferMemory(_ctx.Device, Handle, Allocation.Memory, Allocation.Offset).Check("vkBindBufferMemory");
 
     /// <summary>A device-local buffer filled with <paramref name="data"/> through the upload queue (static meshes).</summary>
     public static GpuBuffer CreateStatic<T>(IVulkanContext ctx, ReadOnlySpan<T> data, BufferUsageFlags usage) where T : unmanaged
@@ -139,6 +161,7 @@ public sealed unsafe class GpuBuffer : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        ((IAsyncResult?)_binding)?.AsyncWaitHandle.WaitOne(); // whether it worked or not
         _ctx.Deletions.Enqueue(GpuDeletion.Of(Handle, Allocation));
     }
 }

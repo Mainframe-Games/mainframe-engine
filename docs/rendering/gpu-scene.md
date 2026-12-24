@@ -29,7 +29,7 @@ flowchart LR
 - **`GpuScene` keeps every row of the [render world](render-world.md) in three tables on the GPU**: what culling reads of every instance (32 bytes), what it
   reads of those with a visibility range or in view (16 bytes), and what drawing needs besides (64 bytes). A chunk of the world has a run of places for as long as it exists.
 - **Only rows that changed are written again.** Each row of the render world has a revision, and `GpuScene` remembers whose row, of which revision, every place holds. The changed ones go
-  into one buffer, and a compute pass (`SceneRows`) puts them in their places. One pedestrian among a thousand walls costs one row; a world that stands still uploads nothing.
+  into one buffer, and a compute pass (`SceneRows`) puts them in their places. One pedestrian among a thousand walls costs one row; a world that stands still uploads nothing. Tables have a quarter more room than a world needs when it is loaded. When nine tenths are used, larger ones are made on a worker, and what is in the old ones is copied over on the GPU when they are full.
 - **A bucket holds the instances of a set at one level of detail.** There is one for every level of every set in the chunks in view, because the CPU does not
   know which ones the GPU will pick. Empty ones draw no instances.
 - **Draws share buckets.** Writing the instances is most of the work, so an instance is written once for all draws of its set that pick the same level: a next
@@ -74,17 +74,17 @@ Tree.Servers.Render!.OcclusionCulling = true;   // off by default; turns the dep
 - Textures of hidden instances are still requested, so they are there when it comes out.
 
 It costs the pyramid (`Depth pyramid` in the profiler), a test per instance, and the depth prepass if nothing else needs that. So it pays where much is hidden that is dear to draw: many triangles, or
-draws that shade what is painted over later. It does not in a city of plain boxes: `Examples/Scale` on an M5 at 2560x1440, in ms per frame (2026-12-25):
+draws that shade what is painted over later. It does not in a city of plain boxes: `Examples/Scale` on an M5 at 2560x1440, p50 in ms per frame (2026-12-25):
 
-| | GPU culling | and the depth prepass | and occlusion |
+| | Culling on the CPU | GPU culling | and occlusion |
 |---|---|---|---|
-| GPU, whole frame | 6.33 | 6.36 | 6.40 |
-| Depth prepass | | 0.94 | 0.30 |
-| Main pass | 3.36 | 2.62 | 2.63 |
-| Culling, with the scene's upload and the pyramid | 2.50 | 2.42 | 2.96 |
-| CPU | 9.7 | 10.6 | 10.3 |
+| GPU, whole frame | 4.95 | 5.13 | 5.22 |
+| Main pass | | 3.95 | 3.19 |
+| Depth prepass | | | 0.35 |
+| `Culling`, `Scene upload` and `Depth pyramid` | | 0.48 | 1.01 |
+| CPU | 3.55 | 4.85 | 4.85 |
 
-Here the testing uses up what the prepass saves, also for a game that has the prepass anyway (ambient occlusion, temporal anti-aliasing). Measure your own scene: `mfe run --report` has the GPU zones.
+GPU culling costs CPU time there because 100,000 pedestrians move, and each is written for the GPU in every frame. The occlusion test uses up what the prepass saves, also for a game that has the prepass anyway (ambient occlusion, temporal anti-aliasing). Measure your own scene: `mfe run --report` has the GPU zones.
 
 ## Texture streaming
 
