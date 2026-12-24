@@ -34,7 +34,7 @@ Every area is a folder with a `README.md` (its overview) and one page per topic.
 | [Localization](localization/README.md) | Translations, catalogs and the `mf-l10n` tool |
 | [Math](math/README.md) | Value types and the coordinate, depth and colour conventions |
 | [Navigation](navigation/README.md) | Pathfinding on grids and navigation meshes, agents, avoidance and paths |
-| [Networking](networking/README.md) | Messages, transports, replication, RPCs and Steam |
+| [Networking](networking/README.md) | Messages, transports, replication and Steam |
 | [Physics](physics/README.md) | 2D and 3D bodies, shapes, queries, joints and ragdolls |
 | [Rendering](rendering/README.md) | The Vulkan renderer, materials, lighting, shadows, sky, post-processing and particles |
 | [Shaders](shaders/README.md) | Slang shaders, surface shaders and compute |

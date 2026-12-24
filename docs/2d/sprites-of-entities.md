@@ -25,7 +25,7 @@ world.Spawn(
 | `ParticleEmitter2D` | particles, with a `ParticleEffect2D` |
 | `SpriteGroup` | [one picture](#groups) of an entity and all below it, or cut to its shape |
 | `CanvasBone`, `CanvasSkin` | [bones](#bones), and a drawing that bends with them |
-| `SpineFigure` | a [Spine skeleton](spine-of-entities.md#on-the-2d-canvas) |
+| `SpineFigure` | a [Spine skeleton](spine.md#on-the-2d-canvas) |
 | `CanvasLight` | a light |
 | `CameraView2D` | the camera |
 
@@ -107,7 +107,7 @@ world.Spawn(place, default(GlobalTransform2D), new Drawing(ResourceHandle.Of<Can
 - Any entity with a place can be a bone, so a soft body is a polygon whose bones are the `Body2D`s themselves. Nodes needed a `RemoteTransform2D` for that.
 - Many entities can share a drawing, each with a skeleton of its own.
 - As on a `Polygon2D`, the four heaviest weights of a point count, and they are made to sum to one. `PolygonSkin` has that for both.
-- For characters drawn in Spine there is the [`SpineFigure`](spine-of-entities.md#on-the-2d-canvas).
+- For characters drawn in Spine there is the [`SpineFigure`](spine.md#on-the-2d-canvas).
 
 ## Text
 

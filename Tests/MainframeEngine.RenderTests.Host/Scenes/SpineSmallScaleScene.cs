@@ -17,7 +17,7 @@ public sealed class SpineSmallScaleScene(HostOptions host) : LitShapesScene(host
         {
             Name = "SpineBoy",
             Folder = SpineScene.SpineFolder,
-            SpineScale = MainframeEngine.SpineNode.DefaultSpineScale / 4f,
+            SpineScale = SpineModel.DefaultScale / 4f,
             ZSpacing = 0.01f / 4f,
             Scale = new Vector3(0.4f, 0.4f, 0.4f),
             Animation = "walk",

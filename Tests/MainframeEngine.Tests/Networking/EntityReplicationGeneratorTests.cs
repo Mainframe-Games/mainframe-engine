@@ -53,6 +53,7 @@ public sealed class EntityReplicationGeneratorTests
     [InlineData("public struct A { [Replicated] public string Name; }")]
     [InlineData("[Replicated] public struct A<T> where T : unmanaged { public T Value; }")]
     [InlineData("public static class Rules { [Replicated] private struct A { public bool On; } }")]
+    [InlineData("public class A : Resource { [Replicated] public int Ammo { get; set; } }")]
     public void WhatCannotBeSentIsReported(string component) => Assert.Contains("MFG007", Run(component).Reported);
 
     [Fact]

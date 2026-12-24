@@ -6,7 +6,7 @@ using Spine;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// The skeletons of a world's <see cref="SpineFigure"/>s (docs/2d/spine-of-entities.md). A system takes it as <c>Res&lt;SpineFigures&gt;</c>; it is in every world of
+/// The skeletons of a world's <see cref="SpineFigure"/>s (docs/2d/spine.md). A system takes it as <c>Res&lt;SpineFigures&gt;</c>; it is in every world of
 /// a scene tree. Animations go on just before <see cref="Schedule.PostUpdate"/>, and once transforms are final the vertices are made, both on the job workers.
 /// </summary>
 public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
@@ -314,7 +314,7 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
     /// <summary>What an entity on the 2D canvas looks like in this frame, in its own coordinates; null for one that is not there. On any thread.</summary>
     internal CanvasDrawList? ListOf(int slot, Entity entity) => _slots.IsOf(slot, entity) && _slots[slot] is { Export: not null } figure ? figure.List : null;
 
-    /// <summary>Where a bone of a figure on the 2D canvas is on that canvas, as of the last frame: what <see cref="SpineSprite.GetGlobalBoneTransform"/> is for a node.</summary>
+    /// <summary>Where a bone of a figure on the 2D canvas is on that canvas, as of the last frame.</summary>
     /// <param name="entity">The entity with the <see cref="SpineFigure"/>.</param>
     /// <param name="bone">Its name in the skeleton.</param>
     /// <returns>Null without such a figure or bone.</returns>

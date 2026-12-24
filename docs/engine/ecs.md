@@ -421,7 +421,7 @@ The world has these resources from the start:
 | `DebugLines` | `ResMut`: lines in the 3D world for this frame, as `Root.DebugLines` |
 | `UiPages` | `ResMut`: the values of the [UI pages](../ui/ui-of-entities.md) |
 | `LabelTexts` | `ResMut`: what [labels](../ui/labels-of-entities.md#text-from-systems) and markers say that is made up at run time |
-| `SpineFigures` | `Res`: the skeletons and animation states of [Spine characters](../2d/spine-of-entities.md#more-of-spine) |
+| `SpineFigures` | `Res`: the skeletons and animation states of [Spine characters](../2d/spine.md#more-of-spine) |
 | `SceneEntities` | `Res`: the entities of the current [scene](../assets/entity-scenes.md) by name, none while it is one of nodes |
 | `NextScene` | `ResMut`: `Path` goes to [another scene](../assets/entity-scenes.md#changing-scenes), `WithLoadingScreen` behind the loading screen |
 | `GameExit` | `ResMut`: `Quit()` ends the game after the frame |

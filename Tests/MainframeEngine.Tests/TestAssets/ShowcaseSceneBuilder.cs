@@ -30,14 +30,6 @@ public static class ShowcaseSceneBuilder
             Sky = new Sky { Mode = SkyEnvironmentType.Panoramic, Panorama = "Assets/Sky/sky_10_2k.png" },
         });
 
-        Add(root, new SpineNode
-        {
-            Name = "SpineBoy",
-            Folder = "Assets/Models/Spine/SpineBoy",
-            Scale = new Vector3(0.1f, 0.1f, 0.1f),
-            Animation = "walk",
-        });
-
         // M3 meshes and materials: a textured floor (the checker's .mfmeta asks for nearest filtering), the box, a few primitives (blended glass, emissive capsule, cylinder) and the glTF test model, instanced
         // from its file by UID (imported through Assimp; only its overrides are saved here).
         var checker = ResourceLoader.Load<Texture2D>(TestModelFolder + "/checker.png");

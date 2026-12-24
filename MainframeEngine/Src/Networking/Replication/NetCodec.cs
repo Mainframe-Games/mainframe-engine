@@ -7,8 +7,8 @@ namespace MainframeEngine.Networking;
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// Write/read overloads for every type <see cref="ReplicatedAttribute"/> members and <see cref="RpcAttribute"/>
-/// parameters may use. Generated code picks the overload at compile time (<c>NetCodec.Read(reader, out Vector3 v)</c>),
+/// Write/read overloads for every type that a <see cref="ReplicatedAttribute"/> field may have, and for those that messages often need besides: strings and arrays
+/// of numbers or strings. Generated code picks the overload at compile time (<c>NetCodec.Read(reader, out Vector3 v)</c>),
 /// so nothing boxes. Encodings match <see cref="NetBufferWriter"/>: little-endian, strings as varint length + UTF-8.
 /// </summary>
 public static class NetCodec

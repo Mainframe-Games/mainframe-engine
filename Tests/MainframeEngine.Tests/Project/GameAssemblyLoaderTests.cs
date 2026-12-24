@@ -29,7 +29,7 @@ internal static class GameCompiler
             [CSharpSyntaxTree.ParseText(source, path: assemblyName + ".cs", encoding: Encoding.UTF8)],
             [.. References, .. referencePaths.Select(p => MetadataReference.CreateFromFile(p))],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new NodeRegistrationGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new NodeRegistrationGenerator(), new ReplicatedComponentGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         Assert.Empty(generatorDiagnostics);
 
@@ -67,10 +67,15 @@ public sealed class GameAssemblyLoaderTests : IDisposable
             [Export] public float Speed { get; set; } = 5;
             [Export] public Mood Mood { get; set; }
             [Export] public ReloadStats? Stats { get; set; }
-            [Replicated] public int Health { get; set; } = 100;
             public int Ticks;
 
             protected override void OnProcess(in GameTime gameTime) => Ticks++;
+        }
+
+        [Replicated]
+        public struct ReloadHealth
+        {
+            public int Points;
         }
 
         public sealed class ReloadStats : Resource
@@ -138,7 +143,7 @@ public sealed class GameAssemblyLoaderTests : IDisposable
     {
         var info = TypeRegistry.Get("ReloadPlayer")!;
         Assert.NotNull(info);
-        Assert.NotNull(ReplicationRegistry.Get(info.Type));
+        Assert.Contains(ReplicationRegistry.Components, component => component.Type.Assembly == info.Type.Assembly);
         Assert.True(info.Type.Assembly.IsCollectible);
 
         var tree = new SceneTree();

@@ -34,7 +34,7 @@ internal static class Diagnostics
 
     public static readonly DiagnosticDescriptor TypeNotAccessible = new(
         "MFG006", "Node or resource type is not accessible",
-        "'{0}' declares [Export], [Signal], [Replicated] or [Rpc] members but cannot be registered: it must be public or internal and not nested in a private type{1}",
+        "'{0}' declares [Export], [Signal] or [AnimationMethod] members but cannot be registered: it must be public or internal and not nested in a private type{1}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor TranslatableNotString = new(
@@ -59,14 +59,9 @@ internal static class Diagnostics
         "[Replicated] member '{0}' {1}",
         NetCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor InvalidRpc = new(
-        "MFG008", "Invalid [Rpc] method",
-        "[Rpc] method '{0}' {1}",
-        NetCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
     public static readonly DiagnosticDescriptor TooManyReplicated = new(
         "MFG009", "Too many [Replicated] members",
-        "'{0}' declares {1} [Replicated] members; a type may declare at most 64 (move some to a base or child node)",
+        "'{0}' declares {1} [Replicated] members; a type may declare at most 64 (move some to another component)",
         NetCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     private const string EcsCategory = "MainframeEngine.Ecs";
@@ -102,7 +97,6 @@ internal static class Diagnostics
         "MFG014" => InvalidSystemParameter,
         "MFG017" => InvalidComponent,
         "MFG007" => InvalidReplicated,
-        "MFG008" => InvalidRpc,
         "MFG009" => TooManyReplicated,
         "MFG001" => ExportNotAccessible,
         "MFG002" => UnsupportedExportType,

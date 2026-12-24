@@ -33,7 +33,7 @@ then.
 | `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; it falls with the `Ragdoll` of its skeleton, which nothing has to link | `mfe scene upgrade` |
 | `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events; the nodes work until the last ECS phase | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
 | `PhysicalBoneSimulator3D`, `PhysicalBone3D` | [`Ragdoll`](../../animation/entities.md#ragdolls) on the skeleton, a body entity with a `RagdollBone` per bone | `Simulated` in place of start and stop; joint limits are measured from the rest pose | `mfe scene upgrade` |
-| `SpineNode` | [`SpineFigure`](../../2d/spine-of-entities.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
+| `SpineNode`, `SpineSprite` | [`SpineFigure`](../../2d/spine.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
 | `Label3D` | [`TextLabel`](../../ui/labels-of-entities.md) with a `LabelStyle`; text made up at run time in `LabelTexts` | None for unshaded labels; no light and no shadow | `mfe scene upgrade` |
 | `Joint3D`, `Joint2D` and their types | [`BodyJoint3D`, `BodyJoint2D`](../../physics/physics-joints.md#joints-of-entities) with a `Kind`; `JointAxes3D` for six axes, `JointPull2D` for a `MotorJoint2D` or a soft weld | Paths are entities, angles radians; `Broken` is a field and `JointBroke` an event, `Rebuild()` is `Broken = false`; measured values are in a `JointState` | `mfe scene upgrade` |
 | `DayNightCycle` | [`DayCycle`](../../rendering/lights-of-entities.md#day-and-night) with the entities of its sun and moon | `DayAmbient` is a setting instead of read from the environment | `mfe scene upgrade` |
@@ -54,6 +54,7 @@ then.
 | `NavigationObstacle2D` | [`AvoidanceObstacle2D`](../../navigation/navigation.md#avoidance-of-entities), with an `Outline` for `Vertices` | `AffectNavigationMesh` is `CutsGround` | `mfe scene upgrade` |
 | `PointLight2D`, `CanvasModulate`, `CanvasEnvironment` | [`CanvasLight`](../../2d/sprites-of-entities.md#lights); `SceneEnvironment.Canvas` | The tint is for layer 0 only | `mfe scene upgrade` |
 | `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
+| `[Replicated]` members and `[Rpc]` methods of nodes, `MultiplayerSpawner`, `MultiplayerSynchronizer`, `NetworkNode` | [`Networked` and `[Replicated]` components](../../networking/replication-of-entities.md), messages that systems read as events | A client that calls the server sends a message, read at the start of the next frame | [MF2013](#MF2013) |
 | `SettingsMenu`, `LoadingScreen`, `CrashPrompt` as nodes | The same classes without a node; systems use `SettingsScreen` | None | [MF2012](#MF2012) |
 | `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` has no counterpart | `mfe scene upgrade` |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
@@ -395,3 +396,63 @@ screen.Closed += Begin;
 derived from: restyle its document. A scene file cannot contain one any more.
 
 **Sameness:** they look the same. They now see input before every node, also before one with `InputBeforeUi`.
+
+<a id="MF2013"></a>
+
+### MF2013: Entities are replicated instead of nodes
+
+**Why:** nodes go in 2.0. The server's entities are on every client by themselves when they have a `Networked`
+([Replication of entities](../../networking/replication-of-entities.md)), and what was a method that ran on another peer is a message that systems read.
+
+**Before:**
+
+```csharp
+public sealed class Ship : Node3D
+{
+    [Replicated(Interpolate = true)] public Vector3 NetPosition { get => Position; set => Position = value; }
+    [Replicated] public int Hull { get; set; } = 100;
+
+    [Rpc(RpcMode.Authority)] public void Thrust(Vector3 way) => NetPosition += way;
+}
+
+mp.RegisterScene("Assets/Scenes/Ship.mfscene");
+var ship = mp.Spawn<Ship>(shipScene, authority: peer);
+myShip.RpcThrust(way);
+```
+
+**After:**
+
+```csharp
+[Component, Replicated] public struct Hull { public int Points = 100; public Hull() { } }   // its place needs nothing
+
+public struct Thrust : INetworkTransferable { public uint Ship; public Vector3 Way; /* NetworkWrite, NetworkRead */ }
+
+[System]
+private static void Move(Res<MultiplayerApi> net, EventReader<Received<Thrust>> thrusts, LookupMut<LocalTransform> places)
+{
+    foreach (var (sender, thrust) in thrusts)
+        if (net.Value.IsServer && net.Value.FindEntity(thrust.Ship, sender) is { IsNull: false } ship)
+            places[ship].Translation += thrust.Way;
+}
+
+mp.RegisterScene(ResourceLoader.Load<EntityScene>("Assets/Scenes/Ship.mfscene"));   // its root has a Networked
+mp.RegisterMessage<Thrust>();
+var ship = mp.Spawn(shipScene, place, authority: peer);
+mp.SendToServer(new Thrust { Ship = networked.Id, Way = way });
+```
+
+| 1.x | 2.0 |
+|---|---|
+| `[Rpc(RpcMode.Server)]`, `CallLocal` | `SendToClients`; it reaches the server's own systems too |
+| `RpcXTo(peer)` | `SendToClient(peer, message)` |
+| `RemoteSender`, `RpcMode.Authority` | `Received<T>.Sender`, `FindEntity(id, sender)` |
+| `Node.NetworkAuthority`, `SetAuthority` | `Networked.Authority`, which the server sets |
+| `NodeSpawned`, `NodeDespawned` | The events `NetworkSpawned`, `NetworkDespawned` |
+| `Bind`, `MultiplayerSynchronizer` | A `Networked` on an entity of the level |
+| `MultiplayerSpawner` with `SpawnData` | Any entity with a `Networked`: its replicated components are the data, and a client's system adds the rest on `NetworkSpawned` |
+| `NetworkNode` | `MultiplayerApi`, or a [`MessageBus`](../../networking/networking.md#usage) of your own |
+| `NetworkNode.LocalIp` | `NetworkUtils.TryGetPrimaryLocalIPv4` |
+
+**Automated:** no; the compiler reports each use, and MFG007 a `[Replicated]` member of a class.
+
+**Sameness:** the same delay and blending. Peers of 1.x and 2.0 cannot play together. A `string` cannot be a component's field: send it in a message, or replicate a number that stands for it.

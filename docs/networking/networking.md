@@ -3,19 +3,17 @@
 ## Purpose
 
 Multiplayer for Mainframe games: typed messages between a server and its clients over UDP (ENet) or in-process
-loopback, and on top of them **server-authoritative node replication** (M5): spawning scenes on clients by
-`PackedScene` UID, `[Replicated]` members sent as delta snapshots and interpolated on clients, `[Rpc]` methods with
-authority checks, and the connection lifecycle (handshake, timeouts, kicks). Its tests (`Tests/MainframeEngine.Tests/Networking`) run server and clients over loopback and ENet. Steam players
+loopback, and on top of them **server-authoritative [replication of entities](replication-of-entities.md)** (M5): scenes spawned on clients by
+UID, `[Replicated]` components sent as delta snapshots and interpolated on clients, messages that systems read as events, and the connection lifecycle (handshake, timeouts, kicks). Its tests (`Tests/MainframeEngine.Tests/Networking`) run server and clients over loopback and ENet. Steam players
 connect through Steam Networking Sockets relayed by Valve (`SteamSocketsTransport`, [below](#steam-relay-sockets)).
 
 ## Layers
 
 ```mermaid
 flowchart TB
-    G["Game code: [Replicated] members · [Rpc] methods · Spawn · message structs"] --> MP
-    MP["MultiplayerApi (frame server)<br/>spawn/despawn · snapshots · interpolation · RPC routing · handshake"] --> B
-    GEN["MainframeEngine.Generators<br/>ReplicationEmitter: typed state + dispatch"] -.-> MP
-    NN["NetworkNode (raw messages, no replication)"] --> B
+    G["Game code: [Replicated] components · systems · message structs"] --> MP
+    MP["MultiplayerApi (frame server)<br/>spawns · snapshots · interpolation · messages as events · handshake"] --> B
+    GEN["MainframeEngine.Generators<br/>ReplicatedComponentGenerator: a codec per component"] -.-> MP
     B["MessageBus<br/>header · MessageRegistry · typed dispatch · peers · events"] --> T{"ITransport"}
     T --> E["EnetTransport (UDP)"]
     T --> L["LoopbackTransport (in-process, many clients)"]
@@ -28,7 +26,7 @@ flowchart TB
 
 ## Key types
 
-All types live in `MainframeEngine.Networking`, except `NetworkNode`, which is in `MainframeEngine`.
+All types live in `MainframeEngine.Networking`; `Networked` and its events are in `MainframeEngine.Ecs`.
 
 | Type | File | Role |
 |---|---|---|
@@ -44,22 +42,19 @@ All types live in `MainframeEngine.Networking`, except `NetworkNode`, which is i
 | `NetBufferPool` | [Buffers/NetBufferPool.cs](../../MainframeEngine/Src/Networking/Buffers/NetBufferPool.cs) | Internal, thread-safe pool of writers and readers |
 | `INetworkTransferable` | [Transfer/INetworkTransferable.cs](../../MainframeEngine/Src/Networking/Transfer/INetworkTransferable.cs) | `NetworkWrite(writer)` / `NetworkRead(reader)`: the message payload contract |
 | `PeerId` | [PeerId.cs](../../MainframeEngine/Src/Networking/PeerId.cs) | `ulong`; never reused within a transport |
-| `NetworkNode` | [Nodes/NetworkNode.cs](../../MainframeEngine/Src/Nodes/NetworkNode.cs) | Owns a server and/or client bus, pumps them every frame in `OnProcess` (or `Poll()`) |
 | `NetworkUtils` | [Utils/NetworkUtils.cs](../../MainframeEngine/Src/Networking/Utils/NetworkUtils.cs) | Local/public IP, regions, server ids |
-| `MultiplayerApi` | [Replication/MultiplayerApi.cs](../../MainframeEngine/Src/Networking/Replication/MultiplayerApi.cs) (+ `.Server`, `.Client`, `.Rpc`) | Replication for one `SceneTree`: start/stop, `Spawn`, `SetAuthority`, `Kick`, events, `Stats`; `Engine.Multiplayer` |
-| `ReplicatedAttribute`, `RpcAttribute`, `RpcMode` | [Replication/ReplicationAttributes.cs](../../MainframeEngine/Src/Networking/Replication/ReplicationAttributes.cs) | Mark members and methods (namespace `MainframeEngine`) |
-| `ReplicationTypeInfo`, `RpcInfo`, `ReplicationRegistry` | [Replication/ReplicationTypeInfo.cs](../../MainframeEngine/Src/Networking/Replication/ReplicationTypeInfo.cs), [ReplicationRegistry.cs](../../MainframeEngine/Src/Networking/Replication/ReplicationRegistry.cs) | Generated per-type networking shape; registry + `Fingerprint` |
-| `ReplicatedState` | [Replication/ReplicatedState.cs](../../MainframeEngine/Src/Networking/Replication/ReplicatedState.cs) | Base of the generated per-type state (shadow values, change ticks) |
-| `InterpolationBuffer<T>`, `NetLerp`, `NetCodec` | [Replication/](../../MainframeEngine/Src/Networking/Replication/) | Client sample ring; blends; typed codec overloads used by generated code |
+| `MultiplayerApi` | [Replication/MultiplayerApi.cs](../../MainframeEngine/Src/Networking/Replication/MultiplayerApi.cs) (+ `.Server`, `.Client`, `.Messages`) | Multiplayer for one `SceneTree`: start/stop, `Spawn`, `FindEntity`, messages, `Kick`, events, `Stats`; `Engine.Multiplayer`, `Res<MultiplayerApi>` |
+| `ReplicatedAttribute` | [Replication/ReplicationAttributes.cs](../../MainframeEngine/Src/Networking/Replication/ReplicationAttributes.cs) | Marks components and their fields (namespace `MainframeEngine`) |
+| `EntityReplication`, `ComponentReplicator` | [Replication/Entities/](../../MainframeEngine/Src/Networking/Replication/Entities/) | What changed, spawns, snapshots, and applying them |
+| `ReplicationRegistry` | [Replication/ReplicationRegistry.cs](../../MainframeEngine/Src/Networking/Replication/ReplicationRegistry.cs) | The replicated component types of all loaded assemblies |
+| `InterpolationRing`, `NetLerp`, `NetCodec` | [Replication/](../../MainframeEngine/Src/Networking/Replication/) | Client samples; blends; typed codec overloads used by generated code and messages |
 | `NetworkStats`, `PeerNetworkStats` | [Replication/NetworkStats.cs](../../MainframeEngine/Src/Networking/Replication/NetworkStats.cs) | Bandwidth and replication counters |
 | `SimulatedTransport`, `NetworkConditions` | [Transport/SimulatedTransport.cs](../../MainframeEngine/Src/Networking/Transport/SimulatedTransport.cs) | Seeded bad-network decorator |
 | `NetworkAddress`, `ITransportFactory`, `TransportSelector` | [Transport/TransportSelector.cs](../../MainframeEngine/Src/Networking/Transport/TransportSelector.cs) | `enet:` / `steam:` / `loopback:` addresses and the lobby handoff |
-| `Node.NetworkId`, `NetworkAuthority`, `IsNetworkAuthority`, `Multiplayer` | [Scene/Node.Network.cs](../../MainframeEngine/Src/Scene/Node.Network.cs) | Per-node networking view |
 
 ## Usage
 
-Raw typed messages (no replication). For replicated nodes use [`MultiplayerApi`](#replication), which runs its own
-bus; game messages can share it through `MultiplayerApi.Messages` and `MultiplayerApi.Bus`.
+A game uses the [`MultiplayerApi`](#replication), which runs a bus of its own. A bus by itself carries typed messages and nothing else, for a tool or a service.
 
 ```csharp
 // Shared by server and client: same types, same order (or explicit ids).
@@ -70,122 +65,45 @@ public struct Chat : INetworkTransferable
     public void NetworkRead(NetBufferReader r) => Text = r.ReadString();
 }
 
-var node = new NetworkNode();
-node.Messages.Register<Chat>();
+var registry = new MessageRegistry();
+registry.Register<Chat>();
 
-var server = node.StartServer(NetworkUtils.DefaultPort, maxClients: 8);
+using var server = new MessageBus(EnetTransport.Listen(NetworkUtils.DefaultPort, maxClients: 8), registry);
 server.PeerConnected += peer => server.Send(peer, new Chat { Text = "welcome" });
 server.Subscribe((in MessageContext ctx, in Chat chat) => server.Broadcast(chat, NetChannel.Reliable, except: ctx.Sender));
 
-var client = node.StartClient("127.0.0.1", NetworkUtils.DefaultPort);
+// On the other machine, with the same registrations:
+using var client = new MessageBus(EnetTransport.Connect("127.0.0.1", NetworkUtils.DefaultPort, registry.Fingerprint), registry);
 client.Subscribe((in MessageContext ctx, in Chat chat) => Log.Info(chat.Text));
-// every frame (OnProcess, or node.Poll() without a tree): Poll (dispatch) then Flush, for both buses
+// every frame, for each: Poll() (dispatch), then Flush()
 ```
-
-Without a node, build the bus yourself: `new MessageBus(EnetTransport.Listen(port, max), registry)`, or
-`EnetTransport.Connect(host, port, registry.Fingerprint)`, then call `Poll()` and `Flush()` every frame.
 
 Offline (no transport started) the API counts as the server (`IsServer` true, `LocalPeerId` 1), as Godot's offline
 peer does, so server-stepped game logic runs in single-player and tool scenes (ADR 0114).
 
 ## Replication
 
-`MultiplayerApi` replicates one `SceneTree`. The server is authoritative for all replicated state; per-node
-**authority** (`Node.NetworkAuthority`) only decides which client may call that node's `Authority` RPCs (e.g. its
-player's input). See [ADR 0040](../../memory/decisions/0040-replication-source-generated-delta-snapshots.md) and
-[ADR 0041](../../memory/decisions/0041-server-authoritative-per-node-authority.md). Entities are replicated by the same API and in the same
-snapshots: [Replication of entities](replication-of-entities.md).
-
-### Declaring networked nodes
+`MultiplayerApi` is the multiplayer of one `SceneTree`. The server is authoritative: it alone spawns, and what its systems change goes to the clients. How entities are declared
+networked, whose they are, and the messages of a game are in [Replication of entities](replication-of-entities.md); this page has what is below: running it, its ticks, connections and
+transports.
 
 ```csharp
-public sealed class Player : Node3D
-{
-    [Replicated(Interpolate = true)]                       // blended on clients
-    public Vector3 NetPosition { get => Position; set => Position = value; }
-
-    [Replicated] public int Health { get; set; } = 100;     // snaps when it changes
-    [Replicated] public string DisplayName = "";            // fields work too
-
-    [Rpc(RpcMode.Authority)]                                 // the owning client → server
-    public void Move(Vector3 input) => NetPosition += input * Speed;
-
-    [Rpc(RpcMode.Server, CallLocal = true)]                  // server → every client (and the server)
-    public void Hit(int damage) { /* play an effect */ }
-
-    [Rpc(RpcMode.AnyPeer, Reliable = false)]                 // anyone; check Multiplayer!.RemoteSender
-    public void Wave() { }
-}
-
-player.RpcMove(input);            // generated senders: server → all clients, client → server
-player.RpcHitTo(peer, 10);        // one peer
-```
-
-- **Members:** properties (public/internal getter and setter) or fields of `bool`, integers, `float`, `double`,
-  `decimal`, `char`, `string`, enums, `Vector2/3/4`, `Quaternion`, `System.Drawing.Color`, `Transform3D/2D`, `PeerId`,
-  or structs implementing `INetworkTransferable` **and** `IEquatable<T>` (change detection must not box). At most 64
-  per declaring type; a member may also be `[Export]`. `Interpolate` is for `float`, `double`, `Vector2/3/4` and
-  `Quaternion` (slerp). Engine properties such as `Node3D.Position` are replicated through a forwarding property, as
-  above.
-- **RPCs:** public/internal, non-generic, `void`, by-value parameters of the same types. `RpcMode.Server` (server →
-  clients only), `Authority` (default: the node's authority, or the server), `AnyPeer`. `Reliable` (default) or the
-  unreliable channel; `CallLocal` also runs it on the caller. During the call, `Multiplayer.RemoteSender` is the
-  caller (`ServerPeerId` for the server). Calling `Rpc…` on a node that is not networked runs `CallLocal` methods
-  only.
-- **Generated code** (`MainframeEngine.Generators`, `ReplicationEmitter`, file `MainframeEngine.Replication.g.cs`): per
-  type a `ReplicatedState` subclass with one typed shadow field per member, `Capture` (compare with the node via
-  `EqualityComparer<T>.Default`, stamp changed members with the tick), masked `Write`/`Read`, an
-  `InterpolationBuffer<T>` per interpolated member; a `ReplicationTypeInfo` with typed RPC dispatchers registered from
-  a `[ModuleInitializer]`; and a `<Type>RpcExtensions` class with `Rpc<Method>` / `Rpc<Method>To` in the type's
-  namespace. No partial classes are needed. Diagnostics: MFG007 (invalid member or type), MFG008 (invalid RPC),
-  MFG009 (more than 64 members).
-- **Inheritance:** each declaring type has its own state; a node of type `C : B : A` carries the states of `A`, `B`,
-  `C` in that order. RPC wire ids are the base types' RPCs first, then the type's own, in declaration order.
-
-### Running it
-
-```csharp
-// Both ends: the same spawnable scenes, in the same order (indices go on the wire, UIDs into the fingerprint).
+// Both ends: the same scenes and messages, in the same order (indices go on the wire, UIDs into the fingerprint).
 var mp = engine.Multiplayer;                       // or MultiplayerApi.Attach(tree) for your own tree
-var playerScene = mp.RegisterScene("Assets/Scenes/Player.mfscene");
+var player = ResourceLoader.Load<EntityScene>("Assets/Scenes/Player.mfscene");
+mp.RegisterScene(player);
+mp.RegisterMessage<Drive>();
 
 // Server
 mp.Host(7777, maxClients: 8);                      // or StartServer(any accepting ITransport)
-mp.PeerJoined += peer => mp.Spawn<Player>(playerScene, parent: level, authority: peer);
+mp.PeerJoined += peer => mp.Spawn(player, start, authority: peer);
 
 // Client
 mp.Connect("203.0.113.5", 7777);                  // or StartClient(transport), or TryConnect(lobby connect string)
 mp.ConnectedToServer += () => Log.Info($"joined as {mp.LocalPeerId}");
 ```
 
-- **Spawn** (`Spawn(scene, parent, authority)`, server only) instantiates a registered scene, adds it under `parent`
-  (default: the current scene) and returns it; configure it in the same frame, the spawn message goes out at the end
-  of the frame with the state at that time. The scene root and every **networked descendant** (a node whose type
-  has replicated members or RPCs, including nodes of nested scene instances) get consecutive network ids in
-  depth-first tree order, which the client recomputes from the same scene. `parent` is a networked node, or a node at
-  the same absolute path on clients (e.g. the level both load).
-- **Bind** (`Bind(node)`, server only; or a `MultiplayerSynchronizer` child, Godot's name, which binds its `RootPath`
-  when the server starts): networks a node of a scene every peer loads (a level's game-state node). It is sent like a
-  spawn with scene index −1; clients bind their own node at the same parent path and name, so the scene must be loaded
-  before the server's message arrives. A synchronizer inside a spawned scene does nothing (its root is already networked).
-- **MultiplayerSpawner** (Godot's spawner with a spawn function): `spawner.Spawn(new SpawnData { … })` on the server runs
-  `SpawnFunction(data)` and adds the node under `SpawnPath`; the data (typed bool/int/long/float/double/string/Vector2/
-  int[]/string[]) travels in the spawn (scene index −2 + spawner path + payload) and each client runs its own spawner's
-  function with it, then applies the replicated state. `Spawned`/`Despawned` fire on clients.
-- **RPC arrays:** RPC parameters may also be `byte[]`, `int[]`, `float[]` and `string[]` (length-prefixed).
-- **Despawn:** free the node (`QueueFree`/`Free`, or `MultiplayerApi.Despawn`). At the end of the frame the server
-  sends one despawn for a root (its descendants go with it) or for a freed descendant; a node removed and re-added in
-  the same frame stays networked. Clients free their copies. Spawned and freed in the same frame: nothing is sent.
-- **Late join:** a client completing the handshake gets every live spawn, in id order (parents first), with full
-  state; descendants despawned since are marked absent and freed on arrival.
-- **Authority:** `SetAuthority(node, peer)` (server; descendants too by default) is replicated; `peer` (and
-  `Spawn`'s `authority`) must be the server or a client that joined. `IsNetworkAuthority` is true on the owning peer
-  (the server for server-owned nodes) and for nodes that are not networked.
-- **Failing RPCs:** an RPC from a client whose body (or argument decoder) throws is caught on the server, logged and
-  counted (`Stats.RpcsFailed`, `RpcFailed` event); `KickOnRpcFailure` disconnects the offender. A client can never take
-  the server down through an RPC. Malformed payloads are dropped by the bus.
-- **Events:** `PeerJoined`, `PeerLeft`, `ConnectedToServer`, `Disconnected(reason)`, `NodeSpawned`, `NodeDespawned`,
-  `RpcRejected(peer, node, rpc)`.
+**Events:** `PeerJoined`, `PeerLeft`, `ConnectedToServer`, `Disconnected(reason)`. In the world: `NetworkSpawned`, `NetworkDespawned`, `Received<T>`.
 
 ### Frame and tick
 
@@ -193,15 +111,15 @@ mp.ConnectedToServer += () => Log.Info($"joined as {mp.LocalPeerId}");
 sequenceDiagram
     participant T as SceneTree.Tick
     participant M as MultiplayerApi
-    T->>M: ProcessFrame (start of process): Poll — handshakes, spawns, snapshots, RPCs#59; client: advance clock, interpolate
-    T->>T: physics, process, deferred frees, transform sync
+    T->>M: ProcessFrame (start of process): Poll — handshakes, spawns, snapshots, messages#59; client: advance clock, interpolate
+    T->>T: physics, systems
     T->>M: IFrameServer.Process (end of frame)
-    Note over M: server: despawns, timeouts, net tick (30 Hz accumulator): capture changes,<br/>flush spawns, one snapshot per client · client: ack/heartbeat at the server's rate, timeouts · Flush
+    Note over M: server: timeouts, net tick (30 Hz accumulator): capture changes,<br/>despawns, spawns, one snapshot per client · client: ack/heartbeat at the server's rate, timeouts · Flush
 ```
 
 The network tick is its own fixed rate (`TickRate`, default 30 Hz, 1–255; set it before starting, clients learn it
 in the handshake), independent of rendering and physics.
-Receiving at the start of the frame means RPCs and snapshots are applied before nodes process; sending at the end
+Receiving at the start of the frame means messages and snapshots are there before systems run; sending at the end
 captures the frame's final state. `SceneTree.ProcessDeltaTime` gives the receive hook the frame's delta.
 
 ### Delta snapshots
@@ -210,51 +128,47 @@ captures the frame's final state. `SceneTree.ProcessDeltaTime` gives the receive
 sequenceDiagram
     participant S as Server
     participant C as Client
-    S->>C: Spawn{ids, scene index, parent, name, authority + full state} (reliable)
+    S->>C: Spawns (reliable)
     loop every net tick
-        S->>S: Capture: changed members stamped with the tick
-        S->>C: Snapshot{tick: per node, members changed after that node's ack for C} (unreliable)
-        C->>C: apply (or buffer for interpolation)#59; stale/duplicate ticks discarded
+        S->>S: Capture: changed fields stamped with the tick
+        S->>C: Snapshot{tick: per entity, what changed after C's ack for it} (unreliable)
+        C->>C: apply (or keep for interpolation)#59; stale/duplicate ticks discarded
         C->>S: Ack{tick} for every fully applied snapshot (unreliable#59; repeated as the heartbeat)
-        S->>S: every node that snapshot carried is acknowledged up to tick
+        S->>S: every entity that snapshot had is acknowledged up to tick
     end
-    S->>C: Despawn{id} (reliable)
+    S->>C: Despawns (reliable)
 ```
 
-- A snapshot is `flags (byte; bit 0: truncated, bit 1: [entities](replication-of-entities.md) follow)`, then entries `netId (varint) · length (varint) · per state: change
-  mask (varint) + changed values`, ending with id 0. The server keeps, **per client and per node**, the newest
-  acknowledged tick of a snapshot that carried the node, and remembers which nodes each of the last 64 snapshots
-  carried; an acknowledgement advances exactly those nodes. Because a node's entry carries *everything changed since
-  its acknowledged tick*, loss, reordering and duplication are harmless: a later entry is a superset, older snapshots
-  are discarded. Unchanged nodes are not sent; an idle snapshot is 9 bytes and doubles as the server's heartbeat.
-- **Byte budget:** `MaxSnapshotBytes` (0 = unlimited, the default; ~1200 for internet play) caps a snapshot. Nodes that
+- A snapshot is `flags (byte; bit 0: cut short, bit 1: entities follow)`, then the [entities](replication-of-entities.md#how-it-works). The server keeps, **per client and per entity**, the newest
+  acknowledged tick of a snapshot that had it, and remembers which entities each of the last 64 snapshots had; an acknowledgement advances exactly those. Because an
+  entry has *everything changed since the entity's acknowledged tick*, loss, reordering and duplication are harmless: a later entry is a superset, older snapshots
+  are discarded. What has not changed is not sent; an idle snapshot is 8 bytes and doubles as the server's heartbeat.
+- **Byte budget:** `MaxSnapshotBytes` (0 = unlimited, the default; ~1200 for internet play) caps a snapshot. Entities that
   do not fit go out in the next ticks (each snapshot continues where the previous one stopped; their acks have not
-  advanced, so nothing is lost) and the snapshot is flagged truncated. Unreliable ENet packets are sent with
+  advanced, so nothing is lost) and the snapshot is flagged as cut short. Unreliable ENet packets are sent with
   `UnreliableFragmented`, so an oversized snapshot stays unreliable instead of being fragmented reliably.
-- A client acknowledges a snapshot only when it could apply all of it. An entry for an id above every spawn it has
-  received means that spawn (reliable channel) has not arrived yet; skipping it and not acknowledging makes the server
-  resend those changes. Lower unknown ids were despawned (or freed locally) and are skipped.
-- Spawn state is captured with tick 0, so snapshots do not resend it. A late joiner's acknowledged tick starts at the
-  server's current tick (its spawns carry everything captured so far).
+- A client acknowledges a snapshot only when it could apply all of it. An entity it does not know may be one whose spawn (reliable channel) has not arrived yet; not acknowledging makes the
+  server send those changes again.
+- What a spawn message has is not sent again by snapshots. A late joiner's acknowledged ticks start at the server's current one.
 - The server records when it sent each tick; acknowledgements give each client's round-trip time.
-- Control messages (spawn, despawn, authority, welcome) must arrive: if the transport refuses one, the client is
+- Control messages (spawns, despawns, welcome) must arrive: if the transport refuses one, the client is
   disconnected rather than left diverged. A client that keeps talking but stops acknowledging new snapshots for
   `PeerTimeout` is disconnected (`Timeout`) instead of receiving ever larger catch-up snapshots.
 
 ### Interpolation
 
-Clients show interpolated members `InterpolationDelay` (default 0.1 s, about three snapshots) in the past:
+Clients show interpolated fields `InterpolationDelay` (default 0.1 s, about three snapshots) in the past:
 
 - The client estimates the server tick: it advances with frame time at the server's rate and is pulled 10 % towards
   every snapshot's tick (an error over one second of ticks snaps and clears the buffers). `RenderTick` = estimate −
   delay.
-- `InterpolationBuffer<T>` keeps the last 32 samples per member. Between two samples it blends (`NetLerp`, slerp for
-  rotations). Snapshots only carry changed members, so a member absent from snapshots was still: when it changes
-  again, the buffer first inserts a *hold* sample at the previous snapshot tick, so motion resumes from the right
+- An `InterpolationRing` keeps the last 16 samples of each component with such fields. Between two samples it blends (`NetLerp`, slerp for
+  rotations). Snapshots only have what changed, so a component absent from them was still: when it changes
+  again, the ring first gets a *hold* sample at the previous snapshot tick, so motion resumes from the right
   moment rather than drifting from when it stopped.
-- A node is *known* up to the newer of: the last snapshot that carried it, and the last untruncated snapshot
-  (which proves every absent node was still). Hold samples use that tick per node.
-- Past the newest sample: if the node is known past it, the member was still and holds; otherwise data is late and it
+- An entity is *known* up to the newer of: the last snapshot that had it, and the last one that was not cut short
+  (which proves that every absent entity was still). Hold samples use that tick.
+- Past the newest sample: if the entity is known past it, it was still and holds; otherwise data is late and it
   **extrapolates** along the last velocity for at most `MaxExtrapolation` (default 0.25 s), then stops.
 - Spawn state applies immediately; `Interpolation = false` snaps every snapshot.
 
@@ -262,19 +176,17 @@ Clients show interpolated members `InterpolationDelay` (default 0.1 s, about thr
 
 1. Transport connect with the message registry fingerprint (protocol version + message types); a mismatch is refused
    with `ProtocolMismatch` (see [Connection lifecycle](#connection-lifecycle)).
-2. The client sends `Hello{replication fingerprint}`: every spawnable scene's UID and the type and schema hashes of
-   the networked nodes it instantiates, in id order (computed at start by instantiating each scene once). Scoped to
-   what can be spawned, so tools or assemblies loaded on one side only do not matter. A mismatch is refused with
+2. The client sends `Hello{replication fingerprint}`: every registered scene's UID, and the names and fields of the replicated components. A mismatch is refused with
    `ProtocolMismatch`.
 3. The server answers `Welcome{peer id, tick rate, tick}`, sends the late-join spawns and raises `PeerJoined`; the
    client sets `LocalPeerId` and raises `ConnectedToServer`.
 4. **Timeouts:** no hello within `HandshakeTimeout` (5 s) → `Timeout`; a client silent (no acks) or a server silent
    (no snapshots) for `PeerTimeout` (10 s) → `Timeout`.
 5. **Kick:** `Kick(peer, reason = Kicked)`.
-6. **Leaving:** the server raises `PeerLeft` and frees the nodes the client had authority over
+6. **Leaving:** the server raises `PeerLeft` and despawns the entities the client had authority over
    (`DespawnOwnedOnDisconnect`, default) or hands them back to the server. A client that disconnects (or is
-   disconnected) frees every node the server spawned and raises `Disconnected(reason)`. `Stop()` on a server keeps
-   its nodes as plain, non-networked nodes.
+   disconnected) despawns every entity the server spawned and raises `Disconnected(reason)`. `Stop()` on a server keeps
+   its entities.
 
 ### Bad networks and the lobby handoff
 
@@ -305,7 +217,8 @@ ITransport server = EnetTransport.Listen(7777, 8);
 if (SteamSocketsTransport.TryListen(virtualPort: 0, maxPeers: 8, out var steam))
     server = new MultiServerTransport(steam, server);
 mp.StartServer(server);
-var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), NetworkAddress.Enet(NetworkNode.LocalIp, 7777));
+var localIp = NetworkUtils.TryGetPrimaryLocalIPv4(out var address) ? address.ToString() : "127.0.0.1";
+var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), NetworkAddress.Enet(localIp, 7777));
 
 // Member: mp.TryConnect(lobby.ConnectAddress) as above: steam: first, enet: if Steam cannot be used.
 ```
@@ -344,8 +257,8 @@ var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), Net
 ### Bandwidth stats
 
 `MultiplayerApi.Stats` (`NetworkStats`): bytes sent/received, bytes per second over the last second, snapshots
-(sent or applied), discarded snapshots, last snapshot size, spawns, despawns, RPCs sent/received/rejected/failed, networked
-nodes and entities. `GetPeerStats(peer)` (server): ready, acknowledged tick, bytes and snapshots sent to that client, last snapshot
+(sent or applied), discarded snapshots, last snapshot size, spawns, despawns, networked
+entities. `GetPeerStats(peer)` (server): ready, acknowledged tick, bytes and snapshots sent to that client, last snapshot
 size, smoothed round-trip time. 
 
 ## Wire format
@@ -360,7 +273,7 @@ Every packet is one message: a header followed by the payload.
 | payload | bytes | the message's `NetworkWrite` |
 
 All values are little-endian. The multiplayer layer registers its own messages at the top 16 ids
-(`MessageRegistry.MaxMessages - 16` = 4080 and up: hello, welcome, spawn, despawn, snapshot, ack, RPC, authority, spawns and despawns of entities), so
+(`MessageRegistry.MaxMessages - 16` = 4080 and up: hello, welcome, snapshot, ack, spawns, despawns), so
 game messages registered in order (0, 1, 2…) never collide with them.
 
 | Type | Encoding |
