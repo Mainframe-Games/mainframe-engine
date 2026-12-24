@@ -54,6 +54,30 @@
   </PropertyGroup>
 
   <!--
+    mfe, the engine's command-line tool (run, debug, test, replay: docs/tools/README.md). The package carries it in tools/mfe, a checkout
+    has its project. Every build of the game's executable writes .mainframe/mfe (and mfe.cmd) next to project.mfproj, which start the mfe
+    of the engine version the game is built with:
+      .mainframe/mfe run
+  -->
+  <PropertyGroup>
+    <MainframeCliTool Condition="'$(MainframeCliTool)' == '' and Exists('$(MSBuildThisFileDirectory)../tools/mfe/mfe.dll')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../tools/mfe/mfe.dll'))</MainframeCliTool>
+    <MainframeCliTool Condition="'$(MainframeCliTool)' == '' and Exists('$(MSBuildThisFileDirectory)../Tools/MainframeEngine.Cli/MainframeEngine.Cli.csproj')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Tools/MainframeEngine.Cli/MainframeEngine.Cli.csproj'))</MainframeCliTool>
+  </PropertyGroup>
+
+  <Target Name="_MainframeWriteCliLauncher" AfterTargets="Build"
+          Condition="'$(MainframeCliTool)' != '' and '$(MainframeExport)' != 'true' and '$(MainframeProjectFile)' != '' and Exists('$(MainframeProjectFile)') and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(IsTestProject)' != 'true'">
+    <PropertyGroup>
+      <_MainframeLauncher>$([System.IO.Path]::GetDirectoryName('$(MainframeProjectFile)'))/.mainframe/mfe</_MainframeLauncher>
+      <_MainframeLauncherRun Condition="$(MainframeCliTool.EndsWith('.dll'))">dotnet &quot;$(MainframeCliTool)&quot;</_MainframeLauncherRun>
+      <_MainframeLauncherRun Condition="!$(MainframeCliTool.EndsWith('.dll'))">dotnet run --project &quot;$(MainframeCliTool)&quot; -c Release --</_MainframeLauncherRun>
+    </PropertyGroup>
+    <!-- A line feed (%0A) whatever the OS, and a comment at the end for the carriage return that Windows adds: Git Bash runs this one too. -->
+    <WriteLinesToFile File="$(_MainframeLauncher)" Lines="#!/bin/sh%0Aexec $(_MainframeLauncherRun) &quot;$@&quot; #" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_MainframeLauncher).cmd" Lines="@$(_MainframeLauncherRun) %25%2A" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="chmod +x &quot;$(_MainframeLauncher)&quot;" Condition="'$(OS)' != 'Windows_NT'" />
+  </Target>
+
+  <!--
     Surface shaders (docs/shaders/shaders.md#surface-shaders, ADR 0237): mf-shaders and the engine's shader include folder
     (the mainframe.* modules and the includes the generated passes use). The package carries them in tools/mf-shaders and
     mainframe/shaders/include; a checkout has its project and MainframeEngine/Assets/Shaders/include.

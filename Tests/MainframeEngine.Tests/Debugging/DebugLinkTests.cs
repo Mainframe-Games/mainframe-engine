@@ -45,6 +45,8 @@ public sealed class DebugLinkTests : IDisposable
         {
             var world = host.Tree.World;
             var entity = world.Spawn(new LocalTransform(new Vector3(1, 2, 3)), new Counting());
+            host.Tree.Schedules.Add(new Look());
+            host.Tree.Schedules.Add(new Move());
             host.Tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, w =>
             {
                 ref var it = ref w.Get<Counting>(entity);
@@ -127,6 +129,49 @@ public sealed class DebugLinkTests : IDisposable
         Assert.Equal("[4,5,6]", all.GetProperty("position").GetRawText());
         Assert.True(all.GetProperty("components").TryGetProperty("Counting", out _)); // no saved fields: as text
     });
+
+    [Fact]
+    public void EntitiesAndSystemsAreFoundByComponent() => Play((client, world, entity) =>
+    {
+        Ask(client, "run.pause");
+        var found = Ask(client, "ecs.query", ("with", "Counting,LocalTransform"), ("without", "[\"Parent\"]"));
+        Assert.Equal(1, found.GetProperty("found").GetInt32());
+        var one = found.GetProperty("entities")[0];
+        Assert.Equal(entity.ToString(), one.GetProperty("entity").GetString());
+        Assert.Equal(["Counting", "LocalTransform"], one.GetProperty("components").EnumerateObject().Select(static c => c.Name));
+        Assert.Equal(0, Ask(client, "ecs.query", ("with", "Counting"), ("without", "LocalTransform")).GetProperty("found").GetInt32());
+
+        var kind = Ask(client, "ecs.archetypes").GetProperty("archetypes").EnumerateArray().Single(static a => a.GetProperty("components").EnumerateArray().Any(static c => c.GetString() == "Counting"));
+        Assert.Equal(1, kind.GetProperty("entities").GetInt32());
+
+        var all = Ask(client, "ecs.systems").EnumerateArray().Select(static s => s.GetProperty("name").GetString()!).ToArray();
+        Assert.Contains("Debugged.Move", all);
+        var writers = Ask(client, "ecs.systems", ("component", "Counting"), ("schedule", "update"));
+        Assert.Equal(["Debugged.Move", "Debugged.Look"], writers.EnumerateArray().Select(static s => s.GetProperty("name").GetString()));
+        Assert.Equal("Counting", writers[0].GetProperty("writes")[0].GetString());
+        Assert.Equal(1, writers[0].GetProperty("entities").GetInt32());
+        Assert.Equal("Debugged.Move", writers[1].GetProperty("after")[0].GetString());
+    });
+
+    private sealed class Move : EcsSystem
+    {
+        public override string Name => "Debugged.Move";
+        public override Schedule Schedule => Schedule.Update;
+        protected override void Describe(SystemAccess access) => access.Write<Counting>();
+        protected override void Execute(ChunkView chunk)
+        {
+        }
+    }
+
+    private sealed class Look : EcsSystem
+    {
+        public override string Name => "Debugged.Look";
+        public override Schedule Schedule => Schedule.Update;
+        protected override void Describe(SystemAccess access) => access.Read<Counting>().Has<LocalTransform>().RunsAfter("Debugged.Move");
+        protected override void Execute(ChunkView chunk)
+        {
+        }
+    }
 
     [Fact]
     public void AMistakeSaysWhatWouldBeRight() => Play((client, _, entity) =>

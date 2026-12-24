@@ -156,7 +156,8 @@ public static class WorldInspector
     private static string NameOf(FieldInfo field) =>
         field.Name is ['<', .. var rest] && rest.IndexOf('>') is > 0 and var end ? rest[..end] : field.Name.TrimStart('_');
 
-    private static string NameOf(Type type)
+    /// <summary>What a component or resource type is called: <c>Events&lt;Hit&gt;</c> for a generic one.</summary>
+    internal static string NameOf(Type type)
     {
         if (!type.IsGenericType)
             return type.Name;

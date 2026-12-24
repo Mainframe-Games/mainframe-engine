@@ -1,6 +1,6 @@
 # Debug link
 
-**Status:** ✅ shipped on `2.0` (step A3 of [Agent-first tooling](../proposals/agent-tooling.md),
+**Status:** ✅ shipped on `2.0` (steps A3 and A4 of [Agent-first tooling](../proposals/agent-tooling.md),
 [ADR 0434](../../memory/decisions/0434-a-running-game-answers-questions.md))
 
 ## Purpose
@@ -43,6 +43,9 @@ mfe debug run.quit
 | `inspect.find` | `name`, `component`, `limit` (100) | entities by a part of their name, by a component, or both. `found` counts those beyond the limit too |
 | `inspect.get` | `target`, `component` | the place of an entity and the fields of its components |
 | `inspect.set` | `target`, `field`, `value` | give `Component.Field` a value, written as in a scene file |
+| `ecs.archetypes` | `limit` (100) | the kinds of entities: each set of components, how many have it, and its memory |
+| `ecs.query` | `with`, `without`, `limit` (20) | entities that have all of `with` and none of `without`, with the values of these components |
+| `ecs.systems` | `name`, `schedule`, `component` | systems in the order they run in: what each reads, writes and waits for, how many entities it visits, and its time per frame over the last 60 (of all threads) |
 | `input.send` | `events` | press inputs, as the events of an [`.mfinput` file](../input/input-replay.md). Their `tick` counts from the next step |
 | `capture.screenshot` | `path` | save a frame as a PNG; answers when the file is there. Not in a `--headless` run |
 | `log.tail` | `since`, `level`, `limit` (50) | log entries after a number. `last` is the one to ask from next time |
@@ -55,6 +58,11 @@ mfe debug run.quit
 A `target` is an entity's id in the scene (`Player`), or what `inspect.find` calls it (`12v1`) for one that a system spawned. `position` and `rotation` are those in the world.
 
 Only [saved fields](../assets/scene-serialization.md) can be set or watched. `inspect.get` shows the fields of other components as text.
+
+### What a system touches
+
+`ecs.systems component=Health` answers "who changes this?". `after` has the systems it waits for, and `commandsAppliedBefore` how many times the [commands](../engine/ecs.md#commands) of earlier systems were
+applied before it in its schedule. A list that is empty is left out. `entities` is 0 for a system that finds nothing to do, often because a component it asks for is missing.
 
 ## Holding
 
@@ -103,6 +111,7 @@ A frame allocates nothing for a connected client or a watch. Frames that answere
 | `DebugServer` | [DebugServer.cs](../../MainframeEngine.DevTools/DebugServer.cs) | Listens; threads read, the main thread answers |
 | `DebugConnection` | [DebugConnection.cs](../../MainframeEngine.DevTools/DebugConnection.cs) | One client: the token, lines in, lines out |
 | `DebugMethods` | [DebugMethods.cs](../../MainframeEngine.DevTools/DebugMethods.cs) | The methods |
+| `EcsMethods` | [EcsMethods.cs](../../MainframeEngine.DevTools/EcsMethods.cs) | `ecs.*`, from [`WorldInspector`](../../MainframeEngine/Src/Ecs/WorldInspector.cs) and the plans of [`Schedules`](../engine/ecs.md#schedules) |
 | `EntityJson` | [EntityJson.cs](../../MainframeEngine.DevTools/EntityJson.cs) | Entities as JSON, and fields from it |
 | `DebugWatches` | [DebugWatches.cs](../../MainframeEngine.DevTools/DebugWatches.cs) | Fields sent when they change |
 | `SceneTree.Hold` | [SceneTree.Hold.cs](../../MainframeEngine/Src/Scene/SceneTree.Hold.cs) | Holding and stepping |

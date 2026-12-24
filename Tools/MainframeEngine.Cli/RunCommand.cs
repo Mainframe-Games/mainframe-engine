@@ -22,7 +22,8 @@ internal static class RunCommand
 
         Options: --project <dir>, --desktop <csproj> (default: the only *.Desktop.csproj in the project), --configuration <name>
         (default Debug; time frames in Release), --no-build, --scene <path>, --frames <n> (default 600), --seed <n> (default 1),
-        --replay-input <file.mfinput> (brings its own scene, seed and update rate), --screenshot-at <frames>, --headless (no window or GPU),
+        --replay-input <file.mfinput> (brings its own scene, seed and update rate), --record-input <file.mfinput>
+        (what is pressed, and the state after each tick, to replay against), --screenshot-at <frames>, --headless (no window or GPU),
         --fail-on <list> (error, warning, validation, alloc, budget, check, divergence, or none; default error,check),
         --debug-port <n> (0 takes a free one: mfe debug then talks to the running game), --frames 0 (until the game quits; an hour
         at most, unless --timeout says otherwise), --budget cpu=<ms>,gpu=<ms>, --timeout <seconds> (default 120), --out <dir>, --json (print the report).
@@ -160,6 +161,8 @@ internal static class RunCommand
             args.AddRange(["--fixed-fps", "60", "--seed", seed ?? "1"]);
         }
 
+        if (command.Option("--record-input") is { } record)
+            args.AddRange(["--record-input", Path.GetFullPath(record)]);
         if (command.Option("--budget") is { } budget)
             args.AddRange(["--budget", budget]);
         if (command.Option("--screenshot-at") is { } frames)
