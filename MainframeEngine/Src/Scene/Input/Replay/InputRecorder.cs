@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using Silk.NET.Input;
@@ -8,8 +9,8 @@ namespace MainframeEngine;
 /// <summary>
 /// Writes device input to an <c>.mfinput</c> file (<c>--record-input</c>): every key, mouse and gamepad event the
 /// <see cref="InputRouter"/> sends, after the header, one JSON line each, keyed by the fixed tick it arrived before.
-/// Actions are not written: the events drive them through the input map again on replay. Recording an event allocates
-/// nothing.
+/// Actions that a device pressed are not written: the events drive them through the input map again on replay. The action lines of a replay that
+/// is recorded again are. Recording an event or a hash allocates nothing.
 /// </summary>
 internal sealed class InputRecorder : IDisposable
 {
@@ -27,6 +28,9 @@ internal sealed class InputRecorder : IDisposable
     private static readonly JsonEncodedText s_gamepadAxis = JsonEncodedText.Encode("gamepadAxis");
     private static readonly JsonEncodedText s_device = JsonEncodedText.Encode("device");
     private static readonly JsonEncodedText s_value = JsonEncodedText.Encode("value");
+    private static readonly JsonEncodedText s_action = JsonEncodedText.Encode("action");
+    private static readonly JsonEncodedText s_strength = JsonEncodedText.Encode("strength");
+    private static readonly JsonEncodedText s_hash = JsonEncodedText.Encode("hash");
 
     private readonly Stream _stream;
     private readonly ArrayBufferWriter<byte> _line = new(256);
@@ -92,6 +96,11 @@ internal sealed class InputRecorder : IDisposable
                 w.WriteNumber(s_device, axis.Device);
                 Pair(w, s_value, axis.Value);
                 break;
+            case InputEventAction action:
+                w.WriteString(s_action, action.Action);
+                w.WriteBoolean(s_pressed, action.Pressed);
+                w.WriteNumber(s_strength, action.Strength);
+                break;
             default:
                 w.Reset(); // not a device event: drop the half-written line
                 _line.ResetWrittenCount();
@@ -101,6 +110,20 @@ internal sealed class InputRecorder : IDisposable
         w.WriteEndObject();
         EndLine();
         Count++;
+    }
+
+    /// <summary>Writes the hash of the game's state before the step <paramref name="tick"/>, as 16 hexadecimal digits.</summary>
+    public void RecordHash(long tick, ulong hash)
+    {
+        if (_disposed)
+            return;
+        Span<char> digits = stackalloc char[16];
+        hash.TryFormat(digits, out _, "x16", CultureInfo.InvariantCulture);
+        _writer.WriteStartObject();
+        _writer.WriteNumber(s_tick, tick);
+        _writer.WriteString(s_hash, digits);
+        _writer.WriteEndObject();
+        EndLine();
     }
 
     private static void Name(Utf8JsonWriter w, JsonEncodedText property, JsonEncodedText? name, int value)

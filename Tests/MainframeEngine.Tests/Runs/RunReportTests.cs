@@ -40,6 +40,9 @@ public sealed class RunReportTests : IDisposable
     [InlineData("--budget", "ram=3")]
     [InlineData("--headless", "--fail-on", "validation")]
     [InlineData("--headless", "--budget", "gpu=8")]
+    [InlineData("--fail-on", "divergence")]
+    [InlineData("--state-at", "3")]
+    [InlineData("--state-out", "a.jsonl")]
     public void WrongFlagsAreRejected(params string[] args) => Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(args));
 
     [Fact]
@@ -145,6 +148,7 @@ public sealed class RunReportTests : IDisposable
 
         var replay = GameHostOptions.Parse(RunCommand.GameArguments(new CommandLine(["--replay-input", "a.mfinput", "--headless", "--fail-on", "none"], MfeCli.Flags), "/out", "60"));
         Assert.Null(replay.Seed); // the replay's
+        Assert.Equal(0, replay.FixedFps); // too
         Assert.True(replay.Headless);
         Assert.Equal(RunConditions.None, replay.FailOn);
     }

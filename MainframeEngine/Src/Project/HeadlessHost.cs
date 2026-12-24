@@ -196,8 +196,12 @@ public sealed class HeadlessHost : IDisposable
             return;
         }
 
-        if (!Tree.IsLoading)
-            _inputRun?.Update(); // before the tick: the replay's events for the step about to run
+        if (!Tree.IsLoading && _inputRun?.Update() == true) // before the tick: the replay's events for the step about to run
+        {
+            Quit(ExitCode.Ok); // --state-out is written
+            return;
+        }
+
         Tree.Root.SetSize(_size); // recomputes the content scale once the session has applied the project's stretch
         Tree.AdvanceShaderTime(time.DeltaTime); // as Engine: servers and clients query the same waves
         Tree.Tick(time);

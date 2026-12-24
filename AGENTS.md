@@ -41,6 +41,7 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 | Rendering | `just test-render-filter <Name>` (needs a GPU and a display) | goldens match, no validation message, 0 B per frame |
 | Rendering, and the picture should change | `just golden-update`, and `just goldens-from-ci <run-id>` for lavapipe | you looked at every changed PNG before committing it |
 | A shader or `include/*.slang` | `just shaders`, then the rendering row | `just shaders-check` passes; commit the `.spv` files and `shaders.lock` |
+| Something that must behave as before | record with `--fixed-fps 60 --record-input a.mfinput`, change, then `just mfe run --replay-input a.mfinput --fail-on divergence` | exit code 0; `mfe replay bisect` names what differs ([state hashes](docs/input/input-replay.md#state-hashes)) |
 | Code that runs each frame | `just mfe run … --fail-on alloc`, `just bench-allocations <filter>` | 0 B after warm-up |
 | Speed | `just mfe run … --configuration Release`; `just bench` on the quiet benchmark Mac only | p95 within budget, no regression against `baseline.json` |
 | `GameHost`, the template, packaging, reflection | `just template-smoke`; `just template-smoke-aot` for NativeAOT | the new game builds, exports and runs |
@@ -52,7 +53,7 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 | Animation clips | the `animate` skill (`.claude/skills/animate/`) | its checks pass and the contact sheet looks right |
 | Docs | `just docs-build` | the site builds |
 
-`mfe run` exit codes: 1 the start failed, 2 a `--fail-on` condition, 3 a failed `RunReport.Check`, 4 timeout, 64 wrong command
+`mfe run` exit codes: 1 the start failed, 2 a `--fail-on` condition, 3 a failed `RunReport.Check`, 4 timeout, 5 a diverged replay, 64 wrong command
 line, 65 the build failed, 70 crash.
 
 ### Gates

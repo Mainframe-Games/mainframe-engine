@@ -21,6 +21,9 @@ public enum ExitCode
     /// <summary><c>--timeout</c> ran out.</summary>
     TimedOut = 4,
 
+    /// <summary>A replay's state hash was not the recorded one, under <c>--fail-on divergence</c>.</summary>
+    Diverged = 5,
+
     /// <summary>The command line is wrong (BSD's <c>EX_USAGE</c>).</summary>
     BadCommandLine = 64,
 

@@ -273,8 +273,9 @@ updates its entry here.
   version bump needs a step and a fixture in `Tests/Assets/Formats/<kind>/v<n>`, `FileFormatFixtureTests`); `Src/UI/Settings/` the drop-in `SettingsMenu`
 - Seeded runs and input replay (#419, #429, `docs/input/input-replay.md`): `Scene/Input/Replay/` (`InputRecorder`, `InputReplay`,
   `InputReplayHeader`: `.mfinput` JSON Lines, format 1, events keyed by fixed tick, 0 B per event), `Project/InputRun.cs` (the
-  host's seed, recording or replay), `InputState.DeviceRecorder`/`DevicesIgnored` (read by `InputRouter`),
-  `MainframeEngine.Generators/UnseededRandomAnalyzer.cs` (MF2001)
+  host's seed, recording or replay, and the state hash of each tick), `InputState.DeviceRecorder`/`DevicesIgnored` (read by `InputRouter`),
+  `MainframeEngine.Generators/UnseededRandomAnalyzer.cs` (MF2001);
+  `Src/Ecs/StateHash/` (#421, ADR 0431: `StateHash`, `StateLayout`, `StateDump`, `[NoStateHash]`) and `Tools/MainframeEngine.Cli/ReplayCommands.cs` (`mfe replay bisect`)
 - `MainframeEngine/Src/Project/` — `ProjectSettings` (`project.mfproj`), `UserSettings` (`settings.json`), `GameHost`/`GameSession`, `GameAssemblyLoader`
   (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 7: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
 - `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`), the `MainframeEngine.Templates` NuGet package

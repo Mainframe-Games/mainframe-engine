@@ -23,11 +23,12 @@ namespace MainframeEngine;
 /// <item><term><c>--screenshot-dir &lt;folder&gt;</c></term><description>where <c>--screenshot-at</c> saves (default <c>screenshots</c>)</description></item>
 /// <item><term><c>--seed &lt;n&gt;</c></term><description>seed <see cref="GameRandom"/>, so the run's random numbers repeat (default: the clock, logged)</description></item>
 /// <item><term><c>--record-input &lt;file.mfinput&gt;</c></term><description>record keyboard, mouse and gamepad input by fixed tick (docs/input/input-replay.md)</description></item>
-/// <item><term><c>--replay-input &lt;file.mfinput&gt;</c></term><description>replay a recording instead of the devices: sets <c>--fixed-fps</c>, <c>--seed</c> and <c>--scene</c> from the file unless given, <c>--sync-load</c> and deterministic 3D physics</description></item>
+/// <item><term><c>--replay-input &lt;file.mfinput&gt;</c></term><description>replay a recording instead of the devices: sets <c>--fixed-fps</c>, <c>--seed</c> and <c>--scene</c> from the file unless given, and <c>--sync-load</c>. With <c>--record-input</c> too, its events go to a new file with this run's state hashes</description></item>
+/// <item><term><c>--state-at &lt;tick&gt;</c>, <c>--state-out &lt;file.jsonl&gt;</c></term><description>write every component of every entity as it is before this fixed tick, then quit (<c>mfe replay bisect</c>)</description></item>
 /// <item><term><c>--watch-out &lt;file.jsonl&gt;</c></term><description>write watched values per update and the run's events (<c>mfe upgrade baseline</c>, docs/upgrade/2.0/sameness.md)</description></item>
 /// <item><term><c>--watch &lt;file.json&gt;</c></term><description>the values <c>--watch-out</c> writes (default: every moving physics body's position and rotation)</description></item>
 /// <item><term><c>--report &lt;file.json&gt;</c></term><description>write the run report on exit, also after a crash: exit reason, frame times, errors, screenshots, checks (docs/tools/run-reports.md)</description></item>
-/// <item><term><c>--fail-on &lt;list&gt;</c></term><description>end the run at the first of these: <c>error</c>, <c>warning</c>, <c>validation</c>, <c>alloc</c>, <c>budget</c> (exit code 2) or <c>check</c> (3)</description></item>
+/// <item><term><c>--fail-on &lt;list&gt;</c></term><description>end the run at the first of these: <c>error</c>, <c>warning</c>, <c>validation</c>, <c>alloc</c>, <c>budget</c> (exit code 2), <c>check</c> (3) or <c>divergence</c> (5)</description></item>
 /// <item><term><c>--timeout &lt;seconds&gt;</c></term><description>end the run after this much real time with exit code 4, also when it hangs</description></item>
 /// <item><term><c>--budget cpu=&lt;ms&gt;,gpu=&lt;ms&gt;</c></term><description>limits for the p95 frame times, in the report and for <c>--fail-on budget</c></description></item>
 /// <item><term><c>--log-json &lt;file.jsonl&gt;</c></term><description>write the log as JSON Lines; <c>-</c> is stdout, and the console log moves to stderr</description></item>
@@ -140,6 +141,12 @@ public sealed record GameHostOptions
     /// <summary><c>--replay-input</c>: the <c>.mfinput</c> file to replay instead of the devices (see <see cref="WithInputReplay"/>).</summary>
     public string? ReplayInputPath { get; init; }
 
+    /// <summary><c>--state-at</c>: the fixed tick before which <see cref="StateOutPath"/> is written; -1 for none.</summary>
+    public long StateAt { get; init; } = -1;
+
+    /// <summary><c>--state-out</c>: the JSON Lines file the world's state goes to.</summary>
+    public string? StateOutPath { get; init; }
+
     /// <summary><c>--watch-out</c>: the JSON Lines file watched values and events are written to (<see cref="WatchRun"/>).</summary>
     public string? WatchOutPath { get; init; }
 
@@ -178,14 +185,14 @@ public sealed record GameHostOptions
     /// <summary>
     /// With <c>--replay-input</c>: loads the file and returns options that repeat its run. <c>--fixed-fps</c>,
     /// <c>--seed</c> and <c>--scene</c> come from its header unless the command line gave them, the start scene loads
-    /// synchronously. Without it: these options.
+    /// synchronously. Without it: these options, and a recording with <c>--fixed-fps</c> loads its start scene synchronously too, as its replay will.
     /// <see cref="GameHost.Run"/> calls it; throws <see cref="IOException"/> or <see cref="InvalidDataException"/> for a
     /// file that cannot be read.
     /// </summary>
     public GameHostOptions WithInputReplay()
     {
         if (ReplayInputPath is not { } path)
-            return this;
+            return RecordInputPath is not null && FixedFps > 0 ? this with { SyncLoad = true } : this;
         var replay = InputReplay.Load(path);
         var header = replay.Header;
         return this with
@@ -283,6 +290,12 @@ public sealed record GameHostOptions
                 case "--replay-input":
                     options = options with { ReplayInputPath = Value(args, ref i) };
                     break;
+                case "--state-at":
+                    options = options with { StateAt = Int(args, ref i, 0, int.MaxValue) };
+                    break;
+                case "--state-out":
+                    options = options with { StateOutPath = Value(args, ref i) };
+                    break;
                 case "--watch-out":
                     options = options with { WatchOutPath = Value(args, ref i) };
                     break;
@@ -353,8 +366,12 @@ public sealed record GameHostOptions
     {
         if (options.Headless && options.RecordPath is not null)
             throw new ArgumentException("--record needs a window: --headless has no renderer to record (drop one of the two).");
-        if (options.RecordInputPath is not null && options.ReplayInputPath is not null)
-            throw new ArgumentException("--record-input and --replay-input cannot be combined: a replay ignores the devices.");
+        if (options.RecordInputPath is { } recorded && options.ReplayInputPath is { } replayed && Path.GetFullPath(recorded) == Path.GetFullPath(replayed))
+            throw new ArgumentException("--record-input would overwrite the file that --replay-input reads: name another one.");
+        if (options.StateAt >= 0 != options.StateOutPath is not null)
+            throw new ArgumentException("--state-at <tick> and --state-out <file> go together.");
+        if (options.FailOn.HasFlag(RunConditions.Divergence) && options.ReplayInputPath is null)
+            throw new ArgumentException("--fail-on divergence needs --replay-input <file.mfinput>.");
         if (options.WatchPath is not null && options.WatchOutPath is null)
             throw new ArgumentException("--watch names the values to write: it needs --watch-out <file>.");
         if (options.Headless && options.WatchOutPath is not null)
@@ -435,7 +452,8 @@ public sealed record GameHostOptions
                 "alloc" => RunConditions.Alloc,
                 "budget" => RunConditions.Budget,
                 "check" => RunConditions.Check,
-                _ => throw new ArgumentException($"--fail-on takes error, warning, validation, alloc, budget and check, separated by commas (got '{name}')."),
+                "divergence" => RunConditions.Divergence,
+                _ => throw new ArgumentException($"--fail-on takes error, warning, validation, alloc, budget, check and divergence, separated by commas (got '{name}')."),
             };
         }
 
