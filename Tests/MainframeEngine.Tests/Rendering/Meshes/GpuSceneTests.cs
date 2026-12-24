@@ -142,9 +142,10 @@ public sealed class GpuSceneTests : IDisposable
     public void StructsHaveTheShadersLayout()
     {
         Assert.Equal(GpuSceneBounds.Size, Unsafe.SizeOf<GpuSceneBounds>());
+        Assert.Equal(GpuSceneDetail.Size, Unsafe.SizeOf<GpuSceneDetail>());
         Assert.Equal(GpuSceneModel.Size, Unsafe.SizeOf<GpuSceneModel>());
         Assert.Equal(GpuSceneMatrix.Size, Unsafe.SizeOf<GpuSceneMatrix>());
-        Assert.Equal((16, 12, 20, 16), (Unsafe.SizeOf<GpuCullGroup>(), Unsafe.SizeOf<GpuCullSet>(), Unsafe.SizeOf<GpuCullBucket>(), Unsafe.SizeOf<GpuCullPush>()));
+        Assert.Equal((16, 12, 16, 12, 16), (Unsafe.SizeOf<GpuCullGroup>(), Unsafe.SizeOf<GpuCullSet>(), Unsafe.SizeOf<GpuCullBucket>(), Unsafe.SizeOf<GpuCullDraw>(), Unsafe.SizeOf<GpuCullPush>()));
         Assert.Equal((96, 112, 128, 160, 176), (Offset(nameof(GpuCullView.Camera)), Offset(nameof(GpuCullView.Origin)), Offset(nameof(GpuCullView.Perspective)),
             Offset(nameof(GpuCullView.Light)), Offset(nameof(GpuCullView.DecalLower))));
 

@@ -161,6 +161,7 @@ RenderTestGame game = options.Scene switch
     "lod" => new LodScene(options),
     "render-extraction" => new RenderExtractionScene(options),
     "gpu-scene" => new GpuSceneScene(options),
+    "gpu-scene-all" => new GpuSceneScene(options, all: true),
     "visibility-fade" => new VisibilityFadeScene(options),
     "visibility-fade-taa" => new VisibilityFadeScene(options, taa: true),
     "texture-compression" => new TextureCompressionScene(options),

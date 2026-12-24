@@ -43,12 +43,13 @@ internal sealed unsafe partial class MeshRenderer
         return _scene.Begin(render) ? _scene : null;
     }
 
-    // Gives every draw and level of detail of the sets in the chunks in view, which the culling that just ran listed, a bucket.
+    // Gives the sets in the chunks in view, which the culling that just ran listed, their buckets and draws.
     // False when there may be more instances in view than a buffer holds.
     private bool AddGpuBuckets(GpuScene scene, in ViewPass pass)
     {
         var cull = CullOf(ref pass.View.Gpu);
         cull.Clear();
+        _gpuDrawCount = 0;
         var view = ViewOf(pass.Lens, pass.Lens.Frustum, pass.View.Origin);
         view.Decals = (uint)pass.View.Decals.Count;
         for (var k = 0; k < pass.View.Decals.Count; k++)
@@ -71,7 +72,7 @@ internal sealed unsafe partial class MeshRenderer
         }
 
         foreach (var slot in cull.SetsInView)
-            AddBuckets(cull, slot, _setTable[slot]!.Draws);
+            AddBuckets(cull, slot, _setTable[slot]!.Draws, casts: false);
         return cull.EndView();
     }
 
@@ -82,17 +83,65 @@ internal sealed unsafe partial class MeshRenderer
         return cull;
     }
 
-    private void AddBuckets(GpuCull cull, int slot, RenderSetDraw[] draws)
+    // The indirect draws of the view, or shadow pass, whose buckets were added last: for each draw of its sets, the mesh's levels of detail.
+    private int[] _gpuDraws = new int[64];
+    private int _gpuDrawCount;
+    private int[] _listOfDraw = new int[8];
+
+    private void AddBuckets(GpuCull cull, int slot, RenderSetDraw[] draws, bool casts)
     {
         var mesh = _setTable[slot]!.Mesh;
         var levels = mesh.MaxLevels;
-        var buckets = cull.AddSet(slot, draws.Length, levels);
+        if (_listOfDraw.Length < draws.Length)
+            _listOfDraw = new int[draws.Length * 2];
+        var lists = 0;
         for (var d = 0; d < draws.Length; d++)
-            for (var l = 0; l < levels; l++)
-                buckets[d * levels + l] = Bucket(mesh, draws[d].Surface, l, draws[d].Material.ReceivesDecals);
+        {
+            var same = 0;
+            while (same < d && !ShareInstances(mesh, draws[same], draws[d], casts))
+                same++;
+            _listOfDraw[d] = same < d ? _listOfDraw[same] : lists++;
+        }
+
+        var places = _gpuDrawCount;
+        _gpuDrawCount += draws.Length * levels;
+        if (_gpuDraws.Length < _gpuDrawCount)
+            Array.Resize(ref _gpuDraws, Math.Max(_gpuDrawCount, _gpuDraws.Length * 2));
+        var buckets = cull.AddSet(slot, lists, levels);
+        for (var b = 0; b < buckets.Length; b++)
+        {
+            var (list, level) = Math.DivRem(b, levels);
+            ref var bucket = ref buckets[b];
+            bucket = new GpuCullBucket { Error = float.PositiveInfinity, FirstDraw = cull.DrawCount }; // for a level that only another surface has
+            for (var d = list; d < draws.Length; d++) // a list's first draw is not before it
+            {
+                var lods = mesh.Lods[draws[d].Surface];
+                if (_listOfDraw[d] != list || level > lods.Length)
+                    continue;
+                var range = mesh.Range(draws[d].Surface, level);
+                _gpuDraws[places + d * levels + level] = cull.AddDraw(new GpuCullDraw { IndexCount = range.IndexCount, FirstIndex = range.FirstIndex, VertexOffset = range.VertexOffset });
+                bucket.Error = level == 0 ? 0f : lods[level - 1].Error;
+                bucket.Decals = !casts && draws[d].Material.ReceivesDecals ? 1u : 0u;
+                bucket.Draws++;
+            }
+        }
     }
 
-    // One indirect draw per bucket.
+    // Whether two draws show the same instances at the same levels of detail, with the same data.
+    private static bool ShareInstances(MeshGpu mesh, in RenderSetDraw a, in RenderSetDraw b, bool casts)
+    {
+        if (!casts && a.Material.ReceivesDecals != b.Material.ReceivesDecals)
+            return false;
+        LodRange[] one = mesh.Lods[a.Surface], other = mesh.Lods[b.Surface];
+        if (one.Length != other.Length)
+            return false;
+        for (var l = 0; l < one.Length; l++)
+            if (one[l].Error != other[l].Error)
+                return false;
+        return true;
+    }
+
+    // One indirect draw per draw and level of detail.
     private void AddGpuDraws(in ViewPass pass)
     {
         var view = pass.View;
@@ -128,7 +177,7 @@ internal sealed unsafe partial class MeshRenderer
                         Instances = cull.Instances,
                         PreviousInstances = cull.PreviousInstances,
                         Indirect = cull.Args,
-                        IndirectBase = first + l - draw.Surface,
+                        IndirectBase = _gpuDraws[first + l] - draw.Surface,
                     });
             }
         }
@@ -152,22 +201,6 @@ internal sealed unsafe partial class MeshRenderer
         distances.Clear();
         foreach (var slot in cull.SetsInView)
             distances.Ask(_setTable[slot]!);
-    }
-
-    private static GpuCullBucket Bucket(MeshGpu mesh, int surface, int level, bool decals)
-    {
-        var levels = mesh.Lods[surface];
-        if (level > levels.Length)
-            return new GpuCullBucket { Error = float.PositiveInfinity }; // another surface has more
-        var range = mesh.Range(surface, level);
-        return new GpuCullBucket
-        {
-            IndexCount = range.IndexCount,
-            FirstIndex = range.FirstIndex,
-            VertexOffset = range.VertexOffset,
-            Error = level == 0 ? 0f : levels[level - 1].Error,
-            Decals = decals ? 1u : 0u,
-        };
     }
 
     private static GpuCullView ViewOf(in CullLens lens, in Frustum frustum, Vector3 origin)
@@ -208,14 +241,15 @@ internal sealed unsafe partial class MeshRenderer
             }
         }
 
-        var first = cull.BucketCount;
+        _gpuDrawCount = 0;
         foreach (var slot in cull.SetsInView)
-            AddBuckets(cull, slot, _setTable[slot]!.Casters);
+            AddBuckets(cull, slot, _setTable[slot]!.Casters, casts: true);
         if (!cull.EndView())
             return false;
 
         // In the order of the CPU's runs, so that pipelines and materials change as rarely.
         _gpuRuns.Clear();
+        var first = 0;
         foreach (var slot in cull.SetsInView)
         {
             var set = _setTable[slot]!;
@@ -223,7 +257,7 @@ internal sealed unsafe partial class MeshRenderer
             {
                 for (var l = 0; l <= set.Mesh.Lods[draw.Surface].Length; l++)
                     _gpuRuns.Add(CasterKey(draw.Material.State.EffectiveCull, set.Mirrored, CasterMaterial(draw.Material)?.Id ?? 0, set.Mesh.Id, draw.Surface, l),
-                        CasterRun(set, draw, l) with { OnGpu = true, IndirectBase = first + l - draw.Surface });
+                        CasterRun(set, draw, l) with { OnGpu = true, IndirectBase = _gpuDraws[first + l] - draw.Surface });
                 first += set.Mesh.MaxLevels;
             }
         }

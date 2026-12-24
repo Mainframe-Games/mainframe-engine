@@ -48,24 +48,32 @@ internal struct GpuCullView
 /// <param name="Pad">Unused.</param>
 internal readonly record struct GpuCullGroup(int First, int Count, int View, int Pad = 0);
 
-/// <summary>Where a set's buckets of one view are (<c>CullSet</c>): one per draw and level of detail.</summary>
+/// <summary>Where a set's buckets of one view are (<c>CullSet</c>): one per list and level of detail.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuCullSet
 {
     public int FirstBucket;
-    public int Draws;
+    public int Lists;
     public int Levels;
 }
 
-/// <summary>One draw of a set at one level of detail (<c>CullBucket</c>), an indirect draw of its own.</summary>
+/// <summary>The instances of one list of a set at one level of detail (<c>CullBucket</c>), and the draws that show them.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuCullBucket
+{
+    public float Error;
+    public uint Decals;
+    public int FirstDraw;
+    public int Draws;
+}
+
+/// <summary>An indirect draw (<c>CullDraw</c>).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpuCullDraw
 {
     public uint IndexCount;
     public uint FirstIndex;
     public int VertexOffset;
-    public float Error;
-    public uint Decals;
 }
 
 /// <summary>The push block of the three kernels: how many groups, or buckets.</summary>
@@ -79,8 +87,8 @@ internal readonly struct GpuCullPush(uint count)
 /// <summary>The kernels of <see cref="GpuCull"/> (<c>Assets/Shaders/Mesh/Scene*.vk.comp.slang</c>), shared by every view.</summary>
 internal sealed class GpuCullKernels(IVulkanContext ctx) : IDisposable
 {
-    private readonly ComputeShader _cull = Shader("SceneCull", 8, 5, 6, 7);
-    private readonly ComputeShader _args = Shader("SceneArgs", 3, 1, 2);
+    private readonly ComputeShader _cull = Shader("SceneCull", 9, 5, 6, 7);
+    private readonly ComputeShader _args = Shader("SceneArgs", 4, 2, 3);
     private readonly ComputeShader _instances = Shader("SceneInstances", 11, 8, 9, 10);
 
     /// <summary>The most storage buffers one of them binds.</summary>
@@ -109,8 +117,8 @@ internal sealed class GpuCullKernels(IVulkanContext ctx) : IDisposable
 /// <summary>
 /// Culls a <see cref="GpuScene"/> on the GPU (#442, docs/rendering/gpu-scene.md), for one view or for all shadow passes of a frame at once,
 /// which are views here too. The CPU lists the chunks in view and
-/// one bucket per draw and level of detail of the sets in them; three compute passes then test every instance and count it into
-/// its buckets, give each bucket its places and its indirect draw, and write the instances there.
+/// the buckets of the sets in them; three compute passes then test every instance and count it into
+/// its buckets, give each bucket its places and its indirect draws, and write the instances there.
 /// </summary>
 /// <param name="ctx">The renderer.</param>
 /// <param name="largest">The most bytes a kernel reads of a buffer.</param>
@@ -128,8 +136,8 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     private const int Slots = IVulkanContext.MaxFramesInFlight;
     private const int Kernels = 3;
 
-    // Written by the CPU every frame: views, groups, sets, buckets.
-    private const int Inputs = 4;
+    // Written by the CPU every frame: views, groups, sets, buckets, draws.
+    private const int Inputs = 5;
 
     private readonly record struct Listed(int Chunk, int View);
 
@@ -143,9 +151,10 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     private GpuCullSet[] _sets = new GpuCullSet[64];
     private int _setCount;
     private GpuCullBucket[] _buckets = new GpuCullBucket[64];
+    private GpuCullDraw[] _draws = new GpuCullDraw[64];
     private int _groupCount;
     private int _places;
-    private (int Chunks, int Sets, int Buckets, int Groups, int Places, int Tested) _start; // of the view being built
+    private (int Chunks, int Sets, int Buckets, int Draws, int Groups, int Places, int Tested) _start; // of the view being built
     private bool _previous;
 
     private readonly GpuBuffer?[] _inputs = new GpuBuffer?[Slots * Inputs];
@@ -155,7 +164,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     private GpuCullKernels? _poolOf;
     private bool _disposed;
 
-    /// <summary>The indirect draws, one per bucket, and the instances they draw. Valid from <see cref="Create"/> on.</summary>
+    /// <summary>The indirect draws, as <see cref="AddDraw"/> numbers them, and the instances they draw. Valid from <see cref="Create"/> on.</summary>
     public GpuBuffer? Args { get; private set; }
 
     public GpuBuffer? Instances { get; private set; }
@@ -184,6 +193,9 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     /// <summary>Buckets of all views so far.</summary>
     public int BucketCount { get; private set; }
 
+    /// <summary>Indirect draws of all views so far.</summary>
+    public int DrawCount { get; private set; }
+
     /// <summary>The sets of the chunks in the last view, and with <see cref="RowsOf"/> how many instances each may show.</summary>
     public ReadOnlySpan<int> SetsInView => _setsInView.AsSpan(0, _setsInViewCount);
 
@@ -193,12 +205,12 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     public int Tested { get; private set; }
 
     /// <summary>Forgets all views.</summary>
-    public void Clear() => _viewCount = _chunkCount = _setCount = _setsInViewCount = BucketCount = _groupCount = _places = Tested = 0;
+    public void Clear() => _viewCount = _chunkCount = _setCount = _setsInViewCount = BucketCount = DrawCount = _groupCount = _places = Tested = 0;
 
     /// <summary>Starts a view of a world whose sets have places below <paramref name="sets"/>.</summary>
     public void BeginView(int sets, in GpuCullView view)
     {
-        _start = (_chunkCount, _setCount, BucketCount, _groupCount, _places, Tested);
+        _start = (_chunkCount, _setCount, BucketCount, DrawCount, _groupCount, _places, Tested);
         if (_viewCount == _views.Length)
             Array.Resize(ref _views, _views.Length * 2);
         _views[_viewCount] = view;
@@ -238,16 +250,28 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         }
     }
 
-    /// <summary>Gives <paramref name="set"/> its buckets, all empty; returns them: <paramref name="levels"/> for each draw after the other.</summary>
-    public Span<GpuCullBucket> AddSet(int set, int draws, int levels)
+    /// <summary>
+    /// Gives <paramref name="set"/> its buckets and returns them, to be filled: <paramref name="levels"/> for each list after the other. An
+    /// instance is written once for each list, however many draws show it.
+    /// </summary>
+    public Span<GpuCullBucket> AddSet(int set, int lists, int levels)
     {
         var first = BucketCount;
-        BucketCount += draws * levels;
+        BucketCount += lists * levels;
         if (BucketCount > _buckets.Length)
             Array.Resize(ref _buckets, Math.Max(BucketCount, _buckets.Length * 2));
-        _sets[_start.Sets + set] = new GpuCullSet { FirstBucket = first, Draws = draws, Levels = levels };
-        _places += _rowsOfSet[set] * draws;
-        return _buckets.AsSpan(first, draws * levels);
+        _sets[_start.Sets + set] = new GpuCullSet { FirstBucket = first, Lists = lists, Levels = levels };
+        _places += _rowsOfSet[set] * lists;
+        return _buckets.AsSpan(first, lists * levels);
+    }
+
+    /// <summary>Adds an indirect draw and returns its number. Those of a bucket have to follow each other.</summary>
+    public int AddDraw(in GpuCullDraw draw)
+    {
+        if (DrawCount == _draws.Length)
+            Array.Resize(ref _draws, _draws.Length * 2);
+        _draws[DrawCount] = draw;
+        return DrawCount++;
     }
 
     /// <summary>Ends the view. False when a buffer would be too large: the view is forgotten, and the CPU has to cull it.</summary>
@@ -255,7 +279,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     {
         if ((ulong)_places * MeshInstanceData.Size <= largest && (ulong)_groupCount * RowsPerGroup * sizeof(float) <= largest)
             return true;
-        (_chunkCount, _setCount, BucketCount, _groupCount, _places, Tested) = _start;
+        (_chunkCount, _setCount, BucketCount, DrawCount, _groupCount, _places, Tested) = _start;
         _setsInViewCount = 0;
         _viewCount--;
         return false;
@@ -268,7 +292,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         _previous = previous;
         if (BucketCount == 0)
             return;
-        Args = Fit(Args, (ulong)BucketCount * ArgsStride, BufferUsageFlags.IndirectBufferBit | BufferUsageFlags.TransferSrcBit);
+        Args = Fit(Args, (ulong)DrawCount * ArgsStride, BufferUsageFlags.IndirectBufferBit | BufferUsageFlags.TransferSrcBit);
         Instances = Fit(Instances, (ulong)_places * MeshInstanceData.Size, BufferUsageFlags.VertexBufferBit | BufferUsageFlags.TransferSrcBit);
         if (previous)
         {
@@ -303,6 +327,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         WriteGroups(ref input[1], scene);
         Write(ref input[2], _sets.AsSpan(0, _setCount));
         Write(ref input[3], _buckets.AsSpan(0, BucketCount));
+        Write(ref input[4], _draws.AsSpan(0, DrawCount));
 
         if (_poolOf is null)
         {
@@ -316,8 +341,8 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         var sets = _descriptors.AsSpan(ctx.FrameSlot * Kernels, Kernels);
         VkBufferHandle views = input[0]!.Handle, groups = input[1]!.Handle, setTable = input[2]!.Handle, buckets = input[3]!.Handle;
         VkBufferHandle bounds = scene.Bounds!.Handle, seen = _seen!.Handle, counts = _counts!.Handle, instances = Instances!.Handle;
-        kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts, Distances?.Buffer!.Handle ?? counts]); // the kernel does not write it then
-        kernels.Args.WriteSet(sets[1], [buckets, counts, Args!.Handle]);
+        kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts, Distances?.Buffer!.Handle ?? counts, scene.Details!.Handle]); // the kernel does not write it then
+        kernels.Args.WriteSet(sets[1], [buckets, input[4]!.Handle, counts, Args!.Handle]);
         kernels.Instances.WriteSet(sets[2], [views, groups, setTable, buckets, bounds, scene.Models!.Handle, scene.Moved.Handle, seen, counts, instances,
             PreviousInstances?.Handle ?? _counts.Handle]); // the kernel does not write it then
 

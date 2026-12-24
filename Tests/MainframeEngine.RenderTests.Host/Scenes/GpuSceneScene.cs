@@ -12,10 +12,10 @@ using Color = System.Drawing.Color;
 /// materials, culled on the GPU. Every few frames the camera and hundreds of entities change, some come and some go; when that has settled
 /// the scene reads back what the GPU draws and compares it with the instances the CPU's culling lists for the same view, bucket by bucket, and in every other round the same for each
 /// shadow pass: cascades (two of them coarse), a spot light's and the six faces of a point light's.
-/// With <c>--alloc</c> fifty of them move up and down every frame, and nothing is read back; with <c>--profile</c> besides, the camera looks down on all of
-/// them, to time the culling (docs/rendering/gpu-scene.md#tests).
+/// With <c>--alloc</c> fifty of them move up and down every frame, and nothing is read back; with <c>--profile</c> besides, none is blended, to time
+/// the culling (docs/rendering/gpu-scene.md#tests): of what the camera sees from among them, or with <paramref name="all"/> (<c>gpu-scene-all</c>) of all of them from above.
 /// </summary>
-public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
+public sealed class GpuSceneScene(HostOptions host, bool all = false) : RenderTestGame(host)
 {
     private const int Round = 6; // changes in its first frame, drawn from the next on, read back in its fourth and fifth
 
@@ -69,8 +69,12 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
         _camera = World.Spawn(new LocalTransform(new Vector3(0f, 3f, 0f)), new CameraView { Fov = 60f, Far = _size });
         if (_steady && Host.Profile)
         {
-            World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(0f, _size, 0f), Quaternion.CreateFromYawPitchRoll(0f, -MathF.PI / 2f, 0f));
-            World.Get<CameraView>(_camera).Far = _size * 2f;
+            if (all)
+            {
+                World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(0f, _size, 0f), Quaternion.CreateFromYawPitchRoll(0f, -MathF.PI / 2f, 0f));
+                World.Get<CameraView>(_camera).Far = _size * 2f;
+            }
+
             Servers.Render.ShadowsEnabled = !Host.NoShadows;
             _materials = _materials[..3]; // blended ones are the CPU's
         }
