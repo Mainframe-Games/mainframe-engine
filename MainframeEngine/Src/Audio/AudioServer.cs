@@ -92,6 +92,7 @@ public sealed partial class AudioServer : IFrameServer
     private readonly AudioStreamer _streamer = new();
     private readonly List<AudioGraph> _retiring = [];
     private readonly List<AudioListener3D> _listeners = [];
+    private readonly EmitterVoicesAnywhere _emitters = new();
     private readonly EmitterVoices3D _emitters3D = new();
     private readonly EmitterVoices2D _emitters2D = new();
 
@@ -810,6 +811,7 @@ public sealed partial class AudioServer : IFrameServer
     private void UpdateEmitters(bool paused)
     {
         var world = Tree is { EditMode: false } tree ? tree.WorldOrNull : null;
+        _emitters.Update(this, world, paused);
         _emitters3D.Update(this, world, paused);
         _emitters2D.Update(this, world, paused);
         world?.MusicPlayers.Update(this, paused);

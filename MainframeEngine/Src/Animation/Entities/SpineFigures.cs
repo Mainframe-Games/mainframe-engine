@@ -20,7 +20,7 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
     private readonly World _world;
     private readonly Query _figures;
     private readonly EntitySlots<Figure> _slots = new();
-    private readonly Dictionary<string, SpineExport> _exports = new(StringComparer.Ordinal);
+    private readonly Dictionary<object, SpineExport> _exports = []; // by folder, or by SpineSkeletonDataResource
     private readonly HashSet<(string Folder, StringName Name)> _reported = [];
     private readonly Action<Figure> _release;
     private readonly List<Row> _rows = [];
@@ -48,6 +48,8 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
         public Spine.Skeleton Skeleton = null!;
         public AnimationState State = null!;
         public SpineRenderer? Renderer;
+        public SpineCanvas? Canvas; // instead of a renderer, in 2D
+        public CanvasDrawList? List;
         public TrackEntry? Entry; // of the component's clip, on track 0
         public StringName Name;
         public StringName Skin;
@@ -60,6 +62,7 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
         public float Threshold;
         public Spine.Physics Physics;
         public Matrix4x4 Model;
+        public float Scale; // on the canvas
     }
 
     /// <summary>A figure in one frame.</summary>
@@ -130,7 +133,7 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
                 }
 
                 var running = _slots[figures[i].Slot];
-                if (!Load(running, figures[i].Model.Value?.Folder ?? ""))
+                if (!Load(running, figures[i].Model.Value is not { } model ? null : model.Data ?? (object)model.Folder))
                     continue;
                 if (NeedsWrite(running, figures[i]))
                     Start(running, ref chunk.Column<SpineFigure>()[i]);
@@ -150,18 +153,18 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
         Array.Clear(_running, 0, _runningCount);
     }
 
-    // Has the skeleton of the export in a folder; false when there is none.
-    private bool Load(Figure figure, string folder)
+    // Has the skeleton of the export in a folder or a resource; false when there is none.
+    private bool Load(Figure figure, object? source)
     {
-        if (figure.Export is { } known && known.Folder == folder)
+        if (figure.Export is { } known && known.Source.Equals(source))
             return true;
         Release(figure);
-        if (folder.Length == 0)
+        if (source is null or "")
             return false;
-        if (!_exports.TryGetValue(folder, out var export))
+        if (!_exports.TryGetValue(source, out var export))
         {
-            export = SpineExport.Load(folder);
-            _exports.Add(folder, export);
+            export = SpineExport.Load(source);
+            _exports.Add(source, export);
         }
 
         export.UsedIn = _frame;
@@ -192,6 +195,7 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
         }
 
         figure.Renderer?.Dispose();
+        figure.List?.Clear();
         (figure.Export, figure.Renderer, figure.Entry, figure.Skeleton, figure.State) = (null, null, null, null!, null!);
         (figure.Name, figure.Skin, figure.Completes) = (default, default, false);
         figure.Events.Clear();
@@ -297,8 +301,62 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
         if (_exports.Count == 0)
             return;
         ForgetTheUnused();
-        if (server is null || _slots.InUse == 0)
+        if (_slots.InUse == 0)
             return;
+        _runningCount = 0;
+        GatherCanvas();
+        if (server is not null)
+            GatherScene(world3D, server);
+        Run(jobs, builds: true);
+        Array.Clear(_running, 0, _runningCount);
+    }
+
+    /// <summary>What an entity on the 2D canvas looks like in this frame, in its own coordinates; null for one that is not there. On any thread.</summary>
+    internal CanvasDrawList? ListOf(int slot, Entity entity) => _slots.IsOf(slot, entity) && _slots[slot] is { Export: not null } figure ? figure.List : null;
+
+    /// <summary>Where a bone of a figure on the 2D canvas is on that canvas, as of the last frame: what <see cref="SpineSprite.GetGlobalBoneTransform"/> is for a node.</summary>
+    /// <param name="entity">The entity with the <see cref="SpineFigure"/>.</param>
+    /// <param name="bone">Its name in the skeleton.</param>
+    /// <returns>Null without such a figure or bone.</returns>
+    public Transform2D? PlaceOnCanvas(Entity entity, string bone)
+    {
+        if (Find(entity) is not { List: not null } figure || figure.Skeleton.FindBone(bone) is not { } found || !_world.TryGet<LocalTransform2D>(entity, out var local))
+            return null;
+        var place = _world.TryGet<GlobalTransform2D>(entity, out var global) ? global.Value : GlobalTransform2D.From(local).Value;
+        return place * SpineCanvas.PlaceOf(found, figure.Scale);
+    }
+
+    private void Build(Figure figure)
+    {
+        if (_runningCount == _running.Length)
+            Array.Resize(ref _running, _runningCount * 2);
+        _running[_runningCount++] = figure;
+    }
+
+    private void GatherCanvas()
+    {
+        foreach (var chunk in _figures)
+        {
+            if (!chunk.Has<LocalTransform2D>() || chunk.Has<LocalTransform>())
+                continue;
+            var figures = chunk.ReadColumn<SpineFigure>();
+            for (var i = 0; i < figures.Length; i++)
+            {
+                ref readonly var component = ref figures[i];
+                if (!component.Visible || component.Color.A <= 0f || component.Model.Value is not { } model || !_slots.IsOf(component.Slot, chunk.Entities[i])
+                    || _slots[component.Slot] is not { Export: { } export } figure)
+                    continue;
+                export.LoadPages();
+                figure.Canvas ??= new SpineCanvas();
+                figure.List ??= new CanvasDrawList();
+                (figure.Physics, figure.Scale) = (model.Physics, MathF.Abs(model.Scale));
+                Build(figure);
+            }
+        }
+    }
+
+    private void GatherScene(World3D world3D, RenderServer server)
+    {
         if (!ReferenceEquals(_server, server))
         {
             _server?.Untrack(this);
@@ -314,7 +372,6 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
             world3D.SpineFigures = this;
         }
 
-        _runningCount = 0;
         foreach (var chunk in _figures)
         {
             if (!chunk.Has<LocalTransform>())
@@ -332,24 +389,19 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
                 figure.Model = Matrix4x4.CreateScale(scale, scale, 1f) * EntityPlace.Model(chunk, i, world3D.OriginCell);
                 _rows.Add(new Row { Renderer = figure.Renderer, Model = figure.Model, ShadowModel = figure.Model, Billboard = model.Billboard, Casts = model.CastsShadows });
                 _casters += model.CastsShadows ? 1 : 0;
-                if (_runningCount == _running.Length)
-                    Array.Resize(ref _running, _runningCount * 2);
-                _running[_runningCount++] = figure;
+                Build(figure);
             }
         }
-
-        Run(jobs, builds: true);
-        Array.Clear(_running, 0, _runningCount);
     }
 
     private void ForgetTheUnused()
     {
-        foreach (var (folder, export) in _exports)
+        foreach (var (source, export) in _exports)
         {
             if (export.Figures > 0 || _frame - export.UsedIn < KeptFrames)
                 continue;
             export.Dispose();
-            _exports.Remove(folder);
+            _exports.Remove(source);
         }
     }
 
@@ -418,6 +470,13 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
             if (_builds)
             {
                 figure.Skeleton.UpdateWorldTransform(figure.Physics);
+                if (figure.List is { } list)
+                {
+                    list.Clear();
+                    figure.Canvas!.Build(figure.Skeleton, list, figure.Scale, figure.Export!.PageOf);
+                    continue;
+                }
+
                 figure.Renderer!.BuildVertices(figure.ZSpacing, figure.Model, figure.Threshold);
             }
             else
@@ -454,16 +513,29 @@ public sealed class SpineFigures : IJobChunk, IRenderResourceOwner
     }
 }
 
-/// <summary>A Spine folder in memory, once for all figures: the skeleton data and the atlas pages.</summary>
+/// <summary>A Spine export in memory, once for all figures: the skeleton data and the atlas pages.</summary>
 internal sealed class SpineExport : IDisposable
 {
     private readonly SpineTextureLoader _pages = new();
     private bool _premultiplied;
     private SpineAtlasTextures? _textures;
 
-    private SpineExport(string folder) => Folder = folder;
+    private readonly List<Texture2D> _onCanvas = [];
 
-    public string Folder { get; }
+    private SpineExport(object source)
+    {
+        Source = source;
+        PageOf = page => _onCanvas[(int)page.rendererObject];
+    }
+
+    /// <summary>The folder, or the <see cref="SpineSkeletonDataResource"/>.</summary>
+    public object Source { get; }
+
+    /// <summary>For messages.</summary>
+    public string Folder => Source is SpineSkeletonDataResource data ? data.SkeletonFileRes : (string)Source;
+
+    /// <summary>The picture of an atlas page on the 2D canvas, after <see cref="LoadPages"/>.</summary>
+    public Func<AtlasPage, Texture2D?> PageOf { get; }
 
     /// <summary>Null when it could not be loaded.</summary>
     public SkeletonData? Data { get; private set; }
@@ -476,12 +548,29 @@ internal sealed class SpineExport : IDisposable
     /// <summary>The last frame in which a figure took it or let go of it.</summary>
     public long UsedIn { get; set; }
 
-    public static SpineExport Load(string path)
+    /// <summary>Loads the pages for the 2D canvas, which has textures of its own.</summary>
+    public void LoadPages()
     {
-        var export = new SpineExport(path);
+        for (var i = _onCanvas.Count; i < _pages.Paths.Count; i++)
+            _onCanvas.Add(SpineCanvas.LoadPage(_pages.Paths[i]));
+    }
+
+    public static SpineExport Load(object source)
+    {
+        var export = new SpineExport(source);
         try
         {
-            var folder = new SpineFolder(path);
+            if (source is SpineSkeletonDataResource files)
+            {
+                var project = AssetDatabase.Current;
+                var pages = SpineContent.ReadAtlas(project.ToAbsolutePath(files.AtlasRes), export._pages);
+                export._premultiplied = pages.Pages[0].pma;
+                export.Data = SpineContent.ReadSkeletonData(project.ToAbsolutePath(files.SkeletonFileRes), pages);
+                export.Mixes = files.MixesOf(export.Data);
+                return export;
+            }
+
+            var folder = new SpineFolder((string)source);
             var atlas = SpineContent.ReadAtlas(folder.AtlasPath, export._pages);
             export._premultiplied = atlas.Pages[0].pma;
             export.Data = folder.ReadSkeletonData(atlas);
@@ -489,7 +578,7 @@ internal sealed class SpineExport : IDisposable
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            Log.Error($"[Spine] '{path}' cannot be loaded: {e.Message}");
+            Log.Error($"[Spine] '{export.Folder}' cannot be loaded: {e.Message}");
         }
 
         return export;

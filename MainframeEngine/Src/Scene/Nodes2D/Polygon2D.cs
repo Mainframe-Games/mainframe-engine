@@ -14,16 +14,13 @@ namespace MainframeEngine;
 [EditorIcon("polygon", Family = EditorIconFamily.Space2D)]
 public class Polygon2D : Node2D
 {
-    private const int Influences = 4;
-
     private int[] _indices = [];
     private bool _trianglesDirty = true;
     private bool _skinDirty = true;
     private Vector2[] _points = [];
     private Vector2[] _uvs = [];
     private Vector4[] _colors = [];
-    private int[] _vertexBones = [];       // Influences per vertex: index into the bone entries, −1 = none
-    private float[] _vertexWeights = [];   // Influences per vertex, normalised
+    private PolygonSkin? _weights;
     private Bone2D?[] _bones = [];         // resolved BonePaths
     private Transform2D[] _skin = [];      // per bone entry: polygon-local rest → posed
     private Skeleton2D? _skeleton;
@@ -337,78 +334,26 @@ public class Polygon2D : Node2D
         }
 
         for (var i = 0; i < count; i++)
-        {
-            var b = i * Influences;
-            if (_vertexBones[b] < 0)
-                continue; // no weights: left where it is
-            var rest = _points[i];
-            var skinned = Vector2.Zero;
-            for (var k = 0; k < Influences; k++)
-            {
-                var entry = _vertexBones[b + k];
-                if (entry < 0)
-                    break;
-                skinned += _skin[entry].TransformPoint(rest) * _vertexWeights[b + k];
-            }
-
-            _points[i] = skinned;
-        }
+            _points[i] = _weights!.Move(i, _points[i], _skin);
     }
 
-    // Per vertex, the four heaviest bones and their weights normalised (Godot's Polygon2D), rebuilt on change only.
+    // Rebuilt on change only.
     private void EnsureSkin(Skeleton2D skeleton, int count)
     {
-        if (!_skinDirty && _vertexBones.Length == count * Influences)
+        if (!_skinDirty && _weights?.Count == count)
             return;
         _skinDirty = false;
         var entries = GetBoneCount();
         _bones = new Bone2D?[entries];
         _skin = new Transform2D[entries];
+        var weights = new float[]?[entries];
         for (var e = 0; e < entries; e++)
+        {
             _bones[e] = skeleton.GetNodeOrNull(BonePaths[e]) as Bone2D;
-
-        _vertexBones = new int[count * Influences];
-        _vertexWeights = new float[count * Influences];
-        Array.Fill(_vertexBones, -1);
-        for (var e = 0; e < entries; e++)
-        {
-            var weights = BoneWeights[e];
-            if (_bones[e] is null || weights is null || weights.Length != count)
-                continue;
-            for (var i = 0; i < count; i++)
-            {
-                var w = weights[i];
-                if (!(w > 0f))
-                    continue;
-                var b = i * Influences;
-                for (var k = 0; k < Influences; k++)
-                {
-                    if (_vertexBones[b + k] >= 0 && w <= _vertexWeights[b + k])
-                        continue;
-                    for (var m = Influences - 1; m > k; m--)
-                    {
-                        _vertexBones[b + m] = _vertexBones[b + m - 1];
-                        _vertexWeights[b + m] = _vertexWeights[b + m - 1];
-                    }
-
-                    _vertexBones[b + k] = e;
-                    _vertexWeights[b + k] = w;
-                    break;
-                }
-            }
+            weights[e] = _bones[e] is null ? null : BoneWeights[e];
         }
 
-        for (var i = 0; i < count; i++)
-        {
-            var b = i * Influences;
-            var total = 0f;
-            for (var k = 0; k < Influences && _vertexBones[b + k] >= 0; k++)
-                total += _vertexWeights[b + k];
-            if (total <= 0f)
-                continue;
-            for (var k = 0; k < Influences && _vertexBones[b + k] >= 0; k++)
-                _vertexWeights[b + k] /= total;
-        }
+        _weights = new PolygonSkin(count, weights);
     }
 
     private Skeleton2D? ResolveSkeleton()

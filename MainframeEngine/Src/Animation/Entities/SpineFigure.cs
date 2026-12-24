@@ -1,8 +1,8 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// A Spine skeleton at an entity with a <see cref="LocalTransform"/>, lit and with a shadow: what <see cref="SpineNode"/> is for a node
-/// (docs/2d/spine-of-entities.md). It plays the clip that <see cref="Clip"/> names, as an <see cref="Animator"/> does; a system that writes another name has that
+/// A Spine skeleton at an entity with a <see cref="LocalTransform"/>, lit and with a shadow, or with a <see cref="LocalTransform2D"/> on the 2D canvas: what
+/// <see cref="SpineNode"/> and <see cref="SpineSprite"/> are for nodes (docs/2d/spine-of-entities.md). It plays the clip that <see cref="Clip"/> names, as an <see cref="Animator"/> does; a system that writes another name has that
 /// one start. Further tracks are on the <see cref="SpineFigures.StateOf"/> it.
 /// </summary>
 /// <param name="model">The export and its settings, from <see cref="ResourceHandle.Of{T}"/>.</param>

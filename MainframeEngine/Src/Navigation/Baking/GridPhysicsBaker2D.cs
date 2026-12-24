@@ -94,46 +94,60 @@ public sealed class GridPhysicsBaker2D : INavigationGridBaker
                 continue;
             h.Add(owner.GlobalTransform);
             h.Add(owner.Disabled ? 1u : 0u);
-            switch (owner.Shape)
-            {
-                case RectangleShape2D r:
-                    h.Add(1u);
-                    h.Add(r.Size);
-                    break;
-                case CircleShape2D c:
-                    h.Add(2u);
-                    h.Add(c.Radius);
-                    break;
-                case CapsuleShape2D c:
-                    h.Add(3u);
-                    h.Add(c.Radius);
-                    h.Add(c.Height);
-                    break;
-                case ConvexPolygonShape2D p:
-                    h.Add(4u);
-                    foreach (var point in p.Points)
-                        h.Add(point);
-                    break;
-                case SegmentShape2D s:
-                    h.Add(5u);
-                    h.Add(s.A);
-                    h.Add(s.B);
-                    break;
-                case ConcavePolygonShape2D p:
-                    h.Add(6u);
-                    foreach (var point in p.Segments)
-                        h.Add(point);
-                    break;
-                case null:
-                    h.Add(0u);
-                    break;
-                default:
-                    h.Add(7u);
-                    break;
-            }
+            AddShape(ref h, owner.Shape);
         }
 
         return h.Value;
+    }
+
+    private static void AddShape(ref Fnv h, Shape2D? shape)
+    {
+        switch (shape)
+        {
+            case RectangleShape2D r:
+                h.Add(1u);
+                h.Add(r.Size);
+                break;
+            case CircleShape2D c:
+                h.Add(2u);
+                h.Add(c.Radius);
+                break;
+            case CapsuleShape2D c:
+                h.Add(3u);
+                h.Add(c.Radius);
+                h.Add(c.Height);
+                break;
+            case ConvexPolygonShape2D p:
+                h.Add(4u);
+                foreach (var point in p.Points)
+                    h.Add(point);
+                break;
+            case SegmentShape2D s:
+                h.Add(5u);
+                h.Add(s.A);
+                h.Add(s.B);
+                break;
+            case ConcavePolygonShape2D p:
+                h.Add(6u);
+                foreach (var point in p.Segments)
+                    h.Add(point);
+                break;
+            case CompoundShape2D compound:
+                h.Add(8u);
+                for (var i = 0; i < compound.Shapes.Length; i++)
+                {
+                    h.Add(compound.PlaceOf(i));
+                    AddShape(ref h, compound.Shapes[i]);
+                }
+
+                break;
+            case null:
+                h.Add(0u);
+                break;
+            default:
+                h.Add(7u);
+                break;
+        }
     }
 
     // FNV-1a over the raw bits of floats and integers.

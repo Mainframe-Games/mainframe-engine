@@ -996,7 +996,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     private int DrawAfterPost(IVulkanContext vk, CommandBuffer cb, SubViewport sub, SubViewportPost post, ICamera camera, int overlayView)
     {
         var world = sub.World3D;
-        var any = sub.HasDebugVisuals;
+        var any = sub.HasDebugVisuals || world.ReferenceGrids is { Any: true };
         if (!any)
         {
             foreach (var visual in world.VisualList)
@@ -1030,6 +1030,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         foreach (var visual in world.VisualList)
             if (visual.DrawsAfterPost && visual.IsVisibleInTree())
                 visual.DrawAfterPost(camera, pass);
+        world.ReferenceGrids?.DrawAfterPost(camera, pass);
         if (sub.DebugLines.LineCount > 0)
             (_debugLines ??= new DebugLinesRenderer(vk)).DrawAfterPost(sub.DebugLines, camera, pass, overlay: false);
         if (sub.Gizmos.VertexCount > 0)
@@ -1366,6 +1367,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         RenderTarget target, ref WaterSceneTextures? scene, float exposure, bool afterPost = false)
     {
         world.ActiveEnvironment?.DrawSky(this, camera);
+        if (!afterPost)
+            world.ReferenceGrids?.Draw(camera);
         var opaqueDrawn = meshes is null;
         var transparentVisuals = false;
         foreach (var visual in world.VisualList)

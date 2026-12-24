@@ -35,6 +35,9 @@ internal enum RenderInstanceFlags : ushort
 
     /// <summary>The instance fades at the ends of its range.</summary>
     Fades = 128,
+
+    /// <summary>An entity's that is turned to each view's camera: every view places it itself. Its bounds hold it whichever way it is turned.</summary>
+    FacesCamera = 256,
 }
 
 /// <summary>Which node or entity an instance stands for, and the mesh its columns were read from.</summary>

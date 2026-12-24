@@ -234,6 +234,9 @@ public sealed class World3D
     /// <summary>The Spine skeletons of the entities that are drawn in this world.</summary>
     internal SpineFigures? SpineFigures { get; set; }
 
+    /// <summary>The grids of the entities that are drawn in this world.</summary>
+    internal ReferenceGrids? ReferenceGrids { get; set; }
+
     /// <summary>Whether there is something for the mesh renderer.</summary>
     internal bool HasGeometry => _geometry.Count > 0 || EntityMeshes is { Any: true };
 

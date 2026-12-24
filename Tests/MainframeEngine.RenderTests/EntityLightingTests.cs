@@ -25,6 +25,8 @@ public class EntityLightingTests
     [InlineData("csm", 6)]
     [InlineData("lod", 6)]
     [InlineData("visibility-fade", 6)]
+    [InlineData("grid-analytic", 4)]
+    [InlineData("sprite-billboard", 10)] // which face the camera
     [InlineData("taa-ghost", 20)] // the motion of a box, which TAA follows
     [InlineData("sky-physical", 6)] // the environment as a resource, lit by the sun of an entity
     [InlineData("volumetric-fog", 10)]
@@ -86,7 +88,9 @@ public class EntityLightingTests
     [Theory]
     [InlineData("sprite-order", 4, 480)]
     [InlineData("animated-sprite", 15, 480)]
-    [InlineData("canvas-parts", 4, 480)] // polygons, labels, lights, tint and post-processing (ADR 0363)
+    [InlineData("canvas-parts", 4, 480)] // polygons, labels, lights, tint and post-processing (ADR 0363), groups and Spine (ADR 0398)
+    [InlineData("canvas-group", 4, 480)]
+    [InlineData("polygon2d-skin", 4, 480)] // bones
     [InlineData("particles-2d", 30, 480)] // GPU emitters, in their own space and on the canvas (ADR 0365)
     [InlineData("tiles", 3, 480)] // tile maps, and sprites that stand on them (ADR 0364)
     [InlineData("sprite-order", 4, 700)] // the stretch, and the camera's view of another size

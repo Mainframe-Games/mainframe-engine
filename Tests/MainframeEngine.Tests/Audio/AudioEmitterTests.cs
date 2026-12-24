@@ -52,6 +52,26 @@ public sealed class AudioEmitterTests : IDisposable
     }
 
     [Fact]
+    public void WithoutAPlaceItIsHeardOnBothSides()
+    {
+        var stream = ResourceHandle.Of(AudioTestUtil.Constant(0.5f, 10f));
+        var entity = World.Spawn(new AudioEmitter(stream) { VolumeDb = -6f, Bus = "SFX" });
+        var output = Render(4800);
+        Assert.Equal(0.5f * MathF.Pow(10f, -0.3f), output[^1], 3);
+        Assert.Equal(output[^2], output[^1]);
+        World.Get<AudioEmitter>(entity).Playing = false;
+        Render();
+        Assert.Equal(0, _server.Stats.ActiveVoices);
+
+        World.Get<AudioEmitter>(entity) = new AudioEmitter(ResourceHandle.Of(AudioTestUtil.Constant(0.5f, 0.05f)));
+        Render();
+        Assert.True(World.Read<AudioEmitter>(entity).Playing);
+        for (var i = 0; i < 8; i++)
+            Render();
+        Assert.False(World.Read<AudioEmitter>(entity).Playing);
+    }
+
+    [Fact]
     public void In2DItFadesAndGoesToTheSideAsTheNode()
     {
         var stream = AudioTestUtil.Constant(0.5f, 10f);

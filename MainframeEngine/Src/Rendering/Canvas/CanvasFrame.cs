@@ -76,6 +76,9 @@ public struct CanvasPass
 
     /// <summary>A clip-children group's pass (its own target the canvas's size), drawn before the main canvas.</summary>
     public CanvasItem? ClipOwner;
+
+    /// <summary>Whose group this is: the <see cref="ClipOwner"/>, or what an <see cref="Ecs.SpriteGroup"/> has. Null for another pass.</summary>
+    internal object? Group;
     public int FirstBatch;
     public int BatchCount;
     public Vector2 Size;
@@ -134,7 +137,14 @@ public sealed class CanvasFrame
     public void BeginPass(SubViewport? viewport, Vector2 size, Vector4? clearColor, CanvasItem? clipOwner = null)
     {
         _passStart = _batches.Count;
-        _passes.Add(new CanvasPass { Viewport = viewport, ClipOwner = clipOwner, FirstBatch = _passStart, Size = size, ClearColor = clearColor, PostSplit = -1 });
+        _passes.Add(new CanvasPass { Viewport = viewport, ClipOwner = clipOwner, Group = clipOwner, FirstBatch = _passStart, Size = size, ClearColor = clearColor, PostSplit = -1 });
+    }
+
+    /// <summary>Starts the pass of a group of entities, on a target of its own.</summary>
+    internal void BeginGroup(object group, Vector2 size)
+    {
+        BeginPass(null, size, Vector4.Zero);
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_passes)[^1].Group = group;
     }
 
     /// <summary>
@@ -345,7 +355,7 @@ public sealed class CanvasFrame
 
     // The group target is already modulated and lit; the composite only places it (Godot's clip_children material keeps the
     // group's colours under the owner's alpha; the target holds premultiplied owner + clipped children).
-    private static readonly CanvasItemMaterial ClipCompositeMaterial = new() { BlendMode = CanvasBlendMode.PremultAlpha, LightMode = CanvasLightMode.Unshaded };
+    internal static readonly CanvasItemMaterial ClipCompositeMaterial = new() { BlendMode = CanvasBlendMode.PremultAlpha, LightMode = CanvasLightMode.Unshaded };
 
     /// <summary>A clip-children owner's composite: its drawn bounds (target pixels) textured with its group target.</summary>
     private void AppendClipComposite(in CulledCanvasItem culled, CanvasDrawList list, Vector4 canvasModulate) =>
