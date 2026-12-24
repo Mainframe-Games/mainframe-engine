@@ -20,6 +20,7 @@ public static class DemoSystems
         WalkSystems.AddTo(tree);
         OrbitViews.AddSystems(tree.Schedules);
         ParticlesSystems.AddSystems(tree.Schedules);
+        CampfireSound.AddSystems(tree.Schedules);
         ShaderShowSystems.AddTo(tree);
         SkyClouds.AddSystems(tree.Schedules);
         Basic2D.AddSystems(tree.Schedules);

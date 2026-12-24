@@ -123,6 +123,9 @@ public sealed class MusicParameterSet
         }
     }
 
+    /// <summary>What <see cref="SetTarget(int, float, bool)"/> would make of <paramref name="value"/>.</summary>
+    internal float Clamp(int index, float value) => Sanitize(index, value);
+
     /// <summary>Sets a parameter by name; false for an unknown name.</summary>
     public bool SetTarget(string name, float value, bool immediate = false)
     {

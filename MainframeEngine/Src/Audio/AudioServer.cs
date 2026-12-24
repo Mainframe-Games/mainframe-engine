@@ -569,6 +569,8 @@ public sealed partial class AudioServer : IFrameServer
             return;
         ref var slot = ref _slots[handle.Index];
         var source = slot.Source!;
+        if (source is GranularProgram)
+            return; // it has no places to go to
         var frame = Math.Max(0, seconds) * source.SampleRate;
         if (source.Frames > 0)
             frame = Math.Min(frame, source.Frames);
@@ -594,6 +596,7 @@ public sealed partial class AudioServer : IFrameServer
     /// <summary>Publishes the commands queued since the last flush to the audio thread (also done by <see cref="Process"/>).</summary>
     public void Flush()
     {
+        SendParameters();
         if (_pendingCount == 0)
             return;
         // A batch is published whole or not at all (so related commands never straddle two audio blocks), unless it
@@ -604,6 +607,7 @@ public sealed partial class AudioServer : IFrameServer
         if (sent == _pendingCount)
         {
             _pendingCount = 0;
+            _flushes++;
             for (var i = 0; i < _slots.Length; i++)
                 _slots[i].PendingParams = -1;
             return;
@@ -1020,6 +1024,13 @@ public sealed partial class AudioServer : IFrameServer
         slot.OneShotVolume = 1f;
         slot.OneShotPitch = 1f;
         slot.PitchVariation = NextPitchVariation(pitchRandomness);
+        var seed = 0u;
+        if (source is GranularProgram granular)
+        {
+            seed = PrepareGranular(index, ref slot, granular);
+            startFrame = 0;
+        }
+
         if (slot.PitchVariation != 1f)
             initial.Pitch = Math.Clamp(initial.Pitch * slot.PitchVariation, 0.01f, 16f);
         if (!bus.DirectAudible)
@@ -1029,7 +1040,7 @@ public sealed partial class AudioServer : IFrameServer
 
         // Started while it may not run (e.g. the tree is paused): it starts paused, in the same command, before it sounds.
         slot.Paused = !(owner?.VoicesActive ?? CanProcess(processMode, Tree?.Paused ?? false));
-        StartVoice(index, ref slot, source, startFrame, initial, slot.Paused);
+        StartVoice(index, ref slot, source, startFrame, initial, slot.Paused, seed);
         return new AudioVoiceHandle(index, slot.Generation);
     }
 
@@ -1038,13 +1049,8 @@ public sealed partial class AudioServer : IFrameServer
     {
         if (!(randomness > 0f))
             return 1f;
-        var x = _random;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        _random = x;
-        var u = (x >> 8) * (1f / (1 << 24));
-        return 1f + Math.Min(randomness, 1f) * (2f * u - 1f);
+        _random = AudioRandom.Next(_random);
+        return 1f + Math.Min(randomness, 1f) * (2f * AudioRandom.Unit(_random) - 1f);
     }
 
     // Streamed sources: asks the streaming thread to decode from startFrame; returns the stream generation.
@@ -1069,7 +1075,7 @@ public sealed partial class AudioServer : IFrameServer
     }
 
     private void StartVoice(int index, ref VoiceSlot slot, AudioSource source, double startFrame, in VoiceParams parameters,
-        bool startPaused)
+        bool startPaused, uint seed)
     {
         var streamGeneration = source is AudioStreamSource streamSource ? RequestStream(index, ref slot, streamSource, startFrame) : 0;
 
@@ -1093,6 +1099,7 @@ public sealed partial class AudioServer : IFrameServer
             LoopEnd = slot.LoopEnd,
             Params = parameters,
             StartPaused = startPaused,
+            Seed = seed,
         });
     }
 
@@ -1297,6 +1304,9 @@ public sealed partial class AudioServer : IFrameServer
         public float PitchVariation;
         public Vector3 OneShotPosition;
         public long CloseStreamAtFrame;
+        public float[]? Parameters; // of a granular sound, as last set; kept for the slot's later ones
+        public uint ParametersToSend; // a bit each
+        public long ParametersSentAt; // the _flushes before which the last ones are pending
     }
 }
 

@@ -9,6 +9,8 @@
         <p class="hint">ParticleEmitter3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks.</p>
         <div class="demo-row"><span>Rain</span><input type="checkbox" data-checked="rain"/></div>
         <div class="demo-row"><span>Glow</span><input type="checkbox" data-checked="glow"/></div>
+        <div class="demo-row"><span>Wind sound</span><input type="range" min="0" max="1" step="0.05" data-value="wind"/></div>
+        <div class="demo-row"><span>Fire sound</span><input type="range" min="0" max="1" step="0.05" data-value="fire"/></div>
         <div class="demo-row"><button action="burst">Burst of sparks</button></div>
     </div>
 </body>
