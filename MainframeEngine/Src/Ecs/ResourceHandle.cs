@@ -30,6 +30,15 @@ public readonly struct ResourceHandle<T> : IEquatable<ResourceHandle<T>>
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(_index, _generation);
 
+    /// <summary>The file or name of the resource, or its type; <c>none</c> without one.</summary>
+    public override string ToString() => Value switch
+    {
+        null => "none",
+        { ResourcePath: { Length: > 0 } path } => path,
+        { ResourceName: { Length: > 0 } name } => name,
+        var resource => resource.GetType().Name,
+    };
+
     /// <summary>The same resource.</summary>
     public static bool operator ==(ResourceHandle<T> left, ResourceHandle<T> right) => left.Equals(right);
 

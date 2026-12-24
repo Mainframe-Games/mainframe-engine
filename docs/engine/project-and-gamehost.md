@@ -628,6 +628,8 @@ sequenceDiagram
         G-->>E: Recording (Started · Stopped · Failed)
         G-->>E: ProfileMarkers · ProfileFrame · ProfileDropped (between ProfilerStart and ProfilerStop)
         E-->>G: Command: WatchMusic · UnwatchMusic · SetMusicParameter · TriggerMusicStinger · GoToMusicSection · ReloadMusic (protocol 6)
+        E-->>G: Command: RequestArchetypes · RequestEntities · RequestEntity (protocol 7)
+        G-->>E: Archetypes · Entities · Entity (each on request)
         G-->>E: Music (playing adaptive music, while watched: ≤ 10 Hz, on change)
     end
     G->>E: Status Stopping · Goodbye (exit code)
@@ -635,7 +637,7 @@ sequenceDiagram
 
 - **Wire format** (`EditorLinkProtocol`): `u32 length` (type byte + payload, ≤ 1 MiB) · `u8 type` · payload,
   little-endian; strings `u32` byte count + UTF-8 (strict). Oversized log text is truncated to fit. A malformed frame
-  closes the connection. `EditorLinkProtocol.Version` is checked from the hello (version 3 added the welcome, version 4 the recording commands and message, version 5 the crash report and the profiler messages and commands, version 6 adaptive music).
+  closes the connection. `EditorLinkProtocol.Version` is checked from the hello (version 3 added the welcome, version 4 the recording commands and message, version 5 the crash report and the profiler messages and commands, version 6 adaptive music, version 7 entities).
 - **Game side** (`EditorLinkClient`): a background thread connects (and reconnects with back-off when the editor goes
   away), sends a hello per connection and waits for the editor's welcome; only then does the connection count
   (`IsConnected`, `ConnectionCount`) and drain queued logs (batched up to 64 KB), the latest status and the goodbye.
@@ -688,6 +690,10 @@ sequenceDiagram
   reads the new bake from the editor's project folder on a worker and switches each player at its next pass. A
   version 5 game drops its link on an unknown command, so the editor sends these only to games whose hello reports 6
   or later (`PlayInstance.CanMusic`).
+- **Entities** (protocol version 7). What the dev overlay's [Entities panel](../tools/dev-overlay.md#entities) shows, on request. Editor → game: `RequestArchetypes = 17`; `RequestEntities = 18`
+  (`archetype\nskip`: an archetype's id, or -1 for all entities, and how many to pass over); `RequestEntity = 19` (`Entity.Bits` as a decimal number). Game → editor: `Archetypes = 14` (at most 200: id, entities, chunks,
+  bytes, component names), `Entities = 15` (at most 1000: handle and name in the scene file) and `Entity = 17` (the components and their fields as text; none when it has gone). The latest answer of each kind waits next to the
+  status. An argument that makes no sense is answered with nothing in it. Ask only games whose hello reports `EntitiesVersion` (7) or later: older ones drop their link on a command they do not know.
 - **Sockets inherited by child processes.** macOS has no `SOCK_CLOEXEC`/`accept4`: .NET calls `socket()`/`accept()`
   and then sets `FD_CLOEXEC` separately, and `Process.Start` forks, so a child started in between (the editor runs
   `dotnet build`, whose build servers outlive it, and games) holds the socket for its whole life. Two consequences

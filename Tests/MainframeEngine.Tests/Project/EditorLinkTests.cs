@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using MainframeEngine.Ecs;
 using MainframeEngine.EditorLink;
 
 namespace MainframeEngine.Tests.Project;
@@ -235,10 +236,33 @@ public sealed class EditorLinkProtocolTests
     }
 
     [Fact]
-    public void ProtocolVersionIsSix()
+    public void ProtocolVersionIsSeven()
     {
-        Assert.Equal(6, EditorLinkProtocol.Version); // 5: CrashReport (G15), profiler (G10) · 6: adaptive music
+        Assert.Equal(7, EditorLinkProtocol.Version); // 5: CrashReport (G15), profiler (G10) · 6: adaptive music · 7: entities
+        Assert.Equal(7, EditorLinkProtocol.EntitiesVersion);
         Assert.Equal(6, EditorLinkProtocol.MusicVersion);
+    }
+
+    [Fact]
+    public void EntityMessagesRoundTripAndFitAFrame()
+    {
+        ArchetypeInfo[] archetypes = [new(3, "LocalTransform, Networked", 1200, 4, 65536), new(0, "", 1, 1, 16384)];
+        Assert.Equal(archetypes, RoundTrip(b => EditorLinkProtocol.WriteArchetypes(b, archetypes)).Archetypes);
+        EditorLinkEntity[] entities = [new(Entity.FromBits((2UL << 32) | 7), "lamp/bulb"), new(Entity.FromBits(1UL << 32), "")];
+        Assert.Equal(entities, RoundTrip(b => EditorLinkProtocol.WriteEntities(b, entities)).Entities);
+        var values = new EditorLinkEntityValues(entities[0].Entity, "lamp/bulb",
+            [new("Parent", [new("Value", "0v1", entities[1].Entity)]), new("Burning", [])]);
+        Assert.Equivalent(values, RoundTrip(b => EditorLinkProtocol.WriteEntity(b, values)).Entity, strict: true);
+
+        // The worst of each: cut, and within a frame.
+        var wide = new string('€', 3000);
+        var field = new ComponentFieldInfo(wide, wide);
+        Assert.Equal(EditorLinkProtocol.MaxArchetypes,
+            RoundTrip(b => EditorLinkProtocol.WriteArchetypes(b, [.. Enumerable.Repeat(new ArchetypeInfo(1, wide, 1, 1, 1), 999)])).Archetypes!.Length);
+        Assert.Equal(EditorLinkProtocol.MaxEntities,
+            RoundTrip(b => EditorLinkProtocol.WriteEntities(b, [.. Enumerable.Repeat(new EditorLinkEntity(default, wide), 9999)])).Entities!.Length);
+        var many = new EditorLinkEntityValues(default, wide, [.. Enumerable.Range(0, 256).Select(_ => new ComponentValueInfo(wide, [.. Enumerable.Repeat(field, 9)]))]);
+        Assert.Equal(256, RoundTrip(b => EditorLinkProtocol.WriteEntity(b, many)).Entity!.Components.Length);
     }
 
     [Fact]
