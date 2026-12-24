@@ -13,6 +13,7 @@ render tests against golden images and allocation gates, and the Demo project ha
 | [Scenario tests](scenario-tests.md) | `mfe test`: a game's scenes run and held against checks, counters and golden pictures |
 | [Perf runs](perf-runs.md) | `mfe perf`: frame times against a recorded baseline, and the city of half a million pieces it times |
 | [Debug link](debug-link.md) | `mfe debug`: hold a running game, step it, look at and change its entities, press its inputs |
+| [Edit mode](edit-mode.md) | F9: fly around a running game, hold and step it, select what is in it |
 | [Frame profiler](profiler.md) | CPU and GPU markers, counters, spikes and trace export |
 | [Gameplay recording](recording.md) | `--record`, recording through ffmpeg and the capture sidecar file |
 | [Crash reporting](crash-reporting.md) | Crash reports for games and how to symbolicate them |
@@ -34,4 +35,4 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 - [Demo project](../proposals/demo-project.md): the proposal the Demo was built from
 - [Remove ImGui](../proposals/remove-imgui.md): how the overlay and gizmos moved to RmlUi and Vulkan
 - [Agent-first tooling](../proposals/agent-tooling.md): how the run reports, scenarios, replays and debug link of 2.0 were designed
-- [In-game edit mode](../proposals/in-game-editor.md): the inspector, gizmos and keep/revert review inside a running game
+- [In-game edit mode](../proposals/in-game-editor.md): the inspector, gizmos and keep/revert review still to come in [edit mode](edit-mode.md)

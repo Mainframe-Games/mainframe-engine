@@ -1,0 +1,43 @@
+<rml>
+<head>
+<title>Edit mode</title>
+<link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
+<style>
+/*edit.rcss*/
+</style>
+</head>
+<body class="edit" data-model="edit">
+<div id="toolbar">
+  <span class="mode">EDIT</span>
+  <button id="play" class="tool" data-class-on="playing" data-event-click="play()">{{playing ? 'Pause' : 'Play'}}</button>
+  <button id="step" class="tool" data-event-click="step()">Step</button>
+  <span class="gap"></span>
+  <button class="tool small" data-event-click="slower()">-</button>
+  <span class="value">{{scale | format(2)}}x</span>
+  <button class="tool small" data-event-click="faster()">+</button>
+  <span class="gap"></span>
+  <span class="value">{{speed | format(1)}} m/s</span>
+  <span class="gap"></span>
+  <button class="tool" data-event-click="frame()">Frame</button>
+  <button id="leave" class="tool" data-event-click="leave()">Leave</button>
+</div>
+<div id="hierarchy">
+  <div class="title"><span>Entities</span><span class="count">{{count}}</span></div>
+  <input id="filter" type="text" data-value="filter" placeholder="Name or component"/>
+  <div id="list" data-event-mousescroll="wheel()">
+    <div id="rows">
+      <div class="row" data-for="r, i : rows" data-class-selected="r.selected">
+        <div class="arrow" data-style-margin-left="r.indent + 'dp'" data-event-click="toggle(i)">{{r.arrow == 0 ? '' : r.arrow == 1 ? '+' : '-'}}</div>
+        <div class="name" data-event-click="select(i)">{{r.name}}</div>
+        <div class="kind" data-event-click="select(i)">{{r.kind}}</div>
+      </div>
+    </div>
+    <div id="bar" data-if="scrolls" data-event-mousedown="scrub()" data-event-drag="scrub()">
+      <div id="thumb" data-style-top="thumbTop + '%'" data-style-height="thumbHeight + '%'"></div>
+    </div>
+  </div>
+  <div class="more" data-if="left > 0">and {{left}} more: filter to find them</div>
+</div>
+<div id="selection" data-if="selection != ''">{{selection}}</div>
+</body>
+</rml>

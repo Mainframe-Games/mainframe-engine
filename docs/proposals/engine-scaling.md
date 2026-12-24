@@ -4,6 +4,7 @@
 2.0 scope, and worlds of any size use cell plus offset coordinates ([ADR
 0318](../../memory/decisions/0318-streamed-worlds-and-culling-in-2-0.md)). The other decisions in [Risks, decisions
 and open questions](#risks-decisions-and-open-questions) are open.
+**Built:** S1 to S3 with the ECS, S8 ([What is near a place](../engine/nearby-entities.md)).
 **Milestone:** "Scaling: streaming, culling and the frame" on GitHub, one issue per step (S0–S10).
 **Pulled by:** the owner's direction for 2.0 (large, complex games at maximum performance, in C#, in engine-owned code)
 and the Crowd game's 1M citizens ([#242](https://github.com/Mainframe-Games/mainframe-engine/issues/242)).

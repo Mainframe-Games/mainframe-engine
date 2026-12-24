@@ -1,0 +1,37 @@
+body.edit { width: 100%; height: 100%; pointer-events: none; font-size: 13dp; color: #e5e7eb; }
+#toolbar {
+    pointer-events: auto; position: absolute; top: 8dp; left: 308dp; width: 460dp; height: 28dp; padding: 4dp 10dp;
+    display: flex; align-items: center; background-color: #0b1020e8; border: 1dp #ffffff22; border-radius: 8dp;
+}
+.mode { color: #fb923c; font-weight: bold; margin-right: 12dp; }
+button.tool {
+    display: block; width: 58dp; height: 22dp; line-height: 22dp; padding: 0; margin: 0 2dp; min-width: 0; text-align: center; font-size: 13dp;
+    background-color: #ffffff14; border-width: 0; border-radius: 5dp; tab-index: none;
+}
+button.tool:hover { background-color: #ffffff2c; }
+button.tool.on { background-color: #16a34a; }
+button.small { width: 22dp; }
+.gap { display: block; flex: 1 1 auto; }
+.value { font-family: "Roboto Mono"; color: #93c5fd; margin: 0 4dp; }
+#hierarchy {
+    pointer-events: auto; position: absolute; top: 8dp; left: 8dp; bottom: 8dp; width: 280dp; padding: 6dp;
+    display: flex; flex-direction: column; background-color: #0b1020e8; border: 1dp #ffffff22; border-radius: 8dp;
+}
+.title { display: flex; justify-content: space-between; flex: 0 0 auto; height: 22dp; padding: 0 4dp; font-weight: bold; }
+.count { font-family: "Roboto Mono"; font-weight: normal; color: #9ca3af; }
+#filter { flex: 0 0 auto; display: block; width: auto; height: 20dp; margin: 2dp 0 6dp 0; padding: 2dp 6dp; font-size: 13dp; }
+#list { flex: 1 1 0; position: relative; overflow: hidden; }
+#rows { position: absolute; top: 0; left: 0; right: 10dp; bottom: 0; overflow: hidden; }
+/* The height is also in EditPanels.RowHeight. */
+.row { display: flex; height: 22dp; line-height: 22dp; margin: 0; white-space: nowrap; overflow: hidden; border-radius: 4dp; }
+.row:hover { background-color: #ffffff14; }
+.row.selected { background-color: #c2560088; }
+.arrow { flex: 0 0 auto; width: 16dp; text-align: center; color: #9ca3af; font-family: "Roboto Mono"; }
+.name { flex: 1 1 auto; overflow: hidden; }
+.kind { flex: 0 1 auto; padding: 0 6dp; color: #9ca3af; overflow: hidden; }
+#bar { position: absolute; top: 0; right: 0; bottom: 0; width: 8dp; background-color: #ffffff10; border-radius: 4dp; drag: drag; }
+#thumb { position: absolute; left: 0; width: 8dp; min-height: 16dp; background-color: #ffffff50; border-radius: 4dp; pointer-events: none; }
+.more { flex: 0 0 auto; padding: 4dp; color: #9ca3af; }
+#selection {
+    position: absolute; bottom: 8dp; left: 308dp; padding: 5dp 10dp; background-color: #0b1020e8; border: 1dp #ffffff22; border-radius: 8dp;
+}

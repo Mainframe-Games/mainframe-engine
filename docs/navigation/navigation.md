@@ -260,9 +260,8 @@ static void Walk(ref LocalTransform2D transform, ref AvoidanceVelocity2D velocit
 - **Symmetry.** Two agents exactly head-on only slow down in plain ORCA (RVO2's examples add random noise). Here an
   exactly collinear, approaching relative velocity tilts 1 % to the left of the line between them: the same rule seen
   from both sides, so they pass on the same side, deterministically.
-- **Neighbour search** is a uniform hash grid owned by the map's `AvoidanceSimulation2D` (cells of 4 × the largest
-  radius, at least 8 px; a counting sort into power-of-two buckets; rings of cells outwards until a ring is beyond the
-  shrinking range). Polygon edges are culled by each polygon's bounds, then RVO2's rules (edges seen from outside within
+- **Neighbour search** goes through a [`SpatialGrid`](../engine/nearby-entities.md#how-it-works) of the map's `AvoidanceSimulation2D` (cells of 4 × the largest
+  radius, at least 8 px), nearest first. Polygon edges are culled by each polygon's bounds, then RVO2's rules (edges seen from outside within
   `TimeHorizonObstacles × MaxSpeed + Radius`, nearest first).
 - **Jobs.** From 384 bodies on, the step solves them on the job workers ([Jobs](../engine/jobs.md)); gathering stays on the main thread.
 - **Determinism and memory.** An agent reads only what was gathered, so the number of workers changes nothing; neighbours
