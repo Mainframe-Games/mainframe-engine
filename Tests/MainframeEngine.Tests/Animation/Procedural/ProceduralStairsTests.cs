@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Animation.Procedural;
 
-/// <summary>G1g.2b: kerbs, stairs and a step too high, walked by the node and measured by the clip checks on their ground.</summary>
+/// <summary>G1g.2b: kerbs, stairs and a step too high, walked by an entity and measured by the clip checks on their ground.</summary>
 public class ProceduralStairsTests(ITestOutputHelper output)
 {
     /// <summary>A flight of <paramref name="count"/> steps up along +Z from z = <paramref name="start"/>, a landing, and the same flight down.</summary>
@@ -73,7 +74,7 @@ public class ProceduralStairsTests(ITestOutputHelper output)
             if (lastHips is { } last)
                 worstHipsStep = MathF.Max(worstHipsStep, MathF.Abs(y - last));
             lastHips = y;
-            highest = MathF.Max(highest, scene.Body.GlobalPosition.Y);
+            highest = MathF.Max(highest, scene.Position.Y);
             foreach (var foot in (Foot[])[Foot.Left, Foot.Right])
                 if (scene.Legs.IsFootPlanted(foot))
                     worstTread = MathF.Min(worstTread, OnTread(scene, foot, stairs));
@@ -86,7 +87,7 @@ public class ProceduralStairsTests(ITestOutputHelper output)
         });
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"hips step {worstHipsStep:0.000} m, tread {worstTread:0.00}, top {highest:0.00}"));
 
-        Assert.True(scene.Body.GlobalPosition.Z > stairs.End + 1f, $"stopped at z = {scene.Body.GlobalPosition.Z}");
+        Assert.True(scene.Position.Z > stairs.End + 1f, $"stopped at z = {scene.Position.Z}");
         Assert.True(highest > stairs.Top - 0.02f, $"never reached the landing: {highest}");
         Assert.True(worstTread >= 0.6f, $"a foot stood {worstTread:P0} on its tread");
         Assert.True(worstHipsStep < 0.03f, $"the hips moved {worstHipsStep} m in one frame");
@@ -119,7 +120,7 @@ public class ProceduralStairsTests(ITestOutputHelper output)
             }
         });
 
-        Assert.True(scene.Body.GlobalPosition.Y > top - 0.02f, $"did not climb the kerb: {scene.Body.GlobalPosition}");
+        Assert.True(scene.Position.Y > top - 0.02f, $"did not climb the kerb: {scene.Position}");
         Assert.True(cut < 0.01f, $"a swinging foot cut {cut} m into the kerb");
         Assert.Contains(scene.Plants, p => p.Position.Y > top - 0.01f);
     }
@@ -134,16 +135,14 @@ public class ProceduralStairsTests(ITestOutputHelper output)
             h.AddFloor(size: 200f);
             h.AddStaticBox(new Vector3(0, 0.3f, edge + 5f), new Vector3(4, 0.6f, 10), name: "Ledge");
         });
-        var blocked = 0;
-        var stopped = 0;
-        scene.Legs.Blocked += () => blocked++;
-        scene.Legs.Stopped += () => stopped++;
+        var blocked = scene.World.ReadEvents<WalkerBlocked>();
+        var stopped = scene.World.ReadEvents<WalkerStopped>();
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(5f);
 
-        Assert.Equal(1, blocked);
-        Assert.True(scene.Body.GlobalPosition.Z < edge - 0.2f && scene.Body.GlobalPosition.Y < 0.05f, $"at {scene.Body.GlobalPosition}");
+        Assert.Equal(1, blocked.Read().Length);
+        Assert.True(scene.Position.Z < edge - 0.2f && scene.Position.Y < 0.05f, $"at {scene.Position}");
         Assert.True(scene.Legs.IsFootPlanted(Foot.Left) && scene.Legs.IsFootPlanted(Foot.Right));
-        Assert.True(stopped >= 1);
+        Assert.True(stopped.Read().Length >= 1);
     }
 }

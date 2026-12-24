@@ -6,7 +6,7 @@ using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Animation.Procedural;
 
-/// <summary>Walkers with a <see cref="Ragdoll"/> (docs/animation/entities.md#walking): hits, falls and getting up, as <see cref="ProceduralReactionTests"/> has them for nodes.</summary>
+/// <summary>Walkers with a <see cref="Ragdoll"/> (docs/animation/entities.md#walking): hits, falls and getting up.</summary>
 public sealed class WalkerFallTests : IDisposable
 {
     private const float Shove = 100f; // N·s
@@ -70,7 +70,7 @@ public sealed class WalkerFallTests : IDisposable
 
     private static void AssertNoPop(LocomotionRecorder recorder, params string[] of)
     {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo); // the checks play the clip on a node
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo); // not the one that walks
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         var report = AnimationChecks.Run(recorder.ToAnimation("clip"), rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion });
         var spikes = report.Findings.Where(f => f.Check == "spike" && (of.Length == 0 || of.Any(o => f.Subject.Contains(o, StringComparison.Ordinal)))).ToList();

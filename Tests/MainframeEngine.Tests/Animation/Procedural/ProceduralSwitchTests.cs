@@ -10,7 +10,7 @@ public class ProceduralSwitchTests
     {
         var clip = recorder.ToAnimation(name);
         scene.Legs.Enabled = false;
-        var tolerances = new AnimationCheckTolerances { Ground = 0.01f + scene.Body.GlobalPosition.Y };
+        var tolerances = new AnimationCheckTolerances { Ground = 0.01f + scene.Position.Y };
         return AnimationChecks.Run(clip, scene.Rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion, Tolerances = tolerances });
     }
 
@@ -84,7 +84,7 @@ public class ProceduralSwitchTests
     [InlineData(true)]
     public void TakingPartsOverBlendsWithoutAJump(bool reEnable)
     {
-        using var scene = new GaitScene(setup: l => l.WriteMask = reEnable ? LocomotionParts.All : LocomotionParts.Legs | LocomotionParts.Pelvis);
+        using var scene = new GaitScene(setup: l => l.Parts = reEnable ? LocomotionParts.All : LocomotionParts.Legs | LocomotionParts.Pelvis);
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(1f);
         if (reEnable)
@@ -96,17 +96,17 @@ public class ProceduralSwitchTests
         if (reEnable)
             scene.Legs.Enabled = true;
         else
-            scene.Legs.WriteMask = LocomotionParts.All;
+            scene.Legs.Parts = LocomotionParts.All;
 
-        var skeleton = scene.Rig.Skeleton;
+        var skeleton = scene.Rig.Pose;
         var arm = scene.Rig.GetRigBone(HumanoidBone.LeftUpperArm);
-        var previous = skeleton.GetBonePoseRotation(arm);
+        var previous = skeleton.GetRotation(arm);
         var first = 0f;
         var worst = 0f;
         var frames = 0;
         scene.Run(0.6f, () =>
         {
-            var now = skeleton.GetBonePoseRotation(arm);
+            var now = skeleton.GetRotation(arm);
             var spin = 2f * MathF.Acos(MathF.Min(1f, MathF.Abs(Quaternion.Dot(previous, now)))) * (180f / MathF.PI) / GaitScene.Dt;
             if (frames++ == 0)
                 first = spin;
