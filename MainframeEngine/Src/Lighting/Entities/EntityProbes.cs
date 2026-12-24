@@ -54,6 +54,7 @@ internal sealed class EntityReflectionProbes
     private readonly EntitySlots<Probe> _slots = new();
     private readonly Action<Probe> _release;
     private World3D? _world3D;
+    private long _sunSteps;
 
     public EntityReflectionProbes(World world)
     {
@@ -80,8 +81,11 @@ internal sealed class EntityReflectionProbes
         }
     }
 
-    public void Gather(World3D world3D)
+    /// <param name="sunSteps">How often the sun of the <see cref="DayCycle"/> has moved.</param>
+    public void Gather(World3D world3D, long sunSteps)
     {
+        var sunMoved = _sunSteps != sunSteps;
+        _sunSteps = sunSteps;
         if (!ReferenceEquals(_world3D, world3D))
         {
             Clear();
@@ -108,7 +112,7 @@ internal sealed class EntityReflectionProbes
                     _world3D.AddReflectionProbe(probe);
                 }
 
-                probe.CapturePending |= row.Updating;
+                probe.CapturePending |= row.Updating || (sunMoved && row.FollowsSun);
                 probe.Center = EntityPlace.Model(chunk, i, world3D.OriginCell).Translation;
                 (probe.Extents, probe.BoxProjection, probe.BlendDistance, probe.Intensity) = (row.Extents, row.BoxProjection, row.BlendDistance, row.Intensity);
                 if (has && !row.Updating && row.CaptureCount == probe.CaptureCount)
@@ -225,6 +229,7 @@ internal sealed class EntityLighting(SceneTree tree, World world)
     private readonly EntityLabels _labels = new(world);
     private readonly EntityReflectionProbes _reflections = new(world);
     private readonly EntityLightProbes _probes = new(world);
+    private readonly DayCycles _days = new(world);
 
     public void Gather()
     {
@@ -232,12 +237,14 @@ internal sealed class EntityLighting(SceneTree tree, World world)
         _camera.Gather();
         world3D.ShowEnvironment(world.HasResource<SceneEnvironment>() ? world.Resource<SceneEnvironment>() : null);
         _suns.Gather(world3D);
+        if (_days.TrySun(out var sun, out var sunSteps) && _suns.LightOf(world, sun) is { } light)
+            world3D.Lights.PutFirst(light);
         _omnis.Gather(world3D);
         _spots.Gather(world3D);
         _meshes.ShowIn(world3D); // the renderer reads them
         _decals.Gather(world3D);
         _labels.Gather(world3D);
-        _reflections.Gather(world3D);
+        _reflections.Gather(world3D, sunSteps);
         _probes.Gather(world3D);
     }
 

@@ -35,6 +35,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     private float _delta;
     private bool _loggedShape;
     private readonly EntityRagdolls3D _ragdolls;
+    private readonly EntityJoints3D _joints;
 
     /// <summary>What the simulation was last told of a body.</summary>
     private struct Given
@@ -47,6 +48,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         public bool Character;
         public long DrivenAt;
         public EntityRagdolls3D.Part? Part;
+        public List<EntityJoints3D.Held>? Joints; // that hold it now
     }
 
     public EntityBodies3D(World world, PhysicsSpace3D space)
@@ -59,11 +61,18 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _characters = world.QueryBuilder().With<Character3D>().With<BodyVelocity3D>().With<Body3D>().With<Collider3D>().With<LocalTransform>().Without<Parent>().Build();
         _characterJob = new CharacterJob(this);
         _ragdolls = new EntityRagdolls3D(world, space);
+        _joints = new EntityJoints3D(world, space, this);
         world.AdvanceChangeTick(); // the tick before the first step is one that something can be newer than
     }
 
     /// <summary>The bodies of entities in the space.</summary>
     public int Count => _count;
+
+    /// <summary>The <see cref="BodyJoint3D"/>s of the world.</summary>
+    public EntityJoints3D Joints => _joints;
+
+    /// <summary>The joints that hold the body in <paramref name="slot"/>.</summary>
+    internal List<EntityJoints3D.Held> JointsOf(int slot) => _given[slot].Joints ??= [];
 
     /// <summary>Whether a world has any, or a trigger: cheap enough to ask at every step.</summary>
     public static bool AnyIn(World world)
@@ -78,7 +87,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     /// <summary>Jolt's id of an entity's body; <see cref="MfJolt.NoBody"/> when it has none.</summary>
     public uint BodyOf(Entity entity) => TryFind(entity, out var slot) ? _backend.BodyOf(slot) : MfJolt.NoBody;
 
-    private bool TryFind(Entity entity, out int slot)
+    internal bool TryFind(Entity entity, out int slot)
     {
         slot = _world.TryGet<Body3D>(entity, out var body) ? body.Slot - 1 : -1;
         return slot >= 0 && _backend.IsBodyOf(slot, entity);
@@ -113,7 +122,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         return true;
     }
 
-    private bool IsSimulated(int slot) => MotionOf(_given[slot].Body.Mode, _given[slot].Attached || _given[slot].Character) == JoltMotion.Dynamic;
+    internal bool IsSimulated(int slot) => MotionOf(_given[slot].Body.Mode, _given[slot].Attached || _given[slot].Character) == JoltMotion.Dynamic;
 
     // One that is attached, or moves as a character, is not simulated whatever its mode.
     private static JoltMotion MotionOf(BodyMode mode, bool led) => mode switch
@@ -166,6 +175,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         foreach (var slot in _wereDriven)
             Stop(slot);
         _ragdolls.Join();
+        _joints.Join();
         MoveCharacters();
     }
 
@@ -349,6 +359,8 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _reportingChanged |= _given[slot].Body.ReportsContacts;
         if (_given[slot].Part is { } part)
             _ragdolls.OnBodyRemoved(part, slot);
+        if (_given[slot].Joints is { Count: > 0 })
+            _joints.OnBodyRemoved(slot);
         _backend.RemoveBody(slot);
         _given[slot] = default;
         _count--;
@@ -463,6 +475,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
             Write(_backend.AwakeSlots, awake: true);
         Write(_backend.AsleepSlots, awake: false);
         _ragdolls.Measure();
+        _joints.Measure(_space.SubstepDelta);
 
         // What the game writes from here on is newer than all of this, and the propagation knows which chunks have moving bodies.
         _world.BodiesMovedSince = _tick - 1;

@@ -53,5 +53,9 @@ internal sealed class EntityLights<TSource, TLight>
         _slots.TakeBack(_release);
     }
 
+    /// <summary>The light of <paramref name="entity"/>, or null.</summary>
+    public TLight? LightOf(World world, Entity entity) =>
+        world.TryGet<TSource>(entity, out var source) && _slots.IsOf(source.Slot, entity) ? _slots[source.Slot] : null;
+
     public void Clear() => _slots.Clear(_release);
 }

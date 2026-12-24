@@ -87,7 +87,7 @@ public sealed partial class PhysicsSpace3D
     internal static int NewExclusionGroup() => Interlocked.Increment(ref s_exclusionGroups);
 
     /// <summary>Joints in the space (created or waiting for their bodies).</summary>
-    public int JointCount => _joints.Count;
+    public int JointCount => _joints.Count + (Entities?.Joints.Count.All ?? 0);
 
     /// <summary>Joints that hold their bodies now.</summary>
     public int ActiveJointCount
@@ -98,12 +98,15 @@ public sealed partial class PhysicsSpace3D
             foreach (var joint in _joints)
                 if (joint.HasJoint)
                     n++;
-            return n;
+            return n + (Entities?.Joints.Count.Holding ?? 0);
         }
     }
 
     /// <summary>Joints that broke so far (the dev overlay shows the rate).</summary>
     public long BrokenJointTotal { get; private set; }
+
+    /// <summary>A joint of an entity broke.</summary>
+    internal void CountBrokenJoint() => BrokenJointTotal++;
 
     internal JointRecord3D AddJoint(Joint3D node)
     {
@@ -149,7 +152,7 @@ public sealed partial class PhysicsSpace3D
     /// <summary>Torque (N·m) the joint applied in the last substep.</summary>
     internal float GetJointTorque(JointRecord3D record) => record.HasJoint ? JoltBackend3D.GetJointLoad(record).AngularImpulse / SubstepDelta : 0f;
 
-    private float SubstepDelta => _delta / _substeps;
+    internal float SubstepDelta => _delta / _substeps;
 
     // A body changed between static, kinematic and dynamic: a joint with no dynamic body does nothing, so its
     // joints are re-created from their frames at the next flush (or wait until a body is dynamic again).
@@ -511,6 +514,8 @@ public sealed partial class PhysicsSpace3D
             var color = joint.Disabled ? InactiveJointColor : node.IsStretched(joint, frame.Origin, anchorB) ? StretchedJointColor : JointColor;
             node.DrawDebugShape(lines, frame, anchorB, node.GetDebugValue(joint), color);
         }
+
+        Entities?.Joints.DrawDebug(lines, JointColor);
     }
 
     /// <summary>The joint's frame on body A and its anchor on body B at the bodies' interpolated (rendered) poses.</summary>

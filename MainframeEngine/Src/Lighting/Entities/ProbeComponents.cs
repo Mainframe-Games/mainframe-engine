@@ -22,6 +22,9 @@ public struct ReflectionProbe()
     /// <inheritdoc cref="ReflectionProbe3D.Intensity"/>
     public float Intensity = 1f;
 
+    /// <summary>Captures again whenever the sun of the <see cref="DayCycle"/> has moved a step.</summary>
+    public bool FollowsSun;
+
     /// <summary>Captures finished (one is six faces over six frames).</summary>
     public int CaptureCount { readonly get; internal set; }
 
@@ -31,7 +34,7 @@ public struct ReflectionProbe()
     /// <summary>Captures the scene again; a capture that is being made ends first.</summary>
     public void Update() => Updating = true;
 
-    /// <summary>The settings of <paramref name="node"/>. An entity does not follow a <see cref="DayNightCycle"/>; call <see cref="Update"/>.</summary>
+    /// <summary>The settings of <paramref name="node"/>.</summary>
     /// <param name="node">The node.</param>
     public static ReflectionProbe From(ReflectionProbe3D node)
     {
@@ -42,6 +45,7 @@ public struct ReflectionProbe()
             BoxProjection = node.BoxProjection,
             BlendDistance = node.BlendDistance,
             Intensity = node.Intensity,
+            FollowsSun = node.UpdateMode == ReflectionProbeUpdateMode.SunStep,
         };
     }
 }

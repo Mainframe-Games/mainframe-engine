@@ -627,6 +627,26 @@ Baked audition uses without a scene tree.
 Like `AudioPlayer`, the node stops when it leaves the tree, follows its `ProcessMode` against `SceneTree.Paused` (the
 music clock stops while paused), and is silent in the editor's edit mode.
 
+### Music as an entity
+
+A `MusicPlayer` on an entity plays the same music ([ADR 0390](../../memory/decisions/0390-day-listener-and-music-of-entities.md)):
+
+```csharp
+world.Spawn(new MusicPlayer(ResourceHandle.Of(theme)) { StartSection = "explore" });
+
+[System(Schedule.Update)]
+static void Danger(Entity entity, in MusicPlayer player, ResMut<MusicPlayers> music, Res<Threat> threat) =>
+    music.Value.Of(entity)?.SetParameter("intensity", threat.Value.Level);
+
+[System(Schedule.Update)]
+static void OnBeat(EventReader<MusicEvent> events, ResMut<Hud> hud) { /* Kind is Section, Bar, Beat, Marker, Transition or Finished */ }
+```
+
+- **The component** has what a scene sets: the music, its section, bus and volume, and `Playing`, which is true from the constructor on. The `AudioServer` compares it once a frame with
+  what plays, so there is no system to add, and clears `Playing` when the music has ended.
+- **`MusicPlayers`**, a resource, has the `AdaptiveMusicInstance` of each: parameters, sections, stingers, the position and a `Stop` on a beat. It is null until the first frame.
+- The music stops with its entity, holds while the game is paused, and starts anew when `Music` is another one.
+
 ### Threading
 
 ![Transition timing: the game thread schedules ahead, the audio thread executes at the exact frame](../images/adaptive-music-transition-timing.svg)

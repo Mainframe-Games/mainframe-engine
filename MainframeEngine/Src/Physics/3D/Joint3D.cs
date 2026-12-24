@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -199,12 +200,11 @@ public abstract class Joint3D : Node3D
     }
 
     /// <summary>What the joint holds, limits and drives, for <see cref="JoltBackend3D"/>; every axis comes in free.</summary>
-    internal virtual void Describe(JointRecord3D record, ref JoltJointDesc joint)
-    {
-    }
+    internal void Describe(JointRecord3D record, ref JoltJointDesc joint) =>
+        BodyJoint3D.From(this).Describe(this is Generic6DofJoint3D axes ? JointAxes3D.From(axes) : default, record.AuthoredLength, ref joint);
 
     /// <summary>The angle (−π…π) about <paramref name="axis"/> of <paramref name="rotation"/>, whatever else it turns.</summary>
-    private protected static float AngleAbout(Quaternion rotation, Vector3 axis)
+    internal static float AngleAbout(Quaternion rotation, Vector3 axis)
     {
         var angle = 2f * MathF.Atan2(Vector3.Dot(new Vector3(rotation.X, rotation.Y, rotation.Z), axis), rotation.W);
         return angle > MathF.PI ? angle - MathF.Tau : angle < -MathF.PI ? angle + MathF.Tau : angle;
@@ -229,7 +229,7 @@ public abstract class Joint3D : Node3D
     }
 
     /// <summary>Small crosses at both anchors and the segment between them when they separate.</summary>
-    private protected static void DrawAnchors(DebugLines lines, in Transform3D frame, Vector3 anchorB, Vector4 color, float size = 0.06f)
+    internal static void DrawAnchors(DebugLines lines, in Transform3D frame, Vector3 anchorB, Vector4 color, float size = 0.06f)
     {
         var a = frame.Origin;
         lines.AddLine(a - Vector3.UnitX * size, a + Vector3.UnitX * size, color);

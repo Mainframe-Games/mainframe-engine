@@ -1,13 +1,8 @@
 using System.Numerics;
 using Box2D.NET;
-using static Box2D.NET.B2DistanceJoints;
-using static Box2D.NET.B2Joints;
-using static Box2D.NET.B2MathFunction;
-using static Box2D.NET.B2MotorJoints;
+using MainframeEngine.Ecs;
 using static Box2D.NET.B2PrismaticJoints;
 using static Box2D.NET.B2RevoluteJoints;
-using static Box2D.NET.B2WeldJoints;
-using static Box2D.NET.B2WheelJoints;
 
 namespace MainframeEngine;
 
@@ -182,17 +177,20 @@ public abstract class Joint2D : Node2D
 
     internal void EmitBroken() => Broken?.Invoke();
 
-    /// <summary>Creates the Box2D joint from the base definition (bodies, frames, tuning, thresholds already set).</summary>
-    internal abstract B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter);
+    /// <summary>Creates the Box2D joint; <paramref name="def"/> has the bodies and the frames.</summary>
+    internal B2JointId CreateJoint(B2WorldId world, in B2JointDef def, float pixelsPerMeter) =>
+        new JointMaker2D(pixelsPerMeter).Create(world, def, BodyJoint2D.From(this), Pull, 0f);
 
     /// <summary>Applies the properties Box2D can change in place.</summary>
-    internal virtual void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter)
+    internal void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter) =>
+        new JointMaker2D(pixelsPerMeter).Set(id, BodyJoint2D.From(this), Pull, record.FrameA, 0f);
+
+    private JointPull2D Pull => this switch
     {
-        b2Joint_SetCollideConnected(id, !DisableCollision);
-        b2Joint_SetConstraintTuning(id, ConstraintHertz, ConstraintDampingRatio);
-        b2Joint_SetForceThreshold(id, BreakForce > 0f ? BreakForce / pixelsPerMeter : float.MaxValue);
-        b2Joint_SetTorqueThreshold(id, BreakTorque > 0f ? BreakTorque / (pixelsPerMeter * pixelsPerMeter) : float.MaxValue);
-    }
+        MotorJoint2D motor => JointPull2D.From(motor),
+        WeldJoint2D weld => JointPull2D.From(weld),
+        _ => default,
+    };
 
     /// <summary>Where body B is anchored, given the joint's global pose (the joint's position unless a type says otherwise).</summary>
     internal virtual Vector2 GetAnchorB(in Transform2D pose) => pose.Origin;
@@ -320,38 +318,6 @@ public class PinJoint2D : Joint2D
         set => Live(ref field, value);
     } = 1_000_000f;
 
-    internal override B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter)
-    {
-        var def = b2DefaultRevoluteJointDef();
-        def.@base = baseDef;
-        def.enableLimit = AngularLimitEnabled;
-        def.lowerAngle = MathF.Min(AngularLimitLower, AngularLimitUpper);
-        def.upperAngle = MathF.Max(AngularLimitLower, AngularLimitUpper);
-        def.enableMotor = MotorEnabled;
-        def.motorSpeed = MotorTargetVelocity;
-        def.maxMotorTorque = MaxTorque(pixelsPerMeter);
-        def.enableSpring = SpringEnabled;
-        def.hertz = SpringHertz;
-        def.dampingRatio = SpringDampingRatio;
-        def.targetAngle = SpringTargetAngle;
-        return b2CreateRevoluteJoint(world, in def);
-    }
-
-    internal override void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter)
-    {
-        base.ApplyLive(id, record, pixelsPerMeter);
-        b2RevoluteJoint_EnableLimit(id, AngularLimitEnabled);
-        b2RevoluteJoint_SetLimits(id, MathF.Min(AngularLimitLower, AngularLimitUpper), MathF.Max(AngularLimitLower, AngularLimitUpper));
-        b2RevoluteJoint_EnableMotor(id, MotorEnabled);
-        b2RevoluteJoint_SetMotorSpeed(id, MotorTargetVelocity);
-        b2RevoluteJoint_SetMaxMotorTorque(id, MaxTorque(pixelsPerMeter));
-        b2RevoluteJoint_EnableSpring(id, SpringEnabled);
-        b2RevoluteJoint_SetSpringHertz(id, SpringHertz);
-        b2RevoluteJoint_SetSpringDampingRatio(id, SpringDampingRatio);
-        b2RevoluteJoint_SetTargetAngle(id, SpringTargetAngle);
-        b2Joint_WakeBodies(id);
-    }
-
     /// <summary>Pull the pin toward <see cref="SpringTargetAngle"/> (Box2D's revolute spring).</summary>
     [ExportGroup("Spring")]
     [Export]
@@ -387,8 +353,6 @@ public class PinJoint2D : Joint2D
 
     /// <summary>Body B's angle relative to A in radians, from the authored pose (0 when inactive).</summary>
     public float GetAngle() => Record is { HasJoint: true } r ? b2RevoluteJoint_GetAngle(r.Id) : 0f;
-
-    private float MaxTorque(float pixelsPerMeter) => MathF.Max(0f, MotorMaxTorque) / (pixelsPerMeter * pixelsPerMeter);
 
     internal override float GetDebugValue(B2JointId id, float pixelsPerMeter) => b2RevoluteJoint_GetAngle(id);
 
@@ -454,31 +418,6 @@ public class DampedSpringJoint2D : Joint2D
         get;
         set => Live(ref field, value);
     } = 0.1f;
-
-    private float Rest => RestLength > 0f ? MathF.Min(RestLength, Length) : Length;
-
-    internal override B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter)
-    {
-        var def = b2DefaultDistanceJointDef();
-        def.@base = baseDef;
-        def.length = Rest / pixelsPerMeter;
-        def.enableSpring = true;
-        def.hertz = SpringHertz;
-        def.dampingRatio = SpringDampingRatio;
-        def.enableLimit = true;
-        def.minLength = 0f;
-        def.maxLength = Length / pixelsPerMeter;
-        return b2CreateDistanceJoint(world, in def);
-    }
-
-    internal override void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter)
-    {
-        base.ApplyLive(id, record, pixelsPerMeter);
-        b2DistanceJoint_SetLength(id, Rest / pixelsPerMeter);
-        b2DistanceJoint_SetSpringHertz(id, SpringHertz);
-        b2DistanceJoint_SetSpringDampingRatio(id, SpringDampingRatio);
-        b2Joint_WakeBodies(id);
-    }
 
     internal override Vector2 GetAnchorB(in Transform2D pose) => pose * new Vector2(0f, Length);
 
@@ -578,39 +517,6 @@ public class SliderJoint2D : Joint2D
     /// <summary>B's translation along the axis in pixels, from the authored pose (0 when inactive).</summary>
     public float GetTranslation() => Record is { HasJoint: true } r ? b2PrismaticJoint_GetTranslation(r.Id) * r.Space.PixelsPerMeter : 0f;
 
-    internal override B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter)
-    {
-        var def = b2DefaultPrismaticJointDef();
-        def.@base = baseDef;
-        def.enableLimit = UseLimit;
-        def.lowerTranslation = MathF.Min(LowerTranslation, UpperTranslation) / pixelsPerMeter;
-        def.upperTranslation = MathF.Max(LowerTranslation, UpperTranslation) / pixelsPerMeter;
-        def.enableMotor = MotorEnabled;
-        def.motorSpeed = MotorTargetVelocity / pixelsPerMeter;
-        def.maxMotorForce = MotorMaxForce / pixelsPerMeter;
-        def.enableSpring = SpringEnabled;
-        def.hertz = SpringHertz;
-        def.dampingRatio = SpringDampingRatio;
-        def.targetTranslation = SpringTargetTranslation / pixelsPerMeter;
-        return b2CreatePrismaticJoint(world, in def);
-    }
-
-    internal override void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter)
-    {
-        base.ApplyLive(id, record, pixelsPerMeter);
-        b2PrismaticJoint_EnableLimit(id, UseLimit);
-        b2PrismaticJoint_SetLimits(id, MathF.Min(LowerTranslation, UpperTranslation) / pixelsPerMeter,
-            MathF.Max(LowerTranslation, UpperTranslation) / pixelsPerMeter);
-        b2PrismaticJoint_EnableMotor(id, MotorEnabled);
-        b2PrismaticJoint_SetMotorSpeed(id, MotorTargetVelocity / pixelsPerMeter);
-        b2PrismaticJoint_SetMaxMotorForce(id, MotorMaxForce / pixelsPerMeter);
-        b2PrismaticJoint_EnableSpring(id, SpringEnabled);
-        b2PrismaticJoint_SetSpringHertz(id, SpringHertz);
-        b2PrismaticJoint_SetSpringDampingRatio(id, SpringDampingRatio);
-        b2PrismaticJoint_SetTargetTranslation(id, SpringTargetTranslation / pixelsPerMeter);
-        b2Joint_WakeBodies(id);
-    }
-
     internal override bool IsStretched(float anchorDistance) => false;
 
     internal override float GetDebugValue(B2JointId id, float pixelsPerMeter) => b2PrismaticJoint_GetTranslation(id) * pixelsPerMeter;
@@ -644,21 +550,9 @@ public class GrooveJoint2D : Joint2D
         set => Reshape(ref field, MathF.Max(0f, value));
     } = 25f;
 
-    internal override float FrameAngle => MathF.PI / 2;
+    internal override float FrameAngle => JointMaker2D.FrameAngle(JointKind2D.Groove);
 
     internal override Vector2 GetAnchorB(in Transform2D pose) => pose * new Vector2(0f, MathF.Min(InitialOffset, Length));
-
-    internal override B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter)
-    {
-        // Frame B starts InitialOffset along the groove, so translations are absolute positions in it: 0…Length.
-        var def = b2DefaultWheelJointDef();
-        def.@base = baseDef;
-        def.enableSpring = false;
-        def.enableLimit = true;
-        def.lowerTranslation = 0f;
-        def.upperTranslation = Length / pixelsPerMeter;
-        return b2CreateWheelJoint(world, in def);
-    }
 
     internal override bool IsStretched(float anchorDistance) => anchorDistance > Length + 5f;
 
@@ -706,27 +600,6 @@ public class WeldJoint2D : Joint2D
         get;
         set => Live(ref field, MathF.Max(0f, value));
     } = 1f;
-
-    internal override B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter)
-    {
-        var def = b2DefaultWeldJointDef();
-        def.@base = baseDef;
-        def.linearHertz = LinearHertz;
-        def.angularHertz = AngularHertz;
-        def.linearDampingRatio = LinearDampingRatio;
-        def.angularDampingRatio = AngularDampingRatio;
-        return b2CreateWeldJoint(world, in def);
-    }
-
-    internal override void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter)
-    {
-        base.ApplyLive(id, record, pixelsPerMeter);
-        b2WeldJoint_SetLinearHertz(id, LinearHertz);
-        b2WeldJoint_SetAngularHertz(id, AngularHertz);
-        b2WeldJoint_SetLinearDampingRatio(id, LinearDampingRatio);
-        b2WeldJoint_SetAngularDampingRatio(id, AngularDampingRatio);
-        b2Joint_WakeBodies(id);
-    }
 
     internal override void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color)
     {
@@ -816,37 +689,6 @@ public class WheelJoint2D : Joint2D
         get;
         set => Live(ref field, MathF.Max(0f, value));
     } = 1_000_000f;
-
-    internal override B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter)
-    {
-        var def = b2DefaultWheelJointDef();
-        def.@base = baseDef;
-        def.enableSpring = SpringEnabled;
-        def.hertz = SpringHertz;
-        def.dampingRatio = SpringDampingRatio;
-        def.enableLimit = UseLimit;
-        def.lowerTranslation = MathF.Min(LowerTranslation, UpperTranslation) / pixelsPerMeter;
-        def.upperTranslation = MathF.Max(LowerTranslation, UpperTranslation) / pixelsPerMeter;
-        def.enableMotor = MotorEnabled;
-        def.motorSpeed = MotorTargetVelocity;
-        def.maxMotorTorque = MotorMaxTorque / (pixelsPerMeter * pixelsPerMeter);
-        return b2CreateWheelJoint(world, in def);
-    }
-
-    internal override void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter)
-    {
-        base.ApplyLive(id, record, pixelsPerMeter);
-        b2WheelJoint_EnableSpring(id, SpringEnabled);
-        b2WheelJoint_SetSpringHertz(id, SpringHertz);
-        b2WheelJoint_SetSpringDampingRatio(id, SpringDampingRatio);
-        b2WheelJoint_EnableLimit(id, UseLimit);
-        b2WheelJoint_SetLimits(id, MathF.Min(LowerTranslation, UpperTranslation) / pixelsPerMeter,
-            MathF.Max(LowerTranslation, UpperTranslation) / pixelsPerMeter);
-        b2WheelJoint_EnableMotor(id, MotorEnabled);
-        b2WheelJoint_SetMotorSpeed(id, MotorTargetVelocity);
-        b2WheelJoint_SetMaxMotorTorque(id, MotorMaxTorque / (pixelsPerMeter * pixelsPerMeter));
-        b2Joint_WakeBodies(id);
-    }
 
     internal override bool IsStretched(float anchorDistance) => false;
 
@@ -962,49 +804,6 @@ public class MotorJoint2D : Joint2D
     {
         get;
         set => Live(ref field, MathF.Max(0f, value));
-    }
-
-    internal override B2JointId CreateJoint(B2WorldId world, B2JointDef baseDef, float pixelsPerMeter)
-    {
-        var def = b2DefaultMotorJointDef();
-        def.@base = baseDef;
-        def.@base.localFrameA = TargetFrame(baseDef.localFrameA, pixelsPerMeter);
-        def.linearHertz = LinearHertz;
-        def.linearDampingRatio = LinearDampingRatio;
-        def.maxSpringForce = LinearHertz > 0f ? MaxSpringForce / pixelsPerMeter : 0f;
-        def.angularHertz = AngularHertz;
-        def.angularDampingRatio = AngularDampingRatio;
-        def.maxSpringTorque = AngularHertz > 0f ? MaxSpringTorque / (pixelsPerMeter * pixelsPerMeter) : 0f;
-        def.linearVelocity = new B2Vec2(LinearVelocity.X / pixelsPerMeter, LinearVelocity.Y / pixelsPerMeter);
-        def.angularVelocity = AngularVelocity;
-        def.maxVelocityForce = MaxVelocityForce / pixelsPerMeter;
-        def.maxVelocityTorque = MaxVelocityTorque / (pixelsPerMeter * pixelsPerMeter);
-        return b2CreateMotorJoint(world, in def);
-    }
-
-    internal override void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter)
-    {
-        base.ApplyLive(id, record, pixelsPerMeter);
-        var frame = TargetFrame(record.FrameA, pixelsPerMeter);
-        b2Joint_SetLocalFrameA(id, in frame);
-        b2MotorJoint_SetLinearHertz(id, LinearHertz);
-        b2MotorJoint_SetLinearDampingRatio(id, LinearDampingRatio);
-        b2MotorJoint_SetMaxSpringForce(id, LinearHertz > 0f ? MaxSpringForce / pixelsPerMeter : 0f);
-        b2MotorJoint_SetAngularHertz(id, AngularHertz);
-        b2MotorJoint_SetAngularDampingRatio(id, AngularDampingRatio);
-        b2MotorJoint_SetMaxSpringTorque(id, AngularHertz > 0f ? MaxSpringTorque / (pixelsPerMeter * pixelsPerMeter) : 0f);
-        b2MotorJoint_SetLinearVelocity(id, new B2Vec2(LinearVelocity.X / pixelsPerMeter, LinearVelocity.Y / pixelsPerMeter));
-        b2MotorJoint_SetAngularVelocity(id, AngularVelocity);
-        b2MotorJoint_SetMaxVelocityForce(id, MaxVelocityForce / pixelsPerMeter);
-        b2MotorJoint_SetMaxVelocityTorque(id, MaxVelocityTorque / (pixelsPerMeter * pixelsPerMeter));
-        b2Joint_WakeBodies(id);
-    }
-
-    // The authored frame on body A (metres) moved by the offsets: the frame Box2D pulls body B's frame onto.
-    private B2Transform TargetFrame(in B2Transform authored, float pixelsPerMeter)
-    {
-        var offset = new B2Transform(new B2Vec2(LinearOffset.X / pixelsPerMeter, LinearOffset.Y / pixelsPerMeter), b2MakeRot(AngularOffset));
-        return b2MulTransforms(in authored, in offset);
     }
 
     internal override Vector2 GetAnchorA(in Transform2D frame) => frame.TransformPoint(LinearOffset);

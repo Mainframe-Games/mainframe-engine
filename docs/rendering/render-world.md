@@ -63,8 +63,25 @@ world.Add(entity, new VisibilityRange(0f, 80f) { EndMargin = 5f });      // fade
   (reading as many nodes takes 14 ms there).
 - **Picking** returns it in `PickResult.Entity`.
 - **A mesh with a `Skinned`** follows [a skeleton](../animation/entities.md) and has a look of its own.
-- **Not yet:** multimeshes, sprites and labels, and the light probe baker does not see entities.
+- **Not yet:** the light probe baker does not see entities.
   A mesh that changes every frame has all entities compared again, about a millisecond for 100,000.
+
+### Multimeshes
+
+A `MultiMeshInstance` draws a [`MultiMesh`](materials-and-meshes.md#multimesh-adr-0151) where its entity is, as `MultiMeshInstance3D` does for a node
+([ADR 0368](../../memory/decisions/0368-multimeshes-of-entities.md)):
+
+```csharp
+var rubble = new MultiMesh { Mesh = stone, InstanceCount = 500 };
+rubble.SetTransforms(places);                                            // from the entity
+world.Spawn(new LocalTransform(quarry), new MultiMeshInstance(ResourceHandle.Of(rubble)), new VisibilityRange(0f, 120f));
+```
+
+- **For copies that nothing moves or asks one by one**, such as grass and rubble, or that [a compute pass places](../shaders/compute.md#gpu-instance-sources).
+  Things that live their own lives are an entity each with a `MeshInstance`: those are drawn together too, and culled one by one.
+- **It is culled as a whole**, has one level of detail and does not dither at the end of its `VisibilityRange`.
+- **Change the resource and it shows**: `SetInstanceTransform`, `VisibleInstanceCount` and the rest. Several entities may share one; each has a buffer of its own.
+- `EntityMultiMeshes` looks at all of them once a frame, and each view tests all. They have no rows in the `RenderWorld`.
 
 ## Areas
 

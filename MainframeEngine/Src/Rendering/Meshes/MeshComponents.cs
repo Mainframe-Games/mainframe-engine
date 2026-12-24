@@ -58,7 +58,64 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
 }
 
 /// <summary>
-/// The distances from the camera between which an entity's <see cref="MeshInstance"/> is drawn. Without one it is drawn at any.
+/// Draws a <see cref="MultiMesh"/> where an entity is: many copies of one mesh in one draw, as grass or rubble, which nothing moves or asks one by one. What
+/// <see cref="MultiMeshInstance3D"/> is for a node (docs/rendering/render-world.md#multimeshes). It is culled as a whole. For things that live their own lives, give each an
+/// entity with a <see cref="MeshInstance"/>, which are drawn together too.
+/// </summary>
+/// <param name="instances">The mesh and where its copies are, from the entity.</param>
+/// <param name="material">Replaces the material of every surface; <c>default</c> keeps each surface's own.</param>
+[Component]
+public struct MultiMeshInstance(ResourceHandle<MultiMesh> instances, ResourceHandle<Material> material = default)
+{
+    /// <summary>The mesh and where its copies are, from the entity. A change to the resource shows in the next frame.</summary>
+    public ResourceHandle<MultiMesh> Instances = instances;
+
+    /// <inheritdoc cref="GeometryInstance3D.MaterialOverride"/>
+    public ResourceHandle<Material> Material = material;
+
+    /// <inheritdoc cref="GeometryInstance3D.MaterialOverlay"/>
+    public ResourceHandle<Material> Overlay;
+
+    /// <inheritdoc cref="GeometryInstance3D.LodBias"/>
+    public float LodBias = 1f;
+
+    /// <summary>False hides it, its shadow too.</summary>
+    public bool Visible = true;
+
+    /// <summary>Whether it casts shadows.</summary>
+    public bool CastsShadows = true;
+
+    /// <inheritdoc cref="GeometryInstance3D.ShadowCasterLod"/>
+    public ShadowCasterLod ShadowCasterLod;
+
+    internal int Slot; // in EntityMultiMeshes, from 1
+
+    /// <summary>Nothing to draw yet.</summary>
+    public MultiMeshInstance()
+        : this(default(ResourceHandle<MultiMesh>))
+    {
+    }
+
+    /// <summary>What <paramref name="node"/> draws.</summary>
+    /// <param name="node">The node.</param>
+    /// <exception cref="ArgumentException">It has no multimesh.</exception>
+    public static MultiMeshInstance From(MultiMeshInstance3D node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return new MultiMeshInstance(ResourceHandle.Of(node.Multimesh ?? throw new ArgumentException("The node has no multimesh.", nameof(node))),
+            node.MaterialOverride is { } material ? ResourceHandle.Of(material) : default)
+        {
+            Overlay = node.MaterialOverlay is { } overlay ? ResourceHandle.Of(overlay) : default,
+            LodBias = node.LodBias,
+            Visible = node.Visible,
+            CastsShadows = node.CastShadows,
+            ShadowCasterLod = node.ShadowCasterLod,
+        };
+    }
+}
+
+/// <summary>
+/// The distances from the camera between which an entity's <see cref="MeshInstance"/> or <see cref="MultiMeshInstance"/> is drawn. Without one it is drawn at any. A multimesh does not dither.
 /// </summary>
 /// <param name="begin">Where it starts; 0 for no lower bound.</param>
 /// <param name="end">Where it ends; 0 for no upper bound.</param>

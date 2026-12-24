@@ -32,6 +32,32 @@ public sealed class PathFollowerTests
         return tree;
     }
 
+    [Fact]
+    public void OnTheFixedTickItGoesWhereAPhysicsFollowerGoes()
+    {
+        var tree = NewTree(out var scene);
+        var (rail, track) = (Rail(closed: false), Track());
+        var node = new PathFollow3D { Speed = 6f, ProcessCallback = PathProcessCallback.Physics };
+        var flat = new PathFollow2D { Speed = 90f, ProcessCallback = PathProcessCallback.Physics };
+        var path = new Path3D { Curve = rail };
+        path.AddChild(node);
+        scene.AddChild(path);
+        var path2D = new Path2D { Curve = track };
+        path2D.AddChild(flat);
+        scene.AddChild(path2D);
+        var entity = tree.World.Spawn(LocalTransform.Identity, new PathFollower3D(ResourceHandle.Of(rail), 6f) { FixedStep = true });
+        var entity2D = tree.World.Spawn(LocalTransform2D.Identity, new PathFollower2D(ResourceHandle.Of(track), 90f) { FixedStep = true });
+        for (var i = 0; i < 50; i++)
+        {
+            tree.Tick(new GameTime { DeltaTime = 1f / 144f, FrameCount = 1 }); // most frames have no step
+            Assert.Equal((node.Progress, node.Position), (tree.World.Read<PathFollower3D>(entity).Progress, tree.World.Read<LocalTransform>(entity).Translation));
+            Assert.Equal((flat.Progress, flat.Position), (tree.World.Read<PathFollower2D>(entity2D).Progress, tree.World.Read<LocalTransform2D>(entity2D).Translation));
+        }
+
+        Assert.Equal(20 * 6f / 60f, node.Progress, 0.11f);
+        tree.Shutdown();
+    }
+
     [Theory]
     [InlineData(PathRotationMode.None, true, false, 5f)]
     [InlineData(PathRotationMode.Y, false, true, 7f)]

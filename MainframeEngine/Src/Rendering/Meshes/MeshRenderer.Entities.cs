@@ -61,7 +61,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
     // As Sync for a node; false when there is nothing to draw.
     private bool Resolve(EntityLook look)
     {
-        var mesh = look.Mesh.Value;
+        var mesh = look.Source;
         if (!ReferenceEquals(mesh, look.ResolvedMesh))
             Release(look);
         if (mesh is null)
@@ -130,11 +130,39 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         if (look.Skin is { } skin)
             _skinner?.Release(skin);
         look.Skin = null;
+        if (look.GpuMulti is { } multi)
+            Release(multi);
+        look.GpuMulti = null;
         if (look.Gpu is { } gpu)
             ReleaseMesh(gpu);
         look.Gpu = null;
         look.ResolvedMesh = null;
         look.ResolvedGeneration = -1;
+    }
+
+    // The multimeshes of entities, for one view.
+    private void AddMultiMeshes(EntityMultiMeshes multis, in ViewPass pass)
+    {
+        var origin = pass.View.Origin;
+        foreach (var item in multis.Shown)
+        {
+            var look = item.Look!;
+            Stats.Instances++;
+            if (SyncMultiMesh(ref look.GpuMulti, look.Multi!, look.Gpu!, item.Model, item.ObjectId, origin) is not { } multi)
+                continue;
+            var bounds = multi.WorldBounds;
+            var inRange = GeometryInstance3D.IsInVisibilityRange(System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center), item.Range.Begin, item.Range.End);
+            PrepareMaterials(look.Materials, look.Extras, CurrentFrame);
+            var drawn = new InstanceLook
+            {
+                Place = -1,
+                ObjectId = item.ObjectId,
+                Materials = look.Materials,
+                Extras = look.Extras,
+                CasterPasses = pass.Lens.CollectCasters && item.Given.CastsShadows ? CasterPasses(item.Given.ShadowCasterLod, inRange) : (byte)0,
+            };
+            AddInstance(pass, drawn, look.Gpu!, item.Model, bounds, multi, IsMirrored(item.Model), inRange, new System.Numerics.Vector2(1f, 0f), LodSelection.MaxScale(item.Model), item.Given.LodBias);
+        }
     }
 
     // An entity's instance that is not in a batch: a blended material, or one that fades. colourOnly: its shadow is in one.

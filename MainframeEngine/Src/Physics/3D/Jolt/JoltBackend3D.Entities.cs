@@ -138,6 +138,16 @@ internal sealed partial class JoltBackend3D
         _states[slot].Layer = layer;
     }
 
+    /// <summary>The bodies that the one in <paramref name="slot"/> passes through, by their slots, instead of those before. Tell the others the same.</summary>
+    public void SetExcluded(int slot, ReadOnlySpan<int> others)
+    {
+        if (_ids.Length < others.Length)
+            _ids = new uint[others.Length * 2];
+        for (var i = 0; i < others.Length; i++)
+            _ids[i] = _bodies[others[i]];
+        _world.SetExcluded(_bodies[slot], _ids.AsSpan(0, others.Length));
+    }
+
     public void SetProperties(int slot, in Body3D body, float delta) => _world.Set(_bodies[slot], new JoltBodySettings
     {
         Flags = FlagsOf(body),

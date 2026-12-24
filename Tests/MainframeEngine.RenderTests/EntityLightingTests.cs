@@ -32,6 +32,8 @@ public class EntityLightingTests
     [InlineData("spine-billboard", 10)] // one of them mirrored
     [InlineData("label3d-layout", 6)]
     [InlineData("label3d-exposure", 6)]
+    [InlineData("multimesh", 3)]
+    [InlineData("multimesh-motion", 20)]
     public void EntitiesLookLikeTheNodes(string scene, int frame, int allowed = 0)
     {
         var nodes = Render(scene, frame, []);
@@ -53,6 +55,7 @@ public class EntityLightingTests
     [InlineData("volumetric-fog", 10)]
     [InlineData("post-dof", 6)]
     [InlineData("label3d-exposure", 6)]
+    [InlineData("multimesh", 3)]
     [InlineData("spine-shadow-spot", 10, AlphaTestedShadow)]
     [InlineData("ui-markers", 20)]
     public void AConvertedSceneLooksTheSame(string scene, int frame, int allowed = 0)
@@ -92,9 +95,22 @@ public class EntityLightingTests
         Assert.True(result.SizeMatches && result.DifferingPixels == 0, $"{result.DifferingPixels} pixels differ from the nodes'");
     }
 
+    /// <summary>Copies that a compute pass places and counts, and the motion vectors of moved ones, which TAA follows. TAA grows the rounding of the camera's rotation to 15 pixels of the floor, the same in every scene.</summary>
+    [Theory]
+    [InlineData("multimesh-motion", 20, "--count", "1", "--prepass", "--aa", "taa")]
+    [InlineData("gpu-instances", 20, "--count", "1", "--prepass", "--aa", "taa")]
+    public void MultiMeshesMoveAsTheNodes(string scene, int frame, params string[] arguments)
+    {
+        var nodes = Render(scene, frame, [], arguments);
+        var entities = Render(scene, frame, new Dictionary<string, string> { ["RENDER_ENTITIES"] = "1" }, arguments);
+        var result = ImageComparison.Compare(nodes, entities, channelTolerance: 1);
+        Assert.True(result.SizeMatches && result.DifferingPixels <= 20, $"{scene}: {result.DifferingPixels} pixels differ from the nodes'");
+    }
+
     [Theory]
     [InlineData("lit-shapes", 60)]
     [InlineData("spine-billboard", 90)]
+    [InlineData("multimesh", 60)]
     [InlineData("skinned-crowd", 90, "--prepass", "--aa", "taa")]
     public void MovingMeshesAllocateNothingPerFrame(string scene, int warmup, params string[] arguments)
     {

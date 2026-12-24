@@ -14,6 +14,12 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     public readonly ResourceHandle<Material> Material = material;
     public readonly ResourceHandle<Material> Overlay = overlay;
 
+    /// <summary>The instances of a <see cref="MultiMeshInstance"/>, which has a look of its own.</summary>
+    public MultiMesh? Multi;
+
+    /// <summary>What is drawn.</summary>
+    public Mesh? Source => Multi is { } multi ? multi.Mesh : Mesh.Value;
+
     /// <summary>Entities that have it.</summary>
     public int Users;
 
@@ -41,6 +47,7 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     public RenderSet? MirroredSet;
     public SkinnedMeshGpu? Skin;
     public SkinState? Pose;
+    public MultiMeshGpu? GpuMulti;
 }
 
 /// <summary>What <see cref="EntityMeshes"/> needs of the renderer.</summary>
@@ -77,6 +84,7 @@ internal sealed class EntityMeshes : IJobChunk
 
     private readonly World _world;
     private readonly Query _query;
+    private readonly EntityMultiMeshes _multis;
     private readonly Dictionary<(ResourceHandle<Mesh> Mesh, ResourceHandle<Material> Material, ResourceHandle<Material> Overlay, Entity Owner), EntityLook> _looks = [];
     private readonly List<EntityLook> _unused = [];
     private readonly Stack<int> _free = new();
@@ -128,6 +136,7 @@ internal sealed class EntityMeshes : IJobChunk
     {
         _world = world;
         _query = world.Query<MeshInstance, LocalTransform>();
+        _multis = new EntityMultiMeshes(world);
         world.AdvanceChangeTick(); // the tick before the first run is one that something can be newer than
     }
 
@@ -139,13 +148,16 @@ internal sealed class EntityMeshes : IJobChunk
     {
         get
         {
-            if (_count > 0)
+            if (_count > 0 || _multis.Any)
                 return true;
             foreach (var chunk in _query)
                 return chunk.Count > 0;
             return false;
         }
     }
+
+    /// <summary>The <see cref="MultiMeshInstance"/>s, which every view draws apart.</summary>
+    public EntityMultiMeshes Multis => _multis;
 
     /// <summary>Has <paramref name="world3D"/> draw the entities.</summary>
     public void ShowIn(World3D world3D)
@@ -173,6 +185,7 @@ internal sealed class EntityMeshes : IJobChunk
             (_renderer, _render) = (renderer, render);
         }
 
+        _multis.Extract(renderer, origin);
         (_frame, _moves) = (frame, moves);
         var all = origin != _origin;
         _origin = origin;
@@ -330,6 +343,7 @@ internal sealed class EntityMeshes : IJobChunk
 
     private void TakeAll()
     {
+        _multis.Clear(_renderer);
         for (var slot = 0; slot < _slotCount; slot++)
             if (_rows[slot].Owner != Entity.Null)
                 Remove(slot);
