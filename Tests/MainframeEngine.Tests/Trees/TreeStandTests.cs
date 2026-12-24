@@ -46,9 +46,9 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void ChunksFloorNegativeCoordinates()
     {
-        Assert.Equal(new Vector2I(0, 0), TreeScatter.ChunkOf(new Vector3(0.1f, 5, 15.9f), 16f));
-        Assert.Equal(new Vector2I(-1, -1), TreeScatter.ChunkOf(new Vector3(-0.1f, 0, -16f), 16f));
-        Assert.Equal(new Vector2I(-2, 1), TreeScatter.ChunkOf(new Vector3(-16.01f, 0, 16f), 16f));
+        Assert.Equal(new Vector2I(0, 0), TreePlacements.ChunkOf(new Vector3(0.1f, 5, 15.9f), 16f));
+        Assert.Equal(new Vector2I(-1, -1), TreePlacements.ChunkOf(new Vector3(-0.1f, 0, -16f), 16f));
+        Assert.Equal(new Vector2I(-2, 1), TreePlacements.ChunkOf(new Vector3(-16.01f, 0, 16f), 16f));
     }
 
     [Fact]
@@ -58,13 +58,13 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
         for (var i = 0; i < 300; i++)
         {
             var p = new Vector3(i * 1.37f - 200f, 0, i * 0.91f);
-            var v = TreeScatter.VariantOf(p, 3);
-            Assert.Equal(v, TreeScatter.VariantOf(p, 3));
+            var v = TreePlacements.VariantOf(p, 3);
+            Assert.Equal(v, TreePlacements.VariantOf(p, 3));
             counts[v]++;
         }
 
         Assert.All(counts, c => Assert.InRange(c, 60, 140));
-        Assert.Equal(0, TreeScatter.VariantOf(Vector3.One, 1));
+        Assert.Equal(0, TreePlacements.VariantOf(Vector3.One, 1));
     }
 
     [Fact]
@@ -82,8 +82,8 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
 
         // Expected buckets from the placements themselves.
         var expected = placements
-            .GroupBy(p => (TreeScatter.ChunkOf(p.Position, 16f), p.Species,
-                TreeScatter.VariantOf(p.Position, species[p.Species].VariantCount)))
+            .GroupBy(p => (TreePlacements.ChunkOf(p.Position, 16f), p.Species,
+                TreePlacements.VariantOf(p.Position, species[p.Species].VariantCount)))
             .ToDictionary(g => g.Key, g => g.ToArray());
         Assert.Equal(expected.Count * 3, batches.Count);
 
@@ -109,7 +109,7 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
             {
                 var transform = levels[0].Trees.GetInstanceTransform(i);
                 Assert.Equal(trees[i].Position, transform.Origin);
-                Assert.Equal(group.Key.Chunk, TreeScatter.ChunkOf(transform.Origin, 16f));
+                Assert.Equal(group.Key.Chunk, TreePlacements.ChunkOf(transform.Origin, 16f));
                 Assert.Equal(trees[i].Scale, transform.Basis.GetScale().Y, 1e-4f);
             }
         }
@@ -218,7 +218,7 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
         var ray = (From: first.Position + new Vector3(-6, 1, 0), To: first.Position + new Vector3(2, 1, 0));
         Assert.True(_h.Query.RayCast(ray.From, ray.To, out var hit));
         var species = World.Read<Forest>(forest).Trees.Value!.Species[first.Species];
-        var radius = species.GetVariant(TreeScatter.VariantOf(first.Position, species.VariantCount))!.TrunkRadius;
+        var radius = species.GetVariant(TreePlacements.VariantOf(first.Position, species.VariantCount))!.TrunkRadius;
         Assert.Equal(first.Position.X - radius * first.Scale, hit.Position.X, 0.05f);
 
         World.Get<Forest>(forest).Collision = false;

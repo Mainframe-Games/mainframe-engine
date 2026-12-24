@@ -4,8 +4,8 @@ using DrawingColor = System.Drawing.Color;
 namespace MainframeEngine;
 
 /// <summary>
-/// The built-in materials of generated trees (ADR 0158), shared by every <see cref="Tree3D"/> and
-/// <see cref="TreeScatter"/> with the same look, so equal trees batch into instanced draws:
+/// The built-in materials of generated trees (ADR 0158), shared by every <see cref="Ecs.TreeInstance"/> and
+/// <see cref="Ecs.Forest"/> with the same look, so equal trees batch into instanced draws:
 /// <list type="bullet">
 /// <item><b>Realistic bark:</b> a <see cref="FoliageMaterial3D"/> in <see cref="ShadingMode.Pbr"/>, opaque, back faces
 /// culled, with the ambientCG set named by <see cref="TreeOptions.BarkTexture"/> (<c>_Color</c>, <c>_NormalGL</c>, and

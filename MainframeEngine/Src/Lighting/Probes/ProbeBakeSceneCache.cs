@@ -6,37 +6,29 @@ namespace MainframeEngine;
 
 internal sealed partial class ProbeBakeSceneBuilder
 {
-    /// <summary>What an input was read from: a node, or an entity of the world beside the tree.</summary>
-    internal readonly record struct Source(Node? Node, Entity Entity)
-    {
-        public static implicit operator Source(Node node) => new(node, default);
-
-        public static implicit operator Source(Entity entity) => new(null, entity);
-    }
-
     /// <summary>
     /// What the re-bakes of one volume keep between captures (#485), so a re-bake costs about what changed, not the scene:
     /// <list type="bullet">
     /// <item>the terrain's copies and proxy (<see cref="Terrain"/>);</item>
-    /// <item>one <see cref="Captured"/> input per node or entity (its instances' world transforms), read again only when the
-    /// node's stamp moved: its mesh, material, transform or visibility, a multimesh's <see cref="MultiMesh.Version"/>, a
-    /// scatter's placements or species;</item>
+    /// <item>one <see cref="Captured"/> input per entity (its instances' world transforms), read again only when the
+    /// entity's stamp moved: its mesh, material, transform or visibility, a multimesh's <see cref="MultiMesh.Version"/>, a
+    /// forest's placements or species;</item>
     /// <item>the proxies (mesh triangles and BVHs, tree capsules and leaf grids), rebuilt when the
     /// <see cref="Mesh.Version"/> or a <see cref="Material.Version"/> they were built from moved;</item>
     /// <item>the textures' mean colours (decoded once per texture object);</item>
     /// <item>the last scene: returned as it is when nothing changed, and its branch BVH kept while no tree changed.</item>
     /// </list>
-    /// The capture still visits every node (a type test and a stamp compare each). A scene built with a cache hashes
-    /// nothing: a re-bake keeps the bake's hash. One capture and one build at a time, never together: the nodes'
+    /// The capture still visits every entity (a stamp compare each). A scene built with a cache hashes
+    /// nothing: a re-bake keeps the bake's hash. One capture and one build at a time, never together: the entities'
     /// inputs and the stamps belong to the main thread, the proxies and the scene to the task that builds; a
     /// <see cref="Captured"/> is immutable once made.
     /// </summary>
     internal sealed class SceneCache
     {
-        private readonly Dictionary<Source, Captured> _nodes = [];
+        private readonly Dictionary<Entity, Captured> _inputs = [];
         private readonly Dictionary<(Mesh, Material?), MeshKey> _meshKeys = [];
         private readonly Dictionary<(TreeMesh, Material?, Material?), TreeKey> _treeKeys = [];
-        private int _capture, _nodesSeen, _meshKeysSeen, _treeKeysSeen;
+        private int _capture, _inputsSeen, _meshKeysSeen, _treeKeysSeen;
 
         // The build task's.
         private readonly Dictionary<Texture2D, Vector4> _textureMeans = new(ReferenceEqualityComparer.Instance);
@@ -48,14 +40,14 @@ internal sealed partial class ProbeBakeSceneBuilder
 
         public TerrainCache Terrain { get; } = new();
 
-        /// <summary>Nodes whose inputs the last capture read again (0 in an unchanged scene).</summary>
-        public int NodesRead { get; private set; }
+        /// <summary>Entities whose inputs the last capture read again (0 in an unchanged scene).</summary>
+        public int InputsRead { get; private set; }
 
         /// <summary>Instances (transforms) the last capture read again.</summary>
         public int InstancesRead { get; private set; }
 
-        /// <summary>Nodes the last capture kept an input for.</summary>
-        public int NodeCount => _nodes.Count;
+        /// <summary>Entities the last capture kept an input for.</summary>
+        public int InputCount => _inputs.Count;
 
         /// <summary>Mesh proxies, tree proxies, scenes and branch BVHs built so far (tests).</summary>
         public int MeshBuilds, TreeBuilds, SceneBuilds, BranchBuilds;
@@ -65,17 +57,17 @@ internal sealed partial class ProbeBakeSceneBuilder
         public List<Captured> Begin()
         {
             _capture++;
-            (_nodesSeen, _meshKeysSeen, _treeKeysSeen, NodesRead, InstancesRead) = (0, 0, 0, 0, 0);
-            return new List<Captured>(_nodes.Count);
+            (_inputsSeen, _meshKeysSeen, _treeKeysSeen, InputsRead, InstancesRead) = (0, 0, 0, 0, 0);
+            return new List<Captured>(_inputs.Count);
         }
 
-        // Drops what this capture did not meet: nodes removed, hidden or no longer static, and their proxies.
+        // Drops what this capture did not meet: entities removed, hidden or no longer static, and their proxies.
         public void End()
         {
-            if (_nodes.Count > _nodesSeen)
-                foreach (var (node, item) in _nodes)
+            if (_inputs.Count > _inputsSeen)
+                foreach (var (entity, item) in _inputs)
                     if (item.SeenAt != _capture)
-                        _nodes.Remove(node);
+                        _inputs.Remove(entity);
             if (_meshKeys.Count > _meshKeysSeen)
                 foreach (var (id, key) in _meshKeys)
                     if (key.CheckedAt != _capture)
@@ -89,14 +81,14 @@ internal sealed partial class ProbeBakeSceneBuilder
         private Captured Seen(Captured item)
         {
             item.SeenAt = _capture;
-            _nodesSeen++;
+            _inputsSeen++;
             return item;
         }
 
-        private Captured Read(Source node, Captured item, int instances)
+        private Captured Read(Entity entity, Captured item, int instances)
         {
-            _nodes[node] = item;
-            NodesRead++;
+            _inputs[entity] = item;
+            InputsRead++;
             InstancesRead += instances;
             return Seen(item);
         }
@@ -134,9 +126,9 @@ internal sealed partial class ProbeBakeSceneBuilder
         }
 
         /// <summary>A mesh instance's input (<paramref name="multimesh"/>: every drawn instance of it).</summary>
-        public Captured Meshes(Source node, Mesh mesh, Material? materialOverride, in Transform3D global, MultiMesh? multimesh)
+        public Captured Meshes(Entity entity, Mesh mesh, Material? materialOverride, in Transform3D global, MultiMesh? multimesh)
         {
-            var kept = _nodes.GetValueOrDefault(node) as CapturedMeshes;
+            var kept = _inputs.GetValueOrDefault(entity) as CapturedMeshes;
             var key = kept is not null && ReferenceEquals(kept.Key.Mesh, mesh) && ReferenceEquals(kept.Key.Override, materialOverride) ? kept.Key : null;
             if (key is null && !_meshKeys.TryGetValue((mesh, materialOverride), out key))
                 _meshKeys.Add((mesh, materialOverride), key = new MeshKey(mesh, materialOverride));
@@ -158,24 +150,24 @@ internal sealed partial class ProbeBakeSceneBuilder
                     world[i] = global * multimesh.GetInstanceTransform(i);
             }
 
-            return Read(node, new CapturedMeshes(key, content, global, multimesh, version, world), world.Length);
+            return Read(entity, new CapturedMeshes(key, content, global, multimesh, version, world), world.Length);
         }
 
         /// <summary>One tree's input.</summary>
-        public Captured Tree(Source tree, TreeMesh mesh, Material? bark, Material? leaves, in Transform3D global)
+        public Captured Tree(Entity tree, TreeMesh mesh, Material? bark, Material? leaves, in Transform3D global)
         {
             var key = KeyOf(mesh, bark, leaves);
             var content = Check(key);
-            if (_nodes.GetValueOrDefault(tree) is CapturedTrees { Placements: null } kept && ReferenceEquals(kept.Slots[0].Key, key) &&
+            if (_inputs.GetValueOrDefault(tree) is CapturedTrees { Placements: null } kept && ReferenceEquals(kept.Slots[0].Key, key) &&
                 kept.Slots[0].Content == content && kept.Global == global)
                 return Seen(kept);
             return Read(tree, new CapturedTrees(null, [], global, [new TreeSlot(0, 0, 0, key, content)], [0], [global]), 1);
         }
 
         /// <summary>The input of many trees: every placement's variant and world transform, as <see cref="AddScatter"/> adds them.</summary>
-        public Captured Scatter(Source scatter, TreeSpecies[] species, float[] data, in Transform3D global, TreeGenerator generator)
+        public Captured Scatter(Entity scatter, TreeSpecies[] species, float[] data, in Transform3D global, TreeGenerator generator)
         {
-            if (_nodes.GetValueOrDefault(scatter) is CapturedTrees kept && ReferenceEquals(kept.Placements, data) &&
+            if (_inputs.GetValueOrDefault(scatter) is CapturedTrees kept && ReferenceEquals(kept.Placements, data) &&
                 kept.Species.AsSpan().SequenceEqual(species) && kept.Global == global)
             {
                 // The variants and materials the placements resolved to: the species are plain objects, so ask again.
@@ -191,7 +183,7 @@ internal sealed partial class ProbeBakeSceneBuilder
                     return Seen(kept);
             }
 
-            var count = data.Length / TreeScatter.PlacementStride;
+            var count = data.Length / TreePlacements.Stride;
             var slotOf = new int[species.Length][]; // per species and variant: its slot + 1
             var slots = new List<TreeSlot>();
             var kindOf = new int[count];
@@ -199,11 +191,11 @@ internal sealed partial class ProbeBakeSceneBuilder
             var n = 0;
             for (var i = 0; i < count; i++)
             {
-                var p = TreeScatter.PlacementAt(data, i);
+                var p = TreePlacements.PlacementAt(data, i);
                 if ((uint)p.Species >= (uint)species.Length || species[p.Species] is not { } s)
                     continue;
                 var variants = slotOf[p.Species] ??= new int[s.VariantCount];
-                var v = TreeScatter.VariantOf(p.Position, variants.Length);
+                var v = TreePlacements.VariantOf(p.Position, variants.Length);
                 if (variants[v] == 0)
                 {
                     var key = KeyOf(s, v, generator);
@@ -263,10 +255,10 @@ internal sealed partial class ProbeBakeSceneBuilder
         }
     }
 
-    /// <summary>One node's input, kept by a <see cref="SceneCache"/> while the node is unchanged. Immutable but for the main thread's mark.</summary>
+    /// <summary>One entity's input, kept by a <see cref="SceneCache"/> while the entity is unchanged. Immutable but for the main thread's mark.</summary>
     internal abstract class Captured
     {
-        public int SeenAt; // main thread: the capture that last met the node
+        public int SeenAt; // main thread: the capture that last met the entity
 
         public abstract void Replay(ProbeBakeSceneBuilder builder);
     }
@@ -291,7 +283,7 @@ internal sealed partial class ProbeBakeSceneBuilder
 
     private sealed class CapturedTrees(float[]? placements, TreeSpecies?[] species, Transform3D global, TreeSlot[] slots, int[] slotOf, Transform3D[] world) : Captured
     {
-        public float[]? Placements => placements; // null: a Tree3D
+        public float[]? Placements => placements; // null: one tree
         public TreeSpecies?[] Species => species; // a copy: the scatter's array can be edited in place
         public Transform3D Global => global;
         public TreeSlot[] Slots => slots;

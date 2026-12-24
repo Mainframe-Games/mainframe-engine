@@ -72,10 +72,10 @@ public sealed class EntityTreeTests : IDisposable
     [Fact]
     public void TreesOfAPresetShareTheirMeshes()
     {
-        var node = _h.Add(new Tree3D { Preset = "Bush 2", Style = TreeStyle.LowPoly, Seed = 7 });
-        var entity = World.Spawn(new LocalTransform(Vector3.Zero), TreeInstance.From(node));
+        Entity Spawn() => World.Spawn(new LocalTransform(Vector3.Zero), new TreeInstance(ResourceHandle.Of(new TreeSpecies { Preset = "Bush 2", Style = TreeStyle.LowPoly, Seeds = [7] })));
+        var (one, other) = (Spawn(), Spawn());
         _h.Run(1);
-        Assert.Same(node.Mesh!.Lods[0], World.Read<MeshInstance>(World.TreeInstances.Of(entity)[0]).Mesh.Value);
+        Assert.Same(World.Read<MeshInstance>(World.TreeInstances.Of(one)[0]).Mesh.Value, World.Read<MeshInstance>(World.TreeInstances.Of(other)[0]).Mesh.Value);
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class EntityTreeTests : IDisposable
         // The trunk of the second tree is twice as thick, and moved with the forest.
         Assert.True(_h.Query.RayCast(new Vector3(108, 1, 10), new Vector3(108, 1, -10), out var hit));
         Assert.Contains(hit.Entity, trunks);
-        var radius = stand.Batches[0].Lod == 0 ? Aspen().GetVariant(TreeScatter.VariantOf(new Vector3(8, 0, 2), 2))!.TrunkRadius : 0f;
+        var radius = stand.Batches[0].Lod == 0 ? Aspen().GetVariant(TreePlacements.VariantOf(new Vector3(8, 0, 2), 2))!.TrunkRadius : 0f;
         Assert.Equal(2f + 2f * radius, hit.Position.Z, 2);
 
         // A distance is only a number; a new place for the trees builds it again.
@@ -116,15 +116,13 @@ public sealed class EntityTreeTests : IDisposable
     [Fact]
     public void AForestKeepsWhatALoadingThreadHasBuilt()
     {
-        var root = new Node3D { Name = "Level" };
-        var scatter = new TreeScatter { Name = "Wood", Species = [Bush()], Lod1Distance = 20f, ShadowMaxLod = 2 };
-        scatter.SetPlacements([new TreePlacement(new Vector3(1, 0, 1), 0.5f, 1.5f, 0)]);
-        root.AddChild(scatter);
-        root.AddChild(new Tree3D { Name = "Lone", Preset = "Bush 1", Seed = 4, Style = TreeStyle.LowPoly, CastShadows = false });
-        var converted = NodeTwins.Convert(root, out var problems)!;
-        Assert.Empty(problems);
+        using var level = new World();
+        var trees = new TreePlacements([Bush()], [new TreePlacement(new Vector3(1, 0, 1), 0.5f, 1.5f, 0)]);
+        var wood = level.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees)) { Lod1Distance = 20f, ShadowMaxLod = 2 });
+        var lonely = new TreeSpecies { Preset = "Bush 1", Seeds = [4], Style = TreeStyle.LowPoly };
+        var alone = level.Spawn(new LocalTransform(Vector3.Zero), new TreeInstance(ResourceHandle.Of(lonely)) { CastsShadows = false });
 
-        var scene = EntityScene.Parse(converted.ToJson(), "Level");
+        var scene = EntityScene.Parse(EntityScene.FromWorld(level, new Dictionary<string, Entity> { ["Wood"] = wood, ["Lone"] = alone }).ToJson(), "Level");
         TreeInstances.Prepare(scene.Prefab, TestContext.Current.CancellationToken);
         Forests.Prepare(scene.Prefab, TestContext.Current.CancellationToken);
         var there = scene.Spawn(World);

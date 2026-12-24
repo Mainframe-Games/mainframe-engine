@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>
 /// A 3D cubic Bézier path (a subset of Godot's <c>Curve3D</c>): points with <c>in</c>/<c>out</c> control offsets and a
 /// tilt, plus two per-point values Godot does not have, <see cref="GetPointWidth">width</see> (default 1 m) and
-/// <see cref="GetPointDepth">depth</see> (default 0 m), used by <see cref="River3D"/>. The curve is baked into points at
+/// <see cref="GetPointDepth">depth</see> (default 0 m), used by <see cref="Ecs.River"/>. The curve is baked into points at
 /// equal arc length (<see cref="BakeInterval"/>) for sampling by distance (<see cref="SampleBaked"/>) and closest-point
 /// queries (<see cref="GetClosestOffset"/>). A <see cref="Closed"/> curve adds the segment from the last point back to
 /// the first; the bake also keeps a unit tangent per baked point and, with <see cref="UpVectorEnabled"/>, a

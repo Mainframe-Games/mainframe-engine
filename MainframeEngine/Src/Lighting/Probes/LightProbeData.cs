@@ -4,14 +4,14 @@ using System.Runtime.InteropServices;
 
 namespace MainframeEngine;
 
-/// <summary>How a <see cref="LightProbeVolume"/> places its probes.</summary>
+/// <summary>How a <see cref="Ecs.LightProbeBake"/> places its probes.</summary>
 public enum ProbeLayout : byte
 {
     /// <summary>A regular grid over the volume's box (interiors, prop scenes).</summary>
     Box,
 
     /// <summary>
-    /// An XZ grid over the terrain with <see cref="LightProbeVolume.LayerHeights"/> above the ground under each column,
+    /// An XZ grid over the terrain with <see cref="LightProbeBakeSettings.LayerHeights"/> above the ground under each column,
     /// denser near the ground where the receivers are (the Forest).
     /// </summary>
     TerrainFollowing,
@@ -79,7 +79,7 @@ public readonly record struct ProbeGrid(ProbeLayout Layout, Vector3 Origin, Vect
 }
 
 /// <summary>
-/// A baked <see cref="LightProbeVolume"/> (ADR 0170): per probe, the sky's visibility (SH L1: 4 numbers) and the bounce
+/// The bake of an <see cref="Ecs.LightProbeBake"/> (ADR 0170): per probe, the sky's visibility (SH L1: 4 numbers) and the bounce
 /// light reaching it (SH L1 RGB: 12 numbers), plus the ground height under each column of a terrain-following grid. The
 /// <c>.mfres</c> holds the grid and the bake's inputs hash (<see cref="BakeHash"/>); the coefficients live in a binary
 /// <c>.mfprobes</c> file next to it (<see cref="DataFile"/>, half floats, in LFS), read on first use. A bake made in code

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// A river ribbon's vertex streams, as <see cref="River3D"/> generates them. Every array has one entry per vertex
+/// A river ribbon's vertex streams, as <see cref="Ecs.River"/> generates them. Every array has one entry per vertex
 /// (<see cref="Indices"/>: three per triangle, counter-clockwise seen from above).
 /// </summary>
 /// <param name="Positions">River-local positions at the (downhill-clamped) surface height.</param>
@@ -62,7 +62,7 @@ internal record struct RiverSettings
 }
 
 /// <summary>
-/// Generates a <see cref="River3D"/>'s ribbon and its query data from a <see cref="Curve3D"/> (plain C#, no GPU):
+/// Generates a <see cref="Ecs.River"/>'s ribbon and its query data from a <see cref="Curve3D"/> (plain C#, no GPU):
 /// cross-sections every <c>SectionLength</c> of arc length at the downhill-clamped surface height, flow speed from the
 /// slope (<c>MinSpeed + SpeedPerSqrtSlope × √slope</c>, Manning-like), and a uniform grid of section segments for
 /// <see cref="TrySample"/>. Arrays are reused while the section count stays the same.

@@ -222,7 +222,7 @@ bed's). Spine and the overloads without `ssao` are unchanged.
 
 ### Light probes
 
-`LightProbeVolume` ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md), G8e.1; Unreal's volumetric lightmap
+`LightProbes` ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md), G8e.1; Unreal's volumetric lightmap
 plus sky light occlusion) is baked global illumination for a region: a grid of probes, each storing how much of the sky
 it sees in every direction and the light bounced to it. Every lit surface in the world samples it, so the shade under a
 canopy loses most of the sky and takes the colour of what surrounds it, and reflections there are occluded too. Code in
@@ -230,10 +230,13 @@ canopy loses most of the sky and takes the colour of what surrounds it, and refl
 
 | Type | What |
 |---|---|
-| `LightProbeVolume` (node, `[Tool]`) | `Size` (32 × 16 × 32 m, centred on the node, axis-aligned), `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `GroundHeight` (code only: `(x, z) → y`, wins over a terrain), `Terrain` (empty: the first `Terrain3D`), `RaysPerProbe` (256), `Bounces` (3), `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without a volume), `OcclusionTint` (white), `Data`, `BakeWhenStale` (false), `Relight` (false), `RelightRays` (32, 8–64), `RelightProbesPerFrame` (1024), `DayNightCycle` (empty: the first one), `RebakeProbesPerFrame` (64). `Bake()`, `BakeInBackground()`, `CancelBake()`, `IsBakeCurrent()`, `CurrentBakeHash()`, `Invalidate(Aabb)`, `IsRebaking`, `RebakeRegion(Aabb, ProbeGrid)`, the `Baked` and `Rebaked` signals |
+| `LightProbes` (component) | what the world is lit with: `Data`, `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without probes), `OcclusionTint` (white) |
+| `LightProbeBake` (component) | how it is baked: `Size` (32 × 16 × 32 m, centred on the entity, axis-aligned), `Terrain` (null: the first [terrain](../worlds/terrain.md)), `WhenStale` (false), `Settings` |
+| `LightProbeBakeSettings` (resource) | `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `GroundHeight` (code only: `(x, z) → y`, wins over a terrain), `RaysPerProbe` (256), `Bounces` (3), `Relight` (false), `RelightRays` (32, 8–64), `RelightProbesPerFrame` (1024), `RebakeProbesPerFrame` (64) |
+| `LightProbeBakes` (world resource) | `Bake`, `BakeInBackground`, `Cancel`, `IsCurrent`, `Invalidate(Aabb)`, `IsBaking`, `IsRebaking`, `ProgressOf`; the events `LightProbesBaked` and `LightProbesRebaked` ([Baking probes](lights-of-entities.md#baking-probes)) |
 | `LightProbeData` (resource) | the bake: the grid (`ProbeGrid`), `BakeHash`, `RaysPerProbe`, `Bounces`, and a `.mfprobes` binary next to the `.mfres` (`DataFile`; float32 ground heights, float16 coefficients, LFS). `Save(path)`, `Sample(position, coefficients)` (the shaders' trilinear lookup on the CPU), `ToTexture()` |
 | `ProbeBakeSettings`, `ProbeBakeResult` | rays, bounces, bounce rays, seed, the back-face fraction that marks a probe invalid (25 %), blur, threads; the result's data, time, probe, invalid-probe and ray counts |
-| `GeometryInstance3D.GIMode` | Godot's `gi_mode`: `Static` (default) instances occlude and bounce in the bake; `Disabled` and `Dynamic` do not. Every lit surface samples the probes whatever its mode |
+| `GIMode` of a `MeshInstance` or `MultiMeshInstance` | Godot's `gi_mode`: `Static` (default) instances occlude and bounce in the bake; `Disabled` and `Dynamic` do not. Every lit surface samples the probes whatever its mode |
 | `SphericalHarmonics`, `ShL2Rgb` | SH L1 projection and cosine convolution; the sky as SH L2 RGB for the bake |
 
 **What a probe stores.** Sixteen numbers: the sky visibility as SH L1 (the fraction of the sky seen in each direction,
@@ -245,7 +248,7 @@ blends two slabs.
 
 **The bake** (`ProbeBaker`, CPU, every core, deterministic for a seed whatever the thread count): the scene becomes
 ray-traceable proxies (`ProbeBakeSceneBuilder`): the terrain's height field with a min–max pyramid, trees and
-`TreeScatter`s as branch capsules plus a 0.5 m leaf-density grid (Beer–Lambert, leaves passing their
+forests as branch capsules plus a 0.5 m leaf-density grid (Beer–Lambert, leaves passing their
 `FoliageMaterial3D.Translucency` of the light behind them, as the foliage shader does), `Static` meshes' triangles in a
 BVH, water as its surface (albedo 0.05). Albedos are the materials' colours × their textures' alpha-weighted mean. Per
 probe, `RaysPerProbe` Fibonacci directions with a per-probe rotation:
@@ -257,17 +260,14 @@ probe, `RaysPerProbe` Fibonacci directions with a per-probe rotation:
    sun's transmittance + sky × the nearest probe's visibility + the nearest probe's bounce of the previous pass).
 3. **Blur:** [1 2 1] along each axis.
 
-`BakeHash` hashes everything the bake reads (proxies, materials, sun, sky, grid and settings); `CurrentBakeHash()`
+`BakeHash` hashes everything the bake reads (proxies, materials, sun, sky, grid and settings); `LightProbeBakes.IsCurrent`
 fingerprints the same inputs without building proxies (≈ 40 ms for the Forest). A missing bake renders as if there
-were no volume; a stale one keeps rendering until a new bake replaces it. With `BakeWhenStale` the volume bakes in the background once its siblings are ready and logs a
+were no volume; a stale one keeps rendering until a new bake replaces it. With `WhenStale` the volume bakes in the background once the scene is there and logs a
 warning. A background bake reads the scene on the main thread only as far as `ProbeBakeSceneBuilder.Capture` goes
 (transforms, placements, variants, the terrain's cells, copied: ≈ 0.2 s for the Forest in a Debug build) and builds the
 proxies on its task ([ADR 0238](../../memory/decisions/0238-editor-async-loading.md); before, ≈ 4.7 s on the main
-thread). **Baking:** the editor's Bake Lighting button on the volume's inspector (background, cancellable; saves
-`<scene>-lighting.mfres` next to the scene, or over the existing data, as one undoable change of `Data`), `Bake()` in
-code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every volume of the start scene, nodes and
-[entities](lights-of-entities.md#baking-probes), saves under
-`--project`'s folder, quits; works with `--headless`).
+thread). **Baking:** `LightProbeBakes.Bake` in code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every
+volume of the start scene, saves under `--project`'s folder, quits; works with `--headless`). Meshes that are still nodes are not baked.
 
 **Shading** (`include/probes.slang`, `include/indirect.slang`). Set 0 binding 6 holds the volume
 (`FrameContext.ProbeVolumeBinding`), `FrameData.probe*` the grid (origin, 1/spacing, layout, counts, energy, layer
@@ -293,7 +293,7 @@ like the sky maps, so sub-viewports and editor tabs show their own world's probe
 
 **The Forest** commits its bake (`Assets/Scenes/forest-lighting.mfres` + `.mfprobes`, 4.3 MB in LFS): terrain-following
 over the 256 m valley at 2 m, eight layers to 27 m (129 × 8 × 129 = 133 128 probes, a 5.3 MB texture), 192 rays, two
-bounces, `Energy` 2.4, `SkyOcclusion` 0.5, a pale green `OcclusionTint`, and `BakeWhenStale` (the valley is generated at
+bounces, `Energy` 2.4, `SkyOcclusion` 0.5, a pale green `OcclusionTint`, and `WhenStale` (the valley is generated at
 load, so a generator change re-bakes in the background, about a minute, until the bake is committed again with
 `--bake-lighting --project Examples/Forest`). See [Forest → Light probes](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#light-probes).
 
@@ -301,28 +301,31 @@ load, so a generator change re-bakes in the background, about a minute, until th
 
 `ProbeLayout.TerrainFollowing` stands each column on the ground under it. The ground comes from, in this order,
 `GroundHeight` (a `Func<float, float, float>`, world X and Z to world Y; code only, a delegate cannot be serialised),
-`Terrain` (or the first `Terrain3D`), else the volume's own height with one warning. The function is sampled on the
-main thread, once per column, when a bake starts and when `CurrentBakeHash()` runs, so game code never runs on a bake
+`LightProbeBake.Terrain` (or the first terrain), else the volume's own height with one warning. The function is sampled on the
+main thread, once per column, when a bake starts and when `IsCurrent` is asked, so game code never runs on a bake
 worker; the heights go into the bake hash, so a new seed's island makes the bake stale. A `Box` volume never calls it.
 The shaders need nothing: slab 4 carries the ground height per column, whatever its source.
 
 ```csharp
-var volume = new LightProbeVolume
+var settings = ResourceHandle.Of(new LightProbeBakeSettings
 {
     Layout = ProbeLayout.TerrainFollowing,
-    Size = new Vector3(2880f, 0f, 2880f),
     ProbeSpacing = new Vector3(16f, 0f, 16f),   // 16 m outdoors: the relight data scales with the probe count
     LayerHeights = [0.5f, 2f, 5f, 10f, 20f, 40f],
-    GroundHeight = island.HeightAt,              // a generated island mesh: no Terrain3D needed
-    BakeWhenStale = true,                        // bakes per seed at load
-    Relight = true,                              // the bounce follows the scene's DayNightCycle
-};
+    GroundHeight = island.HeightAt,              // a generated island mesh: no terrain needed
+    Relight = true,                              // the bounce follows the DayCycle of the world
+});
+world.Spawn(new LocalTransform(middle), new LightProbeBake(settings)
+{
+    Size = new Vector3(2880f, 0f, 2880f),
+    WhenStale = true,                            // bakes per seed at load
+});
 ```
 
 #### Relighting with the day/night cycle
 
-[ADR 0300](../../memory/decisions/0300-probe-relighting.md) (#261). With `Relight` on and a `DayNightCycle` in the
-scene (`DayNightCycle`, or the first one under the root), the bounce slabs follow the sun through the day with no
+[ADR 0300](../../memory/decisions/0300-probe-relighting.md) (#261). With `Relight` on and a [`DayCycle`](lights-of-entities.md#day-and-night) in the
+world, the bounce slabs follow the sun through the day with no
 re-bake; the sky visibility (slab 0) is geometry only and stays as baked. A volume with `Relight` and no cycle warns once
 and stays static.
 
@@ -340,17 +343,17 @@ and stays static.
   coefficients, the relight's starting point.
 - **The hash** leaves the sun direction, its radiance and the sky out (`ProbeBakeSceneBuilder.Fingerprint(excludeLighting: true)`)
   and adds the path and `RelightRays`: the bake stays current all day, and a new `Latitude`, `DayOfYear` or
-  `NorthDegrees` makes it stale (with `BakeWhenStale`, a background re-bake).
+  `NorthDegrees` makes it stale (with `WhenStale`, a background re-bake).
 
 **The relight** (`ProbeRelighter`, owned by the volume while `Relight` is on and its data has relight data):
 
-- **A step.** When the cycle's `SunSteps` changes, the volume snapshots the step's hour (`DayNightCycle.StepTimeOfDay`),
+- **A step.** When the cycle's `SunSteps` changes, the volume snapshots the step's hour,
   the sun's direction and the `Sun` light's `LinearColor × Intensity`, and a one-chunk job rebuilds the sky's SH
   (`ProbeBakeSceneBuilder.SkyInto`, allocation-free; it is taken on the next frame). A step during a sweep is used
   from the next slice on; nothing queues.
 - **The sweep.** z slices, `ceil(RelightProbesPerFrame / (CountX · CountY))` of them per frame as one job on the shared
   workers ([Jobs](../engine/jobs.md), one chunk per (z, y) row, profiler marker `Probes: relight`), completed in the next
-  frame's `OnProcess`. A probe's relight is the bake's bounce integral over its hits: albedo × (sun × N·L × the key
+  frame. A probe's relight is the bake's bounce integral over its hits: albedo × (sun × N·L × the key
   visibility blended at the hour + the sky × the hit's nearest probe's visibility + that probe's bounce of the
   previous sweep), leaves lit from behind by their transmission, projected on SH L1. Invalid probes take the mean of
   their recorded neighbours. Two raw buffers (read the last sweep, write the next), so the result is bit-for-bit the
@@ -406,49 +409,49 @@ validation and allocation gates (0 B per frame over 240 frames of a stepping sun
 #### Re-baking changed geometry
 
 [ADR 0310](../../memory/decisions/0310-incremental-probe-rebake.md) (#311). A builder adds and removes buildings all
-the time; `LightProbeVolume.Invalidate(Aabb region)` re-bakes only the probes near a region that changed, in the
+the time; `LightProbeBakes.Invalidate(Aabb region)` re-bakes only the probes near a region that changed, in the
 background and spread over frames:
 
 ```csharp
-probes.Invalidate(building.WorldBounds); // placed, removed or moved: call for the old and the new bounds
+bakes.Value.Invalidate(building); // placed, removed or moved: call for the old and the new bounds
 ```
 
 - **Which probes.** Those inside the region grown by its height (a wall shades the sky down to 45°) plus one probe
-  spacing (the blur and the trilinear filter) on every side: `LightProbeVolume.RebakeRegion`. A caller that wants more
+  spacing (the blur and the trilinear filter) on every side. A caller that wants more
   reach passes a bigger box.
-- **When.** The volume's next process takes every region invalidated so far, marks their probes and captures the scene
+- **When.** The next frame takes every region invalidated so far, marks their probes and captures the scene
   (main thread, cheap); the bake scene is built on a task (one long build would hold a shared worker); then
   `ProbeRebaker` traces the marked probes on the shared job workers, `RebakeProbesPerFrame` (64) a batch, one batch in
   flight: a batch not done by the next frame is left running, never waited for, so a slow one stretches over frames
   instead of stalling one. Regions invalidated meanwhile wait for the next capture. With a background bake running the
-  re-bake waits for it; a volume without data ignores the call (its first bake sees the geometry). `Rebaked` fires when
+  re-bake waits for it; a volume without data ignores the call (its first bake sees the geometry). `LightProbesRebaked` is sent when
   every region is done; `IsRebaking` says one is pending.
 - **The capture** (#485) reads only what changed. The volume keeps a `ProbeBakeSceneBuilder.SceneCache` between
-  re-bakes: every node's captured input, every proxy built from it, and the last scene. The main thread still walks the
-  nodes (a visibility test and a few compares each: 0.2 ms for the 4 200 nodes of the measured island) but reads a node
-  again only when its stamp moved, and the task rebuilds only what those nodes use:
+  re-bakes: every entity's captured input, every proxy built from it, and the last scene. The main thread still walks the
+  instances (a visibility test and a few compares each: 0.2 ms for the 4 200 of the measured island) but reads one
+  again only when its stamp moved, and the task rebuilds only what those use:
 
   | Kept | Read or built again when |
   |------|--------------------------|
   | The terrain's heights, splat cells and water; its height-field proxy | `TerrainData.Version` moved (every edit bumps it); the proxy also when the terrain moved or its material's colours changed |
-  | A `MeshInstance3D`'s input (mesh, override, world transform) | its transform, mesh, material override, `Mesh.Version` or a surface material's `Version` changed |
-  | A `MultiMeshInstance3D`'s world transforms (one array, not a step per instance) | the same, or `MultiMesh.Version` or the drawn instance count changed |
-  | A `TreeScatter`'s resolved placements | `SetPlacements` gave it other data, its transform or species list changed, or a species now resolves to other variants |
-  | A `Tree3D`'s input | its transform, `TreeMesh` or a material changed |
+  | A `MeshInstance`'s input (mesh, override, world transform) | its transform, mesh, material override, `Mesh.Version` or a surface material's `Version` changed |
+  | A `MultiMeshInstance`'s world transforms (one array, not a step per instance) | the same, or `MultiMesh.Version` or the drawn instance count changed |
+  | A `Forest`'s resolved placements | `TreePlacements.Set` gave it other data, its transform or species list changed, or a species now resolves to other variants |
+  | A `TreeInstance`'s input | its transform, `TreeMesh` or a material changed |
   | A mesh's triangle BVH, a tree variant's capsules and canopy grid | the mesh's or the variant's content stamp moved (a moved or re-instanced mesh keeps its proxy) |
   | The branch BVH of every tree's capsules in world space | any tree instance was added, removed, moved or rebuilt |
   | The scene | anything above, the sun or the sky changed; an unchanged scene is returned as it is |
 
-  Hidden, removed and no longer `Static` nodes drop out at the walk, and their inputs are forgotten at the end of the
-  capture. The sun and the sky are read each time (two nodes). Texture colours (the mean of an albedo texture) are
+  Hidden, removed and no longer `Static` instances drop out at the walk, and their inputs are forgotten at the end of the
+  capture. The sun and the sky are read each time. Texture colours (the mean of an albedo texture) are
   kept per texture object: pixels changed in place under the same `Texture2D` are not seen until the cache is dropped,
   the one change a re-bake does not follow (the bake's hash does not see it either: it hashes the path and the size).
-  A new bake or leaving the tree drops the cache; `Bake`, `BakeInBackground` and the stale check
+  A new bake drops the cache; `Bake`, `BakeInBackground` and the stale check
   never use it. The probes are those of a capture that reads everything, bit for bit
   (`ProbeRebakeCacheTests`, after each kind of change).
 
   Measured on an island like a game's (`ProbeRebakeCaptureMeasurement`, run by hand, Release, M-series: a 2 048 m
-  terrain, a scatter of 30 000 trees, 200 `Tree3D`, 16 multimeshes of 2 500, 3 000 chunk meshes, 1 000 props; 74 200
+  terrain, a forest of 30 000 trees, 200 `TreeInstance`s, 16 multimeshes of 2 500, 3 000 chunk meshes, 1 000 props; 74 200
   instances and 715 000 branch capsules), a re-bake after one chunk got a new mesh:
 
   | | Before | With the cache |

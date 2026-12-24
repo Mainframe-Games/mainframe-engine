@@ -191,7 +191,7 @@ public sealed class TreeImpostorTests
             Collision = false,
         }.Settings;
         var stand = new TreeStand();
-        stand.Build([species], TreeScatter.Pack([new TreePlacement(Vector3.Zero, 0f, 1f, 0), new TreePlacement(new Vector3(10f, 0f, 3f), 1f, 1f, 0)]), settings);
+        stand.Build([species], TreePlacements.Pack([new TreePlacement(Vector3.Zero, 0f, 1f, 0), new TreePlacement(new Vector3(10f, 0f, 3f), 1f, 1f, 0)]), settings);
 
         Assert.Equal(4, stand.Batches.Count);
         var impostor = Assert.Single(stand.Batches, b => b.IsImpostor);

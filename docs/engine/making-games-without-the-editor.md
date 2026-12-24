@@ -79,5 +79,5 @@ A live preview of a scene or a `.rml` document while it is edited: run the game 
 hot-reload `.rml`/`.rcss`, [Game UI](../ui/game-ui.md)).
 
 The editor's Terrain, Tiles, Sprites and Trees panels paint content by hand. Without them, those are built in code
-(`Terrain3D`, `TileMapLayer`, `SpriteFrames`, `Tree3D` properties) or as JSON. Whether they need a tool of their own is
+(`TerrainData`, `TileMap`, `SpriteFrames`, `TreeOptions`) or as JSON. Whether they need a tool of their own is
 an open question in [Editor phase-out](../proposals/editor-phase-out.md#open-questions).

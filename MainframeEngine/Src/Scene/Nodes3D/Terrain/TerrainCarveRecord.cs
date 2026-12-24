@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace MainframeEngine;
 
 /// <summary>
-/// What a <see cref="River3D"/> carve replaced: the original heights of the vertex rectangle it wrote, so a re-carve
+/// What a <see cref="Ecs.River"/> carve replaced: the original heights of the vertex rectangle it wrote, so a re-carve
 /// starts from the uncarved ground and an uncarve restores it bit for bit. Kept by the <see cref="TerrainData"/> (in
 /// memory, and as <c>carve_&lt;id&gt;.json</c> in its layer folder when the terrain saves).
 /// </summary>

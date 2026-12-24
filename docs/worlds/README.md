@@ -1,6 +1,6 @@
 # Terrain and worlds
 
-Outdoor worlds are built from three systems that know about each other. `Terrain3D` draws and collides a heightmap
+Outdoor worlds are built from three systems that know about each other. A terrain draws and collides a heightmap
 with painted layers, foliage and placed objects. Water covers ponds, lakes, rivers that carve the terrain, and an
 open ocean with waves that gameplay can query. Trees are generated from a seed and scattered as forests with levels of
 detail and wind.
@@ -9,9 +9,9 @@ detail and wind.
 
 | Page | What it covers |
 |---|---|
-| [Terrain](terrain.md) | `Terrain3D`: heightmaps, levels of detail, collision, painted layers, foliage and objects |
-| [Water](water.md) | Ponds and lakes, `River3D`, `Ocean3D`, the water material and water queries |
-| [Procedural trees](procedural-trees.md) | The tree generator, `Tree3D`, tree materials and `TreeScatter` forests |
+| [Terrain](terrain.md) | `Terrain`: heightmaps, levels of detail, collision, painted layers, foliage and objects |
+| [Water](water.md) | Ponds and lakes, `River`, `Ocean`, the water material and water queries |
+| [Procedural trees](procedural-trees.md) | The tree generator, `TreeInstance`, tree materials and `Forest` |
 
 ## Planned
 

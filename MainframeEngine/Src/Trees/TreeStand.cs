@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>How a <see cref="TreeStand"/> is cut up, drawn and stood on: the settings of a <see cref="TreeScatter"/> and of a <see cref="Ecs.Forest"/>.</summary>
+/// <summary>How a <see cref="TreeStand"/> is cut up, drawn and stood on: the settings of a <see cref="Ecs.Forest"/>.</summary>
 internal readonly record struct TreeStandSettings
 {
     public float ChunkSize { get; init; }
@@ -26,7 +26,7 @@ internal readonly record struct TreeStandSettings
 
     public bool Varies => InstanceValueJitter > 0f || InstanceHueJitter > 0f;
 
-    /// <summary>The distances between which level <paramref name="lod"/> of <paramref name="count"/> is drawn; <see cref="TreeScatter.LevelRange"/>.</summary>
+    /// <summary>The distances between which level <paramref name="lod"/> of <paramref name="count"/> is drawn (<see cref="TreeMesh.LodRange"/>); with an impostor, the last mesh level ends where the impostor begins.</summary>
     public (float Begin, float End) LevelRange(int lod, int count, bool impostor)
     {
         if (!impostor)
@@ -37,7 +37,11 @@ internal readonly record struct TreeStandSettings
         return begin < ImpostorDistance ? (begin, end <= 0f ? ImpostorDistance : MathF.Min(end, ImpostorDistance)) : (float.MaxValue, float.MaxValue);
     }
 
-    /// <summary>Where the coarse level takes over in the shadow passes near the camera; <see cref="TreeScatter.ShadowHandOff"/>.</summary>
+    /// <summary>
+    /// Where the coarse level takes over in the shadow passes near the camera, for a variant of <paramref name="levels"/> levels (the last an impostor or not): the end of the
+    /// coarsest finer level that casts (up to <see cref="ShadowMaxLod"/>), so each tree casts one level at every distance (ADR 0179); 0 when no finer level casts. With the
+    /// default levels the impostor takes over at <see cref="Lod2Distance"/>, not at <see cref="ImpostorDistance"/>.
+    /// </summary>
     public float ShadowHandOff(int levels, bool impostor)
     {
         var last = Math.Min(Math.Min(ShadowMaxLod, ShadowCoarseLod - 1), levels - 1);
@@ -147,8 +151,8 @@ internal sealed class TreeBatch : IMultiMeshRange
 internal sealed record TreeTrunks(Vector2I Chunk, CapsuleShape3D[] Shapes, Transform3D[] Places);
 
 /// <summary>
-/// Many trees without a node or an entity: the placements in chunks, a <see cref="TreeBatch"/> for each species variant and level of a chunk, and its trunks. A
-/// <see cref="TreeScatter"/> shows one with nodes, and an entity's <see cref="Ecs.Forest"/> with attached entities. It can be built on another thread.
+/// What a <see cref="Ecs.Forest"/> shows with attached entities: the placements in chunks, a <see cref="TreeBatch"/> for each species variant and level of a chunk, and its
+/// trunks. It can be built on another thread.
 /// </summary>
 internal sealed class TreeStand
 {
@@ -183,7 +187,7 @@ internal sealed class TreeStand
 
     /// <summary>Generates the variants and makes every batch and the trunks. The old ones are forgotten.</summary>
     /// <param name="species">What <see cref="TreePlacement.Species"/> refers to.</param>
-    /// <param name="placements">The trees, <see cref="TreeScatter.PlacementStride"/> numbers each.</param>
+    /// <param name="placements">The trees, <see cref="TreePlacements.Stride"/> numbers each.</param>
     /// <param name="settings">How.</param>
     /// <param name="progress">Told how much is done, 0 to 1: half for the variants, half for the batches, whose first use of a variant bakes its impostor.</param>
     public void Build(TreeSpecies[] species, float[] placements, in TreeStandSettings settings, Action<float>? progress = null)
@@ -191,7 +195,7 @@ internal sealed class TreeStand
         Clear();
         Settings = settings;
         _built = true;
-        var count = placements.Length / TreeScatter.PlacementStride;
+        var count = placements.Length / TreePlacements.Stride;
         if (count == 0 || species.Length == 0)
             return;
 
@@ -200,13 +204,13 @@ internal sealed class TreeStand
         var chunks = new HashSet<Vector2I>();
         for (var i = 0; i < count; i++)
         {
-            var p = TreeScatter.PlacementAt(placements, i);
+            var p = TreePlacements.PlacementAt(placements, i);
             if ((uint)p.Species >= (uint)species.Length || variants[p.Species].Length == 0)
                 continue;
-            var variant = TreeScatter.VariantOf(p.Position, variants[p.Species].Length);
+            var variant = TreePlacements.VariantOf(p.Position, variants[p.Species].Length);
             if (variants[p.Species][variant] is null)
                 continue;
-            var chunk = TreeScatter.ChunkOf(p.Position, MathF.Max(settings.ChunkSize, 1f));
+            var chunk = TreePlacements.ChunkOf(p.Position, MathF.Max(settings.ChunkSize, 1f));
             chunks.Add(chunk);
             var key = (chunk.Y, chunk.X, p.Species, variant);
             if (!buckets.TryGetValue(key, out var list))
@@ -225,7 +229,7 @@ internal sealed class TreeStand
             var places = new Transform3D[indices.Count];
             for (var k = 0; k < places.Length; k++)
             {
-                var p = TreeScatter.PlacementAt(placements, indices[k]);
+                var p = TreePlacements.PlacementAt(placements, indices[k]);
                 places[k] = Transform3D.FromTrs(p.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw), new Vector3(p.Scale));
             }
 
@@ -236,7 +240,7 @@ internal sealed class TreeStand
                 trunks.Add(chunk, solid = ([], []));
             foreach (var index in indices)
             {
-                var p = TreeScatter.PlacementAt(placements, index);
+                var p = TreePlacements.PlacementAt(placements, index);
                 solid.Shapes.Add(trunk);
                 solid.Places.Add(Transform3D.FromTrs(p.Position + new Vector3(0f, trunk.Height * 0.5f * p.Scale, 0f), Quaternion.Identity, new Vector3(p.Scale)));
             }

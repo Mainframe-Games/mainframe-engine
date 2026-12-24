@@ -1,15 +1,47 @@
 # Water
 
-The current state of water in the engine: `Curve3D`, `River3D` geometry and the world's water queries (G8c.2–G8c.3,
+The current state of water in the engine: `Curve3D`, [rivers](#rivers) and the world's water queries (G8c.2–G8c.3,
 [ADR 0155](../../memory/decisions/0155-curve3d-river3d-forest-project.md)); carving, `WaterMaterial3D` (the look without
 `SceneTextures`) and ponds from the terrain's water layer (G8c.1, G8c.4, G8c.7 subsets,
 [ADR 0159](../../memory/decisions/0159-watermaterial3d-and-stream-carving.md)); refraction, screen-space reflections and
 caustics through a [scene copy](#scene-textures), falls with spray (G8e.6,
 [ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md)); an [open ocean](#open-ocean): waves,
-distance-stable ripples and foam, surf and `Ocean3D` (G8c.10–G8c.11,
+distance-stable ripples and foam, surf and a grid that follows the camera (G8c.10–G8c.11,
 [ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md)). The full design (pond joins, the
 editor tool, audio) is the proposal [future/water.md](../proposals/water.md); what is not built is listed under
 [Not yet](#not-yet).
+
+## Water of entities
+
+A river, a sea and spray can each be an entity ([ADR 0395](../../memory/decisions/0395-water-of-entities.md)): a `LocalTransform` with a `River`, an `Ocean` or a `SprayCards`.
+
+```csharp
+public static void Setup(GameSetup game)
+{
+    var world = game.World;
+    world.Spawn(new LocalTransform(corner), new Terrain(ResourceHandle.Of(data)));
+    var stream = world.Spawn(new LocalTransform(Vector3.Zero), new River(ResourceHandle.Of(curve)));
+    world.Resource<Rivers>().FitToTerrain(stream);
+    world.Resource<Rivers>().Carve(stream);
+    world.Spawn(new LocalTransform(new Vector3(0, -2, 0)), new Ocean());
+}
+
+[System(Schedule.FixedUpdate)]
+private static void Float(ref BodyVelocity3D velocity, in LocalTransform place, in Buoyant buoyant, Res<WaterQueries> water, Res<FixedTime> time)
+{
+    if (water.Value.IsUnderwater(place.Translation))
+        velocity.Linear.Y += buoyant.Lift * time.Value.Delta;
+}
+```
+
+- **`Res<WaterQueries>`** has the [queries](#water-queries) over all water of the world: rivers, seas and ponds, and whatever a game registers. Systems on any thread may ask.
+- **`Res<Rivers>`** knows single rivers. `Of(entity)` is a `RiverWater`, with the length, the falls, the speed and the height along it. It is null until the start of the frame after the river was spawned, as for
+  [terrains](terrain.md#terrains-of-entities).
+- **`Carve`, `Uncarve` and `FitToTerrain`** are for the setup of a game or for a system that takes the `World`, and work on what was spawned just before. The terrain is the one under the river's start, or the one that is passed. `River.CarveId` is saved with the scene, so a carved river can be
+  carved again. `Rivers.LastCarve` undoes and redoes the last one: the heights, the kept ground and the `CarveId`.
+- **The curve is shared**: a change to it shows in every river that has it, in the same frame.
+- **What draws them** (ribbon, falls, spray, the grid of the sea) is attached to the entity by the engine and is not part of a saved scene. `Visible = false` hides it, and the queries still answer.
+- **From 1.x**: `mfe scene upgrade` converts `River3D`, `Ocean3D` and `SprayCards3D`.
 
 ## `Curve3D`
 
@@ -37,26 +69,23 @@ Godot does not have.
   bits on x64 and arm64. `Curve3DTests.FixedCurveBakesToACommittedHash` holds a hash of a fixed curve's bake.
 - Sampling and closest-point queries allocate nothing.
 
-## `River3D`
+## Rivers
 
-`MainframeEngine/Src/Scene/Nodes3D/Water/River3D.cs` (generation in `RiverBuilder.cs`): a `Node3D` holding a `Curve3D`
-whose anchor Y is the water surface. It generates a ribbon and implements `IWaterBody3D`.
+A `River` component holds a `Curve3D` whose anchor Y is the water surface. `RiverWater` (`MainframeEngine/Src/Scene/Nodes3D/Water/RiverWater.cs`, generation in
+`RiverBuilder.cs`) makes a ribbon from it and answers the queries as an `IWaterBody3D`.
 
-| Group | Exports (defaults) |
+| Group | Fields (defaults) |
 |---|---|
-| — | `Curve`, `Material` (null: a default [`WaterMaterial3D`](#watermaterial3d)) |
+| — | `Curve`, `Material` (none: a default [`WaterMaterial3D`](#watermaterial3d)) |
 | Shape | `SectionLength` 1 m, `CrossSegments` 4, `UvLength` 4 m, `EnforceDownhill` on |
 | Flow | `MinSpeed` 0.3 m/s, `MaxSpeed` 4 m/s, `SpeedPerSqrtSlope` 6, `SlopeWindow` 6 m |
-| Falls | `FallSlope` 0.7 (0 = no falls), `FallMinHeight` 1 m, `FallMaterial` (null: a default [`WaterfallMaterial3D`](#falls)), `Spray` on, `SprayMaterial` (null: default) |
-| Carve | `TerrainPath` (empty), `BankWidth` 2 m, `ShoreLift` 0.05 m, `CarveId` (set by the first carve) |
+| Falls | `FallSlope` 0.7 (0 = no falls), `FallMinHeight` 1 m, `FallMaterial` (none: a default [`WaterfallMaterial3D`](#falls)), `Spray` on, `SprayMaterial` (none: default) |
+| Carve | `BankWidth` 2 m, `ShoreLift` 0.05 m, `CarveId` (set by the first carve) |
 
-Also `[Signal] Regenerated`, `Regenerate()`, `MeshData` (`RiverMeshData`), `Length`, `FlowSpeedAt(offset)`,
-`SurfaceHeightAtOffset(offset)`, `Ribbon` (the generated child), `Falls` (`RiverFall`: lip, foot, width, drop,
-downstream), `FallsNode` and `SprayNodes` (generated children), and for [carving](#carving) `Terrain` (code-set, not
-saved), `Carve()`, `Recarve()`, `Uncarve()`, `FitToTerrain(depthBelow)` and `LastCarveEdit`.
+`Rivers.Of(entity)` gives the `RiverWater`: `MeshData` (`RiverMeshData`), `Length`, `FlowSpeedAt(offset)`, `SurfaceHeightAtOffset(offset)` and `Falls` (`RiverFall`:
+lip, foot, width, drop, downstream).
 
-**Generation** runs when the curve raises `Changed` or a Shape/Flow export changes (immediately when the river is ready
-in a tree, else on entering it, or lazily on the first query); never per frame. `RiverBuilder` is plain C#:
+**Generation** runs when the curve or a Shape, Flow or Falls field changes; never per frame. `RiverBuilder` is plain C#:
 
 1. **Downhill clamp:** the baked heights are clamped so they never rise downstream (`y[i] = min(y[i], y[i−1])`); the
    curve itself is unchanged.
@@ -77,8 +106,7 @@ in a tree, else on entering it, or lazily on the first query); never per frame. 
 7. **Falls** ([below](#falls)): runs of sections steeper than `FallSlope` that drop at least `FallMinHeight` leave the
    ribbon; a jet replaces them.
 
-The ribbon is an internal `MeshInstance3D` child named `Ribbon`, created in `OnReady` and **unowned**, so scenes never
-save it. Rivers are meant to be moved and turned about Y; queries assume no tilt or scale.
+The ribbon is an entity attached to the river, and scenes leave it out. Rivers are meant to be moved and turned about Y; queries assume no tilt or scale.
 
 ### Falls
 
@@ -91,24 +119,23 @@ needs:
   ribbons are unchanged.
 - **Ribbon:** the quads between lip and foot are left out (the vertices stay; the index count shrinks). Sections below
   the foot get **plunge foam** in `Custom0.w`: 0.8 at the foot, fading over 1.5 widths.
-- **Jet** (`RiverBuilder.FallMesh`, drawn by the unowned child `Falls` with `FallMaterial`): a ballistic sheet from the
+- **Jet** (`RiverBuilder.FallMesh`, drawn by an entity of its own with `FallMaterial`): a ballistic sheet from the
   lip to the foot, `x = run · s`, `y = −drop · s²` (a horizontal launch that lands exactly at the foot), cross-sections
   every 0.25 m of arc, `CrossSegments + 1` columns, half width easing from the lip's to the foot's (12 % narrower in the
   middle). The first and last rows coincide with the ribbon's lip and foot rows, so there is no seam. Normals
   `cross(right, tangent)`: up at the lip, downstream on the vertical part. UV.u across, UV.v the ribbon's arc length
   continued. `Custom0`: x = how far down (0 … 1), y = the speed `√(v_lip² + 2 g · drop · s²)` in UV units per second
   (the water vertex shader rotates yz as a flow, which keeps its length), w = aeration `0.15 + 0.85 smoothstep(0, 0.55, s)`.
-- **Spray:** with `Spray`, one [`SprayCards3D`](#spray) per fall (unowned children `Spray`, `Spray2`, …) at the foot,
+- **Spray:** with `Spray`, one [`SprayCards`](#spray) per fall at the foot,
   0.25 widths downstream and 0.35 m up, turned to the flow, `Extents` from the width, `CardSize` `0.6 + 0.35 · drop`
   (0.8–3 m), `Count` `round(1.5 · drop · width) + 4` (6–16).
 - Queries are unchanged: between lip and foot they still interpolate the sloped sections (under the jet).
 
 ## Carving
 
-`River3D.Carve()` cuts the channel into a `Terrain3D` as **one** height edit (`TerrainEdit.Begin(Height)` … `End()`,
-returned as `LastCarveEdit`; inside an edit someone else opened it joins that one). The terrain is `Terrain` if set, else
-`TerrainPath`, else the first `Terrain3D` in the tree whose map holds the curve's first point; `Carve` returns false
-without one or when the river lies off the map.
+`Rivers.Carve(river)` cuts the channel into a [terrain](terrain.md) as **one** height edit (`TerrainEdit.Begin(Height)` … `End()`; inside an edit someone else opened
+it joins that one). The terrain is the one that is passed, else the one whose map holds the curve's first point; `Carve` returns false without one or when the
+river lies off the map.
 
 The sections are moved into terrain-local space (the river's translation and yaw, then the terrain's origin). For every
 height vertex within the widest half width + `BankWidth` of the river, the **nearest centreline segment** (ties: the
@@ -122,18 +149,20 @@ first in river order) gives the distance `r`, and interpolated half width `hw`, 
 | past either end | the bank blend from the end section's lip, over the distance beyond the end and beyond the half width |
 
 So the ribbon (at `y`) always sits `ShoreLift` below its banks: the shoreline is a clean cut. Streams made in code put
-their points in the ground first: `FitToTerrain(0.3f)` sets every point to `HeightAt − 0.3 m` in one curve change (call
+their points in the ground first: `Rivers.FitToTerrain(river, 0.3f)` sets every point to `HeightAt − 0.3 m` in one curve change (call
 it before carving; it samples the current ground). It is `CurveTerrainFit.Fit`, which the editor's curve tool also uses
 for Fit to Ground ([Paths → Editor](../navigation/paths.md#editor)).
 
 **Carve records.** The terrain data keeps, per `CarveId`, the original heights of the rectangle the carve wrote
-(`TerrainCarveRecord`). `Carve` with a record (and `Recarve`) first writes them back, then carves the current curve, so
+(`TerrainCarveRecord`). `Carve` with a record first writes them back, then carves the current curve, so
 carves never stack; `Uncarve` only restores and clears `CarveId`. The records are saved with the terrain's layers
 (`TerrainData.SaveLayers`, so on scene save) as `carve_<id>.json` beside them: the rectangle and the heights as the
 terrain's 16-bit values (base64). Undo of the edit restores the heights bit for bit; so does `Uncarve`. Sculpting inside
 a carved channel is lost on re-carve.
 
 ## Editor
+
+> The editor and its panels know the scenes of 1.x: a `River3D` below is that node. See [Editor phase-out](../proposals/editor-phase-out.md).
 
 G8c.4 ([ADR 0272](../../memory/decisions/0272-river-editing-on-the-curve-tool.md)): a `River3D` selected alone in a 3D tab is
 edited by the [curve tool](../navigation/paths.md#editor) like a `Path3D` — the curve bar, points, mirrored tangent handles, Add,
@@ -353,11 +382,11 @@ roughness.
 
 ### Spray
 
-`SprayCards3D` (`Src/Scene/Nodes3D/Water/`), a `GeometryInstance3D`: `Count` (8) camera-facing soft cards scattered
+A `SprayCards` component: `Count` (8) camera-facing soft cards scattered
 deterministically (`Seed`) in a box of half-size `Extents` (1.5, 0.4, 1) m, `CardSize` 1.6 m, `Drift` 0.6 m, drawn with
-`Material` (`SprayMaterial3D`, null: default). The mesh holds four vertices per card at its centre: the normal stream is
-the corner (±1) and size, `Custom0` the phase, rise scale and drift; `CustomAabb` covers the cards grown, risen and
-drifted. Not saved: rebuilt from the exports.
+`Material` (`SprayMaterial3D`, null: default). The mesh (`SprayMesh`) holds four vertices per card at its centre: the normal stream is
+the corner (±1) and size, `Custom0` the phase, rise scale and drift; its bounds cover the cards grown, risen and
+drifted.
 
 `SprayMaterial3D`: `NoiseTexture` (null: `WaterTextures.Mist`), `Color` sRGB (236, 240, 240), `Opacity` 0.28, `Cycle`
 3.5 s, `Rise` 1.2 m, `Growth` 1.8, `SoftDistance` 0.6 m. `Water/Spray.vk.vert` billboards each card with the view's
@@ -366,35 +395,34 @@ from two drifting layers of the noise in a round falloff, fades it over `SoftDis
 (when the view has a copy; spray uses the water-scene layout with a white fallback set) and near the camera, and lights
 it by the sky and the sun, brighter looking towards the sun. Blended, `AlphaReactive` in the main view, no shadows.
 
-This is the cheap stand-in the proposal ships first; G6.3's `GpuParticles3D` replaces it when it lands.
+This is the cheap stand-in the proposal ships first; G6.3's GPU particles replace it when it lands.
 
 **Built-in textures** (`WaterTextures`, as below): `Caustics`, bright curved lines around 6 × 6 tileable Worley cells in a
 domain warped by whole-period sines; `Mist`, four octaves (4–32 per tile) of tileable value noise.
 
 ## Ponds
 
-`Terrain3D` draws the water layer (`water.png`): one internal, unowned `MeshInstance3D` per chunk with water
-(`GetChunkWater(cx, cz)`, null when dry), built by `TerrainWaterMesh`:
+A [terrain](terrain.md) draws its water layer (`water.png`): one entity per chunk with water
+(`TerrainGround.GetChunkWater(cx, cz)`, null when dry), its mesh built by `TerrainWaterMesh`:
 
 - the chunk's render triangles (same diagonal rule) with **any** wet vertex, LOD 0 only;
 - vertices at the stored height (the water surface) − `ShoreDrop` (0.02 m; 0.04 m Faceted), so a dry shore vertex's bank
   stands above the water and the shoreline is a clean cut; normals up; UV (0.5, 0) (no ribbon-edge foam);
 - `Custom0` = (column depth in metres, 0, 0, 0): 0 at dry vertices, so the soft edge fades the shore;
-- material `Terrain3D.WaterMaterial` (null: `Terrain3D.DefaultWaterMaterial`, a `WaterMaterial3D`); no shadows cast.
+- material `Terrain.WaterMaterial` (none: `TerrainGround.DefaultWaterMaterial`, a `WaterMaterial3D`); no shadows cast.
 
 They rebuild with their chunk on every height or water edit and are freed when the chunk dries.
 
 ## Water queries
 
-`MainframeEngine/Src/Scene/Nodes3D/Water/WaterQueries.cs`. Every `IWaterBody3D` registers with its world's
-`World3D.Water` while in the tree (`River3D` and `Terrain3D` do so in `OnEnterTree`/`OnExitTree`; game types call
-`Register`).
+`MainframeEngine/Src/Scene/Nodes3D/Water/WaterQueries.cs`. The world resource `WaterQueries` knows the rivers, seas
+and wet terrains of its world; a body of water of a game's own calls `Register` and `Unregister`.
 
 ```csharp
 public interface IWaterBody3D { Aabb WaterBounds { get; } bool TrySample(Vector3 position, out WaterSample sample); }
 public readonly record struct WaterSample(float SurfaceHeight, float ColumnDepth, Vector3 Flow);
 
-var water = GetWorld3D()!.Water;
+var water = world.Resource<WaterQueries>(); // in a system: Res<WaterQueries>
 water.TrySample(p, out var sample);  // false when dry; the highest surface wins where bodies overlap
 water.WaterDepthAt(p);               // bed-to-surface column, 0 when dry
 water.SurfaceHeightAt(p);            // NaN when dry
@@ -411,51 +439,22 @@ WaterQueries.WadeSpeedScale(immersion, start: 0.3f, full: 1.2f, minScale: 0.4f);
   flow. Its `WaterBounds` cover the wet vertices (± one quad) and are empty for a dry map, recomputed on water edits.
 - Bodies are skipped by their `WaterBounds` in XZ first. Main thread only; no query allocates (tested).
 
-A character controller slows while wading and drifts with the flow (the Forest's `FirstPersonController`):
+A character slows while wading and drifts with the flow:
 
 ```csharp
-var water = GetWorld3D()!.Water;
-var scale = WaterQueries.WadeSpeedScale(water.ImmersionAt(GlobalPosition));
-target = wish * (WalkSpeed * scale) + water.FlowAt(GlobalPosition) * FlowPush;   // FlowPush ≈ 0.3
-```
-
-## Water of entities
-
-A river, a sea and spray can each be an entity ([ADR 0395](../../memory/decisions/0395-water-of-entities.md)): a `LocalTransform` with a `River`, an `Ocean` or a `SprayCards`. The fields are the properties of the nodes, and they look the same.
-
-```csharp
-public static void Setup(GameSetup game)
-{
-    var world = game.World;
-    world.Spawn(new LocalTransform(corner), new Terrain(ResourceHandle.Of(data)));
-    var stream = world.Spawn(new LocalTransform(Vector3.Zero), new River(ResourceHandle.Of(curve)));
-    world.Resource<Rivers>().FitToTerrain(stream);
-    world.Resource<Rivers>().Carve(stream);
-    world.Spawn(new LocalTransform(new Vector3(0, -2, 0)), new Ocean());
-}
-
 [System(Schedule.FixedUpdate)]
-private static void Float(ref BodyVelocity3D velocity, in LocalTransform place, in Buoyant buoyant, Res<WaterQueries> water, Res<FixedTime> time)
+private static void Wade(ref Walk walk, in LocalTransform place, Res<WaterQueries> water)
 {
-    if (water.Value.IsUnderwater(place.Translation))
-        velocity.Linear.Y += buoyant.Lift * time.Value.Delta;
+    var scale = WaterQueries.WadeSpeedScale(water.Value.ImmersionAt(place.Translation));
+    walk.Velocity = walk.Wish * (WalkSpeed * scale) + water.Value.FlowAt(place.Translation) * FlowPush; // FlowPush ≈ 0.3
 }
 ```
-
-- **`Res<WaterQueries>`** has the [queries](#water-queries) over all water of the world: rivers, seas and ponds, of entities and of nodes. Systems on any thread may ask.
-- **`Res<Rivers>`** knows single rivers. `Of(entity)` is a `RiverWater`, with the length, the falls, the speed and the height along it. It is null until the start of the frame after the river was spawned, as for
-  [terrains](terrain.md#terrains-of-entities).
-- **`Carve`, `Uncarve` and `FitToTerrain`** are for the setup of a game or for a system that takes the `World`, and work on what was spawned just before. The terrain is the one under the river's start, or the one that is passed. `River.CarveId` is saved with the scene, so a carved river can be
-  carved again. `Rivers.LastCarve` undoes and redoes the last one: the heights, the kept ground and the `CarveId`.
-- **The curve is shared**: a change to it shows in every river that has it, in the same frame.
-- **What draws them** (ribbon, falls, spray, the grid of the sea) is attached to the entity by the engine and is not part of a saved scene. `Visible = false` hides it, and the queries still answer.
-- **`mfe scene upgrade`** converts `River3D`, `Ocean3D` and `SprayCards3D`.
 
 ## Open ocean
 
 G8c.10–G8c.11, [ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md), asked for by
 [#258](https://github.com/Mainframe-Games/mainframe-engine/issues/258) (Walkaway's strategy camera, 70 m to 2300 m). A sea
-is `WaterMaterial3D` with the exports below, on a plain plane (G8c.10) or on an `Ocean3D` (G8c.11). Every new export
+is `WaterMaterial3D` with the exports below, on a plain plane (G8c.10) or on an `Ocean` (G8c.11). Every new export
 defaults off. While all of `WaveHeight`, `AntiTiling`, `MacroVariation` and `SurfFoamDepth` are off (`waterOcean()` is
 false), the shaders take their old paths, so rivers, ponds and falls render as before (their goldens did not move).
 
@@ -473,21 +472,21 @@ var sea = new WaterMaterial3D
     SurfFoamDepth = 1.2f, RibbonEdgeFoam = false,
 };
 
-// G8c.11: a camera-centred grid with the waves displaced; null Material = Ocean3D.DefaultMaterial.
-Root.AddChild(new Ocean3D { Position = new Vector3(0f, seaLevel, 0f) });
-float h = GetWorld3D()!.Water.SurfaceHeightAt(boat.GlobalPosition);
+// G8c.11: a camera-centred grid with the waves displaced; without a material, OceanSurface.DefaultMaterial.
+world.Spawn(new LocalTransform(new Vector3(0f, seaLevel, 0f)), new Ocean());
+float h = world.Resource<WaterQueries>().SurfaceHeightAt(boat);
 ```
 
 ### Ocean exports
 
-| Group | Export (default; `Ocean3D.DefaultMaterial`) | Meaning |
+| Group | Export (default; `OceanSurface.DefaultMaterial`) | Meaning |
 |---|---|---|
 | Waves | `WaveHeight` (0; 1.5 m) | significant wave height Hs (4 × the height's standard deviation); 0 = no waves |
 | Waves | `WaveLength` (60 m) | the longest of the 12 waves; each next one is 0.72 × as long (60 m down to 1.6 m) |
 | Waves | `WaveChoppiness` (0.6) | Gerstner steepness of the sum, 0 round to 1 sharp (never looping) |
 | Waves | `WaveSpread` (60°) | spread of the wave directions around `WorldEnvironment.WindDirection` |
 | Waves | `WindResponse` (0) | 0: the wind sets the direction only; 1: height × `WindStrength` |
-| Waves | `WaveDisplacement` (off; on) | displace the vertices too (`Water.vk.vert`), meant for `Ocean3D`'s grid |
+| Waves | `WaveDisplacement` (off; on) | displace the vertices too (`Water.vk.vert`), meant for the grid of an `Ocean` |
 | Surface | `AntiTiling` (off; on) | hex-tile both ripple layers |
 | Surface | `MacroVariation` (0; 0.35) | ± fraction of ripple (340 m noise) and wave (1.9 km noise) strength |
 | Foam | `SurfFoamDepth` (0; 1.2 m) | column under which surf bands run toward the shore; 0 = none |
@@ -518,7 +517,7 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
   under 4 pixels) are added to α². From 2300 m the sun's highlight is a wide, dim streak, not a mirror.
 - **Displacement** (`WaveDisplacement`, `Water.vk.vert`): the same sum moves the world position. Each wave fades by
   `smoothstep(4f, 8f, λᵢ)` with the vertex's pixel footprint, and by `smoothstep(2c, 4c, λᵢ)` with c the instance's
-  cell size (an `Ocean3D` patch's scale), so the grid never undersamples a wave. The rest position's XZ is a new
+  cell size (a patch's scale), so the grid never undersamples a wave. The rest position's XZ is a new
   varying (`outBase`): normals and ripples are evaluated there and ride the waves. Water stays out of the depth prepass
   and the velocity buffer; its TAA reactivity (ADR 0166) already keeps moving water from smearing.
 
@@ -547,13 +546,13 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
   into the few pixels whose centres fell on a band. The reef's surf brightens the sea as much at 2300 m as at 70 m
   (within ±25 %, `ocean-surf`).
 
-### `Ocean3D`
+### The grid of an `Ocean`
 
-`Src/Scene/Nodes3D/Water/Ocean3D.cs`, a `Node3D` and `IWaterBody3D` (`ripple` icon):
+An `Ocean` component, whose grid and queries are `OceanSurface` (`Src/Scene/Nodes3D/Water/OceanSurface.cs`):
 
-| Export (default) | Meaning |
+| Field (default) | Meaning |
 |---|---|
-| `Material` (null) | null: `Ocean3D.DefaultMaterial`, shared (the ocean column above, refraction on) |
+| `Material` (none) | none: `OceanSurface.DefaultMaterial`, shared (the ocean column above, refraction on) |
 | `BaseSpacing` (0.25 m) | vertex spacing of the finest level |
 | `PatchQuads` (32) | a level's ring is 4 × this cells a side (128) around a hole of half that |
 | `Extent` (20 km) | levels are added until a ring reaches it (12 at the defaults, about 300k triangles) |
@@ -561,9 +560,9 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
 | `LodBias` (1) | scales which levels are skipped below the camera (0: none) |
 
 - **Grid:** a geometry clipmap. Level L has cells of `BaseSpacing` × 2ᴸ and is snapped to twice its spacing around
-  `GetViewport().ActiveCamera3D`, so the finer level sits in its hole at one of four one-cell offsets. The grid is five
+  the camera, so the finer level sits in its hole at one of four one-cell offsets. The grid is five
   meshes: a full patch (the first drawn level) and four ring variants, each drawn as instances of one `MultiMesh` by an
-  internal, unowned `MultiMeshInstance3D` child that is never saved. `UpdateGrid` (each `OnProcess`) rewrites only the
+  attached entity that is never saved. `OceanSurface.Update` (once a frame) rewrites only the
   instance transforms that moved and hides a variant no level uses (0 B per frame, tested).
 - **Seams:** no skirts. Each level morphs into the next towards its outer edge, as Crest's `lodAlpha` does: a patch
   vertex's normal is (0, 1 + w, 0), w rising from 0 a little past the hole's edge (half the ring's half size + 2
@@ -578,10 +577,10 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
   unfiltered wave height on `SceneTree.ShaderTime` (the horizontal Gerstner shift inverted by 8 fixed-point steps,
   under 5 mm off); `ColumnDepth` is `FallbackDepth`; `Flow` is zero. A higher body (a lagoon from the terrain's water
   layer) wins. Far away the render drops short waves, a sub-pixel difference.
-- **One grid per node**, following one camera (question 5): other cameras see it centred on that camera.
+- **One grid per sea**, following one camera (question 5): other cameras see it centred on that camera.
 
 **`SceneTree.ShaderTime`** (public, read-only, wrapping at `SceneTree.ShaderTimePeriod` = 3600 s) is the clock
-`frame.clip.z` carries. `Engine` and `HeadlessHost` advance it before the tree ticks, so a query in `OnProcess` sees
+`frame.clip.z` carries. `Engine` and `HeadlessHost` advance it before the tree ticks, so a query in a system sees
 the time the frame renders with, and servers and clients agree.
 
 **`MultiMeshGpu`:** a multimesh rebuilt with the same instance count rewrites its instance buffer through the upload
@@ -628,7 +627,7 @@ queue instead of creating a new one (the grid moves every frame the camera cross
 - Width and depth handles show on the selected point only (every point shows its cross-section); Carve, Re-carve,
   Uncarve and Fit to ground are inspector icon buttons together (no overflow menu); the `ripple` icon was already the
   river's.
-- `River3D.LastCarveChange` (`RiverCarveChange`) is new: a carve's undo must restore the terrain's carve record and the
+- `Rivers.LastCarve` (`RiverCarve`) is new: a carve's undo must restore the terrain's carve record and the
   river's `CarveId` as well as the heights.
 
 ## Reflections under probes
@@ -656,15 +655,15 @@ move their goldens), and an `OceanWaves` benchmark in `baseline.json`.
 
 ## Tests
 
-- Entities: `EntityWaterTests` (answers, curve edits, carving, falls and spray, the grid of the sea, conversion, 0 B frames), and the scenes `water`, `water-fall` and `ocean` in `EntityLightingTests`, which give the picture of the nodes but for some glints of the sun.
+`EntityWaterTests` (answers, curve edits, carving, falls and spray, the grid of the sea, 0 B frames).
+
 `Tests/MainframeEngine.Tests/Water/`: `Curve3DTests` (Bézier values, a quarter circle's length within 0.1 %, clamped
 sampling, closest offset, width/depth/tilt interpolation, rotation, a scene round trip, `Changed` on every setter, 0 B
 sampling, the committed bake hash), `RiverBuilderTests` (section count, UVs, normals and winding, bank order, the downhill
-clamp, speed from slope, `Custom0`, array reuse, lateral sampling), `WaterQueriesTests` (registration, the unowned and
-unsaved ribbon, regeneration on curve changes, inside/outside/edge, transforms, bends, overlaps, `WadeSpeedScale`, 0 B
+clamp, speed from slope, `Custom0`, array reuse, lateral sampling), `WaterQueriesTests` (registration, regeneration on curve changes, inside/outside/edge, transforms, bends, overlaps, `WadeSpeedScale`, 0 B
 queries). `RiverCarveTests` (the channel and bank profile against the formulas, closed ends, the bed under the surface,
 undo and `Uncarve` bit for bit, re-carving equals carving once and equals carving a moved river into the original
-ground, terrain resolution by path and position, `FitToTerrain`, carve records through the layer folder),
+ground, the terrain found by position, `FitToTerrain`, carve records through the layer folder),
 `TerrainWaterTests` (pond surfaces on wet chunks only, at the stored height − `ShoreDrop`, `Custom0` depths, freed when
 dry, the terrain as a water body, empty bounds when dry), `WaterMaterial3DTests` (render state, setters, the parameter
 packing, the built-in textures deterministic and tiling).
@@ -672,8 +671,8 @@ packing, the built-in textures deterministic and tiling).
 ADR 0173 (`WaterSceneTests`): the refraction defaults and setters, the push block's size and contents per quality, the
 copy's level count, a pipeline slot for every shader set, the caustic and mist textures deterministic and tiling, the
 falls' and spray's packing, falls found on a step (jet from lip to foot, speeds and aeration rising, facing downstream,
-plunge foam, the ribbon's quads left out) and not on gentle rivers or with `FallSlope` 0, a river in a tree with its
-`Falls` and `Spray` children (unowned; following `Spray` and `FallSlope`), deterministic spray cards, `rendering.waterSsr`
+plunge foam, the ribbon's quads left out) and not on gentle rivers or with `FallSlope` 0, a river with its
+falls and spray (following `Spray` and `FallSlope`), deterministic spray cards, `rendering.waterSsr`
 round trips. Render ([`WaterSceneTextureTests`](../../Tests/MainframeEngine.RenderTests/WaterSceneTextureTests.cs),
 goldens on both drivers): `water-refraction` (a striped bed under a clear pool: frame 10 the bed alone, 20 the pool flat
 and unbent, which must show the bed straight behind, 30 rippled and bent, which must move the stripes while the bed
@@ -697,8 +696,8 @@ within 5 mm over 400 points, clock periods dividing the hour, `SceneTree.ShaderT
 overlaps, a patch's hole, no skirts and its outer edge equal to the coarser level's hole edge, the grid not saved, wave-height queries, 0 B while the camera flies and
 zooms), `WaterMaterial3DTests` (ocean exports off by default and round-tripping, their packing, the foam-coverage table
 equal to the texture's and the shader's). Render ([`OceanRenderTests`](../../Tests/MainframeEngine.RenderTests/OceanRenderTests.cs),
-host scenes `ocean-*`; an island with a beach, a lagoon and a reef, a 40 km plane or an `Ocean3D`): goldens of the
-strategy view at 70 m, 260 m and 2300 m (`ocean`) and of `Ocean3D`'s waves (`ocean-waves`); no ripple repeat
+host scenes `ocean-*`; an island with a beach, a lagoon and a reef, a 40 km plane or an `Ocean`): goldens of the
+strategy view at 70 m, 260 m and 2300 m (`ocean`) and of the waves of an `Ocean` (`ocean-waves`); no ripple repeat
 straight down at all three heights (autocorrelation under 0.2) while today's look scores above 0.5 (`ocean-tiling`,
 `ocean-tiling-today`); crests turning 90° ± 15° with the wind; a calm sea with `WindResponse` 1 and no wind equal to
 one without waves; surf on the beach and reef and none in the lagoon at 70 m, and the reef's surf brightening the sea
@@ -706,7 +705,7 @@ at 2300 m within ±25 % of that at 70 m (`ocean-surf`: straight above the reef, 
 and ten sub-pixel camera offsets at 2300 m; 0 with the fp16 depth, −33 % to +78 % with unfiltered bands); foam
 coverage within ±25 % from 5 m and
 2300 m; no edge bands with `RibbonEdgeFoam` off; queries matching the rendered surface; no cracks over 120 frames of
-flight; `Ocean3D` without displacement from 300 m pitched 25° down equal to a flat plane with the same material under
+flight; an `Ocean` without displacement from 300 m pitched 25° down equal to a flat plane with the same material under
 a held clock (`ocean-seams`: under 0.1 % of the pixels differ by more than 4, 2.9 % with the skirts of #296); 0 B per frame while flying and zooming (after one fly cycle uploads every variant); no validation warnings
 through a resize. The existing water and terrain goldens did not move. The `ocean` goldens were re-recorded when the
 copy's level-0 depth became fp32: continuous bands at 70 m, no depth-step rows in the lagoon at 260 m and no stepped

@@ -228,7 +228,7 @@ public sealed class ProbeRebakeCaptureMeasurement(ITestOutputHelper output)
                 built = TotalBytes() - before;
                 if (i is 0 or 3 or 4)
                     output.WriteLine($"   kept, {(i == 0 ? "first" : i == 3 ? "unchanged" : "one moved")}: capture {capture:F2} ms, {captured / 1024.0:F0} KB, " +
-                                     $"{cache.NodesRead} entities read; build {build:F1} ms, {built / 1048576.0:F2} MB");
+                                     $"{cache.InputsRead} entities read; build {build:F1} ms, {built / 1048576.0:F2} MB");
             }
         }
 

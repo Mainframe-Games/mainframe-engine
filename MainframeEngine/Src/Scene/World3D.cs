@@ -15,11 +15,9 @@ public sealed class World3D
     private RenderWorld? _renderWorld;
     private readonly List<WorldEnvironment> _environments = [];
     private SceneEnvironment? _resourceEnvironment;
-    private readonly List<LightProbeVolume> _probeVolumes = [];
     private readonly List<ReflectionProbe3D> _reflectionProbes = [];
     private readonly List<IReflectionProbe> _allReflectionProbes = [];
     private readonly List<Decal> _decals = [];
-    private readonly List<Terrain3D> _terrains = [];
     private readonly List<TerrainGround> _grounds = [];
     private readonly List<Label3D> _labels = [];
 
@@ -63,7 +61,7 @@ public sealed class World3D
     /// <summary>How often an <see cref="OriginCell"/> of any world changed.</summary>
     internal static int OriginChanges { get; private set; }
 
-    /// <summary>Water queries over this world's water bodies (<see cref="River3D"/>, …): depth, surface height, flow.</summary>
+    /// <summary>Water queries over this world's water bodies (<see cref="Ecs.River"/>, …): depth, surface height, flow.</summary>
     public WaterQueries Water { get; } = new();
 
     /// <summary>Lights registered by light nodes, packed into the lights UBO by the renderer.</summary>
@@ -137,32 +135,8 @@ public sealed class World3D
         };
     }
 
-    /// <summary>
-    /// The baked light probes this world's lit surfaces sample (ADR 0170): the first visible <see cref="LightProbeVolume"/>
-    /// with data, or null.
-    /// </summary>
-    public LightProbeVolume? ProbeVolume
-    {
-        get
-        {
-            foreach (var volume in _probeVolumes)
-                if (volume.RenderData is not null && volume.IsVisibleInTree())
-                    return volume;
-            return null;
-        }
-    }
-
-    /// <summary>The light probes of the entities, while one has data; <see cref="ProbeVolume"/> goes first.</summary>
-    internal ILightProbes? EntityProbes { get; set; }
-
-    internal void AddProbeVolume(LightProbeVolume volume)
-    {
-        _probeVolumes.Add(volume);
-        if (_probeVolumes.Count == 2)
-            Log.Warning($"World has more than one LightProbeVolume; the first visible one with data ('{_probeVolumes[0].Name}') is used.");
-    }
-
-    internal void RemoveProbeVolume(LightProbeVolume volume) => _probeVolumes.Remove(volume);
+    /// <summary>The baked light probes this world's lit surfaces sample (ADR 0170), while an entity has some.</summary>
+    internal EntityLightProbes? EntityProbes { get; set; }
 
     /// <summary>The reflection probes in this world (ADR 0307), in the order they entered.</summary>
     public IReadOnlyList<ReflectionProbe3D> ReflectionProbes => _reflectionProbes;
@@ -189,23 +163,7 @@ public sealed class World3D
             _reflectionProbes.Remove(node);
     }
 
-    /// <summary>
-    /// The terrain whose macro texture this world's surfaces blend towards (ADR 0175,
-    /// <see cref="StandardMaterial3D.TerrainBlend"/>): the first visible <see cref="Terrain3D"/> with a
-    /// <see cref="Terrain3D.MacroTexture"/>, or null.
-    /// </summary>
-    public Terrain3D? MacroTerrain
-    {
-        get
-        {
-            foreach (var terrain in _terrains)
-                if (terrain.MacroTexture is not null && terrain.IsVisibleInTree())
-                    return terrain;
-            return null;
-        }
-    }
-
-    /// <summary>The ground of a node or an entity whose macro texture surfaces blend towards, or null.</summary>
+    /// <summary>The first shown ground with a macro texture, which this world's surfaces with a <see cref="StandardMaterial3D.TerrainBlend"/> blend towards (ADR 0175), or null.</summary>
     internal TerrainGround? MacroGround
     {
         get
@@ -217,7 +175,7 @@ public sealed class World3D
         }
     }
 
-    /// <summary>The ground in this world, of nodes and entities.</summary>
+    /// <summary>The ground in this world.</summary>
     internal IReadOnlyList<TerrainGround> Grounds => _grounds;
 
     /// <summary>The <see cref="Decal"/>s in this world (G6.5), in entry order.</summary>
@@ -266,10 +224,6 @@ public sealed class World3D
     }
 
     internal void RemoveGround(TerrainGround ground) => _grounds.Remove(ground);
-
-    internal void AddTerrain(Terrain3D terrain) => _terrains.Add(terrain);
-
-    internal void RemoveTerrain(Terrain3D terrain) => _terrains.Remove(terrain);
 
     internal void AddVisual(VisualInstance3D visual)
     {

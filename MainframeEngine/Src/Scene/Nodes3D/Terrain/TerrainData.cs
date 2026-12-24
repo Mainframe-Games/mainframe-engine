@@ -20,7 +20,7 @@ namespace MainframeEngine;
 /// <see cref="Profile"/>, <see cref="SizeMeters"/>, <see cref="VertexSpacing"/>, <see cref="ChunkMeters"/>, the height
 /// range and the diagonal are fixed once the layers are loaded: import a resampled heightmap into new data to change
 /// them. Heights are quantised to the 16-bit step as they are written, so saving and loading gives back the same floats.
-/// Edit through a <see cref="Terrain3D"/> (or these methods: terrains using the data rebuild the touched chunks).
+/// Edit through a <see cref="Ecs.Terrain"/> (or these methods: terrains using the data rebuild the touched chunks).
 /// </remarks>
 [EditorIcon("mountain")]
 public sealed partial class TerrainData : Resource
@@ -154,7 +154,7 @@ public sealed partial class TerrainData : Resource
 
     /// <summary>
     /// The foliage scattered over the terrain (grass, ferns, pebbles; ADR 0157), drawn by the terrain's
-    /// <see cref="TerrainFoliage3D"/>. Indices are part of each type's placement hash: append new types at the end.
+    /// <see cref="TerrainFoliage"/>. Indices are part of each type's placement hash: append new types at the end.
     /// </summary>
     [Export]
     public FoliageType[] FoliageTypes { get; set => field = value ?? []; } = [];
@@ -258,7 +258,7 @@ public sealed partial class TerrainData : Resource
 
     /// <summary>
     /// Loads the layers from <see cref="LayerFolder"/> (missing files, or no folder, give the defaults: flat at height
-    /// 0, layer 0 everywhere, no water). Called by <see cref="Terrain3D"/> when it builds; idempotent.
+    /// 0, layer 0 everywhere, no water). Called by <see cref="Ecs.Terrain"/> when it builds; idempotent.
     /// </summary>
     public void EnsureLoaded()
     {
@@ -770,7 +770,7 @@ public sealed partial class TerrainData : Resource
 
     /// <summary>
     /// Raised after every write, with the layers and the rectangle written (vertices for height and water, cells for
-    /// surface and user). <see cref="Terrain3D"/> rebuilds the touched chunks.
+    /// surface and user). <see cref="Ecs.Terrain"/> rebuilds the touched chunks.
     /// </summary>
     internal event Action<TerrainLayers, Rect2I, bool>? Edited;
 

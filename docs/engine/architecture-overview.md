@@ -92,7 +92,7 @@ updates its entry here.
   tree for each; a world of its own is worked out there too, so what the tree does each frame to show its world must be done in `Studio` as well)
 - Lights, decals and probes of entities (#371, ADR 0340, `docs/rendering/lights-of-entities.md`): `Lighting/Entities/` (`OmniLightSource`, `SpotLightSource`,
   `DirectionalLightSource`, `ReflectionProbe`, `LightProbes`; `EntityLighting` gathers all once a frame), `Rendering/Meshes/EntityDecals.cs`
-  (`DecalProjector` + `DecalSettings`); `LightProbeBake` and the world resource `LightProbeBakes` (ADR 0397), on `Lighting/Probes/ProbeBaking.cs`, which `LightProbeVolume` runs on too; `DayCycle` (ADR 0390, what the `DayNightCycle` node runs on too; `DayCycles` moves its lights before `PostUpdate`)
+  (`DecalProjector` + `DecalSettings`); `LightProbeBake` and the world resource `LightProbeBakes` (ADR 0397), on `Lighting/Probes/ProbeBaking.cs`; `DayCycle` (ADR 0390, what the `DayNightCycle` node runs on too; `DayCycles` moves its lights before `PostUpdate`)
 - Render origin (#440, ADR 0323, `docs/rendering/render-origin.md`): `Rendering/RenderOrigin.cs`; whatever is written for a shader
   is relative to `World3D.RenderOrigin` (`FrameContext.Origin`), CPU code stays in node coordinates;
   shader patterns fixed to the world put it back (`originToWorld`, `renderOriginUv` in `include/frame.slang`); `RENDER_ORIGIN=1024,-2048` runs any render test
@@ -125,13 +125,12 @@ updates its entry here.
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
   `Resources/CurveBaker.cs`; followers as entities in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/navigation/paths.md`
-- Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain without a node or an entity, with a host that shows it: `Terrain3D`, or `Entities/Terrains.cs` for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
+- Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain itself, and `Entities/Terrains.cs`, which shows it for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
   materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
-- Water of entities (ADR 0395, `docs/worlds/water.md#water-of-entities`): `Scene/Nodes3D/Water/Entities/` (`River`, `Ocean`, `SprayCards`; `Rivers`), on the cores shared with the nodes: `RiverWater`, `RiverChannel` (carving), `OceanSurface`, `SprayMesh`
-- Trees of entities (ADR 0396, `docs/worlds/procedural-trees.md#trees-of-entities`): `Src/Trees/Entities/` (`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`), on `Src/Trees/TreeStand.cs`, which `TreeScatter` shows too;
+- Trees of entities (ADR 0396, `docs/worlds/procedural-trees.md#trees-of-entities`): `Src/Trees/Entities/` (`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`), on `Src/Trees/TreeStand.cs`;
   `SurfaceMaterials` is a material per surface behind one handle, `MultiMesh.Range` who sees a batch, `Physics/3D/CompoundShape3D.cs` several shapes in one collider
-- Water (G8c, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
-  `WaterQueries`; `Ocean3D`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298),
+- Water (G8c, ADR 0395, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`RiverWater` with its builder, `RiverChannel` for carving, `WaterQueries`;
+  `OceanSurface`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298; `SprayMesh`), its `Entities/` (`River`, `Ocean`, `SprayCards`; `Rivers`),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
   with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
 - `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,

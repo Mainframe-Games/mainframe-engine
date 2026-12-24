@@ -281,7 +281,7 @@ public sealed partial class SceneTree
     /// The clock shaders animate with (<c>frame.clip.z</c>: water flow, wind, waves): seconds, wrapping every
     /// <see cref="ShaderTimePeriod"/>. The engine (and <see cref="HeadlessHost"/>) advances it by the frame's delta
     /// before the tree ticks, so during <c>OnProcess</c> and <c>OnPhysicsProcess</c> it is the value this frame renders
-    /// with (<see cref="Ocean3D"/>'s wave queries match the drawn sea).
+    /// with (<see cref="Ecs.Ocean"/>'s wave queries match the drawn sea).
     /// </summary>
     public double ShaderTime { get; private set; }
 

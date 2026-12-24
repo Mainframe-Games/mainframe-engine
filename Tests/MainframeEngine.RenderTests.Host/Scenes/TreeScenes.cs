@@ -490,7 +490,7 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
         for (var i = 0; i < count; i++)
         {
             int cx = i % columns, cz = i / columns;
-            float Hash(int salt) => (MainframeEngine.TreeScatter.VariantOf(new Vector3(cx * 7.31f + salt, 0f, cz * 3.17f - salt), 10007) + 0.5f) / 10007f;
+            float Hash(int salt) => (TreePlacements.VariantOf(new Vector3(cx * 7.31f + salt, 0f, cz * 3.17f - salt), 10007) + 0.5f) / 10007f;
             var position = new Vector3((cx + 0.15f + 0.7f * Hash(1)) * cell - size * 0.5f, 0f, (cz + 0.15f + 0.7f * Hash(2)) * cell - size * 0.5f);
             var species = Hash(3) < 0.45f ? 0 : Hash(3) < 0.8f ? 1 : 2;
             placements[i] = new TreePlacement(position, Hash(4) * MathF.Tau, 0.8f + 0.4f * Hash(5), species);

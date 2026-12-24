@@ -47,7 +47,7 @@ public enum TerrainLayers : ushort
     Objects = 32,
 }
 
-/// <summary>Which chunks of a <see cref="Terrain3D"/> get collision shapes.</summary>
+/// <summary>Which chunks of a <see cref="Ecs.Terrain"/> get collision shapes.</summary>
 public enum TerrainCollisionMode : byte
 {
     /// <summary>Every chunk: one trimesh per chunk, built from its full-resolution triangles.</summary>
@@ -62,7 +62,7 @@ public enum TerrainCollisionMode : byte
     None,
 }
 
-/// <summary>Where a <see cref="Terrain3D.Raycast"/> hit the ground (world space).</summary>
+/// <summary>Where a <see cref="TerrainGround.Raycast"/> hit the ground (world space).</summary>
 public readonly record struct TerrainHit(Vector3 Position, Vector3 Normal, float Distance);
 
 /// <summary>

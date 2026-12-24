@@ -3,8 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// How light probes are baked: where in their box they are, and how much work a bake, a re-bake and a relight may do. What a <see cref="LightProbeVolume"/> has as
-/// properties; the entities with an <see cref="Ecs.LightProbeBake"/> share one (docs/rendering/lights-of-entities.md#baking-probes).
+/// How light probes are baked: where in their box they are, and how much work a bake, a re-bake and a relight may do. The entities with an <see cref="Ecs.LightProbeBake"/> share one (docs/rendering/lights-of-entities.md#baking-probes).
 /// </summary>
 [EditorIcon("bulb")]
 public sealed class LightProbeBakeSettings : Resource
@@ -21,7 +20,12 @@ public sealed class LightProbeBakeSettings : Resource
     [Export]
     public float[] LayerHeights { get; set; } = [0.3f, 1.2f, 2.5f, 4.5f, 7.5f, 12f, 18f, 27f];
 
-    /// <inheritdoc cref="LightProbeVolume.GroundHeight"/>
+    /// <summary>
+    /// Terrain-following: the ground height at world (x, z), for a ground that is not a <see cref="Ecs.Terrain"/> (a generated
+    /// mesh, a heightmap). Wins over <see cref="Ecs.LightProbeBake.Terrain"/>. Code only (a delegate is not serialised); sampled on the main
+    /// thread once per column when a bake starts and when the bake hash is checked, never on a worker. Null: the terrain,
+    /// else flat layers at the entity's height (with a warning).
+    /// </summary>
     public Func<float, float, float>? GroundHeight { get; set; }
 
     /// <summary>Rays per probe for how much of the sky it sees.</summary>
