@@ -35,6 +35,8 @@ It builds the game's `*.Desktop.csproj`, runs it with the flags below and prints
 `--headless` runs without a window, GPU or audio device: faster, and without screenshots or GPU times. `--json` prints the report instead
 of the text. Everything after `++` is the game's own.
 
+`--record-input <file.mfinput>` writes a [recording](../input/input-replay.md) with the state after each tick; `--replay-input <file> --fail-on divergence` then says whether a change left the game the same.
+
 `--frames 0` runs until the game quits by itself or [`mfe debug run.quit`](debug-link.md) tells it to.
 
 `artifacts/run/` (or `--out <dir>`) then has `report.json`, `log.jsonl`, `console.txt` (what the process printed) and `screenshots/`. The next run

@@ -124,6 +124,15 @@ public sealed class StateHashTests
         Assert.Equal(kept.Compute(), kept.Compute()); // and nothing changes nothing
     }
 
+    /// <summary>So that a run with <c>--headless</c> can be held against one with a window.</summary>
+    [Fact]
+    public void TheRenderersPlacesAreLeftOut()
+    {
+        Assert.Equal(Of(new MeshInstance()), Of(new MeshInstance { Slot = 3 }));
+        Assert.Equal(Of(new MultiMeshInstance()), Of(new MultiMeshInstance { Slot = 3 }));
+        Assert.Equal(Of(new UiMarker()), Of(new UiMarker { Slot = 3 }));
+    }
+
     [Fact]
     public unsafe void WhatIsBetweenFieldsAndWhatBelongsToTheProcessIsLeftOut()
     {

@@ -354,6 +354,10 @@ if [ "${SKIP_RUN:-0}" = "1" ]; then
   exit 0
 fi
 
+# The commands the game's AGENTS.md begins with, through the mfe that the build put there. The scenarios are headless.
+(cd "$work/SmokeGame" && .mainframe/mfe run --headless --no-build --configuration "$config" --frames 120)
+(cd "$work/SmokeGame" && .mainframe/mfe test --no-build --configuration "$config")
+
 if [ "$config" = "Debug" ]; then
   # Ends with an error when the engine does not find the server.
   MAINFRAME_USER_DATA="$work/userdata-debug" dotnet "$out/SmokeGame.Desktop.dll" --headless --max-frames 5 --debug-port 0

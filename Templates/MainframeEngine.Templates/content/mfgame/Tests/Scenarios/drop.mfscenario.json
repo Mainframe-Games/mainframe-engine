@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "description": "The drop action drops crates, and they land on the floor.",
+  "replayInput": "drop.mfinput",
+  "frames": 180,
+  "checks": ["a dropped crate landed"],
+  "headless": true
+}
