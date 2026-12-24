@@ -1,126 +1,113 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Paths;
 
-/// <summary>G13.5 in 3D: <see cref="AnimatableBody3D"/> platforms on paths and by code carry <see cref="CharacterBody3D"/>s.</summary>
+/// <summary>Falls, and keeps its speed to the side.</summary>
+[Component]
+internal struct Rider;
+
+internal static partial class RiderSystems
+{
+    [System(Schedule.FixedUpdate)]
+    [With(typeof(Rider))]
+    private static void Fall3D(ref BodyVelocity3D velocity, Res<ScheduleTime> time) => velocity.Linear.Y -= 9.81f * time.Value.Delta;
+
+    [System(Schedule.FixedUpdate)]
+    [With(typeof(Rider))]
+    private static void Fall2D(ref BodyVelocity2D velocity, Res<ScheduleTime> time) => velocity.Linear.Y += 980f * time.Value.Delta;
+}
+
+/// <summary>G13.5 in 3D: kinematic bodies that follow a path or that a system moves carry a <see cref="Character3D"/>.</summary>
 public sealed class MovingPlatformTests : IDisposable
 {
     private readonly PhysicsHarness3D _h = new();
 
+    public MovingPlatformTests()
+    {
+        PathFollowers.AddSystems(_h.Tree.Schedules);
+        RiderSystems.AddSystems(_h.Tree.Schedules);
+    }
+
+    private World World => _h.Tree.World;
+
     public void Dispose() => _h.Dispose();
 
-    /// <summary>A body under gravity that jumps once when told to (its sideways velocity is left alone).</summary>
-    private sealed class Rider : CharacterBody3D
-    {
-        public float JumpSpeed { get; set; }
-
-        protected override void OnPhysicsProcess(float delta)
-        {
-            var velocity = Velocity;
-            velocity.Y -= 9.81f * delta;
-            if (JumpSpeed > 0 && IsOnFloor())
-            {
-                velocity.Y = JumpSpeed;
-                JumpSpeed = 0;
-            }
-
-            Velocity = velocity;
-            MoveAndSlide();
-        }
-    }
-
-    /// <summary>Spins its node about Y by <see cref="DegreesPerSecond"/> on the physics tick.</summary>
-    private sealed class Spinner : Node
-    {
-        public Node3D? Target { get; set; }
-        public float DegreesPerSecond { get; set; }
-
-        protected override void OnPhysicsProcess(float delta)
-        {
-            if (Target is { } target)
-                target.RotationDegrees += new Vector3(0, DegreesPerSecond * delta, 0);
-        }
-    }
-
-    // A platform (3 × 0.5 × 3 m box) on a follower along a straight path from `from` to `to`.
-    private AnimatableBody3D PlatformOnPath(Vector3 from, Vector3 to, float speed, bool pingPong)
+    // A platform (3 × 0.5 × 3 m box) on a straight path.
+    private Entity PlatformOnPath(Vector3 from, Vector3 to, float speed, bool pingPong, uint layer = CollisionLayers.Default)
     {
         var curve = new Curve3D { BakeInterval = 0.05f };
         curve.AddPoint(from);
         curve.AddPoint(to);
-        var path = _h.Add(new Path3D { Name = "Path", Curve = curve });
-        var follow = new PathFollow3D
-        {
-            Name = "Follow",
-            Speed = speed,
-            Loop = false,
-            PingPong = pingPong,
-            RotationMode = PathRotationMode.None,
-            ProcessCallback = PathProcessCallback.Physics,
-        };
-        path.AddChild(follow);
-        var platform = new AnimatableBody3D { Name = "Platform" };
-        platform.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3, 0.5f, 3) } });
-        follow.AddChild(platform);
-        return platform;
+        return World.Spawn(new LocalTransform(from), default(GlobalTransform), new Body3D(BodyMode.Kinematic) { Layer = layer }, new Collider3D(new BoxShape3D { Size = new Vector3(3, 0.5f, 3) }),
+            new PathFollower3D(ResourceHandle.Of(curve), speed) { Loop = false, PingPong = pingPong, RotationMode = PathRotationMode.None, FixedStep = true });
     }
 
-    private Rider AddRider(Vector3 position)
+    private Entity AddRider(Vector3 position, Character3D? character = null, uint mask = CollisionLayers.Default)
     {
-        var rider = _h.Add(new Rider { Name = "Rider", Position = position });
-        rider.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.6f } });
+        var rider = World.Spawn(new LocalTransform(position), default(GlobalTransform), new Body3D(BodyMode.Kinematic) { Mask = mask },
+            new Collider3D(new CapsuleShape3D { Radius = 0.3f, Height = 1.6f }), default(BodyVelocity3D));
+        World.Add(rider, character ?? new Character3D());
+        World.Add(rider, default(Rider));
         return rider;
     }
+
+    private Vector3 PositionOf(Entity entity) => World.Read<LocalTransform>(entity).Translation;
 
     [Fact]
     public void ARiderStaysOnALiftThatGoesUpAndDown()
     {
-        _h.AddFloor(-5f);
         var lift = PlatformOnPath(Vector3.Zero, new Vector3(0, 4, 0), speed: 1.5f, pingPong: true);
         var rider = AddRider(new Vector3(0.4f, 1.1f, -0.2f));
         _h.RunSeconds(0.5f);
-        var offset = rider.GlobalPosition - lift.GlobalPosition;
+        var offset = PositionOf(rider) - PositionOf(lift);
         for (var i = 0; i < 600; i++) // 10 s: three turns at the ends
         {
             _h.Run(1);
-            var now = rider.GlobalPosition - lift.GlobalPosition;
+            var now = PositionOf(rider) - PositionOf(lift);
             Assert.True(Vector3.Distance(now, offset) < 0.01f, $"frame {i}: offset {now} drifted from {offset}");
         }
 
-        Assert.True(rider.IsOnFloor());
+        Assert.True(World.Read<Character3D>(rider).OnFloor);
+        Assert.Equal(lift, World.Read<Character3D>(rider).Floor);
     }
 
     [Fact]
-    public void ARiderIsCarriedSidewaysAndReportsThePlatformVelocity()
+    public void ARiderIsCarriedSidewaysAndKnowsTheVelocityOfItsPlatform()
     {
-        _h.AddFloor(-5f);
         var platform = PlatformOnPath(new Vector3(-6, 0, 0), new Vector3(6, 0, 0), speed: 2f, pingPong: true);
         var rider = AddRider(new Vector3(-5.5f, 1.1f, 0));
         _h.RunSeconds(0.5f);
-        var offset = rider.GlobalPosition - platform.GlobalPosition;
+        var offset = PositionOf(rider) - PositionOf(platform);
         _h.RunSeconds(3f);
-        Assert.True(Vector3.Distance(rider.GlobalPosition - platform.GlobalPosition, offset) < 0.01f);
-        Assert.Equal(2f, rider.GetPlatformVelocity().X, 2);
-        Assert.Equal(2f, platform.GetStepVelocity().X, 2);
+        Assert.Equal(1f, PositionOf(platform).X, 0.05f); // 7 m of its 12
+        Assert.True(Vector3.Distance(PositionOf(rider) - PositionOf(platform), offset) < 0.01f);
+        Assert.Equal(2f, World.Read<Character3D>(rider).PlatformVelocity.X, 2);
     }
 
     [Fact]
     public void ARiderTurnsWithATurntableWithoutDriftingOutward()
     {
-        var table = _h.Add(new AnimatableBody3D { Name = "Table" });
-        table.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 4f, Height = 0.5f } });
-        _h.Add(new Spinner { Name = "Spin", Target = table, DegreesPerSecond = 90f });
+        var table = World.Spawn(new LocalTransform(Vector3.Zero), new Body3D(BodyMode.Kinematic), new Collider3D(new CylinderShape3D { Radius = 4f, Height = 0.5f }));
         var rider = AddRider(new Vector3(2f, 1.1f, 0));
-        _h.RunSeconds(0.5f);
-        var radius = new Vector2(rider.GlobalPosition.X, rider.GlobalPosition.Z).Length();
-        var local = table.GlobalTransform.AffineInverse().TransformPoint(rider.GlobalPosition);
-        _h.RunSeconds(10f);
-        var now = new Vector2(rider.GlobalPosition.X, rider.GlobalPosition.Z);
-        Assert.True(MathF.Abs(now.Length() - radius) < 0.01f, $"radius {now.Length()} vs {radius}");
-        // The table turned another 900°; the rider stayed on the same spot of it.
-        var expected = table.GlobalTransform.TransformPoint(local);
-        Assert.True(Vector2.Distance(now, new Vector2(expected.X, expected.Z)) < 0.02f, $"{now} vs {expected}");
+        var turned = 0f;
+        void Turn(float seconds)
+        {
+            for (var i = 0; i < seconds * 60f; i++)
+            {
+                turned += MathF.PI / 2f / 60f;
+                World.Get<LocalTransform>(table).Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turned);
+                _h.Run(1);
+            }
+        }
+
+        Vector3 OnTable() => Vector3.Transform(PositionOf(rider), Quaternion.CreateFromAxisAngle(Vector3.UnitY, -turned));
+        Turn(0.5f);
+        var local = OnTable();
+        Turn(10f); // 900° more
+        Assert.True(Vector3.Distance(OnTable(), local) < 0.02f, $"{OnTable()} vs {local}");
+        Assert.Equal(new Vector2(local.X, local.Z).Length(), new Vector2(PositionOf(rider).X, PositionOf(rider).Z).Length(), 0.01f);
     }
 
     [Theory]
@@ -129,153 +116,108 @@ public sealed class MovingPlatformTests : IDisposable
     [InlineData(PlatformOnLeave.DoNothing, 0f, 0f)]
     public void JumpingOffKeepsThePlatformsVelocityAsAsked(PlatformOnLeave mode, float addedUp, float addedSide)
     {
-        _h.AddFloor(-10f);
         // A lift moving up and to the side at 2 m/s each, long enough not to turn.
-        var platform = PlatformOnPath(Vector3.Zero, new Vector3(40, 40, 0), speed: 2f * MathF.Sqrt(2), pingPong: false);
-        var rider = AddRider(new Vector3(0, 1.1f, 0));
-        rider.PlatformOnLeave = mode;
+        PlatformOnPath(Vector3.Zero, new Vector3(40, 40, 0), speed: 2f * MathF.Sqrt(2), pingPong: false);
+        var rider = AddRider(new Vector3(0, 1.1f, 0), new Character3D { PlatformOnLeave = mode });
         _h.RunSeconds(0.5f);
-        Assert.True(rider.IsOnFloor());
-        rider.JumpSpeed = 5f;
-        _h.Run(2); // the jump frame, then the frame that leaves the platform
-        Assert.False(rider.IsOnFloor());
-        var g = 9.81f * PhysicsHarness3D.Step;
-        Assert.Equal(5f + addedUp - g, rider.Velocity.Y, 1);
-        Assert.Equal(addedSide, rider.Velocity.X, 1);
-        Assert.NotNull(platform);
+        Assert.True(World.Read<Character3D>(rider).OnFloor);
+        const float g = 9.81f * PhysicsHarness3D.Step;
+        World.Get<BodyVelocity3D>(rider).Linear.Y = 5f + g;
+        _h.Run(2); // the jump, then the step that leaves the platform
+        Assert.False(World.Read<Character3D>(rider).OnFloor);
+        var velocity = World.Read<BodyVelocity3D>(rider).Linear;
+        Assert.Equal(5f + addedUp - g, velocity.Y, 1);
+        Assert.Equal(addedSide, velocity.X, 1);
     }
 
     [Fact]
     public void FloorsOutsidePlatformFloorLayersDoNotCarry()
     {
-        _h.AddFloor(-5f);
-        var platform = PlatformOnPath(new Vector3(-6, 0, 0), new Vector3(6, 0, 0), speed: 2f, pingPong: false);
-        platform.CollisionLayer = 2;
-        var rider = AddRider(new Vector3(-6, 1.1f, 0));
-        rider.CollisionMask = 3;
-        rider.PlatformFloorLayers = 1;
+        PlatformOnPath(new Vector3(-6, 0, 0), new Vector3(6, 0, 0), speed: 2f, pingPong: false, layer: 2);
+        var rider = AddRider(new Vector3(-6, 1.1f, 0), new Character3D { PlatformFloorLayers = 1 }, mask: 3);
         _h.RunSeconds(0.5f);
-        var x = rider.GlobalPosition.X;
-        _h.RunSeconds(0.5f);
-        Assert.True(MathF.Abs(rider.GlobalPosition.X - x) < 0.05f, "the platform slid under the rider");
-        Assert.Equal(Vector3.Zero, rider.GetPlatformVelocity());
+        Assert.True(World.Read<Character3D>(rider).OnFloor);
+        var x = PositionOf(rider).X;
+        _h.RunSeconds(0.2f);
+        Assert.Equal(x, PositionOf(rider).X, 0.05f); // the platform slid under it
+        Assert.Equal(Vector3.Zero, World.Read<Character3D>(rider).PlatformVelocity);
     }
 
     [Fact]
-    public void APlatformPushesADynamicBox()
+    public void APlatformPushesABox()
     {
-        _h.AddFloor();
-        var platform = PlatformOnPath(new Vector3(-6, 0.3f, 0), new Vector3(6, 0.3f, 0), speed: 2f, pingPong: false);
-        var box = _h.AddBox(new Vector3(0, 0.5f, 0));
+        World.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(40, 1, 40) }));
+        PlatformOnPath(new Vector3(-6, 0.3f, 0), new Vector3(6, 0.3f, 0), speed: 2f, pingPong: false);
+        var box = World.Spawn(new LocalTransform(new Vector3(0, 0.5f, 0)), new Body3D(BodyMode.Dynamic), new Collider3D(new BoxShape3D()));
         _h.RunSeconds(4f);
-        Assert.True(box.GlobalPosition.X > 1f, $"box at {box.GlobalPosition}");
-        Assert.NotNull(platform);
-    }
-
-    [Fact]
-    public void AKinematicRigidBodyMovedByItsNodeReportsItsVelocity()
-    {
-        var body = _h.Add(new RigidBody3D { Name = "Kinematic", Mode = RigidBodyMode.Kinematic });
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D() });
-        _h.Run(1);
-        for (var i = 0; i < 5; i++)
-        {
-            body.Position += new Vector3(0.05f, 0, 0); // 3 m/s at 60 Hz
-            _h.Run(1);
-        }
-
-        Assert.Equal(3f, body.LinearVelocity.X, 2);
-        body.LinearVelocity = new Vector3(0, 0, 1); // setting it back takes over
-        Assert.Equal(new Vector3(0, 0, 1), body.LinearVelocity);
+        Assert.True(PositionOf(box).X > 1f, $"box at {PositionOf(box)}");
     }
 }
 
-/// <summary>G13.5 in 2D: <see cref="AnimatableBody2D"/> platforms carry <see cref="CharacterBody2D"/>s.</summary>
+/// <summary>G13.5 in 2D: kinematic bodies that follow a path carry a <see cref="Character2D"/>.</summary>
 [Collection(nameof(SerialBox2D))]
 public sealed class MovingPlatform2DTests : IDisposable
 {
     private readonly PhysicsHarness2D _h = new();
 
-    public void Dispose() => _h.Dispose();
-
-    private sealed class Rider : CharacterBody2D
+    public MovingPlatform2DTests()
     {
-        public float JumpSpeed { get; set; }
-
-        protected override void OnPhysicsProcess(float delta)
-        {
-            var velocity = Velocity;
-            velocity.Y += 980f * delta;
-            if (JumpSpeed > 0 && IsOnFloor())
-            {
-                velocity.Y = -JumpSpeed;
-                JumpSpeed = 0;
-            }
-
-            Velocity = velocity;
-            MoveAndSlide();
-        }
+        PathFollowers.AddSystems(_h.Tree.Schedules);
+        RiderSystems.AddSystems(_h.Tree.Schedules);
     }
 
-    private AnimatableBody2D PlatformOnPath(Vector2 from, Vector2 to, float speed, bool pingPong)
+    private World World => _h.Tree.World;
+
+    public void Dispose() => _h.Dispose();
+
+    private Entity PlatformOnPath(Vector2 from, Vector2 to, float speed, bool pingPong)
     {
         var curve = new Curve2D { BakeInterval = 1f };
         curve.AddPoint(from);
         curve.AddPoint(to);
-        var path = _h.Add(new Path2D { Name = "Path", Curve = curve });
-        var follow = new PathFollow2D
-        {
-            Name = "Follow",
-            Speed = speed,
-            Loop = false,
-            PingPong = pingPong,
-            Rotates = false,
-            ProcessCallback = PathProcessCallback.Physics,
-        };
-        path.AddChild(follow);
-        var platform = new AnimatableBody2D { Name = "Platform" };
-        platform.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(200, 20) } });
-        follow.AddChild(platform);
-        return platform;
+        return World.Spawn(new LocalTransform2D(from), default(GlobalTransform2D), new Body2D(BodyMode.Kinematic), new Collider2D(new RectangleShape2D { Size = new Vector2(200, 20) }),
+            new PathFollower2D(ResourceHandle.Of(curve), speed) { Loop = false, PingPong = pingPong, Rotates = false, FixedStep = true });
     }
 
-    private Rider AddRider(Vector2 position)
+    private Entity AddRider(Vector2 position, Character2D? character = null)
     {
-        var rider = _h.Add(new Rider { Name = "Rider", Position = position });
-        rider.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(30, 60) } });
+        var rider = World.Spawn(new LocalTransform2D(position), default(GlobalTransform2D), new Body2D(BodyMode.Kinematic),
+            new Collider2D(new RectangleShape2D { Size = new Vector2(30, 60) }), default(BodyVelocity2D));
+        World.Add(rider, character ?? new Character2D());
+        World.Add(rider, default(Rider));
         return rider;
     }
+
+    private Vector2 PositionOf(Entity entity) => World.Read<LocalTransform2D>(entity).Translation;
 
     [Fact]
     public void ARiderStaysOnALiftThatGoesUpAndDown()
     {
-        _h.AddGround(600f);
         var lift = PlatformOnPath(Vector2.Zero, new Vector2(0, -300), speed: 120f, pingPong: true);
         var rider = AddRider(new Vector2(20, -41));
         _h.RunSeconds(0.5f);
-        var offset = rider.GlobalPosition - lift.GlobalPosition;
+        var offset = PositionOf(rider) - PositionOf(lift);
         for (var i = 0; i < 600; i++)
         {
             _h.Run(1);
-            var now = rider.GlobalPosition - lift.GlobalPosition;
+            var now = PositionOf(rider) - PositionOf(lift);
             Assert.True(Vector2.Distance(now, offset) < 1f, $"frame {i}: offset {now} drifted from {offset}"); // 1 px = 1 cm
         }
 
-        Assert.True(rider.IsOnFloor());
+        Assert.True(World.Read<Character2D>(rider).OnFloor);
     }
 
     [Fact]
-    public void ARiderIsCarriedSidewaysAndReportsThePlatformVelocity()
+    public void ARiderIsCarriedSidewaysAndKnowsTheVelocityOfItsPlatform()
     {
-        _h.AddGround(600f);
         var platform = PlatformOnPath(new Vector2(-500, 0), new Vector2(500, 0), speed: 150f, pingPong: true);
         var rider = AddRider(new Vector2(-480, -41));
         _h.RunSeconds(0.5f);
-        var offset = rider.GlobalPosition - platform.GlobalPosition;
+        var offset = PositionOf(rider) - PositionOf(platform);
         _h.RunSeconds(3f);
-        Assert.True(Vector2.Distance(rider.GlobalPosition - platform.GlobalPosition, offset) < 1f);
-        Assert.Equal(150f, rider.GetPlatformVelocity().X, 0);
-        Assert.Equal(150f, platform.GetStepVelocity().X, 0);
+        Assert.Equal(25f, PositionOf(platform).X, 3f); // 3.5 s
+        Assert.True(Vector2.Distance(PositionOf(rider) - PositionOf(platform), offset) < 1f);
+        Assert.Equal(150f, World.Read<Character2D>(rider).PlatformVelocity.X, 0);
     }
 
     [Theory]
@@ -283,29 +225,12 @@ public sealed class MovingPlatform2DTests : IDisposable
     [InlineData(PlatformOnLeave.DoNothing, 0f)]
     public void JumpingOffKeepsThePlatformsVelocityAsAsked(PlatformOnLeave mode, float addedSide)
     {
-        _h.AddGround(2000f);
         PlatformOnPath(new Vector2(-1000, 0), new Vector2(3000, 0), speed: 150f, pingPong: false);
-        var rider = AddRider(new Vector2(-1000, -41));
-        rider.PlatformOnLeave = mode;
+        var rider = AddRider(new Vector2(-1000, -41), new Character2D { PlatformOnLeave = mode });
         _h.RunSeconds(0.5f);
-        rider.JumpSpeed = 400f;
+        World.Get<BodyVelocity2D>(rider).Linear.Y = -400f;
         _h.Run(4);
-        Assert.False(rider.IsOnFloor());
-        Assert.Equal(addedSide, rider.Velocity.X, 0);
-    }
-
-    [Fact]
-    public void AKinematicRigidBodyMovedByItsNodeReportsItsVelocity()
-    {
-        var body = _h.Add(new RigidBody2D { Name = "Kinematic", Mode = RigidBodyMode.Kinematic });
-        body.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(50, 50) } });
-        _h.Run(1);
-        for (var i = 0; i < 5; i++)
-        {
-            body.Position += new Vector2(5, 0); // 300 px/s at 60 Hz
-            _h.Run(1);
-        }
-
-        Assert.Equal(300f, body.LinearVelocity.X, 0);
+        Assert.False(World.Read<Character2D>(rider).OnFloor);
+        Assert.Equal(addedSide, World.Read<BodyVelocity2D>(rider).Linear.X, 0);
     }
 }
