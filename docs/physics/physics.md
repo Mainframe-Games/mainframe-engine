@@ -493,8 +493,8 @@ surface. The job workers make the chunks' meshes from the moment they enter the 
   `B2StepContext` and solver arrays per step, ~350 B + per-island; [ADR 0023](../../memory/decisions/0023-box2d-step-allocations.md)).
   The 2D allocation test subtracts what the library allocated inside its steps and requires the rest to be zero.
 - Benchmarks ([baseline.json](../../Tests/MainframeEngine.Benchmarks/baseline.json), Apple M5): one step of 1 000 awake
-  boxes resting on a floor: 3D 0.22 ms (0 B), 2D ≈ 0.92 ms (352 B, Box2D's own). 10 000 rays one after the other: 2.0 ms in 3D (0 B);
-  in one `CastRays` call on the workers 0.54 ms. `JoltBenchmarks` has a heap of 10 000 bodies (9 ms) and a city of 100 000 static and 5 000 awake ones (1.0 ms).
+  boxes resting on a floor: 3D 0.18 ms (0 B), 2D ≈ 0.92 ms (352 B, Box2D's own). 10 000 rays one after the other: 2.0 ms in 3D (0 B);
+  in one `CastRays` call on the workers 0.54 ms. `JoltBenchmarks` has a heap of 10 000 bodies (9 ms) and a city of 100 000 static and 5 000 awake ones (0.95 ms).
 
 ## Threading
 

@@ -136,6 +136,10 @@ public sealed class JobSchedulerTests
                 handle.Complete();
             }
 
+            var all = jobs.Schedule(32, new Nap(), default, default);
+            while (!all.IsCompleted)
+                Thread.Sleep(1); // chunks long enough for every worker to wake and take one
+            all.Complete();
             return jobs.WorkerAllocatedBytes - before;
         }));
     }
@@ -218,6 +222,11 @@ public sealed class JobSchedulerTests
             Volatile.Write(ref Started, true);
             Thread.Sleep(50);
         }
+    }
+
+    private sealed class Nap : IJobChunk
+    {
+        public void Execute(int chunk, int thread) => Thread.Sleep(5);
     }
 
     private sealed class Noop : IJobChunk
