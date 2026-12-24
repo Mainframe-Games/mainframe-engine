@@ -34,6 +34,12 @@ public partial class Node
     /// <summary>The signals of it that the scene connects, and the methods they call.</summary>
     internal List<(string Signal, string Method)> Connections { get; } = [];
 
+    /// <summary>The class of the game that it is of; null for one of the engine's.</summary>
+    internal GameNodeType? GameType { get; set; }
+
+    /// <summary>What the scene gives the properties that the game's classes declare.</summary>
+    internal Dictionary<string, GameValue> GameValues { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Puts <paramref name="child"/> under this.</summary>
     public void AddChild(Node child)
     {
