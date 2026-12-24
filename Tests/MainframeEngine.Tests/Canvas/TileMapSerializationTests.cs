@@ -44,53 +44,6 @@ public sealed class TileMapSerializationTests : IDisposable
     }
 
     [Fact]
-    public void CellsSaveAsOneSortedBase64LinePerChunkAndRoundTrip()
-    {
-        var root = new Node2D { Name = "Root" };
-        var layer = Layer();
-        root.AddChild(layer);
-        layer.Owner = root;
-        var json = SceneSaver.ToJson(root);
-        var text = Encoding.UTF8.GetString(json);
-        Assert.Equal(json, SceneSaver.ToJson(root)); // same cells, same bytes
-        root.Free();
-
-        using (var doc = JsonDocument.Parse(json))
-        {
-            var props = doc.RootElement.GetProperty("nodes").EnumerateArray().First(n => n.GetProperty("name").GetString() == "Ground").GetProperty("props");
-            var chunks = props.GetProperty("TileMapData").EnumerateArray().Select(e => e.GetString()!).ToArray();
-            Assert.Equal(3, chunks.Length); // (-1,-1), (0,0), (1,0): sorted by y then x
-            var first = Convert.FromBase64String(chunks[0]);
-            Assert.Equal(2 + 12, first.Length);
-            Assert.Equal(1, BinaryPrimitives.ReadUInt16LittleEndian(first));
-            Assert.Equal(-1, BinaryPrimitives.ReadInt16LittleEndian(first.AsSpan(2)));
-            Assert.Equal(2, BinaryPrimitives.ReadUInt16LittleEndian(first.AsSpan(6)));
-            Assert.Equal(2 + 7 * 12, Convert.FromBase64String(chunks[1]).Length);
-        }
-
-        // Each chunk on a line of its own (long strings are never inlined).
-        Assert.Contains("\"TileMapData\": [\n", text.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
-
-        var copy = PackedScene.Parse(json).Instantiate().GetNode<TileMapLayer>("Ground");
-        Assert.Equal(9, copy.UsedCellCount);
-        Assert.Equal(new TileCell(0, new Vector2I(2, 1), TileSetAtlasSource.TransformFlipH | 3), copy.GetCell(new Vector2I(1, 0)));
-        Assert.Equal(2, copy.GetCellSourceId(new Vector2I(-1, -1)));
-        Assert.Equal(new Vector2I(3, 0), copy.GetCellAtlasCoords(new Vector2I(16, 0)));
-        copy.Free();
-    }
-
-    [Fact]
-    public void AnEmptyLayerWritesNoCells()
-    {
-        var root = new Node2D { Name = "Root" };
-        var layer = new TileMapLayer { Name = "Empty" };
-        root.AddChild(layer);
-        layer.Owner = root;
-        Assert.DoesNotContain("TileMapData", Encoding.UTF8.GetString(SceneSaver.ToJson(root)), StringComparison.Ordinal);
-        root.Free();
-    }
-
-    [Fact]
     public void AGodotTileMapDataArrayDecodes()
     {
         // Godot 4.3's tile_map_data: u16 format 0, then (x, y, source, atlas x, atlas y, alternative) per cell, any chunk.

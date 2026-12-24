@@ -51,15 +51,15 @@ registered in `base.OnLoad()`). Visual nodes (`VisualInstance3D`: `MeshInstance3
 create their GPU objects through the render server when they enter the tree and release them when freed;
 lights (`DirectionalLight3D`, `OmniLight3D`, `SpotLight3D`), cameras (`Camera3D`) and the sky
 (`WorldEnvironment` + `Sky`) are nodes too. Node constructors must stay cheap and side-effect free (the
-type registry instantiates every serialized type; scenes are instantiated outside the tree).
+type registry instantiates every serialized type).
 `RenderServer.ShadowsEnabled = false` (before visuals initialize) runs without a `ShadowSystem`: lit
 pipelines then bind the "no shadows" fallback set.
 
 Serialized members are `[Export]` (public/internal, read-write) and signals are `[Signal]` C# events; any
 project declaring node/resource types references `MainframeEngine.Generators` as an analyzer
 (`OutputItemType="Analyzer" ReferenceOutputAssembly="false"`). Scenes are `.mfscene` JSON
-(`SceneSaver.Save`, `ResourceLoader.Load<PackedScene>`, `Instantiate()`); see
-`docs/assets/scene-serialization.md`. Regenerate the Demo scenes with
+(`EntityScene.FromWorld(…).Save`, `ResourceLoader.Load<EntityScene>`, `Spawn(world)`); see
+`docs/assets/entity-scenes.md`. Regenerate the Demo scenes with
 `dotnet run --project Examples/Demo/Demo.Desktop -- --write-scenes Examples/Demo/Assets/Scenes`.
 `MainframeEngine.Timer` (the Godot node) shadows `System.Threading.Timer` inside `MainframeEngine.*`
 namespaces — qualify the latter.

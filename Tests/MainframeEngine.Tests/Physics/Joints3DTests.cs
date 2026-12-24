@@ -436,61 +436,6 @@ public sealed class Joints3DTests : IDisposable
         Assert.True(Quaternion.Dot(beam.Rotation, Quaternion.Identity) > 0.9998f, $"drooped: {beam.Rotation}");
     }
 
-    [Fact]
-    public void JointPropertiesRoundTripThroughScenes()
-    {
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new PinJoint3D { Name = "Pin", NodeA = "../A", NodeB = "../B", ExcludeNodesFromCollision = false, Enabled = false, BreakForce = 50, BreakTorque = 20 });
-        root.AddChild(new HingeJoint3D
-        {
-            Name = "Hinge",
-            UseLimit = true,
-            LowerAngleDegrees = -45,
-            UpperAngleDegrees = 10,
-            MotorEnabled = true,
-            MotorTargetVelocity = 2,
-            MotorMaxTorque = 7,
-        });
-        root.AddChild(new SliderJoint3D
-        {
-            Name = "Slider",
-            AllowTwist = true,
-            UseLimit = true,
-            LowerDistance = -2,
-            UpperDistance = 3,
-            MotorEnabled = true,
-            MotorMaxForce = 9,
-            SpringEnabled = true,
-            SpringTargetPosition = 0.5f,
-        });
-        root.AddChild(new ConeTwistJoint3D { Name = "Cone", SwingSpanDegrees = 25, TwistSpanDegrees = 15 });
-        root.AddChild(new DistanceJoint3D { Name = "Rope", AnchorB = new Vector3(1, 2, 3), MinLength = 0.5f, MaxLength = 4, SpringFrequency = 3, RestLength = 2 });
-        root.AddChild(new WeldJoint3D { Name = "Weld", BreakForce = 300 });
-        foreach (var child in root.Children)
-            child.Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate();
-        var slider = copy.GetNode<SliderJoint3D>("Slider");
-        Assert.Equal((true, true, -2f, 3f, true, 9f, true, 0.5f), (slider.AllowTwist, slider.UseLimit, slider.LowerDistance, slider.UpperDistance,
-            slider.MotorEnabled, slider.MotorMaxForce, slider.SpringEnabled, slider.SpringTargetPosition));
-        var cone = copy.GetNode<ConeTwistJoint3D>("Cone");
-        Assert.Equal(25f, cone.SwingSpanDegrees, 3);
-        Assert.Equal(15f, cone.TwistSpanDegrees, 3);
-        var rope = copy.GetNode<DistanceJoint3D>("Rope");
-        Assert.Equal((new Vector3(1, 2, 3), 0.5f, 4f, 3f, 2f), (rope.AnchorB, rope.MinLength, rope.MaxLength, rope.SpringFrequency, rope.RestLength));
-        Assert.Equal(300f, copy.GetNode<WeldJoint3D>("Weld").BreakForce);
-        var pin = copy.GetNode<PinJoint3D>("Pin");
-        Assert.Equal(("../A", "../B"), (pin.NodeA.ToString(), pin.NodeB.ToString()));
-        Assert.Equal((false, false, 50f, 20f), (pin.ExcludeNodesFromCollision, pin.Enabled, pin.BreakForce, pin.BreakTorque));
-        var hinge = copy.GetNode<HingeJoint3D>("Hinge");
-        Assert.True(hinge.UseLimit);
-        Assert.Equal(-45f, hinge.LowerAngleDegrees, 3);
-        Assert.Equal(10f, hinge.UpperAngleDegrees, 3);
-        Assert.Equal((true, 2f, 7f), (hinge.MotorEnabled, hinge.MotorTargetVelocity, hinge.MotorMaxTorque));
-        root.Free();
-        copy.Free();
-    }
-
     // Generic6DofJoint3D (G9.10b): the proposal's scenarios, in this file's naming.
 
     private RigidBody3D AddCube(Vector3 position, string name = "Box", float mass = 1f, float gravityScale = 1f, float size = 0.2f)
@@ -679,53 +624,6 @@ public sealed class Joints3DTests : IDisposable
         Assert.False(joint.IsActive);
         _h.RunSeconds(0.5f);
         Assert.Equal(1, broken);
-    }
-
-    [Fact]
-    public void A6DofJointRoundTripsThroughScenes()
-    {
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new Generic6DofJoint3D
-        {
-            Name = "SixDof",
-            LinearXMode = JointAxisMode.Free,
-            LinearYMode = JointAxisMode.Limited,
-            LinearYLower = -0.25f,
-            LinearYUpper = 0.75f,
-            LinearZMotorEnabled = true,
-            LinearZMotorTargetVelocity = 1.5f,
-            LinearZMotorMaxForce = 20f,
-            LinearXSpringEnabled = true,
-            LinearXSpringFrequency = 3f,
-            LinearXSpringDampingRatio = 0.2f,
-            LinearXSpringTarget = 0.1f,
-            AngularXMode = JointAxisMode.Limited,
-            AngularXLowerDegrees = -20,
-            AngularXUpperDegrees = 35,
-            AngularYMode = JointAxisMode.Free,
-            AngularZMotorEnabled = true,
-            AngularZMotorTargetVelocity = -2f,
-            AngularZMotorMaxTorque = 7f,
-            AngularYSpringEnabled = true,
-            AngularYSpringFrequency = 4f,
-            AngularYSpringTargetDegrees = 10,
-        });
-        root.GetChild(0).Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate();
-        var j = copy.GetNode<Generic6DofJoint3D>("SixDof");
-        Assert.Equal((JointAxisMode.Free, JointAxisMode.Limited, JointAxisMode.Locked), (j.LinearXMode, j.LinearYMode, j.LinearZMode));
-        Assert.Equal((-0.25f, 0.75f), (j.LinearYLower, j.LinearYUpper));
-        Assert.Equal((true, 1.5f, 20f), (j.LinearZMotorEnabled, j.LinearZMotorTargetVelocity, j.LinearZMotorMaxForce));
-        Assert.Equal((true, 3f, 0.2f, 0.1f), (j.LinearXSpringEnabled, j.LinearXSpringFrequency, j.LinearXSpringDampingRatio, j.LinearXSpringTarget));
-        Assert.Equal((JointAxisMode.Limited, JointAxisMode.Free, JointAxisMode.Locked), (j.AngularXMode, j.AngularYMode, j.AngularZMode));
-        Assert.Equal(-20f, j.AngularXLowerDegrees, 3);
-        Assert.Equal(35f, j.AngularXUpperDegrees, 3);
-        Assert.Equal((true, -2f, 7f), (j.AngularZMotorEnabled, j.AngularZMotorTargetVelocity, j.AngularZMotorMaxTorque));
-        Assert.Equal((true, 4f), (j.AngularYSpringEnabled, j.AngularYSpringFrequency));
-        Assert.Equal(10f, j.AngularYSpringTargetDegrees, 3);
-        root.Free();
-        copy.Free();
     }
 
     [Fact]

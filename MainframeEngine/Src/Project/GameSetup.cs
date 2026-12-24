@@ -71,7 +71,7 @@ public struct SettingsScreen
 /// </summary>
 public struct NextScene
 {
-    /// <summary>The path or UID of the scene to go to, of entities or of nodes; null for staying in this one.</summary>
+    /// <summary>The path or UID of the scene to go to; null for staying in this one.</summary>
     public string? Path;
 
     /// <summary>

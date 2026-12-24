@@ -16,7 +16,7 @@ internal sealed class EntitySceneReader
         _world = world;
         _root = root;
         _source = source;
-        Resources = new ResourceTable(SceneDocument.ParseResourceTable(root, source), source, keepKeys: true)
+        Resources = new ResourceTable(SceneFormat.ParseResourceTable(root, source), source, keepKeys: true)
         {
             Entities = id => Ids.TryGetValue(id, out var entity) ? entity : throw new InvalidDataException($"there is no entity '{id}'"),
         };

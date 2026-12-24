@@ -35,21 +35,6 @@ public sealed class NodeLocalizationTests : IDisposable
 
     public void Dispose() => _fixture.Dispose();
 
-    private const string SceneJson = """
-        {
-          "format": 1,
-          "uid": "scn_00000000c0de",
-          "root": {
-            "type": "Node", "name": "Menu",
-            "children": [
-              { "type": "LocalizedLabel", "name": "Title", "props": { "Text": "Settings" } },
-              { "type": "Node", "name": "Debug", "props": { "AutoTranslateMode": "Disabled" },
-                "children": [ { "type": "LocalizedLabel", "name": "Raw", "props": { "Text": "Settings" } } ] }
-            ]
-          }
-        }
-        """;
-
     [Fact]
     public void TranslatableExportsAreRegistered()
     {
@@ -71,7 +56,11 @@ public sealed class NodeLocalizationTests : IDisposable
         tree.LocaleChanged += () => treeEvents++;
         try
         {
-            var root = PackedScene.Parse(Encoding.UTF8.GetBytes(SceneJson)).Instantiate();
+            var root = new Node { Name = "Menu" };
+            root.AddChild(new LocalizedLabel { Name = "Title", Text = "Settings" });
+            var debug = new Node { Name = "Debug", AutoTranslateMode = AutoTranslateMode.Disabled };
+            debug.AddChild(new LocalizedLabel { Name = "Raw", Text = "Settings" });
+            root.AddChild(debug);
             tree.Root.AddChild(root);
             var title = root.GetNode<LocalizedLabel>("Title");
             var raw = root.GetNode<LocalizedLabel>("Debug/Raw");
@@ -94,11 +83,7 @@ public sealed class NodeLocalizationTests : IDisposable
 
             Tr.SetLocale("fr"); // no catalog: back to the source text
             Assert.Equal("Settings", title.Displayed);
-
-            // Saving keeps the source text, never the translation.
-            var saved = Encoding.UTF8.GetString(SceneSaver.ToJson(root, "scn_00000000c0de"));
-            Assert.Contains("\"Text\": \"Settings\"", saved, StringComparison.Ordinal);
-            Assert.DoesNotContain("Einstellungen", saved, StringComparison.Ordinal);
+            Assert.Equal("Settings", title.Text);
         }
         finally
         {

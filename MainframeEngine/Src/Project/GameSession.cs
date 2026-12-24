@@ -51,7 +51,7 @@ public sealed class GameSession : IDisposable
     /// <summary>The scene started by <see cref="Start"/>: <c>--scene</c>, else <see cref="ProjectSettings.MainScene"/>.</summary>
     public string? StartScene => Options.Scene ?? Settings.MainScene;
 
-    /// <summary>What <see cref="Start"/> calls before a start scene of nodes, or after one of entities: a game of systems fills its world here.</summary>
+    /// <summary>What <see cref="Start"/> calls once the start scene is there: a game of systems fills its world here.</summary>
     public Action<GameSetup>? Setup { get; set; }
 
     /// <summary>
@@ -110,29 +110,11 @@ public sealed class GameSession : IDisposable
     {
         Prepare();
         var ok = true;
-        if (StartScene is { Length: > 0 } level && ResourceLoader.IsEntityScene(level))
-        {
-            ok = SpawnScene(level, "start");
-            CallSetup();
-        }
-        else if (StartScene is { Length: > 0 } scene)
-        {
-            CallSetup();
-            try
-            {
-                Tree.ChangeSceneToFile(scene);
-            }
-            catch (Exception e) when (IsLoadError(e))
-            {
-                Log.Error($"[Project] Could not start scene '{scene}': {e.Message}");
-                ok = false;
-            }
-        }
+        if (StartScene is { Length: > 0 } scene)
+            ok = SpawnScene(scene, "start");
         else
-        {
-            CallSetup();
             WarnNoScene();
-        }
+        CallSetup();
 
         ReportStatus(force: true);
         return ok;
@@ -149,13 +131,8 @@ public sealed class GameSession : IDisposable
         SceneLoad? load = null;
         if (StartScene is { Length: > 0 } scene)
         {
-            // The setup of a game finds the entities of its scene (SpawnScene), so it waits for them; for one of nodes it comes first.
-            var isOfEntities = ResourceLoader.IsEntityScene(scene);
-            if (!isOfEntities)
-                CallSetup();
             load = Tree.ChangeSceneToFileAsync(scene, options);
-            if (isOfEntities)
-                load.Entered = CallSetup;
+            load.Entered = CallSetup; // it finds the entities of the scene (SpawnScene), so it waits for them
             load.Completed += l =>
             {
                 if (l.Stage == SceneLoadStage.Failed)
@@ -173,7 +150,7 @@ public sealed class GameSession : IDisposable
         return load;
     }
 
-    // A scene of entities goes into the world whole: nothing of it runs before the first frame. Before the game's setup, which
+    // A scene goes into the world whole: nothing of it runs before the first frame. Before the game's setup, which
     // then finds its entities (the SceneEntities resource) and has the last word on the environment.
     private bool SpawnScene(string pathOrUid, string what)
     {
@@ -493,26 +470,10 @@ public sealed class GameSession : IDisposable
         }
 
         ResourceLoader.RefreshCachedScenes();
-        if (ResourceLoader.IsEntityScene(target))
-        {
-            if (!SpawnScene(target, "reload"))
-                return false;
-            Log.Info($"[Project] Reloaded scene '{target}'.");
-            return true;
-        }
-
-        try
-        {
-            Tree.ChangeSceneToFile(target);
-            Log.Info($"[Project] Reloaded scene '{target}'.");
-            return true;
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or InvalidCastException or NotSupportedException
-                                      or System.Text.Json.JsonException)
-        {
-            Log.Error($"[Project] Could not reload scene '{target}': {e.Message}");
+        if (!SpawnScene(target, "reload"))
             return false;
-        }
+        Log.Info($"[Project] Reloaded scene '{target}'.");
+        return true;
     }
 
     /// <summary>Tells the editor the game is exiting (flushes queued logs, waits briefly) and closes the link.</summary>

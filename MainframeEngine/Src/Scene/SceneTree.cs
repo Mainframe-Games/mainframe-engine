@@ -383,43 +383,13 @@ public sealed partial class SceneTree
         }
     }
 
-    /// <summary>Instantiates <paramref name="scene"/> and makes it the current scene.</summary>
-    public void ChangeScene(PackedScene scene)
-    {
-        ArgumentNullException.ThrowIfNull(scene);
-        ChangeScene(scene.Instantiate());
-    }
-
     /// <summary>
-    /// Loads a scene by path or UID (<see cref="ResourceLoader"/>) and makes it current. The tree holds the
-    /// loader reference (and so the scene's external resources) until the scene is replaced or unloaded. A file of
-    /// entities is <see cref="ChangeScene(EntityScene)"/>.
+    /// Loads a scene by path or UID (<see cref="ResourceLoader"/>) and makes it current (<see cref="ChangeScene(EntityScene)"/>). The tree holds the
+    /// loader reference (and so the scene's external resources) until the scene is replaced or unloaded.
     /// </summary>
-    public void ChangeSceneToFile(string pathOrUid)
-    {
-        if (ResourceLoader.IsEntityScene(pathOrUid))
-        {
-            ChangeScene(ResourceLoader.Load<EntityScene>(pathOrUid));
-            return;
-        }
+    public void ChangeSceneToFile(string pathOrUid) => ChangeScene(ResourceLoader.Load<EntityScene>(pathOrUid));
 
-        var scene = ResourceLoader.Load<PackedScene>(pathOrUid);
-        Node root;
-        try
-        {
-            root = scene.Instantiate();
-        }
-        catch
-        {
-            scene.Release();
-            throw;
-        }
-
-        ChangeScene(root);
-        _currentSceneResources.Add((root, scene));
-    }
-
-    /// <summary>Frees the current scene, of nodes or of entities (and cancels an asynchronous scene change in progress).</summary>
+    /// <summary>Frees the current scene (and cancels an asynchronous scene change in progress).</summary>
     public void UnloadCurrentScene()
     {
         CancelSceneLoad();
@@ -430,24 +400,7 @@ public sealed partial class SceneTree
     {
         CurrentScene?.Free();
         CurrentScene = null;
-        ReleaseSceneResources();
         DespawnEntityScene();
-    }
-
-    // Loader references taken by ChangeSceneToFile, released once their scene root is gone.
-    private readonly List<(Node Root, PackedScene Scene)> _currentSceneResources = [];
-
-    private void ReleaseSceneResources()
-    {
-        for (var i = _currentSceneResources.Count - 1; i >= 0; i--)
-        {
-            var (root, scene) = _currentSceneResources[i];
-            if (!root.IsFreed)
-                continue;
-            _currentSceneResources.RemoveAt(i);
-            if (scene.ReferenceCount > 0)
-                scene.Release();
-        }
     }
 
     private void ChangeSceneNow(Node scene)
@@ -475,7 +428,7 @@ public sealed partial class SceneTree
 
         // M9: a locale change made on another thread is applied here, on the tree's own thread.
         _threadId = Environment.CurrentManagedThreadId;
-        if (_sceneLoad is not null || _retiredLoads.Count > 0 || _instanceLoads.Count > 0)
+        if (_sceneLoad is not null || _retiredLoads.Count > 0)
         {
             using var loadScope = EngineMarkers.SceneLoad.Auto();
             AdvanceSceneLoads(); // ADR 0183: an asynchronous scene change enters here, before anything processes
@@ -1274,7 +1227,6 @@ public sealed partial class SceneTree
         while (Root.ChildCount > 0)
             Root.GetChild(Root.ChildCount - 1).Free();
         FlushDeferred();
-        ReleaseSceneResources();
         Root.ExitTreeAsRoot();
         Root.Free();
         _timers.Clear();

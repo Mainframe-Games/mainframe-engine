@@ -317,6 +317,7 @@ namespace MainframeEngine.Serialization
 
         internal static void UnregisterAssembly(Assembly assembly)
         {
+            ComponentRegistry.Forget(assembly);
             lock (s_lock)
             {
                 foreach (var schema in s_byType.Values.Where(schema => schema.Type.Assembly == assembly).ToArray())

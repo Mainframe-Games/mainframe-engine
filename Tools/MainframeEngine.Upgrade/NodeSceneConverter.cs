@@ -1438,12 +1438,10 @@ public static class NodeSceneConverter
         // A model stands in the scene as itself, with what the scene changed on it.
         private void Model(Node node, string file, Entity parent, bool visible)
         {
-            PackedScene packed;
             EntityScene model;
             try
             {
-                packed = ResourceLoader.Load<PackedScene>(file); // kept, as the entities are
-                model = packed.Entities;
+                model = ResourceLoader.Load<EntityScene>(file); // kept, as the entities are
             }
             catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or InvalidCastException)
             {
@@ -1471,13 +1469,13 @@ public static class NodeSceneConverter
                 Ids[$"{id}/{inner}"] = entities[number];
             Instances.Add((model, id, entities));
             var made = new Dictionary<Node, ModelPart>();
-            var template = ModelNodes.Make(packed.Model!, made);
+            var template = ModelNodes.Make(model.Model!, made);
             Follow(node, template, visible, true, isRoot: true);
 
             void Follow(Node node, Node original, bool visible, bool wasVisible, bool isRoot = false)
             {
                 CheckWiring(node);
-                var entity = made.TryGetValue(original, out var part) ? entities[packed.Numbers[part]] : default;
+                var entity = made.TryGetValue(original, out var part) ? entities[model.ModelNumbers[part]] : default;
                 if (!entity.IsNull)
                     _entities[node] = entity;
                 if (node is Node3D changed && original is Node3D from)

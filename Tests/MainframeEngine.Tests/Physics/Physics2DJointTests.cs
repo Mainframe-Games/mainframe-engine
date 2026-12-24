@@ -416,72 +416,6 @@ public sealed class Physics2DJointTests : IDisposable
         Assert.True(MathF.Abs(pin.GetAngle() - 0.5f) < 0.02f && MathF.Abs(flap.Rotation - 0.5f) < 0.02f, $"angle {pin.GetAngle()}, rotation {flap.Rotation}");
     }
 
-    [Fact]
-    public void NewJointTypesRoundTripThroughScenes()
-    {
-        var root = new Node2D { Name = "Root" };
-        root.AddChild(new SliderJoint2D { Name = "Slider", Enabled = false, UseLimit = true, LowerTranslation = -5, UpperTranslation = 7, MotorMaxForce = 3, SpringTargetTranslation = 2 });
-        root.AddChild(new GrooveJoint2D { Name = "Groove", Length = 80, InitialOffset = 10 });
-        root.AddChild(new WeldJoint2D { Name = "Weld", LinearHertz = 2, AngularHertz = 3, LinearDampingRatio = 0.2f, AngularDampingRatio = 0.3f });
-        root.AddChild(new WheelJoint2D { Name = "Wheel", SpringEnabled = false, SpringHertz = 4, UseLimit = true, MotorEnabled = true, MotorTargetVelocity = 6 });
-        root.AddChild(new PinJoint2D { Name = "Pin", SpringEnabled = true, SpringHertz = 5, SpringTargetAngle = 0.25f });
-        foreach (var child in root.Children)
-            child.Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate();
-        var slider = copy.GetNode<SliderJoint2D>("Slider");
-        Assert.Equal((false, true, -5f, 7f, 3f, 2f), (slider.Enabled, slider.UseLimit, slider.LowerTranslation, slider.UpperTranslation, slider.MotorMaxForce,
-            slider.SpringTargetTranslation));
-        var groove = copy.GetNode<GrooveJoint2D>("Groove");
-        Assert.Equal((80f, 10f), (groove.Length, groove.InitialOffset));
-        var weld = copy.GetNode<WeldJoint2D>("Weld");
-        Assert.Equal((2f, 3f, 0.2f, 0.3f), (weld.LinearHertz, weld.AngularHertz, weld.LinearDampingRatio, weld.AngularDampingRatio));
-        var wheel = copy.GetNode<WheelJoint2D>("Wheel");
-        Assert.Equal((false, 4f, true, true, 6f), (wheel.SpringEnabled, wheel.SpringHertz, wheel.UseLimit, wheel.MotorEnabled, wheel.MotorTargetVelocity));
-        var pin = copy.GetNode<PinJoint2D>("Pin");
-        Assert.Equal((true, 5f, 0.25f), (pin.SpringEnabled, pin.SpringHertz, pin.SpringTargetAngle));
-        root.Free();
-        copy.Free();
-    }
-
-    [Fact]
-    public void JointPropertiesRoundTripThroughScenes()
-    {
-        var root = new Node2D { Name = "Root" };
-        root.AddChild(new PinJoint2D
-        {
-            Name = "Pin",
-            NodeA = "../A",
-            NodeB = "../B",
-            DisableCollision = false,
-            ConstraintHertz = 30,
-            ConstraintDampingRatio = 5,
-            BreakForce = 1000,
-            AngularLimitEnabled = true,
-            AngularLimitLower = -0.5f,
-            AngularLimitUpper = 0.25f,
-            MotorEnabled = true,
-            MotorTargetVelocity = 2,
-        });
-        root.AddChild(new DampedSpringJoint2D { Name = "Spring", Length = 80, RestLength = 30, SpringHertz = 3, SpringDampingRatio = 0.5f });
-        foreach (var child in root.Children)
-            child.Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate();
-        var pin = copy.GetNode<PinJoint2D>("Pin");
-        Assert.Equal("../A", pin.NodeA.ToString());
-        Assert.Equal("../B", pin.NodeB.ToString());
-        Assert.False(pin.DisableCollision);
-        Assert.Equal((30f, 5f, 1000f), (pin.ConstraintHertz, pin.ConstraintDampingRatio, pin.BreakForce));
-        Assert.True(pin.AngularLimitEnabled);
-        Assert.Equal((-0.5f, 0.25f), (pin.AngularLimitLower, pin.AngularLimitUpper));
-        Assert.Equal((true, 2f), (pin.MotorEnabled, pin.MotorTargetVelocity));
-        var spring = copy.GetNode<DampedSpringJoint2D>("Spring");
-        Assert.Equal((80f, 30f, 3f, 0.5f), (spring.Length, spring.RestLength, spring.SpringHertz, spring.SpringDampingRatio));
-        root.Free();
-        copy.Free();
-    }
-
     // MotorJoint2D (G9.10a): the proposal's scenarios, in this file's naming.
 
     private RigidBody2D AddFloatingBox(Vector2 position, string name = "Box")
@@ -599,36 +533,5 @@ public sealed class Physics2DJointTests : IDisposable
         Assert.Equal(1, broken);
         Assert.True(joint.IsBroken);
         Assert.False(joint.IsActive);
-    }
-
-    [Fact]
-    public void MotorJointsRoundTripThroughScenes()
-    {
-        var root = new Node2D { Name = "Root" };
-        root.AddChild(new MotorJoint2D
-        {
-            Name = "Motor",
-            LinearOffset = new Vector2(10, -20),
-            AngularOffset = 0.5f,
-            LinearHertz = 2,
-            LinearDampingRatio = 0.3f,
-            MaxSpringForce = 50,
-            AngularHertz = 3,
-            AngularDampingRatio = 0.4f,
-            MaxSpringTorque = 60,
-            LinearVelocity = new Vector2(1, 2),
-            AngularVelocity = 0.7f,
-            MaxVelocityForce = 70,
-            MaxVelocityTorque = 80,
-        });
-        root.GetChild(0).Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate();
-        var motor = copy.GetNode<MotorJoint2D>("Motor");
-        Assert.Equal((new Vector2(10, -20), 0.5f, 2f, 0.3f, 50f, 3f, 0.4f, 60f), (motor.LinearOffset, motor.AngularOffset, motor.LinearHertz, motor.LinearDampingRatio,
-            motor.MaxSpringForce, motor.AngularHertz, motor.AngularDampingRatio, motor.MaxSpringTorque));
-        Assert.Equal((new Vector2(1, 2), 0.7f, 70f, 80f), (motor.LinearVelocity, motor.AngularVelocity, motor.MaxVelocityForce, motor.MaxVelocityTorque));
-        root.Free();
-        copy.Free();
     }
 }

@@ -22,13 +22,9 @@ public sealed class ScatterObjectType : Resource
     [Export]
     public string Name { get; set => Set(ref field, value ?? ""); } = "";
 
-    /// <summary>The variants: an instance shows <c>Scenes[hash(id) % Scenes.Length]</c>.</summary>
+    /// <summary>The variants: an object is one of <c>Scenes[hash(id) % Scenes.Length]</c>. Each is a scene or a model with one entity that has no parent.</summary>
     [Export]
-    public PackedScene[] Scenes { get; set => Set(ref field, value ?? []); } = [];
-
-    /// <summary>The variants for a terrain that is an entity, in place of <see cref="Scenes"/>: each a scene with one entity that has no parent. Without any, the models in <see cref="Scenes"/> do.</summary>
-    [Export]
-    public EntityScene[] Prefabs { get; set => Set(ref field, value ?? []); } = [];
+    public EntityScene[] Scenes { get; set => Set(ref field, value ?? []); } = [];
 
     /// <summary>Grid spacing of the Scatter brush (metres): at most one instance of the type per grid cell.</summary>
     [Export(Range = "0.25,64,0.05")]
