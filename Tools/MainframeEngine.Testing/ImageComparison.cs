@@ -1,4 +1,4 @@
-namespace MainframeEngine.RenderTests;
+namespace MainframeEngine.Testing;
 
 /// <summary>Result of comparing a rendered frame against its golden image.</summary>
 public sealed record ImageComparisonResult(

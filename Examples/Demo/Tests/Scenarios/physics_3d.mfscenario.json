@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/physics_3d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 31,
+    "Shadow draws": 95,
+    "UI draws": 51,
+    "Triangles": 16000,
+    "Entities": 66
+  }
+}

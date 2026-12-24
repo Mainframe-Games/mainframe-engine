@@ -20,12 +20,14 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="MainframeEngine.Testing" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Referenced for its result types and so the host lands in this output folder. -->
     <ProjectReference Include="..\MainframeEngine.RenderTests.Host\MainframeEngine.RenderTests.Host.csproj" />
     <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
+    <ProjectReference Include="..\..\Tools\MainframeEngine.Testing\MainframeEngine.Testing.csproj" />
     <!-- G1.17: mfe lands in this output folder; the contact sheet test runs it like the host. -->
     <ProjectReference Include="..\..\Tools\MainframeEngine.Cli\MainframeEngine.Cli.csproj" />
   </ItemGroup>

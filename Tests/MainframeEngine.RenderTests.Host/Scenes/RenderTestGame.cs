@@ -553,21 +553,9 @@ public abstract class RenderTestGame : Engine
     private (string Name, string Driver, string Tag, string DeviceType) DescribeDevice() => DescribeDevice(Vulkan);
 
     /// <summary>The device's name, driver, golden folder tag (<see cref="HostResult.PlatformTag"/>) and type.</summary>
-    internal static unsafe (string Name, string Driver, string Tag, string DeviceType) DescribeDevice(IVulkanContext vulkan)
+    internal static (string Name, string Driver, string Tag, string DeviceType) DescribeDevice(IVulkanContext vulkan)
     {
-        var driverProps = new PhysicalDeviceDriverProperties { SType = StructureType.PhysicalDeviceDriverProperties };
-        var props = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &driverProps };
-        vulkan.Vk.GetPhysicalDeviceProperties2(vulkan.PhysicalDevice, &props);
-
-        var name = SilkMarshal.PtrToString((nint)props.Properties.DeviceName) ?? "unknown";
-        // Silk's enum has DriverIDXxx aliases; normalise so ToString is stable.
-        var driver = driverProps.DriverID.ToString().Replace("DriverID", "", StringComparison.Ordinal);
-        var tag = driverProps.DriverID switch
-        {
-            DriverId.Moltenvk => "moltenvk",
-            DriverId.MesaLlvmpipe => "lavapipe",
-            _ => driver.ToLowerInvariant(),
-        };
-        return (name, driver, tag, props.Properties.DeviceType.ToString());
+        var gpu = ((IRenderer)vulkan).Gpu ?? throw new InvalidOperationException("The renderer has not picked a device yet.");
+        return (gpu.Name, gpu.Driver, gpu.DriverTag, gpu.Type);
     }
 }

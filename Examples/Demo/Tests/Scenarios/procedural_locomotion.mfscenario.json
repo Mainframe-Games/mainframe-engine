@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/procedural_locomotion.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 42,
+    "Shadow draws": 146,
+    "UI draws": 21,
+    "Triangles": 29000,
+    "Entities": 175
+  }
+}

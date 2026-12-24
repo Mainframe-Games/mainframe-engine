@@ -10,6 +10,7 @@ render tests against golden images and allocation gates, and the Demo project ha
 |---|---|
 | [Developer overlay](dev-overlay.md) | The F12 overlay, its panels and screen gizmos |
 | [Run reports](run-reports.md) | `mfe run`, exit codes, the JSON report and log: did a run work, without looking at it |
+| [Scenario tests](scenario-tests.md) | `mfe test`: a game's scenes run and held against checks, counters and golden pictures |
 | [Frame profiler](profiler.md) | CPU and GPU markers, counters, spikes and trace export |
 | [Gameplay recording](recording.md) | `--record`, recording through ffmpeg and the capture sidecar file |
 | [Crash reporting](crash-reporting.md) | Crash reports for games and how to symbolicate them |
@@ -25,5 +26,5 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 
 - [Demo project](../proposals/demo-project.md): the proposal the Demo was built from
 - [Remove ImGui](../proposals/remove-imgui.md): how the overlay and gizmos moved to RmlUi and Vulkan
-- [Agent-first tooling](../proposals/agent-tooling.md): replay hashes, `mfe test` and the debug link for 2.0
+- [Agent-first tooling](../proposals/agent-tooling.md): `mfe perf` and the debug link for 2.0
 - [In-game edit mode](../proposals/in-game-editor.md): the inspector, gizmos and keep/revert review inside a running game

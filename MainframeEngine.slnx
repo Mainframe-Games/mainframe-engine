@@ -16,6 +16,7 @@
     <Project Path="Tools/MainframeEngine.L10n/MainframeEngine.L10n.csproj" />
     <Project Path="Tools/MainframeEngine.ShaderBuild/MainframeEngine.ShaderBuild.csproj" />
     <Project Path="Tools/MainframeEngine.Symbolicate/MainframeEngine.Symbolicate.csproj" />
+    <Project Path="Tools/MainframeEngine.Testing/MainframeEngine.Testing.csproj" />
     <Project Path="Tools/MainframeEngine.Upgrade/MainframeEngine.Upgrade.csproj" />
   </Folder>
   <Project Path="MainframeEngine.Generators/MainframeEngine.Generators.csproj" />
