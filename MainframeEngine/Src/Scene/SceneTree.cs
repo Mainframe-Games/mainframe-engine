@@ -236,7 +236,11 @@ public sealed partial class SceneTree
             if (_held)
                 _heldSteps--;
             if (_world is not null)
+            {
+                _world.Streaming.Advance();
                 SyncScenery(_world); // there before the first step of physics
+            }
+
             var step = 1.0 / PhysicsTicksPerSecond;
             var clamped = Math.Clamp(gameTime.DeltaTime, 0f, MaxFrameDelta);
             var dropped = (double)gameTime.DeltaTime - clamped;

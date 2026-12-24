@@ -274,6 +274,7 @@ world.Spawn(new LocalTransform(new Vector3(2048, 0, 0)), new Terrain(ResourceHan
 - **Placement.** Tiles sit edge to edge by their positions (tile size apart) and repeat the shared edge's row of
   heights: generated from one world function (`SetHeightsFrom((x, z) => H(x + ox, z + oz))`) they meet bit for bit.
   Layer UVs, triplanar projection and the macro noise are world-space, so the textures continue across the edge.
+- **Streaming.** One terrain for each cell of a [streamed world](../engine/world-streaming.md) loads and goes with it.
 - **Neighbours** are found by the engine: terrains of one size that stand edge to edge (`TerrainGround.NeighborNegativeX` and so on). They
   close the two gaps a lone terrain leaves at its border. Border chunks facing a neighbour hang their LOD
   skirts, so a coarse level beside the neighbour's fine one shows no crack (a lone terrain's border skirts collapse). Edge

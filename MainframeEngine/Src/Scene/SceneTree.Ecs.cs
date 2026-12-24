@@ -76,6 +76,9 @@ public sealed partial class SceneTree
     /// <summary><see cref="World"/> if it was asked for: reading this does not create it.</summary>
     internal World? WorldOrNull => _world;
 
+    /// <summary>Whether the cells of streamed worlds load on this thread (<see cref="WorldStreaming.LoadsHere"/>); before the world is created.</summary>
+    internal bool LoadsCellsHere { get; init; }
+
     private World CreateWorld()
     {
         ObjectDisposedException.ThrowIf(_shutDown, this);
@@ -93,6 +96,8 @@ public sealed partial class SceneTree
         _world.SetResource(_world.Walkers);
         _world.SetResource(_world.Nearby);
         _world.SetResource(_world.Nearby2D);
+        _world.Streaming.LoadsHere = LoadsCellsHere;
+        _world.SetResource(_world.Streaming);
         _world.SetResource(_world.Terrains);
         (_world.Rivers.Tree, _world.Oceans.Tree) = (this, this);
         _world.SetResource(_world.Rivers);
@@ -319,6 +324,7 @@ public sealed partial class SceneTree
         _world?.SpineFigures.Clear();
         _world?.ReferenceGrids.Clear();
         ReleaseEntityScene();
+        _world?.Streaming.Dispose();
         _world?.Dispose();
         _world = null;
         _rebinding = null;
