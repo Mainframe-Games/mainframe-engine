@@ -64,6 +64,7 @@ internal sealed class TransformHandles
     private Vector3 _origin;
     private Basis _axes;
     private Vector2 _from;
+    private float _factor = 1f; // of a scale
     private Vector2 _tangent; // where a point of the circle goes in the window, for a radian
 
     public HandleMode Mode { get; set; }
@@ -97,7 +98,7 @@ internal sealed class TransformHandles
         Hover(view, world, entity, place, mouse);
         if (Active == Handle.None)
             return false;
-        (_world, _entity, _from) = (world, entity, mouse);
+        (_world, _entity, _from, _factor) = (world, entity, mouse, 1f);
         _before = world.Read<LocalTransform>(entity);
         _parent = world.TryGet<Parent>(entity, out var parent) && EntityPlace.TryNext(world, parent.Value, out var above, out _) ? above.ToTransform3D().Basis : Basis.Identity;
         (_origin, _axes) = (place.Translation, AxesOf(place));
@@ -284,7 +285,8 @@ internal sealed class TransformHandles
     {
         if (Active == Handle.Middle) // to the right or up is larger
         {
-            scale *= Factor((mouse.X - _from.X - (mouse.Y - _from.Y)) / Length, snaps);
+            _factor = Factor((mouse.X - _from.X - (mouse.Y - _from.Y)) / Length, snaps);
+            scale *= _factor;
             return true;
         }
 
@@ -292,9 +294,13 @@ internal sealed class TransformHandles
         var axis = AxisOf(_axes, index);
         if (!TryAlong(view, mouse, axis, out var to) || !TryAlong(view, _from, axis, out var from))
             return false;
-        scale[index] *= Factor((to - from) / (Length * view.MetresPerPoint(_origin)), snaps);
+        _factor = Factor((to - from) / (Length * view.MetresPerPoint(_origin)), snaps);
+        scale[index] *= _factor;
         return true;
     }
+
+    /// <summary>How far out the box of an axis is, as a part of the handles' length: while it is dragged it stays with the mouse, and that in the middle takes all three along.</summary>
+    internal float Reaches(int axis) => IsDragging && Mode == HandleMode.Scale && (Active == Handle.Middle || Active == Handle.X + axis) ? _factor : 1f;
 
     private static float Factor(float more, bool snaps) => MathF.Max(1f + Snap(more, ScaleSnap, snaps), snaps ? ScaleSnap : SmallestFactor);
 
@@ -376,11 +382,13 @@ internal sealed class TransformHandles
             if (!IsAxisSeen(view, origin, way))
                 continue;
             var color = ColorOf(Handle.X + axis);
-            gizmos.Line(origin + (way * length * Begins), origin + (way * length * 0.9f), color, width);
+            var reach = Reaches(axis);
+            if (reach * 0.9f > Begins)
+                gizmos.Line(origin + (way * length * Begins), origin + (way * length * reach * 0.9f), color, width);
             if (Mode == HandleMode.Move)
                 gizmos.Cone(origin + (way * length * 1.1f), way, length * 0.22f, length * 0.07f, color);
             else
-                DrawBox(gizmos, origin + (way * length), axes, 5f * point, color);
+                DrawBox(gizmos, origin + (way * length * reach), axes, 5f * point, color);
         }
 
         if (Mode == HandleMode.Move)
