@@ -7,6 +7,7 @@ namespace MainframeEngine;
 internal sealed class EntityCamera2D(SceneTree tree, World world)
 {
     private readonly Query _query = world.Query<CameraView2D, LocalTransform2D>();
+    private readonly OrthographicCamera _camera = CameraScroll2D.NewRenderCamera();
     private CameraScroll2D _scroll = new();
     private CameraView2D _view;
     private Vector2 _at;
@@ -32,7 +33,15 @@ internal sealed class EntityCamera2D(SceneTree tree, World world)
                 root.CanvasTransform = Transform2D.Identity;
         }
 
+        root.EntityCamera2D = _entity.IsNull ? null : this;
         Show(root);
+    }
+
+    /// <summary>The camera that the 3D world is drawn through when there is none for 3D, as <see cref="Camera2D.SyncRenderCamera"/>.</summary>
+    public ICamera SyncRenderCamera()
+    {
+        _scroll.Aim(_camera, tree.Root.GetVisibleRect().Size, 1f / _view.Zoom.X, CameraScroll2D.DefaultDistance);
+        return _camera;
     }
 
     private void Show(SceneViewport root)

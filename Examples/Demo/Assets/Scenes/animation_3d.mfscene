@@ -1,11 +1,37 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_6b50da1ad79f",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky"
+    "SceneEnvironment_jlofm": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": { "res": "Sky_je212" }
+      }
     },
-    "StandardMaterial3D_s8kz4": {
+    "EntityScene_g7bz3": {
+      "ref": "mdl_c4a2ac7e2000",
+      "path": "Assets/Models/Character/character.glb"
+    },
+    "CapsuleShape3D_6oxj8": {
+      "type": "CapsuleShape3D",
+      "props": {
+        "Radius": 0.3,
+        "Height": 1.8
+      }
+    },
+    "BoxShape3D_677tb": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [30, 1, 30]
+      }
+    },
+    "PlaneMesh_ct11q": {
+      "type": "PlaneMesh",
+      "props": {
+        "Size": [30, 30]
+      }
+    },
+    "StandardMaterial3D_ct11q": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -13,19 +39,13 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "PlaneMesh_dcv7g": {
-      "type": "PlaneMesh",
+    "BoxMesh_mhi9x": {
+      "type": "BoxMesh",
       "props": {
-        "Size": [30, 30]
+        "Size": [0.05, 0.05, 0.34]
       }
     },
-    "BoxShape3D_4fwnz": {
-      "type": "BoxShape3D",
-      "props": {
-        "Size": [30, 1, 30]
-      }
-    },
-    "StandardMaterial3D_d20cs": {
+    "StandardMaterial3D_mhi9x": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -33,166 +53,27 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_stfb4": {
-      "type": "BoxMesh",
+    "AnimationLibrary_nh4kz": {
+      "type": "AnimationLibrary",
       "props": {
-        "Size": [0.05, 0.05, 0.34]
+        "Animations": [
+          { "res": "Animation_k6tjp" }
+        ]
       }
     },
-    "CapsuleShape3D_vcg32": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.024023438,
-        "Height": 0.12011719
-      }
-    },
-    "CapsuleShape3D_lllad": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.02998047,
-        "Height": 0.14990234
-      }
-    },
-    "CapsuleShape3D_afe4f": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.02998047,
-        "Height": 0.14990234
-      }
-    },
-    "CapsuleShape3D_d16o5": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.024023438,
-        "Height": 0.12011719
-      }
-    },
-    "CapsuleShape3D_d28kj": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.016015625,
-        "Height": 0.080078125
-      }
-    },
-    "CapsuleShape3D_twejm": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.04399414,
-        "Height": 0.2199707
-      }
-    },
-    "CapsuleShape3D_ye3h3": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.024023438,
-        "Height": 0.12011719
-      }
-    },
-    "CapsuleShape3D_1zma5": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.05600586,
-        "Height": 0.2800293
-      }
-    },
-    "CapsuleShape3D_u5rxi": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.052001953,
-        "Height": 0.26000977
-      }
-    },
-    "CapsuleShape3D_3nxnm": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.010009766,
-        "Height": 0.050048828
-      }
-    },
-    "CapsuleShape3D_hv2ql": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.024023438,
-        "Height": 0.12011719
-      }
-    },
-    "CapsuleShape3D_1fxrb": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.05600586,
-        "Height": 0.2800293
-      }
-    },
-    "CapsuleShape3D_b0i7s": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.052001953,
-        "Height": 0.26000977
-      }
-    },
-    "CapsuleShape3D_81nks": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.010009766,
-        "Height": 0.050048828
-      }
-    },
-    "CapsuleShape3D_d3o0z": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.08598633,
-        "Height": 0.42993164
-      }
-    },
-    "CapsuleShape3D_e5t0k": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.083984375,
-        "Height": 0.41992188
-      }
-    },
-    "CapsuleShape3D_d5xjf": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.026859019,
-        "Height": 0.13429509
-      }
-    },
-    "CapsuleShape3D_4prtt": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.08598633,
-        "Height": 0.42993164
-      }
-    },
-    "CapsuleShape3D_r3ohm": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.083984375,
-        "Height": 0.41992188
-      }
-    },
-    "CapsuleShape3D_1gxcp": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.026859019,
-        "Height": 0.13429509
-      }
-    },
-    "CapsuleShape3D_xstdi": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.3,
-        "Height": 1.8
-      }
-    },
-    "BoxShape3D_m5qt5": {
+    "BoxShape3D_debzh": {
       "type": "BoxShape3D",
       "props": {
         "Size": [1, 0.15, 1]
       }
     },
-    "StandardMaterial3D_z26nb": {
+    "BoxMesh_k06aw": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [1, 0.15, 1]
+      }
+    },
+    "StandardMaterial3D_k06aw": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -200,13 +81,13 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_z42bv": {
+    "BoxMesh_sr34r": {
       "type": "BoxMesh",
       "props": {
-        "Size": [1, 0.15, 1]
+        "Size": [0.8, 1.8, 0.06]
       }
     },
-    "StandardMaterial3D_qi71g": {
+    "StandardMaterial3D_sr34r": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -214,13 +95,7 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_5s37s": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [0.8, 1.8, 0.06]
-      }
-    },
-    "StandardMaterial3D_vpr0k": {
+    "StandardMaterial3D_1azix": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -230,52 +105,62 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "SphereMesh_nxr3c": {
+    "StandardMaterial3D_i1nm5": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.9372549, 0.26666668, 0.26666668, 1],
+        "EmissionColor": [0.2901961, 0.87058824, 0.5019608, 1],
+        "EmissionEnergy": 2,
+        "ShadingMode": "BlinnPhong"
+      }
+    },
+    "SphereMesh_dikuf": {
       "type": "SphereMesh",
       "props": {
         "Radius": 0.05,
         "Height": 0.1
       }
     },
-    "AnimationLibrary_vqq10": {
-      "type": "AnimationLibrary",
+    "AudioStream_8z80c": {
+      "type": "AudioStream",
       "props": {
-        "Animations": [
-          { "res": "Animation_v1f7r" }
-        ]
+        "ResourceName": "Chime",
+        "File": "Assets/Audio/chime.ogg"
       }
     },
-    "Animation_v1f7r": {
+    "Sky_je212": {
+      "type": "Sky"
+    },
+    "Animation_k6tjp": {
       "type": "Animation",
       "props": {
         "ResourceName": "workshop",
         "Length": 6,
         "LoopMode": "Linear",
         "Tracks": [
-          { "res": "Position3DTrack_ib7j4" },
-          { "res": "Rotation3DTrack_ib7j4" },
-          { "res": "MethodTrack_ib7j4" },
-          { "res": "ValueTrack_ib7j4" },
-          { "res": "AudioTrack_ib7j4" }
+          { "res": "Position3DTrack_qeg3z" },
+          { "res": "Rotation3DTrack_qeg3z" },
+          { "res": "EventTrack_qeg3z" }
         ]
       }
     },
-    "Position3DTrack_ib7j4": {
+    "Position3DTrack_qeg3z": {
       "type": "Position3DTrack",
       "props": {
         "Path": "Lift",
         "Times": [0, 0.5, 2.5, 3.5, 5.5],
         "Transitions": [1, -2, 1, -2, 1],
         "Values": [
-          [0, 0, 0],
-          [0, 0, 0],
-          [0, 1.4, 0],
-          [0, 1.4, 0],
-          [0, 0, 0]
+          [-1.9, 0, -3.2],
+          [-1.9, 0, -3.2],
+          [-1.9, 1.4, -3.2],
+          [-1.9, 1.4, -3.2],
+          [-1.9, 0, -3.2]
         ]
       }
     },
-    "Rotation3DTrack_ib7j4": {
+    "Rotation3DTrack_qeg3z": {
       "type": "Rotation3DTrack",
       "props": {
         "Path": "Hinge",
@@ -285,709 +170,286 @@
         "Values": [
           [0, 0, 0, 1],
           [0, 0, 0, 1],
-          [-0, -0.7173561, -0, 0.6967067],
-          [-0, -0.7173561, -0, 0.6967067],
+          [0, -0.717356, 0, 0.696707],
+          [0, -0.717356, 0, 0.696707],
           [0, 0, 0, 1]
         ]
       }
     },
-    "MethodTrack_ib7j4": {
-      "type": "MethodTrack",
+    "EventTrack_qeg3z": {
+      "type": "EventTrack",
       "props": {
-        "Path": "Latch",
-        "Times": [1.4, 5.1],
-        "Methods": ["Unlock", "Lock"],
-        "Arguments": ["[]", "[]"]
-      }
-    },
-    "ValueTrack_ib7j4": {
-      "type": "ValueTrack",
-      "props": {
-        "Path": "Lamp",
-        "Times": [0, 0.4, 0.55, 0.7, 2, 3.1, 3.2, 3.35, 4.5],
-        "Interpolation": "Cubic",
-        "Property": "Energy",
-        "Values": [1.5, 1.4, 0.3, 1.6, 1.5, 1.45, 0.4, 1.5, 1.5]
-      }
-    },
-    "AudioTrack_ib7j4": {
-      "type": "AudioTrack",
-      "props": {
-        "Path": "Chime",
-        "Times": [2.3],
-        "Streams": [
-          { "res": "AudioStream_rjv46" }
-        ],
-        "StartOffsets": [0]
-      }
-    },
-    "AudioStream_rjv46": {
-      "type": "AudioStream",
-      "props": {
-        "ResourceName": "Chime",
-        "File": "Assets/Audio/chime.ogg"
+        "Times": [0.4, 1.4, 2.3, 3.05, 5.1],
+        "Names": ["Flicker", "Unlock", "Chime", "Flicker", "Lock"]
       }
     }
   },
-  "nodes": [
+  "environment": { "res": "SceneEnvironment_jlofm" },
+  "entities": [
     {
-      "name": "animation_3d",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera3D",
-      "props": {
-        "Position": [0.6, 1.55, 3.9],
-        "RotationDegrees": [-8.646005, 8.746162, 0],
-        "Current": true
-      }
-    },
-    {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "v": 2,
-      "props": {
-        "Sky": { "res": "Sky_5kj71" }
-      }
-    },
-    {
-      "name": "Sun",
-      "parent": ".",
-      "type": "DirectionalLight3D",
-      "props": {
-        "RotationDegrees": [-50, 35, 0],
-        "Energy": 1.1
-      }
-    },
-    {
-      "name": "Floor",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_s8kz4" },
-        "Mesh": { "res": "PlaneMesh_dcv7g" }
-      }
-    },
-    {
-      "name": "Ground",
-      "parent": ".",
-      "type": "StaticBody3D",
-      "props": {
-        "Position": [0, -0.5, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Ground",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_4fwnz" }
-      }
-    },
-    {
-      "name": "Crew",
-      "parent": ".",
-      "instance": "mdl_c4a2ac7e2000",
-      "path": "Assets/Models/Character/character.glb",
-      "props": {
-        "RotationDegrees": [0, 20, 0]
-      }
-    },
-    {
-      "name": "HandSlot",
-      "parent": "Crew/Armature",
-      "type": "BoneAttachment3D",
-      "props": {
-        "BoneName": "Hand.R"
-      }
-    },
-    {
-      "name": "Hammer",
-      "parent": "Crew/Armature/HandSlot",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [-0.08, 0, 0.14],
-        "MaterialOverride": { "res": "StandardMaterial3D_d20cs" },
-        "Mesh": { "res": "BoxMesh_stfb4" }
-      }
-    },
-    {
-      "name": "Torch",
-      "parent": "Crew/Armature/HandSlot",
-      "type": "OmniLight3D",
-      "v": 2,
-      "props": {
-        "Position": [-0.1, -0.12, 0.05],
-        "Color": [1, 0.62, 0.25],
-        "Energy": 1.6,
-        "CastsShadows": true,
-        "Range": 3
-      }
-    },
-    {
-      "name": "PhysicalBoneSimulator3D",
-      "parent": "Crew/Armature",
-      "type": "PhysicalBoneSimulator3D"
-    },
-    {
-      "name": "Bone_Hips",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0, 1.0600586, 0],
-        "BoneName": "Hips",
-        "BodyOffset": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.060058594, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.060058594, 0],
-        "HoldStrength": 1
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Hips",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_vcg32" }
-      }
-    },
-    {
-      "name": "Bone_Spine",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0, 1.1950684, 0],
-        "BoneName": "Spine",
-        "BodyOffset": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07495117, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.07495117, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Spine",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_lllad" }
-      }
-    },
-    {
-      "name": "Bone_Chest",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0, 1.3449707, 0],
-        "BoneName": "Chest",
-        "BodyOffset": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07495117, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.07495117, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Chest",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_afe4f" }
-      }
-    },
-    {
-      "name": "Bone_UpperChest",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0, 1.4799805, 0],
-        "BoneName": "UpperChest",
-        "BodyOffset": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.060058594, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.060058594, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_UpperChest",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_d16o5" }
-      }
-    },
-    {
-      "name": "Bone_Neck",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0, 1.5800781, 0],
-        "BoneName": "Neck",
-        "BodyOffset": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.040039062, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.040039062, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Neck",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_d28kj" }
-      }
-    },
-    {
-      "name": "Bone_Head",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0, 1.7301025, 0],
-        "BoneName": "Head",
-        "BodyOffset": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.10998535, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.10998535, 0],
-        "HoldStrength": 1
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Head",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_twejm" }
-      }
-    },
-    {
-      "name": "Bone_Shoulder_L",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0.12011719, 1.5200195, 0],
-        "RotationDegrees": [0, 0, -90],
-        "Scale": [1.0000001, 1.0000001, 1],
-        "BoneName": "Shoulder.L",
-        "BodyOffset": [-1.1920929E-07, -1.0000001, -0, 1.0000001, -1.1920929E-07, 0, 0, -0, 1, 0.060058594, 0, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.060058594, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Shoulder_L",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_ye3h3" }
-      }
-    },
-    {
-      "name": "Bone_UpperArm_L",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0.32019043, 1.5200195, 0],
-        "RotationDegrees": [0, 0, -90],
-        "Scale": [1.0000001, 1.0000001, 1],
-        "BoneName": "UpperArm.L",
-        "BodyOffset": [-1.1920929E-07, -1.0000001, -0, 1.0000001, -1.1920929E-07, 0, 0, -0, 1, 0.14001465, 0, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.14001465, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_UpperArm_L",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_1zma5" }
-      }
-    },
-    {
-      "name": "Bone_LowerArm_L",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0.59020996, 1.5200195, 0],
-        "RotationDegrees": [0, 0, -90],
-        "Scale": [1.0000001, 1.0000001, 1],
-        "BoneName": "LowerArm.L",
-        "BodyOffset": [-1.1920929E-07, -1.0000001, -0, 1.0000001, -1.1920929E-07, 0, 0, -0, 1, 0.13000488, 0, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.13000488, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_LowerArm_L",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_u5rxi" }
-      }
-    },
-    {
-      "name": "Bone_Hand_L",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0.7352295, 1.5200195, 0.020019531],
-        "RotationDegrees": [65.772, 28.685, -43.152],
-        "BoneName": "Hand.L",
-        "BodyOffset": [0.64, -0.6, -0.48000002, 0.6, 0, 0.8, -0.48000002, -0.8, 0.35999995, 0.015014648, 0, 0.020019531],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.025024414, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Hand_L",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_3nxnm" }
-      }
-    },
-    {
-      "name": "Bone_Shoulder_R",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [-0.12011719, 1.5200195, 0],
-        "RotationDegrees": [0, 0, 90],
-        "Scale": [1.0000001, 1.0000001, 1],
-        "BoneName": "Shoulder.R",
-        "BodyOffset": [-1.1920929E-07, 1.0000001, 0, -1.0000001, -1.1920929E-07, 0, 0, -0, 1, -0.060058594, 0, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.060058594, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Shoulder_R",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_hv2ql" }
-      }
-    },
-    {
-      "name": "Bone_UpperArm_R",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [-0.32019043, 1.5200195, 0],
-        "RotationDegrees": [0, 0, 90],
-        "Scale": [1.0000001, 1.0000001, 1],
-        "BoneName": "UpperArm.R",
-        "BodyOffset": [-1.1920929E-07, 1.0000001, 0, -1.0000001, -1.1920929E-07, 0, 0, -0, 1, -0.14001465, 0, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.14001465, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_UpperArm_R",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_1fxrb" }
-      }
-    },
-    {
-      "name": "Bone_LowerArm_R",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [-0.59020996, 1.5200195, 0],
-        "RotationDegrees": [0, 0, 90],
-        "Scale": [1.0000001, 1.0000001, 1],
-        "BoneName": "LowerArm.R",
-        "BodyOffset": [-1.1920929E-07, 1.0000001, 0, -1.0000001, -1.1920929E-07, 0, 0, -0, 1, -0.13000488, 0, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.13000488, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_LowerArm_R",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_b0i7s" }
-      }
-    },
-    {
-      "name": "Bone_Hand_R",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [-0.7352295, 1.5200195, 0.020019531],
-        "RotationDegrees": [65.772, -28.685, 43.152],
-        "BoneName": "Hand.R",
-        "BodyOffset": [0.64, 0.6, 0.48000002, -0.6, 0, 0.8, 0.48000002, -0.8, 0.35999995, -0.015014648, 0, 0.020019531],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.025024414, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Hand_R",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_81nks" }
-      }
-    },
-    {
-      "name": "Bone_UpperLeg_L",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0.100097656, 0.73498535, 0],
-        "RotationDegrees": [-180, 0, 0],
-        "BoneName": "UpperLeg.L",
-        "BodyOffset": [1, 0, 0, 0, -1, -8.742278E-08, 0, 8.742278E-08, -1, 0, -0.21496582, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.21496582, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_UpperLeg_L",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_d3o0z" }
-      }
-    },
-    {
-      "name": "Bone_LowerLeg_L",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0.100097656, 0.3100586, 0],
-        "RotationDegrees": [-180, 0, 0],
-        "BoneName": "LowerLeg.L",
-        "BodyOffset": [1, 0, 0, 0, -1, -8.742278E-08, 0, 8.742278E-08, -1, 0, -0.20996094, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.20996094, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_LowerLeg_L",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_e5t0k" }
-      }
-    },
-    {
-      "name": "Bone_Foot_L",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [0.100097656, 0.07006836, 0.060058594],
-        "RotationDegrees": [116.565, 0, 0],
-        "BoneName": "Foot.L",
-        "BodyOffset": [1, 0, -0, 0, -0.44721353, 0.89442724, 0, -0.89442724, -0.44721353, 0, -0.030029297, 0.060058594],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.067147546, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Foot_L",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_d5xjf" }
-      }
-    },
-    {
-      "name": "Bone_UpperLeg_R",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [-0.100097656, 0.73498535, 0],
-        "RotationDegrees": [-180, 0, 0],
-        "BoneName": "UpperLeg.R",
-        "BodyOffset": [1, 0, 0, 0, -1, -8.742278E-08, 0, 8.742278E-08, -1, 0, -0.21496582, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.21496582, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_UpperLeg_R",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_4prtt" }
-      }
-    },
-    {
-      "name": "Bone_LowerLeg_R",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [-0.100097656, 0.3100586, 0],
-        "RotationDegrees": [-180, 0, 0],
-        "BoneName": "LowerLeg.R",
-        "BodyOffset": [1, 0, 0, 0, -1, -8.742278E-08, 0, 8.742278E-08, -1, 0, -0.20996094, 0],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.20996094, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_LowerLeg_R",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_r3ohm" }
-      }
-    },
-    {
-      "name": "Bone_Foot_R",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D",
-      "type": "PhysicalBone3D",
-      "props": {
-        "Position": [-0.100097656, 0.07006836, 0.060058594],
-        "RotationDegrees": [116.565, 0, 0],
-        "BoneName": "Foot.R",
-        "BodyOffset": [1, 0, -0, 0, -0.44721353, 0.89442724, 0, -0.89442724, -0.44721353, 0, -0.030029297, 0.060058594],
-        "JointOffset": [5.9604645E-08, 0.99999994, 0, -0.99999994, 5.9604645E-08, 0, 0, 0, 1, 0, -0.067147546, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Crew/Armature/PhysicalBoneSimulator3D/Bone_Foot_R",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "CapsuleShape3D_1gxcp" }
-      }
-    },
-    {
-      "name": "Walker",
-      "parent": ".",
-      "type": "RootMotionWalker",
-      "props": {
-        "Position": [2.2, 0, -5],
-        "RotationDegrees": [0, -90, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walker",
-      "type": "CollisionShape3D",
-      "props": {
-        "Position": [0, 0.9, 0],
-        "Shape": { "res": "CapsuleShape3D_xstdi" }
-      }
-    },
-    {
-      "name": "Model",
-      "parent": "Walker",
-      "instance": "mdl_c4a2ac7e2000",
-      "path": "Assets/Models/Character/character.glb",
+      "id": "crew",
+      "scene": { "res": "EntityScene_g7bz3" },
+      "components": {
+        "Animator": {
+          "Clip": "run"
+        },
+        "Crew": {},
+        "LocalTransform": {
+          "Rotation": [0, 0.173648, 0, 0.984808]
+        }
+      },
       "overrides": {
-        "AnimationPlayer": {
-          "CallbackModeProcess": "Physics",
-          "RootMotionTrack": "Armature",
-          "RootMotionBone": "Hips"
+        "Armature": {
+          "Dummy": {},
+          "Topples": {
+            "Strength": 0,
+            "Held": "Head"
+          }
         }
       }
     },
     {
-      "name": "Workshop",
-      "parent": ".",
-      "type": "Node3D",
-      "props": {
-        "Position": [-1.9, 0, -3.2]
+      "id": "walker",
+      "scene": { "res": "EntityScene_g7bz3" },
+      "components": {
+        "Animator": {
+          "Clip": "circle",
+          "Blend": 0.15,
+          "FixedStep": true,
+          "RootBone": "Hips"
+        },
+        "Body3D": {
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Character3D": {},
+        "Collider3D": {
+          "Shape": { "res": "CapsuleShape3D_6oxj8" },
+          "Offset": [0, 0.9, 0]
+        },
+        "LocalTransform": {
+          "Translation": [2.2, 0, -5],
+          "Rotation": [0, -0.707107, 0, 0.707107]
+        },
+        "Rounds": {}
       }
     },
     {
-      "name": "Lift",
-      "parent": "Workshop",
-      "type": "AnimatableBody3D"
-    },
-    {
-      "name": "Shape",
-      "parent": "Workshop/Lift",
-      "type": "CollisionShape3D",
-      "props": {
-        "Shape": { "res": "BoxShape3D_m5qt5" }
+      "id": "camera",
+      "components": {
+        "CameraView": {},
+        "LocalTransform": {
+          "Translation": [0.6, 1.55, 3.9],
+          "Rotation": [-0.07516, 0.076034, 0.005748, 0.994252]
+        }
       }
     },
     {
-      "name": "Mesh",
-      "parent": "Workshop/Lift",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_z26nb" },
-        "Mesh": { "res": "BoxMesh_z42bv" }
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Energy": 1.1
+        },
+        "LocalTransform": {
+          "Rotation": [-0.403058, 0.272532, 0.127084, 0.864361]
+        }
       }
     },
     {
-      "name": "Hinge",
-      "parent": "Workshop",
-      "type": "Node3D",
-      "props": {
-        "Position": [0.9, 0, 0.6]
+      "id": "ground",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_677tb" },
+          "Offset": [0, -0.5, 0]
+        },
+        "LocalTransform": {},
+        "MeshInstance": {
+          "Mesh": { "res": "PlaneMesh_ct11q" },
+          "Material": { "res": "StandardMaterial3D_ct11q" }
+        }
       }
     },
     {
-      "name": "Door",
-      "parent": "Workshop/Hinge",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [0.4, 0.9, 0],
-        "MaterialOverride": { "res": "StandardMaterial3D_qi71g" },
-        "Mesh": { "res": "BoxMesh_5s37s" }
+      "id": "hand",
+      "parent": "crew/Armature",
+      "components": {
+        "BoneAttachment": {
+          "Bone": "Hand.R"
+        },
+        "LocalTransform": {}
       }
     },
     {
-      "name": "Latch",
-      "parent": "Workshop",
-      "type": "DoorLatch",
-      "props": {
-        "Position": [1.7, 1.1, 0.62]
+      "id": "hammer",
+      "parent": "hand",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-0.08, 0, 0.14]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_mhi9x" },
+          "Material": { "res": "StandardMaterial3D_mhi9x" }
+        }
       }
     },
     {
-      "name": "Indicator",
-      "parent": "Workshop/Latch",
-      "type": "OmniLight3D",
-      "v": 2,
-      "props": {
-        "Position": [0, 0.05, 0.1],
-        "Color": [0.9372549, 0.26666668, 0.26666668],
-        "Energy": 1.2,
-        "CastsShadows": true,
-        "Range": 1.5
+      "id": "torch",
+      "parent": "hand",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-0.1, -0.12, 0.05]
+        },
+        "OmniLightSource": {
+          "Color": [1, 0.62, 0.25],
+          "Energy": 1.6,
+          "Range": 3,
+          "Shadow": {
+            "Casts": true
+          }
+        }
       }
     },
     {
-      "name": "Bulb",
-      "parent": "Workshop/Latch",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_vpr0k" },
-        "Mesh": { "res": "SphereMesh_nxr3c" }
+      "id": "workshop",
+      "components": {
+        "Animator": {
+          "Library": { "res": "AnimationLibrary_nh4kz" },
+          "Clip": "workshop",
+          "FixedStep": true
+        },
+        "LocalTransform": {
+          "Translation": [-1.9, 0, -3.2]
+        }
       }
     },
     {
-      "name": "Lamp",
-      "parent": "Workshop",
-      "type": "OmniLight3D",
-      "v": 2,
-      "props": {
-        "Position": [0.5, 2.2, 0.2],
-        "Color": [1, 0.85, 0.6],
-        "Energy": 1.5,
-        "CastsShadows": true,
-        "Range": 4
+      "id": "lift",
+      "components": {
+        "AnimationTarget": {
+          "Animator": "workshop",
+          "Path": "Lift"
+        },
+        "Body3D": {
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity3D": {},
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_debzh" }
+        },
+        "LocalTransform": {
+          "Translation": [-1.9, 0, -3.2]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_k06aw" },
+          "Material": { "res": "StandardMaterial3D_k06aw" }
+        }
       }
     },
     {
-      "name": "Chime",
-      "parent": "Workshop",
-      "type": "AudioPlayer3D",
-      "props": {
-        "Position": [0.5, 1.5, 0]
+      "id": "hinge",
+      "parent": "workshop",
+      "components": {
+        "AnimationTarget": {
+          "Animator": "workshop",
+          "Path": "Hinge"
+        },
+        "LocalTransform": {
+          "Translation": [0.9, 0, 0.6]
+        }
       }
     },
     {
-      "name": "WorkshopPlayer",
-      "parent": "Workshop",
-      "type": "AnimationPlayer",
-      "props": {
-        "Libraries": [
-          { "res": "AnimationLibrary_vqq10" }
-        ],
-        "Autoplay": "workshop",
-        "CallbackModeProcess": "Physics"
+      "id": "door",
+      "parent": "hinge",
+      "components": {
+        "LocalTransform": {
+          "Translation": [0.4, 0.9, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_sr34r" },
+          "Material": { "res": "StandardMaterial3D_sr34r" }
+        }
       }
     },
     {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "latch",
+      "parent": "workshop",
+      "components": {
+        "DoorLatch": {
+          "Locked": { "res": "StandardMaterial3D_1azix" },
+          "Open": { "res": "StandardMaterial3D_i1nm5" }
+        },
+        "LocalTransform": {
+          "Translation": [1.7, 1.1, 0.62]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "SphereMesh_dikuf" },
+          "Material": { "res": "StandardMaterial3D_1azix" }
+        }
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Animation3DPanel"
+      "id": "latchLight",
+      "parent": "latch",
+      "components": {
+        "LatchLight": {},
+        "LocalTransform": {
+          "Translation": [0, 0.05, 0.1]
+        },
+        "OmniLightSource": {
+          "Color": [0.9372549, 0.26666668, 0.26666668],
+          "Energy": 1.2,
+          "Range": 1.5,
+          "Shadow": {
+            "Casts": true
+          }
+        }
+      }
+    },
+    {
+      "id": "lamp",
+      "parent": "workshop",
+      "components": {
+        "Flickers": {},
+        "LocalTransform": {
+          "Translation": [0.5, 2.2, 0.2]
+        },
+        "OmniLightSource": {
+          "Color": [1, 0.85, 0.6],
+          "Energy": 1.5,
+          "Range": 4,
+          "Shadow": {
+            "Casts": true
+          }
+        }
+      }
+    },
+    {
+      "id": "chime",
+      "parent": "workshop",
+      "components": {
+        "AudioEmitter3D": {
+          "Stream": { "res": "AudioStream_8z80c" },
+          "Playing": false
+        },
+        "Chimes": {},
+        "LocalTransform": {
+          "Translation": [0.5, 1.5, 0]
+        }
+      }
+    },
+    {
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Animation3D/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
     }
   ]
 }

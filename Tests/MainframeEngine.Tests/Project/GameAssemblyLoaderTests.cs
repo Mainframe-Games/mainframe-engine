@@ -434,9 +434,10 @@ public sealed class DebouncerTests
     {
         var directory = Path.Combine(Path.GetTempPath(), "mf-watch", Guid.NewGuid().ToString("N"));
         var batches = new List<IReadOnlyList<string>>();
+        var ticks = T0.Ticks; // stands still, however long the machine takes to write the files and to report them
         try
         {
-            using var watcher = new DebouncedFileWatcher(directory, "*.dll", delay: TimeSpan.FromMilliseconds(400));
+            using var watcher = new DebouncedFileWatcher(directory, "*.dll", recursive: true, TimeSpan.FromMilliseconds(400), () => new DateTime(Volatile.Read(ref ticks), DateTimeKind.Utc));
             watcher.Changed += paths =>
             {
                 lock (batches)
@@ -446,13 +447,18 @@ public sealed class DebouncerTests
             for (var i = 0; i < 5; i++)
                 File.WriteAllText(Path.Combine(directory, "Game.dll"), "build " + i);
             File.WriteAllText(Path.Combine(directory, "Game.pdb"), "filtered out");
+            Assert.True(Wait.Until(() => watcher.HasPending, 10));
+            Thread.Sleep(200);
+            lock (batches)
+                Assert.Empty(batches); // the burst is not over
 
+            Volatile.Write(ref ticks, T0.AddMilliseconds(400).Ticks);
             Assert.True(Wait.Until(() =>
             {
                 lock (batches)
                     return batches.Count > 0;
             }, 10));
-            Thread.Sleep(800);
+            Thread.Sleep(300);
             lock (batches)
             {
                 Assert.Single(batches);

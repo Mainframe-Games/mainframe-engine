@@ -89,7 +89,7 @@ public static class ProceduralLocomotionScene
 
         Entity Character(string id, Vector3 place, ResourceHandle<Loop> route, string style, float pause)
         {
-            // Clear of the bodies of its ragdoll, which are on layer 2 (WalkSystems.GiveRagdoll).
+            // Clear of the bodies of its ragdoll, which are on layer 2 (RagdollSystems).
             var body = Body(id, place, route, pause, 1, new Body3D(BodyMode.Kinematic) { Layer = CollisionLayers.Layer(3), Mask = CollisionLayers.Layer(1) });
             var figure = model.Spawn(world);
             models.Add(figure);

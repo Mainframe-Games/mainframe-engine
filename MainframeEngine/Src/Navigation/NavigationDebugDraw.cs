@@ -145,7 +145,7 @@ internal static class NavigationDebugDraw
     // The world rectangle the view shows, from the orthographic camera it renders with (null: unknown, draw everything).
     private static (Vector2 Min, Vector2 Max)? VisibleRect(SceneViewport viewport)
     {
-        var camera = viewport.CameraOverride ?? viewport.ActiveCamera2D?.RenderCamera;
+        var camera = viewport.CameraOverride ?? viewport.ActiveCamera2D?.RenderCamera ?? viewport.EntityCamera2D?.SyncRenderCamera();
         if (camera is null)
             return null;
         var projection = camera.ProjectionMatrix;
