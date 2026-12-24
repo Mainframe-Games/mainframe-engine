@@ -30,6 +30,9 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
     /// <inheritdoc cref="GeometryInstance3D.ShadowCasterLod"/>
     public ShadowCasterLod ShadowCasterLod;
 
+    /// <summary>Whether light probes are baked with it (docs/rendering/lights-of-entities.md#baking-probes). Give what moves <see cref="GIMode.Dynamic"/>.</summary>
+    public GIMode GIMode = GIMode.Static;
+
     /// <summary>The entity's place in <see cref="EntityMeshes"/>, from 1. A copy of the component does not share it.</summary>
     internal int Slot;
 
@@ -53,6 +56,7 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
             Visible = node.Visible,
             CastsShadows = node.CastShadows,
             ShadowCasterLod = node.ShadowCasterLod,
+            GIMode = node.GIMode,
         };
     }
 }
@@ -88,6 +92,9 @@ public struct MultiMeshInstance(ResourceHandle<MultiMesh> instances, ResourceHan
     /// <inheritdoc cref="GeometryInstance3D.ShadowCasterLod"/>
     public ShadowCasterLod ShadowCasterLod;
 
+    /// <inheritdoc cref="MeshInstance.GIMode"/>
+    public GIMode GIMode = GIMode.Static;
+
     internal int Slot; // in EntityMultiMeshes, from 1
 
     /// <summary>Nothing to draw yet.</summary>
@@ -110,6 +117,7 @@ public struct MultiMeshInstance(ResourceHandle<MultiMesh> instances, ResourceHan
             Visible = node.Visible,
             CastsShadows = node.CastShadows,
             ShadowCasterLod = node.ShadowCasterLod,
+            GIMode = node.GIMode,
         };
     }
 }

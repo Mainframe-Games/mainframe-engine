@@ -143,6 +143,7 @@ internal sealed class EntityLightProbes(World world) : ILightProbes, IRenderReso
     private World3D? _world3D;
     private RenderServer? _server;
     private Color _tint;
+    private Entity _shown;
 
     public LightProbeData? RenderData { get; private set; }
     public float Energy { get; private set; }
@@ -155,11 +156,13 @@ internal sealed class EntityLightProbes(World world) : ILightProbes, IRenderReso
         RenderData = null;
         foreach (var chunk in _query)
         {
-            foreach (ref readonly var row in chunk.ReadColumn<LightProbes>())
+            var rows = chunk.ReadColumn<LightProbes>();
+            for (var i = 0; i < rows.Length; i++)
             {
+                ref readonly var row = ref rows[i];
                 if (RenderData is not null || row.Data.Value is not { HasData: true } data)
                     continue;
-                RenderData = data;
+                (RenderData, _shown) = (data, chunk.Entities[i]);
                 (Energy, SkyOcclusion) = (row.Energy, row.SkyOcclusion);
                 if (OcclusionTintLinear == default || _tint != row.OcclusionTint)
                     OcclusionTintLinear = ColorSpace.SrgbToLinear(new Vector3(row.OcclusionTint.R, row.OcclusionTint.G, row.OcclusionTint.B));
@@ -188,11 +191,7 @@ internal sealed class EntityLightProbes(World world) : ILightProbes, IRenderReso
         server.Track(this);
     }
 
-    public bool TakeDirtySlices(out int z0, out int z1, out bool visibility)
-    {
-        (z0, z1, visibility) = (0, 0, false);
-        return false;
-    }
+    public bool TakeDirtySlices(out int z0, out int z1, out bool visibility) => world.LightProbeBakes.TakeDirtySlices(_shown, out z0, out z1, out visibility);
 
     public void Clear() => Clear(keepData: false);
 
@@ -245,6 +244,7 @@ internal sealed class EntityLighting(SceneTree tree, World world)
         _decals.Gather(world3D);
         _labels.Gather(world3D);
         _reflections.Gather(world3D, sunSteps);
+        world.LightProbeBakes.Update();
         _probes.Gather(world3D);
     }
 

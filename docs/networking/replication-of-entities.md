@@ -92,13 +92,13 @@ flowchart LR
 
 0 bytes in steady state. `EntityReplicationBenchmarks`, with a transform and one more component changed on every entity; the goal of [the migration](../proposals/ecs-migration.md) is that an entity among 10,000 costs no more than a node did among 1,000.
 
-| 0 B each (a cloud machine, x64) | 1,000 nodes | 10,000 entities |
-|---|---|---|
-| `CaptureChanges` (the server finds what changed) | 16 µs | 171 µs |
-| `EncodeSnapshot` (one client's snapshot) | 18 µs | 214 µs |
-| `DecodeSnapshot` (a client reads and applies it) | 28 µs | 376 µs |
+| 0 B each (M5) | 1,000 nodes | 1,000 entities | 10,000 entities | Goal |
+|---|---|---|---|---|
+| `CaptureChanges` (the server finds what changed) | 13.5 µs | 10.6 µs | 100 µs | 110 µs |
+| `EncodeSnapshot` (one client's snapshot) | 13.5 µs | 14.5 µs | 138 µs | 158 µs |
+| `DecodeSnapshot` (a client reads and applies it) | 23.4 µs | 18.9 µs | 198 µs | 248 µs |
 
-Entities that do not change cost next to nothing: 10,000 are 0.2 µs to capture and under 2 µs for each client.
+Entities that do not change cost next to nothing: 10,000 are 0.1 µs to capture and 1.4 µs for each client. The goals are ten times what 1,000 nodes cost before.
 
 ## Known issues / limits
 

@@ -96,13 +96,19 @@ internal sealed class EntityTwins
                 case TreeScatter scatter:
                     entity = world.Spawn(place, Forest.From(scatter));
                     break;
-                case LightProbeVolume { Data: { } data } volume:
-                    entity = world.Spawn(new LightProbes(ResourceHandle.Of(data)) { Energy = volume.Energy, SkyOcclusion = volume.SkyOcclusion });
+                case LightProbeVolume volume:
+                    entity = world.Spawn(place, LightProbes.From(volume), LightProbeBake.From(volume));
                     break;
             }
 
             _twins.Add((node, entity, node.Parent as Node3D, node.GlobalTransform));
             node.Parent!.RemoveChild(node); // the scene may still hold it
+        }
+
+        foreach (var cycle in Cycles(tree.Root).ToArray())
+        {
+            tree.World.Spawn(DayCycle.From(cycle) with { Sun = TwinOf(cycle.Sun), Moon = TwinOf(cycle.Moon) });
+            cycle.Parent!.RemoveChild(cycle);
         }
 
         if (tree.Root.World3D.Environment is { } environment)
@@ -139,6 +145,10 @@ internal sealed class EntityTwins
             _tree.World.Set(twin.Entity, PlaceOf(at));
         }
     }
+
+    private Entity TwinOf(Node3D node) => _twins.Find(twin => twin.Node == node).Entity;
+
+    private static IEnumerable<DayNightCycle> Cycles(Node node) => node is DayNightCycle cycle ? [cycle] : node.Children.SelectMany(Cycles);
 
     private static LocalTransform PlaceOf(in Transform3D transform)
     {

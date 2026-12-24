@@ -194,6 +194,56 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "EntityReplicationBenchmarks.CaptureChanges([EntityCount=10000])",
+      "MeanNs": 100178.040,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.CaptureChanges([EntityCount=1000])",
+      "MeanNs": 10586.460,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.CaptureNothing([EntityCount=10000])",
+      "MeanNs": 104.270,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.CaptureNothing([EntityCount=1000])",
+      "MeanNs": 56.710,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.DecodeSnapshot([EntityCount=10000])",
+      "MeanNs": 197728.290,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.DecodeSnapshot([EntityCount=1000])",
+      "MeanNs": 18853.910,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeNothing([EntityCount=10000])",
+      "MeanNs": 1371.040,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeNothing([EntityCount=1000])",
+      "MeanNs": 153.480,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeSnapshot([EntityCount=10000])",
+      "MeanNs": 138116.380,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeSnapshot([EntityCount=1000])",
+      "MeanNs": 14475.090,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "GpuAllocatorBenchmarks.AllocateFreeBuffer",
       "MeanNs": 333.553,
       "AllocatedBytes": 0

@@ -204,7 +204,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         root.AddChild(new Sprite3D { Name = "Sign" });
         root.AddChild(new CounterNode { Name = "Count" });
         root.AddChild(new OmniLight3D { Name = "Off", Visible = false });
-        root.AddChild(new MeshInstance3D { Name = "Wall", Mesh = new BoxMesh(), GIMode = GIMode.Dynamic });
+        root.AddChild(new MeshInstance3D { Name = "Wall", Mesh = new BoxMesh(), ProcessPriority = 3 });
         root.AddChild(new Timer { Name = "Fuse" });
         var body = new StaticBody3D { Name = "Body" };
         body.AddChild(new CollisionShape3D { Name = "A", Shape = new BoxShape3D() });
@@ -221,7 +221,7 @@ public sealed class NodeSceneConverterTests : IDisposable
             "Sign (Sprite3D): there are no components",
             "Count (CounterNode): there are no components",
             "Off (OmniLight3D): is hidden",
-            "Wall (MeshInstance3D): GIMode has no place",
+            "Wall (MeshInstance3D): ProcessPriority has no place",
             "Fuse (Timer): a timer without Autostart",
             "Body (StaticBody3D): is in the group 'walls'",
             "Flat (StaticBody2D): has more than one shape",

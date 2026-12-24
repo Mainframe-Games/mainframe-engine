@@ -143,6 +143,9 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>What shows its <see cref="Forest"/>s.</summary>
     internal Forests Forests => field ??= new Forests(this);
 
+    /// <summary>The bakes of its <see cref="LightProbeBake"/>s.</summary>
+    internal LightProbeBakes LightProbeBakes => field ??= new LightProbeBakes(this);
+
     /// <summary>Its pages of UI.</summary>
     internal UiPages UiPages => field ??= new UiPages(this);
 

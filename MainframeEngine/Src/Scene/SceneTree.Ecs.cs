@@ -86,6 +86,8 @@ public sealed partial class SceneTree
         _world.SetResource(_world.Terrains);
         (_world.Rivers.Tree, _world.Oceans.Tree) = (this, this);
         _world.SetResource(_world.Rivers);
+        _world.LightProbeBakes.Tree = this;
+        _world.SetResource(_world.LightProbeBakes);
         _world.SetResource(Root.World3D.Water);
         _world.SetResource(_world.UiPages);
         _world.SetResource(_world.LabelTexts);
@@ -312,6 +314,7 @@ public sealed partial class SceneTree
         _world?.Sprays.Clear();
         _world?.TreeInstances.Clear();
         _world?.Forests.Clear();
+        _world?.LightProbeBakes.Clear();
         _world?.UiPages.Close();
         _world?.MusicPlayers.Clear();
         _world?.SpineFigures.Clear();
