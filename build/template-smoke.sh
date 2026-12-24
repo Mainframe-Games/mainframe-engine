@@ -236,6 +236,8 @@ forbid() {
   done
 }
 forbid "$out" Assets/Video
+# The debug server (ADR 0434) is in a Debug build, and in no Release build or export.
+if [ "$config" = "Debug" ]; then require "$out" MainframeEngine.DevTools.dll; else forbid "$out" MainframeEngine.DevTools.dll; fi
 # Steamworks: both Facepunch builds behind the engine's shim (the engine loads this OS's) and every steam_api native.
 steam_files=(steamworks/win64/MainframeEngine.Steamworks.dll steamworks/win64/Facepunch.Steamworks.Win64.dll
   steamworks/posix/MainframeEngine.Steamworks.dll steamworks/posix/Facepunch.Steamworks.Posix.dll)
@@ -308,10 +310,10 @@ if [ "$source" = "package" ]; then
     case "$package_rid" in
       linux-*) check_archive "$archive" "+$base/SmokeGame" "+$base/libsteam_api.so" "+$base/libmfrmlui.so" \
         "+$base/steamworks/posix/MainframeEngine.Steamworks.dll" "+$base/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
-        "+$base/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" ;;
+        "+$base/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools" ;;
       win-*) check_archive "$archive" "+$base/SmokeGame.exe" "+$base/steam_api64.dll" "+$base/mfrmlui.dll" \
         "+$base/steamworks/win64/MainframeEngine.Steamworks.dll" "+$base/steamworks/win64/Facepunch.Steamworks.Win64.dll" \
-        "+$base/Assets.mfpak" "-Assets/Settings" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" ;;
+        "+$base/Assets.mfpak" "-Assets/Settings" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" "-MainframeEngine.DevTools" ;;
       osx-*)
         # Only the apphost in Contents/MacOS; the rest of the publish in Contents/MonoBundle (issue #105).
         macos="SmokeGame.app/Contents/MacOS" app="SmokeGame.app/Contents/MonoBundle"
@@ -319,7 +321,7 @@ if [ "$source" = "package" ]; then
           "+$app/SmokeGame.Desktop.dll" "+$app/libsteam_api.dylib" "+$app/libmfrmlui.dylib" "+$app/libcoreclr.dylib" \
           "+$app/steamworks/posix/MainframeEngine.Steamworks.dll" "+$app/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
           "+$app/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-$macos/libmfrmlui.dylib" "-$macos/steamworks" \
-          "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt"
+          "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools"
         # The apphost starts ../MonoBundle/SmokeGame.Desktop.dll (build/macos/BundleAppHost.targets).
         unzip -p "$archive" "$macos/SmokeGame" > "$work/packages/apphost"
         LC_ALL=C grep -aqF "../MonoBundle/SmokeGame.Desktop.dll" "$work/packages/apphost" ||
@@ -350,6 +352,15 @@ fi
 if [ "${SKIP_RUN:-0}" = "1" ]; then
   echo "template-smoke: built (run skipped)"
   exit 0
+fi
+
+# The commands the game's AGENTS.md begins with, through the mfe that the build put there. The scenarios are headless.
+(cd "$work/SmokeGame" && .mainframe/mfe run --headless --no-build --configuration "$config" --frames 120)
+(cd "$work/SmokeGame" && .mainframe/mfe test --no-build --configuration "$config")
+
+if [ "$config" = "Debug" ]; then
+  # Ends with an error when the engine does not find the server.
+  MAINFRAME_USER_DATA="$work/userdata-debug" dotnet "$out/SmokeGame.Desktop.dll" --headless --max-frames 5 --debug-port 0
 fi
 
 if [ "${HEADLESS_ONLY:-0}" != "1" ]; then
@@ -422,7 +433,7 @@ esac
 # G19: the content and the project file are in Assets.mfpak; nothing of them ships loose. Its files, written out by
 # mf-export --pack-extract, are checked as the loose layout was.
 require "$app_dir" Assets.mfpak
-forbid "$app_dir" Assets project.mfproj
+forbid "$app_dir" Assets project.mfproj MainframeEngine.DevTools.dll
 packed="$work/exported-pack"
 rm -rf "$packed"
 # The pack is encrypted with the project's key: without it the files cannot be read.
@@ -481,6 +492,13 @@ if ! grep -q '"reason": "maxFrames"' "$work/run-report.json" || ! grep -q '"p95"
    ! grep -q '"level":"Info"' "$work/run-log.jsonl"; then
   echo "template-smoke: the exported game's run report or JSON log is wrong:" >&2
   cat "$work/run-report.json" >&2
+  exit 1
+fi
+# A player's build has no debug server to open: wrong command line.
+status=0
+MAINFRAME_USER_DATA="$work/userdata-debug" "$exe" --headless --max-frames 5 --debug-port 0 || status=$?
+if [ "$status" != "64" ]; then
+  echo "template-smoke: the exported game took --debug-port (exit code $status, not 64)" >&2
   exit 1
 fi
 exported_log="$work/userdata-exported/SmokeGame/logs/SmokeGame.log"

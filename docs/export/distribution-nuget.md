@@ -27,6 +27,8 @@ source generator that game code must run, and build steps. The package carries a
 | `tools/mf-l10n/` | `mf-l10n` (managed files + runtimeconfig; no `deps.json`, so the host loads the folder's assemblies and none of the natives it never calls) | `Localization.targets` compiles `Assets/locale/**/*.po` to `.mo` with it |
 | `tools/mf-export/` | `mf-export`, the player-build exporter the editor's File › Export runs too ([Game export](game-export.md)): managed files + runtimeconfig, like `mf-l10n` | `MainframeExportTool` (set by `MainframeGame.props`) names its `.dll` ([Player builds](#player-builds)) |
 | `tools/mf-shaders/` | `mf-shaders`, the surface-shader builder ([Shaders → Surface shaders](../shaders/shaders.md#surface-shaders)): managed files + runtimeconfig, like `mf-l10n` | `MainframeShadersTool` (set by `MainframeGame.props`) names its `.dll`; the `MainframeShaders` target runs it ([Surface shaders](#surface-shaders)) |
+| `tools/mfe/` | [`mfe`](../tools/README.md), the command-line tool, like `mf-l10n` | every build of the game's executable writes `.mainframe/mfe` and `mfe.cmd` next to `project.mfproj`, which start it ([The command-line tool](#the-command-line-tool)) |
+| `mainframe/devtools/` | `MainframeEngine.DevTools.dll`, the [debug server](../tools/debug-link.md) | `MainframeGame.props` references it from the game's executable in Debug builds, never in an export |
 | `mainframe/shaders/include/**` | the engine's `Assets/Shaders/include/**/*.slang`: the `mainframe.*` modules game shaders import and the includes their generated passes use | `MainframeShaderInclude` (set by `MainframeGame.props`); every build of the game's executable copies it to `.mainframe/shaders/include/` for editors |
 | `buildTransitive/` | `MainframeEngine.props` (imports `MainframeGame.props`), `MainframeEngine.targets`, `Localization.targets`, `macos/` (the dev `.app` bundle, and `BundleAppHost.targets`: the apphost of a packaged `.app`, [Release → macOS bundle layout](release.md#macos-bundle-layout)) | imported by every project that references the package, directly or through a game library |
 | `README.md`, `icon.png` | the nuget.org page ([`MainframeEngine/PACKAGE.md`](../../MainframeEngine/PACKAGE.md)) and the logo | — |
@@ -102,11 +104,26 @@ dotnet "$mf_export" MyGame.Desktop/MyGame.Desktop.csproj osx-arm64 builds   # no
 The archives are `<Exe>-<version>-osx-arm64.zip` (the `.app`; macOS presets need a Mac), `-win-x64.zip` and
 `-linux-x64.tar.gz`, with this RID's natives (Valve's `steam_api` included) and `steamworks/` folder.
 
+### The command-line tool
+
+A game has the `mfe` of the engine version it is built with, and nothing to install:
+
+```bash
+dotnet build                # writes .mainframe/mfe, and mfe.cmd for Windows
+.mainframe/mfe run
+.mainframe/mfe test
+```
+
+The starter names the tool in the package cache, or for a checkout game the project in the checkout. It is git-ignored and written again by each build, so it follows an engine update.
+`MainframeCliTool` has the path too. `mfe anim render` does not work from the package, which has no natives for the tool; it needs an engine checkout.
+
+The template's `AGENTS.md` tells coding agents (and people) how to use it, and the skill `verify-game` how to fix a bug with it ([ADR 0435](../../memory/decisions/0435-a-new-game-knows-how-to-check-itself.md)).
+
 ### Packing
 
 `build/pack-nuget.sh [version] [out]` (`just pack`) packs both packages at one version in four steps (the engine's pack also checks [API compatibility](#api-compatibility)):
 
-1. It builds `mf-l10n`, `mf-export` and `mf-shaders`. Those projects reference the engine, so the engine's own pack
+1. It builds `mf-l10n`, `mf-export`, `mf-shaders`, `mfe` and `MainframeEngine.DevTools`. Those projects reference the engine, so the engine's own pack
    cannot build them: the reference would wait on the project instance that is packing.
 2. It runs `dotnet pack MainframeEngine -c Release -p:Version=…`.
 3. It runs `dotnet pack MainframeEngine.Templates` at the same version. The packed `template.json` defaults

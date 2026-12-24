@@ -11,6 +11,8 @@ is [Editor phase-out](../proposals/editor-phase-out.md).
 | New project | `dotnet new mfgame -n MyGame --engine-version X.Y.Z` (the `MainframeEngine.Templates` package; [Projects & GameHost](project-and-gamehost.md)) |
 | Day to day | [Mainframe Harness](https://github.com/Mainframe-Games/mainframe-harness): the project's Claude Code sessions, docs, Git and `just` recipes in one window |
 | Play | A `just` recipe run from the harness, or `dotnet run --project MyGame.Desktop` (`GameHost` flags in [Projects & GameHost](project-and-gamehost.md); `--scene <path>` starts another scene) |
+| Check a change | `.mainframe/mfe run` and `.mainframe/mfe test`, as the game's `AGENTS.md` says ([Tools](../tools/README.md#mfe)) |
+| Look inside a running game | `.mainframe/mfe debug` ([Debug link](../tools/debug-link.md)) |
 | Debug | Any .NET debugger on `MyGame.Desktop` (Rider, Visual Studio, VS Code with the C# extension) |
 | Build a level | A `.mfscene` file of entities ([Scenes of entities](../assets/entity-scenes.md)), or code that spawns entities and prefabs ([recipes](#recipes)). Scenes can be generated from code, as the Demo does (`--write-scenes`, [Demo](../tools/demo.md)) |
 | Project settings | Edit `project.mfproj` (versioned JSON, migrated on load) |

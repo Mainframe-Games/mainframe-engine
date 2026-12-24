@@ -35,6 +35,7 @@ namespace MainframeEngine.Ecs
         /// <summary>Whether it is shown.</summary>
         public bool Visible = true;
 
+        [NoStateHash]
         internal int Slot; // in EntityMarkers, from 1
 
         /// <summary>Without text.</summary>

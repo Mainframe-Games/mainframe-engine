@@ -1,0 +1,52 @@
+namespace MainframeEngine;
+
+public sealed partial class SceneTree
+{
+    private bool _held;
+    private int _heldSteps;
+
+    /// <summary>
+    /// Whether the debug link holds the game. Unlike <see cref="Paused"/> the game does not know: no time passes and no system runs but those of
+    /// <see cref="Ecs.Schedule.Extract"/>, which show the world, so a run that was held does the same as one that was not.
+    /// </summary>
+    internal bool IsHeld => _held;
+
+    /// <summary>The fixed steps that a held game still has to take, one a frame.</summary>
+    internal int HeldSteps => _heldSteps;
+
+    /// <summary>Whether the next <see cref="Tick"/> moves nothing.</summary>
+    internal bool StandsStill => _held && _heldSteps == 0;
+
+    /// <summary>Holds the game from the next frame on, and lets it take <paramref name="steps"/> fixed steps first.</summary>
+    internal void Hold(int steps = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(steps);
+        (_held, _heldSteps) = (true, steps);
+    }
+
+    /// <summary>Lets a held game go on.</summary>
+    internal void Release() => (_held, _heldSteps) = (false, 0);
+
+    /// <summary>The time that a frame of <paramref name="delta"/> seconds has for the game: none, or one fixed step, while it is held.</summary>
+    internal float HeldDelta(float delta) => !_held ? delta : _heldSteps > 0 ? 1f / PhysicsTicksPerSecond : 0f;
+
+    // A frame that shows the world as it is, with what the debug link changed in it.
+    private void ShowHeldFrame(GameTime gameTime)
+    {
+        gameTime.DeltaTime = 0f;
+        if (_world is not null)
+        {
+            SyncScenery(_world);
+            _world.PropagateTransforms();
+        }
+
+        RunSchedule(Ecs.Schedule.Extract, 0f);
+        MoveCanvas(0f);
+        GatherLighting(0f);
+        ProcessViews(0f);
+        _world?.UiPages.Show(this);
+        ShowWorldToServers();
+        foreach (var server in Servers.FrameServers)
+            server.Process(gameTime);
+    }
+}

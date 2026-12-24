@@ -99,6 +99,9 @@ namespace MainframeEngine.Serialization
         /// <summary>The id of the component type.</summary>
         internal abstract int Component { get; }
 
+        /// <summary>The names of its saved fields.</summary>
+        internal abstract string[] FieldNames { get; }
+
         /// <summary>Whether it has a saved field of this name.</summary>
         internal abstract bool HasField(string name);
 
@@ -159,6 +162,8 @@ namespace MainframeEngine.Serialization
     {
         internal override int Component => ComponentType<T>.Id;
 
+        internal override string[] FieldNames { get; } = Array.ConvertAll(fields, static field => field.Name);
+
         internal override bool HasField(string name) => Array.Exists(fields, field => field.Name == name);
 
         internal override EntityValue? Bind(World world, Entity entity, string property, string field, int part) =>
@@ -189,10 +194,15 @@ namespace MainframeEngine.Serialization
 
         internal override void WriteField(Utf8JsonWriter writer, World world, Entity entity, string name, SerializationContext context)
         {
-            if (Array.Find(fields, field => field.Name == name) is { } field)
+            foreach (var field in fields) // no lambda: a watched field is written while the game runs, and must allocate nothing
+            {
+                if (field.Name != name)
+                    continue;
                 field.Write(writer, world.Read<T>(entity), context);
-            else
-                writer.WriteNullValue();
+                return;
+            }
+
+            writer.WriteNullValue();
         }
 
         internal override bool Same(World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant)
