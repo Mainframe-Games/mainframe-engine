@@ -1,10 +1,9 @@
-using System.Globalization;
 using System.Numerics;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Animation.Procedural;
 
-/// <summary>G1g.2d: crowds. The job path writes the poses the main thread writes, and the level of detail follows the camera.</summary>
+/// <summary>G1g.2d: crowds. The job path writes the poses the main thread writes (nodes; entities: <see cref="WalkerCrowdTests"/>).</summary>
 public sealed class ProceduralCrowdTests
 {
     [Fact]
@@ -31,7 +30,7 @@ public sealed class ProceduralCrowdTests
         var walkers = new ProceduralLocomotion3D[12];
         for (var i = 0; i < walkers.Length; i++)
         {
-            var (body, legs) = GaitScene.Character($"Walker{i}", robot: i % 2 == 1);
+            var (body, legs) = NodeWalkers.Character($"Walker{i}", robot: i % 2 == 1);
             body.Position = new Vector3(i * 3f - 16f, 0f, 0f);
             legs.UseJobs = jobs;
             if (i == 6)
@@ -110,7 +109,7 @@ public sealed class ProceduralCrowdTests
         var planted = 0;
         for (var i = 0; i < bodies.Length; i++)
         {
-            var (body, legs) = GaitScene.Character($"Walker{i}", robot: false);
+            var (body, legs) = NodeWalkers.Character($"Walker{i}", robot: false);
             body.Position = new Vector3(i * 3f - 30f, 0f, 0f);
             var next = i + 1;
             legs.FootPlanted += (_, position, normal) =>
@@ -139,93 +138,5 @@ public sealed class ProceduralCrowdTests
             else
                 Assert.True(bodies[i].GlobalPosition.Z > 1f, $"{bodies[i].Name} did not walk");
         }
-    }
-
-    [Fact]
-    public void AShovedWalkerIsFullDetailUntilThePushIsSpent()
-    {
-        using var scene = new GaitScene();
-        var camera = scene.Harness.Add(new Camera3D { Name = "Camera", Current = true });
-        scene.Legs.SetDirection(Vector3.UnitX);
-        scene.Run(1f);
-        camera.GlobalPosition = scene.Body.GlobalPosition + new Vector3(0f, 1.6f, 200f);
-        scene.Run(2f / 60f);
-        Assert.Equal(LocomotionDetail.Off, scene.Legs.Detail);
-        Assert.True(scene.Legs.InCrowd);
-
-        var planted = 0;
-        scene.Legs.FootPlanted += (_, _, _) => planted++;
-        scene.Legs.ApplyImpulse(new Vector3(0f, 0f, -100f), scene.Body.GlobalPosition + new Vector3(0f, 1.35f, 0.2f));
-        scene.Run(2f / 60f);
-        Assert.Equal(LocomotionDetail.Full, scene.Legs.Detail);
-        scene.Run(4f);
-        Assert.True(planted > 0, "it caught the push without a step");
-        Assert.False(scene.Legs.IsStaggering);
-        Assert.Equal(LocomotionDetail.Off, scene.Legs.Detail);
-    }
-
-    [Fact]
-    public void LevelOfDetailFollowsDistance()
-    {
-        using var scene = new GaitScene();
-        var camera = scene.Harness.Add(new Camera3D { Name = "Camera", Current = true });
-        scene.Legs.SetDirection(Vector3.UnitX);
-        scene.Run(1f);
-
-        // The camera this far behind the walker along +Z (its default view looks down −Z, at the walker), or turned away.
-        LocomotionDetail At(float distance, bool away = false)
-        {
-            var body = scene.Body.GlobalPosition;
-            camera.GlobalPosition = body + new Vector3(0f, 1.6f, distance);
-            camera.RotationDegrees = new Vector3(0f, away ? 180f : 0f, 0f);
-            scene.Run(2f / 60f);
-            return scene.Legs.Detail;
-        }
-
-        Assert.Equal(LocomotionDetail.Full, At(10f));
-        Assert.Equal(LocomotionDetail.Full, At(24.5f));
-        Assert.Equal(LocomotionDetail.Reduced, At(25.5f));
-        Assert.Equal(LocomotionDetail.Reduced, At(59.5f));
-        Assert.Equal(LocomotionDetail.Far, At(60.5f));
-        Assert.Equal(LocomotionDetail.Far, At(149.5f));
-        Assert.Equal(LocomotionDetail.Off, At(150.5f));
-        Assert.Equal(LocomotionDetail.Off, At(30f, away: true));
-        Assert.Equal(LocomotionDetail.Full, At(10f, away: true));
-
-        // Far: the pose changes on every second frame only.
-        At(100f);
-        var skeleton = scene.Rig.Skeleton;
-        var knee = scene.Rig.GetRigBone(HumanoidBone.LeftLowerLeg);
-        var previous = skeleton.GetBonePoseRotation(knee);
-        var changed = 0;
-        scene.Run(20f / 60f, () =>
-        {
-            var now = skeleton.GetBonePoseRotation(knee);
-            if (now != previous)
-                changed++;
-            previous = now;
-        });
-        Assert.InRange(changed, 9, 10);
-
-        // Off: the clock goes on and nothing is written; back near, the walk resumes through the inertializer.
-        At(10f);
-        var recorder = new LocomotionRecorder(scene.Rig, "Skeleton");
-        scene.Run(0.5f, () => recorder.Capture(scene.Time));
-        At(200f);
-        var phase = scene.Legs.Phase;
-        var frozen = skeleton.GetBonePoseRotation(knee);
-        scene.Run(0.4f, () => recorder.Capture(scene.Time));
-        Assert.NotEqual(phase, scene.Legs.Phase);
-        Assert.Equal(frozen, skeleton.GetBonePoseRotation(knee));
-        At(10f);
-        scene.Run(1f, () => recorder.Capture(scene.Time));
-        Assert.Equal(LocomotionDetail.Full, scene.Legs.Detail);
-
-        var clip = recorder.ToAnimation("resume");
-        scene.Legs.Enabled = false;
-        var report = AnimationChecks.Run(clip, scene.Rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion });
-        var spikes = report.Findings.Where(f => f.Check == "spike").ToList();
-        Assert.True(spikes.Count == 0, string.Join("\n", spikes.Select(f =>
-            string.Create(CultureInfo.InvariantCulture, $"{f.Subject} {f.From:0.00}-{f.To:0.00}: {f.Message}"))));
     }
 }

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// A 2D light at an entity with a <see cref="LocalTransform2D"/>: what <see cref="PointLight2D"/> is for a node. Its texture says where it is bright. Eight are drawn in a frame
+/// A 2D light at an entity with a <see cref="LocalTransform2D"/>: what <see cref="PointLight2D"/> is for a node. Its texture says where it is bright. 32 are drawn in a frame
 /// (docs/2d/sprites-of-entities.md#lights).
 /// </summary>
 /// <param name="texture">The shape of the light, from <see cref="ResourceHandle.Of{T}"/>.</param>

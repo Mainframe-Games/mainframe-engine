@@ -97,6 +97,29 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void ASpriteIsInTheMiddleOfItsEntityAndFlippingItKeepsItsPlace()
+    {
+        var entity = _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 80)), new Sprite(ResourceHandle.Of(_texture)) { Region = new Rect2(4, 0, 8, 4) });
+        (Vector2 Low, Vector2 High, Vector2 UvAtLow) Quad()
+        {
+            Step();
+            var quad = _server.Frame.Vertices.ToArray();
+            Assert.Equal(4, quad.Length);
+            var low = quad.MinBy(v => v.Position.X + v.Position.Y);
+            return (low.Position, quad.MaxBy(v => v.Position.X + v.Position.Y).Position, low.Uv);
+        }
+
+        Assert.Equal((new Vector2(96, 78), new Vector2(104, 82), new Vector2(0.25f, 0f)), Quad());
+        _tree.World.Get<Sprite>(entity).FlipH = true;
+        Assert.Equal((new Vector2(96, 78), new Vector2(104, 82), new Vector2(0.75f, 0f)), Quad());
+        _tree.World.Get<Sprite>(entity).FlipV = true;
+        Assert.Equal((new Vector2(96, 78), new Vector2(104, 82), new Vector2(0.75f, 0.5f)), Quad());
+        _tree.World.Set(entity, new Sprite(ResourceHandle.Of(_texture)) { Centered = false, Offset = new Vector2(3, 4) });
+        _tree.World.Get<LocalTransform2D>(entity).Scale = new Vector2(2f);
+        Assert.Equal((new Vector2(106, 88), new Vector2(138, 104), Vector2.Zero), Quad());
+    }
+
+    [Fact]
     public void LayerThenZThenOrderSayWhatIsInFront()
     {
         Add(1, new Vector2(10, 10), new DrawOrder(5));
@@ -235,6 +258,67 @@ public sealed class SpriteTests : IDisposable
         }
     }
 
+    // Where a place on the canvas is in the window.
+    private Vector2 Seen(Vector2 at)
+    {
+        var seen = _tree.Root.CanvasTransform.TransformPoint(at);
+        return new Vector2(MathF.Round(seen.X, 2), MathF.Round(seen.Y, 2));
+    }
+
+    [Fact]
+    public void TheCameraIsInTheMiddleAndItsZoomAndOffsetMoveWhatIsAroundIt()
+    {
+        var world = _tree.World;
+        var camera = world.Spawn(new LocalTransform2D(new Vector2(100, 50)), new CameraView2D());
+        Step();
+        Assert.Equal((_size / 2f, _size / 2f + new Vector2(10, 0)), (Seen(new Vector2(100, 50)), Seen(new Vector2(110, 50))));
+        world.Get<CameraView2D>(camera).Zoom = new Vector2(2f);
+        Step();
+        Assert.Equal((_size / 2f, _size / 2f + new Vector2(20, 0)), (Seen(new Vector2(100, 50)), Seen(new Vector2(110, 50))));
+        world.Get<CameraView2D>(camera).Offset = new Vector2(5, 0);
+        Step();
+        Assert.Equal(_size / 2f - new Vector2(10, 0), Seen(new Vector2(100, 50)));
+        world.Set(camera, new CameraView2D { AnchorMode = Camera2DAnchorMode.FixedTopLeft });
+        Step();
+        Assert.Equal(Vector2.Zero, Seen(new Vector2(100, 50)));
+    }
+
+    [Fact]
+    public void TheViewStopsAtTheLimitsAndIsInTheMiddleOfTooSmallOnes()
+    {
+        var world = _tree.World;
+        var camera = world.Spawn(new LocalTransform2D(), new CameraView2D { LimitMin = Vector2.Zero, LimitMax = new Vector2(1000, 200) });
+        Step();
+        Assert.Equal(new Vector2(0, 50), Seen(Vector2.Zero)); // 200 high, in the middle of 300
+        world.Get<LocalTransform2D>(camera).Translation.X = 5000;
+        Step();
+        Assert.Equal(new Vector2(400, 50), Seen(new Vector2(1000, 0)));
+        world.Get<CameraView2D>(camera).Offset = new Vector2(7, 0); // a shake goes over them
+        Step();
+        Assert.Equal(new Vector2(393, 50), Seen(new Vector2(1000, 0)));
+    }
+
+    [Fact]
+    public void SmoothingGoesAPartOfTheWayInAFrameAndMarginsLetTheEntityMove()
+    {
+        var world = _tree.World;
+        var camera = world.Spawn(new LocalTransform2D(), new CameraView2D { Smoothing = 8f });
+        Step(0.05f);
+        world.Get<LocalTransform2D>(camera).Translation.X = 100;
+        Step(0.05f); // 8 * 0.05 of the way
+        Assert.Equal(_size / 2f, Seen(new Vector2(40, 0)));
+        Step(0.05f);
+        Assert.Equal(_size / 2f, Seen(new Vector2(64, 0)));
+
+        world.Set(camera, new CameraView2D { DragHorizontal = true, DragMin = new Vector2(0.5f), DragMax = new Vector2(0.25f) });
+        foreach (var (at, middle) in new[] { (0f, 100f), (160f, 110f), (120f, 110f), (10f, 110f), (0f, 100f) }) // 100 to the left, 50 to the right
+        {
+            world.Get<LocalTransform2D>(camera).Translation.X = at;
+            Step();
+            Assert.Equal(_size / 2f, Seen(new Vector2(middle, 0)));
+        }
+    }
+
     [Fact]
     public void TheHighestPriorityIsSeenAndWithoutACameraTheCanvasIsWhereItWas()
     {
@@ -323,6 +407,77 @@ public sealed class SpriteTests : IDisposable
         }
 
         Assert.Equal((0, 0), (looped, finished));
+    }
+
+    private (int Frame, float Progress) Playing(Entity entity)
+    {
+        var animator = _tree.World.Read<SpriteAnimator>(entity);
+        return (animator.Frame, MathF.Round(animator.Progress, 3));
+    }
+
+    private Entity Play(string animation, float speed = 1f) =>
+        _tree.World.Spawn(new LocalTransform2D(), new Sprite(), new SpriteAnimator(ResourceHandle.Of(Frames()), animation) { Speed = speed });
+
+    [Fact]
+    public void FramesLastAsLongAsTheySayAndALongTickGoesOverSeveral()
+    {
+        var run = Play("run"); // 10 a second, that last 1, 1.5, 2 and 2.5 of it
+        var loops = _tree.World.ReadEvents<SpriteAnimationLooped>();
+        var shown = new int[4];
+        for (var i = 0; i < 700; i++)
+        {
+            Step(0.01f);
+            shown[Playing(run).Frame]++;
+        }
+
+        int[] expected = [100, 150, 200, 250];
+        for (var i = 0; i < 4; i++)
+            Assert.InRange(shown[i], expected[i] - 10, expected[i] + 10);
+        Assert.InRange(loops.Read().Length, 9, 10);
+
+        var jump = Play("jump", 5f);
+        Step(0.05f);
+        Assert.Equal((2, 0.5f), Playing(jump));
+        _tree.World.Get<SpriteAnimator>(jump).Speed = 0f;
+        Step(0.05f);
+        Assert.Equal((2, 0.5f), Playing(jump));
+    }
+
+    [Fact]
+    public void OneThatDoesNotLoopStaysOnItsLastFrameAndBackwardsOnItsFirst()
+    {
+        var jump = Play("jump");
+        var back = Play("jump", -1f);
+        var ends = _tree.World.ReadEvents<SpriteAnimationFinished>();
+        Step(0.05f);
+        Assert.Equal(((0, 0.5f), (2, 0.5f)), (Playing(jump), Playing(back)));
+        Assert.Equal(new Rect2(8, 4, 4, 4), _tree.World.Read<Sprite>(back).Region);
+        for (var i = 0; i < 10; i++)
+            Step(0.05f);
+        Assert.Equal(((2, 1f), (0, 0f)), (Playing(jump), Playing(back)));
+        Assert.Equal(2, ends.Read().Length); // once each
+        Assert.True(_tree.World.Read<SpriteAnimator>(jump).Finished && _tree.World.Read<SpriteAnimator>(back).Finished);
+    }
+
+    [Fact]
+    public void AFrameThatASystemSetsStartsThereAndOnesThatAreNotThereAreNotShown()
+    {
+        var world = _tree.World;
+        var run = Play("run");
+        Step(0.05f);
+        world.Get<SpriteAnimator>(run).Frame = 9; // the last
+        Step(0f);
+        Assert.Equal((3, 0f), Playing(run));
+        (world.Get<SpriteAnimator>(run).Frame, world.Get<SpriteAnimator>(run).Speed) = (2, -1f);
+        Step(0.05f);
+        Assert.Equal((2, 0.75f), Playing(run)); // from its end
+
+        var none = Play("nope");
+        Step(1f);
+        Assert.Equal(new Sprite(), world.Read<Sprite>(none));
+        world.Get<SpriteAnimator>(none).Play("jump");
+        Step(0.05f);
+        Assert.Equal((0, 0.5f), Playing(none));
     }
 
     [Fact]

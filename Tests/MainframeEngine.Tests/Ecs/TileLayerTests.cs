@@ -122,6 +122,71 @@ public sealed class TileLayerTests : IDisposable
         Assert.Equal(0, _server.Frame.VertexCount);
     }
 
+    private CanvasVertex[] Drawn()
+    {
+        Step();
+        return _server.Frame.Vertices.ToArray();
+    }
+
+    [Fact]
+    public void ALayerIsOneDrawAndTilesInFrontAreAfterTheRest()
+    {
+        var map = new TileMap { TileSet = _set };
+        for (var y = 0; y < 15; y++)
+        {
+            for (var x = 0; x < 20; x++)
+                map.SetCell(new Vector2I(x, y), 0, new Vector2I((x + y) & 1, 0));
+        }
+
+        map.SetCell(new Vector2I(0, 0), 0, new Vector2I(3, 0)); // its z is 2
+        Spawn(map, default);
+        var hero = Texture2D.FromPixels(8, 8, new byte[256]);
+        World.Spawn(new LocalTransform2D(new Vector2(8, 8)), new Sprite(ResourceHandle.Of(hero)), new DrawOrder(1));
+        Step();
+        var batches = _server.Frame.Batches;
+        Assert.Equal([299 * 6, 6, 6], batches.Select(batch => batch.IndexCount));
+        Assert.Same(hero, batches[1].Texture);
+    }
+
+    [Fact]
+    public void FlipsAndTransposeTurnTheTileWhereItIs()
+    {
+        _set.GetSource(0)!.UseTexturePadding = false;
+        var map = new TileMap { TileSet = _set };
+        var tile = new Vector2I(1, 0); // 16 to 32 of 64 pixels
+        map.SetCell(new Vector2I(0, 0), 0, tile);
+        map.SetCell(new Vector2I(2, 0), 0, tile, TileSetAtlasSource.TransformFlipH);
+        map.SetCell(new Vector2I(4, 0), 0, tile, TileSetAtlasSource.TransformFlipV);
+        map.SetCell(new Vector2I(6, 0), 0, tile, TileSetAtlasSource.TransformTranspose);
+        Spawn(map, default);
+        var vertices = Drawn();
+        Assert.Equal(16, vertices.Length);
+        Vector2 Uv(int cell, int x, int y) => Assert.Single(vertices, v => v.Position == new Vector2((cell + x) * 16, y * 16)).Uv;
+        Vector2[] Corners(int cell) => [Uv(cell, 0, 0), Uv(cell, 1, 0), Uv(cell, 0, 1)];
+        Assert.Equal([new(0.25f, 0), new(0.5f, 0), new(0.25f, 1)], Corners(0));
+        Assert.Equal([new(0.5f, 0), new(0.25f, 0), new(0.5f, 1)], Corners(2));
+        Assert.Equal([new(0.25f, 1), new(0.5f, 1), new(0.25f, 0)], Corners(4));
+        Assert.Equal([new(0.25f, 0), new(0.25f, 1), new(0.5f, 0)], Corners(6));
+    }
+
+    [Fact]
+    public void CellsWithoutTheirTileAreKeptAndShownWhenItIsThere()
+    {
+        var map = new TileMap { TileSet = _set };
+        map.SetCell(new Vector2I(0, 0), 7, Vector2I.Zero); // no source 7
+        map.SetCell(new Vector2I(1, 0), 0, new Vector2I(0, 5)); // not a tile
+        map.SetCell(new Vector2I(2, 0), 0, new Vector2I(1, 0));
+        Spawn(map, default);
+        Assert.Equal(4, Drawn().Length);
+        Assert.Equal((3, 7), (map.UsedCellCount, map.GetCellSourceId(default)));
+
+        var source = _set.GetSource(0)!;
+        source.GetOrCreateTileData(new Vector2I(1, 0)).Modulate = new Vector4(1, 0, 0, 1);
+        Assert.Equal(new Vector4(1, 0, 0, 1), Drawn()[0].Color);
+        _set.AddSource((TileSetAtlasSource)source.Duplicate(), 7);
+        Assert.Equal(8, Drawn().Length);
+    }
+
     [Fact]
     public void TheTilesAreSolidAndAreTheEntity()
     {

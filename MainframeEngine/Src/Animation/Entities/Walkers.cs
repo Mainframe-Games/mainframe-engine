@@ -47,6 +47,9 @@ public sealed class Walkers : IJobChunk
     /// <summary>Entities that walk, for tests.</summary>
     internal int Count => _slots.InUse;
 
+    /// <summary>For tests: works on these workers in place of <see cref="Jobs.Shared"/>.</summary>
+    internal JobScheduler? Scheduler { get; set; }
+
     /// <summary>
     /// A hit or a shove. What of it is horizontal pushes the character, whose feet step after it until they have caught it; above the hips it bends the upper body,
     /// and on a leg it hurts that. With a <see cref="Ragdoll"/> on its skeleton, a big one knocks it down. As <see cref="ProceduralLocomotion3D.ApplyImpulse"/>.
@@ -153,7 +156,7 @@ public sealed class Walkers : IJobChunk
                 walking.CanDrive = false;
                 if (walking.Core is not { Rig: not null } || !walkers[i].Enabled || !walkers[i].Steers || !walking.Place(_world, _origin, drawn: false))
                     continue;
-                Set(walking, walkers[i], hasCharacter: true);
+                Set(walking, walkers[i], hasCharacter: true, drives: true);
                 walking.CanDrive = true;
                 walking.Velocity = velocities[i].Linear;
                 walking.Turned = 0f;
@@ -178,7 +181,7 @@ public sealed class Walkers : IJobChunk
         _reacting.Clear();
         var chunks = (_drivenCount + DrivesPerChunk - 1) / DrivesPerChunk;
         if (chunks > 1)
-            (jobs ?? Jobs.Shared).Schedule(chunks, this, default, s_marker).Complete();
+            (jobs ?? Scheduler ?? Jobs.Shared).Schedule(chunks, this, default, s_marker).Complete();
         else if (chunks == 1)
             ((IJobChunk)this).Execute(0, 0);
         Array.Clear(_driven, 0, _drivenCount);
@@ -250,7 +253,7 @@ public sealed class Walkers : IJobChunk
             }
 
             tree.Root.World3D.PhysicsSpace?.FlushForQuery();
-            _batch.Run(_step, jobs);
+            _batch.Run(_step, jobs ?? Scheduler);
         }
         finally
         {
@@ -418,7 +421,7 @@ public sealed class Walkers : IJobChunk
     }
 
     // What the component and the settings ask for.
-    private static void Set(Walking walking, in Walker walker, bool hasCharacter)
+    private static void Set(Walking walking, in Walker walker, bool hasCharacter, bool drives = false)
     {
         var core = walking.Core!;
         var settings = walker.Settings.Value ?? s_defaults;
@@ -466,8 +469,8 @@ public sealed class Walkers : IJobChunk
         }
 
         core.SetDirection(walker.Direction);
-        if (walker.Direction == Vector3.Zero)
-            core.Face(walker.Facing);
+        if (drives && walker.Direction == Vector3.Zero)
+            core.Face(walker.Facing); // from where the body faces, not from where it is drawn on the way there
     }
 
     private static void Answer(Walking walking, ref Walker walker)
