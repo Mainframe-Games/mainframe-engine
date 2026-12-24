@@ -121,6 +121,9 @@ internal sealed class PeerState
     /// </summary>
     public uint[] EntityAcks { get; private set; }
 
+    /// <summary>The same for the entities of the world.</summary>
+    public required EntityAcknowledgements Entities { get; init; }
+
     /// <summary>Where the next snapshot starts when the previous one was cut by the byte budget.</summary>
     public int SnapshotCursor { get; set; }
 
@@ -175,6 +178,7 @@ internal sealed class PeerState
                 acks[slot] = tick;
         }
 
+        Entities.Acknowledge(tick);
         return true;
     }
 }

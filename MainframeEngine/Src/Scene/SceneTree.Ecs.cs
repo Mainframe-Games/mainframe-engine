@@ -76,6 +76,7 @@ public sealed partial class SceneTree
         _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
         _world.SetResource(Servers);
+        _world.SetResource(Servers.Get<Networking.MultiplayerApi>()!); // null without one, which systems can see
         _world.SetResource(default(GameExit));
         _world.SetResource(default(NextScene));
         _world.SetResource(default(SettingsScreen));
