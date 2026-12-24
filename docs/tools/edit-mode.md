@@ -63,7 +63,7 @@ On the right are the components of the selection, each with its fields. The game
 | Resource, such as a mesh | opens to its exported properties, which change for everybody who uses it |
 | Anything else | shown, not changed |
 
-- **`[ExportRange]`** on a field limits what can be set, and a drag of 300 points goes from one end to the other.
+- **`[Export(Range = "0,1")]`** on a field limits what can be set, and a drag of 300 points goes from one end to the other.
 - **A material** says how many meshes share it. **Make unique** gives this mesh a copy of its own, and what is changed after that is seen on this mesh only.
 - **Add** lists the components that a scene file can hold; type a part of the name and press Enter. **Remove** takes one away.
 - **Undo** goes back one change at a time. A whole drag is one change. A change to an entity that is gone is passed over.

@@ -487,7 +487,14 @@ internal sealed class Inspector(SceneTree tree)
         var open = hasFields && !_toggled.Contains(schema.Name); // closed only by hand
         Rows.Add(new InspectorRow
         {
-            Kind = RowKind.Head, Label = schema.Name, Path = schema.Name, Slot = slot, CanOpen = hasFields, IsOpen = open, Action = "Remove", Choice = schema,
+            Kind = RowKind.Head,
+            Label = schema.Name,
+            Path = schema.Name,
+            Slot = slot,
+            CanOpen = hasFields,
+            IsOpen = open,
+            Action = "Remove",
+            Choice = schema,
         });
         if (!open)
             return;
@@ -588,7 +595,11 @@ internal sealed class Inspector(SceneTree tree)
         {
             Rows.Add(new InspectorRow
             {
-                Kind = part == ColorSlot.Part.Hex ? RowKind.Text : RowKind.Numbers, Label = part.ToString(), Depth = depth, Path = $"{path}.{part}", CellCount = 1,
+                Kind = part == ColorSlot.Part.Hex ? RowKind.Text : RowKind.Numbers,
+                Label = part.ToString(),
+                Depth = depth,
+                Path = $"{path}.{part}",
+                CellCount = 1,
                 Slot = new ColorSlot(slot, part, picked)
                 {
                     Range = part switch { ColorSlot.Part.Hue => (0.0, 360.0), ColorSlot.Part.Saturation => (0.0, 1.0), _ => (0.0, slot.Type == typeof(System.Drawing.Color) ? 1.0 : 16.0) },
@@ -605,7 +616,13 @@ internal sealed class Inspector(SceneTree tree)
         open &= canOpen;
         Rows.Add(new InspectorRow
         {
-            Kind = RowKind.Info, Label = label, Depth = depth, Path = path, Slot = slot, CanOpen = canOpen, IsOpen = open,
+            Kind = RowKind.Info,
+            Label = label,
+            Depth = depth,
+            Path = path,
+            Slot = slot,
+            CanOpen = canOpen,
+            IsOpen = open,
             Action = slot is MaterialSlot && users > 1 ? "Make unique" : "",
         });
         if (!open)
