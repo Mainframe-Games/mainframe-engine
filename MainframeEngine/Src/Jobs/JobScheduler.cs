@@ -798,14 +798,15 @@ internal sealed class JobScheduler : IDisposable
     {
         var index = (int)state!;
         Profiler.SetThreadName($"{_threadName} {index}");
-        // The start-up bytes (the name), a first run of the chunk path (thread statics) and a thread's first Monitor.Wait (it
-        // allocates) count from now, not in whichever gated window this worker first gets a job: jobs scheduled now and then
+        // The start-up bytes (the name), a first run of the chunk path (thread statics), a thread's first wait and the lock's
+        // first blocked entry (both allocate; StartWorkersLocked holds the lock for it) count from now, not in whichever gated window this worker first gets a job: jobs scheduled now and then
         // (texture streaming's reads) reach some workers long after the others.
         // Reported relative to the end of that start-up, so a thread the OS starts late, inside a gated window, adds nothing
         // there either; a restarted worker (WorkerCount raised again) continues its index's total.
         RunChunks(new Job(-1, 0) { Chunk = s_warmUp, Chunks = 1 }, index);
         var bed = _beds[index]!;
-        bed.WaitOne(0);
+        lock (_lock)
+            bed.WaitOne(0);
         var baseline = GC.GetAllocatedBytesForCurrentThread() - Volatile.Read(ref _workerAllocated[index]);
         Monitor.Enter(_lock);
         _lookingCount++;
