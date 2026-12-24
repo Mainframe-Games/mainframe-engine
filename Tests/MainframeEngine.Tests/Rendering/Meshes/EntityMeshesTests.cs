@@ -20,14 +20,14 @@ public sealed class EntityMeshesTests : IDisposable
         public void Update(EntityLook look)
         {
             _places.TryAdd(look, _places.Count);
-            var ready = look.Mesh.Value is { } mesh && !NotLoaded.Contains(mesh);
-            look.Changed = ready != look.Ready || (look.Mesh.Value is { } known && _changed.Contains(known));
+            var ready = look.Source is { } mesh && !NotLoaded.Contains(mesh);
+            look.Changed = ready != look.Ready || (look.Source is { } known && _changed.Contains(known));
             look.Ready = ready;
             if (!ready)
                 return;
             if (!look.Owner.IsNull)
                 look.Pose ??= new SkinState();
-            look.Bounds = look.Mesh.Value!.Bounds;
+            look.Bounds = look.Source!.Bounds;
             look.MeshSlot = _places[look];
             look.MeshGeneration++;
         }
@@ -65,6 +65,38 @@ public sealed class EntityMeshesTests : IDisposable
 
     private Entity Spawn(Vector3 position, Mesh? mesh = null) =>
         _world.Spawn(new LocalTransform(position), default(GlobalTransform), new MeshInstance(ResourceHandle.Of(mesh ?? _box)));
+
+    [Fact]
+    public void AMultiMeshIsShownWithALookOfItsOwn()
+    {
+        var grass = new MultiMesh { Mesh = _box, InstanceCount = 3 };
+        Assert.False(_meshes.Any);
+        var near = _world.Spawn(new LocalTransform(new Vector3(1, 2, 3)), default(GlobalTransform), new MultiMeshInstance(ResourceHandle.Of(grass)), new VisibilityRange(0f, 50f));
+        var far = _world.Spawn(new LocalTransform(new Vector3(9, 0, 0)), new MultiMeshInstance(ResourceHandle.Of(grass)));
+        Assert.True(_meshes.Any);
+        Frame();
+        Assert.Equal(2, _looks.Count);
+        Assert.Equal(0, _render.Count);
+        var shown = _meshes.Multis.Shown.Single(item => item.ObjectId == (EntityMeshes.ObjectIdBit | (uint)near.Index));
+        Assert.Equal(new Vector3(1, 2, 3), shown.Model.Translation);
+        Assert.Equal(50f, shown.Range.End);
+
+        _world.Get<MultiMeshInstance>(near).Visible = false;
+        _world.Get<MultiMeshInstance>(far).Material = ResourceHandle.Of<Material>(new StandardMaterial3D());
+        Frame();
+        Assert.Equal((uint)far.Index, Assert.Single(_meshes.Multis.Shown).ObjectId & ~EntityMeshes.ObjectIdBit);
+        Assert.Equal(2, _looks.Count); // the look with the old material is gone
+
+        grass.Mesh = null;
+        Frame();
+        Assert.Empty(_meshes.Multis.Shown);
+
+        _world.Despawn(near);
+        _world.Despawn(far);
+        Frame();
+        Assert.Equal(0, _looks.Count);
+        Assert.False(_meshes.Any);
+    }
 
     private void Frame(JobScheduler? jobs = null, WorldCell origin = default)
     {

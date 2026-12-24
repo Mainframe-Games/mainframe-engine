@@ -45,6 +45,16 @@ public static class NodeSceneConverter
                     to.Skinned(skeleton, Handle(node.Skin));
             },
             ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
+        Add<MultiMeshInstance3D>(
+            static (to, node) =>
+            {
+                if (node.Multimesh is null)
+                    return;
+                to.Entity(MultiMeshInstance.From(node) with { Visible = to.Visible });
+                if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
+                    to.Entity(VisibilityRange.From(node));
+            },
+            ["Multimesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
         Add<Skeleton3D>(static (to, node) => to.Entity(new Skeleton(ResourceHandle.Of(Rig.From(node)))), "BoneNames", "BoneParents", "BoneRests");
         Add<AnimationPlayer>(
             static (to, node) => to.Animator(node),

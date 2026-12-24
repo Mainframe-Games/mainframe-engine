@@ -34,6 +34,7 @@ then.
 | `PhysicalBoneSimulator3D`, `PhysicalBone3D` | [`Ragdoll`](../../animation/entities.md#ragdolls) on the skeleton, a body entity with a `RagdollBone` per bone | `Simulated` in place of start and stop; joint limits are measured from the rest pose | `mfe scene upgrade` |
 | `SpineNode` | [`SpineFigure`](../../2d/spine-of-entities.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
 | `Label3D` | [`TextLabel`](../../ui/labels-of-entities.md) with a `LabelStyle`; text made up at run time in `LabelTexts` | None for unshaded labels; no light and no shadow | `mfe scene upgrade` |
+| `MultiMeshInstance3D` | [`MultiMeshInstance`](../../rendering/render-world.md#multimeshes); the `MultiMesh` stays | None | `mfe scene upgrade` |
 | `Sprite2D`, `ZIndex`, `YSortEnabled` | [`Sprite`](../../2d/sprites-of-entities.md) with a `DrawOrder`; material, filter and light mask in a `CanvasLook` | Colour, visibility, z and material are not taken from a parent | `mfe scene upgrade` |
 | `AnimatedSprite2D` | [`SpriteAnimator`](../../2d/sprites-of-entities.md#animation) beside the `Sprite` | A system writes the animation's name; signals are events | `mfe scene upgrade` |
 | `Camera2D` | [`CameraView2D`](../../2d/sprites-of-entities.md#camera); the mouse on the canvas through `CanvasView` | Moves once a frame, after transforms; no `DragHorizontalOffset` | `mfe scene upgrade` |

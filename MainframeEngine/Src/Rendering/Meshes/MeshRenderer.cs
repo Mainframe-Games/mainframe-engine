@@ -647,24 +647,26 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         node.ResolvedOverride = null;
         if (node is MultiMeshInstance3D { GpuMultiMesh: { } multi } instance)
         {
-            multi.Release();
-            _multiMeshes.Remove(multi);
+            Release(multi);
             instance.GpuMultiMesh = null;
         }
     }
 
-    // The node's instance buffer, rebuilt when its multimesh, transform or mesh bounds changed; null when nothing is drawn.
-    private MultiMeshGpu? SyncMultiMesh(MultiMeshInstance3D node, MeshGpu mesh, in Matrix4x4 model)
+    private void Release(MultiMeshGpu multi)
     {
-        if (node.Multimesh is not { } multimesh)
-            return null;
-        if (node.GpuMultiMesh is not { } gpu)
+        multi.Release();
+        _multiMeshes.Remove(multi);
+    }
+
+    // The instance buffer of a node or an entity, rebuilt when its multimesh, transform or mesh bounds changed; null when nothing is drawn.
+    private MultiMeshGpu? SyncMultiMesh(ref MultiMeshGpu? own, MultiMesh multimesh, MeshGpu mesh, in Matrix4x4 model, uint objectId, Vector3 origin)
+    {
+        if (own is not { } gpu)
         {
-            gpu = node.GpuMultiMesh = new MultiMeshGpu(_ctx);
+            gpu = own = new MultiMeshGpu(_ctx);
             _multiMeshes.Add(gpu);
         }
 
-        var origin = node.GetWorld3D()?.RenderOrigin ?? default;
         if (multimesh.GpuInstances is { } source)
         {
             if (!gpu.UpdateGpu(source, mesh, Compute!, origin))
@@ -678,7 +680,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             return gpu;
         }
 
-        return gpu.Update(multimesh, model, mesh.Bounds, node.ObjectId, CurrentFrame >> 16, origin) ? gpu : null;
+        return gpu.Update(multimesh, model, mesh.Bounds, objectId, CurrentFrame >> 16, origin) ? gpu : null;
     }
 
     // The lists of the GPU instance sources in a world with a render origin, relative to it.
@@ -1185,6 +1187,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             Extract(world);
             view.RowVersion = view.World.RowVersion;
             AddInstances(world.RenderWorld, pass);
+            if (pass.Entities is { } entities)
+                AddMultiMeshes(entities.Multis, pass);
         }
 
         view.Opaque.Sort();
@@ -1348,7 +1352,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         MultiMeshGpu? multi = null;
         if (node is MultiMeshInstance3D multiNode)
         {
-            multi = SyncMultiMesh(multiNode, mesh, model);
+            multi = multiNode.Multimesh is { } multimesh
+                ? SyncMultiMesh(ref multiNode.GpuMultiMesh, multimesh, mesh, model, node.ObjectId, node.GetWorld3D()?.RenderOrigin ?? default)
+                : null;
             EndCreation(started);
             if (multi is null)
                 return;
@@ -1685,6 +1691,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         if (view.Prepassed)
             foreach (ref var single in view.Singles.AsSpan(0, view.SingleCount))
                 single.Previous = single.Row >= 0 ? view.Rows.Previous(single.Row, (uint)_ctx.FrameNumber)
+                    : single.Node < 0 ? single.Model // an entity's multimesh, whose buffer says how its instances moved
                     : world.NodeAt(single.Node).Motion.Previous(single.Model, _ctx.FrameNumber);
 
         fixed (MeshInstanceData* data = _instances.Allocate(view.Prepassed ? count * 2 : count, out var buffer, out var first))

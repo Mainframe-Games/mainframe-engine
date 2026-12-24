@@ -61,6 +61,24 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void AMultiMeshComesAlongWithItsInstances()
+    {
+        var grass = new MultiMesh { Mesh = new BoxMesh(), InstanceCount = 4, VisibleInstanceCount = 3 };
+        grass.SetInstanceTransform(2, new Transform3D(Basis.Identity, new Vector3(5, 6, 7)));
+        var root = new Node3D { Name = "Field" };
+        root.AddChild(new MultiMeshInstance3D { Name = "Grass", Multimesh = grass, CastShadows = false, LodBias = 2f, VisibilityRangeEnd = 40f });
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var entity = EntityScene.Parse(scene!.ToJson()).Spawn(world)["Grass"];
+        var drawn = world.Read<MultiMeshInstance>(entity);
+        Assert.Equal((false, 2f, true), (drawn.CastsShadows, drawn.LodBias, drawn.Visible));
+        Assert.Equal((4, 3), (drawn.Instances.Value!.InstanceCount, drawn.Instances.Value.VisibleInstanceCount));
+        Assert.Equal(new Vector3(5, 6, 7), drawn.Instances.Value.GetInstanceTransform(2).Origin);
+        Assert.Equal(40f, world.Read<VisibilityRange>(entity).End);
+    }
+
+    [Fact]
     public void NodesBecomeEntitiesWithTheirComponents()
     {
         var scene = NodeSceneConverter.Convert(Room(), out var problems);
