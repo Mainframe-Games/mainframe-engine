@@ -54,7 +54,7 @@ internal sealed class EditPanels : UiOverlay
     }
 
     // Compared each frame, so that text is only made when something else is to be read.
-    private readonly record struct State(bool Playing, float TimeScale, float Speed, Entity Selected, Vector3 Position, int Count, int Left, int First, int Capacity);
+    private readonly record struct State(bool Playing, float TimeScale, float Speed, Entity Selected, Vector3 Position, int Count, int Left, int First, int Capacity, HandleMode Mode, bool Own, bool Snaps, bool Icons);
 
     public EditPanels(EditMode mode, SceneTree tree)
         : base("EditMode", "", EditMode.LayerOrder)
@@ -98,6 +98,14 @@ internal sealed class EditPanels : UiOverlay
             .Event("add", _mode.Inspector.ToggleAdding)
             .Event("undo", _mode.Inspector.Undo)
             .Event("redo", _mode.Inspector.Redo)
+            .Bind("mode", this, static p => (int)p._shown.Mode)
+            .Bind("own", this, static p => p._shown.Own)
+            .Bind("snaps", this, static p => p._shown.Snaps)
+            .Bind("icons", this, static p => p._shown.Icons)
+            .Event("mode", e => _mode.SetMode((HandleMode)Row(e)))
+            .Event("axes", _mode.ToggleOwnAxes)
+            .Event("snap", () => _mode.Snaps = !_mode.Snaps)
+            .Event("signs", () => _mode.Icons.Visible = !_mode.Icons.Visible)
             .Event("play", _mode.TogglePlay)
             .Event("step", _mode.Step)
             .Event("slower", () => ChangeTimeScale(0.5f))
@@ -166,7 +174,8 @@ internal sealed class EditPanels : UiOverlay
             _model.Dirty("problem");
         }
 
-        var state = new State(_mode.IsPlaying, _tree.TimeScale, _mode.Camera.Speed, list.Selected, PositionOf(list.Selected), list.Count, list.Left, list.First, list.Capacity);
+        var state = new State(_mode.IsPlaying, _tree.TimeScale, _mode.Camera.Speed, list.Selected, PositionOf(list.Selected), list.Count, list.Left, list.First, list.Capacity,
+            _mode.Handles.Mode, _mode.Handles.IsOwn, _mode.Snaps, _mode.Icons.Visible);
         if (state == _shown)
             return;
         _shown = state;
@@ -175,6 +184,10 @@ internal sealed class EditPanels : UiOverlay
         _model.Dirty("speed");
         _model.Dirty("selection");
         _model.Dirty("inspects");
+        _model.Dirty("mode");
+        _model.Dirty("own");
+        _model.Dirty("snaps");
+        _model.Dirty("icons");
         _model.Dirty("count");
         _model.Dirty("left");
         _model.Dirty("scrolls");
