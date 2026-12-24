@@ -5,7 +5,7 @@ namespace MainframeEngine.Tests.Recording;
 /// <summary>Start/Stop lifecycle, sidecar contents and failure handling, with a fake backend and frame source.</summary>
 public sealed class GameRecorderTests
 {
-    // Finishing runs on the thread pool, which the tests beside these can keep busy for seconds on a slow machine. Only a failure waits this long.
+    // Finalising runs on the thread pool, which the tests beside this one can keep busy for seconds on a small machine. Only a hang takes this long.
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(60);
 
     [Fact]

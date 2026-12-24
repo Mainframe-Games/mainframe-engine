@@ -157,6 +157,8 @@ mfe scene upgrade                              # every scene of nodes in Assets/
 mfe scene upgrade Assets/Scenes/Lamp.mfscene   # these files
 ```
 
+These are the engine's nodes. For a game with node classes of its own, [`mfe upgrade --to 2.0`](../upgrade/2.0/converting.md) converts scenes and code together.
+
 The engine has no nodes. `Tools/MainframeEngine.Upgrade` has the node types of 1.x as data, with the properties and defaults that they had and no behaviour ([ADR 0403](../../memory/decisions/0403-nodes-of-1x-are-data.md)):
 `NodeScene.Load` reads scenes in formats 1 and 2 into them, with the scenes and models within a scene, and `NodeSceneConverter` turns them into entities.
 
