@@ -39,6 +39,9 @@ namespace MainframeEngine.Serialization
         /// <summary>Writes the value of the field.</summary>
         public abstract void Write(Utf8JsonWriter writer, in T source, SerializationContext context);
 
+        /// <summary>Gives <paramref name="to"/> the field of <paramref name="from"/>.</summary>
+        internal abstract void Copy(in T from, ref T to);
+
         /// <summary>The field, or with <paramref name="part"/> one float of it, for an animation; null when its values cannot be animated.</summary>
         internal abstract FieldFloats<T>? AsFloats(int part);
     }
@@ -68,6 +71,9 @@ namespace MainframeEngine.Serialization
 
         /// <inheritdoc/>
         public override void Write(Utf8JsonWriter writer, in T source, SerializationContext context) => codec.Write(writer, get(source), context);
+
+        /// <inheritdoc/>
+        internal override void Copy(in T from, ref T to) => set(ref to, get(from));
 
         /// <inheritdoc/>
         internal override FieldFloats<T>? AsFloats(int part) =>
@@ -125,6 +131,26 @@ namespace MainframeEngine.Serialization
 
         /// <summary>Writes the fields of an entity's component that differ from that of <paramref name="other"/>, whose references mean those in <paramref name="meant"/>.</summary>
         internal abstract void WriteChanges(Utf8JsonWriter writer, World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant, SerializationContext context);
+
+        /// <summary>Gives an entity of <paramref name="to"/> the component of one in <paramref name="from"/>, whose references mean those in <paramref name="meant"/>.</summary>
+        internal abstract void Copy(World from, Entity source, World to, Entity target, Dictionary<Entity, Entity> meant);
+
+        /// <summary>
+        /// Gives an entity of <paramref name="to"/> the saved fields in which <paramref name="source"/> differs from <paramref name="without"/> (hot reload: what
+        /// changed in the file). Its other fields stay as they are.
+        /// </summary>
+        /// <param name="from">The world of <paramref name="source"/> and <paramref name="without"/>.</param>
+        /// <param name="source">The entity as it is now.</param>
+        /// <param name="without">The entity as it was.</param>
+        /// <param name="successors">What the references of <paramref name="without"/> mean.</param>
+        /// <param name="to">Another world.</param>
+        /// <param name="target">The entity to change. It has the component.</param>
+        /// <param name="meant">What the references of <paramref name="source"/> mean in <paramref name="to"/>.</param>
+        /// <returns>How many fields differ.</returns>
+        internal abstract int CopyChanges(World from, Entity source, Entity without, Dictionary<Entity, Entity> successors, World to, Entity target, Dictionary<Entity, Entity> meant);
+
+        /// <summary>Takes the component from an entity; false when it had none.</summary>
+        internal abstract bool Remove(World world, Entity entity);
 
         /// <summary>The fields of a file, as this version has them.</summary>
         private protected IEnumerable<(string Name, JsonElement Value)> Upgrade(JsonElement fields, int version, string where)
@@ -215,6 +241,27 @@ namespace MainframeEngine.Serialization
 
         internal override void WriteChanges(Utf8JsonWriter writer, World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant, SerializationContext context) =>
             StructFields.Write(fields, writer, world.Read<T>(entity), Meant(world, other, meant), context);
+
+        internal override void Copy(World from, Entity source, World to, Entity target, Dictionary<Entity, Entity> meant) =>
+            to.Add(target, ComponentType<T>.IsTag ? default : Meant(from, source, meant));
+
+        internal override int CopyChanges(World from, Entity source, Entity without, Dictionary<Entity, Entity> successors, World to, Entity target, Dictionary<Entity, Entity> meant)
+        {
+            if (ComponentType<T>.IsTag)
+                return 0;
+            var (now, before) = (from.Read<T>(source), Meant(from, without, successors));
+            var changed = Array.FindAll(fields, field => !field.Same(now, before));
+            if (changed.Length == 0)
+                return 0;
+            var value = Meant(from, source, meant);
+            var result = to.Read<T>(target);
+            foreach (var field in changed)
+                field.Copy(value, ref result);
+            to.Set(target, result);
+            return changed.Length;
+        }
+
+        internal override bool Remove(World world, Entity entity) => world.Remove<T>(entity);
 
         private static unsafe T Meant(World world, Entity other, Dictionary<Entity, Entity> meant)
         {

@@ -67,6 +67,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         public DescriptorSetLayout SetLayout;
         public PipelineLayout Layout;
         public DescriptorPool Pool;
+        public int Version;                 // the Shader.Version it was made for
         public readonly Dictionary<PipelineKey, Pipeline> Pipelines = [];
     }
 
@@ -852,7 +853,12 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     private ShaderEntry GetShader(Shader shader)
     {
         if (_shaders.TryGetValue(shader, out var entry))
-            return entry;
+        {
+            if (entry.Version == shader.Version)
+                return entry;
+            Retire(shader, entry);
+        }
+
         var program = shader.Program!;
         var bindings = new List<DescriptorSetLayoutBinding>
         {
@@ -861,7 +867,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         foreach (var u in program.Uniforms)
             if (u.IsSampler)
                 bindings.Add(new DescriptorSetLayoutBinding { Binding = (uint)u.Binding, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit });
-        entry = new ShaderEntry();
+        entry = new ShaderEntry { Version = shader.Version };
         entry.SetLayout = PipelineBuilder.CreateSetLayout(_ctx, bindings.ToArray(), "canvas material");
         entry.Layout = PipelineBuilder.CreateLayout(_ctx, [_textureSetLayout, entry.SetLayout, _lightSetLayout], PushSize, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, "canvas shader");
         var samplers = Math.Max(1, program.SamplerCount);
@@ -880,6 +886,28 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         _ctx.Vk.CreateDescriptorPool(_ctx.Device, in poolInfo, null, out entry.Pool).Check("vkCreateDescriptorPool (canvas materials)");
         _shaders[shader] = entry;
         return entry;
+    }
+
+    // Hot reload: another program, whose layout may be another. Frames in flight keep what they draw with.
+    private void Retire(Shader shader, ShaderEntry entry)
+    {
+        foreach (var material in _materials.Where(pair => pair.Value.Pool.Handle == entry.Pool.Handle).Select(static pair => pair.Key).ToArray())
+            _materials.Remove(material); // their sets go with the pool
+        Delete(entry);
+        _shaders.Remove(shader);
+        if (shader.SpvBasePath is not { } spv)
+            return;
+        foreach (var file in SurfaceShaderBuild.SpvFiles(spv, SurfaceShaderKind.Canvas))
+            _ctx.Shaders.Forget(file);
+    }
+
+    private void Delete(ShaderEntry shader)
+    {
+        foreach (var pipeline in shader.Pipelines.Values)
+            _ctx.Deletions.Enqueue(GpuDeletion.Of(pipeline));
+        _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.Pool));
+        _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.Layout));
+        _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.SetLayout));
     }
 
     private Pipeline GetShaderPipeline(Shader shader, ShaderEntry entry, PipelineKey key)
@@ -1350,13 +1378,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         _white.Dispose();
         _materials.Clear(); // their sets go with the shaders' pools
         foreach (var shader in _shaders.Values)
-        {
-            foreach (var pipeline in shader.Pipelines.Values)
-                _ctx.Deletions.Enqueue(GpuDeletion.Of(pipeline));
-            _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.Pool));
-            _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.Layout));
-            _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.SetLayout));
-        }
+            Delete(shader);
 
         _shaders.Clear();
         _ring?.Dispose();

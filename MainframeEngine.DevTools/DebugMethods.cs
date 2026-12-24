@@ -49,6 +49,7 @@ internal sealed class DebugMethods : IDisposable
             new("log.tail", ["since?", "level?", "limit?"], "The log after an entry's number, from a level on (the last 50).", p => _log.Read(p)),
             new("profiler.summary", ["frames?"], "Frame times and the slowest scopes of the last frames (300).", Summary),
             new("state.hash", [], "A hash of every component, as input recordings have for each tick.", Hash),
+            new("reload.assets", [], "Applies every changed file of the game's source folders now, and says what came of each since the last call.", _ => ReloadAssets()),
             new("report.snapshot", [], "The run report as it is now.", _ => Report()),
             new("watch.start", ["target", "fields"], "Sends the values of an entity's fields when they change, ten times a second at most.", (p) => Watches.Start(p)),
             new("watch.stop", ["watch"], "Ends a watch. So does closing the connection.", p => Watches.Stop(p)),
@@ -89,6 +90,30 @@ internal sealed class DebugMethods : IDisposable
     {
         _tree.Release();
         return new(WriteStatus);
+    }
+
+    private DebugReply ReloadAssets()
+    {
+        if (_target.Assets is not AssetHotReload assets)
+            throw new DebugException(DebugException.Failed, "Nothing to reload: no assembly of the game names its source folder (MainframeContentSource, docs/assets/hot-reload.md).");
+        assets.ReloadAll();
+        return new(
+            json =>
+            {
+                json.WriteStartObject();
+                json.WriteStartArray("files");
+                foreach (var reload in assets.TakeResults())
+                {
+                    json.WriteStartObject();
+                    json.WriteString("path", reload.Path);
+                    json.WriteString(reload.Failed ? "error" : "effect", reload.Effect);
+                    json.WriteEndObject();
+                }
+
+                json.WriteEndArray();
+                json.WriteEndObject();
+            },
+            () => !assets.IsBuilding);
     }
 
     private DebugReply SetTimeScale(DebugParams p)

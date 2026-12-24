@@ -772,7 +772,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         // The entry the material already uses, else a lookup (measured: the reference-keyed lookup allocated 24 bytes per
         // call, so steady frames skip it).
         var spatialShader = shaderMaterial?.Shader is { Spatial: not null } userShader
-            ? ReferenceEquals(gpu.Spatial?.Shader.Shader, userShader) ? gpu.Spatial!.Shader : SpatialShaderFor(userShader)
+            ? gpu.Spatial?.Shader is { } used && ReferenceEquals(used.Shader, userShader) && used.Version == userShader.Version
+                ? used : SpatialShaderFor(userShader)
             : null;
         gpu.ColorShaders = outline is not null ? ShaderSetId.MeshOutline : foliage is not null ? ShaderSetId.MeshFoliage
             : water is not null ? ShaderSetId.MeshWater : splat is not null ? ShaderSetId.MeshTerrainSplat
@@ -794,7 +795,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             }
         }
 
-        var changed = gpu.UploadedVersion != material.Version || gpu.Params is null;
+        var changed = gpu.UploadedVersion != material.Version || gpu.Params is null
+            || (spatialShader is not null && gpu.Spatial is { } drawn && !ReferenceEquals(drawn.Shader, spatialShader)); // the shader was reloaded: its render state may be another
         var rewrite = false;
         if (changed)
         {

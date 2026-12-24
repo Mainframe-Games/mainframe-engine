@@ -55,6 +55,9 @@ public sealed class RunReportFile
     public RunAllocations Allocations { get; set; } = new();
     public List<RunScreenshot> Screenshots { get; set; } = [];
 
+    /// <summary>Files that hot reload applied while the game ran: from the first one on, the run is not one of the files it started with.</summary>
+    public List<RunReload> Reloads { get; set; } = [];
+
     /// <summary>What the game passed to <see cref="RunReport.Check"/>, in the order of their first call.</summary>
     public List<RunCheck> Checks { get; set; } = [];
 
@@ -276,6 +279,18 @@ public sealed class RunAllocatingScope
 public sealed class RunScreenshot
 {
     public long Frame { get; set; }
+    public string Path { get; set; } = "";
+}
+
+/// <summary>A file that was reloaded into the running game.</summary>
+public sealed class RunReload
+{
+    public long Frame { get; set; }
+
+    /// <summary>The next fixed step when it happened, as <c>--replay-input</c> counts them.</summary>
+    public long Tick { get; set; }
+
+    /// <summary>Its path in the project.</summary>
     public string Path { get; set; } = "";
 }
 

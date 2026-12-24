@@ -423,6 +423,16 @@ public sealed unsafe class ModelImporter : IAssetImporter
         }
     }
 
+    /// <summary>Forgets the import of one file, so that the next one reads it again (the buffers or textures beside it changed).</summary>
+    internal static void Forget(string fullPath)
+    {
+        lock (Gate)
+        {
+            if (Cache.TryGetValue(fullPath, out var cached))
+                Cache[fullPath] = cached with { Length = -1 }; // as no file is
+        }
+    }
+
     /// <summary>Imports <paramref name="path"/> as entities (no caching), e.g. for tools.</summary>
     /// <param name="path">The model.</param>
     /// <param name="settings">How; null for the defaults.</param>

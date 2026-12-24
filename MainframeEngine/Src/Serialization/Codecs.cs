@@ -304,6 +304,9 @@ public static class Codecs
             resource.AddReference(); // a handle keeps its resource, also after the scene that named it is unloaded
             return ResourceHandle.Of(resource);
         }
+
+        public override bool ValueEquals(ResourceHandle<TResource> a, ResourceHandle<TResource> b) =>
+            a == b || ResourceValueEquality.AreEqual(a.Value, b.Value);
     }
 
     private sealed class NullableCodec<T>(ValueCodec<T> inner) : ValueCodec<T?> where T : struct

@@ -53,7 +53,7 @@
 
   <!-- The debug server of Debug builds of games. -->
   <ItemGroup>
-    <ProjectReference Include="..\..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" />
+    <ProjectReference Include="..\..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" Aliases="DevTools" /> <!-- its .po reader is mf-l10n's too: the alias keeps the two apart -->
   </ItemGroup>
 
   <!-- G1c: mfe (in-process CLI). -->
