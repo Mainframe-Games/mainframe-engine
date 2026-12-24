@@ -35,6 +35,39 @@ public class SubViewport : SceneViewport
 {
     private RenderServer? _server;
 
+    /// <summary>The tree that an <see cref="OffscreenView"/> has this drawn for, in which it is no node; null otherwise.</summary>
+    internal SceneTree? DrawnFor { get; private set; }
+
+    /// <summary>In a tree, or drawn for one.</summary>
+    internal bool IsLive => IsInsideTree || DrawnFor is not null;
+
+    /// <summary>It is not drawn for now, and its picture stays: the entity it is seen through has no camera to use.</summary>
+    internal bool HasNoCamera { get; set; }
+
+    /// <summary>The canvas renderer that has its picture when it is 2D.</summary>
+    internal VulkanCanvasRenderer? CanvasRenderer => (Tree ?? DrawnFor)?.Servers.Get<CanvasServer>()?.Renderer;
+
+    /// <summary>Has it drawn from now on without being in the tree; null for no longer, which lets go of the picture.</summary>
+    internal void DrawFor(SceneTree? tree)
+    {
+        if (ReferenceEquals(tree, DrawnFor))
+            return;
+        _server?.RemoveSubViewport(this);
+        DrawnFor = tree;
+        _server = tree?.Servers.Render;
+        _server?.AddSubViewport(this);
+        if (tree is null)
+            ReleaseTargets();
+    }
+
+    private void ReleaseTargets()
+    {
+        Targets?.Dispose();
+        Targets = null;
+        TargetsOwner?.ForgetSubViewport(this);
+        TargetsOwner = null;
+    }
+
     /// <summary>Size of the targets in pixels.</summary>
     [Export(Range = "1,8192,1")]
     public int Width { get; set; } = 512;
@@ -85,6 +118,9 @@ public class SubViewport : SceneViewport
     public Texture2D GetTexture() => _texture ??= Texture2D.FromViewport(this);
 
     private Texture2D? _texture;
+
+    /// <summary><see cref="GetTexture"/> if somebody asked for it.</summary>
+    internal Texture2D? TextureOrNull => _texture;
 
     /// <summary>
     /// Render shadow maps for this view's world. The engine has one set of shadow maps: the main world uses it whenever it
@@ -233,12 +269,7 @@ public class SubViewport : SceneViewport
     protected override void Dispose(bool disposing)
     {
         if (disposing)
-        {
-            Targets?.Dispose();
-            Targets = null;
-            TargetsOwner?.ForgetSubViewport(this);
-            TargetsOwner = null;
-        }
+            ReleaseTargets();
 
         base.Dispose(disposing);
     }

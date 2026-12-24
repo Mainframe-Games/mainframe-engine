@@ -30,6 +30,8 @@ public sealed partial class SceneTree
     private SpriteAnimators? _spriteAnimators;
     private EntityCamera2D? _camera2D;
     private DayCycles? _days;
+    private OffscreenViews? _views;
+    private CanvasEntities? _canvas;
 
     /// <summary>
     /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
@@ -248,12 +250,27 @@ public sealed partial class SceneTree
     /// <summary>Those on the 2D canvas.</summary>
     internal ParticleEmitters2D? ParticleEmitters2D => _particles2D;
 
+    /// <summary>What the entities have on the 2D canvas; null without a world.</summary>
+    internal CanvasEntities? CanvasEntities
+    {
+        get
+        {
+            if (_world is null)
+                return null;
+            _canvas ??= new CanvasEntities(_world);
+            _canvas.Canvas.Particles = _particles2D;
+            return _canvas;
+        }
+    }
+
+    internal void ForgetCanvas() => _canvas = null;
+
     // The entities' lights, decals, probes and camera, once the frame's transforms are done.
     private void GatherLighting(float delta)
     {
         if (_world is null)
             return;
-        _lighting ??= new EntityLighting(this, _world);
+        _lighting ??= new EntityLighting(Root, _world);
         _lighting.Gather(); // finds the camera too
         _world.SetResource(SceneView.Of(Root));
         var view = Root.ViewCamera;
@@ -268,7 +285,7 @@ public sealed partial class SceneTree
     {
         if (_world is null || EditMode)
             return;
-        _camera2D ??= new EntityCamera2D(this, _world);
+        _camera2D ??= new EntityCamera2D(Root, _world);
         _camera2D.Update(Paused ? 0f : delta);
     }
 
@@ -294,14 +311,26 @@ public sealed partial class SceneTree
     {
         if (_world is null || EditMode)
             return;
-        _particles ??= new ParticleEmitters(this, _world);
+        _particles ??= new ParticleEmitters(Servers, Root.World3D, _world);
         _particles.Process(Paused ? 0f : delta);
-        _particles2D ??= new ParticleEmitters2D(this, _world);
+        _particles2D ??= new ParticleEmitters2D(Servers, _world);
         _particles2D.Process(Paused ? 0f : delta);
+    }
+
+    // The pictures that entities draw of this world and of others, once all else in this one is where it belongs.
+    private void ProcessViews(float delta)
+    {
+        if (_world is null || EditMode)
+            return;
+        _views ??= new OffscreenViews(this, _world);
+        _views.Process(Paused ? 0f : delta);
     }
 
     private void DisposeWorld()
     {
+        _views?.Clear();
+        _views = null;
+        _canvas = null;
         _lighting?.Clear();
         _lighting = null;
         _particles?.Dispose();

@@ -662,6 +662,11 @@ render server renders it after the shadow pass and before the main pass. It uses
 | `ColorImage` | `R8G8B8A8_UNORM` (`MUTABLE_FORMAT`) | tonemapped (exposure, ACES) and sRGB-encoded by `SubViewportCompositor`, ready for UI; publish its render target once with `UiServer.RegisterTexture(name, viewport.ColorTarget!)` and show it as `<img src="engine://name"/>`; on 3D materials through `GetTexture()` (below) |
 | `ObjectIdImage` | `R32_UINT` + depth | picking (`ObjectIds` or pending picks) |
 
+Entities have [`OffscreenView`](camera-and-environment-of-entities.md#views-into-a-texture)s, which are drawn by the same code: a `SubViewport` outside of the tree
+(`DrawnFor`) that shows the root's `World3D` or one of its own. In the root's, the sky, the reflection probes and the render origin are those of the frame.
+
+**On 2D sprites.** The canvas samples `Presented` as it is, sRGB values with straight alpha, so a 3D view is a texture for `Sprite2D`s and `Sprite`s too (ADR 0399).
+
 **On 3D materials (ADR 0216).** `GetTexture()` works in any material texture slot (albedo, emission, normal, ORM,
 particle materials, spatial shader samplers), Godot's `material.albedo_texture = $SubViewport.get_texture()`:
 - `TextureGpu` borrows the view's image instead of uploading pixels (`GpuTexture.Borrow`). Colour slots sample it through
@@ -674,7 +679,7 @@ particle materials, spatial shader samplers), Godot's `material.albedo_texture =
   old one going through the deletion queue. Steady frames allocate nothing.
 - The same borrow code serves `Texture2D.FromGpuSource` (internal, G11.5): a texture over an engine-owned
   `R8G8B8A8_UNORM` image with mips (a `UiPanel3D`'s), sampled through an sRGB view with a sampler over its mips. Like
-  viewport textures, it has no CPU pixels (`DecodePixels` throws; decals and the canvas skip it).
+  viewport textures, it has no CPU pixels (`DecodePixels` throws; decals skip both, and the canvas skips it).
 
 **Transparent background and readback (ADR 0136).**
 - `TransparentBg` clears the HDR target to transparent black, and the tonemap keeps the scene's alpha (push-constant

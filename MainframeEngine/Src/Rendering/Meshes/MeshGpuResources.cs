@@ -662,7 +662,7 @@ internal sealed class TextureGpu
     // frame's), a 2D view's canvas target (drawn after it: the previous frame's). Null before the view's first frame.
     private static GpuImage? ViewportImage(SubViewport viewport) =>
         viewport.Disable3D
-            ? viewport.Tree?.Servers.Get<CanvasServer>()?.Renderer?.SampleSubViewport(viewport)
+            ? viewport.CanvasRenderer?.SampleSubViewport(viewport)
             : viewport.Targets?.Presented;
 
     public void Release()

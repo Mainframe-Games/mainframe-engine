@@ -170,8 +170,9 @@ a node type without an entry, a persistent group or a signal connection. Problem
 Entries exist for: places, meshes, multimeshes, 3D sprites, the camera, the environment, day and night, lights, light and reflection probes, decals, GPU particles, sound players, the listener, adaptive music, timers with `Autostart`, paths and their followers,
 skeletons, animation players, models, ragdolls, Spine characters,
 sprites, tile maps, 2D polygons with their skeletons, groups and clips, particles, labels, lights, cameras and canvas layers, navigation areas, grids, links, agents and obstacles, joints, and bodies,
-characters and areas with any number of shapes, terrain, water, trees and forests, reference grids. For `SubViewport` and the multiplayer nodes there are none yet. Nodes that are work and not things have none either, and the problem says what to do
-instead: a system casts rays (`RayCast3D`), asks for a key (`InputRebinder`), and a `CanvasBone` or a `Parent` replaces a `RemoteTransform2D`.
+characters and areas with any number of shapes, terrain, water, trees and forests, reference grids. For the multiplayer nodes there are none. Nodes that are work and not things have none either, and the problem says what to do
+instead: a system casts rays (`RayCast3D`), asks for a key (`InputRebinder`), a `CanvasBone` or a `Parent` replaces a `RemoteTransform2D`,
+and what is in a `SubViewport` is spawned into the world of an [`OffscreenView`](../rendering/camera-and-environment-of-entities.md#views-into-a-texture).
 
 ## Tests
 
