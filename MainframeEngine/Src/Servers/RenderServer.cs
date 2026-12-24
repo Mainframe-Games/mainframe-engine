@@ -1363,7 +1363,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // target / scene: the view's HDR target, inside its scene pass, and its scene copy for refracting water (ADR 0173).
     /// <summary>
     /// The exposure the main view's tonemap applies this frame (manual × the world's × auto exposure, as last read back):
-    /// what <see cref="LabelStyle.IgnoreExposure"/> and <see cref="UiPanel3D.IgnoreExposure"/> divide by (ADR 0257). 1 without Vulkan.
+    /// what <see cref="LabelStyle.IgnoreExposure"/> and <see cref="Ecs.UiPanel.IgnoreExposure"/> divide by (ADR 0257). 1 without Vulkan.
     /// </summary>
     public float MainViewExposure => Vulkan is { } vk ? MainExposure(vk) : 1f;
 

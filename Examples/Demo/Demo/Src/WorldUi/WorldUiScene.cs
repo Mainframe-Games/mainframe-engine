@@ -79,7 +79,7 @@ public static class WorldUiScene
             new UiPanel(new Vector2I(640, 400)) { PixelSize = 0.0022f, Brightness = 1.4f, MaxInteractDistance = 14, ClickAction = "use", Background = new Tint(12 / 255f, 22 / 255f, 18 / 255f) },
             new GateScreen());
 
-        ids["markers"] = world.Spawn(new UiPage(UiMarkerHost.DefaultSource) { Layer = 9, AutoFocus = false }, new MarkerBoard());
+        ids["markers"] = world.Spawn(new UiPage(MarkerBoard.DefaultSource) { Layer = 9, AutoFocus = false }, new MarkerBoard());
         ids["panel"] = world.Spawn(new UiPage("Assets/WorldUi/panel.rml") { Layer = 10, AutoFocus = false }, new StreetPanel());
         return EntityScene.FromWorld(world, ids, PlainSky());
 

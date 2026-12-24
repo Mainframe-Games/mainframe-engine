@@ -52,7 +52,7 @@ Export presets gain these keys (rows for [Game export → Preset schema](game-ex
 | `nativeAot` | desktop | `false` | Phase 4: `-p:PublishAot=true`. Overrides `readyToRun`, `singleFile` and `trim`. |
 
 A packed export folder holds the executable, the runtime and natives, `Assets.mfpak` and any `loose` files. Game code
-does not change: it already loads content through `ResourceLoader`, `UiDocument.Source`, `AudioStream` paths and so on.
+does not change: it already loads content through `ResourceLoader`, `UiPage.Source`, `AudioStream` paths and so on.
 
 The project keeps one pack key beside its export presets, `export.packKey` in `project.mfproj` (32 random bytes,
 base64). Project format 6's migration generates it once. The key is committed with the project: it ships inside the game anyway, and a committed

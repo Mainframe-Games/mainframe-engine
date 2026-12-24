@@ -39,7 +39,7 @@ public sealed class DevOverlayPanelsTests
 
         // No renderer/audio/physics/network servers registered: panels render "—" and RmlUi logs no warning or error.
         Assert.DoesNotContain(sink.Snapshot(), e => e.Category is "RmlUi" or "UI");
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         foreach (var id in new[] { "frame", "profiler", "renderer", "shadows", "gpu", "textures", "audio", "physics", "network", "entities" })
             Assert.NotNull(document.QuerySelector($"[data-model=dev_{id}]"));
     }
@@ -57,7 +57,7 @@ public sealed class DevOverlayPanelsTests
             ui.Tick();
         }
 
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         var text = document.QuerySelector("[data-model=dev_frame]")!.InnerRml;
         Assert.Contains("60.0", text); // the tree ticks the overlay at 1/60 s
         Assert.Contains("16.67 / 16.67 / 16.67", text);
@@ -76,7 +76,7 @@ public sealed class DevOverlayPanelsTests
         ui.Tick(30);
 
         // A refresh shows the mode without writing it back: exclusive stays exclusive.
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         var box = document.Document.AsElement().QuerySelectorAll("[data-model=dev_frame] input[type=checkbox]")[1];
         Assert.True(box.IsPseudoClassSet("checked"));
         Assert.Equal(WindowMode.ExclusiveFullscreen, window.Mode);
@@ -110,7 +110,7 @@ public sealed class DevOverlayPanelsTests
             ui.Tick();
         }
 
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         // An idle MultiplayerApi: the network panel's body stays hidden.
         Assert.Contains("Offline", document.QuerySelector("[data-model=dev_network]")!.InnerRml);
     }
@@ -126,7 +126,7 @@ public sealed class DevOverlayPanelsTests
         overlay.Visible = true;
         ui.Tick(10);
 
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         Assert.Equal(audio.Buses.Count, document.Document.AsElement().QuerySelectorAll(".dev-bus-name").Length);
         Assert.Contains(audio.DeviceName, document.QuerySelector("[data-model=dev_audio]")!.InnerRml, StringComparison.Ordinal);
 

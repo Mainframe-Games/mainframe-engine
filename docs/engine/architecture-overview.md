@@ -53,7 +53,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | `Navigation/` | `AStarGrid2D` (A*, JPS), `AStar2D`/`AStar3D`, `NavigationServer2D` and maps, `WalkableGrid2D` and the other ground, `GroundBaker`, `PathAgent2D` | [Navigation](../navigation/navigation.md) |
 | `Audio/` | `AudioServer` (SoundFlow), buses, audio nodes, streams, decoders | [Audio](../audio/audio.md) |
 | `Recording/` | `GameRecorder` (`SceneTree.Recorder`), ffmpeg child-process backend, `.mfcap.json` sidecar | [Recording](../tools/recording.md) |
-| `UI/` | `Rml/` binding over `mfrmlui`, `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument` | [Game UI](../ui/game-ui.md) |
+| `UI/` | `Rml/` binding over `mfrmlui`, `VulkanUiRenderer`, `UiServer`, `UiPage` | [Game UI](../ui/game-ui.md) |
 | `Project/`, `EditorLink/` | `ProjectSettings`, `GameHost`/`GameSession`, `InputMap`, `GameAssemblyLoader`; the game ↔ editor protocol | [Projects & GameHost](project-and-gamehost.md) |
 | `Imaging/` | `Png` codec | [Testing](../tools/testing.md#frame-capture) |
 | `Steamworks/` | Static Steam wrappers, `SteamServer` | [Steamworks](../networking/steamworks.md) |
@@ -235,23 +235,23 @@ updates its entry here.
   and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`)
 - World-space UI (G11, `docs/ui/world-space-ui.md`): `Rendering/Text/` (labels: multi-line, fallbacks, `FixedSize` via
   `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking shared with `Label2D`), `Text/LocaleFallbackFonts.cs`,
-  `UI/World/` (`UiMarker3D`, `UiMarkerHost` + `Assets/UI/markers/`, ADR 0254; `UiPanel3D` + `UiPanelTarget`, ADRs
+  `UI/World/` (`MarkerRows` + `Assets/UI/markers/`, ADR 0254; `PanelHost` + `UiPanelTarget`, ADRs
   0252/0253), `UI/IUiContextHost.cs` (layers and panels own contexts), `UI/UiServer.Panels.cs` (gating, ray input),
   `UI/Rendering/VulkanUiRenderer.Panels.cs` (segments replayed before the scene through `IPreSceneRenderer`, resolve +
   mips), `Texture2D.FromGpuSource`; `Rendering/Text/Text3DRenderer.cs` (unshaded labels batched with atlas page groups,
   ADR 0258; `Assets/Shaders/Text/`, `include/text3d.slang`), `IgnoreExposure` on labels and panels (ADR 0257: auto
   exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`)
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
-  `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
+  `VulkanUiRenderer`, `UiServer`/`UiScreen`/`UiView`/`UiElement`; widget library and fonts in `Assets/UI/`
 - Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`), `Scene/Input/InputRebinding.cs` ("press a key", on `InputCapture`)
 - Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs`; walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
 - Spine of entities (ADR 0370, `docs/2d/spine.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (of the figures of an export), `SpineCanvas.cs` (triangles on the 2D canvas), `SpineFolder.cs`, `SpineSkeletonDataResource.cs`
 - 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,
   `SpriteClock` shared with `AnimatedSprite2D`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, the resource that `TileMapLayer` nodes have inside (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin` shared with `Polygon2D`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D` shared with `Camera2D`)
-- Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`), run by `Scene/SceneTree.Overlays.cs`
+- Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`, `DevOverlayDocument`), run by `Scene/SceneTree.Overlays.cs`
 - UI of entities (ADR 0360, `docs/ui/ui-of-entities.md`): `UI/Entities/` (`UiPage`, `UiPages` + `UiValues`, `UiAction`), shown by `SceneTree.Tick` before the frame servers;
-  `UiScreen` and `UiView` are a layer and a document without nodes, which `UiLayer` and `UiDocument` forward to; `GamePause` (`Project/GameSetup.cs`);
-  in the world (ADR 0361): `UiMarker` + `MarkerBoard` (`MarkerRows`, shared with `UiMarkerHost`), `UiPanel` (`PanelHost`, shared with `UiPanel3D`); `Rendering/Text/` `TextLabel`, `LabelStyle`, `LabelTexts` (`LabelRun`; `docs/ui/labels-of-entities.md`)
+  `UiScreen` and `UiView` are its layer and its document; `GamePause` (`Project/GameSetup.cs`);
+  in the world (ADR 0361): `UiMarker` + `MarkerBoard` (`MarkerRows`), `UiPanel` (`PanelHost`); `Rendering/Text/` `TextLabel`, `LabelStyle`, `LabelTexts` (`LabelRun`; `docs/ui/labels-of-entities.md`)
 - `MainframeEngine/Src/Text/` — canvas text (ADR 0118): `Font` (.ttf), managed `TrueTypeFont` reader and `GlyphRasterizer`
 - `MainframeEngine/Src/Lighting/` — `LightEnvironment`, `DirectionalLight`, `PointLight`, `SpotLight`; `LightClusters` (ADR
   0306: unshadowed omni/spot lights binned on the CPU into froxels, set 0 binding 11, `include/light_clusters.slang`; the

@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// G11.5 (ADR 0252): world-space panels. The UI server renders each due <see cref="UiPanel3D"/>'s context after
+/// G11.5 (ADR 0252): world-space panels. The UI server renders each due <see cref="Ecs.UiPanel"/>'s context after
 /// <see cref="BeginTarget"/>, then the screen layers after <see cref="BeginScreen"/>, so the frame's command list is split
 /// into panel segments and the screen segment. <see cref="IPreSceneRenderer.RecordPreScene"/> (before the scene passes)
 /// replays every panel segment into the top-left of the shared layer stack, resolves it into the panel's own RGBA8

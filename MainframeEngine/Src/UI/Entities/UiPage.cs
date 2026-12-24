@@ -3,8 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Shows an RmlUi document over the game while the entity lives (docs/ui/ui-of-entities.md): what a <see cref="UiDocument"/> on a <see cref="UiLayer"/> is for a
-/// node. Systems give it values to show through the world resource <see cref="UiPages"/>, and read what the player presses as <see cref="UiAction"/> events.
+/// Shows an RmlUi document over the game while the entity lives (docs/ui/ui-of-entities.md). Systems give it values to show through the world resource <see cref="UiPages"/>, and read what the player presses as <see cref="UiAction"/> events.
 /// <c>default</c> does not work: start from a constructor.
 /// </summary>
 /// <param name="source">The document file, such as <c>Assets/UI/hud.rml</c>.</param>

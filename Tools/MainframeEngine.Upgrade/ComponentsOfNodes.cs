@@ -660,7 +660,12 @@ internal static class ComponentsOfNodes
                 IgnoreExposure = node.IgnoreExposure,
                 UpdateMode = node.UpdateMode,
                 MaxUpdateDistance = node.MaxUpdateDistance,
-                InputMode = node.InputMode,
+                InputMode = node.InputMode switch
+                {
+                    PanelInputMode.Mouse => MainframeEngine.PanelInputMode.Mouse,
+                    PanelInputMode.Crosshair => MainframeEngine.PanelInputMode.Crosshair,
+                    _ => MainframeEngine.PanelInputMode.None,
+                },
                 MaxInteractDistance = node.MaxInteractDistance,
                 RequireLineOfSight = node.RequireLineOfSight,
                 ClickAction = node.ClickAction,

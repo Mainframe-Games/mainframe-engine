@@ -295,7 +295,7 @@ mainframe-engine/
 │   │   ├── Servers/             # ServerRegistry, RenderServer
 │   │   ├── Rendering/           # Vulkan renderer, GPU memory, meshes/materials/textures, sky, shadows, post, Spine
 │   │   ├── Lighting/            # LightEnvironment and the lights behind the light nodes
-│   │   ├── UI/                  # RmlUi binding, VulkanUiRenderer, UiServer/UiLayer/UiDocument
+│   │   ├── UI/                  # RmlUi binding, VulkanUiRenderer, UiServer, UiPage
 │   │   ├── Physics/             # PhysicsServer3D (Jolt) / PhysicsServer2D (Box2D.NET), bodies, shapes, queries
 │   │   ├── Audio/               # AudioServer, buses, audio nodes, streams, decoders (SoundFlow)
 │   │   ├── Recording/           # GameRecorder: gameplay recording through an ffmpeg child process

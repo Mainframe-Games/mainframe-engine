@@ -4,44 +4,17 @@ using DrawingColor = System.Drawing.Color;
 
 namespace MainframeEngine;
 
-/// <summary>What a <see cref="PanelHost"/> asks of the node or the entity it belongs to.</summary>
-internal interface IPanelOwner
-{
-    string Name { get; }
-
-    /// <summary>Where it is; the panel faces +Z.</summary>
-    Transform3D Place { get; }
-
-    bool IsVisible { get; }
-
-    /// <summary>The viewport whose camera and pointer it is seen and used with.</summary>
-    SceneViewport? Viewport { get; }
-
-    /// <summary>What it is shown on instead of a quad.</summary>
-    Mesh? Mesh { get; }
-
-    /// <summary>Whether a body stands between two points, other than the panel's own.</summary>
-    bool IsBlocked(PhysicsDirectSpaceState3D space, Vector3 from, Vector3 to);
-
-    /// <summary><see cref="PanelHost.HasPointer"/> changed.</summary>
-    void PointerChanged();
-
-    /// <summary><see cref="PanelHost.HasFocus"/> changed.</summary>
-    void FocusChanged();
-}
-
 /// <summary>
-/// A panel in the 3D world without the node (ADR 0252): the RmlUi context, the texture it is drawn into, the quad and the material that show it, and the pointer on it.
-/// <see cref="UiPanel3D"/> has one, and so does a page with a <see cref="Ecs.UiPanel"/>.
+/// The panel of a page with a <see cref="Ecs.UiPanel"/> (ADR 0252): the RmlUi context, the texture it is drawn into, the quad and the material that show it, and the pointer on it.
 /// </summary>
-internal sealed class PanelHost(IPanelOwner owner) : IUiContextHost
+internal sealed class PanelHost(Ecs.EntityPanel owner) : IUiContextHost
 {
     private readonly QuadMesh _quad = new();
     private readonly StandardMaterial3D _material = new() { ShadingMode = ShadingMode.Unshaded };
     private Texture2D? _texture;
     private bool _synced;
 
-    public IPanelOwner Owner { get; } = owner;
+    public Ecs.EntityPanel Owner { get; } = owner;
 
     public RmlContext? Context { get; private set; }
 
@@ -51,7 +24,7 @@ internal sealed class PanelHost(IPanelOwner owner) : IUiContextHost
 
     public List<UiView> Views { get; } = [];
 
-    /// <inheritdoc cref="UiPanel3D.Resolution"/>
+    /// <summary>The panel's context and texture size in pixels (each axis at least 1).</summary>
     public Vector2I Resolution
     {
         get;
@@ -116,10 +89,7 @@ internal sealed class PanelHost(IPanelOwner owner) : IUiContextHost
 
     public UiPanelTarget Target { get; } = new() { Width = 1024, Height = 640, Background = new Vector4(20 / 255f, 23 / 255f, 28 / 255f, 1f) };
 
-    /// <summary>A panel of an edited scene: renders once per document load, no input.</summary>
-    public bool IsEditorPanel { get; private set; }
-
-    /// <summary>Set by a document load (edit mode renders again).</summary>
+    /// <summary>Set by a document load: it is drawn again whatever its mode.</summary>
     public bool ContentChanged { get; set; }
 
     /// <summary>The panel's texture (null before <see cref="Material"/>).</summary>
@@ -134,9 +104,8 @@ internal sealed class PanelHost(IPanelOwner owner) : IUiContextHost
     void IUiContextHost.OnLoaded(UiView view) => ContentChanged = true;
 
     /// <summary>Gives it a context.</summary>
-    public void Open(UiServer server, bool editor)
+    public void Open(UiServer server)
     {
-        IsEditorPanel = editor;
         Server = server;
         Context = server.AddPanel(this);
     }

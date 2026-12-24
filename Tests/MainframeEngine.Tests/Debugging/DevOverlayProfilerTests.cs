@@ -45,7 +45,7 @@ public sealed class DevOverlayProfilerTests : IDisposable
         panel.Expanded = true;
         Assert.True(Profiler.IsRecording);
         Frames(ui, 40, 20f);
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         var section = document.QuerySelector("[data-model=dev_profiler]")!;
         Assert.Contains("OverlayTest.Work", section.InnerRml); // a top CPU scope
         Assert.Contains("20.00 / 0.00 / 0.50", section.InnerRml); // CPU / GPU / wait of the selected frame
