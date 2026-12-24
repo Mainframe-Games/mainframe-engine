@@ -198,7 +198,10 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>True when the living <paramref name="entity"/> has component or tag <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The component type.</typeparam>
     public bool Has<T>(Entity entity)
-        where T : unmanaged => Record(entity).Chunk!.Archetype.Has(ComponentType<T>.Id);
+        where T : unmanaged => Has(entity, ComponentType<T>.Id);
+
+    /// <summary>As <see cref="Has{T}"/>, for the id of a component type.</summary>
+    internal bool Has(Entity entity, int component) => Record(entity).Chunk!.Archetype.Has(component);
 
     /// <summary>
     /// The entity's <typeparamref name="T"/>, for reading and writing in place; marks its column changed. The reference

@@ -114,6 +114,9 @@ namespace MainframeEngine.Serialization
         /// <summary>Writes the fields of an entity's component that differ from a new one.</summary>
         internal abstract void Write(Utf8JsonWriter writer, World world, Entity entity, SerializationContext context);
 
+        /// <summary>Writes the value of one field of an entity's component; null for one it does not have.</summary>
+        internal abstract void WriteField(Utf8JsonWriter writer, World world, Entity entity, string name, SerializationContext context);
+
         /// <summary>Whether an entity's component is saved as that of <paramref name="other"/>, whose references mean those in <paramref name="meant"/>.</summary>
         internal abstract bool Same(World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant);
 
@@ -182,6 +185,14 @@ namespace MainframeEngine.Serialization
             }
 
             StructFields.Write(fields, writer, world.Read<T>(entity), create(), context);
+        }
+
+        internal override void WriteField(Utf8JsonWriter writer, World world, Entity entity, string name, SerializationContext context)
+        {
+            if (Array.Find(fields, field => field.Name == name) is { } field)
+                field.Write(writer, world.Read<T>(entity), context);
+            else
+                writer.WriteNullValue();
         }
 
         internal override bool Same(World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant)

@@ -101,12 +101,23 @@ internal static class EntityPlace
     {
         if (view.Has<GlobalTransform2D>() && view.ReadColumn<GlobalTransform2D>()[row].Value is var known && known != default)
             return known;
-        var (world, entity) = (view.Chunk.Archetype.World, view.Entities[row]);
+        return Next2D(view.Chunk.Archetype.World, view.Entities[row], drawn: false);
+    }
+
+    /// <summary>Where the next propagation will put an entity on the canvas, from the <see cref="LocalTransform2D"/>s as they are now, with a body between its last two steps.</summary>
+    /// <param name="world">The world.</param>
+    /// <param name="entity">The entity.</param>
+    /// <param name="drawn">False for where the physics has it, in a fixed step.</param>
+    public static Transform2D Next2D(World world, Entity entity, bool drawn = true)
+    {
         var place = MainframeEngine.Transform2D.Identity;
         while (world.TryGet<LocalTransform2D>(entity, out var local))
         {
+            var attached = world.TryGet<Parent>(entity, out var parent);
+            if (drawn && !attached && world.Bodies2DMovedSince != 0 && world.TryGet<BodyVelocity2D>(entity, out var velocity) && velocity.Moved)
+                local = velocity.Between(local, world.StepFraction);
             place = GlobalTransform2D.From(local).Value * place;
-            if (!world.TryGet<Parent>(entity, out var parent))
+            if (!attached)
                 break;
             entity = parent.Value;
         }

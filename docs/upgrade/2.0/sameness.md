@@ -3,7 +3,7 @@
 An upgraded game must be the same game: the same inputs give the same pictures and the same values at every tick,
 within stated tolerances. This page lists what makes a run differ between 1.3 and 2.0, and what to do about each on 1.3,
 before the port. `mfe upgrade baseline` records what the game does on 1.3 ([below](#recording-a-baseline));
-`mfe upgrade verify`, which compares a 2.0 build with that record, arrives with the 2.0 previews.
+`mfe upgrade verify` compares a 2.0 build with that record ([further below](#comparing-on-20)).
 
 ## What 1.3 already gives
 
@@ -80,9 +80,60 @@ their tick; a save's tick is not compared, because the save worker finishes on a
 Pictures are compared only on the device that recorded them (the header's `device`); on another GPU the check says so
 and compares the values and events.
 
-`Examples/UpgradeSample/v1` in the engine repository is a small complete game with a replay, a watch list and a
-recorded baseline: a character controller, a spawner, a timer, signals, a group loop, an `AnimationPlayer`, a
-data-bound HUD, audio and a save. CI records and reproduces its baseline on every pull request.
+## Comparing on 2.0
+
+```bash
+mfe upgrade verify            # the same as `mfe upgrade baseline --check`, --baseline <dir> for one in another place
+```
+
+It plays the replays of `upgrade/replays` on the ported game and compares with `upgrade/baseline`, as above.
+
+### Watching entities
+
+The entries of `upgrade/watch.json` keep their `node`, which is the name in the recording, and say which entity stands for it now:
+
+```json
+{
+  "format": 1,
+  "watch": [
+    { "node": "Player", "entity": "player", "values": ["position", "Health"] },
+    { "node": ".", "entity": "game", "values": ["Coins"] },
+    { "node": "Enemies/Enemy0", "entity": "Enemy.Number=0", "values": ["position"] }
+  ]
+}
+```
+
+| `entity` | Finds |
+|---|---|
+| `player` | The entity that the scene file calls so |
+| `Enemy.Number=0` | The first entity whose component has that value: for what a system spawned. Give such a component a number, where the node had a name |
+| Left out | The entity that is called as the node, else as the last part of its path. The scenes that `mfe scene upgrade` writes have these names |
+
+| Value | Is |
+|---|---|
+| `position`, `rotation` | The place in the world, where it is drawn, as a node's global position. 2D rotations are one number |
+| `Health` | That field of whichever component of the entity has it. When several do, the run stops and says which |
+| `Health=Vitals.Left` | A field that has another name now |
+
+Only fields that a scene file can hold are found. A value of a world resource has to be in a component to be watched. Without a list, the bodies of the scene that can move are written by the names in its file.
+
+### The sample
+
+`Examples/UpgradeSample` in the engine repository is a small complete game, twice. `v1` is on the nodes of 1.x, with a replay, a watch list
+and the baseline that 1.x recorded: a character controller, a spawner, a timer, signals, a group loop, an `AnimationPlayer`, a data-bound
+HUD, audio, an autoload and a save. `v2` is the same game of entities and systems. CI runs `mfe upgrade verify` on `v2` with the baseline of
+`v1` on every pull request, so read the two side by side to see how each part is ported:
+
+| `v1` | `v2` |
+|---|---|
+| `Box : Node2D` with `OnDraw` | `Box : CanvasDrawing`, shown by a `Drawing` |
+| `Player : CharacterBody2D` | The components `Player` and `Character2D`, moved by the system `Walk` |
+| `BodyEntered` of an `Area2D` | `TriggerEntered` events, read by `Hurt` and `Collect` |
+| `CallGroup("enemies", …)` | The system `Chase`, which runs on each `Enemy` |
+| `Timer` and `PackedScene.Instantiate` | A `Countdown`, and `commands.Spawn(scene.Prefab, place)` |
+| `AnimationPlayer` | An `Animator` with the same clip, and an `AnimationTarget` |
+| `UiDocument` with a data model | A `UiPage`, whose values the system `ShowHud` sets |
+| The autoload `SaveGame` | A world resource that `Game.Setup` makes. The save format is the same, so players keep theirs |
 
 ## Pitfalls
 
@@ -93,6 +144,7 @@ data-bound HUD, audio and a save. CI records and reproduces its baseline on ever
 | Signals | A signal runs its handlers at once; a 2.0 event is read later in the frame | Do not rely on a handler's result in the line after the signal ([MF2005](patterns.md#MF2005)) |
 | Group order | A query's order is not a group's order | Do not rely on the order of `GetNodesInGroup` ([MF2006](patterns.md#MF2006)) |
 | Spawn timing | An instantiated node exists at once; a spawned entity appears at the next sync point | Do not read a spawned object's state in the same frame unless you set it ([MF2007](patterns.md#MF2007)) |
+| The first step of a clip | An `AnimationPlayer` with `Autoplay` had gone one step on at the first picture; an `Animator` shows the start first | On 2.0, call `Seek` with one step in the setup if it matters (`Game.Setup` of the sample does) |
 | Asynchronous loads | A load finishes on another frame from run to run | Record and compare with `--sync-load` |
 | Wall clock | `DateTime.Now` and stopwatch reads in gameplay differ every run | Use the `GameTime` the callbacks pass |
 | 3D physics after a contact | 2.0 runs on Jolt: piles and thrown props end up elsewhere | Watch what the game decides (a goal reached, a door open), not where a crate stopped ([MF2010](patterns.md#MF2010)) |
@@ -101,7 +153,8 @@ data-bound HUD, audio and a save. CI records and reproduces its baseline on ever
 ## Tolerances
 
 The comparison uses: positions 1e-4 (0.1 mm in 3D, a ten-thousandth of a pixel in 2D), rotations 1e-4 (a quaternion
-component, or radians in 2D; about 0.01°), other floats 1e-5 relative, integers and strings exact, pictures by the
+component, or radians in 2D; about 0.01°), other floats 1e-5 relative, integers and strings exact, events in order and at most one tick later (a signal handler ran
+within the physics step; a system reads the event after it), pictures by the
 render tests' threshold (a channel may differ by 4, at most 0.5% of the pixels by more) on the same device. They live
 in `BaselineTolerances` (`Tools/MainframeEngine.Cli/Upgrade/Baseline.cs`); each loosening is a reviewed change.
 

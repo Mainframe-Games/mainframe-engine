@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Numerics;
 using System.Text.Json;
+using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
 
 namespace MainframeEngine;
@@ -14,7 +15,8 @@ namespace MainframeEngine;
 /// The values are the ones <c>--watch &lt;file&gt;</c> names (<c>{"watch":[{"node":"Player","values":["position","Health"]}]}</c>:
 /// node paths from the current scene; <c>position</c> and <c>rotation</c> are the global ones, any other name an
 /// <see cref="ExportAttribute"/> property). Without a file: the global position and rotation of every physics body
-/// that can move (not a plain <see cref="StaticBody3D"/> or <see cref="StaticBody2D"/>). A line is written before the
+/// that can move (not a plain <see cref="StaticBody3D"/> or <see cref="StaticBody2D"/>). In a scene of entities an entry
+/// may say which <c>entity</c> stands for the node (<see cref="WatchedEntities"/>). A line is written before the
 /// tick it is keyed by runs, so it holds the state the step before left. It is a development run: it allocates.
 /// </remarks>
 internal sealed class WatchRun : IDisposable
@@ -26,14 +28,15 @@ internal sealed class WatchRun : IDisposable
     private readonly Stream _file;
     private readonly ArrayBufferWriter<byte> _line = new(1024);
     private readonly Utf8JsonWriter _json;
-    private readonly List<(string Node, string[] Values)>? _watch;
+    private readonly List<(string Node, string? Entity, string[] Values)>? _watch;
     private readonly List<(long Tick, string Kind, string Name)> _events = [];
     private readonly AudioServer? _audio;
     private readonly SaveServer? _saves;
     private object? _scene;
+    private WatchedEntities? _entities;
     private int _updates;
 
-    private WatchRun(SceneTree tree, Stream file, List<(string, string[])>? watch)
+    private WatchRun(SceneTree tree, Stream file, List<(string, string?, string[])>? watch)
     {
         _tree = tree;
         _file = file;
@@ -76,18 +79,18 @@ internal sealed class WatchRun : IDisposable
         return run;
     }
 
-    private static List<(string, string[])> ReadWatchList(string path)
+    private static List<(string, string?, string[])> ReadWatchList(string path)
     {
         try
         {
             using var document = JsonDocument.Parse(File.ReadAllBytes(path)); // disk-io: the watch list the developer named
-            var watch = new List<(string, string[])>();
+            var watch = new List<(string, string?, string[])>();
             foreach (var entry in document.RootElement.GetProperty("watch").EnumerateArray())
             {
                 var values = new List<string>();
                 foreach (var value in entry.GetProperty("values").EnumerateArray())
                     values.Add(value.GetString() ?? "");
-                watch.Add((entry.GetProperty("node").GetString() ?? "", values.ToArray()));
+                watch.Add((entry.GetProperty("node").GetString() ?? "", entry.TryGetProperty("entity", out var entity) ? entity.GetString() : null, values.ToArray()));
             }
 
             return watch;
@@ -131,6 +134,16 @@ internal sealed class WatchRun : IDisposable
             else
                 WriteWatched(nodes);
         }
+        else if (scene is not null)
+        {
+            var current = _tree.World.Resource<SceneEntities>();
+            if (_entities?.Scene != current)
+                _entities = new WatchedEntities(_tree.World, current);
+            if (_watch is null)
+                _entities.WriteBodies(_json);
+            foreach (var (node, entity, values) in _watch ?? [])
+                _entities.Write(_json, node, entity, values);
+        }
 
         _json.WriteEndObject();
         _json.WriteEndObject();
@@ -156,7 +169,7 @@ internal sealed class WatchRun : IDisposable
 
     private void WriteWatched(Node scene)
     {
-        foreach (var (path, values) in _watch!)
+        foreach (var (path, _, values) in _watch!)
         {
             if (scene.GetNodeOrNull(path) is not { } node)
             {
@@ -231,13 +244,7 @@ internal sealed class WatchRun : IDisposable
 
     private void Write(Vector3 v) => Write(v.X, v.Y, v.Z);
 
-    private void Write(params ReadOnlySpan<float> numbers)
-    {
-        _json.WriteStartArray();
-        foreach (var number in numbers)
-            _json.WriteNumberValue(float.IsFinite(number) ? number : 0f); // JSON has no NaN; a NaN pose is a bug elsewhere
-        _json.WriteEndArray();
-    }
+    private void Write(params ReadOnlySpan<float> numbers) => WatchedEntities.Write(_json, numbers);
 
     private void EndLine()
     {

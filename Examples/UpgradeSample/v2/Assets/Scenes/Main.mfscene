@@ -1,0 +1,333 @@
+{
+  "format": 3,
+  "uid": "scn_327776b004b3",
+  "resources": {
+    "enemy": {
+      "ref": "scn_1f7a84e308d8",
+      "path": "Assets/Scenes/Enemy.mfscene"
+    },
+    "backdrop": {
+      "type": "Box",
+      "props": {
+        "Size": [960, 540],
+        "Color": [0.06, 0.08, 0.14, 1]
+      }
+    },
+    "lying": {
+      "type": "RectangleShape2D",
+      "props": {
+        "Size": [900, 20]
+      }
+    },
+    "lyingLook": {
+      "type": "Box",
+      "props": {
+        "Size": [900, 20],
+        "Color": [0.39, 0.45, 0.55, 1]
+      }
+    },
+    "standing": {
+      "type": "RectangleShape2D",
+      "props": {
+        "Size": [20, 480]
+      }
+    },
+    "standingLook": {
+      "type": "Box",
+      "props": {
+        "Size": [20, 480],
+        "Color": [0.39, 0.45, 0.55, 1]
+      }
+    },
+    "playerShape": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 16
+      }
+    },
+    "playerLook": {
+      "type": "Box",
+      "props": {
+        "Size": [32, 32],
+        "Color": [0.27, 0.55, 0.94, 1]
+      }
+    },
+    "hurtShape": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 22
+      }
+    },
+    "coinShape": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 12
+      }
+    },
+    "coinLook": {
+      "type": "Box",
+      "props": {
+        "Size": [18, 18],
+        "Color": [0.98, 0.8, 0.08, 1]
+      }
+    },
+    "beaconLook": {
+      "type": "Box",
+      "props": {
+        "Size": [60, 12],
+        "Color": [0.2, 0.83, 0.6, 1]
+      }
+    },
+    "clips": {
+      "type": "AnimationLibrary",
+      "props": {
+        "Animations": [
+          { "res": "turn" }
+        ]
+      }
+    },
+    "turn": {
+      "type": "Animation",
+      "props": {
+        "ResourceName": "turn",
+        "Length": 2,
+        "LoopMode": "Linear",
+        "Tracks": [
+          { "res": "turnTrack" }
+        ]
+      }
+    },
+    "turnTrack": {
+      "type": "ValueTrack",
+      "props": {
+        "Path": "Beacon",
+        "Times": [0, 2],
+        "Property": "RotationDegrees",
+        "Values": [0, 360]
+      }
+    }
+  },
+  "entities": [
+    {
+      "id": "game",
+      "components": {
+        "Score": {
+          "TotalCoins": 3
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "components": {
+        "CameraView2D": {},
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "backdrop",
+      "components": {
+        "DrawOrder": {
+          "Z": -1
+        },
+        "Drawing": {
+          "Picture": { "res": "backdrop" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "top",
+      "components": {
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "lying" }
+        },
+        "Drawing": {
+          "Picture": { "res": "lyingLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [0, -250]
+        }
+      }
+    },
+    {
+      "id": "bottom",
+      "components": {
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "lying" }
+        },
+        "Drawing": {
+          "Picture": { "res": "lyingLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [0, 250]
+        }
+      }
+    },
+    {
+      "id": "left",
+      "components": {
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "standing" }
+        },
+        "Drawing": {
+          "Picture": { "res": "standingLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-440, 0]
+        }
+      }
+    },
+    {
+      "id": "right",
+      "components": {
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "standing" }
+        },
+        "Drawing": {
+          "Picture": { "res": "standingLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [440, 0]
+        }
+      }
+    },
+    {
+      "id": "player",
+      "components": {
+        "Body2D": {
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {
+          "MotionMode": "Floating"
+        },
+        "Collider2D": {
+          "Shape": { "res": "playerShape" }
+        },
+        "Drawing": {
+          "Picture": { "res": "playerLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-300, 100]
+        },
+        "Player": {}
+      }
+    },
+    {
+      "id": "hurtbox",
+      "parent": "player",
+      "components": {
+        "Collider2D": {
+          "Shape": { "res": "hurtShape" }
+        },
+        "Hurtbox": {},
+        "LocalTransform2D": {},
+        "Trigger2D": {}
+      }
+    },
+    {
+      "id": "coin0",
+      "components": {
+        "Collider2D": {
+          "Shape": { "res": "coinShape" }
+        },
+        "Drawing": {
+          "Picture": { "res": "coinLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-120, 100]
+        },
+        "Pickup": {},
+        "Trigger2D": {}
+      }
+    },
+    {
+      "id": "coin1",
+      "components": {
+        "Collider2D": {
+          "Shape": { "res": "coinShape" }
+        },
+        "Drawing": {
+          "Picture": { "res": "coinLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-80, -60]
+        },
+        "Pickup": {},
+        "Trigger2D": {}
+      }
+    },
+    {
+      "id": "coin2",
+      "components": {
+        "Collider2D": {
+          "Shape": { "res": "coinShape" }
+        },
+        "Drawing": {
+          "Picture": { "res": "coinLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-340, -60]
+        },
+        "Pickup": {},
+        "Trigger2D": {}
+      }
+    },
+    {
+      "id": "enemies",
+      "components": {
+        "Countdown": {
+          "WaitTime": 1.5
+        },
+        "EnemySpawner": {
+          "EnemyScene": { "res": "enemy" }
+        }
+      }
+    },
+    {
+      "id": "beacon",
+      "components": {
+        "AnimationTarget": {
+          "Animator": "beacon",
+          "Path": "Beacon"
+        },
+        "Animator": {
+          "Library": { "res": "clips" },
+          "Clip": "turn",
+          "FixedStep": true
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "beaconLook" }
+        },
+        "LocalTransform2D": {
+          "Translation": [0, -150]
+        }
+      }
+    },
+    {
+      "id": "hud",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/UI/hud.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
+    }
+  ]
+}

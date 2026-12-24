@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using MainframeEngine.Cli;
 using MainframeEngine.Cli.Upgrade;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Scene;
 
 namespace MainframeEngine.Tests.Upgrade;
@@ -88,14 +89,29 @@ public sealed class BaselineTests : IDisposable
     {
         var sound = Baseline.Compare(
             Folder("a", Header, """{"tick":5,"event":"sound","name":"coin.wav"}""", Tick(0, 1)),
-            Folder("b", Header, """{"tick":6,"event":"sound","name":"coin.wav"}""", Tick(0, 1)));
+            Folder("b", Header, """{"tick":7,"event":"sound","name":"coin.wav"}""", Tick(0, 1)));
+        var early = Baseline.Compare(
+            Folder("a", Header, """{"tick":5,"event":"sound","name":"coin.wav"}""", Tick(0, 1)),
+            Folder("b", Header, """{"tick":4,"event":"sound","name":"coin.wav"}""", Tick(0, 1)));
         var save = Baseline.Compare(
             Folder("c", Header, """{"tick":5,"event":"save","name":"best"}""", Tick(0, 1)),
             Folder("d", Header, """{"tick":9,"event":"save","name":"best"}""", Tick(0, 1)));
 
         Assert.Contains("FAIL event 1", sound.Failure);
-        Assert.Contains("sound 'coin.wav' at tick 5 -> sound 'coin.wav' at tick 6", sound.Failure);
+        Assert.Contains("sound 'coin.wav' at tick 5 -> sound 'coin.wav' at tick 7", sound.Failure);
+        Assert.Contains("FAIL event 1", early.Failure);
         Assert.Null(save.Failure);
+    }
+
+    [Fact]
+    public void AnEventMayComeOneTickLaterBecauseASystemReadsItAfterTheStep()
+    {
+        var result = Baseline.Compare(
+            Folder("a", Header, """{"tick":5,"event":"sound","name":"coin.wav"}""", Tick(0, 1)),
+            Folder("b", Header, """{"tick":6,"event":"sound","name":"coin.wav"}""", Tick(0, 1)));
+
+        Assert.Null(result.Failure);
+        Assert.Equal(1, result.Events);
     }
 
     [Fact]
@@ -184,6 +200,69 @@ public sealed class BaselineTests : IDisposable
         Assert.Equal(2.5f, first.GetProperty("Clock").GetProperty("WaitTime").GetSingle());
         Assert.Equal(JsonValueKind.Null, first.GetProperty("Later").ValueKind);
         Assert.Equal(5f, lines[3].GetProperty("values").GetProperty("Mover").GetProperty("position")[0].GetSingle());
+    }
+
+    [Fact]
+    public void TheWatchRunFindsTheEntitiesThatStandForTheNodes()
+    {
+        var values = WatchEntities("""
+            { "watch": [
+              { "node": "Arena/Mover", "values": ["position", "rotation", "WaitTime", "Left=Countdown.WaitTime", "Nope"] },
+              { "node": "Enemy1", "entity": "DrawOrder.Z=7", "values": ["position", "Z"] },
+              { "node": "Box", "entity": "box3d", "values": ["position", "rotation"] },
+              { "node": "Later", "entity": "DrawOrder.Z=8", "values": ["position"] } ] }
+            """);
+
+        var mover = values.GetProperty("Arena/Mover");
+        Assert.Equal([3f, 4f], mover.GetProperty("position").EnumerateArray().Select(static n => n.GetSingle()));
+        Assert.Equal(0.5f, mover.GetProperty("rotation").GetSingle(), 1e-5f);
+        Assert.Equal(1f, mover.GetProperty("WaitTime").GetSingle()); // the value of a new one is written too
+        Assert.Equal(1f, mover.GetProperty("Left").GetSingle());
+        Assert.Equal(JsonValueKind.Null, mover.GetProperty("Nope").ValueKind);
+        Assert.Equal([13f, 4f], values.GetProperty("Enemy1").GetProperty("position").EnumerateArray().Select(static n => MathF.Round(n.GetSingle())));
+        Assert.Equal(7, values.GetProperty("Enemy1").GetProperty("Z").GetInt32());
+        Assert.Equal([64f, 1f, 0f], values.GetProperty("Box").GetProperty("position").EnumerateArray().Select(static n => n.GetSingle())); // the cell counts
+        Assert.Equal(4, values.GetProperty("Box").GetProperty("rotation").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, values.GetProperty("Later").ValueKind);
+    }
+
+    [Fact]
+    public void WithoutAListTheWatchRunWritesTheEntitiesThatMove()
+    {
+        var values = WatchEntities(null);
+
+        Assert.Equal("box3d", Assert.Single(values.EnumerateObject()).Name);
+    }
+
+    // The values of one update of a scene with a wall, a box and two things on the canvas.
+    private JsonElement WatchEntities(string? list)
+    {
+        using var world = new World();
+        var mover = world.Spawn(new LocalTransform2D(new Vector2(3, 4), 0.5f), new Countdown(1f));
+        var child = world.Spawn(new LocalTransform2D(Vector2.Transform(new Vector2(10, 0), Matrix3x2.CreateRotation(-0.5f))), new Parent(mover), new DrawOrder(7));
+        var scene = EntityScene.FromWorld(world, new Dictionary<string, Entity>
+        {
+            ["Mover"] = mover,
+            ["child"] = child,
+            ["wall"] = world.Spawn(LocalTransform.Identity, new Body3D(BodyMode.Static)),
+            ["box3d"] = world.Spawn(new LocalTransform(Vector3.UnitY), new WorldCell(1, 0, 0), new Body3D(BodyMode.Kinematic)),
+        });
+        var tree = new SceneTree(new ServerRegistry());
+        tree.ChangeScene(scene);
+        tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 });
+        var output = Path.Combine(_root, "watch.jsonl");
+        string[] arguments = ["--watch-out", output];
+        if (list is not null)
+        {
+            var file = Path.Combine(_root, "watch.json");
+            File.WriteAllText(file, list);
+            arguments = [.. arguments, "--watch", file];
+        }
+
+        using (var run = WatchRun.For(GameHostOptions.Parse(arguments), new ProjectSettings { Name = "T" }, tree, "Test GPU")!)
+            run.Update();
+        tree.Shutdown();
+        return JsonElement.Parse(File.ReadLines(output).Last()).GetProperty("values");
     }
 
     [Fact]
