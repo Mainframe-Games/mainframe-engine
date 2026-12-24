@@ -568,6 +568,7 @@ public sealed partial class SceneTree
             }
 
             _world?.UiPages.Show(this);
+            ShowWorldToServers(); // the navigation maps are synced per frame while nothing steps: paused, or in the editor
             var frameServers = Servers.FrameServers;
             var frameMarkers = Servers.FrameServerMarkers;
             for (var i = 0; i < frameServers.Length; i++)
@@ -716,24 +717,28 @@ public sealed partial class SceneTree
         {
             var fixedServers = Servers.FixedStepServers;
             var fixedMarkers = Servers.FixedStepServerMarkers;
-            if (_world is not null)
-            {
-                if (Servers.Get<PhysicsServer3D>() is { } physics3D)
-                    physics3D.Tree = this;
-                if (Servers.Get<PhysicsServer2D>() is { } physics2D)
-                    physics2D.Tree = this;
-                if (Servers.Get<NavigationServer2D>() is { } navigation2D)
-                    navigation2D.Tree = this;
-                if (Servers.Get<NavigationServer3D>() is { } navigation3D)
-                    navigation3D.Tree = this;
-            }
-
+            ShowWorldToServers();
             for (var i = 0; i < fixedServers.Length; i++)
             {
                 using var serverScope = fixedMarkers[i].Auto(); // "PhysicsServer3D.FixedStep", ...
                 fixedServers[i].FixedStep(delta);
             }
         }
+    }
+
+    // Entities have no moment in which they meet a server, as nodes do.
+    private void ShowWorldToServers()
+    {
+        if (_world is null)
+            return;
+        if (Servers.Get<PhysicsServer3D>() is { } physics3D)
+            physics3D.Tree = this;
+        if (Servers.Get<PhysicsServer2D>() is { } physics2D)
+            physics2D.Tree = this;
+        if (Servers.Get<NavigationServer2D>() is { } navigation2D)
+            navigation2D.Tree = this;
+        if (Servers.Get<NavigationServer3D>() is { } navigation3D)
+            navigation3D.Tree = this;
     }
 
     private void RunProcess(in GameTime gameTime)

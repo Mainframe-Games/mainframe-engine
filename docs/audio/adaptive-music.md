@@ -645,7 +645,7 @@ static void OnBeat(EventReader<MusicEvent> events, ResMut<Hud> hud) { /* Kind is
 - **The component** has what a scene sets: the music, its section, bus and volume, and `Playing`, which is true from the constructor on. The `AudioServer` compares it once a frame with
   what plays, so there is no system to add, and clears `Playing` when the music has ended.
 - **`MusicPlayers`**, a resource, has the `AdaptiveMusicInstance` of each: parameters, sections, stingers, the position and a `Stop` on a beat. It is null until the first frame.
-- The music stops with its entity, holds while the game is paused, and starts anew when `Music` is another one.
+- The music stops with its entity, holds while the game is paused (unless it `PlaysWhilePaused`), and starts anew when `Music` is another one.
 
 ### Threading
 

@@ -1,9 +1,10 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using static MainframeEngine.Tests.Navigation.NavigationPolygonBuilderTests;
 
 namespace MainframeEngine.Tests.Navigation;
 
-/// <summary>G3.9: navigation meshes on the map — regions, shared and near edges, links, costs, layers, the funnel.</summary>
+/// <summary>G3.9: the meshes of entities on the map — areas, shared and near edges, links, costs, layers, the funnel.</summary>
 public sealed class NavigationMeshQueryTests
 {
     internal static NavigationPolygon Mesh(params Vector2[][] outlines)
@@ -14,9 +15,6 @@ public sealed class NavigationMeshQueryTests
         polygon.MakePolygonsFromOutlines();
         return polygon;
     }
-
-    internal static NavigationRegion2D AddRegion(NavigationHarness h, NavigationPolygon polygon, Vector2 position = default, string name = "Region") =>
-        h.Add(new NavigationRegion2D { Name = name, NavigationPolygon = polygon, Position = position });
 
     private static NavigationPath2D Query(NavigationHarness h, Vector2 start, Vector2 target,
         NavigationPathPostprocessing post = NavigationPathPostprocessing.CorridorFunnel, uint layers = 1, bool partial = true)
@@ -37,12 +35,10 @@ public sealed class NavigationMeshQueryTests
     private static NavigationPolygon Room() => Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150));
 
     [Fact]
-    public void RegionsJoinTheMapAtTheNextSync()
+    public void AreasJoinTheMapAtTheNextSync()
     {
         using var h = new NavigationHarness(physics: false);
-        var region = AddRegion(h, Mesh(Box(0, 0, 100, 100)));
-        Assert.Same(h.Map, region.Map);
-        Assert.Same(region, Assert.Single(h.Map.PolygonRegions));
+        var area = h.Area(Mesh(Box(0, 0, 100, 100)));
         Assert.Equal(0, h.Map.PolygonCount); // built at the sync
         var iteration = h.Map.IterationId;
         h.Run(1);
@@ -52,30 +48,28 @@ public sealed class NavigationMeshQueryTests
         iteration = h.Map.IterationId;
         h.Run(2);
         Assert.Equal(iteration, h.Map.IterationId);
-        region.QueueFree();
-        h.Run(2);
+        h.World.Despawn(area);
+        h.Run(1);
         Assert.Equal(0, h.Map.PolygonCount);
-        Assert.Empty(h.Map.PolygonRegions);
     }
 
     [Fact]
     public void AnOpenRoomIsAStraightLine()
     {
         using var h = new NavigationHarness(physics: false);
-        var region = AddRegion(h, Mesh(Box(0, 0, 300, 200)));
+        var area = h.Area(Mesh(Box(0, 0, 300, 200)));
         h.Run(1);
         var path = Query(h, new Vector2(10, 10), new Vector2(290, 190));
         Assert.Equal(GridPathStatus.Found, path.Status);
         AssertPoints(path, new(10, 10), new(290, 190));
-        Assert.Null(path.Region); // not a grid
-        Assert.All(path.Owners.ToArray(), o => Assert.Same(region, o));
+        Assert.All(path.OwnerEntities.ToArray(), o => Assert.Equal(area, o));
     }
 
     [Fact]
     public void TheFunnelTurnsAtTheWallsCorners()
     {
         using var h = new NavigationHarness(physics: false);
-        AddRegion(h, Room());
+        h.Area(Room());
         h.Run(1);
         var path = Query(h, new Vector2(50, 50), new Vector2(250, 50));
         Assert.Equal(GridPathStatus.Found, path.Status);
@@ -89,7 +83,7 @@ public sealed class NavigationMeshQueryTests
     public void EdgeCenteredAndNoneStayOnTheMesh()
     {
         using var h = new NavigationHarness(physics: false);
-        AddRegion(h, Room());
+        h.Area(Room());
         h.Run(1);
         foreach (var post in new[] { NavigationPathPostprocessing.EdgeCentered, NavigationPathPostprocessing.None })
         {
@@ -105,17 +99,17 @@ public sealed class NavigationMeshQueryTests
     }
 
     [Fact]
-    public void RegionsSharingAnEdgeConnect()
+    public void AreasSharingAnEdgeConnect()
     {
         using var h = new NavigationHarness(physics: false);
-        var left = AddRegion(h, Mesh(Box(0, 0, 100, 100)), name: "Left");
-        var right = AddRegion(h, Mesh(Box(0, 0, 100, 100)), new Vector2(100, 0), "Right");
+        var left = h.Area(Mesh(Box(0, 0, 100, 100)));
+        var right = h.Area(Mesh(Box(0, 0, 100, 100)), new Vector2(100, 0));
         h.Run(1);
         var path = Query(h, new Vector2(10, 50), new Vector2(190, 50));
         Assert.Equal(GridPathStatus.Found, path.Status);
         AssertPoints(path, new(10, 50), new(190, 50));
-        Assert.Same(left, path.Owners[0]);
-        Assert.Same(right, path.Owners[^1]);
+        Assert.Equal(left, path.OwnerEntities[0]);
+        Assert.Equal(right, path.OwnerEntities[^1]);
         Assert.Empty(h.Map.Mesh.EdgeConnections); // exact shared edge, no margin connection needed
     }
 
@@ -123,14 +117,14 @@ public sealed class NavigationMeshQueryTests
     public void NearEdgesConnectWithinTheMargin()
     {
         using var h = new NavigationHarness(physics: false);
-        AddRegion(h, Mesh(Box(0, 0, 100, 100)), name: "Left");
-        var right = AddRegion(h, Mesh(Box(0, 0, 100, 100)), new Vector2(100.75f, 20f), "Right");
+        h.Area(Mesh(Box(0, 0, 100, 100)));
+        var right = h.Area(Mesh(Box(0, 0, 100, 100)), new Vector2(100.75f, 20f));
         h.Run(1);
         Assert.Single(h.Map.Mesh.EdgeConnections);
         var path = Query(h, new Vector2(10, 50), new Vector2(190, 50));
         Assert.Equal(GridPathStatus.Found, path.Status);
 
-        right.Position = new Vector2(105f, 20f); // beyond the 1 px margin
+        h.World.Get<LocalTransform2D>(right).Translation = new Vector2(105f, 20f); // beyond the 1 px margin
         h.Run(1);
         Assert.Empty(h.Map.Mesh.EdgeConnections);
         path = Query(h, new Vector2(10, 50), new Vector2(190, 50));
@@ -141,7 +135,7 @@ public sealed class NavigationMeshQueryTests
         h.Run(1);
         Assert.Equal(GridPathStatus.Found, Query(h, new Vector2(10, 50), new Vector2(190, 50)).Status);
 
-        right.UseEdgeConnections = false;
+        h.World.Get<WalkableArea2D>(right).ConnectsEdges = false;
         h.Run(1);
         Assert.Equal(GridPathStatus.Partial, Query(h, new Vector2(10, 50), new Vector2(190, 50)).Status);
     }
@@ -150,31 +144,31 @@ public sealed class NavigationMeshQueryTests
     public void LinksJoinIslandsOneWayOrBoth()
     {
         using var h = new NavigationHarness(physics: false);
-        AddRegion(h, Mesh(Box(0, 0, 100, 100), Box(200, 0, 300, 100)));
-        var link = h.Add(new NavigationLink2D { Name = "Jump", Position = new Vector2(90, 50), StartPosition = Vector2.Zero, EndPosition = new Vector2(120, 0) });
+        h.Area(Mesh(Box(0, 0, 100, 100), Box(200, 0, 300, 100)));
+        var link = h.World.Spawn(new LocalTransform2D(new Vector2(90, 50)), new PathLink2D(Vector2.Zero, new Vector2(120, 0)));
         h.Run(1);
-        Assert.True(link.IsConnected());
+        Assert.True(h.Map.IsLinkConnected(link));
         var path = Query(h, new Vector2(10, 50), new Vector2(290, 50));
         Assert.Equal(GridPathStatus.Found, path.Status);
         AssertPoints(path, new(10, 50), new(90, 50), new(210, 50), new(290, 50));
-        Assert.Same(link, path.Owners[1]);
-        Assert.Same(link, path.Owners[2]);
+        Assert.Equal(link, path.OwnerEntities[1]);
+        Assert.Equal(link, path.OwnerEntities[2]);
 
         Assert.Equal(GridPathStatus.Found, Query(h, new Vector2(290, 50), new Vector2(10, 50)).Status);
-        link.Bidirectional = false;
+        h.World.Get<PathLink2D>(link).Bidirectional = false;
         h.Run(1);
         Assert.Equal(GridPathStatus.Found, Query(h, new Vector2(10, 50), new Vector2(290, 50)).Status);
         Assert.Equal(GridPathStatus.Partial, Query(h, new Vector2(290, 50), new Vector2(10, 50)).Status);
 
-        link.Enabled = false;
+        h.World.Get<PathLink2D>(link).Enabled = false;
         h.Run(1);
-        Assert.False(link.IsConnected());
+        Assert.False(h.Map.IsLinkConnected(link));
         Assert.Equal(GridPathStatus.Partial, Query(h, new Vector2(10, 50), new Vector2(290, 50)).Status);
 
-        link.Enabled = true;
-        link.EndPosition = new Vector2(70, 0); // 40 px short of the island: beyond the 4 px radius
+        h.World.Get<PathLink2D>(link).Enabled = true;
+        h.World.Get<PathLink2D>(link).End = new Vector2(70, 0); // 40 px short of the island: beyond the 4 px radius
         h.Run(1);
-        Assert.False(link.IsConnected());
+        Assert.False(h.Map.IsLinkConnected(link));
     }
 
     [Fact]
@@ -182,9 +176,9 @@ public sealed class NavigationMeshQueryTests
     {
         using var h = new NavigationHarness(physics: false);
         // Two rooms with walls, joined by a link from the first room's right edge to the second's left edge.
-        AddRegion(h, Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)));
-        AddRegion(h, Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)), new Vector2(400, 0), "Second");
-        h.Add(new NavigationLink2D { Name = "Link", StartPosition = new Vector2(298, 50), EndPosition = new Vector2(402, 50) });
+        h.Area(Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)));
+        h.Area(Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)), new Vector2(400, 0));
+        h.World.Spawn(LocalTransform2D.Identity, new PathLink2D(new Vector2(298, 50), new Vector2(402, 50)));
         h.Run(1);
         var path = Query(h, new Vector2(50, 50), new Vector2(650, 50));
         Assert.Equal(GridPathStatus.Found, path.Status);
@@ -196,33 +190,33 @@ public sealed class NavigationMeshQueryTests
     {
         using var h = new NavigationHarness(physics: false);
         // Start and goal rooms joined by a short middle corridor (y 0–100) and a long detour (y 200–300 via side columns).
-        AddRegion(h, Mesh(Box(0, 0, 100, 300)), name: "West");
-        AddRegion(h, Mesh(Box(300, 0, 400, 300)), name: "East");
-        var middle = AddRegion(h, Mesh(Box(100, 0, 300, 100)), name: "Middle");
-        AddRegion(h, Mesh(Box(100, 200, 300, 300)), name: "South");
+        h.Area(Mesh(Box(0, 0, 100, 300)));
+        h.Area(Mesh(Box(300, 0, 400, 300)));
+        var middle = h.Area(Mesh(Box(100, 0, 300, 100)));
+        h.Area(Mesh(Box(100, 200, 300, 300)));
         h.Run(1);
         var path = Query(h, new Vector2(50, 50), new Vector2(350, 50));
         Assert.DoesNotContain(path.Points.ToArray(), p => p.Y > 150f);
 
-        middle.TravelCost = 10f;
+        h.World.Get<WalkableArea2D>(middle).TravelCost = 10f;
         h.Run(1);
         path = Query(h, new Vector2(50, 50), new Vector2(350, 50));
         Assert.Contains(path.Points.ToArray(), p => p.Y >= 200f);
 
-        middle.TravelCost = 1f;
-        middle.EnterCost = 1000f;
+        h.World.Get<WalkableArea2D>(middle).TravelCost = 1f;
+        h.World.Get<WalkableArea2D>(middle).EnterCost = 1000f;
         h.Run(1);
         path = Query(h, new Vector2(50, 50), new Vector2(350, 50));
         Assert.Contains(path.Points.ToArray(), p => p.Y >= 200f);
     }
 
     [Fact]
-    public void LayersFilterRegionsAndLinks()
+    public void LayersFilterAreas()
     {
         using var h = new NavigationHarness(physics: false);
-        AddRegion(h, Mesh(Box(0, 0, 100, 100)), name: "A");
-        var b = AddRegion(h, Mesh(Box(0, 0, 100, 100)), new Vector2(100, 0), "B");
-        b.NavigationLayers = 2;
+        h.Area(Mesh(Box(0, 0, 100, 100)));
+        var b = h.Area(Mesh(Box(0, 0, 100, 100)), new Vector2(100, 0));
+        h.World.Get<WalkableArea2D>(b).Layers = 2;
         h.Run(1);
         Assert.Equal(GridPathStatus.Partial, Query(h, new Vector2(10, 50), new Vector2(190, 50)).Status);
         Assert.Equal(GridPathStatus.Found, Query(h, new Vector2(10, 50), new Vector2(190, 50), layers: 3).Status);
@@ -233,7 +227,7 @@ public sealed class NavigationMeshQueryTests
     public void OffMeshPointsSnapAndUnreachableTargetsArePartial()
     {
         using var h = new NavigationHarness(physics: false);
-        AddRegion(h, Mesh(Box(0, 0, 100, 100), Box(200, 0, 300, 100)));
+        h.Area(Mesh(Box(0, 0, 100, 100), Box(200, 0, 300, 100)));
         h.Run(1);
         var path = Query(h, new Vector2(-50, 50), new Vector2(50, 150));
         Assert.Equal(GridPathStatus.Partial, path.Status); // the target is off the mesh
@@ -250,13 +244,11 @@ public sealed class NavigationMeshQueryTests
     }
 
     [Fact]
-    public void RotatedAndScaledRegionsPlaceTheirPolygons()
+    public void RotatedAndScaledAreasPlaceTheirPolygons()
     {
         using var h = new NavigationHarness(physics: false);
-        var region = AddRegion(h, Room());
-        region.Position = new Vector2(500, 100);
-        region.Rotation = MathF.PI / 2f; // local +x → global +y
-        region.Scale = new Vector2(2f, 2f);
+        var area = h.Area(Room());
+        h.World.Get<LocalTransform2D>(area) = new LocalTransform2D(new Vector2(500, 100), MathF.PI / 2f, new Vector2(2f)); // local +x → global +y
         h.Run(1);
         static Vector2 G(Vector2 local) => new(500 - local.Y * 2f, 100 + local.X * 2f);
         var path = Query(h, G(new Vector2(50, 50)), G(new Vector2(250, 50)));
@@ -268,16 +260,17 @@ public sealed class NavigationMeshQueryTests
     public void ChangesRebuildTheMeshAtTheNextSync()
     {
         using var h = new NavigationHarness(physics: false);
-        var region = AddRegion(h, Mesh(Box(0, 0, 100, 100)));
+        var mesh = Mesh(Box(0, 0, 100, 100));
+        var area = h.Area(mesh);
         h.Run(1);
         var iteration = h.Map.IterationId;
-        region.NavigationPolygon!.SetMesh([new(0, 0), new(200, 0), new(200, 100), new(0, 100)], [[0, 1, 2, 3]]);
+        mesh.SetMesh([new(0, 0), new(200, 0), new(200, 100), new(0, 100)], [[0, 1, 2, 3]]);
         Assert.Equal(iteration, h.Map.IterationId);
         h.Run(1);
         Assert.True(h.Map.IterationId > iteration);
         Assert.Equal(GridPathStatus.Found, Query(h, new Vector2(10, 50), new Vector2(190, 50)).Status);
 
-        region.Enabled = false;
+        h.World.Get<WalkableArea2D>(area).Enabled = false;
         h.Run(1);
         Assert.Equal(0, h.Map.PolygonCount);
         Assert.Equal(GridPathStatus.InvalidPoint, Query(h, new Vector2(10, 50), new Vector2(190, 50)).Status);
@@ -287,16 +280,14 @@ public sealed class NavigationMeshQueryTests
     public void GridsWinWhereTheyContainTheStart()
     {
         using var h = new NavigationHarness(physics: false);
-        AddRegion(h, Mesh(Box(0, 0, 400, 400)));
-        var grid = h.AddGrid(4, 4);
-        grid.Source = NavigationGridSource.Manual;
+        var area = h.Area(Mesh(Box(0, 0, 400, 400)));
+        var grid = h.Cells(4, 4, 32f, out _);
         h.Run(1);
         var onGrid = Query(h, new Vector2(16, 16), new Vector2(100, 16));
-        Assert.Same(grid, onGrid.Region);
-        Assert.Same(grid, onGrid.Owners[0]);
+        Assert.Equal(grid, onGrid.OwnerEntities[0]);
+        Assert.NotEqual(0, onGrid.Cells.Length);
         var onMesh = Query(h, new Vector2(300, 300), new Vector2(350, 350));
-        Assert.Null(onMesh.Region);
-        Assert.IsType<NavigationRegion2D>(onMesh.Owners[0]);
+        Assert.Equal(area, onMesh.OwnerEntities[0]);
     }
 
     [Fact]
@@ -306,7 +297,7 @@ public sealed class NavigationMeshQueryTests
         var polygon = new NavigationPolygon();
         polygon.SetMesh([new(0, 0), new(100, 0), new(100, 100), new(0, 100), new(200, 0), new(200, 100)],
             [[3, 2, 1, 0], [1, 4, 5, 2], [0, 1, 99], [0, 1]]);
-        AddRegion(h, polygon);
+        h.Area(polygon);
         h.Run(1);
         Assert.Equal(2, h.Map.PolygonCount);
         Assert.Equal(GridPathStatus.Found, Query(h, new Vector2(10, 50), new Vector2(190, 50)).Status);
@@ -320,7 +311,7 @@ public sealed class NavigationMeshQueryTests
         for (var y = 0; y < 6; y++)
             for (var x = 0; x < 6; x++)
                 holes.Add(Box(60 + x * 150 + y * 7, 60 + y * 150, 120 + x * 150, 140 + y * 150 - x * 5));
-        AddRegion(h, Mesh([.. holes]));
+        h.Area(Mesh([.. holes]));
         h.Run(1);
         var a = Query(h, new Vector2(20, 20), new Vector2(980, 970));
         var b = Query(h, new Vector2(20, 20), new Vector2(980, 970));
