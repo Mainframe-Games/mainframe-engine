@@ -79,8 +79,9 @@ int Jobs.ThreadSlots { get; }        // WorkerCount + 1
 - **Bodies are cached by the caller.** A capturing lambda allocates when it is made: keep the delegate, or the
   `IJobChunk` object, in a field. The scheduler stores the reference and allocates nothing.
 - **Chunks, not items.** The caller picks the chunk size. A chunk is what a thread claims with one
-  `Interlocked.Increment`, so size chunks so that one is worth it (thousands of items, not one). Waking a worker costs
-  tens of microseconds; a job of a few microseconds is cheaper on the calling thread.
+  `Interlocked.Increment`, so size chunks so that one is worth it (thousands of items, not one). A worker that sleeps starts about
+  5 µs after the job is scheduled on an M5, one that has just worked sooner; a job of 10 µs or less is cheaper on the
+  calling thread.
 - **Dependencies.** One `dependsOn` per job: no chunk of the job starts until the dependency has finished. Chains cover
   the Crowd (tiers → steering → flow following). Zero chunks returns `dependsOn` itself.
 - **Fan-in.** To wait on several jobs, pass `JobHandle.Combine(a, b, c)` as `dependsOn` (or complete it). The combined
@@ -123,15 +124,19 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - A table of job slots guarded by one lock; it doubles when full (warm-up only). A finished job's slot is reused under
   a new generation, so an old handle reads as completed. Claiming a chunk is lock-free.
 - Workers are dedicated background threads, not the .NET thread pool (on Windows its queue allocates 4 KiB segments,
-  [ADR 0262](../../memory/decisions/0262-navigation-async-queries.md)). They start on the first schedule, sleep on the
-  lock's monitor between jobs and live for the process; a worker takes the oldest job whose dependency has finished and
+  [ADR 0262](../../memory/decisions/0262-navigation-async-queries.md)). They start on the first schedule, sleep on an
+  event of their own between jobs and live for the process; a worker takes the oldest job whose dependency has finished and
   that has chunks left, frame lane first.
-- A worker starts warm: it runs the chunk path once and waits on the monitor once (a thread's first `Monitor.Wait`
-  allocates), then reports its allocations from that point on, so neither a job that reaches a worker for the first time
-  nor a thread the OS starts late shows start-up bytes in a gated frame. Two more first blocks allocate, and came in
+- **Waking** ([ADR 0405](../../memory/decisions/0405-workers-wake-each-other.md)): `Schedule` wakes one worker, and none when one is already looking for
+  a job. A worker that takes a job while there is more to do wakes up to two others before it starts, so a large job has all of them within
+  microseconds and a small one is over before most are up. A thread without a job, or one that waits in `Complete`,
+  looks for news for 50 µs before it sleeps; none spins when there are as many workers as processors.
+- A worker starts warm: it runs the chunk path once, enters the lock and waits on its event (first waits allocate),
+  then reports its allocations from that point on, so neither a job that reaches a worker for the first time nor a
+  thread the OS starts late shows start-up bytes in a gated frame. Two more first blocks allocate, and came in
   whichever gated frame was slow (the render gates' 120 B flake): a completing thread's first `Monitor.Wait` (its
-  waiter), so it waits once at its first `Complete`; and the lock's first blocked entry (its wait event, 120 B), so the
-  first worker start holds the lock until the new worker blocks on it. The active list is searched without
+  waiter), so it waits once at its first `Complete`; and the lock's first blocked entry (its wait event, 120 B), so
+  the first worker start holds the lock until the new worker blocks on it. The active list is searched without
   `Array.IndexOf`, whose first call creates `EqualityComparer<T>.Default`.
 - A job is finished once every chunk was claimed and no thread is still inside it, so `Complete` never returns while a
   worker is still writing.
@@ -201,14 +206,23 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
 
 ## Measured
 
-On an M5 with 10 cores (2026-12-23), against the targets of #439:
+On an M5 with 10 cores (2026-12-24), against the targets of #439:
 
 | | Measured | Target |
 |---|---|---|
 | Replay of a graph of 40 empty nodes, all workers | 4.1 µs, 0 B | at most 30 µs |
-| A loop that only computes, all workers against one thread | 555 µs against 3,410 µs: 6.1× | at least 5× |
+| A loop that only computes, all workers against one thread | 515 µs against 3,220 µs: 6.3× | at least 5× |
 
-A loop limited by memory gains less: 1M floats go from 245 µs to 108 µs, 2.3×.
+A loop limited by memory gains less: 1M floats go from 245 µs to 61 µs, 4×.
+
+How long a job has to be before nine workers pay off, as its time on one thread and with the workers, when jobs come 30 µs apart:
+
+| One thread | With 9 workers | |
+|---|---|---|
+| 7 µs | 7 µs | the same |
+| 16 µs | 7 µs | 2.2× |
+| 44 µs | 13 µs | 3.3× |
+| 90 µs | 23 µs | 4× |
 
 ## Changes from the proposal
 

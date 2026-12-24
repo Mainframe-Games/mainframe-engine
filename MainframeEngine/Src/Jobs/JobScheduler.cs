@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 
 namespace MainframeEngine;
@@ -32,6 +33,11 @@ internal sealed class JobScheduler : IDisposable
 {
     public const int MaxWorkers = 32;
 
+    // How long a thread without a job looks for one before it sleeps: about what waking it costs.
+    private const int SpinMicroseconds = 50;
+    private const int SpinsPerLook = 64; // more often, and the lookers slow the threads that schedule and finish jobs
+    private static readonly long s_spinTicks = Stopwatch.Frequency * SpinMicroseconds / 1_000_000;
+
     /// <summary>One worker fewer than the processors (the caller is one), 0 to <see cref="MaxWorkers"/>.</summary>
     public static int DefaultWorkerCount => Math.Clamp(Environment.ProcessorCount - 1, 0, MaxWorkers);
 
@@ -39,6 +45,12 @@ internal sealed class JobScheduler : IDisposable
     [ThreadStatic] private static bool t_waitedBefore; // this thread's first Monitor.Wait (it allocates) is behind it
 
     private readonly object _lock = new();
+    private readonly AutoResetEvent?[] _beds = new AutoResetEvent?[MaxWorkers + 1]; // what each worker sleeps on, by worker index
+    private readonly int[] _asleep = new int[MaxWorkers]; // the sleeping workers, the last to lie down on top (its caches are the warmest)
+    private int _asleepCount;
+    private int _lookingCount; // workers awake without a job: they see new work by themselves
+    private int _waiterCount; // completers waiting on _lock's monitor
+    private volatile int _news; // changes, under the lock, whenever a job may have become ready or has finished
     private bool _lockWarm; // a thread has blocked entering _lock: its wait event (it allocates) exists
     private readonly string _threadName;
     private Job[] _slots = [];
@@ -77,7 +89,7 @@ internal sealed class JobScheduler : IDisposable
                 _workerCount = value;
                 if (_started)
                     StartWorkersLocked();
-                Monitor.PulseAll(_lock); // workers numbered past the count stop
+                WakeAllLocked(); // workers numbered past the count stop
             }
         }
     }
@@ -134,15 +146,19 @@ internal sealed class JobScheduler : IDisposable
             return dependsOn; // nothing to run: done when its dependency is
 
         JobMarkers.Scheduled.Add(1);
+        JobHandle handle;
+        AutoResetEvent? bed;
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var job = BeginLocked(chunks, body, chunk, marker, lane);
             DependOnLocked(job, dependsOn);
-            var handle = StartLocked(job);
-            WakeLocked();
-            return handle;
+            handle = StartLocked(job);
+            bed = AnnounceLocked();
         }
+
+        bed?.Set();
+        return handle;
     }
 
     /// <summary>
@@ -191,6 +207,8 @@ internal sealed class JobScheduler : IDisposable
             return dependsOn;
 
         JobMarkers.Scheduled.Add(nodes.Length);
+        JobHandle handle;
+        AutoResetEvent? bed;
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -208,10 +226,12 @@ internal sealed class JobScheduler : IDisposable
                     DependOnLocked(all, handles[i]); // the others are behind a last one
             }
 
-            var handle = StartLocked(all);
-            WakeLocked();
-            return handle;
+            handle = StartLocked(all);
+            bed = AnnounceLocked();
         }
+
+        bed?.Set();
+        return handle;
     }
 
     private void ThrowIfForeign(JobHandle handle)
@@ -304,7 +324,8 @@ internal sealed class JobScheduler : IDisposable
         return handle;
     }
 
-    private void WakeLocked()
+    // New jobs are in the table. Returns the bed of a worker to wake once the lock is free.
+    private AutoResetEvent? AnnounceLocked()
     {
         if (!_started)
         {
@@ -312,7 +333,49 @@ internal sealed class JobScheduler : IDisposable
             StartWorkersLocked();
         }
 
-        Monitor.PulseAll(_lock);
+        return NewsLocked();
+    }
+
+    // A job may have become ready, or has finished: whoever looks sees it, waiting completers look again, and one sleeping worker is woken when none is
+    // looking. That one wakes the next ones (WorkerEntry), so whoever schedules pays for one at most, and a small job is over before the others are up.
+    private AutoResetEvent? NewsLocked()
+    {
+        _news++;
+        if (_waiterCount > 0)
+            Monitor.PulseAll(_lock);
+        return _lookingCount == 0 && _asleepCount > 0 && ReadyLocked() is not null ? RouseLocked() : null;
+    }
+
+    // Takes a worker off the sleeping ones; it counts as looking from now on. Null when none sleeps.
+    private AutoResetEvent? RouseLocked()
+    {
+        if (_asleepCount == 0)
+            return null;
+        _lookingCount++;
+        return _beds[_asleep[--_asleepCount]];
+    }
+
+    private void WakeAllLocked()
+    {
+        _news++;
+        while (RouseLocked() is { } bed)
+            bed.Set();
+    }
+
+    // Looks for news without the lock, for as long as waking a thread takes. False when there were none.
+    private bool SpinForNews(int seen)
+    {
+        if (_workerCount >= Environment.ProcessorCount)
+            return false; // a spinning thread would keep a working one off its core
+        var start = Stopwatch.GetTimestamp();
+        do
+        {
+            if (_news != seen)
+                return true;
+            Thread.SpinWait(SpinsPerLook);
+        }
+        while (Stopwatch.GetTimestamp() - start < s_spinTicks);
+        return false;
     }
 
     public bool IsCompleted(JobHandle handle)
@@ -382,7 +445,7 @@ internal sealed class JobScheduler : IDisposable
         lock (_lock)
         {
             _disposed = true;
-            Monitor.PulseAll(_lock);
+            WakeAllLocked();
         }
     }
 
@@ -403,6 +466,7 @@ internal sealed class JobScheduler : IDisposable
         ThrowIfInsideJob();
         using var scope = JobMarkers.Wait.Auto();
         var helping = false;
+        var spun = false; // without news
         lock (_lock)
         {
             // A thread's first Monitor.Wait allocates its waiter (the gates' 120 B flake). A caller blocks only when a
@@ -422,12 +486,34 @@ internal sealed class JobScheduler : IDisposable
                     var ready = helping ? ReadyInTreeLocked(job, ++_visit) : null;
                     if (ready is null)
                     {
+                        // Most often a worker is at the last chunk: a sleep would last longer than that takes.
+                        var seen = _news;
+                        if (!spun)
+                        {
+                            Monitor.Exit(_lock);
+                            try
+                            {
+                                spun = !SpinForNews(seen);
+                            }
+                            finally
+                            {
+                                Monitor.Enter(_lock);
+                            }
+
+                            if (seen != _news)
+                                continue;
+                        }
+
+                        _waiterCount++;
                         Monitor.Wait(_lock);
+                        _waiterCount--;
+                        spun = false;
                         continue;
                     }
 
                     ready.Users++;
                     Monitor.Exit(_lock);
+                    AutoResetEvent? bed = null;
                     try
                     {
                         RunChunks(ready, 0);
@@ -435,8 +521,11 @@ internal sealed class JobScheduler : IDisposable
                     finally
                     {
                         Monitor.Enter(_lock);
-                        LeaveLocked(ready);
+                        bed = LeaveLocked(ready);
                     }
+
+                    if (bed is not null)
+                        bed.Set();
                 }
             }
             finally
@@ -444,7 +533,9 @@ internal sealed class JobScheduler : IDisposable
                 if (helping)
                 {
                     _helperBusy = false;
-                    Monitor.PulseAll(_lock); // another completer may help now
+                    _news++; // another completer may help now
+                    if (_waiterCount > 0)
+                        Monitor.PulseAll(_lock);
                 }
             }
         }
@@ -469,6 +560,21 @@ internal sealed class JobScheduler : IDisposable
         }
 
         return !waiting && Volatile.Read(ref job.Next) < job.Chunks ? job : null;
+    }
+
+    // Whether there is more to do than the one chunk of `job` that the calling thread is about to take.
+    private bool MoreThanLocked(Job job)
+    {
+        if (Volatile.Read(ref job.Next) + 1 < job.Chunks)
+            return true;
+        for (var i = 0; i < _activeCount; i++)
+        {
+            var other = _active[i];
+            if (other != job && Volatile.Read(ref other.Next) < other.Chunks && DependenciesDoneLocked(other))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool DependenciesDoneLocked(Job job)
@@ -548,14 +654,14 @@ internal sealed class JobScheduler : IDisposable
             return ReadyLocked() is { Lane: JobLane.Frame };
     }
 
-    private void LeaveLocked(Job job)
+    // Returns the bed of a worker to wake, as NewsLocked does.
+    private AutoResetEvent? LeaveLocked(Job job)
     {
         job.Users--;
-        if (job.Users == 0 && !job.Done && job.Next >= job.Chunks)
-            FinishLocked(job);
+        return job.Users == 0 && !job.Done && job.Next >= job.Chunks ? FinishLocked(job) : null;
     }
 
-    private void FinishLocked(Job job)
+    private AutoResetEvent? FinishLocked(Job job)
     {
         MarkDoneLocked(job);
         RemoveActiveLocked(job);
@@ -564,7 +670,7 @@ internal sealed class JobScheduler : IDisposable
         else
             ReleaseLocked(job);
         SettleLocked();
-        Monitor.PulseAll(_lock);
+        return NewsLocked();
     }
 
     private static void MarkDoneLocked(Job job)
@@ -664,6 +770,7 @@ internal sealed class JobScheduler : IDisposable
             if (_alive[index])
                 continue;
             _alive[index] = true;
+            _beds[index] ??= new AutoResetEvent(false);
             var thread = new Thread(WorkerEntry) { IsBackground = true, Name = $"{_threadName} {index}" };
             thread.Start(index);
             if (!_lockWarm)
@@ -691,30 +798,31 @@ internal sealed class JobScheduler : IDisposable
     {
         var index = (int)state!;
         Profiler.SetThreadName($"{_threadName} {index}");
-        // The start-up bytes (the name), a first run of the chunk path (thread statics) and a thread's first Monitor.Wait (it
-        // allocates) count from now, not in whichever gated window this worker first gets a job: jobs scheduled now and then
-        // (texture streaming's reads) reach some workers long after the others.
+        // The start-up bytes (the name), a first run of the chunk path (thread statics), a thread's first wait and the lock's
+        // first blocked entry (both allocate; StartWorkersLocked holds the lock for it) count from now, not in whichever gated
+        // window this worker first gets a job: jobs scheduled now and then (texture streaming's reads) reach some workers long
+        // after the others.
         // Reported relative to the end of that start-up, so a thread the OS starts late, inside a gated window, adds nothing
         // there either; a restarted worker (WorkerCount raised again) continues its index's total.
         RunChunks(new Job(-1, 0) { Chunk = s_warmUp, Chunks = 1 }, index);
+        var bed = _beds[index]!;
         lock (_lock)
-            Monitor.Wait(_lock, 0);
+            bed.WaitOne(0);
         var baseline = GC.GetAllocatedBytesForCurrentThread() - Volatile.Read(ref _workerAllocated[index]);
-        lock (_lock)
+        Monitor.Enter(_lock);
+        _lookingCount++;
+        while (!_disposed && index <= _workerCount)
         {
-            while (true)
+            if (ReadyLocked() is { } job)
             {
-                Job? job = null;
-                while (!_disposed && index <= _workerCount && (job = ReadyLocked()) is null)
-                    Monitor.Wait(_lock);
-                if (_disposed || index > _workerCount)
-                {
-                    _alive[index] = false;
-                    break;
-                }
-
-                job!.Users++;
+                _lookingCount--;
+                job.Users++;
+                AutoResetEvent? first = null, second = null;
+                if (_lookingCount == 0 && MoreThanLocked(job))
+                    (first, second) = (RouseLocked(), RouseLocked());
                 Monitor.Exit(_lock);
+                first?.Set();
+                second?.Set();
                 try
                 {
                     RunChunks(job, index);
@@ -723,11 +831,29 @@ internal sealed class JobScheduler : IDisposable
                 {
                     Volatile.Write(ref _workerAllocated[index], GC.GetAllocatedBytesForCurrentThread() - baseline);
                     Monitor.Enter(_lock);
+                    _lookingCount++; // before the job ends: this worker takes what waited for it
                     LeaveLocked(job);
                 }
+
+                continue;
             }
+
+            var seen = _news;
+            Monitor.Exit(_lock);
+            var news = SpinForNews(seen);
+            Monitor.Enter(_lock);
+            if (news || _news != seen)
+                continue;
+            _asleep[_asleepCount++] = index;
+            _lookingCount--;
+            Monitor.Exit(_lock);
+            bed.WaitOne(); // whoever takes it off the list counts it as looking
+            Monitor.Enter(_lock);
         }
 
+        _lookingCount--;
+        _alive[index] = false;
+        Monitor.Exit(_lock);
         Profiler.SetThreadName(null);
     }
 
