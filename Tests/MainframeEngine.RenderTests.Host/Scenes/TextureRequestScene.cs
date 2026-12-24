@@ -93,7 +93,7 @@ public sealed class TextureRequestScene(HostOptions host) : RenderTestGame(host)
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-        if (gameTime.FrameCount != 5)
+        if (gameTime.FrameCount != 8) // culled on the GPU, the first requests are a few frames late
             return;
         var render = Servers.Render!;
         var meshes = render.Meshes!;

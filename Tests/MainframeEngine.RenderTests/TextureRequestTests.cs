@@ -14,7 +14,7 @@ public class TextureRequestTests
     [Fact]
     public void RequestsFollowDensityDistanceAndPaintedLayers()
     {
-        var result = HostRunner.Run("texture-requests", Output("texture-requests"), "--frames", "8", "--hidden");
+        var result = HostRunner.Run("texture-requests", Output("texture-requests"), "--frames", "10", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
         Gates.AssertValidationClean(result);

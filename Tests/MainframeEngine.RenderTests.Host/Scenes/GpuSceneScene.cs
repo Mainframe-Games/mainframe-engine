@@ -12,7 +12,8 @@ using Color = System.Drawing.Color;
 /// materials, culled on the GPU. Every few frames the camera and hundreds of entities change, some come and some go; when that has settled
 /// the scene reads back what the GPU draws and compares it with the instances the CPU's culling lists for the same view, bucket by bucket, and in every other round the same for each
 /// shadow pass: cascades (two of them coarse), a spot light's and the six faces of a point light's.
-/// With <c>--alloc</c> fifty of them move up and down every frame, and nothing is read back.
+/// With <c>--alloc</c> fifty of them move up and down every frame, and nothing is read back; with <c>--profile</c> besides, the camera looks down on all of
+/// them, to time the culling (docs/rendering/gpu-scene.md#tests).
 /// </summary>
 public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
 {
@@ -66,6 +67,14 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
         ];
         World.SetResource(new SceneEnvironment { AmbientEnergy = 0.5f });
         _camera = World.Spawn(new LocalTransform(new Vector3(0f, 3f, 0f)), new CameraView { Fov = 60f, Far = _size });
+        if (_steady && Host.Profile)
+        {
+            World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(0f, _size, 0f), Quaternion.CreateFromYawPitchRoll(0f, -MathF.PI / 2f, 0f));
+            World.Get<CameraView>(_camera).Far = _size * 2f;
+            Servers.Render.ShadowsEnabled = !Host.NoShadows;
+            _materials = _materials[..3]; // blended ones are the CPU's
+        }
+
         World.Spawn(new LocalTransform(new Vector3(0f, 10f, 0f), Quaternion.CreateFromYawPitchRoll(0.5f, -1f, 0f)), new DirectionalLightSource { ShadowCoarseCascades = 2 });
         World.Spawn(new LocalTransform(new Vector3(0f, 8f, 0f), Quaternion.CreateFromYawPitchRoll(0f, -1.2f, 0f)), new SpotLightSource { Range = 25f, Shadow = new LightShadow { Casts = true } });
         World.Spawn(new LocalTransform(new Vector3(6f, 5f, -6f)), new OmniLightSource { Range = 12f, Shadow = new LightShadow { Casts = true } });

@@ -38,13 +38,18 @@ flowchart LR
   the three compute passes culls them all. They follow the rules for [caster levels](shadow-system.md) and pick the main view's levels of detail, as on the CPU.
 - **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`.
 
+## Texture streaming
+
+[Texture requests](texture-streaming.md) need the distance of the nearest visible instance of each set. `SceneCull` keeps the least one per set (`GpuSetDistances`),
+with the instance's scale and the camera's lookahead in it, and the CPU reads it back about three frames later. A texture therefore asks for
+the same level as with the CPU's culling, a few frames later. Nothing is measured while there are no requests.
+
 ## What the CPU still draws
 
 - Instances that fade, face the camera, have a game's own range test or are asked every frame (skinned meshes, sprites, multimeshes).
 - Blended materials, which sort by depth. The GPU culls their shadows.
 - The shadows of instances whose range has a margin to fade in.
 - Sub-viewports and [offscreen views](camera-and-environment-of-entities.md#views-into-a-texture).
-- Everything, while [textures stream](texture-streaming.md): the streamer asks how near each instance is.
 - Everything, on a device without `drawIndirectFirstInstance` or with fewer than 11 storage buffers per shader stage, and in a view that may show
   more instances than one buffer holds (1.5 million where buffers end at 128 MB, as on lavapipe).
 
@@ -64,8 +69,9 @@ RENDER_GPU_CULLING=1 just test-render-filter Lod
 ```
 
 A few scenes check the CPU's draw lists themselves and fail then. `GpuSceneTests` (render tests) reads back what the GPU draws in a scene of 20,000
-entities that change, compares it with the CPU's culling for the view and every shadow pass, compares whole scenes, and checks that frames allocate nothing.
-`gpu-scene --count 1000000` runs the comparison with a million.
+entities that change, compares it with the CPU's culling for the view and every shadow pass, compares whole scenes, runs the texture streaming scenes, and checks that frames allocate nothing.
+`gpu-scene --count 1000000` runs the comparison with a million, and with `--alloc 60:240 --profile --no-shadows` it prints the GPU time of `Culling`
+with all of them in view.
 
 ## Key files
 
@@ -73,5 +79,6 @@ entities that change, compares it with the CPU's culling for the view and every 
 |---|---|
 | `Src/Rendering/Meshes/GpuScene.cs` | The tables, their places and uploads |
 | `Src/Rendering/Meshes/GpuCull.cs` | The buckets, buffers and compute passes of a view, or of a frame's shadow passes |
+| `Src/Rendering/Meshes/GpuSetDistances.cs` | How near each set's instances are, read back for texture requests |
 | `Src/Rendering/Meshes/MeshRenderer.GpuScene.cs` | When a view and its shadow passes use it, and their draws |
 | `Assets/Shaders/Mesh/Scene*.vk.comp.slang`, `include/gpu_scene.slang` | The kernels |
