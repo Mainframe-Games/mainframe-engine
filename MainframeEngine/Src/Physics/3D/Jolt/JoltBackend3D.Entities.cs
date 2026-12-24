@@ -131,10 +131,10 @@ internal sealed partial class JoltBackend3D
         _world.WakeNeighbours(_bodies[slot]);
     }
 
-    public void SetFilter(int slot, uint layer, uint mask)
+    public void SetFilter(int slot, uint layer, uint mask, uint group)
     {
         _world.WakeNeighbours(_bodies[slot]);
-        _world.SetFilter(_bodies[slot], layer, mask, 0);
+        _world.SetFilter(_bodies[slot], layer, mask, group);
         _states[slot].Layer = layer;
     }
 
@@ -166,12 +166,27 @@ internal sealed partial class JoltBackend3D
         AngularDamping = Damping(body.AngularDamping, delta),
         GravityFactor = body.GravityScale,
         LockedAxes = body.LockedAxes,
+        Group = body.Group,
     };
 
     private JoltBodyFlags FlagsOf(in Body3D body) =>
         (body.CanSleep && _settings.AllowDeactivation ? JoltBodyFlags.CanSleep : JoltBodyFlags.None) |
         (body.Continuous && body.Mode == BodyMode.Dynamic ? JoltBodyFlags.Continuous : JoltBodyFlags.None) |
         (body.ReportsContacts ? JoltBodyFlags.ReportsTouch : JoltBodyFlags.None);
+
+    /// <summary>Joins two bodies until <see cref="RemoveJoint(nint)"/>, which comes before either of them goes. Throws <see cref="ArgumentException"/> for degenerate data.</summary>
+    public nint AddJoint(in JoltJointDesc joint) => _world.AddJoint(joint);
+
+    /// <summary>As <see cref="AddJoint"/>, for <see cref="SetPull(nint, in JointPull3D)"/>.</summary>
+    public nint AddPull(uint body1, uint body2) => _world.AddPull(body1, body2);
+
+    public void RemoveJoint(nint joint) => _world.RemoveJoint(joint);
+
+    public void Wake(int slot)
+    {
+        _world.Wake(_bodies[slot]);
+        _states[slot].AwakeAt = _step;
+    }
 
     /// <summary>Wakes the body and what is within 5 cm of it.</summary>
     public void WakeNeighbours(int slot) => _world.WakeNeighbours(_bodies[slot]);

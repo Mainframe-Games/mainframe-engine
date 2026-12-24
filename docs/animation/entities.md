@@ -164,6 +164,31 @@ world.Add(knee, new WalkerJoint(robot, HumanoidBone.LeftLowerLeg)); // and so on
 
 The hips and both legs are needed. How the joints stand when the walker begins is their rest, and entities between two joints stay the game's.
 
+## Ragdolls
+
+A `Ragdoll` on a skeleton lets bodies move its bones ([ADR 0371](../../memory/decisions/0371-each-bone-of-a-ragdoll-is-a-body.md)). Each body is an entity with a `RagdollBone`; `Build` makes them, a capsule for each bone:
+
+```csharp
+var bodies = Ragdoll.Build(world, bones); // in code that sets a character up; the bodies can also be in a scene file
+
+[System]
+private static void Die(in Health health, ref Ragdoll ragdoll) => ragdoll.Simulated = health.Value <= 0; // falls, moving on as the clips moved it
+```
+
+| | |
+|---|---|
+| `Ragdoll.Simulated` | All bones fall. `RagdollBone.Simulated` lets one: an arm that hangs from a character that walks on |
+| `Influence` | How much of the simulated bones' pose is their bodies', 1 to start with. Fade it to 0 to get up into a clip |
+| `DriveStrength`, `HoldStrength` | Turn falling bones towards their clips, and hold the pelvis where the clips have it. With both at 1 a character that is hit sways and goes on; fade them and it goes limp. `Drive…` and `Hold…` say how stiff they are and how much they can carry |
+| `RagdollBone.Joint`, `Swing`, `Twist`, `Lower`, `Upper` | What joins a body to the one above: a cone, a hinge for knees and elbows, a slider, a pin or nothing. Limits are measured from the skeleton at rest |
+| `RagdollBone.DriveError`, `HoldError` | How far a simulated bone is from its clip. A pelvis far off has lost its balance |
+
+- Until they fall, the bodies are kinematic and go where the bones are: they push what they touch, and a ray that hits one gives its entity.
+- The ragdoll writes the `Mode` of a `Body3D`. Everything else about it is yours: mass, layers, friction, `ReportsContacts`. To shove a bone, `PhysicsSpace3D.ApplyImpulse(body, …)`.
+- Bodies of one ragdoll never touch each other. They have no `Parent`, and are despawned with the skeleton.
+- Bones follow their bodies after the clips and all systems, before `BoneIk`. Bones without a body stand to the one above as the clips have them.
+- Drives need at least 2 physics substeps, or a stack of bones sags.
+
 ## Drawing
 
 A skinned mesh is bent on the GPU before the frame's passes, like that of a node ([skinning](animation.md)). Its shadow, its motion vectors, its outline and picking all see the pose, and it is culled by the bounds of the pose.
@@ -175,16 +200,17 @@ A skinned mesh is bent on the GPU before the frame's passes, like that of a node
 ## In scene files
 
 All of it can be in a [scene of entities](../assets/entity-scenes.md). The `Rig` is a resource like others; bone names are text. `mfe scene upgrade` turns `Skeleton3D`, skinned `MeshInstance3D`s and `BoneAttachment3D` into these components.
-A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. A `ProceduralLocomotion3D` becomes a `Walker` on its body, with `WalkerJoint`s when it has joints instead of a skeleton; a `Simulator` is reported. Tracks that an animator does not play, and `BlendTimes`, are reported.
+A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. A `ProceduralLocomotion3D` becomes a `Walker` on its body, with `WalkerJoint`s when it has joints instead of a skeleton; a `Simulator` is reported. A `PhysicalBoneSimulator3D` becomes a `Ragdoll` on the skeleton, and each `PhysicalBone3D` a body with a `RagdollBone`. Tracks that an animator does not play, and `BlendTimes`, are reported.
 
 ## Tests
 
 `SkeletonEntityTests.cs` (poses, attachments, 0 B with workers), `EntityMeshesTests.ASkinnedMeshIsBoundedByItsPose`, and the render tests `EntityLightingTests` with `skinned-crowd`: the picture, the motion TAA follows and the
 allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` does the same for a leg and `TwoBoneIk3D`, and `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
+`EntityRagdollTests.cs` has an arm of nodes and the same converted fall side by side, limp and driven: no bone is more than 2 mm apart in 90 frames. It also has partial falls, holds, limbs that come off, and 0 B.
 `WalkerTests.cs` has a node and an entity walk, run and turn over a kerb side by side for 700 frames, as a skeleton and as a robot: no joint is more than 1 mm apart. `LocomotionCrowdBenchmarks.EntityFrame1k` is `Frame1k` with entities.
 
 ## Known limits
 
-- A `Walker` that is shoved too hard keeps its feet: falling, getting up and an upper body that gives way need a ragdoll, which only nodes have.
+- A `Walker` that is shoved too hard keeps its feet: it does not use the `Ragdoll` of its skeleton yet to fall, get up and give way with its upper body.
 - A goal on a `BoneAttachment` is where the bone was a frame ago.
 - An animator plays one clip, or two during a crossfade; there are no layers and no blend trees, as in an `AnimationPlayer`.

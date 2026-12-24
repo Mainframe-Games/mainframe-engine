@@ -123,6 +123,7 @@ public sealed class Skeletons : IJobChunk
         if (_slots.InUse == 0)
             return;
         using var scope = s_marker.Auto();
+        _world.Ragdolls?.Pose();
         var limbs = AskLimbs();
         Solve(jobs);
         if (limbs)

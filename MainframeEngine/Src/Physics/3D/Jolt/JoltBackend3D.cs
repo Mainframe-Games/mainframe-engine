@@ -442,7 +442,10 @@ internal sealed partial class JoltBackend3D : IDisposable
     }
 
     /// <summary>The target and strength of a <see cref="BoneDrive3D"/>.</summary>
-    public static void SetPull(JointRecord3D record, in JointPull3D pull) => JoltWorld.SetPull(record.Jolt, new JoltPull
+    public static void SetPull(JointRecord3D record, in JointPull3D pull) => SetPull(record.Jolt, pull);
+
+    /// <summary>The target and strength of a pull, for the next step; wakes nothing.</summary>
+    public static void SetPull(nint joint, in JointPull3D pull) => JoltWorld.SetPull(joint, new JoltPull
     {
         Target = new JoltPlace(pull.TargetPosition, pull.TargetRotation),
         AngularFrequency = pull.AngularFrequency,

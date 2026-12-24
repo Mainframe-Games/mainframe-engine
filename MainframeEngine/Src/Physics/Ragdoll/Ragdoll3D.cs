@@ -29,7 +29,6 @@ namespace MainframeEngine;
 [EditorIcon("bone", Family = EditorIconFamily.Physics)]
 public class Ragdoll3D : Node3D
 {
-    private static int s_groups;
     private int _group;
     private bool _ready;
     private bool _live; // not in the editor's edit mode: drives exist and simulating parts keep their animated pose
@@ -267,7 +266,7 @@ public class Ragdoll3D : Node3D
     {
         base.OnReady();
         if (_group == 0)
-            _group = Interlocked.Increment(ref s_groups);
+            _group = PhysicsSpace3D.NewExclusionGroup();
         _live = !(Tree is { EditMode: true } && !IsSimulated);
         ApplyGroup();
         if (_live)
