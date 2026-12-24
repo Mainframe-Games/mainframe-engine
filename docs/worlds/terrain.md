@@ -2,7 +2,7 @@
 
 ## Purpose
 
-`Terrain3D` draws and collides a square heightmap terrain from a `TerrainData` resource: chunked meshes with LOD,
+An entity with a `Terrain` component draws and collides a square heightmap terrain from a `TerrainData` resource: chunked meshes with LOD,
 per-chunk trimesh collision built from the exact render triangles, exact height/normal/surface/water queries and an
 analytic raycast. Layers live as PNG images next to the scene. This is the core of G8a ([proposal](../proposals/terrain.md),
 [ADR 0149](../../memory/decisions/0149-terrain-trees-water-engine-features.md),
@@ -14,14 +14,38 @@ analytic raycast. Layers live as PNG images next to the scene. This is the core 
 
 Built so far: the data and its files, both profiles' knobs, the Realistic profile's geometry (smooth normals,
 geomipmapped chunk LOD with skirts), collision (`CollisionMode.All`), queries, the edit API with undo tiles, the
-scene-save hook, the Realistic look (`TerrainSplatMaterial3D` with `TerrainLayer`s), the [Faceted look](#faceted-look)
+layers saved beside the scene, the Realistic look (`TerrainSplatMaterial3D` with `TerrainLayer`s), the [Faceted look](#faceted-look)
 (`TerrainMaterial3D`), [foliage scatter](#foliage) (grass, ferns, pebbles), [object scatter](#objects) (scenes with
 stable ids), and the editor's [Terrain dock](#editing) (create, sculpt, paint, water, foliage, objects; ADR 0270) with
 painted foliage density, and [worlds of several terrains](#tiles-several-terrains-one-material) sharing one splat
 material. Not yet: the objects' `MultiMesh` render mode, the foliage build radius,
 `CollisionMode.NearBodies` (a stub that builds every chunk) and sub-rectangle texture uploads.
 
-The same terrain can be an entity: [Terrains of entities](#terrains-of-entities).
+## Terrains of entities
+
+An entity with a `LocalTransform` and a `Terrain` is a terrain ([ADR 0394](../../memory/decisions/0394-the-ground-is-neither-node-nor-entity.md)). Its place is the corner of the map; it is never turned or scaled.
+
+```csharp
+world.Spawn(new LocalTransform(new Vector3(-128, 0, -128)),
+    new Terrain(ResourceHandle.Of(data), ResourceHandle.Of<Material>(splat)) { MacroTexture = true });
+
+[System]
+private static void KeepOnTheGround(ref LocalTransform place, in Sheep sheep, Res<Terrains> terrains)
+{
+    if (terrains.Value.TryGetHeight(place.Translation.X, place.Translation.Z, out var height))
+        place.Translation.Y = height;
+}
+```
+
+- **`Terrains`** is in the world of every scene tree. `Of(entity)` gives the `TerrainGround` with all the [queries](#queries) and [edits](#edits), `At(x, z)` the one whose map is over a place, and `TryGetHeight` its height. A system that edits asks for
+  `ResMut<Terrains>`, so that no other one reads meanwhile.
+- **When**: a terrain is there from the start of the frame after it was spawned, before the first step of physics, and one spawned in `Update` from the end of that phase. Until then `Of` gives null. An edit shows in the same frame, and its collision is there in the next step.
+- **Its chunks, water and plants are entities** attached to it, made and despawned by the engine. They are not part of a saved scene. `Visible = false` hides them, and the ground stays solid.
+- **Terrains of one size that stand edge to edge** are [neighbours](#tiles-several-terrains-one-material) by themselves.
+- **Objects**: `ScatterObjectType.Prefabs` are the variants as `EntityScene`s, each with one entity that has no parent; without any, the models in `Scenes` are used. That entity gets a `ScatteredObject` with the id and the terrain. Objects are not attached to the terrain,
+  so one with a dynamic body moves freely. `Terrains.ObjectOf(terrain, id)` finds one, and `Of(terrain).Data.RemoveObject(id)` takes it away.
+- **Scenes**: saving writes the layers beside the scene ([below](#layers-and-files)), and a scene that loads behind a loading screen builds the ground on the loading thread.
+- **From 1.x**: `mfe scene upgrade` turns a `Terrain3D` into one.
 
 ## Key types
 
@@ -30,10 +54,8 @@ All in [`Src/Scene/Nodes3D/Terrain/`](../../MainframeEngine/Src/Scene/Nodes3D/Te
 | Type | What |
 |---|---|
 | `TerrainData : Resource` | knobs (exported) + layers (in memory, PNG on disk); quantising, load/save, edits |
-| `Terrain3D : Node3D` | `[Tool]` node: builds chunks and collision, LOD in `OnProcess`, queries, edit forwarding, `Changed` |
-| `TerrainGround` | the terrain itself, without a node or an entity: meshes, levels, collision shapes, queries, edits. `Terrain3D.Ground`, `Terrains.Of(entity)` |
-| `Terrain` (component), `Terrains` (world resource) | a terrain that is an entity ([below](#terrains-of-entities); in `Terrain/Entities/`) |
-| `TerrainChunk3D : GeometryInstance3D` | one LOD level of one chunk; internal, unowned, unsaved |
+| `Terrain` (component), `Terrains` (world resource) | the terrain of an entity, and what finds and shows them ([above](#terrains-of-entities); in `Terrain/Entities/`) |
+| `TerrainGround` | what `Terrains.Of(entity)` gives: meshes, levels, collision shapes, queries, edits, `Changed` |
 | `TerrainGrid` (struct) | the grid maths: diagonal rule, `HeightAt`, normals, `Raycast` (2D DDA over chunks, then quads) |
 | `TerrainEdit`, `TerrainEditRecord`, `TerrainEditTile` | `Begin(layers)` / `End()`: before/after chunk tiles, `Undo()` / `Redo()` |
 | `TerrainProfile`, `TerrainDiagonal`, `TerrainLayers`, `TerrainCollisionMode` | enums |
@@ -42,16 +64,16 @@ All in [`Src/Scene/Nodes3D/Terrain/`](../../MainframeEngine/Src/Scene/Nodes3D/Te
 | `TerrainLayer : Resource`, `TerrainSplatMaterial3D : Material` | the Realistic look ([below](#terrainsplatmaterial3d); in `Src/Rendering/Resources/`) |
 | `TerrainLayerPacker`, `TerrainSplatArrays`, `TerrainSplatGpu`, `TerrainSplatParams` (internal) | layer arrays (per material), per-terrain GPU state, parameter block (`Src/Rendering/Terrain/`) |
 | `FoliageType : Resource` | one kind of foliage in `TerrainData.FoliageTypes` ([Foliage](#foliage), in `Terrain/Foliage/`) |
-| `TerrainFoliage3D : Node3D` | `[Tool]` internal child (`Terrain3D.Foliage`): one `MultiMeshInstance3D` per (tile, type), thinning in `OnProcess` |
+| `TerrainFoliage` | the plants of a terrain (`TerrainGround.Foliage`): one multimesh per (tile, type), thinned for the camera every frame |
 | `GrassMesh` | procedural `Clump`, `Fern`, `Rock` meshes with the foliage streams, and `CreateMaterial()` |
 | `ScatterObjectType : Resource` | one kind of object in `TerrainData.ObjectTypes` ([Objects](#objects), in `Terrain/Objects/`) |
 | `TerrainObject`, `TerrainObjectChange` (record structs) | `(Id, Type, X, Z, YawDegrees, Scale)`; `(Instance, Added)` |
-| `ITerrainObject` | a scattered scene root that learns its `TerrainObjectId` and `Terrain` before it enters the tree |
+| `ScatteredObject` (component) | on the entity of an object: its id and its terrain |
 
 ## Coordinates and grid
 
-- **Origin at the map corner.** Terrain-local X and Z run from 0 to `SizeMeters`; world = `GlobalPosition` + local.
-  Rotation and scale on the node are not supported (chunks inherit them, queries ignore them).
+- **Origin at the map corner.** Terrain-local X and Z run from 0 to `SizeMeters`; world = the entity's position + local.
+  A terrain is never turned or scaled.
 - `N = SizeMeters / VertexSpacing` quads per side; vertex `(i, j)` sits at `(i·s, h, j·s)`. Heights are stored row by
   row (`j·(N+1) + i`), X along a row, Z down the rows, row 0 first — the same layout as the images.
 - **Cells** (paint layers): one per quad (Realistic, `CellSize = VertexSpacing`) or four per quad (Faceted, half a quad).
@@ -71,9 +93,9 @@ All in [`Src/Scene/Nodes3D/Terrain/`](../../MainframeEngine/Src/Scene/Nodes3D/Te
 | `HeightMin` / `HeightMax` | −64 / 192 m | −16 / 48 m | 16-bit range: 3.9 mm / 1 mm steps |
 | `Diagonal` | Checkerboard | Checkerboard | |
 | `MaxWaterDepth` | 1.2 m | 1.2 m | depth of a full water layer |
-| `CollisionLayer` / `CollisionMask` | 1 / 0 | 1 / 0 | applied to the chunk bodies |
+| `CollisionLayer` / `CollisionMask` | 1 / 0 | 1 / 0 | of the chunks' bodies |
 | `CollisionMode` | `All` | `All` | `NearBodies` is a stub (= `All`); `None` builds no bodies |
-| `CastShadows` | true | true | applied to the chunks |
+| `CastShadows` | true | true | of the chunks |
 
 The layout knobs throw once the layers are loaded (`EnsureLoaded`); change them by importing into new data.
 
@@ -103,13 +125,10 @@ The layout knobs throw once the layers are loaded (`EnsureLoaded`); change them 
   drawn, collided and queried. `HeightAt + WaterDepthAt` is the water surface. Wet chunks draw a water surface
   (`GetChunkWater`, `WaterMaterial`, default a `WaterMaterial3D`) and the terrain is an `IWaterBody3D` in
   `World3D.Water` ([water.md → ponds](water.md#ponds), ADR 0159).
-- **Carve records.** `River3D.Carve` keeps the heights it replaced in the data, saved by `SaveLayers` as
+- **Carve records.** [`Rivers.Carve`](water.md#carving) keeps the heights it replaced in the data, saved by `SaveLayers` as
   `carve_<id>.json` ([water.md → carving](water.md#carving)).
-- **Scene save.** `SceneSaver.Save` first calls the internal `ISceneSaveHook` on every node under the root. A
-  `Terrain3D` with inline data saves it as `<scene>_terrain/terrain.mfres` (it becomes external, so the scene references
-  it by UID) and writes the layers there; external data rewrites its `.mfres` and dirty layers in its own folder. A
-  throwing hook fails the save before the scene file is written. (`SceneSaver.ToJson`, used by editor snapshots, runs
-  no hook.)
+- **Scene save.** Saving a scene of entities (`EntityScene.Save`) also writes the terrains in it: inline data goes to `<scene>_terrain/terrain.mfres` with
+  its layers beside it (it becomes external, so the scene references it by UID); external data rewrites its `.mfres` and dirty layers in its own folder.
 - **Splat layers** (Realistic): up to `MaxLayers` (12) in three maps of four. The third map (layers 8–11) exists only
   once one of those layers holds weight (`SplatImageCount` 2 or 3): a terrain that never uses them keeps the two-map
   format — the same `splat-0/1.png` bytes, no `splat-2.png` (a stale one is deleted on save), no third map in memory or
@@ -126,24 +145,22 @@ The layout knobs throw once the layers are loaded (`EnsureLoaded`); change them 
 
 ## Chunks and LOD
 
-`Terrain3D.OnReady` (and a `Data` change while ready) builds, per chunk, one `TerrainChunk3D` per LOD level plus one
-`StaticBody3D` (a `CollisionShape3D` with a `ConcavePolygonShape3D`). They are children with no `Owner`, so the scene
-writer skips them and a viewport click selects the terrain. Replacing `Data` frees and rebuilds them; leaving the tree
-keeps them (an edit made meanwhile refreshes every chunk on re-entry).
+A terrain builds one mesh per chunk and level, and `Terrains` shows them with one entity each, attached to the terrain. The entity of a chunk's finest level has
+its collider as well. They are `Generated`: scenes leave them out. Other `Data` builds the terrain again.
 
-- **Meshes.** One `ArrayMesh` per (chunk, level): chunk-local positions (the node sits at the chunk origin), smooth
+- **Meshes.** One `ArrayMesh` per (chunk, level): chunk-local positions (the entity stands at the chunk's origin), smooth
   normals from central differences of the full heightmap (one-sided at the map edge, so seams agree; across it into a
   [neighbour's](#tiles-several-terrains-one-material) heights), UV = terrain-local
   XZ ÷ `SizeMeters`. All chunks of a level share one index array. Drawn by the normal mesh renderer (culling,
-  batching, shadows, ID picking) with `Terrain3D.Material` (any `Material`; null: `Terrain3D.DefaultMaterial`, matte grey).
+  batching, shadows, ID picking) with `Terrain.Material` (any `Material`; none: `TerrainGround.DefaultMaterial`, matte grey).
 - **Geomipmapping with skirts (Realistic).** Up to four levels (vertices every 1st, 2nd, 4th, 8th quad; fewer when a
   level would have an odd quad count). Each level is a separate compact mesh (≈ 1.33× the LOD 0 vertices) because G6.4's
-  index-only `MeshSurface.Lods` do not exist yet and switching a node's mesh releases its GPU buffers; showing one
-  level means toggling `Visible` on prebuilt nodes, which is free. Every level carries a skirt: each edge vertex repeated
+  index-only `MeshSurface.Lods` do not exist yet; showing one
+  level means toggling the visibility of prebuilt entities, which is free. Every level carries a skirt: each edge vertex repeated
   below by the chunk's worst level error + one quad, triangles in both windings, so a chunk next to any level shows no
   crack. Skirts on the map border collapse (zero depth, degenerate), unless a neighbouring terrain continues the ground
   there.
-- **Selection** (`OnProcess`, `[Tool]` so it also runs in the editor with its camera): per chunk, the coarsest level
+- **Selection** (once a frame, when the camera's place is final): per chunk, the coarsest level
   whose error (the largest height difference from LOD 0 over the chunk, `GetChunkLodError`) projects to at most 1 px at
   the camera's distance to the chunk box — `error · 935 · LodBias ≤ distance` (1080 px over 60°). With fine noise the
   1 px rule keeps LOD 0 out to ~50 m per 5 cm of error; `LodBias` < 1 drops levels sooner. Shadow casters draw the
@@ -153,9 +170,9 @@ keeps them (an edit made meanwhile refreshes every chunk on re-entry).
 ## Faceted look
 
 `TerrainMaterial3D` (G8a.4, `Src/Rendering/Resources/TerrainMaterial3D.cs`, `Terrain/TerrainFaceted.vk.frag.slang`): the
-Faceted profile's flat palette look. A Faceted `Terrain3D` with no `Material` draws with its own default instance
-(`Terrain3D.RenderMaterial`, `TerrainMaterial3D.CreateDefault()`: Grass, Meadow, Dirt, Sand, Rock, Snow, Path and a banded
-Lawn, with footstep tags); assigning one links it to the terrain (`Terrain`, like the splat material).
+Faceted profile's flat palette look. A Faceted terrain with no `Material` draws with its own default instance
+(`TerrainGround.RenderMaterial`, `TerrainMaterial3D.CreateDefault()`: Grass, Meadow, Dirt, Sand, Rock, Snow, Path and a banded
+Lawn, with footstep tags).
 
 ![The terrain-faceted render test: palette facets with a dirt path, a sand beach, rock on the crest, a banded lawn and a box's shadow](../../Tests/MainframeEngine.RenderTests/Goldens/moltenvk/terrain-faceted_frame0010.png)
 
@@ -179,15 +196,13 @@ the whole map, not a sub-rectangle yet. `SurfaceTagAt` reads the surfaces' tags.
 
 ## TerrainSplatMaterial3D
 
-The Realistic look (ADR 0156): `Terrain3D.Material = new TerrainSplatMaterial3D { Layers = [...] }`. The chunks draw it
+The Realistic look (ADR 0156): a `TerrainSplatMaterial3D { Layers = [...] }` as the `Material` of a `Terrain`. The chunks draw it
 with their own terrain's splat maps; no other wiring. Several terrains can share one material
-([Tiles](#tiles-several-terrains-one-material)). Assigning it also links the material to the terrain
-(`TerrainSplatMaterial3D.Terrain`, runtime only, the last terrain assigned): another mesh drawing the material reads that
-terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
+([Tiles](#tiles-several-terrains-one-material)). On another mesh, or on a Faceted terrain, layer 0 covers everything.
 
 | `TerrainLayer` | Default | What |
 |---|---|---|
-| `Name`, `Tag` | "" | display name; game key (`Terrain3D.SurfaceTagAt(x, z)` returns the strongest layer's tag: footsteps) |
+| `Name`, `Tag` | "" | display name; game key (`TerrainGround.SurfaceTagAt(x, z)` returns the strongest layer's tag: footsteps) |
 | `Albedo`, `Normal`, `Orm`, `Height` | null | sRGB colour; OpenGL normal map; occlusion/roughness/metallic; optional height (R) |
 | `TilingMeters` | 4 | world metres per repeat (layer UV = world XZ ÷ tiling) |
 | `HeightBlendContrast` | 0.2 | 0 = the higher layer wins outright; 1 = a soft weight blend |
@@ -240,41 +255,15 @@ terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
   compression, the three arrays stream whole as one entry, resident from the finest layer request, from per-layer KTX2
   (each layer's own chain or one cache encode, heights from their own entry) and hold no managed pixels.
 
-## Terrains of entities
-
-An entity with a `LocalTransform` and a `Terrain` is a terrain ([ADR 0394](../../memory/decisions/0394-the-ground-is-neither-node-nor-entity.md)). Its place is the corner of the map; it is never turned or scaled.
-
-```csharp
-world.Spawn(new LocalTransform(new Vector3(-128, 0, -128)),
-    new Terrain(ResourceHandle.Of(data), ResourceHandle.Of<Material>(splat)) { MacroTexture = true });
-
-[System]
-private static void KeepOnTheGround(ref LocalTransform place, in Sheep sheep, Res<Terrains> terrains)
-{
-    if (terrains.Value.TryGetHeight(place.Translation.X, place.Translation.Z, out var height))
-        place.Translation.Y = height;
-}
-```
-
-- **`Terrains`** is in the world of every scene tree. `Of(entity)` gives the `TerrainGround` with all the [queries](#queries) and [edits](#edits), `At(x, z)` the one whose map is over a place, and `TryGetHeight` its height. A system that edits asks for
-  `ResMut<Terrains>`, so that no other one reads meanwhile.
-- **When**: a terrain is there from the start of the frame after it was spawned, before the first step of physics, and one spawned in `Update` from the end of that phase. Until then `Of` gives null. An edit shows in the same frame, and its collision is there in the next step.
-- **Its chunks, water and plants are entities** attached to it, made and despawned by the engine. They are not part of a saved scene. `Visible = false` hides them, and the ground stays solid.
-- **Terrains of one size that stand edge to edge** are [neighbours](#tiles-several-terrains-one-material) by themselves.
-- **Objects**: `ScatterObjectType.Prefabs` are the variants as `EntityScene`s, each with one entity that has no parent; without any, the models in `Scenes` are used. That entity gets a `ScatteredObject` with the id and the terrain. Objects are not attached to the terrain,
-  so one with a dynamic body moves freely. `Terrains.ObjectOf(terrain, id)` finds one, and `Of(terrain).Data.RemoveObject(id)` takes it away.
-- **Scenes**: `mfe scene upgrade` turns a `Terrain3D` into one, saving writes the layers beside the scene, and a scene that loads behind a loading screen builds the ground on the loading thread.
-
 ## Tiles: several terrains, one material
 
-A Realistic terrain is at most 2048 m (`MaxVerticesPerSide` 2049 at 1 m). A larger world is a grid of `Terrain3D` tiles
+A Realistic terrain is at most 2048 m (`MaxVerticesPerSide` 2049 at 1 m). A larger world is a grid of terrains
 (ADR 0296, issue #265), each with its own `TerrainData`, all drawing **one** `TerrainSplatMaterial3D`:
 
 ```csharp
-var material = new TerrainSplatMaterial3D { Layers = [grass, dirt, rock, sand] };
-var west = new Terrain3D { Data = westData, Material = material };
-var east = new Terrain3D { Data = eastData, Material = material, Position = new Vector3(2048, 0, 0) };
-west.NeighborPositiveX = east; // mutual: east.NeighborNegativeX is west
+var material = ResourceHandle.Of<Material>(new TerrainSplatMaterial3D { Layers = [grass, dirt, rock, sand] });
+world.Spawn(new LocalTransform(Vector3.Zero), new Terrain(ResourceHandle.Of(westData), material));
+world.Spawn(new LocalTransform(new Vector3(2048, 0, 0)), new Terrain(ResourceHandle.Of(eastData), material));
 ```
 
 - **One copy of the layers.** The mesh renderer keys a splat material's GPU entry by (material, terrain): each terrain
@@ -285,23 +274,22 @@ west.NeighborPositiveX = east; // mutual: east.NeighborNegativeX is west
 - **Placement.** Tiles sit edge to edge by their positions (tile size apart) and repeat the shared edge's row of
   heights: generated from one world function (`SetHeightsFrom((x, z) => H(x + ox, z + oz))`) they meet bit for bit.
   Layer UVs, triplanar projection and the macro noise are world-space, so the textures continue across the edge.
-- **Neighbours** (`NeighborNegativeX`, `NeighborPositiveX`, `NeighborNegativeZ`, `NeighborPositiveZ`; mutual, runtime
-  only, not saved) close the two gaps a lone terrain leaves at its border. Border chunks facing a neighbour hang their LOD
+- **Neighbours** are found by the engine: terrains of one size that stand edge to edge (`TerrainGround.NeighborNegativeX` and so on). They
+  close the two gaps a lone terrain leaves at its border. Border chunks facing a neighbour hang their LOD
   skirts, so a coarse level beside the neighbour's fine one shows no crack (a lone terrain's border skirts collapse). Edge
   vertices take central differences across the edge from the neighbour's heights (when its data is Realistic with the
-  same vertex count and spacing), so both tiles shade the edge alike, as one large terrain would. Setting a neighbour,
-  building either tile, and a height edit within one vertex of the edge refill the facing border chunks.
+  same vertex count and spacing), so both tiles shade the edge alike, as one large terrain would. A new neighbour
+  and a height edit within one vertex of the edge refill the facing border chunks.
 - **Seams left.** The splat weights are not shared: each tile's last half cell (0.25–0.5 m) is clamped to its edge cell,
   so a weight that changes across the edge steps there instead of blending over one cell. Weights from one world
   function (`SetWeightsFrom`) make it a one-cell step; hand-painted edges should match. `terrain-splat --count 4` (the
   render test's map as 2 × 2 tiles of 32 m) matches the one-terrain golden within 0.25% of the pixels.
-- **Not shared yet.** Foliage, objects, water, collision and queries are per tile (ask the tile under the point). The macro texture (ADR 0175) binds one terrain per world
-  (`World3D.MacroTerrain`), so `TerrainBlend` surfaces on other tiles do not blend. `SmoothNormalAt` and the macro bake
+- **Not shared yet.** Foliage, objects, water, collision and queries are per tile (ask `Terrains.At` for the one under a point). The macro texture (ADR 0175) binds one terrain per world, so `TerrainBlend` surfaces on other tiles do not blend. `SmoothNormalAt` and the macro bake
   still use one-sided edge normals. A shared Faceted `TerrainMaterial3D` would read one terrain's surface map.
 
 ## Macro texture (ADR 0175)
 
-An "RVT-lite" (G8e.7): `Terrain3D.MacroTextureEnabled` (off by default) bakes the terrain's surface from above into a
+An "RVT-lite" (G8e.7): `Terrain.MacroTexture` (off by default) bakes the terrain's surface from above into a
 `TerrainMacroTexture`: a two-layer `Texture2DArray` of `MacroTextureResolution`² (2048: 12.5 cm over 256 m; 32 MB RGBA8,
 43 MB with mips) covering the terrain. Layer 0: albedo stored as its square root (precision in the shade) and roughness;
 layer 1: the world normal's x and z, and the ground height as a 16-bit code in blue and alpha (`HeightMin` +
@@ -314,9 +302,9 @@ code × `HeightStep`, sub-millimetre). Surfaces with `StandardMaterial3D.Terrain
   each layer's mean roughness, and the terrain's smooth normal and bed height. A non-splat material bakes its albedo
   colour. ≈ 1.5–2 s at 2048² over eight 1024² layers (most of it decoding the layer images).
 - **When**: on a worker thread when the terrain is built (the world blends from the frame it lands, a second or two
-  later), and again half a second after the last edit (`OnDataEdited`; a stroke edits every frame) or a material change;
-  `RebakeMacroTexture()` bakes now. `IsBakingMacroTexture` while the build's bake runs.
-- **Binding**: the world's first visible terrain with a macro texture (`World3D.MacroTerrain`) is bound at set 0 binding
+  later), and again half a second after the last edit (a stroke edits every frame) or a material change;
+  `TerrainGround.RebakeMacroTexture()` bakes now. `IsBakingMacroTexture` while the build's bake runs.
+- **Binding**: the world's first visible terrain with a macro texture is bound at set 0 binding
   7 (`FrameContext.TerrainMacroBinding`, a sampled image: shaders sample it with their own sampler and clamp the UV) with
   `FrameData.terrainMacroRect` (the corner's world XZ, 1 / size) and `terrainMacroHeight` (code 0's world height, metres
   per code, texels per side, 1 while bound). The render server uploads it the first frame it binds it and after each
@@ -326,9 +314,8 @@ code × `HeightStep`, sub-millimetre). Surfaces with `StandardMaterial3D.Terrain
 ## Foliage
 
 `TerrainData.FoliageTypes` lists `FoliageType`s (append new ones at the end: the index is part of the placement hash).
-The terrain's `TerrainFoliage3D` child (internal, unowned, unsaved, created with the chunks) draws each type as one
-`MultiMeshInstance3D` per **tile** (a chunk, or a chunk ÷ `Subdivisions` per side), with `MaterialOverride` = the
-type's `Material`, `CastShadows` = the type's and `VisibilityRangeEnd` = its `CullDistance`.
+Each type is drawn as one multimesh per **tile** (a chunk, or a chunk ÷ `Subdivisions` per side), an entity attached to the terrain, with the type's `Material`,
+`CastShadows` and `CullDistance`.
 
 | `FoliageType` | Default | |
 |---|---|---|
@@ -355,14 +342,14 @@ type's `Material`, `CastShadows` = the type's and `VisibilityRangeEnd` = its `Cu
 - **Fuzzy tiles, smooth thinning.** A point belongs to the tile under its position moved by a hashed offset of up to
   half a tile on each axis. Each tile's instances are sorted by a uniform hash key, and every frame it draws the first
   `f · n` (`MultiMesh.VisibleInstanceCount`), `f` = clamp((`CullDistance` − d) / `ThinBand`, 0, 1) with d the camera's
-  distance to the tile centre; at 0 the tile hides (`Visible`). As membership near an edge is shared at random, the
+  distance to the tile centre; at 0 the tile hides. As membership near an edge is shared at random, the
   drawn density between tile centres blends their factors linearly — no line at tile edges or at the cull distance;
   single instances pop. 0 B and no upload: a `VisibleInstanceCount` change only moves the draw count (see
   [MultiMesh](../rendering/materials-and-meshes.md#multimesh-adr-0151)), and tiles set `MultiMesh.CustomAabb`.
-- **Runtime quality scales** ([ADR 0180](../../memory/decisions/0180-forest-settings-menu.md)): `Terrain3D.FoliageDensityScale`
-  (0–1) multiplies `f`, so every tile draws an even share of its sorted instances, and `Terrain3D.FoliageDistanceScale`
+- **Runtime quality scales** ([ADR 0180](../../memory/decisions/0180-forest-settings-menu.md)): `Terrain.FoliageDensity`
+  (0–1) multiplies `f`, so every tile draws an even share of its sorted instances, and `Terrain.FoliageDistance`
   (0.1–2) multiplies `CullDistance` and `ThinBand`, and each tile's `VisibilityRangeEnd` follows. Both apply the next frame
-  without a rebuild or an upload (a settings menu's ground cover density and distance; not saved). Density stays at most 1:
+  without a rebuild or an upload (a settings menu's ground cover density and distance). Density stays at most 1:
   more would need more instances, a rebuild.
 - **Rebuilds.** A `Changed` with heights, splat weights or water rebuilds the tiles within half a tile (+ a vertex) of
   the touched cells; user channels rebuild nothing. A changed type (or its mesh) rebuilds that type; a new list
@@ -384,7 +371,8 @@ object, so a game can remove one (a felled tree) and remember that in its save.
 | `ScatterObjectType` | Default | |
 |---|---|---|
 | `Name` | "" | the stable key games look the type up by (`TerrainData.ObjectTypeIndex(name)`) |
-| `Scenes` | none | `PackedScene` variants: an instance shows `Scenes[Terrain3D.VariantHash(id) % Scenes.Length]` |
+| `Prefabs` | none | the variants, an `EntityScene` each: a hash of its id picks an object's |
+| `Scenes` | none | the variants as models or scenes of nodes; used without `Prefabs` |
 | `SpacingMeters` | 4 | the Scatter brush's grid: at most one instance of the type per cell |
 | `Jitter` | 0.4 | offset within the cell, a fraction of the spacing (at most 0.45, so each instance stays in its cell) |
 | `RandomYaw`, `ScaleMin`/`ScaleMax` | on, 0.9/1.1 | for new instances |
@@ -399,17 +387,15 @@ object, so a game can remove one (a felled tree) and remember that in its save.
   scale], …] }`, read on first use through `ContentFiles`, written by `SaveLayers` only when the list changed (or the
   folder moved). A terrain that never had an object has no file; one whose objects were all removed keeps it, for the
   next id. A file with a duplicate id, or an id at or above `nextId`, fails to load (`InvalidDataException`).
-- **Spawning** (`Nodes` mode): each object is its scene, instantiated under the terrain's unowned `Objects` container
-  (`Terrain3D.ObjectsRoot`, built with the chunks, never saved) at `(X, HeightAt − SinkMeters × Scale, Z)` with its yaw and
-  scale, named `Object<id>`. A scene root implementing `ITerrainObject` gets `TerrainObjectId` and `Terrain` before it
-  enters the tree, so `OnEnterTree` and `OnReady` see them. `Terrain3D.GetObjectNode(id)`, `ObjectCount`.
-- **Following the ground.** After a height or water edit (undo included) the instances over the touched triangles are
-  put back on the new bed; changes made while the terrain was out of the tree are caught up when it re-enters.
-- **Removal.** `Terrain3D.RemoveObject(id)` (or the data's) removes the record and frees the node at the end of the frame,
-  so an object's own script can remove itself. A change to the type list or to a type (a new scene variant, another sink
-  depth) re-spawns every instance the next frame. An object whose type has no scene keeps its record and draws nothing.
-- **Limits.** One full scene per object: keep to about 2,000 per terrain (the dock warns above that). Forests of
-  thousands of trees are a `TreeScatter` ([Procedural trees → TreeScatter](procedural-trees.md#treescatter)), not
+- **Spawning**: each object is its prefab, spawned at `(X, HeightAt − SinkMeters × Scale, Z)` with its yaw and scale. Its root, the one entity without a parent, gets a
+  `ScatteredObject` with the id and the terrain, so a query over `Added<ScatteredObject>` sees new ones, and `Terrains.ObjectOf(terrain, id)` finds one. Objects are
+  not attached to the terrain, so one with a dynamic body moves freely, and they are not saved with the scene.
+- **Following the ground.** After a height or water edit (undo included) the objects over the touched triangles are put back on the new bed.
+- **Removal.** `TerrainData.RemoveObject(id)` removes the record, and the entity is despawned the same frame, also when a system of the object's own asks for it. A
+  change to the type list or to a type (a new variant, another sink depth) spawns every object again. An object whose type has no variant keeps its record and
+  draws nothing.
+- **Limits.** One full prefab per object: keep to about 2,000 per terrain (the dock warns above that). Forests of
+  thousands of trees are a [`Forest`](procedural-trees.md#trees-of-entities), not
   terrain objects (ADR 0274).
 - **Trees.** The tree inspector's Bake Variants writes tree scenes (a `StaticBody3D` with the baked tree and its trunk
   capsule) and a `ScatterObjectType` listing them; add it to `ObjectTypes` and the Objects mode scatters them
@@ -417,7 +403,7 @@ object, so a game can remove one (a felled tree) and remember that in its save.
 
 ## Collision
 
-One `StaticBody3D` per chunk (at the chunk origin) whose `ConcavePolygonShape3D.Faces` are copied from the chunk's
+One static body per chunk (at the chunk's origin) whose `ConcavePolygonShape3D.Faces` are copied from the chunk's
 LOD 0 render triangles (same heights, diagonal and winding — bit for bit). `HeightMapShape3D` is not used: its origin
 and diagonal differ. An edit rewrites the faces array in place and reassigns it (the body rebuilds at the next step);
 inside a `TerrainEdit` the touched chunks' collision waits for `End()`. See [Physics](../physics/physics.md#terrain-collision).
@@ -440,8 +426,7 @@ World space, metres; outside the map they clamp to the edge. Main thread, 0 B.
 
 ## Edits
 
-Edits go through `Terrain3D` or straight to `TerrainData` (the terrain listens to the data's internal `Edited` event, so
-both rebuild):
+Edits go to `TerrainGround.Data`, and the terrain follows. A system that edits asks for `ResMut<Terrains>`:
 
 - heights: `GetHeights` / `SetHeights(Rect2I vertices, ReadOnlySpan<float>)`, `SetHeightsFrom(Func<x, z, h>)`;
 - splat weights (Realistic): `SetWeights(Rect2I cells, ReadOnlySpan<float>)` (1–12 per cell, the same count for
@@ -452,14 +437,16 @@ both rebuild):
 - raw texels: `GetCells` / `SetCells(TerrainLayers, image, Rect2I, uint RGBA)` for Surface (splat 0/1/2 or surface),
   User and Water.
 
-Every write raises `Terrain3D.Changed(TerrainChange)` synchronously: the layers, the touched cells (for height/water:
+Every write raises `TerrainGround.Changed(TerrainChange)` synchronously: the layers, the touched cells (for height/water:
 the quads around the touched vertices) and the chunk rectangle. Height and water writes rebuild the meshes (all levels,
 errors and skirts) of every chunk holding a vertex within one of the rectangle (normals use neighbours) and their
-collision; paint rebuilds nothing. `Terrain3D.Edit.Begin(layers)` records, the first time a write touches a chunk, its
+collision; paint rebuilds nothing. `TerrainGround.Edit.Begin(layers)` records, the first time a write touches a chunk, its
 tile of each recorded layer (heights `(ChunkQuads + 1)²`, cells per splat image); `End()` rebuilds the deferred
 collision and returns a `TerrainEditRecord` whose `Undo()` / `Redo()` write the tiles back (raised with `FromUndo`).
 
 ## Editing
+
+> The editor and its panels know the scenes of 1.x: a `Terrain3D` below is that node. See [Editor phase-out](../proposals/editor-phase-out.md).
 
 The editor's **Terrain dock** ([`MainframeEngine.Editor/Src/Terrain/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Terrain) in the editor repo, on the [viewport-tool API](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tool-api),
 [ADR 0270](../../memory/decisions/0270-viewport-tool-api.md)): while a `Terrain3D` is the only selection in a 3D tab, the
@@ -533,16 +520,14 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
   not written, dirty-only writes, weight normalisation, `SurfaceAt`, splat texture sync, water bed; layers 8–11: the
   third map's round trip, an 8-layer terrain's unchanged `splat-0/1.png` bytes and no `splat-2.png`, stale-file
   deletion, 1–12 weights per cell, painting layer 10 and the splat array);
-  `TerrainGroundTests` (headless tree: unowned unsaved chunks, mesh layout and UVs, collision faces = LOD 0 triangles bit
+  `TerrainGroundTests` (headless tree: mesh layout and UVs, collision faces = LOD 0 triangles bit
   for bit, `HeightAt` = drawn triangles, world raycast, edits rebuild only touched chunks and raise `Changed`, LOD errors
-  and selection, skirts, undo/redo bit-exact, data replacement, Faceted, water, a `CharacterBody3D` capsule standing
+  and selection, skirts, undo/redo bit-exact, data replacement, Faceted, water, a character's capsule standing
   1 cm (its safe margin) above the surface, a sphere resting on it, physics rays agree); `TerrainSaveTests` (scene
   save writes `<scene>_terrain/`, reload); `TerrainAllocationTests` (0 B queries and frames).
 - Objects: `TerrainObjectsTests` (ids never reused and restored as they were, lookup by name, `objects.json` written only
-  when changed, kept for the next id once emptied, carried to a new folder, a bad file reported; one unowned, unsaved
-  scene instance per object on the ground with its yaw and scale, `ITerrainObject` id and terrain set before
-  `OnEnterTree`, removal frees the node at the frame's end, height, undo and water edits re-place the instances, variants
-  by id, type edits re-spawn, changes outside the tree caught up); the dock's Scatter, Shift removal and Place in
+  when changed, kept for the next id once emptied, carried to a new folder, a bad file reported; a copy of its prefab per object on the ground with its yaw and scale, coming and
+  going with the list, height edits put them back on the ground, variants by id, type edits spawn again); the dock's Scatter, Shift removal and Place in
   `TerrainDockTests`.
 - Foliage: `TerrainFoliageTests` (bit-identical placement wherever the terrain is and whatever the tiling, instances
   on `HeightAt`, density = the masked weights ± 6 %, water/slope/height exclusions, edits rebuild only nearby tiles,
@@ -562,8 +547,7 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 - Render ([`TerrainRenderTests`](../../Tests/MainframeEngine.RenderTests/TerrainRenderTests.cs), scene `terrain`): a
   64 m noise hill at 0.5 m lit and shadowed by a low sun, golden at frame 10 (moltenvk, lavapipe), self-checks (one
   level per chunk, coarser far chunks, ray = `HeightAt`), and a 0 B allocation gate while the camera orbits.
-- Entities: `EntityTerrainTests` (levels and heights as the node's, solid from the first step, edits, water, neighbours, objects, nothing left behind, not in saved scenes, 0 B frames), `TerrainSaveTests` (saved and loaded, the ground built beforehand), and `EntityLightingTests`: the
-  terrain scenes give the picture of the nodes.
+- Entities: `EntityTerrainTests` (one level per chunk, heights as the data's, solid from the first step, edits, water, neighbours, objects, nothing left behind, not in saved scenes, 0 B frames), `TerrainSaveTests` (saved and loaded, the ground built beforehand).
 - Render, scene `terrain-splat` (`TerrainSplatScene`): rolling ground, a mound and a plateau behind a steep cliff,
   four layers generated in code (grass, dirt with pebbles, layered rock, moss; height in the albedo alpha): a
   triplanar rock face, a dirt path and moss patches height-blended into the grass, the far band behind. Golden at
@@ -590,14 +574,14 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 
 - The list is `objects.json` (plain JSON like the carve records), not `objects.mfres` (ADR 0273).
 - Only the `Nodes` render mode: `RenderMode` and the `MultiMesh` mode (flattened scenes, one compound body per chunk)
-  are not built. G8b.7 left them out too: forests are `TreeScatter`'s, which batches and collides per chunk already
+  are not built. G8b.7 left them out too: forests are `Forest`'s, which batches and collides per chunk already
   ([ADR 0274](../../memory/decisions/0274-tree-variants-and-scatter-scenes.md)).
 - One `Objects` container for every instance, not one per chunk (`Objects/c<chunk>`); re-heighting walks the list and
   places only the instances over the edited triangles.
 - No `AlignToNormal`: instances stand upright (yaw only).
 - Shift removes the chosen type only (not "or all"); the single-click tool is called Place, and Shift+Place removes
   the nearest object of the type. Cmd/Ctrl+click picks the type of the nearest object.
-- `RemoveObject` raises the data's `ObjectsChanged`, not `Terrain3D.Changed` (which reports image layers and
+- `RemoveObject` raises the data's `ObjectsChanged`, not `TerrainGround.Changed` (which reports image layers and
   rectangles).
 - The sink is `SinkMeters × scale`, as foliage's.
 
@@ -624,7 +608,7 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
   runs synchronously on the render thread when a layer texture changes.
 - Foliage: the build radius (place only chunks near the camera, from a buffer pool), `ChannelCutoff`, and `FoliageMaterial3D.FadeMode.Shrink` (G8b) so thinning
   instances shrink instead of popping.
-- Objects: `AlignToNormal`, per-chunk containers, painting a `TreeScatter` forest from a terrain density layer (ADR 0274).
+- Objects: `AlignToNormal`, per-chunk containers, painting a forest from a terrain density layer (ADR 0274).
 - `CollisionMode.NearBodies`, the analytic physics-ray registration (decision 2 of the proposal), brush mask PNGs and
   the X/Z axis lock.
 - Inspector edits of a loaded `TerrainData`'s layout knobs throw (the dock's Create terrain data sets them for new data).

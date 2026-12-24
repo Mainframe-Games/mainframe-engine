@@ -27,7 +27,7 @@ public sealed class TerrainLayer : Resource
     public string Name { get; set => Set(ref field, value ?? ""); } = "";
 
     /// <summary>
-    /// A game key for the surface (footsteps, friction): <see cref="Terrain3D.SurfaceTagAt"/> returns the tag of the
+    /// A game key for the surface (footsteps, friction): <see cref="TerrainGround.SurfaceTagAt"/> returns the tag of the
     /// strongest layer under a point.
     /// </summary>
     [Export]

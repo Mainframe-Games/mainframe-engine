@@ -3,8 +3,8 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The water of a river, without a node or an entity (docs/worlds/water.md): the meshes of its ribbon and falls, made from a <see cref="Curve3D"/>, and the answers to water
-/// queries. Shown by a <see cref="River3D"/>, or by the <see cref="Ecs.River"/> of an entity (<see cref="Ecs.Rivers.Of"/>).
+/// The water of an <see cref="Ecs.River"/> (docs/worlds/water.md): the meshes of its ribbon and falls, made from a <see cref="Curve3D"/>, and the answers to water
+/// queries. A system finds it with <see cref="Ecs.Rivers.Of"/>.
 /// </summary>
 public sealed class RiverWater : IWaterBody3D
 {

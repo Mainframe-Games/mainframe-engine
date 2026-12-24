@@ -23,7 +23,7 @@ probe.Update(); // re-capture now (a lit window, a moved prop)
 
 | Member | Default | |
 |---|---|---|
-| `Extents` | (10, 10, 10) | Half the box, centred on the node. The box is axis-aligned: rotation and scale are ignored, as for `LightProbeVolume` |
+| `Extents` | (10, 10, 10) | Half the box, centred on the node. The box is axis-aligned: rotation and scale are ignored, as for light probes |
 | `BoxProjection` | false | Lagarde's box projection: the reflection vector is intersected with the box and looked up from the capture position (Godot's default is off too) |
 | `BlendDistance` | 1 | Metres inside the box edge over which the probe fades to the sky's reflection (0: a hard edge) |
 | `Intensity` | 1 | Multiplies the captured light |

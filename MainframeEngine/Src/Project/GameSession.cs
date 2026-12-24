@@ -256,15 +256,14 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>
-    /// <c>--bake-lighting</c> (ADR 0170): bakes every <see cref="LightProbeVolume"/> and every entity with a <see cref="LightProbeBake"/>, and saves
-    /// each one's data where the last bake (<see cref="LightProbeVolume.Data"/>) already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
+    /// <c>--bake-lighting</c> (ADR 0170): bakes every entity with a <see cref="LightProbeBake"/>, and saves
+    /// each one's data where the last bake (<see cref="Ecs.LightProbes.Data"/>) already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
     /// (plus its <c>.mfprobes</c> file), under <see cref="ProjectSettings.ProjectDirectory"/> (pass <c>--project</c> with the
     /// source folder to write the files to commit). False when there was nothing to bake or a save failed.
     /// </summary>
     public bool BakeLighting()
     {
         var volumes = new List<(string Name, LightProbeData? Data, Func<ProbeBakeResult> Bake)>();
-        Collect(Tree.Root);
         if (Tree.WorldOrNull is { } world)
         {
             foreach (var entity in world.LightProbeBakes.Volumes())
@@ -276,7 +275,7 @@ public sealed class GameSession : IDisposable
 
         if (volumes.Count == 0)
         {
-            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeVolume and no LightProbeBake.");
+            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeBake.");
             return false;
         }
 
@@ -311,14 +310,6 @@ public sealed class GameSession : IDisposable
         }
 
         return ok;
-
-        void Collect(Node node)
-        {
-            if (node is LightProbeVolume volume)
-                volumes.Add((volume.Name, volume.Data, () => volume.Bake()));
-            foreach (var child in node.Children)
-                Collect(child);
-        }
     }
 
     /// <summary>

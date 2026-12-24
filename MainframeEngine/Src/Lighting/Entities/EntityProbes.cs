@@ -31,22 +31,6 @@ internal interface IReflectionProbe
     void Poll();
 }
 
-/// <summary>The light probes that the renderer binds: a <see cref="LightProbeVolume"/>, or an entity's.</summary>
-internal interface ILightProbes
-{
-    LightProbeData? RenderData { get; }
-    float Energy { get; }
-    float SkyOcclusion { get; }
-    Vector3 OcclusionTintLinear { get; }
-    Texture3DGpu? Gpu { get; set; }
-
-    /// <summary>The render server uploads it: a shutdown must free it.</summary>
-    void TrackRenderResources(RenderServer server);
-
-    /// <inheritdoc cref="LightProbeVolume.TakeDirtySlices"/>
-    bool TakeDirtySlices(out int z0, out int z1, out bool visibility);
-}
-
 /// <summary>The <see cref="ReflectionProbe"/>s of a tree's entities (#371): each has an entry among the world's probes.</summary>
 internal sealed class EntityReflectionProbes
 {
@@ -137,7 +121,7 @@ internal sealed class EntityReflectionProbes
 }
 
 /// <summary>The <see cref="LightProbes"/> of a tree's entities (#371): the first with data is the world's.</summary>
-internal sealed class EntityLightProbes(World world) : ILightProbes, IRenderResourceOwner
+internal sealed class EntityLightProbes(World world) : IRenderResourceOwner
 {
     private readonly Query _query = world.Query<LightProbes>();
     private World3D? _world3D;
@@ -182,6 +166,7 @@ internal sealed class EntityLightProbes(World world) : ILightProbes, IRenderReso
         }
     }
 
+    /// <summary>The render server uploads it: a shutdown must free it.</summary>
     public void TrackRenderResources(RenderServer server)
     {
         if (ReferenceEquals(_server, server))
@@ -191,6 +176,7 @@ internal sealed class EntityLightProbes(World world) : ILightProbes, IRenderReso
         server.Track(this);
     }
 
+    /// <inheritdoc cref="ProbeBaking.TakeDirtySlices"/>
     public bool TakeDirtySlices(out int z0, out int z1, out bool visibility) => world.LightProbeBakes.TakeDirtySlices(_shown, out z0, out z1, out visibility);
 
     public void Clear() => Clear(keepData: false);

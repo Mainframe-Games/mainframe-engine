@@ -71,7 +71,7 @@ public struct FrameData
 
     /// <summary>
     /// The light probe volume bound at set 0 binding 6 (ADR 0170): xyz = probe (0, 0, 0)'s position (terrain-following:
-    /// y unused), w = 1 + the sky occlusion strength (<see cref="LightProbeVolume.SkyOcclusion"/>) while one is bound. All five
+    /// y unused), w = 1 + the sky occlusion strength (<see cref="Ecs.LightProbes.SkyOcclusion"/>) while one is bound. All five
     /// probe vectors are zero without a volume (<see cref="ProbeVolumeBinding"/>).
     /// </summary>
     public Vector4 ProbeOrigin;
@@ -88,7 +88,7 @@ public struct FrameData
     /// <summary>Layers 4–7.</summary>
     public Vector4 ProbeLayers1;
 
-    /// <summary>xyz = the volume's <see cref="LightProbeVolume.OcclusionTint"/> (linear), w unused.</summary>
+    /// <summary>xyz = the volume's <see cref="Ecs.LightProbes.OcclusionTint"/> (linear), w unused.</summary>
     public Vector4 ProbeTint;
 
     /// <summary>
@@ -113,7 +113,7 @@ public struct FrameData
     public float FogStartHeight;
 
     /// <summary>
-    /// The world's terrain macro texture at set 0 binding 7 (ADR 0175, <see cref="Terrain3D.MacroTexture"/>): xy = the
+    /// The world's terrain macro texture at set 0 binding 7 (ADR 0175, <see cref="TerrainGround.MacroTexture"/>): xy = the
     /// world XZ of its corner, zw = 1 / its world size. Zero without one (<see cref="TerrainMacroBinding"/>).
     /// </summary>
     public Vector4 TerrainMacroRect;
@@ -641,14 +641,14 @@ public sealed unsafe class FrameContext : IDisposable
 
     /// <summary>
     /// Set 0's light probe volume binding (<c>probeVolume</c> in <c>include/probes.slang</c>, ADR 0170): the view's world's
-    /// <see cref="LightProbeVolume"/> as a 3D texture. It replaced ADR 0167's contact-shadow binding, whose shadow now
+    /// <see cref="Ecs.LightProbeBake"/> as a 3D texture. It replaced ADR 0167's contact-shadow binding, whose shadow now
     /// rides in the screen-space occlusion image's green channel (<see cref="AmbientOcclusionBinding"/>).
     /// </summary>
     public const uint ProbeVolumeBinding = 6;
 
     /// <summary>
     /// Set 0's terrain macro texture binding (<c>terrainMacro</c> in <c>include/terrain_macro.slang</c>, ADR 0175): the view's
-    /// world's <see cref="Terrain3D.MacroTexture"/>, a <see cref="DescriptorType.SampledImage"/> without a sampler of its
+    /// world's <see cref="TerrainGround.MacroTexture"/>, a <see cref="DescriptorType.SampledImage"/> without a sampler of its
     /// own (the material shaders sample it with theirs), so it costs a sampled image (MoltenVK allows 256 per stage on
     /// Apple GPUs) but none of the 16 samplers that bound the fragment stage.
     /// </summary>

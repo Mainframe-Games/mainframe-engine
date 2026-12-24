@@ -51,9 +51,9 @@ public struct ReflectionProbe()
 }
 
 /// <summary>
-/// The baked light probes of the world: what a <see cref="LightProbeVolume"/> draws with; a <see cref="LightProbeBake"/> bakes them
-/// (docs/rendering/lights-of-entities.md#probes). The data says where they are, so the entity needs no transform. A visible volume of a node goes first, then the
-/// first entity with data.
+/// The baked light probes of the world: each stores how much of the sky it sees and the light that bounces to it, and every lit surface takes the ambient light of
+/// the probes around it, so shade under a canopy is darker than an open glade and takes the colour of what surrounds it (ADR 0170). A <see cref="LightProbeBake"/> bakes them
+/// (docs/rendering/lights-of-entities.md#probes). The data says where they are, so the entity needs no transform. The first entity with data is used.
 /// </summary>
 /// <param name="data">The bake, from <see cref="ResourceHandle.Of{T}"/>.</param>
 [Component]
@@ -62,13 +62,20 @@ public struct LightProbes(ResourceHandle<LightProbeData> data)
     /// <summary>The bake.</summary>
     public ResourceHandle<LightProbeData> Data = data;
 
-    /// <inheritdoc cref="LightProbeVolume.Energy"/>
+    /// <summary>Scales the bounce light (an art control; 1 is physical).</summary>
     public float Energy = 1f;
 
-    /// <inheritdoc cref="LightProbeVolume.SkyOcclusion"/>
+    /// <summary>
+    /// How much of the baked sky occlusion applies (an art control, Unreal's sky light occlusion strength): 1 is the bake,
+    /// 0 the sky light everywhere as without a volume (the bounce still adds).
+    /// </summary>
     public float SkyOcclusion = 1f;
 
-    /// <inheritdoc cref="LightProbeVolume.OcclusionTint"/>
+    /// <summary>
+    /// The colour of the occluded sky light that <see cref="SkyOcclusion"/> below 1 leaves (sRGB; Unreal's sky light
+    /// occlusion tint): under a canopy, the light its leaves scatter in place of the blocked sky. White: the sky's own
+    /// colour.
+    /// </summary>
     public Color OcclusionTint = new(1f, 1f, 1f);
 
     /// <summary>No probes yet.</summary>
@@ -76,27 +83,18 @@ public struct LightProbes(ResourceHandle<LightProbeData> data)
         : this(default(ResourceHandle<LightProbeData>))
     {
     }
-
-    /// <summary>What <paramref name="node"/> draws with.</summary>
-    /// <param name="node">The node.</param>
-    public static LightProbes From(LightProbeVolume node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var tint = node.OcclusionTint;
-        return new LightProbes(node.Data is { } data ? ResourceHandle.Of(data) : default)
-        {
-            Energy = node.Energy,
-            SkyOcclusion = node.SkyOcclusion,
-            OcclusionTint = new Color(tint.R / 255f, tint.G / 255f, tint.B / 255f),
-        };
-    }
 }
 
 /// <summary>
-/// Bakes the <see cref="LightProbes"/> of an entity from the scene around it, in a box in whose middle it stands (docs/rendering/lights-of-entities.md#baking-probes): what a
-/// <see cref="LightProbeVolume"/> does for a node. <see cref="LightProbeBakes"/> starts bakes and is told what changed. An entity without <see cref="LightProbes"/> gets them
+/// Bakes the <see cref="LightProbes"/> of an entity from the scene around it, in a box in whose middle it stands (docs/rendering/lights-of-entities.md#baking-probes).
+/// <see cref="LightProbeBakes"/> starts bakes and is told what changed. An entity without <see cref="LightProbes"/> gets them
 /// with its first bake.
 /// </summary>
+/// <remarks>
+/// A bake traces the world on the CPU, on every core (<see cref="ProbeBaker"/>): the terrain, trees as branch capsules with a grid of leaf density, <see cref="GIMode.Static"/>
+/// meshes, the sun and the sky. It is for one direction of the sun; with <see cref="LightProbeBakeSettings.Relight"/> the bounce follows a <see cref="DayCycle"/> instead
+/// (ADR 0300). <see cref="LightProbeData.BakeHash"/> says what it was baked from: a stale bake is still drawn until a new one replaces it.
+/// </remarks>
 /// <param name="settings">How it bakes; <c>default</c> for the settings of a new <see cref="LightProbeBakeSettings"/>.</param>
 [Component]
 public struct LightProbeBake(ResourceHandle<LightProbeBakeSettings> settings) : IEntityReferences
@@ -121,14 +119,6 @@ public struct LightProbeBake(ResourceHandle<LightProbeBakeSettings> settings) : 
     public LightProbeBake()
         : this(default(ResourceHandle<LightProbeBakeSettings>))
     {
-    }
-
-    /// <summary>What <paramref name="node"/> bakes, without the terrain it names.</summary>
-    /// <param name="node">The node.</param>
-    public static LightProbeBake From(LightProbeVolume node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new LightProbeBake(ResourceHandle.Of(node.BakeSettings)) { Size = node.Size, WhenStale = node.BakeWhenStale };
     }
 
     void IEntityReferences.VisitEntities(EntityVisitor visitor) => visitor.Visit(ref Terrain);

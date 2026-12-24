@@ -292,10 +292,8 @@ work runs on a worker thread:
   meshes, CPU data — while the node is outside the tree; never touch the tree, servers, Vulkan, RmlUi, physics or audio
   there. `PollLoaded` runs once per frame after the scene entered, for work that needs frames (GPU warm-up). The
   synchronous path never calls either, so `OnReady` must still do the work when `LoadInBackground` did not run.
-  `LoadWeight` sets the node's share of the bar. Engine helpers for loadables: `Terrain3D.BuildNow()` (chunks,
-  collision, water, foliage tiles) and `TreeScatter.Rebuild(progress)` (variants, impostors, batches) build before the
-  node enters the tree, and their ready then skips the build.
-- **Scenes of entities** ([docs](entity-scenes.md#changing-scenes)) load the same way. Reading one makes everything, so `Instantiating` and `Preparing` do not occur, and `SceneLoad.Scene` stays null.
+  `LoadWeight` sets the node's share of the bar.
+- **Scenes of entities** ([docs](entity-scenes.md#changing-scenes)) load the same way. Reading one makes everything, its terrains and trees too, so `Instantiating` and `Preparing` do not occur, and `SceneLoad.Scene` stays null.
 - **Progress** (`Progress`, 0–1, never back) weights the stages: loading 6 %, instantiating 4 %, preparing 55 % (split
   by `LoadWeight`, each loadable reporting through its `SceneLoadProgress.Report(fraction, stage)`), decoding 12 %,
   entering 5 %, warming up 18 %. `StageText` is the newest label of a loadable still at work, else the stage's own.
@@ -340,11 +338,7 @@ work runs on a worker thread:
   existing file or the asset database; a new `scn_` UID otherwise), the database is updated and a cached
   copy of the scene picks up the new content. Writes go through `DurableFile` (below).
   `SceneSaver.ToJson(root, uid)` serializes without touching disk.
-- Before writing, `SceneSaver.Save` calls the internal `ISceneSaveHook.OnSceneSaving(scenePath)` on every node under
-  the root that the scene or one of its instances owns (runtime children without an owner, such as a `[Tool]` node's
-  generated terrain, are skipped with their subtrees: they are not saved, ADR 0169). Nodes with data of their own write it there: a [`Terrain3D`](../worlds/terrain.md) saves
-  its layer images and `terrain.mfres` into `<scene>_terrain/`. A throwing hook fails the save before the scene file is
-  written. `ToJson` runs no hook.
+- `EntityScene.Save` also writes the layers of the [terrains](../worlds/terrain.md#layers-and-files) in the scene, into `<scene>_terrain/`.
 - `ResourceSaver.Save(resource, path)` writes a `.mfres` (`format`, `uid`, `type`, `v`, `resources`,
   `props`) and makes the resource external (`ResourcePath`, `Uid`), so scenes reference it from then on.
 

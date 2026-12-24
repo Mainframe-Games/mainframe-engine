@@ -154,18 +154,18 @@ tree is drawn twice). The coarse passes are the light's last `ShadowCoarseCascad
 far shadow (`ShadowPass.Coarse`). `MeshRenderer.Prepare` collects out-of-range `Coarse` instances as casters too, and
 `CullShadowCasters` skips the items whose pass mask does not match the pass.
 
-`TreeScatter.ShadowCoarseLod` (default −1, off) maps it onto the tree levels: that level is `Coarse`, the finer ones
+`Forest.ShadowCoarseLod` (default −1, off) maps it onto the tree levels: that level is `Coarse`, the finer ones
 `Fine` (up to `ShadowMaxLod`), the coarser ones cast nothing. (Ez Tree's level 2 casts nearly opaque canopy shadows:
 with it the floor of R5 went black under the 21° sun.) G8e.5's impostor caster (ADR 0172) is the Forest's coarse level.
 
 **The hand-off** ([ADR 0179](../../memory/decisions/0179-consistent-shadow-casters-across-cascades.md)). In the fine passes
-the coarse level casts from where the finer casting levels end (`TreeScatter.ShadowHandOff`: the end of level
+the coarse level casts from where the finer casting levels end (the end of level
 `ShadowMaxLod`'s range), not from where it is drawn, so each tree casts exactly one level at every distance. With the
 Forest's levels the impostor (drawn from 85 m) casts from 55 m, where level 1 stops: before, the trees 55–85 m away
 cast nothing into the fine passes. Per instance, the range is the material's `InstanceShadowBegin` / `InstanceShadowEnd`
 (`FoliageMaterial3D`, `ImpostorMaterial3D`; −1 follows the visibility range; packed + 1 into `variation.zw`, read by
-`casterInstanceVisible` in `include/foliage_caster.slang`); per batch, `GeometryInstance3D.IsInShadowRange` (a
-`TreeScatterBatch3D` with a `ShadowBegin`), which `MeshRenderer.Prepare` asks instead of the visibility range
+`casterInstanceVisible` in `include/foliage_caster.slang`); per batch, `TreeBatch.Casts`, which the
+`MultiMesh.Range` of the batch answers with instead of the visibility range
 (`MeshRenderer.CasterPasses`). The coarse passes still draw the coarse level for every tree.
 
 **Coarse cascades draw different casters from fine ones.** A coarse cascade has no level 0 or 1, so a near tree casts
@@ -589,7 +589,7 @@ Before M4, 116 MiB was allocated whatever the lights.
     on a teleport, light turns, invalidation, disabled cascades stay disabled, turning within the rate keeps the
     schedule), coarse passes, the far shadow (renders once, re-renders on a 0.1° turn or larger bounds, covers the valley,
     off without casters, `FarShadowDistance`), PCSS and contact uniforms per quality, the penumbra math, the contact
-    effect's stage and enable rule, settings defaults and clamping, 0 B planning; `TreeScatter.ShadowCoarseLod`.
+    effect's stage and enable rule, settings defaults and clamping, 0 B planning; `Forest.ShadowCoarseLod`.
 - **Render tests** ([ShadowTests.cs](../../Tests/MainframeEngine.RenderTests/ShadowTests.cs), MoltenVK goldens):
 
   | Test | What it checks |

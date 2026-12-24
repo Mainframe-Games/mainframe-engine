@@ -139,7 +139,7 @@ target will be another.
 - `volumetric-fog-night` render scene (#486, `WithAnalyticLightTheNightHazeMatchesTheAnalyticFog`, golden at frame 30):
   670 m up, 48° down, a start height of 450 m, a `DayNightCycle` an hour after sunset. Over an opaque ground the march
   with `VolumetricFogAnalyticLight` 1 is within 1.5 levels of the analytic fog alone (0.09 on moltenvk) and the march
-  without it more than 10 away (28, black); over an `Ocean3D` (the golden) it is within 2 levels (8 at most) of the analytic
+  without it more than 10 away (28, black); over an `Ocean` (the golden) it is within 2 levels (8 at most) of the analytic
   fog alone, over a bed 40 m down and over one 400 m down (`--count 200`): the march ends at the water's surface.
 - `post-grade`, `post-dof`, `post-film` and `glow --count 3|4` (ADR 0168, `CinematicPostTests`): an identity LUT leaves the
   colour chart within ±1, a channel-rotation LUT gives the rotated colours (±2; at strength 0.5 their mix), a scene-log
@@ -367,7 +367,7 @@ albedo or the value to taste). Over dark water the sun's term shows more: +8 red
 view, and 0 to 2 without the sun's term.
 
 **Water ends the march** (#486). `WaterMaterial3D` writes depth (as Unreal's single-layer water does), so the march,
-which reads the scene depth after the scene pass, ends at the water's surface (an `Ocean3D`'s waves, a `River3D` at
+which reads the scene depth after the scene pass, ends at the water's surface (an `Ocean`'s waves, a `River` at
 any height), where the water's own `applyFog` ends too: the air to the surface is counted once and the bed's depth
 does not matter. Before, the march ran on to the bed and counted the water column as fog: at night with analytic light
 1 the sea was 6 to 9 levels brighter than the analytic fog's over a bed 40 m down, and brighter still over a deeper one.

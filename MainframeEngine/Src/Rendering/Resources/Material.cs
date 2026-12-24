@@ -517,7 +517,7 @@ public sealed class StandardMaterial3D : Material
     /// <summary>
     /// How strongly the surface takes on the terrain below it near the ground (ADR 0175, G8e.7's RVT-lite: boulders and
     /// logs sink into moss and dirt): within <see cref="TerrainBlendHeight"/> above the ground, albedo, normal and
-    /// roughness blend towards the world's <see cref="Terrain3D.MacroTexture"/> texel below, with a noisy edge. 0 (default):
+    /// roughness blend towards the world's <see cref="TerrainGround.MacroTexture"/> texel below, with a noisy edge. 0 (default):
     /// off. <see cref="ShadingMode.Pbr"/> surfaces only; nothing happens without a terrain macro texture in the world.
     /// </summary>
     [ExportGroup("Terrain blend")]

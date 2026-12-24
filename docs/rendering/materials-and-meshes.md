@@ -242,7 +242,7 @@ double-sided. `TreeImpostor.CreateMaterial()` makes one per use.
 
 `StandardMaterial3D.TerrainBlend` (0–1, default 0) and `TerrainBlendHeight` (0.3 m) make a PBR surface take on the terrain
 below it near the ground, the way Unreal's runtime virtual texture blends boulders and logs into the landscape: within
-the height above the world's `Terrain3D.MacroTexture` ground (its macro texture, [Terrain](../worlds/terrain.md#macro-texture-adr-0175)),
+the height above the ground of the world's terrain with a `Terrain.MacroTexture` (its macro texture, [Terrain](../worlds/terrain.md#macro-texture-adr-0175)),
 `Mesh/Mesh.vk.frag` blends albedo, roughness and (85 %) the normal towards the macro texel below and fades metallic,
 with an edge broken by two octaves of 3D value noise (±60 % of the height) and raised a third on faces that look up
 (`include/terrain_macro.slang`: `terrainMacroSample`, `terrainBlendFactor`). Off (0), outside the terrain or without a
@@ -257,7 +257,7 @@ each instance's albedo is scaled by 1 ± value and shifted warmer (towards olive
 to hue, from a PCG hash of the instance transform's translation quantised to 1/16 m (`InstanceVariation` in C#,
 `include/instance_variation.slang`: `instanceTint`). Nothing is stored per instance: `Foliage.vk.vert` multiplies it into
 the vertex colour, `Impostor.vk.vert` passes it flat to the fragment, so a tree's mesh levels and its impostor agree.
-`TreeScatter.InstanceValueJitter` / `InstanceHueJitter` put it on the scatter's own copies of its materials. Packed in
+`Forest.ValueJitter` / `HueJitter` put it on the forest's own copies of its materials. Packed in
 `MaterialParams.Variation`; the block is 192 bytes (`variation`, `terrainBlend` after the foliage block).
 
 ### Binding budget (ADR 0172, 0175)
@@ -282,7 +282,7 @@ fragment stage, no colour writes), so blended things under the surface are not c
 the foam mask, the normal slot the ripple normals, both built in when null: `WaterTextures`). The open-ocean exports
 (ADR 0298: waves, hex-tiled ripples, macro variation, surf) fill the block's foliage slots, which water never used, and
 with `WaveDisplacement` the vertex stage moves the surface by the waves and passes the rest XZ to the fragment stage
-(a varying every water fragment shader reads). `Ocean3D` draws it on a camera-centred clipmap of `MultiMesh` patches.
+(a varying every water fragment shader reads). An `Ocean` draws it on a camera-centred clipmap of `MultiMesh` patches.
 The shading, exports and packing are in [water.md](../worlds/water.md#watermaterial3d) and [Open ocean](../worlds/water.md#open-ocean).
 
 ### TerrainSplatMaterial3D (ADR 0156)
@@ -410,7 +410,7 @@ camera to the centre of its world AABB is in [begin, end). `VisibilityRangeFadeM
 `GeometryInstance3D.CustomAabb` (Godot's `custom_aabb`, runtime only) replaces the node's local bounds — the mesh's, or a
 multimesh's over all its instances — for frustum culling, shadow-caster culling and the visibility range. Levels of
 detail of one object have different bounds, so their range distances would differ and, near a switch, two levels (or
-none) would draw; `Tree3D` and `TreeScatter` give every level the union of their bounds (ADR 0158).
+none) would draw; trees and forests give every level the union of their bounds (ADR 0158).
 
 ### MultiMesh (ADR 0151)
 

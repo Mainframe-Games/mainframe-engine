@@ -7,11 +7,11 @@ The engine generates trees from a seed and a set of options: a C# port of
 presets give the same tree as in Ez Tree, and artists can tune trees in Ez Tree's web app and import the JSON. Around
 the literal port sit the engine's additions: a LowPoly style, per-vertex wind data, LOD errors and a trunk capsule.
 
-This page covers the generator ([ADR 0152](../../memory/decisions/0152-ez-tree-port.md)) and the nodes that draw its
-trees ([ADR 0158](../../memory/decisions/0158-tree3d-tree-materials-treescatter.md)): `Tree3D` (one tree, three levels
-of detail, bake), the tree materials (PBR bark and leaves on `FoliageMaterial3D`, wind from
-[`WorldEnvironment`](../rendering/materials-and-meshes.md#foliagematerial3d-adr-0151)) and `TreeScatter` (forests as chunked
-`MultiMesh` batches). G8e.5 ([ADR 0172](../../memory/decisions/0172-ez-tree-foliage-quality.md)) adds the production
+This page covers the generator ([ADR 0152](../../memory/decisions/0152-ez-tree-port.md)), the components that draw its trees
+([Trees of entities](#trees-of-entities)): `TreeInstance` (one tree, three levels of detail) and `Forest` (thousands, as chunked `MultiMesh` batches), and the tree
+materials (PBR bark and leaves on `FoliageMaterial3D`, wind from
+[`WorldEnvironment`](../rendering/materials-and-meshes.md#foliagematerial3d-adr-0151);
+[ADR 0158](../../memory/decisions/0158-tree3d-tree-materials-treescatter.md)). G8e.5 ([ADR 0172](../../memory/decisions/0172-ez-tree-foliage-quality.md)) adds the production
 foliage on top: leaf-cluster cards, hierarchical wind, bark detail, coverage-preserving mips, octahedral impostors with
 per-instance cross-fades, and four new species ([Foliage quality](#foliage-quality-adr-0172)). G8b.3
 ([ADR 0271](../../memory/decisions/0271-tree-inspector-bake-staleness.md)) adds the editor's [tree inspector](#inspector)
@@ -24,7 +24,7 @@ its [variants and scatter scenes](#variants-and-scatter-scenes). Where the build
 | Where | What |
 |---|---|
 | [`Src/Trees/Generation/`](../../MainframeEngine/Src/Trees/Generation/) | The port, namespace `MainframeEngine.Trees`, no engine types: `TreeGenerator`, `TreeParams`, `TreeMeshDetail`, `TreeSkeleton`, `TreeMeshData`/`TreeSurfaceData`/`TreeTrunkCapsule`, the enums (`TreeType`, `TreeBillboard`, `TreeStyle`, `BarkUvMode`, `BlobShape`), `ITreeGrowthForce`; internal `EzRng`, `ThreeMath` (`Vec3d`, `Quatd`, `EulerXyz`), `LowPolyMesher` |
-| [`Src/Trees/`](../../MainframeEngine/Src/Trees/) | Engine side: `TreeOptions` and `TreeLevel` (resources), `TreePresets`, `EzTreeJson`, `TreeMeshDataExtensions` (`ToSurface`, `ToArrayMesh`); `Tree3D`, `TreeLod3D`, `TreeMesh` (the bake), `TreeMaterials`; `TreeScatter`, `TreeSpecies`, `TreePlacement`, `TreeScatterBatch3D`; ADR 0172: `TwigOptions`, `TreeClusterBaker`/`TreeClusterAtlas`, `TreeTexturePainter` |
+| [`Src/Trees/`](../../MainframeEngine/Src/Trees/) | Engine side: `TreeOptions` and `TreeLevel` (resources), `TreePresets`, `EzTreeJson`, `TreeMeshDataExtensions` (`ToSurface`, `ToArrayMesh`); `TreeMesh` (the bake), `TreeMaterials`; `TreeSpecies`, `TreePlacements`, `TreeStand` (a forest's batches and trunks); the components in `Entities/`; ADR 0172: `TwigOptions`, `TreeClusterBaker`/`TreeClusterAtlas`, `TreeTexturePainter` |
 | [`Src/Trees/Generation/TreeGenerator.{Clusters,Wind,Bark}.cs`](../../MainframeEngine/Src/Trees/Generation/) | ADR 0172's generator extensions (RNG-free): cluster cards and `TwigParams`, wind pivots, root flare and collars |
 | [`Src/Trees/Impostors/`](../../MainframeEngine/Src/Trees/Impostors/), [`Src/Trees/Baking/`](../../MainframeEngine/Src/Trees/Baking/) | `TreeImpostor`, `TreeImpostorBaker`, `ImpostorOctahedron`; the CPU bake rasterizer and `TreeBakeCache` |
 | [`Rendering/Resources/OrmPacker.cs`](../../MainframeEngine/Src/Rendering/Resources/OrmPacker.cs) | Packs separate occlusion/roughness/metallic maps into one ORM texture (the bark's `_Roughness.jpg`) |
@@ -36,24 +36,7 @@ its [variants and scatter scenes](#variants-and-scatter-scenes). Where the build
 
 ## Using it
 
-In a scene, a tree is a node and a forest is a scatter:
-
-```csharp
-// One tree: three levels of detail and a trunk capsule, generated when it becomes ready (or Bake it, below).
-root.AddChild(new Tree3D { Preset = "Oak Medium", Seed = 1234, Style = TreeStyle.Realistic, Position = spot });
-
-// Many trees: species (preset or options, the seeds of its variants) and placements, bucketed into 32 m chunks.
-var forest = new TreeScatter
-{
-    Species =
-    [
-        new TreeSpecies { Preset = "Oak Medium", Seeds = [35729, 1201] },
-        new TreeSpecies { Preset = "Pine Medium", Seeds = [13977, 52] },
-    ],
-};
-forest.SetPlacements([new TreePlacement(position, yaw, scale, species: 1), ...]);
-root.AddChild(forest);
-```
+In a world, a tree is an entity and so is a forest: see [Trees of entities](#trees-of-entities).
 
 The generator underneath, for tools and custom meshes:
 
@@ -175,46 +158,69 @@ var leaves = Texture2D.FromFile(path, new TextureImportSettings { FixAlphaBorder
 
 Bark normal maps are `_NormalGL` (+Y up, the engine's convention); `_Roughness` is single-channel.
 
-## Tree3D
+## Trees of entities
 
-`Tree3D` (`[Tool]`, a `Node3D`) draws one generated tree:
+A single tree and a forest can each be an entity ([ADR 0396](../../memory/decisions/0396-trees-of-entities.md)): a `LocalTransform` with a `TreeInstance` or a `Forest`.
 
-| Property | Meaning |
+```csharp
+var oak = ResourceHandle.Of(new TreeSpecies { Preset = "Oak Medium", Seeds = [35729, 1201] });
+world.Spawn(new LocalTransform(new Vector3(12, 0, 4)), new TreeInstance(oak, variant: 1));
+
+var trees = new TreePlacements([new TreeSpecies { Preset = "Pine Medium" }], placements); // a TreePlacement for each
+world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees)) { ImpostorDistance = 120f, ShadowCoarseLod = 3 });
+```
+
+| Component | Resource |
 |---|---|
-| `Options` / `Preset` | The generator's inputs; with `Options` null, the preset of that name (trees naming a preset share one read-only copy: assign `Options = TreePresets.Load(name)` to edit) |
-| `Seed` | −1 (default): the options' own seed |
-| `Style` | `Realistic` or `LowPoly` |
-| `BakedMesh` | A `TreeMesh` to draw as is: the generator never runs, and its style and options pick the materials |
-| `BarkMaterial`, `LeafMaterial` | Replace the built-in materials (null: `TreeMaterials`) |
-| `CastShadows`, `Collision` | Shadows of every level; the trunk capsule (default on) |
-| `Lod1Distance`, `Lod2Distance`, `MaxDistance` | 30 m, 75 m (Ez Tree's 100 and 250 units × 0.3), 0 = drawn at any distance |
-| `ForceLod` | Not saved (an editor preview): 0–2 draws only that level at any distance, shadows too; −1 (default) by distance |
+| `TreeInstance` | `TreeSpecies`, and which of its variants |
+| `Forest` | `TreePlacements`: the species and where every tree stands |
 
-- **Levels of detail.** The tree generates its three `TreeMesh.Lods` when it becomes ready, in the editor and at run time,
-  and again after a property or its `Options` change (`Changed`, also a level's edits), at most once per frame;
-  `Regenerate()` does it now. Each level is an internal, unsaved `TreeLod3D` child (a `MeshInstance3D`: no owner, so the
-  scene writer skips it) whose visibility range is `TreeMesh.LodRange(lod, …)`: [0, `Lod1Distance`),
-  [`Lod1Distance`, `Lod2Distance`), [`Lod2Distance`, `MaxDistance`). The renderer measures the distance from the camera
-  to the centre of an instance's bounds; the levels' meshes differ in bounds (fewer, larger leaves), so every level gets
-  their union as `GeometryInstance3D.CustomAabb` and exactly one level draws at any distance — in the shadow maps too.
-- **Sharing.** Trees with the same preset, seed and style share one generated `TreeMesh` (a weak cache), and every tree
-  shares the `TreeMaterials` of its look, so equal trees batch into one instanced draw per surface.
-- **Trunk.** An internal `StaticBody3D` with a `CapsuleShape3D` from `TreeMeshData.Trunk` (`TrunkShape`, `TrunkBody`),
-  standing on the tree's origin.
-- **Bake.** `Bake(path)` generates the tree from its options (ignoring a previous bake), makes the result its
-  `BakedMesh` and saves it as `.mfres`: a `TreeMesh` holds the three `ArrayMesh`es (bark surface 0, leaves surface 1, with
-  `Custom0` and LowPoly `Colors`; no materials), the trunk capsule, the options (inline), seed, style and
-  `TreeGenerator.GeneratorVersion`, and its `BakeHash`. A baked tree costs what any mesh costs: read and upload.
-  `GenerateBake()` makes the same mesh without saving or assigning it; the bake holds a copy of the options.
-- **Bake status** (ADR 0271). `TreeMesh.BakeHash` is a SHA-256 of every exported value of the options (levels and twig
-  options included, `ResourceName` not), the seed, the style and the generator version; every generated `TreeMesh`
-  records it. `GetBakeStatus()` is `NotBaked`, `UpToDate` (the hash matches the tree's options, seed and style, or the
-  tree has nothing but the bake) or `Stale` (a bake from before the hash existed is stale too). In the editor
-  (`SceneTree.EditMode`) a stale bake yields to the generator, so edits show while the bake waits; games always draw
-  the bake. `DrawsBake` says which is drawn, `NeedsRegenerate` whether a change waits for the next frame's rebuild,
-  `LastRegenerateMilliseconds` how long the last rebuild took.
+- `ValueJitter` and `HueJitter` are the variation of a forest.
+- A change shows in the same frame: of the component, of the placements (`Set`) and of a species. A distance or a shadow setting of a forest is only a number; another chunk size, impostors, collision or placements build it again.
+- Trees with the same preset, seed and style share their meshes, whichever species resource they come from.
+- What draws a tree is attached to its entity: one entity for each level of detail, and in a forest one for each batch and one for the trunks of each chunk. A ray that hits a trunk names that entity, and its
+  `Parent` is the tree or forest. None of them is saved with a scene.
+- A forest of thousands is one entity on purpose. Trees that burn, fall or are cut one by one are better a `TreeInstance` each: take the tree out of the placements and spawn one in its place.
+- A scene that is loaded behind a loading screen generates its trees on the loading thread. `mfe scene upgrade` converts `Tree3D` and `TreeScatter`.
+- `TreeSpecies.Bake()` generates every variant and makes them its `Baked`, so the game never runs the generator; `GetBakeStatus()` says whether they still fit the options, seeds and style. Save each variant with
+  `ResourceSaver.Save(mesh, path)` to give it a file of its own. A species draws its bake as it is, stale or not.
+
+### One tree
+
+- **Levels of detail.** A `TreeInstance` draws one of the three `TreeMesh.Lods` of its variant, by the camera's distance: `TreeMesh.LodRange(lod, …)` gives
+  [0, `Lod1Distance`), [`Lod1Distance`, `Lod2Distance`), [`Lod2Distance`, `MaxDistance`), 30 m and 75 m (Ez Tree's 100 and 250 units × 0.3) and no end by default.
+  The distance is that to the centre of an instance's bounds; the levels' meshes differ in bounds (fewer, larger leaves), so every level gets their union and
+  exactly one draws at any distance, in the shadow maps too.
+- **Sharing.** Trees with the same preset, seed and style share one generated `TreeMesh` (a weak cache) and the `TreeMaterials` of their look, so equal trees batch
+  into one instanced draw per surface.
+- **Trunk.** A static body with a capsule from `TreeMeshData.Trunk`, standing on the tree's origin.
+- **A bake** (`TreeMesh`, saved as `.mfres`) holds the three `ArrayMesh`es (bark surface 0, leaves surface 1, with `Custom0` and LowPoly `Colors`; no materials), the
+  trunk capsule, the options (inline), seed, style and `TreeGenerator.GeneratorVersion`, and its `BakeHash`. A baked tree costs what any mesh costs: read and upload.
+- **Bake status** (ADR 0271). `TreeMesh.BakeHash` is a SHA-256 of every exported value of the options (levels and twig options included, `ResourceName` not), the
+  seed, the style and the generator version; every generated `TreeMesh` records it. `TreeSpecies.GetBakeStatus()` compares it: `NotBaked`, `UpToDate` or `Stale` (a
+  bake from before the hash existed is stale too).
+
+### Forests
+
+- **Bucketing.** Each placement goes to a square chunk (`Forest.ChunkSize`, 32 m by default) and to a variant of its species by a hash of its position
+  (`TreePlacements.VariantOf`). Every non-empty (chunk, species, variant) gets one multimesh per level of detail, all sharing the union of their bounds: a chunk draws
+  one level, chosen by the camera's distance to the chunk's centre. Variants generate once per species (a few ms each) and are shared by every chunk.
+- **Shadows.** Batches cast up to `ShadowMaxLod` (default 1): far chunks (level 2, from 75 m) do not cast. They sit at
+  the end of the sun's default 100 m shadow range, where their leaf cards filled most of the last cascade (about 500 of
+  the 2 000 trees) for shadows the distance and fog hide. The renderer culls casters per cascade by the batch's bounds:
+  level-2 batches never reach cascade 0 (a self-check of the fly-through), but a 32 m chunk is all or nothing, so the
+  near cascades draw every tree of the chunks they touch (about 180 trees in cascade 0 of the 2 000-tree fly-through;
+  16 m chunks halve that for 3× the batches and no measurable gain). Leaf shadows sway (the foliage casters).
+- **Collision.** One static body per chunk with a capsule per tree: the variant's trunk capsule (shared), scaled by the placement. Static shapes cost the physics
+  step nothing while nothing moves near them, so every tree gets one (measured below).
+- **Impostors and per-instance levels** (ADR 0172): `ImpostorDistance`, `LodSelection`, `LodFadeMargin`, `ImpostorShadowDensity`; see
+  [Impostors and per-instance levels](#impostors-and-per-instance-levels). Without them (the defaults) the far level is Ez Tree's LOD2 and `MaxDistance` ends the
+  forest.
+- Nothing runs per frame once a forest stands: its batches are static multimeshes.
 
 ## Inspector
+
+> The editor and its panels know the scenes of 1.x: a `Tree3D` below is that node. See [Editor phase-out](../proposals/editor-phase-out.md).
 
 ![The tree inspector on a new Oak Medium: preset, seed and style, the LOD table, Bake and its status, and the options' level 1](../images/editor-tree.png)
 
@@ -227,7 +233,7 @@ Bark normal maps are `_NormalGL` (+Y up, the engine's convention); `_Roughness` 
 | **Seed** field, **dice** (`dice-5`) | The seed the tree grows from (−1 typed: the options' own); the dice sets a random one, one undo step |
 | **Style** (`photo` Realistic, `vector-triangle` Low Poly) | `Tree3D.Style`, undoable |
 | **Wind** (`wind`) | `World3D.PreviewWind` for this scene's view: a steady breeze while the world has no wind of its own. Off by default; view state, not saved |
-| **LOD table** | Per level: triangles, vertices and its distance range; the impostor row (2 triangles, drawn by `TreeScatter` only). A row's eye forces that level in the view (`ForceLod`; view state, not saved) |
+| **LOD table** | Per level: triangles, vertices and its distance range; the impostor row (2 triangles, drawn by forests only). A row's eye forces that level in the view (`ForceLod`; view state, not saved) |
 | **Bake** (`package`) and status | `GenerateBake()` saved to `Assets/Trees/<preset>_<seed>_<style>.mfres` (a re-bake overwrites the tree's bake file), then `BakedMesh` set as one undo step (the file stays). The status: "Baked, up to date", "Stale … Bake again" or "Not baked: generated in 4.2 ms" |
 | **Variants** count, **Create Collider** (`box`), **Bake Variants** (`packages`) | G8b.7: N seeds (1–16, default 4) baked into tree scenes and a scatter type; the toggle (on by default) wraps each in a `StaticBody3D` with its trunk capsule. Files only, no undo step; the result shows under the row. See [Variants and scatter scenes](#variants-and-scatter-scenes) |
 
@@ -259,7 +265,7 @@ writes them to `Assets/Trees/<stem>_<style>/`, the stem being the bake file's (`
 - Add the type to a terrain's `TerrainData.ObjectTypes` and the Terrain dock's Objects mode scatters, places and removes
   the trees with stable ids ([Terrain → Objects](terrain.md#objects)); each instance's variant is a hash of its id.
 - Hand-placed and near trees are objects (about 2,000 per terrain at most); forests of thousands are a
-  [`TreeScatter`](#treescatter) (per-chunk multimeshes, impostors, a body per chunk). There is no `MultiMesh` objects mode
+  [`Forest`](#forests) (per-chunk multimeshes, impostors, a body per chunk). There is no `MultiMesh` objects mode
   and no backdrop `FoliageType` from a tree (one mesh and one material cannot hold bark and leaves).
 
 ## Materials
@@ -284,61 +290,6 @@ writes them to `Assets/Trees/<stem>_<style>/`, the stem being the bake file's (`
 - `BarkTextureScale.y` is not applied (`FoliageMaterial3D` has no UV scale; continuous bark V already has square
   texels). LowPoly has no wind (`StandardMaterial3D`).
 
-## TreeScatter
-
-`TreeScatter` (`[Tool]`) draws forests: `Species` (`TreeSpecies` resources: `Options` or `Preset`, the `Seeds` of its
-variants or `Baked` `TreeMesh` variants, `Style`, material overrides) and placements (`TreePlacement`: position, yaw,
-uniform scale, species index; `SetPlacements`, saved with the scene as `PlacementData`, 6 floats each).
-
-- **Bucketing.** Each placement goes to the chunk `ChunkOf(position, ChunkSize)` (scatter-local XZ ÷ 32 m by default,
-  floored) and to a variant of its species by a hash of its position bits (`VariantOf`). Every non-empty (chunk, species,
-  variant) gets one internal `TreeScatterBatch3D` (a `MultiMeshInstance3D`) per level of detail, all sharing the union of
-  their bounds as `CustomAabb`, with the level's visibility range: a chunk draws one level, chosen by the camera's
-  distance to the chunk's centre. Variants generate once per species (a few ms each) and are shared by every chunk.
-- **Shadows.** Batches cast up to `ShadowMaxLod` (default 1): far chunks (level 2, from 75 m) do not cast. They sit at
-  the end of the sun's default 100 m shadow range, where their leaf cards filled most of the last cascade (about 500 of
-  the 2 000 trees) for shadows the distance and fog hide. The renderer culls casters per cascade by the batch's bounds:
-  level-2 batches never reach cascade 0 (a self-check of the fly-through), but a 32 m chunk is all or nothing, so the
-  near cascades draw every tree of the chunks they touch (about 180 trees in cascade 0 of the 2 000-tree fly-through;
-  16 m chunks halve that for 3× the batches and no measurable gain). Leaf shadows sway (the foliage casters).
-- **Collision.** One internal `StaticBody3D` per chunk with a `CollisionShape3D` per tree: the variant's trunk capsule
-  (shared), scaled by the placement. Static shapes cost the physics step nothing while nothing moves near them, so every
-  tree gets one (measured below).
-- **Rebuild.** On ready, after a change (at most once per frame) or `Rebuild()`. Nothing runs per frame afterwards: the
-  batches are static multimeshes (one comparison per frame each).
-- **Impostors and per-instance levels** (ADR 0172): `ImpostorDistance`, `LodSelection`, `LodFadeMargin`,
-  `ImpostorShadowDensity`; see [Impostors and per-instance levels](#impostors-and-per-instance-levels). Without them
-  (the defaults) the far level is Ez Tree's LOD2 and `MaxDistance` ends the forest.
-
-## Trees of entities
-
-A single tree and a forest can each be an entity ([ADR 0396](../../memory/decisions/0396-trees-of-entities.md)): a `LocalTransform` with a `TreeInstance` or a `Forest`.
-
-```csharp
-var oak = ResourceHandle.Of(new TreeSpecies { Preset = "Oak Medium", Seeds = [35729, 1201] });
-world.Spawn(new LocalTransform(new Vector3(12, 0, 4)), new TreeInstance(oak, variant: 1));
-
-var trees = new TreePlacements([new TreeSpecies { Preset = "Pine Medium" }], placements); // a TreePlacement for each
-world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees)) { ImpostorDistance = 120f, ShadowCoarseLod = 3 });
-```
-
-| Component | Resource | Node |
-|---|---|---|
-| `TreeInstance` | `TreeSpecies`, and which of its variants | `Tree3D` |
-| `Forest` | `TreePlacements`: the species and where every tree stands | `TreeScatter` |
-
-- The fields are the properties of the nodes. `ValueJitter` and `HueJitter` are the variation of a forest.
-- A change shows in the same frame: of the component, of the placements (`Set`) and of a species. A distance or a shadow setting of a forest is only a number; another chunk size, impostors, collision or placements build it again.
-- Trees with the same preset, seed and style share their meshes, whichever species resource they come from.
-- What draws a tree is attached to its entity: one entity for each level of detail, and in a forest one for each batch and one for the trunks of each chunk. A ray that hits a trunk names that entity, and its
-  `Parent` is the tree or forest. None of them is saved with a scene.
-- A forest of thousands is one entity on purpose. Trees that burn, fall or are cut one by one are better a `TreeInstance` each: take the tree out of the placements and spawn one in its place.
-- A scene that is loaded behind a loading screen generates its trees on the loading thread. `mfe scene upgrade` converts both nodes.
-- `TreeSpecies.Bake()` generates every variant and makes them its `Baked`, so the game never runs the generator; `GetBakeStatus()` says whether they still fit the options, seeds and style. Save each variant with
-  `ResourceSaver.Save(mesh, path)` to give it a file of its own. A species draws its bake as it is, stale or not.
-
-`TreeStand` is the forest without a node or an entity, which `TreeScatter` and `Forest` both show.
-
 ## Foliage quality (ADR 0172)
 
 Every extension is opt-in: the defaults generate Ez Tree's trees and draw them exactly as before (every older golden
@@ -352,13 +303,13 @@ options.ClusterFromLod = 1;                // level 0 keeps Ez Tree's sharp sing
 options.LeafCoverageMips = true;           // single-card leaves keep their density in the distance
 options.HierarchicalWind = true;           // pivot streams: trunk sway, branch and twig bends
 options.RootFlare = 1.6; options.CollarScale = 1.25; options.BarkMoss = 0.4f; options.BarkDetailScale = 6f;
-var forest = new TreeScatter
+var trees = new TreePlacements([new TreeSpecies { Options = options, Seeds = [35729, 1201] }], placements);
+world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees))
 {
-    Species = [new TreeSpecies { Options = options, Seeds = [35729, 1201] }],
     ImpostorDistance = 85f,                // octahedral impostors from 85 m
     LodSelection = TreeLodSelection.PerInstance, LodFadeMargin = 4f,   // each tree cross-fades its own levels
     ShadowCoarseLod = 3,                   // the impostor (level 3) casts the far cascades and the far shadow
-};
+});
 ```
 
 ### Leaf-cluster cards
@@ -437,17 +388,17 @@ express). A `LESS_OR_EQUAL` test with a depth bias and the colour pass's own dis
   the mask), with its own prepass (`ImpostorDepth`, depth from the atlas) and a directional caster facing the light
   (`Shadow2DImpostorInstanced` + `ShadowImpostorCutout`). Set 2 is the standard layout (albedo, normal, detail in the
   emission slot): 15 sampled images, like every mesh pipeline.
-- **`TreeScatter.ImpostorDistance`** (0 = none) adds the impostor as the level after the meshes (level 3), from that
+- **`Forest.ImpostorDistance`** (0 = none) adds the impostor as the level after the meshes (level 3), from that
   distance to `MaxDistance`; `ShadowCoarseLod = 3` makes it the coarse caster (the far cascades and the far shadow draw
   every tree as one quad); in the other passes it casts from where the finer casting levels end
-  (`TreeScatter.ShadowHandOff`, ADR 0179: the end of level `ShadowMaxLod`, through `InstanceShadowBegin`/`End` on its
+  (ADR 0179: the end of level `ShadowMaxLod`, through `InstanceShadowBegin`/`End` on its
   material), not from `ImpostorDistance`, so no tree is without a shadow between them. `ImpostorShadowDensity` (1) thins
   those shadows: one view of a whole tree is far denser than the sun's view through its canopy (the Forest uses 0.5).
 - **`LodSelection = PerInstance`**: every tree picks its level by its own distance in the vertex shader
   (`FoliageMaterial3D.InstanceVisibility*`, `ImpostorMaterial3D.InstanceVisibility*`, a copy of the level's material per
   level) and cross-fades over ±`LodFadeMargin` m with complementary dither thresholds (IGN under TAA, Bayer without);
   instances outside the band collapse before any wind math. A level batch draws only while one of its trees is in range
-  (`TreeScatterBatch3D.IsInVisibilityRange`, exact per instance). Shadows switch hard at the range ends. The per-level
+  (exact per instance). Shadows switch hard at the range ends. The per-level
   materials prepare on their first draw, like any material: the Forest prewarms them.
 
 ### Species
@@ -507,11 +458,10 @@ written for a bundler. It writes `Tests/Assets/Trees/ez-tree-reference.json` (ab
 million draws, each preset's skeleton tips, and per preset and LOD the counts, hashes and every 97th position and normal.
 Re-run it only when the pin moves, and review the diff. The C# tests use `BarkUv = EzTree` and `Scale = 1`.
 
-The nodes (ADR 0158):
+The components (ADRs 0158, 0396):
 
-- **Unit:** `TreeMeshTests` (streams on the surfaces, `LodRange`, unsaved levels with one shared `CustomAabb` and one
-  level per distance, the trunk capsule hit by a ray and removed with `Collision`, the materials per style and their
-  sharing, regeneration after seed and options edits, the bake round trip and a tree drawn from a bake alone);
+- **Unit:** `TreeMeshTests` (streams on the surfaces, `LodRange`, the materials per style and their
+  sharing, the bake round trip); `EntityTreeTests` (one level per distance, the trunk hit by a ray and removed with `Collision`, changes of a species, 0 B frames);
   `TreeStandTests` (chunk flooring, the variant hash, bucketing per chunk/variant/level with every tree in its
   chunk, materials and shared variants, `ShadowMaxLod`, a capsule per tree, saving the placements, the collision cost
   report); `OrmPackerTests`.
@@ -535,11 +485,11 @@ The nodes (ADR 0158):
 
 ## Not yet
 
-`RuntimeGeneration` modes, impostors in the bake (`Tree3D` draws none), the LOD table's switch sizes in pixels,
-screen-space LOD selection from `GeometricError` (G6.4), Godot's per-node visibility-range fade margins (`Tree3D` levels
-still switch hard; only `TreeScatter`'s per-instance levels fade), impostors on `Tree3D`, probe sampling at the
+`RuntimeGeneration` modes, the LOD table's switch sizes in pixels,
+screen-space LOD selection from `GeometricError` (G6.4), a fade between the levels of a `TreeInstance` (only a forest's per-instance levels fade) and impostors for
+one, probe sampling at the
 impostor's reconstructed position (G8e.1), LowPoly wind, `BarkTextureScale.y`, generation and bakes on worker threads at
-run time, the trellis, `ITerrainObject` on tree scenes, and a GPU-driven per-instance cull (the per-instance levels
+run time, the trellis, and a GPU-driven per-instance cull (the per-instance levels
 still run the vertex shader for every instance of a drawn batch).
 
 ## Changes from the proposal
@@ -552,26 +502,25 @@ differed here:
   continuous bark V by default and Ez Tree's mode for parity. `Custom0.y` is `level / 4` (the forest-slice contract), not
   `level / (levels + 1)`. Leaf and bark textures live in the engine's content, not the editor's, and are not copied into
   projects. The trellis is not ported (its slot is `TreeParams.ExtraForce`).
-- **Levels of detail** ([ADR 0158](../../memory/decisions/0158-tree3d-tree-materials-treescatter.md)): three internal
-  `TreeLod3D` children with visibility ranges and one shared `CustomAabb`, not a G6.4 `MeshLod` chain ending in the
-  impostor; `ImpostorScreenHeight` became `TreeScatter.ImpostorDistance` (metres).
+- **Levels of detail** ([ADR 0158](../../memory/decisions/0158-tree3d-tree-materials-treescatter.md)): three
+  levels with visibility ranges and shared bounds, not a G6.4 `MeshLod` chain ending in the
+  impostor; `ImpostorScreenHeight` became `Forest.ImpostorDistance` (metres).
 - **Bake:** `TreeMesh` holds the levels, trunk, options, seed, style and `BakeHash`, but no materials (code-made ORM
-  textures; the options rebuild them) and no impostor. `TreeBaker` is `Tree3D.Bake`/`GenerateBake`. A stale bake shows
-  the live tree in the editor only (ADR 0271).
+  textures; the options rebuild them) and no impostor. `TreeBaker` is `TreeSpecies.Bake`.
 - **Runtime generation:** `RuntimeGeneration` (`WhenNotBaked`, `Always`, `Never`) and the release-build error are not
   built: an unbaked tree always generates at load (decision 4).
 - **Bark** is a PBR `FoliageMaterial3D` with the leaves' bend, not a static `StandardMaterial3D`, so leaves stay on their
   twigs; `FoliageMaterial3D.OrmTexture` carries its roughness.
 - **Impostors** ([ADR 0172](../../memory/decisions/0172-ez-tree-foliage-quality.md)): baked on the CPU (no
   `SubViewportCapture` linear target), with a detail atlas (thickness, AO, leaf mask) beside albedo and normal + depth;
-  drawn only by `TreeScatter`, as a level after the meshes, with per-instance IGN/Bayer cross-fades instead of a
-  `MeshRenderer` dither band. `Tree3D` draws none. `Full` octahedral and 2048² atlases are not built (decision 6: 1024²).
+  drawn only by forests, as a level after the meshes, with per-instance IGN/Bayer cross-fades instead of a
+  `MeshRenderer` dither band. `Full` octahedral and 2048² atlases are not built (decision 6: 1024²).
 - **Editor** (ADR 0271): the preset list holds every `TreePresets` name, the level foldouts are the generated option
   rows, the LOD table shows distances (switch sizes in pixels wait for G6.4's screen-space selection), and the impostor
   row is informational. Generation stays synchronous (decision 8).
 - **Scatter** ([ADR 0274](../../memory/decisions/0274-tree-variants-and-scatter-scenes.md)): Create Collider is a toggle
-  on Bake Variants, which also writes a `ScatterObjectType`. There is no `MultiMesh` objects mode (forests are
-  `TreeScatter`'s, which came from ADR 0158 and is not in the proposal) and no backdrop `FoliageType` from a tree. The
+  on Bake Variants, which also writes a `ScatterObjectType`. There is no `MultiMesh` objects mode (forests
+  are a component of their own, which came from ADR 0158 and is not in the proposal) and no backdrop `FoliageType` from a tree. The
   10 000-impostor allocation gate is `tree-forest --count 2000` and `tree-forest-g8e` (0 B).
 - **Tests:** `foliage-wind` exists; the planned `foliage-shadow` golden is covered by `tree-realistic` and `tree-wind`
   (their still runs must differ, shadows included); `tree-impostor` compares impostor and mesh at 62 m within 8 %.

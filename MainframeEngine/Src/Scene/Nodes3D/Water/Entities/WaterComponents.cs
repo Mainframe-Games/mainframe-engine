@@ -4,7 +4,7 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// Makes an entity a river (docs/worlds/water.md#water-of-entities): a ribbon of water along a <see cref="Curve3D"/>, with falls and spray where it drops steeply. Move it and turn it
-/// about Y, but do not tilt or scale it. What <see cref="River3D"/> is for a node. Systems ask <see cref="WaterQueries"/> how deep the water is and where it flows, and
+/// about Y, but do not tilt or scale it. Systems ask <see cref="WaterQueries"/> how deep the water is and where it flows, and
 /// <see cref="Rivers"/> about one river.
 /// </summary>
 /// <param name="curve">The centreline: the height of a point is the water's surface, and it has a width and a depth.</param>
@@ -27,40 +27,46 @@ public struct River(ResourceHandle<Curve3D> curve, ResourceHandle<Material> mate
     /// <summary>The id of its carve (<see cref="Rivers.Carve"/>), under which the terrain keeps the ground as it was. Empty before the first.</summary>
     public StringName CarveId;
 
-    /// <inheritdoc cref="River3D.SectionLength"/>
+    /// <summary>Distance between cross-sections in metres.</summary>
     public float SectionLength = RiverSettings.Default.SectionLength;
 
-    /// <inheritdoc cref="River3D.CrossSegments"/>
+    /// <summary>Quads across the ribbon.</summary>
     public int CrossSegments = RiverSettings.Default.CrossSegments;
 
-    /// <inheritdoc cref="River3D.UvLength"/>
+    /// <summary>Metres of river per UV.v repeat.</summary>
     public float UvLength = RiverSettings.Default.UvLength;
 
-    /// <inheritdoc cref="River3D.MinSpeed"/>
+    /// <summary>Slowest flow in m/s: still stretches still drift.</summary>
     public float MinSpeed = RiverSettings.Default.MinSpeed;
 
-    /// <inheritdoc cref="River3D.MaxSpeed"/>
+    /// <summary>Fastest flow in m/s.</summary>
     public float MaxSpeed = RiverSettings.Default.MaxSpeed;
 
-    /// <inheritdoc cref="River3D.SpeedPerSqrtSlope"/>
+    /// <summary>Speed gained per √slope: speed = MinSpeed + this × √slope, clamped (1 % ≈ 0.9 m/s, 10 % ≈ 2.2 m/s).</summary>
     public float SpeedPerSqrtSlope = RiverSettings.Default.SpeedPerSqrtSlope;
 
-    /// <inheritdoc cref="River3D.SlopeWindow"/>
+    /// <summary>Arc length in metres over which the slope is measured.</summary>
     public float SlopeWindow = RiverSettings.Default.SlopeWindow;
 
-    /// <inheritdoc cref="River3D.FallSlope"/>
+    /// <summary>
+    /// Drop per horizontal metre from which the profile is a fall (ADR 0173): the ribbon stops at the lip and a jet
+    /// falls to the foot. 0 turns falls off.
+    /// </summary>
     public float FallSlope = RiverSettings.Default.FallSlope;
 
-    /// <inheritdoc cref="River3D.FallMinHeight"/>
+    /// <summary>The smallest drop in metres a steep run needs to be a fall.</summary>
     public float FallMinHeight = RiverSettings.Default.FallMinHeight;
 
-    /// <inheritdoc cref="River3D.BankWidth"/>
+    /// <summary>Width in metres of the bank that blends from the channel's lip back to the original ground.</summary>
     public float BankWidth = 2f;
 
-    /// <inheritdoc cref="River3D.ShoreLift"/>
+    /// <summary>
+    /// How far the carved banks stand above the water surface, in metres: the ribbon's freeboard, so the
+    /// shoreline is a clean cut with no z-fighting.
+    /// </summary>
     public float ShoreLift = 0.05f;
 
-    /// <inheritdoc cref="River3D.EnforceDownhill"/>
+    /// <summary>Clamp the surface heights so they never rise downstream (the curve itself is unchanged).</summary>
     public bool EnforceDownhill = RiverSettings.Default.EnforceDownhill;
 
     /// <summary>Whether falls have spray at their feet.</summary>
@@ -91,62 +97,34 @@ public struct River(ResourceHandle<Curve3D> curve, ResourceHandle<Material> mate
         FallMinHeight = MathF.Max(FallMinHeight, 0f),
     };
 
-    /// <summary>What <paramref name="node"/> is. Its <see cref="River3D.TerrainPath"/> is left out: <see cref="Rivers.Carve"/> finds the terrain, or is told.</summary>
-    /// <param name="node">The node.</param>
-    /// <exception cref="ArgumentException">It has no curve.</exception>
-    public static River From(River3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new River(ResourceHandle.Of(node.Curve ?? throw new ArgumentException("The node has no curve.", nameof(node))), Handle(node.Material))
-        {
-            FallMaterial = Handle(node.FallMaterial),
-            SprayMaterial = Handle(node.SprayMaterial),
-            CarveId = StringName.Of(node.CarveId),
-            SectionLength = node.SectionLength,
-            CrossSegments = node.CrossSegments,
-            UvLength = node.UvLength,
-            MinSpeed = node.MinSpeed,
-            MaxSpeed = node.MaxSpeed,
-            SpeedPerSqrtSlope = node.SpeedPerSqrtSlope,
-            SlopeWindow = node.SlopeWindow,
-            FallSlope = node.FallSlope,
-            FallMinHeight = node.FallMinHeight,
-            BankWidth = node.BankWidth,
-            ShoreLift = node.ShoreLift,
-            EnforceDownhill = node.EnforceDownhill,
-            Spray = node.Spray,
-            Visible = node.Visible,
-        };
-    }
-
     internal static ResourceHandle<T> Handle<T>(T? resource)
         where T : Resource => resource is null ? default : ResourceHandle.Of(resource);
 }
 
 /// <summary>
 /// Makes an entity the open sea (docs/worlds/water.md#water-of-entities): a grid around the camera that the waves of its material move. The Y of the entity is the sea level.
-/// What <see cref="Ocean3D"/> is for a node. Systems ask <see cref="WaterQueries"/> how high the waves are.
+/// Systems ask <see cref="WaterQueries"/> how high the waves are.
 /// </summary>
-/// <param name="material">The sea's look and waves; <c>default</c> for <see cref="Ocean3D.DefaultMaterial"/>.</param>
+/// <param name="material">The sea's look and waves; <c>default</c> for <see cref="OceanSurface.DefaultMaterial"/>.</param>
 [Component]
 public struct Ocean(ResourceHandle<WaterMaterial3D> material)
 {
-    /// <summary>The sea's look and waves; <c>default</c> for <see cref="Ocean3D.DefaultMaterial"/>.</summary>
+    /// <summary>The sea's look and waves; <c>default</c> for <see cref="OceanSurface.DefaultMaterial"/>.</summary>
     public ResourceHandle<WaterMaterial3D> Material = material;
 
-    /// <inheritdoc cref="Ocean3D.BaseSpacing"/>
+    /// <summary>Vertex spacing of the finest level, metres.</summary>
     public float BaseSpacing = 0.25f;
 
-    /// <inheritdoc cref="Ocean3D.PatchQuads"/>
+    /// <summary>Quads per patch side: a level's ring is 4 × this cells a side.</summary>
     public int PatchQuads = 32;
 
-    /// <inheritdoc cref="Ocean3D.Extent"/>
+    /// <summary>Half size of the grid, metres: levels are added until a ring reaches it.</summary>
     public float Extent = 20_000f;
 
-    /// <inheritdoc cref="Ocean3D.FallbackDepth"/>
+    /// <summary>The water column of every vertex (<c>Custom0.x</c>): what the non-refracting look and the queries use.</summary>
     public float FallbackDepth = 50f;
 
-    /// <inheritdoc cref="Ocean3D.LodBias"/>
+    /// <summary>Scales which levels are skipped below the camera (0: none; 2: twice as many pixels per finest cell).</summary>
     public float LodBias = 1f;
 
     /// <summary>False hides it. Its water is still there for queries.</summary>
@@ -159,27 +137,10 @@ public struct Ocean(ResourceHandle<WaterMaterial3D> material)
         : this(default)
     {
     }
-
-    /// <summary>What <paramref name="node"/> is.</summary>
-    /// <param name="node">The node.</param>
-    public static Ocean From(Ocean3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new Ocean(River.Handle(node.Material))
-        {
-            BaseSpacing = node.BaseSpacing,
-            PatchQuads = node.PatchQuads,
-            Extent = node.Extent,
-            FallbackDepth = node.FallbackDepth,
-            LodBias = node.LodBias,
-            Visible = node.Visible,
-        };
-    }
 }
 
 /// <summary>
-/// Mist and spray around an entity, as a few soft cards that face the camera (docs/worlds/water.md#water-of-entities). A <see cref="River"/> has its own at every fall. What
-/// <see cref="SprayCards3D"/> is for a node.
+/// Mist and spray around an entity, as a few soft cards that face the camera (docs/worlds/water.md#water-of-entities). A <see cref="River"/> has its own at every fall.
 /// </summary>
 /// <param name="material">What the cards are drawn with; <c>default</c> for a <see cref="SprayMaterial3D"/>.</param>
 [Component]
@@ -188,19 +149,19 @@ public struct SprayCards(ResourceHandle<SprayMaterial3D> material)
     /// <summary>What the cards are drawn with; <c>default</c> for a <see cref="SprayMaterial3D"/>.</summary>
     public ResourceHandle<SprayMaterial3D> Material = material;
 
-    /// <inheritdoc cref="SprayCards3D.Extents"/>
+    /// <summary>Half-size in metres of the box around the entity that the centres of the cards are scattered in.</summary>
     public Vector3 Extents = SprayShape.Default.Extents;
 
     /// <summary>Cards, from 1 to 64.</summary>
     public int Count = SprayShape.Default.Count;
 
-    /// <inheritdoc cref="SprayCards3D.CardSize"/>
+    /// <summary>A card's size in metres at the start of its cycle.</summary>
     public float CardSize = SprayShape.Default.CardSize;
 
-    /// <inheritdoc cref="SprayCards3D.Drift"/>
+    /// <summary>The farthest a card drifts sideways over its cycle, metres.</summary>
     public float Drift = SprayShape.Default.Drift;
 
-    /// <inheritdoc cref="SprayCards3D.Seed"/>
+    /// <summary>Seed of the cards' placement, phases and drift.</summary>
     public int Seed = SprayShape.Default.Seed;
 
     /// <summary>False hides them.</summary>
@@ -215,20 +176,4 @@ public struct SprayCards(ResourceHandle<SprayMaterial3D> material)
     }
 
     internal readonly SprayShape Shape => new(Count, Extents, CardSize, Drift, Seed);
-
-    /// <summary>What <paramref name="node"/> is.</summary>
-    /// <param name="node">The node.</param>
-    public static SprayCards From(SprayCards3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new SprayCards(River.Handle(node.Material))
-        {
-            Extents = node.Extents,
-            Count = node.Count,
-            CardSize = node.CardSize,
-            Drift = node.Drift,
-            Seed = node.Seed,
-            Visible = node.Visible,
-        };
-    }
 }

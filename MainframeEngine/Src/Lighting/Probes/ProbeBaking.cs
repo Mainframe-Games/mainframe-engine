@@ -10,7 +10,7 @@ namespace MainframeEngine;
 /// <param name="Radiance">Its linear colour times its energy.</param>
 internal readonly record struct ProbeSun(ProbeSunPath Path, long Steps, float Hour, Vector3 Radiance);
 
-/// <summary>What light probes are baked for: a <see cref="LightProbeVolume"/>, or an entity.</summary>
+/// <summary>What light probes are baked for: the entity with a <see cref="Ecs.LightProbeBake"/>.</summary>
 internal interface IProbeBakeOwner
 {
     /// <summary>For the log.</summary>
@@ -47,7 +47,7 @@ internal interface IProbeBakeOwner
 
 /// <summary>
 /// Bakes the light probes of a volume, bakes parts of them again when something near them changed, and lights them again as the sun moves (ADRs 0170, 0300, 0310).
-/// It is neither a node nor an entity, so that both have it. On the main thread, <see cref="Update"/> once a frame; the work itself is on others.
+/// On the main thread, <see cref="Update"/> once a frame; the work itself is on others.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The source of a cancellation has no timer and no wait handle, so there is nothing to dispose of.")]
 internal sealed class ProbeBaking(IProbeBakeOwner owner)
@@ -77,19 +77,29 @@ internal sealed class ProbeBaking(IProbeBakeOwner owner)
     /// <summary>Whether <see cref="Update"/> has something to do in the next frame.</summary>
     public bool IsBusy => _pending is not null || (owner.BakeWhenStale && !_checked) || owner.Settings.Relight || IsRebaking;
 
-    /// <inheritdoc cref="LightProbeVolume.BakeProgress"/>
+    /// <summary>Progress of the running bake, 0 … 1.</summary>
     public float Progress { get; private set; }
 
-    /// <inheritdoc cref="LightProbeVolume.LastBakeError"/>
+    /// <summary>Why the last background bake failed (null when it did not).</summary>
     public string? LastError { get; private set; }
 
-    /// <inheritdoc cref="LightProbeVolume.LastBake"/>
+    /// <summary>The last bake (null before one).</summary>
     public ProbeBakeResult? LastBake { get; private set; }
 
     /// <summary>Other data was given to the owner: it has yet to be compared with the scene.</summary>
     public void DataChanged() => _checked = false;
 
-    /// <inheritdoc cref="LightProbeVolume.Invalidate"/>
+    /// <summary>
+    /// Geometry changed inside <paramref name="region"/> (world space; a building placed, removed or moved: call for its old
+    /// and new bounds): re-bake the probes near it (#311, ADR 0310). The volume takes the probes inside the region grown
+    /// by its height (where it can shade the sky down to 45°) plus one probe spacing (the blur and the trilinear filter)
+    /// on every side, captures the scene in its next update, builds the bake's scene on a task and traces those probes on
+    /// the job workers, <see cref="LightProbeBakeSettings.RebakeProbesPerFrame"/> at a time: sky visibility first (published as soon as it is
+    /// done), then the bounce passes. Regions that arrive meanwhile wait for the next capture. A volume with no
+    /// <see cref="IProbeBakeOwner.Data"/> ignores it (its first bake sees the geometry); one with a bake in the background re-bakes after
+    /// it lands. With <see cref="LightProbeBakeSettings.Relight"/> the region's relight rays are re-recorded and the relight takes over. The
+    /// <see cref="LightProbeData.BakeHash"/> is kept: a re-bake is not a full bake, so the data stays stale.
+    /// </summary>
     public void Invalidate(Aabb region) => _invalidated.Add(region);
 
     /// <summary>The probes that a change inside <paramref name="region"/> bakes again are those inside this box.</summary>

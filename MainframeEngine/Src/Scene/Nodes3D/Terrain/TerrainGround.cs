@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>What shows a <see cref="TerrainGround"/> in a world: a <see cref="Terrain3D"/>, or the entity with a <see cref="Ecs.Terrain"/>.</summary>
+/// <summary>What shows a <see cref="TerrainGround"/> in a world: the entity with a <see cref="Ecs.Terrain"/>.</summary>
 internal interface ITerrainHost
 {
     /// <summary>A chunk shows another level.</summary>
@@ -20,7 +20,7 @@ internal interface ITerrainHost
 
 /// <summary>
 /// The ground of a <see cref="TerrainData"/> in a world (docs/worlds/terrain.md): its chunks' meshes and levels of detail, collision shapes, water, foliage and macro texture, and
-/// every question about it. A <see cref="Terrain3D"/> has one, and so has every entity with a <see cref="Ecs.Terrain"/>: a system finds it with
+/// every question about it. Every entity with a <see cref="Ecs.Terrain"/> has one: a system finds it with
 /// <see cref="Ecs.Terrains"/>.
 /// </summary>
 /// <remarks>Main thread, and nothing it answers allocates. Questions are in the coordinates of the world; they clamp to the map.</remarks>
@@ -325,7 +325,7 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
         _server = null;
     }
 
-    /// <summary>Called by the render server when it uploads the macro texture, so a shutdown with the node alive frees it.</summary>
+    /// <summary>Called by the render server when it uploads the macro texture, so a shutdown with the terrain alive frees it.</summary>
     internal void TrackRenderResources(RenderServer server)
     {
         if (ReferenceEquals(_server, server))

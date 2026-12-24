@@ -26,7 +26,7 @@ public enum ReflectionProbeUpdateMode
 /// <para>A point inside several boxes reflects the smallest one's probe, faded to the sky over
 /// <see cref="BlendDistance"/> inside its edge (one probe per point). A world binds up to
 /// <see cref="ShaderLimits.MaxReflectionProbes"/> probes; the rest are ignored with a warning.</para>
-/// <para>The box is axis-aligned: the node's rotation and scale are ignored, as for <see cref="LightProbeVolume"/>. The
+/// <para>The box is axis-aligned: the node's rotation and scale are ignored, as for <see cref="Ecs.LightProbeBake"/>. The
 /// capture leaves out reflection probes (no feedback), post-processing and shadows (lights light it unshadowed); it has
 /// the sky, the light probes, every mesh, water, particles and labels. Moving the probe keeps the old capture until the
 /// next <see cref="Update"/>.</para>

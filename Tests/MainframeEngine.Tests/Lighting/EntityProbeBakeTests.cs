@@ -5,7 +5,7 @@ using MainframeEngine.Trees;
 
 namespace MainframeEngine.Tests.Lighting;
 
-/// <summary>Light probes baked from entities (docs/rendering/lights-of-entities.md#baking-probes, ADR 0397). The bake itself has its tests with the node: it is the same code.</summary>
+/// <summary>Light probes baked from entities (docs/rendering/lights-of-entities.md#baking-probes, ADR 0397). <see cref="LightProbeTests"/> has those of the bake itself.</summary>
 [Collection(nameof(SerialAllocationGates))]
 public sealed class EntityProbeBakeTests : IDisposable
 {
@@ -50,64 +50,39 @@ public sealed class EntityProbeBakeTests : IDisposable
     private static float Visibility(LightProbeData data, int probe) => data.Coefficients[probe * LightProbeData.CoefficientsPerProbe];
 
     [Fact]
-    public void EntitiesBakeTheProbesOfTheirNodes()
+    public void ABakeSeesTheGroundTreesAndMeshesThatStandStill()
     {
         var cancel = TestContext.Current.CancellationToken;
-        var ground = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16);
-        ground.SetHeightsFrom(static (x, z) => 0.3f * MathF.Sin(x * 0.3f) * MathF.Cos(z * 0.2f));
-        var box = new BoxMesh { Size = new Vector3(1f, 2f, 1f) };
-        var red = new StandardMaterial3D { AlbedoColor = System.Drawing.Color.Red };
-        var leaves = new StandardMaterial3D { AlbedoColor = System.Drawing.Color.Green }; // a Tree3D without materials of its own is baked grey
-        var copies = new MultiMesh { Mesh = box, Transforms = [new Transform3D(Basis.Identity, new Vector3(3f, 1f, 3f)), new Transform3D(Basis.Identity, new Vector3(-3f, 1f, 3f))] };
         TreeSpecies[] species = [new() { Preset = "Bush 2", Style = TreeStyle.LowPoly, Seeds = [1, 2] }];
-        TreePlacement[] trees = [new(new Vector3(-4f, 0f, -4f), 0.5f, 1f, 0), new(new Vector3(4f, 0f, -4f), 1f, 1.2f, 0)];
-
-        var nodes = new SceneTree { EditMode = true };
-        var root = new Node3D();
-        root.AddChild(new Terrain3D { Data = ground, Position = new Vector3(-32f, 0f, -32f) });
-        var sun = new DirectionalLight3D { RotationDegrees = new Vector3(-50f, 30f, 0f), Energy = 2f };
-        root.AddChild(sun);
-        root.AddChild(new WorldEnvironment { AmbientColor = new Vector3(0.4f, 0.5f, 0.6f) });
-        root.AddChild(new MeshInstance3D { Mesh = box, MaterialOverride = red, Position = new Vector3(1f, 1f, 0f) });
-        root.AddChild(new MultiMeshInstance3D { Multimesh = copies });
-        root.AddChild(new Tree3D { Preset = "Bush 2", Style = TreeStyle.LowPoly, Seed = 5, BarkMaterial = red, LeafMaterial = leaves, Position = new Vector3(0f, 0f, 4f) });
-        var scatter = new TreeScatter { Species = species };
-        scatter.SetPlacements(trees);
-        root.AddChild(scatter);
-        var node = new LightProbeVolume
-        {
-            Position = new Vector3(0f, 2.5f, 0f),
-            Size = new Vector3(12f, 4f, 12f),
-            ProbeSpacing = new Vector3(2f),
-            RaysPerProbe = 64,
-            Bounces = 1,
-        };
-        root.AddChild(node);
-        nodes.Root.AddChild(root);
-        var expected = node.Bake(cancellation: cancel);
-
-        World.Spawn(new LocalTransform(new Vector3(-32f, 0f, -32f)), new MainframeEngine.Ecs.Terrain(ResourceHandle.Of(ground)));
-        World.Spawn(new LocalTransform(Vector3.Zero, sun.Transform.Basis.GetRotation()), DirectionalLightSource.From(sun));
         World.SetResource(new SceneEnvironment { AmbientColor = new Vector3(0.4f, 0.5f, 0.6f) });
-        World.Spawn(new LocalTransform(new Vector3(1f, 1f, 0f)), new MeshInstance(ResourceHandle.Of<Mesh>(box), ResourceHandle.Of<Material>(red)));
-        World.Spawn(LocalTransform.Identity, new MultiMeshInstance(ResourceHandle.Of(copies)));
-        World.Spawn(new LocalTransform(new Vector3(0f, 0f, 4f)), new TreeInstance(ResourceHandle.Of(new TreeSpecies { Preset = "Bush 2", Style = TreeStyle.LowPoly, Seeds = [5], BarkMaterial = red, LeafMaterial = leaves })));
-        World.Spawn(LocalTransform.Identity, new Forest(ResourceHandle.Of(new TreePlacements(species, trees))));
-        // Not in a bake: what moves, what is hidden, and what the engine spawns to show the ground and the trees.
+        var volume = Volume();
+        var seen = Coefficients();
+
+        World.Spawn(LocalTransform.Identity, new DirectionalLightSource { Energy = 0f });
         World.Spawn(new LocalTransform(new Vector3(0f, 1f, -2f)), new MeshInstance(_box) { GIMode = GIMode.Dynamic });
         World.Spawn(new LocalTransform(new Vector3(0f, 1f, -2f)), new MeshInstance(_box) { Visible = false });
-        var volume = Volume();
-        Tick();
-        var actual = Bakes.Bake(volume, cancellation: cancel);
+        Assert.Equal(seen, Coefficients()); // no light, what moves, what is hidden
 
-        Assert.Equal((expected.Probes, expected.InvalidProbes), (actual.Probes, actual.InvalidProbes));
-        var a = expected.Data.Coefficients;
-        var b = actual.Data.Coefficients;
-        Assert.Equal(a.Length, b.Length);
-        for (var i = 0; i < a.Length; i++)
-            Assert.True(MathF.Abs(a[i] - b[i]) < 0.0001f, $"Coefficient {i}: {b[i]}, of the nodes {a[i]}.");
-        Assert.Same(actual.Data, World.Read<LightProbes>(volume).Data.Value);
-        nodes.Shutdown();
+        Changes(() => World.Spawn(new LocalTransform(new Vector3(-32f, 0f, -32f)), new MainframeEngine.Ecs.Terrain(ResourceHandle.Of(TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16)))));
+        Changes(() => World.Spawn(new LocalTransform(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitX, -1f)), new DirectionalLightSource { Energy = 2f }));
+        Changes(() => Box(new Vector3(1f, 1f, 0f)));
+        Changes(() => World.Spawn(LocalTransform.Identity, new MultiMeshInstance(ResourceHandle.Of(new MultiMesh { Mesh = _box.Value, Transforms = [new Transform3D(Basis.Identity, new Vector3(3f, 1f, 3f))] }))));
+        Changes(() => World.Spawn(new LocalTransform(new Vector3(0f, 0f, 4f)), new TreeInstance(ResourceHandle.Of(species[0]))));
+        Changes(() => World.Spawn(LocalTransform.Identity, new Forest(ResourceHandle.Of(new TreePlacements(species, [new TreePlacement(new Vector3(-4f, 0f, -4f), 0.5f, 1f, 0)])))));
+
+        float[] Coefficients()
+        {
+            Tick();
+            return Bakes.Bake(volume, cancellation: cancel).Data.Coefficients.ToArray();
+        }
+
+        void Changes(Func<Entity> spawn)
+        {
+            spawn();
+            var now = Coefficients();
+            Assert.NotEqual(seen, now);
+            seen = now;
+        }
     }
 
     [Fact]
@@ -182,7 +157,7 @@ public sealed class EntityProbeBakeTests : IDisposable
         Box(new Vector3(4f, 1f, 4f));
         Bakes.Invalidate(volume, new Aabb(new Vector3(3.5f, 0f, 3.5f), new Vector3(4.5f, 2f, 4.5f)));
         TickUntil(() => !Bakes.IsRebaking(volume));
-        Assert.Equal((3, 1), (cache.NodeCount, cache.NodesRead));
+        Assert.Equal((3, 1), (cache.InputCount, cache.InputsRead));
     }
 
     [Fact]
@@ -251,17 +226,6 @@ public sealed class EntityProbeBakeTests : IDisposable
     }
 
     [Fact]
-    public void AVolumeOfANodeSeesTheEntitiesOfItsWorld()
-    {
-        Floor();
-        var node = new LightProbeVolume { Position = new Vector3(0f, 2.5f, 0f), Size = new Vector3(4f), ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 0 };
-        _tree.Root.AddChild(node);
-        var hash = node.CurrentBakeHash();
-        Box(new Vector3(0f, 1f, 0f));
-        Assert.NotEqual(hash, node.CurrentBakeHash());
-    }
-
-    [Fact]
     public void AVolumeWithNothingToDoAllocatesNothing()
     {
         Floor();
@@ -269,38 +233,5 @@ public sealed class EntityProbeBakeTests : IDisposable
         TickUntil(() => World.Has<LightProbes>(volume));
         Run(10);
         Assert.Equal(0, AllocationGate.SmallestWindow(() => Run(60)));
-    }
-
-    [Fact]
-    public void ASceneOfNodesBecomesOneThatBakes()
-    {
-        var root = new Node3D { Name = "Level" };
-        root.AddChild(new LightProbeVolume
-        {
-            Name = "Probes",
-            Position = new Vector3(1f, 2f, 3f),
-            Size = new Vector3(8f, 4f, 8f),
-            Bounces = 2,
-            Layout = ProbeLayout.TerrainFollowing,
-            LayerHeights = [1f, 3f],
-            Terrain = "../Ground",
-            BakeWhenStale = true,
-            Energy = 0.5f,
-            OcclusionTint = System.Drawing.Color.FromArgb(255, 0, 255, 0),
-        });
-        root.AddChild(new Terrain3D { Name = "Ground", Data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16) });
-        root.AddChild(new MeshInstance3D { Name = "Door", Mesh = new BoxMesh(), GIMode = GIMode.Dynamic });
-        var converted = NodeTwins.Convert(root, out var problems)!;
-        Assert.Empty(problems);
-
-        var loaded = EntityScene.Parse(converted.ToJson(), "Level").Spawn(World);
-        var volume = loaded["Probes"];
-        var bake = World.Read<LightProbeBake>(volume);
-        Assert.Equal((new Vector3(8f, 4f, 8f), true, loaded["Ground"]), (bake.Size, bake.WhenStale, bake.Terrain));
-        var settings = bake.Settings.Value!;
-        Assert.Equal((2, ProbeLayout.TerrainFollowing), (settings.Bounces, settings.Layout));
-        Assert.Equal([1f, 3f], settings.LayerHeights);
-        Assert.Equal((0.5f, new Color(0f, 1f, 0f)), (World.Read<LightProbes>(volume).Energy, World.Read<LightProbes>(volume).OcclusionTint));
-        Assert.Equal(GIMode.Dynamic, World.Read<MeshInstance>(loaded["Door"]).GIMode);
     }
 }
