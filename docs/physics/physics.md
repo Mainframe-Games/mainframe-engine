@@ -78,8 +78,20 @@ static void Wind(ref BodyVelocity3D velocity, in Body3D body, Res<ScheduleTime> 
 - **Continuous detection** is Jolt's linear cast: a fast body is swept along its motion.
 - **Friction** of a contact is the larger of the two bodies' in 3D.
 - **Moving platforms** are kinematic bodies: [Paths](../navigation/paths.md#moving-platforms-g135).
-- **Cells.** An entity with a [`WorldCell`](../engine/transforms.md#cells) has its body where the cell is. The simulation is single precision, so all bodies of one space should
-  be within some kilometres of `World3D.OriginCell`.
+- **Cells.** An entity with a [`WorldCell`](../engine/transforms.md#cells) has its body where the cell is, at any distance: [Far from the origin](#far-from-the-origin).
+
+### Far from the origin
+
+The simulation is single precision: 4 km out a position has steps of 0.25 mm, 20 km out of 2 mm, and contacts begin to tremble. So a space counts metres from a cell of its own,
+`PhysicsSpace3D.Origin`, which follows the player ([ADR 0412](../../memory/decisions/0412-physics-counts-from-where-the-player-is.md)).
+
+- **When.** At the start of a fixed step in which the player is more than `PhysicsSettings3D.OriginReach` (2,048 m) from it along an axis. The cell the player is in becomes the origin. 0 turns it off.
+- **The player** is the middle of all [`StreamingSource`](../engine/world-streaming.md)s, or without any the 3D camera. Give the players of a server without a camera a `StreamingSource`. All that is
+  simulated should be within some 8 km of that middle.
+- **Nobody notices.** Components, queries, forces and orders have the coordinates they always had. Bodies stay asleep and in touch, characters stand where they stood, and joints to the world hold where they held.
+- **Give what moves a [`WorldCell`](../engine/transforms.md#cells).** Without one, the `LocalTransform` of a body is the number with the 2 mm steps.
+- **Queries far out.** A `RayCast` takes positions in one vector, which is good to 2 mm at 20 km.
+- **Cost.** 4 ms for a space with 20,000 bodies, once every 2 km (cloud machine).
 
 ### Characters of entities
 

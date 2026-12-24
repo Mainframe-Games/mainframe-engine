@@ -190,6 +190,34 @@ internal sealed class JoltBackend3D : IDisposable
         state.AwakeAt = _step;
     }
 
+    /// <summary>Adds <paramref name="by"/> to where every body is known to be. Follow it with <see cref="Refine"/> and <see cref="WritePlaces"/>.</summary>
+    public void ShiftPlaces(Vector3 by)
+    {
+        for (var slot = 0; slot < _slots; slot++)
+            _states[slot].Position += by;
+    }
+
+    /// <summary>A better number for where the body is; one that is further off than <paramref name="within"/> is another place and does not count.</summary>
+    public void Refine(int slot, Vector3 position, float within)
+    {
+        ref var state = ref _states[slot];
+        if (Vector3.DistanceSquared(state.Position, position) <= within * within)
+            state.Position = position;
+    }
+
+    /// <summary>Tells the simulation where all bodies are, and wakes none.</summary>
+    public void WritePlaces()
+    {
+        for (var slot = 0; slot < _slots; slot++)
+        {
+            if (_bodies[slot] != MfJolt.NoBody)
+                _world.SetPlace(_bodies[slot], new JoltPlace(_states[slot].Position, _states[slot].Rotation));
+        }
+
+        _world.Optimize(); // the search tree still spans where they were
+        _added = 0;
+    }
+
     public void SetVelocity(int slot, Vector3 linear, Vector3 angular)
     {
         ref var state = ref _states[slot];
