@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// The balance of a shoved body as a linear inverted pendulum (G1g.3): the body's mass on a massless leg of the hips'
 /// height. Its capture point, where the weight would come to rest if a foot were put there, is the position plus the
 /// velocity over ω = √(g / h). With the capture point inside the support of the planted feet the feet catch the push; outside
-/// it, a foot has to step there. Pure math, no nodes; <see cref="ProceduralLocomotion3D"/> uses it.
+/// it, a foot has to step there. Pure math; a <see cref="Ecs.Walker"/> uses it.
 /// </summary>
 public static class Balance
 {

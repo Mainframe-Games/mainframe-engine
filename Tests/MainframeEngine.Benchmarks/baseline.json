@@ -24,11 +24,6 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "AnimationBenchmarks.LegIk1k",
-      "MeanNs": 221900,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "AnimationBenchmarks.SkeletonPoses10k",
       "MeanNs": 137000,
       "AllocatedBytes": 0

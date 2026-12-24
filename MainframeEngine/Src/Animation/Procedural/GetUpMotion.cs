@@ -5,8 +5,8 @@ namespace MainframeEngine;
 /// <summary>
 /// Getting up off the ground (G1g.3b): key poses in the canonical humanoid space (ADR 0281, the animate skill's angles),
 /// from lying face down (a push-up, hands and knees, a kneel) or face up (sitting up, feet tucked, a squat) to the
-/// standing pose, eased between keys. Canonical, so one motion fits every mapped rig, skeletons and rigs of nodes;
-/// <see cref="ProceduralLocomotion3D"/> sets the hips' height each frame so the lowest part touches the ground.
+/// standing pose, eased between keys. Canonical, so one motion fits every mapped rig, skeletons and robots of parts;
+/// A <see cref="Ecs.Walker"/> sets the hips' height each frame so the lowest part touches the ground.
 /// </summary>
 public static class GetUpMotion
 {

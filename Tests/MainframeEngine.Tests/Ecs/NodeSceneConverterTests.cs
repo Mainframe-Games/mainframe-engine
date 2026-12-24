@@ -551,8 +551,8 @@ public sealed class NodeSceneConverterTests : IDisposable
 
         foreach (var name in new[] { "Ann", "Bob" })
         {
-            var simulator = NodeTwins.Of(MainframeEngine.PhysicalBoneSimulator3D.Build(SyntheticHumanoid.Build(RigFamily.Mixamo)));
-            simulator.Name = "Fall";
+            var simulator = new PhysicalBoneSimulator3D { Name = "Fall" };
+            simulator.AddChild(new PhysicalBone3D { Name = "Hips", BoneName = "mixamorig:Hips" });
             root.GetNodeOrNull($"{name}/Skeleton")!.AddChild(simulator);
         }
 

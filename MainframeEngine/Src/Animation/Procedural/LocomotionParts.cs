@@ -1,6 +1,6 @@
 namespace MainframeEngine;
 
-/// <summary>The parts of a humanoid <see cref="ProceduralLocomotion3D"/> writes (<see cref="ProceduralLocomotion3D.WriteMask"/>).</summary>
+/// <summary>The parts of a humanoid <see cref="Ecs.Walker"/> writes (<see cref="Ecs.Walker.Parts"/>).</summary>
 [Flags]
 public enum LocomotionParts : byte
 {
@@ -24,7 +24,7 @@ public enum LocomotionParts : byte
     All = Legs | Pelvis | Spine | Head | Arms,
 }
 
-/// <summary>How much work a <see cref="ProceduralLocomotion3D"/> does a frame, by its distance to the camera (<see cref="ProceduralLocomotion3D.Detail"/>).</summary>
+/// <summary>How much work a <see cref="Ecs.Walker"/> does a frame, by its distance to the camera (<see cref="Ecs.WalkerSettings"/>).</summary>
 public enum LocomotionDetail : byte
 {
     /// <summary>Every frame: ground probes while a foot flies, the planted feet's roll, the head held level.</summary>

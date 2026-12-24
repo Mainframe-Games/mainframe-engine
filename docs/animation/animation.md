@@ -52,39 +52,7 @@ Code: [`Src/Animation/`](../../MainframeEngine/Src/Animation/) (`Animation`, tra
   mesh follows; without one it draws its bind pose (the editor warns).
 - **`BoneAttachment3D`**, a child of the skeleton, sets its transform to `BoneName`'s skeleton-space pose whenever the
   pose changes: put a tool, a hat or a light under it. Its own transform is overwritten.
-- **Ragdolls:** a `PhysicalBoneSimulator3D` child with `PhysicalBone3D` bodies follows the animation and, once
-  simulated, writes the bones' poses after the `AnimationPlayer` (ADR 0212,
-  [Physics joints → Ragdolls](../physics/physics-joints.md#ragdolls)); the editor's Skeleton3D inspector creates one. Active
-  ragdolls (G9.10c, ADR 0235) pull the simulated bodies towards the animated pose with drives and holds, so the
-  character keeps its pose under physics ([Active ragdolls](../physics/physics-joints.md#active-ragdolls)).
-
-## Runtime IK: `TwoBoneIk3D`
-
-Issue #313 ([ADR 0311](../../memory/decisions/0311-ragdoll-drives-from-node-writes.md)), Godot's `TwoBoneIK3D`: a node
-that, every frame after the animation, turns a chain's root and middle joint so its end reaches a target, the middle
-joint bending towards a pole. It plants a foot while kneeling or on stairs, or reaches a hand for a rail.
-
-| Member | Notes |
-|---|---|
-| `Target` | The node the end reaches for (its global position) |
-| `Pole` | The node the middle joint bends towards; empty keeps the bend of the animated pose |
-| `Influence` | 0–1: the animated pose (0) to the solved one (1) |
-| `UseTargetRotation` | The end also takes the target's rotation (a planted foot staying flat) |
-| `Root`, `Middle`, `End` ("Nodes") | A chain of `Node3D`s, each below the one before (other nodes may sit between): box-limbed characters without a skeleton |
-| `RootBone`, `MiddleBone`, `EndBone` ("Skeleton") | Bones, when the node is a child of a `Skeleton3D` (used instead of the nodes) |
-| `DistanceToTarget`, `Solve()` | How far the end was left from the target (out of reach); `Solve` runs it now |
-
-- **Math:** `TwoBoneIk.SolveMid` (G1c's pose baker's), then each joint turns by the shortest arc (its own twist is kept),
-  the middle joint after the root has moved; `Influence` takes that fraction of each turn. A target out of reach
-  straightens the chain towards it.
-- **No feedback:** a joint whose rotation still equals what the last solve wrote was not re-posed by the animation (no
-  track, a paused player), so it is solved from its stored animated rotation, as `PhysicalBoneSimulator3D` keeps its
-  animated poses. A partial influence is then stable frame after frame.
-- **Order:** `ProcessPriority` 900, after the `AnimationPlayer` and before a `PhysicalBoneSimulator3D` (1000); in the
-  editor only inside a running Simulate. 0 B per frame.
-- **On all cores** (#368, [ADR 0334](../../memory/decisions/0334-ik-with-the-poses-ragdoll-drives-with-jolt.md)): on a skeleton the node only notes the target, the pole and the weight in its update. The chain
-  is solved with the poses that wait (below), after the clip's pose and before the matrices. `AnimationBenchmarks.LegIk1k`, 500
-  characters with both feet on targets: 0.55 ms on a 4-core cloud machine, 1.85 ms before.
+Ragdolls, IK on bones and walking without clips are for skeletons that are [entities](entities.md): `Ragdoll`, `BoneIk` and `Walker`.
 
 ## AnimationPlayer
 
@@ -360,33 +328,25 @@ The first step of [animation authoring](../proposals/animation-authoring.md) (G1
   `Rig`, as entities have them, and `HumanoidRig.Pose` is the pose it reads and writes. The authoring tools (baker, edits,
   describe, checks, motion databases, BVH import) work on that pose, so a clip bakes to the same keys either way.
   `ModelImporter.ImportEntities(path)` gives a tool the model's entities, its `Rig` and its clips.
-- **Rigs of nodes (G1g.1):** `HumanoidRig(jointsRoot, map, legEndOffset)` binds a humanoid made of `Node3D` joints with
-  no `Skeleton3D` (MOTH's robots, #347): the map's names are node paths from the root, the joints are the mapped nodes
-  and their ancestors, and the rest pose is their local transforms at construction. Hips and both upper and lower legs
-  are required. A leg with no foot node ends at a virtual joint `legEndOffset` from its lower leg (lower-leg local space;
-  default the upper leg's length along the hip-to-knee direction), which takes no writes. Whole-pose writes set only
-  mapped joints, so an unmapped ancestor (a game's body node, its bob or crouch) stays the game's. `JointsRoot`,
-  `GetJointNode` and `GetJointGlobalPose` read the joints; `Skeleton` and `Pose` throw on such a rig, so the skeleton-only
-  authoring tools (baker, describe, checks) refuse it. `HumanoidMap.Detect(jointsRoot, overrides, out report)` detects
-  one: the joints are the descendants whose type is exactly `Node3D` (meshes and bodies hung on them are not), names are
-  matched on each node's own name, legs may end at the knee, and a rig with no toes to tell is taken to face −Z (a
-  `Node3D`'s forward; skeletons are taken to face +Z, glTF's).
+- **Rigs of separate parts (G1g.1):** a humanoid without a skeleton (MOTH's robots, #347) is made of entities with a
+  [`WalkerJoint`](entities.md#robots). Its walker has a rig of those joints: hips and both upper and lower legs are
+  required, a leg without a foot ends at a virtual joint `WalkerSettings.LegEnd` from its lower leg, and what lies between two joints stays
+  the game's. Tools that read a robot of 1.x find its joints by name and shape, as in a skeleton; its legs may end at the knee, and
+  without toes to tell it is taken to face −Z.
 - **Singularity:** at abduct ±90° (an arm straight up from the T-pose) twist and flex share an axis; reading the angles
   back then gives twist 0.
 
 ## Procedural locomotion (G1g)
 
-`ProceduralLocomotion3D` (`Scene/Nodes3D/ProceduralLocomotion3D.cs`, proposal
-[procedural-animation.md](../proposals/procedural-animation.md), plan `memory/plans/` G1g) walks a humanoid with no walk
-clips: a child of a `CharacterBody3D` (`Body`, default the parent) that reads the body's motion and writes the legs,
-pelvis, spine, head and arms through a `HumanoidRig`. The rig is a skinned `Skeleton3D` (`Skeleton`) or `Node3D`
-joints (`JointsRoot` plus the "Joints" paths, which override detection; `LegEndOffset` for legs that end at the knee).
-A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
+How a [`Walker`](entities.md#walking) walks a humanoid with no walk clips (proposal
+[procedural-animation.md](../proposals/procedural-animation.md), plan `memory/plans/` G1g): it reads the motion of its entity and writes the legs,
+pelvis, spine, head and arms through a `HumanoidRig`, of a skeleton or of separate parts. `WalkerCore` (`Animation/Procedural/`) is the walker
+itself; [Characters of entities](entities.md#walking) has the component, its settings and its events.
 
 - **Gait:** `GaitStyle` resources (`Styles`; the four built-ins `walk`, `run`, `sneak`, `limp` are made in code) give
   cadence, stride, duty factor, swing height, lean, arm swing and turn limits as curves of speed over leg length;
-  `GaitCore` (`Animation/Procedural/`) advances the phase clock and the per-foot timing (G1g.1b). `Request(name)`
-  picks a style; with `AutoGait` it moves to the next faster or slower style with hysteresis (never to `limp`). The
+  `GaitCore` (`Animation/Procedural/`) advances the phase clock and the per-foot timing (G1g.1b). `Walker.Style`
+  picks one; with `AutoGait` it moves to the next faster or slower style with hysteresis (never to `limp`). The
   phase carries across a change, so walk to run has no pop.
 - **Feet:** each foot lifts when its timing says swing, flies on an arc (`SwingHeight·sin(π·t)`) to a landing beside
   where the hips will be at its mid-stance on the body's current arc (`GaitCore.PredictLanding`: velocity and yaw rate
@@ -394,30 +354,29 @@ A rig it cannot use sets `ConfigurationWarning`, logs it once and does nothing.
   excluded), aligned to the normal. A run lands nearer, 80 % as far ahead. A swinging foot keeps to its own side of the
   body (in a sharp turn the straight line from lift-off to landing passes inside it). A planted foot does not move.
   Standing, the feet step back under the hips one at a time, each turn capped at `TurnStepAngle`, a turn's first step
-  with the foot on its side; a `TurnTo` of 135° or more is a half turn ([Switches and turns](#switches-and-turns)).
-  Signals: `FootPlanted(foot, position, normal)`, `GaitChanged(style)`, `Stopped`, `Arrived`, `Blocked`
+  with the foot on its side; a `Facing` 135° or more away is a half turn ([Switches and turns](#switches-and-turns)).
+  Events: `FootPlanted`, `GaitChanged`, `WalkerStopped`, `WalkerArrived`, `WalkerBlocked`
   ([Steps and stairs](#steps-and-stairs)).
 - **Body:** the pelvis sits at the height both legs reach (planted feet are a hard limit, the swing foot's ground a
   soft one, smoothed), leans into acceleration and turns, and swings yaw, pitch and roll with the phase. The legs are
   an analytic two-bone solve with the knee towards the foot's forward; the spine and chest split the counter-twist, the
   head holds level; the arms swing against the legs.
-- **Driving the body:** with `DriveBody` the node owns the body's horizontal velocity: `SetDirection`, `SetSpeed`,
-  `TurnTo` and `MoveTo(point, stopDistance)` (slows to arrive, fires `Arrived`) steer it within the style's
+- **Driving the body:** with `Steers` and a `Character3D` the walker owns the body's horizontal velocity: `Direction`, `Speed`,
+  `Facing` and `GoTo(point)` (slows to arrive, sends `WalkerArrived`) steer it within the style's
   `Acceleration`, `Deceleration` and `TurnRate`, and the body turns on the spot first when the goal is behind it. The
-  game still adds gravity and calls `MoveAndSlide`. Without it the node follows whatever moves the body.
-- **Sharing a rig:** `WriteMask` (`LocomotionParts`: `Legs`, `Pelvis`, `Spine`, `Head`, `Arms`) and `Weight` limit the
-  writes; the masked parts keep what the game or an `AnimationPlayer` wrote this frame (`HumanoidRig.ApplyPose(pose,
+  game still adds gravity. Without it the feet follow whatever moves the entity.
+- **Sharing a rig:** `Parts` (`LocomotionParts`: `Legs`, `Pelvis`, `Spine`, `Head`, `Arms`) and `Weight` limit the
+  writes; the other parts keep what the game or an `Animator` wrote this frame (`HumanoidRig.ApplyPose(pose,
   mask, weight)`, internal: unwritten joints keep their current local rotation, written ones blend from it). `HurtLeg`
   picks the leg `limp` favours: shorter stance and a lower, shorter step on it.
-- **Order:** physics drives the body in `OnPhysicsProcess`; the pose is solved in `OnProcess` (`ProcessPriority` 900,
-  after game nodes) from the body's interpolated render pose; with `UseJobs`, the whole crowd's at the first walker's turn
-  ([Crowds](#crowds-g1g2d)).
+- **Order:** the body is steered after `Schedule.FixedUpdate`; the pose is solved before `Schedule.PostUpdate`, from the
+  body's interpolated render pose, for all walkers together ([Crowds](#crowds-g1g2d)).
 
 The Demo's Animation › Procedural Walk scene (`Examples/Demo/Demo/Src/ProceduralLocomotion/`) has four skinned
-characters (walk with stops, limp, run, and a walk over a flight of stairs) and a box robot of `Node3D` joints walking
-routes with `MoveTo` over a 15° hill, a field of ridges and the stairs (the climber). The walker waves on every other
-leg of its loop: a `wave` clip baked with `PoseBaker` plays on an `AnimationPlayer`, and the walker hands it the arms
-through `WriteMask`. The robot looks at the camera. The `procedural-walk` render test has a walker
+characters (walk with stops, limp, run, and a walk over a flight of stairs) and a box robot of separate parts walking
+routes with `GoTo` over a 15° hill, a field of ridges and the stairs (the climber). The walker waves on every other
+leg of its loop: a `wave` clip baked with `PoseBaker` plays on an `Animator`, and the walker hands it the arms
+through `Parts`. The robot looks at the camera. The `procedural-walk` render test has a walker
 on a ramp, the robot on the flat and a climber on stairs, its planted soles checked on their treads.
 
 ### Feet on the ground
@@ -446,30 +405,30 @@ ankle (`FootTarget` includes it), so the leg solve reaches a rolled foot where i
 Discrete switches go through an `Inertializer` (`Animation/Procedural/`, G1g.2; Bollo, GDC 2018): at the switch the
 difference between the pose that was showing, carried on by its velocity, and the new pose becomes a per-channel offset
 (every joint angle, the hips' offset and angles) that a quintic takes to zero over `BlendTime` (0.25 s) with no
-overshoot. Only the new pose is evaluated; it allocates nothing. The node starts one on a start, a stop, a style
-change, `Enabled` turned back on and parts added to `WriteMask`. The legs and pelvis are solved to feet that never jump,
-so a gait switch leaves them out (an offset there would slide a planted foot); parts the node takes over from another
-writer (an `AnimationPlayer`, game code) blend from what the rig shows, legs included. A `Weight` change eases in over a
+overshoot. Only the new pose is evaluated; it allocates nothing. The walker starts one on a start, a stop, a style
+change, `Enabled` turned back on and parts added to `Parts`. The legs and pelvis are solved to feet that never jump,
+so a gait switch leaves them out (an offset there would slide a planted foot); parts the walker takes over from another
+writer (an `Animator`, game code) blend from what the rig shows, legs included. A `Weight` change eases in over a
 quarter of `BlendTime`.
 
-- **Layers (G1g.2c):** parts out of `WriteMask` belong to another writer, such as an `AnimationPlayer` playing an
-  upper-body clip over the gait (the player runs first, at priority 0). While any part is out, the node reads that
+- **Layers (G1g.2c):** parts not in `Parts` belong to another writer, such as an `Animator` playing an
+  upper-body clip over the gait (clips go first). While any part is out, the walker reads that
   writer's pose each frame before its own write. Parts taken back start from the other writer's pose and velocity.
-  Parts handed back (dropped from `WriteMask`) blend the other way: a second inertializer, from the pose the node showed
+  Parts handed back (dropped from `Parts`) blend the other way: a second inertializer, from the pose the walker showed
   (carried on by its velocity), adds its decaying offset to what the other writer wrote each frame until `BlendTime`
   ends. A handed-back joint nobody writes keeps its target rather than gaining the offset twice: its rotation is
   compared with the one the hand-off wrote.
-- **Look-at (G1g.2c):** `LookAt(Vector3?)` turns the head towards a world point (null: back to the facing), and
-  `LookAtWeight` (0–1) scales it. Not `Node3D.LookAt(target, up)`, which turns the node. Head, neck and chest share the
+- **Look-at (G1g.2c):** `LooksAt` is a world point that the head turns to, and `LookWeight` (0–1, 0: back to the facing) scales
+  it. Head, neck and chest share the
   turn left between the gait's head and the point: half to the head, 0.3 to the neck and 0.2 to the chest. Each is
   clamped to its `HumanoidLimits`, and what one cannot take goes to the others, the head first, so a point behind is
-  as far round as the joints go. Unmapped joints take no share. A rig without a chest turns its spine instead, so a rig
-  of nodes with only a spine and a head turns those. The look eases in and out over twice `BlendTime` and follows a
+  as far round as the joints go. Unmapped joints take no share. A rig without a chest turns its spine instead, so a robot
+  with only a spine and a head turns those. The look eases in and out over twice `BlendTime` and follows a
   moving point at up to 300°/s.
 
 - **Starts:** the first foot to step is the one away from the direction of travel (moving to the left of the facing:
   the right foot), straight ahead the one further behind.
-- **Turns on the spot:** a `TurnTo` steps first with the foot on the turn's side. From 135° it is a half turn in two
+- **Turns on the spot:** a `Facing` steps first with the foot on the turn's side. From 135° it is a half turn in two
   pivot steps: that foot steps 90° while the standing foot pivots on its ball with the body (at most 10° behind it), then
   the other foot; the body turns under 180°/s (each step 2.2 step durations).
 - **Turns at speed:** the walk's 90° turn passes the checks on both test rigs: landings on the arc, swings kept to
@@ -478,7 +437,7 @@ quarter of `BlendTime`.
 ### Steps and stairs
 
 G1g.2b. A style's `StepHeight` (35 cm at the reference leg length, scaled with the leg; `limp` 20 cm) is how high it
-steps; with `DriveBody` the node sets the body's `CharacterBody3D.MaxStepHeight` to it, so the capsule climbs and snaps
+steps; a walker that steers sets its `Character3D`'s step height to it, so the capsule climbs and snaps
 down what the feet do ([physics](../physics/physics.md)).
 
 - **Landings on treads:** a landing whose heel and toe tip (0.3 and 1.35 ankle-to-ball lengths behind and ahead of the
@@ -499,64 +458,63 @@ down what the feet do ([physics](../physics/physics.md)).
   height and ease to the new one; they rise at most 1.2 m/s (a trailing leg let go at the top of a flight) and sink
   freely. A landing foot brings its hard limit in over the last 80 % of its swing, so the hips are down to a lower tread
   at touch-down. A planted foot ahead on a higher tread rolls onto its ball rather than pass the ankle's dorsiflexion.
-- **A step too high:** with `DriveBody`, a ray at a step height (plus 3 cm) along the travel looks for a riser within the
-  stopping distance plus half a leg; a chest-height ray that also hits means a wall, which `MoveAndSlide` handles. The body
-  decelerates to stop 0.45 of a leg short of the riser, and `Blocked` fires once when it has stopped. It is cleared when
+- **A step too high:** a walker that steers casts a ray at a step height (plus 3 cm) along the travel, for a riser within the
+  stopping distance plus half a leg; a chest-height ray that also hits means a wall, which the character's move handles. The body
+  decelerates to stop 0.45 of a leg short of the riser, and `WalkerBlocked` is sent once when it has stopped. It is cleared when
   the way ahead is free again.
 
 `ProceduralStairsTests`: a 30 cm kerb is stepped up with no swinging foot below its top; six 17/28 stairs up to a 2 m
 landing and down again keep every planted foot on its tread, move the hips less than 3 cm a frame and record a clip
-that passes the checks against the stairs' ground; a 60 cm step stops the walk short of it with `Blocked` fired once.
+that passes the checks against the stairs' ground; a 60 cm step stops the walk short of it with one `WalkerBlocked`.
 
 ### Shoves and staggers (G1g.3a)
 
-`ApplyImpulse(impulse, position)` hits or shoves the character ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g3.md)).
-Its horizontal part over `Mass` (70 kg) becomes a push velocity the node adds to the body's driven velocity (with
-`DriveBody` and a `CharacterBody3D`). `Balance` (`Animation/Procedural/`, pure math) treats the body as a linear
+`Walkers.ApplyImpulse(entity, impulse, position)` hits or shoves the character ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g3.md)).
+Its horizontal part over `Mass` (70 kg) becomes a push velocity the walker adds to the body's driven velocity (with
+`Steers` and a `Character3D`). `Balance` (`Animation/Procedural/`, pure math) treats the body as a linear
 inverted pendulum on a leg as long as the hips are high: the push's capture point, where the weight would come to rest,
 is the push over ω = √(g / h) ahead of the body. While it lies on the support of the planted feet (their contacts, and the
 segment between two, grown by 10 cm) the feet catch the push and it decays at ω; outside it carries on (a quarter of
 that) until a foot lands under it. So the feet step there: standing, the rest spots move by the capture offset, the foot
 on the push's side steps first and stagger steps take 60 % of a standing step; walking, every landing moves by it. The
 shove of the proposal (100 N·s on the chest from the side) puts the capture point 0.43 m out: a step or two, then the
-walk goes on (`ShoveCausesAStagger`, on a skeleton and on the robot of nodes).
+walk goes on (`ShoveCausesAStagger`, on a skeleton and on the robot).
 
 Above the hips a hit also bends the upper body away from it: the shove's speed change, scaled by the hit's height (none
 at the hips, all of it at the shoulders), kicks a damped spring (7 rad/s, damping 0.55, at most 35°) whose bend goes to
 the spine and chest. It peaks in about 0.2 s and settles within a second (`ShoveSwaysTheUpperBody`).
 
-With `Simulator`, a `PhysicalBoneSimulator3D` on the skeleton, the upper body is an active ragdoll for `ReactionTime`
+With a [`Ragdoll`](entities.md#ragdolls) on the skeleton, the upper body is an active ragdoll for `ReactionTime`
 (1 s): a hit simulates the spine and every bone under it (a held body jointed to a simulated one would fight it), the
-body nearest the hit takes 1.5 times the body's change of speed (it moves before the rest follows), and the simulator's
-drives pull the bodies to the pose this node writes, sway included. Then they are held again and the node takes those
-parts back through the inertializer, from the pose the rig shows (`ActiveUpperBodyTakesTheHitAndComesBack`). Local drives
-alone sag under gravity (30° on the test rig): give the chest's body a `HoldStrength` (0.5) and the simulator a
-`HoldStrength`. Put the bodies on a layer the character's capsule neither collides with nor masks. Robots of nodes
+body nearest the hit takes 1.5 times the body's change of speed (it moves before the rest follows), and the ragdoll's
+drives pull the bodies to the pose the walker writes, sway included. Then they are held again and the walker takes those
+parts back through the inertializer, from the pose the rig shows (`AHitMovesTheUpperBodyAndItComesBack`). Local drives
+alone sag under gravity (30° on the test rig): give the chest's `RagdollBone` a `HoldStrength` (0.5) and the ragdoll a
+`HoldStrength`. Put the bodies on a layer the character's capsule neither collides with nor masks. Robots
 stagger and sway but have no simulated upper body yet.
 
 ### Falls and getting up (G1g.3b)
 
 A push whose capture point lands more than a leg's length outside the planted feet cannot be caught by a step: with a
-`Simulator` the character falls (`IsDown`, `Fallen`). Every bone simulates, the push goes to the bodies by height (the
+`Ragdoll` the character falls (`IsDown`, `WalkerFell`). Every bone simulates, the push goes to the bodies by height (the
 feet keep their footing, the upper body goes over), and the drives and holds fade out over 0.3 s to a passive ragdoll.
 The capsule stays where it stood. A hit on a lying ragdoll goes to the nearest body. After at least a second, once the
 pelvis's body has been still (under 0.2 m/s) for 0.4 s, or after 4 s whatever it does, the character gets up
-(`IsGettingUp`, `GotUpFromFaceDown`): it reads which way the chest faces, moves the capsule under the hips facing the way
-it will stand (where the head lay face down, towards the feet face up), puts the ragdoll's bodies back where they lay
-(they are nodes under the capsule and moved with it), holds them again and inertializes from the pose they show into
+(`IsGettingUp`, `WalkerGotUp.FromFaceDown`): it reads which way the chest faces, moves the capsule under the hips facing the way
+it will stand (where the head lay face down, towards the feet face up), holds the ragdoll's bodies again and inertializes from the pose they show into
 `GetUpMotion` (`Animation/Procedural/`). That is canonical key poses, eased: face down a push-up, hands and knees, a
 kneel and up (2.6 s); face up sitting up, feet tucked under, a squat and up. The hips' height is fitted each frame so
 the lowest part of the body (feet, knees, hands, pelvis, chest, head) touches the ground. At the end both feet plant at
-their rest spots and the gait takes over (`GotUp`), walking on to any target it had. The tests check outcomes only: a 400 N·s shove knocks it down and it lies on the ground (`LargeShoveFalls`); standing,
+their rest spots and the gait takes over (`WalkerGotUp`), walking on to any target it had. The tests check outcomes only: a 400 N·s shove knocks it down and it lies on the ground; standing,
 it falls the way it is pushed; standing or walking, it gets up the way it lies, ends with both feet planted and its head
-up, and the recorded get-up has no `spike` (`GetsUpFromFaceUpAndFaceDown`).
+up, and the recorded get-up has no `spike` (`ABigShoveKnocksItDownAndItGetsUp`).
 
 The fall does not depend on which foot is down: a capture offset more than 0.9 of a leg's length from the body is past
 what a step reaches (100 N·s gives 0.43 m, so a healthy walker falls from about 200 N·s).
 
 ### Injury (G1g.3c)
 
-Each leg has an injury from 0 to 1 (`GetInjury(foot)`). `Injure(foot, amount)` adds to it, and a hit below the hips
+Each leg has an injury from 0 to 1 (`Walkers.InjuryOf(entity, foot)`). `Injure(entity, foot, amount)` adds to it, and a hit below the hips
 (`ApplyImpulse` at a point on a leg) injures the leg on that side by the impulse over 150 N·s. The `limp` style counts its
 `HurtLeg` as at least its `Asymmetry` (0.6). Past `LimpInjury` (0.4) the character limps on its worst leg: `HurtLeg`
 moves to it and the style switches to `limp`, through the inertializer. The leg on the side a push goes to takes it, and
@@ -578,31 +536,28 @@ under it away from the camera (150 N·s), on the chest to stagger it or knock it
 
 - The get-up is canonical key poses in code (`GetUpMotion`), not `mfe anim` clips shipped as content.
 - No lean-past-a-limit trigger: the fall is the capture offset alone.
-- Robots of nodes stagger and sway but have no ragdoll, so they do not fall.
-- Injury is per leg on the node, not a separate resource; arms are not hurt.
+- Robots stagger and sway but have no ragdoll, so they do not fall.
+- Injury is per leg of the walker, not a separate resource; arms are not hurt.
 
 ### Crowds (G1g.2d)
 
-Walkers with `UseJobs` (the default) update together: the tree's `LocomotionCrowd` (`Animation/Procedural/`, internal)
-holds every walker that enters it, and the first of them to process each frame updates them all, at its own place in
-the frame (priority 900).
+`Walkers` updates all walkers of the world together, once a frame:
 
-1. **Main thread, per walker:** the level of detail, the body's motion and the style, with their signals (`Arrived`, `GaitChanged`, …).
+1. **Main thread, per walker:** the level of detail, the body's motion and the style.
 2. **Job (marker `Locomotion: feet`):** `GaitCore`'s clock, the feet and their ground probes, five rays for
    a foot in the air ([ADR 0345](../../memory/decisions/0345-walkers-feet-on-the-workers.md)).
-3. **Main thread, per walker:** `FootPlanted` and `Stopped`, so game code never runs on a worker. The walker then copies what the pose maths
-   reads of the nodes: the rig's world transform, the facing, the body's height.
+3. **Main thread, per walker:** it copies what the pose maths
+   reads of the world: the rig's world transform, the facing, the body's height.
 4. **Job ([Jobs](../engine/jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
    legs, the feet's roll, spine, head, look-at and arms. On a skeleton it goes on to the inertializer, the write of the
    bones (`HumanoidRig.ApplyPose`) and their matrices (#367, ADR 0333), which a skinned mesh then only copies. It touches no
-   other node, and its temporaries are on the stack. A batch of one chunk runs on the main thread, where it costs less
+   other entity, and its temporaries are on the stack. A batch of one chunk runs on the main thread, where it costs less
    than waking a worker.
-5. **Main thread, per walker:** the inertializer and the writes of rigs made of nodes, and of a second walker on a skeleton that
-   another walker of the frame wrote.
+5. **Main thread, per walker:** the writes of robots' joints, a second walker on a skeleton that
+   another walker of the frame wrote, and the events, in the order of the entities.
 
-The poses are the same as with `UseJobs` off, each walker in its own `OnProcess`
-(`JobsAndTheMainThreadWriteIdenticalPoses` compares every written joint of twelve walkers over 420 frames, on both physics libraries). A walker
-with a `Simulator`, and every walker in the editor, updates on its own.
+The poses do not depend on the number of workers (`AnyNumberOfWorkersWritesTheSamePoses`). A walker
+that is hit, falls or gets up is worked out on the main thread.
 
 **Level of detail:** `Detail` (`LocomotionDetail`) follows the body's distance to its viewport's active camera, read
 once a frame for the whole crowd. With no camera, every walker is `Full`.
@@ -618,7 +573,7 @@ A change of level is a switch through the inertializer, the legs and pelvis incl
 Coming back from `Off` blends from the pose the rig still shows. A walker outside the view but within
 `FullDetailDistance` stays `Full`: one just behind the camera would otherwise blend in from a stale pose as the camera
 turns. A pushed walker is `Full` until the push is spent, so its catching steps get every frame and probed landings
-(`AShovedWalkerIsFullDetailUntilThePushIsSpent`). Only a walker with a `Simulator` falls, and it is never in a crowd. `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
+(`AShovedWalkerIsFullDetailUntilThePushIsSpent`). `LevelOfDetailFollowsDistance` moves the camera across each threshold, counts a `Far` walker's writes (every
 second frame) and checks that a walker coming back from `Off` has no `spike`.
 
 ### Motion databases (G1g.4a)
@@ -664,18 +619,18 @@ stays poor until the scan nears the answer, so little is skipped. A KD-tree was 
 
 ### Matched playback (G1g.4c)
 
-`ProceduralLocomotion3D.Database` opts a walker in to motion matching. While it moves in a style the database has
+`WalkerSettings.Database` opts a walker in to motion matching. While it moves in a style the database has
 clips for (tagged with the style's name, or `MatchingStyle`), it plays the database:
 
 - **Query.** Every `SearchInterval` (0.1 s; 1.5× at Reduced detail, 3× at Far) it builds a query from three things: the
   trajectory its intent asks for (the commanded velocity and facing, reached with a 0.3 s time constant, sampled at
-  1/3, 2/3 and 1 s), where the node's own feet are and how they move, and the body's velocity.
+  1/3, 2/3 and 1 s), where the walker's own feet are and how they move, and the body's velocity.
 - **Search.** It searches the style's clips, leaving out ±0.25 s around the frame playing. It switches only to a frame
   cheaper than carrying on by `SwitchMargin`, and never into a clip's last 10 frames; reaching a clip's end forces a
   search.
 - **What the clip gives.** The pelvis's turn and tilt (relative to the clip's root), the spine, neck and head, and the
-  arms. A hit's sway and `LookAt` still go on top.
-- **What stays the node's.** The feet: planted where the probes find the ground, stepping onto stair treads, catching
+  arms. A hit's sway and `LooksAt` still go on top.
+- **What stays the walker's.** The feet: planted where the probes find the ground, stepping onto stair treads, catching
   shoves. So hills, stairs and kerbs work with any database. Stride length is the gait's.
 - **Timing.** The clip plays at the body's speed over its own (0.7–1.4×). A further ±30 % keeps its phase in time with
   the feet's clock; `MotionDatabase.GaitPhase` derives that phase from the stored contacts, with the left touch-down
@@ -683,12 +638,12 @@ clips for (tagged with the style's name, or `MatchingStyle`), it plays the datab
 - **Switches.** A switch of frames goes through the inertializer for the upper body. The pelvis carries a decaying
   offset instead, because the legs are solved under it and an inertializer offset there would slide the feet.
   Matching starts and stops by easing a weight over `BlendTime`.
-- **Hand-offs.** Standing, staggering, reacting (`Simulator`), down after a fall, or in a style the database has no clip
+- **Hand-offs.** Standing, staggering, reacting to a hit, down after a fall, or in a style the database has no clip
   for, the walker is the procedural gait. An injury's limp counts as such a style unless the database has `limp`
   clips. It goes back to the database when the condition ends.
 - **Cost.** Matching runs inside `BuildPose`, so a crowd's matching walkers search on the job workers. It allocates
-  nothing (`MatchingCrowdAllocatesNothing`).
-- **Read-outs:** `IsMatching`, `MatchedClip`, `MatchedFrame`, `MatchCost`, `MatchSwitches`.
+  nothing (`AMatchedCrowdAllocatesNothing`).
+- **Read-out:** `Walkers.MatchedFrameOf(entity)`.
 
 Why the clock goes this way round: the first version moved the feet's clock to the clip's phase. A foot then stayed
 down while the body walked off it, which slid the feet by 10–12 cm on flat ground and over bumps. Making the clip
@@ -714,14 +669,14 @@ them.
 
 **From the clip:**
 - **Swing.** A swinging foot follows the clip's ankle: its height over the straight line from lift-off to landing, and
-  its sideways path. These come from the clip's swing nearest the frame playing, sampled at the node's own swing
+  its sideways path. These come from the clip's swing nearest the frame playing, sampled at the walker's own swing
   progress, so they are zero at lift-off and at landing. A strut's high step, a shuffle's low one and a limp's swung-out
   leg come through.
 - **Pelvis height.** The clip's pelvis height over its ground is put over the ground under the walker's lower foot.
   It is used where it is lower than the gait's (a crouch, a dip), by at most 4 % of the leg. Lower than that, a planted
   foot under the body bends past the ankle's range.
 
-**From the node:**
+**From the walker:**
 - The step clock: the clip stays locked to the feet's clock, as in [Matched playback](#matched-playback-g1g4c). The
   clip only sets how uneven the clock's two steps are ([Uneven steps](#uneven-steps-g1g4g)).
 - Planted feet stay locked.
@@ -858,7 +813,7 @@ What it gave on 100STYLE (Neutral walk, run, idle and turns; Old, Zombie, LimpRi
 character:
 
 - **Checks.** Every take's 10 s windows pass with no errors. Foot slide warnings are 2–5 cm, from the change of
-  proportions. Under matching the feet are the node's own, so these slides do not show.
+  proportions. Under matching the feet are the walker's own, so these slides do not show.
 - **Whole takes.** All 8 takes, mirrored, came to 132,110 frames: 26 MB, 36.7 minutes. That is within the 21 MB per
   100,000 frames budget. Seven cuts of about half a second each were made.
 
@@ -897,7 +852,7 @@ about 1.5 GB in all, under **CC BY 4.0**: games may ship it, commercial ones inc
    tags each take with its style and writes 100STYLE's credit into the database. To try one take first, run
    `mfe anim bvh <file.bvh> --model … -o <library>`, then `mfe anim render` on the clip.
    `mfe anim motiondb describe` prints the frames, clips, size and credit.
-3. **Play.** Set `ProceduralLocomotion3D.Database` to the database. Set `MatchingStyle` to the style's name, for
+3. **Play.** Set `WalkerSettings.Database` to the database. Set `MatchingStyle` to the style's name, for
    example `Zombie`. Give the gait style the take's walking speed (`GaitStyle.DefaultSpeed`), because the trajectory
    the walker asks for has to exist in the data. Neutral walks run at about 0.8 m/s and runs at about 1.4 m/s on the
    Demo character, which is smaller than the actor.
@@ -944,9 +899,8 @@ down to about 3 times a second. The video walkers use 2.
 
 ### Recording and checking
 
-`LocomotionRecorder` (`Animation/Procedural/`) records what the node writes into an ordinary `Animation`: rotation tracks
-for every bone of a skeleton (bone tracks on its path) or every mapped joint of a rig of nodes (node tracks at
-`root/joint`), and the hips' position and rotation with the rig's world motion since the first capture folded in, as a
+`LocomotionRecorder` (`Animation/Procedural/`) records what a walker writes into an ordinary `Animation`: rotation tracks
+for every bone (bone tracks on the skeleton's path), and the hips' position and rotation with the rig's world motion since the first capture folded in, as a
 G1c clip baked with root `Motion`. So `AnimationChecks` measures generated motion by the same rules as baked clips
 (`LocomotionCheckTests`: a walk with a 90° turn and a stop passes with no findings on two rigs, one 1.3× as tall in
 centimetres with an A-pose rest and VRoid names; its cadence is lower, by Froude scaling). It allocates; it is for tests
@@ -960,21 +914,11 @@ foot's up, by the rest ankle height), so a run's heel strike is not part of its 
 
 ### Costs
 
-`ProceduralLocomotionBenchmarks` (one frame of 1, 100 and 1 000 skeleton characters walking a square, single-threaded
-physics and each capsule's `MoveAndSlide` included; Release, Apple M5, short run): 12 µs, 0.54 ms and 7.5 ms, 5 to
-12 µs a character, 0 B. The proposal estimated under 20 µs for the node alone. `ProceduralLocomotionAllocatesNothing`
-gates 0 B on 100 walkers (half skeletons, half robots of nodes) walking, turning, running and stopping. The benchmark is
-not in `baseline.json` yet (recorded on a quiet machine only).
+`LocomotionCrowdBenchmarks.EntityFrame1k` measures the walking itself: 1 000 walkers that the benchmark moves, so no character
+controller is in the frame. `ProceduralLocomotionBenchmarks` has the whole frame of 1, 100 and 1 000 characters walking a square: physics, their moves
+and the walking. `WalkerCrowdTests` gates 0 B for a crowd at every level of detail, on the main thread and on the workers.
 
-G1g.2d gave the benchmark a `UseJobs` parameter (no camera: every walker `Full`). On a loaded Apple M5 (short run, after
-G1g.2's stairs, whose step-up made each capsule's `MoveAndSlide` dearer), one frame of 1, 100 and 1 000 walkers takes
-13.8, 800 and 22 500 µs on the main thread, and 13.8, 717 and 20 500 µs with jobs: about 20 µs a walker at 1 000,
-0 B either way. Physics is most of it (about 16 ms at 1 000, on Jitter2 with one thread). Of the node's own 3–4 µs a
-walker, the pose maths on the job is the smaller part; the feet's probes and the rig writes stay on the main thread.
-`ProceduralCrowdAllocatesNothing` gates 0 B, on the main thread and on the workers, for 1 000 walkers on the job path
-over 600 frames, with a camera in a corner of the crowd so all four levels of detail are in use.
-
-#367 took the frame of 1 000 walkers with jobs down in three steps, measured on a 4-core cloud machine:
+#367 took the frame of 1 000 walkers, nodes then, down in three steps, measured on a 4-core cloud machine:
 
 | Step | Frame | Of it the crowd's update |
 |---|---|---|
@@ -982,19 +926,16 @@ over 600 frames, with a camera in a corner of the crowd so all four levels of de
 | Physics queries no longer go through every character that moved since the step (more than half of the frame) | 18.5 ms | 9.5 ms |
 | The job writes the skeletons; a rig works out only the bones it has, not all 55 | 11 ms | 4.6 ms |
 
-`LocomotionCrowdBenchmarks.Frame1k` measures the walking itself: 1 000 walkers whose bodies are plain nodes, so no character
-controller is in the frame.
-
 ### Changes from the proposal
 
 G1g.1 shipped as [the proposal](../proposals/procedural-animation.md) designed it (approved 2026-12-21), with these changes:
 
 - The built-in styles are made in code (`GaitStyle.Create(Gait)`), not `.mfres` files under `Assets/Animation/Gaits/`:
   no content path to resolve, and a game saves its own.
-- The leg solve is analytic in the node (law of cosines, knee towards the foot's forward), not `TwoBoneIk.SolveMid`.
+- The leg solve is analytic in the walker (law of cosines, knee towards the foot's forward), not `TwoBoneIk.SolveMid`.
 - A planted foot out of reach is dragged in rather than given a catch-up step (`shortcut:` in the code; G1g.2).
-- A rig the node cannot use reports through a `ConfigurationWarning` property and one log line.
-- The Demo walks routes with `MoveTo` (a walker that stops, a limper, a runner, a robot) instead of following the mouse,
+- A rig the walker cannot use is told in one log line.
+- The Demo walks routes with `GoTo` (a walker that stops, a limper, a runner, a robot) instead of following the mouse,
   so its screenshot is stable.
 - Feet roll on heel and ball, with the heel rising on dorsiflexion and the ball pivot on sharp turns (above): the
   proposal pitched the foot about the ankle, which put the toes under the ground.
@@ -1002,7 +943,7 @@ G1g.1 shipped as [the proposal](../proposals/procedural-animation.md) designed i
 - The tall test rig is `SyntheticHumanoid` (VRoid names, A-pose, bone frames, centimetres scaled to 1.3×), not a
   committed asset.
 - `footSlide` takes the lesser of the ankle's and the toes' slide (a rolling foot is not sliding).
-- A skeleton rig takes a `Map` (tools pass the model's `.mfmeta` map); in a scene the names are detected.
+- The settings take a `Map` (tools pass the model's `.mfmeta` map); without one the names are detected.
 
 G1g.2 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g2.md)) shipped with these changes:
 
@@ -1015,28 +956,23 @@ G1g.2 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g2.md)) ship
 - The walk's `TurnRate` stays 150°/s; the plan's 240°/s drew the checks' root yaw-rate warning.
 - `AnimationCheckOptions.Ground` takes the clip's character-space X and Z, relative to the floor the clip starts on, not
   world coordinates.
-- Stairs needed an engine addition: `CharacterBody3D.MaxStepHeight`, with perching on edges (the capsule could not
+- Stairs needed an engine addition: the character's step height, with perching on edges (the capsule could not
   climb a riser).
-- `Blocked` fires only with `DriveBody`, for a step; a chest-height ray that also hits means a wall, the body's business.
+- `WalkerBlocked` is sent only by a walker that steers, for a step; a chest-height ray that also hits means a wall, the body's business.
 - The look-at eases in and out over twice `BlendTime` and follows the point at up to 300°/s, rather than going through
   the inertializer: a moving point needs the same smoothing every frame.
-- Crowds: a walker's gait state stays in its node rather than in a pool of structs. The pool is the tree's list of
-  walkers, the first to process each frame updates them all, and the job touches only the node's own fields, never the
-  Node API. `GaitCore` steps with the feet on the main thread (its timing decides lift-offs and probes); the job is the
-  pose maths. Its temporaries are on the stack, so it needs no per-thread scratch. `UseJobs` defaults to true whatever
-  `Jobs.WorkerCount` is: with no workers the job runs on the main thread, with the same poses.
 - Level of detail: "outside the view" turns a walker `Off` only beyond `FullDetailDistance`. `Far`'s "no IK" keeps the
   analytic leg solve (the legs need it to be drawn at all) and drops the planted feet's roll search, its dearest part.
 
 G1g.4 ([plan](../../memory/plans/2026-12-21-procedural-locomotion-g1g4.md)) shipped with these changes:
 
-- **Feet.** They stay the node's, and the database gives the pelvis, spine, neck, head and arms. The plan locked feet
+- **Feet.** They stay the walker's, and the database gives the pelvis, spine, neck, head and arms. The plan locked feet
   from the stored contacts. The clip's clock follows the feet instead (above), because a foot following the clip slid
   10–12 cm.
 - **Speed and cadence.** Strides are not warped. Playback runs at the body's speed over the clip's (0.7–1.4×), and a
   phase correction keeps the steps in time.
 - **Legs.** By default a style that lives in the legs (a limp, a strut's knees) shows only above the hips. G1g.4f's
-  `MatchLegs` adds the clip's swing, pelvis height and uneven steps. The feet still keep the node's clock.
+  `MatchLegs` adds the clip's swing, pelvis height and uneven steps. The feet still keep the walker's clock.
 - **Ground.** The BVH retarget grounds the feet at the 5th percentile and clamps angles to `HumanoidLimits`. Long takes
   have their check errors cut out rather than being left out whole.
 - **Search cost.** The search costs 0.57 ms on a 132,000-frame database, against 36 µs on the synthetic benchmark,
@@ -1230,14 +1166,10 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
   interrupted ones and stops for 40 frames: poses worked out together on 0, 3 and 7 workers equal those read one by one; a waiting pose is
   not lost to another clip; 0 B). Generator:
   `AnimationMethodsGetInvokersAndInvalidOnesAreReported` (MFG011). Benchmark: `AnimationBenchmarks`.
-- **Runtime IK** (`TwoBoneIk3DTests`): a node chain reaching its target with the knee towards the pole and the bones'
-  lengths kept, a target out of reach, a partial influence that does not feed on itself and a re-posed hip, influence 0
-  and the target's rotation, skeleton bones, 40 characters' chains solved together the same as one by one, a clip under an IK, bones
-  assigned anew, and 0 B a frame.
-- **Rigs of nodes** (`NodeRigTests`, `HumanoidRigAllocationTests`, G1g.1): the `NodeRobot` test asset (MOTH's
-  robot shape, built in code) measured, posed and read back within 0.5°, a knee flex bending its node backwards, the rest
-  pose restoring every joint, unmapped joints left to the game, missing joints named, detection of its hips and legs, and
-  0 B `ApplyPose`/`ReadPose(into)` on a skeleton and on nodes.
+- **Rigs of joints** (`JointRigTests`, `HumanoidRigAllocationTests`, G1g.1): the `NodeRobot` test asset (MOTH's
+  robot shape, built in code) measured, posed and read back within 0.5°, a knee flex bending its joint backwards, the rest
+  pose restoring every joint, other joints left to the game, missing joints named, detection of its hips and legs, and
+  0 B `ApplyPose`/`ReadPose(into)` on a skeleton and on joints.
 - **Authoring** (`Tests/MainframeEngine.Tests/Animation/Authoring/`, G1c): `PoseScriptParserTests`, `TwoBoneIkTests`,
   `PoseBakerTests`, `PoseLibraryTests` (G1.13), `ClipDescriberTests` (the baked jump's angles, contacts, eases and partial
   keys read back; a hand-made clip; the text), `PoseEditScriptParserTests` (every edit error names its path) and
@@ -1269,7 +1201,7 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 
 ## Known issues
 
-- No blend trees, IK beyond the two-bone `TwoBoneIk3D` or morph targets ([Animation graph](../proposals/animation-graph.md),
+- No blend trees, IK beyond the two-bone [`BoneIk`](entities.md#ik) or morph targets ([Animation graph](../proposals/animation-graph.md),
   [Animation authoring](../proposals/animation-authoring.md)).
 - The panel has no curve view for bezier tracks (their handles are edited as data), no copy/paste or duplicate of keys,
   no play-backwards button and no track filter; tracks are added from the inspector's key buttons, K and the method and

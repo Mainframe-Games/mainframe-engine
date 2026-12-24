@@ -29,8 +29,8 @@ internal sealed class SkeletonPoser(Skeleton3D skeleton)
         if (IsPending && !_mixer.WritesSame(from, to, blends, fromSnapshot))
             skeleton.FinishPose();
         _mixer.Set(from, to, blends, fromSnapshot, weight, root);
-        if (!IsPending || skeleton.IkWaits)
-            skeleton.FinishPose(); // another player's, or an IK that solves the pose before
+        if (!IsPending)
+            skeleton.FinishPose(); // another player's
         IsPending = true;
         skeleton.PoseRequested(this);
     }
@@ -58,8 +58,7 @@ internal sealed class SkeletonPoser(Skeleton3D skeleton)
 }
 
 /// <summary>
-/// The skeletons of one tree with work that waits: a pose an <see cref="AnimationPlayer"/> asked for, and the chains
-/// <see cref="TwoBoneIk3D"/>s solve on it (#368). The first reader of any of them has all of them done, on all cores; so has the
+/// The skeletons of one tree with a pose that waits, which an <see cref="AnimationPlayer"/> asked for. The first reader of any of them has all of them done, on all cores; so has the
 /// end of the frame's process. A pose is therefore the same as if it had been set at once.
 /// </summary>
 internal sealed class SkeletonPoseQueue : IJobChunk
