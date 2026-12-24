@@ -221,6 +221,14 @@ internal static class Colors
 
     public static string ToHex(Vector4 rgba) => $"#{Byte(rgba.X):x2}{Byte(rgba.Y):x2}{Byte(rgba.Z):x2}";
 
+    /// <summary>"#ffaa50", with how opaque it is when it is not quite; numbers for a light that is brighter than white.</summary>
+    public static string Show(object color)
+    {
+        var rgba = Get(color);
+        var rgb = MathF.Max(rgba.X, MathF.Max(rgba.Y, rgba.Z)) > 1f ? string.Create(CultureInfo.InvariantCulture, $"{rgba.X:0.##}, {rgba.Y:0.##}, {rgba.Z:0.##}") : ToHex(rgba);
+        return rgba.W == 1f ? rgb : string.Create(CultureInfo.InvariantCulture, $"{rgb} {rgba.W * 100f:0}%");
+    }
+
     public static Vector4 FromHex(string text, float alpha)
     {
         var digits = text.Trim().TrimStart('#');

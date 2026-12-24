@@ -325,8 +325,12 @@ internal sealed class Inspector(SceneTree tree)
 
     private void Remember(Slot slot, object? before)
     {
-        if (slot.Exists && slot.Get() is var after && !Equals(before, after))
-            History.Add(new ValueChange(slot, before, after, ComponentField.Of(slot) is { } field ? FilePlace.Of(field.World, field.Entity) : null));
+        if (!slot.Exists || slot.Get() is var after && Equals(before, after))
+            return;
+        History.Add(new ValueChange(slot, before, after, ComponentField.Of(slot) is { } field ? FilePlace.Of(field.World, field.Entity) : null)
+        {
+            SeenOn = slot is PropertySlot && _world is { } world && world.IsAlive(_entity) ? FilePlace.Of(world, _entity).Path : null,
+        });
     }
 
     // A setter may refuse a value.

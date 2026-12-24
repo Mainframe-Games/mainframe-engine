@@ -274,13 +274,13 @@ internal sealed class EditMode : IEngineTool
             case Key.Z when command:
                 Inspector.Undo();
                 break;
-            case Key.W:
+            case Key.W when !command:
                 SetMode(HandleMode.Move);
                 break;
-            case Key.E:
+            case Key.E when !command: // with Ctrl and Shift it closes edit mode
                 SetMode(HandleMode.Turn);
                 break;
-            case Key.R:
+            case Key.R when !command:
                 SetMode(HandleMode.Scale);
                 break;
             case Key.X when !command:
@@ -305,7 +305,7 @@ internal sealed class EditMode : IEngineTool
             case Key.Period:
                 Step();
                 break;
-            case Key.F:
+            case Key.F when !command:
                 FrameSelection();
                 break;
             case Key.Escape when Handles.IsDragging:
