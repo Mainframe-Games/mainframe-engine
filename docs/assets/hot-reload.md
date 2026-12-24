@@ -14,6 +14,7 @@ Why it is so: [ADR 0441](../../memory/decisions/0441-a-changed-scene-is-applied-
 | `SpawnedScenes` | [SpawnedScenes.cs](../../MainframeEngine.DevTools/SpawnedScenes.cs) | Knows which entities came from which scene |
 | `ModelReload` | [ModelReload.cs](../../MainframeEngine.DevTools/ModelReload.cs) | Gives the objects of a model the content of its new version |
 | `ShaderBuilds` | [ShaderBuilds.cs](../../MainframeEngine.DevTools/ShaderBuilds.cs) | Compiles changed surface shaders on a thread of its own |
+| `ResourceFiles` | [FilePlace.cs](../../MainframeEngine.DevTools/EditMode/FilePlace.cs) | Remembers which file and key a resource came from, for [edit mode](../tools/edit-mode.md#keeping-changes), which writes the files and has them applied here |
 | `DebugLink.Watch` | [DebugLink.cs](../../MainframeEngine/Src/Debugging/Link/DebugLink.cs) | Finds it by name for `GameHost` and `HeadlessHost` |
 
 ## What is reloaded

@@ -1,13 +1,13 @@
 # Edit mode
 
-**Status:** 🚧 steps IE1, IE2, IE3 and IE5 of the [in-game editor](../proposals/in-game-editor.md) are in `2.0`: look around, play, select, change components, and move things by handles. Copying, deleting and saving come with IE4
-([ADR 0317](../../memory/decisions/0317-in-game-editor.md), [ADR 0450](../../memory/decisions/0450-edit-mode-holds-the-game.md))
+**Status:** ✅ all steps of the [in-game editor](../proposals/in-game-editor.md) are in `2.0`: look around, play, select, change components, move things by handles, copy, delete, and keep or revert what was changed
+([ADR 0317](../../memory/decisions/0317-in-game-editor.md), [ADR 0450](../../memory/decisions/0450-edit-mode-holds-the-game.md), [ADR 0451](../../memory/decisions/0451-kept-edits-are-put-into-the-source-file.md))
 
 ## Purpose
 
 Press **F9** in a Debug build of any game: the camera comes loose, the game holds still, and a click selects what is under the mouse. F9 again gives the game back as it was. No code in the game is needed.
 
-It is for looking at a scene and trying what should change. Nothing is saved yet: what was changed is gone when the scene loads again. Frame times and other numbers are in the [developer overlay](dev-overlay.md) (F12), which draws above edit mode and works in it.
+It is for looking at a scene and trying what should change. Nothing is written until you [keep it](#keeping-changes). Frame times and other numbers are in the [developer overlay](dev-overlay.md) (F12), which draws above edit mode and works in it.
 A program that wants to look at entities uses the [debug link](debug-link.md).
 
 ## Keys
@@ -26,7 +26,9 @@ A program that wants to look at entities uses the [debug link](debug-link.md).
 | X | handles along the world's axes or the entity's own |
 | Ctrl, held during a drag | in steps, or without them when **Snap** is on |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y (Cmd on a Mac) | undo and redo |
-| Esc | put back what is being dragged, leave a text field, then deselect, then close |
+| Ctrl+C, Ctrl+V, Ctrl+D (Cmd on a Mac) | copy, paste, both at once |
+| Delete or Backspace | delete |
+| Esc | put back what is being dragged, leave a text field, close the list of changes, then deselect, then close |
 
 The bar has buttons for the same, and for the speed of the game's time (1/16 to 4 times).
 
@@ -91,6 +93,49 @@ Icons go up to 300 m from the camera, and the **Icons** button hides them.
 
 2D entities have no handles.
 
+## Copy, paste, delete
+
+These act on the selection with everything attached to it.
+
+- **A paste** stands beside the original, attached to the same entity, and is selected. It is called `crate 2` after `crate`. It has the values that the original has now; what the engine keeps about it, such as its body in the
+  physics, is made anew. Entities that refer to each other within the copy refer to the copies.
+- **A deletion** can be undone like everything else, and brings back the same entity: what refers to it is right again.
+
+## Keeping changes
+
+Changes are tried out first: they stay while you play, and no file has them. **Changes** on the bar shows the list, with what each value was and is. While edit mode is closed, a line in the corner of the game says how many there are.
+
+Click a row to choose between keep and revert. Then:
+
+| Button | Does |
+|---|---|
+| Keep selected | writes the rows that say keep, and reverts the others |
+| Keep all, Revert all | what they say |
+| Not now | closes the list |
+
+A row that says **game moved on** has a value that the game has changed since; reverting takes that back too. What is kept is always the value that you set, not where something has fallen to since.
+
+**What is written.** Only the values that you changed, in the source files of the project:
+
+| Change | Goes into |
+|---|---|
+| A field, a component, a paste or a deletion of an entity of the level | the level's `.mfscene` |
+| The same on a part of a scene or model in the level | the `overrides` there. The part needs an id |
+| A property of a material, mesh or other resource | the file that has it: a scene, or its own `.mfres` |
+| **Make unique** | a new resource in the scene |
+
+[Hot reload](../assets/hot-reload.md) then brings the running game in line. A pasted entity is the one of the file from then on.
+
+**What no file can hold** goes into `edits/<scene>-<time>.mfedits.json` beside `Assets/`, and onto the clipboard: changes on what the game makes in code, on scenes that it spawned beside the level, and on a part that is taken out of
+another scene. Each entry names the entity, the field, both values and the reason, so that you or an agent can change the code. These changes stay in the running game until the scene loads again.
+
+**Closing the game** with changes left shows the list first. **Not now** closes it, and so does closing it once more; all that is left is then written to such a file, so nothing is lost. A run that ends by itself (`--frames`, `run.quit`) does not
+ask and writes that file as well.
+
+When a file cannot be written, the list says why and stays as it is.
+
+Limits: the undo history ends when changes are kept or reverted. A file that has an older version of a component is refused; save it with this version first.
+
 ## Release builds
 
 Edit mode is in `MainframeEngine.DevTools`, which only Debug builds of a game reference, with its document embedded. A Release build or an export has no code and no file of it; `just template-smoke` checks that.
@@ -113,6 +158,13 @@ Closed, it costs a key check: nothing is made before it is first opened. Open wi
 | `Numbers` | [Numbers.cs](../../MainframeEngine.DevTools/EditMode/Numbers.cs) | Vectors, rotations and number types as numbers |
 | `ComponentSwitch` | [ComponentSwitch.cs](../../MainframeEngine.DevTools/EditMode/ComponentSwitch.cs) | Adding and removing a component, and undoing that |
 | `EditHistory` | [EditHistory.cs](../../MainframeEngine.DevTools/EditMode/EditHistory.cs) | Undo and redo |
+| `EntityCopy` | [EntityCopy.cs](../../MainframeEngine.DevTools/EditMode/EntityCopy.cs) | An entity with what is attached, as values: to paste, to bring back, to write |
+| `EntitySwitch` | [EntitySwitch.cs](../../MainframeEngine.DevTools/EditMode/EntitySwitch.cs) | Takes an entity out of the game and puts it back |
+| `ChangeReview` | [ChangeReview.cs](../../MainframeEngine.DevTools/EditMode/ChangeReview.cs) | The list of changes: writes some, reverts the rest |
+| `PendingChange` and its kinds | [PendingChanges.cs](../../MainframeEngine.DevTools/EditMode/PendingChanges.cs) | The rows, worked out from the history |
+| `FilePlace`, `ResourceFiles` | [FilePlace.cs](../../MainframeEngine.DevTools/EditMode/FilePlace.cs) | Where the files have an entity or a resource |
+| `EditedFile` | [EditedFile.cs](../../MainframeEngine.DevTools/EditMode/EditedFile.cs) | A scene or resource file with changes put into it |
+| `EditsFile` | [EditsFile.cs](../../MainframeEngine.DevTools/EditMode/EditsFile.cs) | The `.mfedits.json` |
 | `TransformHandles` | [TransformHandles.cs](../../MainframeEngine.DevTools/EditMode/TransformHandles.cs) | The handles: where they are, what a drag does, drawing them |
 | `HandleView` | [HandleView.cs](../../MainframeEngine.DevTools/EditMode/HandleView.cs) | From the world to the window and back |
 | `EntityIcons` | [EntityIcons.cs](../../MainframeEngine.DevTools/EditMode/EntityIcons.cs) | Signs of lights, cameras and sounds, and their shapes |
@@ -121,4 +173,4 @@ Closed, it costs a key check: nothing is made before it is first opened. Open wi
 
 ## Tests
 
-`EditModeTests`, `InspectorTests` and `TransformHandlesTests` (unit), and `EditModeRenderTests`, which clicks a box in a drawn scene.
+`EditModeTests`, `InspectorTests`, `TransformHandlesTests`, `EntityCopyTests` and `ChangeReviewTests` (unit), and `EditModeRenderTests`, which clicks a box in a drawn scene.
