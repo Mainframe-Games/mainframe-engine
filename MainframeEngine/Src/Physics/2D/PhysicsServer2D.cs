@@ -107,6 +107,13 @@ public sealed class PhysicsDirectSpaceState2D
         return _world.PhysicsSpace is { } space ? space.IntersectPoint(point, results, collisionMask, IdOf(exclude)) : 0;
     }
 
+    /// <summary>Adds the entities whose bodies contain <paramref name="point"/> to <paramref name="results"/>.</summary>
+    public int IntersectPoint(Vector2 point, List<Entity> results, uint collisionMask = CollisionLayers.All)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        return _world.PhysicsSpace is { } space ? space.IntersectPoint(point, results, collisionMask) : 0;
+    }
+
     [ThreadStatic]
     private static List<ShapeGeometry2D>? t_geometry;
 
