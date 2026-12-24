@@ -1,36 +1,10 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Terrain;
 
-/// <summary>A scattered scene root that records what it knew when it entered the tree and became ready.</summary>
-internal sealed class TestTerrainRock : Node3D, ITerrainObject
-{
-    public int TerrainObjectId { get; set; }
-
-    public Terrain3D? Terrain { get; set; }
-
-    public int IdOnEnter { get; private set; } = -1;
-
-    public Terrain3D? TerrainOnEnter { get; private set; }
-
-    public int IdOnReady { get; private set; } = -1;
-
-    protected override void OnEnterTree()
-    {
-        base.OnEnterTree();
-        IdOnEnter = TerrainObjectId;
-        TerrainOnEnter = Terrain;
-    }
-
-    protected override void OnReady()
-    {
-        base.OnReady();
-        IdOnReady = TerrainObjectId;
-    }
-}
-
-/// <summary>G8a.9: terrain objects — the id list, objects.json, and one scene instance per object on the ground.</summary>
+/// <summary>G8a.9: terrain objects — the id list, objects.json, and one copy of a prefab per object on the ground.</summary>
 public sealed class TerrainObjectsTests : IDisposable
 {
     private readonly PhysicsHarness3D _h = new();
@@ -44,24 +18,23 @@ public sealed class TerrainObjectsTests : IDisposable
         return data;
     }
 
-    private static PackedScene RockScene(string mesh = "Mesh")
+    private World World => _h.Tree.World;
+
+    // A root with a mesh below it, whose size tells the variants apart.
+    private static EntityScene Rock(float size = 1f)
     {
-        var root = new TestTerrainRock { Name = "Rock" };
-        var child = new MeshInstance3D { Name = mesh, Mesh = new BoxMesh() };
-        root.AddChild(child);
-        child.Owner = root;
-        return PackedScene.Pack(root);
+        using var world = new World();
+        var root = world.Spawn(LocalTransform.Identity, GlobalTransform.Identity);
+        world.Spawn(LocalTransform.Identity, GlobalTransform.Identity, new Parent(root), new MeshInstance(ResourceHandle.Of<Mesh>(new BoxMesh { Size = new Vector3(size) })));
+        return EntityScene.FromWorld(world);
     }
 
-    private static ScatterObjectType RockType(float sink = 0f, params PackedScene[] scenes) =>
-        new() { Name = "rock", Scenes = scenes.Length > 0 ? scenes : [RockScene()], SinkMeters = sink };
+    private static ScatterObjectType RockType(float sink = 0f, params EntityScene[] prefabs) =>
+        new() { Name = "rock", Prefabs = prefabs.Length > 0 ? prefabs : [Rock()], SinkMeters = sink };
 
-    private Terrain3D AddTerrain(TerrainData data)
-    {
-        var terrain = _h.Add(new Terrain3D { Name = "Terrain", Data = data });
-        terrain.Owner = _h.Scene;
-        return terrain;
-    }
+    private Entity Of(Entity terrain, int id) => World.Resource<Terrains>().ObjectOf(terrain, id);
+
+    private LocalTransform PlaceOf(Entity terrain, int id) => World.Read<LocalTransform>(Of(terrain, id));
 
     [Fact]
     public void IdsAreStableAndNeverReused()
@@ -179,132 +152,108 @@ public sealed class TerrainObjectsTests : IDisposable
     }
 
     [Fact]
-    public void ATerrainSpawnsOneUnownedSceneInstancePerObjectOnTheGround()
+    public void EveryObjectIsACopyOfItsPrefabOnTheGround()
     {
         var data = Data();
         data.SetHeightsFrom(TerrainDataTests.Hills);
         data.ObjectTypes = [RockType(sink: 0.2f)];
         var a = data.AddObject(0, 6f, 9f, 30f, 2f);
         var b = data.AddObject(0, 20f, 14f);
-        var terrain = AddTerrain(data);
-        _h.Run(1);
+        var ground = _h.AddTerrain(data, out var terrain);
 
-        Assert.Equal(2, terrain.ObjectCount);
-        Assert.Equal(2, terrain.ObjectsRoot!.ChildCount);
-        var rock = Assert.IsType<TestTerrainRock>(terrain.GetObjectNode(a));
-        Assert.Equal(a, rock.IdOnEnter); // set before it entered the tree
-        Assert.Same(terrain, rock.TerrainOnEnter);
-        Assert.Equal(a, rock.IdOnReady);
-        Assert.Equal(6f, rock.Position.X, 4);
-        Assert.Equal(terrain.HeightAt(6f, 9f) - 0.2f * 2f, rock.Position.Y, 4);
-        Assert.Equal(9f, rock.Position.Z, 4);
-        Assert.Equal(new Vector3(2f), rock.Scale);
-        Assert.Equal(30f, rock.RotationDegrees.Y, 3);
-        Assert.NotNull(rock.GetNodeOrNull("Mesh"));
-        Assert.Equal(b, ((TestTerrainRock)terrain.GetObjectNode(b)!).TerrainObjectId);
-
-        Assert.Null(terrain.ObjectsRoot.Owner);
-        Assert.Null(rock.Owner);
-        // A saved scene holds the data, not the instances. (In-memory PackedScenes cannot be written: swap in a type
-        // without scenes; the nodes stay until the next frame's sync.)
-        data.ObjectTypes = [new ScatterObjectType { Name = "rock" }];
-        Assert.True(rock.IsInsideTree);
-        var json = System.Text.Encoding.UTF8.GetString(SceneSaver.ToJson(_h.Scene));
-        Assert.DoesNotContain(nameof(TestTerrainRock), json, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"Objects\"", json, StringComparison.Ordinal);
+        Assert.Equal(2, World.CountOf<ScatteredObject>());
+        var place = PlaceOf(terrain, a);
+        Assert.Equal(0f, Vector3.Distance(new Vector3(6f, ground.HeightAt(6f, 9f) - 0.2f * 2f, 9f), place.Translation), 1e-4f);
+        Assert.Equal(new Vector3(2f), place.Scale);
+        Assert.Equal(0f, Vector3.Distance(Vector3.Transform(Vector3.UnitZ, Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 6)), Vector3.Transform(Vector3.UnitZ, place.Rotation)), 1e-4f);
+        Assert.Equal((b, terrain), (World.Read<ScatteredObject>(Of(terrain, b)).Id, World.Read<ScatteredObject>(Of(terrain, b)).Terrain));
+        var mesh = Assert.Single(World.Hierarchy.ChildrenOf(Of(terrain, a)).ToArray());
+        Assert.Equal(0f, Vector3.Distance(place.Translation, World.Read<GlobalTransform>(mesh).Translation), 1e-4f);
     }
 
     [Fact]
-    public void AddingAndRemovingSpawnAndFreeNodes()
+    public void ObjectsComeAndGoWithTheList()
     {
         var data = Data();
         data.ObjectTypes = [RockType()];
-        var terrain = AddTerrain(data);
+        _h.AddTerrain(data, out var terrain);
         var id = data.AddObject(0, 10f, 10f);
-        var node = Assert.IsType<TestTerrainRock>(terrain.GetObjectNode(id));
-        Assert.Equal(id, node.IdOnReady);
-        Assert.True(node.IsInsideTree);
+        _h.Run(1);
+        var rock = Of(terrain, id);
+        var mesh = World.Hierarchy.ChildrenOf(rock)[0];
+        Assert.Equal(new Vector2(10f), new Vector2(PlaceOf(terrain, id).Translation.X, PlaceOf(terrain, id).Translation.Z));
 
-        Assert.True(terrain.RemoveObject(id));
-        Assert.Null(terrain.GetObjectNode(id));
-        Assert.Equal(0, terrain.ObjectCount);
-        _h.Run(1); // freed at the end of the frame (the object's own script may have asked)
-        Assert.True(node.IsFreed);
-        Assert.False(terrain.RemoveObject(id));
+        Assert.True(data.RemoveObject(id));
+        _h.Run(1);
+        Assert.True(Of(terrain, id).IsNull);
+        Assert.False(World.IsAlive(rock));
+        Assert.False(World.IsAlive(mesh));
+        Assert.False(data.RemoveObject(id));
     }
 
     [Fact]
-    public void HeightEditsPutTheInstancesBackOnTheGround()
+    public void HeightEditsPutObjectsBackOnTheGround()
     {
         var data = Data();
         data.ObjectTypes = [RockType(sink: 0.1f)];
         var id = data.AddObject(0, 12.3f, 7.7f);
         var far = data.AddObject(0, 30f, 30f);
-        var terrain = AddTerrain(data);
-        var node = terrain.GetObjectNode(id)!;
-        var flat = terrain.HeightAt(12.3f, 7.7f) - 0.1f; // 0 m quantised to the 16-bit step, minus the sink
-        Assert.Equal(flat, node.Position.Y, 5);
+        var ground = _h.AddTerrain(data, out var terrain);
+        var flat = ground.HeightAt(12.3f, 7.7f) - 0.1f; // 0 m quantised to the 16-bit step, minus the sink
+        Assert.Equal(flat, PlaceOf(terrain, id).Translation.Y, 5);
 
-        terrain.Edit.Begin(TerrainLayers.Height);
+        ground.Edit.Begin(TerrainLayers.Height);
         var rect = new Rect2I(20, 10, 10, 10); // vertices 20..29 × 10..19: 10–14.5 m × 5–9.5 m
         var heights = new float[rect.Area];
         Array.Fill(heights, 3f);
-        terrain.SetHeights(rect, heights);
-        var record = terrain.Edit.End();
-        Assert.Equal(terrain.HeightAt(12.3f, 7.7f) - 0.1f, node.Position.Y, 4);
-        Assert.Equal(2.9f, node.Position.Y, 2);
-        Assert.Equal(flat, terrain.GetObjectNode(far)!.Position.Y, 5); // outside the edit
+        data.SetHeights(rect, heights);
+        var record = ground.Edit.End();
+        World.Get<LocalTransform>(Of(terrain, far)).Translation.Y = 50f; // moved by a system: an edit elsewhere leaves it alone
+        _h.Run(1);
+        Assert.Equal(ground.HeightAt(12.3f, 7.7f) - 0.1f, PlaceOf(terrain, id).Translation.Y, 4);
+        Assert.Equal(2.9f, PlaceOf(terrain, id).Translation.Y, 2);
+        Assert.Equal(50f, PlaceOf(terrain, far).Translation.Y);
 
         record.Undo();
-        Assert.Equal(flat, node.Position.Y, 5);
+        _h.Run(1);
+        Assert.Equal(flat, PlaceOf(terrain, id).Translation.Y, 5);
 
-        // Water lowers the bed: the instance sinks with it.
-        data.SetWaterDepthFrom((x, z) => 1f);
-        Assert.Equal(terrain.HeightAt(12.3f, 7.7f) - 0.1f, node.Position.Y, 4);
-        Assert.True(node.Position.Y < -1f);
+        // Water lowers the bed: the object sinks with it.
+        data.SetWaterDepthFrom((_, _) => 1f);
+        _h.Run(1);
+        Assert.Equal(ground.HeightAt(12.3f, 7.7f) - 0.1f, PlaceOf(terrain, id).Translation.Y, 4);
+        Assert.True(PlaceOf(terrain, id).Translation.Y < -1f);
     }
 
     [Fact]
-    public void VariantsComeFromTheIdAndTypeEditsRespawn()
+    public void VariantsComeFromTheIdAndTypeEditsSpawnAgain()
     {
         var data = Data();
-        var type = RockType(0f, RockScene("MeshA"), RockScene("MeshB"));
+        var type = RockType(0f, Rock(1f), Rock(2f));
         data.ObjectTypes = [type];
         for (var i = 0; i < 8; i++)
             data.AddObject(0, 2f + i * 3f, 5f);
-        var terrain = AddTerrain(data);
-        var variants = new HashSet<string>();
+        var ground = _h.AddTerrain(data, out var terrain);
+        var variants = new HashSet<float>();
         foreach (var o in data.Objects)
         {
-            var expected = Terrain3D.VariantHash(o.Id) % 2 == 0 ? "MeshA" : "MeshB";
-            Assert.NotNull(terrain.GetObjectNode(o.Id)!.GetNodeOrNull(expected));
-            variants.Add(expected);
+            var mesh = World.Hierarchy.ChildrenOf(Of(terrain, o.Id))[0];
+            var size = World.Read<MeshInstance>(mesh).Mesh.Value!.Bounds.Size.X;
+            Assert.Equal(TerrainGround.VariantHash(o.Id) % 2 == 0 ? 1f : 2f, size);
+            variants.Add(size);
         }
 
         Assert.Equal(2, variants.Count); // eight ids use both
 
-        var before = terrain.GetObjectNode(1)!;
+        var before = Of(terrain, 1);
         type.SinkMeters = 0.5f;
-        _h.Run(1); // a type change re-spawns every instance
-        Assert.True(before.IsFreed);
-        Assert.Equal(terrain.HeightAt(2f, 5f) - 0.5f, terrain.GetObjectNode(1)!.Position.Y, 5);
+        _h.Run(1); // a change of the type spawns every copy again
+        Assert.False(World.IsAlive(before));
+        Assert.Equal(ground.HeightAt(2f, 5f) - 0.5f, PlaceOf(terrain, 1).Translation.Y, 5);
 
         data.ObjectTypes = [];
         _h.Run(1);
-        Assert.Null(terrain.GetObjectNode(1)); // no type: no node, but the object stays
-        Assert.Equal(8, terrain.ObjectCount);
-    }
-
-    [Fact]
-    public void ChangesWhileOutOfTheTreeAreCaughtUpOnReentry()
-    {
-        var data = Data();
-        data.ObjectTypes = [RockType()];
-        var terrain = AddTerrain(data);
-        _h.Scene.RemoveChild(terrain);
-        var id = data.AddObject(0, 10f, 10f);
-        Assert.Null(terrain.GetObjectNode(id)); // not listening outside the tree
-        _h.Scene.AddChild(terrain);
-        Assert.NotNull(terrain.GetObjectNode(id));
+        Assert.True(Of(terrain, 1).IsNull); // no type: no entity, but the object stays
+        Assert.Equal(8, data.Objects.Count);
     }
 }

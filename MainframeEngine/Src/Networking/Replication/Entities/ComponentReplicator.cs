@@ -13,6 +13,9 @@ internal abstract class ComponentReplicator(int index, string name)
 
     public abstract void EnsureSlots(int capacity);
 
+    /// <summary>Whether a slot has the component.</summary>
+    public abstract bool IsPresent(int slot);
+
     /// <summary>Forgets a slot.</summary>
     public abstract void Release(int slot);
 
@@ -70,7 +73,7 @@ internal sealed class ComponentReplicator<T, TCodec> : ComponentReplicator
     /// <summary>The last value of a slot; what was captured or received.</summary>
     public ref T Value(int slot) => ref _values[slot];
 
-    public bool IsPresent(int slot) => _present[slot];
+    public override bool IsPresent(int slot) => _present[slot];
 
     public override void EnsureSlots(int capacity)
     {

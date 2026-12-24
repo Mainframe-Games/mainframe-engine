@@ -253,12 +253,24 @@ internal sealed partial class EntityReplication
     {
         if (World is not { } world)
             return;
-        for (var slot = 1; slot < _slotCount; slot++)
+        // Not by slot: some may have been spawned since the last net tick, and have none yet.
+        _new.Clear();
+        foreach (var chunk in world.Query<Networked>())
         {
-            var entity = _entities[slot];
-            if (_origins[slot].Kind == Kind.None || !world.IsAlive(entity) || !world.TryGet<Networked>(entity, out var networked) || networked.Authority != peer)
-                continue;
-            if (despawn && _origins[slot].Kind is Kind.Scene or Kind.Bare)
+            var networked = chunk.ReadColumn<Networked>();
+            for (var row = 0; row < networked.Length; row++)
+            {
+                if (networked[row].Authority == peer)
+                    _new.Add(chunk.Entities[row]);
+            }
+        }
+
+        NumberLevel(world);
+        foreach (var entity in _new)
+        {
+            if (!world.IsAlive(entity))
+                continue; // it went with what it was attached to
+            if (despawn && world.Read<Networked>(entity).Part == 0 && !_levelNumbers.ContainsKey(entity))
                 world.Hierarchy.Despawn(entity);
             else
                 world.Get<Networked>(entity).Authority = MultiplayerApi.ServerPeerId;

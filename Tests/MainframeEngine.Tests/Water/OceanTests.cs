@@ -1,79 +1,70 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Water;
 
-/// <summary>G8c.11, ADR 0298: <see cref="Ocean3D"/>'s clipmap grid and its water queries.</summary>
-public sealed class Ocean3DTests : IDisposable
+/// <summary>G8c.11, ADR 0298: the clipmap grid of an <see cref="Ocean"/> and its water queries.</summary>
+public sealed class OceanTests : IDisposable
 {
-    private readonly SceneTree _tree = new(new ServerRegistry());
-    private readonly Node3D _scene = new() { Name = "Scene" };
+    private readonly PhysicsHarness3D _h = new();
 
-    public Ocean3DTests()
+    public OceanTests() => _h.Tree.Root.SetSize(new Vector2(1280f, 720f));
+
+    private World World => _h.Tree.World;
+
+    private WaterQueries Water => World.Resource<WaterQueries>();
+
+    public void Dispose() => _h.Dispose();
+
+    private Entity AddCamera(Vector3 position) => World.Spawn(new LocalTransform(position), default(GlobalTransform), new CameraView { Fov = 50f });
+
+    private (OceanSurface Surface, Entity[] Parts) AddOcean(out Entity entity, float seaLevel = 0f)
     {
-        _tree.ChangeScene(_scene);
-        _tree.Root.SetSize(new Vector2(1280f, 720f));
+        entity = World.Spawn(new LocalTransform(new Vector3(0f, seaLevel, 0f)), new Ocean());
+        _h.Run(1);
+        return World.Oceans.Of(entity);
     }
 
-    public void Dispose()
+    // Levels a part draws: a hidden one draws none.
+    private int Drawn(Entity part)
     {
-        _tree.Shutdown();
-        _tree.Servers.Dispose();
+        ref readonly var look = ref World.Read<MultiMeshInstance>(part);
+        return look.Visible ? look.Instances.Value!.DrawnInstanceCount : 0;
     }
-
-    private Camera3D AddCamera(Vector3 position)
-    {
-        var camera = new Camera3D { Name = "Camera", Position = position, Fov = 50f, Current = true };
-        _scene.AddChild(camera);
-        return camera;
-    }
-
-    private Ocean3D AddOcean()
-    {
-        var ocean = new Ocean3D { Name = "Ocean" };
-        _scene.AddChild(ocean);
-        return ocean;
-    }
-
-    private static IEnumerable<MultiMeshInstance3D> Patches(Ocean3D ocean) => ocean.Children.OfType<MultiMeshInstance3D>();
-
-    // Instances a patch draws: a hidden variant draws none.
-    private static int Drawn(MultiMeshInstance3D patch) => patch.Visible ? patch.Multimesh!.DrawnInstanceCount : 0;
 
     [Fact]
-    public void Ocean3DDrawsEveryLevelOnceUnderALowCamera()
+    public void EveryLevelIsDrawnOnceUnderALowCamera()
     {
+        var before = EntityScene.FromWorld(World).Prefab.Count;
         AddCamera(new Vector3(3f, 3f, -7f));
-        var ocean = AddOcean();
-        Assert.Equal(0, ocean.FirstDrawnLevel);
-        Assert.Equal(12, ocean.LevelCount); // 0.25 m × 2¹¹ × 64 cells ≥ 20 km
-        Assert.Equal(12, Patches(ocean).Sum(Drawn));
-        Assert.Equal(1, Patches(ocean).Single(p => p.Name == "Patch").Multimesh!.DrawnInstanceCount);
-        Assert.All(Patches(ocean), p => Assert.Same(Ocean3D.DefaultMaterial, p.MaterialOverride));
-        Assert.Contains(ocean, _tree.Root.World3D.Water.Bodies);
+        var (sea, parts) = AddOcean(out _);
+        Assert.Equal((0, 12), (sea.FirstLevel, sea.LevelCount)); // 0.25 m × 2¹¹ × 64 cells ≥ 20 km
+        Assert.Equal(12, parts.Sum(Drawn));
+        Assert.Equal(1, Drawn(parts[0])); // the full patch in the middle; the others are rings
+        Assert.All(parts, p => Assert.Same(OceanSurface.DefaultMaterial, World.Read<MultiMeshInstance>(p).Material.Value));
+        Assert.Contains(sea, Water.Bodies);
+        Assert.Equal(before + 2, EntityScene.FromWorld(World).Prefab.Count); // the camera and the sea: the grid is not saved
     }
 
     [Fact]
-    public void Ocean3DSkipsLevelsBelowPixelSize()
+    public void LevelsBelowPixelSizeAreSkipped()
     {
         // 2300 m at 50° over 720 px: a pixel straight below covers 2.99 m, so cells under 0.75 m (0.25 and 0.5) go.
         AddCamera(new Vector3(0f, 2300f, 0f));
-        var ocean = AddOcean();
-        Assert.Equal(2, ocean.FirstDrawnLevel);
-        Assert.Equal(10, Patches(ocean).Sum(Drawn));
+        var (sea, parts) = AddOcean(out _);
+        Assert.Equal(2, sea.FirstLevel);
+        Assert.Equal(10, parts.Sum(Drawn));
     }
 
     [Fact]
-    public void UpdateGridAllocatesNothingWhileTheCameraFliesAndZooms()
+    public void TheGridAllocatesNothingWhileTheCameraFliesAndZooms()
     {
-        var camera = AddCamera(new Vector3(0f, 50f, 0f));
-        var ocean = AddOcean();
+        var (sea, _) = AddOcean(out _);
         void Flight()
         {
             for (var f = 0; f < 240; f++)
-            {
-                camera.Position = new Vector3(f * 7.3f, 50f * MathF.Pow(60f, MathF.Sin(f / 240f * MathF.PI)), f * 2.1f);
-                ocean.UpdateGrid();
-            }
+                sea.Update(new Vector3(f * 7.3f, 50f * MathF.Pow(60f, MathF.Sin(f / 240f * MathF.PI)), f * 2.1f), 50f, 720f);
         }
 
         Flight(); // warm-up: every level drawn and skipped once
@@ -81,42 +72,28 @@ public sealed class Ocean3DTests : IDisposable
     }
 
     [Fact]
-    public void Ocean3DGridIsNotSaved()
-    {
-        var ocean = AddOcean();
-        ocean.Owner = _scene;
-        Assert.NotEmpty(Patches(ocean));
-        Assert.All(Patches(ocean), p => Assert.Null(p.Owner));
-        var json = System.Text.Encoding.UTF8.GetString(SceneSaver.ToJson(_scene));
-        Assert.Contains("Ocean3D", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("Ring", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("MultiMesh", json, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void LevelsNestWithoutGapsOrOverlaps()
     {
-        var camera = AddCamera(new Vector3(0f, 3f, 0f));
-        var ocean = AddOcean();
-        var cells = 4 * ocean.PatchQuads;
+        var (sea, _) = AddOcean(out _);
+        var cells = 4 * sea.Settings.PatchQuads;
         var random = new Random(3);
         for (var step = 0; step < 50; step++)
         {
-            camera.Position = new Vector3((float)random.NextDouble() * 400f - 200f, 3f, (float)random.NextDouble() * 400f - 200f);
-            ocean.UpdateGrid();
+            sea.Update(new Vector3((float)random.NextDouble() * 400f - 200f, 3f, (float)random.NextDouble() * 400f - 200f), 50f, 720f);
 
             // Every level's ring hole is exactly the next finer level's square.
-            var levels = Patches(ocean)
-                .SelectMany(p => p.Multimesh!.Transforms.Take(Drawn(p)).Select(t => (Variant: p.Name, t)))
+            var levels = Enumerable.Range(0, OceanSurface.Variants)
+                .Where(sea.IsUsed)
+                .SelectMany(v => sea.Part(v).Transforms.Take(sea.Part(v).DrawnInstanceCount).Select(t => (Part: v, t)))
                 .OrderBy(l => l.t.Basis.X.X).ToArray();
-            Assert.Equal("Patch", levels[0].Variant);
+            Assert.Equal(0, levels[0].Part);
             for (var i = 1; i < levels.Length; i++)
             {
                 var inner = levels[i - 1].t;
                 var outer = levels[i].t;
                 var s = outer.Basis.X.X;
                 Assert.Equal(2f * inner.Basis.X.X, s, 4);
-                var variant = int.Parse(levels[i].Variant.AsSpan(4), System.Globalization.CultureInfo.InvariantCulture) - 1;
+                var variant = levels[i].Part - 1;
                 var holeMinX = outer.Origin.X + (-cells / 2 + cells / 4 + (variant & 1)) * s;
                 var holeMinZ = outer.Origin.Z + (-cells / 2 + cells / 4 + (variant >> 1)) * s;
                 Assert.Equal(inner.Origin.X - cells / 2 * inner.Basis.X.X, holeMinX, 2);
@@ -129,8 +106,8 @@ public sealed class Ocean3DTests : IDisposable
     public void APatchHasAHoleAndMeetsTheCoarserLevelWithoutSkirts()
     {
         const int cells = 16, half = cells / 2, hole = cells / 2;
-        var full = Ocean3D.BuildPatch(cells, -1, -1, 50f).GetSurface(0);
-        var ring = Ocean3D.BuildPatch(cells, cells / 4 + 1, cells / 4, 50f).GetSurface(0);
+        var full = OceanSurface.BuildPatch(cells, -1, -1, 50f).GetSurface(0);
+        var ring = OceanSurface.BuildPatch(cells, cells / 4 + 1, cells / 4, 50f).GetSurface(0);
         Assert.Equal(cells * cells * 2, full.Indices.Length / 3);
         Assert.Equal((cells * cells - hole * hole) * 2, ring.Indices.Length / 3);
         Assert.All(full.Custom0!, c => Assert.Equal(new Vector4(50f, 0f, 0f, 0f), c));
@@ -181,23 +158,23 @@ public sealed class Ocean3DTests : IDisposable
     public void QueriesAnswerTheWaveHeightOverTheSea()
     {
         AddCamera(new Vector3(0f, 20f, 0f));
-        _scene.AddChild(new WorldEnvironment { Name = "Environment", WindDirection = new Vector3(1f, 0f, 0.5f) });
-        var ocean = AddOcean();
-        ocean.Position = new Vector3(0f, 2f, 0f);
-        _tree.AdvanceShaderTime(17.25);
+        var environment = new SceneEnvironment { WindDirection = new Vector3(1f, 0f, 0.5f) };
+        World.SetResource(environment);
+        AddOcean(out var sea, seaLevel: 2f);
+        _h.Tree.AdvanceShaderTime(17.25);
 
-        var water = _tree.Root.World3D.Water;
         var point = new Vector3(31f, 0f, -12f);
-        Assert.True(water.TrySample(point, out var sample));
-        var expected = 2f + OceanWaves.From(Ocean3D.DefaultMaterial, _tree.Root.World3D.Environment).HeightAt(new Vector2(31f, -12f), 17.25);
+        Assert.True(Water.TrySample(point, out var sample));
+        var expected = 2f + OceanWaves.Under(OceanSurface.DefaultMaterial, environment).HeightAt(new Vector2(31f, -12f), _h.Tree.ShaderTime);
         Assert.Equal(expected, sample.SurfaceHeight, 4);
         Assert.NotEqual(2f, sample.SurfaceHeight);
-        Assert.Equal(ocean.FallbackDepth, sample.ColumnDepth);
+        Assert.Equal(World.Read<Ocean>(sea).FallbackDepth, sample.ColumnDepth);
         Assert.Equal(Vector3.Zero, sample.Flow);
-        Assert.False(water.TrySample(new Vector3(30_000f, 0f, 0f), out _)); // beyond the extent
+        Assert.False(Water.TrySample(new Vector3(30_000f, 0f, 0f), out _)); // beyond the extent
 
         // A material that does not displace: the flat sea level.
-        ocean.Material = new WaterMaterial3D { WaveHeight = 1.5f };
-        Assert.Equal(2f, water.SurfaceHeightAt(point));
+        World.Get<Ocean>(sea).Material = ResourceHandle.Of(new WaterMaterial3D { WaveHeight = 1.5f });
+        _h.Run(1);
+        Assert.Equal(2f, Water.SurfaceHeightAt(point));
     }
 }

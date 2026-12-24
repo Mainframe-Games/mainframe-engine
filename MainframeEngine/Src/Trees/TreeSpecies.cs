@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// One kind of tree in a <see cref="TreeScatter"/>: its options (or a preset), the seeds of its variants and its style,
-/// or baked variants (<see cref="Baked"/>, from <see cref="Tree3D.Bake"/>) that skip the generator. Placements pick a
+/// or baked variants (<see cref="Baked"/>, from <see cref="Bake"/>) that skip the generator. Placements pick a
 /// variant by a hash of their position, so a forest of one species still varies.
 /// </summary>
 [EditorIcon("tree")]
@@ -146,7 +146,7 @@ public sealed class TreeSpecies : Resource
 
         if (_generated[index] is null)
         {
-            var seed = Seeds.Length > 0 ? Seeds[index] : options.Seed;
+            var seed = SeedOf(index, options);
             _generated[index] = Options is null && options.Version == _presetVersion
                 ? TreeMesh.OfPreset(Preset, seed, Style, generator) // which others may have generated
                 : TreeMesh.Generate(options, seed, Style, generator);
@@ -154,6 +154,48 @@ public sealed class TreeSpecies : Resource
 
         return _generated[index];
     }
+
+    /// <summary>
+    /// Generates every variant from the options or the preset and makes them its <see cref="Baked"/>, so a game that loads them never runs the generator. Each keeps a copy
+    /// of the options: a later edit makes the bake <see cref="TreeBakeStatus.Stale"/>. Save them with <see cref="ResourceSaver"/> to give them files of their own.
+    /// </summary>
+    /// <returns>The variants, one for each of <see cref="Seeds"/>.</returns>
+    public TreeMesh[] Bake()
+    {
+        if (OwnOptions() is not { } options)
+            throw new InvalidOperationException("The species has no options or preset to bake.");
+        var generator = new TreeGenerator();
+        var variants = new TreeMesh[Math.Max(1, Seeds.Length)];
+        for (var i = 0; i < variants.Length; i++)
+        {
+            variants[i] = TreeMesh.Generate(options, SeedOf(i, options), Style, generator);
+            variants[i].Options = options.Clone();
+        }
+
+        return Baked = variants;
+    }
+
+    /// <summary>Whether <see cref="Baked"/> is what the options, seeds and style generate now. A species with nothing but a bake is up to date.</summary>
+    public TreeBakeStatus GetBakeStatus()
+    {
+        if (Baked.Length == 0)
+            return TreeBakeStatus.NotBaked;
+        if (OwnOptions() is not { } options)
+            return TreeBakeStatus.UpToDate;
+        if (Baked.Length != Math.Max(1, Seeds.Length))
+            return TreeBakeStatus.Stale;
+        for (var i = 0; i < Baked.Length; i++)
+        {
+            if (!Baked[i].IsCurrentFor(options, SeedOf(i, options), Style))
+                return TreeBakeStatus.Stale;
+        }
+
+        return TreeBakeStatus.UpToDate;
+    }
+
+    private TreeOptions? OwnOptions() => Options is null && string.IsNullOrEmpty(Preset) ? null : ResolveOptions();
+
+    private int SeedOf(int variant, TreeOptions options) => Seeds.Length > 0 ? Seeds[variant] : options.Seed;
 
     /// <summary>Changes with every property and with an edit of the options.</summary>
     internal int Version => _version + ((Options ?? _presetOptions)?.Version ?? 0);

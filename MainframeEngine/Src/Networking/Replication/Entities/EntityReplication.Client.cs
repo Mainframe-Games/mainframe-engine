@@ -35,8 +35,8 @@ internal sealed partial class EntityReplication
         {
             FindLevel(world);
             var slot = ReadHeader(reader, out var length, new Origin { Kind = kind, Scene = (int)Math.Min(number, int.MaxValue), Level = reader.ReadUInt32() });
+            ReadEntryOrFree(reader, slot, length, in context);
             _levelSlots++;
-            ReadEntry(reader, slot, length, in context);
             if (_origins[slot].Level == _clientLevelHash)
                 Attach(world, slot);
             return;
@@ -46,7 +46,16 @@ internal sealed partial class EntityReplication
         if (kind == Kind.Bare)
         {
             var entity = world.Spawn();
-            Receive(reader, world, entity, new Origin { Kind = kind }, in context);
+            try
+            {
+                Receive(reader, world, entity, new Origin { Kind = kind }, in context);
+            }
+            catch
+            {
+                world.Despawn(entity);
+                throw;
+            }
+
             Announce(world, entity, parent);
             return;
         }
@@ -72,6 +81,14 @@ internal sealed partial class EntityReplication
         }
         catch
         {
+            foreach (var part in parts)
+            {
+                if (part != 0)
+                    Free(part);
+            }
+
+            if (world.Read<Networked>(root).Slot is > 0 and var slot)
+                Free(slot);
             world.Hierarchy.Despawn(root);
             throw;
         }
@@ -115,9 +132,25 @@ internal sealed partial class EntityReplication
     {
         var slot = ReadHeader(reader, out var length, origin);
         _entities[slot] = entity;
-        ReadEntry(reader, slot, length, in context);
+        ReadEntryOrFree(reader, slot, length, in context);
         Join(world, slot);
         return slot;
+    }
+
+    // A slot with half of its values is worse than none.
+    private void ReadEntryOrFree(NetBufferReader reader, int slot, int length, in ReplicationReadContext context)
+    {
+        try
+        {
+            ReadEntry(reader, slot, length, in context);
+            if (!_itself!.IsPresent(slot))
+                throw new InvalidDataException($"Spawn of {IdOf(slot):X8}: it has no {nameof(Networked)}.");
+        }
+        catch
+        {
+            Free(slot);
+            throw;
+        }
     }
 
     // Takes the slot that the server has given.
@@ -148,7 +181,10 @@ internal sealed partial class EntityReplication
                 throw new InvalidDataException($"Entity {IdOf(slot):X8}: unknown component {index}.");
             var component = _components[index];
             var oldCell = ReferenceEquals(component, _cells) && _cells.IsPresent(slot) ? _cells.Value(slot) : default(WorldCell?);
-            component.Read(reader, slot, entity, reader.ReadVarUInt64(), in context);
+            var mask = reader.ReadVarUInt64();
+            if (mask == 0 && ReferenceEquals(component, _itself))
+                throw new InvalidDataException($"Entity {IdOf(slot):X8}: it cannot lose its {nameof(Networked)}.");
+            component.Read(reader, slot, entity, mask, in context);
             if (oldCell is { } cell && _cells!.IsPresent(slot))
             {
                 // Samples before this one are places in the old cell; count them from the new one.
