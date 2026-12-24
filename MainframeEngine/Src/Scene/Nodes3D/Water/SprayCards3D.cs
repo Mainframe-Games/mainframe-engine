@@ -19,9 +19,7 @@ namespace MainframeEngine;
 [EditorIcon("ripple", Family = EditorIconFamily.Space3D)]
 public class SprayCards3D : GeometryInstance3D
 {
-    private ArrayMesh? _mesh;
-    private MeshSurface? _surface;
-    private SprayMaterial3D? _defaultMaterial;
+    private readonly SprayMesh _cards = new();
     private bool _dirty = true;
 
     /// <summary>Cards.</summary>
@@ -113,89 +111,24 @@ public class SprayCards3D : GeometryInstance3D
         get
         {
             Build();
-            return _mesh;
+            return _cards.Mesh;
         }
     }
 
     internal override Mesh? GetRenderMesh()
     {
         Build();
-        return _mesh;
+        return _cards.Mesh;
     }
 
-    internal override Material GetRenderMaterial(Mesh mesh, int surface) => MaterialOverride ?? Material ?? DefaultMaterial;
-
-    private SprayMaterial3D DefaultMaterial => _defaultMaterial ??= new SprayMaterial3D { ResourceName = "Spray (default)" };
+    internal override Material GetRenderMaterial(Mesh mesh, int surface) => MaterialOverride ?? Material ?? SprayMesh.DefaultMaterial;
 
     private void Build()
     {
-        if (!_dirty && _mesh is not null)
+        if (!_dirty)
             return;
         _dirty = false;
-        var count = Count;
-        var positions = new Vector3[count * 4];
-        var corners = new Vector3[count * 4];
-        var uvs = new Vector2[count * 4];
-        var custom = new Vector4[count * 4];
-        var indices = new int[count * 6];
-        var state = (uint)Seed * 2654435761u + 0x9E3779B9u;
-        var extents = Extents;
-        for (var c = 0; c < count; c++)
-        {
-            var centre = new Vector3((Next(ref state) * 2f - 1f) * extents.X, (Next(ref state) * 2f - 1f) * extents.Y,
-                (Next(ref state) * 2f - 1f) * extents.Z);
-            var size = CardSize * (0.75f + 0.5f * Next(ref state));
-            var phase = (c + Next(ref state) * 0.5f) / count; // spread over the cycle
-            var rise = 0.6f + 0.6f * Next(ref state);
-            var angle = Next(ref state) * MathF.Tau;
-            var drift = Drift * (0.3f + 0.7f * Next(ref state));
-            var parameters = new Vector4(phase, rise, MathF.Cos(angle) * drift, MathF.Sin(angle) * drift);
-            for (var k = 0; k < 4; k++)
-            {
-                var x = (k & 1) == 0 ? -1f : 1f;
-                var y = k < 2 ? -1f : 1f;
-                var v = c * 4 + k;
-                positions[v] = centre;
-                corners[v] = new Vector3(x, y, size);
-                uvs[v] = new Vector2(x * 0.5f + 0.5f, 0.5f - y * 0.5f);
-                custom[v] = parameters;
-            }
-
-            var i = c * 6;
-            var b = c * 4;
-            indices[i] = b;
-            indices[i + 1] = b + 1;
-            indices[i + 2] = b + 2;
-            indices[i + 3] = b + 1;
-            indices[i + 4] = b + 3;
-            indices[i + 5] = b + 2;
-        }
-
-        if (_mesh is null || _surface is null)
-        {
-            _surface = new MeshSurface();
-            _mesh = new ArrayMesh();
-            _mesh.AddSurface(_surface);
-        }
-
-        _surface.Positions = positions;
-        _surface.Normals = corners;
-        _surface.UVs = uvs;
-        _surface.Indices = indices;
-        _surface.Custom0 = custom;
-
-        // Every card at its largest, its highest and drifted farthest (rotation about Y included).
-        var material = Material ?? DefaultMaterial;
-        var reach = CardSize * 1.25f * MathF.Max(material.Growth, 1f) * 0.75f + Drift;
-        var horizontal = MathF.Sqrt(extents.X * extents.X + extents.Z * extents.Z) + reach;
-        CustomAabb = new Aabb(new Vector3(-horizontal, -extents.Y - reach, -horizontal),
-            new Vector3(horizontal, extents.Y + reach + material.Rise * 1.2f, horizontal));
-    }
-
-    // A small LCG in [0, 1): the same cards on every machine.
-    private static float Next(ref uint state)
-    {
-        state = state * 1664525u + 1013904223u;
-        return (state >> 8) / 16777216f;
+        _cards.Build(new SprayShape(Count, Extents, CardSize, Drift, Seed), Material ?? SprayMesh.DefaultMaterial);
+        CustomAabb = _cards.Mesh.Bounds;
     }
 }

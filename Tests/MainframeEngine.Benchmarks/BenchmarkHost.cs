@@ -106,7 +106,35 @@ public static class BenchmarkHost
 
         var baseline = JsonSerializer.Deserialize<Baseline>(File.ReadAllText(comparePath), JsonOptions)
                        ?? throw new InvalidDataException($"Empty baseline: {comparePath}");
+        if (allocationsOnly)
+            current = MeasureAgain(baseline, current, types);
         return Compare(baseline, current, allocationsOnly) ? 0 : 1;
+    }
+
+    // BenchmarkDotNet counts the allocations of the whole process, and the runtime hands them out to a thread in blocks of 8 KB: one block for something else while a slow machine
+    // manages 300 operations reads as 29 B each. What a benchmark allocates itself it allocates every time, so the smallest of three runs counts, as in AllocationGate.SmallestWindow.
+    private static Baseline MeasureAgain(Baseline baseline, Baseline current, Type[] types)
+    {
+        var free = baseline.Benchmarks.Where(b => b.AllocatedBytes == 0).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var suspects = current.Benchmarks.Where(b => b.AllocatedBytes > 0 && free.Contains(b.Name)).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
+            if (suspects.Count == 0)
+                break;
+            Console.WriteLine($"Measuring again: {string.Join(", ", suspects)}");
+            var config = CreateConfig(shortRun: true).AddFilter(new SimpleFilter(b => !IsOwnProcess(b) && suspects.Contains(NameOf(b))));
+            var again = Collect(BenchmarkSwitcher.FromTypes(types).Run(["--filter", "*"], config), out _).Benchmarks.ToDictionary(b => b.Name, StringComparer.Ordinal);
+            current = current with { Benchmarks = [.. current.Benchmarks.Select(b => again.TryGetValue(b.Name, out var now) && now.AllocatedBytes < b.AllocatedBytes ? now : b)] };
+        }
+
+        return current;
+    }
+
+    // Type.Method[params], without the job name so short and default runs compare.
+    private static string NameOf(BenchmarkCase benchmark)
+    {
+        var name = $"{benchmark.Descriptor.Type.Name}.{benchmark.Descriptor.WorkloadMethod.Name}";
+        return benchmark.HasParameters ? $"{name}({benchmark.Parameters.DisplayInfo})" : name;
     }
 
     private const string OwnProcessChildArg = "--own-process-child";
@@ -216,12 +244,7 @@ public static class BenchmarkHost
         foreach (var summary in summaries)
             foreach (var report in summary.Reports)
             {
-                // Type.Method[params], without the job name so short and default runs compare.
-                var benchmark = report.BenchmarkCase;
-                var name = $"{benchmark.Descriptor.Type.Name}.{benchmark.Descriptor.WorkloadMethod.Name}";
-                if (benchmark.HasParameters)
-                    name += $"({benchmark.Parameters.DisplayInfo})";
-
+                var name = NameOf(report.BenchmarkCase);
                 if (report.ResultStatistics is not { } stats)
                 {
                     failed.Add(name);

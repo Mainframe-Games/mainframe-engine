@@ -9,6 +9,9 @@ public class EntityLightingTests
     // The light turns by a rounding step through its quaternion, and a shadow that is cut out by an alpha test then has a pixel more or less at its edge.
     private const int AlphaTestedShadow = 12;
 
+    // The same rounding of the sun moves single glints on the water.
+    private const int Glitter = 60;
+
     [Theory]
     [InlineData("multi-light", 30)] // a sun, a spot light and a point light, with shadows
     [InlineData("clustered-lights", 8)] // 204 lights in the clusters, 200 of them moving
@@ -38,6 +41,9 @@ public class EntityLightingTests
     [InlineData("terrain-faceted", 10)]
     [InlineData("terrain-splat", 10)]
     [InlineData("terrain-splat-layers", 5)]
+    [InlineData("water", 30, Glitter)] // a carved stream (ADR 0395)
+    [InlineData("water-fall", 30)] // its fall and spray
+    [InlineData("ocean", 30, Glitter)]
     [InlineData("terrain-foliage", 30)] // grass that sways, thins and ends
     public void EntitiesLookLikeTheNodes(string scene, int frame, int allowed = 0)
     {
@@ -118,6 +124,8 @@ public class EntityLightingTests
     [InlineData("multimesh", 60)]
     [InlineData("terrain", 240)] // the camera goes round it: levels change
     [InlineData("terrain-foliage", 240)]
+    [InlineData("water", 240)]
+    [InlineData("ocean-fly", 120)] // the camera moves on, and the grid with it
     [InlineData("skinned-crowd", 90, "--prepass", "--aa", "taa")]
     public void MovingMeshesAllocateNothingPerFrame(string scene, int warmup, params string[] arguments)
     {
