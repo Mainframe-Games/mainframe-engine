@@ -147,6 +147,8 @@ flowchart LR
 - **Some instances still go one by one** on the main thread: those the columns do not describe (skinned meshes, sprites,
   multimeshes, a game's own range test), blended materials, which sort by depth, and instances fading at the end of their range.
 
+The GPU can do this for the main view instead: [GPU scene](gpu-scene.md).
+
 ## Writing instances
 
 Culling notes 8 bytes per instance: its row and the decals that reach it. `InstanceWriter` then copies model matrix, object ID

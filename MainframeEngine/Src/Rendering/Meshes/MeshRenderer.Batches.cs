@@ -268,9 +268,10 @@ internal sealed unsafe partial class MeshRenderer
         var view = pass.View;
         var lens = pass.Lens;
         using var held = render.Instances.GetEnumerator(); // a node's own range test must not change the world while rows are in use
+        var scene = SceneFor(view, render);
         do
-            Culling.CullView(render, lens);
-        while (PrepareTouchedSets());
+            Culling.CullView(render, lens, scene);
+        while (PrepareTouchedSets() || (scene is not null && !AddGpuBuckets(scene, view) && (scene = null) is null)); // too many: the CPU again
 
         Stats.Instances += Culling.Instances;
         Stats.Culled += Culling.Culled;
@@ -319,6 +320,8 @@ internal sealed unsafe partial class MeshRenderer
                 Stats.LodSurfaceInstances += batch.Count;
         }
 
+        if (scene is not null)
+            AddGpuDraws(pass);
         for (var s = 0; s < Culling.SliceCount; s++)
         {
             if (TextureRequests)

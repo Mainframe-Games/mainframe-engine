@@ -41,6 +41,7 @@ internal static class EngineMarkers
     // ── GPU zones ────────────────────────────────────────────────────────────────────────────────────────────
     public static readonly ProfilerMarker GpuUploads = Gpu("Uploads");
     public static readonly ProfilerMarker GpuSkinning = Gpu("Skinning");
+    public static readonly ProfilerMarker GpuCulling = Gpu("Culling");
     public static readonly ProfilerMarker GpuParticlesSimulate = Gpu("Particles simulate");
     public static readonly ProfilerMarker GpuParticlesInstances = Gpu("Particles instances");
     public static readonly ProfilerMarker GpuParticlesSort = Gpu("Particles sort");
