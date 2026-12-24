@@ -84,7 +84,7 @@ public class BvhImportTests
     public void XsensBonesMapToTheirCanonicalNames()
     {
         var bvh = Fixture();
-        var skeleton = BvhImport.ToSkeleton(bvh, bvh.GuessScale());
+        var skeleton = BvhImport.ToRig(bvh, bvh.GuessScale()).CreatePose();
         var map = BvhImport.Map(bvh, skeleton, out _);
 
         // Name detection would take XSens's RightShoulder (the upper arm) for the shoulder and Chest for the chest.
@@ -100,13 +100,13 @@ public class BvhImportTests
     public void RetargetedPosesKeepTheirAnglesOnAnAPoseRig()
     {
         var bvh = Fixture();
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo, aPose: true, boneFrames: true); // a 1.8 m A-pose, rolled bone frames
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo, aPose: true, boneFrames: true).CreatePose(); // a 1.8 m A-pose, rolled bone frames
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         var clip = BvhImport.Retarget(bvh, rig, Path, "fixture");
 
         var poses = Enumerable.Range(0, 4).Select(f =>
         {
-            skeleton.ResetBonePoses();
+            skeleton.Reset();
             ClipSampler.Apply(clip, skeleton, Path, f / 60.0);
             return rig.ReadPose();
         }).ToArray();
@@ -117,7 +117,7 @@ public class BvhImportTests
         Assert.Equal(90f, poses[2].Hips.Yaw, 0.5f);
 
         // The file's T-pose is a T-pose on the A-pose rig: arms level, not hanging at its rest.
-        skeleton.ResetBonePoses();
+        skeleton.Reset();
         Assert.True(Height(rig, HumanoidBone.LeftUpperArm) - Height(rig, HumanoidBone.LeftHand) > 0.1f);
         ClipSampler.Apply(clip, skeleton, Path, 0.0);
         Assert.Equal(Height(rig, HumanoidBone.LeftUpperArm), Height(rig, HumanoidBone.LeftHand), 0.01f);
@@ -138,15 +138,15 @@ public class BvhImportTests
     public void RetargetedFeetStandOnTheTargetsGround()
     {
         var bvh = Fixture();
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Unreal);
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Unreal).CreatePose();
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
-        skeleton.ResetBonePoses();
+        skeleton.Reset();
         var restToes = Height(rig, HumanoidBone.RightToes);
 
         var clip = BvhImport.Retarget(bvh, rig, Path, "fixture");
         for (var f = 0; f < 4; f++)
         {
-            skeleton.ResetBonePoses();
+            skeleton.Reset();
             ClipSampler.Apply(clip, skeleton, Path, f / 60.0);
             Assert.Equal(restToes, Height(rig, HumanoidBone.RightToes), 0.005f); // the right foot stands throughout
         }

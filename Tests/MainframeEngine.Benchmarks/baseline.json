@@ -14,21 +14,6 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "AnimationBenchmarks.AnimationEvaluate1k",
-      "MeanNs": 66855.749,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "AnimationBenchmarks.AnimationEvaluate1kCrossfade",
-      "MeanNs": 114169.864,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "AnimationBenchmarks.SkeletonPoses10k",
-      "MeanNs": 137000,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "AudioBenchmarks.AttenuationCurvesAllModels",
       "MeanNs": 1171.086,
       "AllocatedBytes": 0

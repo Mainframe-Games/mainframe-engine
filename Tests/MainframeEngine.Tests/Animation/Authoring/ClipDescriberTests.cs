@@ -11,8 +11,8 @@ public class ClipDescriberTests
 
     private static (MainframeEngine.Animation Clip, HumanoidRig Rig) BakedJump()
     {
-        var (root, skeleton, rig) = PoseBakerTests.Character();
-        var clip = PoseBaker.Bake(PoseScriptParser.Parse(PoseScriptParserTests.Jump), rig, root.GetPathTo(skeleton)).Animation;
+        var (_, rig) = PoseBakerTests.Character();
+        var clip = PoseBaker.Bake(PoseScriptParser.Parse(PoseScriptParserTests.Jump), rig, Armature).Animation;
         return (clip, rig);
     }
 
@@ -79,9 +79,9 @@ public class ClipDescriberTests
     [Fact]
     public void AHandMadeClipIsNotBakedAndListsUnmappedTracks()
     {
-        var (_, skeleton, rig) = PoseBakerTests.Character();
+        var (skeleton, rig) = PoseBakerTests.Character();
         var spine = skeleton.FindBone("Spine");
-        var rest = skeleton.GetBoneRest(spine).Basis.GetRotation();
+        var rest = skeleton.RestOf(spine).Basis.GetRotation();
         var clip = new MainframeEngine.Animation { ResourceName = "nod", Length = 1f };
         clip.Tracks.Add(new Rotation3DTrack
         {
@@ -123,12 +123,12 @@ public class ClipDescriberTests
     public void DescribingLeavesTheSkeletonsPoseAlone()
     {
         var (clip, rig) = BakedJump();
-        var spine = rig.Skeleton.FindBone("Spine");
+        var spine = rig.Pose.FindBone("Spine");
         var posed = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.4f);
-        rig.Skeleton.SetBonePoseRotation(spine, posed);
+        rig.Pose.SetRotation(spine, posed);
 
         ClipDescriber.Describe(clip, rig, Armature);
 
-        Assert.Equal(posed, rig.Skeleton.GetBonePoseRotation(spine));
+        Assert.Equal(posed, rig.Pose.GetRotation(spine));
     }
 }

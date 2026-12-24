@@ -576,8 +576,8 @@ public sealed class NodeSceneConverterTests : IDisposable
         {
             var body = new CharacterBody3D { Name = name };
             body.AddChild(new ProceduralLocomotion3D { Name = "Legs", Skeleton = "../Skeleton", Style = "sneak", DriveBody = false, Mass = 50f, BlendTime = name == "Cat" ? 0.25f : 0.4f });
-            var skeleton = NodeTwins.Of(SyntheticHumanoid.Build(RigFamily.Mixamo));
-            skeleton.Name = "Skeleton";
+            var bones = SyntheticHumanoid.Build(RigFamily.Mixamo);
+            var skeleton = new Skeleton3D { Name = "Skeleton", BoneNames = bones.BoneNames, BoneParents = bones.BoneParents, BoneRests = bones.BoneRests };
             body.AddChild(skeleton);
             root.AddChild(body);
         }

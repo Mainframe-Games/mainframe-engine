@@ -5,100 +5,59 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Keyframe animation (G1a, docs/animation/animation.md): one update of a player animating 1 000 nodes, each with position,
-/// rotation, a colour and a sub-component value track, playing alone and during a crossfade.
+/// Keyframe animation (G1a, docs/animation/animation.md): one update of an animator of 1 000 lamps, each with position,
+/// rotation, a colour and a cubic value track, playing alone and during a crossfade.
 /// </summary>
 [MemoryDiagnoser]
 public class AnimationBenchmarks
 {
-    private AnimationPlayer _player = null!;
-    private AnimationPlayer _blending = null!;
+    private SceneTree _entities = null!;
+    private Animators _animators = null!;
 
-    public sealed class Animated : Node3D
+    [GlobalSetup(Target = nameof(AnimationEvaluate1k))]
+    public void Setup() => Build(blend: false);
+
+    [GlobalSetup(Target = nameof(AnimationEvaluate1kCrossfade))]
+    public void SetupCrossfade() => Build(blend: true);
+
+    private void Build(bool blend)
     {
-        [Export] public System.Drawing.Color Tint { get; set; } = System.Drawing.Color.White;
-
-        [Export] public Vector2 Offset { get; set; }
-    }
-
-    [GlobalSetup(Targets = [nameof(AnimationEvaluate1k), nameof(AnimationEvaluate1kCrossfade)])]
-    public void Setup()
-    {
-        _player = Build(blend: false);
-        _blending = Build(blend: true);
-    }
-
-    private static AnimationPlayer Build(bool blend)
-    {
-        var tree = new SceneTree(new ServerRegistry());
-        var scene = new Node3D { Name = "Scene" };
-        tree.ChangeScene(scene);
+        _entities = new SceneTree(new ServerRegistry());
+        var world = _entities.World;
+        _animators = new Animators(world);
+        var library = new AnimationLibrary();
+        var animator = world.Spawn(new Animator(ResourceHandle.Of(library), "a"));
         var a = new Animation { ResourceName = "a", Length = 2f, LoopMode = AnimationLoopMode.Linear };
         var b = new Animation { ResourceName = "b", Length = 2f, LoopMode = AnimationLoopMode.Linear };
         for (var i = 0; i < 1000; i++)
         {
             var path = $"N{i}";
-            scene.AddChild(new Animated { Name = path });
+            world.Spawn(new LocalTransform(Vector3.Zero), new OmniLightSource(), new AnimationTarget(animator, path));
             foreach (var animation in new[] { a, b })
             {
                 animation.AddTrack(new Position3DTrack { Path = path, Times = [0f, 1f], Values = [Vector3.Zero, Vector3.One] });
                 animation.AddTrack(new Rotation3DTrack { Path = path, Times = [0f, 1f], Values = [Quaternion.Identity, Quaternion.CreateFromAxisAngle(Vector3.UnitY, 1f)] });
-                animation.AddTrack(new ValueTrack { Path = path, Property = "Tint", Components = 4, Times = [0f, 1f], Values = [1, 0, 0, 1, 0, 1, 0, 1] });
-                animation.AddTrack(new ValueTrack { Path = path, Property = "Offset:y", Times = [0f, 1f], Values = [0f, 5f], Interpolation = AnimationInterpolation.Cubic });
+                animation.AddTrack(new ValueTrack { Path = path, Property = "Color", Components = 3, Times = [0f, 1f], Values = [1, 0, 0, 0, 1, 0] });
+                animation.AddTrack(new ValueTrack { Path = path, Property = "Energy", Times = [0f, 1f], Values = [0f, 5f], Interpolation = AnimationInterpolation.Cubic });
             }
         }
 
-        var player = new AnimationPlayer { Name = "Player", CallbackModeProcess = AnimationCallbackMode.Manual };
-        var library = new AnimationLibrary();
         library.Animations.Add(a);
         library.Animations.Add(b);
-        player.AddAnimationLibrary("", library);
-        scene.AddChild(player);
-        player.Play("a");
+        _animators.Advance(0.1f, fixedStep: false);
         if (blend)
-            player.Play("b", customBlend: 1e6);
-        player.Advance(0.1);
-        return player;
+            world.Get<Animator>(animator).Play("b", blend: 1e6f);
+        _animators.Advance(0.1f, fixedStep: false);
     }
 
     [Benchmark]
-    public void AnimationEvaluate1k() => _player.Advance(1.0 / 60);
+    public void AnimationEvaluate1k() => _animators.Advance(1f / 60f, fixedStep: false);
 
     [Benchmark]
-    public void AnimationEvaluate1kCrossfade() => _blending.Advance(1.0 / 60);
+    public void AnimationEvaluate1kCrossfade() => _animators.Advance(1f / 60f, fixedStep: false);
 
     private const int Characters = 200;
     private const int Bones = 50;
-    private SceneTree _crowd = null!;
-    private AnimationPlayer[] _characters = null!;
-
-    [GlobalSetup(Target = nameof(SkeletonPoses10k))]
-    public void SetupCrowd()
-    {
-        _crowd = new SceneTree(new ServerRegistry());
-        var library = WalkOfAllBones();
-        _characters = new AnimationPlayer[Characters];
-        for (var i = 0; i < Characters; i++)
-        {
-            var root = new Node3D { Name = $"C{i}" };
-            var skeleton = new Skeleton3D
-            {
-                Name = "Skeleton",
-                BoneNames = [.. Enumerable.Range(0, Bones).Select(b => $"B{b}")],
-                BoneParents = [.. Enumerable.Range(0, Bones).Select(b => b - 1)],
-                BoneRests = [.. Enumerable.Repeat(Transform3D.Identity, Bones)],
-            };
-            var player = new AnimationPlayer { Name = "Player", CallbackModeProcess = AnimationCallbackMode.Manual };
-            player.AddAnimationLibrary("", library);
-            root.AddChild(skeleton);
-            root.AddChild(player);
-            _crowd.Root.AddChild(root);
-            player.Play("walk", customSpeed: 1f + i * 0.001f);
-            _characters[i] = player;
-        }
-
-        SkeletonPoses10k();
-    }
 
     private static AnimationLibrary WalkOfAllBones()
     {
@@ -113,18 +72,6 @@ public class AnimationBenchmarks
         library.Animations.Add(clip);
         return library;
     }
-
-    /// <summary>One frame of 200 characters with 50 bones each (#366): 10 000 bones, position and rotation, to skeleton space.</summary>
-    [Benchmark]
-    public void SkeletonPoses10k()
-    {
-        foreach (var player in _characters)
-            player.Advance(1.0 / 60);
-        _crowd.FlushDeferred();
-    }
-
-    private SceneTree _entities = null!;
-    private Animators _animators = null!;
 
     [GlobalSetup(Target = nameof(EntityPoses10k))]
     public void SetupEntities()
@@ -143,7 +90,7 @@ public class AnimationBenchmarks
         EntityPoses10k();
     }
 
-    /// <summary>The same characters as entities (#377), with the transforms of the world.</summary>
+    /// <summary>One frame of 200 characters with 50 bones each (#366, #377): 10 000 bones, position and rotation, to skeleton space, and the transforms of the world.</summary>
     [Benchmark]
     public void EntityPoses10k()
     {
@@ -161,7 +108,7 @@ public class AnimationBenchmarks
         _entities = new SceneTree(new ServerRegistry());
         _entityLegs = _entities.World;
         _goals = new Entity[1000];
-        var rig = ResourceHandle.Of(Rig.From(ProceduralLocomotionBenchmarks.Humanoid()));
+        var rig = ResourceHandle.Of(ProceduralLocomotionBenchmarks.Humanoid());
         for (var i = 0; i < _goals.Length / 2; i++)
         {
             var place = new LocalTransform(new Vector3(i % 25, 0, i / 25));

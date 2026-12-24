@@ -11,19 +11,18 @@ public class PoseBakerTests
     private static readonly string[] LegChains =
         ["UpperLeg.L", "LowerLeg.L", "Foot.L", "UpperLeg.R", "LowerLeg.R", "Foot.R"];
 
-    internal static (Node Root, Skeleton3D Skeleton, HumanoidRig Rig) Character()
+    internal static readonly NodePath Armature = "Armature";
+
+    internal static (SkeletonPose Skeleton, HumanoidRig Rig) Character()
     {
-        var root = ModelImporter.ImportNodes("Assets/Models/Character/" + TestAssets.SkinnedCharacter.File, ModelImportSettings.Default);
-        var skeleton = root.GetNode<Skeleton3D>("Armature");
-        var map = HumanoidMap.Detect(skeleton, null, out _);
-        return (root, skeleton, new HumanoidRig(skeleton, map));
+        var skeleton = HumanoidMapTests.ImportCharacter();
+        return (skeleton, new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _)));
     }
 
     private static PoseBakeResult Bake(string json, out HumanoidRig rig, float gravity = 9.8f)
     {
-        var (root, skeleton, characterRig) = Character();
-        rig = characterRig;
-        return PoseBaker.Bake(PoseScriptParser.Parse(json), rig, root.GetPathTo(skeleton), gravity);
+        rig = Character().Rig;
+        return PoseBaker.Bake(PoseScriptParser.Parse(json), rig, Armature, gravity);
     }
 
     private static float[] ScriptTimes => [0f, 0.12f, 0.24f, 0.55f, 0.82f, 1.1f];
@@ -78,12 +77,11 @@ public class PoseBakerTests
     public void KeysHoldValuesAndMirror()
     {
         var result = Bake(PoseScriptParserTests.Jump, out var rig);
-        var path = new NodePath("Armature");
 
         HumanoidPose At(float t)
         {
-            rig.Skeleton.ResetBonePoses();
-            ClipSampler.Apply(result.Animation, rig.Skeleton, path, t);
+            rig.Pose.Reset();
+            ClipSampler.Apply(result.Animation, rig.Pose, Armature, t);
             return rig.ReadPose();
         }
 
@@ -101,15 +99,14 @@ public class PoseBakerTests
     public void PinnedFeetStayWithinACentimetreAtSixtyHertz()
     {
         var result = Bake(PoseScriptParserTests.Jump, out var rig);
-        var skeleton = rig.Skeleton;
-        var path = new NodePath("Armature");
+        var skeleton = rig.Pose;
         var feet = new[] { skeleton.FindBone("Foot.L"), skeleton.FindBone("Foot.R") };
 
         Vector3[] FeetAt(double t)
         {
-            skeleton.ResetBonePoses();
-            ClipSampler.Apply(result.Animation, skeleton, path, t);
-            return [.. feet.Select(f => skeleton.GetBoneGlobalPose(f).Origin)];
+            skeleton.Reset();
+            ClipSampler.Apply(result.Animation, skeleton, Armature, t);
+            return [.. feet.Select(f => skeleton.GlobalOf(f).Origin)];
         }
 
         foreach (var (from, to) in new[] { (0.0, 0.24), (0.82, 1.1) })
@@ -152,13 +149,12 @@ public class PoseBakerTests
     public void MotionArcsRiseToTheirApex(string arc, float apex)
     {
         var result = Bake(Hop.Replace("ARC", arc, StringComparison.Ordinal), out var rig);
-        var path = new NodePath("Armature");
 
         var highest = 0f;
         for (var t = 0.3; t <= 0.8; t += 1.0 / 120)
         {
-            rig.Skeleton.ResetBonePoses();
-            ClipSampler.Apply(result.Animation, rig.Skeleton, path, t);
+            rig.Pose.Reset();
+            ClipSampler.Apply(result.Animation, rig.Pose, Armature, t);
             highest = MathF.Max(highest, rig.ReadPose().Hips.Offset.Y);
         }
 
@@ -195,15 +191,15 @@ public class PoseBakerTests
                 { "t": 1.2, "pose": "stand" }
               ] }
             """, out var rig);
-        var skeleton = rig.Skeleton;
+        var skeleton = rig.Pose;
         var foot = rig.GetRigBone(HumanoidBone.LeftFoot);
-        var restRotation = skeleton.GetBoneGlobalRest(foot).Basis.GetRotation();
+        var restRotation = skeleton.GlobalRestOf(foot).Basis.GetRotation();
 
         (Vector3 Position, Quaternion Rotation) FootAt(double t)
         {
-            skeleton.ResetBonePoses();
-            ClipSampler.Apply(result.Animation, skeleton, new NodePath("Armature"), t);
-            var pose = skeleton.GetBoneGlobalPose(foot);
+            skeleton.Reset();
+            ClipSampler.Apply(result.Animation, skeleton, Armature, t);
+            var pose = skeleton.GlobalOf(foot);
             return (rig.ToCharacterSpace(pose.Origin), pose.Basis.GetRotation());
         }
 
@@ -229,30 +225,13 @@ public class PoseBakerTests
     [Fact]
     public void BakingLeavesTheSkeletonsPoseAlone()
     {
-        var (root, skeleton, rig) = Character();
+        var (skeleton, rig) = Character();
         var bone = skeleton.FindBone("Spine");
         var before = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.3f);
-        skeleton.SetBonePoseRotation(bone, before);
+        skeleton.SetRotation(bone, before);
 
-        PoseBaker.Bake(PoseScriptParser.Parse(PoseScriptParserTests.Jump), rig, root.GetPathTo(skeleton));
+        PoseBaker.Bake(PoseScriptParser.Parse(PoseScriptParserTests.Jump), rig, Armature);
 
-        Assert.Equal(before, skeleton.GetBonePoseRotation(bone));
-    }
-
-    [Fact]
-    public void BakesOnBonesWithoutANodeAsOnASkeletonNode()
-    {
-        var (root, skeleton, onNode) = Character();
-        var pose = Rig.From(skeleton).CreatePose();
-        var onBones = new HumanoidRig(pose, HumanoidMap.Detect(pose, null, out _));
-        var script = PoseScriptParser.Parse(PoseScriptParserTests.Jump);
-        var path = root.GetPathTo(skeleton);
-
-        var expected = PoseBaker.Bake(script, onNode, path).Animation;
-        var actual = PoseBaker.Bake(script, onBones, path).Animation;
-
-        Assert.NotEmpty(expected.BakedHash);
-        Assert.Equal(expected.BakedHash, actual.BakedHash);
-        Assert.Equal(AnimationHash.Compute(expected), AnimationHash.Compute(actual));
+        Assert.Equal(before, skeleton.GetRotation(bone));
     }
 }

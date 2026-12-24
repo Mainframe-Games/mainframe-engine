@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>How an <see cref="Animation"/> continues past its end (Godot's <c>LoopMode</c>).</summary>
 public enum AnimationLoopMode : byte
 {
-    /// <summary>Plays once and holds the last frame (raises <see cref="AnimationPlayer.AnimationFinished"/>).</summary>
+    /// <summary>Plays once and holds the last frame (<see cref="Ecs.Animator.Finished"/>).</summary>
     None,
 
     /// <summary>Wraps from the end back to the start.</summary>
@@ -42,9 +42,9 @@ public enum AnimationUpdateMode : byte
 }
 
 /// <summary>
-/// Keyed motion over time (Godot's <c>Animation</c>, ADR 0207): transform tracks for <see cref="Node3D"/>s and
-/// <see cref="Skeleton3D"/> bones, and event tracks that raise <see cref="AnimationPlayer.AnimationEvent"/>. Played by an
-/// <see cref="AnimationPlayer"/> from an <see cref="AnimationLibrary"/>; its name is its <see cref="Resource.ResourceName"/>.
+/// Keyed motion over time (Godot's <c>Animation</c>, ADR 0207): transform tracks for bones and entities, tracks for the fields of
+/// components, and event tracks that send <see cref="Ecs.ClipEvent"/>s. Played by an <see cref="Ecs.Animator"/> from an
+/// <see cref="AnimationLibrary"/>; its name is its <see cref="Resource.ResourceName"/>.
 /// Imported models carry one per clip (<see cref="ModelImporter"/>).
 /// </summary>
 /// <remarks>
@@ -147,7 +147,7 @@ public sealed class Animation : Resource
 /// <summary>One animated channel of an <see cref="Animation"/>: a target path and key times.</summary>
 public abstract class AnimationTrack : Resource
 {
-    /// <summary>The animated node, relative to the player's <see cref="AnimationPlayer.RootNode"/>.</summary>
+    /// <summary>What it animates: the path that an <see cref="Ecs.AnimationTarget"/> names. A track of a bone needs none.</summary>
     [Export]
     public NodePath Path { get; set; }
 
@@ -337,8 +337,8 @@ public abstract class InterpolatedTrack : AnimationTrack
 }
 
 /// <summary>
-/// The position of a <see cref="Node3D"/> or of a bone (Godot's <c>TYPE_POSITION_3D</c>): <see cref="AnimationTrack.Path"/>
-/// names the node or the <see cref="Skeleton3D"/>, <see cref="Bone"/> the bone (empty: the node itself).
+/// The position of an entity or of a bone (Godot's <c>TYPE_POSITION_3D</c>): <see cref="Bone"/> names the bone of the animator's skeleton; without one it is the
+/// target at <see cref="AnimationTrack.Path"/>.
 /// </summary>
 public sealed class Position3DTrack : InterpolatedTrack
 {
@@ -576,9 +576,8 @@ public sealed class BezierTrack : AnimationTrack
 }
 
 /// <summary>
-/// Calls <see cref="AnimationMethodAttribute"/> methods of the node at <see cref="AnimationTrack.Path"/> when playback
-/// passes a key (G1.4): <see cref="Methods"/> names the method per key, <see cref="Arguments"/> its arguments as a JSON
-/// array (<c>[]</c>, <c>[2, "open"]</c>), parsed once when the player binds the animation.
+/// Sends an <see cref="Ecs.ClipEvent"/> for the target at <see cref="AnimationTrack.Path"/> when playback passes a key (G1.4):
+/// <see cref="Methods"/> has its name per key, <see cref="Arguments"/> its arguments as a JSON array (<c>[]</c>, <c>[2, "open"]</c>).
 /// </summary>
 public sealed class MethodTrack : AnimationTrack
 {
@@ -652,8 +651,8 @@ internal static class QuaternionCubic
 }
 
 /// <summary>
-/// Named moments of an animation (ADR 0207): when playback passes a key, the player raises
-/// <see cref="AnimationPlayer.AnimationEvent"/> with its name (a Spine-style event: a footstep, the frame a swing lands).
+/// Named moments of an animation (ADR 0207): when playback passes a key, the animator sends an
+/// <see cref="Ecs.ClipEvent"/> with its name (a Spine-style event: a footstep, the frame a swing lands).
 /// <see cref="AnimationTrack.Path"/> is unused. Imported from glTF animation extras or the model's <c>.mfmeta</c> clips.
 /// </summary>
 public sealed class EventTrack : AnimationTrack

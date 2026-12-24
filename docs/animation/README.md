@@ -1,6 +1,6 @@
 # Animation
 
-Characters and objects animate through `AnimationPlayer`, which plays clips with transform, value, bezier, method,
+Characters and objects animate through an `Animator`, which plays clips with transform, value, bezier, method,
 audio and event tracks. Skinned meshes are pre-skinned on the GPU in a compute pass. Humanoid rigs share one canonical
 set of bones, so clips, pose scripts and motion data work on any rig. Walking needs no clips at all:
 a [`Walker`](entities.md#walking) plants feet, reacts to pushes and injuries, and can play matched motion from a database.
@@ -9,7 +9,7 @@ a [`Walker`](entities.md#walking) plants feet, reacts to pushes and injuries, an
 
 | Page | What it covers |
 |---|---|
-| [Animation and skinning](animation.md) | Clips, `AnimationPlayer`, skeletons, skinning, humanoid rigs, pose scripts and the `mfe anim` tools, procedural locomotion, hit reactions and motion matching |
+| [Animation and skinning](animation.md) | Clips and their tracks, root motion, skinning, humanoid rigs, pose scripts and the `mfe anim` tools, procedural locomotion, hit reactions and motion matching |
 | [Characters of entities](entities.md) | `Rig`, `Skeleton`, `Skinned` and `BoneAttachment` components, poses in systems, clips with `Animator`, IK with `BoneIk`, walking without clips with `Walker` |
 
 ## Planned

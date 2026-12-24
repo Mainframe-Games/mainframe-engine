@@ -149,13 +149,13 @@ public static class SyntheticHumanoid
             : null;
     }
 
-    /// <summary>Builds the skeleton.</summary>
+    /// <summary>Makes the bones.</summary>
     /// <param name="family">The naming family.</param>
     /// <param name="aPose">Arms 45° below horizontal at rest.</param>
     /// <param name="boneFrames">Blender-style rests: each bone's +Y points along it, rolled per bone.</param>
     /// <param name="facing">Turns the whole character (identity: facing +Z).</param>
-    /// <param name="unitsPerMetre">Skeleton units per metre (100: a centimetre rig); the node's scale undoes it.</param>
-    public static Skeleton3D Build(RigFamily family, bool aPose = false, bool boneFrames = false, Quaternion? facing = null,
+    /// <param name="unitsPerMetre">Skeleton units per metre (100: a centimetre rig).</param>
+    public static Rig Build(RigFamily family, bool aPose = false, bool boneFrames = false, Quaternion? facing = null,
         float unitsPerMetre = 1f)
     {
         var turn = facing ?? Quaternion.Identity;
@@ -237,19 +237,16 @@ public static class SyntheticHumanoid
             rotations[i] = Quaternion.Normalize(along * Quaternion.CreateFromAxisAngle(Vector3.UnitY, i * 0.3f));
         }
 
-        var skeleton = new Skeleton3D { Name = "Armature" };
-        if (unitsPerMetre != 1f)
-            skeleton.Transform = Transform3D.FromTrs(Vector3.Zero, Quaternion.Identity, new Vector3(1f / unitsPerMetre));
+        var rests = new Transform3D[count];
         var globals = new Transform3D[count];
         for (var i = 0; i < count; i++)
         {
             globals[i] = Transform3D.FromTrs(bones[i].Position, rotations[i], Vector3.One);
             var parent = bones[i].Parent;
-            var local = parent >= 0 ? globals[parent].AffineInverse() * globals[i] : globals[i];
-            skeleton.AddBone(bones[i].Name, parent, local);
+            rests[i] = parent >= 0 ? globals[parent].AffineInverse() * globals[i] : globals[i];
         }
 
-        return skeleton;
+        return new Rig { BoneNames = [.. bones.Select(static bone => bone.Name)], BoneParents = [.. bones.Select(static bone => bone.Parent)], BoneRests = rests };
     }
 
     // Everything from the elbow out turns about the shoulder joint in an A-pose.

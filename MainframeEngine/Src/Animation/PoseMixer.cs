@@ -2,18 +2,17 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>An animation track that writes to a channel of an <see cref="AnimationPlayer"/> or a <see cref="PoseMixer"/>.</summary>
+/// <summary>An animation track that writes to a channel of a <see cref="PoseMixer"/> or of what else an <see cref="Ecs.Animators"/> moves.</summary>
 internal struct BoundTrack
 {
     public AnimationTrack Track;
-    public int Slot; // into the player's node or value channels, or the mixer's bone channels
+    public int Slot; // into the mixer's channels, or those of targets and values
     public int Cursor;
     public byte Kind;
 }
 
 /// <summary>
-/// Samples one clip, or two with a weight between them, into a <see cref="SkeletonPose"/>. For nodes (<see cref="SkeletonPoser"/>) and for entities
-/// (<see cref="Ecs.Animators"/>).
+/// Samples one clip, or two with a weight between them, into a <see cref="SkeletonPose"/>, for <see cref="Ecs.Animators"/>.
 /// </summary>
 internal sealed class PoseMixer(SkeletonPose pose)
 {

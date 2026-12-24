@@ -60,26 +60,16 @@ public sealed class HumanoidRig
     private readonly Quaternion[] _rigGlobal;
     private readonly Quaternion[] _canonicalGlobal = new Quaternion[HumanoidBones.Count];
 
-    public HumanoidRig(Skeleton3D skeleton, HumanoidMap map)
-        : this(new SkeletonJoints(skeleton ?? throw new ArgumentNullException(nameof(skeleton))), map)
-    {
-    }
-
     /// <summary>A rig of the bones of <paramref name="pose"/>, which an entity has (docs/animation/entities.md).</summary>
     /// <param name="pose">The pose it reads and writes. A new rig is needed when its <see cref="SkeletonPose.BonesVersion"/> changes.</param>
     /// <param name="map">Which bone is which.</param>
     /// <param name="metresPerUnit">The size of a unit of the skeleton in the world: the scale of its entity.</param>
     public HumanoidRig(SkeletonPose pose, HumanoidMap map, float metresPerUnit = 1f)
-        : this(new PoseJoints(pose ?? throw new ArgumentNullException(nameof(pose)), metresPerUnit), map)
+        : this(new RigJoints(pose ?? throw new ArgumentNullException(nameof(pose)), metresPerUnit), map)
     {
     }
 
-    internal HumanoidRig(PoseJoints joints, HumanoidMap map)
-        : this((RigJoints)joints, map)
-    {
-    }
-
-    private HumanoidRig(RigJoints joints, HumanoidMap map)
+    internal HumanoidRig(RigJoints joints, HumanoidMap map)
     {
         ArgumentNullException.ThrowIfNull(map);
         _joints = joints;
@@ -155,16 +145,8 @@ public sealed class HumanoidRig
         Proportions = MeasureProportions();
     }
 
-    /// <summary>The skeleton the rig is bound to. Throws for a rig of a <see cref="SkeletonPose"/>.</summary>
-    public Skeleton3D Skeleton =>
-        (_joints as SkeletonJoints)?.Skeleton ?? throw new InvalidOperationException("This rig has no Skeleton3D.");
-
     /// <summary>The bones that the rig reads and writes.</summary>
-    public SkeletonPose Pose => _joints switch
-    {
-        SkeletonJoints joints => joints.Skeleton.Pose,
-        _ => ((PoseJoints)_joints).Pose,
-    };
+    public SkeletonPose Pose => _joints.Pose;
 
     internal RigJoints Joints => _joints;
 

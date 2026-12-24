@@ -2,72 +2,62 @@
 
 ## Purpose
 
-Keyframe animation of any node property and skeletal animation of 3D characters (G1a, G1b; ADRs 0207, 0208, 0244):
-`Animation`s with transform, value, bezier, method, audio and event tracks, played by an `AnimationPlayer` with
-crossfades, queues, signals and root motion (ADR 0210) that a `CharacterBody3D` applies; `Skeleton3D` bones, skinned
-`MeshInstance3D`s drawn through a compute pre-skinning pass and `BoneAttachment3D`; skinned glTF/FBX characters import
-with their clips; and the editor's **Animation panel**, a timeline that keys, previews and edits animations. Names
-follow Godot 4. The authoring tools for Claude-made clips are [Animation authoring](../proposals/animation-authoring.md)
-(G1e shipped: root motion).
+Clips that move the bones of 3D characters, the places of entities and the fields of components (G1a, G1b; ADRs 0207, 0208, 0244,
+0400): `Animation`s with transform, value, bezier, method, audio and event tracks, played by an [`Animator`](entities.md#clips) with
+crossfades, events and root motion (ADR 0210); skinned meshes drawn through a compute pre-skinning pass; and skinned glTF/FBX
+characters that import with their clips. Track names follow Godot 4. The authoring tools for clips made by agents are in
+[Pose scripts and baking](#pose-scripts-and-baking-g1c).
+
+[Characters of entities](entities.md) has the components: `Skeleton`, `Skinned`, `BoneAttachment`, `Animator`, `AnimationTarget`,
+`BoneIk`, `Ragdoll` and `Walker`. This page has the resources they play, how a mesh is skinned, and the tools.
 
 ```mermaid
 flowchart LR
-    I["ModelImporter (Assimp)<br/>bones · skins · clips · .mfmeta / glTF extras"] --> S[Skeleton3D]
-    I --> M["MeshInstance3D + Skin<br/>(Joints/Weights)"]
-    I --> P["AnimationPlayer<br/>AnimationLibrary → Animation"]
-    P -->|"bone poses (typed calls)"| S
-    P -->|"values: PropertyBinding (typed, no boxing)"| V[Node properties]
-    P -->|"method keys: generated invokers"| V
-    P -->|"AnimationEvent / Finished / Changed"| G[Game code, also headless]
-    P -->|"root motion per update"| B["CharacterBody3D.ApplyRootMotion → MoveAndSlide"]
-    S --> A[BoneAttachment3D children]
+    I["ModelImporter (Assimp)<br/>bones · skins · clips · .mfmeta / glTF extras"] --> S["Skeleton of a Rig"]
+    I --> M["MeshInstance + Skinned<br/>(Joints/Weights, Skin)"]
+    I --> P["Animator<br/>AnimationLibrary → Animation"]
+    P -->|"bone poses"| S
+    P -->|"values (typed, no boxing)"| V["Fields of an AnimationTarget's components"]
+    P -->|"ClipEvent, ClipFinished"| G[Systems, also headless]
+    P -->|"RootPosition, RootYaw"| B["A system moves the body"]
+    S --> A[BoneAttachment children]
     S --> K["SkinState: palette + posed bounds"]
     M --> K
     K --> C["RenderServer.SkinMeshes<br/>Skin.vk.comp per instance"]
     C --> D["Every mesh pipeline draws the skinned buffer<br/>(lit, shadows, outline, ids, prepass)"]
 ```
 
-Code: [`Src/Animation/`](../../MainframeEngine/Src/Animation/) (`Animation`, tracks, `AnimationLibrary`,
-`AnimationPlayer`, `AnimationValueOps`/`PropertyBinding`, `AnimationMethodAttribute`), [`Scene/Nodes3D/Skeleton3D.cs`](../../MainframeEngine/Src/Scene/Nodes3D/Skeleton3D.cs),
+Code: [`Src/Animation/`](../../MainframeEngine/Src/Animation/) (`Animation`, tracks, `AnimationLibrary`, `Rig`, `SkeletonPose`,
+`PoseMixer`, `ClipClock`, `RootMotionTracks`, `AnimationValueOps`; `Entities/` has the components and `Animators`),
 [`Skin.cs`](../../MainframeEngine/Src/Scene/Nodes3D/Skin.cs) (`Skin`, `SkinState`),
-[`BoneAttachment3D.cs`](../../MainframeEngine/Src/Scene/Nodes3D/BoneAttachment3D.cs),
 [`Rendering/Meshes/MeshSkinning.cs`](../../MainframeEngine/Src/Rendering/Meshes/MeshSkinning.cs) (`MeshSkinner`,
 `SkinnedMeshGpu`), [`Assets/Shaders/Skinning/Skin.vk.comp.slang`](../../MainframeEngine/Assets/Shaders/Skinning/Skin.vk.comp.slang),
 [`Resources/Import/ModelAnimationImport.cs`](../../MainframeEngine/Src/Resources/Import/ModelAnimationImport.cs).
 
-## Skeletons, skins and attachments
+## Rigs and skins
 
-- **`Skeleton3D`** (a `Node3D`): `BoneNames`, `BoneParents` (−1 for roots, parents before children) and `BoneRests`
-  (relative to the parent) are what a scene saves. Poses (`SetBonePosePosition/Rotation/Scale`, `SetBonePose`,
-  `ResetBonePoses`) start at the rests and are not saved. `GetBoneGlobalPose` (skeleton space) recomputes the global
-  poses once after a change, parents first. `FindBone` takes a span (no allocation); `AddBone` builds skeletons in code.
-  A pose change inside a tree queues one deferred update per frame (a static callback, no allocation), which moves the
-  attachments and raises `SkeletonUpdated`; `ForceUpdatePose` does it now.
+- **`Rig`** (resource): `BoneNames`, `BoneParents` (−1 for roots, parents before children) and `BoneRests` (relative to the
+  parent). `Rig.CreatePose()` gives a [`SkeletonPose`](entities.md#poses) of its own, for tools that pose bones without a world.
 - **`Skin`** (resource): `BindNames` (the bone of each joint, matched by name; re-matched when the bones change) and
   `BindPoses` (inverse bind matrices, mesh space → bone space). Without a skin, joint `i` is bone `i` bound at its rest.
   At most `Skin.MaxJoints` (256) joints.
 - **Skinned surfaces:** `MeshSurface.Joints` (four per vertex) and `Weights` (one `Vector4` per vertex, summing to 1;
   all-zero weights leave a vertex unskinned, so a mesh can mix skinned and static surfaces). `Mesh.IsSkinned`.
-- **`MeshInstance3D.Skeleton`** (default `..`, Godot's) and **`Skin`**. `GetSkeleton()` returns the skeleton a skinned
-  mesh follows; without one it draws its bind pose (the editor warns).
-- **`BoneAttachment3D`**, a child of the skeleton, sets its transform to `BoneName`'s skeleton-space pose whenever the
-  pose changes: put a tool, a hat or a light under it. Its own transform is overwritten.
-Ragdolls, IK on bones and walking without clips are for skeletons that are [entities](entities.md): `Ragdoll`, `BoneIk` and `Walker`.
 
-## AnimationPlayer
+## Clips and tracks
 
 `Animation` (resource; name = `ResourceName`): `Length`, `LoopMode` (`None`, `Linear`, `PingPong`), `Step` (the
-editor's snap, 1/30 s) and `Tracks`. Every track has `Path` (from the player's `RootNode`), `Enabled` and ascending
-`Times` in seconds; values are parallel arrays:
+editor's snap, 1/30 s) and `Tracks`. Every track has `Path`, which an [`AnimationTarget`](entities.md#clips) names, `Enabled` and
+ascending `Times` in seconds; values are parallel arrays:
 
 | Track | Target | Values |
 |---|---|---|
-| `Position3DTrack`, `Rotation3DTrack`, `Scale3DTrack` | a `Node3D`, or a `Skeleton3D` bone with `Bone` | `Vector3[]`/`Quaternion[]` |
-| `ValueTrack` | any animatable `[Export]` property: `Property` = `"Energy"`, `"Position"`, `"Position:y"`, `"Modulate:a"` | `Components` floats per key; `Update` `Continuous` or `Discrete` (only the key's value, as the playhead reaches it) |
-| `BezierTrack` | one float property (or component) | `Values` + per-key `InHandles`/`OutHandles` (time, value offsets): the cubic Bézier through the keys, solved for time |
-| `MethodTrack` | a node's `[AnimationMethod]` methods | `Methods` (a name per key) + `Arguments` (a JSON array per key, `[]`, `[2, "open"]`) |
-| `AudioTrack` | an entity with an `AudioEmitter`, `AudioEmitter2D` or `AudioEmitter3D`: only an [`Animator`](entities.md) plays it | `Streams` + `StartOffsets` (seconds into the stream) |
-| `EventTrack` | — | `Names`: raised as `AnimationEvent(animation, name)` |
+| `Position3DTrack`, `Rotation3DTrack`, `Scale3DTrack` | a bone of the animator's skeleton with `Bone`, else the target's `LocalTransform` | `Vector3[]`/`Quaternion[]` |
+| `ValueTrack` | a field of a component: `Property` = `"OmniLightSource.Energy"`, `"Position:y"`, `"Color:a"` | `Components` floats per key; `Update` `Continuous` or `Discrete` (only the key's value, as the playhead reaches it) |
+| `BezierTrack` | one float of a field | `Values` + per-key `InHandles`/`OutHandles` (time, value offsets): the cubic Bézier through the keys, solved for time |
+| `MethodTrack` | sent as a `ClipEvent` | `Methods` (a name per key) + `Arguments` (a JSON array per key, `[]`, `[2, "open"]`) |
+| `AudioTrack` | an `AudioEmitter`, `AudioEmitter2D` or `AudioEmitter3D` | `Streams` + `StartOffsets` (seconds into the stream) |
+| `EventTrack` | sent as a `ClipEvent` | `Names` |
 
 The transform and value tracks are `InterpolatedTrack`s: `Interpolation` `Nearest`, `Linear` (rotations slerp, shortest
 arc) or `Cubic` (Godot's cubic in time through the neighbouring keys, spherical for rotations; a missing neighbour is
@@ -75,109 +65,41 @@ mirrored, so the ends do not overshoot), per-key `Transitions` (Godot's easing e
 ease in, below 1 ease out, negative in-out) and `LoopWrap` (on a looping animation the last key blends into the first;
 off, the value holds). Bools, integers and enums are always discrete.
 
-**Bindings.** A value track binds once per animation through the property's generated registration:
-`PropertyBinding.Create(node, "Position:y")` returns a typed `PropertyBinding<TOwner, TValue>` over the setter, and
-`AnimationValueOps.Get<T>()` packs and unpacks the value as floats (floats, doubles, integers, bools and enums directly;
-vectors, quaternions, both colour types, `Vector2I`, rects and any game `[SerializableValue]` struct with a float-array
-codec through `IFloatVectorCodec<T>`). A `:x`/`:y`/`:z`/`:w` (or `:r`/`:g`/`:b`/`:a`) suffix animates one component and
-leaves the rest. No reflection and no boxing: writes allocate nothing. An unknown property or type is logged once at bind
-time and the track skipped.
+`AnimationLibrary` is a list of animations; the `ResourceName` of one inside another prefixes its clips (`"moves/roll"`).
 
-**Method tracks.** `[AnimationMethod]` on an instance method (public or internal, non-generic, by-value parameters of
-types `[Export]` supports, resources excepted) makes the source generator emit a typed invoker and a codec per parameter
-(`NodeTypeInfo.AnimationMethods`, `FindAnimationMethod`); anything else is error MFG011. The key's JSON arguments are
-parsed once at bind time (missing trailing arguments take their defaults), so calls allocate nothing. The engine marks
-`Play`/`Stop` on the audio players and `Restart` on the particle nodes. `CallbackModeMethod` is `Deferred` (after the
-update's values are applied, in key order; default) or `Immediate` (as the playhead passes the key).
+How they play:
 
-**Audio tracks** start the key's stream on the target player at the key's offset (a key crossed late starts that far
-in) and stop it when the animation stops.
-
-`AnimationLibrary` is a list of animations; its `ResourceName` prefixes them (`""` the default library,
-`"moves/roll"`). `AnimationPlayer` (Godot's API):
-
-- `Play(name = "", customBlend = -1, customSpeed = 1, fromEnd = false)`, `PlayBackwards`, `Pause`, `Stop(keepState)`,
-  `Seek(seconds, update)`, `Queue`/`ClearQueue`, `Advance(delta)`; `Autoplay`, `SpeedScale`, `PlaybackDefaultBlendTime`,
-  `RootNode` (default `..`), `Active`, `CallbackModeProcess` (`Idle`: `OnProcess`; `Physics`: the fixed step; `Manual`:
-  only `Advance`).
-- `CurrentAnimation` (`""` when not playing), `AssignedAnimation`, `CurrentAnimationPosition`, `CurrentAnimationLength`,
-  `IsPlaying()`, `IsBlending`, `GetPlayingSpeed()`. Fit a clip to a gameplay duration with
-  `Play(name, customSpeed: (float)(length / seconds))` or `SpeedScale`.
-- Playing the animation that is playing (or paused) continues it; a finished one restarts.
-- `BlendTimes`: `AnimationBlendTime` entries (`From`, `To`, `Seconds`) override the default crossfade per pair (Godot's
-  blend times).
-- `GetSyncState()`/`ApplySyncState(state)`: the current animation, position and playing flag for a late-joining peer.
-- **Signals:** `AnimationStarted(name)`, `AnimationFinished(name)` (non-looping only), `AnimationChanged(old, new)` (a
-  queued animation took over), `AnimationEvent(animation, event)`.
-- **Events, method and audio keys** fire when the playhead passes their key, in play direction, across loop wraps (once per ping-pong pass);
-  the first frame of a play includes keys at the start; `Seek` raises none. Events are collected while the pose is
-  evaluated and raised after it is applied, so handlers can call `Play`.
-- **Crossfade:** `Play` with a blend (custom, else `PlaybackDefaultBlendTime`) keeps the old animation advancing and mixes
-  per channel (transforms and values; discrete values switch at half the blend): both → lerp/slerp by the blend weight; only the new one → its value; only the old one → toward the bone's
-  rest (a node: its value when the blend started). A `Play` during a blend starts a new one from the pose as it is at that
-  moment (captured, held still).
-- **Binding** happens once per animation (first play, or after its `Version` changed): paths and bone names resolve to
-  slots shared by every animation of the player. Each frame finds the key from a per-track cursor, interpolates and
-  calls the typed setter. Steady playback, crossfades, events, value tracks and method keys allocate nothing
-(`AnimationHeadlessTests`, `ValueTrackTests`' 1 000-node gate; `AnimationBenchmarks`).
-- **Poses on all cores** (#366, ADR 0332). An update moves the playhead, collects events and root motion and writes nodes and
-  values at once. For a skeleton it only notes which clips are at which time (`SkeletonPoser.Request`). The first read or write of any
-  bone then works out every waiting pose of the tree as one job (`SkeletonPoseQueue`), skeleton-space matrices included; the end of the
-  frame's process does it at the latest. Nobody can see an old pose, so nothing changes for game code. To get all cores, let the players
-  update first and read bones after them (`SkeletonUpdated`, a later node), not one player and its bones after the other.
-- **Physics bodies:** animate an `AnimatableBody3D`/`2D` with `CallbackModeProcess = Physics`; its motion becomes a
-  velocity for the step and characters standing on it ride along ([Paths → Moving platforms](../navigation/paths.md#moving-platforms-g135)). The editor
-  warns about a `StaticBody3D` moved by a track (it teleports) and a body animated outside the physics callback.
+- **Events, method and audio keys** come when the playhead passes their key, in play direction, across loop wraps (once per
+  ping-pong pass); the first step of a clip includes keys at the start; `Seek` sends none.
+- **Crossfade:** the old clip goes on and is mixed per channel: both → lerp/slerp by the weight; only the new one → its value; only the
+  old one → toward the bone's rest (a field: its value when the crossfade started). Discrete values switch at half. A clip that starts
+  during a crossfade goes from the pose as it is at that moment, held still.
+- **Binding** happens once per clip (its first play, or after its `Version` changed): paths, bones and fields resolve to slots shared
+  by all clips of the animator. `AnimationValueOps.Get<T>()` packs and unpacks values as floats (numbers, bools, enums, vectors,
+  quaternions, colours, rects and any `[SerializableValue]` struct with a float-array codec). No reflection and no boxing:
+  steady playback, crossfades, events and values allocate nothing.
 - **Determinism and servers:** the pose and the events depend only on (clip, time), so peers that start clips from
-  replicated state agree; nothing needs a renderer, so animations and events run under `HeadlessHost` too.
+  replicated state agree; nothing needs a renderer, so all of it runs under `HeadlessHost` too.
 
 ## Root motion
 
-Clips that travel (a walk covering ground, a leap, a turn) move a character body instead of sliding away from it
-(ADR 0210, Godot's `root_motion_track`):
+Clips that travel (a walk covering ground, a leap, a turn) move a character's body instead of sliding away from it
+(ADR 0210). [Clips](entities.md#clips) has the system that moves a body with it.
 
-- **`AnimationPlayer.RootMotionTrack`** (a `NodePath` to the `Skeleton3D`, relative to `RootNode`; empty: off),
-  **`RootMotionBone`** (empty: the skeleton's first root bone) and **`RootMotionVertical`** (default false). A rig with a
-  bone above the hips (Unreal's `root`) uses that bone; one whose hips are the top bone (Mixamo, Blender rigs) uses the
-  hips. The bone's pose is read relative to its parent.
+- **`Animator.RootBone`** (empty: off) and **`RootVertical`** (default false). A rig with a bone above the hips (Unreal's `root`) uses
+  that bone; one whose hips are the top bone (Mixamo, Blender rigs) uses the hips. The bone's pose is read relative to its parent.
 - **Taken out of the pose:** the bone's horizontal position and its yaw (the twist about its parent's +Y), relative to
-  its rest; vertical position too with `RootMotionVertical`. Everything else stays: the hips keep their rest position
+  its rest; vertical position too with `RootVertical`. Everything else stays: the hips keep their rest position
   horizontally and their rest facing, while a crouch or a jump's arc still moves them up and down.
-- **Reported per update:** `GetRootMotionPosition()` (skeleton space, in the facing the character had at the start of
-  the update) and `GetRootMotionRotation()` (a turn about the skeleton's +Y). Each update replaces them (zero when
-  nothing played), so read them once per update. A body that moves by the position and then turns by the rotation
-  retraces the clip's path.
-- **Loops, direction, crossfades:** the update is split into stretches of clip time without a wrap (the same stretches
-  that raise events), each adding `value(to) − value(from)`; a loop wrap therefore adds the clip's whole displacement
+- **Given per step:** `RootPosition` (skeleton space, in the facing the character had at the start of the step) and `RootYaw` (a turn
+  about the skeleton's +Y). Each step replaces them (zero when nothing played). A body that moves by the position and then turns by
+  the yaw retraces the clip's path. With `FixedStep` there is one motion per physics step.
+- **Loops, direction, crossfades:** a step is split into stretches of clip time without a wrap (the same stretches
+  that send events), each adding `value(to) − value(from)`; a loop wrap therefore adds the clip's whole displacement
   (a stretch over the whole clip adds its whole turn, the sum of its key-to-key turns, so a clip turning 360° loops
-  right), and backwards or ping-pong play subtracts. Crossfades lerp the two clips' motion by the blend weight; a clip
+  right), and backwards or ping-pong play subtracts. Crossfades lerp the two clips' motion by the weight; a clip
   without root tracks contributes none. `Play`, `Seek` and clip switches never jump: nothing depends on the previous
-  update's sample. Turns per update must stay under half a circle.
-- **`CharacterBody3D.ApplyRootMotion(player)`** turns the motion into world space with the skeleton's global basis (its
-  scale included), sets `Velocity` so the next `MoveAndSlide` covers it in one step (only the horizontal part without
-  `RootMotionVertical`, so the game's gravity still applies) and turns the body by the yaw now:
-
-```csharp
-public sealed class Walker : CharacterBody3D
-{
-    private AnimationPlayer? _player; // CallbackModeProcess = Physics, RootMotionTrack = "Armature", RootMotionBone = "Hips"
-
-    protected override void OnReady() => _player = GetNode<AnimationPlayer>("Model/AnimationPlayer");
-
-    protected override void OnPhysicsProcess(float delta)
-    {
-        if (_player is not null)
-            ApplyRootMotion(_player);
-        Velocity -= UpDirection * (9.81f * delta);
-        MoveAndSlide();
-    }
-}
-```
-
-- The player should run in the `Physics` callback mode, one motion per physics step (the editor warns otherwise). A body
-  that processes before its player (its parent) moves by the previous step's motion: one step late, nothing lost.
-- Steady root motion with crossfades and `MoveAndSlide` allocates nothing; the motion depends only on clip time and the
-  fixed step, so it is deterministic and runs under `HeadlessHost`.
+  step's sample. Turns per step must stay under half a circle.
 
 ## GPU skinning: compute pre-skinning
 
@@ -188,7 +110,7 @@ sequenceDiagram
     participant SK as MeshSkinner
     participant G as GPU
     RS->>MR: PrepareFrame: Prepare(view) per view
-    MR->>MR: skinned node: PrepareSkin (palette + posed bounds, once per frame), per-instance MeshGpu view, queue
+    MR->>MR: skinned entity: SkinState.Update (palette + posed bounds, once per frame), per-instance MeshGpu view, queue
     RS->>RS: BeginFrame
     RS->>SK: SkinMeshes → Dispatch(cb)
     SK->>G: barrier (vertex input → compute), palettes into the slot's ring, Skin.vk.comp per instance
@@ -218,15 +140,15 @@ sequenceDiagram
 
 ## Import
 
-`ModelImporter` (Assimp; [Asset pipeline](../assets/asset-pipeline.md#models)) turns rigs into the nodes above (ADR 0208):
+`ModelImporter` (Assimp; [Asset pipeline](../assets/asset-pipeline.md#models)) turns rigs into the components above (ADR 0208):
 
 - **Bones** are the nodes a mesh's bones name, the nodes between them and their common ancestor, and mesh-less subtrees
-  under them. The ancestor's parent (Blender's armature node) becomes the `Skeleton3D`; bone nodes leave the node tree;
-  other nodes under bones become `BoneAttachment3D`s.
-- **Skinned meshes** move under the skeleton (identity transform, `Skeleton = ".."`) with a `Skin` of their bones'
+  under them. The ancestor's parent (Blender's armature node) becomes the entity with the `Skeleton`; bones are no entities;
+  other nodes under bones go under an entity with a `BoneAttachment`.
+- **Skinned meshes** go under the skeleton (identity transform) with `Skinned` and a `Skin` of their bones'
   offset matrices; four weights per vertex (`LimitBoneWeights`), normalised. FBX pivots are not preserved.
-- **Clips** become `Animation`s named after the actions (Blender's `Armature|` prefix removed) in an `AnimationLibrary`
-  on an `AnimationPlayer` child of the model root. Channels that never leave their rest are dropped; with
+- **Clips** become `Animation`s named after the actions (Blender's `Armature|` prefix removed) in the `AnimationLibrary`
+  of an `Animator` on the model's root. Channels that never leave their rest are dropped; with
   `optimizeAnimations` (default) keys that linear interpolation reproduces are removed.
 - **Loop modes and events:** a `-loop`/`-cycle` name suffix loops a clip; glTF animation `extras` (`"loop": true`,
   `"events": { "HammerFist": 0.42 }` or `[ { "name": …, "time": … } ]`; Blender writes an action's custom properties
@@ -244,19 +166,14 @@ sequenceDiagram
 
 ## Editor
 
-The nodes and resources are registered like any other: inspector rows for every `[Export]` (bone arrays, the skin,
-libraries), icons (`bone` for `Skeleton3D`/`Skin`, `link` for `BoneAttachment3D`, `player-play` for `AnimationPlayer`,
-`movie` for `Animation`), semantic property icons (`BoneName`, `Libraries`, `SpeedScale`, `LoopMode`), and node warnings
-for a skinned mesh without its skeleton, an attachment outside a skeleton or naming no bone, a player without
-animations, root motion that is not on the physics step or names no skeleton or bone (`RootMotionTrack` has the
-`run` icon, `RootMotionBone` `bone`, `RootMotionVertical` `arrow-up`), and transform tracks that move a `StaticBody3D`
-or a body outside the physics callback. Skinned meshes draw (and pick) posed in the editor's views.
+The editor lives in [its own repository](https://github.com/Mainframe-Games/mainframe-editor). Its Animation panel edits the `AnimationPlayer`s of 1.x
+scenes; it has not been moved to entities.
 
 ### Animation panel
 
 ![The Animation panel](../images/editor-animation.png)
 
-Selecting an `AnimationPlayer` adds an **Animation** tab to the bottom dock (Output | Profiler | Tile Map | Animation);
+Selecting a 1.x `AnimationPlayer` adds an **Animation** tab to the bottom dock (Output | Profiler | Tile Map | Animation);
 the pin keeps the panel on that player while other nodes are selected for keying. Code:
 [`MainframeEngine.Editor/Src/Animation/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Animation) (`AnimationEditor` the model,
 `AnimationPanel` the RmlUi panel over `Assets/Editor/animation.rml`, `AnimationTimelineCanvas`), the undo actions in
@@ -299,7 +216,7 @@ The timeline component is shared with the song editor: `TimelineZoom` (scroll, p
 ## Humanoid map (G1c)
 
 The first step of [animation authoring](../proposals/animation-authoring.md) (G1.12, ADR 0281), in
-`MainframeEngine/Src/Animation/Humanoid/`. It describes any humanoid `Skeleton3D` in one canonical space, so later steps
+`MainframeEngine/Src/Animation/Humanoid/`. It describes any humanoid `Rig` in one canonical space, so later steps
 (the pose baker, `mfe anim describe`, checks, the editor's sliders) speak one set of angles on every rig.
 
 - **Canonical space:** Y up, +Z forward, +X the character's left; the canonical T-pose is the reference.
@@ -784,7 +701,7 @@ database from 100STYLE. The engine ships none of 100STYLE: a game downloads it a
   (`Zrotation Xrotation Yrotation` is Rz·Rx·Ry). Position channels replace the joint's offset. `GuessScale` reads a
   skeleton over 10 units tall as centimetres. Damaged text throws `InvalidDataException` with the line number. The code
   has no dependency.
-- **The skeleton.** `BvhImport.ToRig` makes a `Rig` of the joints at rest, in metres, and `ToSkeleton` a `Skeleton3D` of the same. `ToAnimation` turns
+- **The skeleton.** `BvhImport.ToRig` makes a `Rig` of the joints at rest, in metres. `ToAnimation` turns
   the frames into a clip on that skeleton. `Map` gives the humanoid map. When every XSens joint is present, the map is
   `BvhImport.XsensMap`; otherwise names are detected. Name detection would misread XSens: its `RightShoulder` is the
   upper arm, its `RightHip` the thigh, and four `ChestN` joints all match "chest". `Chest2` has no canonical bone, so
@@ -1150,22 +1067,15 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 ## Testing
 
 - **Unit** ([`Tests/MainframeEngine.Tests/Animation/`](../../Tests/MainframeEngine.Tests/Animation/)):
-  `SkinnedImportTests` (the generated character: skeleton, skin, weights, ten clips, loop modes and events from extras
-  and `.mfmeta`, the CPU skinning reference at rest and posed, posed bounds containing every vertex, the import scale,
-  clip settings round trip, `CleanClipName`), `AnimationPlayerTests` (loops and events across loops, crossfade values,
-  fitting to a duration, queue, seek/stop/pause, backwards and ping-pong events, process modes and autoplay,
-  `BoneAttachment3D` keeping a mesh and a light on the bone, global poses, scene round trip, static surfaces),
-  `AnimationHeadlessTests` (events on the same frames every run under `HeadlessHost`, a root-motion body ending at the
-  same pose every run, 0 B steady playback with crossfades, events and palettes), `RootMotionTests` (the pose without the
-  motion, per-update replacement, vertical, loop wraps over one and several loops, backwards, turns carried into the
-  facing closing a circle in small or large steps, a 360° clip, crossfade weights, settings changes, the yaw
-  extraction), `RootMotionCharacterTests` (the character's jump and circle moving a turned `CharacterBody3D`; 0 B with
-  crossfades, `MoveAndSlide` and palettes for four walkers), `ValueTrackTests` (value kinds and sub-components, discrete
-  values, cubic and transitions, loop wrap, bezier, method keys across loops, backwards and ping-pong, deferred and
-  immediate, audio keys, blend times, sync state, value crossfades, `.mfres` round trip, 0 B over 1 000 nodes). `SkeletonPoseTests` (40 characters with crossfades,
-  interrupted ones and stops for 40 frames: poses worked out together on 0, 3 and 7 workers equal those read one by one; a waiting pose is
-  not lost to another clip; 0 B). Generator:
-  `AnimationMethodsGetInvokersAndInvalidOnesAreReported` (MFG011). Benchmark: `AnimationBenchmarks`.
+  `CharacterEntityTests` (the generated character: skeleton, skin, weights, ten clips, loop modes and events from extras
+  and `.mfmeta`, the CPU skinning reference at rest and posed, posed bounds containing every vertex, the import scale, its jump and
+  circle moving a turned body, the same end on a server every run), `SkinnedImportTests` (clip settings round trip, `CleanClipName`),
+  `SkeletonPoseTests` (global poses, vertices without weights, 0 B palettes), `AnimatorTests` (seven seconds of starts, crossfades, one
+  that is interrupted, speeds and ends against the clips' own values; events, backwards and in ping-pongs; crowds on workers, 0 B),
+  `AnimatorValueTests` (fields between their keys, loop wrap, bezier, discrete values, crossfades, method and audio keys, 0 B),
+  `ValueTrackTests` (cubic and transitions, bezier, tracks in a scene file) and `RootMotionTests` (the pose without the
+  motion, per-step replacement, vertical, loop wraps over one and several loops, backwards, turns carried into the
+  facing closing a circle in small or large steps, a 360° clip, crossfade weights, the yaw extraction). Benchmark: `AnimationBenchmarks`.
 - **Rigs of joints** (`JointRigTests`, `HumanoidRigAllocationTests`, G1g.1): the `NodeRobot` test asset (MOTH's
   robot shape, built in code) measured, posed and read back within 0.5°, a knee flex bending its joint backwards, the rest
   pose restoring every joint, other joints left to the game, missing joints named, detection of its hips and legs, and
@@ -1212,7 +1122,7 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 - Skinned instances draw one by one (no instancing of identical characters).
 - The editor's viewport focus and selection box use the mesh's bind-pose bounds.
 - Skinned surfaces with vertex colours draw their prepass without skinned motion vectors (the `MeshDepthExt` path).
-- Root motion comes from bone tracks only (not a plain `Node3D`'s), has no accumulators (Godot's
+- Root motion comes from bone tracks only (not a target's), has no accumulators (Godot's
   `get_root_motion_position_accumulator`), and a hips-as-root rig hands the hips' sideways sway to the body. The G1c
   baker's `root: "motion"` is not written yet.
 
@@ -1231,13 +1141,11 @@ G1a followed the Keyframe animation proposal (now folded into this page) with th
   inspector key buttons, K, and two header buttons for method and audio tracks.
 - **Not built:** the curve view, Alt-duplicate, key copy/paste and Cmd/Ctrl+D, play backwards, the track filter and the
   missing-target warning icon, persisting the tab and pin in `editor_layout.json`. They are follow-ups (see Known issues).
-- **Events** stay an `EventTrack` beside method tracks (games already subscribe to `AnimationEvent`).
-- **Engine methods:** the audio players' `Play`/`Stop` and the particles' `Restart` are `[AnimationMethod]`s, so method
-  tracks work on built-in nodes too.
+- **Events** stay an `EventTrack` beside method tracks.
 
 Still open from the proposal: compute versus vertex-shader skinning on mobile; Assimp versus a glTF reader; large clips
 as JSON once G7 saves them; editing external `.mfres` libraries with their own history; built-in replication of player
-state (games use `GetSyncState`); an auto-key (record) mode; discrete string and resource tracks; morph targets and
+state; an auto-key (record) mode; discrete string and resource tracks; morph targets and
 instancing identical skinned characters.
 
 ## Related

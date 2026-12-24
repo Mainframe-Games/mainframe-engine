@@ -17,9 +17,7 @@ public sealed class WalkerFallTests : IDisposable
 
     public WalkerFallTests()
     {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
-        _rig = Rig.From(skeleton);
-        skeleton.Free();
+        _rig = SyntheticHumanoid.Build(RigFamily.Mixamo);
         _harness.AddFloor(size: 200f);
         _harness.Tree.Schedules.Add(new Gravity.FallSystem());
     }
@@ -70,11 +68,10 @@ public sealed class WalkerFallTests : IDisposable
 
     private static void AssertNoPop(LocomotionRecorder recorder, params string[] of)
     {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo); // not the one that walks
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo).CreatePose(); // not the one that walks
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         var report = AnimationChecks.Run(recorder.ToAnimation("clip"), rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion });
         var spikes = report.Findings.Where(f => f.Check == "spike" && (of.Length == 0 || of.Any(o => f.Subject.Contains(o, StringComparison.Ordinal)))).ToList();
-        skeleton.Free();
         Assert.True(spikes.Count == 0, string.Join("\n", spikes.Select(f => string.Create(CultureInfo.InvariantCulture, $"{f.Subject} {f.From:0.00}-{f.To:0.00}: {f.Message}"))));
     }
 

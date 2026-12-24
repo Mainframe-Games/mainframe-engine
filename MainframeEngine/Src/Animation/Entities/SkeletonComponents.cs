@@ -1,7 +1,7 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Gives an entity bones: what <see cref="Skeleton3D"/> is for a node (docs/animation/entities.md). They are in the space of its
+/// Gives an entity bones (docs/animation/entities.md). They are in the space of its
 /// <see cref="LocalTransform"/>. <see cref="Skeletons.PoseOf"/> has how they stand; <see cref="Skinned"/> meshes and
 /// <see cref="BoneAttachment"/>s follow them.
 /// </summary>
@@ -48,8 +48,8 @@ public struct Skinned(Entity skeleton, ResourceHandle<Skin> skin = default) : IE
 }
 
 /// <summary>
-/// Keeps an entity on a bone of its <see cref="Parent"/>, which has a <see cref="Skeleton"/>: a tool in a hand, a hat. What <see cref="BoneAttachment3D"/> is
-/// for a node. Its <see cref="LocalTransform"/> is written every frame; give it children to have them stand off the bone.
+/// Keeps an entity on a bone of its <see cref="Parent"/>, which has a <see cref="Skeleton"/>: a tool in a hand, a hat. Its
+/// <see cref="LocalTransform"/> is written every frame; give it children to have them stand off the bone.
 /// </summary>
 /// <param name="bone">The name of the bone.</param>
 [Component]

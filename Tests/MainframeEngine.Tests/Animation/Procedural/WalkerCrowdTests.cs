@@ -19,9 +19,7 @@ public sealed class WalkerCrowdTests
         harness.AddFloor(size: 400f);
         harness.Tree.Schedules.Add(new Gravity.FallSystem());
         var world = harness.Tree.World;
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
-        var rig = Rig.From(skeleton);
-        skeleton.Free();
+        var rig = SyntheticHumanoid.Build(RigFamily.Mixamo);
         settings.LegEnd = NodeRobot.LegEnd;
         var capsule = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f };
         var crowd = new Entity[count];

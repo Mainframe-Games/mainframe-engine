@@ -27,7 +27,7 @@ public class ProceduralLayerTests
 
     private static MainframeEngine.Animation BakeWave()
     {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo).CreatePose();
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         return PoseBaker.Bake(PoseScriptParser.Parse(Wave), rig, "Skeleton").Animation;
     }

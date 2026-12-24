@@ -98,17 +98,6 @@ public sealed class HumanoidMap
     /// what the names miss, then <paramref name="overrides"/> (canonical bone name → rig bone name, from the <c>.mfmeta</c>),
     /// which win. <paramref name="report"/> lists every entry's source, unmapped rig bones, missing bones and notes.
     /// </summary>
-    public static HumanoidMap Detect(Skeleton3D skeleton, IReadOnlyDictionary<string, string>? overrides,
-        out HumanoidMapReport report)
-    {
-        ArgumentNullException.ThrowIfNull(skeleton);
-        return HumanoidDetector.Detect(skeleton, overrides, out report);
-    }
-
-    /// <summary>
-    /// Maps the bones of a <see cref="SkeletonPose"/>, as
-    /// <see cref="Detect(Skeleton3D, IReadOnlyDictionary{string, string}?, out HumanoidMapReport)"/> does those of a node.
-    /// </summary>
     public static HumanoidMap Detect(SkeletonPose skeleton, IReadOnlyDictionary<string, string>? overrides,
         out HumanoidMapReport report)
     {

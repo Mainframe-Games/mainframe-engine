@@ -512,29 +512,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// </summary>
     public void DispatchSkinning(CommandBuffer cb) => _skinner?.Dispatch(cb);
 
-    // A skinned node's per-instance view (its frame's skinned vertices), queued for this frame's skinning pass.
-    private MeshGpu SyncSkin(GeometryInstance3D node, MeshGpu mesh, SkinState pose)
-    {
-        var skinner = _skinner ??= new MeshSkinner(_ctx);
-        var skin = node.GpuSkin;
-        if (skin is not null && !ReferenceEquals(skin.Source, mesh))
-        {
-            skinner.Release(skin);
-            skin = null;
-        }
-
-        skin ??= node.GpuSkin = skinner.Create(mesh, _nextMeshId++);
-        if (skin.SourceGeneration != mesh.Generation)
-        {
-            skin.SourceGeneration = mesh.Generation;
-            skin.View.SyncFromSource();
-        }
-
-        skin.Pose = pose;
-        skinner.Queue(skin, CurrentFrame);
-        return skin.View;
-    }
-
     // ── Node resources ─────────────────────────────────────────────────────────
 
     /// <summary>
@@ -665,12 +642,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         node.GpuMaterials = [];
         node.GpuExtraPasses = [];
         node.ResolvedOverlay = null;
-        if (node.GpuSkin is { } skin)
-        {
-            _skinner?.Release(skin);
-            node.GpuSkin = null;
-        }
-
         if (node.GpuMesh is { } mesh)
             ReleaseMesh(mesh);
         node.GpuMesh = null;
@@ -1371,11 +1342,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         Stats.Instances++;
         var mesh = node.GpuMesh!;
-        // ADR 0207: a skinned instance draws its own pre-skinned vertices (a per-instance view of the mesh) and is
-        // culled with its posed bounds.
-        var pose = mesh.IsSkinned ? node.PrepareSkin(CurrentFrame) : null;
-        if (pose is not null)
-            mesh = SyncSkin(node, mesh, pose);
         var model = Billboard.Face(node.ModelMatrix, node.RenderBillboard, pass.ViewMatrix);
         if (node.RenderFixedPixelSize > 0f)
             model = Billboard.FixedSize(model, node.RenderFixedPixelSize, pass.ViewMatrix, pass.Lens.LodPixelScale, pass.Lens.LodPerspective);
@@ -1395,7 +1361,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         else
         {
             EndCreation(started);
-            bounds = (pose?.Bounds ?? mesh.Bounds).Transform(model);
+            bounds = mesh.Bounds.Transform(model);
         }
 
         if (node.CustomAabb is { } custom && multi?.Indirect is null)
