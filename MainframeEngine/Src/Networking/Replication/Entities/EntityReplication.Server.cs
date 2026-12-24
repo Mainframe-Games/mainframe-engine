@@ -407,13 +407,17 @@ internal sealed partial class EntityReplication
         var known = peer.Ticks.AsSpan(0, to);
         for (var slot = from; slot < to; slot++)
         {
-            // Most have nothing new most of the time: pass over them many at once.
-            while (slot + Vector<uint>.Count <= to && !Vector.GreaterThanAny(new Vector<uint>(newest[slot..]), new Vector<uint>(known[slot..])))
-                slot += Vector<uint>.Count;
-            if (slot >= to)
-                break;
             if (newest[slot] <= known[slot])
-                continue;
+            {
+                // Most have nothing new most of the time: pass over them many at once.
+                while (slot + Vector<uint>.Count <= to && !Vector.GreaterThanAny(new Vector<uint>(newest[slot..]), new Vector<uint>(known[slot..])))
+                    slot += Vector<uint>.Count;
+                if (slot >= to)
+                    break;
+                if (newest[slot] <= known[slot])
+                    continue;
+            }
+
             var start = writer.Length;
             WriteState(writer, slot, known[slot]);
             if (budget > 0 && writer.Length + 1 > budget && !(mustWrite && sent.Count == 0)) // 1: the 0 at the end

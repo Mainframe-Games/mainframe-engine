@@ -53,6 +53,17 @@ internal sealed class TriangleSoup
 
     public void AddShape(Shape3D shape, in Transform3D t)
     {
+        if (shape is CompoundShape3D compound)
+        {
+            for (var i = 0; i < compound.Shapes.Length; i++)
+            {
+                if (compound.Shapes[i] is { } part)
+                    AddShape(part, t * compound.PlaceOf(i));
+            }
+
+            return;
+        }
+
         var first = Indices.Count;
         AddTriangles(shape, t);
         if (Indices.Count > first)

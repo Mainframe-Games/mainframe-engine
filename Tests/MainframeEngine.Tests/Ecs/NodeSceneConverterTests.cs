@@ -208,9 +208,12 @@ public sealed class NodeSceneConverterTests : IDisposable
         root.AddChild(new Timer { Name = "Fuse" });
         var body = new StaticBody3D { Name = "Body" };
         body.AddChild(new CollisionShape3D { Name = "A", Shape = new BoxShape3D() });
-        body.AddChild(new CollisionShape3D { Name = "B", Shape = new BoxShape3D(), Scale = new Vector3(2f) });
         body.AddToGroup("walls", persistent: true);
         root.AddChild(body);
+        var flat = new StaticBody2D { Name = "Flat" };
+        flat.AddChild(new CollisionShape2D { Name = "A", Shape = new CircleShape2D() });
+        flat.AddChild(new CollisionShape2D { Name = "B", Shape = new CircleShape2D() });
+        root.AddChild(flat);
 
         Assert.Null(NodeSceneConverter.Convert(root, out var problems));
         string[] expected =
@@ -221,8 +224,7 @@ public sealed class NodeSceneConverterTests : IDisposable
             "Wall (MeshInstance3D): GIMode has no place",
             "Fuse (Timer): a timer without Autostart",
             "Body (StaticBody3D): is in the group 'walls'",
-            "Body/B (CollisionShape3D): is scaled",
-            "Body (StaticBody3D): has more than one shape",
+            "Flat (StaticBody2D): has more than one shape",
         ];
         Assert.Equal(expected.Length, problems.Count);
         Assert.All(expected.Zip(problems), static pair => Assert.StartsWith(pair.First, pair.Second, StringComparison.Ordinal));

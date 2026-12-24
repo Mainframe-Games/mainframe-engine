@@ -668,8 +668,8 @@ public sealed class TreeShadowHandOffScene(HostOptions host) : TreeSceneBase(hos
             if (batch.IsImpostor)
             {
                 impostors++;
-                if (!batch.HasShadowRange || batch.ShadowBegin != HandOff)
-                    Fail($"{batch.Name} hands off at {batch.ShadowBegin} m, not {HandOff} m");
+                if (!batch.HasShadowRange || batch.Batch.ShadowBegin != HandOff)
+                    Fail($"{batch.Name} hands off at {batch.Batch.ShadowBegin} m, not {HandOff} m");
                 if (batch.IsInVisibilityRange(camera, bounds) || !batch.IsInShadowRange(camera, bounds))
                     Fail($"{batch.Name}: the impostor should cast here without being drawn");
             }

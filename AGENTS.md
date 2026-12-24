@@ -168,6 +168,8 @@ repo's `just forest` runs `Forest Demo.app`).
 - Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain without a node or an entity, with a host that shows it: `Terrain3D`, or `Entities/Terrains.cs` for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
   materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
 - Water of entities (ADR 0395, `docs/worlds/water.md#water-of-entities`): `Scene/Nodes3D/Water/Entities/` (`River`, `Ocean`, `SprayCards`; `Rivers`), on the cores shared with the nodes: `RiverWater`, `RiverChannel` (carving), `OceanSurface`, `SprayMesh`
+- Trees of entities (ADR 0396, `docs/worlds/procedural-trees.md#trees-of-entities`): `Src/Trees/Entities/` (`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`), on `Src/Trees/TreeStand.cs`, which `TreeScatter` shows too;
+  `SurfaceMaterials` is a material per surface behind one handle, `MultiMesh.Range` who sees a batch, `Physics/3D/CompoundShape3D.cs` several shapes in one collider
 - Water (G8c, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
   `WaterQueries`; `Ocean3D`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`

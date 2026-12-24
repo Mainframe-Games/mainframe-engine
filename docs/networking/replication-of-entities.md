@@ -95,7 +95,7 @@ flowchart LR
 | 0 B each (a cloud machine, x64) | 1,000 nodes | 10,000 entities |
 |---|---|---|
 | `CaptureChanges` (the server finds what changed) | 16 µs | 171 µs |
-| `EncodeSnapshot` (one client's snapshot) | 18 µs | 254 µs |
+| `EncodeSnapshot` (one client's snapshot) | 18 µs | 214 µs |
 | `DecodeSnapshot` (a client reads and applies it) | 28 µs | 376 µs |
 
 Entities that do not change cost next to nothing: 10,000 are 0.2 µs to capture and under 2 µs for each client.

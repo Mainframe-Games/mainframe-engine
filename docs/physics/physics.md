@@ -145,6 +145,8 @@ static void Wind(ref BodyVelocity3D velocity, in Body3D body, Res<ScheduleTime> 
 - **Queries.** `RayHit3D.Entity` and `ShapeCastHit3D.Entity` name the entity; `Collider` is null then. `IntersectShape` also fills a `List<Entity>`. `RayCast` and `ShapeCast`
   take an entity to skip. They see entities as of the last step. A system asks through `ResMut<PhysicsDirectSpaceState3D>` ([Input](../engine/ecs.md#input)).
 - **Pushes.** `PhysicsSpace3D.ApplyImpulse` and `ApplyForce` take an entity, from the main thread. A system changes the velocity instead.
+- **Several shapes.** A collider holds one shape, which may be a `CompoundShape3D`: shapes and the place of each, turned and scaled. `new Collider3D(new CompoundShape3D([top, leg, leg], places))`.
+  A ray names the entity and not the part. A dynamic body cannot have a concave part. In 2D there is no compound yet.
 - **Shapes.** After changing a property of a shared shape resource, write the `Collider3D` of the entities that use it.
 - **Cells.** An entity with a [`WorldCell`](../engine/transforms.md#cells) has its body where the cell is. The simulation is single precision, so all bodies of one space should
   be within some kilometres of `World3D.OriginCell`.
