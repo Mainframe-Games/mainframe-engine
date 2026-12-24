@@ -52,10 +52,9 @@ public sealed class UiClickTests
     {
         var doc = new HudTestDocument
         {
-            Name = "Hud",
             Source = ui.Write("UI/click.rml", UiTestTree.Page("<button id='btn'>Go</button>", "data-model='hud' style='pointer-events: none;'")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick();
         var b = doc.GetElementById("btn")!.Bounds;
         return (doc, b.X + 5, b.Y + 5);

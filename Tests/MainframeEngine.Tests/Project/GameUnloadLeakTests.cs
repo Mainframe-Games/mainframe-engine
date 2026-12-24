@@ -151,7 +151,9 @@ public sealed class GameUnloadLeakTests : IDisposable
             <button id="btn" data-event-click="hit">Hit</button>
             """, "data-model='game'"));
         var owner = TypeRegistry.CreateNode("RawModelOwner");
-        var layer = ui.AddLayer(0, hud);
+        var layer = new UiLayer { Name = "Ui" };
+        layer.AddChild(hud);
+        ui.Tree.Root.AddChild(layer);
         layer.AddChild(owner);
         ui.Tick(2);
         Assert.Equal("Health 42", hud.GetElementById("hp")!.InnerRml.Trim());

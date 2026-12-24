@@ -1,32 +1,50 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.UI.Rml;
 using Silk.NET.Input;
 
 namespace MainframeEngine.Tests.UI;
 
-/// <summary>A HUD document as a game writes one: a data model bound in OnReady and a button wired to a C# event.</summary>
-public class HudTestDocument : UiDocument
+/// <summary>A document with a data model and a button wired to a C# event.</summary>
+public sealed class HudTestDocument
 {
+    public UiView View { get; } = new() { Name = "Hud" };
+
+    public string Source { init => View.Source = value; }
+
+    public string Rml { init => View.Rml = value; }
+
     public int Health { get; set; } = 42;
     public int Clicks { get; private set; }
     public int Pings { get; private set; }
     public RmlDataModel Model { get; private set; } = null!;
 
-    protected override void OnReady()
+    public UiElement? GetElementById(string id) => View.GetElementById(id);
+
+    // Once the view is on a screen.
+    internal void Bind()
     {
-        Model = CreateDataModel("hud")
+        Model = View.CreateDataModel("hud")
             .Bind("health", this, static d => d.Health)
             .Event("ping", () => Pings++);
         GetElementById("btn")!.Click += _ => Clicks++;
     }
 }
 
-/// <summary>Records the input the game (scene tree) receives after the UI had its turn.</summary>
-public class GameInputNode : Node
+/// <summary>Records the input that is left after the UI had its turn.</summary>
+public sealed class GameInput : IInputServer
 {
     public List<InputEvent> Seen { get; } = [];
 
-    protected override void OnInput(InputEvent inputEvent) => Seen.Add(inputEvent.Clone());
+    public bool HandleInput(InputEvent inputEvent)
+    {
+        Seen.Add(inputEvent.Clone());
+        return false;
+    }
+
+    public void Dispose()
+    {
+    }
 }
 
 /// <summary>A headless UI server in a scene tree, documents loaded from a temporary source content folder.</summary>
@@ -43,16 +61,15 @@ public sealed class UiTestTree : IDisposable
             HeadlessViewport = viewport ?? new Vector2(800, 600),
         });
         Servers.Register(Server);
+        Servers.Register(Game);
         Tree = new SceneTree(Servers);
-        Game = new GameInputNode { Name = "Game" };
-        Tree.Root.AddChild(Game);
     }
 
     public string ContentDirectory { get; }
     public ServerRegistry Servers { get; } = new();
     public UiServer Server { get; }
     public SceneTree Tree { get; }
-    public GameInputNode Game { get; }
+    public GameInput Game { get; } = new();
     public uint FrameCount { get; private set; }
 
     public string Write(string relativePath, string text)
@@ -63,13 +80,21 @@ public sealed class UiTestTree : IDisposable
         return "Assets/" + relativePath.Replace('\\', '/');
     }
 
-    public UiLayer AddLayer(int layer, params UiDocument[] documents)
+    /// <summary>Documents over the game, as the engine shows those of a <see cref="MainframeEngine.Ecs.UiPage"/>.</summary>
+    public UiScreen AddScreen(int layer, params UiView[] views)
     {
-        var node = new UiLayer { Name = $"Layer{layer}", Layer = layer };
-        foreach (var document in documents)
-            node.AddChild(document);
-        Tree.Root.AddChild(node);
-        return node;
+        var screen = new UiScreen { Name = $"Screen{layer}", Layer = layer };
+        Server.AddScreen(screen);
+        foreach (var view in views)
+            view.Attach(screen);
+        return screen;
+    }
+
+    public UiScreen AddScreen(int layer, HudTestDocument document)
+    {
+        var screen = AddScreen(layer, document.View);
+        document.Bind();
+        return screen;
     }
 
     public void Tick(int frames = 1)
@@ -148,7 +173,7 @@ public sealed class UiServerTests
         // EngineOptions.ContentScale reaches the server as UiServerOptions.ContentScale: Dpi layers lay out at it while
         // input keeps using the display's pixels per point (1 headless).
         using var ui = new UiTestTree(new UiServerOptions { ContentScale = 2f });
-        var layer = ui.AddLayer(0);
+        var layer = ui.AddScreen(0);
         ui.Tick();
 
         Assert.Equal(1f, ui.Server.PixelScale);
@@ -164,7 +189,7 @@ public sealed class UiServerTests
     public void ContentScaleFollowsTheDisplayByDefault()
     {
         using var ui = new UiTestTree();
-        var layer = ui.AddLayer(0);
+        var layer = ui.AddScreen(0);
         ui.Tick();
 
         Assert.Equal(ui.Server.PixelScale, ui.Server.ContentScale);
@@ -172,18 +197,18 @@ public sealed class UiServerTests
     }
 
     [Fact]
-    public void DocumentLoadsLazilyWithModelsBoundInOnReady()
+    public void ADocumentLoadsWhenItIsFirstUsedWithTheModelsItHasByThen()
     {
         using var ui = new UiTestTree();
         var source = ui.Write("UI/hud.rml", UiTestTree.Page("""
             <p id="hp">HP {{ health }}</p>
             <button id="btn" data-event-click="ping">Go</button>
             """, "data-model='hud'"));
-        var doc = new HudTestDocument { Name = "Hud", Source = source };
-        var layer = ui.AddLayer(0, doc);
+        var doc = new HudTestDocument { Source = source };
+        var layer = ui.AddScreen(0, doc);
 
-        Assert.True(doc.IsLoaded); // GetElementById in OnReady loaded it, after the model existed
-        Assert.Same(layer, doc.Layer);
+        Assert.True(doc.View.IsLoaded); // GetElementById loaded it, after the model existed
+        Assert.Same(layer, doc.View.Host);
         Assert.NotNull(layer.Context);
         ui.Tick();
         Assert.Contains("HP 42", doc.GetElementById("hp")!.InnerRml, StringComparison.Ordinal);
@@ -201,11 +226,11 @@ public sealed class UiServerTests
     }
 
     [Fact]
-    public void DocumentWithoutCodeLoadsBeforeTheFirstFrameAndUnloadsOnExit()
+    public void ADocumentLoadsBeforeTheFirstFrameAndUnloadsWhenItGoes()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Plain", Source = ui.Write("UI/plain.rml", UiTestTree.Page("<p id='x'>x</p>")) };
-        var layer = ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Plain", Source = ui.Write("UI/plain.rml", UiTestTree.Page("<p id='x'>x</p>")) };
+        var screen = ui.AddScreen(0, doc);
         Assert.False(doc.IsLoaded);
         var loaded = 0;
         doc.Loaded += () => loaded++;
@@ -213,44 +238,42 @@ public sealed class UiServerTests
         ui.Tick();
         Assert.True(doc.IsLoaded);
         Assert.Equal(1, loaded);
-        Assert.Equal(1, layer.Context!.DocumentCount);
+        Assert.Equal(1, screen.Context!.DocumentCount);
 
-        layer.RemoveChild(doc);
+        doc.Detach();
         Assert.False(doc.IsLoaded);
-        Assert.Null(doc.Layer);
+        Assert.Null(doc.Host);
         ui.Tick();
-        Assert.Equal(0, layer.Context.DocumentCount);
-        doc.Free();
+        Assert.Equal(0, screen.Context.DocumentCount);
     }
 
     [Fact]
     public void MissingDocumentFailsOnceWithAnError()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Missing", Source = "Assets/UI/missing.rml" };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Missing", Source = "Assets/UI/missing.rml" };
+        ui.AddScreen(0, doc);
         ui.Tick(3);
         Assert.False(doc.IsLoaded);
         Assert.Null(doc.GetElementById("x"));
     }
 
     [Fact]
-    public void DocumentOutsideALayerIsInert()
+    public void ADocumentOnNoScreenIsInert()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Orphan", Rml = UiTestTree.Page("<p>x</p>") };
-        ui.Tree.Root.AddChild(doc);
-        ui.Tick();
+        var doc = new UiView { Name = "Orphan", Rml = UiTestTree.Page("<p id='x'>x</p>") };
+        Assert.Null(doc.GetElementById("x"));
         Assert.False(doc.IsLoaded);
-        Assert.Null(doc.Layer);
+        Assert.Throws<InvalidOperationException>(() => doc.CreateDataModel("m"));
     }
 
     [Fact]
     public void ReloadingAnInMemoryDocumentLogsNoWarning()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Memory", Rml = UiTestTree.Page("<p id='v'>one</p>") };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Memory", Rml = UiTestTree.Page("<p id='v'>one</p>") };
+        ui.AddScreen(0, doc);
         ui.Tick();
         Assert.True(doc.IsLoaded);
 
@@ -275,8 +298,8 @@ public sealed class UiServerTests
     public void ModelCreatedAfterLoadingReloadsTheDocument()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Late", Rml = UiTestTree.Page("<p id='v'>{{ late }}</p>", "data-model='late'") };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Late", Rml = UiTestTree.Page("<p id='v'>{{ late }}</p>", "data-model='late'") };
+        ui.AddScreen(0, doc);
         ui.Tick();
         Assert.True(doc.IsLoaded);
 
@@ -289,20 +312,20 @@ public sealed class UiServerTests
     }
 
     [Fact]
-    public void LayersSortByLayerAndHiddenLayersDoNotUpdate()
+    public void ScreensSortByLayer()
     {
         using var ui = new UiTestTree();
-        var top = ui.AddLayer(10, new UiDocument { Name = "A", Rml = UiTestTree.Page("<p>a</p>") });
-        var bottom = ui.AddLayer(-5, new UiDocument { Name = "B", Rml = UiTestTree.Page("<p>b</p>") });
+        var top = ui.AddScreen(10, new UiView { Name = "A", Rml = UiTestTree.Page("<p>a</p>") });
+        var bottom = ui.AddScreen(-5, new UiView { Name = "B", Rml = UiTestTree.Page("<p>b</p>") });
         ui.Tick();
-        Assert.Equal([bottom, top], ui.Server.Layers);
+        Assert.Equal([bottom, top], ui.Server.Screens);
 
         top.Layer = -10;
-        Assert.Equal([top, bottom], ui.Server.Layers);
+        Assert.Equal([top, bottom], ui.Server.Screens);
 
         top.Visible = false;
         ui.Tick();
-        Assert.True(top.Documents[0].IsLoaded); // loaded before it was hidden
+        Assert.True(top.Views[0].IsLoaded); // loaded before it was hidden
     }
 
     [Fact]
@@ -311,10 +334,9 @@ public sealed class UiServerTests
         using var ui = new UiTestTree();
         var doc = new HudTestDocument
         {
-            Name = "Hud",
             Source = ui.Write("UI/input.rml", UiTestTree.Page("<button id='btn'>Go</button>", "data-model='hud' style='pointer-events: none;'")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick();
         var b = doc.GetElementById("btn")!.Bounds;
         var (bx, by) = (b.X + 5, b.Y + 5);
@@ -345,8 +367,8 @@ public sealed class UiServerTests
     public void FocusedTextFieldTakesAllKeysAndText()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Form", Rml = UiTestTree.Page("<input id='name' type='text' value=''/>") };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Form", Rml = UiTestTree.Page("<input id='name' type='text' value=''/>") };
+        ui.AddScreen(0, doc);
         ui.Tick();
         var field = doc.GetElementById("name")!;
 
@@ -368,14 +390,14 @@ public sealed class UiServerTests
         // Render on demand schedules a frame for it: nothing while the UI is still, the next frame while a transition
         // runs (RmlUi starts transitions on class and pseudo-class changes), the caret blink in a focused field.
         using var ui = new UiTestTree();
-        var doc = new UiDocument
+        var doc = new UiView
         {
             Name = "Form",
             Rml = "<rml><head>" + UiTestTree.Style +
                   "<style>.box { width: 10px; height: 10px; transition: opacity 1s linear-in-out; } .box.dim { opacity: 0.2; }</style>" +
                   "</head><body><input id='name' type='text' value=''/><div id='box' class='box'></div></body></rml>",
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick(3);
         Assert.True(double.IsPositiveInfinity(ui.Server.NextUpdateDelay));
 
@@ -396,14 +418,13 @@ public sealed class UiServerTests
         using var ui = new UiTestTree();
         var hudDoc = new HudTestDocument
         {
-            Name = "Hud",
             Source = ui.Write("UI/hud2.rml", UiTestTree.Page("<button id='btn'>Go</button>", "data-model='hud'")),
         };
-        ui.AddLayer(0, hudDoc);
-        var modal = new UiDocument { Name = "Pause", Modal = true, Rml = UiTestTree.Page("<p>paused</p>", "style='pointer-events: none;'") };
-        var menu = ui.AddLayer(10, modal);
+        ui.AddScreen(0, hudDoc);
+        var modal = new UiView { Name = "Pause", Modal = true, Rml = UiTestTree.Page("<p>paused</p>", "style='pointer-events: none;'") };
+        var menu = ui.AddScreen(10, modal);
         ui.Tick();
-        Assert.True(menu.HasModalDocument);
+        Assert.True(menu.HasModalView);
 
         var b = hudDoc.GetElementById("btn")!.Bounds;
         Assert.True(ui.Move(b.X + 5, b.Y + 5));
@@ -414,7 +435,7 @@ public sealed class UiServerTests
         Assert.Empty(ui.Game.Seen);
 
         modal.Visible = false;
-        Assert.False(menu.HasModalDocument);
+        Assert.False(menu.HasModalView);
         Assert.False(ui.Key(Key.W, true));
         Assert.Single(ui.Game.Seen);
     }
@@ -425,12 +446,11 @@ public sealed class UiServerTests
         using var ui = new UiTestTree();
         var doc = new HudTestDocument
         {
-            Name = "Menu",
             Source = ui.Write("UI/menu.rml", UiTestTree.Page("<button id='play'>Play</button><button id='btn'>Options</button>", "data-model='hud'")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick();
-        var context = doc.Layer!.Context!;
+        var context = doc.View.Host!.Context!;
 
         Assert.True(ui.Pad(ButtonName.DPadDown, true)); // first press focuses the first element
         Assert.Equal(doc.GetElementById("play")!.Element, context.FocusElement);
@@ -453,7 +473,7 @@ public sealed class UiServerTests
     public void DebuggerKeyTogglesTheVisualDebugger()
     {
         using var ui = new UiTestTree();
-        ui.AddLayer(0, new UiDocument { Name = "D", Rml = UiTestTree.Page("<p>x</p>") });
+        ui.AddScreen(0, new UiView { Name = "D", Rml = UiTestTree.Page("<p>x</p>") });
         ui.Tick();
         Assert.False(ui.Server.DebuggerVisible);
         Assert.True(ui.Key(Key.F8, true));
@@ -469,14 +489,14 @@ public sealed class UiServerTests
     {
         using var ui = new UiTestTree();
         var source = ui.Write("UI/reload.rml", UiTestTree.Page("<p id='hp'>v1 {{ health }}</p><button id='btn'>Go</button>", "data-model='hud'"));
-        var doc = new HudTestDocument { Name = "Hud", Source = source };
-        ui.AddLayer(0, doc);
+        var doc = new HudTestDocument { Source = source };
+        ui.AddScreen(0, doc);
         ui.Tick();
         Assert.Contains("v1 42", doc.GetElementById("hp")!.InnerRml, StringComparison.Ordinal);
 
         ui.Write("UI/reload.rml", UiTestTree.Page("<p id='hp'>v2 {{ health }}</p><button id='btn' data-event-click='ping'>Go</button>", "data-model='hud'"));
         var reloaded = 0;
-        doc.Reloaded += () => reloaded++;
+        doc.View.Reloaded += () => reloaded++;
         ui.Server.Reload(UiHotReload.Classify("reload.rml"));
         ui.Tick();
         Assert.Equal(1, reloaded);
@@ -498,7 +518,7 @@ public sealed class UiServerTests
     public void ReloadRaisesHotReloadedForStyleSheetsToo()
     {
         using var ui = new UiTestTree();
-        ui.AddLayer(0, new UiDocument { Source = ui.Write("UI/page.rml", UiTestTree.Page("<p id='x'>x</p>")) });
+        ui.AddScreen(0, new UiView { Source = ui.Write("UI/page.rml", UiTestTree.Page("<p id='x'>x</p>")) });
         ui.Tick();
         var events = new List<(UiReloadKind Kind, string? Path)>();
         ui.Server.HotReloaded += (kind, path) => events.Add((kind, path));
@@ -513,8 +533,8 @@ public sealed class UiServerTests
     public void HotReloadRecoversADocumentThatFailedToLoad()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Later", Source = "Assets/UI/later.rml" };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Later", Source = "Assets/UI/later.rml" };
+        ui.AddScreen(0, doc);
         ui.Tick();
         Assert.False(doc.IsLoaded);
 
@@ -528,13 +548,13 @@ public sealed class UiServerTests
     {
         using var ui = new UiTestTree();
         ui.Write("UI/styled.rcss", "p { color: #ff0000; }");
-        var doc = new UiDocument
+        var doc = new UiView
         {
             Name = "Styled",
             Source = ui.Write("UI/styled.rml", "<rml><head><link type='text/rcss' href='styled.rcss'/>" + UiTestTree.Style +
                                                "</head><body><input id='f' type='text' value='kept'/></body></rml>"),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick();
         var field = doc.GetElementById("f")!;
         field.Value = "typed";
@@ -558,8 +578,8 @@ public sealed class UiServerTests
             output.Set("Jouer"u8);
             return true;
         };
-        var doc = new UiDocument { Name = "T", Rml = UiTestTree.Page("<p id='t'>[play]</p>") };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "T", Rml = UiTestTree.Page("<p id='t'>[play]</p>") };
+        ui.AddScreen(0, doc);
         ui.Tick();
         Assert.Contains("Jouer", doc.GetElementById("t")!.InnerRml, StringComparison.Ordinal);
     }
@@ -570,13 +590,13 @@ public sealed class UiServerTests
     public void WidgetDemoLoadsWithThePanelTemplateAndTitle(float dpRatio)
     {
         using var ui = new UiTestTree(viewport: new Vector2(1280, 1280));
-        var doc = new UiDocument { Name = "Demo", Source = "Assets/UI/widgets/demo.rml" };
-        var layer = ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Demo", Source = "Assets/UI/widgets/demo.rml" };
+        var layer = ui.AddScreen(0, doc);
         layer.ScaleMode = UiScaleMode.ReferenceResolution;
         layer.ReferenceResolution = new Vector2(1280 / dpRatio, 1280 / dpRatio);
         ui.Tick(2);
         Assert.True(doc.IsLoaded);
-        Assert.Contains("Widget library", doc.GetElementById(UiDocument.PanelTitleId)!.InnerRml, StringComparison.Ordinal);
+        Assert.Contains("Widget library", doc.GetElementById(UiView.PanelTitleId)!.InnerRml, StringComparison.Ordinal);
 
         var body = doc.Document.AsElement().Bounds;
         var bar = doc.GetElementById("mf-panel-bar")!.Bounds;
@@ -594,11 +614,11 @@ public sealed class UiServerTests
     {
         // AutoFocus off and nothing focusable: focus stays on the context root, which has no owner document.
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Passive", AutoFocus = false, Rml = UiTestTree.Page("<p>HP 100</p>", "class='hud'") };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Passive", AutoFocus = false, Rml = UiTestTree.Page("<p>HP 100</p>", "class='hud'") };
+        ui.AddScreen(0, doc);
         ui.Tick();
 
-        Assert.False(UiServer.HasElementFocus(doc.Layer!.Context!.FocusElement));
+        Assert.False(UiServer.HasElementFocus(doc.Host!.Context!.FocusElement));
         Assert.False(ui.Pad(ButtonName.DPadDown, true));
         Assert.False(ui.Pad(ButtonName.DPadDown, false));
         Assert.False(ui.Tree.PushInput(new InputEventGamepadAxis { Axis = GamepadAxis.LeftStick, Value = new Vector2(0.9f, 0) }));
@@ -611,8 +631,8 @@ public sealed class UiServerTests
     public void CachedElementsFollowTheDomWhenRmlReplacesThem()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Dom", Rml = UiTestTree.Page("<div id='box'><button id='go'>Go</button></div>") };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Dom", Rml = UiTestTree.Page("<div id='box'><button id='go'>Go</button></div>") };
+        ui.AddScreen(0, doc);
         ui.Tick();
         var go = doc.GetElementById("go")!;
         var clicks = 0;
@@ -637,21 +657,25 @@ public sealed class UiServerTests
     }
 
     [Fact]
-    public void FreeingALayerFromItsOwnClickHandlerIsDeferredSafely()
+    public void RemovingAScreenFromItsOwnClickHandlerIsDeferredSafely()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Menu", Rml = UiTestTree.Page("<button id='close'>Close</button>") };
-        var layer = ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Menu", Rml = UiTestTree.Page("<button id='close'>Close</button>") };
+        var screen = ui.AddScreen(0, doc);
         ui.Tick();
-        var context = layer.Context!;
-        doc.GetElementById("close")!.Click += _ => layer.Free(); // destroys the context while it dispatches the click
+        var context = screen.Context!;
+        doc.GetElementById("close")!.Click += _ =>
+        {
+            doc.Detach();
+            ui.Server.RemoveScreen(screen); // destroys the context while it dispatches the click
+        };
         var b = doc.GetElementById("close")!.Bounds;
 
         ui.Move(b.X + 5, b.Y + 5);
         ui.Button(MouseButton.Left, true, b.X + 5, b.Y + 5);
-        ui.Button(MouseButton.Left, false, b.X + 5, b.Y + 5); // click → Free inside ProcessMouseButtonUp
+        ui.Button(MouseButton.Left, false, b.X + 5, b.Y + 5);
         Assert.False(context.IsDisposed); // still alive until the dispatch returned
-        Assert.Empty(ui.Server.Layers);
+        Assert.Empty(ui.Server.Screens);
         ui.Tick();
         Assert.True(context.IsDisposed); // destroyed at the start of the next frame
     }
@@ -660,65 +684,53 @@ public sealed class UiServerTests
     public void RemovingADocumentFromItsDataEventIsDeferredSafely()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Dialog", Rml = UiTestTree.Page("<button id='ok' data-event-click='ok'>OK</button>", "data-model='dialog'") };
-        var layer = ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Dialog", Rml = UiTestTree.Page("<button id='ok' data-event-click='ok'>OK</button>", "data-model='dialog'") };
+        var layer = ui.AddScreen(0, doc);
         ui.Tick();
-        var model = doc.CreateDataModel("dialog").Event("ok", () => doc.Free()); // removes its own model mid-event
+        var model = doc.CreateDataModel("dialog").Event("ok", doc.Detach); // removes its own model mid-event
         ui.Tick(2);
         doc.GetElementById("ok")!.PerformClick();
         Assert.True(model.IsValid); // removal waits for the event to finish
         ui.Tick();
         Assert.False(model.IsValid);
-        Assert.Empty(layer.Documents);
+        Assert.Empty(layer.Views);
     }
 
     [Fact]
     public void AClickThatChangesSceneSwapsItAtTheNextFrameNotInsideTheDispatch()
     {
-        // The game's New Game → Start: a data-event click whose handler replaces the whole scene. Input arrives outside
-        // Tick, so the change used to apply at once, building the new scene (the whole world, its UI layers) inside
-        // RmlUi's ProcessMouseButtonUp; the game then crashed or froze. Like Godot, the swap waits for the frame.
+        // The game's New Game → Start: a click whose handler replaces the whole scene. Input arrives outside Tick, so the
+        // change used to apply at once, building the new scene (the whole world, its UI) inside RmlUi's
+        // ProcessMouseButtonUp; the game then crashed or froze. The swap waits for the frame, and only the last one counts.
         using var ui = new UiTestTree();
-        var menu = MenuScene("menu", out var menuDoc, out _);
-        ui.Tree.ChangeScene(menu);
-        ui.Tick(2);
-        Node? next = null;
-        GameInputNode? nextInput = null;
-        var startedInside = false;
-        menuDoc.CreateDataModel("menu").Event("start", () =>
+        var world = ui.Tree.World;
+        ui.Tree.ChangeScene(Scene("menu", ui.Write("UI/start.rml", UiTestTree.Page("<button id='start'>Start</button>"))));
+        ui.Tick(3);
+        var menu = world.Resource<SceneEntities>()["menu"];
+        var button = world.UiPages.ViewOf(menu)!.GetElementById("start")!;
+        button.Click += _ =>
         {
-            next = MenuScene("next", out _, out nextInput);
-            ui.Tree.ChangeScene(next);
-            startedInside = next.IsInsideTree;
-        });
-        ui.Tick(2);
-        var b = menuDoc.GetElementById("start")!.Bounds;
-
+            ui.Tree.ChangeScene(Scene("never", "Assets/UI/none.rml"));
+            ui.Tree.ChangeScene(Scene("next", "Assets/UI/credits.rml"));
+        };
+        var b = button.Bounds;
         ui.Move(b.X + 5, b.Y + 5);
         ui.Button(MouseButton.Left, true, b.X + 5, b.Y + 5);
         ui.Button(MouseButton.Left, false, b.X + 5, b.Y + 5);
-        Assert.NotNull(next);
-        Assert.False(startedInside);
-        Assert.Same(menu, ui.Tree.CurrentScene); // still the menu until the frame runs
-        ui.Tick();
-        Assert.Same(next, ui.Tree.CurrentScene);
-        Assert.True(menu.IsFreed);
-        Assert.Empty(nextInput!.Seen); // the click that started it never reaches the new scene
+        Assert.True(world.IsAlive(menu)); // still the menu until the frame runs
+        Assert.Same(ui.Server.Screens.Single().Views.Single(), world.UiPages.ViewOf(menu));
 
-        static Node MenuScene(string name, out UiDocument doc, out GameInputNode input)
+        ui.Tick(3);
+        Assert.False(world.IsAlive(menu));
+        var now = world.Resource<SceneEntities>();
+        Assert.Equal((true, false), (now.Find("never").IsNull, now.Find("next").IsNull));
+        Assert.True(world.UiPages.ViewOf(now["next"])!.IsLoaded);
+        Assert.Single(ui.Server.Screens);
+
+        static EntityScene Scene(string name, string source)
         {
-            var root = new Node { Name = name };
-            var layer = new UiLayer { Name = "Ui" };
-            doc = new UiDocument
-            {
-                Name = "Doc",
-                Rml = UiTestTree.Page("<button id='start' data-event-click='start'>Start</button>", $"data-model='{name}'"),
-            };
-            layer.AddChild(doc);
-            root.AddChild(layer);
-            input = new GameInputNode { Name = "Input" };
-            root.AddChild(input);
-            return root;
+            using var world = new World();
+            return EntityScene.FromWorld(world, new Dictionary<string, Entity> { [name] = world.Spawn(new UiPage(source)) });
         }
     }
 
@@ -728,9 +740,9 @@ public sealed class UiServerTests
         // Godot calls _input before the GUI: Crash Site Defense's crew menu reads TAB there, which a focused button would
         // otherwise take as focus-next. InputBeforeUi gives a node that placement; other nodes keep UI-first (ADR 0051).
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Menu", Rml = UiTestTree.Page("<button id='a'>A</button><button id='b'>B</button>") };
-        var layer = ui.AddLayer(0, doc);
-        var watcher = new GameInputNode { Name = "Watcher", InputBeforeUi = true };
+        var doc = new UiView { Name = "Menu", Rml = UiTestTree.Page("<button id='a'>A</button><button id='b'>B</button>") };
+        var layer = ui.AddScreen(0, doc);
+        var watcher = new Watcher { InputBeforeUi = true };
         ui.Tree.Root.AddChild(watcher);
         ui.Tick(2);
         var a = doc.GetElementById("a")!.Element;
@@ -754,6 +766,13 @@ public sealed class UiServerTests
         Assert.Equal(a, layer.Context!.FocusElement);
     }
 
+    private sealed class Watcher : Node
+    {
+        public List<InputEvent> Seen { get; } = [];
+
+        protected override void OnInput(InputEvent inputEvent) => Seen.Add(inputEvent.Clone());
+    }
+
     private sealed class TabToggle(Action toggled) : Node
     {
         protected override void OnInput(InputEvent inputEvent)
@@ -766,51 +785,15 @@ public sealed class UiServerTests
     }
 
     [Fact]
-    public void OnlyTheLastSceneChangeOfAFrameIsApplied()
-    {
-        var tree = new SceneTree();
-        var first = new SceneChanger { Name = "First" };
-        tree.ChangeScene(first); // outside Tick and input: at once
-        Assert.Same(first, tree.CurrentScene);
-
-        tree.PushInput(new InputEventKey { Key = Key.Enter, Pressed = true }); // First changes twice from OnInput
-        Assert.Same(first, tree.CurrentScene);
-        tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        Assert.Equal("C", tree.CurrentScene!.Name);
-        Assert.True(first.Replaced!.IsFreed && first.IsFreed); // the pending A was freed without entering the tree
-        Assert.False(first.Replaced.WasInTree);
-        tree.Shutdown();
-    }
-
-    private sealed class SceneChanger : Node
-    {
-        public Probe? Replaced { get; private set; }
-
-        protected override void OnInput(InputEvent inputEvent)
-        {
-            Replaced = new Probe { Name = "A" };
-            Tree!.ChangeScene(Replaced);
-            Tree.ChangeScene(new Node { Name = "C" });
-        }
-    }
-
-    private sealed class Probe : Node
-    {
-        public bool WasInTree { get; private set; }
-
-        protected override void OnEnterTree() => WasInTree = true;
-    }
-
-    [Fact]
     public void ReleaseOfAMousePressTheUiTookStaysWithTheUi()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument
+        var doc = new UiView
         {
             Name = "Slider",
             Rml = UiTestTree.Page("<input id='s' type='range' min='0' max='100' value='50' style='display: block; width: 200px; height: 20px; pointer-events: auto;'/>", "style='pointer-events: none;'"),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick();
         var s = doc.GetElementById("s")!.Bounds;
 
@@ -846,11 +829,11 @@ public sealed class UiServerTests
     public void EngineCreditsCarryTheFreeTypeCredit()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument { Name = "Credits", Source = "Assets/UI/credits.rml" };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Credits", Source = "Assets/UI/credits.rml" };
+        ui.AddScreen(0, doc);
         ui.Tick();
         Assert.True(doc.IsLoaded);
-        Assert.Contains("Credits", doc.GetElementById(UiDocument.PanelTitleId)!.InnerRml, StringComparison.Ordinal);
+        Assert.Contains("Credits", doc.GetElementById(UiView.PanelTitleId)!.InnerRml, StringComparison.Ordinal);
         Assert.Contains("The FreeType Project", doc.Document.AsElement().InnerRml, StringComparison.Ordinal);
     }
 
@@ -860,13 +843,12 @@ public sealed class UiServerTests
         using var ui = new UiTestTree();
         var doc = new HudTestDocument
         {
-            Name = "Hud",
             Source = ui.Write("UI/alloc.rml", UiTestTree.Page("""
                 <p>HP {{ health }}</p><div style="width: 200px; height: 10px; background-color: #f00;" data-style-width="health + 'px'"></div>
                 <button id="btn">Go</button>
                 """, "data-model='hud'")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick(30);
 
         // Warm up the frame body too: the first call of each native entry point (DataModelDirtyVariable) binds it,

@@ -3,7 +3,7 @@ using Silk.NET.Input;
 
 namespace MainframeEngine.Tests.UI;
 
-/// <summary><see cref="UiLayer.Region"/>: a layer laid out in, and taking the mouse from, a rectangle of the window.</summary>
+/// <summary><see cref="UiScreen.Region"/>: a layer laid out in, and taking the mouse from, a rectangle of the window.</summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class UiRegionTests
 {
@@ -19,8 +19,8 @@ public sealed class UiRegionTests
     public void ARegionLayerIsLaidOutAtTheRegionSize()
     {
         using var ui = new UiTestTree(viewport: new System.Numerics.Vector2(800, 600));
-        var document = new UiDocument { Name = "Doc", Rml = FullBody };
-        var layer = ui.AddLayer(0, document);
+        var document = new UiView { Name = "Doc", Rml = FullBody };
+        var layer = ui.AddScreen(0, document);
         layer.ScaleMode = UiScaleMode.Pixels;
         ui.Tick();
         Assert.Equal(800, document.GetElementById("root")!.Bounds.Width, 1);
@@ -41,8 +41,8 @@ public sealed class UiRegionTests
     public void TheMouseIsTranslatedIntoTheRegionAndIgnoredOutsideIt()
     {
         using var ui = new UiTestTree(viewport: new System.Numerics.Vector2(800, 600));
-        var document = new HudTestDocument { Name = "Hud", Rml = FullBody };
-        var layer = ui.AddLayer(0, document);
+        var document = new HudTestDocument { Rml = FullBody };
+        var layer = ui.AddScreen(0, document);
         layer.ScaleMode = UiScaleMode.Pixels;
         layer.Region = new Rectangle(300, 200, 400, 300);
         ui.Tick();
@@ -72,10 +72,10 @@ public sealed class UiRegionTests
     public void ReloadingOneDocumentLeavesTheOthersAlone()
     {
         using var ui = new UiTestTree();
-        var a = new UiDocument { Name = "A", Source = ui.Write("UI/a.rml", UiTestTree.Page("<p id='t'>a</p>")) };
-        var b = new UiDocument { Name = "B", Source = ui.Write("UI/b.rml", UiTestTree.Page("<p id='t'>b</p>")) };
-        ui.AddLayer(0, a);
-        ui.AddLayer(1, b);
+        var a = new UiView { Name = "A", Source = ui.Write("UI/a.rml", UiTestTree.Page("<p id='t'>a</p>")) };
+        var b = new UiView { Name = "B", Source = ui.Write("UI/b.rml", UiTestTree.Page("<p id='t'>b</p>")) };
+        ui.AddScreen(0, a);
+        ui.AddScreen(1, b);
         ui.Tick();
         var reloadedA = 0;
         var reloadedB = 0;
