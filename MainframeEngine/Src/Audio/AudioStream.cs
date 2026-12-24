@@ -18,7 +18,7 @@ public enum AudioLoadMode
 
 /// <summary>
 /// A sound file — WAV, OGG Vorbis, MP3 or FLAC — and how to play it (Godot's <c>AudioStream</c>). Assign it to an
-/// <see cref="AudioPlayer"/> / <see cref="AudioPlayer2D"/> / <see cref="AudioPlayer3D"/> or pass it to
+/// <see cref="Ecs.AudioEmitter"/> / <see cref="Ecs.AudioEmitter2D"/> / <see cref="Ecs.AudioEmitter3D"/> or pass it to
 /// <see cref="AudioServer.PlayOneShot"/>. The file is decoded (memory mode) or probed (stream mode) on first use;
 /// <see cref="Preload"/> does it ahead of time (players do in <c>OnEnterTree</c>).
 /// </summary>

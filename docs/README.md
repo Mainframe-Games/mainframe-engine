@@ -27,7 +27,7 @@ Every area is a folder with a `README.md` (its overview) and one page per topic.
 | [2D](2d/README.md) | The canvas, sprites, tile maps and Spine |
 | [Animation](animation/README.md) | Clips, skinning, humanoid rigs, procedural locomotion and motion matching |
 | [Assets](assets/README.md) | Importers, scene and resource files, packs and texture compression |
-| [Audio](audio/README.md) | The audio server, buses, audio nodes and adaptive music |
+| [Audio](audio/README.md) | The audio server, buses, emitters and adaptive music |
 | [Engine core](engine/README.md) | Architecture, the frame loop, nodes and the scene tree, projects and jobs |
 | [Export and platforms](export/README.md) | Exporting games, the NuGet package, native libraries, builds and releases |
 | [Input](input/README.md) | Input events, actions and cameras |

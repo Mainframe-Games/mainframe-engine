@@ -68,6 +68,21 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void ASoundKeepsHowItFadesUnlessByACurveOfItsOwn()
+    {
+        var bell = new AudioPlayer3D { Name = "Bell", AttenuationModel = AttenuationKind.Logarithmic };
+        var scene = NodeSceneConverter.Convert(bell, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        Assert.Equal(AttenuationModel.Logarithmic, world.Read<AudioEmitter3D>(scene!.Spawn(world)["Bell"]).AttenuationModel);
+
+        bell.AttenuationModel = AttenuationKind.Custom;
+        bell.CustomAttenuationCurve = [1f, 0f];
+        Assert.Null(NodeSceneConverter.Convert(bell, out problems));
+        Assert.Contains("CustomAttenuationCurve", Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ADayKeepsItsLightsAndTheAmbientLightOfTheEnvironment()
     {
         var root = new Node3D { Name = "Island" };

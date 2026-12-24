@@ -628,7 +628,7 @@ sequenceDiagram
         G-->>E: Tree (on RequestTree: depth-first nodes)
         G-->>E: Recording (Started · Stopped · Failed)
         G-->>E: ProfileMarkers · ProfileFrame · ProfileDropped (between ProfilerStart and ProfilerStop)
-        E-->>G: Command: WatchMusic · UnwatchMusic · SetMusicParameter · TriggerMusicStinger · GoToMusicSection · ReloadMusic (protocol 6)
+        E-->>G: Command: WatchMusic · UnwatchMusic · SetMusicParameter · TriggerMusicStinger · GoToMusicSection · ReloadMusic (protocol 8)
         E-->>G: Command: RequestArchetypes · RequestEntities · RequestEntity (protocol 7)
         G-->>E: Archetypes · Entities · Entity (each on request)
         G-->>E: Music (playing adaptive music, while watched: ≤ 10 Hz, on change)
@@ -682,15 +682,15 @@ sequenceDiagram
   each update, copies frames whose GPU zones have arrived into one of `EditorLinkClient.ProfileBlockCount` (8)
   preallocated blocks; the link thread serialises them. With no free block the frame is dropped and counted: the game
   never waits for the editor.
-- **Adaptive music** (protocol version 6, [Adaptive music, As built: A6](../audio/adaptive-music.md#as-built-a6)). Editor →
-  game: `WatchMusic = 11`, `UnwatchMusic = 12`, `SetMusicParameter = 13` (`nodePath\nparameter\nvalue`, a number or a
-  label), `TriggerMusicStinger = 14` and `GoToMusicSection = 15` (`nodePath\nname`), `ReloadMusic = 16`
-  (`mus_uid\nprojectFolder`). Game → editor: `Music = 13`, up to 8 playing `AdaptiveMusicPlayer`s (node path, `mus_` and
+- **Adaptive music** (protocol version 8, [Adaptive music, As built: A6](../audio/adaptive-music.md#as-built-a6)). Editor →
+  game: `WatchMusic = 11`, `UnwatchMusic = 12`, `SetMusicParameter = 13` (`player\nparameter\nvalue`: `Entity.Bits` as a decimal
+  number, and a number or a label), `TriggerMusicStinger = 14` and `GoToMusicSection = 15` (`player\nname`), `ReloadMusic = 16`
+  (`mus_uid\nprojectFolder`). Game → editor: `Music = 13`, up to 8 playing `MusicPlayer`s (entity, its name in the scene file, `mus_` and
   `sng_` UIDs, section, bar, beat, seconds, pending section and seconds, parameter values, layer gains), latest-wins,
   at most every 0.1 s while watched and only on change. `GameSession` hands the commands to `MusicLink`; `ReloadMusic`
   reads the new bake from the editor's project folder on a worker and switches each player at its next pass. A
-  version 5 game drops its link on an unknown command, so the editor sends these only to games whose hello reports 6
-  or later (`PlayInstance.CanMusic`).
+  version 5 game drops its link on an unknown command and versions 6 and 7 name nodes, so the editor sends these only to
+  games whose hello reports 8 or later (`PlayInstance.CanMusic`).
 - **Entities** (protocol version 7). What the dev overlay's [Entities panel](../tools/dev-overlay.md#entities) shows, on request. Editor → game: `RequestArchetypes = 17`; `RequestEntities = 18`
   (`archetype\nskip`: an archetype's id, or -1 for all entities, and how many to pass over); `RequestEntity = 19` (`Entity.Bits` as a decimal number). Game → editor: `Archetypes = 14` (at most 200: id, entities, chunks,
   bytes, component names), `Entities = 15` (at most 1000: handle and name in the scene file) and `Entity = 17` (the components and their fields as text; none when it has gone). The latest answer of each kind waits next to the

@@ -6,8 +6,8 @@ Everything in a game is a **node in a tree**, as in Godot. Behaviour comes from 
 subclasses); scenes are reusable subtrees saved as data ([Scene serialization](../assets/scene-serialization.md)).
 The engine owns a `SceneTree` and runs the frame for every node inside it: lifecycle callbacks,
 fixed-step physics process, process, deferred calls and frees, transform sync, input routing, groups and
-signals. Nodes are thin front-ends to engine **servers** (rendering and audio now; physics and UI later):
-the node holds editable state, the server holds GPU/physics/audio objects.
+signals. Nodes are thin front-ends to engine **servers** (rendering now; physics and UI later):
+the node holds editable state, the server holds GPU/physics objects.
 
 Names follow Godot (`Node3D`, `Camera3D`, `OmniLight3D`, `WorldEnvironment`, `QueueFree`, `NodePath`,
 …) with two exceptions recorded in the [Godot-names ADR](../../memory/decisions/0010-godot-node-names.md):

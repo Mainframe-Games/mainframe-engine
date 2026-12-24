@@ -2,10 +2,10 @@
 
 ## Purpose
 
-Sound for games: Godot-style audio nodes (non-positional, 2D and 3D players and a listener) on top of an
+Sound for games: components for entities (emitters without a place, in 2D and in 3D, and a listener) on top of an
 engine-owned `AudioServer` that drives [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4.2 (MIT; miniaudio
 underneath). The server owns the output device, a bus mixer (Master → Music, SFX, UI, Voice by default), pooled
-voices and the threads; nodes hold editable state and send it commands. Short sounds are decoded to memory, long
+voices and the threads; it reads the components once a frame. Short sounds are decoded to memory, long
 ones are streamed from disk by a dedicated thread. Positional sounds are attenuated with engine curves, panned in
 the listener's frame and smoothed, so moving emitters never click or zipper. Decisions:
 [SoundFlow backend](../../memory/decisions/0030-soundflow-audio-backend.md),
@@ -26,12 +26,12 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `AudioStreamGenerator`, `AudioStreamGeneratorPlayback` | [Audio/Synthesis/AudioStreamGenerator.cs](../../MainframeEngine/Src/Audio/Synthesis/AudioStreamGenerator.cs) | samples pushed while a stream plays |
 | `GranularSound`, `GranularParams` | [Audio/Synthesis/GranularSound.cs](../../MainframeEngine/Src/Audio/Synthesis/GranularSound.cs) | textures of grains, their parameters; [Granular sounds](granular.md) |
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
-| `AudioPlayer`, `AudioPlayer2D`, `AudioPlayer3D`, `AudioListener3D` | [Audio/Nodes/](../../MainframeEngine/Src/Audio/Nodes/) | nodes |
+| `AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`, `AudioListener`, `MusicPlayer` | [Audio/Emitters/](../../MainframeEngine/Src/Audio/Emitters/) | components |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
 | `AudioMixRoot`, `AudioGraph`, `AudioVoice`, `VoiceSource`, `SpatialSmoother`, `BusProcessor` | [Audio/Graph/](../../MainframeEngine/Src/Audio/Graph/) | audio-thread side (internal) |
 | `SpscRing<T>`, `AudioStreamChannel`, `AudioStreamer` | [Audio/Threading/](../../MainframeEngine/Src/Audio/Threading/) | lock-free rings, streaming thread (internal) |
 | `MusicGrid`, `MusicParameterSet`, `MusicCurve`, `MusicPlan`, `MusicDirector`, `MusicManifest` | [Audio/Music/](../../MainframeEngine/Src/Audio/Music/) | adaptive music logic shared by the editor and games (the beat grid, parameters, curves, rules, `.mfmusic`) |
-| `AdaptiveMusic` (+ `AdaptiveMusicImporter`), `AdaptiveMusicInstance`, `AdaptiveMusicPlayer`, `MusicPosition` | [Audio/Music/](../../MainframeEngine/Src/Audio/Music/) | the adaptive-music runtime: the `.mfmusic` resource and its stems, one playing piece on the game thread, the node; [Adaptive music](#adaptive-music) |
+| `AdaptiveMusic` (+ `AdaptiveMusicImporter`), `AdaptiveMusicInstance`, `MusicPosition` | [Audio/Music/](../../MainframeEngine/Src/Audio/Music/) | the adaptive-music runtime: the `.mfmusic` resource and its stems, one playing piece on the game thread; [Adaptive music](#adaptive-music) |
 | `MusicVoice` | [Audio/Graph/MusicVoice.cs](../../MainframeEngine/Src/Audio/Graph/MusicVoice.cs) | audio-thread music player: lane groups, the music clock, scheduled actions, fades, tails, the layer filter (internal) |
 | `Svf` | [Audio/Dsp/Svf.cs](../../MainframeEngine/Src/Audio/Dsp/Svf.cs) | state-variable filter shared by the editor's effects and the music layer filter |
 | `AudioDecoder` (`WavDecoder`, `VorbisDecoder`, `MiniAudioFileDecoder`), `AudioClipData`, `AudioStreamSource` | [Audio/Decoding/](../../MainframeEngine/Src/Audio/Decoding/) | decoding (internal) |
@@ -42,8 +42,8 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 ```mermaid
 flowchart TB
     subgraph Game["Game thread"]
-        N["AudioPlayer / 2D / 3D nodes<br/>AudioServer.PlayOneShot"] --> AS["AudioServer<br/>voice slots · stealing · listener · spatial math"]
-        L["AudioListener3D (or the active Camera3D)"] --> AS
+        N["AudioEmitter / 2D / 3D<br/>AudioServer.PlayOneShot"] --> AS["AudioServer<br/>voice slots · stealing · listener · spatial math"]
+        L["AudioListener (or the camera)"] --> AS
         AS -- "pending batch (AudioCommand structs)" --> F["Flush() once per frame"]
     end
     F -- "SPSC ring (lock-free)" --> R
@@ -61,10 +61,10 @@ flowchart TB
 
 - **One server per process**, created by `Engine.OnLoad` when `EngineOptions.Audio.Enabled` (default) and
   registered in `SceneTree.Servers` as an `IFrameServer`, so `SceneTree.Tick` runs `AudioServer.Process` after
-  transform sync. Nodes find it in `OnEnterTree`; without one (headless trees, tools) they are inert.
+  transform sync. Without one (headless trees, tools) emitters stay as they are and nothing sounds.
 - **Startup never throws.** `AudioServer.Create` tries the default playback device through SoundFlow; with no
   device, a missing native library or any init failure it logs a warning and runs on the **null device**, which
-  pulls audio in real time on a background thread and discards it (positions advance, `Finished` fires). The
+  pulls audio in real time on a background thread and discards it (positions advance, sounds end). The
   engine also guards the call, so audio can never fail a game's startup. `AudioDeviceMode.Null` forces the null
   device (render tests); `NullManual` renders only when `RenderNullDevice` is called (unit tests).
 - **Mix format:** 32-bit float stereo at 48 kHz (configurable); miniaudio converts to the hardware. miniaudio follows
@@ -74,7 +74,7 @@ flowchart TB
 
 | Thread | Runs | Talks to the others through |
 |---|---|---|
-| Game | nodes, `AudioServer` (allocation, stealing, listener, spatial math) | appends `AudioCommand`s to a pending array; `Flush` publishes the frame's batch with one release store |
+| Game | systems, `AudioServer` (allocation, stealing, listener, spatial math) | appends `AudioCommand`s to a pending array; `Flush` publishes the frame's batch with one release store |
 | Audio | `AudioMixRoot.GenerateAudio`: drain commands → mix the SoundFlow graph → report ends | command ring in, event ring out; reads clips (immutable) |
 | Streaming | `AudioStreamer`: opens files, decodes ahead, loops by seeking, closes files | per-voice `AudioStreamChannel`: a seqlocked request + an SPSC float ring |
 
@@ -100,12 +100,12 @@ flowchart TB
 
 `AudioBusLayout` is a resource: a list of `AudioBusInfo` (name, send, volume dB, mute, solo, voice-pool size,
 music voices, effect chain). The default layout is Master (16 voices) → Music (4), SFX (32), UI (8), Voice (8).
-`MusicVoices` is how many adaptive-music players the bus can run at once (`AdaptiveMusicPlayer`, created up front and
+`MusicVoices` is how many adaptive-music players the bus can run at once (`MusicPlayer`, created up front and
 idle until used); −1, the default, means 2 on the bus named Music and 0 elsewhere. The server
 loads `AudioOptions.BusLayoutPath` (default `Assets/Settings/AudioBusLayout.mfres`) and falls back to the default
 on a missing or invalid file. `GetBusLayout()` snapshots the live state, `SaveBusLayout()` writes it through
 `ResourceSaver` (regular `.mfres` with a `res_` UID), `ApplyBusLayout()` swaps a new graph in at runtime (all voices
-stop without `Finished`; the old graph is disposed when the audio thread reports it retired). M10 can store the
+stop; the old graph is disposed when the audio thread reports it retired). M10 can store the
 same resource inline in `project.mfproj` instead of the file.
 
 - Each bus is a SoundFlow `Mixer` nested in its send's mixer, with its effects (`AudioEffect` resources create the
@@ -121,7 +121,7 @@ same resource inline in `project.mfproj` instead of the file.
 - **Solo:** when any bus is soloed, only soloed buses, their sub-buses, and the buses they send through are
   heard; a bus that only passes a soloed sub-bus through has its *own* voices silenced (`DirectAudible`).
 - `AudioBus.VolumeDb` / `UserVolume` / `Mute` / `Solo` setters mark the buses dirty; gains are recomputed and sent in
-  the next `Process` (one `SetBusGain` command per bus, no allocation). A node naming an unknown bus plays on Master.
+  the next `Process` (one `SetBusGain` command per bus, no allocation). A sound naming an unknown bus plays on Master.
 - **Player volume:** `AudioBus.UserVolume` (a slider position, 0..1, default 1; clamped, NaN = 1) is a second gain stage
   on top of the designer's fader: `gain = DbToLinear(VolumeDb) · UserVolume²`. The squared curve is perceptual (50 % ≈
   −12 dB) and 0 is silent; stages multiply down the bus tree like the faders. `GetBusLayout()` does not include it, so
@@ -130,22 +130,20 @@ same resource inline in `project.mfproj` instead of the file.
   [project and GameHost](../engine/project-and-gamehost.md#user-settings). Godot stores one linear volume per bus
   (`AudioServer.set_bus_volume_linear`); the separate stage is a deviation that keeps the designer's mix.
 
-## Nodes
+<a id="nodes"></a>
 
-| Node | Base | Positional | Properties (besides the shared ones) |
-|---|---|---|---|
-| `AudioPlayer` | `Node` | no | — |
-| `AudioPlayer2D` | `Node2D` | 2D | `MaxDistance` (2000), `Attenuation` exponent (1), `PanningStrength` (1) |
-| `AudioPlayer3D` | `Node3D` | 3D | `AttenuationModel` (Inverse), `UnitSize` (10), `MaxDistance` (0 = none), `RolloffFactor` (1), `CustomAttenuationCurve`, `LowPassAtMaxDistance` (0 = off), `PanningStrength` (1), `DopplerTracking` (off) |
-| `AudioListener3D` | `Node3D` | — | `Current`; `MakeCurrent()`, `ClearCurrent()`, `IsCurrent` |
+## Emitters
 
-Shared player properties: `Stream`, `Bus` (Master), `VolumeDb`, `PitchScale` (resampling: pitch and speed together),
-`Autoplay`, `Loop` (or the stream's), `MaxPolyphony` (1), `Priority` (0), runtime `StreamPaused`. Methods:
-`Play(fromSeconds)`, `Stop()`, `Seek()`, `GetPlaybackPosition()`, `Playing`. Signal: `Finished` — when a voice plays
-to its end (not on `Stop`, stealing, layout changes, a streamed file failing to decode, or for loops). Players stop when they leave the tree and
-preload their stream when they enter it.
+| Component | Place | Settings of its own |
+|---|---|---|
+| `AudioEmitter` | none | `From` |
+| `AudioEmitter2D` | `LocalTransform2D` | `MaxDistance` (2000), `Attenuation` exponent (1), `PanningStrength` (1) |
+| `AudioEmitter3D` | `LocalTransform` | `AttenuationModel` (Inverse), `UnitSize` (10), `MaxDistance` (0 = none), `RolloffFactor` (1), `LowPassAtMaxDistance` (0 = off), `PanningStrength` (1), `DopplerTracking` (off) |
 
-### Emitters as entities
+All have `Stream`, `Bus` (Master), `VolumeDb`, `PitchScale` (resampling: pitch and speed together), `Playing`, `Loop` (or the
+stream's), `Paused`, `PlaysWhilePaused` and `Priority` (0).
+
+<a id="emitters-as-entities"></a>
 
 An entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) sounds with an `AudioEmitter3D` and a `LocalTransform`, or their `…2D` twins
 ([ADR 0338](../../memory/decisions/0338-audio-emitters-and-countdowns.md)):
@@ -158,17 +156,17 @@ world.Get<AudioEmitter3D>(bell).Play();            // from the start, also while
 world.Get<AudioEmitter3D>(bell).Playing = false;   // stops
 ```
 
-- **Settings and defaults** are the player nodes', and both go through the same maths (`VoiceSpace`). `CustomAttenuationCurve` is only on the
-  node. An emitter plays one sound at a time; for sounds that overlap there is `PlayOneShot`.
-- **`Playing`** starts and stops the sound, and is true from the constructor on. The server clears it when the sound has ended or lost its voice,
-  which takes the place of `Finished`.
+- **An emitter plays one sound at a time.** For sounds that overlap there is `PlayOneShot`.
+- **`Playing`** starts and stops the sound, and is true from the constructor on. The server clears it when the sound has ended or lost its voice.
 - **The `AudioServer`** goes through the emitters once a frame, so there is no system to add. Emitters that are silent cost a look at their row.
 - The sound stops with its entity. A copy of one that plays starts its own. Emitters hold while the tree is paused, except those with
   `PlaysWhilePaused` (the sounds of a pause menu; `MusicPlayer` has it too).
-- **A sound from nowhere**, such as wind, a voice-over or a menu's click, is an `AudioEmitter`. It needs no place and is heard equally on both sides, as an `AudioPlayer` is:
+- **A sound from nowhere**, such as wind, a voice-over or a menu's click, is an `AudioEmitter`. It needs no place and is heard equally on both sides:
   `world.Spawn(new AudioEmitter(wind) { Bus = "Ambience", Loop = true })`.
 
-### The listener as an entity
+<a id="the-listener-as-an-entity"></a>
+
+### The listener
 
 An `AudioListener` beside a `LocalTransform` is where 3D sound is heard, such as the head of a character that a camera looks at from behind:
 
@@ -176,7 +174,7 @@ An `AudioListener` beside a `LocalTransform` is where 3D sound is heard, such as
 world.Spawn(LocalTransform.Identity, default(GlobalTransform), new Parent(head), new AudioListener());
 ```
 
-The enabled one with the highest `Priority` is used. A current `AudioListener3D` node comes before it, and without either it is the camera, which also is an
+The enabled one with the highest `Priority` is used. Without one it is the camera, which also is an
 entity in a [game of systems](../rendering/camera-and-environment-of-entities.md).
 
 ## Streams and resources
@@ -215,7 +213,7 @@ generation is its own (skipping leftovers of the previous sound). A voice that r
 an underrun; it ends when the producer has finished its generation and the ring is empty. The generation record
 (active generation, its start and channels, and where the previous one closed) is published under a sequence lock,
 and a consumer reads at most up to its own generation's end, never into the next sound's samples. A file that fails
-to open or decode ends its voice as an error (`VoiceFailed`: counted in `StreamErrors`, no `Finished`); any
+to open or decode ends its voice as an error (`VoiceFailed`: counted in `StreamErrors`); any
 exception on the streaming thread only affects that voice. Seeking a streamed voice sends `RestartStream`, which the
 audio thread ignores once the voice has ended, so a seek racing the natural end cannot resurrect it. Released
 voices close their file two frames later (after the stop fade).
@@ -226,15 +224,15 @@ voices close their file two frames later (after the stop fade).
   bus mixer, reading a retargetable `VoiceSource` (an `ISoundDataProvider` that reports a "live" length of 0, so
   SoundFlow never ends or disables it), followed by `SpatialSmoother`. Idle voices are disabled and cost nothing.
 - **Allocation** (game thread): a free voice of the bus, preferring the one released longest ago (its fade has
-  finished). **Node polyphony:** playing a node at `MaxPolyphony` restarts its oldest voice. **Stealing** when the
+  finished). **Stealing** when the
   pool is full: lowest priority first, then the quietest (current gain), then the oldest; a voice with a higher
   priority than the new sound is never stolen — the new sound is dropped instead (`Stats.Rejected`).
 - **Stop** fades out over ~3 ms (no click); a voice stopped before it rendered anything goes silent at once.
   Starting a sound snaps to its level (no fade-in blunting the attack). A sound started while its owner may not run
   (tree paused) starts paused in the same command.
-- `AudioServer.PlayOneShot(stream, bus, volumeDb, pitchScale, position, priority, processMode)` plays without a
-  node; with a position it uses inverse attenuation (unit size 1) and full panning.
-- **Pitch randomness:** every voice start (players and `PlayOneShot`) multiplies the voice's pitch by
+- `AudioServer.PlayOneShot(stream, bus, volumeDb, pitchScale, position, priority, processMode)` plays without an
+  entity; with a position it uses inverse attenuation (unit size 1) and full panning.
+- **Pitch randomness:** every voice start (emitters and `PlayOneShot`) multiplies the voice's pitch by
   `1 + stream.PitchRandomness × (2u − 1)` for a uniform `u` in [0, 1) — Godot's randomizer pitch, so a recorded
   footstep or impact played often does not sound repeated. The variation is kept for the voice's life:
   each frame's pitch (`PitchScale` × doppler) is multiplied by it and clamped to 0.01–16. The random source is a
@@ -246,7 +244,7 @@ The engine has no oscillators for game sounds (ADR 0304, which removed the ZzFX 
 CC0 packs such as Kenney's, Freesound filtered to CC0, or the Sonniss GDC bundle in a game's own repo — and play them
 as `AudioStream`s. `PitchRandomness` on the stream keeps a sound played often from repeating. A scene or resource
 that still names the removed `ZzfxStream` loads: the resource table keeps it as a `MissingResource` with a warning, and
-the member that referenced it is left empty, so the player is silent until it points at a recording.
+the member that referenced it is left empty, so the emitter is silent until it points at a recording.
 
 - **`GranularSound : AudioStream`** — wind, fire and other textures, cut from recordings while they play and moved by the game's
   parameters: [Granular sounds](granular.md).
@@ -262,7 +260,7 @@ the member that referenced it is left empty, so the player is silent until it po
 - **`AudioStream.DecodedSamples`** — the interleaved samples of a memory-loaded stream, for tools that mix sounds
   themselves (the editor's song engine). **`AssetDatabase.WriteMeta`** writes a `.mfmeta` (the song render's loop points).
 - **`WavWriter`** — writes interleaved floats as 16-bit PCM (× 32768, saturating, the decoder's inverse) or 32-bit float.
-- **Tests:** `ZzfxRemovalTests` loads a scene that names `ZzfxStream` and checks no engine, Demo or test file names ZzFX.
+- **Tests:** `ZzfxRemovalTests` upgrades a scene that names `ZzfxStream` and checks no engine, Demo or test file names ZzFX.
 
 ### Placeholder sounds (`mfe sfx`)
 
@@ -285,8 +283,7 @@ seed also detunes by up to ±6 % so another seed is another take. Game code stil
 
 ## Spatialization
 
-Every frame `AudioServer.Process` resolves the listener — the current `AudioListener3D`, else an entity with an `AudioListener`, else the viewport's active
-`Camera3D`, else the origin (the 2D listener is the active `Camera2D`) — then, for each positional voice:
+Every frame `AudioServer.Process` resolves the listener — the entity with an `AudioListener`, else the camera, else the origin (in 2D it is the middle of the view) — then, for each positional voice:
 
 ```
 rel      = emitter.GlobalPosition − listener.Origin
@@ -307,10 +304,9 @@ pitch    = PitchScale · doppler(listener/emitter velocities)                   
 | `Logarithmic` | `1 − ln(d/U) / ln(M/U)` |
 | `Linear` | `1 − R·(d − U)/(M − U)` |
 | `Exponential` | `(d/U)^−R` |
-| `Custom` | `CustomAttenuationCurve` sampled evenly over `[0, M]` |
 
-Range-based models use `M = 100·U` when no max distance is set. `AudioPlayer2D` follows Godot's
-`_update_panning` (no `AudioListener2D`): the listener is the centre of the root viewport's view
+Range-based models use `M = 100·U` when no max distance is set. `AudioEmitter2D` follows Godot's
+`_update_panning`: the listener is the centre of the root viewport's view
 (`CanvasTransform⁻¹ · visible size / 2`), gain `(1 − d/MaxDistance)^Attenuation` (silent beyond it), pan = the screen
 x offset over the visible width, clamped to ±1, × `PanningStrength` × `AudioServer.PanningStrength2D` (Godot's
 `audio/general/2d_panning_strength`, 0.5) × 0.5 + 0.5, then **linear** gains left = 1 − pan, right = pan (0.5 each in
@@ -330,11 +326,10 @@ the centre, as in Godot; until 2026-10-06 it was equal-power around the camera p
 
 ## Pause and process mode
 
-Each frame a voice runs when its owner `CanProcess()` (the node's resolved `ProcessMode` against
-`SceneTree.Paused`) and is not `StreamPaused`; transitions send pause/resume commands (SoundFlow `Pause`/`Play` on
-the audio thread), so a voice resumes exactly where it stopped. `Pausable` voices hold while the tree is paused,
-`Always` voices keep playing (menu sounds), `WhenPaused` play only while paused, `Disabled` never. One-shots carry
-their own `ProcessMode` (default `Pausable`).
+An emitter holds while `SceneTree.Paused`, unless it `PlaysWhilePaused` (menu sounds), and while it is `Paused` itself.
+Transitions send pause/resume commands (SoundFlow `Pause`/`Play` on the audio thread), so a voice resumes exactly where
+it stopped. A one-shot has a `ProcessMode`: `Pausable` (the default) holds while the tree is paused, `Always` keeps
+playing, `WhenPaused` plays only then and `Disabled` never.
 
 ## Adaptive music
 
@@ -344,26 +339,26 @@ Games play music authored in the editor's song editor as sections, layers, param
 - **Author and bake.** A song with an `adaptive` block ([Editor → Song tab](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#song-tab-music-editor)) bakes
   (Ctrl+B, or `just bake-song <path.mfsong>`) to `Assets/Music/<Song>.mfmusic` and `<Song>.stems/*.ogg`: one stem per
   layer per section, tails, stingers. Section bodies stream; tails, stingers and transition segments are memory-loaded.
-- **Play.** An `AdaptiveMusicPlayer` node (`Music` = the `.mfmusic` by its `mus_` UID, `Bus` "Music", `Autoplay`,
-  `StartSection`, `ScheduleAhead`) wraps an `AdaptiveMusicInstance`; game code calls it:
+- **Play.** An entity with a `MusicPlayer` (`Music` = the `.mfmusic` by its `mus_` UID, `Bus` "Music", `Playing`,
+  `StartSection`, `ScheduleAhead`) has an `AdaptiveMusicInstance`, which systems reach through the resource `MusicPlayers`
+  ([Music as an entity](adaptive-music.md#music-as-an-entity)):
 
   ```csharp
-  var music = GetNode<AdaptiveMusicPlayer>("Music");
+  var music = players.Value.Of(theme)!;       // a ResMut<MusicPlayers> and the entity
   music.SetParameter("intensity", 0.8f);      // continuous parameters seek at their speed
   music.SetParameter("area", "Combat");        // a labeled parameter by its label: the rule moves on the next bar
   music.TriggerStinger("hit");                 // on its quantum, its pickup first
   music.GoToSection("boss", MusicQuantize.Bar);
-  music.Bar += bar => { /* 1-based within the section */ };
   ```
 
   `CurrentSection`, `PendingTransition`, `PendingSeconds` and `GetPosition()` (section, bar, beat, seconds; for visual
   sync) say where the music is; `SectionStarted`, `Beat`, `Bar`, `Marker`, `TransitionScheduled` and `Finished` are
-  signals. The game thread decides (the shared `MusicDirector`), the audio thread's `MusicVoice` executes on the exact
+  `MusicEvent`s. The game thread decides (the shared `MusicDirector`), the audio thread's `MusicVoice` executes on the exact
   sample; see [Threading](adaptive-music.md#threading).
-- **Voices.** Each player needs a music voice on its bus (`AudioBusInfo.MusicVoices`, 2 on Music by default; see
+- **Voices.** Each `MusicPlayer` needs a music voice on its bus (`AudioBusInfo.MusicVoices`, 2 on Music by default; see
   [Buses](#buses)).
 - **Tweak a running game.** The dev overlay's Music panel drives every playing instance (parameters, stingers, Next);
-  the editor's Adaptive tab can target a game's player over the editor link (protocol 6), and a bake while the game
+  the editor's Adaptive tab can target a game's player over the editor link (protocol 8), and a bake while the game
   runs reloads the music at its next pass ([Adaptive music, As built: A6](adaptive-music.md#as-built-a6)).
 - **Demo:** the Music tab ([Demo](../tools/demo.md)) plays `Assets/Music/adaptive_theme.mfmusic` with an intensity slider, an
   area select and a stinger.
@@ -386,9 +381,9 @@ Games play music authored in the editor's song editor as sections, layers, param
   enqueue + drain ≈ 0.25 µs; spatial math for 32 emitters ≈ 0.25 µs; `AudioServer` frame for 32 moving positional
   voices ≈ 2.2 µs; mixing a 10 ms block of 32 voices ≈ 59 µs (≈0.6 % of one core); one adaptive-music instance's
   frame ≈ 0.4 µs and a 10 ms block of 16 music lanes ≈ 42 µs. All 0 B.
-- `AudioEmitterTests` holds the same for entities whose sounds start, move and end.
+- `AudioEmitterTests` holds the same for 500 emitters whose sounds start, move and end.
 - Adaptive music has its own gate (`AdaptiveMusicAllocationTests`: transitions, stingers, misses, pause), and the
-  `showcase` scene plays an `AdaptiveMusicPlayer` too.
+  `showcase` scene plays adaptive music too.
 
 ## Known issues
 
@@ -405,7 +400,7 @@ Games play music authored in the editor's song editor as sections, layers, param
 - SoundFlow 1.4.1 reports the miniaudio backend through an enum that is off by one; the engine names backends by
   native value.
 - Editor integration: previews are in [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews)
-  (edit mode is silent: audio nodes ignore `Play`/`Autoplay` and the listener while `SceneTree.EditMode`); range
+  (edit mode is silent: nothing plays while `SceneTree.EditMode`); range
   handles are still open.
 
 ## Related docs

@@ -18,7 +18,6 @@ flowchart LR
     P -->|"bone poses (typed calls)"| S
     P -->|"values: PropertyBinding (typed, no boxing)"| V[Node properties]
     P -->|"method keys: generated invokers"| V
-    P -->|"audio keys"| U["AudioPlayer / 2D / 3D"]
     P -->|"AnimationEvent / Finished / Changed"| G[Game code, also headless]
     P -->|"root motion per update"| B["CharacterBody3D.ApplyRootMotion → MoveAndSlide"]
     S --> A[BoneAttachment3D children]
@@ -99,7 +98,7 @@ editor's snap, 1/30 s) and `Tracks`. Every track has `Path` (from the player's `
 | `ValueTrack` | any animatable `[Export]` property: `Property` = `"Energy"`, `"Position"`, `"Position:y"`, `"Modulate:a"` | `Components` floats per key; `Update` `Continuous` or `Discrete` (only the key's value, as the playhead reaches it) |
 | `BezierTrack` | one float property (or component) | `Values` + per-key `InHandles`/`OutHandles` (time, value offsets): the cubic Bézier through the keys, solved for time |
 | `MethodTrack` | a node's `[AnimationMethod]` methods | `Methods` (a name per key) + `Arguments` (a JSON array per key, `[]`, `[2, "open"]`) |
-| `AudioTrack` | an `AudioPlayer`, `AudioPlayer2D` or `AudioPlayer3D` | `Streams` + `StartOffsets` (seconds into the stream) |
+| `AudioTrack` | an entity with an `AudioEmitter`, `AudioEmitter2D` or `AudioEmitter3D`: only an [`Animator`](entities.md) plays it | `Streams` + `StartOffsets` (seconds into the stream) |
 | `EventTrack` | — | `Names`: raised as `AnimationEvent(animation, name)` |
 
 The transform and value tracks are `InterpolatedTrack`s: `Interpolation` `Nearest`, `Linear` (rotations slerp, shortest

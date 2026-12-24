@@ -324,20 +324,6 @@ public sealed class ValueTrackTests
         Assert.Equal(["Open"], rig.Lamp.Calls); // unknown method and wrong argument count skipped
     }
 
-    [Fact]
-    public void AudioKeysPlayTheirStreamOnTheTarget()
-    {
-        var rig = new Rig();
-        var speaker = new AudioPlayer3D { Name = "Speaker" };
-        rig.Scene.AddChild(speaker);
-        var chime = new AudioStream();
-        rig.Add("chime", 1f, AnimationLoopMode.None,
-            new AudioTrack { Path = "Speaker", Times = [0.5f], Streams = [chime], StartOffsets = [0.1f] });
-        rig.Player.Play("chime");
-        rig.Player.Advance(0.6);
-        Assert.Same(chime, speaker.Stream);
-    }
-
     // ── Player ──
 
     [Fact]

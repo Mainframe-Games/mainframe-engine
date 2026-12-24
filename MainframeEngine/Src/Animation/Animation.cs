@@ -590,7 +590,7 @@ public sealed class MethodTrack : AnimationTrack
 }
 
 /// <summary>
-/// Plays sounds on the <see cref="AudioPlayer"/>, <see cref="AudioPlayer2D"/> or <see cref="AudioPlayer3D"/> at
+/// Plays sounds on the <see cref="Ecs.AudioEmitter"/>, <see cref="Ecs.AudioEmitter2D"/> or <see cref="Ecs.AudioEmitter3D"/> at
 /// <see cref="AnimationTrack.Path"/> (G1.4): at each key it sets the stream and plays from the key's start offset.
 /// </summary>
 public sealed class AudioTrack : AnimationTrack

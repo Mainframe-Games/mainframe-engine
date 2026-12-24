@@ -1,8 +1,8 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Where 3D sound is heard from, looking down the <c>-Z</c> of its <see cref="LocalTransform"/>: what <see cref="AudioListener3D"/> is for a node
-/// (docs/audio/audio.md#the-listener-as-an-entity). Without one, or one of a node, it is the camera.
+/// Where 3D sound is heard from, looking down the <c>-Z</c> of its <see cref="LocalTransform"/>
+/// (docs/audio/audio.md#the-listener-as-an-entity). Without one it is the camera.
 /// </summary>
 [Component]
 public struct AudioListener()
