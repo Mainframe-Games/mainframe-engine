@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 
 namespace MainframeEngine.Tests.Physics;
 
@@ -65,7 +66,7 @@ public sealed class CompoundShape2DTests : IDisposable
         var body = new StaticBody2D { Name = "Body" };
         body.AddChild(new CollisionShape2D { Name = "A", Shape = new RectangleShape2D { Size = new Vector2(20) } });
         body.AddChild(new CollisionShape2D { Name = "B", Shape = new RectangleShape2D { Size = new Vector2(20) }, Position = new Vector2(500, 0), Scale = new Vector2(2f) });
-        var scene = NodeSceneConverter.Convert(body, out var problems)!;
+        var scene = NodeTwins.Convert(body, out var problems)!;
         Assert.Empty(problems);
         EntityScene.Parse(scene.ToJson(), "Body").Spawn(World);
         _h.Run(1);

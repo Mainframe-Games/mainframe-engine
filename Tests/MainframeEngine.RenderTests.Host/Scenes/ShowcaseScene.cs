@@ -1,9 +1,12 @@
 using System.Numerics;
-using MainframeEngine.Audio;
 using MainframeEngine.Audio.Music;
+using MainframeEngine.Audio;
+using MainframeEngine.Ecs;
 using MainframeEngine.Localization;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// Mirrors the showcase fixture's per-frame work — Spine, shadows, sky, grid, the RmlUi HUD (data bindings dirtied every frame)
@@ -14,8 +17,9 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 /// </summary>
 public sealed class ShowcaseScene(HostOptions host) : SpineScene(host)
 {
-    private AudioPlayer3D? _orbiting;
-    private AdaptiveMusicPlayer? _music;
+    private AudioPlayer3D _orbiting = null!;
+    private AdaptiveMusicPlayer _music = null!;
+    private UiLayer _hud = null!;
     private string? _musicFolder;
 
     protected override void LoadScene()
@@ -45,9 +49,10 @@ public sealed class ShowcaseScene(HostOptions host) : SpineScene(host)
             .Bind("x", this, static s => s.Camera.GlobalPosition.X)
             .Bind("y", this, static s => s.Camera.GlobalPosition.Y)
             .Bind("z", this, static s => s.Camera.GlobalPosition.Z));
-        // G10: the Profiler section only with --profile (expanded, it records: the second allocation gate).
+        // G10: the Profiler section only with --profile (expanded, it records: the second allocation gate). Entities writes the
+        // values of components as text while it is open, as nothing else does.
         foreach (var panel in overlay.Panels)
-            panel.Expanded = panel.Id != "profiler" || Host.Profile;
+            panel.Expanded = panel.Id switch { "profiler" => Host.Profile, "entities" => false, _ => true };
     }
 
     /// <summary>
@@ -60,7 +65,7 @@ public sealed class ShowcaseScene(HostOptions host) : SpineScene(host)
         AddAudio(scene);
         AddAdaptiveMusic(scene);
         AddPhysics(scene);
-        scene.AddChild(UiHudScene.CreateHudLayer());
+        scene.AddChild(_hud = UiHudScene.CreateHudLayer(this));
     }
 
     private void AddAudio(Node scene)
@@ -189,19 +194,18 @@ public sealed class ShowcaseScene(HostOptions host) : SpineScene(host)
     protected override void UpdateScene(in GameTime gameTime)
     {
         base.UpdateScene(gameTime);
-        if (_orbiting is not null)
-        {
-            var angle = gameTime.FrameCount * 0.02f;
-            _orbiting.Position = new Vector3(MathF.Cos(angle) * 6f, 1f, MathF.Sin(angle) * 6f);
-        }
+        UiHudScene.UpdateHud(World, Shown[_hud.Children[0]], gameTime.FrameCount);
+        var angle = gameTime.FrameCount * 0.02f;
+        _orbiting.Position = new Vector3(MathF.Cos(angle) * 6f, 1f, MathF.Sin(angle) * 6f);
 
-        if (_music is not null)
+        var music = World.Resource<MusicPlayers>().Of(Shown[_music]);
+        if (music is not null)
         {
             // Parameter sweeps every frame and a transition every 40 frames, each way (the way back fires the stinger), so
             // the warm-up has been through both before the gate measures.
-            _music.SetParameter("intensity", 0.5f + 0.5f * MathF.Sin(gameTime.FrameCount * 0.03f));
+            music.SetParameter("intensity", 0.5f + 0.5f * MathF.Sin(gameTime.FrameCount * 0.03f));
             if (gameTime.FrameCount % 40 == 0)
-                _music.SetParameter("area", gameTime.FrameCount / 40 % 2 == 0 ? "Calm" : "Combat");
+                music.SetParameter("area", gameTime.FrameCount / 40 % 2 == 0 ? "Calm" : "Combat");
         }
 
         // Self-check (before the measured window): both voices really play, so the gate measures live audio.
@@ -210,11 +214,11 @@ public sealed class ShowcaseScene(HostOptions host) : SpineScene(host)
             var audio = Servers.Get<AudioServer>();
             if (audio is null)
                 Fail("No AudioServer registered.");
-            else if (audio.Stats.ActiveVoices < 2 || _orbiting?.Playing != true)
+            else if (audio.Stats.ActiveVoices < 2 || !Shown.Get<AudioEmitter3D>(_orbiting).Playing)
                 Fail($"Expected the ambience and the orbiter to play; {audio.Stats.ActiveVoices} active voices.");
             else if (audio.Stats.StreamErrors > 0 || audio.Stats.Faulted)
                 Fail("Audio stream errors or a mixer fault.");
-            else if (_music is not { Playing: true, CurrentSection: not null })
+            else if (music is not { CurrentSection: not null } || !Shown.Get<MusicPlayer>(_music).Playing)
                 Fail("Expected the adaptive music to play.");
         }
     }

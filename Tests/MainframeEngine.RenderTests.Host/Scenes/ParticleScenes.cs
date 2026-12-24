@@ -1,7 +1,8 @@
 using System.Numerics;
-using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 using Color = System.Drawing.Color;
 
@@ -123,7 +124,7 @@ public static class ParticleFx
         Preprocess = 4f,
         UseFixedSeed = true,
         Seed = seed,
-        DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
         MaterialOverride = new StandardMaterial3D
         {
             ShadingMode = ShadingMode.BlinnPhong,
@@ -167,7 +168,7 @@ public static class ParticleFx
         Preprocess = 1f,
         UseFixedSeed = true,
         Seed = seed,
-        DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
         VisibilityAabb = new Aabb(-extents - new Vector3(1f, 9f, 1f), extents + Vector3.One),
         DrawPass1 = new QuadMesh { Size = new Vector2(0.015f, 0.4f) },
         MaterialOverride = new StandardMaterial3D
@@ -195,8 +196,7 @@ public static class ParticleFx
 /// <summary>
 /// A campfire at night (ADR 0206): additive HDR flames and embers that glow, and lit, blended smoke sorted back to front,
 /// over two logs on dark ground lit by the fire's orange omni light, with the glow post on and a light distance fog.
-/// <c>--count 1</c> turns the glow off (the bloom check); <c>--count 2</c> runs the depth prepass and TAA;
-/// <c>--count 3</c> has the fire's particles on entities (#370).
+/// <c>--count 1</c> turns the glow off (the bloom check); <c>--count 2</c> runs the depth prepass and TAA.
 /// </summary>
 public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(host)
 {
@@ -238,18 +238,9 @@ public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(hos
         scene.AddChild(fire);
         var smoke = ParticleFx.Smoke(sprite);
         smoke.Position = new Vector3(0f, 0.65f, 0f);
-        foreach (var emitter in (GpuParticles3D[])[ParticleFx.Flames(sprite), ParticleFx.Embers(), smoke])
-        {
-            if (Host.Count != 3)
-            {
-                fire.AddChild(emitter);
-                continue;
-            }
-
-            Tree.World.Spawn(new LocalTransform(fire.Position + emitter.Position),
-                new ParticleEmitter3D(ResourceHandle.Of(ParticleEffect3D.From(emitter))) { Seed = emitter.Seed });
-            emitter.Free();
-        }
+        fire.AddChild(ParticleFx.Flames(sprite));
+        fire.AddChild(ParticleFx.Embers());
+        fire.AddChild(smoke);
 
         scene.AddChild(new WorldEnvironment
         {
@@ -267,7 +258,7 @@ public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(hos
             },
         });
         Renderer.SetClearColor(0.015f, 0.02f, 0.04f);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -301,7 +292,7 @@ public sealed class ParticleSortedSmokeScene(HostOptions host) : RenderTestGame(
             UseFixedSeed = true,
             Seed = 21,
             Position = new Vector3(0f, 0.6f, 0f),
-            DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+            DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
             DrawPass1 = new QuadMesh { Size = new Vector2(0.35f, 0.35f) },
             MaterialOverride = new StandardMaterial3D
             {
@@ -331,7 +322,7 @@ public sealed class ParticleSortedSmokeScene(HostOptions host) : RenderTestGame(
             },
         });
         Renderer.SetClearColor(0.03f, 0.03f, 0.04f);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

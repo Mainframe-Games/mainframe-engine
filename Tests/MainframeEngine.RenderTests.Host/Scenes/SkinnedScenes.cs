@@ -1,7 +1,10 @@
 
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// ADR 0207: the imported skinned character (<c>Tests/Assets/Models/Character</c>) posed and shadowed. Left: <c>swing</c> at
@@ -17,11 +20,13 @@ public sealed class SkinnedScene(HostOptions host) : ShadowSceneBase(host)
     private const uint PickFrame = 4, CheckFrame = 14;
 
     private Node3D _swinger = null!;
+    private Node3D _runner = null!;
     private MeshInstance3D _swingerBody = null!;
+    private BoneAttachment3D _hand = null!;
     private OmniLight3D _torch = null!;
     private Task<PickResult>? _pick;
     private bool _checked;
-    private int _minSkinned = int.MaxValue;
+    private int _skinned;
 
     protected override void Build(Node3D scene)
     {
@@ -37,8 +42,7 @@ public sealed class SkinnedScene(HostOptions host) : ShadowSceneBase(host)
         });
         scene.AddChild(Sun(new Vector3(0.55f, -0.7f, -0.45f), 0.8f));
 
-        var model = ResourceLoader.Load<PackedScene>(CharacterPath);
-        _swinger = model.Instantiate<Node3D>();
+        _swinger = (Node3D)NodeScene.Load(CharacterPath);
         _swinger.Name = "Swinger";
         _swinger.Position = new Vector3(-0.75f, 0, 0);
         _swinger.RotationDegrees = new Vector3(0, 25, 0);
@@ -47,8 +51,8 @@ public sealed class SkinnedScene(HostOptions host) : ShadowSceneBase(host)
         _swingerBody.MaterialOverlay = new OutlineMaterial3D { Color = System.Drawing.Color.White, Width = 3f };
 
         var skeleton = _swinger.GetNode<Skeleton3D>("Armature");
-        var hand = new BoneAttachment3D { Name = "HandSlot", BoneName = "Hand.R" };
-        hand.AddChild(new MeshInstance3D
+        _hand = new BoneAttachment3D { Name = "HandSlot", BoneName = "Hand.R" };
+        _hand.AddChild(new MeshInstance3D
         {
             Name = "Hammer",
             Position = new Vector3(-0.08f, 0, 0.12f),
@@ -64,50 +68,51 @@ public sealed class SkinnedScene(HostOptions host) : ShadowSceneBase(host)
             Range = 3.2f,
             CastsShadows = true,
         };
-        hand.AddChild(_torch);
-        skeleton.AddChild(hand);
+        _hand.AddChild(_torch);
+        skeleton.AddChild(_hand);
 
-        var runner = model.Instantiate<Node3D>();
-        runner.Name = "Runner";
-        runner.Position = new Vector3(0.95f, 0, 0.1f);
-        runner.RotationDegrees = new Vector3(0, -35, 0);
-        scene.AddChild(runner);
-        model.Release();
-
-        Pose(_swinger, "swing", 0.3);
-        Pose(runner, "run", 0.15);
+        _runner = (Node3D)NodeScene.Load(CharacterPath);
+        _runner.Name = "Runner";
+        _runner.Position = new Vector3(0.95f, 0, 0.1f);
+        _runner.RotationDegrees = new Vector3(0, -35, 0);
+        scene.AddChild(_runner);
     }
 
-    private static void Pose(Node3D character, string clip, double time)
+    protected override void LoadScene()
     {
-        var player = character.GetNode<AnimationPlayer>("AnimationPlayer");
-        player.CallbackModeProcess = AnimationCallbackMode.Manual;
-        player.Play(clip);
-        player.Seek(time, update: true);
+        base.LoadScene();
+        Pose(_swinger, "swing", 0.3);
+        Pose(_runner, "run", 0.15);
+    }
+
+    private void Pose(Node3D character, string clip, double time)
+    {
+        ref var animator = ref Shown.Get<Animator>(character.GetNode<AnimationPlayer>("AnimationPlayer"));
+        animator.Play(clip);
+        animator.Seek(time);
+        animator.Paused = true;
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
         if (Servers.Render is not { } render)
             return;
-        if (gameTime.FrameCount > 2)
-            _minSkinned = Math.Min(_minSkinned, render.SkinnedInstances);
+        _skinned = Math.Max(_skinned, render.SkinnedInstances); // a pose that stays is skinned once
 
-        var skeleton = _swinger.GetNode<Skeleton3D>("Armature");
-        var handWorld = (skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(skeleton.FindBone("Hand.R"))).Origin;
+        var handWorld = Shown.PlaceOf(_hand).Origin;
         if (gameTime.FrameCount == PickFrame && Project(handWorld) is { } pixel)
             _pick = render.PickAsync((int)pixel.X, (int)pixel.Y);
 
         if (gameTime.FrameCount != CheckFrame)
             return;
         _checked = true;
-        if (_minSkinned != 2)
-            Fail($"expected 2 skinned instances every frame, saw {_minSkinned}");
+        if (_skinned != 2)
+            Fail($"expected 2 skinned instances, saw {_skinned}");
         if (_pick is not { IsCompletedSuccessfully: true } pick)
             Fail("the pick at the raised hand did not complete");
-        else if (!ReferenceEquals(pick.Result.Node, _swingerBody))
-            Fail($"the raised hand picked {pick.Result.Node?.Name ?? "nothing"}, not the skinned body");
-        var torch = _torch.GlobalPosition;
+        else if (pick.Result.Entity != Shown[_swingerBody])
+            Fail($"the raised hand picked {pick.Result.Entity}, not the skinned body");
+        var torch = Shown.PlaceOf(_torch).Origin;
         if (Vector3.Distance(torch, handWorld) > 0.25f)
             Fail($"the torch is at {torch}, not on the hand bone at {handWorld}");
         if (handWorld.Y < 1.8f)
@@ -139,7 +144,9 @@ public sealed class SkinnedScene(HostOptions host) : ShadowSceneBase(host)
 /// </summary>
 public sealed class SkinnedCrowdScene(HostOptions host) : ShadowSceneBase(host)
 {
+    private static readonly StringName[] s_clips = ["run", "walk", "idle", "craft"];
     private readonly List<AnimationPlayer> _players = [];
+    private readonly List<Entity> _crew = [];
     private int Count => Host.Count > 0 ? Host.Count : 12;
 
     protected override void Build(Node3D scene)
@@ -148,24 +155,29 @@ public sealed class SkinnedCrowdScene(HostOptions host) : ShadowSceneBase(host)
         Camera.LookAt(new Vector3(0, 0.9f, 0));
         scene.AddChild(new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(20, 20) }, MaterialOverride = Plain(190, 195, 185) });
         scene.AddChild(Sun(new Vector3(0.4f, -0.8f, -0.45f), 0.85f));
-        var model = ResourceLoader.Load<PackedScene>(SkinnedScene.CharacterPath);
-        string[] clips = ["run", "walk", "idle", "craft"];
         var perRow = (Count + 1) / 2;
         for (var i = 0; i < Count; i++)
         {
-            var character = model.Instantiate<Node3D>();
+            var character = (Node3D)NodeScene.Load(SkinnedScene.CharacterPath);
             character.Name = $"Crew{i}";
             var row = i / perRow;
             var column = i % perRow;
             character.Position = new Vector3((column - (perRow - 1) / 2f) * 1.1f, 0, -row * 1.6f);
             scene.AddChild(character);
-            var player = character.GetNode<AnimationPlayer>("AnimationPlayer");
-            player.Play(clips[i % clips.Length]);
-            player.Seek(i * 0.13, update: true);
-            _players.Add(player);
+            _players.Add(character.GetNode<AnimationPlayer>("AnimationPlayer"));
         }
+    }
 
-        model.Release();
+    protected override void LoadScene()
+    {
+        base.LoadScene();
+        for (var i = 0; i < _players.Count; i++)
+        {
+            _crew.Add(Shown[_players[i]]);
+            ref var animator = ref World.Get<Animator>(_crew[i]);
+            animator.Play(s_clips[i % s_clips.Length]);
+            animator.Seek(i * 0.13);
+        }
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -173,11 +185,12 @@ public sealed class SkinnedCrowdScene(HostOptions host) : ShadowSceneBase(host)
         // Every second, the runners and walkers trade clips with a 0.15 s crossfade (steady state includes blending).
         if (gameTime.FrameCount % 60 != 0)
             return;
-        for (var i = 0; i < _players.Count; i++)
+        for (var i = 0; i < _crew.Count; i++)
         {
-            var player = _players[i];
-            if (i % 4 < 2)
-                player.Play(player.CurrentAnimation == "run" ? "walk" : "run", customBlend: 0.15);
+            if (i % 4 >= 2)
+                continue;
+            ref var animator = ref World.Get<Animator>(_crew[i]);
+            animator.Play(animator.Clip == s_clips[0] ? s_clips[1] : s_clips[0], blend: 0.15f);
         }
     }
 

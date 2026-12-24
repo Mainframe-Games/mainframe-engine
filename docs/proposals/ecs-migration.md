@@ -179,8 +179,8 @@ Phase 0 is the one decision gate; every later phase ships on `main` with the gol
 
    Then the nodes leave the engine. `mfe scene upgrade` has to go on reading the scenes of 1.x games, and most render tests are scenes built of nodes, so they do not vanish; they become data:
 
-   8. `MainframeEngine.Upgrade`, a library beside `mfe` that no game references: the 1.x node types with their properties and defaults and no behaviour, the reader of scenes in formats 1 and 2, and `NodeSceneConverter`.
-   9. The render tests convert the scenes that they build, as `RENDER_ENTITIES=1` does today; those with behaviour in a node get a system. The unit tests of a node go with it where its component has the same test, and are ported where not.
+   8. `MainframeEngine.Upgrade`, a library beside `mfe` that no game references: the 1.x node types with their properties and defaults and no behaviour, the reader of scenes in formats 1 and 2, and `NodeSceneConverter`: built ([ADR 0403](../../memory/decisions/0403-nodes-of-1x-are-data.md)).
+   9. The render tests convert the scenes that they build, as `RENDER_ENTITIES=1` does today; those with behaviour in a node get a system. Started: 128 of 197 scenes are described with the data nodes and shown as entities. The unit tests of a node go with it where its component has the same test, and are ported where not.
    10. The tree runs worlds, schedules and servers without a node: viewports, input, UI, the editor link, replication and the recorder take entities alone.
    11. `Node` and all that derives from it, signals, groups, `Tween` on nodes, `PackedScene` and the node side of the generator are deleted.
 

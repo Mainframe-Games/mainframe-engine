@@ -18,6 +18,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
+    <ProjectReference Include="..\..\Tools\MainframeEngine.Upgrade\MainframeEngine.Upgrade.csproj" />
+    <!-- Systems ([System]) of the scenes, as in a game. -->
+    <ProjectReference Include="..\..\MainframeEngine.Generators\MainframeEngine.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <!-- Shared test content (Tests/Content): glTF test model, SpineBoy, ambience, the logo image and the compiled catalogs. -->

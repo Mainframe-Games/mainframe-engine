@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -212,7 +214,7 @@ public sealed class MultiMeshScene(HostOptions host) : MeshSceneBase(host)
         if (gameTime.FrameCount == PickFrame && Count >= 1)
         {
             // The first instance's centre: whole multimesh picks as its node.
-            var first = Vector3.Transform(_boxes.Multimesh!.GetInstanceTransform(0).Origin, _boxes.ModelMatrix);
+            var first = Vector3.Transform(_boxes.Multimesh!.GetInstanceTransform(0).Origin, _boxes.GlobalTransform.ToMatrix4x4());
             if (Project(first) is { } pixel)
                 _pick = render.PickAsync((int)pixel.X, (int)pixel.Y);
         }
@@ -237,8 +239,8 @@ public sealed class MultiMeshScene(HostOptions host) : MeshSceneBase(host)
             Fail($"shadow casters took {stats.ShadowDrawCalls} draws in {passes} passes (expected ≤ 4 per pass)");
         if (_pick is null || !_pick.IsCompletedSuccessfully)
             Fail($"the multimesh pick did not complete ({_pick?.Status})");
-        else if (!ReferenceEquals(_pick.Result.Node, _boxes))
-            Fail($"picking an instance returned {_pick.Result.Node?.Name ?? "nothing"} (id {_pick.Result.ObjectId}), expected Boxes");
+        else if (_pick.Result.Entity != Shown[_boxes])
+            Fail($"picking an instance returned {_pick.Result.Entity} (id {_pick.Result.ObjectId}), expected Boxes");
     }
 
     protected override void DisposeScene()

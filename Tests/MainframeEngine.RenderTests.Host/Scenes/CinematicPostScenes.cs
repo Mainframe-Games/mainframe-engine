@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -124,7 +126,7 @@ public sealed class PostGradeScene(HostOptions host) : RenderTestGame(host)
             AmbientColor = Vector3.Zero,
             PostProcess = PostProcessProfile.FromSettings(s),
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -226,7 +228,7 @@ public sealed class PostDofScene(HostOptions host) : RenderTestGame(host)
 
         _camera.Attributes = lens; // the camera's lens (count 1: everything off)
         scene.AddChild(environment);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -289,7 +291,7 @@ public sealed class PostFilmScene(HostOptions host) : RenderTestGame(host)
             PostProcess = new PostProcessProfile { Tonemapper = Tonemapper.Linear },
             CameraAttributes = lens,
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

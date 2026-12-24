@@ -79,6 +79,17 @@ internal static class HumanoidDetector
         out HumanoidMapReport report) =>
         Detect(Read(jointsRoot), overrides, out report);
 
+    /// <summary>A joint of a body that is made of parts, each after the one it is on.</summary>
+    /// <param name="Path">What the map calls it.</param>
+    /// <param name="Name">What tells which it is.</param>
+    /// <param name="Parent">The one it is on, by its place in the list; -1 for the first.</param>
+    /// <param name="Position">Its place in the space of the body.</param>
+    public readonly record struct Joint(string Path, string Name, int Parent, Vector3 Position);
+
+    public static HumanoidMap Detect(IReadOnlyList<Joint> joints, IReadOnlyDictionary<string, string>? overrides, out HumanoidMapReport report) =>
+        Detect(Build([.. joints.Select(static joint => joint.Path)], [.. joints.Select(static joint => joint.Name)], [.. joints.Select(static joint => joint.Parent)],
+            [.. joints.Select(static joint => joint.Position)], minLegBones: 2, facingZ: -1f), overrides, out report);
+
     private static HumanoidMap Detect(Skeleton skeleton, IReadOnlyDictionary<string, string>? overrides,
         out HumanoidMapReport report)
     {

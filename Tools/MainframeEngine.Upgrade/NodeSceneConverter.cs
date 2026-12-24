@@ -2,7 +2,7 @@ using System.Numerics;
 using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
 
-namespace MainframeEngine;
+namespace MainframeEngine.Upgrade;
 
 /// <summary>
 /// Turns a scene of nodes into a scene of entities (<c>mfe scene upgrade</c>, docs/assets/entity-scenes.md#from-nodes). Every node type has an entry
@@ -24,7 +24,7 @@ public static class NodeSceneConverter
     private static readonly string[] s_rigid = [.. s_body, "Freeze", "FreezeMode", "Mass", "GravityScale", "LinearDamp", "AngularDamp", "Ccd", "CanSleep", "ContactMonitor", "AxisLocks", "LinearVelocity", "AngularVelocity"];
     private static readonly string[] s_character =
         [.. s_layers, "Velocity", "UpDirection", "FloorMaxAngleDegrees", "FloorSnapLength", "FloorStopOnSlope", "MaxSlides", "SafeMargin", "PlatformOnLeave", "PlatformFloorLayers"];
-    private static readonly string[] s_sound = ["Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "MaxDistance", "PanningStrength", "StreamPaused"];
+    private static readonly string[] s_sound = ["Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "MaxDistance", "PanningStrength"];
 
     private static readonly string[] s_document = ["Source", "Visible", "Modal", "AutoFocus"];
 
@@ -44,7 +44,7 @@ public static class NodeSceneConverter
                 to.Entity(MeshInstance.From(node) with { Visible = to.Visible });
                 if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
                     to.Entity(VisibilityRange.From(node));
-                if (node.GetSkeleton() is { } skeleton)
+                if (node.Bones is { } skeleton)
                     to.Skinned(skeleton, Handle(node.Skin));
             },
             ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", "GIMode", .. s_range]);
@@ -152,7 +152,7 @@ public static class NodeSceneConverter
         Add<UiMarker3D>(
             static (to, node) =>
             {
-                if (node.HasTarget)
+                if (!node.TargetDocument.IsEmpty && node.TargetElementId.Length > 0)
                     to.Problem("moves an element (TargetElementId), which markers of entities do not");
                 to.Entity(new UiMarker(node.Text, ResourceHandle.Of(MarkerStyle.From(node))) { Subtext = node.Subtext, Icon = node.Icon, Value = node.Value, Offset = node.WorldOffset, Visible = to.Visible });
             },
@@ -211,16 +211,11 @@ public static class NodeSceneConverter
             static (to, node) =>
             {
                 var clip = node.Animation;
-                if (clip.Length == 0)
+                if (clip.Length == 0) // a node plays the first one
                 {
-                    try
-                    {
-                        clip = node.CurrentAnimation?.Name ?? node.Skeleton.Data.Animations.Items.FirstOrDefault()?.Name ?? ""; // a node plays the first one
-                    }
-                    catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException)
-                    {
-                        to.Problem($"has no Animation, and its first one is not known: {e.Message}");
-                    }
+                    clip = node.Folder.Length == 0 ? "" : SpineExport.Load(node.Folder).Data?.Animations.Items.FirstOrDefault()?.Name ?? "";
+                    if (clip.Length == 0)
+                        to.Problem("has no Animation, and its first one is not known");
                 }
 
                 to.Entity(new SpineFigure(ResourceHandle.Of(SpineModel.From(node)), clip) { Visible = to.Visible });
@@ -252,7 +247,6 @@ public static class NodeSceneConverter
                 Bus = node.Bus,
                 Playing = node.Autoplay,
                 Loop = node.Loop,
-                Paused = node.StreamPaused,
                 VolumeDb = node.VolumeDb,
                 PitchScale = node.PitchScale,
                 Priority = node.Priority,
@@ -264,7 +258,6 @@ public static class NodeSceneConverter
                 Bus = node.Bus,
                 Playing = node.Autoplay,
                 Loop = node.Loop,
-                Paused = node.StreamPaused,
                 VolumeDb = node.VolumeDb,
                 PitchScale = node.PitchScale,
                 Priority = node.Priority,
@@ -283,7 +276,6 @@ public static class NodeSceneConverter
                 Bus = node.Bus,
                 Playing = node.Autoplay,
                 Loop = node.Loop,
-                Paused = node.StreamPaused,
                 VolumeDb = node.VolumeDb,
                 PitchScale = node.PitchScale,
                 Priority = node.Priority,
@@ -314,8 +306,8 @@ public static class NodeSceneConverter
                 to.Drawn(new Sprite { Offset = node.Offset, Centered = node.Centered, FlipH = node.FlipH, FlipV = node.FlipV, Color = to.Modulate, Visible = to.Visible });
                 to.Entity(new SpriteAnimator(Handle(node.SpriteFrames), node.Autoplay.Length > 0 ? node.Autoplay : node.Animation)
                 {
-                    Speed = node.IsPlaying() ? node.GetPlayingSpeed() : node.SpeedScale,
-                    Paused = node.Autoplay.Length == 0 && !node.IsPlaying(),
+                    Speed = node.SpeedScale,
+                    Paused = node.Autoplay.Length == 0,
                     Frame = node.Frame,
                     Progress = node.FrameProgress,
                 });
@@ -337,7 +329,7 @@ public static class NodeSceneConverter
             static (to, node) =>
             {
                 var polygon = PolygonDrawing.From(node);
-                if (!node.Skeleton.IsEmpty && node.GetBoneCount() > 0)
+                if (!node.Skeleton.IsEmpty && node is { BonePaths.Length: > 0, BoneWeights.Length: > 0 })
                 {
                     if (node.GetNodeOrNull(node.Skeleton) is Skeleton2D skeleton)
                     {
@@ -361,7 +353,7 @@ public static class NodeSceneConverter
                 while (above is Bone2D)
                     above = above.Parent;
                 if (above is Skeleton2D skeleton)
-                    to.Entity(new CanvasBone(to.EntityOf(skeleton), skeleton.IndexOf(node), node.GetSkeletonRest()));
+                    to.Entity(new CanvasBone(to.EntityOf(skeleton), skeleton.Bones.IndexOf(node), node.SkeletonRest));
                 else
                     to.Problem("is under no skeleton");
             },
@@ -441,12 +433,13 @@ public static class NodeSceneConverter
     // By the numbers of the skeleton's bones, not by the polygon's own list.
     private static float[][] WeightsOf(Polygon2D node, Skeleton2D skeleton)
     {
-        var weights = new float[skeleton.GetBoneCount()][];
+        var bones = skeleton.Bones;
+        var weights = new float[bones.Count][];
         Array.Fill(weights, []);
-        for (var i = 0; i < node.GetBoneCount(); i++)
+        for (var i = 0; i < Math.Min(node.BonePaths.Length, node.BoneWeights.Length); i++)
         {
-            if (skeleton.GetNodeOrNull(node.GetBonePath(i)) is Bone2D bone && skeleton.IndexOf(bone) is >= 0 and var index)
-                weights[index] = node.GetBoneWeights(i);
+            if (skeleton.GetNodeOrNull(node.BonePaths[i]) is Bone2D bone && bones.IndexOf(bone) is >= 0 and var index)
+                weights[index] = node.BoneWeights[i];
         }
 
         return weights;
@@ -477,7 +470,7 @@ public static class NodeSceneConverter
         return true;
     }
 
-    /// <summary>Says how nodes of a type become entities. A type without an entry is a problem, also when it derives from one that has it.</summary>
+    /// <summary>Says how nodes of a type become entities, and has <see cref="NodeScene"/> make them where a scene names that type. A type without an entry is a problem, also when it derives from one that has it.</summary>
     /// <typeparam name="TNode">The node type.</typeparam>
     /// <param name="convert">Adds the components. The entity has its place already.</param>
     /// <param name="carried">The properties this takes care of; another one that is not at its default is a problem.</param>
@@ -485,6 +478,7 @@ public static class NodeSceneConverter
         where TNode : Node
     {
         ArgumentNullException.ThrowIfNull(convert);
+        NodeTypes.Add(typeof(TNode)); // one of a game is then found in scenes
         s_entries[typeof(TNode)] = new Entry(carried, (to, node) => convert(to, (TNode)node));
     }
 
@@ -534,7 +528,7 @@ public static class NodeSceneConverter
             {
                 var mode = !node.Freeze ? BodyMode.Dynamic : node.FreezeMode == FreezeMode.Static ? BodyMode.Static : BodyMode.Kinematic;
                 to.Body(node, Rigid(node, mode));
-                if (node.LinearVelocity != Vector3.Zero || node.AngularVelocity != Vector3.Zero)
+                if (mode != BodyMode.Static) // with which it is drawn between its steps, as the node was
                     to.Entity(new BodyVelocity3D(node.LinearVelocity, node.AngularVelocity));
             },
             s_rigid);
@@ -604,7 +598,7 @@ public static class NodeSceneConverter
                 to.Entity(new Character3D
                 {
                     Up = node.UpDirection,
-                    FloorMaxAngle = node.FloorMaxAngle,
+                    FloorMaxAngle = float.DegreesToRadians(node.FloorMaxAngleDegrees),
                     FloorSnapLength = node.FloorSnapLength,
                     MaxStepHeight = node.MaxStepHeight,
                     FloorStopOnSlope = node.FloorStopOnSlope,
@@ -670,7 +664,7 @@ public static class NodeSceneConverter
             where T : Joint2D => Add<T>(static (to, node) => to.Join(node), OwnOf(typeof(T), typeof(Node2D)));
 
         static string[] OwnOf(Type type, Type @base) =>
-            [.. TypeRegistry.Get(type)!.Properties.Select(static property => property.Name).Except(TypeRegistry.Get(@base)!.Properties.Select(static property => property.Name))];
+            [.. NodeTypes.Get(type).Properties.Select(static property => property.Name).Except(NodeTypes.Get(@base).Properties.Select(static property => property.Name))];
     }
 
     private static void AddPhysics2D()
@@ -692,7 +686,7 @@ public static class NodeSceneConverter
                     ReportsContacts = node.ContactMonitor,
                     LockedAxes = node.AxisLocks,
                 });
-                if (node.LinearVelocity != Vector2.Zero || node.AngularVelocity != 0f)
+                if (mode != BodyMode.Static)
                     to.Entity(new BodyVelocity2D(node.LinearVelocity, node.AngularVelocity));
             },
             s_rigid);
@@ -704,7 +698,7 @@ public static class NodeSceneConverter
                 to.Entity(new Character2D
                 {
                     Up = node.UpDirection,
-                    FloorMaxAngle = node.FloorMaxAngle,
+                    FloorMaxAngle = float.DegreesToRadians(node.FloorMaxAngleDegrees),
                     FloorSnapLength = node.FloorSnapLength,
                     FloorStopOnSlope = node.FloorStopOnSlope,
                     MaxSlides = node.MaxSlides,
@@ -906,7 +900,7 @@ public static class NodeSceneConverter
 
         public void Problem(Node node, string text)
         {
-            var type = node is MissingNode missing ? missing.OriginalType : TypeRegistry.GetNearest(node.GetType())?.Name ?? node.GetType().Name;
+            var type = node is MissingNode missing ? missing.OriginalType : node.GetType().Name;
             Problems.Add($"{(node == root ? node.Name : root.GetPathTo(node).Path)} ({type}): {text}");
         }
 
@@ -953,7 +947,7 @@ public static class NodeSceneConverter
             }
 
             order.Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax);
-            for (var above = node.Parent; above is not null and not SceneViewport; above = above.Parent)
+            for (var above = node.Parent; above is not null and not SubViewport; above = above.Parent)
             {
                 if (above is not CanvasLayer layer)
                     continue;
@@ -1073,11 +1067,10 @@ public static class NodeSceneConverter
                 if (!node.Simulator.IsEmpty && ((node.GetNodeOrNull(node.Simulator) as PhysicalBoneSimulator3D)?.Skeleton is not { } falls || !_entities.TryGetValue(falls, out var bones) || bones != skeleton))
                     Problem(node, $"its Simulator '{node.Simulator}' is no simulator of its skeleton");
                 _entities.TryAdd(node, entity); // what a game looks for
-                world.Add(entity, new Walker(skeleton == entity ? default : skeleton)
+                world.Add(entity, new Walker(skeleton == entity ? default : skeleton) // no LookWeight: only code gives a node a point to look at
                 {
                     Settings = SettingsOf(node),
                     Style = node.Style,
-                    LookWeight = node.LookAtWeight,
                     Enabled = node.Enabled,
                     Steers = node.DriveBody,
                     Weight = node.Weight,
@@ -1284,7 +1277,7 @@ public static class NodeSceneConverter
                 if (moves && (root?.GetNodeOrNull(player.RootMotionTrack) is not Skeleton3D rooted || (skeleton is not null && rooted != skeleton)))
                     Problem(player, $"its RootMotionTrack '{player.RootMotionTrack}' is not the skeleton its clips move");
                 if (moves && bone.Length == 0 && skeleton is not null)
-                    bone = Enumerable.Range(0, skeleton.GetBoneCount()).Where(i => skeleton.GetBoneParent(i) < 0).Select(skeleton.GetBoneName).FirstOrDefault("");
+                    bone = skeleton.BoneNames.Zip(skeleton.BoneParents).FirstOrDefault(static bone => bone.Second < 0).First ?? "";
                 if (player.CallbackModeProcess == AnimationCallbackMode.Manual)
                     Problem(player, "is advanced by code; have a system set the Animator's Speed or Seek it");
                 Give(entity, new Animator(_libraries.TryGetValue(player, out var library) ? library : ResourceHandle.Of(AnimationLibrary.Combine(player.Libraries)), player.Autoplay)
@@ -1452,13 +1445,14 @@ public static class NodeSceneConverter
             foreach (var (inner, number) in model.Ids)
                 Ids[$"{id}/{inner}"] = entities[number];
             Instances.Add((model, id, entities));
-            var (template, numbers) = packed.EntityNodes();
+            var made = new Dictionary<Node, ModelPart>();
+            var template = ModelNodes.Make(packed.Model!, made);
             Follow(node, template, visible, true, isRoot: true);
 
             void Follow(Node node, Node original, bool visible, bool wasVisible, bool isRoot = false)
             {
                 CheckWiring(node);
-                var entity = numbers.TryGetValue(original, out var number) ? entities[number] : default;
+                var entity = made.TryGetValue(original, out var part) ? entities[packed.Numbers[part]] : default;
                 if (!entity.IsNull)
                     _entities[node] = entity;
                 if (node is Node3D changed && original is Node3D from)
@@ -1500,7 +1494,7 @@ public static class NodeSceneConverter
 
         private static bool Differs(Node node, Node original)
         {
-            foreach (var property in TypeRegistry.GetRequired(node.GetType()).Properties)
+            foreach (var property in NodeTypes.Of(node).Properties)
             {
                 if (!s_place.Contains(property.Name) && !property.ValueEquals(node, original))
                     return true;
@@ -1595,21 +1589,15 @@ public static class NodeSceneConverter
         private void CheckWiring(Node node)
         {
             foreach (var group in node.Groups)
-            {
-                if (group.Persistent)
-                    Problem(node, $"is in the group '{group.Name}'; give its entity a tag component");
-            }
+                Problem(node, $"is in the group '{group}'; give its entity a tag component");
 
-            foreach (var connection in node.GetSignalConnections())
-            {
-                if ((connection.Flags & ConnectFlags.Persist) != 0 && ReferenceEquals(connection.Source, node))
-                    Problem(node, $"its signal {connection.Signal} calls {connection.Method}; read the event in a system");
-            }
+            foreach (var (signal, method) in node.Connections)
+                Problem(node, $"its signal {signal} calls {method}; read the event in a system");
         }
 
         public void CheckProperties(Node node, string[] carried)
         {
-            if (carried is ["*"] || TypeRegistry.GetNearest(node.GetType()) is not { DefaultInstance: { } fresh } info)
+            if (carried is ["*"] || NodeTypes.Of(node) is not { DefaultInstance: { } fresh } info)
                 return;
             foreach (var property in info.Properties)
             {
@@ -1721,7 +1709,7 @@ public readonly struct NodeConversion
     internal void Probes(LightProbeVolume node)
     {
         Shown(LightProbes.From(node));
-        if (!node.DayNightCycle.IsEmpty && node.FindCycle() is null)
+        if (!node.DayNightCycle.IsEmpty && node.Cycle is null)
             Problem($"follows '{node.DayNightCycle}', which is no DayNightCycle");
         _work.Probes(node, _entity);
     }
@@ -1781,7 +1769,7 @@ public readonly struct NodeConversion
             }
 
             _work.Take(child);
-            if (child.ChildCount > 0)
+            if (child.Children.Count > 0)
                 _work.Problem(child, "has nodes under it; put them under the body");
         }
     }

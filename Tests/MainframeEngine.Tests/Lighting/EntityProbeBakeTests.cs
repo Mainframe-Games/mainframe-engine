@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Physics;
 using MainframeEngine.Trees;
 
@@ -277,7 +278,7 @@ public sealed class EntityProbeBakeTests : IDisposable
         });
         root.AddChild(new Terrain3D { Name = "Ground", Data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16) });
         root.AddChild(new MeshInstance3D { Name = "Door", Mesh = new BoxMesh(), GIMode = GIMode.Dynamic });
-        var converted = NodeSceneConverter.Convert(root, out var problems)!;
+        var converted = NodeTwins.Convert(root, out var problems)!;
         Assert.Empty(problems);
 
         var loaded = EntityScene.Parse(converted.ToJson(), "Level").Spawn(World);
