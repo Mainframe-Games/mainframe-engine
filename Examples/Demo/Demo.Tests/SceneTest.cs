@@ -1,6 +1,7 @@
 using System.Numerics;
 using MainframeEngine;
 using MainframeEngine.Ecs;
+using Silk.NET.Input;
 
 namespace Demo.Tests;
 
@@ -54,6 +55,14 @@ public abstract class SceneTest : IDisposable
     protected void Press(string action)
     {
         PanelView.QuerySelector($"[action={action}]")!.PerformClick();
+        Tick(2);
+    }
+
+    /// <summary>Clicks a place in the window, where the scene is.</summary>
+    protected void Click(Vector2 place)
+    {
+        foreach (var pressed in (ReadOnlySpan<bool>)[true, false])
+            Tree.PushInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = pressed, Position = place });
         Tick(2);
     }
 

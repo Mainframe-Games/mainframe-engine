@@ -1,56 +1,86 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_70790966c280",
   "resources": {
-    "Curve2D_a7txx": {
+    "DemoShape_xgd63": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [1800, 1000],
+        "Color": [0.05, 0.07, 0.12, 1],
+        "ColorBottom": [0.08, 0.1, 0.17, 1]
+      }
+    },
+    "Road_8fsv0": {
+      "type": "Road",
+      "props": {
+        "Curve": { "res": "Curve2D_08wgs" },
+        "Width": 26
+      }
+    },
+    "DemoShape_5e35j": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Polygon",
+        "Points": [
+          [16, 0],
+          [-10, -9],
+          [-5, 0],
+          [-10, 9]
+        ],
+        "Color": [1, 0.42, 0.38, 1],
+        "Outline": [0, 0, 0, 0.45],
+        "OutlineWidth": 2
+      }
+    },
+    "Curve2D_08wgs": {
       "type": "Curve2D",
       "props": {
         "Closed": true,
         "Points": [
           320,
           0,
-          1.2715658E-05,
+          -0,
           -31.8198,
-          -1.2715658E-05,
+          0,
           31.8198,
-          226.27417,
-          95.45941,
+          226.2742,
+          95.4594,
           53.333336,
           -22.5,
           -53.333336,
           22.5,
-          -1.3987645E-05,
-          135,
-          75.42473,
           -0,
-          -75.42473,
+          135,
+          75.424736,
+          -0,
+          -75.424736,
           0,
-          -226.27417,
-          95.45941,
+          -226.2742,
+          95.4594,
           53.333336,
-          22.500004,
+          22.5,
           -53.333336,
-          -22.500004,
+          -22.5,
           -320,
-          -1.1802075E-05,
-          -7.6293945E-06,
-          31.819807,
-          7.6293945E-06,
-          -31.819807,
-          -226.27412,
-          -95.45943,
+          -0,
+          -1.7801922E-05,
+          31.8198,
+          1.7801922E-05,
+          -31.8198,
+          -226.2741,
+          -95.4594,
           -53.333336,
-          22.499998,
+          22.5,
           53.333336,
-          -22.499998,
-          3.815962E-06,
+          -22.5,
+          0,
           -135,
-          -75.42473,
-          -7.6293945E-06,
-          75.42473,
-          7.6293945E-06,
-          226.27425,
-          -95.45938,
+          -75.42471,
+          -0,
+          75.42471,
+          0,
+          226.2742,
+          -95.4594,
           -53.333336,
           -22.5,
           53.333336,
@@ -58,7 +88,71 @@
         ]
       }
     },
-    "Curve2D_c5tuq": {
+    "DemoShape_pwktc": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Polygon",
+        "Points": [
+          [16, 0],
+          [-10, -9],
+          [-5, 0],
+          [-10, 9]
+        ],
+        "Color": [1, 0.8, 0.3, 1],
+        "Outline": [0, 0, 0, 0.45],
+        "OutlineWidth": 2
+      }
+    },
+    "DemoShape_pq069": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Polygon",
+        "Points": [
+          [16, 0],
+          [-10, -9],
+          [-5, 0],
+          [-10, 9]
+        ],
+        "Color": [0.4, 0.85, 0.55, 1],
+        "Outline": [0, 0, 0, 0.45],
+        "OutlineWidth": 2
+      }
+    },
+    "DemoShape_d2r8q": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Polygon",
+        "Points": [
+          [16, 0],
+          [-10, -9],
+          [-5, 0],
+          [-10, 9]
+        ],
+        "Color": [0.45, 0.7, 1, 1],
+        "Outline": [0, 0, 0, 0.45],
+        "OutlineWidth": 2
+      }
+    },
+    "Road_wrlgf": {
+      "type": "Road",
+      "props": {
+        "Curve": { "res": "Curve2D_1t0nh" },
+        "Width": 6,
+        "Color": [0.36, 0.4, 0.5, 1],
+        "LineColor": [0, 0, 0, 0]
+      }
+    },
+    "DemoShape_wmd7g": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [64, 14],
+        "Color": [0.95, 0.6, 0.95, 1],
+        "ColorBottom": [0.7, 0.4, 0.75, 1],
+        "Outline": [1, 1, 1, 0.5],
+        "OutlineWidth": 2
+      }
+    },
+    "Curve2D_1t0nh": {
       "type": "Curve2D",
       "props": {
         "Points": [
@@ -89,7 +183,34 @@
         ]
       }
     },
-    "Curve2D_5cxon": {
+    "Road_0luzm": {
+      "type": "Road",
+      "props": {
+        "Curve": { "res": "Curve2D_ie3pj" },
+        "Width": 4,
+        "Color": [0.4, 0.75, 0.55, 0.5],
+        "LineColor": [0, 0, 0, 0]
+      }
+    },
+    "DemoShape_10lom": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Circle",
+        "Radius": 4,
+        "Color": [1, 0.6, 0.2, 0.9]
+      }
+    },
+    "DemoShape_cgw7m": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Circle",
+        "Radius": 12,
+        "Color": [0.4, 0.85, 0.6, 1],
+        "Outline": [0, 0, 0, 0.45],
+        "OutlineWidth": 2
+      }
+    },
+    "Curve2D_ie3pj": {
       "type": "Curve2D",
       "props": {
         "Closed": true,
@@ -120,260 +241,9 @@
           -21
         ]
       }
-    }
-  },
-  "nodes": [
-    {
-      "name": "paths_2d",
-      "type": "Node2D"
     },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera2D",
-      "props": {
-        "Position": [-120, 0],
-        "Current": true
-      }
-    },
-    {
-      "name": "Backdrop",
-      "parent": ".",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [1800, 1000],
-        "Color": [0.05, 0.07, 0.12, 1],
-        "ColorBottom": [0.08, 0.1, 0.17, 1]
-      }
-    },
-    {
-      "name": "Track",
-      "parent": ".",
-      "type": "Path2D",
-      "props": {
-        "Position": [60, -120],
-        "Curve": { "res": "Curve2D_a7txx" }
-      }
-    },
-    {
-      "name": "Road",
-      "parent": "Track",
-      "type": "PathTrack2D",
-      "props": {
-        "Width": 26
-      }
-    },
-    {
-      "name": "Car0",
-      "parent": "Track",
-      "type": "PathFollow2D",
-      "props": {
-        "VOffset": -6,
-        "Speed": 210
-      }
-    },
-    {
-      "name": "Body",
-      "parent": "Track/Car0",
-      "type": "DemoShape2D",
-      "props": {
-        "Kind": "Polygon",
-        "Points": [
-          [16, 0],
-          [-10, -9],
-          [-5, 0],
-          [-10, 9]
-        ],
-        "Color": [1, 0.42, 0.38, 1],
-        "Outline": [0, 0, 0, 0.45],
-        "OutlineWidth": 2
-      }
-    },
-    {
-      "name": "Car1",
-      "parent": "Track",
-      "type": "PathFollow2D",
-      "props": {
-        "Progress": 385,
-        "VOffset": 6,
-        "Speed": 180
-      }
-    },
-    {
-      "name": "Body",
-      "parent": "Track/Car1",
-      "type": "DemoShape2D",
-      "props": {
-        "Kind": "Polygon",
-        "Points": [
-          [16, 0],
-          [-10, -9],
-          [-5, 0],
-          [-10, 9]
-        ],
-        "Color": [1, 0.8, 0.3, 1],
-        "Outline": [0, 0, 0, 0.45],
-        "OutlineWidth": 2
-      }
-    },
-    {
-      "name": "Car2",
-      "parent": "Track",
-      "type": "PathFollow2D",
-      "props": {
-        "Progress": 770,
-        "VOffset": -6,
-        "Speed": 150
-      }
-    },
-    {
-      "name": "Body",
-      "parent": "Track/Car2",
-      "type": "DemoShape2D",
-      "props": {
-        "Kind": "Polygon",
-        "Points": [
-          [16, 0],
-          [-10, -9],
-          [-5, 0],
-          [-10, 9]
-        ],
-        "Color": [0.4, 0.85, 0.55, 1],
-        "Outline": [0, 0, 0, 0.45],
-        "OutlineWidth": 2
-      }
-    },
-    {
-      "name": "Car3",
-      "parent": "Track",
-      "type": "PathFollow2D",
-      "props": {
-        "Progress": 1155,
-        "VOffset": 6,
-        "Speed": 120
-      }
-    },
-    {
-      "name": "Body",
-      "parent": "Track/Car3",
-      "type": "DemoShape2D",
-      "props": {
-        "Kind": "Polygon",
-        "Points": [
-          [16, 0],
-          [-10, -9],
-          [-5, 0],
-          [-10, 9]
-        ],
-        "Color": [0.45, 0.7, 1, 1],
-        "Outline": [0, 0, 0, 0.45],
-        "OutlineWidth": 2
-      }
-    },
-    {
-      "name": "Arc",
-      "parent": ".",
-      "type": "Path2D",
-      "props": {
-        "Position": [-390, 90],
-        "Curve": { "res": "Curve2D_c5tuq" }
-      }
-    },
-    {
-      "name": "Rail",
-      "parent": "Arc",
-      "type": "PathTrack2D",
-      "props": {
-        "Width": 6,
-        "Color": [0.36, 0.4, 0.5, 1],
-        "LineColor": [0, 0, 0, 0]
-      }
-    },
-    {
-      "name": "Lift",
-      "parent": "Arc",
-      "type": "PathFollow2D",
-      "props": {
-        "Rotates": false,
-        "Loop": false,
-        "Speed": 140,
-        "PingPong": true
-      }
-    },
-    {
-      "name": "Platform",
-      "parent": "Arc/Lift",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [64, 14],
-        "Color": [0.95, 0.6, 0.95, 1],
-        "ColorBottom": [0.7, 0.4, 0.75, 1],
-        "Outline": [1, 1, 1, 0.5],
-        "OutlineWidth": 2
-      }
-    },
-    {
-      "name": "Route",
-      "parent": ".",
-      "type": "Path2D",
-      "props": {
-        "Position": [260, 200],
-        "Curve": { "res": "Curve2D_5cxon" }
-      }
-    },
-    {
-      "name": "Trail",
-      "parent": "Route",
-      "type": "PathTrack2D",
-      "props": {
-        "Width": 4,
-        "Color": [0.4, 0.75, 0.55, 0.5],
-        "LineColor": [0, 0, 0, 0]
-      }
-    },
-    {
-      "name": "Carrot",
-      "parent": "Route",
-      "type": "PathFollow2D",
-      "props": {
-        "Rotates": false
-      }
-    },
-    {
-      "name": "Marker",
-      "parent": "Route/Carrot",
-      "type": "DemoShape2D",
-      "props": {
-        "Kind": "Circle",
-        "Radius": 4,
-        "Color": [1, 0.6, 0.2, 0.9]
-      }
-    },
-    {
-      "name": "Guard",
-      "parent": ".",
-      "type": "PathGuard2D",
-      "props": {
-        "Position": [260, 200],
-        "Route": "../Route"
-      }
-    },
-    {
-      "name": "Body",
-      "parent": "Guard",
-      "type": "DemoShape2D",
-      "props": {
-        "Kind": "Circle",
-        "Radius": 12,
-        "Color": [0.4, 0.85, 0.6, 1],
-        "Outline": [0, 0, 0, 0.45],
-        "OutlineWidth": 2
-      }
-    },
-    {
-      "name": "Facing",
-      "parent": "Guard",
-      "type": "DemoShape2D",
+    "DemoShape_3jry1": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Polygon",
         "Points": [
@@ -383,19 +253,231 @@
         ],
         "Color": [1, 1, 1, 0.85]
       }
-    },
+    }
+  },
+  "entities": [
     {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "camera",
+      "components": {
+        "CameraView2D": {},
+        "LocalTransform2D": {
+          "Translation": [-120, 0]
+        }
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Paths2DPanel"
+      "id": "backdrop",
+      "components": {
+        "DrawOrder": {},
+        "Drawing": {
+          "Picture": { "res": "DemoShape_xgd63" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "track",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "Road_8fsv0" }
+        },
+        "LocalTransform2D": {
+          "Translation": [60, -120]
+        }
+      }
+    },
+    {
+      "id": "car0",
+      "parent": "track",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_5e35j" }
+        },
+        "LocalTransform2D": {},
+        "Paced": {
+          "Speed": 210
+        },
+        "PathFollower2D": {
+          "Curve": { "res": "Curve2D_08wgs" },
+          "Speed": 210,
+          "Offset": [0, -6]
+        }
+      }
+    },
+    {
+      "id": "car1",
+      "parent": "track",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_pwktc" }
+        },
+        "LocalTransform2D": {},
+        "Paced": {
+          "Speed": 180
+        },
+        "PathFollower2D": {
+          "Curve": { "res": "Curve2D_08wgs" },
+          "Progress": 385,
+          "Speed": 180,
+          "Offset": [0, 6]
+        }
+      }
+    },
+    {
+      "id": "car2",
+      "parent": "track",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_pq069" }
+        },
+        "LocalTransform2D": {},
+        "Paced": {
+          "Speed": 150
+        },
+        "PathFollower2D": {
+          "Curve": { "res": "Curve2D_08wgs" },
+          "Progress": 770,
+          "Speed": 150,
+          "Offset": [0, -6]
+        }
+      }
+    },
+    {
+      "id": "car3",
+      "parent": "track",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_d2r8q" }
+        },
+        "LocalTransform2D": {},
+        "Paced": {
+          "Speed": 120
+        },
+        "PathFollower2D": {
+          "Curve": { "res": "Curve2D_08wgs" },
+          "Progress": 1155,
+          "Speed": 120,
+          "Offset": [0, 6]
+        }
+      }
+    },
+    {
+      "id": "arc",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "Road_wrlgf" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-390, 90]
+        }
+      }
+    },
+    {
+      "id": "lift",
+      "parent": "arc",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_wmd7g" }
+        },
+        "LocalTransform2D": {},
+        "Paced": {
+          "Speed": 140
+        },
+        "PathFollower2D": {
+          "Curve": { "res": "Curve2D_1t0nh" },
+          "Speed": 140,
+          "Rotates": false,
+          "Loop": false,
+          "PingPong": true
+        }
+      }
+    },
+    {
+      "id": "route",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "Road_0luzm" }
+        },
+        "LocalTransform2D": {
+          "Translation": [260, 200]
+        }
+      }
+    },
+    {
+      "id": "carrot",
+      "parent": "route",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_10lom" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "guard",
+      "parent": "route",
+      "components": {
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_cgw7m" }
+        },
+        "Guard2D": {
+          "Route": { "res": "Curve2D_ie3pj" },
+          "Carrot": "carrot"
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "parent": "guard",
+      "components": {
+        "DrawOrder": {
+          "Z": 4
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_3jry1" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Paths2D/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
     }
   ]
 }

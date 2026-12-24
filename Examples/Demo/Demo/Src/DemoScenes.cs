@@ -64,7 +64,7 @@ public static class DemoScenes
 
     public static IReadOnlyList<DemoSceneInfo> All { get; } =
     [
-        Scene("basic_3d", "Basic 3D", "3d", "cube", Basic3DScene.Build),
+        EntityScene("basic_3d", "Basic 3D", "3d", "cube", Basic3DScene.Build),
         EntityScene("particles", "Particles", "3d", "flame", ParticlesScene.Build),
         EntityScene("shaders", "Shaders", "3d", "palette", ShadersScene.Build),
         EntityScene("sky_clouds", "Sky & Clouds", "3d", "sun", SkyCloudsScene.Build),
@@ -75,14 +75,14 @@ public static class DemoScenes
         Scene("tiles_2d", "Tiles 2D", "2d", "grid-pattern", Tiles2DScene.Build),
         Scene("navigation_2d", "Navigation 2D", "2d", "route", Navigation2DScene.Build),
         Scene("navmesh_2d", "Navigation Mesh 2D", "2d", "polygon", NavigationMesh2DScene.Build),
-        Scene("paths_2d", "Paths 2D", "2d", "route-2", Paths2DScene.Build),
+        EntityScene("paths_2d", "Paths 2D", "2d", "route-2", Paths2DScene.Build),
         Scene("physics_2d", "Physics 2D", "physics", "circles", Physics2DScene.Build),
         Scene("physics_3d", "Physics 3D", "physics", "box", Physics3DScene.Build),
-        Scene("paths_3d", "Paths 3D", "physics", "route-2", Paths3DScene.Build),
+        EntityScene("paths_3d", "Paths 3D", "physics", "route-2", Paths3DScene.Build),
         Scene("spine", "Spine", "animation", "run", SpineScene.Build),
         Scene("animation_3d", "Animation 3D", "animation", "bone", Animation3DScene.Build),
         EntityScene("procedural_locomotion", "Procedural Walk", "animation", "run", ProceduralLocomotionScene.Build),
-        Scene("audio_2d", "Audio 2D", "audio", "volume", Audio2DScene.Build),
+        EntityScene("audio_2d", "Audio 2D", "audio", "volume", Audio2DScene.Build),
         EntityScene("audio_3d", "Audio 3D", "audio", "headphones", Audio3DScene.Build),
         EntityScene("adaptive_music", "Music", "audio", "playlist", AdaptiveMusicScene.Build),
         EntityScene("ui", "UI", "ui", "layout", UiScene.Build),

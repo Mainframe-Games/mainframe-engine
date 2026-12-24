@@ -75,6 +75,7 @@ public sealed partial class SceneTree
         _entities2D = new NodeEntities<LocalTransform2D>(_world);
         _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
+        _world.SetResource(Servers);
         _world.SetResource(default(GameExit));
         _world.SetResource(default(NextScene));
         _world.SetResource(default(SettingsScreen));
