@@ -2,7 +2,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 
 /// <summary>
 /// Reference-resolution UI scaling (ADR 0181): a document authored for a 640×360 reference in a
-/// <see cref="UiScaleMode.Project"/> layer, with the server scaling with the screen. Run at two window sizes (the test
+/// <see cref="UiScaleMode.Project"/> screen, with the server scaling with the screen. Run at two window sizes (the test
 /// resizes mid-run), the UI covers the same fraction of the frame at both; the scene checks the dp ratio follows the
 /// framebuffer height every frame.
 /// </summary>
@@ -33,7 +33,7 @@ public sealed class UiScalingScene(HostOptions host) : RenderTestGame(host)
         </body></rml>
         """;
 
-    private UiLayer _layer = null!;
+    private UiView _view = null!;
 
     protected override void LoadScene()
     {
@@ -41,14 +41,12 @@ public sealed class UiScalingScene(HostOptions host) : RenderTestGame(host)
         {
             ReferenceResolution = new System.Numerics.Vector2(ReferenceWidth, ReferenceHeight),
         };
-        _layer = new UiLayer { Name = "Ui" };
-        _layer.AddChild(new UiDocument { Name = "Document", Rml = Document, AutoFocus = false });
-        Tree.ChangeScene(_layer);
+        _view = ShowDocument(Document);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-        if (_layer.Context is not { } context || gameTime.FrameCount < 3)
+        if (_view.Host?.Context is not { } context || gameTime.FrameCount < 3)
             return;
         var expected = FramebufferSize.Y / ReferenceHeight;
         var ratio = context.DensityIndependentPixelRatio;

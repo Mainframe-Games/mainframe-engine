@@ -1,6 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// The navigation debug draw (G3a) through a 2D camera: a 20 × 15 grid of 16 px cells baked from three static walls (the
@@ -8,7 +11,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 /// walkers whose agents follow paths round the walls (path, next position, target). Fixed delta: frame 30 always shows
 /// the walkers at the same place.
 /// </summary>
-public sealed class NavigationScene(HostOptions host) : RenderTestGame(host)
+public sealed partial class NavigationScene(HostOptions host) : RenderTestGame(host)
 {
     protected override void LoadScene()
     {
@@ -25,14 +28,20 @@ public sealed class NavigationScene(HostOptions host) : RenderTestGame(host)
         AddWall(root, new Vector2(272, 56), new Vector2(64, 16));
         for (var i = 0; i < 3; i++)
         {
-            var walker = new NavWalker { Name = $"Walker{i}", Position = new Vector2(24, 40 + i * 80) };
+            var walker = new Node2D { Name = $"Walker{i}", Position = new Vector2(24, 40 + i * 80) };
             walker.AddChild(new NavigationAgent2D { Name = "Agent", TargetPosition = new Vector2(296, 200 - i * 70) });
             root.AddChild(walker);
         }
 
-        Tree.ChangeScene(root);
-        grid.Bake();
-        grid.FillMud();
+        var shown = Show(root);
+        if (!GroundBaker.Bake(World, shown[grid], out var error))
+            Fail(error!);
+        // A strip of mud (weight 3) across the middle columns of the bottom rows.
+        var cells = shown.Get<WalkableGrid2D>(grid).Cells.Value!;
+        for (var x = 8; x < 12; x++)
+            for (var y = 11; y < 14; y++)
+                cells.SetCellWeight(new Vector2I(x, y), 3f);
+        Tree.Schedules.Add(new WalkSystem());
         Servers.Get<NavigationServer2D>()!.DebugDrawEnabled = true;
         Servers.Get<PhysicsServer2D>()!.DebugDrawEnabled = true;
     }
@@ -47,36 +56,19 @@ public sealed class NavigationScene(HostOptions host) : RenderTestGame(host)
 
     private static void AddWall(Node parent, Vector2 center, Vector2 size)
     {
-        var wall = new StaticBody2D { Name = $"Wall{parent.ChildCount}", Position = center };
+        var wall = new StaticBody2D { Name = $"Wall{parent.Children.Count}", Position = center };
         wall.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = size } });
         parent.AddChild(wall);
     }
 
-    /// <summary>Walks its agent's path at 90 px/s without physics.</summary>
-    private sealed class NavWalker : Node2D
+    // Walks an agent's path at 90 px/s without physics.
+    [System(Schedule.FixedUpdate)]
+    private static void Walk(ref LocalTransform2D place, in PathAgent2D agent, Res<ScheduleTime> time)
     {
-        private NavigationAgent2D? _agent;
-
-        protected override void OnReady() => _agent = GetNode<NavigationAgent2D>("Agent");
-
-        protected override void OnPhysicsProcess(float delta)
-        {
-            if (_agent is not { } agent || agent.IsNavigationFinished())
-                return;
-            var to = agent.GetNextPathPosition() - GlobalPosition;
-            var step = 90f * delta;
-            GlobalPosition += to.Length() <= step ? to : Vector2.Normalize(to) * step;
-        }
-    }
-}
-
-internal static class NavigationSceneGrid
-{
-    /// <summary>A strip of mud (weight 3) across the middle columns of the bottom rows.</summary>
-    public static void FillMud(this NavigationGrid2D grid)
-    {
-        for (var x = 8; x < 12; x++)
-            for (var y = 11; y < 14; y++)
-                grid.SetCellWeight(new Vector2I(x, y), 3f);
+        if (agent.State != PathAgentState.Following)
+            return;
+        var to = agent.Next - place.Translation;
+        var step = 90f * time.Value.Delta;
+        place.Translation += to.Length() <= step ? to : Vector2.Normalize(to) * step;
     }
 }

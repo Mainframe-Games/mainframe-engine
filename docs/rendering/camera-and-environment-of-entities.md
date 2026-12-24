@@ -88,6 +88,7 @@ by themselves while the view is shown and drawn, and stand still while the game 
 | `PostProcessing`, `AntiAliasing` | off; the effects of the world's environment, not in 2D and not on a transparent background |
 | `Texture` | for sprites, materials and particles |
 | `Capture(callback)` | the pixels, once; not in 2D |
+| `PickAsync(x, y)`, `PickRegionAsync(x, y, w, h)` | what is seen at a pixel, and in a rectangle: the entities, a couple of frames later; not in 2D |
 
 In the UI it is an image after `Tree.Servers.Get<UiServer>()!.RegisterTexture("map", view)`: `<img src="engine://map"/>`. When the entity goes, so does the picture. To keep one without the
 view, `Capture` it and make a `Texture2D.FromPixels`.

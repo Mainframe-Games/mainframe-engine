@@ -1,6 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>What a <see cref="Particle2DScene"/> checks (ADR 0303, GPU particles phase 4).</summary>
 public enum Particle2DCheck
@@ -16,7 +19,7 @@ public enum Particle2DCheck
 }
 
 /// <summary>
-/// <see cref="GpuParticles2D"/> on the GPU kernels (ADR 0303 phase 4): the planar specification, the canvas's indirect
+/// <see cref="ParticleEmitter2D"/>s on the GPU kernels (ADR 0303 phase 4): the planar specification, the canvas's indirect
 /// particle draw, and a golden. The checks report through <see cref="RenderTestGame.Fail"/>; the CPU target is the
 /// reference the GPU must match.
 /// </summary>
@@ -69,7 +72,7 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
                 break;
         }
 
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     // Every part of the specification the 2D emitter uses, with starts off the step boundaries (see ParticleGpuScene).
@@ -172,6 +175,11 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
         },
     };
 
+    // How the particles of an emitter are simulated.
+    private (ParticleEmitterDriver Driver, ParticleGpuEmitter? Gpu) Run(GpuParticles2D node) => Tree.ParticleEmitters2D!.StateOf(Shown[node]) ?? throw new InvalidOperationException($"'{node.Name}' has not run.");
+
+    private int LiveCount(GpuParticles2D node) => Shown.Get<ParticleEmitter2D>(node).LiveCount;
+
     protected override void UpdateScene(in GameTime gameTime)
     {
         _frame = gameTime.FrameCount;
@@ -195,7 +203,7 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
         // step after this frame's tick, which the next update sees.
         if (_frame == MatchFrame)
         {
-            if (_gpu.GpuState is not { } state)
+            if (Run(_gpu).Gpu is not { } state)
             {
                 Fail($"the GPU 2D emitter does not simulate on the GPU (frame {_frame})");
                 _checked = true;
@@ -205,7 +213,7 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
             ParticleSimulator.Capture(state, slots => _gpuSlots = slots);
         }
         else if (_frame == MatchFrame + 1)
-            _cpuSlots = _cpu.Simulation.Particles.ToArray();
+            _cpuSlots = Run(_cpu).Driver.Simulation.Particles.ToArray();
         else if (_gpuSlots is not null && _cpuSlots is not null && !_checked)
         {
             _checked = true;
@@ -272,20 +280,21 @@ public sealed class Particle2DScene(HostOptions host, Particle2DCheck check) : R
         _checked = true;
         var particles = Render.Particles!;
         var canvas = Servers.Get<CanvasServer>()!.Renderer!;
-        if (!_gpu.SimulatesOnGpu || !_additive.SimulatesOnGpu)
-            Fail($"2D emitters should simulate on the GPU by default (fountain {_gpu.SimulatesOnGpu}, sparks {_additive.SimulatesOnGpu})");
+        if (!Run(_gpu).Driver.OnGpu || !Run(_additive).Driver.OnGpu)
+            Fail($"2D emitters should simulate on the GPU by default (fountain {Run(_gpu).Driver.OnGpu}, sparks {Run(_additive).Driver.OnGpu})");
         if (particles.InstancesThisFrame != 0)
             Fail($"{particles.InstancesThisFrame} CPU instances with only GPU emitters (expected 0)");
-        if (_gpu.DrawList.VertexCount != 0 || _gpu.DrawList.CommandCount != 1 || _gpu.DrawList.Commands[0].Particles is null)
-            Fail($"the fountain's draw list has {_gpu.DrawList.VertexCount} vertices and {_gpu.DrawList.CommandCount} commands (expected one particle command, no vertices)");
+        var list = Tree.ParticleEmitters2D!.ListOf(Shown.Get<ParticleEmitter2D>(_gpu).Slot, Shown[_gpu], out _)!;
+        if (list.VertexCount != 0 || list.CommandCount != 1 || list.Commands[0].Particles is null)
+            Fail($"the fountain's draw list has {list.VertexCount} vertices and {list.CommandCount} commands (expected one particle command, no vertices)");
         if (canvas.ParticleDrawCalls != 2)
             Fail($"{canvas.ParticleDrawCalls} indirect particle draws on the canvas, expected 2 (one per emitter)");
         if (particles.Simulator.LastSimulated != 2)
             Fail($"{particles.Simulator.LastSimulated} emitters simulated, expected 2");
         if (particles.Simulator.LastSorted != 0)
             Fail($"{particles.Simulator.LastSorted} emitters sorted, expected 0 (2D emitters draw unsorted, in slot order)");
-        if (_gpu.LiveCount < 250 || _additive.LiveCount < 150)
-            Fail($"{_gpu.LiveCount} fountain and {_additive.LiveCount} spark particles alive, expected about 300 and 200");
+        if (LiveCount(_gpu) < 250 || LiveCount(_additive) < 150)
+            Fail($"{LiveCount(_gpu)} fountain and {LiveCount(_additive)} spark particles alive, expected about 300 and 200");
     }
 
     protected override void DisposeScene()

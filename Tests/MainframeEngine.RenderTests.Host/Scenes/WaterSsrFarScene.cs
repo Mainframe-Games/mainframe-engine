@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -159,13 +161,13 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
             CausticsStrength = 0f,
         };
         scene.AddChild(new MeshInstance3D { Name = "Sea", Mesh = WaterSceneKit.Quad(-2000f, 2000f, -10f, 3990f, 0f, 10f), MaterialOverride = _material });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     // The ocean's default material as solarpunk-colonysim's lagoon sets it (issue #298): waves in the normals only.
     private static WaterMaterial3D LagoonMaterial()
     {
-        var water = Ocean3D.CreateDefaultMaterial();
+        var water = OceanSurface.CreateDefaultMaterial();
         water.WaveHeight = 0.8f;
         water.WaveDisplacement = false;
         water.Absorption = new Vector3(1.2f, 0.2f, 0.12f);

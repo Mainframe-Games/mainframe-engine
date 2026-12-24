@@ -3,6 +3,8 @@ using MainframeEngine.EditorLink;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// The <c>gamehost</c> run: a real <see cref="GameHost"/> (not an <see cref="Engine"/> subclass that resembles one) set up
 /// the way a shipped game runs: settings from a <see cref="ProjectSettings"/>, the default audio device (the null device
@@ -17,9 +19,9 @@ public sealed class GameHostRun : GameHost
     private readonly List<string> _checkFailures = [];
     private long _allocationStart;
     private long? _allocatedBytes;
-    private AudioPlayer? _ambience;
+    private Ecs.Entity _ambience;
     private Ecs.Entity _hud;
-    private readonly InputCounter _input = new() { Name = "InputCounter" };
+    private readonly InputCounter _input = new();
     private readonly EditorLinkServer? _editor; // G10 --stream: an editor that asks for profiler frames
     private bool _profilerRequested;
     private int _streamedFrames;
@@ -84,16 +86,15 @@ public sealed class GameHostRun : GameHost
         scene.AddChild(new Camera3D { Name = "Camera", Position = new Vector3(0, 1, 4), Current = true });
         scene.AddChild(new DirectionalLight3D { Name = "Sun", Rotation = Quaternion.CreateFromYawPitchRoll(0.4f, -0.8f, 0f) });
         scene.AddChild(new MeshInstance3D { Name = "Box", Mesh = new BoxMesh() });
-        _ambience = new AudioPlayer
+        var ambience = new AudioPlayer
         {
             Name = "Ambience",
             Stream = new AudioStream { File = "Assets/Audio/ambient_hum.ogg", LoadMode = AudioLoadMode.Stream, Loop = true, LoopEnd = 6f },
             VolumeDb = -30f,
             Autoplay = true,
         };
-        scene.AddChild(_ambience);
-        scene.AddChild(_input);
-        Tree.ChangeScene(scene);
+        scene.AddChild(ambience);
+        _ambience = new ShownScene(Tree.World, scene)[ambience];
         var hud = UiHudScene.CreateHudLayer(this);
         _hud = new ShownScene(Tree.World, hud)[hud.Children[0]];
     }
@@ -108,13 +109,14 @@ public sealed class GameHostRun : GameHost
         {
             if (Servers.Get<AudioServer>() is not { } audio)
                 Fail("No AudioServer registered.");
-            else if (_ambience?.Playing != true || audio.Stats.StreamErrors > 0 || audio.Stats.Faulted)
+            else if (!Tree.World.Read<Ecs.AudioEmitter>(_ambience).Playing || audio.Stats.StreamErrors > 0 || audio.Stats.Faulted)
                 Fail($"Expected the ambience to play on '{audio.DeviceName}'; {audio.Stats.ActiveVoices} active voices.");
             if (DevOverlay is null)
                 Fail("No dev overlay registered.");
         }
 
         UiHudScene.UpdateHud(Tree.World, _hud, frame);
+        _input.Count(Tree.Input);
         PushInput(frame);
         DrainEditor();
 
@@ -182,23 +184,26 @@ public sealed class GameHostRun : GameHost
             Fail($"{_input.KeyEvents} L key events reached the tree over {frames} frames; expected one every 3 frames.");
     }
 
-    // Sees every event before the UI (InputBeforeUi) and counts the pushed ones while the gate measures.
-    private sealed class InputCounter : Node
+    // Counts what the input of a frame shows of the pushed events: each motion has another position, and each key event changes the key.
+    private sealed class InputCounter
     {
-        public InputCounter() => InputBeforeUi = true;
+        private Vector2 _mouse;
+        private bool _key;
 
         public bool Counting { get; set; }
         public int Motions { get; private set; }
         public int KeyEvents { get; private set; }
 
-        protected override void OnInput(InputEvent inputEvent)
+        public void Count(InputState input)
         {
-            if (!Counting)
-                return;
-            if (inputEvent is InputEventMouseMotion)
-                Motions++;
-            else if (inputEvent is InputEventKey { Key: Silk.NET.Input.Key.L })
-                KeyEvents++;
+            var (mouse, key) = (input.MousePosition, input.IsKeyPressed(Silk.NET.Input.Key.L));
+            if (Counting)
+            {
+                Motions += mouse != _mouse ? 1 : 0;
+                KeyEvents += key != _key ? 1 : 0;
+            }
+
+            (_mouse, _key) = (mouse, key);
         }
     }
 

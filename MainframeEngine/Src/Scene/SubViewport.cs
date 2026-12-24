@@ -211,6 +211,10 @@ public class SubViewport : SceneViewport
     public PickHandle RequestPickRegion(int x, int y, int width, int height) =>
         _server?.RequestPickRegion(this, x, y, width, height) ?? default;
 
+    /// <summary>What is in a rectangle, as <see cref="RequestPickRegion"/>, for an <see cref="OffscreenView"/>.</summary>
+    internal Task<PickResult[]> PickRegionAsync(int x, int y, int width, int height) =>
+        _server?.PickRegionAsync(this, x, y, width, height) ?? Task.FromResult<PickResult[]>([]);
+
     /// <summary>
     /// Appends the distinct nodes of a <see cref="RequestPickRegion"/> to <paramref name="nodes"/> once it is ready
     /// (true only once; nodes freed meanwhile are left out).

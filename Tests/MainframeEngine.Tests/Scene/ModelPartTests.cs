@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Numerics;
 using MainframeEngine.Ecs;
-using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Scene;

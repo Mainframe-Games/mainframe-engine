@@ -1553,7 +1553,7 @@ public static class NodeSceneConverter
                 case UiDocument { Parent: UiPanel3D { Children.Count: 1 } }:
                     _entities[node] = parent; // which has its page
                     return parent;
-                case Timer or AnimationPlayer or UiDocument or AdaptiveMusicPlayer or DayNightCycle:
+                case Timer or AnimationPlayer or AudioPlayer or UiDocument or AdaptiveMusicPlayer or DayNightCycle:
                     entity = world.Spawn();
                     parent = default;
                     break;

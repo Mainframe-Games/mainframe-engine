@@ -1,6 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// <see cref="TileMapLayer"/> (G2b) through the canvas at Godot's 480×270 canvas_items stretch, nearest filtering, one
@@ -35,10 +38,10 @@ public sealed class TilesScene(HostOptions host, bool seam = false) : RenderTest
             var layer = new TileMapLayer { Name = "Seam", TileSet = set };
             for (var y = -2; y < 20; y++)
                 for (var x = -2; x < 34; x++)
-                    layer.SetCell(new Vector2I(x, y), 0, new Vector2I(1, 1), (x + y) % 3 == 0 ? TileSetAtlasSource.TransformFlipH : 0);
+                    layer.Map.SetCell(new Vector2I(x, y), 0, new Vector2I(1, 1), (x + y) % 3 == 0 ? TileSetAtlasSource.TransformFlipH : 0);
             root.AddChild(layer);
             root.AddChild(new Camera2D { Name = "Camera", Position = new Vector2(241.3f, 133.7f), Zoom = new Vector2(1.37f) });
-            Tree.ChangeScene(root);
+            Show(root);
             return;
         }
 
@@ -47,22 +50,22 @@ public sealed class TilesScene(HostOptions host, bool seam = false) : RenderTest
             var big = _big = new TileMapLayer { Name = "Big", TileSet = set };
             for (var y = 0; y < Host.Count; y++)
                 for (var x = 0; x < Host.Count; x++)
-                    big.SetCell(new Vector2I(x, y), 0, new Vector2I((x * 3 + y) % 4, 0), ((x ^ y) & 1) * TileSetAtlasSource.TransformFlipH);
+                    big.Map.SetCell(new Vector2I(x, y), 0, new Vector2I((x * 3 + y) % 4, 0), ((x ^ y) & 1) * TileSetAtlasSource.TransformFlipH);
             root.AddChild(big);
-            Tree.ChangeScene(root);
+            Show(root);
             return;
         }
 
         var ground = new TileMapLayer { Name = "Ground", TileSet = set };
         for (var y = 0; y < 17; y++)
             for (var x = 0; x < 30; x++)
-                ground.SetCell(new Vector2I(x, y), 0, new Vector2I((x / 2 + y / 2) % 2 == 0 ? 2 : 3, 0));
+                ground.Map.SetCell(new Vector2I(x, y), 0, new Vector2I((x / 2 + y / 2) % 2 == 0 ? 2 : 3, 0));
         // Row 1: the notched tile with each transform (none, H, V, H+V, T, T+H, T+V, T+H+V).
         for (var i = 0; i < 8; i++)
         {
             var flags = ((i & 1) != 0 ? TileSetAtlasSource.TransformFlipH : 0) | ((i & 2) != 0 ? TileSetAtlasSource.TransformFlipV : 0) |
                         ((i & 4) != 0 ? TileSetAtlasSource.TransformTranspose : 0);
-            ground.SetCell(new Vector2I(1 + i * 2, 1), 0, new Vector2I(0, 0), flags);
+            ground.Map.SetCell(new Vector2I(1 + i * 2, 1), 0, new Vector2I(0, 0), flags);
         }
 
         root.AddChild(ground);
@@ -70,8 +73,8 @@ public sealed class TilesScene(HostOptions host, bool seam = false) : RenderTest
         var objects = new TileMapLayer { Name = "Objects", TileSet = set, YSortEnabled = true, Scale = new Vector2(2), Position = new Vector2(0, 40) };
         foreach (var x in (ReadOnlySpan<int>)[2, 5, 9])
         {
-            objects.SetCell(new Vector2I(x, 2), 0, new Vector2I(0, 1)); // top
-            objects.SetCell(new Vector2I(x, 3), 0, new Vector2I(1, 1)); // trunk
+            objects.Map.SetCell(new Vector2I(x, 2), 0, new Vector2I(0, 1)); // top
+            objects.Map.SetCell(new Vector2I(x, 3), 0, new Vector2I(1, 1)); // trunk
         }
 
         // Both tree rows sort at y 56 (the top's row centre 40 + its y-sort origin 16, the trunk's row centre 56): a hero
@@ -80,7 +83,7 @@ public sealed class TilesScene(HostOptions host, bool seam = false) : RenderTest
         objects.AddChild(new Sprite2D { Name = "Behind", Texture = texture, Position = new Vector2(2 * Cell + 8, 50), Offset = new Vector2(0, -6) });
         objects.AddChild(new Sprite2D { Name = "Front", Texture = texture, Position = new Vector2(5 * Cell + 8, 62), Offset = new Vector2(0, -6) });
         root.AddChild(objects);
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -90,7 +93,7 @@ public sealed class TilesScene(HostOptions host, bool seam = false) : RenderTest
 
         _frame++;
         // The layer scrolls under a fixed view (a moving Camera2D also drives the 3D path's orthographic camera).
-        _big.Position = -new Vector2(_frame * 7 % (Host.Count * Cell - 480), _frame * 3 % (Host.Count * Cell - 270));
+        Shown.Get<LocalTransform2D>(_big).Translation = -new Vector2(_frame * 7 % (Host.Count * Cell - 480), _frame * 3 % (Host.Count * Cell - 270));
     }
 
     protected override void DisposeScene()

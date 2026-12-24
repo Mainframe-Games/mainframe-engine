@@ -94,12 +94,7 @@ internal sealed class BoneDrive3D : Joint3D
     /// <summary>The drive as it is now.</summary>
     internal ref readonly JointPull3D Pull => ref _pull;
 
-    // No debug shape: a drive is not a joint a person placed.
-    internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-    }
-
-    internal override bool IsStretched(JointRecord3D record, Vector3 anchorA, Vector3 anchorB) => false;
+    internal override bool HasShape => false;
 
     private void Write(JointRecord3D record, bool wake)
     {

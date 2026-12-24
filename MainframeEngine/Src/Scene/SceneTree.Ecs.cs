@@ -1,3 +1,4 @@
+using System.Numerics;
 using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
@@ -62,6 +63,24 @@ public sealed partial class SceneTree
         _world is null || !_world.IsAlive(entity) ? 0
         : _world.Has<ParticleEmitter2D>(entity) ? _particles2D?.GetParticles(entity, destination) ?? 0
         : _particles?.GetParticles(entity, destination) ?? 0;
+
+    /// <summary>
+    /// Starts one particle of an entity's <see cref="ParticleEmitter3D"/> now, as <see cref="GpuParticles3D.EmitParticle"/> does for a node's: random like the others, and then with
+    /// what <paramref name="flags"/> say. It lives one lifetime of the effect in a free slot, also while the emitter does not emit. Without a free slot the oldest particle makes room on
+    /// the CPU, and nothing is started on the GPU.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="transform">Where it starts, and with its X axis how large it is. In the world, or in the emitter's space with <see cref="ParticleEffect3D.LocalCoords"/>.</param>
+    /// <param name="velocity">In metres per second.</param>
+    /// <param name="color">Instead of the material's.</param>
+    /// <param name="flags">What of these to use.</param>
+    public void EmitParticle(Entity entity, in Transform3D transform, Vector3 velocity, Color color, GpuParticles3D.EmitFlags flags)
+    {
+        if (_world is not null)
+            Particles(_world).EmitParticle(entity, transform, velocity, color, flags);
+    }
+
+    private ParticleEmitters Particles(World world) => _particles ??= new ParticleEmitters(Servers, Root.World3D, world);
 
     internal void OnNodeMoved(Node3D node) => _entities3D!.OnMoved(node);
 
@@ -311,8 +330,7 @@ public sealed partial class SceneTree
     {
         if (_world is null || EditMode)
             return;
-        _particles ??= new ParticleEmitters(Servers, Root.World3D, _world);
-        _particles.Process(Paused ? 0f : delta);
+        Particles(_world).Process(Paused ? 0f : delta);
         _particles2D ??= new ParticleEmitters2D(Servers, _world);
         _particles2D.Process(Paused ? 0f : delta);
     }
