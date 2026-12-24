@@ -591,6 +591,33 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void SoundsOfAPauseMenuPlayOn()
+    {
+        var root = new Node3D { Name = "Level" };
+        var click = new AudioPlayer { Name = "Click", ProcessMode = ProcessMode.Always };
+        root.AddChild(click);
+        root.AddChild(new AudioPlayer { Name = "Held", ProcessMode = ProcessMode.Pausable });
+        root.AddChild(new AudioPlayer3D { Name = "Bell", ProcessMode = ProcessMode.Always });
+        root.AddChild(new AudioPlayer3D { Name = "Wind" });
+        root.AddChild(new AudioPlayer2D { Name = "Radio", ProcessMode = ProcessMode.Always });
+        root.AddChild(new AdaptiveMusicPlayer { Name = "Music", ProcessMode = ProcessMode.Always });
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.True(scene is not null, string.Join('\n', problems));
+        using var world = new World();
+        var level = scene.Spawn(world);
+        Assert.True(world.Read<AudioEmitter>(level["Click"]).PlaysWhilePaused);
+        Assert.False(world.Read<AudioEmitter>(level["Held"]).PlaysWhilePaused);
+        Assert.True(world.Read<AudioEmitter3D>(level["Bell"]).PlaysWhilePaused);
+        Assert.False(world.Read<AudioEmitter3D>(level["Wind"]).PlaysWhilePaused);
+        Assert.True(world.Read<AudioEmitter2D>(level["Radio"]).PlaysWhilePaused);
+        Assert.True(world.Read<MusicPlayer>(level["Music"]).PlaysWhilePaused);
+
+        click.ProcessMode = ProcessMode.WhenPaused;
+        Assert.Null(NodeSceneConverter.Convert(root, out problems));
+        Assert.Contains(problems, p => p.Contains("ProcessMode.WhenPaused", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void WhatIsDrawnIn2DTakesWhatItHasFromTheNodesAboveIt()
     {
         var picture = Texture2D.FromPixels(8, 8, new byte[8 * 8 * 4]);

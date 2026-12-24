@@ -12,10 +12,9 @@ namespace MainframeEngine.Tests.Navigation;
 public sealed class NavigationAsyncQueryTests
 {
     // A 64 × 64 grid of 16 px with offset walls, and a navmesh hall beside it (x ≥ 1100).
-    private static NavigationGrid2D Level(NavigationHarness h)
+    private static NavigationGridData Level(NavigationHarness h)
     {
-        var grid = h.AddGrid(64, 64, 16f);
-        grid.Source = NavigationGridSource.Manual;
+        h.Cells(64, 64, 16f, out var grid);
         for (var x = 8; x < 64; x += 8)
             for (var y = 0; y < 64; y++)
                 if ((y + x) % 32 is not (3 or 4))
@@ -23,7 +22,7 @@ public sealed class NavigationAsyncQueryTests
         var outlines = new List<Vector2[]> { Box(1100, 0, 1900, 800) };
         for (var i = 0; i < 6; i++)
             outlines.Add(Box(1180 + i * 110, 100 + i * 20, 1230 + i * 110, 700 - i * 30));
-        AddRegion(h, Mesh([.. outlines]));
+        h.Area(Mesh([.. outlines]));
         h.Run(1);
         return grid;
     }
@@ -59,7 +58,7 @@ public sealed class NavigationAsyncQueryTests
         h.Map.QueryPath(query, expected);
         Assert.Equal(expected.Status, request.Status);
         Assert.Equal(expected.Points.ToArray(), result.Points.ToArray());
-        Assert.Equal(expected.Owners.ToArray(), result.Owners.ToArray());
+        Assert.Equal(expected.OwnerEntities.ToArray(), result.OwnerEntities.ToArray());
         Assert.True(result.Count > 2);
     }
 
@@ -99,8 +98,7 @@ public sealed class NavigationAsyncQueryTests
     public void RequestsSeeTheMapAsItWasWhenTheyWereMade()
     {
         using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(16, 4);
-        grid.Source = NavigationGridSource.Manual;
+        h.Cells(16, 4, 32f, out var grid);
         h.Run(1);
         var result = new NavigationPath2D();
         var request = h.Map.QueryPathAsync(new NavigationPathQuery2D(new Vector2(16, 48), new Vector2(496, 48),

@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Navigation;
 
@@ -27,6 +28,7 @@ internal sealed class NavigationHarness : IDisposable
     public PhysicsServer2D? Physics { get; }
     public NavigationServer2D Navigation { get; }
     public Node2D Scene { get; }
+    public World World => Tree.World;
 
     public NavigationMap2D Map => Navigation.GetMap(Tree.Root.World2D);
 
@@ -35,6 +37,16 @@ internal sealed class NavigationHarness : IDisposable
         var time = new GameTime { DeltaTime = delta };
         for (var i = 0; i < frames; i++)
             Tree.Tick(time);
+    }
+
+    /// <summary>An entity that paths lead over: a mesh.</summary>
+    public Entity Area(NavigationPolygon mesh, Vector2 at = default) => World.Spawn(new LocalTransform2D(at), new WalkableArea2D(ResourceHandle.Of(mesh)));
+
+    /// <summary>An entity that paths lead over: a grid, whose cells the test changes.</summary>
+    public Entity Cells(int width, int height, float cell, out NavigationGridData cells, Vector2 at = default)
+    {
+        cells = new NavigationGridData { Region = new Rect2I(0, 0, width, height) };
+        return World.Spawn(new LocalTransform2D(at), new WalkableGrid2D(ResourceHandle.Of(cells), new Vector2(cell)));
     }
 
     public T Add<T>(T node) where T : Node
@@ -49,6 +61,9 @@ internal sealed class NavigationHarness : IDisposable
         wall.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = size } });
         return Add(wall);
     }
+
+    public NavigationRegion2D AddRegion(NavigationPolygon polygon, Vector2 position = default, string name = "Region") =>
+        Add(new NavigationRegion2D { Name = name, NavigationPolygon = polygon, Position = position });
 
     /// <summary>A grid of <paramref name="width"/> × <paramref name="height"/> cells of 32 px at the origin.</summary>
     public NavigationGrid2D AddGrid(int width, int height, float cell = 32f, string name = "Grid")

@@ -88,6 +88,40 @@ public sealed class MusicPlayerTests : IDisposable
     }
 
     [Fact]
+    public void APauseMenusMusicPlaysOnAndAnEditedSceneHasNone()
+    {
+        var entity = World.Spawn(new MusicPlayer(ResourceHandle.Of(Music())) { PlaysWhilePaused = true });
+        _tree.Paused = true;
+        Start();
+        Assert.Equal(0.25f, Peak(4096), 1e-3f);
+        World.Get<MusicPlayer>(entity).PlaysWhilePaused = false;
+        Peak();
+        Assert.Equal(0f, Peak());
+
+        World.Despawn(entity);
+        _tree.Paused = false;
+        Peak(4096);
+        _tree.EditMode = true;
+        World.Spawn(new MusicPlayer(ResourceHandle.Of(Music())) { PlaysWhilePaused = true });
+        _tree.Tick(AudioTestUtil.Frame);
+        Assert.Equal(0f, Peak(4096));
+    }
+
+    [Fact]
+    public void OtherBusesStopTheMusicAndItPlaysOnThem()
+    {
+        var entity = World.Spawn(new MusicPlayer(ResourceHandle.Of(Music())));
+        Start();
+        Peak(4096);
+        _server.ApplyBusLayout(AudioBusLayout.CreateDefault());
+        Peak();
+        Assert.False(World.Read<MusicPlayer>(entity).Playing);
+        World.Get<MusicPlayer>(entity).Playing = true;
+        Start();
+        Assert.Equal(0.25f, Peak(4096), 1e-3f);
+    }
+
+    [Fact]
     public void OtherMusicTakesOverAndAStopIsWrittenBack()
     {
         var entity = World.Spawn(new MusicPlayer(ResourceHandle.Of(Music())));

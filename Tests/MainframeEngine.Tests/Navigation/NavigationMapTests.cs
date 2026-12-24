@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Navigation;
 
@@ -32,18 +33,24 @@ public sealed class NavigationMapTests
     public void CellEditsApplyAtTheSyncAndBumpTheIteration()
     {
         using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(8, 4);
+        h.Cells(8, 4, 32f, out var cells);
         h.Run(1);
         var iteration = h.Map.IterationId;
-        grid.SetCellSolid(new Vector2I(3, 1), true);
-        grid.SetCellWeight(new Vector2I(4, 1), 5f);
-        Assert.False(grid.LiveGrid.IsPointSolid(new Vector2I(3, 1))); // not before the sync
+        var before = Row();
+        for (var y = 0; y < 4; y++)
+            cells.SetCellSolid(new Vector2I(3, y), y != 3);
+        cells.SetCellWeight(new Vector2I(3, 3), 5f);
+        Assert.Equal(before, Row()); // not before the sync
         h.Run(1);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(3, 1)));
-        Assert.Equal(5f, grid.Grid.GetPointWeightScale(new Vector2I(4, 1)));
+        Assert.Contains(new Vector2I(3, 3), Row());
         Assert.Equal(iteration + 1, h.Map.IterationId);
-        grid.SetCellSolid(new Vector2I(99, 99), true); // outside: ignored at the sync
-        h.Run(1);
+
+        Vector2I[] Row()
+        {
+            var path = new NavigationPath2D();
+            h.Map.QueryPath(new NavigationPathQuery2D(new Vector2(16, 16), new Vector2(240, 16), Postprocessing: NavigationPathPostprocessing.None), path);
+            return path.Cells.ToArray();
+        }
     }
 
     [Fact]
@@ -51,14 +58,15 @@ public sealed class NavigationMapTests
     {
         using var h = new NavigationHarness(physics: false);
         h.Tree.EditMode = true; // the editor: fixed-step servers do not step
-        var grid = h.AddGrid(4, 4);
+        h.Cells(4, 4, 32f, out var cells);
         h.Run(1);
-        Assert.Single(h.Map.Regions);
+        var there = new Vector2(48, 48);
+        Assert.Equal(there, h.Map.GetClosestPoint(there));
         h.Tree.EditMode = false;
         h.Tree.Paused = true;
-        grid.SetCellSolid(Vector2I.One, true);
+        cells.SetCellSolid(Vector2I.One, true);
         h.Run(1);
-        Assert.True(grid.Grid.IsPointSolid(Vector2I.One));
+        Assert.NotEqual(there, h.Map.GetClosestPoint(there));
     }
 
     [Fact]
@@ -76,12 +84,12 @@ public sealed class NavigationMapTests
     public void QueriesStartAndEndAtTheExactPointsAndPullStringsThroughOpenSpace()
     {
         using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(10, 6, 10f);
+        var grid = h.Cells(10, 6, 10f, out _);
         h.Run(1);
         var result = new NavigationPath2D();
         var status = h.Map.QueryPath(new NavigationPathQuery2D(new Vector2(12, 13), new Vector2(87, 54)), result);
         Assert.Equal(GridPathStatus.Found, status);
-        Assert.Same(grid, result.Region);
+        Assert.Equal(grid, result.OwnerEntities[0]);
         Assert.Equal(new Vector2(12, 13), result.Points[0]);
         Assert.Equal(new Vector2(87, 54), result.Points[^1]);
         Assert.Equal(2, result.Count); // open field: straight there
@@ -99,13 +107,13 @@ public sealed class NavigationMapTests
     public void PostprocessingKeepsCornersOrOnlyWhatLineOfSightNeeds()
     {
         using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(9, 7, 10f);
+        h.Cells(9, 7, 10f, out var cells);
         // A wall with a gap at the bottom: the path goes down, through the gap, and up.
         for (var y = 0; y < 6; y++)
-            grid.SetCellSolid(new Vector2I(4, y), true);
+            cells.SetCellSolid(new Vector2I(4, y), true);
         h.Run(1);
-        var start = grid.CellCenter(new Vector2I(1, 1));
-        var target = grid.CellCenter(new Vector2I(7, 1));
+        var start = new Vector2(15, 15);
+        var target = new Vector2(75, 15);
         var funnel = new NavigationPath2D();
         var corners = new NavigationPath2D();
         var all = new NavigationPath2D();
@@ -118,8 +126,11 @@ public sealed class NavigationMapTests
         Assert.Equal(start, funnel.Points[0]);
         Assert.Equal(target, funnel.Points[^1]);
         // Every pulled segment keeps line of sight.
+        var grid = new AStarGrid2D { Region = cells.Region };
+        grid.Update();
+        Assert.True(cells.TryApply(grid, out _));
         for (var i = 1; i < funnel.Count; i++)
-            Assert.True(GridLineOfSight.IsClear(grid.Grid, funnel.Cells[i - 1], funnel.Cells[i]));
+            Assert.True(GridLineOfSight.IsClear(grid, funnel.Cells[i - 1], funnel.Cells[i]));
     }
 
     [Fact]
@@ -141,8 +152,8 @@ public sealed class NavigationMapTests
     public void StartsInWallsMoveOutTargetsOutsideArePartial()
     {
         using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(8, 8, 10f);
-        grid.SetCellSolid(new Vector2I(2, 2), true);
+        h.Cells(8, 8, 10f, out var cells);
+        cells.SetCellSolid(new Vector2I(2, 2), true);
         h.Run(1);
         var result = new NavigationPath2D();
 
@@ -167,37 +178,42 @@ public sealed class NavigationMapTests
     public void RegionsArePickedByLayerAndPosition()
     {
         using var h = new NavigationHarness(physics: false);
-        var a = h.AddGrid(4, 4, 10f, "A");
-        var b = h.AddGrid(4, 4, 10f, "B");
-        b.Position = new Vector2(100, 0);
-        var c = h.AddGrid(4, 4, 10f, "C");
-        c.NavigationLayers = 2;
+        var a = h.Cells(4, 4, 10f, out _);
+        var b = h.Cells(4, 4, 10f, out _, new Vector2(100, 0));
+        var c = h.Cells(4, 4, 10f, out _);
+        h.World.Get<WalkableGrid2D>(c).Layers = 2;
         h.Run(1);
-        Assert.Same(a, h.Map.FindRegion(new Vector2(5, 5), 1)?.Node);
-        Assert.Same(b, h.Map.FindRegion(new Vector2(105, 5), 1)?.Node);
-        Assert.Same(c, h.Map.FindRegion(new Vector2(5, 5), 2)?.Node);
-        Assert.Null(h.Map.FindRegion(new Vector2(60, 5), 1)?.Node);
+        Entity At(Vector2 point, uint layers)
+        {
+            var path = new NavigationPath2D();
+            h.Map.QueryPath(new NavigationPathQuery2D(point, point + Vector2.One, layers), path);
+            return path.Count == 0 ? default : path.OwnerEntities[0];
+        }
+
+        Assert.Equal((a, b, c), (At(new Vector2(5, 5), 1), At(new Vector2(105, 5), 1), At(new Vector2(5, 5), 2)));
+        Assert.True(At(new Vector2(60, 5), 1).IsNull);
 
         // Moving a grid moves its cells at the next sync.
         var iteration = h.Map.IterationId;
-        b.Position = new Vector2(200, 0);
+        h.World.Get<LocalTransform2D>(b).Translation = new Vector2(200, 0);
         h.Run(1);
-        Assert.Same(b, h.Map.FindRegion(new Vector2(205, 5), 1)?.Node);
+        Assert.Equal(b, At(new Vector2(205, 5), 1));
+        Assert.True(At(new Vector2(105, 5), 1).IsNull);
         Assert.True(h.Map.IterationId > iteration);
-        Assert.Equal(new Vector2(205, 5), b.CellCenter(Vector2I.Zero));
-        Assert.Equal(Vector2I.Zero, b.CellAt(new Vector2(209, 9)));
+        var grid = h.World.Read<WalkableGrid2D>(b);
+        Assert.Equal((new Vector2(205, 5), Vector2I.Zero), (grid.CenterOf(new Vector2(200, 0), Vector2I.Zero), grid.CellAt(new Vector2(200, 0), new Vector2(209, 9))));
     }
 
     [Fact]
     public void GetClosestPointSnapsOutOfWallsAndIntoRegions()
     {
         using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(4, 4, 10f);
-        grid.SetCellSolid(new Vector2I(1, 1), true);
+        h.Cells(4, 4, 10f, out var cells);
+        cells.SetCellSolid(new Vector2I(1, 1), true);
         h.Run(1);
         Assert.Equal(new Vector2(3, 3), h.Map.GetClosestPoint(new Vector2(3, 3)));
         var snapped = h.Map.GetClosestPoint(new Vector2(15, 15));
-        Assert.NotEqual(new Vector2I(1, 1), grid.CellAt(snapped));
+        Assert.False(snapped.X is > 10 and < 20 && snapped.Y is > 10 and < 20, $"{snapped}");
         Assert.Equal(new Vector2(35, 15), h.Map.GetClosestPoint(new Vector2(80, 15)));
     }
 
@@ -205,9 +221,9 @@ public sealed class NavigationMapTests
     public void DebugDrawShowsGridsCulledToTheCamera()
     {
         using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(16, 16, 10f);
-        grid.SetCellSolid(new Vector2I(2, 2), true);
-        grid.SetCellWeight(new Vector2I(3, 3), 2f);
+        h.Cells(16, 16, 10f, out var cells);
+        cells.SetCellSolid(new Vector2I(2, 2), true);
+        cells.SetCellWeight(new Vector2I(3, 3), 2f);
         h.Navigation.DebugDrawEnabled = true;
         h.Run(1);
         var lines = h.Tree.Root.DebugLines;

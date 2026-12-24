@@ -26,8 +26,11 @@ public struct MusicPlayer(ResourceHandle<AdaptiveMusic> music)
     /// </summary>
     public bool Playing = true;
 
-    /// <summary>Holds the music without stopping it. A paused game does too.</summary>
+    /// <summary>Holds the music without stopping it. A paused game does too, unless <see cref="PlaysWhilePaused"/>.</summary>
     public bool Paused;
+
+    /// <summary>Goes on while the game is paused.</summary>
+    public bool PlaysWhilePaused;
 
     /// <summary>Volume in dB.</summary>
     public float VolumeDb;
@@ -126,7 +129,7 @@ public sealed class MusicPlayers
                 }
 
                 var held = _slots[player.Slot];
-                held.MusicActive = !paused;
+                held.MusicActive = !paused || player.PlaysWhilePaused;
                 Update(held, ref player);
                 if (player.Slot != players[i].Slot || player.Playing != players[i].Playing)
                     chunk.Column<MusicPlayer>()[i] = player;
