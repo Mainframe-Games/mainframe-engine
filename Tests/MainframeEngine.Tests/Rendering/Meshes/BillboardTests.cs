@@ -71,40 +71,4 @@ public sealed class BillboardTests
         AssertNear(new Vector3(0, 3, 0), Row(faced, 1));
         AssertNear(new Vector3(0, 0, 1), Row(faced, 2));
     }
-
-    [Fact]
-    public void SpriteBillboardReachesTheRendererAndFlipsMirrorTheUvs()
-    {
-        var sprite = new Sprite3D { Texture = Texture2D.FromPixels(4, 2, new byte[4 * 2 * 4]), Billboard = BillboardMode.FixedY };
-        Assert.Equal(BillboardMode.FixedY, sprite.RenderBillboard);
-
-        var mesh = sprite.GetRenderMesh()!;
-        var material = (StandardMaterial3D)sprite.GetRenderMaterial(mesh, 0);
-        Assert.Equal(Vector2.One, material.UvScale);
-        Assert.Equal(Vector2.Zero, material.UvOffset);
-
-        sprite.FlipH = true;
-        sprite.GetRenderMesh();
-        Assert.Equal(new Vector2(-1, 1), material.UvScale);
-        Assert.Equal(new Vector2(1, 0), material.UvOffset);
-
-        sprite.FlipH = false;
-        sprite.FlipV = true;
-        sprite.GetRenderMesh();
-        Assert.Equal(new Vector2(1, -1), material.UvScale);
-        Assert.Equal(new Vector2(0, 1), material.UvOffset);
-        sprite.Free();
-    }
-
-    [Fact]
-    public void BillboardAndFlipsRoundTripThroughScenes()
-    {
-        var sprite = new Sprite3D { Name = "Tree", Billboard = BillboardMode.FixedY, FlipH = true };
-        var copy = (Sprite3D)PackedScene.Parse(SceneSaver.ToJson(sprite)).Instantiate();
-        Assert.Equal(BillboardMode.FixedY, copy.Billboard);
-        Assert.True(copy.FlipH);
-        Assert.False(copy.FlipV);
-        sprite.Free();
-        copy.Free();
-    }
 }

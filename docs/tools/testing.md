@@ -56,7 +56,8 @@ test node and resource types in `TestNodes.cs` (registered by the source generat
 | `SignalTests` | generated signal infos, connect/disconnect by name, `[SignalHandler]`, one-shot, deferred, auto-disconnect on free |
 | `TransformTests` | Euler ↔ quaternion vs the legacy `Rx·Ry·Rz` matrices, model matrix, dirty propagation, global setters, `Reparent` keep/drop global, `LookAt`, notification batching, `Transform3D`/`Transform2D` math |
 | `WorldTests` | visual registration order, light nodes ↔ `LightEnvironment`, active camera selection, camera sync vs the legacy camera, `WorldEnvironment` ambient, render-server resource tracking (non-Vulkan renderer), server ticking |
-| `SerializationTests` | every property type round-trips, non-default-only output, LF-only files on every OS, encodings, owned-only saving, outside-the-tree instancing, groups/unique names, persisted connections and flags, nested instances (overrides, added children, sub-scene edits flowing through), self-instancing rejection, external resources and the cache, ref counting, UID stability across re-save and file moves, asset database scan/meta/index, migrations, `MissingNode`, error reporting, the showcase fixture scene re-saving byte-identically |
+| `ResourceFileTests` | what scene and resource files share: every property type round-trips, non-default-only output, LF-only files on every OS, encodings, the layout, stable resource names in a file, shared external resources by UID, moved files, the cache's counts, the asset database, migrations, unknown types and properties |
+| `SerializationTests`, `SceneFormatTests` | scenes of nodes: owned-only saving, groups and unique names, persisted connections, nested instances with overrides, newer formats rejected (they go with the nodes) |
 | `GeneratorTests` | `CSharpGeneratorDriver` over game-like sources: emitted registration compiles, loads in a collectible context and works (properties, groups, hints, signals, migrations, abstract/tool/TypeName), every diagnostic, incremental caching; the engine's own registrations |
 | `SceneTreeAllocationTests` | **0 bytes** over 120 steady-state ticks of a 10 002-node tree (physics, process, transform propagation and notifications, input, groups) and over `GetNode` lookups |
 
@@ -487,7 +488,7 @@ allocation (a camera lap, a turn of streaming) shows there first.
 `LightProbeTests.FoliageLeavesPassTheirTranslucencyToTheBake` failed in full runs only: tree presets are loaded and
 released by many parallel test classes, and `Resource.Release` dropped its count outside the loader's lock, so a
 release racing another thread's `Load` lost a reference (fixed in `ResourceLoader.Release`;
-`SerializationTests.LoadsAndReleasesOnManyThreadsKeepTheCountExact`). Unit-test classes that clear the process-wide
+`ResourceFileTests.LoadsAndReleasesOnManyThreadsKeepTheCountExact`). Unit-test classes that clear the process-wide
 loader cache (`ResourceLoader.ClearCache`, also `HeadlessHost.Dispose`) belong to the `SerialResources` collection: run
 in parallel, a clear between another test's `Load` and `Release` drops the reference it holds. Wall-clock
 budgets in unit tests take the fastest of several windows (`Polygon2DSkinningTests`): other test threads preempt a

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Scene;
 
@@ -38,49 +39,36 @@ public sealed class ModelLodImportTests : IDisposable
     [Fact]
     public void LodSiblingsImportAsOneMeshWithLevels()
     {
-        var root = ModelImporter.ImportNodes(ModelPath);
-        try
-        {
-            // Rock_LOD0..2 became "Rock"; "Pebble" (no suffix) and the lone "Stray_LOD1" (no LOD0) are left as they were.
-            Assert.Equal(["Rock", "Pebble", "Stray_LOD1"], root.Children.Select(c => c.Name));
-            var rock = root.GetNode<MeshInstance3D>("Rock");
-            Assert.Equal(new Vector3(0, 0, 0), rock.Position);
-            var surface = rock.Mesh!.GetSurface(0);
-            Assert.Equal(6, surface.IndexCount);
-            Assert.Equal(2, surface.Lods.Length);
-            surface.Validate();
+        using var world = new World();
+        var model = ModelImporter.ImportEntities(ModelPath).Spawn(world);
+        // Rock_LOD0..2 became "Rock"; "Pebble" (no suffix) and the lone "Stray_LOD1" (no LOD0) are left as they were.
+        Assert.Equal(["Rock", "Pebble", "Stray_LOD1"], model.All.ToArray().Where(world.Has<MeshInstance>).Select(model.NameOf));
+        Assert.Equal(Vector3.Zero, world.Read<LocalTransform>(model["Rock"]).Translation);
+        var surface = world.Read<MeshInstance>(model["Rock"]).Mesh.Value!.GetSurface(0);
+        Assert.Equal(6, surface.IndexCount);
+        Assert.Equal(2, surface.Lods.Length);
+        surface.Validate();
 
-            // Defaults: 1 % then 2 % of LOD0's bounds radius (a 2 × 2 quad: √2).
-            var radius = MathF.Sqrt(2f);
-            Assert.Equal(0.01f * radius, surface.Lods[0].Error, 5);
-            Assert.Equal(0.02f * radius, surface.Lods[1].Error, 5);
-            // LOD1 sits 3 m to the right of LOD0 in the file and keeps that offset in LOD0's space (Unity's LOD groups).
-            var lod1 = surface.Lods[0].Geometry!;
-            Assert.Equal(3, lod1.VertexCount);
-            Assert.Equal(2f, lod1.Positions.Min(p => p.X), 4);
-            Assert.Equal(4f, lod1.Positions.Max(p => p.X), 4);
-        }
-        finally
-        {
-            root.Free();
-        }
+        // Defaults: 1 % then 2 % of LOD0's bounds radius (a 2 × 2 quad: √2).
+        var radius = MathF.Sqrt(2f);
+        Assert.Equal(0.01f * radius, surface.Lods[0].Error, 5);
+        Assert.Equal(0.02f * radius, surface.Lods[1].Error, 5);
+        // LOD1 sits 3 m to the right of LOD0 in the file and keeps that offset in LOD0's space (Unity's LOD groups).
+        var lod1 = surface.Lods[0].Geometry!;
+        Assert.Equal(3, lod1.VertexCount);
+        Assert.Equal(2f, lod1.Positions.Min(p => p.X), 4);
+        Assert.Equal(4f, lod1.Positions.Max(p => p.X), 4);
     }
 
     [Fact]
     public void MetaErrorsScaleTheLevels()
     {
-        var root = ModelImporter.ImportNodes(ModelPath, new ModelImportSettings { LodErrors = [0.05f] });
-        try
-        {
-            var lods = root.GetNode<MeshInstance3D>("Rock").Mesh!.GetSurface(0).Lods;
-            var radius = MathF.Sqrt(2f);
-            Assert.Equal(0.05f * radius, lods[0].Error, 5);
-            Assert.Equal(0.02f * radius, lods[1].Error, 5); // missing entries continue the default series
-        }
-        finally
-        {
-            root.Free();
-        }
+        using var world = new World();
+        var model = ModelImporter.ImportEntities(ModelPath, new ModelImportSettings { LodErrors = [0.05f] }).Spawn(world);
+        var lods = world.Read<MeshInstance>(model["Rock"]).Mesh.Value!.GetSurface(0).Lods;
+        var radius = MathF.Sqrt(2f);
+        Assert.Equal(0.05f * radius, lods[0].Error, 5);
+        Assert.Equal(0.02f * radius, lods[1].Error, 5); // missing entries continue the default series
     }
 
     [Fact]
@@ -110,28 +98,23 @@ public sealed class ModelLodImportTests : IDisposable
     public void GenerateLodsBuildsIndexOnlyLevelsOnImport()
     {
         File.WriteAllText(Path.Combine(_project, "Assets", "Models", "hill.gltf"), HillGltf(16));
-        var plain = ModelImporter.ImportNodes("Assets/Models/hill.gltf");
-        var generated = ModelImporter.ImportNodes("Assets/Models/hill.gltf", new ModelImportSettings { GenerateLods = true });
-        var authored = ModelImporter.ImportNodes(ModelPath, new ModelImportSettings { GenerateLods = true });
-        try
-        {
-            Assert.Empty(plain.GetNode<MeshInstance3D>("Hill").Mesh!.GetSurface(0).Lods); // off by default
-            var surface = generated.GetNode<MeshInstance3D>("Hill").Mesh!.GetSurface(0);
-            Assert.NotEmpty(surface.Lods);
-            Assert.All(surface.Lods, lod => Assert.Null(lod.Geometry));
-            Assert.True(surface.Lods[0].Indices.Length < surface.IndexCount);
-            surface.Validate();
+        Assert.Empty(SurfaceOf("Assets/Models/hill.gltf", "Hill", new ModelImportSettings()).Lods); // off by default
+        var surface = SurfaceOf("Assets/Models/hill.gltf", "Hill", new ModelImportSettings { GenerateLods = true });
+        Assert.NotEmpty(surface.Lods);
+        Assert.All(surface.Lods, lod => Assert.Null(lod.Geometry));
+        Assert.True(surface.Lods[0].Indices.Length < surface.IndexCount);
+        surface.Validate();
 
-            // Authored levels win: Rock keeps its two _LODn levels.
-            Assert.Equal(2, authored.GetNode<MeshInstance3D>("Rock").Mesh!.GetSurface(0).Lods.Length);
-            Assert.All(authored.GetNode<MeshInstance3D>("Rock").Mesh!.GetSurface(0).Lods, lod => Assert.NotNull(lod.Geometry));
-        }
-        finally
-        {
-            plain.Free();
-            generated.Free();
-            authored.Free();
-        }
+        // Authored levels win: Rock keeps its two _LODn levels.
+        var authored = SurfaceOf(ModelPath, "Rock", new ModelImportSettings { GenerateLods = true });
+        Assert.Equal(2, authored.Lods.Length);
+        Assert.All(authored.Lods, lod => Assert.NotNull(lod.Geometry));
+    }
+
+    private static MeshSurface SurfaceOf(string path, string name, ModelImportSettings settings)
+    {
+        using var world = new World();
+        return world.Read<MeshInstance>(ModelImporter.ImportEntities(path, settings).Spawn(world)[name]).Mesh.Value!.GetSurface(0);
     }
 
     [Fact]

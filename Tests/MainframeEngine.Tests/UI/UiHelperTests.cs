@@ -228,7 +228,7 @@ public sealed class UiHelperTests
     [Fact]
     public void LayerDpRatioFollowsTheScaleMode()
     {
-        var layer = new UiLayer();
+        var layer = new UiScreen();
         Assert.Equal(2f, layer.ComputeDpRatio(new Vector2(2560, 1440), 2f)); // Project (default) outside a tree: constant pixel size
         layer.ScaleMode = UiScaleMode.Pixels;
         Assert.Equal(1f, layer.ComputeDpRatio(new Vector2(2560, 1440), 2f));
@@ -236,7 +236,6 @@ public sealed class UiHelperTests
         layer.ReferenceResolution = new Vector2(1280, 720);
         Assert.Equal(2f, layer.ComputeDpRatio(new Vector2(2560, 1440), 1f));
         Assert.Equal(1.5f, layer.ComputeDpRatio(new Vector2(2560, 1080), 1f)); // the smaller axis wins
-        layer.Free();
     }
 
     [Theory]

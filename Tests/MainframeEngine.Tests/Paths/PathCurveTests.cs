@@ -114,22 +114,6 @@ public sealed class PathCurveTests
     }
 
     [Fact]
-    public void ClosedAndUpVectorRoundTripThroughAScene()
-    {
-        var curve = Polygon(Square, closed: true);
-        curve.UpVectorEnabled = true;
-        var root = new Node3D { Name = "Root" };
-        var path = new Path3D { Name = "Path", Curve = curve };
-        root.AddChild(path);
-        path.Owner = root;
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetNode<Path3D>("Path").Curve!;
-        Assert.True(copy.Closed);
-        Assert.True(copy.UpVectorEnabled);
-        Assert.Equal(curve.Points, copy.Points);
-        Assert.Equal(40f, copy.GetBakedLength(), 3);
-    }
-
-    [Fact]
     public void ReverseKeepsTheShapeNegatesTiltAndTwiceIsTheIdentity()
     {
         var curve = new Curve3D { BakeInterval = 0.05f };

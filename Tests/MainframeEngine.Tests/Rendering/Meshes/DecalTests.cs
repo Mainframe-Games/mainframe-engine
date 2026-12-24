@@ -1,19 +1,31 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
-/// <summary>G6.5: the Decal node, the per-view selection (frustum, fades, nearest MaxDecals), instance masks, the UBO entry and the atlas packer.</summary>
-public sealed class DecalTests
+/// <summary>G6.5: the decals of entities, the per-view selection (frustum, fades, nearest MaxDecals), instance masks, the UBO entry and the atlas packer.</summary>
+public sealed class DecalTests : IDisposable
 {
     private static readonly Texture2D Pixel = Texture2D.FromPixels(1, 1, [255, 255, 255, 255]);
 
-    private static (Node3D Root, List<Decal> Decals) World(params Decal[] decals)
+    private static readonly DecalSettings Painted = new() { TextureAlbedo = Pixel };
+
+    private readonly SceneTree _tree = new();
+
+    public void Dispose() => _tree.Shutdown();
+
+    private void Spawn(Vector3 position, DecalSettings settings, Vector3? size = null) =>
+        _tree.World.Spawn(new LocalTransform(position), new DecalProjector(ResourceHandle.Of(settings)) { Size = size ?? new Vector3(2f) });
+
+    private DecalSelection Select(Frustum? frustum = null, Vector3? camera = null)
     {
-        var root = new Node3D { Name = "Root" };
-        foreach (var decal in decals)
-            root.AddChild(decal);
-        return (root, [.. decals]);
+        _tree.Tick(new GameTime());
+        var decals = new EntityDecals(_tree.World);
+        decals.Gather(_tree.Root.World3D);
+        var selection = new DecalSelection();
+        selection.Select([], frustum ?? LookingDownZ(), camera ?? new Vector3(0, 0, 10), null, decals.Rows);
+        return selection;
     }
 
     private static Frustum LookingDownZ() =>
@@ -23,8 +35,8 @@ public sealed class DecalTests
     [Fact]
     public void DefaultsFollowGodot()
     {
-        var decal = new Decal();
-        Assert.Equal(new Vector3(2, 2, 2), decal.Size);
+        Assert.Equal(new Vector3(2, 2, 2), new DecalProjector().Size);
+        var decal = new DecalSettings();
         Assert.Equal(1f, decal.AlbedoMix);
         Assert.Equal(0.3f, decal.UpperFade);
         Assert.Equal(0.3f, decal.LowerFade);
@@ -39,92 +51,59 @@ public sealed class DecalTests
     [Fact]
     public void DistanceFadeRampsOverItsLength()
     {
-        var decal = new Decal { DistanceFadeEnabled = true, DistanceFadeBegin = 10f, DistanceFadeLength = 4f };
-        Assert.Equal(1f, decal.DistanceFadeAt(5f));
-        Assert.Equal(0.5f, decal.DistanceFadeAt(12f), 5);
-        Assert.Equal(0f, decal.DistanceFadeAt(20f));
-        Assert.Equal(1f, new Decal().DistanceFadeAt(1e6f));
+        var decal = new DecalSettings { DistanceFadeEnabled = true, DistanceFadeBegin = 10f, DistanceFadeLength = 4f };
+        Assert.Equal(1f, Decal.DistanceFadeOf(decal, 5f));
+        Assert.Equal(0.5f, Decal.DistanceFadeOf(decal, 12f), 5);
+        Assert.Equal(0f, Decal.DistanceFadeOf(decal, 20f));
+        Assert.Equal(1f, Decal.DistanceFadeOf(new DecalSettings(), 1e6f));
     }
 
     [Fact]
     public void WorldBoundsFollowSizeAndTransform()
     {
-        var decal = new Decal { Size = new Vector3(2, 1, 4), Position = new Vector3(10, 0, 0) };
-        var (root, _) = World(decal);
-        try
-        {
-            var bounds = decal.WorldBounds;
-            Assert.Equal(new Vector3(9, -0.5f, -2), bounds.Min);
-            Assert.Equal(new Vector3(11, 0.5f, 2), bounds.Max);
-        }
-        finally
-        {
-            root.Free();
-        }
+        Spawn(new Vector3(3, 0, 0), Painted, new Vector3(2, 1, 4));
+        var bounds = Select().BoundsOf(0);
+        Assert.Equal(new Vector3(2, -0.5f, -2), bounds.Min);
+        Assert.Equal(new Vector3(4, 0.5f, 2), bounds.Max);
     }
 
     [Fact]
     public void SelectionSkipsDecalsWithoutTexturesOutsideTheFrustumOrFadedOut()
     {
-        var visible = new Decal { Name = "Visible", TextureAlbedo = Pixel };
-        var bare = new Decal { Name = "Bare" };
-        var behind = new Decal { Name = "Behind", TextureAlbedo = Pixel, Position = new Vector3(0, 0, 30) };
-        var faded = new Decal { Name = "Faded", TextureAlbedo = Pixel, DistanceFadeEnabled = true, DistanceFadeBegin = 1f, DistanceFadeLength = 1f };
-        var hidden = new Decal { Name = "Hidden", TextureNormal = Pixel, Visible = false };
-        var (root, decals) = World(visible, bare, behind, faded, hidden);
-        try
-        {
-            var selection = new DecalSelection();
-            selection.Select(decals, LookingDownZ(), new Vector3(0, 0, 10), null);
-            Assert.Equal(1, selection.Count);
-            Assert.Same(visible, selection.Selected(0));
-        }
-        finally
-        {
-            root.Free();
-        }
+        Spawn(Vector3.Zero, Painted);
+        Spawn(Vector3.Zero, new DecalSettings());
+        Spawn(new Vector3(0, 0, 30), Painted); // behind the camera
+        Spawn(Vector3.Zero, new DecalSettings { TextureAlbedo = Pixel, DistanceFadeEnabled = true, DistanceFadeBegin = 1f, DistanceFadeLength = 1f });
+        _tree.World.Spawn(LocalTransform.Identity, new DecalProjector(ResourceHandle.Of(Painted)) { Modulate = new Color(1f, 1f, 1f, 0f) }); // hidden
+        var selection = Select();
+        Assert.Equal(1, selection.Count);
+        Assert.Same(Painted, selection.Selected(0));
     }
 
     [Fact]
     public void MoreThanTheLimitKeepsTheNearest()
     {
         // 40 decals along -Z; the camera at z = 10 looks down -Z: the 32 nearest are z = 0 .. -31.
-        var all = Enumerable.Range(0, 40).Select(i => new Decal { Name = $"D{i}", TextureAlbedo = Pixel, Size = Vector3.One, Position = new Vector3(0, 0, -i) }).ToArray();
-        var (root, decals) = World([.. all.Reverse()]);
-        try
-        {
-            var selection = new DecalSelection();
-            selection.Select(decals, LookingDownZ(), new Vector3(0, 0, 10), null);
-            Assert.Equal(ShaderLimits.MaxDecals, selection.Count);
-            var kept = Enumerable.Range(0, selection.Count).Select(k => int.Parse(((Decal)selection.Selected(k)).Name[1..], System.Globalization.CultureInfo.InvariantCulture)).Order();
-            Assert.Equal(Enumerable.Range(0, ShaderLimits.MaxDecals), kept);
-        }
-        finally
-        {
-            root.Free();
-        }
+        for (var i = 39; i >= 0; i--)
+            Spawn(new Vector3(0, 0, -i), Painted, Vector3.One);
+        var selection = Select();
+        Assert.Equal(ShaderLimits.MaxDecals, selection.Count);
+        var kept = Enumerable.Range(0, selection.Count).Select(k => (int)MathF.Round(-selection.BoundsOf(k).Center.Z)).Order();
+        Assert.Equal(Enumerable.Range(0, ShaderLimits.MaxDecals), kept);
     }
 
     [Fact]
     public void MasksNameTheDecalsAnInstanceTouches()
     {
-        var left = new Decal { Name = "Left", TextureAlbedo = Pixel, Position = new Vector3(-3, 0, 0) };
-        var right = new Decal { Name = "Right", TextureAlbedo = Pixel, Position = new Vector3(3, 0, 0) };
-        var (root, decals) = World(left, right);
-        try
-        {
-            var selection = new DecalSelection();
-            selection.Select(decals, LookingDownZ(), new Vector3(0, 0, 10), null);
-            Assert.Equal(0b01u, selection.MaskFor(new Aabb(new Vector3(-4.5f, -1, -1), new Vector3(-3.5f, 1, 1))));
-            Assert.Equal(0b10u, selection.MaskFor(new Aabb(new Vector3(3.5f, -1, -1), new Vector3(4.5f, 1, 1))));
-            Assert.Equal(0b11u, selection.MaskFor(new Aabb(new Vector3(-10, -1, -1), new Vector3(10, 1, 1))));
-            Assert.Equal(0u, selection.MaskFor(new Aabb(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))));
-            Assert.Equal(0u, selection.MaskFor(new Aabb(new Vector3(-4, 5, -1), new Vector3(-3, 6, 1))));
-        }
-        finally
-        {
-            root.Free();
-        }
+        Spawn(new Vector3(-3, 0, 0), Painted);
+        Spawn(new Vector3(3, 0, 0), Painted);
+        var selection = Select();
+        var (left, right) = selection.BoundsOf(0).Center.X < 0f ? (0b01u, 0b10u) : (0b10u, 0b01u);
+        Assert.Equal(left, selection.MaskFor(new Aabb(new Vector3(-4.5f, -1, -1), new Vector3(-3.5f, 1, 1))));
+        Assert.Equal(right, selection.MaskFor(new Aabb(new Vector3(3.5f, -1, -1), new Vector3(4.5f, 1, 1))));
+        Assert.Equal(0b11u, selection.MaskFor(new Aabb(new Vector3(-10, -1, -1), new Vector3(10, 1, 1))));
+        Assert.Equal(0u, selection.MaskFor(new Aabb(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))));
+        Assert.Equal(0u, selection.MaskFor(new Aabb(new Vector3(-4, 5, -1), new Vector3(-3, 6, 1))));
     }
 
     [Fact]
@@ -133,41 +112,25 @@ public sealed class DecalTests
         Assert.Equal(DecalGpu.Size, Marshal.SizeOf<DecalGpu>());
         Assert.Equal(16 + 32 * 192, DecalSelection.UboSize);
 
-        var decal = new Decal
-        {
-            TextureAlbedo = Pixel,
-            Size = new Vector3(4, 2, 2),
-            Position = new Vector3(1, 2, 3),
-            RotationDegrees = new Vector3(0, 90, 0),
-            Modulate = System.Drawing.Color.FromArgb(128, 255, 0, 0),
-            AlbedoMix = 0.5f,
-        };
-        var (root, decals) = World(decal);
-        try
-        {
-            var selection = new DecalSelection();
-            selection.Select(decals, new Frustum(Matrix4x4.CreateOrthographic(100, 100, -100, 100)), Vector3.Zero, null);
-            var gpu = selection.Pack(0);
-            static Vector3 Local(in DecalGpu g, Vector3 p) => new(
-                Vector3.Dot(new Vector3(g.ToLocalX.X, g.ToLocalX.Y, g.ToLocalX.Z), p) + g.ToLocalX.W,
-                Vector3.Dot(new Vector3(g.ToLocalY.X, g.ToLocalY.Y, g.ToLocalY.Z), p) + g.ToLocalY.W,
-                Vector3.Dot(new Vector3(g.ToLocalZ.X, g.ToLocalZ.Y, g.ToLocalZ.Z), p) + g.ToLocalZ.W);
+        _tree.World.Spawn(
+            new LocalTransform(new Vector3(1, 2, 3), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f), Vector3.One),
+            new DecalProjector(ResourceHandle.Of(new DecalSettings { TextureAlbedo = Pixel, AlbedoMix = 0.5f })) { Size = new Vector3(4, 2, 2), Modulate = new Color(1f, 0f, 0f, 0.5f) });
+        var gpu = Select(new Frustum(Matrix4x4.CreateOrthographic(100, 100, -100, 100)), Vector3.Zero).Pack(0);
+        static Vector3 Local(in DecalGpu g, Vector3 p) => new(
+            Vector3.Dot(new Vector3(g.ToLocalX.X, g.ToLocalX.Y, g.ToLocalX.Z), p) + g.ToLocalX.W,
+            Vector3.Dot(new Vector3(g.ToLocalY.X, g.ToLocalY.Y, g.ToLocalY.Z), p) + g.ToLocalY.W,
+            Vector3.Dot(new Vector3(g.ToLocalZ.X, g.ToLocalZ.Y, g.ToLocalZ.Z), p) + g.ToLocalZ.W);
 
-            AssertNear(Vector3.Zero, Local(gpu, new Vector3(1, 2, 3)));
-            // Rotated 90° about Y: the box's +X (4 m wide) points along world -Z.
-            AssertNear(new Vector3(0.5f, 0, 0), Local(gpu, new Vector3(1, 2, 1)));
-            AssertNear(new Vector3(0, 0.5f, 0), Local(gpu, new Vector3(1, 3, 3)));
-            AssertNear(new Vector3(0, 0, -1), new Vector3(gpu.AxisX.X, gpu.AxisX.Y, gpu.AxisX.Z));
-            AssertNear(Vector3.UnitY, new Vector3(gpu.AxisY.X, gpu.AxisY.Y, gpu.AxisY.Z));
-            Assert.Equal(new Vector4(1f, 0f, 0f, 128f / 255f), gpu.Modulate);
-            Assert.Equal(0.5f, gpu.Fade.X);
-            Assert.Equal(1f, gpu.Extra.Y); // no distance fade
-            Assert.Equal(Vector4.Zero, gpu.AlbedoRect); // no atlas: no tile
-        }
-        finally
-        {
-            root.Free();
-        }
+        AssertNear(Vector3.Zero, Local(gpu, new Vector3(1, 2, 3)));
+        // Rotated 90° about Y: the box's +X (4 m wide) points along world -Z.
+        AssertNear(new Vector3(0.5f, 0, 0), Local(gpu, new Vector3(1, 2, 1)));
+        AssertNear(new Vector3(0, 0.5f, 0), Local(gpu, new Vector3(1, 3, 3)));
+        AssertNear(new Vector3(0, 0, -1), new Vector3(gpu.AxisX.X, gpu.AxisX.Y, gpu.AxisX.Z));
+        AssertNear(Vector3.UnitY, new Vector3(gpu.AxisY.X, gpu.AxisY.Y, gpu.AxisY.Z));
+        Assert.Equal(new Vector4(1f, 0f, 0f, 0.5f), gpu.Modulate);
+        Assert.Equal(0.5f, gpu.Fade.X);
+        Assert.Equal(1f, gpu.Extra.Y); // no distance fade
+        Assert.Equal(Vector4.Zero, gpu.AlbedoRect); // no atlas: no tile
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Scene;
@@ -9,7 +10,7 @@ namespace MainframeEngine.Tests.Scene;
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// Assimp import of the generated glTF test model into a node tree with meshes, materials and textures; the
+/// Assimp import of the generated glTF test model into entities with meshes, materials and textures; the
 /// import cache; model import settings; models instanced from scene files.
 /// </summary>
 /// <remarks>Needs the Assimp native library (Silk.NET.Assimp's runtime package).</remarks>
@@ -48,20 +49,19 @@ public sealed class ModelImportTests : IDisposable
     }
 
     [Fact]
-    public void GltfImportsAsANodeHierarchyWithMeshesAndMaterials()
+    public void GltfImportsAsEntitiesWithMeshesAndMaterials()
     {
-        var scene = ResourceLoader.Load<PackedScene>(ModelPath);
-        Assert.True(scene.IsImported);
-        Assert.Equal(TestModel.ModelUid, scene.Uid);
-        var root = scene.Instantiate<Node3D>();
+        var scene = ResourceLoader.Load<EntityScene>(ModelPath);
+        Assert.Equal((TestModel.ModelUid, ModelPath), (scene.Uid, scene.ResourcePath));
+        using var world = new World();
+        var model = scene.Spawn(world);
+        Entity root = model["test_model"], box = model["Base"], pillar = model["Pillar"], banner = model["Banner"], empty = model["Empty"];
 
-        Assert.Equal("test_model", root.Name);
-        Assert.Equal(ModelPath, root.SceneFilePath);
-        Assert.Equal(["Base", "Empty"], root.Children.Select(c => c.Name));
-
-        var baseNode = root.GetNode<MeshInstance3D>("Base");
-        AssertNear(new Vector3(0, 0.5f, 0), baseNode.Position);
-        var boxMesh = Assert.IsType<ArrayMesh>(baseNode.Mesh);
+        Assert.Equal([root, box, pillar, banner, empty], model.All.ToArray());
+        Assert.False(world.Has<Parent>(root));
+        Assert.Equal((root, box, pillar, root), (world.Read<Parent>(box).Value, world.Read<Parent>(pillar).Value, world.Read<Parent>(banner).Value, world.Read<Parent>(empty).Value));
+        AssertNear(new Vector3(0, 0.5f, 0), world.Read<LocalTransform>(box).Translation);
+        var boxMesh = Assert.IsType<ArrayMesh>(world.Read<MeshInstance>(box).Mesh.Value);
         Assert.Equal(1, boxMesh.SurfaceCount);
         var expectedBox = new BoxMesh().GetSurface(0);
         var surface = boxMesh.GetSurface(0);
@@ -86,14 +86,13 @@ public sealed class ModelImportTests : IDisposable
         Assert.Equal((8, 8), (checker.AlbedoTexture.Width, checker.AlbedoTexture.Height));
         Assert.Equal(AlphaMode.Opaque, checker.Transparency);
 
-        var pillar = baseNode.GetNode<MeshInstance3D>("Pillar");
-        Assert.Same(boxMesh, pillar.Mesh); // the same glTF mesh → one shared ArrayMesh
-        AssertNear(new Vector3(0, 1, 0), pillar.Position);
-        AssertNear(new Vector3(0.5f, 1, 0.5f), pillar.Scale);
-        AssertNear(new Vector3(0, 45, 0), pillar.RotationDegrees, 0.01f);
+        Assert.Same(boxMesh, world.Read<MeshInstance>(pillar).Mesh.Value); // the same glTF mesh → one shared ArrayMesh
+        var place = world.Read<LocalTransform>(pillar);
+        AssertNear(new Vector3(0, 1, 0), place.Translation);
+        AssertNear(new Vector3(0.5f, 1, 0.5f), place.Scale);
+        AssertNear(Vector3.Normalize(new Vector3(1, 0, -1)), Vector3.Transform(Vector3.UnitX, place.Rotation)); // 45 degrees about Y
 
-        var banner = pillar.GetNode<MeshInstance3D>("Banner");
-        var bannerMesh = Assert.IsType<ArrayMesh>(banner.Mesh);
+        var bannerMesh = Assert.IsType<ArrayMesh>(world.Read<MeshInstance>(banner).Mesh.Value);
         Assert.Equal(2, bannerMesh.SurfaceCount); // two primitives → two surfaces
         var red = (StandardMaterial3D)bannerMesh.GetSurfaceMaterial(0)!;
         var glass = (StandardMaterial3D)bannerMesh.GetSurfaceMaterial(1)!;
@@ -108,13 +107,8 @@ public sealed class ModelImportTests : IDisposable
         Assert.Equal(6, bannerMesh.GetSurface(0).IndexCount);
         Assert.Equal(6, bannerMesh.GetSurface(1).IndexCount);
 
-        var empty = root.GetNode<Node3D>("Empty");
-        Assert.IsNotType<MeshInstance3D>(empty);
-        AssertNear(new Vector3(2, 0, 0), empty.Position);
-
-        // Every node from the file is owned by the instance root (saving it writes them).
-        Assert.All(new Node[] { baseNode, pillar, banner, empty }, n => Assert.Same(root, n.Owner));
-        root.Free();
+        Assert.False(world.Has<MeshInstance>(empty));
+        AssertNear(new Vector3(2, 0, 0), world.Read<LocalTransform>(empty).Translation);
         scene.Release();
     }
 
@@ -122,19 +116,16 @@ public sealed class ModelImportTests : IDisposable
     public void InstancesShareResourcesAndTheImportIsCached()
     {
         var before = ModelImporter.ImportCount;
-        var scene = ResourceLoader.Load<PackedScene>(ModelPath);
-        var a = scene.Instantiate();
-        var b = scene.Instantiate();
-        Assert.NotSame(a, b);
-        Assert.NotSame(a.GetNode("Base"), b.GetNode("Base"));
-        Assert.Same(a.GetNode<MeshInstance3D>("Base").Mesh, b.GetNode<MeshInstance3D>("Base").Mesh);
-        a.Free();
-        b.Free();
+        using var world = new World();
+        var scene = ResourceLoader.Load<EntityScene>(ModelPath);
+        var (a, b) = (scene.Spawn(world)["Base"], scene.Spawn(world)["Base"]);
+        Assert.NotEqual(a, b);
+        Assert.Same(world.Read<MeshInstance>(a).Mesh.Value, world.Read<MeshInstance>(b).Mesh.Value);
 
         // Released and loaded again: the import cache answers, Assimp does not run again.
         scene.Release();
         Assert.False(ResourceLoader.IsCached(TestModel.ModelUid));
-        var again = ResourceLoader.Load<PackedScene>(TestModel.ModelUid);
+        var again = ResourceLoader.Load<EntityScene>(TestModel.ModelUid);
         Assert.Equal(before + 1, ModelImporter.ImportCount);
         Assert.True(ModelImporter.CacheCount >= 1);
         again.Release();
@@ -142,42 +133,37 @@ public sealed class ModelImportTests : IDisposable
         // Changing the settings re-imports.
         var meta = Path.Combine(_project, ModelPath + ".mfmeta");
         File.WriteAllText(meta, File.ReadAllText(meta).Replace("\"scale\": 1", "\"scale\": 2", StringComparison.Ordinal));
-        var scaled = ResourceLoader.Load<PackedScene>(ModelPath);
-        var root = scaled.Instantiate<Node3D>();
-        Assert.Equal(new Vector3(2), root.Scale);
+        var scaled = ResourceLoader.Load<EntityScene>(ModelPath);
+        Assert.Equal(new Vector3(2), world.Read<LocalTransform>(scaled.Spawn(world)["test_model"]).Scale);
         Assert.Equal(before + 2, ModelImporter.ImportCount);
-        root.Free();
         scaled.Release();
     }
 
     [Fact]
     public void ScenesInstanceModelsByUidAndSaveOnlyTheirOverrides()
     {
-        var model = ResourceLoader.Load<PackedScene>(ModelPath);
-        var level = new Node3D { Name = "Level" };
-        var instance = model.Instantiate<Node3D>();
-        instance.Position = new Vector3(4, 0, 0);
-        instance.GetNode<MeshInstance3D>("Base").CastShadows = false;
-        level.AddChild(instance);
-        instance.Owner = level;
-        model.Release();
+        using var world = new World();
+        var model = ResourceLoader.Load<EntityScene>(ModelPath).Spawn(world);
+        world.Get<LocalTransform>(model["test_model"]).Translation = new Vector3(4, 0, 0);
+        world.Get<MeshInstance>(model["Base"]).CastsShadows = false;
+        var ids = new Dictionary<string, Entity> { ["cart"] = model["test_model"] };
+        var json = EntityScene.FromWorld(world, ids, scenes: [model]).ToJson();
 
-        var json = SceneSaver.ToJson(level);
-        level.Free();
-        var entry = SceneJson.ChildrenOf(SceneJson.Parse(json), ".")[0];
-        Assert.Equal(TestModel.ModelUid, entry.GetProperty("instance").GetString());
-        Assert.Equal(ModelPath, entry.GetProperty("path").GetString());
-        Assert.Equal(4, entry.GetProperty("props").GetProperty("Position")[0].GetSingle());
-        Assert.False(entry.GetProperty("overrides").GetProperty("Base").GetProperty("CastShadows").GetBoolean());
+        var file = SceneJson.Parse(json);
+        var entry = Assert.Single(file.GetProperty("entities").EnumerateArray());
+        var reference = file.GetProperty("resources").GetProperty(entry.GetProperty("scene").GetProperty("res").GetString()!);
+        Assert.Equal(TestModel.ModelUid, reference.GetProperty("ref").GetString());
+        Assert.Equal(ModelPath, reference.GetProperty("path").GetString());
+        Assert.Equal(4, entry.GetProperty("components").GetProperty("LocalTransform").GetProperty("Translation")[0].GetSingle());
+        Assert.False(entry.GetProperty("overrides").GetProperty("Base").GetProperty("MeshInstance").GetProperty("CastsShadows").GetBoolean());
         Assert.DoesNotContain("Positions", Encoding.UTF8.GetString(json), StringComparison.Ordinal); // no mesh data in the scene
 
         ResourceLoader.ClearCache();
-        var reloaded = PackedScene.Parse(json).Instantiate();
-        var copy = reloaded.GetNode<Node3D>("test_model");
-        Assert.Equal(new Vector3(4, 0, 0), copy.Position);
-        Assert.False(copy.GetNode<MeshInstance3D>("Base").CastShadows);
-        Assert.NotNull(copy.GetNode<MeshInstance3D>("Base/Pillar/Banner").Mesh);
-        reloaded.Free();
+        using var again = new World();
+        var copy = EntityScene.Parse(json).Spawn(again);
+        Assert.Equal(new Vector3(4, 0, 0), again.Read<LocalTransform>(copy["cart"]).Translation);
+        Assert.False(again.Read<MeshInstance>(copy["cart/Base"]).CastsShadows);
+        Assert.NotNull(again.Read<MeshInstance>(copy["cart/Banner"]).Mesh.Value);
     }
 
     [Fact]
@@ -207,17 +193,17 @@ public sealed class ModelImportTests : IDisposable
     [Fact]
     public void MaterialsCanBeSkipped()
     {
-        var root = ModelImporter.ImportNodes(ModelPath, new ModelImportSettings { ImportMaterials = false });
-        Assert.Null(root.GetNode<MeshInstance3D>("Base").Mesh!.GetSurfaceMaterial(0));
-        root.Free();
+        using var world = new World();
+        var model = ModelImporter.ImportEntities(ModelPath, new ModelImportSettings { ImportMaterials = false }).Spawn(world);
+        Assert.Null(world.Read<MeshInstance>(model["Base"]).Mesh.Value!.GetSurfaceMaterial(0));
     }
 
     [Fact]
     public void MissingAndBrokenModelsReportErrors()
     {
-        Assert.Throws<FileNotFoundException>(() => ResourceLoader.Load<PackedScene>("Assets/Models/missing.gltf"));
+        Assert.Throws<FileNotFoundException>(() => ResourceLoader.Load<EntityScene>("Assets/Models/missing.gltf"));
         File.WriteAllText(Path.Combine(_project, "Assets", "Models", "broken.gltf"), "{ this is not gltf");
-        Assert.Throws<InvalidDataException>(() => ResourceLoader.Load<PackedScene>("Assets/Models/broken.gltf"));
+        Assert.Throws<InvalidDataException>(() => ResourceLoader.Load<EntityScene>("Assets/Models/broken.gltf"));
     }
 
     [Fact]

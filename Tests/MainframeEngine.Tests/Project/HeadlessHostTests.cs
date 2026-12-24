@@ -1,4 +1,6 @@
-using MainframeEngine.Tests.Scene;
+using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Project;
 
@@ -6,7 +8,7 @@ namespace MainframeEngine.Tests.Project;
 [Collection(nameof(MainframeEngine.Tests.Localization.LocalizationState))] // the host configures the catalogs, like Engine's constructor
 public sealed class HeadlessHostTests
 {
-    // No main scene (the session warns and runs the empty tree): the tests add their nodes to the root.
+    // No main scene (the session warns and runs the empty tree): the tests add their systems.
     private static ProjectSettings Settings()
     {
         var settings = new ProjectSettings { Name = "HeadlessTest" };
@@ -25,14 +27,15 @@ public sealed class HeadlessHostTests
     public void RunsForMaxFramesAtTheFixedStep()
     {
         using var host = new HeadlessHost(Settings(), new GameHostOptions { MaxFrames = 30, FixedFps = 60 });
-        var counter = new CounterNode { Name = "Counter" };
-        host.Tree.Root.AddChild(counter);
+        var (frames, steps) = (0, 0);
+        host.Tree.Schedules.Add(new CallSystem(Schedule.Update, _ => frames++));
+        host.Tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ => steps++));
 
         Assert.Equal(ExitCode.Ok, host.Run());
 
         Assert.Equal(30u, host.Frames);
-        Assert.Equal(30, counter.Processed);
-        Assert.Equal(30, counter.PhysicsSteps); // 60 Hz physics at a fixed 1/60 s step: one step per update
+        Assert.Equal(30, frames);
+        Assert.Equal(30, steps); // 60 Hz physics at a fixed 1/60 s step: one step per update
     }
 
     [Fact]
@@ -60,14 +63,13 @@ public sealed class HeadlessHostTests
         settings.Window.Width = 1920;
         settings.Window.Height = 1080;
         using var host = new HeadlessHost(settings, new GameHostOptions { MaxFrames = 1, FixedFps = 60 });
-        var camera = new Camera3D { Name = "Camera", Position = new System.Numerics.Vector3(0, 0, 5) };
-        host.Tree.Root.AddChild(camera);
+        host.Tree.World.Spawn(new LocalTransform(new Vector3(0, 0, 5)), new CameraView());
 
         Assert.Equal(ExitCode.Ok, host.Run());
 
-        Assert.Equal(new System.Numerics.Vector2(1920, 1080), host.Tree.Root.Size);
-        Assert.Equal(new System.Numerics.Vector2(1920, 1080), host.Tree.Root.GetVisibleRect().Size);
-        var centre = camera.UnprojectPosition(System.Numerics.Vector3.Zero);
+        Assert.Equal(new Vector2(1920, 1080), host.Tree.Root.Size);
+        Assert.Equal(new Vector2(1920, 1080), host.Tree.Root.GetVisibleRect().Size);
+        Assert.True(host.Tree.World.Resource<SceneView>().TryPointAt(Vector3.Zero, out var centre));
         Assert.Equal(960f, centre.X, 0.01f);
         Assert.Equal(540f, centre.Y, 0.01f);
     }
@@ -76,8 +78,9 @@ public sealed class HeadlessHostTests
     public void HeadlessRunsJobs()
     {
         using var host = new HeadlessHost(Settings(), new GameHostOptions { MaxFrames = 120, FixedFps = 60 });
-        var sim = new JobSim { Name = "Sim" };
-        host.Tree.Root.AddChild(sim);
+        var sim = new JobSim();
+        host.Tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ => sim.Start()));
+        host.Tree.Schedules.Add(new CallSystem(Schedule.Update, _ => sim.Complete()));
 
         Assert.Equal(ExitCode.Ok, host.Run());
 
@@ -89,32 +92,23 @@ public sealed class HeadlessHostTests
     public void TheTreesQuitCodeEndsTheRun()
     {
         using var host = new HeadlessHost(Settings(), new GameHostOptions { FixedFps = 60 });
-        var quitter = new QuitAfter { Name = "Quitter", Frames = 3 };
-        host.Tree.Root.AddChild(quitter);
+        var frames = 0;
+        host.Tree.Schedules.Add(new CallSystem(Schedule.Update, _ =>
+        {
+            if (++frames == 3)
+                host.Tree.Quit(3);
+        }));
 
         Assert.Equal((ExitCode)3, host.Run());
         Assert.Equal(3u, host.Frames);
     }
 }
 
-/// <summary>Quits the tree with code 3 on its <see cref="Frames"/>th process.</summary>
-internal sealed class QuitAfter : Node
-{
-    public int Frames { get; set; }
-    private int _seen;
-
-    protected override void OnProcess(in GameTime gameTime)
-    {
-        if (++_seen == Frames)
-            Tree!.Quit(3);
-    }
-}
-
 /// <summary>
-/// The Crowd's pattern on the shared <see cref="Jobs"/>: a two-job chain started in the physics step, completed in
-/// process, each frame adding 1 to every value twice.
+/// The Crowd's pattern on the shared <see cref="Jobs"/>: a two-job chain started in the physics step, completed in the
+/// frame, each frame adding 1 to every value twice.
 /// </summary>
-internal sealed class JobSim : Node
+internal sealed class JobSim
 {
     private readonly float[] _values = new float[16 * 256];
     private readonly Action<int> _add;
@@ -127,13 +121,13 @@ internal sealed class JobSim : Node
 
     public int Wrong { get; private set; }
 
-    protected override void OnPhysicsProcess(float delta)
+    public void Start()
     {
         var first = Jobs.Schedule(16, _add);
         _sim = Jobs.Schedule(16, _add, first);
     }
 
-    protected override void OnProcess(in GameTime gameTime)
+    public void Complete()
     {
         _sim.Complete();
         _expected += 2f;

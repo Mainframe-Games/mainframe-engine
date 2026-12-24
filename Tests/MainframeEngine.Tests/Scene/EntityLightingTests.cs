@@ -16,39 +16,29 @@ public sealed class EntityLightingTests : IDisposable
     private void Tick() => _tree.Tick(new GameTime { DeltaTime = 1f / 60f });
 
     [Fact]
-    public void LightsAreWhatTheNodesAre()
+    public void ALightHasWhatItsEntitySays()
     {
-        var node = new SpotLight3D
-        {
-            Position = new Vector3(1, 2, 3),
-            RotationDegrees = new Vector3(30, 40, 0),
-            Color = new Vector3(1f, 0.5f, 0.2f),
-            Energy = 3f,
-            Range = 7f,
-            InnerConeAngle = 10f,
-            OuterConeAngle = 20f,
-            CastsShadows = true,
-            ShadowResolution = 256,
-            ShadowBias = 2f,
-            ShadowNormalBias = 3f,
-            ShadowOpacity = 0.4f,
-        };
-        _tree.Root.AddChild(node);
-        _tree.World.Spawn(new LocalTransform(node.Position, Quaternion.CreateFromRotationMatrix(node.ModelMatrix)), SpotLightSource.From(node));
+        _tree.World.Spawn(
+            new LocalTransform(new Vector3(1, 2, 3), Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f)),
+            new SpotLightSource
+            {
+                Color = new Vector3(1f, 0.5f, 0.2f),
+                Energy = 3f,
+                Range = 7f,
+                InnerConeAngle = 10f,
+                OuterConeAngle = 20f,
+                Shadow = new LightShadow { Casts = true, Resolution = 256, Bias = 2f, NormalBias = 3f, Opacity = 0.4f },
+            });
         _tree.World.Spawn(new LocalTransform(Vector3.One), new OmniLightSource { Range = 4f });
         _tree.World.Spawn(LocalTransform.Identity, new DirectionalLightSource { ShadowCascades = 2 });
         Tick();
 
-        Assert.Equal(2, Lights.SpotLights.Count);
-        var (expected, actual) = (Lights.SpotLights[0], Lights.SpotLights[1]);
-        Assert.Equal(expected.Position, actual.Position);
-        Assert.True(Vector3.Distance(expected.Direction, actual.Direction) < 1e-5f);
-        Assert.Equal(
-            (expected.LinearColor, expected.Intensity, expected.Range, expected.InnerConeAngle, expected.OuterConeAngle, expected.CastsShadows),
-            (actual.LinearColor, actual.Intensity, actual.Range, actual.InnerConeAngle, actual.OuterConeAngle, actual.CastsShadows));
-        Assert.Equal(
-            (expected.ShadowResolution, expected.ShadowBias, expected.ShadowNormalBias, expected.ShadowOpacity),
-            (actual.ShadowResolution, actual.ShadowBias, actual.ShadowNormalBias, actual.ShadowOpacity));
+        Assert.Equal(3, Lights.Count);
+        var spot = Assert.Single(Lights.SpotLights);
+        Assert.Equal(new Vector3(1, 2, 3), spot.Position);
+        Assert.True(Vector3.Distance(-Vector3.UnitY, spot.Direction) < 1e-5f); // -Z points down
+        Assert.Equal((ColorSpace.SrgbToLinear(new Vector3(1f, 0.5f, 0.2f)), 3f, 7f, 10f, 20f), (spot.LinearColor, spot.Intensity, spot.Range, spot.InnerConeAngle, spot.OuterConeAngle));
+        Assert.Equal((true, 256, 2f, 3f, 0.4f), (spot.CastsShadows, spot.ShadowResolution, spot.ShadowBias, spot.ShadowNormalBias, spot.ShadowOpacity));
         var omni = Assert.Single(Lights.PointLights);
         Assert.Equal((Vector3.One, 4f, false, PointLight.DefaultShadowResolution), (omni.Position, omni.Range, omni.CastsShadows, omni.ShadowResolution));
         var sun = Assert.Single(Lights.DirectionalLights);
@@ -63,35 +53,21 @@ public sealed class EntityLightingTests : IDisposable
         Tick();
         world.Get<LocalTransform>(lamp).Translation = new Vector3(5, 0, 0);
         world.Get<OmniLightSource>(lamp).Energy = 0.5f;
+        var car = world.Spawn(new LocalTransform(new Vector3(0, 10, 0)), default(GlobalTransform));
+        var beam = world.Spawn(new LocalTransform(Vector3.UnitX), default(GlobalTransform), new SpotLightSource(), new Parent(car));
         var copy = world.Spawn(new LocalTransform(Vector3.One), world.Read<OmniLightSource>(lamp));
         Tick();
         Assert.Equal([new Vector3(5, 0, 0), Vector3.One], Lights.PointLights.Select(l => l.Position));
         Assert.All(Lights.PointLights, l => Assert.Equal(0.5f, l.Intensity));
+        Assert.Equal(new Vector3(1, 10, 0), Assert.Single(Lights.SpotLights).Position); // with its parent
+        world.Despawn(beam);
         world.Despawn(lamp);
         Tick();
+        Assert.Empty(Lights.SpotLights);
         Assert.Equal(Vector3.One, Assert.Single(Lights.PointLights).Position);
         world.Remove<OmniLightSource>(copy);
         Tick();
         Assert.Empty(Lights.PointLights);
-    }
-
-    [Fact]
-    public void AViewPicksFromTheDecalsOfNodesAndEntities()
-    {
-        var node = new Decal { TextureAlbedo = Pixel, Size = new Vector3(4, 2, 1), Position = new Vector3(1, 2, 3), Modulate = System.Drawing.Color.FromArgb(128, 255, 0, 51) };
-        _tree.Root.AddChild(node);
-        var settings = ResourceHandle.Of(DecalSettings.From(node));
-        _tree.World.Spawn(new LocalTransform(node.Position), new DecalProjector(settings) { Size = node.Size, Modulate = new Color(1f, 0f, 0.2f, 128 / 255f) });
-        _tree.World.Spawn(new LocalTransform(node.Position), new DecalProjector(settings) { Modulate = new Color(1f, 1f, 1f, 0f) }); // not to be seen
-        Tick();
-
-        var world = _tree.Root.World3D;
-        Assert.Single(world.EntityDecals!.Settings);
-        var selection = new DecalSelection();
-        selection.Select(world.DecalList, new Frustum(Matrix4x4.CreateOrthographic(100, 100, -100, 100)), Vector3.Zero, null, world.EntityDecals.Rows);
-        Assert.Equal(2, selection.Count);
-        Assert.Same(settings.Value, selection.Selected(1));
-        Assert.Equal(selection.Pack(0), selection.Pack(1));
     }
 
     [Fact]

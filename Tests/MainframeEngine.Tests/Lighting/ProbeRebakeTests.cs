@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Lighting;
 
@@ -75,7 +76,7 @@ public class ProbeRebakeTests
     // The probes the tower's re-bake takes, and those of them whose 27 neighbours are all re-baked too.
     private static (bool[] Work, bool[] Interior) Region()
     {
-        var box = LightProbeVolume.RebakeRegion(Tower, Grid);
+        var box = ProbeBaking.RebakeRegion(Tower, Grid);
         var work = new bool[Grid.ProbeCount];
         for (var z = 0; z < Grid.CountZ; z++)
             for (var y = 0; y < Grid.CountY; y++)
@@ -122,11 +123,11 @@ public class ProbeRebakeTests
     [Fact]
     public void TheRegionGrowsByItsHeightAndOneSpacing()
     {
-        var grown = LightProbeVolume.RebakeRegion(Tower, Grid);
+        var grown = ProbeBaking.RebakeRegion(Tower, Grid);
         Assert.Equal(Tower.Min - new Vector3(6f), grown.Min); // 4 m tall, 2 m spacing
         Assert.Equal(Tower.Max + new Vector3(6f), grown.Max);
         var flat = new Aabb(Vector3.Zero, new Vector3(10f, 0.5f, 10f));
-        Assert.Equal(-new Vector3(4f), LightProbeVolume.RebakeRegion(flat, Grid).Min); // at least one spacing, plus one
+        Assert.Equal(-new Vector3(4f), ProbeBaking.RebakeRegion(flat, Grid).Min); // at least one spacing, plus one
     }
 
     [Fact]
@@ -138,7 +139,7 @@ public class ProbeRebakeTests
         using var jobs = new JobScheduler(2, "Rebake test");
         var rebaker = new ProbeRebaker(before, jobs) { ProbesPerFrame = 16 };
         var (work, interior) = Region();
-        var marked = rebaker.Mark(LightProbeVolume.RebakeRegion(Tower, Grid));
+        var marked = rebaker.Mark(ProbeBaking.RebakeRegion(Tower, Grid));
         Assert.Equal(work.Count(w => w), marked);
         rebaker.Begin(Scene(tower: true), Settings());
         Run(rebaker);
@@ -184,7 +185,7 @@ public class ProbeRebakeTests
         var before = Bake(tower: false);
         using var jobs = new JobScheduler(2, "Rebake test");
         var rebaker = new ProbeRebaker(before, jobs);
-        rebaker.Mark(LightProbeVolume.RebakeRegion(Tower, Grid));
+        rebaker.Mark(ProbeBaking.RebakeRegion(Tower, Grid));
         rebaker.Begin(Scene(tower: true), Settings());
         Run(rebaker);
         var inside = Grid.Index(8, 0, 6); // (4, 0.5, 0): inside the tower
@@ -224,7 +225,7 @@ public class ProbeRebakeTests
         using var jobs = new JobScheduler(2, "Rebake test");
         var rebaker = new ProbeRebaker(before, jobs);
         var (work, _) = Region();
-        rebaker.Mark(LightProbeVolume.RebakeRegion(Tower, Grid));
+        rebaker.Mark(ProbeBaking.RebakeRegion(Tower, Grid));
         rebaker.Begin(Scene(tower: true, relight: true), Settings(relight: true));
         Run(rebaker);
         Assert.Equal(1, rebaker.WorkSetsCompleted);
@@ -246,136 +247,100 @@ public class ProbeRebakeTests
         Assert.True(oldRelight.Valid.All(v => v));
     }
 
+    private static readonly Aabb Centre = new(new Vector3(-1f, 0f, -1f), new Vector3(1f, 4f, 1f));
+
+    private static LightProbeBakeSettings VolumeSettings(int rays = 64) => new() { ProbeSpacing = new Vector3(2f), RaysPerProbe = rays, Bounces = 1, RebakeProbesPerFrame = 8 };
+
+    // 4 m high, at the centre.
+    private static void AddTower(ProbeWorld world) => world.Mesh(new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, new Vector3(0f, 2f, 0f));
+
     [Fact]
-    public void InvalidateRebakesTheVolumeInTheTree()
+    public void InvalidateRebakesTheVolumeInItsWorld()
     {
-        var tree = new SceneTree { EditMode = true };
-        var root = new Node3D { Name = "Scene" };
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(40f, 40f) } });
-        var volume = new LightProbeVolume
-        {
-            Position = new Vector3(0f, 2.5f, 0f),
-            Size = new Vector3(16f, 4f, 16f),
-            ProbeSpacing = new Vector3(2f),
-            RaysPerProbe = 64,
-            Bounces = 1,
-            RebakeProbesPerFrame = 8,
-        };
-        root.AddChild(volume);
-        tree.Root.AddChild(root);
-        volume.Bake(cancellation: TestContext.Current.CancellationToken);
-        var data = volume.Data!;
+        using var world = new ProbeWorld();
+        using var rebaked = world.World.ReadEvents<LightProbesRebaked>();
+        world.Floor(40f);
+        var volume = world.Volume(new Vector3(0f, 2.5f, 0f), new Vector3(16f, 4f, 16f), VolumeSettings());
+        var data = world.Bake(volume);
         var hash = data.BakeHash;
         var old = data.Coefficients.ToArray();
-        var rebaked = 0;
-        volume.Rebaked += () => rebaked++;
 
-        // A 4 m tower at the centre: the probe 1 m from its face loses sky.
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, Position = new Vector3(0f, 2f, 0f) });
-        volume.Invalidate(new Aabb(new Vector3(-1f, 0f, -1f), new Vector3(1f, 4f, 1f)));
-        Assert.True(volume.IsRebaking);
+        // The probe 1 m from the tower's face loses sky.
+        AddTower(world);
+        world.Bakes.Invalidate(volume, Centre);
+        Assert.True(world.Bakes.IsRebaking(volume));
         var uploaded = false;
-        for (var i = 0; i < 20_000 && volume.IsRebaking; i++)
+        world.TickUntil(() =>
         {
-            Thread.Sleep(1);
-            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-            uploaded |= volume.TakeDirtySlices(out _, out _, out var visibility) && visibility;
-        }
+            uploaded |= world.Bakes.TakeDirtySlices(volume, out _, out _, out var visibility) && visibility;
+            return !world.Bakes.IsRebaking(volume);
+        });
 
-        Assert.False(volume.IsRebaking);
-        Assert.Equal(1, rebaked);
+        Assert.Equal([new LightProbesRebaked(volume)], rebaked.Read().ToArray());
         Assert.True(uploaded);
-        Assert.Same(data, volume.Data);
+        Assert.Same(data, world.World.Read<LightProbes>(volume).Data.Value);
         Assert.Equal(hash, data.BakeHash); // a re-bake is not a full bake
-        var grid = data.Grid;
-        var beside = grid.Index(5, 0, 4); // (2, 0.5, 0)
+        var beside = data.Grid.Index(5, 0, 4); // (2, 0.5, 0)
         Assert.True(Visibility(data.Coefficients, beside) < Visibility(old, beside) - 0.05f,
             $"Beside the tower {Visibility(data.Coefficients, beside):F3}, before {Visibility(old, beside):F3}.");
-        Assert.True(volume.Rebaker!.BatchesScheduled > 1);
-        tree.Shutdown();
+        Assert.True(world.Bakes.BakingOf(volume).Rebaker!.BatchesScheduled > 1);
     }
+
     [Fact]
     public void ARelitVolumeHandsTheRegionToANewRelighter()
     {
-        var tree = new SceneTree();
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(40f, 40f) } });
-        var cycle = new DayNightCycle { Name = "Cycle", TimeOfDay = 12f, Latitude = 40f, DayOfYear = 172 };
-        root.AddChild(cycle);
-        cycle.Apply();
-        var volume = new LightProbeVolume
-        {
-            Position = new Vector3(0f, 2.5f, 0f),
-            Size = new Vector3(12f, 4f, 12f),
-            ProbeSpacing = new Vector3(2f),
-            RaysPerProbe = 64,
-            Bounces = 1,
-            Relight = true,
-            RelightRays = 16,
-        };
-        root.AddChild(volume);
-        tree.Root.AddChild(root);
-        volume.Bake(cancellation: TestContext.Current.CancellationToken);
+        using var world = new ProbeWorld();
+        world.Floor(40f);
+        world.Day(12f, 40f, 172);
+        var settings = VolumeSettings();
+        (settings.Relight, settings.RelightRays) = (true, 16);
+        var volume = world.Volume(new Vector3(0f, 2.5f, 0f), new Vector3(12f, 4f, 12f), settings);
+        world.Tick();
+        var data = world.Bake(volume);
+        var baking = world.Bakes.BakingOf(volume);
+        world.TickUntil(() => baking.Relighter is { IsIdle: true });
+        var relight = data.Relight!;
+        Assert.Same(relight, baking.Relighter!.Data);
 
-        void Tick()
-        {
-            volume.Relighter?.Complete();
-            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        }
+        AddTower(world);
+        world.Bakes.Invalidate(volume, Centre);
+        world.TickUntil(() => !world.Bakes.IsRebaking(volume) && baking.Relighter is { IsIdle: true });
 
-        for (var i = 0; i < 1000 && (volume.Relighter is null || !volume.Relighter.IsIdle); i++)
-            Tick();
-        var relight = volume.Data!.Relight!;
-        Assert.Same(relight, volume.Relighter!.Data);
-
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, Position = new Vector3(0f, 2f, 0f) });
-        volume.Invalidate(new Aabb(new Vector3(-1f, 0f, -1f), new Vector3(1f, 4f, 1f)));
-        for (var i = 0; i < 20_000 && (volume.IsRebaking || !volume.Relighter!.IsIdle); i++)
-        {
-            Thread.Sleep(1);
-            Tick();
-        }
-
-        Assert.False(volume.IsRebaking);
-        Assert.NotSame(relight, volume.Data.Relight);
-        Assert.Same(volume.Data.Relight, volume.Relighter!.Data); // the relight restarted from the re-recorded hits
-        Assert.True(volume.Relighter.IsIdle);
-        var inside = volume.Data.Grid.Index(3, 0, 3); // (0, 0.5, 0): inside the tower
-        Assert.False(volume.Data.Relight!.Valid[inside]);
-        tree.Shutdown();
+        Assert.NotSame(relight, data.Relight);
+        Assert.Same(data.Relight, baking.Relighter!.Data); // the relight restarted from the re-recorded hits
+        Assert.False(data.Relight!.Valid[data.Grid.Index(3, 0, 3)]); // (0, 0.5, 0) is inside the tower
     }
 
-    // #485: a rolling 64 m terrain and a few boxes under a box volume, in a tree.
-    private static (SceneTree Tree, Node3D Root, Terrain3D Terrain) TerrainScene()
+    // #485: a rolling 64 m terrain and a few boxes under a box volume.
+    private static (Entity Entity, TerrainData Data) AddTerrainScene(ProbeWorld world)
     {
-        var tree = new SceneTree { EditMode = true };
-        var root = new Node3D { Name = "Scene" };
         var data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16);
         data.SetHeightsFrom(static (x, z) => 0.5f * MathF.Sin(x * 0.3f) * MathF.Cos(z * 0.2f));
-        var terrain = new Terrain3D { Name = "Terrain", Data = data, Position = new Vector3(-32f, 0f, -32f) };
-        root.AddChild(terrain);
+        var terrain = world.Terrain(data, new Vector3(-32f, 0f, -32f));
         var box = new BoxMesh { Size = new Vector3(1f, 2f, 1f) };
         for (var i = 0; i < 16; i++)
-            root.AddChild(new MeshInstance3D { Mesh = box, Position = new Vector3(-10f + i % 4 * 6f, 1f, -10f + i / 4 * 6f) });
-        tree.Root.AddChild(root);
-        return (tree, root, terrain);
+            world.Mesh(box, new Vector3(-10f + i % 4 * 6f, 1f, -10f + i / 4 * 6f));
+        return (terrain, data);
     }
 
     [Fact]
     public void ACaptureWithKeptTerrainCopiesRebakesTheSameProbes()
     {
         var cancel = TestContext.Current.CancellationToken;
-        var (tree, root, terrain) = TerrainScene();
+        using var world = new ProbeWorld();
+        var (terrain, data) = AddTerrainScene(world);
         var settings = Settings();
         var cache = new ProbeBakeSceneBuilder.TerrainCache();
-        var before = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        ProbeBakeScene Kept() => world.Capture(cache).Replay().Build();
+        ProbeBakeScene Fresh() => world.Capture().Replay().Build(); // the path before #485
+        var before = Kept();
         Assert.Equal((1, 1), (cache.Reads, cache.Builds));
 
         // The tower lands: the next capture reads the meshes again, and neither copies the terrain nor rebuilds its proxy.
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, Position = new Vector3(4f, 2f, 0f) });
-        var kept = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        world.Mesh(new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, new Vector3(4f, 2f, 0f));
+        var kept = Kept();
         Assert.Equal((1, 1), (cache.Reads, cache.Builds));
-        var fresh = ProbeBakeSceneBuilder.Capture(root).Replay().Build(); // the path before #485
+        var fresh = Fresh();
         Assert.Equal(fresh.ContentHash, kept.ContentHash);
 
         var a = ProbeBaker.Bake(before, Grid, settings, null, cancel).Data;
@@ -384,7 +349,7 @@ public class ProbeRebakeTests
         foreach (var (probes, scene) in new[] { (a, fresh), (b, kept) })
         {
             var rebaker = new ProbeRebaker(probes) { ProbesPerFrame = 32 };
-            Assert.True(rebaker.Mark(LightProbeVolume.RebakeRegion(Tower, Grid)) > 0);
+            Assert.True(rebaker.Mark(ProbeBaking.RebakeRegion(Tower, Grid)) > 0);
             rebaker.Begin(scene, settings);
             Run(rebaker);
         }
@@ -392,53 +357,34 @@ public class ProbeRebakeTests
         Assert.True(a.Coefficients.SequenceEqual(b.Coefficients));
 
         // An edit of the terrain is read again; a moved terrain keeps the copies and rebuilds the proxy.
-        terrain.Data!.SetHeights(new Rect2I(8, 8, 1, 1), [3f]);
-        var edited = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        data.SetHeights(new Rect2I(8, 8, 1, 1), [3f]);
+        var edited = Kept();
         Assert.Equal((2, 2), (cache.Reads, cache.Builds));
-        Assert.Equal(ProbeBakeSceneBuilder.Capture(root).Replay().Build().ContentHash, edited.ContentHash);
+        Assert.Equal(Fresh().ContentHash, edited.ContentHash);
         Assert.NotEqual(kept.ContentHash, edited.ContentHash);
-        terrain.Position += new Vector3(0f, 1f, 0f);
-        var moved = ProbeBakeSceneBuilder.Capture(root, terrainCache: cache).Replay().Build();
+        world.World.Get<LocalTransform>(terrain).Translation.Y += 1f;
+        var moved = Kept();
         Assert.Equal((2, 3), (cache.Reads, cache.Builds));
-        Assert.Equal(ProbeBakeSceneBuilder.Capture(root).Replay().Build().ContentHash, moved.ContentHash);
-        tree.Shutdown();
+        Assert.Equal(Fresh().ContentHash, moved.ContentHash);
     }
 
     [Fact]
     public void RepeatedInvalidatesCopyTheTerrainOnce()
     {
-        var (tree, root, terrain) = TerrainScene();
-        var volume = new LightProbeVolume
-        {
-            Position = new Vector3(0f, 2.5f, 0f),
-            Size = new Vector3(8f, 4f, 8f),
-            ProbeSpacing = new Vector3(2f),
-            RaysPerProbe = 32,
-            Bounces = 1,
-        };
-        root.AddChild(volume);
-        volume.Bake(cancellation: TestContext.Current.CancellationToken);
-
-        void Rebake()
-        {
-            volume.Invalidate(new Aabb(new Vector3(-1f, 0f, -1f), new Vector3(1f, 2f, 1f)));
-            for (var i = 0; i < 20_000 && volume.IsRebaking; i++)
-            {
-                Thread.Sleep(1);
-                tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-            }
-
-            Assert.False(volume.IsRebaking);
-        }
+        using var world = new ProbeWorld();
+        var (_, data) = AddTerrainScene(world);
+        var volume = world.Volume(new Vector3(0f, 2.5f, 0f), new Vector3(8f, 4f, 8f), VolumeSettings(32));
+        world.Bake(volume);
+        var region = new Aabb(new Vector3(-1f, 0f, -1f), new Vector3(1f, 2f, 1f));
 
         // The main thread's capture copies terrain cells once, however many re-bakes follow and however large the terrain.
         for (var i = 0; i < 3; i++)
-            Rebake();
-        Assert.Equal(3, volume.Rebaker!.WorkSetsCompleted);
-        Assert.Equal((1, 1), (volume.RebakeTerrain!.Reads, volume.RebakeTerrain.Builds));
-        terrain.Data!.SetHeights(new Rect2I(30, 30, 1, 1), [1f]);
-        Rebake();
-        Assert.Equal((2, 2), (volume.RebakeTerrain.Reads, volume.RebakeTerrain.Builds));
-        tree.Shutdown();
+            world.Rebake(volume, region);
+        var baking = world.Bakes.BakingOf(volume);
+        Assert.Equal(3, baking.Rebaker!.WorkSetsCompleted);
+        Assert.Equal((1, 1), (baking.RebakeTerrain!.Reads, baking.RebakeTerrain.Builds));
+        data.SetHeights(new Rect2I(30, 30, 1, 1), [1f]);
+        world.Rebake(volume, region);
+        Assert.Equal((2, 2), (baking.RebakeTerrain.Reads, baking.RebakeTerrain.Builds));
     }
 }

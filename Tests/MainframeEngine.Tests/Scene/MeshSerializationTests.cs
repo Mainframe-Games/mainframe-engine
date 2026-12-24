@@ -1,17 +1,16 @@
 using System.Drawing;
 using System.Numerics;
-using System.Text;
 using System.Text.Json;
-using MainframeEngine.Serialization;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Scene;
 
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// M3 resources and nodes in scene/resource files: MeshInstance3D with primitive and array meshes, materials,
-/// textures (external, with import settings), removed node types (Box3d/Quad) and missing types keeping their
-/// resources.
+/// Resources in scene and resource files: entities with primitive and array meshes, materials, and textures (external, with
+/// import settings).
 /// </summary>
 [Collection(nameof(SerialResources))]
 public sealed class MeshSerializationTests : IDisposable
@@ -41,24 +40,28 @@ public sealed class MeshSerializationTests : IDisposable
 
     private string ContentPath(string relative) => Path.Combine(_project, AssetDatabase.ContentFolder, relative);
 
-    private static T Own<T>(Node root, T child) where T : Node
+    // Saves a scene of entities, reads it back and gives what is on each.
+    private static (string Id, T Component)[] RoundTrip<T>(params (string Id, T Component)[] entities)
+        where T : unmanaged
     {
-        root.AddChild(child);
-        child.Owner = root;
-        return child;
+        using var source = new World();
+        var ids = new Dictionary<string, Entity>();
+        foreach (var (id, component) in entities)
+            ids[id] = source.Spawn(component);
+        var json = EntityScene.FromWorld(source, ids).ToJson();
+        using var world = new World();
+        var loaded = EntityScene.Parse(json).Spawn(world);
+        return [.. entities.Select(entity => (entity.Id, world.Read<T>(loaded[entity.Id])))];
     }
 
-    private static Node RoundTrip(Node root)
-    {
-        var json = SceneSaver.ToJson(root);
-        root.Free();
-        return PackedScene.Parse(json).Instantiate();
-    }
+    private static MeshInstance RoundTrip(MeshInstance instance) => RoundTrip(("A", instance))[0].Component;
+
+    private static MeshInstance Show(Mesh mesh, Material? material = null) =>
+        new(ResourceHandle.Of(mesh), material is null ? default : ResourceHandle.Of(material));
 
     [Fact]
     public void MeshLevelsOfDetailAndLodBiasRoundTrip()
     {
-        var root = new Node3D { Name = "Root" };
         var surface = new MeshSurface(
             [new(-1, 0, -1), new(1, 0, -1), new(1, 0, 1), new(-1, 0, 1)], [], [], [0, 2, 1, 0, 3, 2])
         {
@@ -70,34 +73,29 @@ public sealed class MeshSerializationTests : IDisposable
         };
         var mesh = new ArrayMesh();
         mesh.AddSurface(surface);
-        Own(root, new MeshInstance3D { Name = "Rock", Mesh = mesh, LodBias = 2.5f });
 
-        var loaded = RoundTrip(root).GetNode<MeshInstance3D>("Rock");
+        var loaded = RoundTrip(Show(mesh) with { LodBias = 2.5f });
 
         Assert.Equal(2.5f, loaded.LodBias);
-        var lods = Assert.IsType<ArrayMesh>(loaded.Mesh).GetSurface(0).Lods;
+        var lods = Assert.IsType<ArrayMesh>(loaded.Mesh.Value).GetSurface(0).Lods;
         Assert.Equal(2, lods.Length);
         Assert.Equal(0.25f, lods[0].Error);
         Assert.Equal([0, 2, 1], lods[0].Indices);
         Assert.Null(lods[0].Geometry);
         Assert.Equal(0.75f, lods[1].Error);
         Assert.Equal(3, lods[1].Geometry!.VertexCount);
-        loaded.Mesh!.GetSurface(0).Validate();
+        loaded.Mesh.Value!.GetSurface(0).Validate();
     }
 
     [Fact]
     public void OverlaysNextPassesAndOutlinesRoundTrip()
     {
-        var root = new Node3D { Name = "Root" };
         var outline = new OutlineMaterial3D { Color = Color.FromArgb(255, 250, 10, 20), Width = 7f };
         var highlight = new StandardMaterial3D { Transparency = AlphaMode.Blend, NextPass = outline };
-        Own(root, new MeshInstance3D { Name = "A", Mesh = new BoxMesh(), MaterialOverlay = highlight });
-        Own(root, new MeshInstance3D { Name = "B", Mesh = new BoxMesh(), MaterialOverlay = highlight });
-
-        var loaded = RoundTrip(root);
-        var a = loaded.GetNode<MeshInstance3D>("A");
-        Assert.Same(a.MaterialOverlay, loaded.GetNode<MeshInstance3D>("B").MaterialOverlay);
-        var next = Assert.IsType<OutlineMaterial3D>(a.MaterialOverlay!.NextPass);
+        var overlay = ResourceHandle.Of<Material>(highlight);
+        var loaded = RoundTrip(("A", Show(new BoxMesh()) with { Overlay = overlay }), ("B", Show(new BoxMesh()) with { Overlay = overlay }));
+        Assert.Equal(loaded[0].Component.Overlay, loaded[1].Component.Overlay);
+        var next = Assert.IsType<OutlineMaterial3D>(loaded[0].Component.Overlay.Value!.NextPass);
         Assert.Equal(7f, next.Width);
         Assert.Equal(Color.FromArgb(255, 250, 10, 20).ToArgb(), next.Color.ToArgb());
         Assert.Null(next.NextPass);
@@ -106,7 +104,6 @@ public sealed class MeshSerializationTests : IDisposable
     [Fact]
     public void PbrMaterialsAndSkyLightingSettingsRoundTrip()
     {
-        var root = new Node3D { Name = "Root" };
         var material = new StandardMaterial3D
         {
             ShadingMode = ShadingMode.Pbr,
@@ -114,33 +111,22 @@ public sealed class MeshSerializationTests : IDisposable
             Roughness = 0.3f,
             AmbientOcclusion = 0.6f,
         };
-        Own(root, new MeshInstance3D { Name = "A", Mesh = new SphereMesh(), MaterialOverride = material });
-        Own(root, new WorldEnvironment
-        {
-            Name = "Environment",
-            Sky = new Sky(),
-            AmbientSource = AmbientSource.Sky,
-            AmbientEnergy = 0.5f,
-            ReflectedLightSource = ReflectedLightSource.Disabled,
-        });
-
-        var loaded = RoundTrip(root);
-        var m = (StandardMaterial3D)loaded.GetNode<MeshInstance3D>("A").MaterialOverride!;
+        var m = (StandardMaterial3D)RoundTrip(Show(new SphereMesh(), material)).Material.Value!;
         Assert.Equal(ShadingMode.Pbr, m.ShadingMode);
         Assert.Equal(0.75f, m.Metallic);
         Assert.Equal(0.3f, m.Roughness);
         Assert.Equal(0.6f, m.AmbientOcclusion);
-        var environment = loaded.GetNode<WorldEnvironment>("Environment");
+
+        var environment = SavedEnvironment.Copy(new SceneEnvironment { Sky = new Sky(), AmbientSource = AmbientSource.Sky, AmbientEnergy = 0.5f, ReflectedLightSource = ReflectedLightSource.Disabled });
+        Assert.NotNull(environment.Sky);
         Assert.Equal(AmbientSource.Sky, environment.AmbientSource);
         Assert.Equal(0.5f, environment.AmbientEnergy);
         Assert.Equal(ReflectedLightSource.Disabled, environment.ReflectedLightSource);
-        loaded.Free();
     }
 
     [Fact]
-    public void MeshInstancesWithPrimitivesAndMaterialsRoundTrip()
+    public void PrimitivesAndMaterialsRoundTrip()
     {
-        var root = new Node3D { Name = "Root" };
         var shared = new BoxMesh { Size = new Vector3(1, 2, 3) };
         var material = new StandardMaterial3D
         {
@@ -157,21 +143,20 @@ public sealed class MeshSerializationTests : IDisposable
             UvScale = new Vector2(4, 2),
             RenderPriority = 3,
         };
-        Own(root, new MeshInstance3D { Name = "A", Mesh = shared, MaterialOverride = material, CastShadows = false });
-        Own(root, new MeshInstance3D { Name = "B", Mesh = shared, Position = new Vector3(5, 0, 0) });
-        Own(root, new MeshInstance3D { Name = "S", Mesh = new SphereMesh { Radius = 2, Rings = 7, Material = material } });
-        Own(root, new MeshInstance3D { Name = "Q", Mesh = new QuadMesh { FlipFaces = true, Size = new Vector2(3, 1) } });
-        Own(root, new MeshInstance3D { Name = "C", Mesh = new CapsuleMesh { Height = 4 } });
-        Own(root, new MeshInstance3D { Name = "Y", Mesh = new CylinderMesh { TopRadius = 0, CapBottom = false } });
-        Own(root, new MeshInstance3D { Name = "P", Mesh = new PlaneMesh { Size = new Vector2(8, 8), SubdivideDepth = 2 } });
-
-        var loaded = RoundTrip(root);
-        var a = loaded.GetNode<MeshInstance3D>("A");
-        var b = loaded.GetNode<MeshInstance3D>("B");
-        Assert.Same(a.Mesh, b.Mesh); // shared inline resource stays shared
-        Assert.Equal(new Vector3(1, 2, 3), ((BoxMesh)a.Mesh!).Size);
-        Assert.False(a.CastShadows);
-        var m = (StandardMaterial3D)a.MaterialOverride!;
+        var loaded = RoundTrip(
+            ("A", Show(shared, material) with { CastsShadows = false }),
+            ("B", Show(shared)),
+            ("S", Show(new SphereMesh { Radius = 2, Rings = 7, Material = material })),
+            ("Q", Show(new QuadMesh { FlipFaces = true, Size = new Vector2(3, 1) })),
+            ("C", Show(new CapsuleMesh { Height = 4 })),
+            ("Y", Show(new CylinderMesh { TopRadius = 0, CapBottom = false })),
+            ("P", Show(new PlaneMesh { Size = new Vector2(8, 8), SubdivideDepth = 2 }))).ToDictionary(static entity => entity.Id, static entity => entity.Component);
+        var a = loaded["A"];
+        var b = loaded["B"];
+        Assert.Equal(a.Mesh, b.Mesh); // a shared inline resource stays shared
+        Assert.Equal(new Vector3(1, 2, 3), ((BoxMesh)a.Mesh.Value!).Size);
+        Assert.False(a.CastsShadows);
+        var m = (StandardMaterial3D)a.Material.Value!;
         Assert.Equal(Color.FromArgb(255, 200, 100, 50).ToArgb(), m.AlbedoColor.ToArgb());
         Assert.Equal(AlphaMode.Cutout, m.Transparency);
         Assert.Equal(0.25f, m.AlphaCutoff);
@@ -183,17 +168,16 @@ public sealed class MeshSerializationTests : IDisposable
         Assert.Equal(ShadingMode.Unshaded, m.ShadingMode);
         Assert.Equal(new Vector2(4, 2), m.UvScale);
         Assert.Equal(3, m.RenderPriority);
-        Assert.Null(b.MaterialOverride);
+        Assert.Null(b.Material.Value);
 
-        var sphere = (SphereMesh)loaded.GetNode<MeshInstance3D>("S").Mesh!;
+        var sphere = (SphereMesh)loaded["S"].Mesh.Value!;
         Assert.Equal(2f, sphere.Radius);
         Assert.Equal(7, sphere.Rings);
         Assert.Same(m, sphere.Material); // one material resource referenced twice
-        Assert.True(((QuadMesh)loaded.GetNode<MeshInstance3D>("Q").Mesh!).FlipFaces);
-        Assert.Equal(4f, ((CapsuleMesh)loaded.GetNode<MeshInstance3D>("C").Mesh!).Height);
-        Assert.False(((CylinderMesh)loaded.GetNode<MeshInstance3D>("Y").Mesh!).CapBottom);
-        Assert.Equal(2, ((PlaneMesh)loaded.GetNode<MeshInstance3D>("P").Mesh!).SubdivideDepth);
-        loaded.Free();
+        Assert.True(((QuadMesh)loaded["Q"].Mesh.Value!).FlipFaces);
+        Assert.Equal(4f, ((CapsuleMesh)loaded["C"].Mesh.Value!).Height);
+        Assert.False(((CylinderMesh)loaded["Y"].Mesh.Value!).CapBottom);
+        Assert.Equal(2, ((PlaneMesh)loaded["P"].Mesh.Value!).SubdivideDepth);
     }
 
     [Fact]
@@ -205,11 +189,7 @@ public sealed class MeshSerializationTests : IDisposable
             [Vector2.Zero, Vector2.UnitX, Vector2.UnitY], [0, 1, 2], red);
         mesh.AddSurface([Vector3.Zero, -Vector3.UnitX, -Vector3.UnitY], [], [], [0, 2, 1]);
 
-        var root = new Node3D { Name = "Root" };
-        Own(root, new MeshInstance3D { Name = "M", Mesh = mesh });
-        var loaded = RoundTrip(root);
-
-        var copy = (ArrayMesh)loaded.GetNode<MeshInstance3D>("M").Mesh!;
+        var copy = (ArrayMesh)RoundTrip(Show(mesh)).Mesh.Value!;
         Assert.Equal(2, copy.SurfaceCount);
         Assert.Equal(mesh.GetSurface(0).Positions, copy.GetSurface(0).Positions);
         Assert.Equal(mesh.GetSurface(0).Normals, copy.GetSurface(0).Normals);
@@ -219,7 +199,6 @@ public sealed class MeshSerializationTests : IDisposable
         Assert.Equal(Color.Red.ToArgb(), ((StandardMaterial3D)copy.GetSurfaceMaterial(0)!).AlbedoColor.ToArgb());
         Assert.Null(copy.GetSurfaceMaterial(1));
         Assert.Equal(new Aabb(new Vector3(-1, -1, 0), new Vector3(1, 1, 0)), copy.Bounds);
-        loaded.Free();
     }
 
     [Fact]
@@ -234,20 +213,15 @@ public sealed class MeshSerializationTests : IDisposable
         mesh.AddSurface(surface);
         mesh.AddSurface([Vector3.Zero, Vector3.UnitZ, Vector3.UnitY], [], [], [0, 1, 2]);
 
-        var root = new Node3D { Name = "Root" };
-        Own(root, new MeshInstance3D { Name = "M", Mesh = mesh, MaterialOverride = new FoliageMaterial3D { WindBranchBend = 0.5f } });
-        var loaded = RoundTrip(root);
-
-        var node = loaded.GetNode<MeshInstance3D>("M");
-        var copy = (ArrayMesh)node.Mesh!;
+        var loaded = RoundTrip(Show(mesh, new FoliageMaterial3D { WindBranchBend = 0.5f }));
+        var copy = (ArrayMesh)loaded.Mesh.Value!;
         Assert.Equal(surface.Colors, copy.GetSurface(0).Colors);
         Assert.Equal(surface.Custom0, copy.GetSurface(0).Custom0);
         Assert.True(copy.GetSurface(0).HasVertexStreams);
         Assert.Empty(copy.GetSurface(1).Colors);
         Assert.Empty(copy.GetSurface(1).Custom0);
         Assert.False(copy.GetSurface(1).HasVertexStreams);
-        Assert.Equal(0.5f, Assert.IsType<FoliageMaterial3D>(node.MaterialOverride).WindBranchBend);
-        loaded.Free();
+        Assert.Equal(0.5f, Assert.IsType<FoliageMaterial3D>(loaded.Material.Value).WindBranchBend);
     }
 
     [Fact]
@@ -255,18 +229,13 @@ public sealed class MeshSerializationTests : IDisposable
     {
         var multimesh = new MultiMesh { Mesh = new BoxMesh(), InstanceCount = 3, VisibleInstanceCount = 2 };
         multimesh.SetInstanceTransform(1, new Transform3D(Basis.FromRotationScale(Quaternion.Identity, new Vector3(2)), new Vector3(1, 2, 3)));
-        var root = new Node3D { Name = "Root" };
-        Own(root, new MultiMeshInstance3D { Name = "Grass", Multimesh = multimesh, VisibilityRangeBegin = 5f, VisibilityRangeEnd = 80f });
-        var loaded = RoundTrip(root);
-
-        var node = loaded.GetNode<MultiMeshInstance3D>("Grass");
-        var copy = node.Multimesh!;
+        var copy = RoundTrip(("Grass", new MultiMeshInstance(ResourceHandle.Of(multimesh))))[0].Component.Instances.Value!;
         Assert.IsType<BoxMesh>(copy.Mesh);
         Assert.Equal(3, copy.InstanceCount);
         Assert.Equal(2, copy.VisibleInstanceCount);
         Assert.Equal(multimesh.Transforms, copy.Transforms);
-        Assert.Equal((5f, 80f), (node.VisibilityRangeBegin, node.VisibilityRangeEnd));
-        loaded.Free();
+        var range = RoundTrip(("Grass", new VisibilityRange(5f, 80f) { EndMargin = 2f }))[0].Component;
+        Assert.Equal((5f, 80f, 0f, 2f), (range.Begin, range.End, range.BeginMargin, range.EndMargin));
     }
 
     [Fact]
@@ -318,62 +287,6 @@ public sealed class MeshSerializationTests : IDisposable
         Assert.Equal(TextureColorSpace.Srgb, texture.ImportSettings.ResolveColorSpace(colorUsage: true));
         Assert.Equal(TextureColorSpace.Linear, texture.ImportSettings.ResolveColorSpace(colorUsage: false));
         texture.Release();
-    }
-
-    [Fact]
-    public void RemovedShapeTypesLoadAsMeshInstances()
-    {
-        var scene = PackedScene.Parse(Encoding.UTF8.GetBytes("""
-            { "format": 1, "root": { "type": "Node3D", "name": "Old", "children": [
-              { "type": "Box3d", "name": "Box", "props": { "Position": [1, 2, 3], "Color": [1, 0, 0, 1], "CastShadows": false } },
-              { "type": "Quad", "name": "Floor", "props": { "RotationDegrees": [90, 0, 0], "Scale": [10, 10, 1] } } ] } }
-            """));
-        var root = scene.Instantiate();
-
-        var box = root.GetNode<MeshInstance3D>("Box");
-        Assert.IsType<BoxMesh>(box.Mesh);
-        Assert.Equal(new Vector3(1, 2, 3), box.Position);
-        Assert.False(box.CastShadows);
-        Assert.Equal(Color.Red.ToArgb(), ((StandardMaterial3D)box.MaterialOverride!).AlbedoColor.ToArgb());
-
-        var floor = root.GetNode<MeshInstance3D>("Floor");
-        Assert.True(((QuadMesh)floor.Mesh!).FlipFaces);
-        Assert.Equal(CullMode.Disabled, ((StandardMaterial3D)floor.MaterialOverride!).CullMode);
-        Assert.Equal(Color.White.ToArgb(), ((StandardMaterial3D)floor.MaterialOverride!).AlbedoColor.ToArgb());
-        Assert.Equal(new Vector3(10, 10, 1), floor.Scale);
-        // The old quad faced -Z; rotated +90° about X it faces up, like the floor always did.
-        var up = Vector3.TransformNormal(floor.Mesh!.GetSurface(0).Normals[0], floor.ModelMatrix);
-        Assert.True(Vector3.Normalize(up).Y > 0.999f, $"floor normal {up}");
-
-        // Saving writes the new types.
-        var json = Encoding.UTF8.GetString(SceneSaver.ToJson(root));
-        Assert.DoesNotContain("Box3d", json, StringComparison.Ordinal);
-        Assert.Contains("\"type\": \"MeshInstance3D\"", json, StringComparison.Ordinal);
-        Assert.Contains(RemovedNodeTypes.Names, n => n == "Quad");
-        root.Free();
-    }
-
-    [Fact]
-    public void MissingNodesKeepTheResourcesTheyReference()
-    {
-        var json = Encoding.UTF8.GetBytes("""
-            { "format": 1,
-              "resources": { "1": { "type": "BoxMesh", "props": { "Size": [2, 2, 2] } }, "2": { "type": "SphereMesh" } },
-              "root": { "type": "Node3D", "name": "R", "children": [
-                { "type": "GameOnlyType", "name": "G", "props": { "Shape": { "res": "1" }, "List": [ { "res": "2" } ], "Speed": 3 } } ] } }
-            """);
-        var root = PackedScene.Parse(json).Instantiate();
-        Assert.IsType<MissingNode>(root.GetNode("G"));
-
-        var saved = SceneJson.Parse(SceneSaver.ToJson(root));
-        var resources = saved.GetProperty("resources");
-        var props = SceneJson.Node(saved, "G").GetProperty("props");
-        var shapeKey = props.GetProperty("Shape").GetProperty("res").GetString()!;
-        var listKey = props.GetProperty("List")[0].GetProperty("res").GetString()!;
-        Assert.Equal("BoxMesh", resources.GetProperty(shapeKey).GetProperty("type").GetString());
-        Assert.Equal("SphereMesh", resources.GetProperty(listKey).GetProperty("type").GetString());
-        Assert.Equal(3, props.GetProperty("Speed").GetInt32());
-        root.Free();
     }
 
     [Fact]

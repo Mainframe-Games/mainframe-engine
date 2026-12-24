@@ -1,9 +1,10 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Scene;
 
-/// <summary><see cref="GpuParticles3D"/>, its simulation and the 3D <see cref="ParticleProcessMaterial"/> members (ADR 0206).</summary>
-public sealed class GpuParticles3DTests
+/// <summary>The simulation of 3D particles and the 3D <see cref="ParticleProcessMaterial"/> members (ADR 0206).</summary>
+public sealed class ParticleSimulation3DTests
 {
     internal const float Step = 1f / 60f;
 
@@ -16,28 +17,6 @@ public sealed class GpuParticles3DTests
         InitialVelocityMax = 1f,
         Gravity = Vector3.Zero,
     };
-
-    private static GpuParticles3D Emitter(SceneTree tree, int amount = 100, float lifetime = 1f)
-    {
-        var p = new GpuParticles3D
-        {
-            Amount = amount,
-            Lifetime = lifetime,
-            FixedFps = 0,
-            UseFixedSeed = true,
-            Seed = 7,
-            ProcessMaterial = Material(ParticleProcessMaterial.EmissionShapeEnum.Box),
-            SimulateWithoutRenderer = true,
-        };
-        tree.Root.AddChild(p);
-        return p;
-    }
-
-    private static void Run(SceneTree tree, float seconds)
-    {
-        for (var t = 0f; t < seconds - 1e-4f; t += Step)
-            tree.Tick(new GameTime { DeltaTime = Step });
-    }
 
     private static ParticleEmitterSettings Settings(ParticleProcessMaterial material, int amount = 64, float lifetime = 1f, uint seed = 1) => new()
     {
@@ -146,46 +125,6 @@ public sealed class GpuParticles3DTests
     // ── Schedule ───────────────────────────────────────────────────────────────
 
     [Fact]
-    public void EmitsEvenlyOverTheLifetimeAndStopsRestartingWhenEmissionStops()
-    {
-        var tree = new SceneTree();
-        var p = Emitter(tree);
-        Run(tree, 0.5f);
-        Assert.InRange(p.LiveCount, 45, 55); // half the lifetime: half the slots started
-        Run(tree, 1f);
-        Assert.Equal(100, p.LiveCount);
-        p.Emitting = false;
-        Run(tree, 1.1f);
-        Assert.Equal(0, p.LiveCount);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void AnExplosiveOneShotEmitsEverythingThenFinishesAndRestartsReusingItsBuffers()
-    {
-        var tree = new SceneTree();
-        var p = Emitter(tree);
-        p.Explosiveness = 1f;
-        p.OneShot = true;
-        p.Restart();
-        var finished = 0;
-        p.Finished += () => finished++;
-        Run(tree, 0.1f);
-        Assert.Equal(100, p.LiveCount);
-        Run(tree, 1f);
-        Assert.Equal(0, p.LiveCount);
-        Assert.False(p.Emitting);
-        Assert.Equal(1, finished);
-
-        var particles = p.Simulation.Particles.ToArray().Length;
-        var allocated = AllocationGate.SmallestWindow(() => p.Restart());
-        Assert.Equal(0, allocated);
-        Run(tree, 0.1f);
-        Assert.Equal(particles, p.LiveCount);
-        tree.Shutdown();
-    }
-
-    [Fact]
     public void RandomnessJittersEachSlotWithinItsOwnSlice()
     {
         var sim = new ParticleSimulation3D();
@@ -264,47 +203,6 @@ public sealed class GpuParticles3DTests
         }
 
         Assert.True(turned > 0, "turbulence turns the velocity");
-    }
-
-    [Fact]
-    public void FixedFpsStepsAtItsOwnRateAndInterpolatesBetweenSteps()
-    {
-        var tree = new SceneTree();
-        var p = Emitter(tree, amount: 1, lifetime: 10f);
-        p.FixedFps = 30;
-        p.Restart();
-        tree.Tick(new GameTime { DeltaTime = Step }); // half a step: nothing simulated yet
-        Assert.Equal(0, p.LiveCount);
-        Assert.Equal(0.5f, p.InterpolationFraction, 4);
-        tree.Tick(new GameTime { DeltaTime = Step });
-        Assert.Equal(1, p.LiveCount);
-        Assert.Equal(0f, p.InterpolationFraction, 4);
-        p.SpeedScale = 0f;
-        var before = p.Simulation.Time;
-        Run(tree, 0.5f);
-        Assert.Equal(before, p.Simulation.Time); // speed scale 0 pauses
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void EmitParticleStartsOneWhereAndHowItIsTold()
-    {
-        var tree = new SceneTree();
-        var p = Emitter(tree, amount: 4, lifetime: 0.5f);
-        p.Emitting = false;
-        var at = new Transform3D(Basis.Identity, new Vector3(5f, 1f, 2f));
-        p.EmitParticle(at, new Vector3(0f, 0f, -3f), new Color(1f, 0f, 0f, 1f), default,
-            GpuParticles3D.EmitFlags.Position | GpuParticles3D.EmitFlags.Velocity | GpuParticles3D.EmitFlags.Color);
-        Assert.Equal(1, p.LiveCount);
-        var particle = p.Simulation.Particles.ToArray().Single(q => q.Alive);
-        Assert.Equal(new Vector3(5f, 1f, 2f), particle.Position);
-        Assert.Equal(new Vector3(0f, 0f, -3f), particle.Velocity);
-        Assert.Equal(new Vector4(1f, 0f, 0f, 1f), particle.Color);
-        Run(tree, 0.25f);
-        Assert.Equal(1, p.LiveCount); // not ended by its slot's schedule while emission is off
-        Run(tree, 0.3f);
-        Assert.Equal(0, p.LiveCount); // one lifetime
-        tree.Shutdown();
     }
 
     // ── Instances: order, curves, colour ───────────────────────────────────────
@@ -386,160 +284,6 @@ public sealed class GpuParticles3DTests
         Frame(); // warm up
         Assert.Equal(0, AllocationGate.SmallestWindow(Frame));
     }
-
-    // ── Headless, serialization ────────────────────────────────────────────────
-
-    [Fact]
-    public void EmittersAndTheirMaterialsSurviveASceneRoundTrip()
-    {
-        var root = new Node3D { Name = "Root" };
-        var emitter = new GpuParticles3D
-        {
-            Name = "Fire",
-            Amount = 64,
-            Lifetime = 1.5f,
-            OneShot = true,
-            Explosiveness = 0.3f,
-            Randomness = 0.4f,
-            SpeedScale = 2f,
-            FixedFps = 60,
-            Interpolate = false,
-            LocalCoords = true,
-            UseFixedSeed = true,
-            Seed = 42,
-            DrawOrder = GpuParticles3D.DrawOrderEnum.Lifetime,
-            VisibilityAabb = new Aabb(new Vector3(-1f, 0f, -2f), new Vector3(1f, 5f, 2f)),
-            DrawPass1 = new QuadMesh { Size = new Vector2(0.5f, 2f) },
-            MaterialOverride = new StandardMaterial3D
-            {
-                BlendMode = StandardMaterial3D.BlendModeEnum.Add,
-                VertexColorUseAsAlbedo = true,
-                BillboardMode = BillboardMode.Particles,
-                ShadingMode = ShadingMode.Unshaded,
-            },
-            ProcessMaterial = new ParticleProcessMaterial
-            {
-                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
-                EmissionRingAxis = Vector3.UnitY,
-                EmissionRingRadius = 3f,
-                EmissionRingInnerRadius = 1f,
-                EmissionRingHeight = 0.25f,
-                Flatness = 0.5f,
-                Gravity = new Vector3(0f, -2f, 0f),
-                HueVariationMin = -0.1f,
-                HueVariationMax = 0.2f,
-                ColorInitialRamp = new Gradient { Offsets = [0f, 1f], Colors = [Vector4.One, new Vector4(1f, 0f, 0f, 1f)] },
-                TurbulenceEnabled = true,
-                TurbulenceNoiseScale = 2f,
-                TurbulenceNoiseSpeed = new Vector3(0f, 1f, 0f),
-                TurbulenceInfluenceMin = 0.2f,
-                TurbulenceInfluenceMax = 0.4f,
-                ParticleFlagAlignY = true,
-            },
-        };
-        root.AddChild(emitter);
-        emitter.Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetNode<GpuParticles3D>("Fire");
-
-        Assert.Equal(64, copy.Amount);
-        Assert.True(copy.OneShot && copy.LocalCoords && copy.UseFixedSeed && !copy.Interpolate);
-        Assert.Equal(42u, copy.Seed);
-        Assert.Equal(60, copy.FixedFps);
-        Assert.Equal(2f, copy.SpeedScale);
-        Assert.Equal(0.4f, copy.Randomness);
-        Assert.Equal(GpuParticles3D.DrawOrderEnum.Lifetime, copy.DrawOrder);
-        Assert.Equal(emitter.VisibilityAabb, copy.VisibilityAabb);
-        Assert.Equal(new Vector2(0.5f, 2f), Assert.IsType<QuadMesh>(copy.DrawPass1).Size);
-        var material = Assert.IsType<StandardMaterial3D>(copy.MaterialOverride);
-        Assert.Equal(StandardMaterial3D.BlendModeEnum.Add, material.BlendMode);
-        Assert.True(material.VertexColorUseAsAlbedo);
-        Assert.Equal(BillboardMode.Particles, material.BillboardMode);
-        var process = copy.ProcessMaterial!;
-        Assert.Equal(ParticleProcessMaterial.EmissionShapeEnum.Ring, process.EmissionShape);
-        Assert.Equal(3f, process.EmissionRingRadius);
-        Assert.Equal(1f, process.EmissionRingInnerRadius);
-        Assert.Equal(0.25f, process.EmissionRingHeight);
-        Assert.Equal(0.5f, process.Flatness);
-        Assert.Equal(0.2f, process.HueVariationMax);
-        Assert.Equal(new Vector4(1f, 0f, 0f, 1f), process.ColorInitialRamp!.Colors[1]);
-        Assert.True(process.TurbulenceEnabled && process.ParticleFlagAlignY);
-        Assert.Equal(new Vector3(0f, 1f, 0f), process.TurbulenceNoiseSpeed);
-        Assert.Equal(0.4f, process.TurbulenceInfluenceMax);
-    }
-    // ── Simulation target (ADR 0303) ───────────────────────────────────────────
-
-    [Fact]
-    public void SimulationTargetDefaultsToGpuAndRoundTrips()
-    {
-        Assert.Equal(ParticleSimulationTarget.Gpu, new GpuParticles3D().SimulationTarget);
-
-        var root = new Node3D { Name = "Root" };
-        var emitter = new GpuParticles3D { Name = "Sparks", SimulationTarget = ParticleSimulationTarget.Cpu, Emitting = false };
-        root.AddChild(emitter);
-        emitter.Owner = root;
-        var json = SceneSaver.ToJson(root);
-        var copy = PackedScene.Parse(json).Instantiate().GetNode<GpuParticles3D>("Sparks");
-        Assert.Equal(ParticleSimulationTarget.Cpu, copy.SimulationTarget);
-        Assert.False(copy.Emitting); // loading the target does not restart a stopped emitter
-
-        // A scene from before the member loads as GPU.
-        var older = System.Text.RegularExpressions.Regex.Replace(System.Text.Encoding.UTF8.GetString(json), "\"SimulationTarget\"\\s*:\\s*[^,}\\n]+,?", "");
-        Assert.DoesNotContain("SimulationTarget", older);
-        Assert.Equal(ParticleSimulationTarget.Gpu, PackedScene.Parse(System.Text.Encoding.UTF8.GetBytes(older)).Instantiate().GetNode<GpuParticles3D>("Sparks").SimulationTarget);
-    }
-
-    [Fact]
-    public void GetParticlesReturnsLiveParticlesInWorldSpace()
-    {
-        var tree = new SceneTree();
-        var p = new GpuParticles3D
-        {
-            Amount = 10,
-            Lifetime = 1f,
-            FixedFps = 0,
-            UseFixedSeed = true,
-            Explosiveness = 1f,
-            LocalCoords = true,
-            SimulationTarget = ParticleSimulationTarget.Cpu,
-            Position = new Vector3(5f, 0f, 0f),
-            ProcessMaterial = new ParticleProcessMaterial
-            {
-                Direction = Vector3.UnitY,
-                Spread = 0f,
-                InitialVelocityMin = 2f,
-                InitialVelocityMax = 2f,
-                Gravity = Vector3.Zero,
-                ColorRamp = new Gradient { Offsets = [0f, 1f], Colors = [Vector4.One, new Vector4(1f, 1f, 1f, 0f)] },
-            },
-        };
-        tree.Root.AddChild(p);
-        Run(tree, 0.5f);
-
-        var buffer = new ParticleState[16];
-        var count = p.GetParticles(buffer);
-        Assert.Equal(10, count);
-        foreach (var state in buffer.AsSpan(0, count))
-        {
-            Assert.Equal(5f, state.Position.X, 4);               // the emitter's offset: local particles reported in world space
-            Assert.Equal(2f * state.Age, state.Position.Y, 3);
-            Assert.Equal(new Vector3(0f, 2f, 0f), state.Velocity);
-            Assert.Equal(1f, state.Life);
-            Assert.Equal(1f - state.Age, state.Color.W, 2);      // the ramp's alpha at age / life
-        }
-
-        Assert.Equal(4, p.GetParticles(buffer.AsSpan(0, 4)));   // up to the span's length
-        Assert.Equal(0, AllocationGate.SmallestWindow(() => p.GetParticles(buffer)));
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void GetParticlesNeedsTheCpuTarget()
-    {
-        var p = new GpuParticles3D();
-        var error = Assert.Throws<InvalidOperationException>(() => p.GetParticles(new ParticleState[4]));
-        Assert.Contains("ParticleSimulationTarget.Cpu", error.Message);
-    }
 }
 
 /// <summary>
@@ -550,49 +294,29 @@ public sealed class GpuParticles3DTests
 public sealed class GpuParticlesResourceTests
 {
     [Fact]
-    public void HeadlessEmittersStayInertAndAllocateNothing()
+    public void WithoutARendererOnlyTheCpuTargetSimulates()
     {
         var settings = new ProjectSettings { Name = "HeadlessParticles" };
         settings.Audio.Enabled = false;
         using var host = new HeadlessHost(settings, new GameHostOptions { FixedFps = 60 });
-        var p = new GpuParticles3D { Amount = 1000, Preprocess = 2f, ProcessMaterial = GpuParticles3DTests.Material(ParticleProcessMaterial.EmissionShapeEnum.Box) };
-        host.Tree.Root.AddChild(p);
-        for (var i = 0; i < 10; i++)
-            host.Step(GpuParticles3DTests.Step);
+        var world = host.Tree.World;
+        ResourceHandle<ParticleEffect3D> Effect(ParticleSimulationTarget target) =>
+            ResourceHandle.Of(new ParticleEffect3D { Amount = 100, SimulationTarget = target, ProcessMaterial = ParticleSimulation3DTests.Material() });
+        var cpu = world.Spawn(LocalTransform.Identity, new ParticleEmitter3D(Effect(ParticleSimulationTarget.Cpu)));
+        var gpu = world.Spawn(LocalTransform.Identity, new ParticleEmitter3D(Effect(ParticleSimulationTarget.Gpu)));
+        for (var i = 0; i < 30; i++)
+            host.Step(ParticleSimulation3DTests.Step);
+        Assert.True(world.Read<ParticleEmitter3D>(cpu).LiveCount > 0, "a dedicated server simulates what it can ask about");
+        Assert.Equal(0, world.Read<ParticleEmitter3D>(gpu).LiveCount);
 
-        var allocated = AllocationGate.SmallestWindow(() =>
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
             for (var i = 0; i < 60; i++)
             {
-                host.Tree.Tick(new GameTime { DeltaTime = GpuParticles3DTests.Step });
-                p.Restart(); // a pooled FX fired on the server: nothing to size or simulate
-                p.EmitParticle(Transform3D.Identity, Vector3.UnitY, new Color(1f, 1f, 1f, 1f), default, GpuParticles3D.EmitFlags.Position);
+                host.Tree.Tick(new GameTime { DeltaTime = ParticleSimulation3DTests.Step });
+                world.Get<ParticleEmitter3D>(gpu).Restart(); // a pooled effect fired on the server: nothing to size or simulate
             }
-        });
-        Assert.True(p.Emitting);
-        Assert.Equal(0, p.LiveCount);
-        Assert.Empty(p.Simulation.Particles.ToArray());
-        Assert.False(p.HasRenderResources);
-        Assert.Equal(0, allocated);
-    }
-
-    [Fact]
-    public void CpuTargetSimulatesHeadlessGpuTargetStaysInert()
-    {
-        var settings = new ProjectSettings { Name = "HeadlessCpuParticles" };
-        settings.Audio.Enabled = false;
-        using var host = new HeadlessHost(settings, new GameHostOptions { FixedFps = 60 });
-        var cpu = new GpuParticles3D { Amount = 100, SimulationTarget = ParticleSimulationTarget.Cpu, ProcessMaterial = GpuParticles3DTests.Material() };
-        var gpu = new GpuParticles3D { Amount = 100, ProcessMaterial = GpuParticles3DTests.Material() };
-        host.Tree.Root.AddChild(cpu);
-        host.Tree.Root.AddChild(gpu);
-        for (var i = 0; i < 30; i++)
-            host.Step(GpuParticles3DTests.Step);
-
-        Assert.True(cpu.LiveCount > 0, "a CPU emitter simulates on a dedicated server");
-        Assert.True(cpu.GetParticles(new ParticleState[100]) > 0);
-        Assert.Equal(0, gpu.LiveCount);
-        Assert.Empty(gpu.Simulation.Particles.ToArray()); // nothing allocated
+        }));
     }
 
     [Fact]

@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Scene;
 
-/// <summary>#370: entities with a <see cref="ParticleEmitter3D"/> have the particles a <see cref="GpuParticles3D"/> has, on any number of workers.</summary>
+/// <summary>#370: the particles of entities with a <see cref="ParticleEmitter3D"/>, the same on any number of workers.</summary>
 public sealed class ParticleEmitterTests : IDisposable
 {
     private const float Step = 1f / 60f;
@@ -62,46 +62,147 @@ public sealed class ParticleEmitterTests : IDisposable
         Run(1);
     }
 
-    [Theory]
-    [InlineData(false, 30, true)]
-    [InlineData(true, 0, false)]
-    public void AnEntityHasTheParticlesOfTheNode(bool local, int fixedFps, bool interpolate)
+    [Fact]
+    public void AnEmitterFillsItsSlotsEvenlyOverALifetime()
     {
-        var effect = Effect();
-        (effect.LocalCoords, effect.FixedFps, effect.Interpolate, effect.Preprocess) = (local, fixedFps, interpolate, 0.3f);
-        var node = new GpuParticles3D
+        var effect = Effect(100);
+        (effect.Lifetime, effect.FixedFps, effect.Randomness) = (1f, 0, 0f);
+        var entity = Spawn(effect);
+        Run(30);
+        Assert.InRange(Read(entity).LiveCount, 45, 55);
+        Run(60);
+        Assert.Equal(100, Read(entity).LiveCount);
+        var few = Spawn(effect);
+        _tree.World.Get<ParticleEmitter3D>(few).AmountRatio = 0.5f;
+        Run(90);
+        Assert.InRange(Read(few).LiveCount, 45, 55);
+
+        effect.Preprocess = 1.5f; // as if it had run before
+        var old = Spawn(effect);
+        Run(1);
+        Assert.Equal(100, Read(old).LiveCount);
+
+        effect.Explosiveness = 1f;
+        var burst = Spawn(effect);
+        effect.Preprocess = 0f;
+        Run(3);
+        Assert.Equal(100, Read(burst).LiveCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParticlesAreGivenInTheWorldWithTheirAgeAndColour(bool local)
+    {
+        var effect = new ParticleEffect3D
         {
             SimulationTarget = ParticleSimulationTarget.Cpu,
-            Amount = effect.Amount,
-            Lifetime = effect.Lifetime,
-            Randomness = effect.Randomness,
-            ProcessMaterial = effect.ProcessMaterial,
+            Amount = 10,
+            FixedFps = 0,
+            Explosiveness = 1f,
             LocalCoords = local,
-            FixedFps = fixedFps,
-            Interpolate = interpolate,
-            Preprocess = 0.3f,
-            SpeedScale = 1.5f,
-            AmountRatio = 0.8f,
-            UseFixedSeed = true,
-            Seed = 7,
-            Position = new Vector3(3, 1, 0),
+            ProcessMaterial = new ParticleProcessMaterial
+            {
+                Direction = Vector3.UnitY,
+                Spread = 0f,
+                InitialVelocityMin = 2f,
+                InitialVelocityMax = 2f,
+                Gravity = Vector3.Zero,
+                ColorRamp = new Gradient { Offsets = [0f, 1f], Colors = [Vector4.One, new Vector4(1f, 1f, 1f, 0f)] },
+            },
         };
-        _tree.Root.AddChild(node);
-        var entity = Spawn(ParticleEffect3D.From(node), node.Position);
-        ref var emitter = ref _tree.World.Get<ParticleEmitter3D>(entity);
-        (emitter.SpeedScale, emitter.AmountRatio) = (1.5f, 0.8f);
-        var expected = new ParticleState[64];
-        var actual = new ParticleState[64];
-        for (var i = 0; i < 60; i++)
+        var entity = Spawn(effect, new Vector3(5f, 0f, 0f));
+        Run(10);
+        _tree.World.Get<LocalTransform>(entity).Translation.X = 7f; // only local ones move along
+        Run(20);
+
+        var states = new ParticleState[16];
+        Assert.Equal(10, _tree.GetParticles(entity, states));
+        foreach (var state in states.AsSpan(0, 10))
         {
-            Run(1);
-            var count = node.GetParticles(expected);
-            Assert.Equal(count, _tree.GetParticles(entity, actual));
-            Assert.Equal(count, Read(entity).LiveCount);
-            Assert.Equal(expected[..count], actual[..count]);
+            Assert.Equal(local ? 7f : 5f, state.Position.X, 4);
+            Assert.InRange(state.Age, 0.4f, 0.51f);
+            Assert.Equal(2f * state.Age, state.Position.Y, 3);
+            Assert.Equal(new Vector3(0f, 2f, 0f), state.Velocity);
+            Assert.Equal(1f, state.Life);
+            Assert.Equal(1f - state.Age, state.Color.W, 2); // the ramp's alpha at age / life
         }
 
-        Assert.True(Read(entity).LiveCount > 10);
+        Assert.Equal(4, _tree.GetParticles(entity, states.AsSpan(0, 4))); // no more than there is room for
+        Assert.Equal(0, AllocationGate.SmallestWindow(() => _tree.GetParticles(entity, states)));
+    }
+
+    [Fact]
+    public void AFixedRateStepsAtItsOwnPace()
+    {
+        var effect = Effect(1);
+        (effect.Lifetime, effect.Randomness, effect.FixedFps) = (10f, 0f, 30);
+        var entity = Spawn(effect);
+        Run(1); // half a step: nothing yet
+        Assert.Equal(0, Read(entity).LiveCount);
+        Run(1);
+        Assert.Equal(1, Read(entity).LiveCount);
+
+        var (before, after) = (new ParticleState[1], new ParticleState[1]);
+        _tree.World.Get<ParticleEmitter3D>(entity).SpeedScale = 0f; // time stands still
+        Run(2);
+        _tree.GetParticles(entity, before);
+        Run(30);
+        _tree.GetParticles(entity, after);
+        Assert.Equal(before, after);
+    }
+
+    [Fact]
+    public void AnEffectRoundTripsThroughAScene()
+    {
+        var effect = new ParticleEffect3D
+        {
+            Amount = 64,
+            Lifetime = 1.5f,
+            OneShot = true,
+            Explosiveness = 0.3f,
+            Randomness = 0.4f,
+            FixedFps = 60,
+            Interpolate = false,
+            LocalCoords = true,
+            SimulationTarget = ParticleSimulationTarget.Cpu,
+            DrawOrder = GpuParticles3D.DrawOrderEnum.Lifetime,
+            VisibilityAabb = new Aabb(new Vector3(-1f, 0f, -2f), new Vector3(1f, 5f, 2f)),
+            DrawPass1 = new QuadMesh { Size = new Vector2(0.5f, 2f) },
+            MaterialOverride = new StandardMaterial3D { BlendMode = StandardMaterial3D.BlendModeEnum.Add, VertexColorUseAsAlbedo = true, BillboardMode = BillboardMode.Particles },
+            ProcessMaterial = new ParticleProcessMaterial
+            {
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+                EmissionRingRadius = 3f,
+                EmissionRingInnerRadius = 1f,
+                EmissionRingHeight = 0.25f,
+                Flatness = 0.5f,
+                HueVariationMax = 0.2f,
+                TurbulenceEnabled = true,
+                TurbulenceNoiseSpeed = new Vector3(0f, 1f, 0f),
+                TurbulenceInfluenceMax = 0.4f,
+                ParticleFlagAlignY = true,
+                ColorInitialRamp = new Gradient { Offsets = [0f, 1f], Colors = [Vector4.One, new Vector4(1f, 0f, 0f, 1f)] },
+            },
+        };
+        using var source = new World();
+        source.Spawn(LocalTransform.Identity, new ParticleEmitter3D(ResourceHandle.Of(effect)) { Seed = 42, SpeedScale = 2f, Emitting = false });
+        using var world = new World();
+        var emitter = world.Read<ParticleEmitter3D>(Assert.Single(EntityScene.Parse(EntityScene.FromWorld(source).ToJson()).Spawn(world).All.ToArray()));
+
+        Assert.Equal((42u, 2f, false), (emitter.Seed, emitter.SpeedScale, emitter.Emitting));
+        var copy = emitter.Effect.Value!;
+        Assert.Equal((64, 1.5f, true, 0.3f, 0.4f, 60), (copy.Amount, copy.Lifetime, copy.OneShot, copy.Explosiveness, copy.Randomness, copy.FixedFps));
+        Assert.Equal((false, true, ParticleSimulationTarget.Cpu, GpuParticles3D.DrawOrderEnum.Lifetime), (copy.Interpolate, copy.LocalCoords, copy.SimulationTarget, copy.DrawOrder));
+        Assert.Equal(effect.VisibilityAabb, copy.VisibilityAabb);
+        Assert.Equal(new Vector2(0.5f, 2f), Assert.IsType<QuadMesh>(copy.DrawPass1).Size);
+        var material = Assert.IsType<StandardMaterial3D>(copy.MaterialOverride);
+        Assert.Equal((StandardMaterial3D.BlendModeEnum.Add, true, BillboardMode.Particles), (material.BlendMode, material.VertexColorUseAsAlbedo, material.BillboardMode));
+        var process = copy.ProcessMaterial!;
+        Assert.Equal((ParticleProcessMaterial.EmissionShapeEnum.Ring, 3f, 1f, 0.25f), (process.EmissionShape, process.EmissionRingRadius, process.EmissionRingInnerRadius, process.EmissionRingHeight));
+        Assert.Equal((0.5f, 0.2f, true, true), (process.Flatness, process.HueVariationMax, process.TurbulenceEnabled, process.ParticleFlagAlignY));
+        Assert.Equal((new Vector3(0f, 1f, 0f), 0.4f), (process.TurbulenceNoiseSpeed, process.TurbulenceInfluenceMax));
+        Assert.Equal(new Vector4(1f, 0f, 0f, 1f), process.ColorInitialRamp!.Colors[1]);
     }
 
     [Fact]

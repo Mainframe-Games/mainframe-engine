@@ -132,13 +132,13 @@ internal sealed partial class SceneWriter : SerializationContext
     public byte[] WriteResource(Resource resource, string uid)
     {
         ArgumentNullException.ThrowIfNull(resource);
-        var info = InfoFor(resource);
-
         // The resource itself is the file, not a table entry; its sub-resources go in the table.
         using (var sink = new Utf8JsonWriter(Stream.Null, DiscoveryOptions))
         {
             _siteOwner = string.Empty;
-            WriteProps(sink, resource, info, info.DefaultInstance, "props");
+            sink.WriteStartObject();
+            WriteTypeAndProps(sink, resource);
+            sink.WriteEndObject();
             for (var i = 0; i < _resources.Count; i++)
                 WriteResourceEntry(sink, _resources[i]);
         }
@@ -149,11 +149,7 @@ internal sealed partial class SceneWriter : SerializationContext
             w.WriteStartObject();
             w.WriteNumber("format", SceneFormat.Current);
             w.WriteString("uid", uid);
-            w.WriteString("type", info.Name);
-            if (info.Version != 1)
-                w.WriteNumber("v", info.Version);
-            WriteResourceTable(w);
-            WriteProps(w, resource, info, info.DefaultInstance, "props");
+            WriteTypeAndProps(w, resource, WriteResourceTable);
             w.WriteEndObject();
         }
 
@@ -184,11 +180,22 @@ internal sealed partial class SceneWriter : SerializationContext
                 w.WriteString("ref", resource.Uid);
             w.WriteString("path", _assets.ToProjectPath(resource.ResourcePath!));
         }
-        else if (resource is MissingResource missing)
+        else
+        {
+            WriteTypeAndProps(w, resource);
+        }
+
+        w.WriteEndObject();
+    }
+
+    private void WriteTypeAndProps(Utf8JsonWriter w, Resource resource, Action<Utf8JsonWriter>? between = null)
+    {
+        if (resource is MissingResource missing)
         {
             w.WriteString("type", missing.OriginalType);
             if (missing.Version != 1)
                 w.WriteNumber("v", missing.Version);
+            between?.Invoke(w);
             if (missing.RawProperties.ValueKind == JsonValueKind.Object)
             {
                 w.WritePropertyName("props");
@@ -202,10 +209,9 @@ internal sealed partial class SceneWriter : SerializationContext
             w.WriteString("type", info.Name);
             if (info.Version != 1)
                 w.WriteNumber("v", info.Version);
+            between?.Invoke(w);
             WriteProps(w, resource, info, info.DefaultInstance, "props");
         }
-
-        w.WriteEndObject();
     }
 
     /// <summary>

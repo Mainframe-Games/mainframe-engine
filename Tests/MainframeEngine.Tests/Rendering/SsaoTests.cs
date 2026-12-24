@@ -1,6 +1,7 @@
 using System.Numerics;
 using MainframeEngine.Serialization;
 using Silk.NET.Vulkan;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -21,7 +22,7 @@ public sealed class SsaoTests
         Assert.Equal(0f, s.SsaoLightAffect);
         Assert.Equal(0f, s.SsaoAoChannelAffect);
 
-        var env = new WorldEnvironment();
+        var env = new SceneEnvironment();
         Assert.Null(env.PostProcess);
         Assert.False(new PostProcessProfile().SsaoEnabled);
         Assert.Equal(PostProcessSettings.Default, env.PostProcessSettings);
@@ -126,12 +127,10 @@ public sealed class SsaoTests
     }
 
     [Fact]
-    public void WorldEnvironmentExportsRoundTripThroughScenes()
+    public void TheEnvironmentRoundTripsThroughAScene()
     {
-        var root = new Node3D { Name = "Root" };
-        var env = new WorldEnvironment
+        var env = new SceneEnvironment
         {
-            Name = "Environment",
             PostProcess = new PostProcessProfile
             {
                 SsaoEnabled = true,
@@ -145,10 +144,8 @@ public sealed class SsaoTests
                 SsaoAoChannelAffect = 0.5f,
             },
         };
-        root.AddChild(env);
-        env.Owner = root;
 
-        var copy = (WorldEnvironment)PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetChild(0);
+        var copy = SavedEnvironment.Copy(env);
         Assert.Equal(env.PostProcessSettings, copy.PostProcessSettings);
         Assert.True(copy.PostProcess!.SsaoEnabled);
         Assert.Equal(0.6f, copy.PostProcess!.SsaoRadius);
