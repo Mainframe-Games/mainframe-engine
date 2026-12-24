@@ -136,6 +136,31 @@ internal static partial class LateSystems
     private static void Write(ref SimLife life) => life.Frames++;
 }
 
+internal struct SimChaser
+{
+    public Entity Target;
+}
+
+internal static partial class LookupSystems
+{
+    [System]
+    private static void Chase(ref SimVelocity velocity, in SimChaser chaser, Lookup<SimPosition> positions) =>
+        velocity.Value = positions.TryGet(chaser.Target, out var target) ? target.Value : -Vector3.One;
+
+    [System]
+    private static void Drag(in SimChaser chaser, LookupMut<SimLife> lives)
+    {
+        if (lives.Has(chaser.Target))
+            lives[chaser.Target].Frames++;
+    }
+
+    [System]
+    private static void Move(ref SimPosition position) => position.Value.X++;
+
+    [System]
+    private static void Live(ref SimLife life) => life.Frames += 10;
+}
+
 /// <summary>
 /// Systems and schedules (issue #358, docs/engine/ecs.md#systems): generated systems run over their entities,
 /// systems that conflict never run together, ordering and change filters hold, commands apply at sync points, a run
@@ -184,6 +209,29 @@ public sealed class SchedulesTests
         Assert.Equal(
             $"{Sim}Age\n{Sim}Bounce\n{Sim}Integrate <- {Sim}Bounce\n{Sim}Reap <- {Sim}Age\n{Sim}Spawn <- {Sim}Reap\n",
             schedules.Describe(Schedule.FixedUpdate));
+    }
+
+    [Fact]
+    public void SystemsLookUpComponentsOfOtherEntities()
+    {
+        using var world = new World();
+        using var jobs = new JobScheduler(2, "Test job worker");
+        var schedules = new Schedules(world, jobs);
+        LookupSystems.AddSystems(schedules);
+        var target = world.Spawn(new SimPosition { Value = Vector3.UnitY }, new SimLife());
+        var first = world.Spawn(new SimVelocity(), new SimChaser { Target = target }); // has no position itself
+        var second = world.Spawn(new SimVelocity(), new SimChaser { Target = target });
+
+        schedules.Run(Schedule.Update);
+        Assert.Equal(Vector3.UnitY, world.Read<SimVelocity>(first).Value);
+        Assert.Equal(12, world.Read<SimLife>(target).Frames);
+
+        world.Despawn(target);
+        schedules.Run(Schedule.Update);
+        Assert.Equal(-Vector3.One, world.Read<SimVelocity>(second).Value);
+
+        const string Systems = "MainframeEngine.Tests.Ecs.LookupSystems."; // neither lookup runs beside a system that writes what it looks up
+        Assert.Equal($"{Systems}Chase\n{Systems}Drag\n{Systems}Live <- {Systems}Drag\n{Systems}Move <- {Systems}Chase\n", schedules.Describe(Schedule.Update));
     }
 
     [Fact]

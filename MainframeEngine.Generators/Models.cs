@@ -183,6 +183,8 @@ internal enum SystemParameterKind
     ResMut,
     EventReader,
     EventWriter,
+    Lookup,
+    LookupMut,
     Commands,
 }
 

@@ -71,6 +71,7 @@ world.IsAlive(ball);                               // false, also after the inde
 | `[System]`, `[With]`, `[Without]`, `[Changed]`, `[After]`, `[Before]`, `Schedule` | `Src/Ecs/Systems/SystemAttributes.cs` | Mark a static method as a system and say when and on what it runs |
 | `Schedules` | `Src/Ecs/Systems/Schedules.cs` | A world's systems: `Add`, `Run(schedule)`, `Describe(schedule)`, `Count(schedule)` |
 | `EcsSystem`, `SystemAccess` | `Src/Ecs/Systems/EcsSystem.cs` | One system and its declared access; what the generator emits |
+| `Lookup<T>`, `LookupMut<T>` | `Src/Ecs/Systems/Lookup.cs` | A system's access to a component of other entities than the one it runs on |
 | `Res<T>`, `ResMut<T>` | `Src/Ecs/Systems/Resources.cs` | A system's access to a world resource; `World.SetResource`, `Resource<T>`, `HasResource<T>` |
 | `EventReader<T>`, `EventWriter<T>`, `EventCursor<T>` | `Src/Ecs/Systems/Events.cs` | [Events](#events) in a system, and outside with `World.SendEvent` and `ReadEvents` |
 | `ResourceHandle<T>` | `Src/Ecs/ResourceHandle.cs` | A `Resource` (a curve, …) as a component can hold it: `ResourceHandle.Of(resource)`, `Value`, `ResourceHandle.Release(resource)` |
@@ -244,6 +245,7 @@ schedules.Run(Schedule.FixedUpdate);   // the host calls this once per fixed tic
 | `Entity` | the row's entity |
 | `Span<T>`, `ReadOnlySpan<T>`, `ReadOnlySpan<Entity>` | whole columns: the method is called once per chunk instead of once per entity |
 | `Res<T>`, `ResMut<T>` | reads or writes the world resource `T` |
+| `Lookup<T>`, `LookupMut<T>` | reads or writes component `T` of [other entities](#other-entities) |
 | `EventReader<T>`, `EventWriter<T>` | reads the events `T` sent since the system last ran, or sends some ([Events](#events)) |
 | `Commands` | the system's own command buffer, applied at the next sync point |
 
@@ -268,6 +270,25 @@ throws when its schedule runs, naming the resource. Resources may be classes; co
 Hand-written systems subclass `EcsSystem` (`Name`, `Schedule`, `Describe(SystemAccess)`, optional `Bind(World)`,
 `Execute(ChunkView)`) and are added with `schedules.Add`. `Describe` must declare everything `Execute` touches: the
 scheduler trusts it.
+
+### Other entities
+
+What a system reads of another entity than the one it runs on, such as a target, a parent, or one of the scene's by name, comes from a `Lookup<T>`
+([ADR 0391](../../memory/decisions/0391-systems-look-up-other-entities.md)):
+
+```csharp
+[System]
+static void Aim(ref LocalTransform place, in Turret turret, Lookup<GlobalTransform> places)
+{
+    if (places.TryGet(turret.Target, out var target)) // false when it is gone
+        place.Rotation = Facing(place.Translation, target.Translation);
+}
+```
+
+- It does not pick entities: `Aim` runs on turrets, whether they have a `GlobalTransform` or not.
+- `lookup[entity]` throws for an entity that is gone or has no `T`; `Has` and `TryGet` do not.
+- `LookupMut<T>` writes. The system then runs on one thread, so prefer a `Lookup<T>` in a system that runs on the entities that are written.
+- A system cannot take the `T` it writes as a `Lookup<T>` too (MFG013), because another thread may be writing it. It takes `Entity` and a `LookupMut<T>` instead.
 
 ### Analyzer rules
 
