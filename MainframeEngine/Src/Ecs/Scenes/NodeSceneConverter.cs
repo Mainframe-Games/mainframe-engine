@@ -245,6 +245,16 @@ public static class NodeSceneConverter
         Add<TileMapLayer>(
             static (to, node) => to.Drawn(new TileLayer(ResourceHandle.Of(TileMap.From(node))) { Color = to.Modulate, Visible = node.Enabled && to.Visible, Collides = node.Enabled && node.CollisionEnabled }),
             "Enabled", "TileSet", "YSortOrigin", "XDrawOrderReversed", "RenderingQuadrantSize", "CollisionEnabled", "CollisionVisibilityMode", "TileMapData");
+        Add<GpuParticles2D>(
+            static (to, node) => to.Drawn(new ParticleEmitter2D(ResourceHandle.Of(ParticleEffect2D.From(node)))
+            {
+                Color = to.Modulate,
+                Visible = to.Visible,
+                Emitting = node.Emitting,
+                AmountRatio = node.AmountRatio,
+                Seed = ParticleEffect2D.SeedOf(node.Amount),
+            }),
+            "Texture", "ProcessMaterial", "SimulationTarget", "Amount", "Lifetime", "AmountRatio", "Preprocess", "LocalCoords", "OneShot", "Explosiveness", "VisibilityRect", "Emitting");
         Add<PointLight2D>(
             static (to, node) => to.Entity(CanvasLight.From(node) with { Layer = to.Layer, Enabled = node.Enabled && to.Visible }),
             "Enabled", "Texture", "TextureScale", "Offset", "Color", "Energy", "BlendMode", "RangeItemCullMask", "RangeZMin", "RangeZMax", "ShadowEnabled");
