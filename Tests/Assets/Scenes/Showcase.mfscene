@@ -36,15 +36,6 @@
     "BoxMesh_twalp": {
       "type": "BoxMesh"
     },
-    "AudioStream_fghb7": {
-      "type": "AudioStream",
-      "props": {
-        "File": "Assets/Audio/ambient_hum.ogg",
-        "LoadMode": "Stream",
-        "Loop": true,
-        "LoopEnd": 6
-      }
-    },
     "StandardMaterial3D_qgxsi": {
       "type": "StandardMaterial3D",
       "v": 2,
@@ -185,20 +176,6 @@
         "Position": [3, 1, 0],
         "MaterialOverride": { "res": "StandardMaterial3D_woz69" },
         "Mesh": { "res": "BoxMesh_twalp" }
-      }
-    },
-    {
-      "name": "Ambience",
-      "parent": "Box",
-      "type": "AudioPlayer3D",
-      "props": {
-        "Stream": { "res": "AudioStream_fghb7" },
-        "Bus": "SFX",
-        "VolumeDb": -18,
-        "Autoplay": true,
-        "UnitSize": 3,
-        "MaxDistance": 60,
-        "LowPassAtMaxDistance": 1500
       }
     },
     {

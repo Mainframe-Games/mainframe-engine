@@ -3,24 +3,14 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Audio;
 
-/// <summary>The voice of one entity: what the server asks a node for, it finds here, as of this frame's <see cref="EmitterVoices{T}.Update"/>.</summary>
-internal sealed class EmitterVoice : IAudioVoiceOwner
+/// <summary>The voice of one entity, for the server to find as of this frame's <see cref="EmitterVoices{T}.Update"/>.</summary>
+internal sealed class EmitterVoice
 {
-    public AudioVoiceHandle Handle;
+    public AudioVoiceHandle Handle; // which the server clears when the sound has ended, was stopped or lost its voice
     public VoiceParams Params;
     public VoiceTrack Track;
     public bool Active;
     public GranularParams Sent;
-
-    bool IAudioVoiceOwner.VoicesActive => Active;
-
-    void IAudioVoiceOwner.UpdateVoice(AudioServer server, ref VoiceParams parameters) => parameters = Params;
-
-    void IAudioVoiceOwner.OnVoiceEnded(AudioVoiceHandle handle, bool finished)
-    {
-        if (handle == Handle)
-            Handle = default;
-    }
 }
 
 /// <summary>

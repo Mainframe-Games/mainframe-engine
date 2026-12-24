@@ -3,7 +3,7 @@ using MainframeEngine.Audio.Music;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Plays <see cref="AdaptiveMusic"/>: what <see cref="AdaptiveMusicPlayer"/> is for a node (docs/audio/adaptive-music.md#music-as-an-entity). It needs no place.
+/// Plays <see cref="AdaptiveMusic"/> (docs/audio/adaptive-music.md#music-as-an-entity). It needs no place.
 /// Parameters, sections and stingers go to its <see cref="AdaptiveMusicInstance"/>, which <see cref="MusicPlayers.Of"/> has; what happens in the music is sent
 /// as <see cref="MusicEvent"/>s.
 /// </summary>
@@ -35,7 +35,7 @@ public struct MusicPlayer(ResourceHandle<AdaptiveMusic> music)
     /// <summary>Volume in dB.</summary>
     public float VolumeDb;
 
-    /// <inheritdoc cref="AdaptiveMusicPlayer.ScheduleAhead"/>
+    /// <summary>How far ahead transitions are scheduled, in seconds (a boundary closer than this moves to the next quantum).</summary>
     public float ScheduleAhead = 0.1f;
 
     internal int Slot; // in MusicPlayers, from 1
@@ -96,7 +96,11 @@ public sealed class MusicPlayers
         _world = world;
         _query = world.Query<MusicPlayer>();
         _create = () => new Held(_world, _server!);
-        _release = static held => held.Instance.Music = null; // stops it, and the next entity starts with fresh parameters
+        _release = static held =>
+        {
+            held.Instance.Music = null; // stops it, and the next entity starts with fresh parameters
+            held.Instance.Player = default;
+        };
     }
 
     /// <summary>The music of <paramref name="entity"/>, playing or not. Null until its first frame, without a <see cref="MusicPlayer"/> or without sound.</summary>
@@ -125,11 +129,11 @@ public sealed class MusicPlayers
                 {
                     player.Slot = _slots.Give(chunk.Entities[i], _create);
                     var added = _slots[player.Slot];
-                    (added.Entity, added.Played) = (chunk.Entities[i], false);
+                    (added.Instance.Player, added.Played) = (chunk.Entities[i], false);
                 }
 
                 var held = _slots[player.Slot];
-                held.MusicActive = !paused || player.PlaysWhilePaused;
+                held.Instance.Held = paused && !player.PlaysWhilePaused;
                 Update(held, ref player);
                 if (player.Slot != players[i].Slot || player.Playing != players[i].Playing)
                     chunk.Column<MusicPlayer>()[i] = player;
@@ -158,28 +162,49 @@ public sealed class MusicPlayers
         player.Playing = held.Played = instance.Playing;
     }
 
+    /// <summary>
+    /// Gives an entity another bake of its music at once, with the values of the parameters kept, from the downbeat of the section that played (else the start).
+    /// </summary>
+    internal void Swap(Entity entity, AdaptiveMusic music)
+    {
+        ref var player = ref _world.Get<MusicPlayer>(entity);
+        var held = _slots[player.Slot];
+        var instance = held.Instance;
+        var (playing, section, old) = (instance.Playing, instance.CurrentSection, instance.Director?.Parameters);
+        player.Music = ResourceHandle.Of(music);
+        instance.Music = music;
+        for (var i = 0; i < (old?.Count ?? 0); i++)
+        {
+            if (instance.GetParameterIndex(old!.NameOf(i)) >= 0)
+                instance.SetParameterImmediate(old.NameOf(i), old.GetTarget(i));
+        }
+
+        if (!playing)
+            return;
+        var index = section is null ? -1 : music.Plan.FindSection(section);
+        instance.Play(index >= 0 && music.Plan.Sections[index].Kind == MusicSectionKind.Section ? section : player.StartSection.Value);
+        player.Playing = held.Played = instance.Playing;
+    }
+
     internal void Clear() => _slots.Clear(_release);
 
-    private sealed class Held : IAdaptiveMusicOwner
+    private sealed class Held
     {
         public Held(World world, AudioServer server)
         {
-            Instance = new AdaptiveMusicInstance(server) { Owner = this };
-            Instance.SectionStarted += name => Send(new MusicEvent(Entity, MusicEventKind.Section, name));
-            Instance.Bar += bar => Send(new MusicEvent(Entity, MusicEventKind.Bar, Bar: bar));
-            Instance.Beat += (bar, beat) => Send(new MusicEvent(Entity, MusicEventKind.Beat, Bar: bar, Beat: beat));
-            Instance.Marker += name => Send(new MusicEvent(Entity, MusicEventKind.Marker, name));
-            Instance.TransitionScheduled += (to, seconds) => Send(new MusicEvent(Entity, MusicEventKind.Transition, to, Seconds: seconds));
-            Instance.Finished += () => Send(new MusicEvent(Entity, MusicEventKind.Finished));
+            Instance = new AdaptiveMusicInstance(server);
+            Instance.SectionStarted += name => Send(new MusicEvent(Instance.Player, MusicEventKind.Section, name));
+            Instance.Bar += bar => Send(new MusicEvent(Instance.Player, MusicEventKind.Bar, Bar: bar));
+            Instance.Beat += (bar, beat) => Send(new MusicEvent(Instance.Player, MusicEventKind.Beat, Bar: bar, Beat: beat));
+            Instance.Marker += name => Send(new MusicEvent(Instance.Player, MusicEventKind.Marker, name));
+            Instance.TransitionScheduled += (to, seconds) => Send(new MusicEvent(Instance.Player, MusicEventKind.Transition, to, Seconds: seconds));
+            Instance.Finished += () => Send(new MusicEvent(Instance.Player, MusicEventKind.Finished));
 
             void Send(in MusicEvent happened) => world.EventsOf<MusicEvent>().Send(happened);
         }
 
-        public Entity Entity;
         public bool Played; // as the component was last told
 
         public AdaptiveMusicInstance Instance { get; }
-
-        public bool MusicActive { get; set; }
     }
 }

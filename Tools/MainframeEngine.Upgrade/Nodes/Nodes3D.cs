@@ -11,6 +11,18 @@ public sealed partial class AudioListener3D : Node3D
     [Export] public bool Current { get; set; }
 }
 
+/// <summary>The <c>AttenuationModel</c> of 1.x, which had a curve of the game's own.</summary>
+public enum AttenuationKind
+{
+    Disabled,
+    Inverse,
+    InverseSquare,
+    Logarithmic,
+    Linear,
+    Exponential,
+    Custom,
+}
+
 /// <summary>An <c>AudioPlayer3D</c> of a 1.x scene.</summary>
 public sealed partial class AudioPlayer3D : Node3D
 {
@@ -22,7 +34,7 @@ public sealed partial class AudioPlayer3D : Node3D
     [Export] public bool Loop { get; set; }
     [Export] public int MaxPolyphony { get; set; } = 1;
     [Export] public int Priority { get; set; }
-    [Export] public AttenuationModel AttenuationModel { get; set; } = AttenuationModel.Inverse;
+    [Export] public AttenuationKind AttenuationModel { get; set; } = AttenuationKind.Inverse;
     [Export] public float UnitSize { get; set; } = 10f;
     [Export] public float MaxDistance { get; set; }
     [Export] public float RolloffFactor { get; set; } = 1f;

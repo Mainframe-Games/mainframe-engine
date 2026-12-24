@@ -236,11 +236,11 @@ public sealed class EditorLinkProtocolTests
     }
 
     [Fact]
-    public void ProtocolVersionIsSeven()
+    public void ProtocolVersionIsEight()
     {
-        Assert.Equal(7, EditorLinkProtocol.Version); // 5: CrashReport (G15), profiler (G10) · 6: adaptive music · 7: entities
+        Assert.Equal(8, EditorLinkProtocol.Version); // 5: CrashReport (G15), profiler (G10) · 6: adaptive music · 7: entities · 8: music of entities
         Assert.Equal(7, EditorLinkProtocol.EntitiesVersion);
-        Assert.Equal(6, EditorLinkProtocol.MusicVersion);
+        Assert.Equal(8, EditorLinkProtocol.MusicVersion);
     }
 
     [Fact]
@@ -272,7 +272,8 @@ public sealed class EditorLinkProtocolTests
         [
             new()
             {
-                NodePath = "/root/Level/Music",
+                Player = Entity.FromBits((2UL << 32) | 7),
+                Name = "level/music",
                 Music = "mus_0123456789ab",
                 Song = "sng_ba9876543210",
                 Section = "combat",
@@ -284,7 +285,7 @@ public sealed class EditorLinkProtocolTests
                 Parameters = [("intensity", 0.75f), ("area", 1f)],
                 Layers = [("main", 0f), ("perc", -12.5f)],
             },
-            new() { NodePath = "/root/Menu/Music", Music = "mus_000000000001", PendingSeconds = -1f },
+            new() { Player = Entity.FromBits(1UL << 32), Music = "mus_000000000001", PendingSeconds = -1f },
         ];
         var message = RoundTrip(b => EditorLinkProtocol.WriteMusic(b, instances));
         Assert.Equal(EditorLinkMessageType.Music, message.Type);
@@ -294,7 +295,7 @@ public sealed class EditorLinkProtocolTests
         Assert.Empty(RoundTrip(b => EditorLinkProtocol.WriteMusic(b, [])).Music!);
 
         // More than the cap: only the first eight are sent.
-        var many = Enumerable.Range(0, 12).Select(i => new EditorLinkMusicInstance { NodePath = "/root/M" + i }).ToArray();
+        var many = Enumerable.Range(0, 12).Select(i => new EditorLinkMusicInstance { Name = "M" + i }).ToArray();
         Assert.Equal(EditorLinkProtocol.MaxMusicInstances, RoundTrip(b => EditorLinkProtocol.WriteMusic(b, many)).Music!.Length);
     }
 
@@ -304,7 +305,7 @@ public sealed class EditorLinkProtocolTests
         foreach (var kind in new[] { EditorCommandKind.WatchMusic, EditorCommandKind.UnwatchMusic, EditorCommandKind.SetMusicParameter,
                      EditorCommandKind.TriggerMusicStinger, EditorCommandKind.GoToMusicSection, EditorCommandKind.ReloadMusic })
         {
-            var command = new EditorLinkCommand(kind, "/root/Music\nintensity\n0.5");
+            var command = new EditorLinkCommand(kind, "4294967303\nintensity\n0.5");
             Assert.Equal(command, RoundTrip(b => EditorLinkProtocol.WriteCommand(b, command)).Command);
             Assert.True((byte)kind > (byte)EditorCommandKind.ProfilerStop); // a version 5 decoder refuses them: the editor must not send them
         }
@@ -314,7 +315,7 @@ public sealed class EditorLinkProtocolTests
     public void AMalformedMusicMessageIsRejected()
     {
         var buffer = new ArrayBufferWriter<byte>();
-        EditorLinkProtocol.WriteMusic(buffer, [new EditorLinkMusicInstance { NodePath = "/root/M", Parameters = [("a", 1f)] }]);
+        EditorLinkProtocol.WriteMusic(buffer, [new EditorLinkMusicInstance { Name = "M", Parameters = [("a", 1f)] }]);
         var body = buffer.WrittenSpan[EditorLinkProtocol.HeaderLength..].ToArray();
         Assert.False(EditorLinkProtocol.TryDecode(body.AsSpan(0, body.Length - 2), out _)); // truncated
         body[1] = EditorLinkProtocol.MaxMusicInstances + 1; // count over the cap

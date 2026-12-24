@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Audio;
 
 namespace MainframeEngine.Tests.Audio;
 
@@ -74,17 +75,6 @@ public sealed class AudioMathTests
         Assert.Equal(1f / 5.5f, gentle, 4);
         Assert.Equal(1f / 19f, steep, 4);
         Assert.Equal(0.01f, AudioMath.Attenuation(AttenuationModel.Exponential, 10f, 1f, 0f, rolloff: 2f), 4);
-    }
-
-    [Fact]
-    public void CustomCurveInterpolatesOverTheRange()
-    {
-        float[] curve = [1f, 0.5f, 0f];
-        Assert.Equal(1f, AudioMath.Attenuation(AttenuationModel.Custom, 0f, 1f, 10f, customCurve: curve));
-        Assert.Equal(0.75f, AudioMath.Attenuation(AttenuationModel.Custom, 2.5f, 1f, 10f, customCurve: curve), 4);
-        Assert.Equal(0.5f, AudioMath.Attenuation(AttenuationModel.Custom, 5f, 1f, 10f, customCurve: curve), 4);
-        Assert.Equal(0f, AudioMath.Attenuation(AttenuationModel.Custom, 10f, 1f, 10f, customCurve: curve), 4);
-        Assert.Equal(1f, AudioMath.Attenuation(AttenuationModel.Custom, 5f, 1f, 10f)); // no curve: no attenuation
     }
 
     [Fact]
@@ -194,29 +184,29 @@ public sealed class AudioMathTests
         var listener = canvas.AffineInverse().TransformPoint(screen * 0.5f);
         Assert.Equal(new Vector2(100, 50), listener);
 
-        AudioPlayer2D.Spatialize(listener, listener, canvas, screen, 2000f, 1f, 1f, 0.5f, out var gain, out var left, out var right);
+        VoiceSpace.Spatialize(listener, listener, canvas, screen, 2000f, 1f, 1f, 0.5f, out var gain, out var left, out var right);
         Assert.Equal(1f, gain);
         Assert.Equal(0.5f, left); // linear pan: half each in the centre
         Assert.Equal(0.5f, right);
 
         // 960 px right = half the width: pan 0.5 × 1 × 0.5 × 0.5 + 0.5 = 0.625.
-        AudioPlayer2D.Spatialize(listener + new Vector2(960, 0), listener, canvas, screen, 2000f, 1f, 1f, 0.5f, out gain, out left, out right);
+        VoiceSpace.Spatialize(listener + new Vector2(960, 0), listener, canvas, screen, 2000f, 1f, 1f, 0.5f, out gain, out left, out right);
         Assert.Equal(1f - 960f / 2000f, gain, 4);
         Assert.Equal(0.375f, left, 4);
         Assert.Equal(0.625f, right, 4);
 
         // Far left, attenuation 2: the pan clamps at −1 before the strengths.
-        AudioPlayer2D.Spatialize(listener - new Vector2(1980, 0), listener, canvas, screen, 3000f, 2f, 1f, 0.5f, out gain, out left, out right);
+        VoiceSpace.Spatialize(listener - new Vector2(1980, 0), listener, canvas, screen, 3000f, 2f, 1f, 0.5f, out gain, out left, out right);
         Assert.Equal(MathF.Pow(1f - 1980f / 3000f, 2f), gain, 4);
         Assert.Equal(0.75f, left, 4);
         Assert.Equal(0.25f, right, 4);
 
         // Zoomed in ×2: the same world offset is twice as far across the screen.
         var zoomed = Transform2D.FromTrs(screen * 0.5f - 2f * new Vector2(100, 50), 0, new Vector2(2));
-        AudioPlayer2D.Spatialize(listener + new Vector2(480, 0), listener, zoomed, screen, 2000f, 1f, 1f, 0.5f, out _, out left, out right);
+        VoiceSpace.Spatialize(listener + new Vector2(480, 0), listener, zoomed, screen, 2000f, 1f, 1f, 0.5f, out _, out left, out right);
         Assert.Equal(0.625f, right, 4);
 
-        AudioPlayer2D.Spatialize(listener + new Vector2(0, 2500), listener, canvas, screen, 2000f, 1f, 1f, 0.5f, out gain, out left, out right);
+        VoiceSpace.Spatialize(listener + new Vector2(0, 2500), listener, canvas, screen, 2000f, 1f, 1f, 0.5f, out gain, out left, out right);
         Assert.Equal(0f, gain);
         Assert.Equal(0f, left + right);
     }

@@ -89,26 +89,6 @@ public static class ShowcaseSceneBuilder
         instance.RotationDegrees = new Vector3(0, 20, 0);
         Add(root, instance);
         model.Release();
-
-        // A quiet looping hum attached to the box (M7): streamed OGG, positional, on the SFX bus. Walk a
-        // camera around it to hear the panning and the distance attenuation / low-pass.
-        Add(root, box, new AudioPlayer3D
-        {
-            Name = "Ambience",
-            Stream = new AudioStream
-            {
-                File = "Assets/Audio/ambient_hum.ogg",
-                LoadMode = AudioLoadMode.Stream,
-                Loop = true,
-                LoopEnd = 6f, // the file is a 6 s seamless loop (the encoder pads its tail)
-            },
-            Bus = "SFX",
-            VolumeDb = -18f,
-            Autoplay = true,
-            UnitSize = 3f,
-            MaxDistance = 60f,
-            LowPassAtMaxDistance = 1500f,
-        });
         AddPhysics(root);
 
         // Every shadow type at once (2 directional + 1 point + 2 spot): each shadow sub-pass uses its own

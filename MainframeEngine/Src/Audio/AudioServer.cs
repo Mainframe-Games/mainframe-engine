@@ -64,10 +64,10 @@ public readonly record struct AudioVoiceHandle(int Index, int Generation)
 
 /// <summary>
 /// The audio server (one per process): owns the output device, the bus mixer, the voice pools and the command queue
-/// to the audio thread. Audio nodes are front-ends to it; <see cref="PlayOneShot"/> plays sounds without a node.
+/// to the audio thread. It plays the emitters of the tree's world; <see cref="PlayOneShot"/> plays a sound without one.
 /// </summary>
 /// <remarks>
-/// <para><b>Threads.</b> Nodes and game code run on the game thread and never touch SoundFlow: every change becomes a
+/// <para><b>Threads.</b> Systems and game code run on the game thread and never touch SoundFlow: every change becomes a
 /// small <see cref="AudioCommand"/> appended to a pending batch, and <see cref="Flush"/> (called by
 /// <see cref="Process"/> once per frame, after the scene tree's transform sync) publishes the batch to the audio thread
 /// through a lock-free single-producer/single-consumer ring. The audio thread (miniaudio's device callback, or the
@@ -75,8 +75,7 @@ public readonly record struct AudioVoiceHandle(int Index, int Generation)
 /// sounds are decoded by a third thread. Steady-state frames allocate nothing on the game or audio thread.</para>
 /// <para><b>Startup never throws</b>: without a usable device (CI, servers, a missing native library) the server runs
 /// on the null device, which keeps time but makes no sound.</para>
-/// <para><b>Voices</b> are pooled per bus (<see cref="AudioBusInfo.MaxVoices"/>). A node with
-/// <c>MaxPolyphony</c> voices restarts its oldest when it plays again; a full pool steals the voice with the lowest
+/// <para><b>Voices</b> are pooled per bus (<see cref="AudioBusInfo.MaxVoices"/>). A full pool steals the voice with the lowest
 /// priority, then the quietest, then the oldest — never one with a higher priority than the new sound (which is then
 /// dropped and counted in <see cref="AudioServerStats.Rejected"/>).</para>
 /// </remarks>
@@ -91,7 +90,6 @@ public sealed partial class AudioServer : IFrameServer
     private readonly AudioMixRoot _root;
     private readonly AudioStreamer _streamer = new();
     private readonly List<AudioGraph> _retiring = [];
-    private readonly List<AudioListener3D> _listeners = [];
     private readonly EmitterVoicesAnywhere _emitters = new();
     private readonly EmitterVoices3D _emitters3D = new();
     private readonly EmitterVoices2D _emitters2D = new();
@@ -110,7 +108,6 @@ public sealed partial class AudioServer : IFrameServer
     private uint _random;
 
     // Listener state (refreshed each Process).
-    private AudioListener3D? _currentListener;
     private Transform3D _listener3D = Transform3D.Identity;
     private Vector3 _listenerVelocity;
     private Vector2 _listener2D;
@@ -119,7 +116,7 @@ public sealed partial class AudioServer : IFrameServer
     private bool _listenerInitialized;
     private World? _listenerWorld;
     private Query? _listenerQuery;
-    private Entity _listenerEntity; // null: a node is heard from
+    private Entity _listenerEntity; // null: heard from a camera
     private object? _listenerSource;
 
     private AudioServer(AudioOutput output, AudioBusLayout layout, SceneTree? tree, in AudioOptions options)
@@ -237,28 +234,25 @@ public sealed partial class AudioServer : IFrameServer
     /// <summary>Scales every doppler shift (0 disables doppler globally).</summary>
     public float DopplerScale { get; set; } = 1f;
 
-    /// <summary>Godot's <c>audio/general/2d_panning_strength</c> (default 0.5): scales every <see cref="AudioPlayer2D"/>'s pan.</summary>
+    /// <summary>Godot's <c>audio/general/2d_panning_strength</c> (default 0.5): scales the pan of every <see cref="AudioEmitter2D"/>.</summary>
     public float PanningStrength2D { get; set; } = 0.5f;
 
-    /// <summary>The root viewport's canvas transform this frame (the 2D view, for <see cref="AudioPlayer2D"/>'s pan).</summary>
+    /// <summary>The root viewport's canvas transform this frame (the 2D view, for the pan of an <see cref="AudioEmitter2D"/>).</summary>
     public Transform2D CanvasTransform2D => _canvasTransform2D;
 
     /// <summary>The root viewport's visible size in canvas units this frame (Godot's visible rect).</summary>
     public Vector2 ScreenSize2D => _screenSize2D;
 
-    /// <summary>The listener 3D sounds are heard from this frame (current <see cref="AudioListener3D"/>, else the active camera).</summary>
+    /// <summary>The listener 3D sounds are heard from this frame (the <see cref="AudioListener"/>, else the active camera).</summary>
     public Transform3D Listener3D => _listener3D;
 
-    /// <summary>The 2D listener position: the centre of the root viewport's view in canvas units (Godot without an AudioListener2D).</summary>
+    /// <summary>The 2D listener position: the centre of the root viewport's view in canvas units.</summary>
     public Vector2 Listener2D => _listener2D;
-
-    /// <summary>The current <see cref="AudioListener3D"/>, if any.</summary>
-    public AudioListener3D? CurrentListener => _currentListener;
 
     /// <summary>Delta time of the last <see cref="Process"/> (seconds).</summary>
     internal float FrameDelta { get; private set; }
 
-    /// <summary>Increments on every <see cref="Process"/>; nodes cache per-frame values against it.</summary>
+    /// <summary>Increments on every <see cref="Process"/>; the doppler tells by it whether a source was heard in the last frame.</summary>
     internal long FrameIndex { get; private set; }
 
     internal Vector3 ListenerVelocity => _listenerVelocity;
@@ -346,7 +340,7 @@ public sealed partial class AudioServer : IFrameServer
     }
 
     /// <summary>
-    /// Replaces the bus layout (an editor action). Every playing voice stops (without <c>Finished</c>); the new graph
+    /// Replaces the bus layout (an editor action). Every playing voice stops; the new graph
     /// is built here and swapped in on the audio thread at its next block.
     /// </summary>
     public void ApplyBusLayout(AudioBusLayout layout)
@@ -359,7 +353,7 @@ public sealed partial class AudioServer : IFrameServer
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i].Active)
-                Release(i, finished: false, sendStop: false);
+                Release(i, sendStop: false);
         }
 
         foreach (var voice in _graph.Voices)
@@ -501,7 +495,7 @@ public sealed partial class AudioServer : IFrameServer
     internal event Action<AudioStream>? PlayStarted;
 
     /// <summary>
-    /// Plays <paramref name="stream"/> once without a node (UI clicks, impacts). With a <paramref name="position"/>
+    /// Plays <paramref name="stream"/> once (UI clicks, impacts). With a <paramref name="position"/>
     /// it is positional (inverse attenuation, unit size 1, no max distance). Returns an invalid handle when the
     /// stream cannot load or every voice of the bus is busy with higher-priority sounds.
     /// </summary>
@@ -535,11 +529,11 @@ public sealed partial class AudioServer : IFrameServer
         return handle;
     }
 
-    /// <summary>Stops a voice (short fade-out). No <c>Finished</c> signal.</summary>
+    /// <summary>Stops a voice (short fade-out).</summary>
     public void Stop(AudioVoiceHandle handle)
     {
         if (IsCurrent(handle))
-            Release(handle.Index, finished: false, sendStop: true);
+            Release(handle.Index, sendStop: true);
     }
 
     /// <summary>True while the voice plays (or is paused).</summary>
@@ -671,10 +665,10 @@ public sealed partial class AudioServer : IFrameServer
     internal void EndCapture() => _root.SetCaptureTap(null);
 
     // ---------------------------------------------------------------------------------------------
-    // Node-facing API
+    // For emitters
     // ---------------------------------------------------------------------------------------------
 
-    internal AudioVoiceHandle PlayForOwner(IAudioVoiceOwner owner, AudioStream stream, string? bus, int priority,
+    internal AudioVoiceHandle PlayForOwner(EmitterVoice owner, AudioStream stream, string? bus, int priority,
         double fromSeconds, bool loop, bool positional, in VoiceParams initial)
     {
         if (_disposed || stream.GetSource() is not { } source)
@@ -689,54 +683,6 @@ public sealed partial class AudioServer : IFrameServer
             startFrame = Math.Min(startFrame, source.Frames);
         return Play(source, busIndex, owner, priority, startFrame, loop || stream.Loop, loopStart, loopEnd, positional, initial,
             pitchRandomness: stream.PitchRandomness);
-    }
-
-    internal void RegisterListener(AudioListener3D listener)
-    {
-        if (!_listeners.Contains(listener))
-            _listeners.Add(listener);
-        if (listener.Current)
-            MakeListenerCurrent(listener, current: true);
-    }
-
-    internal void UnregisterListener(AudioListener3D listener)
-    {
-        _listeners.Remove(listener);
-        if (ReferenceEquals(_currentListener, listener))
-            _currentListener = FindFlaggedListener();
-    }
-
-    /// <summary>
-    /// Only one listener is current (Godot semantics): making one current clears the others; clearing the current
-    /// one falls back to another flagged listener, else to the active camera.
-    /// </summary>
-    internal void MakeListenerCurrent(AudioListener3D listener, bool current)
-    {
-        if (current)
-        {
-            foreach (var other in _listeners)
-            {
-                if (!ReferenceEquals(other, listener))
-                    other.ClearCurrentFlag();
-            }
-
-            _currentListener = listener;
-        }
-        else if (ReferenceEquals(_currentListener, listener))
-        {
-            _currentListener = FindFlaggedListener();
-        }
-    }
-
-    private AudioListener3D? FindFlaggedListener()
-    {
-        foreach (var other in _listeners)
-        {
-            if (other.Current)
-                return other;
-        }
-
-        return null;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -775,7 +721,7 @@ public sealed partial class AudioServer : IFrameServer
                 continue;
             }
 
-            var run = slot.Owner?.VoicesActive ?? CanProcess(slot.ProcessMode, paused);
+            var run = slot.Owner?.Active ?? CanProcess(slot.ProcessMode, paused);
             if (run == slot.Paused)
             {
                 slot.Paused = !run;
@@ -787,10 +733,8 @@ public sealed partial class AudioServer : IFrameServer
                 });
             }
 
-            var parameters = VoiceParams.Default;
-            if (slot.Owner is { } owner)
-                owner.UpdateVoice(this, ref parameters);
-            else
+            var parameters = slot.Owner?.Params ?? VoiceParams.Default;
+            if (slot.Owner is null)
                 ComputeOneShot(ref slot, ref parameters);
             if (slot.PitchVariation != 1f)
                 parameters.Pitch = Math.Clamp(parameters.Pitch * slot.PitchVariation, 0.01f, 16f);
@@ -811,7 +755,7 @@ public sealed partial class AudioServer : IFrameServer
         }
     }
 
-    // Entities with a sound (docs/audio/audio.md#emitters-as-entities). In edit mode they are silent, as the nodes are.
+    // Entities with a sound (docs/audio/audio.md#emitters-as-entities). In edit mode they are silent.
     private void UpdateEmitters(bool paused)
     {
         var world = Tree is { EditMode: false } tree ? tree.WorldOrNull : null;
@@ -878,12 +822,7 @@ public sealed partial class AudioServer : IFrameServer
     {
         Transform3D listener;
         object? source = null;
-        if (_currentListener is { } node && node.IsInsideTree)
-        {
-            listener = node.GlobalTransform;
-            source = node;
-        }
-        else if (TryFindListener(out var entity, out listener))
+        if (TryFindListener(out var entity, out listener))
         {
             _listenerInitialized &= entity == _listenerEntity;
             _listenerEntity = entity;
@@ -970,7 +909,7 @@ public sealed partial class AudioServer : IFrameServer
                     // Only for the current graph: after a layout swap, old-graph events must not match new slots.
                     if (ReferenceEquals(e.Ref, _graph) && (uint)e.Index < (uint)_slots.Length && _slots[e.Index].Active &&
                         _slots[e.Index].Generation == e.Generation)
-                        Release(e.Index, finished: e.Type == AudioEventType.VoiceFinished, sendStop: false);
+                        Release(e.Index, sendStop: false);
                     break;
                 case AudioEventType.GraphRetired:
                     if (e.Ref is AudioGraph graph && _retiring.Remove(graph))
@@ -987,7 +926,7 @@ public sealed partial class AudioServer : IFrameServer
     // Voice allocation
     // ---------------------------------------------------------------------------------------------
 
-    private AudioVoiceHandle Play(AudioSource source, int busIndex, IAudioVoiceOwner? owner, int priority, double startFrame,
+    private AudioVoiceHandle Play(AudioSource source, int busIndex, EmitterVoice? owner, int priority, double startFrame,
         bool loop, long loopStart, long loopEnd, bool positional, VoiceParams initial, ProcessMode processMode = ProcessMode.Pausable,
         float pitchRandomness = 0f)
     {
@@ -1039,7 +978,7 @@ public sealed partial class AudioServer : IFrameServer
         slot.Last = initial;
 
         // Started while it may not run (e.g. the tree is paused): it starts paused, in the same command, before it sounds.
-        slot.Paused = !(owner?.VoicesActive ?? CanProcess(processMode, Tree?.Paused ?? false));
+        slot.Paused = !(owner?.Active ?? CanProcess(processMode, Tree?.Paused ?? false));
         StartVoice(index, ref slot, source, startFrame, initial, slot.Paused, seed);
         return new AudioVoiceHandle(index, slot.Generation);
     }
@@ -1145,12 +1084,12 @@ public sealed partial class AudioServer : IFrameServer
         // The victim is restarted at once with the new sound, which cuts its stop fade short (a stolen sound can
         // click); stealing only happens when a bus pool is exhausted, and lower priorities / quieter voices go first.
         _steals++;
-        Release(victim, finished: false, sendStop: true);
+        Release(victim, sendStop: true);
         return victim;
     }
 
     /// <summary>Ends a voice on the game side: notifies its owner, frees the slot, and (optionally) tells the audio thread.</summary>
-    private void Release(int index, bool finished, bool sendStop)
+    private void Release(int index, bool sendStop)
     {
         ref var slot = ref _slots[index];
         if (!slot.Active)
@@ -1173,7 +1112,8 @@ public sealed partial class AudioServer : IFrameServer
         slot.Source = null;
         slot.FreedSequence = ++_sequence;
 
-        owner?.OnVoiceEnded(handle, finished);
+        if (owner is not null && owner.Handle == handle)
+            owner.Handle = default;
     }
 
     /// <summary>The pitch last sent for a voice (tests: per-play randomness); 0 when it is not playing.</summary>
@@ -1256,7 +1196,7 @@ public sealed partial class AudioServer : IFrameServer
         for (var i = 0; i < _slots.Length; i++)
         {
             if (_slots[i].Active)
-                Release(i, finished: false, sendStop: false);
+                Release(i, sendStop: false);
         }
 
         for (var i = _musicInstances.Count - 1; i >= 0; i--)
@@ -1277,7 +1217,6 @@ public sealed partial class AudioServer : IFrameServer
         }
 
         _retiring.Clear();
-        _listeners.Clear();
     }
 
     private struct VoiceSlot
@@ -1285,7 +1224,7 @@ public sealed partial class AudioServer : IFrameServer
         public int Generation;
         public bool Active;
         public bool Paused;
-        public IAudioVoiceOwner? Owner;
+        public EmitterVoice? Owner;
         public int Priority;
         public long Sequence;
         public long FreedSequence;
@@ -1308,17 +1247,4 @@ public sealed partial class AudioServer : IFrameServer
         public uint ParametersToSend; // a bit each
         public long ParametersSentAt; // the _flushes before which the last ones are pending
     }
-}
-
-/// <summary>What plays voices through the <see cref="AudioServer"/>: the audio player nodes, and the entities' <see cref="EmitterVoice"/>s.</summary>
-internal interface IAudioVoiceOwner
-{
-    /// <summary>Whether the owner's voices may play now (process mode vs pause, <c>StreamPaused</c>).</summary>
-    bool VoicesActive { get; }
-
-    /// <summary>Fills this frame's mix parameters (volume × attenuation, pan, low-pass, pitch × doppler).</summary>
-    void UpdateVoice(AudioServer server, ref VoiceParams parameters);
-
-    /// <summary>The voice ended: played out (<paramref name="finished"/>), stopped or stolen.</summary>
-    void OnVoiceEnded(AudioVoiceHandle handle, bool finished);
 }
