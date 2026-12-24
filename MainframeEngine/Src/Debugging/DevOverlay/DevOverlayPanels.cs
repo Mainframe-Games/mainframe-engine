@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The <see cref="DevOverlay"/>'s built-in panels: frame, renderer, shadows (with the shadow-map images), GPU memory, textures,
-/// audio mixer, adaptive music (<see cref="DevOverlayMusic"/>, once some plays), physics and network. Each one reads its numbers from the servers of the overlay's tree through a
+/// audio mixer, adaptive music (<see cref="DevOverlayMusic"/>, once some plays), physics, network and entities. Each one reads its numbers from the servers of the overlay's tree through a
 /// snapshot (<c>DevOverlayStats.cs</c>) filled at the refresh rate; a panel whose server is not registered shows "—".
 /// </summary>
 internal static class DevOverlayPanels
@@ -25,6 +25,7 @@ internal static class DevOverlayPanels
         DevOverlayMusic.Watch(overlay, sources); // adaptive music: added once some plays
         AddPhysics(overlay, sources);
         AddNetwork(overlay, sources);
+        DevOverlayEntities.Add(overlay); // collapsed
     }
 
     // Runs the snapshot refresh at the overlay's rate and marks every value of the panel changed (the views only touch

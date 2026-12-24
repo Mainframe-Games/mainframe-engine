@@ -33,9 +33,20 @@ Files: [Debugging/DevOverlay/](../../MainframeEngine/Src/Debugging/DevOverlay/) 
 | `audio` | Audio | Device name, voices / steals / underruns, and one row per bus: dB fader, mute, solo, peak meter (writes go through `AudioServer` commands) |
 | `music` | Music | Added at the first refresh that finds adaptive music playing ([Adaptive music](../audio/adaptive-music.md#editor-link-and-dev-overlay)). Per playing instance: the music, section and bar.beat, the scheduled transition and its countdown, a gain bar per layer, a slider, stepper or label buttons per parameter, Fire per stinger and Next (the matching transition, else the first from the section). Writes go through the instance, like game code |
 | `physics` | Physics | Toggles for collision shapes, navigation (G3a: `NavigationServer2D.DebugDrawEnabled`), light gizmos and the axis gizmo; 3D and 2D body counts (awake), joints (active) and joints broken per second |
-| `network` | Network | Mode, tick, networked nodes, clients, bytes per second in and out; "Offline" while no `MultiplayerApi` session is active |
+| `network` | Network | Mode, tick, networked nodes and entities, clients, bytes per second in and out; "Offline" while no `MultiplayerApi` session is active |
+| `entities` | Entities | The world of the [ECS](../engine/ecs.md), **collapsed** by default: [below](#entities) |
 
 A panel whose server is not registered (no `RenderServer`, no `AudioServer`, ...) shows "—" instead of its rows.
+
+### Entities
+
+The sets of components that entities have, with how many have each, the most common first. Click one for its entities (20 to a page, with the names of those that the scene file names), and an entity for its components with the values of all
+their fields, private ones too. The values follow the game four times a second, and a field that names another entity is a link to it. It only shows; nothing can be changed there.
+
+While the section is collapsed or the overlay hidden, nothing is read and nothing allocated. Open, it makes text, which allocates. A game exported with NativeAOT may lack the names of some fields; those are left out.
+
+`WorldInspector` is what reads the world, also for a tool of your own: `Archetypes(world)`, `Entities(world, archetype, skip, span)`, `Describe(world, entity)`, `NameOf(world, entity)`. Editors get the same over the
+[editor link](../engine/project-and-gamehost.md#editor-link).
 
 ### Adding a panel
 
