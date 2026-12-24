@@ -1,10 +1,11 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>
 /// Issue #303: a light setting the shadow quality caps is logged once, and a camera's
-/// <see cref="Camera3D.ShadowQualityLimit"/> lowers its view's quality (no GPU).
+/// <see cref="CameraView.ShadowQualityLimit"/> lowers its view's quality (no GPU).
 /// </summary>
 public sealed class ShadowQualityCapTests
 {
@@ -108,7 +109,7 @@ public sealed class ShadowQualityCapTests
     [InlineData(ShadowQuality.Medium, ShadowQuality.High, ShadowQuality.Medium)]
     public void ACameraOnlyLowersItsViewsQuality(ShadowQuality project, ShadowQuality limit, ShadowQuality expected)
     {
-        var camera = new Camera3D { ShadowQualityLimit = limit };
+        var camera = Shown(limit);
         Assert.Equal(expected, RenderServer.ViewShadowQuality(project, camera));
         Assert.Equal(project, RenderServer.ViewShadowQuality(project, null));
     }
@@ -116,8 +117,15 @@ public sealed class ShadowQualityCapTests
     [Fact]
     public void ACameraCannotTurnShadowsOff()
     {
-        var camera = new Camera3D();
-        Assert.Equal(ShadowQuality.High, camera.ShadowQualityLimit);
-        Assert.Throws<ArgumentOutOfRangeException>(() => camera.ShadowQualityLimit = ShadowQuality.Off);
+        Assert.Equal(ShadowQuality.High, new CameraView().ShadowQualityLimit);
+        Assert.Equal(ShadowQuality.Low, Shown(ShadowQuality.Off).ShadowQualityLimit);
+    }
+
+    private static EntityCamera Shown(ShadowQuality limit)
+    {
+        var tree = new SceneTree();
+        var camera = new EntityCamera(tree.Root, tree.World);
+        camera.Show(new CameraView { ShadowQualityLimit = limit }, Matrix4x4.Identity);
+        return camera;
     }
 }

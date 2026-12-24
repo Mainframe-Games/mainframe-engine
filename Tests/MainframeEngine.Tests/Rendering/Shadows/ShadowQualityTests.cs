@@ -300,13 +300,6 @@ public sealed class ShadowQualityTests
         Assert.Equal(0, MeshRenderer.CasterPasses(ShadowCasterLod.Fine, castsFine: false));
         Assert.Equal(both, MeshRenderer.CasterPasses(ShadowCasterLod.Coarse, castsFine: true));
         Assert.Equal(coarse, MeshRenderer.CasterPasses(ShadowCasterLod.Coarse, castsFine: false));
-
-        // A node without a shadow range casts where it is drawn.
-        var node = new MeshInstance3D { VisibilityRangeBegin = 10f, VisibilityRangeEnd = 20f };
-        var bounds = new Aabb(new Vector3(-1f), new Vector3(1f));
-        Assert.False(node.HasShadowRange);
-        Assert.Equal(node.IsInVisibilityRange(new Vector3(0f, 0f, 15f), bounds), node.IsInShadowRange(new Vector3(0f, 0f, 15f), bounds));
-        Assert.Equal(node.IsInVisibilityRange(new Vector3(0f, 0f, 25f), bounds), node.IsInShadowRange(new Vector3(0f, 0f, 25f), bounds));
     }
 
     [Fact]

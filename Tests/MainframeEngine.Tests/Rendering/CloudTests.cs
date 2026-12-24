@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -144,7 +145,7 @@ public sealed class CloudSettingsTests
     [Fact]
     public void TheVolumetricTierRunsOnlyForPhysicalCloudsAndTellsTheSky()
     {
-        var env = new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, CloudsEnabled = true } };
+        var env = new SceneEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, CloudsEnabled = true } };
         Assert.True(env.VolumetricCloudSettings(CloudQuality.Volumetric).Active);
         Assert.Equal(6360_000f, env.VolumetricCloudSettings(CloudQuality.Volumetric).PlanetRadius, 1f);
         Assert.False(env.VolumetricCloudSettings(CloudQuality.Layer).Active);
@@ -185,17 +186,17 @@ public sealed class CloudSettingsTests
         Assert.Equal(4000f, sky.CloudScale);
         Assert.Equal(10f, sky.CloudWindSpeed);
         Assert.Equal(1f, sky.CloudShadowStrength);
-        var environment = new WorldEnvironment { Sky = sky };
+        var environment = new SceneEnvironment { Sky = sky };
         Assert.Equal(default, environment.CloudFrameData);
         Assert.Equal(default, environment.FrameEnvironment.Clouds);
-        Assert.Equal(default, new WorldEnvironment().FrameEnvironment.Clouds);
+        Assert.Equal(default, new SceneEnvironment().FrameEnvironment.Clouds);
     }
 
     [Fact]
     public void OnlyThePhysicalSkyPacksClouds()
     {
         var sky = new Sky { Mode = SkyEnvironmentType.Procedural, CloudsEnabled = true };
-        var environment = new WorldEnvironment { Sky = sky };
+        var environment = new SceneEnvironment { Sky = sky };
         Assert.Equal(default, environment.CloudFrameData);
         sky.Mode = SkyEnvironmentType.Physical;
         var rows = environment.CloudFrameData;
@@ -242,30 +243,31 @@ public sealed class CloudSettingsTests
     }
 
     [Fact]
-    public void DayNightCycleLightsTheCloudsWithTheMoon()
+    public void ADayCycleLightsTheCloudsWithTheMoon()
     {
         var tree = new SceneTree();
-        var scene = new Node3D();
+        var world = tree.World;
         var sky = new Sky { Mode = SkyEnvironmentType.Physical, CloudsEnabled = true };
-        var environment = new WorldEnvironment { Sky = sky };
-        scene.AddChild(environment);
-        var cycle = new DayNightCycle { TimeOfDay = 3f, MoonEnergy = 0.6f };
-        scene.AddChild(cycle);
-        tree.ChangeScene(scene);
-        tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 }); // the lights take the cycle's rotations
+        var environment = new SceneEnvironment { Sky = sky };
+        world.SetResource(environment);
+        var sun = world.Spawn(LocalTransform.Identity, new DirectionalLightSource());
+        var moon = world.Spawn(LocalTransform.Identity, new DirectionalLightSource());
+        var cycle = world.Spawn(new DayCycle { Sun = sun, Moon = moon, TimeOfDay = 3f, MoonEnergy = 0.6f });
+        tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 });
         Assert.True(sky.CloudMoonIlluminance.X > 0f, "the night moon lights no cloud");
         var rows = environment.CloudFrameData;
         Assert.Equal(new Vector4(Vector3.Normalize(sky.MoonDirection), 0f), rows.MoonDirection);
         Assert.Equal(Vector3.Zero, new Vector3(rows.Sun.X, rows.Sun.Y, rows.Sun.Z)); // the sun is down
-        cycle.TimeOfDay = 12f;
-        cycle.Apply();
+        world.Get<DayCycle>(cycle).TimeOfDay = 12f;
+        tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 2 });
         Assert.Equal(Vector3.Zero, sky.CloudMoonIlluminance);
+        tree.Shutdown();
     }
 
     [Fact]
     public void CaptureKeyQuantizesTheDrift()
     {
-        var rows = new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, CloudsEnabled = true } }.CloudFrameData;
+        var rows = new SceneEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, CloudsEnabled = true } }.CloudFrameData;
         rows = rows with { Sun = rows.Sun with { W = 1f } };
         var step = 4000f / 16f;
         var a = SkyRadiance.CaptureClouds(rows with { Field = rows.Field with { X = 10f } });
@@ -278,17 +280,16 @@ public sealed class CloudSettingsTests
     }
 }
 
-/// <summary>The clouds' drift (<see cref="Sky.CloudOffset"/>, integrated by <see cref="WorldEnvironment"/>).</summary>
+/// <summary>The clouds' drift (<see cref="Sky.CloudOffset"/>, integrated by <see cref="SceneEnvironment"/>).</summary>
 public sealed class CloudMotionTests
 {
     [Fact]
     public void OffsetIntegratesTheWindAndPausesWithTheTree()
     {
         var tree = new SceneTree();
-        var scene = new Node3D();
         var sky = new Sky { Mode = SkyEnvironmentType.Physical, CloudsEnabled = true, CloudWindSpeed = 20f };
-        scene.AddChild(new WorldEnvironment { Sky = sky, WindDirection = new Vector3(1f, 0f, 0f) });
-        tree.ChangeScene(scene);
+        var environment = new SceneEnvironment { Sky = sky, WindDirection = new Vector3(1f, 0f, 0f) };
+        tree.World.SetResource(environment);
 
         var frame = 0u;
         void Run(float seconds)
@@ -313,7 +314,7 @@ public sealed class CloudMotionTests
 
         // A vertical wind does not drift.
         var before = sky.CloudOffset;
-        ((WorldEnvironment)scene.GetChild(0)).WindDirection = Vector3.UnitY;
+        environment.WindDirection = Vector3.UnitY;
         Run(1f);
         Assert.Equal(before, sky.CloudOffset);
     }

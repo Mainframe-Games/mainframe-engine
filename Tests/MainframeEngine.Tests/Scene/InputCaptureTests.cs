@@ -1,33 +1,37 @@
 using System.Numerics;
-using MainframeEngine.Serialization;
+using MainframeEngine.Ecs;
 using Silk.NET.Input;
 
 namespace MainframeEngine.Tests.Scene;
 
-/// <summary><see cref="InputRebinder"/> with synthetic events: what it captures, ignores, passes on and handles.</summary>
-public sealed class InputRebinderTests : IDisposable
+/// <summary><see cref="InputRebinding"/> with synthetic events: what it captures, ignores, passes on and handles.</summary>
+public sealed class InputCaptureTests : IDisposable
 {
     private readonly InputEventKey _key = new();
     private readonly InputEventMouseButton _mouse = new();
     private readonly InputEventGamepadButton _pad = new();
     private readonly InputEventGamepadAxis _axis = new();
     private readonly SceneTree _tree = new();
-    private readonly InputRebinder _rebinder = new() { Name = "Rebinder" };
     private readonly RecordingUi _ui = new();
-    private readonly Probe _probe = new() { Name = "Probe" };
-    private readonly List<string> _signals = [];
+    private readonly EventCursor<ActionInput> _game;
+    private readonly List<string> _answers = [];
 
-    public InputRebinderTests()
+    public InputCaptureTests()
     {
         _tree.Servers.Register(_ui);
-        _tree.Root.AddChild(_probe);
-        _tree.Root.AddChild(_rebinder);
-        _rebinder.Captured += OnCaptured;
-        _rebinder.Cleared += () => _signals.Add("cleared");
-        _rebinder.Cancelled += () => _signals.Add("cancelled");
+        _tree.Input.Map = new InputMap().Bind("jump", "key:F");
+        _game = _tree.World.ReadEvents<ActionInput>();
     }
 
-    private void OnCaptured(InputBinding binding) => _signals.Add("captured " + binding);
+    private InputRebinding Rebinding => _tree.World.Resource<InputRebinding>();
+
+    // What it answered since the last time, and one more that was not taken before the next question.
+    private List<string> Answers()
+    {
+        if (Rebinding.TryTake(out var result, out var binding))
+            _answers.Add(result == InputRebindingResult.Captured ? $"captured {binding}" : result.ToString().ToLowerInvariant());
+        return _answers;
+    }
 
     public void Dispose() => _tree.Shutdown();
 
@@ -70,46 +74,28 @@ public sealed class InputRebinderTests : IDisposable
     // Begin, then the frame that starts the capture.
     private void Start(InputDeviceClass deviceClass)
     {
-        _rebinder.Begin(deviceClass);
+        Answers();
+        Rebinding.Begin(deviceClass);
         Tick();
-    }
-
-    [Fact]
-    public void TheNodeIsCheapSeesInputBeforeTheUiAndIsRegistered()
-    {
-        var rebinder = new InputRebinder();
-        Assert.True(rebinder.InputBeforeUi);
-        Assert.Equal(ProcessMode.Always, rebinder.ProcessMode); // settings menus pause the game
-        Assert.False(rebinder.IsCapturing);
-        Assert.Equal(5f, rebinder.TimeoutSeconds);
-
-        TypeRegistry.EnsureRegistered(typeof(InputRebinder).Assembly);
-        var info = TypeRegistry.Get("InputRebinder");
-        Assert.NotNull(info);
-        Assert.IsType<InputRebinder>(TypeRegistry.CreateNode("InputRebinder"));
-        Assert.NotNull(info.FindSignal("Captured"));
-        Assert.NotNull(info.FindSignal("Cleared"));
-        Assert.NotNull(info.FindSignal("Cancelled"));
-        Assert.Throws<InvalidOperationException>(() => rebinder.Begin(InputDeviceClass.KeyboardMouse)); // not in a tree
     }
 
     [Fact]
     public void AKeyIsCapturedAndHandledSoTheUiAndTheGameNeverSeeIt()
     {
         Start(InputDeviceClass.KeyboardMouse);
-        Assert.True(_rebinder.IsCapturing);
+        Assert.True(Rebinding.IsCapturing);
 
         Assert.True(Key(Silk.NET.Input.Key.F, true));
-        Assert.Equal(["captured key:F"], _signals);
-        Assert.False(_rebinder.IsCapturing);
+        Assert.Equal(["captured key:F"], Answers());
+        Assert.False(Rebinding.IsCapturing);
         Assert.True(Key(Silk.NET.Input.Key.F, true));  // a repeat after the capture: still handled
         Assert.True(Key(Silk.NET.Input.Key.F, false)); // and the release
         Assert.Equal(0, _ui.Events);
-        Assert.Equal(0, _probe.Events);
+        Assert.Equal(0, _game.Read().Length);
 
         Assert.False(Key(Silk.NET.Input.Key.F, true)); // idle again: everything goes on
         Assert.Equal(1, _ui.Events);
-        Assert.Equal(1, _probe.Events);
+        Assert.Equal(1, _game.Read().Length);
     }
 
     [Fact]
@@ -117,16 +103,16 @@ public sealed class InputRebinderTests : IDisposable
     {
         // The menu opens the capture on the press (the worst case): its release must not bind "Mouse Left".
         Assert.False(Mouse(MouseButton.Left, true));
-        _rebinder.Begin(InputDeviceClass.KeyboardMouse);
+        Rebinding.Begin(InputDeviceClass.KeyboardMouse);
         Assert.True(Key(Silk.NET.Input.Key.G, true)); // before the next frame: taken, not captured
         Assert.True(Key(Silk.NET.Input.Key.G, false));
         Tick();
         Assert.False(Mouse(MouseButton.Left, false)); // the release goes where the press went (the UI)
-        Assert.Empty(_signals);
-        Assert.True(_rebinder.IsCapturing);
+        Assert.Empty(Answers());
+        Assert.True(Rebinding.IsCapturing);
 
         Assert.True(Mouse(MouseButton.Left, true)); // a new click binds
-        Assert.Equal(["captured mouse:Left"], _signals);
+        Assert.Equal(["captured mouse:Left"], Answers());
     }
 
     [Fact]
@@ -137,9 +123,9 @@ public sealed class InputRebinderTests : IDisposable
         Start(InputDeviceClass.KeyboardMouse);
         Tick(10);
 
-        Assert.Empty(_signals);
+        Assert.Empty(Answers());
         Assert.True(Mouse(MouseButton.Right, true));
-        Assert.Equal(["captured mouse:Right"], _signals);
+        Assert.Equal(["captured mouse:Right"], Answers());
     }
 
     [Fact]
@@ -151,10 +137,10 @@ public sealed class InputRebinderTests : IDisposable
         Assert.True(Key(Silk.NET.Input.Key.Enter, true));  // …and keeps repeating: handled (no second click), not captured
         Assert.True(Key(Silk.NET.Input.Key.Enter, true));
         Assert.False(Key(Silk.NET.Input.Key.Enter, false));
-        Assert.Empty(_signals);
+        Assert.Empty(Answers());
 
         Assert.True(Key(Silk.NET.Input.Key.Enter, true)); // pressed again: a real press
-        Assert.Equal(["captured key:Enter"], _signals);
+        Assert.Equal(["captured key:Enter"], Answers());
     }
 
     [Fact]
@@ -168,7 +154,7 @@ public sealed class InputRebinderTests : IDisposable
         Start(InputDeviceClass.Gamepad);
         Assert.True(Key(Silk.NET.Input.Key.Delete, true));
 
-        Assert.Equal(["cancelled", "cleared", "cleared"], _signals);
+        Assert.Equal(["cancelled", "cleared", "cleared"], Answers());
         Assert.Equal(0, _ui.Events);
     }
 
@@ -178,7 +164,7 @@ public sealed class InputRebinderTests : IDisposable
         Start(InputDeviceClass.Gamepad);
         Assert.True(Pad(ButtonName.Back, true, device: 3));
 
-        Assert.Equal(["cancelled"], _signals);
+        Assert.Equal(["cancelled"], Answers());
     }
 
     [Fact]
@@ -191,21 +177,21 @@ public sealed class InputRebinderTests : IDisposable
         Assert.False(Key(Silk.NET.Input.Key.F12, true));
         Assert.False(Key(Silk.NET.Input.Key.F12, false));
         Assert.Equal(4, _ui.Events);
-        Assert.Empty(_signals);
-        Assert.True(_rebinder.IsCapturing);
+        Assert.Empty(Answers());
+        Assert.True(Rebinding.IsCapturing);
     }
 
     [Fact]
     public void GamesExtendOrShrinkTheReservedList()
     {
-        _rebinder.ReservedInputs.Add(InputBinding.Key(Silk.NET.Input.Key.F1));
-        _rebinder.ReservedInputs.Remove(InputBinding.Key(Silk.NET.Input.Key.Delete));
+        Rebinding.ReservedInputs.Add(InputBinding.Key(Silk.NET.Input.Key.F1));
+        Rebinding.ReservedInputs.Remove(InputBinding.Key(Silk.NET.Input.Key.Delete));
         Start(InputDeviceClass.KeyboardMouse);
 
         Assert.False(Key(Silk.NET.Input.Key.F1, true)); // the game's help key keeps working
-        Assert.Empty(_signals);
+        Assert.Empty(Answers());
         Assert.True(Key(Silk.NET.Input.Key.Delete, true)); // no longer reserved: binds
-        Assert.Equal(["captured key:Delete"], _signals);
+        Assert.Equal(["captured key:Delete"], Answers());
     }
 
     [Fact]
@@ -214,7 +200,7 @@ public sealed class InputRebinderTests : IDisposable
         Start(InputDeviceClass.KeyboardMouse);
         Assert.True(Pad(ButtonName.A, true));                         // handled, ignored
         Assert.True(Axis(GamepadAxis.RightTrigger, new Vector2(1f, 0f)));
-        Assert.Empty(_signals);
+        Assert.Empty(Answers());
         Assert.True(Key(Silk.NET.Input.Key.Space, true));
         Assert.True(Pad(ButtonName.A, false));
         Key(Silk.NET.Input.Key.Space, false);
@@ -223,10 +209,10 @@ public sealed class InputRebinderTests : IDisposable
         Start(InputDeviceClass.Gamepad);
         Assert.True(Key(Silk.NET.Input.Key.Q, true));
         Assert.True(Mouse(MouseButton.Left, true));
-        Assert.Single(_signals);
+        Assert.Single(Answers());
         Assert.True(Pad(ButtonName.Y, true, device: 2)); // any pad's press binds every pad
 
-        Assert.Equal(["captured key:Space", "captured pad:Y"], _signals);
+        Assert.Equal(["captured key:Space", "captured pad:Y"], Answers());
     }
 
     [Fact]
@@ -234,16 +220,16 @@ public sealed class InputRebinderTests : IDisposable
     {
         Start(InputDeviceClass.Gamepad);
         Assert.True(Axis(GamepadAxis.LeftStick, new Vector2(0.1f, -0.55f))); // under 0.6: nothing (still handled)
-        Assert.Empty(_signals);
+        Assert.Empty(Answers());
         Assert.True(Axis(GamepadAxis.LeftStick, new Vector2(0.65f, -0.8f))); // the stronger direction wins
-        Assert.Equal(["captured axis:LeftY-"], _signals);
+        Assert.Equal(["captured axis:LeftY-"], Answers());
         Assert.True(Axis(GamepadAxis.LeftStick, new Vector2(0f, -0.9f)));     // still held: handled
         Assert.True(Axis(GamepadAxis.LeftStick, Vector2.Zero));               // back: handled once
         Assert.False(Axis(GamepadAxis.LeftStick, Vector2.Zero));
 
         Start(InputDeviceClass.Gamepad);
         Assert.True(Axis(GamepadAxis.RightTrigger, new Vector2(0.9f, 0f), device: 1));
-        Assert.Equal(["captured axis:LeftY-", "captured axis:RightTrigger+"], _signals);
+        Assert.Equal(["captured axis:LeftY-", "captured axis:RightTrigger+"], Answers());
         Assert.Equal("RT", InputBinding.Parse("axis:RightTrigger+").DisplayName());
     }
 
@@ -254,28 +240,28 @@ public sealed class InputRebinderTests : IDisposable
         Start(InputDeviceClass.Gamepad);
 
         Assert.True(Axis(GamepadAxis.LeftStick, new Vector2(0f, 0.95f)));
-        Assert.Empty(_signals);
+        Assert.Empty(Answers());
         Assert.True(Axis(GamepadAxis.LeftStick, Vector2.Zero));
         Assert.True(Axis(GamepadAxis.LeftStick, new Vector2(0f, 0.9f))); // pushed again: binds
-        Assert.Equal(["captured axis:LeftY+"], _signals);
+        Assert.Equal(["captured axis:LeftY+"], Answers());
     }
 
     [Fact]
     public void TheCaptureTimesOut()
     {
-        _rebinder.TimeoutSeconds = 0.5f;
+        Rebinding.TimeoutSeconds = 0.5f;
         Start(InputDeviceClass.KeyboardMouse);
 
         Tick(29); // 0.48 s
-        Assert.True(_rebinder.IsCapturing);
+        Assert.True(Rebinding.IsCapturing);
         Tick(2);
-        Assert.False(_rebinder.IsCapturing);
-        Assert.Equal(["cancelled"], _signals);
+        Assert.False(Rebinding.IsCapturing);
+        Assert.Equal(["cancelled"], Answers());
 
-        _rebinder.TimeoutSeconds = 0f; // waits forever
+        Rebinding.TimeoutSeconds = 0f; // waits forever
         Start(InputDeviceClass.KeyboardMouse);
         Tick(600);
-        Assert.True(_rebinder.IsCapturing);
+        Assert.True(Rebinding.IsCapturing);
     }
 
     [Fact]
@@ -283,12 +269,12 @@ public sealed class InputRebinderTests : IDisposable
     {
         _tree.Paused = true;
         Start(InputDeviceClass.KeyboardMouse);
-        _rebinder.Cancel();
-        _rebinder.Cancel(); // idle: nothing
+        Rebinding.Cancel();
+        Rebinding.Cancel(); // idle: nothing
 
         Start(InputDeviceClass.KeyboardMouse);
         Assert.True(Key(Silk.NET.Input.Key.P, true));
-        Assert.Equal(["cancelled", "captured key:P"], _signals);
+        Assert.Equal(["cancelled", "captured key:P"], Answers());
     }
 
     [Fact]
@@ -305,13 +291,11 @@ public sealed class InputRebinderTests : IDisposable
     public void OnInputDoesNotAllocate()
     {
         var captured = 0;
-        _rebinder.Captured -= OnCaptured; // (formats a string)
-        _rebinder.Captured += _ => captured++;
         void Window()
         {
             for (var i = 0; i < 50; i++)
             {
-                Start(InputDeviceClass.KeyboardMouse);
+                Begin(InputDeviceClass.KeyboardMouse);
                 Key(Silk.NET.Input.Key.F8, true);
                 Key(Silk.NET.Input.Key.F8, false);
                 Key(Silk.NET.Input.Key.Unknown, true);
@@ -320,26 +304,28 @@ public sealed class InputRebinderTests : IDisposable
                 Key(Silk.NET.Input.Key.E, true);
                 Key(Silk.NET.Input.Key.E, true);
                 Key(Silk.NET.Input.Key.E, false);
-                Start(InputDeviceClass.Gamepad);
+                Begin(InputDeviceClass.Gamepad);
                 Axis(GamepadAxis.LeftStick, new Vector2(0.2f, 0.1f));
                 Mouse(MouseButton.Left, true);
                 Mouse(MouseButton.Left, false);
                 Axis(GamepadAxis.RightTrigger, new Vector2(1f, 0f));
                 Axis(GamepadAxis.RightTrigger, Vector2.Zero);
-                Start(InputDeviceClass.KeyboardMouse);
+                Begin(InputDeviceClass.KeyboardMouse);
                 Key(Silk.NET.Input.Key.Escape, true);
                 Key(Silk.NET.Input.Key.Escape, false);
             }
         }
 
-        _signals.Capacity = 1024;
-        Window();
-        _signals.Clear();
-        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        void Begin(InputDeviceClass deviceClass)
         {
-            Window();
-            _signals.Clear();
-        }));
+            if (Rebinding.TryTake(out var result, out _) && result == InputRebindingResult.Captured)
+                captured++; // (Start formats a string)
+            Rebinding.Begin(deviceClass);
+            Tick();
+        }
+
+        Window();
+        Assert.Equal(0, AllocationGate.SmallestWindow(Window));
         Assert.True(captured > 0);
     }
 
@@ -356,12 +342,5 @@ public sealed class InputRebinderTests : IDisposable
         public void Dispose()
         {
         }
-    }
-
-    private sealed class Probe : Node
-    {
-        public int Events { get; private set; }
-
-        protected override void OnInput(InputEvent inputEvent) => Events++;
     }
 }

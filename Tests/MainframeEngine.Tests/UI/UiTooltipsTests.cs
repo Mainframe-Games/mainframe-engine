@@ -12,12 +12,12 @@ public sealed class UiTooltipsTests
         <div id='tooltip' style='position: absolute; pointer-events: none;'></div>
         """;
 
-    private static (UiTestTree Ui, UiDocument Doc) Open(string body = Body, double delay = 0)
+    private static (UiTestTree Ui, UiView Doc) Open(string body = Body, double delay = 0)
     {
         var ui = new UiTestTree();
         ui.Server.TooltipDelaySeconds = delay;
-        var doc = new UiDocument { Name = "Tips", Rml = UiTestTree.Page(body) };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Tips", Rml = UiTestTree.Page(body) };
+        ui.AddScreen(0, doc);
         ui.Tick();
         return (ui, doc);
     }

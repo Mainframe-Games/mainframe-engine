@@ -204,6 +204,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal(new Vector2(1f, 0.5f), Assert.IsType<QuadMesh>(a.Mesh.Value).Size);
         Assert.Equal((a.Mesh, a.Material), (b.Mesh, b.Material));
         Assert.NotEqual(a.Material, c.Material);
+        Assert.Equal((new Vector2(-1f, 1f), Vector2.UnitX), (((StandardMaterial3D)c.Material.Value!).UvScale, ((StandardMaterial3D)c.Material.Value!).UvOffset)); // mirrored
         Assert.False(world.Has<FacesCamera>(entities["A"]));
         Assert.Equal(BillboardMode.FixedY, world.Read<FacesCamera>(entities["B"]).Mode);
     }
