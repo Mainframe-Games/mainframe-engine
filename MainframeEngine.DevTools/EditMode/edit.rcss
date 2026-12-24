@@ -1,6 +1,6 @@
 body.edit { width: 100%; height: 100%; pointer-events: none; font-size: 13dp; color: #e5e7eb; }
 #toolbar {
-    pointer-events: auto; position: absolute; top: 8dp; left: 308dp; width: 460dp; height: 28dp; padding: 4dp 10dp;
+    pointer-events: auto; position: absolute; top: 8dp; left: 308dp; width: 620dp; height: 28dp; padding: 4dp 10dp;
     display: flex; align-items: center; background-color: #0b1020e8; border: 1dp #ffffff22; border-radius: 8dp;
 }
 .mode { color: #fb923c; font-weight: bold; margin-right: 12dp; }
@@ -35,3 +35,30 @@ button.small { width: 22dp; }
 #selection {
     position: absolute; bottom: 8dp; left: 308dp; padding: 5dp 10dp; background-color: #0b1020e8; border: 1dp #ffffff22; border-radius: 8dp;
 }
+#inspector {
+    pointer-events: auto; position: absolute; top: 52dp; right: 8dp; width: 340dp; max-height: 90%; padding: 6dp;
+    background-color: #0b1020e8; border: 1dp #ffffff22; border-radius: 8dp;
+}
+#inspector .title { height: 24dp; line-height: 24dp; }
+.problem { padding: 4dp; color: #fca5a5; }
+#fields { display: block; max-height: 560dp; overflow: hidden auto; }
+.field { display: flex; height: 22dp; line-height: 22dp; white-space: nowrap; overflow: hidden; }
+.field:hover { background-color: #ffffff0c; }
+.field.head { margin-top: 4dp; background-color: #ffffff14; border-radius: 4dp; font-weight: bold; }
+.field.option { color: #9ca3af; }
+.field.option:hover { background-color: #ffffff20; }
+.field.option.on { color: #ffffff; background-color: #2563eb80; }
+.label { flex: 1 1 90dp; overflow: hidden; }
+.cell {
+    flex: 1 1 40dp; height: 18dp; line-height: 18dp; margin: 2dp 0 2dp 3dp; padding: 0 4dp; overflow: hidden; text-align: right;
+    font-family: "Roboto Mono"; font-size: 12dp; background-color: #00000060; border-radius: 3dp; cursor: pointer;
+}
+.cell:hover { background-color: #1e3a8a80; }
+.cell.typing { background-color: #1e3a8a; color: #ffffff; }
+.cell.marked { background-color: #2563eb; }
+.swatch { flex: 0 0 auto; width: 36dp; height: 14dp; margin: 4dp 2dp; border: 1dp #ffffff40; border-radius: 3dp; cursor: pointer; }
+.toggle { flex: 0 0 auto; width: 34dp; height: 18dp; line-height: 18dp; margin: 2dp; text-align: center; background-color: #00000060; border-radius: 9dp; cursor: pointer; }
+.toggle.on { background-color: #16a34a; }
+.text { flex: 0 1 auto; padding: 0 4dp; color: #9ca3af; overflow: hidden; }
+.action { flex: 0 0 auto; padding: 0 6dp; font-weight: normal; color: #93c5fd; cursor: pointer; }
+.action:hover { color: #ffffff; }
