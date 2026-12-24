@@ -493,13 +493,15 @@ surface. The job workers make the chunks' meshes from the moment they enter the 
   `B2StepContext` and solver arrays per step, ~350 B + per-island; [ADR 0023](../../memory/decisions/0023-box2d-step-allocations.md)).
   The 2D allocation test subtracts what the library allocated inside its steps and requires the rest to be zero.
 - Benchmarks ([baseline.json](../../Tests/MainframeEngine.Benchmarks/baseline.json), Apple M5): one step of 1 000 awake
-  boxes resting on a floor: 3D 0.30 ms (0 B), 2D ≈ 0.92 ms (352 B, Box2D's own). 10 000 rays one after the other: 2.0 ms in 3D (0 B);
-  in one `CastRays` call on the workers 0.54 ms. `JoltBenchmarks` has a heap of 10 000 bodies (9 ms) and a city of 100 000 static and 5 000 awake ones (1.5 ms).
+  boxes resting on a floor: 3D 0.22 ms (0 B), 2D ≈ 0.92 ms (352 B, Box2D's own). 10 000 rays one after the other: 2.0 ms in 3D (0 B);
+  in one `CastRays` call on the workers 0.54 ms. `JoltBenchmarks` has a heap of 10 000 bodies (9 ms) and a city of 100 000 static and 5 000 awake ones (1.0 ms).
 
 ## Threading
 
 - Steps run inside the scene tree's fixed-step loop: 3D on the main thread and one job worker for every 300 bodies that are awake (fewer cost more to
   wake than they save), Box2D on the main thread alone (no task callbacks).
+- The threads of a step do not sleep between its jobs ([ADR 0404](../../memory/decisions/0404-a-step-without-sleeping.md)): each, the caller included, takes
+  jobs from one queue and looks for the next one for 50 µs before it sleeps. The solver takes small islands in batches of 16 contacts and constraints.
 - Bodies, queries and nodes are main-thread only. Box2D keeps its worlds in a process-wide table, so 2D worlds must not
   be created or destroyed concurrently (the unit tests that use them share a non-parallel collection).
 

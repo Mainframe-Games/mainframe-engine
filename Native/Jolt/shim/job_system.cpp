@@ -15,8 +15,10 @@ using JPH::uint64;
 
 namespace
 {
-// How often an idle worker looks for a job before it sleeps. The jobs of a step follow each other within microseconds, and waking a thread costs more.
-constexpr int cSpins = 2000;
+// How long a thread without a job looks for one before it sleeps. A step alternates between jobs for one thread and jobs for all, for some tens of
+// microseconds each, and waking a thread takes as long.
+constexpr std::chrono::microseconds cSpinTime(50);
+constexpr uint cLooksPerClock = 32;
 
 void Pause()
 {
@@ -31,7 +33,6 @@ void Pause()
 } // namespace
 
 JobSystem::JobSystem() :
-	JobSystemWithBarrier(8), // Jolt's cMaxPhysicsBarriers
 	mSlots(new Slot[cQueue])
 {
 	mJobs.Init(cJobs, cJobs);
@@ -50,45 +51,105 @@ void JobSystem::Begin(uint workers)
 
 void JobSystem::End()
 {
-	// Jobs that the caller has done itself, through its barrier, are still in the queue.
-	while (Job *job = Dequeue())
-	{
-		job->Execute();
-		job->Release();
-	}
-
 	mOpen.store(false, std::memory_order_seq_cst);
-	if (const int sleeping = mSleeping.load(std::memory_order_seq_cst); sleeping > 0)
-		mSemaphore.Release(uint(sleeping));
+	WakeWorkers(~uint(0));
 }
+
+// A thread says that it sleeps before it looks for a reason not to: whoever queues a job or ends the wait after that look sees it.
 
 void JobSystem::Work()
 {
-	int spins = 0;
-	while (mOpen.load(std::memory_order_acquire))
+	const auto done = [this] { return !mOpen.load(std::memory_order_seq_cst); };
+	RunUntil(done, [&] {
+		mSleeping.fetch_add(1, std::memory_order_seq_cst);
+		if (!done() && IsEmpty())
+			mSemaphore.Acquire();
+		mSleeping.fetch_sub(1, std::memory_order_seq_cst);
+	});
+}
+
+// The caller sleeps apart from the workers. One of them that woke for nothing and lay down again could take the signal that all jobs are done, and
+// no other would come.
+void JobSystem::WaitForJobs(Barrier *barrier)
+{
+	const Pending &jobs = *static_cast<const Pending *>(barrier);
+	const auto done = [&jobs] { return jobs.IsDone(); };
+	RunUntil(done, [&] {
+		mCallerSleeps.store(true, std::memory_order_seq_cst);
+		if ((done() || !IsEmpty()) && mCallerSleeps.exchange(false, std::memory_order_seq_cst))
+			return;
+		mCallerSemaphore.Acquire(); // who took the flag down has signalled, or will
+	});
+}
+
+template <class Done, class Sleep>
+void JobSystem::RunUntil(const Done &done, const Sleep &sleep)
+{
+	using Clock = std::chrono::steady_clock;
+	Clock::time_point idle;
+	uint looks = 0;
+	while (!done())
 	{
 		if (Job *job = Dequeue())
 		{
 			job->Execute();
 			job->Release();
-			spins = 0;
+			looks = 0;
 			continue;
 		}
 
-		if (++spins < cSpins)
+		if (looks++ % cLooksPerClock != 0)
 		{
 			Pause();
 			continue;
 		}
 
-		// Says that it sleeps before it looks again: whoever queues a job or ends the step after that look sees it.
-		spins = 0;
-		mSleeping.fetch_add(1, std::memory_order_seq_cst);
-		const uint64 head = mHead.load(std::memory_order_seq_cst);
-		if (mOpen.load(std::memory_order_seq_cst) && mTail.load(std::memory_order_seq_cst) == head)
-			mSemaphore.Acquire();
-		mSleeping.fetch_sub(1, std::memory_order_seq_cst);
+		const Clock::time_point now = Clock::now();
+		if (looks == 1)
+			idle = now;
+		if (now - idle < cSpinTime)
+			continue;
+		looks = 0;
+		sleep();
 	}
+}
+
+bool JobSystem::IsEmpty() const
+{
+	const uint64 head = mHead.load(std::memory_order_seq_cst);
+	return mTail.load(std::memory_order_seq_cst) == head;
+}
+
+void JobSystem::WakeWorkers(uint most)
+{
+	if (const int sleeping = mSleeping.load(std::memory_order_seq_cst); sleeping > 0)
+		mSemaphore.Release(JPH::min(uint(sleeping), most));
+}
+
+bool JobSystem::WakeCaller()
+{
+	if (!mCallerSleeps.load(std::memory_order_seq_cst) || !mCallerSleeps.exchange(false, std::memory_order_seq_cst))
+		return false;
+	mCallerSemaphore.Release();
+	return true;
+}
+
+void JobSystem::Pending::AddJobs(const JobHandle *jobs, uint count)
+{
+	mCount.fetch_add(count, std::memory_order_relaxed); // before a job can end and be taken off
+	uint done = 0;
+	for (uint i = 0; i < count; ++i)
+		if (!jobs[i].GetPtr()->SetBarrier(this))
+			++done;
+	if (done > 0)
+		Remove(done);
+}
+
+void JobSystem::Pending::Remove(uint count)
+{
+	JobSystem &jobs = mJobs;
+	if (mCount.fetch_sub(count, std::memory_order_seq_cst) == count)
+		jobs.WakeCaller();
 }
 
 JobSystem::Job *JobSystem::Allocate(const char *name, JPH::ColorArg color, const JobFunction &function, uint32 dependencies)
@@ -185,12 +246,10 @@ void JobSystem::QueueJob(Job *job)
 
 void JobSystem::QueueJobs(Job **jobs, uint count)
 {
-	// Without workers the caller does every job through its barrier.
-	if (mWorkers == 0 || count == 0)
-		return;
 	for (uint i = 0; i < count; ++i)
 		Enqueue(jobs[i]);
-	if (const int sleeping = mSleeping.load(std::memory_order_seq_cst); sleeping > 0)
-		mSemaphore.Release(JPH::min(uint(sleeping), count));
+	if (WakeCaller() && --count == 0)
+		return;
+	WakeWorkers(count);
 }
 } // namespace mfjolt
