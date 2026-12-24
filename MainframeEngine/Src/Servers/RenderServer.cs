@@ -25,7 +25,7 @@ internal interface IRenderResourceOwner
 /// <remarks>
 /// <para>Order inside a colour pass: the environment's sky, visuals with a negative render priority (the debug
 /// grid), opaque and cutout meshes (sorted pipeline → material → mesh), the remaining visuals (Spine), then
-/// blended meshes back to front, then blended visuals that draw themselves (<see cref="GpuParticles3D"/>, ADR 0206).</para>
+/// blended meshes back to front, then blended visuals that draw themselves (<see cref="Ecs.ParticleEmitter3D"/>, ADR 0206).</para>
 /// <para>The per-frame paths are allocation-free (picking requests allocate when made).</para>
 /// </remarks>
 public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
@@ -430,7 +430,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         }
     }
 
-    /// <summary>The shared GPU side of <see cref="GpuParticles3D"/> (ADR 0206), created on first use; null without Vulkan.</summary>
+    /// <summary>The shared GPU side of <see cref="Ecs.ParticleEmitter3D"/> (ADR 0206), created on first use; null without Vulkan.</summary>
     internal ParticleRenderer? Particles
     {
         get
@@ -442,7 +442,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         }
     }
 
-    /// <summary>The batched <see cref="Label3D"/> renderer (ADR 0258), created on first use; null without Vulkan.</summary>
+    /// <summary>The batched <see cref="Ecs.TextLabel"/> renderer (ADR 0258), created on first use; null without Vulkan.</summary>
     internal Text3DRenderer? Text3D
     {
         get
@@ -1208,7 +1208,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>
     /// Draws <paramref name="viewport"/>'s world inside the main (HDR scene) render pass: writes the frame's shared
     /// set 0 (camera + the world's lights, <see cref="FrameContext.Begin(ICamera, LightEnvironment?)"/>), then the sky
-    /// of its <see cref="WorldEnvironment"/>, the visuals and the batched meshes, then its
+    /// of its <see cref="SceneEnvironment"/>, the visuals and the batched meshes, then its
     /// <see cref="SceneViewport.DebugLines"/> (cleared afterwards, drawn or not). For the tree's root viewport it also
     /// queues the light and axis gizmos (<see cref="ShowLightGizmos"/>, <see cref="ShowAxisGizmo"/>) on
     /// <see cref="ScreenGizmos"/>. Nothing is drawn without an active camera.
@@ -1363,7 +1363,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // target / scene: the view's HDR target, inside its scene pass, and its scene copy for refracting water (ADR 0173).
     /// <summary>
     /// The exposure the main view's tonemap applies this frame (manual × the world's × auto exposure, as last read back):
-    /// what <see cref="Label3D.IgnoreExposure"/> and <see cref="UiPanel3D.IgnoreExposure"/> divide by (ADR 0257). 1 without Vulkan.
+    /// what <see cref="LabelStyle.IgnoreExposure"/> and <see cref="UiPanel3D.IgnoreExposure"/> divide by (ADR 0257). 1 without Vulkan.
     /// </summary>
     public float MainViewExposure => Vulkan is { } vk ? MainExposure(vk) : 1f;
 

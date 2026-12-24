@@ -31,7 +31,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | Folder | Contents | Doc |
 |---|---|---|
 | `Core/` | `Engine`, `EngineOptions`, `GameTime`, `FPSCounter`, `ExitCode`, `RenderingBackend` | [Engine lifecycle](engine-lifecycle.md) |
-| `Scene/` | `Node`, `SceneTree`, `SceneViewport`, `World3D`, `Node3D`/`Node2D`, `Transform3D`/`Transform2D`, `NodePath`, `NodeId`, `Timer`; `Nodes3D/` (`VisualInstance3D`, `Camera3D`, lights, `WorldEnvironment`, `Grid3D`), `Nodes2D/` (`Camera2D`), `Input/` | [Scene graph & nodes](scene-graph-and-nodes.md) |
+| `Scene/` | `Node`, `SceneTree`, `SceneViewport`, `World3D`, `Node3D`/`Node2D`, `Transform3D`/`Transform2D`, `NodePath`, `NodeId`; `Nodes3D/` (`VisualInstance3D`, `Camera3D`), `Nodes2D/` (`Camera2D`), `Input/` | [Scene graph & nodes](scene-graph-and-nodes.md) |
 | `Scene/Nodes3D/GeometryInstance3D.cs`, `Scene/SubViewport.cs` | `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D`, `SubViewport` | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Rendering/Resources/` | `Mesh`/`ArrayMesh`/`MeshSurface`, primitive meshes, `StandardMaterial3D`, `Texture2D` | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Rendering/Meshes/` | `MeshRenderer` (batching), `PipelineStateCache`, `DrawList`, `Aabb`/`Frustum`, picking, sub-viewport compositor | [Materials & meshes](../rendering/materials-and-meshes.md) |
@@ -87,12 +87,12 @@ updates its entry here.
 - Meshes of entities (#374, ADR 0350, `docs/rendering/render-world.md#entities`): `Rendering/Meshes/MeshComponents.cs` (`MeshInstance`, `VisibilityRange`), `EntityMeshes.cs` (changed chunks of the
   game's world into the render world, on the workers), `MeshRenderer.Entities.cs` (`EntityLook`: mesh and materials that entities share), `EntityMultiMeshes.cs` (`MultiMeshInstance`, ADR 0368), `FacesCamera` (billboards, posed per view in `MeshRenderer.Entities.cs`)
 - A game of systems (#374, ADR 0351, `docs/rendering/camera-and-environment-of-entities.md`): `Rendering/Camera/` (`CameraView`; `IViewCamera`: engine code asks `SceneViewport.ViewCamera`, never `ActiveCamera3D`),
-  `Scene/SceneEnvironment.cs` (the settings and sky of a `WorldEnvironment` or a world resource; the renderer reads `World3D.ActiveEnvironment`), `Project/GameSetup.cs` (`GameHost.Run(args, setup, …)`, `GameExit`)
+  `Scene/SceneEnvironment.cs` (a world resource with the sky, fog, wind and effects; the renderer reads `World3D.ActiveEnvironment`), `Project/GameSetup.cs` (`GameHost.Run(args, setup, …)`, `GameExit`)
 - Views into a texture (ADR 0399, `docs/rendering/camera-and-environment-of-entities.md#views-into-a-texture`): `Rendering/Camera/OffscreenView.cs` (`OffscreenView`, `RendersTo`), `OffscreenViews.cs` (a `SubViewport` outside of the
   tree for each; a world of its own is worked out there too, so what the tree does each frame to show its world must be done in `Studio` as well)
 - Lights, decals and probes of entities (#371, ADR 0340, `docs/rendering/lights-of-entities.md`): `Lighting/Entities/` (`OmniLightSource`, `SpotLightSource`,
   `DirectionalLightSource`, `ReflectionProbe`, `LightProbes`; `EntityLighting` gathers all once a frame), `Rendering/Meshes/EntityDecals.cs`
-  (`DecalProjector` + `DecalSettings`); `LightProbeBake` and the world resource `LightProbeBakes` (ADR 0397), on `Lighting/Probes/ProbeBaking.cs`; `DayCycle` (ADR 0390, what the `DayNightCycle` node runs on too; `DayCycles` moves its lights before `PostUpdate`)
+  (`DecalProjector` + `DecalSettings`); `LightProbeBake` and the world resource `LightProbeBakes` (ADR 0397), on `Lighting/Probes/ProbeBaking.cs`; `DayCycle` (ADR 0390; `DayCycles` moves its lights before `PostUpdate`)
 - Render origin (#440, ADR 0323, `docs/rendering/render-origin.md`): `Rendering/RenderOrigin.cs`; whatever is written for a shader
   is relative to `World3D.RenderOrigin` (`FrameContext.Origin`), CPU code stays in node coordinates;
   shader patterns fixed to the world put it back (`originToWorld`, `renderOriginUv` in `include/frame.slang`); `RENDER_ORIGIN=1024,-2048` runs any render test
@@ -100,7 +100,7 @@ updates its entry here.
   `Mesh/InstancesRelative.vk.comp` convert
 - Rendering features (G6, `docs/rendering/rendering-features.md`): mesh levels of detail (ADR 0245: `MeshLod` in
   `Rendering/Resources/Mesh.cs`, `Rendering/Meshes/LodSelection.cs`, authored `_LODn` import in
-  `Resources/Import/ModelLods.cs`), forward decals (ADR 0246: `Scene/Nodes3D/Decal.cs`, `Rendering/Meshes/DecalSelection.cs`
+  `Resources/Import/ModelLods.cs`), forward decals (ADR 0246: `Rendering/Meshes/DecalSelection.cs`
   and `DecalAtlas.cs`, `Assets/Shaders/include/decals.slang`, set 0 bindings 8 and 9), `.hdr` sky panoramas
   (`Rendering/Sky/HdrImage.cs`); generated LODs through meshoptimizer (ADR 0256: `Rendering/Meshes/MeshSimplifier.cs`,
   `ModelLods.Generate`, the `mfmeshopt` shim in `Native/MeshOpt`); PBR is the default shading (ADR 0255:
@@ -115,15 +115,14 @@ updates its entry here.
   target of both nodes (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
   `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`; `ParticleEffect3D` + `ParticleEmitter3D`, run by `ParticleEmitters`:
   particles of entities, #370, ADR 0339; `ParticleEffect2D` + `ParticleEmitter2D` on the canvas, run by `ParticleEmitters2D`, ADR 0365; `ParticleQuads`, shared with `GpuParticles2D`),
-  `Scene/Nodes3D/GpuParticles3D.cs`, `Scene/Nodes2D/GpuParticles2D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
+  `Scene/Particles/ParticleEmitter3D.cs`, `Scene/Nodes2D/GpuParticles2D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
   own pipelines, not `MeshRenderer`; `ParticleSimulator`: the GPU target's compute kernels
   `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/`ParticleSort` (bitonic) with `include/particles.slang`,
   GPU `EmitParticle`, and indirect draws; 2D draws in the canvas, `Canvas/CanvasParticle.vk.vert`, one
   `vkCmdDrawIndirect` per emitter); see `docs/rendering/particles-3d.md`
-- Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`Path3D`, `PathFollow3D`: progress, rotation modes, `Speed`;
-  `PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
+- Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
-  `Resources/CurveBaker.cs`; followers as entities in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
+  `Resources/CurveBaker.cs`; followers in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/navigation/paths.md`
 - Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain itself, and `Entities/Terrains.cs`, which shows it for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
   materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
@@ -150,7 +149,7 @@ updates its entry here.
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
   `LocalTransform`, `GlobalTransform`, their `…2D` twins, `Parent`, `WorldCell`/`WorldPosition` (64 m cells, ADR 0323); `World.Hierarchy`, the breadth-first index derived from `Parent`;
   `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
-  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
+  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (a timer); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`; the tag `WithScene`: spawned beside a scene and despawned with it), `EntitySceneReader`,
   `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
   models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `EntityScene.FromModel`, ADR 0357) and stay references in files (`SceneInstance`)
@@ -236,7 +235,7 @@ updates its entry here.
   stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/rendering/post-processing.md`),
   screen-space reflections (ADR 0299: `include/hiz.slang`'s Hi-Z trace for water and opaque PBR, `Post/ScreenSpaceReflections.cs`
   and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`)
-- World-space UI (G11, `docs/ui/world-space-ui.md`): `Scene/Nodes3D/Label3D.cs` (multi-line, fallbacks, `FixedSize` via
+- World-space UI (G11, `docs/ui/world-space-ui.md`): `Rendering/Text/` (labels: multi-line, fallbacks, `FixedSize` via
   `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking shared with `Label2D`), `Text/LocaleFallbackFonts.cs`,
   `UI/World/` (`UiMarker3D`, `UiMarkerHost` + `Assets/UI/markers/`, ADR 0254; `UiPanel3D` + `UiPanelTarget`, ADRs
   0252/0253), `UI/IUiContextHost.cs` (layers and panels own contexts), `UI/UiServer.Panels.cs` (gating, ray input),
@@ -246,7 +245,7 @@ updates its entry here.
   exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`)
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
   `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
-- Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`), `Scene/Input/InputRebinding.cs` ("press a key", on `InputCapture` as the `InputRebinder` node)
+- Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`), `Scene/Input/InputRebinding.cs` ("press a key", on `InputCapture`)
 - Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs`; walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
 - Spine of entities (ADR 0370, `docs/2d/spine.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (of the figures of an export), `SpineCanvas.cs` (triangles on the 2D canvas), `SpineFolder.cs`, `SpineSkeletonDataResource.cs`
 - 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,
@@ -254,12 +253,12 @@ updates its entry here.
 - Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`), run by `Scene/SceneTree.Overlays.cs`
 - UI of entities (ADR 0360, `docs/ui/ui-of-entities.md`): `UI/Entities/` (`UiPage`, `UiPages` + `UiValues`, `UiAction`), shown by `SceneTree.Tick` before the frame servers;
   `UiScreen` and `UiView` are a layer and a document without nodes, which `UiLayer` and `UiDocument` forward to; `GamePause` (`Project/GameSetup.cs`);
-  in the world (ADR 0361): `UiMarker` + `MarkerBoard` (`MarkerRows`, shared with `UiMarkerHost`), `UiPanel` (`PanelHost`, shared with `UiPanel3D`); `Rendering/Text/` `TextLabel`, `LabelStyle`, `LabelTexts` (`LabelRun`, shared with `Label3D`; `docs/ui/labels-of-entities.md`)
+  in the world (ADR 0361): `UiMarker` + `MarkerBoard` (`MarkerRows`, shared with `UiMarkerHost`), `UiPanel` (`PanelHost`, shared with `UiPanel3D`); `Rendering/Text/` `TextLabel`, `LabelStyle`, `LabelTexts` (`LabelRun`; `docs/ui/labels-of-entities.md`)
 - `MainframeEngine/Src/Text/` — canvas text (ADR 0118): `Font` (.ttf), managed `TrueTypeFont` reader and `GlyphRasterizer`
 - `MainframeEngine/Src/Lighting/` — `LightEnvironment`, `DirectionalLight`, `PointLight`, `SpotLight`; `LightClusters` (ADR
   0306: unshadowed omni/spot lights binned on the CPU into froxels, set 0 binding 11, `include/light_clusters.slang`; the
   lights UBO keeps the shadow casters); `Probes/` (light probe
-  volumes, ADR 0170; `ProbeRelighter`: the bounce follows a `DayNightCycle`, ADR 0300; `ReflectionProbe3D`, ADR 0307: captured
+  volumes, ADR 0170; `ProbeRelighter`: the bounce follows a `DayCycle`, ADR 0300; `ReflectionProbe`, ADR 0307: captured
   by `Rendering/Sky/ReflectionProbeAtlas.cs` one face a frame from `Servers/RenderServer.ReflectionProbes.cs`, bound at set 0
   binding 2 as cubes 1..N after the sky's cube 0; `docs/rendering/reflection-probes.md`)
 - `MainframeEngine/Src/Networking/` — messages, transports, `MultiplayerApi` replication (`[Replicated]` components, codecs generated by `MainframeEngine.Generators`); entities with a `Networked` in `Replication/Entities/` (ADR 0393,

@@ -6,10 +6,10 @@ CPU-side light descriptions plus a fixed-size uniform layout consumed by lit sha
 Spine). The lighting model is forward Blinn-Phong with shadow attenuation, or PBR (Cook-Torrance GGX + Lambert,
 [ADR 0150](../../memory/decisions/0150-pbr-shading-and-sky-ibl.md)) for `ShadingMode.Pbr` materials, with ambient light
 and reflections from the sky's image-based lighting (occluded, and joined by baked bounce light, where a
-[light probe volume](#light-probes) is baked), and distance + height fog. In scenes, lights are nodes
-(`DirectionalLight3D`, `OmniLight3D`, `SpotLight3D`; see [Scene graph & nodes](../engine/scene-graph-and-nodes.md#servers-and-render-nodes))
-that wrap these light objects and register them with their world's `LightEnvironment`
-(`SceneViewport.World3D.Lights`); `WorldEnvironment.AmbientColor` sets the ambient term, `AmbientEnergy` scales it and
+[light probe volume](#light-probes) is baked), and distance + height fog. In a game, lights are entities
+(`DirectionalLightSource`, `OmniLightSource`, `SpotLightSource`; see [Lights, decals and probes of entities](lights-of-entities.md)),
+which the tree collects once a frame into its world's `LightEnvironment`
+(`SceneViewport.World3D.Lights`); `SceneEnvironment.AmbientColor` sets the ambient term, `AmbientEnergy` scales it and
 `AmbientSource` (`Color` by default, or `Sky`) picks where it comes from.
 
 ## Key types
@@ -76,7 +76,7 @@ ambient converted when set). Spine and future scene pipelines read it from the p
 binding 1 (`FrameContext`, written once per frame); shapes still bind their own copy as set 1, binding 0.
 Shaders get the struct from `include/lights_data.slang` (no shadow set needed: the fog and the sky shaders read it) and
 the shading loops from `include/lights.slang`. The render server sets `LightEnvironment.AmbientEnergy` and
-`EnvironmentFlags` from the world's `WorldEnvironment` before each view writes the block.
+`EnvironmentFlags` from the world's `SceneEnvironment` before each view writes the block.
 
 ![Lights UBO layout](../images/lights-ubo-layout.svg)
 
@@ -201,7 +201,7 @@ spot cone × shadow, with the same shadow lookups, shadow opacity and cascade ti
 
 ### Screen-space ambient occlusion
 
-`PostProcessProfile.SsaoEnabled` (on `WorldEnvironment.PostProcess`; [ADR 0165](../../memory/decisions/0165-ssao-gtao.md); GTAO, see
+`PostProcessProfile.SsaoEnabled` (on `SceneEnvironment.PostProcess`; [ADR 0165](../../memory/decisions/0165-ssao-gtao.md); GTAO, see
 [Post-processing → SSAO](post-processing.md#ssao)) puts a per-pixel AO image at set 0 binding 5; without it the binding
 is a white 1×1 image. The lit shaders read it at their fragment (`ambientOcclusionAt(SV_Position)`,
 `include/ambient_occlusion.slang`) and pass it to the overloads that take `ssao`:
@@ -511,7 +511,7 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
 ### Fog
 
 `include/fog.slang`: `applyFog(color, worldPos)` for surfaces and `applySkyFog(color, dir)` for the sky, from
-`FrameData.fogColor` / `fogParams` (`WorldEnvironment.Fog*`). Both return the colour unchanged while fog is off
+`FrameData.fogColor` / `fogParams` (`SceneEnvironment.Fog*`). Both return the colour unchanged while fog is off
 (`fogColor.a == 0`, the default).
 
 - Density at height y is `FogDensity · exp(−FogHeightDensity · max(y − FogHeight, 0))`: uniform below the fog height,
@@ -524,7 +524,7 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
   mip of the baked radiance cube at `max(V.y, 0.05)`, so far geometry fades into the sky's own colour at every hour (blue
   haze by day, orange towards a sunset, dark at night). It is active only with a sky, `ReflectedLightSource` not
   `Disabled` and the radiance baked (`kEnvSkySpecular`); otherwise it is silently off and the fog keeps
-  `FogLightColor`. Shaders without the radiance cube keep the authored colour too: `Label3D` text (`Text3D.vk.frag`).
+  `FogLightColor`. Shaders without the radiance cube keep the authored colour too: `TextLabel` text (`Text3D.vk.frag`).
   The sky pass fogs toward the same horizon colour (the sky-view LUT at `max(dir.y, 0.05)`), so fogged geometry meets
   the horizon without a seam.
 - **The sky** gets only height fog: the ray to infinite height through the thinning fog, so the horizon fades into the
@@ -534,15 +534,13 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
 
 ## Day/night cycle
 
-`DayNightCycle` ([DayNightCycle.cs](../../MainframeEngine/Src/Scene/Nodes3D/DayNightCycle.cs),
+`DayCycle` ([DayCycle.cs](../../MainframeEngine/Src/Lighting/Entities/DayCycle.cs), [as a component](lights-of-entities.md#day-and-night),
 [ADR 0292](../../memory/decisions/0292-day-night-cycle.md)) moves a sun and a moon from one `TimeOfDay` and drives the
 light colour, the shadows, the ambient energy and the physical sky's night from them. Physics first: sunlight is warm at
 sunset because the atmosphere says so, not because of a colour curve.
 
-- **Lights.** The node owns two `DirectionalLight3D` children, `Sun` and `Moon`, created in its constructor in that
-  order, so the sun is the world's first directional light (the physical sky's sun and the light shafts' light) all day
-  and night, as long as no other directional light is registered first (the cycle logs a warning when one is). Neither is ever hidden: hiding unregisters a light and showing it appends it at the end, which would
-  make the moon the sky's sun. Lights are placed by direction only; put the node anywhere.
+- **Lights.** It has two entities with a `DirectionalLightSource`, `Sun` and `Moon`. Its sun is always the world's first directional light (the physical sky's sun
+  and the light shafts' light), all day and night. Neither is ever hidden. Lights are placed by direction only.
 - **Inputs:** `TimeOfDay` (hours, wrapped into [0, 24); solar time), `DayLengthSeconds` (real seconds per 24 h; 0, the
   default, pauses), `Latitude` (40), `DayOfYear` (172, the June solstice), `NorthDegrees` (rotates the path about +Y),
   `SunStepDegrees` (0.25), `SunIlluminance` (1.2, the sun's energy at full transmittance), `MoonEnergy` (0.25),
@@ -568,7 +566,7 @@ sunset because the atmosphere says so, not because of a colour curve.
 - **Shadow swap.** Only the first shadowed directional light gets cascades. The cycle sets `CastsShadows` on one light
   at a time: the sun while it is above −4°, the moon below. At −4° both lights are faint, so the hand-over does not show.
 - **Ambient.** With `AmbientSource = Sky` the ambient follows the sky's capture, night glow included. The cycle also
-  scales `WorldEnvironment.AmbientEnergy` by `lerp(NightAmbientFloor, 1, Daylight)` (from the value it found when ready),
+  scales `SceneEnvironment.AmbientEnergy` by `lerp(NightAmbientFloor, 1, Daylight)` (from its `DayAmbient`),
   so nights stay readable.
 - **The physical sky's night** ([Sky → Night](sky.md#night)): each step sets `MoonDirection`, `MoonColor` (fading with
   the moon light), `StarsRotation` (15° an hour about the celestial pole) and `NightFactor = 1 − Daylight`.
@@ -578,43 +576,37 @@ sunset because the atmosphere says so, not because of a colour curve.
 - Allocates nothing per frame (`day-night --count 3`, an allocation gate).
 
 ```csharp
-scene.AddChild(new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.1f, StarsEnergy = 1f },
-                                      AmbientSource = AmbientSource.Sky, FogEnabled = true, FogAerialPerspective = 1f });
-scene.AddChild(new DayNightCycle { TimeOfDay = 10.5f, DayLengthSeconds = 24f * 60f }); // after the environment: it reads it when ready
+world.SetResource(new SceneEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.1f, StarsEnergy = 1f },
+                                         AmbientSource = AmbientSource.Sky, FogEnabled = true, FogAerialPerspective = 1f });
+var sun = world.Spawn(LocalTransform.Identity, new DirectionalLightSource());
+var moon = world.Spawn(LocalTransform.Identity, new DirectionalLightSource());
+world.Spawn(new DayCycle(sun, moon) { TimeOfDay = 10.5f, DayLengthSeconds = 24f * 60f });
 ```
 
 `StarsEnergy = 1f` suits a game camera; the render test scene uses 8 at 640×480 so the stars show at that size.
 
 ## Shadows
 
-A light casts shadows when `CastsShadows` is true: by default directional lights do and point and spot lights do not
-(Godot's `shadow_enabled`; #304). A point light's shadow is a cube map, six passes a frame, so lamps opt in. Scenes
-written before the change (`OmniLight3D`/`SpotLight3D` version 1) omitted the old default, and their migration writes
-`CastsShadows: true` back when it is absent, so they keep their shadows. A game type deriving from `OmniLight3D` or
-`SpotLight3D` has its own version and no such migration: its lights lose shadows unless it sets `CastsShadows`. Lights
-built in code follow the new default; set `CastsShadows = true` on the ones that should cast.
+A light casts shadows when its `Shadow.Casts` is true: by default directional lights do and point and spot lights do not
+(Godot's `shadow_enabled`; #304). A point light's shadow is a cube map, six passes a frame, so lamps opt in.
 
 The shadow system decides which map each shadowed light gets:
 
-- the first shadowed directional light: cascades (a light that is hidden and shown again is appended to the end of its
-  list, so re-showing a directional light can change which one gets the cascades);
+- the first shadowed directional light: cascades;
 - other directional and spot lights: atlas tiles;
 - the first four shadowed point lights: cubes.
 
-The lights UBO is unchanged; the shadow set's codes map each light index to its map. The light nodes export the
-settings (`CastsShadows`, `ShadowResolution`, `ShadowBias`, `ShadowNormalBias`, `ShadowOpacity`; on `DirectionalLight3D` also
-`ShadowCascades`, `ShadowSplitLambda`, `ShadowMaxDistance`, `ShadowCascadeBlend`). Scenes save them when they differ
-from the defaults. `ShadowOpacity` (Godot's `shadow_opacity`, [ADR 0123](../../memory/decisions/0123-godot-shadow-opacity.md))
+The lights UBO is unchanged; the shadow set's codes map each light index to its map. The components have the
+settings in `Shadow` (`Casts`, `Resolution`, `Bias`, `NormalBias`, `Opacity`), a `DirectionalLightSource` also
+`ShadowCascades`, `ShadowSplitLambda`, `ShadowMaxDistance`, `ShadowCascadeBlend`. `Opacity` (Godot's `shadow_opacity`, [ADR 0123](../../memory/decisions/0123-godot-shadow-opacity.md))
 lightens the shadow: `lights.slang` uses `lerp(1, shadow, opacity)` for directional and spot lights. See
 [Shadow system](shadow-system.md).
 
 ## Usage
 
 ```csharp
-// Scene tree: a light node drives a DirectionalLight from its transform (direction = global -Z).
-var sun = new DirectionalLight3D { Position = new(0, 5, 0), Energy = 0.9f };
-sun.LookAt(sun.Position + Vector3.Normalize(new(0, -0.5f, -1)));
-Root.AddChild(sun);   // registered in Root.World3D.Lights while visible; synced after process when it moves
+// An entity: the direction is the -Z of its place.
+world.Spawn(new LocalTransform(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.5f)), new DirectionalLightSource { Energy = 0.9f });
 
 // Tree-less: a LightEnvironment by hand.
 var lights = new LightEnvironment();
@@ -632,8 +624,6 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 
 ## Known issues
 
-- A `DirectionalLight3D` added to the world before a `DayNightCycle` becomes the physical sky's sun and takes the shadow
-  cascades; the cycle only warns once when it is ready. Add the cycle first.
 - Clustered lights (ADR 0306) cast no shadows, and the volumetric fog does not see them. Past 2048 visible ones, or
   65 536 cluster entries, the rest are dropped in list order (one warning), not the farthest first. Binning runs on the
   main thread (not the job system).
@@ -647,15 +637,15 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 - Light probes (ADR 0170) are static: one sun direction per bake; a sun far from the baked one makes the bake stale (it
   keeps rendering, or re-bakes with `BakeWhenStale`); moved geometry re-bakes only where the game calls `Invalidate`
   (ADR 0310: nothing detects it). `Relight` (ADR 0300) follows only a
-  `DayNightCycle`'s path, not a freely moved sun; its data is not saved (a relightable volume bakes at load); a new
+  `DayCycle`'s path, not a freely moved sun; its data is not saved (a relightable volume bakes at load); a new
   latitude, day or north re-bakes; at night the bounce has no moon. The probe overlay draws crosses
   near the camera, not SH spheres, and cannot show invalid probes (ADR 0275); the volume is axis-aligned (rotation ignored); the sky irradiance stays a cube (the SH L2 move is
   not needed while set 0 has five images); dynamic objects sample the probes but do not occlude them.
 - The analytic fog's aerial perspective is one colour per view direction (the sky at the horizon), not Hillaire's
   per-distance aerial-perspective volume; the volumetric fog (ADR 0171) takes the sun only, no local lights (froxels
   wait for compute).
-- `DayNightCycle`: no textured or phased moon, no seasons in the moon's path (it is the sun's path 12 h later), and the
-  ambient energy it scales is read once, when it is ready (change `AmbientEnergy` later and the cycle overwrites it).
+- `DayCycle`: no textured or phased moon, no seasons in the moon's path (it is the sun's path 12 h later); it
+  overwrites the `AmbientEnergy` of the environment.
 
 ## Related docs
 

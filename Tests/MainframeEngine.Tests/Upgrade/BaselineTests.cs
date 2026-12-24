@@ -167,13 +167,13 @@ public sealed class BaselineTests : IDisposable
     public void TheWatchRunWritesTheListedValuesPerUpdateAndSceneChanges()
     {
         var list = Path.Combine(_root, "watch.json");
-        File.WriteAllText(list, """{ "format": 1, "watch": [ { "node": "Mover", "values": ["position", "rotation", "Scale", "Nope"] }, { "node": "Clock", "values": ["OneShot", "WaitTime"] }, { "node": "Later", "values": ["position"] } ] }""");
+        File.WriteAllText(list, """{ "format": 1, "watch": [ { "node": "Mover", "values": ["position", "rotation", "Scale", "Nope"] }, { "node": "Clock", "values": ["Active", "SpeedScale"] }, { "node": "Later", "values": ["position"] } ] }""");
         var output = Path.Combine(_root, "out", "watch.jsonl");
         var tree = new SceneTree(new ServerRegistry());
         var scene = new Node2D { Name = "Main" };
         var mover = new Node2D { Name = "Mover", Position = new Vector2(3, 4) };
         scene.AddChild(mover);
-        scene.AddChild(new MainframeEngine.Timer { Name = "Clock", OneShot = true, WaitTime = 2.5f });
+        scene.AddChild(new AnimationPlayer { Name = "Clock", SpeedScale = 2.5f });
         tree.Root.AddChild(scene);
         tree.CurrentScene = scene;
         var options = GameHostOptions.Parse(["--watch-out", output, "--watch", list, "--fixed-fps", "60"]);
@@ -196,8 +196,8 @@ public sealed class BaselineTests : IDisposable
         Assert.Equal(0f, first.GetProperty("Mover").GetProperty("rotation").GetSingle());
         Assert.Equal(1f, first.GetProperty("Mover").GetProperty("Scale")[1].GetSingle());
         Assert.Equal(JsonValueKind.Null, first.GetProperty("Mover").GetProperty("Nope").ValueKind);
-        Assert.True(first.GetProperty("Clock").GetProperty("OneShot").GetBoolean());
-        Assert.Equal(2.5f, first.GetProperty("Clock").GetProperty("WaitTime").GetSingle());
+        Assert.True(first.GetProperty("Clock").GetProperty("Active").GetBoolean());
+        Assert.Equal(2.5f, first.GetProperty("Clock").GetProperty("SpeedScale").GetSingle());
         Assert.Equal(JsonValueKind.Null, first.GetProperty("Later").ValueKind);
         Assert.Equal(5f, lines[3].GetProperty("values").GetProperty("Mover").GetProperty("position")[0].GetSingle());
     }

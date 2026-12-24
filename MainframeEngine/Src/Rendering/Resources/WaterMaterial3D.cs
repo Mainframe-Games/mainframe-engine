@@ -78,7 +78,7 @@ public sealed class WaterMaterial3D : Material
     [Export(Range = "0,4,0.01")]
     public float FlowScale { get; set { if (field == value) return; field = value; Touch(); } } = 1f;
 
-    /// <summary>How much the world's wind (<see cref="WorldEnvironment.WindStrength"/>) pushes the ripples, m/s per unit of strength.</summary>
+    /// <summary>How much the world's wind (<see cref="SceneEnvironment.WindStrength"/>) pushes the ripples, m/s per unit of strength.</summary>
     [Export(Range = "0,1,0.01")]
     public float WindDrift { get; set { if (field == value) return; field = value; Touch(); } } = 0.05f;
 
@@ -208,7 +208,7 @@ public sealed class WaterMaterial3D : Material
 
     /// <summary>
     /// Significant wave height Hs in metres (4 × the standard deviation of the surface height) of the open-ocean waves:
-    /// 12 Gerstner waves following <see cref="WorldEnvironment.WindDirection"/> (<c>include/ocean_waves.slang</c>, the CPU
+    /// 12 Gerstner waves following <see cref="SceneEnvironment.WindDirection"/> (<c>include/ocean_waves.slang</c>, the CPU
     /// replica <see cref="OceanWaves"/>). They shape the normals at every distance, filtered to the pixel; with
     /// <see cref="WaveDisplacement"/> they also move the vertices. 0 (default) = no waves.
     /// </summary>
@@ -230,7 +230,7 @@ public sealed class WaterMaterial3D : Material
 
     /// <summary>
     /// How the wind's strength scales the waves: 0 (default) the wind only sets their direction, 1 the height is
-    /// <see cref="WaveHeight"/> × <see cref="WorldEnvironment.WindStrength"/> (calm wind, flat sea).
+    /// <see cref="WaveHeight"/> × <see cref="SceneEnvironment.WindStrength"/> (calm wind, flat sea).
     /// </summary>
     [Export(Range = "0,1,0.01")]
     public float WindResponse { get; set { if (field == value) return; field = value; Touch(); } }

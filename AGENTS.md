@@ -79,7 +79,6 @@ Breaking one of these fails a build, a test or a game.
 - **Trim and NativeAOT diagnostics are errors.** Reflection over a runtime type states its needs with
   `[DynamicallyAccessedMembers]`; a suppression says why the warning cannot happen. JSON is source-generated.
 - **File extensions start with `.mf`** and are added to `FileExtensions` (`FileExtensionRuleTests`).
-- **Inside `MainframeEngine.*`, `Timer` is the engine's node.** Write `System.Threading.Timer` in full.
 - **Projects that declare components, nodes or resources reference `MainframeEngine.Generators`** as an analyzer.
 - `AllowUnsafeBlocks` stays on: Vulkan code needs it.
 

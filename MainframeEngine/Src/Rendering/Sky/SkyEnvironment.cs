@@ -50,7 +50,7 @@ public class SkyEnvironment : IDisposable
     /// <summary>
     /// The atmosphere of a <see cref="SkyEnvironmentType.Physical"/> sky. Its sun is <see cref="SunDirection"/>, with
     /// <see cref="SunColor"/> (sRGB) × <see cref="SunIntensity"/> as the sun's illuminance (a
-    /// <see cref="DirectionalLight3D"/>'s colour and energy; <see cref="WorldEnvironment"/> copies them from the world's
+    /// <see cref="Ecs.DirectionalLightSource"/>'s colour and energy; <see cref="SceneEnvironment"/> copies them from the world's
     /// first one).
     /// </summary>
     public PhysicalSkySettings Physical { get; set; } = new();

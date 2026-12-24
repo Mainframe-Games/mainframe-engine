@@ -2,17 +2,17 @@
 
 An entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) can be a light, a decal or a probe
 ([ADR 0340](../../memory/decisions/0340-lights-decals-and-probes-of-entities.md)). It needs the component and, except for light probes, a `LocalTransform`. The
-tree collects them once a frame, after its last schedule, and the renderer draws them with those of the nodes, in the world of the tree's root.
+tree collects them once a frame, after its last schedule, and the renderer draws them in the world of the tree's root.
 
-| Component | Node | In the component |
+| Component | 1.x node | In the component |
 |---|---|---|
 | `DirectionalLightSource` | `DirectionalLight3D` | Every setting of the node |
 | `OmniLightSource` | `OmniLight3D` | Every setting of the node |
 | `SpotLightSource` | `SpotLight3D` | Every setting of the node |
 | `DecalProjector` | `Decal` | Size and colour; textures and fades are in a `DecalSettings` |
 | `ReflectionProbe` | `ReflectionProbe3D` | Every setting; `FollowsSun` is its update mode |
-| `LightProbes` | `LightProbeVolume` (1.x) | What it draws with: the baked data, energy, occlusion |
-| `LightProbeBake` | `LightProbeVolume` (1.x) | How it bakes them: the box, the terrain it follows, and a shared `LightProbeBakeSettings` |
+| `LightProbes` | `LightProbeVolume` | What it draws with: the baked data, energy, occlusion |
+| `LightProbeBake` | `LightProbeVolume` | How it bakes them: the box, the terrain it follows, and a shared `LightProbeBakeSettings` |
 | `DayCycle` | `DayNightCycle` | Every setting, and the entities of the sun and the moon. It needs no place |
 
 ## Lights
@@ -24,8 +24,8 @@ world.Get<OmniLightSource>(lamp).Energy = 0f;                    // off
 world.Spawn(place, new SpotLightSource { Shadow = new() { Casts = true } });
 ```
 
-They shine along `-Z`, have the nodes' defaults, and take part in everything the [nodes' lights](lighting.md) do: the clusters, the choice of
-the nearest shadowed ones, the shadow maps, and for the first sun the physical sky. `OmniLightSource.From(node)` and its twins take the settings of a node.
+They shine along `-Z`, and take part in everything [lights](lighting.md) do: the clusters, the choice of
+the nearest shadowed ones, the shadow maps, and for the first sun the physical sky.
 
 ## Decals
 
@@ -34,7 +34,7 @@ var hole = ResourceHandle.Of(new DecalSettings { TextureAlbedo = texture, Distan
 world.Spawn(new LocalTransform(hit, rotation), new DecalProjector(hole) { Size = new(0.2f), Modulate = new(1f, 1f, 1f, 0.8f) });
 ```
 
-Thousands may share one `DecalSettings`. A view still draws the nearest `ShaderLimits.MaxDecals`, nodes and entities together
+Thousands may share one `DecalSettings`. A view still draws the nearest `ShaderLimits.MaxDecals`
 ([decals](rendering-features.md)).
 
 ## Probes
@@ -81,14 +81,14 @@ world.Get<DayCycle>(day).TimeOfDay = 22f;           // the night
 var dark = world.Read<DayCycle>(day).Daylight < 0.1f;
 ```
 
-A `DayCycle` does what the [`DayNightCycle`](lighting.md#daynight-cycle) node does, with the same code: it turns, colours and dims its two lights, lets the
+A `DayCycle` ([how it works](lighting.md#daynight-cycle)) turns, colours and dims its two lights, lets the
 higher one cast the shadows, and gives the night to the sky and the ambient light of the [`SceneEnvironment`](camera-and-environment-of-entities.md#environment).
 `SunElevation`, `Daylight` and `SunSteps` are for the game to read. There is no system to add
 ([ADR 0390](../../memory/decisions/0390-day-listener-and-music-of-entities.md)).
 
 - A world has one. Its sun is the first directional light, whichever was spawned first, so it is the sun of a physical sky.
 - The lights keep what it does not set, such as the size of their shadow maps. They need a `LocalTransform` and no `Parent` that is turned.
-- `DayAmbient` is the ambient energy by day. A node takes it from its environment when it is ready; an entity is told.
+- `DayAmbient` is the ambient energy by day.
 - It stands still while the game is paused, and does nothing in the editor's edit mode.
 
 ## Tests

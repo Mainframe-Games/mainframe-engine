@@ -19,7 +19,7 @@ public sealed class ParticlesSceneTests() : SceneTest("particles")
 
         var smoke = Assert.IsType<StandardMaterial3D>(Effect("smoke").MaterialOverride);
         Assert.Equal((AlphaMode.Blend, ShadingMode.BlinnPhong), (smoke.Transparency, smoke.ShadingMode)); // lit by the fire
-        Assert.Equal(GpuParticles3D.DrawOrderEnum.ViewDepth, Effect("smoke").DrawOrder);
+        Assert.Equal(ParticleDrawOrder.ViewDepth, Effect("smoke").DrawOrder);
         Assert.True(Effect("rain").ProcessMaterial!.ParticleFlagAlignY);
         Assert.Equal(BillboardMode.Particles, Assert.IsType<StandardMaterial3D>(Effect("rain").MaterialOverride).BillboardMode);
     }

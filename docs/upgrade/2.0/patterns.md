@@ -28,7 +28,7 @@ then.
 | `RemovedNodeTypes`, `MissingNode` | A `[SerializedMigration]` on the component | A component that no type has is an error, not kept as it was | |
 | `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
 | Autoloads | What the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources, entities and systems | The setup runs after a start scene of entities is loaded, not before | [MF2014](#MF2014) |
-| `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
+| `Timer` | [`Countdown`](../../engine/ecs.md#countdowns) | `TimedOut` for one step instead of a signal | `mfe scene upgrade`, with `Autostart` |
 | `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
 | `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
 | `Collider` of `RayHit3D`, `ShapeCastHit3D`, `KinematicCollision3D` and their 2D twins | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
@@ -40,6 +40,16 @@ then.
 | `Ragdoll3D` | A `Rig` with a bone per part, a `Skeleton` and a [`Ragdoll`](../../animation/entities.md#ragdolls), each part a body with a `RagdollBone` | For a body without drives, plain bodies with a `BodyJoint3D` between them are enough | By hand; the converter reports it |
 | `SpineNode`, `SpineSprite` | [`SpineFigure`](../../2d/spine.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
 | `Label3D` | [`TextLabel`](../../ui/labels-of-entities.md) with a `LabelStyle`; text made up at run time in `LabelTexts` | None for unshaded labels; no light and no shadow | `mfe scene upgrade` |
+| `DirectionalLight3D`, `OmniLight3D`, `SpotLight3D` | [`DirectionalLightSource`, `OmniLightSource`, `SpotLightSource`](../../rendering/lights-of-entities.md#lights) | A light is off with `Energy` 0; it has no `Visible`. Shadow settings are in `Shadow` | `mfe scene upgrade` |
+| `Decal` | [`DecalProjector`](../../rendering/lights-of-entities.md#decals) with a `DecalSettings` | None | `mfe scene upgrade` |
+| `ReflectionProbe3D` | [`ReflectionProbe`](../../rendering/reflection-probes.md) | `UpdateMode` `SunStep` is `FollowsSun` | `mfe scene upgrade` |
+| `WorldEnvironment` | The world's resource [`SceneEnvironment`](../../rendering/camera-and-environment-of-entities.md#environment), in a scene file its `environment` | One for a world, not the first of several | `mfe scene upgrade` |
+| `GpuParticles3D` | [`ParticleEmitter3D`](../../rendering/particles-3d.md#particleemitter3d) with a `ParticleEffect3D`; `SceneTree.EmitParticle` and `GetParticles` | `Finished` is true for one frame instead of a signal; `DrawOrderEnum` is `ParticleDrawOrder`, `EmitFlags` is `ParticleEmitFlags` without `Custom` | `mfe scene upgrade` |
+| `Path3D`, `PathFollow3D` | A `Curve3D` and a [`PathFollower3D`](../../navigation/paths.md#pathfollower3d) that is a child of the entity where the path was | Signals are its `Event`; `HOffset` and `VOffset` are `Offset` | `mfe scene upgrade` |
+| `Grid3D` | [`ReferenceGrid`](../../rendering/scene-grid.md) | None | `mfe scene upgrade` |
+| `Marker3D` | An entity with a `LocalTransform` | The editor's cross is not drawn | `mfe scene upgrade` |
+| `RayCast3D` | A system that calls [`PhysicsDirectSpaceState3D.RayCast`](../../physics/physics.md#rays) | It answers at once, also outside a physics step | By hand |
+| `InputRebinder` | The resource [`InputRebinding`](../../input/cameras-and-input.md) | `TryTake` instead of signals; `AxisThreshold` is fixed at 0.6 | By hand |
 | `Joint3D`, `Joint2D` and their types | [`BodyJoint3D`, `BodyJoint2D`](../../physics/physics-joints.md#joints-of-entities) with a `Kind`; `JointAxes3D` for six axes, `JointPull2D` for a `MotorJoint2D` or a soft weld | Paths are entities, angles radians; `Broken` is a field and `JointBroke` an event, `Rebuild()` is `Broken = false`; measured values are in a `JointState` | `mfe scene upgrade` |
 | `DayNightCycle` | [`DayCycle`](../../rendering/lights-of-entities.md#day-and-night) with the entities of its sun and moon | `DayAmbient` is a setting instead of read from the environment | `mfe scene upgrade` |
 | `AudioPlayer`, `AudioPlayer2D`, `AudioPlayer3D` | [`AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`](../../audio/audio.md#emitters) | `Autoplay` is `Playing`, which is false once the sound has ended (`Finished`); overlapping sounds (`MaxPolyphony`) are `AudioServer.PlayOneShot`; no `Custom` attenuation | `mfe scene upgrade` |

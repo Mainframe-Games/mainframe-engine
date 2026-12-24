@@ -163,14 +163,14 @@ internal sealed class DecalAtlas : IDisposable
     /// ones it held (other worlds' decals share it); when they no longer fit at full size, with <paramref name="decals"/>'
     /// alone.
     /// </summary>
-    public void Rebuild(IReadOnlyList<IDecalSettings> decals)
+    public void Rebuild(IReadOnlyList<DecalSettings> decals)
     {
         if (!Build(decals, keepHeld: true))
             Build(decals, keepHeld: false);
     }
 
     // False when keeping the held textures forced a downscale (the caller retries without them).
-    private bool Build(IReadOnlyList<IDecalSettings> decals, bool keepHeld)
+    private bool Build(IReadOnlyList<DecalSettings> decals, bool keepHeld)
     {
         _wanted.Clear();
         if (keepHeld)

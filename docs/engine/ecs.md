@@ -463,7 +463,7 @@ static void Shoot(EventReader<ActionInput> input, Res<SceneView> view, ResMut<Ph
 - `SceneView` shows the last frame, as the player saw it.
 - Take the physics as `ResMut`, also to ask it only: then no two systems ask it at once.
 
-A menu that has the player choose a key asks the resource `InputRebinding`, which has the rules of the [`InputRebinder`](project-and-gamehost.md#input-actions) node. Neither the UI nor the game sees what is pressed:
+A menu that has the player choose a key asks the resource [`InputRebinding`](../input/cameras-and-input.md). Neither the UI nor the game sees what is pressed:
 
 ```csharp
 [System(Schedule.PostUpdate)] // goes on while the game is paused
@@ -481,7 +481,7 @@ paused and in edit mode. Nodes and entities share transforms: [Transforms in the
 
 ### Countdowns
 
-`Countdown` is the `Timer` node for an entity, with the same rules, and times out in the same frames:
+`Countdown` times out every so many seconds, or once:
 
 ```csharp
 Countdowns.AddSystems(tree.Schedules);                         // counts in Update
@@ -496,7 +496,7 @@ entity has one `Countdown`; for a second one, or one on the fixed tick, put it i
 `Advance(delta)` from a system.
 
 What else has entities: [sounds](../audio/audio.md#emitters-as-entities), [paths](../navigation/navigation.md#paths-of-entities) and
-[avoidance](../navigation/navigation.md#avoidance-of-entities), [followers](../navigation/paths.md#followers-as-entities).
+[avoidance](../navigation/navigation.md#avoidance-of-entities), [followers](../navigation/paths.md#pathfollower3d).
 
 ## Allocation
 

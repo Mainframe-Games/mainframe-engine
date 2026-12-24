@@ -174,7 +174,7 @@ Entries exist for: places, meshes, multimeshes, 3D sprites, the camera, the envi
 skeletons, animation players, models, ragdolls, Spine characters,
 sprites, tile maps, 2D polygons with their skeletons, groups and clips, particles, labels, lights, cameras and canvas layers, navigation areas, grids, links, agents and obstacles, joints, and bodies,
 characters and areas with any number of shapes, terrain, water, trees and forests, reference grids. For the multiplayer nodes there are none. Nodes that are work and not things have none either, and the problem says what to do
-instead: a system casts rays (`RayCast3D`), asks for a key (`InputRebinder`), a `CanvasBone` or a `Parent` replaces a `RemoteTransform2D`,
+instead: a system casts rays (`RayCast3D`), asks for a key (`InputRebinder`, now `InputRebinding`), a `CanvasBone` or a `Parent` replaces a `RemoteTransform2D`,
 and what is in a `SubViewport` is spawned into the world of an [`OffscreenView`](../rendering/camera-and-environment-of-entities.md#views-into-a-texture).
 
 ## Tests

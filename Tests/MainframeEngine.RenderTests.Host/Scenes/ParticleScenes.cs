@@ -124,7 +124,7 @@ public static class ParticleFx
         Preprocess = 4f,
         UseFixedSeed = true,
         Seed = seed,
-        DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = MainframeEngine.ParticleDrawOrder.ViewDepth,
         MaterialOverride = new StandardMaterial3D
         {
             ShadingMode = ShadingMode.BlinnPhong,
@@ -168,7 +168,7 @@ public static class ParticleFx
         Preprocess = 1f,
         UseFixedSeed = true,
         Seed = seed,
-        DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = MainframeEngine.ParticleDrawOrder.ViewDepth,
         VisibilityAabb = new Aabb(-extents - new Vector3(1f, 9f, 1f), extents + Vector3.One),
         DrawPass1 = new QuadMesh { Size = new Vector2(0.015f, 0.4f) },
         MaterialOverride = new StandardMaterial3D
@@ -292,7 +292,7 @@ public sealed class ParticleSortedSmokeScene(HostOptions host) : RenderTestGame(
             UseFixedSeed = true,
             Seed = 21,
             Position = new Vector3(0f, 0.6f, 0f),
-            DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
+            DrawOrder = MainframeEngine.ParticleDrawOrder.ViewDepth,
             DrawPass1 = new QuadMesh { Size = new Vector2(0.35f, 0.35f) },
             MaterialOverride = new StandardMaterial3D
             {

@@ -122,7 +122,7 @@ var sparks = ResourceHandle.Of(new ParticleEffect2D { Texture = dot, ProcessMate
 var burst = world.Spawn(new LocalTransform2D(at), new ParticleEmitter2D(sparks));
 ```
 
-`Emitting`, `Restart()`, `LiveCount`, `Finished`, `Seed` and what happens on a despawn are as [in 3D](../rendering/particles-3d.md#emitters-as-entities). `Color` tints and fades all of its particles.
+`Emitting`, `Restart()`, `LiveCount`, `Finished`, `Seed` and what happens on a despawn are as [in 3D](../rendering/particles-3d.md#particleemitter3d). `Color` tints and fades all of its particles.
 On the GPU, which is the default, the particles are drawn while the effect's `VisibilityRect` is on the screen. On the CPU they are culled by where they are, and `SceneTree.GetParticles` reads them.
 
 ## Lights

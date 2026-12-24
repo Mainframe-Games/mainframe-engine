@@ -10,7 +10,7 @@ the literal port sit the engine's additions: a LowPoly style, per-vertex wind da
 This page covers the generator ([ADR 0152](../../memory/decisions/0152-ez-tree-port.md)), the components that draw its trees
 ([Trees of entities](#trees-of-entities)): `TreeInstance` (one tree, three levels of detail) and `Forest` (thousands, as chunked `MultiMesh` batches), and the tree
 materials (PBR bark and leaves on `FoliageMaterial3D`, wind from
-[`WorldEnvironment`](../rendering/materials-and-meshes.md#foliagematerial3d-adr-0151);
+[`SceneEnvironment`](../rendering/materials-and-meshes.md#foliagematerial3d-adr-0151);
 [ADR 0158](../../memory/decisions/0158-tree3d-tree-materials-treescatter.md)). G8e.5 ([ADR 0172](../../memory/decisions/0172-ez-tree-foliage-quality.md)) adds the production
 foliage on top: leaf-cluster cards, hierarchical wind, bark detail, coverage-preserving mips, octahedral impostors with
 per-instance cross-fades, and four new species ([Foliage quality](#foliage-quality-adr-0172)). G8b.3
@@ -346,7 +346,7 @@ its level-2 branch's. Terminal continuations belong to their parent's level; tru
 about pivot 2, the branch bend about pivot 1 (axis `cross(branch, wind)`, a lean plus an oscillation phased per
 branch), the trunk sway about the instance origin (∝ height, `FoliageMaterial3D.WindTrunkSway`), a gust noise rolling
 along the wind in world XZ (simplex noise, no texture; `windGust`, which grass shares through
-`WorldEnvironment.WindGusts`, ADR 0278), then Ez Tree's leaf flutter. Without the streams
+`SceneEnvironment.WindGusts`, ADR 0278), then Ez Tree's leaf flutter. Without the streams
 (`Custom1.w = 0`) the old wind runs. The colour pass, the prepass (also at last frame's wind for motion vectors) and both
 foliage casters run it. Instances outside their level's range skip it (they collapse first).
 

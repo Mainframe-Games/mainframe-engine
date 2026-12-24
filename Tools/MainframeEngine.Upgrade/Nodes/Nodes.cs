@@ -180,6 +180,16 @@ public sealed partial class NetworkNode : Node
 {
 }
 
+/// <summary>When a <c>Timer</c> of a 1.x scene counted down.</summary>
+public enum TimerProcessCallback
+{
+    /// <summary>Every frame.</summary>
+    Idle,
+
+    /// <summary>Every fixed physics step.</summary>
+    Physics,
+}
+
 /// <summary>A <c>Timer</c> of a 1.x scene.</summary>
 public sealed partial class Timer : Node
 {

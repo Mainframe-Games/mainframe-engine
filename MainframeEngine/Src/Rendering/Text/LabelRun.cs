@@ -12,7 +12,7 @@ internal readonly record struct TextGlyph(Vector4 Rect, Vector4 Uv, Texture2D Pa
 /// <summary>What decides where the glyphs of a label go.</summary>
 internal readonly record struct LabelLayout
 {
-    /// <summary>Null is <see cref="Label3D.DefaultFontPath"/>.</summary>
+    /// <summary>Null is <see cref="LabelStyle.DefaultFontPath"/>.</summary>
     public Font? Font { get; init; }
 
     public int FontSize { get; init; }
@@ -67,7 +67,7 @@ internal sealed class LabelBlock
         if (text.Length == 0)
             return true;
 
-        var font = _font = layout.Font ?? (_defaultFont ??= Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(Label3D.DefaultFontPath))));
+        var font = _font = layout.Font ?? (_defaultFont ??= Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(LabelStyle.DefaultFontPath))));
         if (layout.Uppercase)
             text = text.ToUpper(System.Globalization.CultureInfo.CurrentCulture);
         TextLayout.BreakLines(font, text, layout.FontSize, layout.Width, layout.Autowrap, _lines, fallbacks);
@@ -118,7 +118,7 @@ internal sealed class LabelBlock
     }
 }
 
-/// <summary>The glyph quads of one label in the 3D world, of a <see cref="Label3D"/> or of an entity with a <see cref="Ecs.TextLabel"/>.</summary>
+/// <summary>The glyph quads of one label in the 3D world, of an entity with a <see cref="Ecs.TextLabel"/>.</summary>
 internal sealed class LabelRun
 {
     private readonly LabelBlock _block = new();

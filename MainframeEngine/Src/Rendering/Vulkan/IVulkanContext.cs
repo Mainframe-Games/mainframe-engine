@@ -170,7 +170,7 @@ public interface IVulkanContext
 
     /// <summary>
     /// The tonemap and glow of the frame (ADR 0124), set each frame by the render server from the tree's root world's
-    /// <see cref="WorldEnvironment"/>. <see cref="PostProcessSettings.Default"/> keeps the engine's own tonemap pass.
+    /// <see cref="SceneEnvironment"/>. <see cref="PostProcessSettings.Default"/> keeps the engine's own tonemap pass.
     /// </summary>
     PostProcessSettings PostProcess { get; set; }
 

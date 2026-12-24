@@ -50,7 +50,7 @@ public sealed class ParticleSpecificationTests
         }
 
         // An extra particle in `a` must not change what any scheduled particle draws afterwards.
-        a.EmitManual(s, Transform3D.Identity, Vector3.Zero, Vector4.One, GpuParticles3D.EmitFlags.Position);
+        a.EmitManual(s, Transform3D.Identity, Vector3.Zero, Vector4.One, ParticleEmitFlags.Position);
         for (var i = 0; i < 24; i++)
         {
             a.Step(s, 1f / 60f);

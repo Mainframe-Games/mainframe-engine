@@ -232,7 +232,7 @@ public sealed class ParticleSimulation3DTests
         var tables = new ParticleCurveTables();
         tables.Refresh(m);
 
-        var count = ParticleInstances.Write(particles, tables, 1f, 1f, GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity,
+        var count = ParticleInstances.Write(particles, tables, 1f, 1f, ParticleDrawOrder.ViewDepth, Matrix4x4.Identity,
             Vector3.Zero, -Vector3.UnitZ, order, keys, output);
 
         Assert.Equal(3, count);
@@ -244,13 +244,13 @@ public sealed class ParticleSimulation3DTests
         Assert.Equal(ColorSpace.SrgbToLinear(0.5f), output[2].Color.Y, 4);
         Assert.Equal(0.5f, output[2].Color.W, 4); // the ramp's alpha at half its life
 
-        count = ParticleInstances.Write(particles, tables, 1f, 1f, GpuParticles3D.DrawOrderEnum.Lifetime, Matrix4x4.Identity,
+        count = ParticleInstances.Write(particles, tables, 1f, 1f, ParticleDrawOrder.Lifetime, Matrix4x4.Identity,
             Vector3.Zero, -Vector3.UnitZ, order, keys, output);
         Assert.Equal([-3f, -1f, -5f], output[..count].Select(i => i.PositionScale.Z)); // the oldest first
 
         // Interpolated a quarter of the way from the previous step.
         particles[0].PreviousPosition = new Vector3(0f, 4f, -1f);
-        ParticleInstances.Write(particles, tables, 1f, 0.25f, GpuParticles3D.DrawOrderEnum.Index, Matrix4x4.Identity,
+        ParticleInstances.Write(particles, tables, 1f, 0.25f, ParticleDrawOrder.Index, Matrix4x4.Identity,
             Vector3.Zero, -Vector3.UnitZ, order, keys, output);
         Assert.Equal(3f, output[0].PositionScale.Y, 4);
     }
@@ -276,7 +276,7 @@ public sealed class ParticleSimulation3DTests
             for (var i = 0; i < 30; i++)
             {
                 sim.Step(settings, Step);
-                ParticleInstances.Write(sim.Particles, sim.Tables, 1f, 0.5f, GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity,
+                ParticleInstances.Write(sim.Particles, sim.Tables, 1f, 0.5f, ParticleDrawOrder.ViewDepth, Matrix4x4.Identity,
                     new Vector3(0f, 0f, 10f), -Vector3.UnitZ, order, keys, output);
             }
         }

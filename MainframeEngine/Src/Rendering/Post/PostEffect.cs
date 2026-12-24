@@ -94,7 +94,7 @@ internal static class PostEffectOrder
 }
 
 /// <summary>What the frame's post effects decide on: the root world's settings and the renderer's.</summary>
-/// <param name="World">The tree's root <see cref="WorldEnvironment"/>'s settings (<see cref="IVulkanContext.PostProcess"/>).</param>
+/// <param name="World">The tree's root <see cref="SceneEnvironment"/>'s settings (<see cref="IVulkanContext.PostProcess"/>).</param>
 /// <param name="AntiAliasing">The project's anti-aliasing (<see cref="IVulkanContext.AntiAliasing"/>).</param>
 /// <param name="DebugView">A renderer debug view (<see cref="RenderServer.DebugView"/>).</param>
 /// <param name="TaaSharpness">The sharpen after TAA (<see cref="IVulkanContext.TaaSharpness"/>; 0 = none).</param>

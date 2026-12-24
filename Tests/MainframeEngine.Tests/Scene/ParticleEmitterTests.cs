@@ -49,7 +49,7 @@ public sealed class ParticleEmitterTests : IDisposable
         var place = new Transform3D(Basis.Identity, new Vector3(1, 2, 3));
         for (var round = 0; round < 2; round++) // before it ever ran, and after
         {
-            _tree.EmitParticle(entity, place, Vector3.Zero, Colors.White, GpuParticles3D.EmitFlags.Position);
+            _tree.EmitParticle(entity, place, Vector3.Zero, Colors.White, ParticleEmitFlags.Position);
             Run(2);
             Assert.Equal(1, _tree.GetParticles(entity, states));
             Assert.True(Vector3.Distance(place.Origin, states[0].Position) < 0.3f, $"{states[0].Position}");
@@ -58,7 +58,7 @@ public sealed class ParticleEmitterTests : IDisposable
         }
 
         _tree.World.Despawn(entity);
-        _tree.EmitParticle(entity, place, Vector3.Zero, Colors.White, GpuParticles3D.EmitFlags.Position);
+        _tree.EmitParticle(entity, place, Vector3.Zero, Colors.White, ParticleEmitFlags.Position);
         Run(1);
     }
 
@@ -166,7 +166,7 @@ public sealed class ParticleEmitterTests : IDisposable
             Interpolate = false,
             LocalCoords = true,
             SimulationTarget = ParticleSimulationTarget.Cpu,
-            DrawOrder = GpuParticles3D.DrawOrderEnum.Lifetime,
+            DrawOrder = ParticleDrawOrder.Lifetime,
             VisibilityAabb = new Aabb(new Vector3(-1f, 0f, -2f), new Vector3(1f, 5f, 2f)),
             DrawPass1 = new QuadMesh { Size = new Vector2(0.5f, 2f) },
             MaterialOverride = new StandardMaterial3D { BlendMode = StandardMaterial3D.BlendModeEnum.Add, VertexColorUseAsAlbedo = true, BillboardMode = BillboardMode.Particles },
@@ -193,7 +193,7 @@ public sealed class ParticleEmitterTests : IDisposable
         Assert.Equal((42u, 2f, false), (emitter.Seed, emitter.SpeedScale, emitter.Emitting));
         var copy = emitter.Effect.Value!;
         Assert.Equal((64, 1.5f, true, 0.3f, 0.4f, 60), (copy.Amount, copy.Lifetime, copy.OneShot, copy.Explosiveness, copy.Randomness, copy.FixedFps));
-        Assert.Equal((false, true, ParticleSimulationTarget.Cpu, GpuParticles3D.DrawOrderEnum.Lifetime), (copy.Interpolate, copy.LocalCoords, copy.SimulationTarget, copy.DrawOrder));
+        Assert.Equal((false, true, ParticleSimulationTarget.Cpu, ParticleDrawOrder.Lifetime), (copy.Interpolate, copy.LocalCoords, copy.SimulationTarget, copy.DrawOrder));
         Assert.Equal(effect.VisibilityAabb, copy.VisibilityAabb);
         Assert.Equal(new Vector2(0.5f, 2f), Assert.IsType<QuadMesh>(copy.DrawPass1).Size);
         var material = Assert.IsType<StandardMaterial3D>(copy.MaterialOverride);

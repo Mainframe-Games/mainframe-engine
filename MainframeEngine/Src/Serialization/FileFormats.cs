@@ -201,23 +201,26 @@ public static class FileFormats
     /// assembly is not loaded) are left as they are: the loader upgrades them when the game reads the file. Returns
     /// whether <paramref name="root"/> changed.
     /// </summary>
-    public static bool UpgradeTypes(JsonObject root, ICollection<TypeUpgrade>? log = null)
+    public static bool UpgradeTypes(JsonObject root, ICollection<TypeUpgrade>? log = null) => UpgradeTypes(root, TypeRegistry.Get, log);
+
+    /// <summary>As the other, with the types that <paramref name="types"/> knows: the upgrade tool has the node types of 1.x.</summary>
+    internal static bool UpgradeTypes(JsonObject root, Func<string, NodeTypeInfo?> types, ICollection<TypeUpgrade>? log)
     {
         ArgumentNullException.ThrowIfNull(root);
         var changed = false;
         if (root["nodes"] is JsonArray nodes)
         {
             foreach (var node in nodes)
-                changed |= UpgradeEntry(node as JsonObject, log);
+                changed |= UpgradeEntry(node as JsonObject, types, log);
         }
 
         if (root["resources"] is JsonObject resources)
         {
             foreach (var (_, entry) in resources)
-                changed |= UpgradeEntry(entry as JsonObject, log);
+                changed |= UpgradeEntry(entry as JsonObject, types, log);
         }
 
-        return UpgradeEntry(root, log) || changed; // a resource file is its own entry
+        return UpgradeEntry(root, types, log) || changed; // a resource file is its own entry
     }
 
     /// <summary>The file's bytes in the kind's layout, as the engine's own writer of that kind lays it out.</summary>
@@ -344,9 +347,9 @@ public static class FileFormats
         settings["shading"] ??= "blinnPhong";
     }
 
-    private static bool UpgradeEntry(JsonObject? entry, ICollection<TypeUpgrade>? log)
+    private static bool UpgradeEntry(JsonObject? entry, Func<string, NodeTypeInfo?> types, ICollection<TypeUpgrade>? log)
     {
-        if (entry?["type"] is not JsonValue typeValue || !typeValue.TryGetValue<string>(out var type) || TypeRegistry.Get(type) is not { } info)
+        if (entry?["type"] is not JsonValue typeValue || !typeValue.TryGetValue<string>(out var type) || types(type) is not { } info)
             return false;
         var version = entry["v"] is JsonValue v && v.TryGetValue<int>(out var number) ? number : 1;
         if (version >= info.Version)

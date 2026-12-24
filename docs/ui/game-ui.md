@@ -367,7 +367,7 @@ SettingsMenu.Open(Tree, new SettingsMenuOptions
 - **Audio:** one row per `AudioServer` bus (Master always): a slider for `AudioBus.UserVolume` and a mute button.
 - **Controls:** every action of the tree's `InputMap`, two keyboard/mouse slots and one gamepad slot
   (`InputMap.GetBinding`), labelled with `InputAction.Label` (translated) and `InputBinding.DisplayName()`. A click
-  captures as an [`InputRebinder`](../input/cameras-and-input.md) does (Esc cancels, Backspace clears); the binding goes through `InputMap.Rebind` (`Swap`),
+  captures as [`InputRebinding`](../input/cameras-and-input.md) does (Esc cancels, Backspace clears); the binding goes through `InputMap.Rebind` (`Swap`),
   conflicts are reported ("F was swapped with Jump", "Esc is used by Pause"), locked actions cannot be changed, and
   `UserSettings.StoreInput` records the overrides. "Reset controls" restores `UserSettings.DefaultInput`.
 - **Display:** window mode and size (desktop only; common 16:9/16:10 sizes that fit the screen), VSync, max FPS

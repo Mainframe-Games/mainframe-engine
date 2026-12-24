@@ -1184,8 +1184,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         // G6.5: the view's decals (the nearest MaxDecals visible ones) before the instances test against them.
         var decals = view.Decals;
         var entityDecals = world.EntityDecals;
-        var anyDecals = world.DecalList.Count > 0 || entityDecals is { Rows.Count: > 0 };
-        decals.Select(world.DecalList, frustum, cameraPosition, anyDecals ? EnsureDecalAtlas(world.DecalList, entityDecals?.Settings) : null, entityDecals?.Rows);
+        var atlas = entityDecals is { Rows.Count: > 0 } ? EnsureDecalAtlas(entityDecals.Settings) : null;
+        decals.Select(entityDecals?.Rows, frustum, cameraPosition, atlas);
         Stats.Decals += decals.Count;
 
         var pass = new ViewPass
@@ -1580,23 +1580,17 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     }
 
     // G6.5: the shared decal atlas, rebuilt when a decal of this world shows a texture it does not hold.
-    private DecalAtlas EnsureDecalAtlas(List<Decal> decals, List<DecalSettings>? entities)
+    private DecalAtlas EnsureDecalAtlas(List<DecalSettings> decals)
     {
         var atlas = _decalAtlas ??= new DecalAtlas(_ctx);
         var holds = true;
         foreach (var decal in decals)
             holds = holds && Holds(atlas, decal);
-        if (entities is not null)
-        {
-            foreach (var settings in entities)
-                holds = holds && Holds(atlas, settings);
-        }
-
         if (!holds)
-            atlas.Rebuild(entities is null ? decals : [.. decals, .. entities]);
+            atlas.Rebuild(decals);
         return atlas;
 
-        static bool Holds(DecalAtlas atlas, IDecalSettings decal) =>
+        static bool Holds(DecalAtlas atlas, DecalSettings decal) =>
             atlas.Holds(decal.TextureAlbedo) && atlas.Holds(decal.TextureNormal) && atlas.Holds(decal.TextureOrm) && atlas.Holds(decal.TextureEmission);
     }
 

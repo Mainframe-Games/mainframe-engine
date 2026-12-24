@@ -1,6 +1,6 @@
 # Reflection probes
 
-`ReflectionProbe3D` (ADR 0307, issue #308): a local reflection source between screen-space reflections and the sky.
+`ReflectionProbe` (ADR 0307, issue #308), a component of an entity with a place: a local reflection source between screen-space reflections and the sky.
 The scene around the probe is captured into a cube, prefiltered like the sky's radiance, and PBR surfaces, glass and
 water inside the probe's box reflect it instead of the sky wherever SSR misses: off screen, behind the camera, at
 grazing angles. The capture is made at run time and again on demand, so a probe follows the day. Proposal:
@@ -9,28 +9,26 @@ grazing angles. The capture is made at run time and again on demand, so a probe 
 ## Using it
 
 ```csharp
-var probe = new ReflectionProbe3D
-{
-    Position = new Vector3(0f, 4f, 0f),   // the capture position, and the box's centre
-    Extents = new Vector3(12f, 6f, 20f),  // half the box (m)
-    BoxProjection = true,                 // a street or a room whose walls are the box
-    BlendDistance = 1f,                   // fades to the sky over the last metre inside the box
-    UpdateMode = ReflectionProbeUpdateMode.SunStep, // re-captures when the DayNightCycle steps its sun
-};
-scene.AddChild(probe);
-probe.Update(); // re-capture now (a lit window, a moved prop)
+var probe = world.Spawn(new LocalTransform(new(0f, 4f, 0f)), // the capture position, and the box's centre
+    new ReflectionProbe
+    {
+        Extents = new(12f, 6f, 20f), // half the box (m)
+        BoxProjection = true,        // a street or a room whose walls are the box
+        BlendDistance = 1f,          // fades to the sky over the last metre inside the box
+        FollowsSun = true,           // captures again when the DayCycle steps its sun
+    });
+world.Get<ReflectionProbe>(probe).Update(); // capture again now (a lit window, a moved prop)
 ```
 
 | Member | Default | |
 |---|---|---|
-| `Extents` | (10, 10, 10) | Half the box, centred on the node. The box is axis-aligned: rotation and scale are ignored, as for light probes |
+| `Extents` | (10, 10, 10) | Half the box, centred on the entity. The box is axis-aligned: rotation and scale are ignored, as for light probes |
 | `BoxProjection` | false | Lagarde's box projection: the reflection vector is intersected with the box and looked up from the capture position (Godot's default is off too) |
 | `BlendDistance` | 1 | Metres inside the box edge over which the probe fades to the sky's reflection (0: a hard edge) |
 | `Intensity` | 1 | Multiplies the captured light |
-| `UpdateMode` | `Once` | `Once`: on entering the tree and on `Update()`. `SunStep`: also whenever the cycle's `SunSteps` changes |
-| `DayNightCycle` | "" | `SunStep`: the cycle to follow (empty: the first in the scene, as the light probes' relight) |
+| `FollowsSun` | false | It captures when it appears and on `Update()`; with this also whenever the `SunSteps` of the world's `DayCycle` change |
 | `Update()` | | Queues a capture; one in progress finishes first |
-| `CaptureCount`, `CapturePending` | | Diagnostics and tests |
+| `CaptureCount` | | How often it has captured |
 
 A world binds up to `MaxReflectionProbes` (8, `limits.json`) probes, the first that entered; more log a warning once.
 A point inside several boxes uses the smallest (Unreal's and Godot's order); one probe per point, blended over the sky.
@@ -52,7 +50,7 @@ copied from the sky (`vkCmdCopyImage`, six mips). The whole image is cleared onc
 covers is in `SHADER_READ_ONLY_OPTIMAL`.
 
 **The capture** (`RenderServer.ReflectionProbes.cs`). In `RenderOffscreen`, after the sky lighting the render server
-updates each world's atlas (slots, the sky copy, `ReflectionProbe3D.PollSunStep`, the packed rows); after the
+updates each world's atlas (slots, the sky copy, the step of the sun, the packed rows); after the
 sub-viewports it draws **one face a frame** per world in the next free frame view (`FrameContext.MaxViews`): the world
 as a sub-viewport draws it (sky, meshes, visuals, refracting water, particles, labels) into a `SceneColorFormat` target
 of the atlas's size, with exposure 1, no post-processing, no shadows (the main view's cascades fit its camera) and no
@@ -83,7 +81,7 @@ Every per-frame path allocates nothing (`ReflectionProbeTests.CapturingEveryFram
 
 ## Tests
 
-- Unit (`Tests/MainframeEngine.Tests/Lighting/ReflectionProbeTests.cs`): registration and `Update()`, `SunStep` polling,
+- Unit (`Tests/MainframeEngine.Tests/Lighting/ReflectionProbeTests.cs`): registration and `Update()`, following the sun,
   packing order, mask and clamps, the atlas capacity, the capture views (rotations mirroring the sky faces in x), the
   `FrameData` size.
 - Render (`ReflectionProbeTests`, scene `reflection-probe`): a mirror sphere between a red and a green wall reflects red

@@ -65,9 +65,6 @@ public readonly struct OceanWaves
     /// The waves <paramref name="material"/> draws under <paramref name="environment"/>'s wind (none: calm, towards +X):
     /// the height × the wind response, as the shader does.
     /// </summary>
-    public static OceanWaves From(WaterMaterial3D material, WorldEnvironment? environment) => Under(material, environment?.Settings);
-
-    /// <inheritdoc cref="From"/>
     public static OceanWaves Under(WaterMaterial3D material, SceneEnvironment? environment)
     {
         ArgumentNullException.ThrowIfNull(material);

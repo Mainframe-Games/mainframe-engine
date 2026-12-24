@@ -207,7 +207,7 @@ textures in code or in a scene.
 ## Post-processing (ADR 0185)
 
 A `CanvasEnvironment` node in the root viewport post-processes its canvas (Godot does this with a `WorldEnvironment` in
-the Canvas background mode; the engine's `WorldEnvironment` is 3D-only). The main pass draws the canvases up to
+the Canvas background mode; the engine's `SceneEnvironment` is 3D-only). The main pass draws the canvases up to
 `MaxLayer` into the canvas layer as before; then glow (a soft-knee bright-pass and a 13-tap down / tent up chain from
 half size, up to five levels, wider levels weighted by `GlowSpread`), the adjustments (brightness, contrast,
 saturation), lift/gamma/gain, tint, vignette, chromatic aberration and grain (`CanvasPost.vk.frag.slang`) write a second
@@ -224,8 +224,8 @@ read and rasterised in managed code (`TrueTypeFont`, `GlyphRasterizer`: TrueType
 exact-area coverage, outlines grown by `size / 4` px at 4× supersampling) into shared atlas pages per size and outline.
 Metrics follow FreeType's rounding. Unhinted, whole-pixel pen positions, no oversampling under a scaled canvas.
 Glyph placement is `Font.Layout` (one line into `GlyphQuad`s: pixel rectangle, atlas page and region), shared by
-`DrawString` and `Label3D` ([ADR 0200](../../memory/decisions/0200-label3d-first-slice.md)). `Font.Fallbacks` supply
-characters the face lacks (into the same atlas pages), and `Label2D` and `Label3D` share one line breaker
+`DrawString` and `TextLabel` ([ADR 0200](../../memory/decisions/0200-label3d-first-slice.md)). `Font.Fallbacks` supply
+characters the face lacks (into the same atlas pages), and `Label2D` and `TextLabel` share one line breaker
 (`TextLayout`: newlines and Godot's autowrap modes; [World-space UI](../ui/world-space-ui.md#text-layout-and-fallback-fonts)). `Font.RenderLine(text,
 size, outlineRadius, padding)` rasterises one line on the CPU into a `TextBitmap` (coverage bytes, baseline row, pen
 origin) with no atlas or GPU: the editor's video titles are drawn from it, so a headless run makes the same pixels.

@@ -1,7 +1,7 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Counts down in an entity: what <see cref="MainframeEngine.Timer"/> is for a node, with the same rules. <see cref="Countdowns"/> moves it on, and
+/// Counts down in an entity. <see cref="Countdowns"/> moves it on, and
 /// <see cref="TimedOut"/> takes the place of the node's signal. See docs/engine/ecs.md#countdowns. <c>default</c> stands still.
 /// </summary>
 /// <param name="waitTime">Seconds from the start to the timeout.</param>

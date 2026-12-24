@@ -103,14 +103,15 @@ public sealed class ModelEntityTests : IDisposable
         player.SpeedScale = 0.5f;
         var bones = guard.Children.OfType<Skeleton3D>().Single();
         var hat = new BoneAttachment3D { Name = "Hat", BoneName = bones.GetBoneName(1) };
-        hat.AddChild(new OmniLight3D { Name = "Lamp", Energy = 7f });
         bones.AddChild(hat);
         var other = Nodes();
         other.Name = "Other";
         other.Visible = false;
         root.AddChild(other);
 
-        var scene = NodeTwins.Convert(root, out var problems);
+        var camping = NodeTwins.Of(root);
+        camping.GetNodeOrNull($"Guard/{bones.Name}/Hat")!.AddChild(new MainframeEngine.Upgrade.OmniLight3D { Name = "Lamp", Energy = 7f });
+        var scene = MainframeEngine.Upgrade.NodeSceneConverter.Convert(camping, out var problems);
         Assert.Empty(problems);
         scene!.Save(ScenePath);
         var json = File.ReadAllText(Path.Combine(_project, ScenePath));

@@ -5,8 +5,8 @@ namespace MainframeEngine.Benchmarks;
 
 /// <summary>
 /// G11 world-space UI costs on the CPU: one frame of 100 markers (projection, fade, edge clamp, sort, then RmlUi updating
-/// the host document's 100 data-bound rows, budget 0.3 ms), and rebuilding the glyph mesh of a two-line
-/// <see cref="Label3D"/> after its text changed. No GPU.
+/// the host document's 100 data-bound rows, budget 0.3 ms), and laying out the glyphs of a two-line
+/// label in the world after its text changed. No GPU.
 /// </summary>
 [MemoryDiagnoser]
 public class WorldUiBenchmarks : IDisposable
@@ -14,7 +14,8 @@ public class WorldUiBenchmarks : IDisposable
     private ServerRegistry _servers = null!;
     private SceneTree _tree = null!;
     private Camera3D _camera = null!;
-    private Label3D _label = null!;
+    private readonly LabelRun _label = new();
+    private readonly LabelLayout _layout = new LabelStyle { FontSize = 32 }.Layout;
     private uint _frame;
     private int _text;
 
@@ -43,11 +44,9 @@ public class WorldUiBenchmarks : IDisposable
                 Offscreen = MarkerOffscreen.ClampToEdge,
             });
 
-        _label = new Label3D { Text = "Gate\nopen", FontSize = 32 };
-        _tree.Root.AddChild(_label);
         for (var i = 0; i < 10; i++)
             Markers100Frame();
-        Label3DRebuild();
+        LabelRebuild();
     }
 
     /// <summary>One tree tick with the camera moving: every marker moves on screen and its row is re-read by RmlUi.</summary>
@@ -58,12 +57,12 @@ public class WorldUiBenchmarks : IDisposable
         _tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = ++_frame });
     }
 
-    /// <summary>A two-line label whose text changed: line breaking and glyph quads into a new mesh (glyphs cached).</summary>
+    /// <summary>A two-line label whose text changed: line breaking and glyph quads (glyphs cached).</summary>
     [Benchmark]
-    public Mesh? Label3DRebuild()
+    public int LabelRebuild()
     {
-        _label.Text = (++_text & 1) == 0 ? "Gate\nopen" : "Gate\nshut";
-        return _label.GetRenderMesh();
+        _label.Update((++_text & 1) == 0 ? "Gate\nopen" : "Gate\nshut", _layout);
+        return _label.Glyphs.Length;
     }
 
     [GlobalCleanup]

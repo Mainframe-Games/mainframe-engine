@@ -3,13 +3,13 @@ using Silk.NET.Input;
 namespace MainframeEngine;
 
 /// <summary>
-/// "Press a key" capture without a node: what an <see cref="InputRebinder"/> and the <see cref="SettingsMenu"/> feed their events and time to. The rules are those of
-/// <see cref="InputRebinder"/>. Handling an event allocates nothing.
+/// "Press a key" capture: what an <see cref="InputRebinding"/> and the <see cref="SettingsMenu"/> feed their events and time to. The rules are at
+/// <see cref="InputRebinding"/>. Handling an event allocates nothing.
 /// </summary>
 internal sealed class InputCapture
 {
     // What happens to an input's next release: nothing tracked, let it through (its press reached the UI or game before the
-    // capture), or handle it (this node took its press).
+    // capture), or handle it (this capture took its press).
     private const byte Untracked = 0;
     private const byte PassRelease = 1;
     private const byte EatRelease = 2;
@@ -18,6 +18,9 @@ internal sealed class InputCapture
     private static readonly int PadButtonBase = MouseBase + InputState.MouseButtonCount;
     private static readonly int AxisBase = PadButtonBase + InputState.MaxGamepads * InputState.GamepadButtonCount;
     private static readonly int InputCount = AxisBase + InputState.MaxGamepads * InputState.GamepadAxisCount * 2;
+
+    /// <summary>How far (0..1) an axis must move along a direction to be captured.</summary>
+    public const float AxisThreshold = 0.6f;
 
     private byte[]? _inputs;
     private Phase _phase;
@@ -39,7 +42,10 @@ internal sealed class InputCapture
     /// <summary>Seconds without a captured input before the capture cancels itself; 0 or less waits forever.</summary>
     public float TimeoutSeconds { get; set; } = 5f;
 
-    /// <summary>Inputs that never bind (<see cref="InputRebinder.ReservedInputs"/>).</summary>
+    /// <summary>
+    /// Inputs that never bind (matched like <see cref="InputMap.FindConflicts"/>: <c>pad:Back</c> covers every pad). By
+    /// default Escape and gamepad Back (cancel), Backspace and Delete (clear), F8 and F12.
+    /// </summary>
     public List<InputBinding> ReservedInputs { get; } =
     [
         InputBinding.Key(Key.Escape),
@@ -119,8 +125,8 @@ internal sealed class InputCapture
             for (var i = 0; i < InputState.GamepadAxisCount; i++)
             {
                 var value = input.GetGamepadAxis(device, (GamepadAxisCode)i);
-                Mark(inputs, AxisIndex(device, i, -1), -value > InputRebinder.AxisThreshold);
-                Mark(inputs, AxisIndex(device, i, 1), value > InputRebinder.AxisThreshold);
+                Mark(inputs, AxisIndex(device, i, -1), -value > AxisThreshold);
+                Mark(inputs, AxisIndex(device, i, 1), value > AxisThreshold);
             }
         }
 
@@ -219,7 +225,7 @@ internal sealed class InputCapture
                 var index = AxisIndex(device, (int)code, direction);
                 ref var state = ref _inputs![index];
                 var along = direction * value;
-                if (along <= InputRebinder.AxisThreshold)
+                if (along <= AxisThreshold)
                 {
                     handled |= state == EatRelease;
                     state = Untracked;

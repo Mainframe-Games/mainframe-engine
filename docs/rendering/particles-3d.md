@@ -1,6 +1,6 @@
 # Particles
 
-The current state of particles: `GpuParticles3D` on the shared `ParticleProcessMaterial`, drawn by its own
+The current state of particles: `ParticleEmitter3D` on the shared `ParticleProcessMaterial`, drawn by its own
 `ParticleRenderer` (G6.3, [ADR 0206](../../memory/decisions/0206-gpuparticles3d.md), issue #120), and simulated in
 compute shaders by default, with a CPU target kept for readback ([ADR 0303](../../memory/decisions/0303-gpu-particle-simulation.md)).
 Both targets follow [one specification](#simulation); the [GPU path](#gpu-simulation) has compute kernels, indirect
@@ -32,38 +32,58 @@ Taken from them: Niagara's per-emitter target (`SimulationTarget`, GPU by defaul
 indirect draw of live particles, and every engine's rule that GPU particles need authored bounds and get late,
 asynchronous answers.
 
-## `GpuParticles3D`
+## `ParticleEmitter3D`
 
-`MainframeEngine/Src/Scene/Nodes3D/GpuParticles3D.cs`, a `VisualInstance3D` (Godot's `GPUParticles3D` derives from
-`GeometryInstance3D`; here the mesh batcher never sees it). Godot's names throughout. It is a `[Tool]` node, so the
-editor's viewport previews it, and it casts no shadows (`CastShadows` defaults to false).
+An entity with a `ParticleEmitter3D` (`Src/Scene/Particles/ParticleEmitter3D.cs`) and a place emits what its `ParticleEffect3D` says. Many
+share one effect. It casts no shadows.
 
-| Member | Default | Notes |
+```csharp
+var sparks = ResourceHandle.Of(new ParticleEffect3D { Amount = 200, Lifetime = 2f, ProcessMaterial = material });
+var anvil = world.Spawn(new LocalTransform(place), new ParticleEmitter3D(sparks));
+world.Get<ParticleEmitter3D>(anvil).Emitting = false; // what is in the air ends its life
+```
+
+| `ParticleEmitter3D` | Default | Notes |
+|---|---|---|
+| `Effect` | | The `ParticleEffect3D`, by handle |
+| `Emitting` | true | False once a one-shot has emitted; setting it fires that again |
+| `SpeedScale` | 1 | Multiplies the simulation's time; 0 pauses |
+| `AmountRatio` | 1 | Fraction of the slots that emit |
+| `Seed` | 0 | The same random streams every run; 0: each emitter looks different |
+| `Restart()` | | Kills every particle and starts the schedule over; allocates nothing once sized |
+| `Finished` | | True for one frame: a one-shot's last particle has ended |
+| `LiveCount` | | Particles alive now; on the GPU, the count read back `MaxFramesInFlight` frames late (0 until the first readback after a restart) |
+
+| `ParticleEffect3D` | Default | Notes |
 |---|---|---|
 | `ProcessMaterial` | null | A `ParticleProcessMaterial`; without one nothing emits |
 | `SimulationTarget` | `Gpu` | `ParticleSimulationTarget`: `Gpu`, or `Cpu` for an emitter gameplay reads (`GetParticles`, headless). Changing it on a running, emitting emitter restarts it |
 | `DrawPass1` | null | The mesh drawn per particle (Godot's `draw_pass_1`); null: a 1 × 1 `QuadMesh` facing +Z |
 | `MaterialOverride` | null | Replaces every draw-pass surface's material |
-| `DrawOrder` | `ViewDepth` | `Index`, `Lifetime` (oldest first), `ReverseLifetime`, `ViewDepth` (back to front). Godot defaults to `Index` |
+| `DrawOrder` | `ViewDepth` | `ParticleDrawOrder`: `Index`, `Lifetime` (oldest first), `ReverseLifetime`, `ViewDepth` (back to front). Godot defaults to `Index` |
 | `Amount` | 8 | Particle slots; arrays are reallocated only when it changes |
-| `AmountRatio` | 1 | Fraction of the slots that emit |
 | `Lifetime` | 1 | Seconds per cycle |
-| `OneShot` | false | Each slot emits once; then `Emitting` goes false and `Finished` fires |
+| `OneShot` | false | Each slot emits once |
 | `Preprocess` | 0 | Seconds simulated when emission starts (or on `Restart`) |
-| `SpeedScale` | 1 | Multiplies the simulation's time; 0 pauses |
 | `Explosiveness` | 0 | 0 spreads emission over the lifetime, 1 emits every slot at once |
 | `Randomness` | 0 | Jitters each slot's start by up to one slot, per cycle (Godot's `randomness`) |
 | `FixedFps` | 30 | Simulation steps per second; 0: one step per frame, at most 1/30 s each |
 | `Interpolate` | true | Draws particles between their last two fixed steps |
-| `UseFixedSeed`, `Seed` | false, 0 | The same random streams every run; otherwise a new seed per `Restart` |
 | `LocalCoords` | false | Particles move with the emitter; off, they stay where they were emitted |
 | `VisibilityAabb` | ±4 | The culling box in the emitter's space; empty: never culled. An `Aabb` export (codec: min then max corner) |
-| `Emitting` | true | Setting it on a one-shot fires it again (`Restart`) |
-| `Restart()` | | Kills every particle and starts the schedule over; allocates nothing once sized |
-| `EmitParticle(xform, velocity, color, custom, flags)` | | One particle in a free slot: on the CPU now (else the oldest particle's slot); on the GPU in the next simulation pass, or dropped when no slot is free then (Godot's GPU behaviour). `EmitFlags.Position`, `RotationScale` (scale from the X axis), `Velocity`, `Color` replace the material's values; `custom` is ignored |
-| `Finished` | | Signal: a one-shot's last particle has ended |
-| `LiveCount` | | Particles alive now; on the GPU, the count read back `MaxFramesInFlight` frames late (0 until the first readback after a restart) |
-| `GetParticles(Span<ParticleState>)` | | `Cpu` only (throws on `Gpu`): the live particles in slot order, up to the span's length: world position and velocity, age, life, colour (start × ramp, straight sRGB). Allocates nothing |
+
+| `SceneTree` | Notes |
+|---|---|
+| `EmitParticle(emitter, xform, velocity, color, flags)` | One particle in a free slot: on the CPU now (else the oldest particle's slot); on the GPU in the next simulation pass, or dropped when no slot is free then (Godot's GPU behaviour). `ParticleEmitFlags.Position`, `RotationScale` (scale from the X axis), `Velocity`, `Color` replace the material's values |
+| `GetParticles(emitter, Span<ParticleState>)` | `Cpu` only (throws on `Gpu`): the live particles in slot order, up to the span's length: world position and velocity, age, life, colour (start × ramp, straight sRGB). Allocates nothing |
+
+([ADR 0339](../../memory/decisions/0339-particles-of-entities.md))
+
+- The tree simulates them each frame after its last schedule; no system has to be added. CPU emitters run on the job workers.
+- The particles end when the entity is despawned; to let them burn out, clear `Emitting` and despawn it at `LiveCount` 0. A copied entity starts its own.
+- They draw in the world of the tree's root: opaque ones, then blended ones in the order of the rows.
+- `EmitParticle` works also when the emitter does not emit, and never did.
+- On the 2D canvas it is a [`ParticleEmitter2D`](../2d/sprites-of-entities.md#particles) with a `ParticleEffect2D`.
 
 **Headless.** A `Gpu` emitter simulates only when its tree has a render server: under `HeadlessHost` (a dedicated
 server) nothing is stepped, preprocessed or allocated, and `EmitParticle` does nothing. A `Cpu` emitter simulates there
@@ -271,27 +291,6 @@ kernels with the `Planar` flag on the GPU.
 - **CPU target.** A `Cpu` 2D emitter draws CPU-built quads as before, from `ParticleSimulation3D`'s particles: colour
   is the start colour (`Color` × initial ramp, hue-turned) × `ColorRamp`, scale × `ScaleCurve`, both linear as the 2D
   emitter always drew them. `GetParticles` reads it.
-
-## Emitters as entities
-
-An entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) emits with a `ParticleEmitter3D` and a `LocalTransform`
-([ADR 0339](../../memory/decisions/0339-particles-of-entities.md)). The settings are in a `ParticleEffect3D`, a resource that any number of entities share:
-
-```csharp
-var flames = ResourceHandle.Of(ParticleEffect3D.From(node));   // or new ParticleEffect3D { … }, with the node's property names
-var fire = world.Spawn(new LocalTransform(place), new ParticleEmitter3D(flames));
-
-world.Get<ParticleEmitter3D>(fire).Emitting = false;           // the last ones burn out
-world.Get<ParticleEmitter3D>(fire).Restart();                  // from the start
-```
-
-- The tree simulates them each frame after its last schedule; no system has to be added. CPU emitters run on the job workers and
-  `SceneTree.GetParticles(entity, span)` reads them; GPU emitters go through the same kernels as the nodes'. With the same seed the particles are those of the node.
-- `LiveCount` and `Finished` (true for one frame, when an effect that fires once ends) are written back by the engine. `Seed` 0 draws a new seed from `GameRandom`.
-- The particles end when the entity is despawned; to let them burn out, clear `Emitting` and despawn it at `LiveCount` 0. A copied entity starts its own.
-- They draw in the world of the tree's root: opaque ones after the nodes' visuals, blended ones after all blended nodes, in the order of the rows.
-- On the 2D canvas it is a [`ParticleEmitter2D`](../2d/sprites-of-entities.md#particles) with a `ParticleEffect2D`.
-- `SceneTree.EmitParticle(entity, …)` starts one particle by hand, as the node's `EmitParticle`: also when the emitter does not emit, and never did.
 
 ## Performance
 

@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// A 2D particle emitter (Godot's <c>GPUParticles2D</c> with a <see cref="ParticleProcessMaterial"/>; ADRs 0187, 0303),
-/// simulated in the same compute kernels as <see cref="GpuParticles3D"/> (or on the CPU, <see cref="SimulationTarget"/>),
+/// simulated in the same compute kernels as <see cref="Ecs.ParticleEmitter3D"/> (or on the CPU, <see cref="SimulationTarget"/>),
 /// in the XY plane in pixels with Y down: <see cref="Amount"/> particles, each restarting every <see cref="Lifetime"/>
 /// seconds at an even phase squeezed by <see cref="Explosiveness"/> (1: all at once), only the first
 /// <see cref="AmountRatio"/> of them emitting; <see cref="Preprocess"/> seconds are simulated when emission starts.

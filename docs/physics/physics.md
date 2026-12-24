@@ -383,14 +383,10 @@ space.IntersectPoint(point, results);
   Box2D.NET 3.1 ray casts do hit sensors, so the callbacks skip area shapes.
 - Navigation asks no queries: it bakes from the colliders of static bodies as components ([Baking from entities](../navigation/navigation.md#baking-from-entities)).
 
-### `RayCast3D` node
+### Rays
 
-Godot's `RayCast3D` (ADR 0131): a `Node3D` casting from its origin to `TargetPosition` (local) once per physics step in
-its own `OnPhysicsProcess` (so in tree order, after the nodes before it moved; subclasses call the base), or now with
-`ForceRaycastUpdate()`. Godot's names and defaults: `Enabled`, `TargetPosition` (0, −1, 0), `CollisionMask`,
-`ExcludeParent` (true), `CollideWithBodies`, `CollideWithAreas` (stored only: areas are never reported),
-`HitFromInside` (false); results `IsColliding()`, `GetCollider()`, `GetColliderShape()`, `GetCollisionPoint()`,
-`GetCollisionNormal()`. Only the parent can be excluded (no exception list yet).
+There is no component for a ray: a system in `FixedUpdate` asks `ResMut<PhysicsDirectSpaceState3D>` with `RayCast(from, to, out hit, exclude, …)`
+from the `GlobalTransform` of an entity, and keeps what it needs in a component of the game.
 
 ## `CharacterBody` (`MoveAndSlide`)
 
