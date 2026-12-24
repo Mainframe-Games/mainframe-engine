@@ -371,4 +371,26 @@ public sealed class CommandsTests
         Assert.Equal(0, AllocationGate.SmallestWindow(Frame));
         Assert.Equal(entities.Length, world.EntityCount);
     }
+
+    [Fact]
+    public void ChangesOfStructureAndCommandsAreCounted()
+    {
+        using var world = new World();
+        var entity = world.Spawn(new Health());
+        world.Set(entity, new Health { Value = 2 }); // moves nothing
+        world.Add(entity, new Position());
+        world.Remove<Position>(entity);
+        Assert.Equal((3, 0), (world.StructuralChanges, world.CommandsApplied));
+
+        var commands = world.GetCommands();
+        commands.Spawn(new Health());
+        commands.Add<Dead>(entity);
+        commands.Add<Dead>(entity); // has it by then
+        Assert.Equal((3, 0), (world.StructuralChanges, world.CommandsApplied));
+        world.ApplyCommands();
+        Assert.Equal((5, 3), (world.StructuralChanges, world.CommandsApplied));
+
+        world.Despawn(world.Query<Health>());
+        Assert.Equal(7, world.StructuralChanges);
+    }
 }

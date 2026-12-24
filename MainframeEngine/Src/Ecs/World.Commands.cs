@@ -48,6 +48,9 @@ public sealed unsafe partial class World
         }
     }
 
+    /// <summary>A buffer is applying this many commands.</summary>
+    internal void CountCommands(int count) => _commandsApplied += count;
+
     /// <summary>
     /// Takes an entity index for a spawn that a command buffer will make later. Safe from any thread, unlike the
     /// structural changes, because jobs record spawns.
@@ -92,6 +95,7 @@ public sealed unsafe partial class World
         record.Row = row;
         chunk.Entities[row] = entity;
         _entityCount++;
+        _structuralChanges++;
 
         for (var i = 0; i < count; i++)
             at = WriteEncoded(chunk, row, at);
