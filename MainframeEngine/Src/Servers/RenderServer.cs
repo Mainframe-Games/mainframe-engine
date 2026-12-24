@@ -338,7 +338,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     } = 1f;
 
     /// <summary>
-    /// The GPU culls the main view's static meshes and picks their levels of detail (#442, docs/rendering/gpu-scene.md), so that the
+    /// The GPU culls the static meshes of the main view and of its shadow passes, and picks their levels of detail (#442, docs/rendering/gpu-scene.md), so that the
     /// CPU's part no longer grows with the number of instances in view. Off by default. Ignored on a device without
     /// <c>drawIndirectFirstInstance</c>, and while textures stream. Applies from the next frame.
     /// </summary>
@@ -755,6 +755,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         shadows.RenderShadows(world.Lights, camera, casterBounds, new ShadowState(world.VisualList, meshes, draws, figures, unbounded),
             static (ShadowState s, in ShadowPass pass) =>
                 (s.Meshes?.CullShadowCasters(s.Draws, pass) ?? false) | s.Unbounded, // always cull: it writes the instances
+            static (ShadowState s, CommandBuffer cb) => s.Meshes?.RecordShadowCulls(s.Draws, cb),
             static (ShadowState s, CommandBuffer cb, in ShadowPass pass) =>
             {
                 s.Meshes?.DrawShadowCasters(s.Draws, cb, pass);

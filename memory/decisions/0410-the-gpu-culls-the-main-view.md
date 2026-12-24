@@ -16,12 +16,16 @@ Hi-Z occlusion (S6) needs the instances on the GPU.
 - **One indirect draw per bucket** (a draw of a set at a level of detail), each its own `vkCmdDrawIndexedIndirect` with a count of instances that may be 0. Vulkan's guaranteed minimum has neither
   `multiDrawIndirect` nor `drawIndirectCount` (ADR 0285), and the number of buckets does not grow with that of instances.
 - **Count, add up, write**, in three compute passes, so that the instance buffer holds what is in view and not every bucket's worst case.
+- **All shadow passes of a frame are culled in one go**, as further views with their own frustum, light and buckets: a dispatch per pass would need a barrier each. Their buffers exist only after the last
+  pass is listed, so `ShadowSystem` has a step between culling and the first render pass.
+- **Texture requests are read back.** The cull pass keeps the least distance per set, and the CPU has it about three frames later. Asking per chunk on the CPU instead would
+  request the finest level for everything in the chunk the camera is in, because a chunk is not small in space.
 - **`drawIndirectFirstInstance` is optional.** Devices without it, and everything the tables do not describe (fading, facing the camera, blended, asked every frame), stay on the CPU's path in the same draw list.
-- **Off by default** (`RenderServer.GpuCulling`) until shadow passes and texture streaming work with it and it has been measured on the M5.
+- **Off by default** (`RenderServer.GpuCulling`) until it has been measured on the M5.
 
 ## Consequences
 
 - The CPU does not know how many instances were drawn; statistics count what the GPU tested.
 - Instances have no fixed order within a bucket.
-- Each view that the GPU culls has its own buffers. Only the main view does so far.
+- Each view that the GPU culls has its own buffers. Only the main view and its shadow passes do so far.
 - The kernels repeat `LodSelection`, the frustum test and the decal test. `GpuSceneCullMatchesCpuReference` holds them against the CPU's.
