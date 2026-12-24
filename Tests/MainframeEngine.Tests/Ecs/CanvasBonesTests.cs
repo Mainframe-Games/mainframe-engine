@@ -90,6 +90,32 @@ public sealed class CanvasBonesTests : IDisposable
     }
 
     [Fact]
+    public void WeightsAreMadeToSumToOneAndOnlyTheFourHeaviestCount()
+    {
+        var (old, _, b, strip) = Rig();
+        World.Get<LocalTransform2D>(b).Rotation = 0.7f;
+        var expected = Drawn();
+        _strip.BoneWeights = [[1, 1.5f, 0, 0, 1.5f, 1], [0, 1.5f, 1, 1, 1.5f, 0]];
+        _strip.QueueRedraw();
+        var actual = Drawn();
+        for (var i = 0; i < expected.Length; i++)
+            Near(expected[i], actual[i]);
+
+        // Five bones hold the first point, the lightest of them the least; nothing holds the others.
+        World.Despawn(strip);
+        World.Despawn(old);
+        var skeleton = World.Spawn(new LocalTransform2D(), default(GlobalTransform2D));
+        for (var i = 0; i < 5; i++)
+            World.Spawn(new LocalTransform2D(new Vector2(i == 0 ? 1000 : 8, 0)), default(GlobalTransform2D), new Parent(skeleton), new CanvasBone(skeleton, i, Transform2D.Identity));
+        var triangle = new PolygonDrawing { Polygon = [new(0, 0), new(10, 0), new(0, 10)], BoneWeights = [[0.01f, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0]] };
+        World.Spawn(new LocalTransform2D(), default(GlobalTransform2D), new Drawing(ResourceHandle.Of<CanvasDrawing>(triangle)), new CanvasSkin(skeleton));
+        actual = Drawn();
+        Near(new Vector2(8, 0), actual[0]);
+        Near(new Vector2(10, 0), actual[1]);
+        Near(new Vector2(0, 10), actual[2]);
+    }
+
+    [Fact]
     public void ANodeTreeOfBonesBecomesEntitiesThatBendAlike()
     {
         var root = new Node2D { Name = "Root" };

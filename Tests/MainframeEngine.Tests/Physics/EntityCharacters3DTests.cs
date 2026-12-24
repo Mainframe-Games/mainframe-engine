@@ -129,6 +129,208 @@ public sealed class EntityCharacters3DTests : IDisposable
         Assert.InRange(hit.Position.Y, 1.7f, 1.9f);
     }
 
+    private Entity SpawnBlock(Vector3 position, Vector3 size, float degrees = 0f) =>
+        World.Spawn(new LocalTransform(position, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, float.DegreesToRadians(degrees)), Vector3.One), new Body3D(BodyMode.Static),
+            new Collider3D(new BoxShape3D { Size = size }));
+
+    private Entity SpawnGround() => SpawnBlock(new Vector3(0, -0.5f, 0), new Vector3(60, 1, 60));
+
+    private ref readonly Character3D Of(Entity entity) => ref World.Read<Character3D>(entity);
+
+    [Fact]
+    public void ItLandsAndStaysOnTheFloor()
+    {
+        var floor = SpawnGround();
+        var entity = Spawn(new Vector3(0, 3, 0), default);
+        _h.RunSeconds(1.5f);
+
+        Assert.True(Of(entity) is { OnFloor: true, OnWall: false });
+        Assert.Equal(floor, Of(entity).Floor);
+        Assert.True(Vector3.Distance(Vector3.UnitY, Of(entity).FloorNormal) < 1e-5f);
+        Assert.InRange(PositionOf(entity).Y, 0.905f, 0.93f); // half its height and the margin
+        Assert.InRange(World.Read<BodyVelocity3D>(entity).Linear.Y, -0.2f, 0f);
+    }
+
+    [Fact]
+    public void AWallStopsItAndItSlidesAlong()
+    {
+        SpawnGround();
+        SpawnBlock(new Vector3(3, 1, 0), new Vector3(1, 2, 10)); // from x = 2.5
+        var entity = Spawn(new Vector3(0, 0.91f, 0), new Vector3(4, 0, 1));
+        _h.RunSeconds(1.5f);
+
+        Assert.True(Of(entity) is { OnFloor: true, OnWall: true });
+        Assert.Equal(-1, Of(entity).WallNormal.X, 3);
+        Assert.InRange(PositionOf(entity).X, 2.5f - 0.3f - 0.03f, 2.5f - 0.3f - 0.005f);
+        Assert.True(PositionOf(entity).Z > 1.2f);
+        Assert.Equal(0, World.Read<BodyVelocity3D>(entity).Linear.X, 3);
+    }
+
+    [Fact]
+    public void ItWalksUpASlopeAndStandsOnIt()
+    {
+        SpawnGround();
+        SpawnBlock(new Vector3(6.58f, 2.067f, 0), new Vector3(10, 1, 6), degrees: 30); // rises from (2, 0)
+        var entity = Spawn(new Vector3(0, 0.91f, 0), new Vector3(3, 0, 0));
+        _h.RunSeconds(2);
+        Assert.True(Of(entity).OnFloor);
+        Assert.True(PositionOf(entity).Y > 2f);
+        Assert.Equal(30, float.RadiansToDegrees(MathF.Acos(Of(entity).FloorNormal.Y)), 0.5);
+
+        World.Get<Walk>(entity).Velocity = default;
+        _h.RunSeconds(0.25f);
+        var standing = PositionOf(entity);
+        _h.RunSeconds(1);
+        Assert.True(Of(entity).OnFloor);
+        Assert.True(Vector3.Distance(standing, PositionOf(entity)) < 0.02f);
+    }
+
+    [Fact]
+    public void ASteepSlopeIsAWallThatItSlidesDown()
+    {
+        SpawnGround();
+        SpawnBlock(new Vector3(2, 1, 0), new Vector3(1, 6, 6), degrees: 30); // its side is at 60 degrees
+        var entity = Spawn(new Vector3(0.5f, 3, 0), default);
+        var slid = false;
+        for (var i = 0; i < 120; i++)
+        {
+            _h.Run(1);
+            slid |= Of(entity) is { OnWall: true, OnFloor: false };
+        }
+
+        Assert.True(slid);
+        Assert.True(Of(entity).OnFloor);
+        Assert.InRange(PositionOf(entity).Y, 0.905f, 0.93f);
+    }
+
+    [Fact]
+    public void ACeilingStopsAJump()
+    {
+        SpawnGround();
+        SpawnBlock(new Vector3(0, 2.5f, 0), new Vector3(10, 1, 10)); // from y = 2
+        var entity = Spawn(new Vector3(0, 0.92f, 0), default);
+        _h.Run(10);
+        World.Get<BodyVelocity3D>(entity).Linear.Y = 6f;
+        _h.Run(1);
+        Assert.False(Of(entity).OnFloor); // from the first step on
+        var highest = 0f;
+        var ceiling = false;
+        for (var i = 0; i < 40; i++)
+        {
+            _h.Run(1);
+            highest = MathF.Max(highest, PositionOf(entity).Y);
+            if (!Of(entity).OnCeiling)
+                continue;
+            ceiling = true;
+            Assert.InRange(World.Read<BodyVelocity3D>(entity).Linear.Y, -0.2f, 1e-3f);
+        }
+
+        Assert.True(ceiling);
+        Assert.InRange(highest, 2f - 0.9f - 0.03f, 2f - 0.9f - 0.005f);
+    }
+
+    [Fact]
+    public void ItSnapsToAFloorThatIsALittleLower()
+    {
+        SpawnBlock(new Vector3(-5, -0.5f, 0), new Vector3(12, 1, 6));
+        SpawnBlock(new Vector3(7, -0.55f, 0), new Vector3(12, 1, 6)); // 5 cm down from x = 1 on
+        var snaps = Spawn(new Vector3(0, 0.91f, -1.5f), new Vector3(4, 0, 0));
+        var free = Spawn(new Vector3(0, 0.91f, 1.5f), new Vector3(4, 0, 0));
+        World.Get<Character3D>(free).FloorSnapLength = 0f;
+        _h.RunSeconds(0.25f);
+
+        var (snapsLeft, freeLeft) = (false, false);
+        for (var i = 0; i < 30; i++)
+        {
+            _h.Run(1);
+            snapsLeft |= !Of(snaps).OnFloor;
+            freeLeft |= !Of(free).OnFloor;
+        }
+
+        Assert.True(PositionOf(snaps).X > 2);
+        Assert.False(snapsLeft);
+        Assert.True(freeLeft);
+        Assert.InRange(PositionOf(snaps).Y, 0.855f, 0.88f);
+    }
+
+    [Fact]
+    public void ItClimbsStairsAndGoesDownThem()
+    {
+        SpawnGround();
+        const int count = 6;
+        const float rise = 0.17f, tread = 0.28f;
+        for (var i = 1; i <= count; i++) // from x = 1, a landing of 2 m, and down
+        {
+            var up = 1f + (i - 1) * tread;
+            var length = 1f + count * tread + 2f + (count - i + 1) * tread - up;
+            SpawnBlock(new Vector3(up + length / 2f, i * rise / 2f, 0), new Vector3(length, i * rise, 3));
+        }
+
+        var entity = Spawn(new Vector3(0, 0.91f, 0), new Vector3(1.4f, 0, 0), maxStepHeight: 0.35f);
+        var (highest, drop, last, off) = (0f, 0f, PositionOf(entity).Y, 0);
+        for (var i = 0; i < 600 && PositionOf(entity).X < 8.5f; i++)
+        {
+            _h.Run(1);
+            var y = PositionOf(entity).Y;
+            (highest, drop, last) = (MathF.Max(highest, y), MathF.Max(drop, last - y), y);
+            off += Of(entity).OnFloor ? 0 : 1;
+        }
+
+        Assert.True(PositionOf(entity).X > 8.5f, $"stuck at {PositionOf(entity)}");
+        Assert.InRange(highest, 0.9f + count * rise - 0.02f, 0.9f + count * rise + 0.03f);
+        Assert.InRange(last, 0.89f, 0.93f);
+        Assert.True(drop <= 0.18f, $"fell {drop} m in a step");
+        Assert.True(off <= 2, $"{off} steps in the air");
+    }
+
+    [Fact]
+    public void AStepThatIsTooHighIsAWall()
+    {
+        SpawnGround();
+        SpawnBlock(new Vector3(3, 0.15f, 0), new Vector3(2, 0.3f, 3));
+        SpawnBlock(new Vector3(3, 0.25f, 4), new Vector3(2, 0.5f, 3));
+        SpawnBlock(new Vector3(3, 0.15f, -4), new Vector3(2, 0.3f, 3));
+        SpawnBlock(new Vector3(4, 0, 10), new Vector3(8, 0.2f, 6), degrees: 60);
+        var walk = new Vector3(1.4f, 0, 0);
+        var kerb = Spawn(new Vector3(0, 0.91f, 0), walk, maxStepHeight: 0.35f);
+        var block = Spawn(new Vector3(0, 0.91f, 4), walk, maxStepHeight: 0.35f);
+        var without = Spawn(new Vector3(0, 0.91f, -4), walk);
+        var slope = Spawn(new Vector3(0, 0.91f, 9), walk, maxStepHeight: 0.35f); // stepping does not climb what is too steep
+        var plain = Spawn(new Vector3(0, 0.91f, 11), walk);
+        _h.RunSeconds(2);
+
+        Assert.InRange(PositionOf(kerb).Y, 1.19f, 1.23f);
+        Assert.True(PositionOf(kerb).X > 2.5f);
+        Assert.True(PositionOf(block) is { X: < 2f, Y: < 0.95f });
+        Assert.True(PositionOf(without).X < 2f);
+        Assert.Equal(PositionOf(plain).Y, PositionOf(slope).Y, 0.02f);
+    }
+
+    [Fact]
+    public void ItIsPushedOutOfWhatItIsIn()
+    {
+        SpawnGround();
+        var entity = Spawn(new Vector3(0, 0.5f, 0), default); // 0.4 m in the floor
+        _h.Run(2);
+        Assert.InRange(PositionOf(entity).Y, 0.9f, 0.95f);
+        Assert.True(Of(entity).OnFloor);
+    }
+
+    [Fact]
+    public void WithASmallMarginItKeepsItsHeight()
+    {
+        SpawnBlock(new Vector3(45, -5, -5.5f), new Vector3(125, 10, 130));
+        var entity = Spawn(new Vector3(0, 0.9f, 0), new Vector3(0, 0, -5)); // it starts right on the ground
+        World.Get<Character3D>(entity).SafeMargin = 0.001f;
+        _h.RunSeconds(1);
+        var settled = PositionOf(entity);
+        Assert.InRange(settled.Z, -5.2f, -4.8f);
+        Assert.InRange(settled.Y, 0.9f, 0.902f);
+        _h.RunSeconds(2);
+        Assert.Equal(settled.Y, PositionOf(entity).Y, 0.0002f);
+        Assert.True(Of(entity).OnFloor);
+    }
+
     [Fact]
     public void ManyMoveOnTheWorkersWithoutAllocating()
     {

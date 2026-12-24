@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Animation.Humanoid;
 
 namespace MainframeEngine.Tests.Animation.Procedural;
@@ -40,10 +41,7 @@ public class ProceduralLayerTests
         using var scene = new GaitScene();
         var library = new AnimationLibrary();
         library.Add("wave", BakeWave());
-        var player = new AnimationPlayer { Name = "Player" };
-        player.AddAnimationLibrary("", library);
-        scene.Body.AddChild(player);
-        player.Play("wave");
+        scene.World.Spawn(new Animator(ResourceHandle.Of(library), "wave") { Skeleton = scene.World.Read<Walker>(scene.Body).Skeleton });
         scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(1.5f);
 
@@ -57,12 +55,12 @@ public class ProceduralLayerTests
             return read[arm].Abduct;
         }
 
-        // The node writes the whole body over the clip: the arm hangs and swings.
+        // The walker writes the whole body over the clip: the arm hangs and swings.
         Assert.True(Abduct() < -40f, $"the gait's arm at {read[arm]}");
 
         // The clip takes the arms (way out), then gives them back (way in).
         scene.ResetMeasures();
-        scene.Legs.WriteMask = LocomotionParts.Legs | LocomotionParts.Pelvis | LocomotionParts.Spine | LocomotionParts.Head;
+        scene.Legs.Parts = LocomotionParts.Legs | LocomotionParts.Pelvis | LocomotionParts.Spine | LocomotionParts.Head;
         var waved = new List<float>();
         scene.Run(1.5f, () =>
         {
@@ -75,7 +73,7 @@ public class ProceduralLayerTests
         // The hand-off takes BlendTime, not one frame.
         Assert.True(waved[0] < 0f, $"the arm jumped to {waved[0]:0}° on the switch");
 
-        scene.Legs.WriteMask = LocomotionParts.All;
+        scene.Legs.Parts = LocomotionParts.All;
         scene.Run(1f, () => recorder.Capture(scene.Time));
         Assert.True(Abduct() < -40f, $"the gait's arm back at {read[arm]}");
 
@@ -83,7 +81,7 @@ public class ProceduralLayerTests
         scene.Run(1.5f, () => recorder.Capture(scene.Time));
         var clip = recorder.ToAnimation("wave over walk");
         scene.Legs.Enabled = false;
-        var tolerances = new AnimationCheckTolerances { Ground = 0.01f + scene.Body.GlobalPosition.Y };
+        var tolerances = new AnimationCheckTolerances { Ground = 0.01f + scene.Position.Y };
         var report = AnimationChecks.Run(clip, scene.Rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion, Tolerances = tolerances });
 
         Assert.True(plantsUnderTheClip >= 3, $"{plantsUnderTheClip} steps under the clip");

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using MainframeEngine.Tests.Animation.Humanoid;
+using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Animation.Procedural;
 
@@ -46,7 +47,7 @@ public class LocomotionCheckTests
         scene.Legs.Enabled = false;
         // The capsule rests a physics margin (1 cm) above the floor while the feet plant on the floor itself, so the feet sit
         // that much below the character's origin: the ground check gets it as slack.
-        var tolerances = new AnimationCheckTolerances { Ground = 0.01f + scene.Body.GlobalPosition.Y };
+        var tolerances = new AnimationCheckTolerances { Ground = 0.01f + scene.Position.Y };
         var report = AnimationChecks.Run(clip, scene.Rig, "Skeleton", new AnimationCheckOptions { Root = PoseRootMode.Motion, Tolerances = tolerances });
         return (clip, report, scene, cadence);
     }
@@ -83,15 +84,21 @@ public class LocomotionCheckTests
     [Fact]
     public void RecordsNodeTracksForARigOfNodes()
     {
-        using var scene = new GaitScene(robot: true);
-        scene.Legs.SetDirection(-Vector3.UnitZ); // the robot faces −Z
-        scene.Run(1f);
-        var recorder = new LocomotionRecorder(scene.Rig, "Robot");
-        recorder.Capture(scene.Time);
-        scene.Run(1f, () => recorder.Capture(scene.Time));
-        var clip = recorder.ToAnimation("robot");
+        using var harness = new PhysicsHarness3D();
+        harness.AddFloor(size: 200f);
+        var (root, legs) = NodeWalkers.Character("Body", robot: true);
+        harness.Add(root);
+        harness.Run(30);
+        legs.SetDirection(-Vector3.UnitZ); // the robot faces −Z
+        harness.Run(60);
+        var recorder = new LocomotionRecorder(legs.Rig!, "Robot");
+        for (var frame = 0; frame <= 60; frame++)
+        {
+            recorder.Capture(frame * PhysicsHarness3D.Step);
+            harness.Run(1);
+        }
 
-        var root = scene.Body;
+        var clip = recorder.ToAnimation("robot");
         foreach (var track in clip.Tracks)
         {
             Assert.Equal("", track is Rotation3DTrack r ? r.Bone : ((Position3DTrack)track).Bone);

@@ -280,7 +280,7 @@ public sealed class EntityBodies2DTests : IDisposable
         Assert.Equal(1, _h.Query.IntersectShape(_box, over, found));
         Assert.Equal([box], found);
         Assert.Equal(0, _h.Query.IntersectShape(_box, over, new List<Node2D>()));
-        Assert.Equal(0, _h.Query.IntersectPoint(new Vector2(0, -500), []));
+        Assert.Equal(0, _h.Query.IntersectPoint(new Vector2(0, -500), new List<Node2D>()));
     }
 
     [Fact]
