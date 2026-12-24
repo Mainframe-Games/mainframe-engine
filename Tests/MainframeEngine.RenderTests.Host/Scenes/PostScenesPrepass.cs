@@ -1,7 +1,10 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 using Color = System.Drawing.Color;
 
@@ -68,7 +71,7 @@ public sealed class VelocityScene(HostOptions host) : MeshSceneBase(host)
     protected override void OnFrame(in GameTime gameTime)
     {
         if (gameTime.FrameCount == 1 && Moving)
-            _body.LinearVelocity = new Vector3(BodySpeed, 0f, 0f);
+            Shown.Get<BodyVelocity3D>(_body).Linear = new Vector3(BodySpeed, 0f, 0f);
         if (Moving)
             Camera.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(YawDegreesPerFrame * gameTime.FrameCount)) * _baseRotation;
 
@@ -77,7 +80,7 @@ public sealed class VelocityScene(HostOptions host) : MeshSceneBase(host)
         var camera = Camera.SyncRenderCamera((float)extent.Width / extent.Height);
         _previousViewProjection = _viewProjection;
         _viewProjection = camera.ViewMatrix * camera.ProjectionMatrix;
-        _previousBody = _body.GlobalPosition;
+        _previousBody = Shown.PlaceOf(_body).Origin;
         _checking = gameTime.FrameCount > 2 && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
     }
 
@@ -87,7 +90,7 @@ public sealed class VelocityScene(HostOptions host) : MeshSceneBase(host)
         if (!_checking)
             return;
         _checking = false;
-        var body = _body.GlobalPosition; // this frame's render pose
+        var body = Shown.PlaceOf(_body).Origin; // this frame's render pose
         CheckStaticPixels(capture, body);
         if (Moving)
             CheckBody(capture, body);
@@ -198,7 +201,7 @@ public sealed class PostCopyScene(HostOptions host) : RenderTestGame(host)
         var camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 1f, 4f) };
         scene.AddChild(camera);
         scene.AddChild(new MeshInstance3D { Name = "Box", Mesh = new BoxMesh(), MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong } });
-        Tree.ChangeScene(scene);
+        Show(scene);
         _effect = new CopyEffect();
         Servers.Render!.PostEffects!.Add(_effect);
     }

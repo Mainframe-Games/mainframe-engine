@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>Shared setup of the compute scenes (docs/shaders/compute.md): a lit box to render, and the test kernels.</summary>
 public abstract class ComputeSceneBase(HostOptions host) : RenderTestGame(host)
 {
@@ -30,7 +32,7 @@ public abstract class ComputeSceneBase(HostOptions host) : RenderTestGame(host)
         sun.LookAt(new Vector3(0.4f, 0, -0.3f));
         scene.AddChild(sun);
         scene.AddChild(new MeshInstance3D { Name = "Box", Mesh = new BoxMesh() });
-        Tree.ChangeScene(scene);
+        Show(scene);
         Build();
     }
 

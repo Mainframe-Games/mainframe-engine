@@ -4,6 +4,8 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// ADR 0302 phase 3 measurement (not a gate): a 512 m terrain with four 8192² layers (BC7 albedo and ORM, BC5 normal,
 /// as KTX2 files of synthetic blocks: no 8K encode, only the BC4 heights are encoded, once, into a cache in the temp
@@ -55,7 +57,7 @@ public sealed class TextureStreaming8kScene(HostOptions host) : RenderTestGame(h
         sun.LookAt(Vector3.Normalize(new Vector3(0.4f, -0.7f, -0.5f)));
         scene.AddChild(sun);
         scene.AddChild(new Terrain3D { Name = "Terrain", Position = new Vector3(-256, 0, -256), Data = data, Material = _splat });
-        Tree.ChangeScene(scene);
+        Show(scene);
 
         Servers.Render!.TextureStreaming = true; // the default budget, 1024 MB
     }

@@ -1,6 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 using Color = System.Drawing.Color;
 
@@ -29,7 +32,7 @@ public sealed class Label3DBatchScene(HostOptions host) : ShadowSceneBase(host)
         scene.AddChild(new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(60, 60) }, MaterialOverride = Plain(70, 76, 84) });
         scene.AddChild(Sun(new Vector3(0.3f, -0.8f, -0.5f)));
 
-        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(Label3D.DefaultFontPath)));
+        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(MainframeEngine.Label3D.DefaultFontPath)));
         var mono = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/RobotoMono-Regular.ttf")));
         int[] sizes = [24, 32, 48];
         for (var row = 0; row < Rows; row++)
@@ -77,8 +80,8 @@ public sealed class Label3DBatchScene(HostOptions host) : ShadowSceneBase(host)
         if (gameTime.FrameCount == PickFrame)
         {
             // The middle of the target's text (its outline included), projected with the camera that draws it.
-            var centre = Vector3.Transform(Vector3.Zero, _target.ModelMatrix);
-            var pixel = Camera.UnprojectPosition(centre);
+            var size = new Vector2(Vulkan.SwapchainExtent.Width, Vulkan.SwapchainExtent.Height);
+            var pixel = MainframeEngine.Camera3D.UnprojectPosition(Camera.SyncRenderCamera(AspectRatio), _target.GlobalPosition, size);
             _pick = render.PickAsync((int)pixel.X, (int)pixel.Y);
         }
 
@@ -98,9 +101,9 @@ public sealed class Label3DBatchScene(HostOptions host) : ShadowSceneBase(host)
             Fail($"labels reached the mesh batcher: {render.MeshStats.SurfaceInstances} surface draws (only the floor expected)");
         if (_pick is null || !_pick.IsCompletedSuccessfully)
             Fail($"the label pick did not complete ({_pick?.Status})");
-        else if (_pick.Result.Node is not Label3D)
-            Fail($"picking a label returned {_pick.Result.Node?.Name ?? "nothing"} (id {_pick.Result.ObjectId})");
-        Console.WriteLine($"[label3d-batch] labels {stats.Labels}, culled {stats.Culled}, glyphs {stats.Glyphs}, draws {stats.DrawCalls}, pages {stats.Pages}, pick {_pick?.Result.Node?.Name}");
+        else if (!World.Has<TextLabel>(_pick.Result.Entity))
+            Fail($"picking a label returned {_pick.Result.Entity} (id {_pick.Result.ObjectId})");
+        Console.WriteLine($"[label3d-batch] labels {stats.Labels}, culled {stats.Culled}, glyphs {stats.Glyphs}, draws {stats.DrawCalls}, pages {stats.Pages}, pick {_pick?.Result.Entity}");
     }
 
     protected override void DisposeScene()

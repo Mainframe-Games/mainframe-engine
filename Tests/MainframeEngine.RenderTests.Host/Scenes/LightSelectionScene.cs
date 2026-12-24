@@ -3,6 +3,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// ADR 0217: 24 point lights, more than the lights UBO holds (16), in three groups of eight along a floor — red at
 /// x = −24, green at 0, blue at +24, the first light of each casting shadows. The camera looks at the red group until

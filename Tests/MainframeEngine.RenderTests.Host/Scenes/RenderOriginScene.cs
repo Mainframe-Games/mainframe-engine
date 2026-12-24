@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>Where <see cref="RenderOriginScene"/> stands and what its positions on the GPU are relative to (<c>--count</c>).</summary>

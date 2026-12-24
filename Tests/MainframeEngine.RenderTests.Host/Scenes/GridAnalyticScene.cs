@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// The editor grid (<see cref="GridStyle.Analytic"/>) alone over a dark background: the camera 2 m above the plane looks
 /// towards the horizon, so the frame shows wide cells near the bottom, cells crowding towards the horizon and the red X

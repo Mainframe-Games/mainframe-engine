@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// ADR 0302, texture streaming phase 1: the renderer's mip requests. A 90° camera at eye height looks down −Z over a flat
 /// 128 m splat terrain. 1 m quads with 1024² textures stand square-on at 2 m and 8 m; a third quad 20 m away shares the
@@ -53,7 +55,7 @@ public sealed class TextureRequestScene(HostOptions host) : RenderTestGame(host)
             Layers = [Layer("grass", LayerTextures.Kind.Grass, 1f), Layer("dirt", LayerTextures.Kind.Dirt, 1f), Layer("rock", LayerTextures.Kind.Rock, 2f)],
         };
         scene.AddChild(new Terrain3D { Name = "Terrain", Position = new Vector3(-64, 0, -64), Data = data, Material = _splat });
-        Tree.ChangeScene(scene);
+        Show(scene);
 
         Servers.Render!.TextureRequests = true;
         DevOverlayVisible = true;
@@ -95,7 +97,7 @@ public sealed class TextureRequestScene(HostOptions host) : RenderTestGame(host)
             return;
         var render = Servers.Render!;
         var meshes = render.Meshes!;
-        var pixelScale = LodSelection.PixelScale(_camera.RenderCamera.ProjectionMatrix, Vulkan.RenderExtent.Height);
+        var pixelScale = LodSelection.PixelScale(_camera.SyncRenderCamera(AspectRatio).ProjectionMatrix, Vulkan.RenderExtent.Height);
         const int levels = 11; // 1024²
         int Expected(float texelsPerMetre, float distance) =>
             TextureMipRequest.Level(texelsPerMetre, TextureMipRequest.PixelsPerMetre(pixelScale, true, distance), levels);

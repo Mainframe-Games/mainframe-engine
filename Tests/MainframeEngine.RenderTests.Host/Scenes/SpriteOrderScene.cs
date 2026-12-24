@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// Sprites whose colour, filter, material and order come from the nodes above them, seen by a turned and zoomed <see cref="Camera2D"/>: a y-sorted group of figures with a shadow
 /// behind and a hat in front of each, z indices, a shader that moves the vertices, additive blending, and a <see cref="CanvasLayer"/> of its own scale. For comparing nodes with
@@ -59,7 +61,7 @@ public sealed class SpriteOrderScene(HostOptions host) : RenderTestGame(host)
         var behind = new CanvasLayer { Name = "Behind", Layer = -1 };
         behind.AddChild(new Sprite2D { Name = "Backdrop", Texture = texture, Scale = new Vector2(30), Position = new Vector2(300, 130), Modulate = new Vector4(0.4f, 0.4f, 0.5f, 1f) });
         root.AddChild(behind);
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

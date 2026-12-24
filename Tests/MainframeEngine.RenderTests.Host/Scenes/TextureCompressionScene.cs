@@ -3,6 +3,8 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// ADR 0301: block-compressed textures. Five boxes under a sun: a PNG albedo with <c>compression: bc7</c>, a box whose normal
 /// map (BC5) and ORM map (BC7 UNORM) ask for <c>auto</c>, a BC7 KTX2 albedo loaded as stored, and a one-level KTX2 on a
@@ -74,7 +76,7 @@ public sealed class TextureCompressionScene(HostOptions host, bool decode = fals
             });
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

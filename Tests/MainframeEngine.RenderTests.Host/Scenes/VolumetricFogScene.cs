@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// Volumetric fog (ADR 0171): uniform fog under a wide roof with a square hole, lit by a high sun, seen from under the roof
 /// against an unshaded black wall beyond the fog's length. The sun reaches the air only through the hole, so a slanted
@@ -153,7 +155,7 @@ public sealed class VolumetricFogNightScene(HostOptions host) : RenderTestGame(h
             MaterialOverride = new StandardMaterial3D { AlbedoColor = System.Drawing.Color.FromArgb(255, 60, 70, 80), Roughness = 0.9f },
         });
         if (Host.Count is < 100 or >= 200)
-            scene.AddChild(new Ocean3D { Name = "Ocean", Material = Ocean3D.CreateDefaultMaterial() });
+            scene.AddChild(new Ocean3D { Name = "Ocean", Material = OceanSurface.CreateDefaultMaterial() });
 
         // The environment before the cycle: the cycle reads the world's environment when it is ready.
         scene.AddChild(new WorldEnvironment
@@ -186,7 +188,7 @@ public sealed class VolumetricFogNightScene(HostOptions host) : RenderTestGame(h
             MoonEnergy = 0.35f,
             NightAmbientFloor = 0.35f,
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

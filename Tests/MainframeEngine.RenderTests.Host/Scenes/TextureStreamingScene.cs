@@ -3,6 +3,8 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// ADR 0302, texture streaming phase 2: two 2048² RGBA8 KTX2 textures whose every level is one flat colour, on 32 m
 /// unshaded walls 1.5 m in front of and behind a 90° camera, with <c>textureStreaming</c> on and a 32 MB budget (one of
@@ -52,7 +54,7 @@ public sealed class TextureStreamingScene(HostOptions host, bool walk = false) :
             scene.AddChild(new Terrain3D { Name = "Terrain", Position = new Vector3(-32, -1.5f, -32), Data = data, Material = _splat });
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
 
         var render = Servers.Render!;
         render.TextureBudgetMB = BudgetMB;

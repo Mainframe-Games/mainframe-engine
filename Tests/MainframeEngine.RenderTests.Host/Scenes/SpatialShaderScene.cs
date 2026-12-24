@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -143,8 +145,8 @@ public sealed class SpatialShaderScene(HostOptions host) : ShadowSceneBase(host)
             {
                 if (!task.IsCompletedSuccessfully)
                     Fail($"pick '{what}' did not complete ({task.Status})");
-                else if (!ReferenceEquals(task.Result.Node, expected))
-                    Fail($"pick '{what}': expected {expected?.Name ?? "nothing"}, got {task.Result.Node?.Name ?? "nothing"} (id {task.Result.ObjectId})");
+                else if (task.Result.Entity != (expected is null ? default : Shown[expected]))
+                    Fail($"pick '{what}': expected {expected?.Name ?? "nothing"}, got {task.Result.Entity} (id {task.Result.ObjectId})");
             }
         }
 

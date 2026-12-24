@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -60,13 +62,6 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
             MaterialOverride = material,
         };
         scene.AddChild(_node);
-
-        // Every slot, world space, with the node's object id: the kernel copies the kept ones.
-        Span<MeshInstanceData> all = stackalloc MeshInstanceData[Slots];
-        for (var i = 0; i < Slots; i++)
-            all[i] = new MeshInstanceData(Matrix4x4.CreateTranslation(SlotPosition(i)), _node.ObjectId);
-        _all.SetData(all);
-
         _fill = new ComputeShader(FillKernel);
         _kernel = new ComputeShader(InstancesKernel);
         _clear = new ComputePass("Clear count") { Kernel = _fill, Bindings = { ["output"] = _counts.ReadWrite() } };
@@ -86,6 +81,17 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
         var render = Servers.Render!;
         render.AddComputePass(_clear, ComputeStage.BeforeShadows);
         render.AddComputePass(_append, ComputeStage.BeforeShadows);
+    }
+
+    protected override void LoadScene()
+    {
+        base.LoadScene();
+
+        // Every slot, world space, with the entity's object id: the kernel copies the kept ones.
+        Span<MeshInstanceData> all = stackalloc MeshInstanceData[Slots];
+        for (var i = 0; i < Slots; i++)
+            all[i] = new MeshInstanceData(Matrix4x4.CreateTranslation(SlotPosition(i)), EntityMeshes.ObjectIdBit | (uint)Shown[_node].Index);
+        _all.SetData(all);
     }
 
     public static Vector3 SlotPosition(int i) => new((i - (Slots - 1) / 2f) * Spacing, BoxSize / 2f, 0f);
@@ -139,10 +145,10 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
         if (Mode is not (0 or 4))
             return;
         Expect("a drawn box", _drawnPick, _node);
-        Expect("an empty slot", _emptyPick, Scene.GetNode("Floor"));
+        Expect("an empty slot", _emptyPick, Scene.GetNode<Node>("Floor"));
     }
 
-    private void Expect(string what, Task<PickResult>? pick, Node? expected)
+    private void Expect(string what, Task<PickResult>? pick, Node expected)
     {
         if (pick is not { IsCompletedSuccessfully: true })
         {
@@ -150,8 +156,8 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
             return;
         }
 
-        if (!ReferenceEquals(pick.Result.Node, expected))
-            Fail($"the pick of {what}: expected {expected?.Name ?? "nothing"}, got {pick.Result.Node?.Name ?? "nothing"} (id {pick.Result.ObjectId})");
+        if (pick.Result.Entity != Shown[expected])
+            Fail($"the pick of {what}: expected {expected.Name}, got {pick.Result.Entity} (id {pick.Result.ObjectId})");
     }
 
     protected override void DisposeScene()

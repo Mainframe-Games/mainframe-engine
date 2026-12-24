@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>The lit scene plus the SpineBoy walk cycle (lit, shadow-casting Spine rendering).</summary>
 public class SpineScene(HostOptions host) : LitShapesScene(host)
 {

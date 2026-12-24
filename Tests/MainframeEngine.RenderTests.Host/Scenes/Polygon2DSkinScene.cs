@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// Skinned <see cref="Polygon2D"/> (ADR 0202), drawn through the canvas: on top, a textured 180 px strip (a grid of quads
 /// over the checker, UVs in texture pixels) at rest; below, the same strip skinned to three chained <see cref="Bone2D"/>s
@@ -38,7 +40,7 @@ public sealed class Polygon2DSkinScene(HostOptions host) : RenderTestGame(host)
 
         var bent = Strip("Bent", new Vector2(40, 150 - Height / 2), texture);
         bent.Skeleton = "../Skeleton";
-        string[] paths = ["B0", "B0/B1", "B0/B1/B2"];
+        bent.BonePaths = ["B0", "B0/B1", "B0/B1/B2"];
         for (var b = 0; b < 3; b++)
         {
             var weights = new float[Columns * Rows];
@@ -48,7 +50,7 @@ public sealed class Polygon2DSkinScene(HostOptions host) : RenderTestGame(host)
                 weights[i] = MathF.Max(0f, 1f - MathF.Abs(x - (30 + 60 * b)) / 60f); // overlapping ramps, normalised when drawn
             }
 
-            bent.AddBone(paths[b], weights);
+            bent.BoneWeights = [.. bent.BoneWeights, weights];
         }
 
         root.AddChild(bent);
@@ -63,7 +65,7 @@ public sealed class Polygon2DSkinScene(HostOptions host) : RenderTestGame(host)
             VertexColors = [Colors.Red, Colors.Yellow, Colors.Green, Colors.Blue, Colors.White],
         });
 
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     // A grid of Columns × Rows points along x, its cells as quads; UVs map the whole strip over the 8 px checker once.

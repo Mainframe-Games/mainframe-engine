@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -249,7 +251,7 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
                 _cycle.Sun.ShadowOpacity = 0f;
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private static Quaternion Look(Vector3 forward) =>
@@ -278,12 +280,12 @@ public sealed class CloudsScene(HostOptions host, CloudQuality quality = CloudQu
             if (frame < start)
                 return;
             if (frame == start)
-                _bakesAtDriftStart = _environment.Radiance?.BakeCount ?? -1;
+                _bakesAtDriftStart = ActiveEnvironment?.Radiance?.BakeCount ?? -1;
             var step = Math.Min(frame - start, (uint)DriftFrames);
             _sky.CloudOffset = Offset + new Vector2(DriftMeters * step / DriftFrames, 0f);
             if (frame == start + DriftFrames + 10)
             {
-                var bakes = (_environment.Radiance?.BakeCount ?? 0) - _bakesAtDriftStart;
+                var bakes = (ActiveEnvironment?.Radiance?.BakeCount ?? 0) - _bakesAtDriftStart;
                 Console.WriteLine($"[clouds] capture re-bakes over {DriftMeters} m of drift: {bakes}");
                 if (_bakesAtDriftStart < 0 || bakes < 1 || bakes > 3)
                     Fail($"{DriftMeters} m of drift re-baked the capture {bakes} times (start {_bakesAtDriftStart}); expected 1–3 (one per 250 m)");

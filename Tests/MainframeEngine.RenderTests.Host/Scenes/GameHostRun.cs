@@ -18,6 +18,7 @@ public sealed class GameHostRun : GameHost
     private long _allocationStart;
     private long? _allocatedBytes;
     private AudioPlayer? _ambience;
+    private Ecs.Entity _hud;
     private readonly InputCounter _input = new() { Name = "InputCounter" };
     private readonly EditorLinkServer? _editor; // G10 --stream: an editor that asks for profiler frames
     private bool _profilerRequested;
@@ -91,9 +92,10 @@ public sealed class GameHostRun : GameHost
             Autoplay = true,
         };
         scene.AddChild(_ambience);
-        scene.AddChild(UiHudScene.CreateHudLayer());
         scene.AddChild(_input);
         Tree.ChangeScene(scene);
+        var hud = UiHudScene.CreateHudLayer(this);
+        _hud = new ShownScene(Tree.World, hud)[hud.Children[0]];
     }
 
     private protected override void OnHostUpdate(in GameTime gameTime)
@@ -112,6 +114,7 @@ public sealed class GameHostRun : GameHost
                 Fail("No dev overlay registered.");
         }
 
+        UiHudScene.UpdateHud(Tree.World, _hud, frame);
         PushInput(frame);
         DrainEditor();
 

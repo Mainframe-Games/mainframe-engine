@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// Issue #262: an opaque spatial shader with <c>[cull(Cull.Disabled)]</c> draws, picks and shadows its back faces. Four
 /// quads in a row in front of a dark wall, each wound clockwise as the camera sees it (its back face towards the camera
@@ -98,8 +100,8 @@ public sealed class SpatialCullScene(HostOptions host) : ShadowSceneBase(host)
             {
                 if (!task.IsCompletedSuccessfully)
                     Fail($"pick '{what}' did not complete ({task.Status})");
-                else if (!ReferenceEquals(task.Result.Node, expected))
-                    Fail($"pick '{what}': expected {expected.Name}, got {task.Result.Node?.Name ?? "nothing"} (id {task.Result.ObjectId})");
+                else if (task.Result.Entity != Shown[expected])
+                    Fail($"pick '{what}': expected {expected.Name}, got {task.Result.Entity} (id {task.Result.ObjectId})");
             }
         }
     }

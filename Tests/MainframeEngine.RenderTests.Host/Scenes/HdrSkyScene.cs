@@ -3,6 +3,8 @@ using System.Text;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -53,16 +55,16 @@ public sealed class HdrSkyScene(HostOptions host) : RenderTestGame(host)
             });
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
         if (gameTime.FrameCount != 3)
             return;
-        if (_environment.SkyEnvironment?.TextureFormat is not Silk.NET.Vulkan.Format.R16G16B16A16Sfloat)
-            Fail($"the .hdr panorama is {_environment.SkyEnvironment?.TextureFormat}, not RGBA16F");
-        if (_environment.Radiance is not { IsBaked: true, Size: 64 })
+        if (ActiveEnvironment?.SkyEnvironment?.TextureFormat is not Silk.NET.Vulkan.Format.R16G16B16A16Sfloat)
+            Fail($"the .hdr panorama is {ActiveEnvironment?.SkyEnvironment?.TextureFormat}, not RGBA16F");
+        if (ActiveEnvironment?.Radiance is not { IsBaked: true, Size: 64 })
             Fail("the HDR sky was not captured at radiance size 64");
     }
 

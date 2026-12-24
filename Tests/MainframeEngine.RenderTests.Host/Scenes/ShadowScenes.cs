@@ -4,6 +4,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>Shared set-up for the M4 shadow scenes: a camera, a procedural sky, a plain floor and helpers.</summary>
@@ -25,7 +27,7 @@ public abstract class ShadowSceneBase(HostOptions host) : RenderTestGame(host)
         Environment = new WorldEnvironment { Name = "Environment", Sky = HasSky ? new Sky { Mode = SkyEnvironmentType.Procedural } : null };
         Scene.AddChild(Environment);
         Build(Scene);
-        Tree.ChangeScene(Scene);
+        Show(Scene);
     }
 
     protected virtual bool HasSky => true;

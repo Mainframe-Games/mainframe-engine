@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -19,7 +21,7 @@ public sealed class Label3DLayoutScene(HostOptions host) : ShadowSceneBase(host)
         scene.AddChild(new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(30, 30) }, MaterialOverride = Plain(215, 210, 200) });
         scene.AddChild(Sun(new Vector3(0.3f, -0.8f, -0.5f)));
 
-        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(Label3D.DefaultFontPath)));
+        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(MainframeEngine.Label3D.DefaultFontPath)));
         lato.Fallbacks = [Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/RobotoMono-Regular.ttf")))];
 
         scene.AddChild(new Label3D
@@ -66,6 +68,7 @@ public sealed class Label3DLayoutScene(HostOptions host) : ShadowSceneBase(host)
             FontSize = 64,
             OutlineSize = 0,
             AlphaCut = SpriteAlphaCut.Discard,
+            CastShadows = false,
             Modulate = Color.FromArgb(255, 30, 120, 60),
         });
 

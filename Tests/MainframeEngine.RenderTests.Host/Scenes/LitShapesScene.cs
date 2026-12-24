@@ -3,6 +3,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -61,7 +63,7 @@ public class LitShapesScene(HostOptions host) : RenderTestGame(host)
 
         AddLights(scene);
         AddNodes(scene);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     /// <summary>One shadow-casting directional light; derived scenes may add or replace lights.</summary>

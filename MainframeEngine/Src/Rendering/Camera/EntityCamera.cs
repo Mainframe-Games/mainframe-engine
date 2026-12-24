@@ -7,7 +7,7 @@ namespace MainframeEngine;
 internal sealed class EntityCamera : IViewCamera
 {
     private readonly Query _query;
-    private readonly PerspectiveCamera _camera = new();
+    private PerspectiveCamera _camera = new(); // one for each entity: the renderer takes another one for a cut
     private Entity _entity;
 
     public EntityCamera(SceneViewport viewport, World world)
@@ -59,6 +59,8 @@ internal sealed class EntityCamera : IViewCamera
             return;
         }
 
+        if (_entity != bestEntity && !_entity.IsNull)
+            _camera = new PerspectiveCamera();
         _entity = bestEntity;
         Show(best, place);
     }

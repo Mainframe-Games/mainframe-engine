@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// <see cref="CanvasGroup"/> (#109), Godot 4.7.2's own check rebuilt: on black, two pairs of opaque white 40 px squares
 /// overlapping by half, each pair in a canvas group. The left group fades with <c>Modulate</c> 0.5 (it also reaches the
@@ -20,7 +22,7 @@ public sealed class CanvasGroupScene(HostOptions host) : RenderTestGame(host)
         root.AddChild(new Camera2D { Name = "Camera", Position = new Vector2(100, 50) });
         root.AddChild(Pair("Modulated", 0, selfModulate: false));
         root.AddChild(Pair("SelfModulated", 100, selfModulate: true));
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     private static CanvasGroup Pair(string name, float x, bool selfModulate)

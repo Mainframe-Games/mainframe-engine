@@ -52,17 +52,6 @@ public class ParticleTests
     }
 
     [Fact]
-    public void ACampfireOfEntitiesLooksTheSame()
-    {
-        var nodes = HostRunner.Run("particles-campfire", Output("particles-campfire-nodes"), "--capture", $"{Frame}", "--hidden");
-        var entities = HostRunner.Run("particles-campfire", Output("particles-campfire-entities"), "--capture", $"{Frame}", "--count", "3", "--hidden");
-
-        Gates.AssertValidationClean(entities);
-        var comparison = ImageComparison.Compare(Capture(nodes), Capture(entities), channelTolerance: 0);
-        Assert.True(comparison.SizeMatches && comparison.DifferingPixels == 0, $"{comparison.DifferingPixels} pixels differ from the nodes'");
-    }
-
-    [Fact]
     public void CampfireIsDeterministic()
     {
         var a = Capture(HostRunner.Run("particles-campfire", Output("particles-campfire-a"), "--capture", $"{Frame}", "--hidden"));

@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// Polygons, labels, lights, a <see cref="CanvasModulate"/> and a <see cref="CanvasEnvironment"/> on two layers, for comparing nodes with entities (ADR 0363): a textured polygon and one
 /// with colours of its points, text with outline and shadow, in lines and under a light, a light that another layer has for itself, groups, and a Spine skeleton.
@@ -98,7 +100,7 @@ public sealed class CanvasPartsScene(HostOptions host) : RenderTestGame(host)
         hud.AddChild(new Sprite2D { Name = "Icon", Texture = texture, Position = new Vector2(440, 60), Scale = new Vector2(5) });
         hud.AddChild(new PointLight2D { Name = "Shine", Texture = round, Position = new Vector2(440, 50), TextureScale = 0.6f });
         root.AddChild(hud);
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     private static Texture2D Round()

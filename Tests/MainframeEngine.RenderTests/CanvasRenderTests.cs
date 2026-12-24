@@ -61,6 +61,16 @@ public class CanvasRenderTests
         AssertPixel(image, (int)(5 * scale), (int)(5 * scale), 0, 0, 0);
     }
 
+    [Theory]
+    [InlineData("sprite-order")] // layers, z-index and sorting by height
+    [InlineData("canvas-parts")] // polygons, labels, lights, tint and post-processing (ADR 0363), groups and Spine (ADR 0398)
+    public void ConvertedCanvasesMatchTheirGoldens(string scene)
+    {
+        var result = HostRunner.Run(scene, Output(scene), "--capture", "4", "--size", "480x270", "--hidden");
+        Gates.AssertValidationClean(result);
+        Gates.AssertMatchesGolden(result, 4);
+    }
+
     [Fact]
     public void AnimatedSpritesPlayTheirFramesFlippedOffsetAndAtTheirSpeedsAndMatchGoldens()
     {
