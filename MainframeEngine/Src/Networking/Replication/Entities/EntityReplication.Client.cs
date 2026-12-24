@@ -241,6 +241,12 @@ internal sealed partial class EntityReplication
     /// <summary>Despawns what the server did.</summary>
     public void ReadDespawns(NetBufferReader reader)
     {
+        ReadDespawns(reader, isOutOfSight: false);
+        ReadDespawns(reader, isOutOfSight: true);
+    }
+
+    private void ReadDespawns(NetBufferReader reader, bool isOutOfSight)
+    {
         for (var count = reader.ReadVarUInt32(); count > 0; count--)
         {
             var id = ReadId(reader);
@@ -263,7 +269,7 @@ internal sealed partial class EntityReplication
                 continue;
             if (world.IsAlive(entity))
                 world.Hierarchy.Despawn(entity);
-            world.SendEvent(new NetworkDespawned(id));
+            world.SendEvent(new NetworkDespawned(id, isOutOfSight));
         }
     }
 
@@ -286,6 +292,13 @@ internal sealed partial class EntityReplication
             {
                 // Either its spawn is still under way or its despawn has overtaken this. Only the first matters, and saying so does no harm in the second.
                 complete = false;
+                reader.Skip((int)length);
+                continue;
+            }
+
+            if (tick <= _newest[slot])
+            {
+                // It went and came again, and this is from before.
                 reader.Skip((int)length);
                 continue;
             }
