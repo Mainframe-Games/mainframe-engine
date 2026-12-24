@@ -212,7 +212,7 @@ public sealed class TreeImpostorTests
 
             // A batch draws while one of its trees is in its level's range ± the margin (exactly, per tree).
             var lod0 = scatter.Batches.Single(b => b.Lod == 0);
-            Assert.NotNull(lod1.InstanceOrigins);
+            Assert.NotNull(lod1.Batch.Origins);
             var box = lod1.CustomAabb!.Value;
             Assert.True(lod0.IsInVisibilityRange(new Vector3(0f, 0f, -5f), box));
             Assert.False(lod1.IsInVisibilityRange(new Vector3(0f, 0f, -5f), box)); // both trees nearer than 18 m

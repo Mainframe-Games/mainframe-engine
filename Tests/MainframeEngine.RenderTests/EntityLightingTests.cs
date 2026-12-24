@@ -44,6 +44,11 @@ public class EntityLightingTests
     [InlineData("water", 30, Glitter)] // a carved stream (ADR 0395)
     [InlineData("water-fall", 30)] // its fall and spray
     [InlineData("ocean", 30, Glitter)]
+    [InlineData("tree-realistic", 30, AlphaTestedShadow)] // single trees in the wind (ADR 0396)
+    [InlineData("tree-lowpoly", 30)]
+    [InlineData("tree-forest", 30, AlphaTestedShadow)] // a level for each chunk
+    [InlineData("tree-forest-g8e", 30, AlphaTestedShadow)] // a level for each tree, and impostors
+    [InlineData("tree-shadow-handoff", 30, AlphaTestedShadow)]
     [InlineData("terrain-foliage", 30)] // grass that sways, thins and ends
     public void EntitiesLookLikeTheNodes(string scene, int frame, int allowed = 0)
     {
@@ -125,6 +130,7 @@ public class EntityLightingTests
     [InlineData("terrain", 240)] // the camera goes round it: levels change
     [InlineData("terrain-foliage", 240)]
     [InlineData("water", 240)]
+    [InlineData("tree-forest", 60)]
     [InlineData("ocean-fly", 120)] // the camera moves on, and the grid with it
     [InlineData("skinned-crowd", 90, "--prepass", "--aa", "taa")]
     public void MovingMeshesAllocateNothingPerFrame(string scene, int warmup, params string[] arguments)

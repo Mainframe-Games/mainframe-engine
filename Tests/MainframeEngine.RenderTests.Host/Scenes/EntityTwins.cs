@@ -90,6 +90,12 @@ internal sealed class EntityTwins
                 case SprayCards3D spray:
                     entity = world.Spawn(place, SprayCards.From(spray));
                     break;
+                case Tree3D grown:
+                    entity = world.Spawn(place, TreeInstance.From(grown));
+                    break;
+                case TreeScatter scatter:
+                    entity = world.Spawn(place, Forest.From(scatter));
+                    break;
                 case LightProbeVolume { Data: { } data } volume:
                     entity = world.Spawn(new LightProbes(ResourceHandle.Of(data)) { Energy = volume.Energy, SkyOcclusion = volume.SkyOcclusion });
                     break;
@@ -142,13 +148,13 @@ internal sealed class EntityTwins
 
     private static void Collect(Node node, List<Node3D> into)
     {
-        if (node is not (Terrain3D or River3D or Ocean3D)) // what shows them is not the scene's
+        if (node is not (Terrain3D or River3D or Ocean3D or Tree3D or TreeScatter)) // what shows them is not the scene's
         {
             foreach (var child in node.Children)
                 Collect(child, into);
         }
 
-        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or SpineNode or Terrain3D or River3D or Ocean3D or SprayCards3D or MeshInstance3D { Mesh: not null, Children.Count: 0 } or MultiMeshInstance3D { Multimesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or SpineNode or Terrain3D or River3D or Ocean3D or SprayCards3D or Tree3D or TreeScatter or MeshInstance3D { Mesh: not null, Children.Count: 0 } or MultiMeshInstance3D { Multimesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
     }
 

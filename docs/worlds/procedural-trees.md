@@ -310,6 +310,34 @@ uniform scale, species index; `SetPlacements`, saved with the scene as `Placemen
   `ImpostorShadowDensity`; see [Impostors and per-instance levels](#impostors-and-per-instance-levels). Without them
   (the defaults) the far level is Ez Tree's LOD2 and `MaxDistance` ends the forest.
 
+## Trees of entities
+
+A single tree and a forest can each be an entity ([ADR 0396](../../memory/decisions/0396-trees-of-entities.md)): a `LocalTransform` with a `TreeInstance` or a `Forest`.
+
+```csharp
+var oak = ResourceHandle.Of(new TreeSpecies { Preset = "Oak Medium", Seeds = [35729, 1201] });
+world.Spawn(new LocalTransform(new Vector3(12, 0, 4)), new TreeInstance(oak, variant: 1));
+
+var trees = new TreePlacements([new TreeSpecies { Preset = "Pine Medium" }], placements); // a TreePlacement for each
+world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees)) { ImpostorDistance = 120f, ShadowCoarseLod = 3 });
+```
+
+| Component | Resource | Node |
+|---|---|---|
+| `TreeInstance` | `TreeSpecies`, and which of its variants | `Tree3D` |
+| `Forest` | `TreePlacements`: the species and where every tree stands | `TreeScatter` |
+
+- The fields are the properties of the nodes. `ValueJitter` and `HueJitter` are the variation of a forest.
+- A change shows in the same frame: of the component, of the placements (`Set`) and of a species. A distance or a shadow setting of a forest is only a number; another chunk size, impostors, collision or placements build it again.
+- Trees with the same preset, seed and style share their meshes, whichever species resource they come from.
+- What draws a tree is attached to its entity: one entity for each level of detail, and in a forest one for each batch and one for the trunks of each chunk. A ray that hits a trunk names that entity, and its
+  `Parent` is the tree or forest. None of them is saved with a scene.
+- A forest of thousands is one entity on purpose. Trees that burn, fall or are cut one by one are better a `TreeInstance` each: take the tree out of the placements and spawn one in its place.
+- A scene that is loaded behind a loading screen generates its trees on the loading thread. `mfe scene upgrade` converts both nodes.
+- Baking a tree to a file (`Tree3D.Bake`) is `ResourceSaver.Save(TreeMesh.Generate(options, seed, style), path)`; put the result into `TreeSpecies.Baked`.
+
+`TreeStand` is the forest without a node or an entity, which `TreeScatter` and `Forest` both show.
+
 ## Foliage quality (ADR 0172)
 
 Every extension is opt-in: the defaults generate Ez Tree's trees and draw them exactly as before (every older golden

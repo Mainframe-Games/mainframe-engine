@@ -10,6 +10,9 @@ namespace MainframeEngine;
 [EditorIcon("tree")]
 public sealed class TreeSpecies : Resource
 {
+    private readonly Dictionary<(Material?, Material?), SurfaceMaterials> _looks = [];
+    private int _version;
+    private int _presetVersion;
     private TreeMesh[] _generated = [];
     private TreeOptions? _presetOptions;
     private string? _presetName;
@@ -17,30 +20,86 @@ public sealed class TreeSpecies : Resource
 
     /// <summary>The generator's inputs; null: the preset named by <see cref="Preset"/>.</summary>
     [Export]
-    public TreeOptions? Options { get; set; }
+    public TreeOptions? Options
+    {
+        get;
+        set
+        {
+            field = value;
+            _version++;
+        }
+    }
 
     /// <summary>A <see cref="TreePresets"/> name, used when <see cref="Options"/> is null.</summary>
     [Export]
-    public string Preset { get; set; } = string.Empty;
+    public string Preset
+    {
+        get;
+        set
+        {
+            field = value;
+            _version++;
+        }
+    } = string.Empty;
 
     /// <summary>The seed of each variant; empty: one variant with the options' own seed.</summary>
     [Export]
-    public int[] Seeds { get; set; } = [];
+    public int[] Seeds
+    {
+        get;
+        set
+        {
+            field = value;
+            _version++;
+        }
+    } = [];
 
     [Export]
-    public TreeStyle Style { get; set; }
+    public TreeStyle Style
+    {
+        get;
+        set
+        {
+            field = value;
+            _version++;
+        }
+    }
 
     /// <summary>Baked variants: when not empty, these are the variants and nothing is generated.</summary>
     [Export]
-    public TreeMesh[] Baked { get; set; } = [];
+    public TreeMesh[] Baked
+    {
+        get;
+        set
+        {
+            field = value;
+            _version++;
+        }
+    } = [];
 
     /// <summary>Replaces the bark material (null: <see cref="TreeMaterials.Bark"/>).</summary>
     [Export]
-    public Material? BarkMaterial { get; set; }
+    public Material? BarkMaterial
+    {
+        get;
+        set
+        {
+            field = value;
+            _version++;
+        }
+    }
 
     /// <summary>Replaces the leaf material (null: <see cref="TreeMaterials.Leaves"/>).</summary>
     [Export]
-    public Material? LeafMaterial { get; set; }
+    public Material? LeafMaterial
+    {
+        get;
+        set
+        {
+            field = value;
+            _version++;
+        }
+    }
 
     /// <summary>How many variants placements choose from (at least 1).</summary>
     public int VariantCount => Baked.Length > 0 ? Baked.Length : Math.Max(1, Seeds.Length);
@@ -56,6 +115,7 @@ public sealed class TreeSpecies : Resource
             {
                 _presetOptions = TreePresets.Load(Preset);
                 _presetName = Preset;
+                _presetVersion = _presetOptions.Version;
             }
 
             return _presetOptions;
@@ -87,10 +147,24 @@ public sealed class TreeSpecies : Resource
         if (_generated[index] is null)
         {
             var seed = Seeds.Length > 0 ? Seeds[index] : options.Seed;
-            _generated[index] = TreeMesh.Generate(options, seed, Style, generator);
+            _generated[index] = Options is null && options.Version == _presetVersion
+                ? TreeMesh.OfPreset(Preset, seed, Style, generator) // which others may have generated
+                : TreeMesh.Generate(options, seed, Style, generator);
         }
 
         return _generated[index];
+    }
+
+    /// <summary>Changes with every property and with an edit of the options.</summary>
+    internal int Version => _version + ((Options ?? _presetOptions)?.Version ?? 0);
+
+    /// <summary>Bark and leaves of a level of detail, for the one handle of a <see cref="Ecs.MeshInstance"/>.</summary>
+    internal SurfaceMaterials LookOf(TreeMesh variant, int lod)
+    {
+        var key = (ResolveBarkMaterial(variant), ResolveLeafMaterial(variant, lod));
+        if (!_looks.TryGetValue(key, out var look))
+            _looks.Add(key, look = new SurfaceMaterials(key.Item1, key.Item2));
+        return look;
     }
 
     /// <summary>The bark material of this species' variants.</summary>
