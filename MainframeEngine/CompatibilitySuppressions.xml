@@ -38,6 +38,13 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.AutoloadSettings</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.GridPhysicsBaker2D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -536,6 +543,13 @@
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:MainframeEngine.FrameEnvironment.Deconstruct(System.Numerics.Vector4@,System.Numerics.Vector4@,System.Numerics.Vector4@,System.Numerics.Vector4@,System.Single@,MainframeEngine.CloudFrameData@)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.GameSession.get_Autoloads</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -1075,6 +1089,13 @@
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:MainframeEngine.PipelineKey.Deconstruct(MainframeEngine.ShaderSetId@,MainframeEngine.VertexLayoutId@,MainframeEngine.AlphaMode@,MainframeEngine.CullMode@,System.Boolean@,System.Boolean@,System.UInt64@,System.Boolean@,System.Boolean@,System.Boolean@,System.Int32@)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.ProjectSettings.get_Autoloads</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

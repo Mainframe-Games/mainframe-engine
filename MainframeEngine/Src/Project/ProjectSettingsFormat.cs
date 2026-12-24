@@ -203,7 +203,6 @@ public static class ProjectSettingsFormat
             WriteCrash(w, settings.Crash);
             WriteNavigation(w, settings.Navigation);
             WriteJobs(w, settings.Jobs);
-            WriteAutoloads(w, settings.Autoloads);
             WritePlayInstances(w, settings.PlayInstances);
             WriteExport(w, settings.ExportPresets);
             if (settings.PackKey is { } packKey)
@@ -560,27 +559,6 @@ public static class ProjectSettingsFormat
         w.WriteEndObject();
     }
 
-    private static void WriteAutoloads(Utf8JsonWriter w, List<AutoloadSettings> autoloads)
-    {
-        if (autoloads.Count == 0)
-            return;
-        w.WriteStartArray("autoloads");
-        foreach (var a in autoloads)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", a.Name);
-            if (a.Scene is not null)
-                w.WriteString("scene", a.Scene);
-            if (a.Type is not null)
-                w.WriteString("type", a.Type);
-            if (!a.Enabled)
-                w.WriteBoolean("enabled", false);
-            w.WriteEndObject();
-        }
-
-        w.WriteEndArray();
-    }
-
     private static void WritePlayInstances(Utf8JsonWriter w, List<PlayInstanceSettings> instances)
     {
         if (instances.Count == 0)
@@ -738,7 +716,7 @@ public static class ProjectSettingsFormat
             if (Object(root, "jobs") is { } jobs)
                 ReadJobs(jobs, s.Jobs);
             if (Array(root, "autoloads", "autoloads") is { } autoloads)
-                ReadAutoloads(autoloads, s.Autoloads);
+                ReportAutoloads(autoloads);
             if (Array(root, "playInstances", "playInstances") is { } instances)
                 ReadPlayInstances(instances, s.PlayInstances);
             if (Array(root, "export", "export") is { } export)
@@ -1026,26 +1004,12 @@ public static class ProjectSettingsFormat
             s.Upload.IncludeDumps = Bool(upload, "includeDumps", "crash.upload.includeDumps", s.Upload.IncludeDumps);
         }
 
-        private void ReadAutoloads(JsonArray array, List<AutoloadSettings> autoloads)
+        // Autoloads were nodes. The game runs without them, so it is said loudly which are missing.
+        private void ReportAutoloads(JsonArray array)
         {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            for (var i = 0; i < array.Count; i++)
-            {
-                var where = $"autoloads[{i.ToString(CultureInfo.InvariantCulture)}]";
-                if (array[i] is not JsonObject o)
-                    throw Error(where, "must be an object");
-                Known(o, where + ".", "name", "scene", "type", "enabled");
-                var name = String(o, "name", where + ".name");
-                if (string.IsNullOrWhiteSpace(name) || name.Contains('/', StringComparison.Ordinal))
-                    throw Error(where + ".name", "must be a node name (no '/')");
-                if (!names.Add(name))
-                    throw Error(where + ".name", $"'{name}' is used by another autoload");
-                var scene = String(o, "scene", where + ".scene");
-                var type = String(o, "type", where + ".type");
-                if ((scene is null) == (type is null))
-                    throw Error(where, "needs exactly one of \"scene\" or \"type\"");
-                autoloads.Add(new AutoloadSettings { Name = name, Scene = scene, Type = type, Enabled = Bool(o, "enabled", where + ".enabled", true) });
-            }
+            var names = array.Select(static it => (it as JsonObject)?["name"]?.ToString() ?? "?").ToList();
+            if (names.Count > 0)
+                Log.Error($"[Project] {source}: autoloads were nodes, and there are none any more, so nothing is made of {string.Join(", ", names)}. Do what they did in the game's setup, and remove \"autoloads\" (MF2014, docs/upgrade/2.0/patterns.md).");
         }
 
         private void ReadPlayInstances(JsonArray array, List<PlayInstanceSettings> instances)

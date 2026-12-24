@@ -292,10 +292,10 @@ updates its entry here.
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
   `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/tools/demo.md`
-- `Examples/UpgradeSample/v1/` — the upgrade sample (issue #430): a small complete game on the 1.x node API (character
-  controller, spawner, timer, signals, group loop, `AnimationPlayer`, RmlUi HUD, audio, save) with its replay
-  (`upgrade/replays`), watch list and recorded baseline (`upgrade/baseline`); scenes written by `--write-scenes`;
-  standalone like the Demo (`UpgradeSample.slnx`); `just upgrade-sample`
+- `Examples/UpgradeSample/` — the upgrade sample (issue #430): a small complete game (character controller, spawner, timer,
+  pickups, a clip, RmlUi HUD, audio, save). `v1/` is its source on the nodes of 1.x, which no longer builds, with the replay
+  (`upgrade/replays`) and the baseline that 1.x recorded (`upgrade/baseline`); `v2/` is the same game of entities and systems,
+  standalone like the Demo (`UpgradeSample.slnx`). `just upgrade-sample` compares the two (`docs/upgrade/2.0/sameness.md`)
 - The Forest and Neon showcases are not here: they live in `Mainframe-Games/mainframe-engine-showcase` with the engine as a
   submodule (ADR 0289); `build/check-moved-paths.sh` (CI) fails on a project, script, recipe or workflow that names them
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a

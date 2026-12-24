@@ -17,6 +17,7 @@ internal static class BaselineCommand
           mfe upgrade baseline            Run each scene and save upgrade/baseline/<name>/: watch.jsonl (watched values per
                                           tick, and scene changes, sounds started and saves written) and four screenshots.
           mfe upgrade baseline --check    Run them again and compare with the saved baseline. Exit code 1 on a difference.
+          mfe upgrade verify              The same as --check, for a game that was brought to 2.0.
 
         Scenes: the project's main scene and every scene with a replay in upgrade/replays/<name>.mfinput (record one with
         the game's --record-input). A scene with a replay runs it; one without runs its first frames with no input.
@@ -40,7 +41,7 @@ internal static class BaselineCommand
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
-        if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
+        if (args.Length > 0 && args[^1] is "help" or "--help" or "-h")
         {
             output.WriteLine(Usage);
             return 0;

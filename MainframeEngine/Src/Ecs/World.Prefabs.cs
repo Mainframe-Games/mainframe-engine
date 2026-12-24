@@ -35,15 +35,33 @@ public sealed unsafe partial class World
         return root;
     }
 
+    /// <summary>As <see cref="Spawn(Prefab, in LocalTransform)"/>, for a prefab on the canvas.</summary>
+    /// <returns>Its root.</returns>
+    public Entity Spawn(Prefab prefab, in LocalTransform2D place)
+    {
+        var root = default(Entity);
+        Spawn(prefab, new ReadOnlySpan<LocalTransform2D>(in place), new Span<Entity>(ref root));
+        return root;
+    }
+
     /// <summary>Creates a copy of a prefab with its root at each of <paramref name="places"/>, much faster than one by one.</summary>
     /// <param name="prefab">What to copy. It must have one root, with a <see cref="LocalTransform"/>.</param>
     /// <param name="places">Where the roots go.</param>
     /// <param name="roots">Gets the roots, in the order of the places; may be left empty.</param>
-    public void Spawn(Prefab prefab, ReadOnlySpan<LocalTransform> places, Span<Entity> roots = default)
+    public void Spawn(Prefab prefab, ReadOnlySpan<LocalTransform> places, Span<Entity> roots = default) => SpawnAt(prefab, places, roots);
+
+    /// <summary>As <see cref="Spawn(Prefab, ReadOnlySpan{LocalTransform}, Span{Entity})"/>, for a prefab on the canvas.</summary>
+    /// <param name="prefab">What to copy. It must have one root, with a <see cref="LocalTransform2D"/>.</param>
+    /// <param name="places">Where the roots go.</param>
+    /// <param name="roots">Gets the roots, in the order of the places; may be left empty.</param>
+    public void Spawn(Prefab prefab, ReadOnlySpan<LocalTransform2D> places, Span<Entity> roots = default) => SpawnAt(prefab, places, roots);
+
+    private void SpawnAt<T>(Prefab prefab, ReadOnlySpan<T> places, Span<Entity> roots)
+        where T : unmanaged
     {
         if (!roots.IsEmpty && roots.Length < places.Length)
             throw new ArgumentException("There are more places than room for roots.", nameof(roots));
-        ThrowIfNotPlaceable(prefab);
+        ThrowIfNotPlaceable<T>(prefab);
         SpawnCopies(prefab, places.Length, default, default);
         for (var copy = 0; copy < places.Length; copy++)
         {
@@ -54,19 +72,21 @@ public sealed unsafe partial class World
         }
     }
 
-    internal static void ThrowIfNotPlaceable(Prefab prefab)
+    internal static void ThrowIfNotPlaceable<T>(Prefab prefab)
+        where T : unmanaged
     {
         if (!prefab.HasRoot)
             throw new ArgumentException("The prefab has no single root to place. Spawn it as it is, or in a world cell.", nameof(prefab));
         foreach (var part in prefab.Parts)
         {
-            if (prefab.Root >= part.First && prefab.Root < part.First + part.Count && !part.Ids.Contains(ComponentType<LocalTransform>.Id))
-                throw new ArgumentException("The prefab's root has no LocalTransform to place it with.", nameof(prefab));
+            if (prefab.Root >= part.First && prefab.Root < part.First + part.Count && !part.Ids.Contains(ComponentType<T>.Id))
+                throw new ArgumentException($"The prefab's root has no {typeof(T).Name} to place it with.", nameof(prefab));
         }
     }
 
     /// <summary>Makes the copy a command buffer recorded, whose root it reserved.</summary>
-    internal void ApplySpawn(Prefab prefab, Entity root, in LocalTransform place)
+    internal void ApplySpawn<T>(Prefab prefab, Entity root, in T place)
+        where T : unmanaged
     {
         if (!IsReserved(root))
             return;
@@ -74,7 +94,8 @@ public sealed unsafe partial class World
         Place(root, place);
     }
 
-    private void Place(Entity root, in LocalTransform place)
+    private void Place<T>(Entity root, in T place)
+        where T : unmanaged
     {
         ref var record = ref _records[root.Index];
         SetNew(record.Chunk!, record.Row, place);

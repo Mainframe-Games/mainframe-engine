@@ -60,6 +60,54 @@
       "group": "nav",
       "rebindable": false
     },
+    "category_3d": {
+      "bindings": [
+        "key:Number1"
+      ],
+      "label": "3D",
+      "group": "nav",
+      "rebindable": false
+    },
+    "category_2d": {
+      "bindings": [
+        "key:Number2"
+      ],
+      "label": "2D",
+      "group": "nav",
+      "rebindable": false
+    },
+    "category_physics": {
+      "bindings": [
+        "key:Number3"
+      ],
+      "label": "Physics",
+      "group": "nav",
+      "rebindable": false
+    },
+    "category_animation": {
+      "bindings": [
+        "key:Number4"
+      ],
+      "label": "Animation",
+      "group": "nav",
+      "rebindable": false
+    },
+    "category_audio": {
+      "bindings": [
+        "key:Number5"
+      ],
+      "label": "Audio",
+      "group": "nav",
+      "rebindable": false
+    },
+    "category_ui": {
+      "bindings": [
+        "key:Number6"
+      ],
+      "label": "UI",
+      "group": "nav",
+      "rebindable": false
+    },
     "drop": {
       "bindings": [
         "mouse:Left",
@@ -175,12 +223,6 @@
     ],
     "matchWidthOrHeight": 1
   },
-  "autoloads": [
-    {
-      "name": "Nav",
-      "type": "DemoNavLayer"
-    }
-  ],
   "export": [
     {
       "name": "Windows",

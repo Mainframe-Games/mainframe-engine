@@ -89,8 +89,6 @@ public sealed class ProjectSettingsTests : IDisposable
         s.Saves.Thumbnails = true;
         s.Saves.ThumbnailWidth = 256;
         s.Saves.ThumbnailHeight = 144;
-        s.Autoloads.Add(new AutoloadSettings { Name = "Music", Scene = "Assets/Autoload/Music.mfscene" });
-        s.Autoloads.Add(new AutoloadSettings { Name = "Stats", Type = "GameStats", Enabled = false });
         var host = new PlayInstanceSettings { Label = "Host" };
         host.Arguments.AddRange(["--host", "--tile", "0:2"]);
         var joiner = new PlayInstanceSettings { Label = "Joiner", DelaySeconds = 2.5 };
@@ -120,7 +118,6 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equivalent(expected.Ui, actual.Ui, strict: true);
         Assert.Equivalent(expected.Loading, actual.Loading, strict: true);
         Assert.Equivalent(expected.Saves, actual.Saves, strict: true);
-        Assert.Equal(expected.Autoloads.Select(a => (a.Name, a.Scene, a.Type, a.Enabled)), actual.Autoloads.Select(a => (a.Name, a.Scene, a.Type, a.Enabled)));
         Assert.Equal(expected.PlayInstances.Select(p => (p.Label, string.Join(' ', p.Arguments), p.DelaySeconds)),
             actual.PlayInstances.Select(p => (p.Label, string.Join(' ', p.Arguments), p.DelaySeconds)));
         Assert.Equal(expected.Input.Actions.Select(a => (a.Name, a.Deadzone, a.Label, a.Group, a.Rebindable, string.Join(' ', a.Bindings))),
@@ -228,9 +225,6 @@ public sealed class ProjectSettingsTests : IDisposable
     [InlineData("""{ "format": 1, "input": { "jump": ["key:Space"] } }""", "input.jump must be an object")]
     [InlineData("""{ "format": 1, "rendering": { "shadows": "Ultra" } }""", "rendering.shadows 'Ultra' is not one of")]
     [InlineData("""{ "format": 1, "rendering": { "exposure": 0 } }""", "rendering.exposure is invalid")]
-    [InlineData("""{ "format": 1, "autoloads": [ { "name": "A", "scene": "s", "type": "T" } ] }""", "needs exactly one of")]
-    [InlineData("""{ "format": 1, "autoloads": [ { "name": "A", "type": "T" }, { "name": "A", "type": "U" } ] }""", "'A' is used by another autoload")]
-    [InlineData("""{ "format": 1, "autoloads": [ { "name": "a/b", "type": "T" } ] }""", "must be a node name")]
     [InlineData("""{ "format": 1, "assemblies": [1] }""", "assemblies must contain only strings")]
     [InlineData("""{ "format": 99 }""", "has project format 99; this engine reads up to 9")]
     [InlineData("""{ "format": 0 }""", "invalid project format 0")]
@@ -317,6 +311,26 @@ public sealed class ProjectSettingsTests : IDisposable
     }
 
     [Fact]
+    public void AutoloadsAreReportedByName()
+    {
+        var log = new MemoryLogSink(64);
+        Log.AddSink(log);
+        try
+        {
+            var s = Parse("""{ "format": 9, "name": "Old", "autoloads": [ { "name": "MusicOfOld", "scene": "Assets/Music.mfscene" }, { "name": "StatsOfOld", "type": "Stats" } ] }""");
+            Assert.DoesNotContain("autoloads", Text(s), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Log.RemoveSink(log);
+        }
+
+        var error = Assert.Single(log.Snapshot(), static it => it.Message.Contains("MusicOfOld, StatsOfOld", StringComparison.Ordinal));
+        Assert.Equal(Log.Level.Error, error.Level);
+        Assert.Contains("MF2014", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Format3ContentPathsMoveToTheAssetsFolder()
     {
         // ADR 0197: format 4 renamed the content folder; every "Content/…" value follows, a bare "Content" does not.
@@ -325,8 +339,7 @@ public sealed class ProjectSettingsTests : IDisposable
               "window": { "title": "Content/Title", "icon": "Content\\icon.png" },
               "audio": { "busLayout": "Content/Settings/AudioBusLayout.mfres" },
               "localization": { "directory": "Content/locale" },
-              "loading": { "screen": "Content/UI/loading.rml" },
-              "autoloads": [ { "name": "Music", "scene": "Content/Autoload/Music.mfscene" } ] }
+              "loading": { "screen": "Content/UI/loading.rml" } }
             """);
 
         Assert.Equal("Content", s.Name);
@@ -336,7 +349,6 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equal("Assets/Settings/AudioBusLayout.mfres", s.Audio.BusLayout);
         Assert.Equal("Assets/locale", s.Localization.LocaleDirectory);
         Assert.Equal("Assets/UI/loading.rml", s.Loading.Screen);
-        Assert.Equal("Assets/Autoload/Music.mfscene", s.Autoloads[0].Scene);
         Assert.Equal(ProjectSettingsFormat.Current, (int)JsonNode.Parse(Text(s))!["format"]!);
     }
 

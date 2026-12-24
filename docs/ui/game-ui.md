@@ -425,8 +425,7 @@ inside an RmlUi callback, so a language dropdown can switch the language it live
 
 ## Demo
 
-Every [Demo](../tools/demo.md) scene has a small RmlUi panel (`UiDocument` + `CreateDataModel`, two-way bindings to live scene
-state, translated into Spanish and the `qps` pseudo-locale), plus the autoloaded nav bar (category and scene tabs, FPS, language picker, the settings menu's gear). The
+Every [Demo](../tools/demo.md) scene has a small RmlUi panel (a [`UiPage`](ui-of-entities.md) with values bound both ways, translated into Spanish and the `qps` pseudo-locale), plus the nav bar (category and scene tabs, FPS, language picker, the settings menu's gear). The
 **UI** scene is the reference: the widget gallery, a data-bound form, and a live counter of UI hot reloads
 (`UiServer.HotReloaded`).
 
