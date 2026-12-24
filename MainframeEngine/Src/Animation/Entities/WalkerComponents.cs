@@ -63,6 +63,15 @@ public struct Walker(Entity skeleton) : IEntityReferences
     /// <summary>In kg: what a shove has to move (<see cref="Walkers.ApplyImpulse"/>).</summary>
     public float Mass = 70f;
 
+    /// <summary>
+    /// When its skeleton has a <see cref="Ragdoll"/>, a hit moves the bodies above the hips, and a shove that no step can catch knocks it down until it gets up
+    /// again. Off, it only staggers, and the ragdoll is a system's.
+    /// </summary>
+    public bool UsesRagdoll = true;
+
+    /// <summary>Seconds that the bodies above the hips move after a hit.</summary>
+    public float ReactionTime = 1f;
+
     /// <summary>With the <see cref="Ecs.Skeleton"/> on its own entity.</summary>
     public Walker()
         : this(default)
@@ -80,6 +89,15 @@ public struct Walker(Entity skeleton) : IEntityReferences
 
     /// <summary>A shove is more than its feet can hold, so they step after it.</summary>
     public bool IsStaggering { readonly get; internal set; }
+
+    /// <summary>It was knocked down, and is not on its feet yet.</summary>
+    public bool IsDown { readonly get; internal set; }
+
+    /// <summary>It is down, and getting up.</summary>
+    public bool IsGettingUp { readonly get; internal set; }
+
+    /// <summary>Its upper body is moved by a hit.</summary>
+    public bool IsReacting { readonly get; internal set; }
 
     /// <summary>How much work it is this frame, by how far the camera is.</summary>
     public LocomotionDetail Detail { readonly get; internal set; }
@@ -120,3 +138,12 @@ public readonly record struct WalkerArrived(Entity Entity);
 /// <summary>A <see cref="Walker"/> stopped before a step higher than its style takes. Told once, and again only after the way was clear.</summary>
 /// <param name="Entity">The entity with the walker.</param>
 public readonly record struct WalkerBlocked(Entity Entity);
+
+/// <summary>A <see cref="Walker"/> was knocked down: its <see cref="Ragdoll"/> falls, and it does not steer until it is up again.</summary>
+/// <param name="Entity">The entity with the walker.</param>
+public readonly record struct WalkerFell(Entity Entity);
+
+/// <summary>A <see cref="Walker"/> that fell stands on both feet again.</summary>
+/// <param name="Entity">The entity with the walker.</param>
+/// <param name="FromFaceDown">It lay on its face, not on its back.</param>
+public readonly record struct WalkerGotUp(Entity Entity, bool FromFaceDown);

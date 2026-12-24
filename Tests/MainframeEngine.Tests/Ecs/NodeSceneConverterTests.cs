@@ -343,6 +343,23 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Same(ann.Settings.Value, bob.Settings.Value); // shared
         Assert.Null(cat.Settings.Value); // the defaults
 
+        foreach (var name in new[] { "Ann", "Bob" })
+        {
+            var simulator = PhysicalBoneSimulator3D.Build(root.GetNode<Skeleton3D>($"{name}/Skeleton"));
+            simulator.Name = "Fall";
+            root.GetNode($"{name}/Skeleton").AddChild(simulator);
+        }
+
+        (root.GetNode<ProceduralLocomotion3D>("Ann/Legs").Simulator, root.GetNode<ProceduralLocomotion3D>("Ann/Legs").ReactionTime) = ("../Skeleton/Fall", 0.5f);
+        scene = NodeSceneConverter.Convert(root, out problems);
+        Assert.Empty(problems);
+        using var after = new World();
+        town = scene!.Spawn(after);
+        (ann, bob) = (after.Read<Walker>(town["Ann"]), after.Read<Walker>(town["Bob"]));
+        Assert.True(after.Has<Ragdoll>(ann.Skeleton) && after.Has<Ragdoll>(bob.Skeleton));
+        Assert.Equal((true, 0.5f), (ann.UsesRagdoll, ann.ReactionTime));
+        Assert.False(bob.UsesRagdoll); // the node knew nothing of it
+
         root.GetNode<ProceduralLocomotion3D>("Ann/Legs").Simulator = "../Skeleton/Ragdoll";
         root.GetNode<ProceduralLocomotion3D>("Bob/Legs").Skeleton = "../Bones";
         Assert.Null(NodeSceneConverter.Convert(root, out problems));

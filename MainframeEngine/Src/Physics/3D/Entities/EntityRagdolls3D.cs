@@ -24,6 +24,7 @@ internal sealed class EntityRagdolls3D
     private readonly List<Entity> _orphans = [];
     private readonly Action<Figure> _releaseFigure;
     private readonly Action<Part> _releasePart;
+    private readonly List<(Part Part, Vector3 Impulse, Vector3? Position)> _blows = []; // for the next step, when the bodies are free
     private bool _regroup;
 
     private sealed class Figure
@@ -50,6 +51,7 @@ internal sealed class EntityRagdolls3D
         internal int Bone;
         internal Part? Above;
         internal bool Simulated;
+        internal bool Held; // no longer simulated, which the next step makes true
         internal bool Placed; // its body stands at the bone already
         internal Transform3D Offset, Inverse;
         internal int Body; // its slot, from 1, once it has a body
@@ -283,6 +285,7 @@ internal sealed class EntityRagdolls3D
                 if (part.Simulated != simulated)
                 {
                     part.Simulated = simulated;
+                    part.Held = false;
                     figure.Blend.Forget(part.Bone); // what stands there now is where the clips are taken over from
                     if (chunk.Has<BodyVelocity3D>())
                     {
@@ -337,6 +340,14 @@ internal sealed class EntityRagdolls3D
                     Draw(figure, animated, part);
             }
         }
+
+        foreach (var (part, impulse, position) in _blows)
+        {
+            if (part is { Simulated: true, Body: > 0 })
+                _backend.AddImpulse(part.Body - 1, impulse, position);
+        }
+
+        _blows.Clear();
     }
 
     private void FindBody(Part part)
@@ -537,7 +548,7 @@ internal sealed class EntityRagdolls3D
     private static void Forget(Part part)
     {
         (part.Owner, part.Above) = (null, null);
-        part.Simulated = part.Placed = part.Driving = false;
+        part.Simulated = part.Held = part.Placed = part.Driving = false;
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -549,22 +560,139 @@ internal sealed class EntityRagdolls3D
     {
         using var scope = PoseMarker.Auto();
         foreach (var figure in _present)
+            Pose(figure);
+    }
+
+    private void Pose(Figure figure)
+    {
+        if (!figure.Moves || figure.Pose is not { } pose || pose.BonesVersion != figure.BonesVersion || !ReferenceEquals(_world.Skeletons.Find(figure.Entity), pose) ||
+            !EntityPlace.TryNext(_world, figure.Entity, out var place, out var cell))
+            return;
+        var toSkeleton = place.ToTransform3D().AffineInverse();
+        var any = false;
+        foreach (var part in figure.Parts)
         {
-            if (!figure.Moves || figure.Pose is not { } pose || pose.BonesVersion != figure.BonesVersion || !ReferenceEquals(_world.Skeletons.Find(figure.Entity), pose) ||
-                !EntityPlace.TryNext(_world, figure.Entity, out var place, out var cell))
+            if (!part.Simulated || part.Held || part.Body == 0 || !EntityPlace.TryNext(_world, part.Entity, out var at, out var bodyCell))
                 continue;
-            var toSkeleton = place.ToTransform3D().AffineInverse();
+            any = true;
+            var body = at.ToTransform3D();
+            body.Origin += bodyCell.RelativeTo(cell);
+            figure.Blend.Place(part.Bone, toSkeleton * body * part.Inverse);
+        }
+
+        if (!any)
+            return;
+        figure.Blend.Write(pose, Math.Clamp(figure.Settings.Influence, 0f, 1f));
+        pose.Changed();
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // For a walker
+    // ------------------------------------------------------------------------------------------------------------
+
+    /// <summary>The bodies of a skeleton for its <see cref="Walker"/>: <paramref name="known"/> while they are the same, null without any, or before the first step.</summary>
+    public WalkerRagdoll? For(Entity skeleton, HumanoidRig rig, WalkerRagdoll? known)
+    {
+        if (!_world.TryGet<Ragdoll>(skeleton, out var ragdoll) || !_figures.IsOf(ragdoll.Slot, skeleton) || _figures[ragdoll.Slot] is not { Pose: { } pose, Parts.Count: > 0 } figure)
+            return null;
+        return known is Fall fall && fall.IsOf(figure) ? known : new Fall(this, figure, WalkerCore.UpperBodyOf(rig, pose));
+    }
+
+    // What the walker decides is written into the components, and counts from the next step on.
+    private sealed class Fall(EntityRagdolls3D owner, Figure figure, bool[] upper) : WalkerRagdoll
+    {
+        private readonly Entity _entity = figure.Entity;
+        private readonly SkeletonPose? _pose = figure.Pose;
+
+        private bool IsThere => IsOf(figure) && owner._world.Has<Ragdoll>(_entity);
+
+        public bool IsOf(Figure other) => ReferenceEquals(other, figure) && figure.Entity == _entity && ReferenceEquals(figure.Pose, _pose) && _pose is not null;
+
+        public override int Count => IsThere ? figure.Parts.Count : 0;
+
+        public override bool HasUpperBody
+        {
+            get
+            {
+                for (var body = Count - 1; body >= 0; body--)
+                {
+                    if (upper[figure.Parts[body].Bone])
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        public override float DriveStrength
+        {
+            get => IsThere ? owner._world.Read<Ragdoll>(_entity).DriveStrength : 0f;
+            set
+            {
+                if (IsThere && owner._world.Read<Ragdoll>(_entity).DriveStrength != value)
+                    owner._world.Get<Ragdoll>(_entity).DriveStrength = value;
+            }
+        }
+
+        public override float HoldStrength
+        {
+            get => IsThere ? owner._world.Read<Ragdoll>(_entity).HoldStrength : 0f;
+            set
+            {
+                if (IsThere && owner._world.Read<Ragdoll>(_entity).HoldStrength != value)
+                    owner._world.Get<Ragdoll>(_entity).HoldStrength = value;
+            }
+        }
+
+        public override void Simulate(bool upperBodyOnly)
+        {
+            if (!IsThere)
+                return;
+            if (!upperBodyOnly)
+                owner._world.Get<Ragdoll>(_entity).Simulated = true;
             foreach (var part in figure.Parts)
             {
-                if (!part.Simulated || part.Body == 0 || !EntityPlace.TryNext(_world, part.Entity, out var at, out var bodyCell))
+                if (upperBodyOnly && !upper[part.Bone])
                     continue;
-                var body = at.ToTransform3D();
-                body.Origin += bodyCell.RelativeTo(cell);
-                figure.Blend.Place(part.Bone, toSkeleton * body * part.Inverse);
+                part.Held = false;
+                if (upperBodyOnly && owner._world.Has<RagdollBone>(part.Entity))
+                    owner._world.Get<RagdollBone>(part.Entity).Simulated = true;
             }
-
-            figure.Blend.Write(pose, Math.Clamp(figure.Settings.Influence, 0f, 1f));
-            pose.Changed();
         }
+
+        public override void Stop()
+        {
+            if (!IsThere)
+                return;
+            owner._world.Get<Ragdoll>(_entity).Simulated = false;
+            foreach (var part in figure.Parts)
+            {
+                part.Held = true;
+                if (owner._world.TryGet<RagdollBone>(part.Entity, out var bone) && bone.Simulated)
+                    owner._world.Get<RagdollBone>(part.Entity).Simulated = false;
+            }
+        }
+
+        public override bool IsSimulated(int body) => owner._world.Read<Ragdoll>(_entity).Simulated ||
+                                                      (owner._world.TryGet<RagdollBone>(figure.Parts[body].Entity, out var bone) && bone.Simulated);
+
+        public override float MassOf(int body) => owner._world.TryGet<Body3D>(figure.Parts[body].Entity, out var set) ? set.Mass : 0f;
+
+        public override Transform3D PlaceOf(int body) =>
+            EntityPlace.TryPlace(owner._world, figure.Parts[body].Entity, owner._space.World3D.OriginCell, out var place) ? place : Transform3D.Identity;
+
+        public override Vector3 VelocityOf(int body)
+        {
+            if (figure.Parts[body].Body is not (> 0 and var slot))
+                return Vector3.Zero;
+            owner._backend.Read(slot - 1, out _, out _, out var linear, out _);
+            return linear;
+        }
+
+        public override void AddVelocity(int body, Vector3 change) => owner._blows.Add((figure.Parts[body], change * MassOf(body), null));
+
+        public override void ApplyImpulse(int body, Vector3 impulse, Vector3 position) => owner._blows.Add((figure.Parts[body], impulse, position));
+
+        public override void Show() => owner.Pose(figure);
     }
 }
