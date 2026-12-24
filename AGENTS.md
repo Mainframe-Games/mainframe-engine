@@ -32,6 +32,7 @@ just export [args]    # mf-export: a game's export presets from project.mfproj (
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
 just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`; `mfe upgrade [--check]`: old files and legacy names brought current, the MF2xxx list; `mfe scene upgrade [--check]`: scenes of nodes to scenes of entities)
+just mfe run --project Examples/Demo  # build a game, run it, and say whether it worked: errors, checks, frame times, screenshots (docs/tools/run-reports.md)
 just upgrade-sample   # Examples/UpgradeSample/v1: its `mfe upgrade baseline` recorded and reproduced (CI job "template (demo)"; docs/upgrade/2.0/sameness.md)
 just l10n-engine      # the engine's own strings (settings menu, input names) → Assets/UI/settings/settings.pot
 just tidy [branch]    # remove local worktrees and branches whose PR has merged (build/tidy.sh; --dry-run lists; test: build/tidy-test.sh)
@@ -318,7 +319,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `docs/networking/replication-of-entities.md`: slots shared by all peers, change ticks, `IReplicationCodec<T>` from `ReplicatedComponentGenerator.cs`)
 - `MainframeEngine/Src/Steamworks/` — Steam API wrappers over Facepunch.Steamworks via the `MainframeEngine.Steamworks` shim
   (`SteamworksLoader` loads this OS's shim build; see `docs/networking/steamworks.md`)
-- `MainframeEngine/Src/Debugging/` — `Log` + `ILogSink` sinks (console, rotating file, memory ring); `DevOverlay/` — the F12 developer
+- `MainframeEngine/Src/Debugging/` — `Log` + `ILogSink` sinks (console, rotating file, JSON Lines, memory ring); `Runs/` — run reports (#420, ADR 0430, `docs/tools/run-reports.md`: `RunSession` behind `--report`, `--fail-on`, `--timeout`, `--budget`; `RunReport.Check`/`Value` for games); `DevOverlay/` — the F12 developer
   overlay (RmlUi panels; games add panels with `DevOverlay.AddPanel`; see `docs/tools/dev-overlay.md`)
 - `MainframeEngine/Src/Debugging/Profiling/` — the G10 frame profiler: static `Profiler` (consumers via `Acquire`/`Release`;
   `ProfilerMarker`/`ProfilerScope`/`ProfilerCounter`, 0 B recording; other threads record once `SetThreadName`d), history ring

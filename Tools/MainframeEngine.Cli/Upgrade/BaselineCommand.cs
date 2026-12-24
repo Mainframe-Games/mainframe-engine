@@ -172,7 +172,7 @@ internal static class BaselineCommand
         }
     }
 
-    private static string FindDesktop(string root)
+    internal static string FindDesktop(string root)
     {
         var found = Directory.GetFiles(root, "*.Desktop.csproj", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2 });
         return found.Length == 1

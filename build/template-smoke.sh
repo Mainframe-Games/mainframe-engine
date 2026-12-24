@@ -474,7 +474,15 @@ if [ "${NATIVE_AOT:-0}" = "1" ]; then
     exit 1
   fi
 fi
-MAINFRAME_USER_DATA="$work/userdata-exported" "$exe" --headless --max-frames "$frames"
+# The run report is source-generated JSON: this is its check under NativeAOT (docs/tools/run-reports.md).
+MAINFRAME_USER_DATA="$work/userdata-exported" "$exe" --headless --max-frames "$frames" --fail-on error \
+  --report "$work/run-report.json" --log-json "$work/run-log.jsonl"
+if ! grep -q '"reason": "maxFrames"' "$work/run-report.json" || ! grep -q '"p95":' "$work/run-report.json" ||
+   ! grep -q '"level":"Info"' "$work/run-log.jsonl"; then
+  echo "template-smoke: the exported game's run report or JSON log is wrong:" >&2
+  cat "$work/run-report.json" >&2
+  exit 1
+fi
 exported_log="$work/userdata-exported/SmokeGame/logs/SmokeGame.log"
 if [ ! -s "$exported_log" ] || grep -E '\[(ERROR|FATAL)\]' "$exported_log"; then
   echo "template-smoke: the exported game logged errors or no log ($exported_log)" >&2

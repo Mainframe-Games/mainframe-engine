@@ -65,6 +65,7 @@ public sealed class HeadlessHost : IDisposable
 
         Session = new GameSession(Tree, settings, options);
         Session.QuitRequested += Quit;
+        RunSession.Current?.Attach(Tree, settings.Name, null);
         try
         {
             _inputRun = InputRun.For(options, settings, Tree); // --seed, --replay-input (no devices to record headless)
@@ -189,6 +190,12 @@ public sealed class HeadlessHost : IDisposable
         }
 
         Session.Update(time);
+        if (RunSession.Current?.Update(Tree.IsLoading) is { } ended)
+        {
+            Quit(ended); // --fail-on, --timeout
+            return;
+        }
+
         if (!Tree.IsLoading)
             _inputRun?.Update(); // before the tick: the replay's events for the step about to run
         Tree.Root.SetSize(_size); // recomputes the content scale once the session has applied the project's stretch
@@ -238,6 +245,7 @@ public sealed class HeadlessHost : IDisposable
             return;
         _disposed = true;
         _profileTrace?.Exit();
+        RunSession.Current?.Collect(); // while the tree lives
         _inputRun?.Dispose();
         Profiler.Release(_profilerToken);
         Session.Shutdown(_exitCode);
