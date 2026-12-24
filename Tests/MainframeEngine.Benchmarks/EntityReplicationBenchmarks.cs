@@ -6,7 +6,7 @@ using MainframeEngine.Networking;
 
 namespace MainframeEngine.Benchmarks;
 
-/// <summary>What a <see cref="BenchNetBox"/> has beside its place.</summary>
+/// <summary>What a networked entity has beside its place.</summary>
 [Replicated]
 public struct BenchNetScore
 {
@@ -15,7 +15,7 @@ public struct BenchNetScore
 }
 
 /// <summary>
-/// <see cref="ReplicationBenchmarks"/> with entities (#378): the same place, rotation and number for each, ten times as many of them. The goal is that one costs
+/// Replication (#378) with everything changed: a place, a rotation and a number for each entity. The goal was that one costs
 /// no more than a node did at a thousand. The last two are what most of a large world does.
 /// </summary>
 [MemoryDiagnoser]
@@ -140,7 +140,7 @@ public class EntityReplicationBenchmarks : IDisposable
     public int EncodeNothing()
     {
         _writer.Reset();
-        _server.Replication.WriteSnapshot(_writer, _upToDate, _tick, budget: 0, mustWrite: true, out _);
+        _server.Replication.WriteSnapshot(_writer, _upToDate, _tick, budget: 0, out _);
         return _writer.Length;
     }
 }

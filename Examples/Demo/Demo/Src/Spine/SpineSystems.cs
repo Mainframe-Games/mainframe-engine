@@ -93,7 +93,7 @@ public static partial class SpineSystems
             return;
         model.Scale = now.Mode2D ? Scale2D : Scale3D;
         model.Billboard = now.Mode2D ? BillboardMode.Disabled : now.Billboard; // it would turn him back over
-        model.ShadowAlphaThreshold = now.Shaped ? SpineNode.DefaultShadowAlphaThreshold : 0f;
+        model.ShadowAlphaThreshold = now.Shaped ? SpineModel.DefaultShadowAlphaThreshold : 0f;
     }
 
     [System, After(typeof(SpineSystems), nameof(Read))]

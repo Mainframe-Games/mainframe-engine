@@ -3,8 +3,8 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// What the <see cref="SpineRenderer"/>s of one Spine export have in common on the GPU: the atlas pages and the pipeline that draws with them. A <see cref="SpineNode"/> has
-/// one of its own, the <see cref="Ecs.SpineFigure"/>s of a folder share one. Without Vulkan it is empty.
+/// What the <see cref="SpineRenderer"/>s of one Spine export have in common on the GPU: the atlas pages and the pipeline that draws with them. The
+/// <see cref="Ecs.SpineFigure"/>s of a folder share one. Without Vulkan it is empty.
 /// </summary>
 internal sealed class SpineAtlasTextures : IDisposable
 {

@@ -35,8 +35,8 @@ public sealed class ReplicatedComponentGenerator : IIncrementalGenerator
     {
         var components = context.SyntaxProvider.ForAttributeWithMetadataName(
                 TypeModelBuilder.ReplicatedAttribute,
-                static (node, _) => node is TypeDeclarationSyntax || node.FirstAncestorOrSelf<TypeDeclarationSyntax>() is StructDeclarationSyntax or RecordDeclarationSyntax,
-                static (ctx, _) => (ctx.TargetSymbol as INamedTypeSymbol ?? ctx.TargetSymbol.ContainingType) is { TypeKind: TypeKind.Struct } type ? Model(type) : null)
+                static (_, _) => true,
+                static (ctx, _) => (ctx.TargetSymbol as INamedTypeSymbol ?? ctx.TargetSymbol.ContainingType) is { } type ? Model(type) : null)
             .Where(static model => model is not null);
         var assemblyName = context.CompilationProvider.Select(static (compilation, _) => compilation.AssemblyName ?? "Assembly");
         context.RegisterSourceOutput(components.Collect().Combine(assemblyName), static (spc, input) => Emit(spc, input.Left!, input.Right));
@@ -52,7 +52,9 @@ public sealed class ReplicatedComponentGenerator : IIncrementalGenerator
 
         void Refuse(string why) => diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidReplicated.Id, location, type.Name, why));
 
-        if (!type.IsUnmanagedType || type.IsRefLikeType || type.IsReadOnly)
+        if (type.TypeKind != TypeKind.Struct)
+            Refuse("is not a component: only fields of components are replicated (docs/networking/replication-of-entities.md)");
+        else if (!type.IsUnmanagedType || type.IsRefLikeType || type.IsReadOnly)
             Refuse("must be an unmanaged struct that is not readonly to be a replicated component");
         else if (TypeModelBuilder.IsGenericOrInGeneric(type) || !TypeModelBuilder.IsAccessibleFromAssembly(type))
             Refuse("must be public or internal and not generic, so that the generated code can use it");
@@ -70,7 +72,7 @@ public sealed class ReplicatedComponentGenerator : IIncrementalGenerator
             }
             else if (whole is not null && member is IFieldSymbol { IsStatic: false, IsReadOnly: false, IsImplicitlyDeclared: false, DeclaredAccessibility: Accessibility.Public } field)
             {
-                if (TypeModelBuilder.NetValue(field.Name, field.Type, requireEquatable: true, out var error) is { } value)
+                if (TypeModelBuilder.NetValue(field.Name, field.Type, out var error) is { } value)
                     fields.Add(new ReplicatedModel(value, interpolateAll && TypeModelBuilder.IsInterpolatable(field.Type)));
                 else
                     diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidReplicated.Id, LocationInfo.From(field.Locations.FirstOrDefault()) ?? location, field.Name, error ?? ""));
@@ -145,9 +147,9 @@ public sealed class ReplicatedComponentGenerator : IIncrementalGenerator
         Method($"ulong Differences(in {type} a, in {type} b)", first: "var mask = 0UL;", last: "return mask;",
             each: static (field, member, bit) => $"if (!global::System.Collections.Generic.EqualityComparer<{field.Value.Type}>.Default.Equals(a.{member}, b.{member})) mask |= {bit};");
         Method($"void Write({Net}.NetBufferWriter writer, in {type} value, ulong mask)",
-            each: static (field, member, bit) => $"if ((mask & {bit}) != 0) {{ var v = value.{member}; {ReplicationEmitter.WriteStatement(field.Value, "v", "writer")} }}");
+            each: static (field, member, bit) => $"if ((mask & {bit}) != 0) {{ var v = value.{member}; {NetCodecEmitter.WriteStatement(field.Value, "v", "writer")} }}");
         Method($"void Read({Net}.NetBufferReader reader, ref {type} value, ulong mask)",
-            each: static (field, member, bit) => $"if ((mask & {bit}) != 0) {{ {ReplicationEmitter.ReadStatement(field.Value, "v", "reader")} value.{member} = v; }}");
+            each: static (field, member, bit) => $"if ((mask & {bit}) != 0) {{ {NetCodecEmitter.ReadStatement(field.Value, "v", "reader")} value.{member} = v; }}");
         Method($"void Copy(in {type} source, ref {type} target, ulong mask)",
             each: static (_, member, bit) => $"if ((mask & {bit}) != 0) target.{member} = source.{member};");
         Method($"void Blend(in {type} first, in {type} second, float t, ref {type} target)",

@@ -101,12 +101,6 @@ content](../export/game-export.md#packed-content)).
 registration (`NodeTypeInfo.AnimationMethods`, `FindAnimationMethod`), which `MethodTrack` keys call with arguments
 parsed once from JSON ([Animation and skinning](../animation/animation.md#animationplayer)). No reflection.
 
-**Extension point.** Models (`TypeModel` in [Models.cs](../../MainframeEngine.Generators/Models.cs)) carry
-one collection per member feature; `TypeModelBuilder` fills them and each feature has its own emitter. M5 added
-`Replicated` and `Rpcs` (from the same member walk) and `ReplicationEmitter`, which writes a second file,
-`MainframeEngine.Replication.g.cs`, only for assemblies with networked members, without touching registration
-(diagnostics MFG007–MFG009; see [Networking: replication](../networking/networking.md#replication)).
-
 ### `TypeRegistry` and `NodeTypeInfo`
 
 - `TypeRegistry.Get(name | Type)`, `GetNearest(Type)` (nearest registered base), `All`, `CreateNode(name)`,

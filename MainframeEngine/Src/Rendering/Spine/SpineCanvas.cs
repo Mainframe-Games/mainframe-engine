@@ -4,7 +4,7 @@ using Spine;
 namespace MainframeEngine;
 
 /// <summary>
-/// Writes a skeleton as triangles for the 2D canvas, whose Y goes down: what a <see cref="SpineSprite"/> and a <see cref="Ecs.SpineFigure"/> on the canvas are drawn from.
+/// Writes a skeleton as triangles for the 2D canvas, whose Y goes down: what a <see cref="Ecs.SpineFigure"/> on the canvas is drawn from.
 /// Every slot is blended as usual; Spine's other modes are not supported.
 /// </summary>
 internal sealed class SpineCanvas : ISpineGeometrySink

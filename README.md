@@ -209,7 +209,7 @@ The short version. Each row links to the doc that describes that part as it is i
 | [Navigation](docs/navigation/navigation.md) | Grids and navigation meshes in 2D and 3D, agents and avoidance, [paths](docs/navigation/paths.md) and moving platforms |
 | [Input & cameras](docs/input/cameras-and-input.md) | Named actions for keyboard, mouse and gamepad, with player rebinding |
 | [Saves & settings](docs/engine/project-and-gamehost.md#save-games) | Crash-safe save slots with migrations and a drop-in settings menu |
-| [Multiplayer](docs/networking/networking.md) | Generated replication and RPCs over ENet or Steam |
+| [Multiplayer](docs/networking/networking.md) | Generated replication and messages over ENet or Steam |
 | [Localization](docs/localization/localization.md) | gettext catalogs with plurals and runtime locale switching |
 | [Steamworks](docs/networking/steamworks.md) | Lobbies, invites, achievements, rich presence and the overlay |
 
@@ -250,7 +250,7 @@ The short version. Each row links to the doc that describes that part as it is i
 | Physics | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7 (3D) · [Box2D.NET](https://github.com/ikpil/Box2D.NET) 3.1 (2D) | Behind `PhysicsServer3D` / `PhysicsServer2D` |
 | Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding |
 | Networking | [ENet-CSharp](https://github.com/nxrighthere/ENet-CSharp) 2.4 | ENet natives built in-house |
-| Code generation | Roslyn source generator | Node/resource registration, replication and RPCs: no reflection |
+| Code generation | Roslyn source generator | Node/resource registration, replication: no reflection |
 | Localization | [GetText.NET](https://github.com/perpetualKid/GetText.NET) 10.0 + `mf-l10n` | `.po` → `.mo` compiled at build time |
 | Models & images | [Assimp](https://github.com/assimp/assimp) via Silk.NET · [StbImageSharp](https://github.com/StbSharp/StbImageSharp) 2.30 | glTF, FBX and OBJ models; PNG and JPEG textures |
 | Skeletal animation | [Spine](https://esotericsoftware.com/) C# runtime | Vendored submodule ([licence](#license)) |

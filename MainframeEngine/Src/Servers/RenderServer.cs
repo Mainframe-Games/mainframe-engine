@@ -735,16 +735,13 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             meshes.Prepare(draws, world, camera, collectCasters: true); // no-op when PrepareFrame ran
         }
 
-        // Visuals drawn one by one (Spine) have no bounds: they cast into every pass, posed for the view that collected
-        // the casters (a billboarded SpineNode casts from the quad that view sees, ADR 0204).
+        // Visuals drawn one by one have no bounds: they cast into every pass. Spine figures are posed for the view that collected
+        // the casters (a billboarded one casts from the quad that view sees, ADR 0204).
         var unbounded = false;
         foreach (var visual in world.VisualList)
         {
             if (!visual.IsBatched && visual.CastShadows && visual.IsVisibleInTree())
-            {
-                visual.PrepareShadowCasting(camera);
                 unbounded = true;
-            }
         }
 
         var figures = world.SpineFigures is { HasCasters: true } any ? any : null;

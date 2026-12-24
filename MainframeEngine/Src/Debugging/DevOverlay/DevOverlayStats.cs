@@ -407,7 +407,7 @@ internal sealed class NetworkPanelStats(DevOverlaySources sources)
     public bool Active;
     public string Mode = "";
     public long Tick;
-    public int Nodes, Entities, Clients;
+    public int Entities, Clients;
     public float OutBps, InBps;
 
     public void Refresh()
@@ -418,7 +418,7 @@ internal sealed class NetworkPanelStats(DevOverlaySources sources)
             return;
         Mode = api!.IsServer ? "server" : "client";
         var stats = api.Stats;
-        (Tick, Nodes, Entities, Clients) = (api.Tick, stats.NetworkedNodes, stats.NetworkedEntities, api.IsServer ? api.ConnectedPeers.Length : 0);
+        (Tick, Entities, Clients) = (api.Tick, stats.NetworkedEntities, api.IsServer ? api.ConnectedPeers.Length : 0);
         (OutBps, InBps) = ((float)stats.SendBytesPerSecond, (float)stats.ReceiveBytesPerSecond);
     }
 }

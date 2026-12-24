@@ -1,13 +1,12 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using MainframeEngine.Tests.Nodes;
 
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>The physical sky's night terms (night glow, stars, moon disc) in <c>SkyParams</c>.</summary>
 public sealed class SkyNightParamsTests
 {
-    private static SkyPhysical Physical() => new(new SpineNodeTests.HeadlessRenderer());
+    private static SkyPhysical Physical() => new(new HeadlessRenderer());
 
     [Fact]
     public void SkyParamsIs128Bytes() => Assert.Equal(128, Unsafe.SizeOf<SkyEnvironment.SkyParams>());

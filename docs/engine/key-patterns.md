@@ -47,7 +47,7 @@ override (frees the scene tree, disposes servers, then renderer, input; keeps th
 ## Nodes, servers and scenes
 
 There is no `Node.Initialize`: nodes reach engine servers through `Tree.Servers` (`RenderServer` is
-registered in `base.OnLoad()`). Visual nodes (`VisualInstance3D`: `MeshInstance3D`, `Sprite3D`, `SpineNode`, `Grid3D`)
+registered in `base.OnLoad()`). Visual nodes (`VisualInstance3D`: `MeshInstance3D`, `Sprite3D`, `Grid3D`)
 create their GPU objects through the render server when they enter the tree and release them when freed;
 lights (`DirectionalLight3D`, `OmniLight3D`, `SpotLight3D`), cameras (`Camera3D`) and the sky
 (`WorldEnvironment` + `Sky`) are nodes too. Node constructors must stay cheap and side-effect free (the
@@ -132,13 +132,11 @@ RmlUi debugger; Debug builds hot-reload `.rml`/`.rcss` from the project's `Asset
 
 `ShadowSystem` (M4): cascades for the first shadowed directional light, one atlas for spot and other directional lights, one cube array for point lights (one resolution, ADR 0285); per-light `CastsShadows`/`ShadowResolution` on the light nodes. `RenderShadows(lights, camera, casterBounds, state, cull, draw)` plans the passes on the CPU (`ShadowPlanner`), calls `cull` for every pass (return false to skip it), then `draw` per rendered pass; the render server does this for the tree. Call it at most once per frame; each sub-pass gets its own light matrix from a per-frame-slot dynamic-offset ring. Use static lambdas with explicit state (no closure allocations). Tree-less code can use the `draw2D`/`drawPoint` overloads (no culling).
 
-## SpineNode
+## Spine
 
-Use `SpineNode` (not `SpineRenderer` directly): set `Folder` (and optionally `Animation`) and add it to the
-tree — it advances in `OnProcess` and the render server draws it and its shadows. Tree-less code uses
-`new SpineNode(renderer, folder)` + `Advance(gameTime)` + `Draw(camera, lights)`. `SpineScale` applies
-immediately; `SetAnimation` replaces track 0 (`QueueAnimation` appends). Shadows are alpha-tested against the atlas
-(`ShadowAlphaThreshold`, default 0.5, 0 = quads) and `Billboard` faces the camera on the CPU, shadows included (ADR 0204).
+An entity with a `SpineFigure` and a `LocalTransform` (lit, with a shadow) or a `LocalTransform2D` (on the canvas) shows a Spine
+skeleton; figures share a `SpineModel` with the folder of the export and its scale. Write `Clip` to play another animation. Bones,
+tracks and mixes are in the resource `SpineFigures`. See [Spine](../2d/spine.md).
 
 ## Localization
 

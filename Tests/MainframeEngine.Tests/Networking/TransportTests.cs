@@ -182,48 +182,6 @@ public sealed class TransportTests
         client.Dispose();
     }
 
-    [Theory]
-    [InlineData(0.3, 0.0, 0.0, 1)]
-    [InlineData(0.2, 0.03, 0.06, 2)]
-    [InlineData(0.1, 0.02, 0.05, 3)]
-    public void ReplicationConvergesOverABadNetwork(double loss, double latency, double jitter, int seed)
-    {
-        var conditions = new NetworkConditions { Loss = loss, Latency = latency, Jitter = jitter, Duplication = 0.1 };
-        using var net = new NetHarness(conditions, seed);
-        var a = net.Join();
-        var boxes = new List<NetBox>();
-        for (var i = 0; i < 20; i++)
-            boxes.Add(net.Server.Spawn<NetBox>(NetHarness.BoxScene));
-        var b = net.Join(); // joins mid-way
-
-        var random = new Random(seed);
-        for (var frame = 0; frame < 300; frame++)
-        {
-            var box = boxes[random.Next(boxes.Count)];
-            box.Score = random.Next(1000);
-            box.NetPosition += new Vector3(0.01f, 0, 0);
-            if (frame == 150)
-                boxes[0].QueueFree(); // reliable despawn under loss
-            net.Step();
-        }
-
-        net.Step(120); // settle: changes stop, snapshots keep repeating until acknowledged
-        foreach (var client in new[] { a, b })
-        {
-            Assert.Null(client.Api.FindNode(boxes[0].NetworkId));
-            foreach (var box in boxes.Skip(1))
-            {
-                var copy = client.Find<NetBox>(box.NetworkId);
-                Assert.NotNull(copy);
-                Assert.Equal(box.Score, copy.Score);
-                Assert.Equal(box.Position, copy.Position);
-            }
-        }
-
-        if (loss > 0 || jitter > 0)
-            Assert.True(a.Api.Stats.SnapshotsDiscarded + ((SimulatedTransport)net.Server.Bus!.Transport).Dropped > 0);
-    }
-
     [Fact]
     public void AMultiServerTransportListensOnSeveralTransportsAtOnce()
     {
