@@ -136,8 +136,8 @@ static void Arrive(in PathFollower3D follower, ref Train train) =>
 
 - The curve is relative to the entity's `Parent`, or to the world without one.
 - `PathFollower3D` has the node's properties and defaults. What the node signals is `Event`, the outcome of the last step.
-- The systems run in `Schedule.Update`. For followers on the fixed tick, leave them out and call `PathFollowers.Advance` from a system in
-  `FixedUpdate`.
+- They move once a frame, in `Schedule.Update`. With `FixedStep` they move in `FixedUpdate`, before physics steps, which is for moving platforms: a kinematic
+  `Body3D` with a follower carries the characters on it.
 - A curve with a handle stays in memory until `ResourceHandle.Release(curve)`; followers of a released curve stand still.
 
 ## Uses

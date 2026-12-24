@@ -79,6 +79,29 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void ADayKeepsItsLightsAndTheAmbientLightOfTheEnvironment()
+    {
+        var root = new Node3D { Name = "Island" };
+        var cycle = new DayNightCycle { Name = "Cycle", TimeOfDay = 18f, DayLengthSeconds = 60f };
+        cycle.Sun.ShadowResolution = 512;
+        root.AddChild(cycle);
+        root.AddChild(new ReflectionProbe3D { Name = "Probe", UpdateMode = ReflectionProbeUpdateMode.SunStep });
+        root.AddChild(new AudioListener3D { Name = "Ears", Current = true, Position = new Vector3(1, 2, 3) });
+        root.AddChild(new WorldEnvironment { Name = "Environment", AmbientEnergy = 0.7f, Sky = new Sky { Mode = SkyEnvironmentType.Physical } });
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var island = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+        var day = world.Read<DayCycle>(island["Cycle"]);
+        Assert.Equal((18f, 60f, 0.7f, 0L), (day.TimeOfDay, day.DayLengthSeconds, day.DayAmbient, day.SunSteps));
+        Assert.Equal(512, world.Read<DirectionalLightSource>(day.Sun).Shadow.Resolution);
+        Assert.True(world.Read<ReflectionProbe>(island["Probe"]).FollowsSun);
+        Assert.True(world.Read<AudioListener>(island["Ears"]).Enabled);
+        Assert.Equal(new Vector3(1, 2, 3), world.Read<LocalTransform>(island["Ears"]).Translation);
+    }
+
+    [Fact]
     public void JointsKeepTheirBodiesWhereverTheyAreInTheScene()
     {
         var root = new Node3D { Name = "Bridge" };

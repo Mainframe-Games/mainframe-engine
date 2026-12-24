@@ -39,6 +39,9 @@ public struct PathFollower3D(ResourceHandle<Curve3D> curve, float speed)
     /// <summary>Rolls with the curve's tilt in <see cref="PathRotationMode.XYZ"/> and <see cref="PathRotationMode.Oriented"/>.</summary>
     public bool Tilt = true;
 
+    /// <summary>Moves on the fixed tick, before physics steps, instead of once a frame: for bodies.</summary>
+    public bool FixedStep;
+
     /// <summary>No path yet.</summary>
     public PathFollower3D()
         : this(default(ResourceHandle<Curve3D>), 0f)
@@ -82,6 +85,9 @@ public struct PathFollower2D(ResourceHandle<Curve2D> curve, float speed)
     /// <summary>Smooth between the baked points instead of straight.</summary>
     public bool Cubic = true;
 
+    /// <summary>Moves on the fixed tick, before physics steps, instead of once a frame: for bodies.</summary>
+    public bool FixedStep;
+
     /// <summary>No path yet.</summary>
     public PathFollower2D()
         : this(default(ResourceHandle<Curve2D>), 0f)
@@ -96,18 +102,38 @@ public struct PathFollower2D(ResourceHandle<Curve2D> curve, float speed)
 }
 
 /// <summary>
-/// The systems that move <see cref="PathFollower3D"/>s and <see cref="PathFollower2D"/>s in <see cref="Schedule.Update"/>. Add them with
-/// <c>PathFollowers.AddSystems(tree.Schedules)</c>. A game that needs followers on the fixed tick calls <c>Advance</c> from a system of its own instead.
+/// The systems that move <see cref="PathFollower3D"/>s and <see cref="PathFollower2D"/>s once a frame, or on the fixed tick those that say so. Add them with
+/// <c>PathFollowers.AddSystems(tree.Schedules)</c>.
 /// </summary>
 public static partial class PathFollowers
 {
     [System(Schedule.Update)]
-    private static void Follow3D(ref LocalTransform transform, ref PathFollower3D follower, Res<ScheduleTime> time) =>
-        Advance(ref transform, ref follower, time.Value.Delta);
+    private static void Follow3D(ref LocalTransform transform, ref PathFollower3D follower, Res<ScheduleTime> time)
+    {
+        if (!follower.FixedStep)
+            Advance(ref transform, ref follower, time.Value.Delta);
+    }
 
     [System(Schedule.Update)]
-    private static void Follow2D(ref LocalTransform2D transform, ref PathFollower2D follower, Res<ScheduleTime> time) =>
-        Advance(ref transform, ref follower, time.Value.Delta);
+    private static void Follow2D(ref LocalTransform2D transform, ref PathFollower2D follower, Res<ScheduleTime> time)
+    {
+        if (!follower.FixedStep)
+            Advance(ref transform, ref follower, time.Value.Delta);
+    }
+
+    [System(Schedule.FixedUpdate)]
+    private static void FollowFixed3D(ref LocalTransform transform, ref PathFollower3D follower, Res<ScheduleTime> time)
+    {
+        if (follower.FixedStep)
+            Advance(ref transform, ref follower, time.Value.Delta);
+    }
+
+    [System(Schedule.FixedUpdate)]
+    private static void FollowFixed2D(ref LocalTransform2D transform, ref PathFollower2D follower, Res<ScheduleTime> time)
+    {
+        if (follower.FixedStep)
+            Advance(ref transform, ref follower, time.Value.Delta);
+    }
 
     /// <summary>Moves a follower on by <paramref name="delta"/> seconds and places it. One without a curve, or on one without length, stays where it is.</summary>
     /// <param name="transform">The entity's transform.</param>

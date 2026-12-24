@@ -128,7 +128,11 @@ public static class NodeSceneConverter
                 .. s_light, "ShadowCascades", "ShadowSplitLambda", "ShadowMaxDistance", "ShadowCascadeBlend", "ShadowCacheMode", "ShadowCoarseCascades", "LightAngularDistance",
                 "ContactShadows", "ContactShadowLength", "FarShadowEnabled", "FarShadowDistance",
             ]);
-        Add<ReflectionProbe3D>(static (to, node) => to.Shown(ReflectionProbe.From(node)), "Extents", "BoxProjection", "BlendDistance", "Intensity");
+        Add<ReflectionProbe3D>(static (to, node) => to.Shown(ReflectionProbe.From(node)), "Extents", "BoxProjection", "BlendDistance", "Intensity", "UpdateMode",
+            "DayNightCycle");
+        Add<DayNightCycle>(
+            static (to, node) => to.Day(node),
+            "TimeOfDay", "DayLengthSeconds", "Latitude", "DayOfYear", "NorthDegrees", "SunStepDegrees", "SunIlluminance", "MoonEnergy", "MoonColor", "NightAmbientFloor");
         Add<Decal>(
             static (to, node) =>
             {
@@ -220,6 +224,17 @@ public static class NodeSceneConverter
                 PanningStrength = node.PanningStrength,
             }),
             [.. s_sound, "Attenuation"]);
+        Add<AudioListener3D>(static (to, node) => to.Entity(new AudioListener { Enabled = node.Current }), "Current");
+        Add<AdaptiveMusicPlayer>(
+            static (to, node) => to.Entity(new MusicPlayer(Handle(node.Music))
+            {
+                Bus = node.Bus,
+                VolumeDb = node.VolumeDb,
+                Playing = node.Autoplay,
+                StartSection = node.StartSection,
+                ScheduleAhead = node.ScheduleAhead,
+            }),
+            "Music", "Bus", "VolumeDb", "Autoplay", "StartSection", "ScheduleAhead");
         Add<CanvasLayer>(static (_, _) => { }, "Layer", "Visible", "Offset", "RotationDegrees", "Scale"); // which what is on it takes
         Add<Sprite2D>(
             static (to, node) => to.Drawn(Sprite.From(node) with { Color = to.Modulate, Visible = to.Visible }),
@@ -307,8 +322,9 @@ public static class NodeSceneConverter
                 PingPong = node.PingPong,
                 Cubic = node.CubicInterp,
                 Tilt = node.TiltEnabled,
+                FixedStep = node.ProcessCallback == PathProcessCallback.Physics,
             }),
-            "Progress", "HOffset", "VOffset", "RotationMode", "CubicInterp", "Loop", "TiltEnabled", "Speed", "PingPong");
+            "Progress", "HOffset", "VOffset", "RotationMode", "CubicInterp", "Loop", "TiltEnabled", "Speed", "PingPong", "ProcessCallback");
         Add<PathFollow2D>(
             static (to, node) => to.Entity(new PathFollower2D(Handle((node.Parent as Path2D)?.Curve), node.Speed)
             {
@@ -318,8 +334,9 @@ public static class NodeSceneConverter
                 Loop = node.Loop,
                 PingPong = node.PingPong,
                 Cubic = node.CubicInterp,
+                FixedStep = node.ProcessCallback == PathProcessCallback.Physics,
             }),
-            "Progress", "HOffset", "VOffset", "Rotates", "CubicInterp", "Loop", "Speed", "PingPong");
+            "Progress", "HOffset", "VOffset", "Rotates", "CubicInterp", "Loop", "Speed", "PingPong", "ProcessCallback");
     }
 
     // A document becomes a page on the layer it is on.
@@ -379,6 +396,7 @@ public static class NodeSceneConverter
         work.Walk();
         work.FollowTiles();
         work.Join();
+        work.Day();
         problems = work.Problems;
         numbers = [];
         if (work.Problems.Count > 0)
@@ -747,6 +765,7 @@ public static class NodeSceneConverter
         private readonly List<ProceduralLocomotion3D> _walkers = [];
         private readonly List<NavigationGrid2D> _tileGrids = [];
         private readonly List<(Node Node, Entity Entity)> _joints = [];
+        private readonly List<(DayNightCycle Node, Entity Entity)> _days = [];
         private readonly List<WalkerSettings> _walkerSettings = []; // in use, each once
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
@@ -1035,6 +1054,20 @@ public static class NodeSceneConverter
                 world.Set(entity, component);
             else
                 world.Add(entity, component);
+        }
+
+        public void Day(DayNightCycle node, Entity entity) => _days.Add((node, entity));
+
+        /// <summary>Gives the days their lights, which come after them, and the ambient light of an environment that may.</summary>
+        public void Day()
+        {
+            foreach (var (node, entity) in _days)
+            {
+                var day = DayCycle.From(node) with { Sun = _entities.GetValueOrDefault(node.Sun), Moon = _entities.GetValueOrDefault(node.Moon) };
+                if (Environment is { } environment)
+                    day.DayAmbient = environment.AmbientEnergy;
+                Give(entity, day);
+            }
         }
 
         /// <summary>Remembers a joint, whose bodies may come later in the scene.</summary>
@@ -1374,7 +1407,7 @@ public static class NodeSceneConverter
                 case UiDocument { Parent: UiPanel3D { Children.Count: 1 } }:
                     _entities[node] = parent; // which has its page
                     return parent;
-                case Timer or AnimationPlayer or UiDocument:
+                case Timer or AnimationPlayer or UiDocument or AdaptiveMusicPlayer or DayNightCycle:
                     entity = world.Spawn();
                     parent = default;
                     break;
@@ -1516,6 +1549,8 @@ public readonly struct NodeConversion
     internal void Walk(ProceduralLocomotion3D node) => _work.Walk(node);
 
     internal void FollowTiles(NavigationGrid2D node) => _work.FollowTiles(node);
+
+    internal void Day(DayNightCycle node) => _work.Day(node, _entity);
 
     internal void Join(Node joint) => _work.Join(joint, _entity);
 
