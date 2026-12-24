@@ -40,6 +40,19 @@ flowchart LR
   the three compute passes culls them all. They follow the rules for [caster levels](shadow-system.md) and pick the main view's levels of detail, as on the CPU.
 - **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`.
 
+## When to turn it on
+
+It moves work from the CPU to the GPU, so it helps a game that waits for its CPU. Measured on an M5 at 2560x1440, with shadows, for a camera among the instances
+that has up to a third of them in view (`gpu-scene`), in ms per frame:
+
+| Instances | CPU work, off | CPU work, on | GPU time of culling the view |
+|---|---|---|---|
+| 10,000 | 2.15 | 1.55 | 0.26 |
+| 100,000 | 2.82 | 2.34 | 0.30 |
+| 1,000,000 | 4.74 | 2.51 | 0.66 |
+
+The GPU time grows with the instances drawn: a million that are all in view take 2.0 ms. Most of that is writing the instances, not testing them.
+
 ## Texture streaming
 
 [Texture requests](texture-streaming.md) need the distance of the nearest visible instance of each set. `SceneCull` keeps the least one per set (`GpuSetDistances`),
@@ -47,6 +60,8 @@ with the instance's scale and the camera's lookahead in it, and the CPU reads it
 the same level as with the CPU's culling, a few frames later. Nothing is measured while there are no requests.
 
 ## What the CPU still draws
+
+The CPU keeps a list of these rows for each chunk, and goes through no others.
 
 - Instances that fade, face the camera, have a game's own range test or are asked every frame (skinned meshes, sprites, multimeshes).
 - Blended materials, which sort by depth. The GPU culls their shadows.
