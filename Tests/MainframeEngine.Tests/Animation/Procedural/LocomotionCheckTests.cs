@@ -80,34 +80,4 @@ public class LocomotionCheckTests
             Assert.True(tallCadence < cadence * 0.95f, $"cadence {tallCadence} (tall) vs {cadence}");
         }
     }
-
-    [Fact]
-    public void RecordsNodeTracksForARigOfNodes()
-    {
-        using var harness = new PhysicsHarness3D();
-        harness.AddFloor(size: 200f);
-        var (root, legs) = NodeWalkers.Character("Body", robot: true);
-        harness.Add(root);
-        harness.Run(30);
-        legs.SetDirection(-Vector3.UnitZ); // the robot faces −Z
-        harness.Run(60);
-        var recorder = new LocomotionRecorder(legs.Rig!, "Robot");
-        for (var frame = 0; frame <= 60; frame++)
-        {
-            recorder.Capture(frame * PhysicsHarness3D.Step);
-            harness.Run(1);
-        }
-
-        var clip = recorder.ToAnimation("robot");
-        foreach (var track in clip.Tracks)
-        {
-            Assert.Equal("", track is Rotation3DTrack r ? r.Bone : ((Position3DTrack)track).Bone);
-            Assert.NotNull(root.GetNodeOrNull<Node3D>(track.Path));
-        }
-
-        var hips = clip.Tracks.OfType<Position3DTrack>().Single();
-        Assert.Equal("Robot/Body/Pelvis", hips.Path.ToString());
-        var travel = hips.Values[^1] - hips.Values[0];
-        Assert.True(new Vector2(travel.X, travel.Z).Length() > 0.8f, $"the hips travel {travel}"); // the body's motion folded in
-    }
 }

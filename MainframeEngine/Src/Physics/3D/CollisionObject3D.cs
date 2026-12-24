@@ -74,22 +74,6 @@ public abstract class CollisionObject3D : Node3D
         }
     }
 
-    /// <summary>
-    /// Objects with the same non-zero group never collide with each other, whatever their layers (a ragdoll's parts,
-    /// ADR 0212). Not saved: the owner sets it at run time.
-    /// </summary>
-    internal int ExclusionGroup
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-            field = value;
-            Record?.OnFilterChanged();
-        }
-    }
-
     /// <summary>The physics space this object is in (null outside a tree).</summary>
     public PhysicsSpace3D? Space => Record?.Space;
 
@@ -183,31 +167,6 @@ public abstract class CollisionObject3D : Node3D
             }
 
             // Recompute now so the global is clean: the next user change must invalidate it (and notify us) again.
-            _ = GlobalTransform;
-            OnPhysicsPoseApplied();
-        }
-        finally
-        {
-            _applyingPose = false;
-        }
-    }
-
-    /// <summary>A physics pose write (<see cref="ApplyPhysicsPose"/>) is under way: transform changes now are not user moves.</summary>
-    private protected bool ApplyingPose => _applyingPose;
-
-    /// <summary>A physics pose was just written (the global transform is clean).</summary>
-    private protected virtual void OnPhysicsPoseApplied()
-    {
-    }
-
-    /// <summary>Sets the local position and rotation without it counting as a user move, and cleans the global transform.</summary>
-    private protected void SetLocalPoseSilently(Vector3 position, Quaternion rotation)
-    {
-        _applyingPose = true;
-        try
-        {
-            Position = position;
-            Rotation = rotation;
             _ = GlobalTransform;
         }
         finally

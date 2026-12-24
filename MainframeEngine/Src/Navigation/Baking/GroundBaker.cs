@@ -4,13 +4,12 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>
-/// Makes the ground of entities from the walls and floors of entities (docs/navigation/navigation.md#baking-from-entities): what <c>Bake()</c> of the region and grid nodes
-/// does for nodes. It reads components and their resources, not the physics world, so it works before the first step and in tools. On the world's thread; it allocates, so
+/// Makes the ground of entities from the walls and floors of entities (docs/navigation/navigation.md#baking-from-entities). It reads components and their resources, not the physics world, so it works before the first step and in tools. On the world's thread; it allocates, so
 /// it is for when a level loads or changes. The ground is on the map from the next fixed step.
 /// </summary>
 public static class GroundBaker
 {
-    // As the bakers of the nodes: a wall that only touches the edge of a cell leaves it walkable.
+    // A wall that only touches the edge of a cell leaves it walkable.
     private const float Inset2D = 0.1f;
     private const float Inset3D = 0.001f;
 
@@ -223,7 +222,7 @@ public static class GroundBaker
         cells.BumpVersion();
         data.Encode(cells);
         data.BakedFrom = NavigationGridSource.Physics;
-        data.SourceHash = ""; // which is for the bakes of nodes
+        data.SourceHash = ""; // which was for the bakes of 1.x
     }
 
     private static IEnumerable<Vector2I> CellsIn(AStarGrid2D cells, Vector2 min, Vector2 max)

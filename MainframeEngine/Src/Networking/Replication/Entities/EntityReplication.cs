@@ -13,6 +13,7 @@ internal sealed partial class EntityReplication(SceneTree tree)
     private const int MaxSlots = 1 << SlotBits;
 
     private readonly List<RegisteredScene> _scenes = [];
+    private readonly List<string> _sceneUids = [];
     private readonly Dictionary<uint, int> _scenesByHash = [];
     private ComponentReplicator[] _components = [];
     private ComponentReplicator<LocalTransform, EngineReplication.TransformCodec>? _transforms;
@@ -91,6 +92,7 @@ internal sealed partial class EntityReplication(SceneTree tree)
         try
         {
             _scenes.Add(new RegisteredScene(scene, uid, scene.MarkNetworked(hash)));
+            _sceneUids.Add(uid);
         }
         catch
         {
@@ -99,9 +101,13 @@ internal sealed partial class EntityReplication(SceneTree tree)
         }
     }
 
+    /// <summary>The UIDs of the registered scenes, in order.</summary>
+    public IReadOnlyList<string> SceneUids => _sceneUids;
+
     /// <summary>What both ends must agree on.</summary>
-    public uint Fingerprint(uint hash)
+    public uint Fingerprint()
     {
+        var hash = Fnv.Offset;
         foreach (var scene in _scenes)
         {
             hash = Fnv.Add(hash, scene.Uid);
@@ -232,7 +238,7 @@ internal sealed partial class EntityReplication(SceneTree tree)
         level.Scene is { } scene ? Fnv.Add(Fnv.Add(Fnv.Offset, scene.Uid ?? scene.ResourcePath ?? ""), (uint)scene.Prefab.Count) : 0;
 }
 
-/// <summary>Which entities a client is known to have in which state (<see cref="PeerState"/> has the same for nodes).</summary>
+/// <summary>Which entities a client is known to have in which state.</summary>
 internal sealed class EntityAcknowledgements
 {
     private readonly List<int>[] _sent = new List<int>[PeerState.SentSnapshotSlots];

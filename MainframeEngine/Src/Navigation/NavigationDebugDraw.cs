@@ -15,39 +15,17 @@ internal static class NavigationDebugDraw
     /// <summary>Above this many visible cells a grid draws only its outline (keeps far zooms under the line cap).</summary>
     public const int MaxDetailedCells = 32_768;
 
-    public static bool HasDebugAgents(NavigationMap2D map)
-    {
-        var agents = map.AgentList;
-        for (var i = 0; i < agents.Count; i++)
-            if (agents[i].DebugEnabled)
-                return true;
-        return false;
-    }
-
-    public static void Draw(NavigationMap2D map, SceneViewport viewport, bool all)
+    public static void Draw(NavigationMap2D map, SceneViewport viewport)
     {
         var lines = viewport.DebugLines;
         var view = VisibleRect(viewport);
-        if (all)
-        {
-            var regions = map.Grids;
-            for (var i = 0; i < regions.Count; i++)
-                DrawGrid(lines, regions[i].Grid, view);
-            DrawMesh(lines, map.Mesh, view);
-        }
-
-        var agents = map.AgentList;
-        for (var i = 0; i < agents.Count; i++)
-            if (all || agents[i].DebugEnabled)
-                DrawAgent(lines, agents[i]);
-        if (!all)
-            return;
-        var obstacles = map.ObstacleList;
-        for (var i = 0; i < obstacles.Count; i++)
-            DrawObstacle(lines, obstacles[i], NavigationDebugColors.Obstacle);
+        var grids = map.Grids;
+        for (var i = 0; i < grids.Count; i++)
+            DrawGrid(lines, grids[i].Grid, view);
+        DrawMesh(lines, map.Mesh, view);
     }
 
-    /// <summary>What entities look for paths, avoid and are avoided, as nodes that do.</summary>
+    /// <summary>The entities that look for paths, that avoid and that are avoided.</summary>
     public static void DrawEntities(World world, NavigationServer2D server, DebugLines lines)
     {
         foreach (var chunk in world.Query<AvoidanceAgent2D, AvoidanceVelocity2D, LocalTransform2D>())
@@ -84,14 +62,6 @@ internal static class NavigationDebugDraw
                     DrawObstacle(lines, place, 0f, polygon, color);
             }
         }
-    }
-
-    /// <summary>G3.7: an obstacle's radius circle and polygon outline (also the editor's selection gizmo, in its colour).</summary>
-    internal static void DrawObstacle(DebugLines lines, NavigationObstacle2D obstacle, Vector4 color)
-    {
-        if (!obstacle.AvoidanceEnabled)
-            color.W *= 0.4f;
-        DrawObstacle(lines, obstacle.GlobalTransform, obstacle.Radius, obstacle.VerticesSpan, color);
     }
 
     private static void DrawObstacle(DebugLines lines, in Transform2D transform, float radius, ReadOnlySpan<Vector2> vertices, Vector4 color)
@@ -283,13 +253,6 @@ internal static class NavigationDebugDraw
                 }
             }
         }
-    }
-
-    private static void DrawAgent(DebugLines lines, NavigationAgent2D agent)
-    {
-        if (agent.AvoidanceEnabled && agent.Parent is Node2D body)
-            DrawAvoidance(lines, body.GlobalPosition, agent.Radius, agent.SafeVelocity);
-        DrawPath(lines, agent.GetCurrentNavigationPath(), agent.IsNavigationFinishedNoUpdate ? -1 : agent.GetCurrentNavigationPathIndex(), agent.TargetPosition, agent.TargetDesiredDistance);
     }
 
     // G3.7: the avoidance radius, and the last safe velocity (a quarter second of travel) when moving.

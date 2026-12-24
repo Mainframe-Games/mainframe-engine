@@ -7,7 +7,7 @@ animation.
 This package is everything a game needs to build and run, with no engine checkout and no editor required:
 
 - `MainframeEngine.dll` (and the bundled `spine-csharp.dll`)
-- the source generator for `[System]` methods and `[Export]`, `[Signal]`, `[Replicated]` and `[Rpc]` members
+- the source generator for `[System]` methods and `[Export]`, `[Signal]` and `[Replicated]` members
 - the native libraries for `win-x64`, `linux-x64` and `osx-arm64`/`osx-x64`, Valve's `steam_api` included
 - Steam integration over Facepunch.Steamworks (bundled), which starts when the Steam client runs, Apple Silicon too
 - the engine content (compiled shaders, UI widgets, fonts), which is copied into your app's `Assets/` folder

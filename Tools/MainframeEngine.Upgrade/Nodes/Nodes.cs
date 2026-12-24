@@ -129,6 +129,14 @@ public sealed partial class MultiplayerSynchronizer : Node
     [Export] public float ReplicationInterval { get; set; }
 }
 
+/// <summary>The <c>NavigationPathMode</c> of 1.x: whether an agent waited for its path.</summary>
+public enum NavigationPathMode : byte
+{
+    ProjectDefault,
+    Immediate,
+    Async,
+}
+
 /// <summary>A <c>NavigationAgent2D</c> of a 1.x scene.</summary>
 public sealed partial class NavigationAgent2D : Node
 {

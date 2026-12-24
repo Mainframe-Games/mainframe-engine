@@ -4,7 +4,7 @@ using System.Globalization;
 namespace MainframeEngine;
 
 /// <summary>
-/// The cells of a <see cref="NavigationGrid2D"/>, and of the entities with a <see cref="Ecs.WalkableGrid2D"/> or <see cref="Ecs.WalkableGrid3D"/>, baked or set by code (inline in the scene or a <c>.mfres</c>): the region it was baked
+/// The cells of the entities with a <see cref="Ecs.WalkableGrid2D"/> or <see cref="Ecs.WalkableGrid3D"/>, baked or set by code (inline in the scene or a <c>.mfres</c>): the region it was baked
 /// for, the solid cells and the weight scales as compact strings, so a large grid stays a few lines of JSON. Solid cells
 /// are <c>rle1:</c> + base64 of LEB128 run lengths alternating walkable and solid runs (walkable first), in row-major order;
 /// weights are <c>rle1:</c> + base64 of (skip, run, float32 little-endian) triples for the cells whose scale is not 1.
@@ -22,7 +22,7 @@ public sealed class NavigationGridData : Resource
     private AStarGrid2D? _cells; // once they are edited
     private bool _stale; // newer than the strings
 
-    /// <summary>The cell region this data was baked for (the grid's <see cref="NavigationGrid2D.Region"/>).</summary>
+    /// <summary>The cell region this data was baked for (cells).</summary>
     [Export]
     public Rect2I Region
     {
@@ -56,7 +56,7 @@ public sealed class NavigationGridData : Resource
     /// <summary>Where the cells came from.</summary>
     [Export] public NavigationGridSource BakedFrom { get; set; }
 
-    /// <summary>A hash of the static bodies the physics bake read (hex), to tell when the bake is out of date; empty otherwise.</summary>
+    /// <summary>A hash of what a bake of 1.x read. Nothing looks at it now.</summary>
     [Export] public string SourceHash { get; set; } = "";
 
     /// <summary>The number of solid cells (counted at encode time, for status lines).</summary>

@@ -1,10 +1,10 @@
 using System.Numerics;
-using System.Text;
+using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
 
 namespace MainframeEngine.Tests.Navigation;
 
-/// <summary>G3.3: <see cref="NavigationGridData"/>'s compact RLE strings, through a <c>.mfres</c> and inline in a scene.</summary>
+/// <summary>G3.3: <see cref="NavigationGridData"/>'s compact RLE strings, through a <c>.mfres</c>, and what is wrong in them.</summary>
 [Collection(nameof(Scene.SerialResources))]
 public sealed class NavigationGridDataTests : IDisposable
 {
@@ -101,61 +101,43 @@ public sealed class NavigationGridDataTests : IDisposable
     }
 
     [Fact]
-    public void AGridSceneKeepsItsDataInlineAndAppliesItOnLoad()
-    {
-        var root = new Node2D { Name = "Level" };
-        var source = new NavigationGrid2D { Name = "Nav", Region = new Rect2I(0, 0, 16, 8), CellSize = new Vector2(24), JumpingEnabled = true };
-        source.SetCellSolid(new Vector2I(3, 3), true);
-        source.SetCellWeight(new Vector2I(4, 4), 3f);
-        source.Data = NavigationGridData.FromGrid(source.Grid, NavigationGridSource.Physics);
-        root.AddChild(source);
-        source.Owner = root;
-        root.AddChild(new NavigationAgent2D { Name = "Agent", TargetDesiredDistance = 4f, PathPostprocessing = NavigationPathPostprocessing.EdgeCentered });
-        root.GetChild(1).Owner = root;
-        var json = SceneSaver.ToJson(root);
-        root.Free();
-
-        var copy = PackedScene.Parse(json).Instantiate();
-        var nav = copy.GetNode<NavigationGrid2D>("Nav");
-        Assert.True(nav.JumpingEnabled);
-        Assert.Equal(new Vector2(24), nav.CellSize);
-        Assert.True(nav.Grid.IsPointSolid(new Vector2I(3, 3)));
-        Assert.Equal(3f, nav.Grid.GetPointWeightScale(new Vector2I(4, 4)));
-        var agent = copy.GetNode<NavigationAgent2D>("Agent");
-        Assert.Equal(4f, agent.TargetDesiredDistance);
-        Assert.Equal(NavigationPathPostprocessing.EdgeCentered, agent.PathPostprocessing);
-        Assert.Contains("\"Solid\": \"rle1:", Encoding.UTF8.GetString(json), StringComparison.Ordinal);
-        copy.Free();
-    }
-
-    [Fact]
     public void CorruptOrMismatchedDataLeavesTheGridWalkableWithAWarning()
     {
         var sink = new MemoryLogSink { Levels = Log.Level.Warning };
         Log.AddSink(sink);
         try
         {
-            var grid = new NavigationGrid2D { Name = "Broken", Region = new Rect2I(0, 0, 4, 4) };
-            grid.Data = new NavigationGridData { Region = new Rect2I(0, 0, 4, 4), Solid = "rle1:!!!not base64" };
-            Assert.Equal(0, grid.Grid.SolidCount);
-            grid.Data = new NavigationGridData { Region = new Rect2I(0, 0, 4, 4), Solid = "rle1:" + Convert.ToBase64String([0, 200]) };
-            Assert.Equal(0, grid.Grid.SolidCount); // runs past the region
+            using var h = new NavigationHarness(physics: false);
+            var entity = h.Cells(4, 4, 32f, out var cells);
+            h.Run(1);
+            void Apply(NavigationGridData data)
+            {
+                h.World.Get<WalkableGrid2D>(entity).Cells = ResourceHandle.Of(data);
+                h.Run(1);
+                Assert.Equal(0, Assert.Single(h.Map.Grids).Grid.SolidCount);
+            }
+
+            Apply(new NavigationGridData { Region = cells.Region, Solid = "rle1:!!!not base64" });
+            Apply(new NavigationGridData { Region = cells.Region, Solid = "rle1:" + Convert.ToBase64String([0, 200]) }); // runs past the region
+
+            // Cells that were made for another region.
             var good = new AStarGrid2D { Region = new Rect2I(0, 0, 5, 5) };
             good.Update();
             good.SetPointSolid(Vector2I.One);
-            grid.Data = NavigationGridData.FromGrid(good); // baked for another region
-            Assert.Equal(0, grid.Grid.SolidCount);
-            grid.Dispose();
+            var small = new AStarGrid2D { Region = new Rect2I(0, 0, 4, 4) };
+            small.Update();
+            Assert.False(NavigationGridData.FromGrid(good).TryApply(small, out var error));
+            Assert.Contains("baked for region", error);
+            Assert.Equal(0, small.SolidCount);
         }
         finally
         {
             Log.RemoveSink(sink);
         }
 
-        var warnings = sink.Snapshot().Where(e => e.Message.Contains("'Broken' ignores its navigation data", StringComparison.Ordinal)).ToList();
-        Assert.Equal(3, warnings.Count);
+        var warnings = sink.Snapshot().Where(e => e.Message.Contains("has no walls", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, warnings.Count);
         Assert.Contains(warnings, w => w.Message.Contains("not valid rle1", StringComparison.Ordinal));
         Assert.Contains(warnings, w => w.Message.Contains("run past the region", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Message.Contains("baked for region", StringComparison.Ordinal));
     }
 }

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Lets the bones of a <see cref="Skeleton"/> be moved by bodies: what <see cref="PhysicalBoneSimulator3D"/> is for a node (docs/animation/entities.md#ragdolls).
+/// Lets the bones of a <see cref="Skeleton"/> be moved by bodies (docs/animation/entities.md#ragdolls).
 /// It goes on the entity with the skeleton, and each body is an entity with a <see cref="RagdollBone"/>. Until something is <see cref="Simulated"/>, the
 /// bodies go where the clips take the bones: they push what they touch, and rays hit them. <see cref="Build"/> makes the bodies for a skeleton.
 /// </summary>

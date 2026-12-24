@@ -1,7 +1,7 @@
 # ADR 0041 — Server-authoritative replication with per-node authority for RPCs
 
 - **Date:** 2026-10-05
-- **Status:** accepted
+- **Status:** superseded by [0393](0393-entities-are-replicated-by-change-ticks.md) and [0407](0407-messages-of-a-game-are-events.md) when the nodes went (MF2013)
 - **Milestone:** M5 (W3 lane m5-repl)
 
 ## Context

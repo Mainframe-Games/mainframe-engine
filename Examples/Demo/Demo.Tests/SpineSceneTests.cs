@@ -82,7 +82,7 @@ public sealed class SpineSceneTests : IDisposable
     [Fact]
     public void TheShadowIsShapedUnlessTurnedOff()
     {
-        Assert.Equal(SpineNode.DefaultShadowAlphaThreshold, Model.ShadowAlphaThreshold);
+        Assert.Equal(SpineModel.DefaultShadowAlphaThreshold, Model.ShadowAlphaThreshold);
         Choose("shaped", false);
         Assert.Equal(0f, Model.ShadowAlphaThreshold);
     }

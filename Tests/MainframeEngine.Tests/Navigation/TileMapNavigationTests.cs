@@ -1,14 +1,6 @@
-using System.Numerics;
-using MainframeEngine.Tests.Physics;
-
 namespace MainframeEngine.Tests.Navigation;
 
-/// <summary>
-/// G3.6: <see cref="NavigationGrid2D"/> with <see cref="NavigationGridSource.TileMapLayer"/> — the layer's layout, solid
-/// cells from tile collision and the "solid" custom data, weights from float custom data, live re-reads on
-/// <see cref="TileMapLayer.Changed"/> that make agents repath, the errors that leave the grid walkable, and no allocation.
-/// </summary>
-[Collection(nameof(SerialBox2D))]
+/// <summary>What is read from the tiles of a map: solid cells from collision and custom data, weights from custom data, and why nothing is read.</summary>
 public sealed class TileMapNavigationTests
 {
     // 16 px tiles: (0,0) wall (collision on physics layer 0), (1,0) fence (collision on layer 1), (2,0) rock ("solid" true),
@@ -43,211 +35,51 @@ public sealed class TileMapNavigationTests
         return map;
     }
 
-    // A width × height floor at (x0, y0) on a layer without bodies (navigation reads tile data, not bodies).
-    private static TileMapLayer AddLayer(NavigationHarness h, TileSet set, Rect2I floor, Vector2 position = default)
+    private static AStarGrid2D Read(TileMap map, int physics, string solid, string weight, out string? error)
     {
-        var layer = new TileMapLayer { Name = "Tiles", TileSet = set, CollisionEnabled = false, Position = position };
-        for (var y = floor.Position.Y; y < floor.End.Y; y++)
-            for (var x = floor.Position.X; x < floor.End.X; x++)
-                layer.SetCell(new Vector2I(x, y), 0, Floor);
-        return h.Add(layer);
-    }
-
-    private static NavigationGrid2D AddGrid(NavigationHarness h, string path = "../Tiles") =>
-        h.Add(new NavigationGrid2D { Name = "Grid", Source = NavigationGridSource.TileMapLayer, TileMapLayerPath = path });
-
-    [Fact]
-    public void TheTileMapLayerSourceIsBuiltIn()
-    {
-        Assert.IsType<TileMapLayerBaker>(NavigationGridBakers.Get(NavigationGridSource.TileMapLayer));
-        NavigationGridBakers.Register(NavigationGridSource.TileMapLayer, new TileMapLayerBaker());
-        NavigationGridBakers.Unregister(NavigationGridSource.TileMapLayer); // puts the built-in back
-        Assert.IsType<TileMapLayerBaker>(NavigationGridBakers.Get(NavigationGridSource.TileMapLayer));
-    }
-
-    [Fact]
-    public void TheLayerOwnsTheLayoutAndCellsMatchMapCells()
-    {
-        using var h = new NavigationHarness(physics: false);
-        var layer = AddLayer(h, MakeTileSet(), new Rect2I(-2, 1, 6, 4), new Vector2(100, 50));
-        var grid = AddGrid(h);
-        h.Run(1);
-
-        Assert.Equal(new Rect2I(-2, 1, 6, 4), grid.Region);
-        Assert.Equal(new Vector2(16, 16), grid.CellSize);
-        Assert.Equal(new Vector2(100, 50), grid.GlobalPosition);
-        foreach (var cell in new[] { new Vector2I(-2, 1), new Vector2I(3, 4), new Vector2I(0, 2) })
-        {
-            Assert.Equal(layer.ToGlobal(layer.MapToLocal(cell)), grid.Grid.GetPointPosition(cell));
-            Assert.Equal(cell, grid.CellAt(layer.ToGlobal(layer.MapToLocal(cell))));
-        }
-
-        Assert.Null(grid.Data); // a live source never writes Data
+        var cells = new AStarGrid2D { Region = map.GetUsedRect() };
+        cells.Update();
+        var read = TileMapWalls.Read(map, physics, solid, weight, cells, [], out error);
+        Assert.Equal(error is null, read);
+        return cells;
     }
 
     [Fact]
     public void CollisionOnThePhysicsLayerTheSolidDataAndWeightsAreRead()
     {
-        using var h = new NavigationHarness(physics: false);
-        var layer = AddLayer(h, MakeTileSet(), new Rect2I(0, 0, 6, 1));
-        layer.SetCell(new Vector2I(0, 0), 0, Wall);
-        layer.SetCell(new Vector2I(1, 0), 0, Fence);
-        layer.SetCell(new Vector2I(2, 0), 0, Rock);
-        layer.SetCell(new Vector2I(3, 0), 0, Mud);
-        var grid = AddGrid(h);
-        grid.WeightDataLayer = "weight";
-        h.Run(1);
+        var map = Map(new Rect2I(0, 0, 6, 1));
+        map.SetCell(new Vector2I(0, 0), 0, Wall);
+        map.SetCell(new Vector2I(1, 0), 0, Fence);
+        map.SetCell(new Vector2I(2, 0), 0, Rock);
+        map.SetCell(new Vector2I(3, 0), 0, Mud);
+        static string Row(AStarGrid2D cells) => string.Concat(Enumerable.Range(0, 6).Select(x => cells.IsPointSolid(new Vector2I(x, 0)) ? '#' : '.'));
 
-        var cells = grid.Grid;
-        Assert.True(cells.IsPointSolid(new Vector2I(0, 0)));  // collision on physics layer 0
-        Assert.False(cells.IsPointSolid(new Vector2I(1, 0))); // its collision is on layer 1
-        Assert.True(cells.IsPointSolid(new Vector2I(2, 0)));  // "solid" custom data
-        Assert.False(cells.IsPointSolid(new Vector2I(3, 0)));
-        Assert.Equal(3f, cells.GetPointWeightScale(new Vector2I(3, 0)));
-        Assert.Equal(1f, cells.GetPointWeightScale(new Vector2I(4, 0))); // no weight set: 1
-        Assert.False(cells.IsPointSolid(new Vector2I(5, 0)));
-
-        grid.TilePhysicsLayer = 1; // a source option re-reads the layer
-        grid.SolidDataLayer = "";
-        grid.WeightDataLayer = "";
-        h.Run(1);
-        Assert.False(cells.IsPointSolid(new Vector2I(0, 0)));
-        Assert.True(cells.IsPointSolid(new Vector2I(1, 0)));
-        Assert.False(cells.IsPointSolid(new Vector2I(2, 0)));
+        var cells = Read(map, 0, "solid", "weight", out _);
+        Assert.Equal("#.#...", Row(cells)); // the fence is on the other layer
+        Assert.Equal((3f, 1f), (cells.GetPointWeightScale(new Vector2I(3, 0)), cells.GetPointWeightScale(new Vector2I(4, 0))));
+        cells = Read(map, 1, "", "", out _);
+        Assert.Equal(".#....", Row(cells));
         Assert.Equal(1f, cells.GetPointWeightScale(new Vector2I(3, 0)));
     }
 
     [Fact]
-    public void AChangedLayerIsReReadAtTheNextSyncAndAgentsRepath()
+    public void WhatCannotBeReadLeavesTheGridWalkableAndSaysWhy()
     {
-        using var h = new NavigationHarness(physics: false);
-        var layer = AddLayer(h, MakeTileSet(), new Rect2I(0, 0, 10, 5));
-        var grid = AddGrid(h);
-        var walker = h.AddWalker(layer.MapToLocal(new Vector2I(0, 2)));
-        walker.Speed = 0f; // stays put: only the path matters
-        h.Run(1);
-        walker.Agent.TargetPosition = layer.MapToLocal(new Vector2I(9, 2));
-        h.Run(2);
-        Assert.All(walker.Agent.CurrentPath.Cells.ToArray(), cell => Assert.Equal(2, cell.Y)); // straight along row 2
-
-        // A wall across x = 5 with a gap at the bottom row: the path goes round through row 4.
-        var version = grid.Grid.Version;
-        for (var y = 0; y < 4; y++)
-            layer.SetCell(new Vector2I(5, y), 0, Wall);
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(5, 2))); // not before the sync
-        h.Run(2);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(5, 2)));
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(5, 4)));
-        Assert.True(grid.Grid.Version > version);
-        Assert.Contains(new Vector2I(5, 4), walker.Agent.CurrentPath.Cells.ToArray());
-
-        // Painting past the used rectangle grows the region.
-        layer.SetCell(new Vector2I(12, 6), 0, Floor);
-        h.Run(1);
-        Assert.Equal(new Rect2I(0, 0, 13, 7), grid.Region);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(5, 1)));
-    }
-
-    [Fact]
-    public void ALayerThatEntersAfterTheGridIsFoundAndAFreedGridStopsWatching()
-    {
-        using var h = new NavigationHarness(physics: false);
-        var grid = AddGrid(h);
-        var layer = AddLayer(h, MakeTileSet(), new Rect2I(0, 0, 4, 4));
-        layer.SetCell(new Vector2I(1, 1), 0, Wall);
-        h.Run(1);
-        Assert.Equal(new Rect2I(0, 0, 4, 4), grid.Region);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(1, 1)));
-
-        var baker = (TileMapLayerBaker)NavigationGridBakers.Get(NavigationGridSource.TileMapLayer)!;
-        var links = baker.LinkCount;
-        grid.QueueFree();
-        h.Run(1);
-        Assert.Equal(links - 1, baker.LinkCount);
-        layer.SetCell(new Vector2I(2, 2), 0, Wall); // nothing listens for the freed grid
-        h.Run(1);
-    }
-
-    [Fact]
-    public void BadSourcesFailAndLeaveTheGridWalkable()
-    {
-        using var h = new NavigationHarness(physics: false);
-        var layer = AddLayer(h, MakeTileSet(CustomDataType.String), new Rect2I(0, 0, 3, 1));
-        layer.SetCell(new Vector2I(0, 0), 0, Wall);
-        var grid = AddGrid(h);
-        h.Run(1);
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(0, 0)));
-        Assert.Null(grid.BakeData(out var error));
-        Assert.Contains("'solid' is String, not Bool", error);
-
-        grid.SolidDataLayer = "";
-        grid.WeightDataLayer = "cost";
-        Assert.Null(grid.BakeData(out error));
-        Assert.Contains("no custom data layer named 'cost'", error);
-
-        grid.WeightDataLayer = "";
-        grid.TilePhysicsLayer = 2;
-        Assert.Null(grid.BakeData(out error));
-        Assert.Contains("no physics layer 2", error);
-
-        grid.TilePhysicsLayer = 0;
-        layer.TileSet!.TileShape = TileShape.Isometric;
-        Assert.Null(grid.BakeData(out error));
-        Assert.Contains("square tiles only", error);
-
-        layer.TileSet.TileShape = TileShape.Square;
-        grid.TileMapLayerPath = "../Missing";
-        Assert.Null(grid.BakeData(out error));
-        Assert.Contains("'../Missing' is not a TileMapLayer", error);
-
-        grid.TileMapLayerPath = "../Tiles";
-        h.Run(1);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(0, 0))); // fixed: read again
-    }
-
-    [Fact]
-    public void BakingIntoDataUsesTheLayersLayoutWithoutTouchingTheLiveGrid()
-    {
-        using var h = new NavigationHarness(physics: false);
-        var layer = AddLayer(h, MakeTileSet(), new Rect2I(0, 0, 4, 3));
-        layer.SetCell(new Vector2I(2, 1), 0, Rock);
-        var grid = AddGrid(h);
-        h.Run(1);
-        Assert.True(grid.Bake());
-        Assert.Equal(new Rect2I(0, 0, 4, 3), grid.Data!.Region);
-        Assert.Equal(NavigationGridSource.TileMapLayer, grid.Data.BakedFrom);
-        h.Run(1);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(2, 1)));
-        layer.EraseCell(new Vector2I(2, 1));
-        h.Run(1);
-        Assert.False(grid.Grid.IsPointSolid(new Vector2I(2, 1))); // live, whatever Data holds
-    }
-
-    [Fact]
-    public void ReReadingAWarmLayerAllocatesNothing()
-    {
-        using var h = new NavigationHarness(physics: false);
-        var layer = AddLayer(h, MakeTileSet(), new Rect2I(0, 0, 128, 128));
-        for (var i = 0; i < 2000; i++)
-            layer.SetCell(new Vector2I(i * 37 % 128, i * 11 % 128), 0, (i % 3) switch { 0 => Wall, 1 => Rock, _ => Mud });
-        var grid = AddGrid(h);
-        grid.WeightDataLayer = "weight";
-        h.Run(1);
-        for (var i = 0; i < 3; i++)
+        var map = new TileMap { TileSet = MakeTileSet(CustomDataType.String) };
+        map.SetCell(Vector2I.Zero, 0, Wall);
+        void Fails(string solid, string weight, int physics, string why)
         {
-            grid.MarkSourceChanged();
-            h.Map.ForceSync();
+            Assert.Equal(0, Read(map, physics, solid, weight, out var error).SolidCount);
+            Assert.Contains(why, error);
         }
 
-        var allocated = AllocationGate.SmallestWindow(() =>
-        {
-            for (var i = 0; i < 20; i++)
-            {
-                grid.MarkSourceChanged();
-                h.Map.ForceSync();
-            }
-        });
-        Assert.Equal(0, allocated);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(0, 0)));
+        Fails("solid", "", 0, "'solid' is String, not Bool");
+        Fails("", "cost", 0, "no custom data layer named 'cost'");
+        Fails("", "solid", 0, "'solid' is String, not Float");
+        Fails("", "", 2, "no physics layer 2");
+        map.TileSet!.TileShape = TileShape.Isometric;
+        Fails("", "", 0, "square tiles only");
+        map.TileSet.TileShape = TileShape.Square;
+        Assert.Equal(1, Read(map, 0, "", "", out _).SolidCount);
     }
 }

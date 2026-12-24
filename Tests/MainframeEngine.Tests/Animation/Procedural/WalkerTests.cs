@@ -6,7 +6,7 @@ using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Animation.Procedural;
 
-/// <summary>Walking entities (docs/animation/entities.md#walking): the same steps as <see cref="ProceduralLocomotion3D"/>, characters that are steered, 0 B.</summary>
+/// <summary>Walking entities (docs/animation/entities.md#walking): characters that are steered, 0 B.</summary>
 public sealed class WalkerTests : IDisposable
 {
     private readonly PhysicsHarness3D _harness = new();
@@ -46,88 +46,6 @@ public sealed class WalkerTests : IDisposable
     {
         var forward = Vector3.Transform(Vector3.UnitZ, World.Read<LocalTransform>(entity).Rotation);
         return MathF.Atan2(forward.X, forward.Z) * (180f / MathF.PI);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ItsStepsAreTheNodes(bool robot)
-    {
-        _harness.AddFloor(size: 200f);
-        _harness.AddStaticBox(new Vector3(0f, 0.1f, 6f), new Vector3(20f, 0.2f, 2f), name: "Kerb");
-        // Bodies that the test moves: a node, and an entity beside it.
-        var (character, legs) = NodeWalkers.Character("Character", robot);
-        var body = new Node3D { Name = "Body" };
-        foreach (var part in character.Children.ToArray())
-        {
-            character.RemoveChild(part);
-            if (part is not CollisionShape3D)
-                body.AddChild(part);
-        }
-
-        character.Free();
-        _harness.Add(body);
-        var entity = World.Spawn(LocalTransform.Identity, default(GlobalTransform));
-        var joints = new List<(Node3D Node, Entity Entity)>();
-        var bones = robot ? Entity.Null : SkeletonUnder(entity);
-        if (robot)
-        {
-            foreach (var (path, joint) in NodeRobot.Spawn(World, entity, entity))
-                joints.Add((body.GetNode<Node3D>($"Robot/{path}"), joint));
-        }
-
-        var settings = new WalkerSettings { LegEnd = NodeRobot.LegEnd };
-        World.Add(entity, new Walker(bones) { Settings = ResourceHandle.Of(settings) });
-
-        var planted = 0;
-        legs.FootPlanted += (_, _, _) => planted++;
-        var steps = World.ReadEvents<FootPlanted>();
-        var at = Vector3.Zero;
-        var yaw = 0f;
-        for (var frame = 0; frame < 700; frame++)
-        {
-            var speed = frame < 30 ? 0f : frame < 450 ? 1.3f : frame < 600 ? 3.5f : 0f;
-            if (frame > 480)
-                yaw += 0.01f;
-            at += new Vector3(MathF.Sin(yaw), 0f, MathF.Cos(yaw)) * (speed / 60f);
-            at.Y = at.Z is > 5f and < 7f ? 0.2f : 0f;
-            (body.Position, body.Rotation) = (at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
-            World.Set(entity, new LocalTransform(at, body.Rotation, Vector3.One));
-            if (frame is 200 or 300)
-            {
-                legs.WriteMask = World.Get<Walker>(entity).Parts = frame == 200 ? LocomotionParts.Legs | LocomotionParts.Pelvis : LocomotionParts.All;
-                legs.LookAt(new Vector3(4f, 1f, 9f));
-                (World.Get<Walker>(entity).LooksAt, World.Get<Walker>(entity).LookWeight) = (new Vector3(4f, 1f, 9f), 1f);
-            }
-
-            _harness.Run(1);
-            foreach (var step in steps.Read())
-            {
-                Assert.Equal(entity, step.Entity);
-                planted--;
-            }
-
-            Assert.Equal(0, planted);
-            if (frame < 2)
-                continue; // which frame it begins in
-            foreach (var (node, joint) in joints)
-            {
-                var (expected, actual) = (node.GlobalPosition, World.Read<GlobalTransform>(joint).Translation);
-                Assert.True(Vector3.Distance(expected, actual) < 1e-3f, $"frame {frame}, {node.Name}: {expected} and {actual}");
-            }
-
-            if (robot)
-                continue;
-            var skeleton = body.GetNode<Skeleton3D>("Skeleton");
-            var pose = World.Skeletons.PoseOf(bones)!;
-            for (var bone = 0; bone < pose.BoneCount; bone++)
-            {
-                var (expected, actual) = (skeleton.GetBoneGlobalPose(bone).Origin, pose.GlobalOf(bone).Origin);
-                Assert.True(Vector3.Distance(expected, actual) < 1e-3f, $"frame {frame}, {pose.NameOf(bone)}: {expected} and {actual}");
-            }
-        }
-
-        Assert.Equal(legs.Phase, World.Read<Walker>(entity).Phase, 3);
     }
 
     [Fact]

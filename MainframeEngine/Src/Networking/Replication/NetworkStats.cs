@@ -31,19 +31,6 @@ public record struct NetworkStats
 
     public long Despawns { get; set; }
 
-    public long RpcsSent { get; set; }
-
-    public long RpcsReceived { get; set; }
-
-    /// <summary>RPCs refused by the authority checks (server: from clients; any peer: refused before sending).</summary>
-    public long RpcsRejected { get; set; }
-
-    /// <summary>Server: client RPCs whose body threw (logged; see <see cref="MultiplayerApi.RpcFailed"/>).</summary>
-    public long RpcsFailed { get; set; }
-
-    /// <summary>Networked nodes currently registered (roots and networked descendants).</summary>
-    public int NetworkedNodes { get; set; }
-
     /// <summary>Entities with a <see cref="Ecs.Networked"/> that clients have.</summary>
     public int NetworkedEntities { get; set; }
 }

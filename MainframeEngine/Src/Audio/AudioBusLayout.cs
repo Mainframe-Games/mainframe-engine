@@ -100,7 +100,7 @@ public class AudioBusInfo : Resource
     public const int DefaultMusicVoices = 2;
 
     /// <summary>
-    /// Adaptive-music players this bus can run at once (<see cref="AdaptiveMusicPlayer"/>); created up front like the voices
+    /// Adaptive-music players this bus can run at once (<see cref="Ecs.MusicPlayer"/>); created up front like the voices
     /// and idle until used. −1 (<see cref="AutoMusicVoices"/>): <see cref="DefaultMusicVoices"/> on the bus named Music, 0 elsewhere.
     /// </summary>
     [Export(Range = "-1,16,1")]

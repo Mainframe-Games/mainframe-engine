@@ -253,7 +253,7 @@ public sealed class WaterSceneTests
         Assert.Contains("\"waterSsrMaxDistance\": 400", json, StringComparison.Ordinal);
         Assert.Equal(400f, ProjectSettings.Parse(settings.ToJson(), "test.mfproj").Rendering.WaterSsrMaxDistance);
 
-        var render = new RenderServer(new Nodes.SpineNodeTests.HeadlessRenderer());
+        var render = new RenderServer(new HeadlessRenderer());
         Assert.Equal(0f, render.WaterSsrMaxDistance);
         render.WaterSsrMaxDistance = 250f;
         Assert.Equal(250f, render.WaterSsrMaxDistance);
@@ -280,7 +280,7 @@ public sealed class WaterSceneTests
     public void TheWaterSsrMaxDistanceRejectsNegativeAndNaN(float value)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new ProjectSettings().Rendering.WaterSsrMaxDistance = value);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new RenderServer(new Nodes.SpineNodeTests.HeadlessRenderer()).WaterSsrMaxDistance = value);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RenderServer(new HeadlessRenderer()).WaterSsrMaxDistance = value);
         var error = Assert.ThrowsAny<Exception>(() =>
             ProjectSettings.Parse(Encoding.UTF8.GetBytes("""{ "format": 2, "rendering": { "waterSsrMaxDistance": -1 } }"""), "test.mfproj"));
         Assert.Contains("rendering.waterSsrMaxDistance", error.Message, StringComparison.Ordinal);

@@ -1,8 +1,8 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Has three bones of a <see cref="Skeleton"/> (hip, knee and ankle; shoulder, elbow and wrist) reach for an entity after its clips and systems: what
-/// <see cref="TwoBoneIk3D"/> is for a node (docs/animation/entities.md#ik). Give each limb an entity with one of these. Without a <see cref="Target"/> that
+/// Has three bones of a <see cref="Skeleton"/> (hip, knee and ankle; shoulder, elbow and wrist) reach for an entity after its clips and systems
+/// (docs/animation/entities.md#ik). Give each limb an entity with one of these. Without a <see cref="Target"/> that
 /// entity is itself the goal: place it where the foot or hand should be.
 /// </summary>
 /// <param name="skeleton">The entity with the <see cref="Ecs.Skeleton"/>.</param>

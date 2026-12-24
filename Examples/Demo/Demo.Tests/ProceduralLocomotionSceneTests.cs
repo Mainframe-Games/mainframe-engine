@@ -139,7 +139,7 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
         Tick(60 * 3);
         ClickOn("climber", 0.4f);
         Tick(30);
-        Assert.True(MathF.Max(Walkers.InjuryOf(this["climber"], Foot.Left), Walkers.InjuryOf(this["climber"], Foot.Right)) >= ProceduralLocomotion3D.LimpInjury);
+        Assert.True(MathF.Max(Walkers.InjuryOf(this["climber"], Foot.Left), Walkers.InjuryOf(this["climber"], Foot.Right)) >= Walkers.LimpInjury);
         Assert.Equal("limp", WalkerOf("climber").Style.Value);
     }
 }

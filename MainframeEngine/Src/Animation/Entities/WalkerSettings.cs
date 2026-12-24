@@ -31,7 +31,10 @@ public sealed class WalkerSettings : Resource
     [Export(Range = "0,10000,1")]
     public float FarDetailDistance { get; set; } = 150f;
 
-    /// <summary>Recorded motion to play while they walk, as <see cref="ProceduralLocomotion3D.Database"/>. Null has the gait alone.</summary>
+    /// <summary>
+    /// Recorded motion to play while they walk (<c>mfe anim motiondb build</c>): in a style that it has clips for, those of its frames that fit the way and the feet best
+    /// give the pelvis and the upper body, and the feet step in their time. Standing, staggering, falling and limping stay the gait's. Null has the gait alone.
+    /// </summary>
     [ExportGroup("Motion matching")]
     [Export]
     public MotionDatabase? Database { get; set; }
@@ -48,11 +51,17 @@ public sealed class WalkerSettings : Resource
     [Export(Range = "0,5,0.01")]
     public float SwitchMargin { get; set; } = 0.1f;
 
-    /// <summary>The motion moves the legs too, as <see cref="ProceduralLocomotion3D.MatchLegs"/>.</summary>
+    /// <summary>
+    /// The motion moves the legs too: steps as uneven as those of the clip, feet that swing as its ankles do, a pelvis as low. Planted feet still hold, land on the real ground,
+    /// and stride as the body goes. Use a database that was built on the character's own model.
+    /// </summary>
     [Export]
     public bool MatchLegs { get; set; }
 
-    /// <summary>How much of the way the motion's legs move, from 0 to 3, as <see cref="ProceduralLocomotion3D.MatchLegsStrength"/>.</summary>
+    /// <summary>
+    /// How much of the way the motion's legs move <see cref="MatchLegs"/> takes over, from 0 to 3: 1 as in the clip, more exaggerates it. A strike moves at most a quarter of a
+    /// cycle, a landing at most 18 % of the leg, and the pelvis drops at most 4 % of it.
+    /// </summary>
     [Export(Range = "0,3,0.05")]
     public float MatchLegsStrength { get; set; } = 1f;
 

@@ -6,22 +6,16 @@ namespace MainframeEngine;
 /// <summary>A path query against a <see cref="NavigationMap3D"/> (G3.11).</summary>
 /// <param name="Start">Where the path starts (metres).</param>
 /// <param name="Target">Where it should end.</param>
-/// <param name="NavigationLayers">The region layers the query may use.</param>
+/// <param name="NavigationLayers">The navigation layers the query may use.</param>
 /// <param name="Postprocessing">How the cell path is simplified.</param>
 /// <param name="AllowPartialPath">Return the path to the closest reachable point when the target cannot be reached.</param>
 public readonly record struct NavigationPathQuery3D(Vector3 Start, Vector3 Target, uint NavigationLayers = 1,
     NavigationPathPostprocessing Postprocessing = NavigationPathPostprocessing.CorridorFunnel,
     bool AllowPartialPath = true);
 
-/// <summary>A waypoint a <see cref="NavigationAgent3D"/> reached (G3.11).</summary>
-/// <param name="Position">The waypoint (metres).</param>
-/// <param name="Index">Its index in the agent's current path.</param>
-/// <param name="Cell">The grid cell behind it (x, z).</param>
-public readonly record struct NavigationWaypoint3D(Vector3 Position, int Index, Vector2I Cell);
-
 /// <summary>
 /// A reusable path result of <see cref="NavigationMap3D.QueryPath"/> (G3.11): the points (metres), the cell (x, z) and the
-/// node behind each point. Buffers grow and are reused: a query that reuses it allocates nothing in steady state.
+/// entity behind each. Buffers grow and are reused: a query that reuses it allocates nothing in steady state.
 /// </summary>
 public sealed class NavigationPath3D
 {
@@ -43,19 +37,13 @@ public sealed class NavigationPath3D
     /// <summary>The grid cells (x, z) behind <see cref="Points"/> (zero on navigation meshes).</summary>
     public ReadOnlySpan<Vector2I> Cells => _flat.Cells;
 
-    /// <summary>The node behind each point (the <see cref="NavigationGrid3D"/> or <see cref="NavigationRegion3D"/>).</summary>
-    public ReadOnlySpan<Node?> Owners => _flat.Owners;
-
-    /// <summary>The entity behind each point (with a <see cref="WalkableGrid3D"/> or <see cref="WalkableArea3D"/>), <see cref="Entity.Null"/> where it is a node.</summary>
+    /// <summary>The entity behind each point (with a <see cref="WalkableGrid3D"/> or <see cref="WalkableArea3D"/>).</summary>
     public ReadOnlySpan<Entity> OwnerEntities => _flat.OwnerEntities;
 
     public int Count => _count;
 
     /// <summary>The query's outcome (<see cref="GridPathStatus.NotFound"/> before the first query).</summary>
     public GridPathStatus Status { get; internal set; } = GridPathStatus.NotFound;
-
-    /// <summary>The grid region the path runs on (null when there was none).</summary>
-    public NavigationGrid3D? Region { get; internal set; }
 
     /// <summary>The map iteration the path was computed against.</summary>
     public uint MapIteration { get; internal set; }
@@ -65,12 +53,11 @@ public sealed class NavigationPath3D
         _flat.Clear();
         _count = 0;
         Status = GridPathStatus.NotFound;
-        Region = null;
     }
 
     internal NavigationPath2D Flat => _flat;
 
-    // G3.12: a navmesh path's points, written by the caller (no cells; every owner the region).
+    // G3.12: a navmesh path's points, written by the caller (no cells; every owner the area).
     internal Span<Vector3> MeshPoints(int count, MapPart owner)
     {
         if (count > _points.Length)
@@ -84,7 +71,7 @@ public sealed class NavigationPath3D
         return _points.AsSpan(0, count);
     }
 
-    // Lifts the flat path onto the grid's plane at `height` (a grid region is flat: every point is on it).
+    // Lifts the flat path onto the grid's plane at `height` (a grid is flat: every point is on it).
     internal void Lift(float height)
     {
         var count = _flat.Count;

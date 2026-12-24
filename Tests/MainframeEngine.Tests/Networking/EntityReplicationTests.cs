@@ -16,6 +16,14 @@ internal struct NetHealth
     }
 }
 
+internal enum NetTeam : byte
+{
+    None,
+    Red,
+    Blue,
+}
+
+[Component]
 internal struct NetAim
 {
     [Replicated(Interpolate = true)] public float Angle;
@@ -232,6 +240,33 @@ public sealed class EntityReplicationTests
         world.Hierarchy.Update();
         Assert.Empty(world.Hierarchy.ChildrenOf(trailerCopy).ToArray());
         Assert.Equal(first.Api.Stats.NetworkedEntities, client.Api.Stats.NetworkedEntities);
+    }
+
+    [Fact]
+    public void ScenesInsideASceneAreCountedWithIt()
+    {
+        using var content = new World();
+        var tank = s_tank.Spawn(content);
+        var train = content.Spawn(LocalTransform.Identity, new Networked(), new NetHealth());
+        content.Add(tank.All[0], new Parent(train));
+        var scene = EntityScene.Parse(EntityScene.FromWorld(content).ToJson());
+        using var net = new NetHarness(configure: api =>
+        {
+            api.RegisterScene(s_tank, TankUid); // the inner one as well, which must not be taken for a copy of its own
+            api.RegisterScene(scene, "scn_00000000e003");
+        });
+        var client = net.Join();
+        var root = net.Server.Spawn(scene, LocalTransform.Identity);
+        var server = net.ServerTree.World;
+        server.Hierarchy.Update();
+        var hull = TurretOf(server, root);
+        server.Get<NetHealth>(hull).Points = 4;
+        net.Step(3);
+
+        Assert.Equal(3, client.Api.Stats.NetworkedEntities);
+        var copy = Copy(net, client, hull);
+        Assert.Equal(4, client.Tree.World.Read<NetHealth>(copy).Points);
+        Assert.Equal(Copy(net, client, root), client.Tree.World.Read<Parent>(copy).Value);
     }
 
     [Fact]

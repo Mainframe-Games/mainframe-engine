@@ -1,23 +1,23 @@
 using System.Text;
 using MainframeEngine.Audio;
 using MainframeEngine.Audio.Music;
+using MainframeEngine.Ecs;
 using static MainframeEngine.Tests.Audio.Music.MusicTestStems;
 
 namespace MainframeEngine.Tests.Audio.Music;
 
 /// <summary>
-/// <c>.mfmusic</c> through <see cref="ResourceLoader"/> (path and the file's own <c>mus_</c> UID), scenes referencing it, and
-/// the <see cref="AdaptiveMusicPlayer"/> node in a tree: autoplay, forwarded signals, tree pause, leaving the tree, edit
-/// mode; and the bus layout's <see cref="AudioBusInfo.MusicVoices"/>.
+/// <c>.mfmusic</c> through <see cref="ResourceLoader"/> (path and the file's own <c>mus_</c> UID), a scene of entities
+/// referencing it, and the bus layout's <see cref="AudioBusInfo.MusicVoices"/>.
 /// </summary>
 [Collection(nameof(Scene.SerialResources))]
-public sealed class AdaptiveMusicPlayerTests : IDisposable
+public sealed class AdaptiveMusicResourceTests : IDisposable
 {
     private readonly string _project = Path.Combine(Path.GetTempPath(), "mf-mmusic-" + Guid.NewGuid().ToString("N"));
     private readonly AssetDatabase _previous = AssetDatabase.Current;
     private readonly string _uid = AssetUid.Generate(AssetUid.MusicPrefix);
 
-    public AdaptiveMusicPlayerTests()
+    public AdaptiveMusicResourceTests()
     {
         Directory.CreateDirectory(Path.Combine(_project, "Assets", "Music", "Theme.stems"));
         WriteStem("explore.base.wav", 2, 0.25f, 1f);
@@ -60,72 +60,29 @@ public sealed class AdaptiveMusicPlayerTests : IDisposable
     }
 
     [Fact]
-    public void ScenesReferenceTheMusicByUidAndThePlayerPlaysIt()
+    public void ScenesReferenceTheMusicByUidAndItsPlayerPlaysIt()
     {
-        var music = ResourceLoader.Load<AdaptiveMusic>("Assets/Music/Theme.mfmusic");
-        var root = new Node { Name = "Level" };
-        var player = new AdaptiveMusicPlayer
+        using var world = new World();
+        var entity = world.Spawn(new MusicPlayer(ResourceHandle.Of(ResourceLoader.Load<AdaptiveMusic>("Assets/Music/Theme.mfmusic")))
         {
-            Name = "Music",
-            Music = music,
-            Autoplay = true,
             VolumeDb = -6f,
             StartSection = "combat",
             ScheduleAhead = 0.2f,
-        };
-        root.AddChild(player);
-        player.Owner = root;
-        var json = SceneSaver.ToJson(root, "scn_00000000a0e1");
+        });
+        var json = EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["Music"] = entity }).ToJson();
         Assert.Contains(_uid, Encoding.UTF8.GetString(json), StringComparison.Ordinal);
-        root.Free();
 
         var tree = new SceneTree();
         using var server = AudioTestUtil.CreateServer(tree);
-        tree.ChangeScene(PackedScene.Parse(json).Instantiate());
-        var loaded = tree.CurrentScene!.GetNode<AdaptiveMusicPlayer>("Music");
-        Assert.Equal(_uid, loaded.Music!.Uid);
-        Assert.Equal((-6f, "combat", 0.2f), (loaded.VolumeDb, loaded.StartSection, loaded.ScheduleAhead));
-        Assert.True(loaded.Playing);
-
-        var signals = new List<string>();
-        loaded.SectionStarted += s => signals.Add("section " + s);
-        loaded.Bar += b => signals.Add("bar " + b);
+        var loaded = EntityScene.Parse(json).Spawn(tree.World)["Music"];
+        var player = tree.World.Read<MusicPlayer>(loaded);
+        Assert.Equal(_uid, player.Music.Value!.Uid);
+        Assert.Equal((-6f, "combat", 0.2f), (player.VolumeDb, player.StartSection.Value, player.ScheduleAhead));
+        tree.Tick(AudioTestUtil.Frame);
         server.Flush();
         Assert.True(server.WaitForStreams(4096, TimeSpan.FromSeconds(5)));
         var output = AudioTestUtil.Render(server, 4096, tree);
         Assert.Equal(2f * AudioMath.DbToLinear(-6f), output[0], 1e-4f); // combat's downbeat at −6 dB
-        AudioTestUtil.Render(server, 800, tree);
-        Assert.Equal(["section combat", "bar 1"], signals);
-        Assert.Equal("combat", loaded.CurrentSection);
-        Assert.Equal(new MusicPosition("combat", 1, 1, 0f, 0), loaded.GetPosition() with { BeatFraction = 0f, Seconds = 0 });
-
-        tree.Paused = true; // Pausable: the clock holds and the music is silent
-        AudioTestUtil.Render(server, 800, tree);
-        Assert.Equal(0f, AudioTestUtil.Peak(AudioTestUtil.Render(server, 800, tree), 0));
-        tree.Paused = false;
-        AudioTestUtil.Render(server, 800, tree);
-        Assert.True(AudioTestUtil.Peak(AudioTestUtil.Render(server, 800, tree), 0) > 0.2f);
-
-        tree.CurrentScene!.RemoveChild(loaded); // leaving the tree stops it
-        Assert.False(loaded.Playing);
-        Assert.Null(loaded.Instance);
-        AudioTestUtil.Render(server, 2400, tree);
-        Assert.Equal(0f, AudioTestUtil.Peak(AudioTestUtil.Render(server, 800, tree), 0));
-        loaded.Free();
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void ThePlayerIsInertInTheEditorsEditMode()
-    {
-        var tree = new SceneTree { EditMode = true };
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AdaptiveMusicPlayer { Music = ResourceLoader.Load<AdaptiveMusic>(_uid), Autoplay = true };
-        tree.ChangeScene(player);
-        Assert.Null(player.Instance);
-        Assert.False(player.Playing);
-        player.Play();
-        Assert.False(player.Playing);
         tree.Shutdown();
     }
 

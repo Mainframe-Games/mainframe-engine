@@ -9,24 +9,13 @@ using DotRecast.Recast.Geom;
 namespace MainframeEngine;
 
 /// <summary>
-/// G3.12: bakes a <see cref="NavigationMesh"/> for a <see cref="NavigationRegion3D"/> with Recast (DotRecast, ADR 0264; the
-/// only code besides <see cref="DetourMesh3D"/> that calls it). The source geometry — <see cref="MeshInstance3D"/>
-/// surfaces and <see cref="StaticBody3D"/> collision shapes (boxes, spheres, capsules, cylinders, convex hulls, concave
-/// faces, height maps) as the mesh's settings choose — is collected as one triangle soup in the region's local space
-/// (counter-clockwise from outside, as the engine winds them: Recast reads upward normals as floor), then voxelised, split
-/// into regions, traced and polygonised with the mesh's settings, and written as one Detour tile. Main thread; allocates.
+/// Makes a <see cref="NavigationMesh"/> out of triangles with Recast (DotRecast, ADR 0264; the only code besides <see cref="DetourMesh3D"/> that calls it), for
+/// <see cref="GroundBaker"/>. The triangles are in the space of the ground, counter-clockwise from outside, as the engine winds them: Recast reads upward normals as
+/// floor. They are voxelised, split into regions, traced and made polygons with the settings of the mesh, and written as one Detour tile. It allocates.
 /// </summary>
 internal static class RecastBaker
 {
     private const string Prefix = "dtmd1:";
-
-    public static bool Bake(NavigationRegion3D region, NavigationMesh mesh, out Vector3[] vertices, out int[][] polygons,
-        out string detourData, out string? error)
-    {
-        var soup = new TriangleSoup();
-        Parse(region, mesh, soup);
-        return Build(mesh, soup, out vertices, out polygons, out detourData, out error);
-    }
 
     /// <summary>The mesh over what is in <paramref name="soup"/>.</summary>
     public static bool Build(NavigationMesh mesh, TriangleSoup soup, out Vector3[] vertices, out int[][] polygons, out string detourData, out string? error)
@@ -170,41 +159,5 @@ internal static class RecastBaker
             error = $"the Detour data is corrupt ({e.Message})";
             return null;
         }
-    }
-
-    private static void Parse(NavigationRegion3D region, NavigationMesh mesh, TriangleSoup soup)
-    {
-        var toLocal = region.GlobalTransform.AffineInverse();
-        var meshes = mesh.ParsedGeometryType != NavigationParsedGeometryType.StaticColliders;
-        var colliders = mesh.ParsedGeometryType != NavigationParsedGeometryType.MeshInstances;
-        void Visit(Node node, bool recurse)
-        {
-            switch (node)
-            {
-                case MeshInstance3D { Mesh: { } m } instance when meshes:
-                    soup.AddMesh(m, toLocal * instance.GlobalTransform);
-                    break;
-                case StaticBody3D body when colliders && (body.CollisionLayer & mesh.CollisionMask) != 0:
-                    foreach (var child in body.Children)
-                        if (child is CollisionShape3D { Disabled: false, Shape: { } shape } owner)
-                            soup.AddShape(shape, toLocal * owner.GlobalTransform);
-                    break;
-            }
-
-            if (!recurse)
-                return;
-            foreach (var child in node.Children)
-                Visit(child, true);
-        }
-
-        if (mesh.SourceGeometryMode == NavigationSourceGeometryMode.RootNodeChildren || region.Tree is not { } tree)
-        {
-            foreach (var child in region.Children)
-                Visit(child, true);
-            return;
-        }
-
-        foreach (var node in tree.GetNodesInGroup(mesh.SourceGroupName))
-            Visit(node, mesh.SourceGeometryMode == NavigationSourceGeometryMode.GroupsWithChildren);
     }
 }

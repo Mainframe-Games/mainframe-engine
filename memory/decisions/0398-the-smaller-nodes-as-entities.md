@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Status:** accepted
-- **Docs:** docs/2d/sprites-of-entities.md#groups, docs/2d/spine-of-entities.md#on-the-2d-canvas, docs/rendering/render-world.md#billboards, docs/rendering/scene-grid.md#grids-of-entities, docs/audio/audio.md#emitters-as-entities, docs/engine/ecs.md#input, docs/physics/physics.md#bodies-of-entities
+- **Docs:** docs/2d/sprites-of-entities.md#groups, docs/2d/spine.md#on-the-2d-canvas, docs/rendering/render-world.md#billboards, docs/rendering/scene-grid.md#grids-of-entities, docs/audio/audio.md#emitters-as-entities, docs/engine/ecs.md#input, docs/physics/physics.md#bodies-of-entities
 
 ## Context
 

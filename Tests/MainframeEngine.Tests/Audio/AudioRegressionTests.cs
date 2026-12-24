@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Audio;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Audio;
 
@@ -120,8 +121,7 @@ public sealed class AudioRegressionTests
         loop.Loop = true;
         for (var i = 0; i < 6; i++)
         {
-            var player = new AudioPlayer3D { Stream = loop, Bus = "SFX", Autoplay = true, UnitSize = 1f, Position = new Vector3(i - 3, 0, -2) };
-            tree.Root.AddChild(player);
+            tree.World.Spawn(new LocalTransform(new Vector3(i - 3, 0, -2)), new AudioEmitter3D(ResourceHandle.Of(loop)) { Bus = "SFX", UnitSize = 1f });
         }
 
         var buffer = new float[800 * 2];
@@ -146,63 +146,46 @@ public sealed class AudioRegressionTests
     [Fact]
     public void SeekingAStreamThatJustEndedDoesNotResurrectItsVoice()
     {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer
-        {
-            Stream = new AudioStream { File = AudioTestUtil.Asset("stereo440_660.ogg"), LoadMode = AudioLoadMode.Stream },
-        };
-        var finished = 0;
-        player.Finished += () => finished++;
-        tree.Root.AddChild(player);
-        player.Play();
+        using var server = AudioTestUtil.CreateServer();
+        var sound = server.PlayOneShot(new AudioStream { File = AudioTestUtil.Asset("stereo440_660.ogg"), LoadMode = AudioLoadMode.Stream });
         server.Flush();
         Assert.True(server.WaitForStreams(30000, TimeSpan.FromSeconds(5)));
 
         // Play the whole 0.5 s file on the audio side only: its end is reported, but the game has not seen it yet.
         var capture = new float[Rate * 2];
         server.RenderNullDevice(Rate, capture);
-        Assert.True(player.Playing);
+        Assert.True(server.IsPlaying(sound));
 
-        player.Seek(0.1f); // races the pending finish
+        server.Seek(sound, 0.1); // races the pending finish
         server.RenderNullDevice(Rate / 10, capture);
         Assert.True(AudioTestUtil.Peak(capture.AsSpan(0, Rate / 5), 0) < 1e-4f, "the ended voice came back");
 
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.False(player.Playing);
-        Assert.Equal(1, finished);
+        server.Process(AudioTestUtil.Frame);
+        Assert.False(server.IsPlaying(sound));
         Assert.Equal(0, server.Stats.ActiveVoices);
         server.RenderNullDevice(Rate / 10, capture);
         Assert.True(AudioTestUtil.Peak(capture.AsSpan(0, Rate / 5), 0) < 1e-4f);
-        tree.Shutdown();
     }
 
     [Fact]
     public void SeekingAStreamRestartsItThere()
     {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer
-        {
-            Stream = new AudioStream { File = AudioTestUtil.Asset("sine440_mono16_44k.wav"), LoadMode = AudioLoadMode.Stream },
-        };
-        tree.Root.AddChild(player);
-        player.Play();
+        using var server = AudioTestUtil.CreateServer();
+        var sound = server.PlayOneShot(new AudioStream { File = AudioTestUtil.Asset("sine440_mono16_44k.wav"), LoadMode = AudioLoadMode.Stream });
         server.Flush();
         Assert.True(server.WaitForStreams(4096, TimeSpan.FromSeconds(5)));
-        AudioTestUtil.Render(server, 2048, tree);
+        AudioTestUtil.Render(server, 2048);
 
-        player.Seek(0.3f);
+        server.Seek(sound, 0.3);
         server.Flush();
         Assert.True(server.WaitForStreams(2048, TimeSpan.FromSeconds(5)));
-        var output = AudioTestUtil.Render(server, 2048, tree);
+        var output = AudioTestUtil.Render(server, 2048);
         Assert.True(AudioTestUtil.Peak(output, 0) > 0.4f);
-        Assert.InRange(player.GetPlaybackPosition(), 0.33, 0.36);
-        tree.Shutdown();
+        Assert.InRange(server.GetPlaybackPosition(sound), 0.33, 0.36);
     }
 
     [Fact]
-    public void AStreamThatFailsEndsItsVoiceWithoutFinished()
+    public void AStreamThatFailsEndsItsVoice()
     {
         var dir = Path.Combine(Path.GetTempPath(), "mf-audio-fail", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -214,22 +197,15 @@ public sealed class AudioRegressionTests
             Assert.True(stream.Preload()); // probed while the file exists
             File.Delete(file); // ...then it disappears before the streaming thread opens it
 
-            var tree = new SceneTree();
-            using var server = AudioTestUtil.CreateServer(tree);
-            var player = new AudioPlayer { Stream = stream };
-            var finished = 0;
-            player.Finished += () => finished++;
-            tree.Root.AddChild(player);
-            player.Play();
+            using var server = AudioTestUtil.CreateServer();
+            var sound = server.PlayOneShot(stream);
             server.Flush();
             Assert.True(server.WaitForStreams(1, TimeSpan.FromSeconds(5)));
-            AudioTestUtil.Render(server, 512, tree);
-            tree.Tick(AudioTestUtil.Frame);
+            AudioTestUtil.Render(server, 512);
+            server.Process(AudioTestUtil.Frame);
 
-            Assert.False(player.Playing);
-            Assert.Equal(0, finished);
+            Assert.False(server.IsPlaying(sound));
             Assert.Equal(1, server.Stats.StreamErrors);
-            tree.Shutdown();
         }
         finally
         {
@@ -278,22 +254,16 @@ public sealed class AudioRegressionTests
     {
         var tree = new SceneTree();
         using var server = AudioTestUtil.CreateServer(tree);
-        var camera = new Camera3D();
-        tree.Root.AddChild(camera);
-        var emitter = new AudioPlayer3D
+        tree.World.Spawn(LocalTransform.Identity, new CameraView());
+        tree.World.Spawn(new LocalTransform(new Vector3(0, 0, -50)), new AudioEmitter3D(ResourceHandle.Of(AudioTestUtil.Sine(1000f, 5f)))
         {
-            Stream = AudioTestUtil.Sine(1000f, 5f),
             AttenuationModel = AttenuationModel.Disabled,
             DopplerTracking = true,
-            Position = new Vector3(0, 0, -50),
-        };
-        tree.Root.AddChild(emitter);
-        tree.Tick(AudioTestUtil.Frame);
-        emitter.Play();
+        });
         AudioTestUtil.Render(server, Rate / 10, tree);
 
-        // A listener 300 units away becomes current: that is not a listener moving at 18 000 units/s.
-        tree.Root.AddChild(new AudioListener3D { Current = true, Position = new Vector3(0, 0, 300) });
+        // A listener 300 units away takes over: that is not a listener moving at 18 000 units/s.
+        tree.World.Spawn(new LocalTransform(new Vector3(0, 0, 300)), new AudioListener());
         var capture = new List<float>();
         for (var i = 0; i < 12; i++)
             capture.AddRange(AudioTestUtil.Render(server, Rate / 60, tree));

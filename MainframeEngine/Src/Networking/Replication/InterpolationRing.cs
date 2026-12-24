@@ -1,48 +1,23 @@
+using System.Runtime.InteropServices;
+
 namespace MainframeEngine.Networking;
 
-/// <summary>
-/// The last <see cref="Capacity"/> received values of one interpolated member, by server tick (a ring buffer;
-/// allocation-free after construction). <see cref="Sample"/> returns the two values bracketing the render tick and the
-/// blend factor; generated code blends them with <see cref="NetLerp"/>.
-/// </summary>
-/// <remarks>
-/// Snapshots only carry changed members, so a member absent from a snapshot kept its value through that tick.
-/// <see cref="Push"/> therefore inserts a "hold" sample at the previous snapshot tick before a new value that follows
-/// a pause, so motion resuming after standing still blends from the right moment instead of from when it stopped.
-/// </remarks>
-public sealed class InterpolationBuffer<T>
-{
-    /// <summary>Samples kept (about one second at 30 Hz).</summary>
-    public const int Capacity = 32;
+/// <summary>What a client knows when it reads replicated values.</summary>
+/// <param name="Tick">Server tick the values belong to.</param>
+/// <param name="PreviousTick">
+/// The previous snapshot the client applied: whatever is absent from this one was unchanged through it, so its last value holds up to that tick before it is
+/// blended to the new one.
+/// </param>
+/// <param name="ApplyDirectly">Set interpolated fields immediately too (spawns, or interpolation disabled).</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct ReplicationReadContext(uint Tick, uint PreviousTick, bool ApplyDirectly);
 
-    private readonly InterpolationSample<T>[] _samples = new InterpolationSample<T>[Capacity];
-    private InterpolationRing _ring;
-
-    /// <summary>Samples currently buffered.</summary>
-    public int Count => _ring.Count;
-
-    /// <summary>The newest sample's tick (0 when empty).</summary>
-    public uint NewestTick => _ring.NewestTick<T>(_samples);
-
-    public void Clear()
-    {
-        _ring = default;
-        Array.Clear(_samples);
-    }
-
-    /// <summary>Adds the value received for <paramref name="tick"/>; older or duplicate ticks are ignored.</summary>
-    /// <param name="tick">Server tick of the snapshot.</param>
-    /// <param name="value">The member's value at that tick.</param>
-    /// <param name="previousTick">The previous snapshot applied by the client (the member was unchanged through it).</param>
-    public void Push(uint tick, T value, uint previousTick) => _ring.Push(_samples, tick, in value, previousTick);
-
-    /// <summary>
-    /// The values to blend at <paramref name="time"/>: <c>Lerp(from, to, t)</c>. <paramref name="t"/> is in [0, 1]
-    /// between samples and above 1 when extrapolating past the newest sample (at most
-    /// <see cref="InterpolationTime.MaxExtrapolationTicks"/>). False when the buffer is empty.
-    /// </summary>
-    public bool Sample(in InterpolationTime time, out T from, out T to, out float t) => _ring.Sample(_samples, in time, out from, out to, out t);
-}
+/// <summary>The client's interpolation clock for one frame, in server ticks.</summary>
+/// <param name="RenderTick">The (fractional) server tick being shown: the estimated server tick minus the interpolation delay.</param>
+/// <param name="LatestTick">The newest snapshot applied; values are known unchanged up to it.</param>
+/// <param name="MaxExtrapolationTicks">How far past the newest sample a moving value may be extrapolated.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct InterpolationTime(double RenderTick, uint LatestTick, double MaxExtrapolationTicks);
 
 /// <summary>A received value.</summary>
 internal struct InterpolationSample<T>
@@ -51,7 +26,15 @@ internal struct InterpolationSample<T>
     public T Value;
 }
 
-/// <summary>Which of a span of samples are in use: a ring, oldest first. <see cref="InterpolationBuffer{T}"/> has an array of its own for it, networked entities share theirs.</summary>
+/// <summary>
+/// The last values that a client got for a component of an entity, by server tick: which of a span of samples are in use, as a ring, oldest first. The entities of a
+/// component type share one array.
+/// </summary>
+/// <remarks>
+/// Snapshots only have what changed, so a component that is absent from one kept its value through that tick. <see cref="Push"/> therefore inserts a "hold" sample
+/// at the previous snapshot's tick before a new value that follows a pause, so that motion that begins again blends from the right moment instead of from when it
+/// stopped.
+/// </remarks>
 internal struct InterpolationRing
 {
     private int _start;
@@ -60,7 +43,11 @@ internal struct InterpolationRing
 
     public readonly uint NewestTick<T>(ReadOnlySpan<InterpolationSample<T>> samples) => Count == 0 ? 0 : samples[Index(samples.Length, Count - 1)].Tick;
 
-    /// <inheritdoc cref="InterpolationBuffer{T}.Push"/>
+    /// <summary>Adds the value received for <paramref name="tick"/>; older ticks are ignored.</summary>
+    /// <param name="samples">The span.</param>
+    /// <param name="tick">Server tick of the snapshot.</param>
+    /// <param name="value">The value at that tick.</param>
+    /// <param name="previousTick">The previous snapshot that the client applied (the value was the same through it).</param>
     public void Push<T>(Span<InterpolationSample<T>> samples, uint tick, in T value, uint previousTick)
     {
         if (Count > 0)
@@ -80,7 +67,10 @@ internal struct InterpolationRing
         Add(samples, tick, in value);
     }
 
-    /// <inheritdoc cref="InterpolationBuffer{T}.Sample"/>
+    /// <summary>
+    /// The values to blend at <paramref name="time"/>. <paramref name="t"/> is in [0, 1] between samples and above 1 when extrapolating past the newest one (at most
+    /// <see cref="InterpolationTime.MaxExtrapolationTicks"/>). False when there is none.
+    /// </summary>
     public readonly bool Sample<T>(ReadOnlySpan<InterpolationSample<T>> samples, in InterpolationTime time, out T from, out T to, out float t)
     {
         if (Count == 0)

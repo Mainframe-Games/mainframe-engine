@@ -3,7 +3,7 @@
 Characters and objects animate through `AnimationPlayer`, which plays clips with transform, value, bezier, method,
 audio and event tracks. Skinned meshes are pre-skinned on the GPU in a compute pass. Humanoid rigs share one canonical
 set of bones, so clips, pose scripts and motion data work on any rig. Walking needs no clips at all:
-`ProceduralLocomotion3D` plants feet, reacts to pushes and injuries, and can play matched motion from a database.
+a [`Walker`](entities.md#walking) plants feet, reacts to pushes and injuries, and can play matched motion from a database.
 
 ## Pages
 

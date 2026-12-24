@@ -303,6 +303,14 @@ public sealed partial class Skeleton2D : Node2D
 {
 }
 
+/// <summary>When a <see cref="SpineSprite"/> of a 1.x scene went on.</summary>
+public enum SpineSpriteUpdateMode : byte
+{
+    Process,
+    Physics,
+    Manual,
+}
+
 /// <summary>A <c>SpineSprite</c> of a 1.x scene.</summary>
 public sealed partial class SpineSprite : Node2D
 {

@@ -24,11 +24,6 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "AnimationBenchmarks.LegIk1k",
-      "MeanNs": 221900,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "AnimationBenchmarks.SkeletonPoses10k",
       "MeanNs": 137000,
       "AllocatedBytes": 0
@@ -61,11 +56,6 @@
     {
       "Name": "AvoidanceBenchmarks.Avoid256AgentsTick",
       "MeanNs": 207481.453,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "AvoidanceBenchmarks.Avoid2560AgentsTick",
-      "MeanNs": 530170,
       "AllocatedBytes": 0
     },
     {
@@ -471,11 +461,6 @@
     {
       "Name": "NavigationBenchmarks.OpenField256Jps8Way",
       "MeanNs": 205735.223,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "NavigationBenchmarks.Repath64AgentsTick",
-      "MeanNs": 13095181.031,
       "AllocatedBytes": 0
     },
     {

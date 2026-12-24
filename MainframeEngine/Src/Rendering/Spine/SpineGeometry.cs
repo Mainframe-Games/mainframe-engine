@@ -53,7 +53,7 @@ public interface ISpineGeometrySink
 /// Walks a skeleton's applied draw order the way the official runtimes do (spine-godot's <c>update_meshes</c>, Spine 4.3):
 /// skips slots without an attachment or with an inactive bone, resolves region/mesh sequences, multiplies skeleton, slot and
 /// attachment colours, and applies clipping attachments with <see cref="SkeletonClipping"/>. Shared by the 3D
-/// <see cref="SpineNode"/> renderer and the canvas <see cref="SpineSprite"/>. Allocation-free once its buffers have grown.
+/// renderer and the canvas. Allocation-free once its buffers have grown.
 /// </summary>
 public sealed class SpineGeometry
 {

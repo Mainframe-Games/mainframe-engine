@@ -3,9 +3,8 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// How an entity keeps clear of others in 2D (ORCA, docs/navigation/navigation.md#avoidance-of-entities): what
-/// <see cref="NavigationAgent2D"/>'s Avoidance group is for a node. With an <see cref="AvoidanceVelocity2D"/> and a
-/// <see cref="LocalTransform2D"/> the entity avoids the other agents and obstacles of the tree's root map, nodes included.
+/// How an entity keeps clear of others in 2D (ORCA, docs/navigation/navigation.md#avoidance-of-entities). With an <see cref="AvoidanceVelocity2D"/> and a
+/// <see cref="LocalTransform2D"/> the entity avoids the other agents and obstacles of the tree's root map.
 /// <c>default</c> has no size or speed: start from the constructor.
 /// </summary>
 /// <param name="radius">The size to keep clear, in pixels.</param>
@@ -40,7 +39,7 @@ public struct AvoidanceAgent2D(float radius, float maxSpeed)
     /// <summary>The avoidance layers of the agents and obstacles it avoids.</summary>
     public uint Mask = 1;
 
-    /// <summary>As wide and as fast as a <see cref="NavigationAgent2D"/>.</summary>
+    /// <summary>10 pixels wide to each side, and 100 pixels per second fast.</summary>
     public AvoidanceAgent2D()
         : this(10f, 100f)
     {
