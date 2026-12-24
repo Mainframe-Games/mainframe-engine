@@ -54,8 +54,8 @@ internal static class EntityPlace
             return false;
 
         place = global.ToTransform3D();
-        if (world.TryGet<WorldCell>(entity, out var cell))
-            place.Origin += cell.RelativeTo(origin);
+        world.TryGet<WorldCell>(entity, out var cell);
+        place.Origin += cell.RelativeTo(origin);
         return true;
     }
 
@@ -133,7 +133,7 @@ internal static class EntityPlace
         return place;
     }
 
-    /// <summary>From the middle of <paramref name="origin"/> to the middle of the entity's cell.</summary>
+    /// <summary>From the middle of <paramref name="origin"/> to the middle of the entity's cell: (0, 0, 0) without a <see cref="WorldCell"/>.</summary>
     public static Vector3 CellOffset(in ChunkView view, int row, WorldCell origin) =>
-        view.Has<WorldCell>() ? view.ReadColumn<WorldCell>()[row].RelativeTo(origin) : Vector3.Zero;
+        (view.Has<WorldCell>() ? view.ReadColumn<WorldCell>()[row] : default).RelativeTo(origin);
 }

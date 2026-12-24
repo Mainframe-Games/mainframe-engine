@@ -120,17 +120,9 @@ internal sealed class EntityJoints3D(World world, PhysicsSpace3D space, EntityBo
             Place(held);
         if (!(a > 0 && bodies.IsSimulated(a - 1)) && !(b > 0 && bodies.IsSimulated(b - 1)))
             return; // nothing to move: when one becomes dynamic, it has another body
-        var desc = new JoltJointDesc
-        {
-            Body1 = a > 0 ? _backend.BodyOf(a - 1) : MfJolt.NoBody,
-            Body2 = b > 0 ? _backend.BodyOf(b - 1) : MfJolt.NoBody,
-            Frame1 = new JoltPlace(held.PlaceA, held.TurnA),
-            Frame2 = new JoltPlace(held.PlaceB, held.TurnB),
-        };
-        held.Set.Describe(held.Axes, held.Length, ref desc);
         try
         {
-            held.Joint = _backend.AddJoint(desc);
+            held.Joint = Make(held, a, b);
         }
         catch (ArgumentException e)
         {
@@ -146,6 +138,40 @@ internal sealed class EntityJoints3D(World world, PhysicsSpace3D space, EntityBo
         if (!held.Set.BodiesCollide)
             KeepApart(held);
         Wake(held);
+    }
+
+    private nint Make(Held held, int a, int b)
+    {
+        var desc = new JoltJointDesc
+        {
+            Body1 = a > 0 ? _backend.BodyOf(a - 1) : MfJolt.NoBody,
+            Body2 = b > 0 ? _backend.BodyOf(b - 1) : MfJolt.NoBody,
+            Frame1 = new JoltPlace(held.PlaceA, held.TurnA),
+            Frame2 = new JoltPlace(held.PlaceB, held.TurnB),
+        };
+        held.Set.Describe(held.Axes, held.Length, ref desc);
+        return _backend.AddJoint(desc);
+    }
+
+    /// <summary>The bodies are all <paramref name="by"/> further in the simulation (<see cref="PhysicsSpace3D.Origin"/>), and so is what holds them to the world.</summary>
+    public void MoveAll(Vector3 by)
+    {
+        foreach (var chunk in _query)
+        {
+            foreach (ref readonly var joint in chunk.ReadColumn<BodyJoint3D>())
+            {
+                if (_slots.Find(joint.Slot) is not { Placed: true } held || (!held.Set.A.IsNull && !held.Set.B.IsNull))
+                    continue;
+                if (held.Set.A.IsNull)
+                    held.PlaceA += by;
+                if (held.Set.B.IsNull)
+                    held.PlaceB += by;
+                if (held.Joint == 0)
+                    continue;
+                _backend.RemoveJoint(held.Joint); // its frame in the world is fixed: another one takes over
+                held.Joint = Make(held, held.A, held.B);
+            }
+        }
     }
 
     private bool TryFind(Entity entity, out int body)
@@ -189,7 +215,7 @@ internal sealed class EntityJoints3D(World world, PhysicsSpace3D space, EntityBo
         {
             EntityPlace.TryNext(world, entity, out var global, out var cell, drawn: false);
             its = global.ToTransform3D();
-            its.Origin += cell.RelativeTo(space.World3D.OriginCell);
+            its.Origin += cell.RelativeTo(space.Origin);
         }
     }
 
