@@ -46,28 +46,49 @@ internal sealed unsafe partial class MeshRenderer
 
     // Gives every draw and level of detail of the sets in the chunks in view, which the culling that just ran listed, a bucket.
     // False when there may be more instances in view than a buffer holds.
-    private bool AddGpuBuckets(GpuScene scene, MeshViewDraws view)
+    private bool AddGpuBuckets(GpuScene scene, in ViewPass pass)
     {
-        if (view.Gpu is not { } cull)
-            _gpuCulls.Add(view.Gpu = cull = new GpuCull(_ctx, ((IGpuSceneHost)_ctx).MaxGpuSceneBuffer));
-        cull.Begin(_setTable.Count);
-        for (var s = 0; s < Culling.SliceCount; s++)
-            foreach (var chunk in Culling.ChunksForGpu(s))
-                cull.Add(chunk, scene.At(chunk));
-        foreach (var slot in cull.SetsInView)
+        var cull = CullOf(ref pass.View.Gpu);
+        cull.Clear();
+        var view = ViewOf(pass.Lens, pass.Lens.Frustum, pass.View.Origin);
+        view.Decals = (uint)pass.View.Decals.Count;
+        for (var k = 0; k < pass.View.Decals.Count; k++)
         {
-            var set = _setTable[slot]!;
-            var levels = set.Mesh.MaxLevels;
-            var buckets = cull.AddSet(slot, set.Draws.Length, levels);
-            for (var d = 0; d < set.Draws.Length; d++)
+            ref readonly var bounds = ref pass.View.Decals.BoundsOf(k);
+            view.DecalLower[k] = new Vector4(bounds.Min, 0f);
+            view.DecalUpper[k] = new Vector4(bounds.Max, 0f);
+        }
+
+        cull.BeginView(_setTable.Count, view);
+        for (var s = 0; s < Culling.SliceCount; s++)
+        {
+            foreach (var chunk in Culling.ChunksForGpu(s))
             {
-                var draw = set.Draws[d];
-                for (var l = 0; l < levels; l++)
-                    buckets[d * levels + l] = Bucket(set.Mesh, draw.Surface, l, draw.Material.ReceivesDecals);
+                ref readonly var known = ref scene.At(chunk);
+                cull.Add(chunk, known, known.Drawn);
             }
         }
 
-        return cull.End(view.Prepassed);
+        foreach (var slot in cull.SetsInView)
+            AddBuckets(cull, slot, _setTable[slot]!.Draws);
+        return cull.EndView();
+    }
+
+    private GpuCull CullOf(ref GpuCull? cull)
+    {
+        if (cull is null)
+            _gpuCulls.Add(cull = new GpuCull(_ctx, ((IGpuSceneHost)_ctx).MaxGpuSceneBuffer));
+        return cull;
+    }
+
+    private void AddBuckets(GpuCull cull, int slot, RenderSetDraw[] draws)
+    {
+        var mesh = _setTable[slot]!.Mesh;
+        var levels = mesh.MaxLevels;
+        var buckets = cull.AddSet(slot, draws.Length, levels);
+        for (var d = 0; d < draws.Length; d++)
+            for (var l = 0; l < levels; l++)
+                buckets[d * levels + l] = Bucket(mesh, draws[d].Surface, l, draws[d].Material.ReceivesDecals);
     }
 
     // One indirect draw per bucket.
@@ -75,10 +96,11 @@ internal sealed unsafe partial class MeshRenderer
     {
         var view = pass.View;
         var cull = view.Gpu!;
+        view.UsesGpuScene = true;
+        cull.Create(view.Prepassed);
         Stats.GpuInstances += cull.Tested;
         if (cull.BucketCount == 0)
             return;
-        view.GpuView = ViewOf(pass);
         // The draws have no instances in the view's own buffer, but a view without any there is not drawn at all.
         view.Instances[view.Reserve(1)] = default;
         var first = 0;
@@ -126,42 +148,100 @@ internal sealed unsafe partial class MeshRenderer
         };
     }
 
-    private static GpuCullView ViewOf(in ViewPass pass)
+    private static GpuCullView ViewOf(in CullLens lens, in Frustum frustum, Vector3 origin)
     {
-        ref readonly var lens = ref pass.Lens;
         var view = new GpuCullView
         {
             Camera = lens.CameraPosition,
             LodPixelScale = lens.LodPixelScale,
-            Origin = pass.View.Origin,
+            Origin = origin,
             LodThreshold = lens.LodThreshold,
             Perspective = lens.LodPerspective ? 1u : 0u,
-            Decals = (uint)pass.View.Decals.Count,
         };
-        lens.Frustum.CopyPlanes(view.Planes);
-        for (var k = 0; k < pass.View.Decals.Count; k++)
-        {
-            ref readonly var bounds = ref pass.View.Decals.BoundsOf(k);
-            view.DecalLower[k] = new Vector4(bounds.Min, 0f);
-            view.DecalUpper[k] = new Vector4(bounds.Max, 0f);
-        }
-
+        frustum.CopyPlanes(view.Planes);
         return view;
     }
+
+    // ── Shadow passes ──────────────────────────────────────────────────────────
+
+    // The scene to cull a shadow pass from, or null: the tables have to be the ones the view was culled with.
+    private GpuScene? SceneForCasters(MeshViewDraws view, RenderWorld render) =>
+        view.UsesGpuScene && view.RowVersion == render.RowVersion && _scene is { } scene && scene.UploadedFrame == _ctx.FrameNumber ? scene : null;
+
+    // A shadow pass's buckets among those of the frame's other passes, and a run for each. Their buffers are only known after the last pass.
+    private bool AddGpuCasters(GpuScene scene, MeshViewDraws view, in ShadowPass pass)
+    {
+        var cull = CullOf(ref view.GpuCasters);
+        var from = ViewOf(view.Lens, pass.Frustum, pass.Origin);
+        from.CasterPasses = pass.Coarse ? CoarsePasses : FinePasses;
+        from.Light = new Vector4(pass.LightPosition, pass.LightRange);
+        cull.BeginView(_setTable.Count, from);
+        for (var s = 0; s < Culling.SliceCount; s++)
+        {
+            foreach (var chunk in Culling.ChunksForGpu(s))
+            {
+                ref readonly var known = ref scene.At(chunk);
+                cull.Add(chunk, known, known.Casting);
+            }
+        }
+
+        var first = cull.BucketCount;
+        foreach (var slot in cull.SetsInView)
+            AddBuckets(cull, slot, _setTable[slot]!.Casters);
+        if (!cull.EndView())
+            return false;
+
+        // In the order of the CPU's runs, so that pipelines and materials change as rarely.
+        _gpuRuns.Clear();
+        foreach (var slot in cull.SetsInView)
+        {
+            var set = _setTable[slot]!;
+            foreach (var draw in set.Casters)
+            {
+                for (var l = 0; l <= set.Mesh.Lods[draw.Surface].Length; l++)
+                    _gpuRuns.Add(CasterKey(draw.Material.State.EffectiveCull, set.Mirrored, CasterMaterial(draw.Material)?.Id ?? 0, set.Mesh.Id, draw.Surface, l),
+                        CasterRun(set, draw, l) with { OnGpu = true, IndirectBase = first + l - draw.Surface });
+                first += set.Mesh.MaxLevels;
+            }
+        }
+
+        _gpuRuns.Sort();
+        for (var i = 0; i < _gpuRuns.Count; i++)
+            view.AddShadowRun(_gpuRuns[i]);
+        return true;
+    }
+
+    private readonly DrawList<ShadowCasterRun> _gpuRuns = new(64);
+
+    /// <summary>
+    /// Records the culling of the shadow passes that <see cref="CullShadowCasters"/> left to the GPU, before the first of them is drawn (no render
+    /// pass active).
+    /// </summary>
+    public void RecordShadowCulls(MeshViewDraws view, CommandBuffer cb)
+    {
+        if (view.ShadowFrame != CurrentFrame || view.GpuCasters is not { BucketCount: > 0 } cull)
+            return;
+        cull.Create(previous: false);
+        Stats.GpuShadowInstances += cull.Tested;
+        foreach (ref var run in view.ShadowRuns.AsSpan(0, view.ShadowRunCount))
+            if (run.OnGpu)
+                (run.Instances, run.Indirect) = (cull.Instances!, cull.Args);
+        using var zone = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuCulling);
+        cull.Record(cb, _scene!, _cullKernels ??= new GpuCullKernels(_ctx));
+    }
+
+    // ── Recording ──────────────────────────────────────────────────────────────
 
     // Records the culling of the prepared views that left it to the GPU: with WriteInstances, while the rows are where the views saw them.
     private void RecordGpuCulls(CommandBuffer cb)
     {
-        var uploaded = false;
         foreach (var view in _prepared)
         {
-            if (view.Gpu is not { BucketCount: > 0 } cull || IsStale(view) || view.World is not { } world || view.RowVersion != world.RowVersion)
+            if (!view.UsesGpuScene || IsStale(view) || view.World is not { } world || view.RowVersion != world.RowVersion)
                 continue;
             using var zone = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuCulling);
-            if (!uploaded)
-                _scene!.Upload(cb);
-            uploaded = true;
-            cull.Record(cb, _scene!, _cullKernels ??= new GpuCullKernels(_ctx), ref view.GpuView);
+            _scene!.Upload(cb); // for the shadow passes too
+            view.Gpu!.Record(cb, _scene, _cullKernels ??= new GpuCullKernels(_ctx));
         }
     }
 

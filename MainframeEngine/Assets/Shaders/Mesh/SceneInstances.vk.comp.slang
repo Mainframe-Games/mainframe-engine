@@ -4,8 +4,8 @@
 
 #include "gpu_scene.slang"
 
-[[vk::binding(0, 0)]] StructuredBuffer<CullView> view;
-[[vk::binding(1, 0)]] StructuredBuffer<uint2> groups;
+[[vk::binding(0, 0)]] StructuredBuffer<CullView> views;
+[[vk::binding(1, 0)]] StructuredBuffer<CullGroup> groups;
 [[vk::binding(2, 0)]] StructuredBuffer<CullSet> sets;
 [[vk::binding(3, 0)]] StructuredBuffer<CullBucket> buckets;
 [[vk::binding(4, 0)]] StructuredBuffer<SceneBounds> bounds;
@@ -25,9 +25,9 @@ struct Push
 
 static const uint kWords = 21;
 
-void writeModel(RWStructuredBuffer<uint> target, uint word, float4 m0, float4 m1, float4 m2)
+void writeModel(uint v, RWStructuredBuffer<uint> target, uint word, float4 m0, float4 m1, float4 m2)
 {
-    float3 origin = view[0].origin;
+    float3 origin = views[v].origin;
     target[word + 0] = asuint(m0.x);
     target[word + 1] = asuint(m0.y);
     target[word + 2] = asuint(m0.z);
@@ -52,11 +52,11 @@ float4 movedWords(uint word)
 }
 
 // DecalSelection.MaskFor.
-uint decalMask(SceneBounds b)
+uint decalMask(uint v, SceneBounds b)
 {
     uint mask = 0;
-    for (uint k = 0; k < view[0].decals; k++)
-        if (all(view[0].decalLower[k].xyz <= b.upper) && all(view[0].decalUpper[k].xyz >= b.lower))
+    for (uint k = 0; k < views[v].decals; k++)
+        if (all(views[v].decalLower[k].xyz <= b.upper) && all(views[v].decalUpper[k].xyz >= b.lower))
             mask |= 1u << k;
     return mask;
 }
@@ -72,11 +72,12 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     if (error < 0.0)
         return;
 
-    uint row = groups[index].x + thread;
+    uint row = groups[index].firstRow + thread;
+    uint v = groups[index].view;
     SceneBounds b = bounds[row];
     SceneModel m = models[row];
-    CullSet set = sets[b.set];
-    uint mask = view[0].decals > 0 ? decalMask(b) : 0;
+    CullSet set = sets[views[v].firstSet + b.set];
+    uint mask = views[v].decals > 0 ? decalMask(v, b) : 0;
     for (uint d = 0; d < set.draws; d++)
     {
         uint bucket = set.firstBucket + d * set.levels;
@@ -85,17 +86,17 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
         uint place;
         InterlockedAdd(next[bucket], 1, place);
         uint word = place * kWords;
-        writeModel(instances, word, m.m0, m.m1, m.m2);
+        writeModel(v, instances, word, m.m0, m.m1, m.m2);
         instances[word + 16] = m.objectId;
         instances[word + 17] = 0;
         instances[word + 18] = 0;
         instances[word + 19] = 0;
         instances[word + 20] = decals != 0 ? mask : 0;
-        if (view[0].writesPrevious == 0)
+        if (views[v].writesPrevious == 0)
             continue;
-        if (m.movedFrame == view[0].frame)
-            writeModel(previous, word, movedWords(m.previous), movedWords(m.previous + 4), movedWords(m.previous + 8));
+        if (m.movedFrame == views[v].frame)
+            writeModel(v, previous, word, movedWords(m.previous), movedWords(m.previous + 4), movedWords(m.previous + 8));
         else
-            writeModel(previous, word, m.m0, m.m1, m.m2);
+            writeModel(v, previous, word, m.m0, m.m1, m.m2);
     }
 }

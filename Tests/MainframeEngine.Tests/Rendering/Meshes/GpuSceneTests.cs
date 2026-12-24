@@ -65,9 +65,9 @@ public sealed class GpuSceneTests : IDisposable
         Add(0, RenderInstanceFlags.Ready); // hidden: nobody's
         Update();
 
-        Assert.Equal((4, 3, false), (_chunk.Count, _chunk.GpuRows, _chunk.HasCpuRows));
-        Assert.Equal([1, 0], _chunk.Sets.ToArray());
-        Assert.Equal([2, 1], _chunk.RowsOfSets.ToArray());
+        Assert.Equal((4, 3, false), (_chunk.Count, _chunk.Drawn.Total, _chunk.HasCpuRows));
+        Assert.Equal([1, 0], _chunk.Drawn.Sets.ToArray());
+        Assert.Equal([2, 1], _chunk.Drawn.Rows.ToArray());
     }
 
     [Theory]
@@ -82,8 +82,24 @@ public sealed class GpuSceneTests : IDisposable
         Add(set, (RenderInstanceFlags)flags);
         Update();
 
-        Assert.Equal((1, true), (_chunk.GpuRows, _chunk.HasCpuRows));
-        Assert.Equal([0], _chunk.Sets.ToArray());
+        Assert.Equal((1, true), (_chunk.Drawn.Total, _chunk.HasCpuRows));
+        Assert.Equal([0], _chunk.Drawn.Sets.ToArray());
+    }
+
+    [Fact]
+    public void CastersAreListedOnTheirOwn()
+    {
+        const RenderInstanceFlags casts = Shown | RenderInstanceFlags.CastsShadows;
+        Add(0, Shown);
+        Add(1, casts);
+        Add(2, casts); // blended: the CPU draws it, and the GPU its shadow
+        Update();
+        Assert.Equal((2, false), (_chunk.Casting.Total, _chunk.HasCpuCasters));
+        Assert.Equal([1, 2], _chunk.Casting.Sets.ToArray());
+
+        Add(0, casts | RenderInstanceFlags.Fades);
+        Update();
+        Assert.Equal((2, true), (_chunk.Casting.Total, _chunk.HasCpuCasters));
     }
 
     [Fact]
@@ -96,11 +112,11 @@ public sealed class GpuSceneTests : IDisposable
 
         Set(_nodes[3], 1, Shown);
         Assert.True(Update());
-        Assert.Equal(2, _chunk.SetCount);
+        Assert.Equal(2, _chunk.Drawn.Sets.Length);
 
         _world.Remove(_nodes[9]);
         Assert.True(Update());
-        Assert.Equal(9, _chunk.GpuRows);
+        Assert.Equal(9, _chunk.Drawn.Total);
     }
 
     [Fact]
@@ -113,7 +129,7 @@ public sealed class GpuSceneTests : IDisposable
         {
             Sets[0].OneByOne = true; // its material became see-through
             Assert.False(Update(setChanges: 1));
-            Assert.Equal((0, true), (_chunk.GpuRows, _chunk.HasCpuRows));
+            Assert.Equal((0, true), (_chunk.Drawn.Total, _chunk.HasCpuRows));
         }
         finally
         {
@@ -128,9 +144,9 @@ public sealed class GpuSceneTests : IDisposable
         Assert.Equal(GpuSceneBounds.Size, Unsafe.SizeOf<GpuSceneBounds>());
         Assert.Equal(GpuSceneModel.Size, Unsafe.SizeOf<GpuSceneModel>());
         Assert.Equal(GpuSceneMatrix.Size, Unsafe.SizeOf<GpuSceneMatrix>());
-        Assert.Equal((8, 12, 20, 16), (Unsafe.SizeOf<GpuCullGroup>(), Unsafe.SizeOf<GpuCullSet>(), Unsafe.SizeOf<GpuCullBucket>(), Unsafe.SizeOf<GpuCullPush>()));
-        Assert.Equal((96, 112, 128, 160), (Offset(nameof(GpuCullView.Camera)), Offset(nameof(GpuCullView.Origin)), Offset(nameof(GpuCullView.Perspective)),
-            Offset(nameof(GpuCullView.DecalLower))));
+        Assert.Equal((16, 12, 20, 16), (Unsafe.SizeOf<GpuCullGroup>(), Unsafe.SizeOf<GpuCullSet>(), Unsafe.SizeOf<GpuCullBucket>(), Unsafe.SizeOf<GpuCullPush>()));
+        Assert.Equal((96, 112, 128, 160, 176), (Offset(nameof(GpuCullView.Camera)), Offset(nameof(GpuCullView.Origin)), Offset(nameof(GpuCullView.Perspective)),
+            Offset(nameof(GpuCullView.Light)), Offset(nameof(GpuCullView.DecalLower))));
 
         static int Offset(string field) => (int)Marshal.OffsetOf<GpuCullView>(field);
     }

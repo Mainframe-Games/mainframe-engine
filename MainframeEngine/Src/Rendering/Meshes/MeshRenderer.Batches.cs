@@ -271,7 +271,7 @@ internal sealed unsafe partial class MeshRenderer
         var scene = SceneFor(view, render);
         do
             Culling.CullView(render, lens, scene);
-        while (PrepareTouchedSets() || (scene is not null && !AddGpuBuckets(scene, view) && (scene = null) is null)); // too many: the CPU again
+        while (PrepareTouchedSets() || (scene is not null && !AddGpuBuckets(scene, pass) && (scene = null) is null)); // too many: the CPU again
 
         Stats.Instances += Culling.Instances;
         Stats.Culled += Culling.Culled;
@@ -370,9 +370,12 @@ internal sealed unsafe partial class MeshRenderer
     {
         if (view.CasterCount == 0 || view.World is not { } render)
             return false;
+        var scene = SceneForCasters(view, render);
+        var runs = view.ShadowRunCount;
         do
-            Culling.CullCasters(render, view.Lens, pass);
-        while (PrepareTouchedSets());
+            Culling.CullCasters(render, view.Lens, pass, scene);
+        while (PrepareTouchedSets() || (scene is not null && !AddGpuCasters(scene, view, pass) && (scene = null) is null)); // too many: the CPU again
+        var onGpu = view.ShadowRunCount > runs;
 
         var batches = Culling.Batches;
         for (var i = 0; i < batches.Length; i++)
@@ -386,12 +389,13 @@ internal sealed unsafe partial class MeshRenderer
         }
 
         var order = Culling.AssignOrdered(out var count);
-        Stats.ShadowCulled += view.CasterCount - count;
+        if (scene is null)
+            Stats.ShadowCulled += view.CasterCount - count;
         Stats.ShadowInstances += count;
         if (count == 0)
         {
             Culling.Release();
-            return false;
+            return onGpu;
         }
 
         var data = _instances.Allocate(count, out var buffer, out var first);
@@ -403,19 +407,9 @@ internal sealed unsafe partial class MeshRenderer
             ref readonly var batch = ref batches[index];
             var set = _setTable[batch.Set]!;
             var draw = set.Casters[batch.Draw];
-            var material = draw.Material;
-            var run = new ShadowCasterRun
+            var run = CasterRun(set, draw, batch.Lod) with
             {
-                Mesh = set.Mesh,
-                Cutout = CasterMaterial(material),
-                Foliage = material.FoliageCaster,
-                Impostor = material.ImpostorCaster,
-                Spatial = material.SpatialCaster,
                 Instances = buffer,
-                Surface = draw.Surface,
-                Lod = batch.Lod,
-                Cull = material.State.EffectiveCull,
-                Mirrored = set.Mirrored,
                 FirstInstance = first + (uint)batch.First,
                 InstanceCount = (uint)batch.Count,
             };
@@ -429,6 +423,20 @@ internal sealed unsafe partial class MeshRenderer
         Culling.Release();
         return true;
     }
+
+    // One caster draw of a set, without its instances.
+    private static ShadowCasterRun CasterRun(RenderSet set, in RenderSetDraw draw, int lod) => new()
+    {
+        Mesh = set.Mesh,
+        Cutout = CasterMaterial(draw.Material),
+        Foliage = draw.Material.FoliageCaster,
+        Impostor = draw.Material.ImpostorCaster,
+        Spatial = draw.Material.SpatialCaster,
+        Surface = draw.Surface,
+        Lod = lod,
+        Cull = draw.Material.State.EffectiveCull,
+        Mirrored = set.Mirrored,
+    };
 
     private static bool CastsAlike(in ShadowCasterRun a, in ShadowCasterRun b) =>
         ReferenceEquals(a.Mesh, b.Mesh) && a.Surface == b.Surface && a.Lod == b.Lod && a.Cull == b.Cull && a.Mirrored == b.Mirrored

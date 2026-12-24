@@ -68,6 +68,9 @@ public struct MeshDrawStats
     /// </summary>
     public int GpuInstances;
 
+    /// <summary>The same for the shadow passes, added up: they are in neither <see cref="ShadowInstances"/> nor <see cref="ShadowCulled"/>.</summary>
+    public int GpuShadowInstances;
+
     /// <summary>
     /// Triangles drawn in colour passes: each <see cref="DrawCalls"/> draw's index count / 3 × its instances (MultiMesh
     /// instances included). G10's "Triangles" counter.
@@ -182,6 +185,12 @@ internal struct ShadowCasterRun
     /// <summary>A GPU instance source's commands, else null (an instanced draw of <see cref="InstanceCount"/>).</summary>
     public GpuBuffer? Indirect;
 
+    /// <summary>The command in <see cref="Indirect"/> is this and <see cref="Surface"/> added up.</summary>
+    public int IndirectBase;
+
+    /// <summary>The GPU culls its instances; <see cref="MeshRenderer.RecordShadowCulls"/> says where they are.</summary>
+    public bool OnGpu;
+
     /// <summary>A fading caster (#309): the fade pipeline, <see cref="Fade"/> pushed at <see cref="ShadowSystem.CasterFadePushOffset"/>.</summary>
     public bool Fades;
     public Vector2 Fade;
@@ -268,13 +277,19 @@ internal sealed class MeshViewDraws
     /// <summary>The GPU may cull the view's instances (<see cref="MeshRenderer.GpuCulling"/>): it is prepared before the frame records.</summary>
     public bool AllowsGpuCulling;
 
-    /// <summary>The instances the GPU culls for the view, once it did (#442), and what it tests them against.</summary>
+    /// <summary>The instances the GPU culls for the view, once it did (#442).</summary>
     public GpuCull? Gpu;
-    public GpuCullView GpuView;
+
+    /// <summary>The same for the frame's shadow passes.</summary>
+    public GpuCull? GpuCasters;
+
+    /// <summary><see cref="Gpu"/> is this frame's, and the GPU scene has the rows the view was culled from.</summary>
+    public bool UsesGpuScene;
 
     public void Clear()
     {
-        Gpu?.Begin(0);
+        Gpu?.Clear();
+        UsesGpuScene = false;
         SceneReaders = 0;
         DepthAfterBlended = 0;
         Opaque.Clear();
@@ -2084,6 +2099,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         {
             view.ShadowFrame = frame;
             view.ClearShadowRuns();
+            view.GpuCasters?.Clear();
         }
 
         ResetStatsIfNewFrame();
@@ -2260,7 +2276,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
             var range = run.Mesh.Range(run.Surface, run.Lod);
             if (run.Indirect is not null)
-                DrawIndirect(vk, cb, run.Indirect, run.Surface);
+                DrawIndirect(vk, cb, run.Indirect, run.IndirectBase + run.Surface);
             else
                 vk.CmdDrawIndexed(cb, range.IndexCount, run.InstanceCount, range.FirstIndex, range.VertexOffset, run.FirstInstance);
             Stats.ShadowDrawCalls++;
