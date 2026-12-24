@@ -68,9 +68,7 @@ internal static class RunCommand
         var noBuild = command.Flag("--no-build");
         var json = command.Flag("--json");
         var folder = Path.GetFullPath(command.Option("--out") ?? Path.Combine("artifacts", "run"), root);
-        var timeout = command.Option("--timeout") ?? "120";
-        if (!float.TryParse(timeout, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) || !(seconds > 0f) || seconds > 3600f)
-            throw new UsageException("--timeout needs seconds above 0 and at most 3600");
+        var (timeout, seconds) = Timeout(command);
         var gameArgs = GameArguments(command, folder, timeout);
         command.EnsureAllUsed();
         if (command.Positionals.Count > 0)
@@ -95,6 +93,15 @@ internal static class RunCommand
         else
             Print(report, folder, output);
         return report.Exit.Code;
+    }
+
+    /// <summary><c>--timeout</c>, as text for the game and as a number.</summary>
+    internal static (string Text, float Seconds) Timeout(CommandLine command)
+    {
+        var text = command.Option("--timeout") ?? "120";
+        return float.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) && seconds is > 0f and <= 3600f
+            ? (text, seconds)
+            : throw new UsageException("--timeout needs seconds above 0 and at most 3600");
     }
 
     internal static bool Build(string root, string desktop, string configuration, TextWriter error)

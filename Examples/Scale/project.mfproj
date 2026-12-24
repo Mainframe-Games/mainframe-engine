@@ -1,0 +1,16 @@
+{
+  "format": 9,
+  "name": "Scale",
+  "userDataName": "MainframeScale",
+  "mainScene": "Assets/Scenes/city.mfscene",
+  "assemblies": [
+    "Scale"
+  ],
+  "window": {
+    "width": 1280,
+    "height": 720
+  },
+  "audio": {
+    "enabled": false
+  }
+}

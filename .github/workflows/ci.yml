@@ -500,6 +500,13 @@ jobs:
         if: matrix.smoke == 'demo'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/demo-smoke.sh "$RUNNER_TEMP/demo-smoke" --require-goldens
 
+      # The city of `mfe perf` (docs/tools/perf-runs.md#the-scale-scene) still builds and runs. Times say nothing here.
+      - name: Run the scale scene without a renderer
+        if: matrix.smoke == 'demo'
+        run: |
+          dotnet build Examples/Scale/Scale.Desktop -c "$CONFIGURATION" -warnaserror $BUILD_ARGS
+          dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test city_headless --project Examples/Scale --configuration "$CONFIGURATION" --no-build
+
       # Issue #430: Examples/UpgradeSample/v2 must do what v1 did on 1.x (watched values per tick, events), and reproduce its own pictures on lavapipe.
       - name: Compare the upgrade sample with its 1.x baseline
         if: matrix.smoke == 'demo'

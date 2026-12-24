@@ -60,7 +60,7 @@ A field that is not in this list is an error, so a typo does not switch a check 
 
 - **Counters** repeat exactly for a fixed scene, seed and frame count, so they can be tight and gate in CI: draw calls, triangles, entities, bodies. Triangles depend
   on the size of the window through the levels of detail, and `GPU memory used` on the driver: leave those room, or out.
-- **Frame times** do not repeat on a shared CI machine. A `budget` there only catches gross mistakes: give it twice what you expect.
+- **Frame times** do not repeat on a shared CI machine. A `budget` there only catches gross mistakes: give it twice what you expect. [`mfe perf`](perf-runs.md) compares them on a machine of your own.
 
 ## Goldens
 

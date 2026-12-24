@@ -47,9 +47,7 @@ internal static class TestCommand
         if (command.Flag("--require-goldens"))
             mode = mode == GoldenMode.Compare ? GoldenMode.Require : throw new UsageException("--update records what --require-goldens would miss: use one of them");
         var folder = Path.GetFullPath(command.Option("--out") ?? Path.Combine("artifacts", "test"), root);
-        var timeout = command.Option("--timeout") ?? "120";
-        if (!float.TryParse(timeout, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) || !(seconds > 0f) || seconds > 3600f)
-            throw new UsageException("--timeout needs seconds above 0 and at most 3600");
+        var (timeout, seconds) = RunCommand.Timeout(command);
         command.EnsureAllUsed();
         var runs = Select(root, command.Positionals)
             .Select(s => (Scenario: s, Folder: Path.Combine(folder, s.Name)))
@@ -109,7 +107,7 @@ internal static class TestCommand
     }
 
     /// <summary>The game's command line for a scenario; a wrong value is reported with the scenario's name, before anything runs.</summary>
-    internal static List<string> Arguments(Scenario scenario, string folder, string timeout)
+    internal static List<string> Arguments(Scenario scenario, string folder, string timeout, params ReadOnlySpan<string> more)
     {
         static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
         List<string> args = ["--frames", Text(scenario.Frames)];
@@ -128,6 +126,7 @@ internal static class TestCommand
         if (scenario.Screenshots.Count > 0)
             args.AddRange(["--screenshot-at", string.Join(',', scenario.Screenshots.Select(f => Text(f)))]);
         var game = RunCommand.GameArguments(new CommandLine(args, MfeCli.Flags), folder, timeout);
+        game.AddRange(more);
         try
         {
             GameHostOptions.Parse(game);

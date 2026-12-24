@@ -111,4 +111,6 @@ public sealed class CounterResult
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
 [JsonSerializable(typeof(Scenario))]
 [JsonSerializable(typeof(ScenarioResults))]
+[JsonSerializable(typeof(PerfBaseline))]
+[JsonSerializable(typeof(PerfResults))]
 internal sealed partial class ScenarioJsonContext : JsonSerializerContext;
