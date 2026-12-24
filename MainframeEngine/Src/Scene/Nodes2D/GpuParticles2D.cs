@@ -148,21 +148,12 @@ public class GpuParticles2D : Node2D
     // Steps of at most 1/30 s with no interpolation, as the 2D emitter always stepped.
     private ParticleClock Clock => new(FixedFps: 0, Interpolate: false, Preprocess, OneShot);
 
-    // VkDrawIndirectCommand: one quad per instance (the count is the GPU's). A static array: the span literal allocated.
-    private static readonly uint[] QuadArgs = [6, 0, 0, 0, 0];
-
     private void AdvanceGpu(float seconds, ParticleRenderer renderer)
     {
         var amount = Math.Max(Amount, 0);
         if (amount == 0 || Lifetime <= 0f)
             return;
-        // Unsorted: slot i is instance i (a dead slot a zero-scale one), so every blend draws in slot order (#325).
-        var gpu = _gpu = renderer.Simulator.Ensure(_gpu, amount, surfaces: 1, sorted: false);
-        ParticleSimulator.SetArgs(gpu, QuadArgs);
-        gpu.Canvas = true;
-        gpu.CanvasFlags = (LocalCoords ? ParticleGpuEmitter.CanvasLocal : 0) |
-            (ProcessMaterial is { ParticleFlagDisableZ: true } m ? ParticleGpuEmitter.CanvasDisableZ |
-                (m.ParticleFlagAlignY ? ParticleGpuEmitter.CanvasAlignY : 0) : 0);
+        var gpu = _gpu = ParticleQuads.Prepare(renderer.Simulator, _gpu, amount, LocalCoords, ProcessMaterial);
         var (finished, run) = _driver.AdvanceGpu(gpu, seconds, Settings(), Clock);
         if (finished)
             Finished?.Invoke();
@@ -178,18 +169,13 @@ public class GpuParticles2D : Node2D
         OneShot = OneShot,
         Explosiveness = Explosiveness,
         LocalCoords = LocalCoords,
-        Seed = (uint)(Math.Max(Amount, 0) * 7919 + 1), // fixed per amount, as the 2D emitter always was
+        Seed = ParticleEffect2D.SeedOf(Amount), // fixed per amount, as the 2D emitter always was
         Emitter = EmitterMatrix(),
         Material = ProcessMaterial,
         Planar = true,
     };
 
-    // The global transform as a row-vector 4×4 (ParticleEmitterSettings.Emitter).
-    private Matrix4x4 EmitterMatrix()
-    {
-        var t = GlobalTransform;
-        return new Matrix4x4(t.X.X, t.X.Y, 0f, 0f, t.Y.X, t.Y.Y, 0f, 0f, 0f, 0f, 1f, 0f, t.Origin.X, t.Origin.Y, 0f, 1f);
-    }
+    private Matrix4x4 EmitterMatrix() => ParticleQuads.MatrixOf(GlobalTransform);
 
     private void ReleaseGpu()
     {
@@ -216,48 +202,6 @@ public class GpuParticles2D : Node2D
             return;
         }
 
-        var simulation = _driver.Simulation;
-        if (simulation.LiveCount == 0)
-            return;
-        var size = new Vector2(texture.Width, texture.Height);
-        var toLocal = LocalCoords ? Transform2D.Identity : GlobalTransform.AffineInverse();
-        var tables = simulation.Tables;
-        foreach (ref readonly var p in simulation.Particles)
-        {
-            if (!p.Alive)
-                continue;
-            // Godot's process-material transform (particle_process_material.cpp): TRANSFORM[0] is the X basis.
-            var velocity = new Vector2(p.Velocity.X, p.Velocity.Y);
-            Vector2 x, y;
-            if (m.ParticleFlagDisableZ && m.ParticleFlagAlignY && velocity.LengthSquared() > 0f)
-            {
-                y = Vector2.Normalize(velocity);
-                x = new Vector2(y.Y, -y.X);
-            }
-            else if (m.ParticleFlagDisableZ)
-            {
-                var (sin, cos) = MathF.SinCos(p.Angle);
-                (x, y) = (new Vector2(cos, -sin), new Vector2(sin, cos));
-            }
-            else
-            {
-                (x, y) = (new Vector2(MathF.Cos(p.Angle), 0f), Vector2.UnitY);   // about the Y axis, seen from the front
-            }
-
-            // The instance kernel's colour and scale: start colour × ramp at age / life, in linear light.
-            var life = Math.Clamp(p.Age / (p.Life > 0f ? p.Life : Lifetime), 0f, 1f);
-            var scale = p.Scale * tables.SampleScale(life);
-            var tint = Linear(p.Color);
-            if (tables.ColorRamp is not null)
-                tint *= Linear(tables.SampleColorRamp(life));
-            var transform = new Transform2D(x * scale, y * scale, new Vector2(p.Position.X, p.Position.Y));
-            DrawSetTransformMatrix(toLocal * transform);
-            DrawTexture(texture, -size / 2, tint);
-        }
-
-        DrawSetTransformMatrix(Transform2D.Identity);
+        ParticleQuads.Add(DrawList, texture, _driver.Simulation, m, Lifetime, LocalCoords ? Transform2D.Identity : GlobalTransform.AffineInverse());
     }
-
-    private static Vector4 Linear(Vector4 c) =>
-        new(ColorSpace.SrgbToLinear(c.X), ColorSpace.SrgbToLinear(c.Y), ColorSpace.SrgbToLinear(c.Z), c.W);
 }

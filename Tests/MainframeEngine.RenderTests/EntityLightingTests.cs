@@ -68,6 +68,7 @@ public class EntityLightingTests
     [InlineData("sprite-order", 4, 480)]
     [InlineData("animated-sprite", 15, 480)]
     [InlineData("canvas-parts", 4, 480)] // polygons, labels, lights, tint and post-processing (ADR 0363)
+    [InlineData("particles-2d", 30, 480)] // GPU emitters, in their own space and on the canvas (ADR 0365)
     [InlineData("tiles", 3, 480)] // tile maps, and sprites that stand on them (ADR 0364)
     [InlineData("sprite-order", 4, 700)] // the stretch, and the camera's view of another size
     public void AConvertedCanvasLooksTheSame(string scene, int frame, int width)

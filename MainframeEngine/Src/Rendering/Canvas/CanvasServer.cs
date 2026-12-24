@@ -239,6 +239,7 @@ public sealed class CanvasServer : IFrameServer
         if (_entities is null)
             return null;
         var stretch = viewport.StretchTransform;
+        _entities.Particles = _tree.ParticleEmitters2D;
         _entities.Gather(stretch * viewport.RootCanvas.Transform, stretch, DrawnArea(viewport, targetSize));
         return _entities;
     }

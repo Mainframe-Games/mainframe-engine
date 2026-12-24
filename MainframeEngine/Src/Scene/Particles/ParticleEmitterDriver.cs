@@ -91,6 +91,24 @@ internal sealed class ParticleEmitterDriver
         return !gpu;
     }
 
+    /// <summary>For an entity, whose component says whether it is to emit: starts over, or emits or stops from the next step.</summary>
+    /// <param name="start">From the start.</param>
+    /// <param name="emitting">What the component says.</param>
+    /// <param name="gpu">Its state on the GPU, if any.</param>
+    public void Follow(bool start, bool emitting, ParticleGpuEmitter? gpu)
+    {
+        if (start)
+        {
+            Restart(active: false, default);
+        }
+        else if (Emitting != emitting)
+        {
+            Emitting = emitting;
+            if (emitting && LiveCount(gpu) == 0)
+                PreprocessPending = true;
+        }
+    }
+
     /// <summary>The node left the tree: back in one, it starts over on whichever path it takes.</summary>
     public void Detach() => OnGpu = false;
 

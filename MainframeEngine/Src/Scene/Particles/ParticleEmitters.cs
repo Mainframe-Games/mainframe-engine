@@ -126,16 +126,8 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         if (driver.SwitchPath(onGpu) && running.Draw is not null)
             renderer?.ReleaseGpu(running.Draw);
         if (start)
-        {
             running.Seed = emitter.Seed != 0 ? emitter.Seed : (uint)GameRandom.Next();
-            driver.Restart(active: false, default);
-        }
-        else if (driver.Emitting != emitter.Emitting)
-        {
-            driver.Emitting = emitter.Emitting;
-            if (emitter.Emitting && driver.LiveCount(running.Draw?.Gpu) == 0)
-                driver.PreprocessPending = true;
-        }
+        driver.Follow(start, emitter.Emitting, running.Draw?.Gpu);
 
         running.Finished = false;
         running.Seconds = delta * Math.Max(emitter.SpeedScale, 0f);
