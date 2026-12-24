@@ -34,7 +34,7 @@ in. The goal is to remove the low-hanging fruit: no readable files, no decompila
 - Resisting a determined reverser, a memory dump or a GPU capture. RenderDoc still sees textures and SPIR-V.
 - Protecting game design. Gameplay can always be recorded and cloned.
 - An IL obfuscator. The owner chose NativeAOT instead (it removes the IL, and obfuscation would break every
-  name-based contract: `[Export]`, `[Signal]`, `[Rpc]`, save schemas).
+  name-based contract: `[Export]`, `[Signal]`, `[Replicated]`, save schemas).
 - Cooking (KTX2 textures, binary scenes, `.mfmesh`). That is mobile's `mf-cook` (M12.5). Packs carry the source formats.
 - A mod-loading policy. A game that wants moddable files sets `pack: false` or lists them in `loose`.
 
@@ -95,7 +95,7 @@ Every runtime **content** read moved to it. That means `ResourceLoader`, `AssetD
 `assets.index.json`; `ToAbsolutePath` callers become `OpenRead` callers), `Texture2D`/`Png`, `Font`, `ShaderModuleCache`
 and the canvas `Shader`, `UiFileInterface` and `RmlContentFileInterface` (RmlUi already reads through a managed
 `Stream`, fonts included), `Tr`/`TranslationSet`/`FontFallbackTable`, `AudioStream`/`AudioDecoder` (streaming needs
-seekable streams), `MusicManifest`/`AdaptiveMusic`, `SpineNode`/`SpineTextureLoader`, `SkyEnvironment`, `TerrainData`,
+seekable streams), `MusicManifest`/`AdaptiveMusic`, `SpineFolder`/`SpineTextureLoader`, `SkyEnvironment`, `TerrainData`,
 `LightProbeData`, `TreeMaterials`, `Label3D` and `ProjectSettings` loading.
 
 - **Assimp.** `ModelImporter` imports at run time with `ImportFileExWithProperties(fullPath, …, (FileIO*)null, …)`. It

@@ -104,10 +104,10 @@ internal enum NetCodecKind
     Transferable,
 }
 
-/// <summary>A value the network code serializes: a <c>[Replicated]</c> member or an <c>[Rpc]</c> parameter.</summary>
+/// <summary>A value the network code serializes: a <c>[Replicated]</c> field.</summary>
 internal sealed record NetValueModel(string Name, string Type, NetCodecKind Kind, string? UnderlyingType);
 
-/// <summary>A <c>[Replicated]</c> property or field.</summary>
+/// <summary>A <c>[Replicated]</c> field of a component.</summary>
 internal sealed record ReplicatedModel(NetValueModel Value, bool Interpolate);
 
 /// <summary>A parameter of an <c>[AnimationMethod]</c> method: its type and the codec that parses a JSON argument.</summary>
@@ -116,14 +116,9 @@ internal sealed record AnimationParameterModel(string Name, string Type, string 
 /// <summary>An <c>[AnimationMethod]</c> method (G1.4): method tracks call it through a generated invoker.</summary>
 internal sealed record AnimationMethodModel(string Name, EquatableArray<AnimationParameterModel> Parameters);
 
-/// <summary>An <c>[Rpc]</c> method.</summary>
-internal sealed record RpcModel(string Name, int Mode, bool Reliable, bool CallLocal, bool IsPublic, EquatableArray<NetValueModel> Parameters);
-
 /// <summary>
-/// Everything the emitters need about one node or resource type. Per-member features add a collection here,
-/// fill it in <see cref="TypeModelBuilder"/> and get their own emitter; <c>[Replicated]</c>/<c>[Rpc]</c>
-/// (<see cref="Replicated"/>, <see cref="Rpcs"/>) are emitted by <see cref="ReplicationEmitter"/> and the
-/// registration emitter stays unchanged.
+/// Everything the emitters need about one node or resource type. Per-member features add a collection here
+/// and fill it in <see cref="TypeModelBuilder"/>.
 /// </summary>
 internal sealed record TypeModel(
     string FullName,
@@ -140,25 +135,8 @@ internal sealed record TypeModel(
     LocationInfo? Location,
     EquatableArray<DiagnosticInfo> Diagnostics)
 {
-    /// <summary><c>[Replicated]</c> members in declaration order (networking, <see cref="ReplicationEmitter"/>).</summary>
-    public EquatableArray<ReplicatedModel> Replicated { get; init; } = EquatableArray<ReplicatedModel>.Empty;
-
-    /// <summary><c>[Rpc]</c> methods in declaration order.</summary>
-    public EquatableArray<RpcModel> Rpcs { get; init; } = EquatableArray<RpcModel>.Empty;
-
     /// <summary><c>[AnimationMethod]</c> methods in declaration order (registered with the type).</summary>
     public EquatableArray<AnimationMethodModel> AnimationMethods { get; init; } = EquatableArray<AnimationMethodModel>.Empty;
-
-    /// <summary>The containing namespace (null for the global namespace).</summary>
-    public string? Namespace { get; init; }
-
-    /// <summary>The type and every containing type are public.</summary>
-    public bool IsPublic { get; init; }
-
-    /// <summary>Containing types and the type, joined with <c>_</c> (unique within the namespace).</summary>
-    public string FlatName { get; init; } = TypeName;
-
-    public bool HasNetworking => Replicated.Count > 0 || Rpcs.Count > 0;
 
     /// <summary><c>[EditorIcon("name")]</c> on the type (null: inherit).</summary>
     public string? Icon { get; init; }

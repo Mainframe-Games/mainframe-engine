@@ -169,16 +169,6 @@
       }
     },
     {
-      "name": "SpineBoy",
-      "parent": ".",
-      "type": "SpineNode",
-      "props": {
-        "Scale": [0.1, 0.1, 0.1],
-        "Folder": "Assets/Models/Spine/SpineBoy",
-        "Animation": "walk"
-      }
-    },
-    {
       "name": "Floor",
       "parent": ".",
       "type": "MeshInstance3D",

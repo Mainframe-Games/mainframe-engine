@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Status:** accepted
-- **Docs:** docs/2d/spine-of-entities.md
+- **Docs:** docs/2d/spine.md
 
 ## Context
 

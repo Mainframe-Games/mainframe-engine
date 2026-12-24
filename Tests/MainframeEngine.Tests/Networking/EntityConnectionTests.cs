@@ -40,16 +40,15 @@ internal static partial class NetDriveSystems
 /// <summary>Replicated entities when peers come, go, fail and misbehave, and the messages they send each other (docs/networking/replication-of-entities.md).</summary>
 public sealed class EntityConnectionTests
 {
-    private static NetHarness Harness(NetworkConditions? conditions = null, Action<MultiplayerApi>? configure = null) => new(conditions, configure: api =>
+    private static NetHarness Harness(NetworkConditions? conditions = null, Action<MultiplayerApi>? configure = null) => NetHarness.WithTanks(conditions, configure: api =>
     {
-        api.RegisterScene(NetHarness.TankScene, NetHarness.TankUid);
         api.RegisterMessage<NetDrive>();
         configure?.Invoke(api);
     });
 
-    private static Entity Spawn(NetHarness net, float x = 0, PeerId authority = default) => net.Server.Spawn(NetHarness.TankScene, new LocalTransform(new Vector3(x, 0, 0)), authority);
+    private static Entity Spawn(NetHarness net, float x = 0, PeerId authority = default) => net.SpawnTank(x, authority);
 
-    private static Entity Copy(NetHarness net, NetHarness.Client client, Entity entity) => client.Api.FindEntity(net.ServerTree.World.Read<Networked>(entity).Id);
+    private static Entity Copy(NetHarness net, NetHarness.Client client, Entity entity) => net.Copy(client, entity);
 
     private static Vector3 Place(SceneTree tree, Entity entity) => tree.World.Read<LocalTransform>(entity).Translation;
 
@@ -386,6 +385,28 @@ public sealed class EntityConnectionTests
         tree.Tick(new GameTime { DeltaTime = NetHarness.FrameTime });
         Assert.Equal([5u, 6], heard.Read().ToArray().Select(it => it.Message.Tank));
         tree.Shutdown();
+    }
+
+    /// <summary>One that systems do not read, but code that subscribes to the bus.</summary>
+    private struct NetHail : INetworkTransferable
+    {
+        public int Value;
+
+        public readonly void NetworkWrite(NetBufferWriter writer) => writer.Write(Value);
+
+        public void NetworkRead(NetBufferReader reader) => Value = reader.ReadInt32();
+    }
+
+    [Fact]
+    public void AMessageMayGoToTheBusInstead()
+    {
+        using var net = Harness(configure: api => api.Messages.Register<NetHail>());
+        var got = 0;
+        net.Server.Bus!.Subscribe((in MessageContext _, in NetHail hail) => got = hail.Value);
+        var client = net.Join();
+        Assert.False(net.Server.SendToServer(new NetHail { Value = 1 })); // only clients send those to the server
+        Assert.True(client.Api.SendToServer(new NetHail { Value = 9 }));
+        net.StepUntil(() => got == 9);
     }
 
     [Fact]

@@ -61,24 +61,21 @@ test node and resource types in `TestNodes.cs` (registered by the source generat
 | `GeneratorTests` | `CSharpGeneratorDriver` over game-like sources: emitted registration compiles, loads in a collectible context and works (properties, groups, hints, signals, migrations, abstract/tool/TypeName), every diagnostic, incremental caching; the engine's own registrations |
 | `SceneTreeAllocationTests` | **0 bytes** over 120 steady-state ticks of a 10 002-node tree (physics, process, transform propagation and notifications, input, groups) and over `GetNode` lookups |
 
-The networking suites live under [`Networking/`](../../Tests/MainframeEngine.Tests/Networking/), with networked test
-node types in `ReplicationTestNodes.cs` and `NetHarness` (a server and clients, each with its own `SceneTree` and
+The networking suites live under [`Networking/`](../../Tests/MainframeEngine.Tests/Networking/), with `NetHarness` (a server and clients, each with its own `SceneTree` and
 `MultiplayerApi`, over `LoopbackTransport`, optionally degraded by a seeded `SimulatedTransport`, stepped at a fixed
 60 Hz on a manual clock):
 
 | Suite | Covers |
 |---|---|
-| `ReplicationTests` | handshake and peer ids, spawn with initial state, networked descendants, every codec type, delta size (only the changed member), derived types, spawn under networked/path parents, nested spawn and despawn cascade, spawn+free in one frame, freeing a descendant, late join (full state, absent descendants, authority), authority replication, locally freed nodes not stalling acks, bandwidth stats, tick rate |
-| `RpcTests` | authority client → server with `RemoteSender`, local refusal and forged calls rejected by the server, server-only RPCs, targeted calls, unreliable `AnyPeer`, `CallLocal`, offline calls, derived wire indices, RPC after a same-frame spawn, unknown ids and bad indices |
-| `InterpolationTests` | buffer blending, hold samples, extrapolation clamp, capacity, every blend type (quaternion extrapolation), client motion matching the server's samples at `RenderTick`, extrapolation stopping when snapshots stop, still members not drifting, interpolation off |
-| `ConnectionLifecycleTests` | owned nodes despawned (or handed back) when a client leaves, server shutdown, kicks, registry and replication fingerprint mismatches, handshake timeouts (both sides), silent peers, misuse |
-| `TransportTests` | multi-client loopback, `SimulatedTransport` latency, seeded loss/duplication, jitter reordering (reliable stays ordered), replication converging under 10–30 % loss with jitter and duplication |
+| `EntityReplicationTests` | spawns of scenes, of scenes inside scenes, of loose entities and of the level's, changed fields, blending, components and tags that come and go, despawns and used slots, late join, a bad network, authority when a client leaves, world cells, **0 bytes** per tick |
+| `EntityConnectionTests` | peers that come and go in between ticks, broken spawns, messages as events and who gets them, offline, **0 bytes** for messages |
+| `EntityReplicationGeneratorTests` | the codecs of `[Replicated]` components compile, and what MFG007 and MFG009 report |
+| `InterpolationTests` | blending between samples, hold samples, extrapolation clamp, capacity, every blend type (quaternion extrapolation), client motion matching the server's samples at `RenderTick`, what stands still not drifting |
+| `ConnectionLifecycleTests` | handshake and peer ids, bandwidth stats, tick rate, who left and why, kicks, registry mismatches, handshake timeouts (both sides), silent peers, misuse |
+| `ReplicationRobustnessTests` | snapshot byte budgets (spread and converge), every client the same under 10–30 % loss with jitter and duplication, stalled acknowledgements disconnect, bad snapshot lengths, connect-string fallback after a failed attempt, misuse (tick rate while running, kicked peers stop receiving) |
+| `TransportTests` | multi-client loopback, `SimulatedTransport` latency, seeded loss/duplication, jitter reordering (reliable stays ordered) |
 | `TransportHandoffTests` | `NetworkAddress` parsing/formatting, connect lists, selector fallback, a lobby connect string connecting a `MultiplayerApi` over loopback |
-| `ReplicationGeneratorTests` | emitted state/dispatch/senders compile, load and round-trip in a collectible context, RPC parameter names that clash with generated locals, every MFG007–MFG009 diagnostic, the handshake fingerprint ignoring unrelated registered types |
-| `NestedSceneReplicationTests` | scenes registered by path and UID from `.mfscene` files, nested scene instances replicating |
-| `EnetReplicationTests` | real ENet: a server and two clients in-process (spawn, authority RPCs, server RPCs, leave, shutdown) |
-| `ReplicationRobustnessTests` | review regressions: a throwing client RPC is contained (and optionally kicks), despawn handlers freeing other nodes, snapshot byte budgets (spread and converge, also under loss), stalled acknowledgements disconnect, malformed spawns and snapshot lengths, connect-string fallback after a failed attempt, misuse (tick rate while running, unknown authority, kicked peers stop receiving), messages from non-server peers ignored |
-| `ReplicationAllocationTests` | **0 bytes** over 240 frames of a server and a client with 100 interpolated boxes moving and RPCs both ways |
+| `EnetReplicationTests` | real ENet: a server and two clients in-process (spawn, messages, leave, shutdown) |
 
 Audio (M7) suites live under [`Audio/`](../../Tests/MainframeEngine.Tests/Audio/). They run the real SoundFlow mixer
 graph on the **manual null device** (`AudioDeviceMode.NullManual`): `RenderNullDevice(frames, capture)` renders on the

@@ -186,7 +186,7 @@ See [Engine lifecycle](engine/engine-lifecycle.md).
 Everything in a game is a node in a Godot-style tree: `Node` (name, parent, children, owner, groups, signals,
 `ProcessMode`), `Node3D` / `Node2D` (cached, dirty-flagged transforms; quaternion rotation), and front-ends for the
 renderer: `Camera3D`, `DirectionalLight3D` / `OmniLight3D` / `SpotLight3D`, `WorldEnvironment` (sky),
-`MeshInstance3D`, `Sprite3D`, `SpineNode`, `Grid3D`, `SubViewport`. The `SceneTree` runs `OnEnterTree` / `OnReady` /
+`MeshInstance3D`, `Sprite3D`, `Grid3D`, `SubViewport`. The `SceneTree` runs `OnEnterTree` / `OnReady` /
 `OnPhysicsProcess` / `OnProcess` / `OnExitTree`, input (`OnInput`), groups, `CallDeferred` and `QueueFree`; servers
 (`RenderServer`, …) own the GPU objects behind the nodes.
 
@@ -202,43 +202,38 @@ public sealed class Spinner : Node3D
 
 var level = ResourceLoader.Load<PackedScene>("Assets/Scenes/Level.mfscene").Instantiate();
 Tree.Root.AddChild(level);
-level.GetNode<SpineNode>("Player/Body").SetAnimation("walk");
+level.GetNode<Spinner>("Fan").DegreesPerSecond = 90;
 SceneSaver.Save(level, "Assets/Scenes/Level.mfscene");
 ```
 
 Scenes (`.mfscene`) and resources (`.mfres`) are JSON with stable UIDs, nested scene instances with overrides, and only
 non-default values. `[Export]` members are registered by the `MainframeEngine.Generators` source generator (no runtime
-reflection). **`NetworkNode`** manages the ENet library lifecycle and wraps the server and client message buses as a
-node; it polls them every frame in `OnProcess` (or call `Poll()`). **`NodeId`** is a runtime-unique node identifier
+reflection). **`NodeId`** is a runtime-unique node identifier
 (starts at 1; 0 = invalid); `SceneTree.Find(id)` looks a node up. See
 [Scene graph & nodes](engine/scene-graph-and-nodes.md) and [Scene serialization](assets/scene-serialization.md).
 
 ### Multiplayer
 
-Server-authoritative multiplayer over ENet (UDP) or in-process loopback: `[Replicated]` members are sent as delta
-snapshots and interpolated on clients, `[Rpc]` methods are checked against per-node authority, and the generator writes
-the change detection, serialization and RPC dispatch (0 bytes allocated per network tick). See
-[Networking](networking/networking.md).
+Server-authoritative multiplayer over ENet (UDP), Steam or in-process loopback: entities with a `Networked` are on every client, their `[Replicated]` components
+are sent as delta snapshots and interpolated, and messages between peers are events that systems read. 0 bytes are allocated per network tick. See
+[Networking](networking/networking.md) and [Replication of entities](networking/replication-of-entities.md).
 
 ```csharp
-public sealed class Ship : Node3D
-{
-    [Replicated(Interpolate = true)] public Vector3 NetPosition { get => Position; set => Position = value; }
-    [Replicated] public int Hull { get; set; } = 100;
-
-    [Rpc(RpcMode.Authority)] public void Thrust(Vector3 input) => NetPosition += input; // owner → server
-}
+[Replicated] public struct Hull { public int Points; }
+public struct Thrust : INetworkTransferable { public uint Ship; public Vector3 Way; /* NetworkWrite, NetworkRead */ }
 
 var mp = engine.Multiplayer;
-var shipScene = mp.RegisterScene("Assets/Scenes/Ship.mfscene"); // same scenes, same order, on both ends
+var ship = ResourceLoader.Load<EntityScene>("Assets/Scenes/Ship.mfscene"); // its root has a Networked
+mp.RegisterScene(ship);                                                    // the same, in the same order, on both ends
+mp.RegisterMessage<Thrust>();
 
 // Server
 mp.Host(7777, maxClients: 8);
-mp.PeerJoined += peer => mp.Spawn<Ship>(shipScene, authority: peer);
+mp.PeerJoined += peer => mp.Spawn(ship, LocalTransform.Identity, authority: peer);
 
 // Client
 mp.Connect("127.0.0.1", 7777);
-myShip.RpcThrust(Vector3.UnitZ); // generated sender
+mp.SendToServer(new Thrust { Ship = myShip.Id, Way = Vector3.UnitZ }); // a system of the server reads it
 ```
 
 ### Audio
@@ -333,7 +328,7 @@ Vulkan SDK is missing) and loaded at run time through `ContentPaths`. Light/shad
 editing one, `just shaders` refreshes the committed SPIR-V. See [Shaders](shaders/shaders.md).
 
 **Spine:** `Plugins/Spine` is the Spine C# runtime (skeleton data in JSON or binary, skeletal transforms and IK,
-region and mesh attachments, the animation state machine, skins and slots); `SpineNode` draws it
+region and mesh attachments, the animation state machine, skins and slots); a `SpineFigure` draws it
 ([Spine](2d/spine.md)). It is under the Spine Runtimes License, not MIT (see the README's licence section).
 
 ## Testing and CI

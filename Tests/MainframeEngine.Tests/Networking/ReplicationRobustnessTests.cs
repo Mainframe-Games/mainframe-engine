@@ -1,130 +1,91 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Networking;
 
 namespace MainframeEngine.Tests.Networking;
 
 /// <summary>
-/// Regressions from the M5 code review: hostile or failing clients, re-entrant despawn handlers, snapshot byte
-/// budgets with per-node acknowledgements, stalled acknowledgements, malformed spawns, connect fallback and API
-/// misuse.
+/// Clients that misbehave, bad networks, snapshot byte budgets, stalled acknowledgements, connect fallback and API misuse
+/// (<see cref="EntityConnectionTests"/> has the malformed spawns).
 /// </summary>
 public sealed class ReplicationRobustnessTests
 {
     [Fact]
-    public void AnRpcThatThrowsOnTheServerIsContained()
-    {
-        using var net = new NetHarness();
-        var client = net.Join();
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        net.Step(3);
-        var failures = new List<(PeerId, string)>();
-        net.Server.RpcFailed += (peer, _, rpc, e) => failures.Add((peer, $"{rpc.Name}:{e.Message}"));
-
-        client.Find<NetBox>(box.NetworkId)!.RpcCrash(7);
-        net.Step(3); // would throw out of SceneTree.Tick before the fix
-
-        Assert.Equal((client.Api.LocalPeerId, "Crash:boom 7 on Box"), Assert.Single(failures));
-        Assert.Equal(1, net.Server.Stats.RpcsFailed);
-        Assert.True(client.Api.IsConnected);
-
-        net.Server.KickOnRpcFailure = true;
-        var reasons = new List<DisconnectReason>();
-        client.Api.Disconnected += reasons.Add;
-        client.Find<NetBox>(box.NetworkId)!.RpcCrash(8);
-        net.Step(3);
-        Assert.Equal([DisconnectReason.Kicked], reasons);
-    }
-
-    [Fact]
-    public void DespawnHandlersMayFreeOtherNetworkedNodes()
-    {
-        using var net = new NetHarness();
-        var client = net.Join();
-        var a = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        var b = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        var c = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        net.Step(3);
-
-        // Freeing one box frees the next from the despawn event, which frees the last.
-        net.Server.NodeDespawned += node =>
-        {
-            if (ReferenceEquals(node, a))
-                b.Free();
-            else if (ReferenceEquals(node, b))
-                c.Free();
-        };
-        a.QueueFree();
-        net.Step(3);
-
-        Assert.Equal(0, net.Server.Stats.NetworkedNodes);
-        Assert.Equal(0, client.Api.Stats.NetworkedNodes);
-        Assert.Empty(client.Tree.CurrentScene!.Children);
-    }
-
-    [Fact]
     public void ASnapshotBudgetSpreadsChangesOverTicksAndStillConverges()
     {
-        using var net = new NetHarness(configure: api => api.MaxSnapshotBytes = 200);
+        using var net = NetHarness.WithTanks(configure: api => api.MaxSnapshotBytes = 200);
         var client = net.Join();
-        var boxes = new List<NetBox>();
-        for (var i = 0; i < 40; i++)
-            boxes.Add(net.Server.Spawn<NetBox>(NetHarness.BoxScene));
+        var server = net.ServerTree.World;
+        var tanks = Enumerable.Range(0, 40).Select(_ => net.SpawnTank()).ToArray();
         net.Step(3);
 
-        // Every box changes every frame: far more than 200 bytes per tick.
+        // Every tank changes every frame: far more than 200 bytes per tick.
         var largest = 0;
         for (var frame = 0; frame < 120; frame++)
         {
-            foreach (var box in boxes)
+            foreach (var tank in tanks)
             {
-                box.NetPosition += new Vector3(0.01f, 0, 0);
-                box.Score++;
+                server.Get<LocalTransform>(tank).Translation.X += 0.01f;
+                server.Get<NetHealth>(tank).Points++;
             }
 
             net.Step();
             largest = Math.Max(largest, net.Server.Stats.LastSnapshotBytes);
         }
 
-        Assert.InRange(largest, 100, 200);
-        net.Step(120); // changes stop: the remaining nodes go out over the next ticks
-        foreach (var box in boxes)
-        {
-            var copy = client.Find<NetBox>(box.NetworkId)!;
-            Assert.Equal(box.Score, copy.Score);
-            Assert.Equal(box.Position, copy.Position);
-        }
+        Assert.InRange(largest, 100, 200 + MessageHeader.Size);
+        net.Step(120); // changes stop: the rest goes out over the next ticks
+        AssertSame(net, client, tanks);
 
         // Acknowledgements kept progressing (no stall disconnect), and idle snapshots are empty again.
         Assert.True(client.Api.IsConnected);
-        Assert.Equal(MessageHeader.Size + 2, net.Server.Stats.LastSnapshotBytes);
+        Assert.Equal(MessageHeader.Size + 1, net.Server.Stats.LastSnapshotBytes);
     }
 
-    [Fact]
-    public void BudgetedSnapshotsConvergeOverABadNetwork()
+    [Theory]
+    [InlineData(0.3, 0.0, 0.0, 1, 0)]
+    [InlineData(0.2, 0.03, 0.06, 2, 0)]
+    [InlineData(0.1, 0.02, 0.05, 3, 0)]
+    [InlineData(0.2, 0.03, 0.05, 4, 300)]
+    public void EveryoneEndsUpWithTheSameOverABadNetwork(double loss, double latency, double jitter, int seed, int budget)
     {
-        var conditions = new NetworkConditions { Loss = 0.2, Latency = 0.03, Jitter = 0.05, Duplication = 0.1 };
-        using var net = new NetHarness(conditions, seed: 4, configure: api => api.MaxSnapshotBytes = 300);
-        var client = net.Join();
-        var boxes = new List<NetBox>();
-        for (var i = 0; i < 30; i++)
-            boxes.Add(net.Server.Spawn<NetBox>(NetHarness.BoxScene));
-        var random = new Random(4);
-        for (var frame = 0; frame < 200; frame++)
+        var conditions = new NetworkConditions { Loss = loss, Latency = latency, Jitter = jitter, Duplication = 0.1 };
+        using var net = NetHarness.WithTanks(conditions, seed, api => api.MaxSnapshotBytes = budget);
+        var a = net.Join();
+        var server = net.ServerTree.World;
+        var tanks = Enumerable.Range(0, 20).Select(_ => net.SpawnTank()).ToArray();
+        var b = net.Join(); // joins mid-way
+
+        var random = new Random(seed);
+        for (var frame = 0; frame < 300; frame++)
         {
-            var box = boxes[random.Next(boxes.Count)];
-            box.Score = random.Next(1000);
-            box.NetPosition += new Vector3(0, 0.01f, 0);
+            var tank = tanks[random.Next(frame > 150 ? 1 : 0, tanks.Length)];
+            server.Get<NetHealth>(tank).Points = random.Next(1000);
+            server.Get<LocalTransform>(tank).Translation.X += 0.01f;
+            if (frame == 150)
+                server.Hierarchy.Despawn(tanks[0]); // the message is reliable, whatever is lost
             net.Step();
         }
 
-        net.Step(180);
-        foreach (var box in boxes)
+        net.Step(180); // settle: changes stop, snapshots keep repeating until acknowledged
+        foreach (var client in new[] { a, b })
         {
-            var copy = client.Find<NetBox>(box.NetworkId)!;
-            Assert.Equal(box.Score, copy.Score);
-            Assert.Equal(box.Position, copy.Position);
+            Assert.Equal(38, client.Api.Stats.NetworkedEntities);
+            AssertSame(net, client, tanks[1..]);
         }
+
+        Assert.True(a.Api.Stats.SnapshotsDiscarded + ((SimulatedTransport)net.Server.Bus!.Transport).Dropped > 0);
+    }
+
+    private static void AssertSame(NetHarness net, NetHarness.Client client, Entity[] entities)
+    {
+        var (server, world) = (net.ServerTree.World, client.Tree.World);
+        Assert.All(entities, entity =>
+        {
+            var copy = net.Copy(client, entity);
+            Assert.Equal(server.Read<NetHealth>(entity).Points, world.Read<NetHealth>(copy).Points);
+            Assert.Equal(server.Read<LocalTransform>(entity).Translation, world.Read<LocalTransform>(copy).Translation);
+        });
     }
 
     [Fact]
@@ -156,64 +117,20 @@ public sealed class ReplicationRobustnessTests
         Assert.Equal([DisconnectReason.Timeout], left);
     }
 
-    private static byte[] SpawnPacket(uint netId, uint count, uint tick = 5)
-    {
-        using var writer = new NetBufferWriter();
-        new MessageHeader(1, ReplicationMessageIds.Spawn, tick).Write(writer);
-        writer.WriteVarUInt32(netId);
-        writer.WriteVarUInt32(2); // the box scene
-        writer.Write((byte)0);
-        writer.Write("");
-        writer.Write("Forged");
-        writer.WriteVarUInt32(count);
-        for (var i = 0; i < count; i++)
-        {
-            writer.Write(true);
-            writer.Write(0UL);
-            writer.WriteVarUInt64(0);
-        }
-
-        return writer.WrittenSpan.ToArray();
-    }
-
-    [Fact]
-    public void MalformedSpawnsCannotCorruptTheNodeTable()
-    {
-        using var net = new NetHarness();
-        var client = net.Join();
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        net.Step(3);
-        var copy = client.Find<NetBox>(box.NetworkId)!;
-        var dropped = new List<MessageDropReason>();
-        client.Api.Bus!.MessageDropped += (_, reason) => dropped.Add(reason);
-        ITransportListener listener = client.Api.Bus;
-
-        listener.OnReceive(LoopbackTransport.RemotePeerId, NetChannel.Reliable, SpawnPacket(box.NetworkId, 1));          // id in use
-        listener.OnReceive(LoopbackTransport.RemotePeerId, NetChannel.Reliable, SpawnPacket(uint.MaxValue, 2));          // overflows
-        listener.OnReceive(LoopbackTransport.RemotePeerId, NetChannel.Reliable, SpawnPacket(0, 1));                      // id 0
-
-        Assert.Equal([MessageDropReason.Malformed, MessageDropReason.Malformed, MessageDropReason.Malformed], dropped);
-        Assert.Same(copy, client.Api.FindNode(box.NetworkId));
-        Assert.True(copy.IsNetworked);
-        Assert.Single(client.Tree.CurrentScene!.Children);
-
-        // Still replicating normally.
-        box.Score = 3;
-        net.Step(3);
-        Assert.Equal(3, copy.Score);
-    }
-
     [Fact]
     public void SnapshotEntriesWithBadLengthsAreMalformed()
     {
-        using var net = new NetHarness();
+        using var net = NetHarness.WithTanks();
         var client = net.Join();
+        var tank = net.SpawnTank();
+        net.Step(3);
         var dropped = new List<MessageDropReason>();
         client.Api.Bus!.MessageDropped += (_, reason) => dropped.Add(reason);
         using var writer = new NetBufferWriter();
         new MessageHeader(1, ReplicationMessageIds.Snapshot, net.Server.Tick + 100).Write(writer);
-        writer.Write((byte)0);
-        writer.WriteVarUInt32(999);
+        writer.Write((byte)2); // entities follow
+        writer.WriteVarUInt32(net.ServerTree.World.Read<Networked>(tank).Id & 0xFFFFFF);
+        writer.Write((byte)1);
         writer.WriteVarUInt32(1_000_000); // longer than the packet
         ((ITransportListener)client.Api.Bus).OnReceive(LoopbackTransport.RemotePeerId, NetChannel.Unreliable, writer.WrittenSpan);
         Assert.Equal([MessageDropReason.Malformed], dropped);
@@ -309,30 +226,11 @@ public sealed class ReplicationRobustnessTests
         var client = net.Join();
         Assert.Throws<InvalidOperationException>(() => net.Server.TickRate = 20);
         net.Server.TickRate = MultiplayerApi.DefaultTickRate; // unchanged: fine
-        Assert.Throws<ArgumentException>(() => net.Server.Spawn(NetHarness.BoxScene, authority: new PeerId(4242)));
-        var box = net.Server.Spawn(NetHarness.BoxScene, authority: client.Api.LocalPeerId);
-        Assert.Throws<ArgumentException>(() => net.Server.SetAuthority(box, new PeerId(4242)));
-
         // A kicked client stops receiving at once (it leaves ConnectedPeers before the disconnect completes).
         net.Server.Kick(client.Api.LocalPeerId);
         Assert.Empty(net.Server.ConnectedPeers.ToArray());
         var snapshots = net.Server.Stats.Snapshots;
         net.Step(4);
         Assert.Equal(snapshots, net.Server.Stats.Snapshots);
-    }
-
-    [Fact]
-    public void SnapshotsFromAnythingButTheServerAreIgnored()
-    {
-        using var net = new NetHarness();
-        var client = net.Join();
-        var box = net.Server.Spawn<NetBox>(NetHarness.BoxScene);
-        net.Step(3);
-        var tick = client.Api.Tick;
-        using var writer = new NetBufferWriter();
-        new MessageHeader(1, ReplicationMessageIds.Despawn, tick + 50).Write(writer);
-        writer.WriteVarUInt32(box.NetworkId);
-        ((ITransportListener)client.Api.Bus!).OnReceive(new PeerId(77), NetChannel.Reliable, writer.WrittenSpan); // not the server
-        Assert.NotNull(client.Api.FindNode(box.NetworkId));
     }
 }

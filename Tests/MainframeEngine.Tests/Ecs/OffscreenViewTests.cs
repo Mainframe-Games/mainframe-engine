@@ -10,7 +10,7 @@ public sealed class OffscreenViewTests : IDisposable
     private static readonly GameTime s_frame = new() { DeltaTime = 1f / 60f };
 
     private readonly ServerRegistry _servers = new();
-    private readonly RenderServer _render = new(new Nodes.SpineNodeTests.HeadlessRenderer());
+    private readonly RenderServer _render = new(new HeadlessRenderer());
     private readonly SceneTree _tree;
     private readonly CanvasServer _canvas;
     private readonly ResourceHandle<Texture2D> _dot = ResourceHandle.Of(Texture2D.FromPixels(10, 10, new byte[4 * 10 * 10]));

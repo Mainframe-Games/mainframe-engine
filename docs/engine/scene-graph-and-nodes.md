@@ -60,7 +60,6 @@ classDiagram
     Node <|-- SceneViewport
     Node <|-- WorldEnvironment
     Node <|-- Timer
-    Node <|-- NetworkNode
     Node <|-- MissingNode
     Node3D <|-- VisualInstance3D
     Node3D <|-- Camera3D
@@ -72,7 +71,6 @@ classDiagram
     GeometryInstance3D <|-- MeshInstance3D
     GeometryInstance3D <|-- Sprite3D
     SceneViewport <|-- SubViewport
-    VisualInstance3D <|-- SpineNode
     VisualInstance3D <|-- Grid3D
     Node2D <|-- Camera2D
 ```
@@ -92,7 +90,6 @@ classDiagram
 | `IServer`, `ServerRegistry`, `RenderServer` | [Servers/](../../MainframeEngine/Src/Servers/) | |
 | `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D` | [Scene/Nodes3D/GeometryInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/GeometryInstance3D.cs) | batched mesh drawables — see [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `SubViewport` | [Scene/SubViewport.cs](../../MainframeEngine/Src/Scene/SubViewport.cs) | offscreen view with its own world |
-| `SpineNode`, `NetworkNode` | [Nodes/](../../MainframeEngine/Src/Nodes/) | existing drawables, retargeted onto `VisualInstance3D` |
 | `NavigationGrid2D`, `NavigationAgent2D` | [Navigation/Nodes2D/](../../MainframeEngine/Src/Navigation/Nodes2D/) | a grid navigation region baked from static bodies, and path following for its parent body — see [Navigation](../navigation/navigation.md) |
 | `Joint3D` (+6), `Joint2D` (+6), `Ragdoll3D`, `PhysicalBone3D`, `PhysicalBoneSimulator3D` | [Physics/3D/](../../MainframeEngine/Src/Physics/3D/), [Physics/2D/](../../MainframeEngine/Src/Physics/2D/), [Physics/Ragdoll/](../../MainframeEngine/Src/Physics/Ragdoll/) | joints and ragdolls — see [Physics joints and ragdolls](../physics/physics-joints.md) |
 
@@ -116,8 +113,7 @@ classDiagram
   with `using`. `QueueFree()` defers the free to the end of the frame (immediate outside a tree).
   `Node.IsInstanceValid(node)` is Godot's `is_instance_valid`.
 - **Identity**: every node gets a runtime-unique `NodeId` (never reused). `SceneTree.Find(NodeId)` looks
-  it up through a dictionary maintained on enter/exit. `NodeId`s are per process, so replication uses its own
-  network ids (`Node.NetworkId`, assigned by the server, see [Networking](../networking/networking.md#replication)). Scene files
+  it up through a dictionary maintained on enter/exit. `NodeId`s are per process. Scene files
   reference nodes by path, never by id.
 
 ## Lifecycle
@@ -349,7 +345,6 @@ them in reverse order after the tree is freed.
 | `MeshInstance3D`, `Sprite3D` (`GeometryInstance3D`) | `MeshRenderer` | `Mesh`, `MaterialOverride`; never drawn one by one: culled, sorted and batched into instanced draws (M3, [Materials & meshes](../rendering/materials-and-meshes.md)) |
 | `MultiMeshInstance3D` (`GeometryInstance3D`) | `MeshRenderer`, `MultiMeshGpu` | `Multimesh`: every instance of a `MultiMesh` as one render item, from a persistent instance buffer (ADR 0151, [MultiMesh](../rendering/materials-and-meshes.md#multimesh-adr-0151)) |
 | `SubViewport` | its own `World3D`, offscreen targets | rendered before the main pass; picking; shown in the UI as an `engine://` image |
-| `SpineNode` | `SpineRenderer` | `Folder`, `Animation` (played on load), `SpineScale`; skeleton data loads on the CPU on first use |
 | `Skeleton3D`, `BoneAttachment3D`; skinned `MeshInstance3D` | `MeshRenderer`, `MeshSkinner` | bones as data (names, parents, rests; poses at run time); a skinned mesh (`Skeleton`, `Skin`) is pre-skinned by a compute pass each frame and then drawn like any mesh; an attachment follows a bone. `AnimationPlayer` (a plain `Node`) plays their clips ([Animation and skinning](../animation/animation.md), ADR 0207) |
 | `Path3D`, `PathFollow3D` | `Curve3D` | a curve in the scene; followers place themselves (and their children) at `Progress` metres with a rotation mode, optionally moving at `Speed` ([Paths](../navigation/paths.md), ADR 0215) |
 | `Path2D`, `PathFollow2D` | `Curve2D` | the same in 2D, in pixels; followers turn `+X` along the curve when `Rotates` ([Paths](../navigation/paths.md), ADR 0242) |

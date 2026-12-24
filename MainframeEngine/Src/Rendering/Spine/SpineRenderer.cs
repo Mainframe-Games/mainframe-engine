@@ -14,9 +14,6 @@ namespace MainframeEngine;
 /// </summary>
 internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 {
-    /// <summary>Initial CPU/GPU vertex capacity; arrays and buffers grow (doubling) when a pose needs more.</summary>
-    internal const int DefaultVertexCapacity = 8192;
-
     /// <summary>Bytes per vertex (<see cref="Vertex"/>): the colour pass and the shadow casters read the same buffer.</summary>
     internal const uint VertexStride = 40;
 
@@ -31,14 +28,13 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
     private readonly IVulkanContext? _vkCtx;
     private readonly GpuBuffer?[] _vertexBuffers = new GpuBuffer?[IVulkanContext.MaxFramesInFlight];
     private readonly SpineAtlasTextures _atlas;
-    private readonly bool _ownsAtlas;
     private readonly int _initialVertexCapacity;
     private bool _disposed;
 
     // Per-frame draw batches: (texIdx, vertexStart)
     private readonly List<(int texIdx, int start)> _vkBatches = new();
 
-    // The model matrix of the last BuildVertices, before billboarding (SpineNode turns it per view).
+    // The model matrix of the last BuildVertices, before billboarding (turned for each view).
     private Matrix4x4 _modelMatrix;
 
     private readonly Skeleton _skeleton;
@@ -59,12 +55,10 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
         public Vector4   WorldNormal; // 16 bytes
     }
 
-    /// <summary>With atlas pages of its own.</summary>
-    public SpineRenderer(IRenderer renderer, Skeleton skeleton, bool pma, SpineTextureLoader textureLoader,
-        ShadowSystem? shadowSystem = null, int initialVertexCapacity = DefaultVertexCapacity)
-        : this(renderer, skeleton, new SpineAtlasTextures(renderer, textureLoader, pma, shadowSystem), initialVertexCapacity) => _ownsAtlas = true;
-
-    /// <summary>With the pages that several skeletons share; they outlive it.</summary>
+    /// <param name="renderer">The renderer; one without Vulkan draws nothing.</param>
+    /// <param name="skeleton">What it draws.</param>
+    /// <param name="atlas">The pages, which several skeletons share; they outlive it.</param>
+    /// <param name="initialVertexCapacity">Vertices there is room for to begin with; it doubles when a pose needs more.</param>
     public SpineRenderer(IRenderer renderer, Skeleton skeleton, SpineAtlasTextures atlas, int initialVertexCapacity)
     {
         ArgumentNullException.ThrowIfNull(skeleton);
@@ -96,7 +90,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 
     /// <summary>
     /// Rebuilds the CPU vertex arrays from the current skeleton pose.
-    /// Call this from <c>OnUpdate</c> so the data is ready for both the shadow pass
+    /// Call this once a frame so the data is ready for both the shadow pass
     /// and the main render pass within the same frame. The shadow casters discard where the atlas alpha × the tint
     /// alpha is below <paramref name="shadowAlphaThreshold"/>; 0 casts the whole triangles.
     /// </summary>
@@ -337,7 +331,5 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 
         foreach (var buffer in _vertexBuffers)
             buffer?.Dispose();
-        if (_ownsAtlas)
-            _atlas.Dispose();
     }
 }

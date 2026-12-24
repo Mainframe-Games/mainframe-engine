@@ -30,7 +30,7 @@ public sealed class TextureStreamingSettingsTests
     [Fact]
     public void RenderServerValidatesTheBudget()
     {
-        using var server = new RenderServer(new MainframeEngine.Tests.Nodes.SpineNodeTests.HeadlessRenderer());
+        using var server = new RenderServer(new HeadlessRenderer());
         server.TextureBudgetMB = 64;
         server.TextureStreaming = true;
         Assert.Equal((64, true), (server.TextureBudgetMB, server.TextureStreaming));

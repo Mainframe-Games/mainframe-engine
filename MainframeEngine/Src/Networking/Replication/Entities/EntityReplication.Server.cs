@@ -395,16 +395,15 @@ internal sealed partial class EntityReplication
     /// <param name="peer">The client.</param>
     /// <param name="tick">The snapshot's tick.</param>
     /// <param name="budget">The length the snapshot should stay within; 0 for any. One entity is written whatever its size.</param>
-    /// <param name="mustWrite">Whether the snapshot has nothing else yet.</param>
     /// <param name="any">Whether it wrote anything.</param>
     /// <returns>Whether some did not fit.</returns>
-    public bool WriteSnapshot(NetBufferWriter writer, EntityAcknowledgements peer, uint tick, int budget, bool mustWrite, out bool any)
+    public bool WriteSnapshot(NetBufferWriter writer, EntityAcknowledgements peer, uint tick, int budget, out bool any)
     {
         var sent = peer.Begin(tick);
         var start = budget > 0 && peer.Cursor < _slotCount ? Math.Max(peer.Cursor, 1) : 1;
-        var stopped = WriteRange(writer, peer, sent, start, _slotCount, budget, mustWrite);
+        var stopped = WriteRange(writer, peer, sent, start, _slotCount, budget);
         if (stopped < 0 && start > 1)
-            stopped = WriteRange(writer, peer, sent, 1, start, budget, mustWrite);
+            stopped = WriteRange(writer, peer, sent, 1, start, budget);
         any = sent.Count > 0;
         if (any)
             writer.WriteVarUInt32(0);
@@ -413,7 +412,7 @@ internal sealed partial class EntityReplication
     }
 
     // Returns the slot that did not fit, or -1.
-    private int WriteRange(NetBufferWriter writer, EntityAcknowledgements peer, List<int> sent, int from, int to, int budget, bool mustWrite)
+    private int WriteRange(NetBufferWriter writer, EntityAcknowledgements peer, List<int> sent, int from, int to, int budget)
     {
         var newest = _newest.AsSpan(0, to);
         var known = peer.Ticks.AsSpan(0, to);
@@ -432,7 +431,7 @@ internal sealed partial class EntityReplication
 
             var start = writer.Length;
             WriteState(writer, slot, known[slot]);
-            if (budget > 0 && writer.Length + 1 > budget && !(mustWrite && sent.Count == 0)) // 1: the 0 at the end
+            if (budget > 0 && writer.Length + 1 > budget && sent.Count > 0) // 1: the 0 at the end
             {
                 writer.Truncate(start);
                 return slot;

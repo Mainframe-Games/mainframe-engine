@@ -2,8 +2,7 @@
 
 ## Purpose
 
-What a server's systems do to its entities, on every client: they appear, move, change and go. An entity with a `Networked` is replicated by the [`MultiplayerApi`](networking.md#replication) of the scene tree,
-beside its networked nodes and in the same snapshots. ([ADR 0393](../../memory/decisions/0393-entities-are-replicated-by-change-ticks.md))
+What a server's systems do to its entities, on every client: they appear, move, change and go. An entity with a `Networked` is replicated by the [`MultiplayerApi`](networking.md#replication) of the scene tree. ([ADR 0393](../../memory/decisions/0393-entities-are-replicated-by-change-ticks.md))
 
 ```csharp
 [Component, Replicated]                                      // all of its public fields
@@ -101,8 +100,9 @@ private static void Drive(Res<MultiplayerApi> net, EventReader<Received<Drive>> 
 
 ## Which fields
 
-Fields and properties of the types that [nodes can replicate](networking.md#declaring-networked-nodes), but for strings and other references: a component has none. At most 64 to a component. `Interpolate` blends floats, vectors and quaternions, 0.1 s behind,
-as for nodes; the others are set as they arrive. The generator (`ReplicatedComponentGenerator`) writes an `IReplicationCodec<T>` for each component and reports what it cannot send (MFG007, MFG009).
+Fields and properties of `bool`, integers, `float`, `double`, `decimal`, `char`, enums, `Vector2/3/4`, `Quaternion`, `System.Drawing.Color`, `Transform3D`, `Transform2D`, `PeerId`, and structs that implement
+`INetworkTransferable` **and** `IEquatable<T>` (finding changes must not box). No strings and other references: a component has none. At most 64 to a component. `Interpolate` blends `float`, `double`, vectors and quaternions, 0.1 s behind;
+the others are set as they arrive. The generator (`ReplicatedComponentGenerator`) writes an `IReplicationCodec<T>` for each component and reports what it cannot send (MFG007, also for `[Replicated]` in a class; MFG009).
 
 An `Entity` field cannot be replicated yet: its handle means nothing to another peer. Send the `Networked.Id` of what it points to.
 
@@ -120,8 +120,8 @@ flowchart LR
 - **Change ticks.** A column that nobody took as `ref` since the last net tick costs one comparison per chunk ([change ticks](../engine/ecs.md#change-ticks)). In the others, each field is compared with the last captured value,
   so a system that writes what was there already sends nothing. Structure (spawns, despawns, removed components) is looked at only when `World.StructureVersion` has moved.
 - **Spawns** go out on the reliable channel in messages of about a kilobyte, parents first, with all values.
-- **Snapshots** are those of [nodes](networking.md#delta-snapshots), with the entities after them (flag bit 1): `slot (varint) · generation (byte) · length (varint) · per component: index (varint), mask (varint), changed fields`, and a slot of 0 at the end.
-  A mask of 0 says that the component is gone. What a client acknowledged is kept per entity, so that loss and reordering are harmless. With a `MaxSnapshotBytes`, nodes get at most half of it while there are entities, and the next snapshot goes on where the last had to stop.
+- **[Snapshots](networking.md#delta-snapshots)** have for each entity `slot (varint) · generation (byte) · length (varint) · per component: index (varint), mask (varint), changed fields`, and a slot of 0 at the end.
+  A mask of 0 says that the component is gone. What a client acknowledged is kept per entity, so that loss and reordering are harmless. With a `MaxSnapshotBytes`, the next snapshot goes on where the last had to stop.
 - **Blending.** A client keeps the last 16 values of each blended component, and works only on those that are still on their way; what stands still is not written, so nothing downstream takes it for changed. Angles of `LocalTransform2D` take the short way round,
   and values from before a change of `WorldCell` are counted from the new cell.
 - **Agreement.** The replication fingerprint covers the registered scenes, and the names and fields of all replicated components. Peers that differ are refused with `ProtocolMismatch`.

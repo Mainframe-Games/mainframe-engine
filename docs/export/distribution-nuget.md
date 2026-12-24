@@ -21,7 +21,7 @@ source generator that game code must run, and build steps. The package carries a
 |---|---|---|
 | `lib/net11.0/` | `MainframeEngine.dll` + `.xml` docs; `spine-csharp.dll` (the vendored Spine runtime, no package of its own) | compile + run references |
 | `runtimes/<rid>/native/` | `mfrmlui`, `mfsvg`, `mfmeshopt`, `enet` and Valve's `steam_api` (vendored, [Steamworks → Natives](../networking/steamworks.md#natives)) for `win-x64`, `linux-x64`, `osx-arm64`, `osx-x64` (the same universal files: NuGet does not pick osx-x64 assets for arm64) | NuGet runtime assets: listed in the app's `deps.json` for RID-less `dotnet run/test`, copied for `dotnet publish -r <rid>` |
-| `analyzers/dotnet/cs/` | `MainframeEngine.Generators.dll` | runs on every project that references the package: `[Export]`, `[Signal]`, `[Replicated]`, `[Rpc]` |
+| `analyzers/dotnet/cs/` | `MainframeEngine.Generators.dll` | runs on every project that references the package: `[Export]`, `[Signal]`, `[Replicated]` |
 | `mainframe/Assets/**` | exactly what the engine project copies to `<output>/Content` in a checkout build: `.spv` shaders (not the `.slang` sources), UI widgets, fonts, trees, brand | `buildTransitive/MainframeEngine.targets` copies it to the app's `Assets/` (build and publish) |
 | `mainframe/steamworks/{win64,posix}/` | `MainframeEngine.Steamworks.dll` (the shim) + `Facepunch.Steamworks.Win64.dll` / `.Posix.dll`: two builds of one assembly, so neither is in `lib/` ([Steamworks → Layers](../networking/steamworks.md#layers)) | `buildTransitive/MainframeEngine.targets` copies them to the app's `steamworks/` like Content (a build with a RID gets only that platform's folder); the engine's `SteamworksLoader` loads this OS's |
 | `tools/mf-l10n/` | `mf-l10n` (managed files + runtimeconfig; no `deps.json`, so the host loads the folder's assemblies and none of the natives it never calls) | `Localization.targets` compiles `Assets/locale/**/*.po` to `.mo` with it |
@@ -122,7 +122,7 @@ In the engine csproj:
 
 - `IsPackable` is false in `Directory.Build.props`; only the engine and `MainframeEngine.Templates` opt in.
 - The spine-csharp project reference is `PrivateAssets="all"` only while packing (`_IsPacking`). Its DLL goes into
-  `lib/`, and checkout projects still compile against Spine types (`SpineNode.State`).
+  `lib/`, and checkout projects still compile against Spine types (`SpineFigures.StateOf`).
 - `GenerateDocumentationFile` is on. CS1591 (undocumented member), CS1573 (unlisted parameter) and CS0419 (a cref to an
   overload group) are suppressed; every other doc-comment check is an error.
 - Symbols ship as a `.snupkg` with SourceLink (`PublishRepositoryUrl`, `EmbedUntrackedSources`).
