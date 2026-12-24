@@ -9,11 +9,11 @@ namespace MainframeEngine;
 /// </summary>
 public sealed class TerrainEdit
 {
-    private readonly Terrain3D _terrain;
+    private readonly TerrainGround _terrain;
     private readonly Dictionary<(TerrainLayers Layer, int Image, int Chunk), TerrainEditTile> _tiles = [];
     private TerrainData? _data;
 
-    internal TerrainEdit(Terrain3D terrain) => _terrain = terrain;
+    internal TerrainEdit(TerrainGround terrain) => _terrain = terrain;
 
     /// <summary>True between <see cref="Begin"/> and <see cref="End"/>.</summary>
     public bool IsActive => _data is not null;
@@ -26,7 +26,7 @@ public sealed class TerrainEdit
     {
         if (IsActive)
             throw new InvalidOperationException("A terrain edit is already recording; call End first.");
-        var data = _terrain.Data ?? throw new InvalidOperationException("The terrain has no data to edit.");
+        var data = _terrain.Data;
         if (data.Recorder is not null)
             throw new InvalidOperationException("Another terrain edit is recording this data.");
         data.EnsureLoaded();

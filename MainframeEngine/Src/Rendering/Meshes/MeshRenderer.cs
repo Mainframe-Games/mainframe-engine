@@ -343,7 +343,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private readonly Dictionary<Mesh, MeshGpu> _meshes = new(ReferenceEqualityComparer.Instance);
     private readonly List<MeshGpu?> _meshTable = []; // by MeshGpu.Slot, for the render world's columns
     private readonly Stack<int> _freeMeshSlots = new();
-    private readonly Dictionary<(Material, Terrain3D?), MaterialGpu> _materials = new(MaterialKeyComparer.Instance);
+    private readonly Dictionary<(Material, TerrainData?), MaterialGpu> _materials = new(MaterialKeyComparer.Instance);
     private readonly Dictionary<(Texture2D, TextureColorSpace, TextureSlot), TextureGpu> _textures = [];
     private readonly HashSet<MultiMeshGpu> _multiMeshes = [];
     private readonly List<MultiMeshGpu> _indirect = []; // GPU instance sources drawn this frame (RecordIndirectArgs)
@@ -558,7 +558,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _surfaceMaterials.Clear();
         for (var s = 0; s < gpuMesh.Surfaces.Length; s++)
             _surfaceMaterials.Add(node.GetRenderMaterial(mesh, s));
-        var (resolved, extras) = AcquireMaterials(overlay, (node as TerrainChunk3D)?.Terrain);
+        var (resolved, extras) = AcquireMaterials(overlay, mesh.Ground);
 
         ReleaseSet(node); // the set of the old materials
         ReleaseMaterials(previous, previousExtras);
@@ -575,7 +575,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     // The GPU materials of the surfaces in _surfaceMaterials, and the extra passes (Godot's material chains): each surface material's next
     // passes, then the overlay and its next passes over every surface. Only on change, so the allocation is not per frame.
-    private (MaterialGpu?[] Materials, MeshExtraPass[] Extras) AcquireMaterials(Material? overlay, Terrain3D? terrain)
+    private (MaterialGpu?[] Materials, MeshExtraPass[] Extras) AcquireMaterials(Material? overlay, TerrainData? terrain)
     {
         var surfaces = _surfaceMaterials.Count;
         var resolved = new MaterialGpu?[surfaces];
@@ -775,7 +775,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _freeMeshSlots.Push(gpu.Slot);
     }
 
-    private MaterialGpu AcquireMaterial(Material material, Terrain3D? terrain = null)
+    private MaterialGpu AcquireMaterial(Material material, TerrainData? terrain = null)
     {
         if (!_materials.TryGetValue((material, terrain), out var gpu))
         {
@@ -912,7 +912,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             : standard.NormalTexture, faceted is not null ? TextureSlot.Data : TextureSlot.Normal, ref gpu.Normal);
         // Foliage: the emission slot holds its linear thickness map (ADR 0172).
         rewrite |= faceted is not null
-            ? SwapTexture(faceted.TintChannel >= 0 ? faceted.Terrain?.Data?.GetUserTexture() : null, colorUsage: false, ref gpu.Emission)
+            ? SwapTexture(faceted.TintChannel >= 0 ? faceted.Ground?.GetUserTexture() : null, colorUsage: false, ref gpu.Emission)
             : water is not null
             ? SwapTexture(water.RefractionEnabled ? water.CausticsTexture ?? WaterTextures.Caustics : null, colorUsage: false, ref gpu.Emission)
             : foliage is not null || impostor is not null
@@ -966,7 +966,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     // The surface map a Faceted material reads: its terrain's (a 1 × 1 id-0 map without a Faceted terrain).
     private static Texture2D FacetedSurfaceMap(TerrainMaterial3D material) =>
-        material.Terrain?.Data is { Profile: TerrainProfile.Faceted } data ? data.GetSurfaceTexture() : NoSurfaceMap;
+        material.Ground is { Profile: TerrainProfile.Faceted } data ? data.GetSurfaceTexture() : NoSurfaceMap;
 
     private static readonly Texture2D NoSurfaceMap = Texture2D.FromPixels(1, 1, [0, 0, 0, 0], new TextureImportSettings
     {
@@ -2035,13 +2035,13 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     }
 
     // Material entries by reference: (material, null), or (splat material, terrain) for terrain chunks (ADR 0296).
-    private sealed class MaterialKeyComparer : IEqualityComparer<(Material, Terrain3D?)>
+    private sealed class MaterialKeyComparer : IEqualityComparer<(Material, TerrainData?)>
     {
         public static readonly MaterialKeyComparer Instance = new();
 
-        public bool Equals((Material, Terrain3D?) a, (Material, Terrain3D?) b) => ReferenceEquals(a.Item1, b.Item1) && ReferenceEquals(a.Item2, b.Item2);
+        public bool Equals((Material, TerrainData?) a, (Material, TerrainData?) b) => ReferenceEquals(a.Item1, b.Item1) && ReferenceEquals(a.Item2, b.Item2);
 
-        public int GetHashCode((Material, Terrain3D?) key) =>
+        public int GetHashCode((Material, TerrainData?) key) =>
             HashCode.Combine(RuntimeHelpers.GetHashCode(key.Item1), key.Item2 is null ? 0 : RuntimeHelpers.GetHashCode(key.Item2));
     }
 

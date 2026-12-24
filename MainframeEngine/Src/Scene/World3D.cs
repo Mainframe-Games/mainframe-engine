@@ -20,6 +20,7 @@ public sealed class World3D
     private readonly List<IReflectionProbe> _allReflectionProbes = [];
     private readonly List<Decal> _decals = [];
     private readonly List<Terrain3D> _terrains = [];
+    private readonly List<TerrainGround> _grounds = [];
     private readonly List<Label3D> _labels = [];
 
     public World3D()
@@ -204,6 +205,21 @@ public sealed class World3D
         }
     }
 
+    /// <summary>The ground of a node or an entity whose macro texture surfaces blend towards, or null.</summary>
+    internal TerrainGround? MacroGround
+    {
+        get
+        {
+            foreach (var ground in _grounds)
+                if (ground is { MacroTexture: not null, Shown: true })
+                    return ground;
+            return null;
+        }
+    }
+
+    /// <summary>The ground in this world, of nodes and entities.</summary>
+    internal IReadOnlyList<TerrainGround> Grounds => _grounds;
+
     /// <summary>The <see cref="Decal"/>s in this world (G6.5), in entry order.</summary>
     public IReadOnlyList<Decal> Decals => _decals;
 
@@ -239,6 +255,14 @@ public sealed class World3D
     internal void AddDecal(Decal decal) => _decals.Add(decal);
 
     internal void RemoveDecal(Decal decal) => _decals.Remove(decal);
+
+    internal void AddGround(TerrainGround ground)
+    {
+        if (!_grounds.Contains(ground))
+            _grounds.Add(ground);
+    }
+
+    internal void RemoveGround(TerrainGround ground) => _grounds.Remove(ground);
 
     internal void AddTerrain(Terrain3D terrain) => _terrains.Add(terrain);
 

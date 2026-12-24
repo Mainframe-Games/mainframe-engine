@@ -34,6 +34,11 @@ public class EntityLightingTests
     [InlineData("label3d-exposure", 6)]
     [InlineData("multimesh", 3)]
     [InlineData("multimesh-motion", 20)]
+    [InlineData("terrain", 10)] // levels of detail (ADR 0394)
+    [InlineData("terrain-faceted", 10)]
+    [InlineData("terrain-splat", 10)]
+    [InlineData("terrain-splat-layers", 5)]
+    [InlineData("terrain-foliage", 30)] // grass that sways, thins and ends
     public void EntitiesLookLikeTheNodes(string scene, int frame, int allowed = 0)
     {
         var nodes = Render(scene, frame, []);
@@ -111,6 +116,8 @@ public class EntityLightingTests
     [InlineData("lit-shapes", 60)]
     [InlineData("spine-billboard", 90)]
     [InlineData("multimesh", 60)]
+    [InlineData("terrain", 240)] // the camera goes round it: levels change
+    [InlineData("terrain-foliage", 240)]
     [InlineData("skinned-crowd", 90, "--prepass", "--aa", "taa")]
     public void MovingMeshesAllocateNothingPerFrame(string scene, int warmup, params string[] arguments)
     {

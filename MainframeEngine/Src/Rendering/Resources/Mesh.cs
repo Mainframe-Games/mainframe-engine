@@ -19,6 +19,12 @@ public abstract class Mesh : Resource
     private int _boundsVersion;
     private Aabb _bounds = Aabb.Empty;
 
+    /// <summary>For a chunk of a terrain: whose maps a terrain material draws it with (ADR 0296).</summary>
+    internal TerrainData? Ground { get; init; }
+
+    /// <summary>Which chunk of <see cref="Ground"/> it is.</summary>
+    internal Vector2I GroundChunk { get; init; }
+
     /// <summary>Number of surfaces (submeshes).</summary>
     public abstract int SurfaceCount { get; }
 
@@ -108,6 +114,12 @@ public sealed class MeshSurface : Resource
     private int _version = 1;
     private int _boundsVersion;
     private Aabb _bounds = Aabb.Empty;
+
+    /// <summary>For a chunk of a terrain: whose maps a terrain material draws it with (ADR 0296).</summary>
+    internal TerrainData? Ground { get; init; }
+
+    /// <summary>Which chunk of <see cref="Ground"/> it is.</summary>
+    internal Vector2I GroundChunk { get; init; }
 
     public MeshSurface()
     {
