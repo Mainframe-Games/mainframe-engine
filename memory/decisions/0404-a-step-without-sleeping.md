@@ -27,7 +27,15 @@ A step of 1,000 awake boxes took 287 µs on the M5 with three workers; the goal 
 
 ## Consequences
 
-BENCHMARKS
+Apple M5, before and after, 0 B allocated in all:
+
+| Step | Before | After |
+|---|---|---|
+| 1,000 boxes, bodies as nodes | 287 µs | 215 µs |
+| 1,000 boxes, bodies of entities | 287 µs | 223 µs |
+| 1,000 boxes, `JoltWorld` alone, 3 workers | 243 µs | 181 µs |
+| City of 100,000 static and 5,000 awake bodies, 3 workers | 1,288 µs | 983 µs |
+| The same, 9 workers | 1,426 µs | 1,044 µs |
 
 - Results are the same as before, bit for bit, on any number of threads: which thread solves an island does not matter to it.
 - During a step the threads that it uses are busy for up to 50 µs longer than they have work. More workers than one per 300 bodies still cost more than they give.
