@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -45,6 +46,9 @@ public sealed class NavigationPath3D
     /// <summary>The node behind each point (the <see cref="NavigationGrid3D"/> or <see cref="NavigationRegion3D"/>).</summary>
     public ReadOnlySpan<Node?> Owners => _flat.Owners;
 
+    /// <summary>The entity behind each point (with a <see cref="WalkableGrid3D"/> or <see cref="WalkableArea3D"/>), <see cref="Entity.Null"/> where it is a node.</summary>
+    public ReadOnlySpan<Entity> OwnerEntities => _flat.OwnerEntities;
+
     public int Count => _count;
 
     /// <summary>The query's outcome (<see cref="GridPathStatus.NotFound"/> before the first query).</summary>
@@ -67,14 +71,15 @@ public sealed class NavigationPath3D
     internal NavigationPath2D Flat => _flat;
 
     // G3.12: a navmesh path's points, written by the caller (no cells; every owner the region).
-    internal Span<Vector3> MeshPoints(int count, Node owner)
+    internal Span<Vector3> MeshPoints(int count, MapPart owner)
     {
         if (count > _points.Length)
             Array.Resize(ref _points, Math.Max(count, _points.Length * 2));
         _flat.EnsureCapacity(count);
         _flat.CellBuffer[..count].Clear();
-        _flat.OwnerBuffer[..count].Fill(owner);
+        _flat.PartBuffer[..count].Fill(owner);
         _flat.SetCount(count);
+        _flat.NameOwners();
         _count = count;
         return _points.AsSpan(0, count);
     }

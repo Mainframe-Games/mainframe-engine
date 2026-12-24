@@ -15,13 +15,12 @@ namespace MainframeEngine;
 [EditorIcon("grid-3x3", Family = EditorIconFamily.Space3D)]
 public class NavigationGrid3D : Node3D
 {
-    private readonly AStarGrid2D _grid = new();
+    private readonly AStarGrid2D _grid;
     private Rect2I _region = new(0, 0, 32, 32);
     private Vector2 _cellSize = new(1f, 1f);
     private GridDiagonalMode _diagonalMode = GridDiagonalMode.OnlyIfNoObstacles;
     private GridHeuristic _heuristic = GridHeuristic.Octile;
     private bool _jumping;
-    private uint _layers = 1;
     private NavigationGridData? _data;
     private bool _layoutDirty = true;
     private bool _settingsDirty = true;
@@ -29,6 +28,12 @@ public class NavigationGrid3D : Node3D
     private NavigationMap3D? _map;
     private bool _warnedTransform;
     private bool _warnedData;
+
+    public NavigationGrid3D()
+    {
+        Part = new MapGrid { Node = this, Grid = new AStarGrid2D() };
+        _grid = Part.Grid;
+    }
 
     /// <summary>The cells, in cell coordinates (x, z; cell (0, 0) starts at the node's position).</summary>
     [Export]
@@ -90,8 +95,8 @@ public class NavigationGrid3D : Node3D
     [Export(Flags = true)]
     public uint NavigationLayers
     {
-        get => _layers;
-        set => SetSetting(ref _layers, value);
+        get => Part.Layers;
+        set => SetSetting(ref Part.Layers, value);
     }
 
     /// <summary>The physics layers whose static bodies <see cref="Bake"/> reads.</summary>
@@ -151,6 +156,9 @@ public class NavigationGrid3D : Node3D
     public float Height => GlobalPosition.Y;
 
     internal AStarGrid2D LiveGrid => _grid;
+
+    /// <summary>The grid as the map has it.</summary>
+    internal MapGrid Part { get; }
 
     /// <summary>Makes a cell solid or walkable at the next map sync (doors, destroyed walls).</summary>
     public void SetCellSolid(Vector2I cell, bool solid) => Edit(cell, solid ? 1f : 0f, isWeight: false);
@@ -301,7 +309,7 @@ public class NavigationGrid3D : Node3D
             if (_grid.Offset != offset || PlacedHeight != origin.Y)
             {
                 _grid.Offset = offset;
-                PlacedHeight = origin.Y;
+                Part.Height = origin.Y;
                 changed = true;
             }
 
@@ -312,7 +320,7 @@ public class NavigationGrid3D : Node3D
     }
 
     /// <summary>The height the map last saw (a move up or down is a change too).</summary>
-    internal float PlacedHeight { get; private set; }
+    internal float PlacedHeight => Part.Height;
 
     internal void LeftMap(NavigationMap3D map)
     {

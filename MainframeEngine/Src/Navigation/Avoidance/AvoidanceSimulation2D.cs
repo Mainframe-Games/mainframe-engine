@@ -169,6 +169,9 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         }
     }
 
+    /// <summary>Whether <paramref name="world"/> has entities that avoid or are to be avoided.</summary>
+    public static bool IsIn(World world) => HasAgents(world) || !world.Query<AvoidanceObstacle2D, LocalTransform2D>().IsEmpty;
+
     /// <summary>Whether <paramref name="world"/> has an entity that avoids.</summary>
     public static bool HasAgents(World world)
     {
@@ -194,7 +197,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
 
     private void Gather(NavigationMap2D map, World? world)
     {
-        _count = 0;
+        (_count, _vertexCount, _polygonCount) = (0, 0, 0);
         var agents = map.AgentList;
         for (var i = 0; i < agents.Count; i++)
         {
@@ -225,8 +228,6 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         if (world is not null)
             GatherEntities(world);
 
-        _vertexCount = 0;
-        _polygonCount = 0;
         var obstacles = map.ObstacleList;
         for (var i = 0; i < obstacles.Count; i++)
         {
@@ -243,7 +244,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
                 e.Priority = float.PositiveInfinity;
             }
 
-            AddPolygon(obstacle);
+            AddPolygon(obstacle.VerticesSpan, obstacle.GlobalTransform, obstacle.AvoidanceLayers);
         }
     }
 
@@ -287,6 +288,13 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
             for (var i = 0; i < obstacles.Length; i++)
             {
                 ref readonly var obstacle = ref obstacles[i];
+                if (obstacle.Outline.Value is { } outline)
+                {
+                    var place = EntityPlace.Transform2D(chunk, i);
+                    foreach (var polygon in outline.Outlines)
+                        AddPolygon(polygon, place, obstacle.Layers);
+                }
+
                 if (!(obstacle.Radius > 0f))
                     continue;
                 ref var b = ref Add(null);
@@ -326,13 +334,11 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
 
     // RVO2's addObstacle: the polygon's vertices counter-clockwise in the maths sense (interior on the left of each edge,
     // so agents outside are pushed out, whatever the authored winding), each with its edge direction and convexity.
-    private void AddPolygon(NavigationObstacle2D obstacle)
+    private void AddPolygon(ReadOnlySpan<Vector2> local, in Transform2D transform, uint layers)
     {
-        var local = obstacle.VerticesSpan;
         var n = local.Length;
         if (n < 2)
             return;
-        var transform = obstacle.GlobalTransform;
         var area = 0f;
         for (var i = 0; i < n; i++)
             area += Orca2D.Det(local[i], local[(i + 1) % n]);
@@ -360,7 +366,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         }
 
         _vertexCount += n;
-        _polygons[_polygonCount++] = new Polygon { Min = min, Max = max, First = first, Count = n, Layers = obstacle.AvoidanceLayers };
+        _polygons[_polygonCount++] = new Polygon { Min = min, Max = max, First = first, Count = n, Layers = layers };
     }
 
     private static float Determinant(Transform2D t) => t.X.X * t.Y.Y - t.X.Y * t.Y.X;

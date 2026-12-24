@@ -47,10 +47,10 @@ internal sealed class PathAgents3D : PathAgents<PathAgent3D, NavigationPath3D>
             Array.Resize(ref _scratch, threads);
         for (var i = had; i < _scratch.Length; i++)
             _scratch[i] = new NavigationQueryScratch();
-        foreach (var region in _map!.RegionList)
+        foreach (var region in _map!.Grids)
             foreach (var scratch in _scratch)
-                scratch.GridFor(region.LiveGrid);
-        foreach (var region in _map.MeshRegionList)
+                scratch.GridFor(region.Grid);
+        foreach (var region in _map.Meshes)
             region.Runtime.PrepareThreads(_scratch.Length);
     }
 

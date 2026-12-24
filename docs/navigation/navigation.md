@@ -38,6 +38,10 @@ rotation, baked from the collision shapes. Queries and avoidance allocate nothin
 | `NavigationAgent2D` | `Nodes2D/NavigationAgent2D.cs` | Path following; avoidance settings and `VelocityComputed` |
 | `NavigationObstacle2D` | `Nodes2D/NavigationObstacle2D.cs` | An avoidance obstacle: a radius (moving) and/or a polygon |
 | `AvoidanceAgent2D`, `AvoidanceVelocity2D`, `AvoidanceObstacle2D` | `Avoidance/AvoidanceComponents2D.cs` | Avoidance for ECS entities |
+| `WalkableArea2D`, `WalkableArea3D`, `WalkableGrid2D`, `WalkableGrid3D`, `WalkableTiles2D`, `PathLink2D` | `Entities/WalkableComponents.cs` | [Ground of entities](#ground-of-entities): meshes, grids, tile maps and links |
+| `GroundBaker`, `GridBake` | `Baking/GroundBaker.cs`, `Entities/WalkableComponents.cs` | [Baking from entities](#baking-from-entities) |
+| `ObstructionOutlines`, `TriangleSoup` | `Baking/` | (internal) What the bakers of nodes and of entities make of shapes, tiles and meshes |
+| `MapPart` and its kinds | `MapParts.cs` | (internal) What a map is made of, filled by nodes and by entities |
 | `Orca2D`, `AvoidanceSimulation2D` | `Avoidance/` | The ORCA solver (an RVO2 2.0 port, Apache-2.0, `LICENSE-RVO2.txt`) and each map's avoidance step |
 | `INavigationGridBaker`, `NavigationGridBakers`, `GridPhysicsBaker2D`, `TileMapLayerBaker` | `Baking/` | Where a grid's cells come from |
 | `NavigationPolygon`, `NavigationParsedGeometryType`, `NavigationSourceGeometryMode` | `Polygons/NavigationPolygon.cs` | G3.9: a navigation mesh resource (vertices, convex polygons, outlines, bake settings) |
@@ -253,11 +257,58 @@ static void Walk(ref LocalTransform2D transform, in PathAgent2D agent, Res<Sched
 - **`State`** takes the place of the signals: `Following`, `Arrived`, `Ended` (at the end of a path that does not reach the target),
   `NoPath` (tried again when the map changes) and `Idle` (not `Active`, or not seen yet).
 - **The path** is `NavigationServer2D.PathOf(agent)` (`NavigationServer3D` in 3D), with `agent.PathIndex` the point it heads for. On a link the
-  agent heads straight for the far end; `Owners` has the link for a game that wants to jump.
+  agent heads straight for the far end, and `agent.Link` is the entity of a [`PathLink2D`](#ground-of-entities) while it does, for a game that wants to jump
+  (`Owners` of the path has the node of a `NavigationLink2D`).
 - **Jobs.** Paths are searched and followed on the job workers, with the same result on any number of them. A map change makes every agent
   on it search in the same tick: raise `TargetRepathDistance` for moving targets, and change the map in one go.
 - With avoidance: write the velocity towards `Next` to [`AvoidanceVelocity2D.Preferred`](#avoidance-of-entities) and move with `Safe`.
 - Entities are on the map of the tree's root viewport. One with a `Parent` navigates from its global transform.
+
+### Ground of entities
+
+What agents walk on can be entities too, without a region node ([ADR 0366](../../memory/decisions/0366-ground-of-entities-on-the-navigation-map.md)):
+
+```csharp
+world.Spawn(new LocalTransform2D(island), new WalkableArea2D(ResourceHandle.Of(islandMesh)));
+world.Spawn(new LocalTransform2D(shore), new PathLink2D(start: Vector2.Zero, end: new Vector2(220, 0)));   // a ferry
+world.Spawn(new LocalTransform2D(cellar), new WalkableGrid2D(ResourceHandle.Of(cellarCells), cellSize: new Vector2(32)));
+```
+
+| Component | Instead of | |
+|---|---|---|
+| `WalkableArea2D`, `WalkableArea3D` | `NavigationRegion2D`, `NavigationRegion3D` | a `NavigationPolygon` or `NavigationMesh`, turned and scaled with the entity |
+| `WalkableGrid2D`, `WalkableGrid3D` | `NavigationGrid2D`, `NavigationGrid3D` | a `NavigationGridData` with cell (0, 0) at the entity; neither turned nor scaled |
+| `WalkableTiles2D` | `NavigationGrid2D` with a `TileMapLayer` as its source | on the entity of the [`TileLayer`](../2d/tile-maps.md#entities): the used cells of its map, followed as they are painted, with the rules of the [tile map source](#tile-map-source) |
+| `PathLink2D` | `NavigationLink2D` | two points relative to the entity |
+
+- **The rules are those of the nodes**, and ground of both kinds is on one map: areas that touch are connected, a link joins an area of a node with one of an entity.
+- **Changes apply at the next fixed step**, whatever changed: a transform, a field, `Enabled`, the mesh, a spawn or a despawn. Agents then look for new paths. Ground
+  that stays as it is costs a comparison each step and no memory.
+- **Doors.** `cells.SetCellSolid(cell, solid)` and `SetCellWeight` of the `NavigationGridData` change a grid; `grid.CellAt(origin, point)` and `CenterOf` convert. Grids that
+  share the resource share the change, also those of a scene that was spawned twice: give each a copy of its own where that matters.
+- **Whose ground.** `OwnerEntities` of a path names the entity at each point, and `Owners` the node. `map.IsLinkConnected(entity)` tells whether both ends of a link found ground.
+- Entities are on the map of the tree's root viewport. One with a `Parent` is where its global transform is, which is from the end of the last frame.
+
+### Baking from entities
+
+`GroundBaker.Bake` does for these what `Bake()` of the nodes does ([ADR 0367](../../memory/decisions/0367-baking-ground-from-components.md)):
+
+```csharp
+var mesh = new NavigationPolygon { BakingRect = new Rect2(0, 0, 2000, 1200), AgentRadius = 12f };
+var island = world.Spawn(new LocalTransform2D(place), new WalkableArea2D(ResourceHandle.Of(mesh)));
+// ... walls with a Body2D and a Collider2D ...
+if (!GroundBaker.Bake(world, island, out var error, from: world.Query<Wall>()))
+    Log.Warning(error);
+```
+
+- **What is read.** Without `from`, an area reads what is attached to its entity, as a region node reads its children, and a grid reads every static body of the world. With a query, both
+  read its entities and what is attached to them. A tag on the level's walls takes the place of a group of nodes.
+- **What is a wall:** a `Body2D` or `Body3D` in the `Static` mode with its collider, and a `TileLayer` that collides, on the layers of the mask. Areas also take what is drawn, as their
+  resource says (`ParsedGeometryType`): a `Drawing` of a `PolygonDrawing`, a `MeshInstance`. An `AvoidanceObstacle2D` with `CutsGround` cuts its `Outline` out of an area.
+- **Settings** of an area are those of its `NavigationPolygon` or `NavigationMesh`. Those of a grid (mask, agent radius, in 3D the height and climb) are in a `GridBake` beside it.
+- **The result** goes into the resource, for all who share it, and is on the map from the next fixed step. Doors that were opened in a grid's cells are baked over.
+- **When.** At any time on the world's thread, also before the first step, as neither physics nor the global transforms are asked. It allocates, so not every frame.
+- Nodes are not read, as the bakers of the nodes do not read entities.
 
 ## Avoidance (G3.7)
 
@@ -342,7 +393,8 @@ static void Walk(ref LocalTransform2D transform, ref AvoidanceVelocity2D velocit
 
 - `AvoidanceAgent2D` has what an agent node's Avoidance group has, with the same defaults, except that its radius and top speed are always given.
 - `Preferred` holds until it is written again. Zero stands still, and still makes way.
-- `AvoidanceObstacle2D` is a round obstacle; polygon obstacles are `NavigationObstacle2D` nodes.
+- `AvoidanceObstacle2D` is a round obstacle. For a wall, set `Outline` to a `NavigationPolygon`: each of its outlines keeps agents out, turned and scaled with the entity, as the
+  `Vertices` of a `NavigationObstacle2D` do. A radius of 0 leaves the wall only.
 - Entities are on the map of the tree's root viewport. One with a `Parent` avoids from its `GlobalTransform2D`, which is from the end of the
   last frame.
 
@@ -568,6 +620,10 @@ and `Navigation debug draw`, plus the server's own
   an entity and a node, both kinds of obstacle, an attached entity, 500 entities the same on 0, 1 and 5 workers, 0 bytes).
 - `PathAgentTests` (#369: the node's path and arrival, map changes, moved targets and pushes, unreachable targets, paths given back, 600
   entities the same on 0, 1 and 5 workers, 0 bytes); `NavigationMesh3DTests` walks 100 entities up its ramp.
+- `WalkableEntityTests` (#377: a path round a wall and over a link of entities, areas joined with those of nodes and each kind of change, a grid with a door, edited cells
+  saved and read, a wall that is gone round as the node's is, conversion, 0 bytes while ground moves and doors open); `NavigationMesh3DTests` has the 3D area and grid.
+- `GroundBakerTests` (#377: scenes of nodes baked, converted and baked again as entities: the same area, and the same grid but for the rims of round shapes; tiles, attached walls, queries,
+  masks; a grid that follows its tiles, 0 bytes); `NavigationMesh3DTests` does it in 3D, where the Recast mesh is the same to the byte.
 - G3.9: `NavigationPolygonBuilderTests` (a square, an L, holes, islands, carved and radius-grown obstructions, merged and
   splitting obstructions, many bridged holes, the baking rectangle, degenerate input, either winding, a star with holes
   against Clipper's own area, deterministic output; every polygon convex), `NavigationMeshQueryTests` (sync, the funnel

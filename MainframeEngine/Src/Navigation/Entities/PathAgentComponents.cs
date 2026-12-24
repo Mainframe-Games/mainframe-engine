@@ -83,6 +83,9 @@ public struct PathAgent2D(Vector2 target)
     /// <summary>The index of <see cref="Next"/> in the path (<see cref="NavigationServer2D.PathOf"/>).</summary>
     public readonly int PathIndex => Progress.Index;
 
+    /// <summary>The entity with the <see cref="PathLink2D"/> it is to cross now, with <see cref="Next"/> the far end; <see cref="Entity.Null"/> otherwise.</summary>
+    public Entity Link { readonly get; internal set; }
+
     internal PathProgress Progress;
 }
 

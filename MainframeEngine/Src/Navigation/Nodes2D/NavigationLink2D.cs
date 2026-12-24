@@ -21,6 +21,7 @@ public class NavigationLink2D : Node2D
     private float _enterCost;
     private float _travelCost = 1f;
     private NavigationMap2D? _map;
+    private MapLink2D? _part;
 
     [Export]
     public bool Enabled
@@ -100,6 +101,16 @@ public class NavigationLink2D : Node2D
 
     /// <summary>Whether both ends found a polygon at the last map sync (a link off the mesh joins nothing).</summary>
     public bool IsConnected() => _map?.IsLinkConnected(this) ?? false;
+
+    /// <summary>In the map's sync: the link as the map has it, null when it takes no part.</summary>
+    internal MapLink2D? Describe()
+    {
+        if (!_enabled || !IsInsideTree)
+            return null;
+        _part ??= new MapLink2D { Node = this };
+        _part.Settings = new MapLink2D.LinkSettings(GetGlobalStartPosition(), GetGlobalEndPosition(), _bidirectional, _layers, _enterCost, _travelCost);
+        return _part;
+    }
 
     // The global transform the map's mesh was built with (the map compares it at every sync: moves rebuild the mesh).
     internal Transform2D Placed { get; set; }

@@ -56,6 +56,7 @@ internal sealed class PathAgents2D : PathAgents<PathAgent2D, NavigationPath2D>
         if (path is null)
         {
             agent.Progress = default;
+            agent.Link = Entity.Null;
             (agent.State, agent.Next) = (PathAgentState.Idle, origin);
             return;
         }
@@ -65,6 +66,7 @@ internal sealed class PathAgents2D : PathAgents<PathAgent2D, NavigationPath2D>
         var state = agent.State;
         var next = Follow(ref agent.Progress, limits, new Vector3(origin, 0f), new Vector3(agent.Target, 0f), path, search, ref state);
         (agent.State, agent.Next) = (state, new Vector2(next.X, next.Y));
+        agent.Link = state == PathAgentState.Following ? path.LinkTo(agent.Progress.Index) : Entity.Null;
     }
 
     private readonly struct Search(NavigationMap2D map, NavigationPathQuery2D query, NavigationQueryScratch scratch) : ISearch

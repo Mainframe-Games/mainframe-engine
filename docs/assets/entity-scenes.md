@@ -162,7 +162,7 @@ a node type without an entry, a persistent group or a signal connection. Problem
 
 Entries exist for: places, meshes, the camera, the environment, lights, reflection probes, decals, GPU particles, sound players, timers with `Autostart`, paths and their followers,
 skeletons, animation players, models, ragdolls, Spine characters,
-sprites, tile maps, 2D polygons, particles, labels, lights, cameras and canvas layers, and bodies,
+sprites, tile maps, 2D polygons, particles, labels, lights, cameras and canvas layers, navigation areas, grids, links, agents and obstacles, and bodies,
 characters and areas with one shape, in 2D and 3D. For other types there are no components yet.
 
 ## Tests

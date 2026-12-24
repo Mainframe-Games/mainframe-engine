@@ -29,7 +29,7 @@ internal sealed class NavMeshSearch
     private int[] _corridor = new int[64];
     private Vector2[] _left = new Vector2[64];
     private Vector2[] _right = new Vector2[64];
-    private Node?[] _owner = new Node?[64];
+    private MapPart?[] _owner = new MapPart?[64];
 
     public void Reset(NavMesh2D mesh)
     {
@@ -230,12 +230,12 @@ internal sealed class NavMeshSearch
         return status;
     }
 
-    private static NavigationRegion2D RegionOf(NavMesh2D mesh, int poly) => mesh.Regions[mesh.PolyRegion[poly]];
+    private static MapMesh2D RegionOf(NavMesh2D mesh, int poly) => mesh.Regions[mesh.PolyRegion[poly]];
 
     private int EntryPoints(NavMesh2D mesh, int length, Vector2 start, int startPoly, Vector2 end, int endPoly, NavigationPath2D result)
     {
         var points = result.PointBuffer;
-        var owners = result.OwnerBuffer;
+        var owners = result.PartBuffer;
         var n = 0;
         points[n] = start;
         owners[n++] = RegionOf(mesh, startPoly);
@@ -263,7 +263,7 @@ internal sealed class NavMeshSearch
     private int Midpoints(NavMesh2D mesh, int length, Vector2 start, int startPoly, Vector2 end, int endPoly, NavigationPath2D result)
     {
         var points = result.PointBuffer;
-        var owners = result.OwnerBuffer;
+        var owners = result.PartBuffer;
         var n = 0;
         points[n] = start;
         owners[n++] = RegionOf(mesh, startPoly);
@@ -288,7 +288,7 @@ internal sealed class NavMeshSearch
         return End(points, owners, n, end, RegionOf(mesh, endPoly));
     }
 
-    private static int End(Span<Vector2> points, Span<Node?> owners, int n, Vector2 end, Node owner)
+    private static int End(Span<Vector2> points, Span<MapPart?> owners, int n, Vector2 end, MapPart owner)
     {
         if (n == 1 || points[n - 1] != end)
         {
@@ -303,7 +303,7 @@ internal sealed class NavMeshSearch
     private int Funnel(NavMesh2D mesh, int length, Vector2 start, int startPoly, Vector2 end, int endPoly, NavigationPath2D result)
     {
         var points = result.PointBuffer;
-        var owners = result.OwnerBuffer;
+        var owners = result.PartBuffer;
         Grow(ref _left, length + 2);
         Grow(ref _right, length + 2);
         Grow(ref _owner, length + 2);
@@ -354,7 +354,7 @@ internal sealed class NavMeshSearch
     }
 
     // Funnels portals [0, count) (portal 0 is the stretch's start, the last its end), appending the corners and the end.
-    private int Pull(int count, Span<Vector2> points, Span<Node?> owners, int n)
+    private int Pull(int count, Span<Vector2> points, Span<MapPart?> owners, int n)
     {
         var apex = _left[0];
         var left = apex;
@@ -405,7 +405,7 @@ internal sealed class NavMeshSearch
         return Emit(points, owners, n, _left[count - 1], _owner[count - 1]);
     }
 
-    private static int Emit(Span<Vector2> points, Span<Node?> owners, int n, Vector2 point, Node? owner)
+    private static int Emit(Span<Vector2> points, Span<MapPart?> owners, int n, Vector2 point, MapPart? owner)
     {
         if (n > 0 && points[n - 1] == point)
             return n;

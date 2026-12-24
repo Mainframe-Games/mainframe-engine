@@ -173,16 +173,16 @@ public sealed class NavigationMapTests
         var c = h.AddGrid(4, 4, 10f, "C");
         c.NavigationLayers = 2;
         h.Run(1);
-        Assert.Same(a, h.Map.FindRegion(new Vector2(5, 5), 1));
-        Assert.Same(b, h.Map.FindRegion(new Vector2(105, 5), 1));
-        Assert.Same(c, h.Map.FindRegion(new Vector2(5, 5), 2));
-        Assert.Null(h.Map.FindRegion(new Vector2(60, 5), 1));
+        Assert.Same(a, h.Map.FindRegion(new Vector2(5, 5), 1)?.Node);
+        Assert.Same(b, h.Map.FindRegion(new Vector2(105, 5), 1)?.Node);
+        Assert.Same(c, h.Map.FindRegion(new Vector2(5, 5), 2)?.Node);
+        Assert.Null(h.Map.FindRegion(new Vector2(60, 5), 1)?.Node);
 
         // Moving a grid moves its cells at the next sync.
         var iteration = h.Map.IterationId;
         b.Position = new Vector2(200, 0);
         h.Run(1);
-        Assert.Same(b, h.Map.FindRegion(new Vector2(205, 5), 1));
+        Assert.Same(b, h.Map.FindRegion(new Vector2(205, 5), 1)?.Node);
         Assert.True(h.Map.IterationId > iteration);
         Assert.Equal(new Vector2(205, 5), b.CellCenter(Vector2I.Zero));
         Assert.Equal(Vector2I.Zero, b.CellAt(new Vector2(209, 9)));

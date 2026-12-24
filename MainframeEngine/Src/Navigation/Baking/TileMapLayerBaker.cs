@@ -46,14 +46,30 @@ public sealed class TileMapLayerBaker : INavigationGridBaker
             return false;
         }
 
-        var used = layer.GetUsedRect();
+        // A grid outside the tree (an editor bake into Data) has no link: a list of its own then.
+        var scratch = _links.TryGetValue(node, out var link) ? link.Cells : new List<Vector2I>(layer.UsedCellCount);
+        return Read(layer.Map, node.TilePhysicsLayer, node.SolidDataLayer, node.WeightDataLayer, cells, scratch, out failure);
+    }
+
+    /// <summary>Reads the walls and weights of a map's tiles into <paramref name="cells"/>, all walkable before. Allocates nothing once <paramref name="scratch"/> has grown.</summary>
+    /// <param name="map">The tiles.</param>
+    /// <param name="physics">The physics layer whose collision is a wall.</param>
+    /// <param name="solidData">The bool custom data that makes a wall; empty for none.</param>
+    /// <param name="weightData">The float custom data with the weights; empty for none.</param>
+    /// <param name="cells">Laid out already.</param>
+    /// <param name="scratch">Holds the used cells.</param>
+    /// <param name="failure">Why it was not read.</param>
+    internal static bool Read(TileMap map, int physics, string solidData, string weightData, AStarGrid2D cells, List<Vector2I> scratch, out string? failure)
+    {
+        failure = null;
+        var used = map.GetUsedRect();
         if ((long)used.Size.X * used.Size.Y > AStarGrid2D.MaxCells)
         {
             failure = $"the layer's used cells span {used.Size.X} × {used.Size.Y}, more than {AStarGrid2D.MaxCells} cells";
             return false;
         }
 
-        if (layer.TileSet is not { } set)
+        if (map.TileSet is not { } set)
             return true; // no tiles have data: all walkable
         if (set.TileShape != TileShape.Square)
         {
@@ -61,7 +77,6 @@ public sealed class TileMapLayerBaker : INavigationGridBaker
             return false;
         }
 
-        var physics = node.TilePhysicsLayer;
         if (physics < 0 || (set.PhysicsLayers.Count > 0 && physics >= set.PhysicsLayers.Count))
         {
             failure = $"the tile set has no physics layer {physics}";
@@ -69,40 +84,38 @@ public sealed class TileMapLayerBaker : INavigationGridBaker
         }
 
         var solid = -1;
-        if (node.SolidDataLayer.Length > 0)
+        if (solidData.Length > 0)
         {
-            solid = set.GetCustomDataLayerByName(node.SolidDataLayer);
+            solid = set.GetCustomDataLayerByName(solidData);
             if (solid >= 0 && set.CustomDataLayers[solid].Type != CustomDataType.Bool)
             {
-                failure = $"custom data layer '{node.SolidDataLayer}' is {set.CustomDataLayers[solid].Type}, not Bool";
+                failure = $"custom data layer '{solidData}' is {set.CustomDataLayers[solid].Type}, not Bool";
                 return false;
             }
         }
 
         var weight = -1;
-        if (node.WeightDataLayer.Length > 0)
+        if (weightData.Length > 0)
         {
-            weight = set.GetCustomDataLayerByName(node.WeightDataLayer);
+            weight = set.GetCustomDataLayerByName(weightData);
             if (weight < 0)
             {
-                failure = $"the tile set has no custom data layer named '{node.WeightDataLayer}'";
+                failure = $"the tile set has no custom data layer named '{weightData}'";
                 return false;
             }
 
             if (set.CustomDataLayers[weight].Type != CustomDataType.Float)
             {
-                failure = $"custom data layer '{node.WeightDataLayer}' is {set.CustomDataLayers[weight].Type}, not Float";
+                failure = $"custom data layer '{weightData}' is {set.CustomDataLayers[weight].Type}, not Float";
                 return false;
             }
         }
 
-        // A grid outside the tree (an editor bake into Data) has no link: a list of its own then.
-        var list = _links.TryGetValue(node, out var link) ? link.Cells : new List<Vector2I>(layer.UsedCellCount);
-        list.Clear();
-        layer.GetUsedCells(list);
-        foreach (var cell in list)
+        scratch.Clear();
+        map.GetUsedCells(scratch);
+        foreach (var cell in scratch)
         {
-            if (!cells.IsInBounds(cell) || layer.GetCellTileData(cell) is not { } data)
+            if (!cells.IsInBounds(cell) || map.GetCellTileData(cell) is not { } data)
                 continue;
             var index = cells.Index(cell.X, cell.Y);
             if (data.GetCollisionPolygonsCount(physics) > 0 || (solid >= 0 && data.GetCustomBool(solid)))
@@ -119,7 +132,7 @@ public sealed class TileMapLayerBaker : INavigationGridBaker
             }
         }
 
-        list.Clear();
+        scratch.Clear();
         cells.BumpVersion();
         return true;
     }

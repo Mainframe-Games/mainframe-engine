@@ -29,9 +29,9 @@ internal static class NavigationDebugDraw
         var view = VisibleRect(viewport);
         if (all)
         {
-            var regions = map.RegionList;
+            var regions = map.Grids;
             for (var i = 0; i < regions.Count; i++)
-                DrawGrid(lines, regions[i].LiveGrid, view);
+                DrawGrid(lines, regions[i].Grid, view);
             DrawMesh(lines, map.Mesh, view);
         }
 
@@ -111,7 +111,7 @@ internal static class NavigationDebugDraw
             var color = NavigationDebugColors.Link;
             if (!mesh.LinkConnected[i])
                 color.W *= 0.4f;
-            DrawLink(lines, mesh.LinkStart[i], mesh.LinkEnd[i], links[i].Bidirectional, color);
+            DrawLink(lines, mesh.LinkStart[i], mesh.LinkEnd[i], links[i].Settings.Bidirectional, color);
         }
     }
 

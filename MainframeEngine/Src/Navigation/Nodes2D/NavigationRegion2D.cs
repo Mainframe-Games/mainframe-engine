@@ -21,6 +21,7 @@ public class NavigationRegion2D : Node2D
     private float _travelCost = 1f;
     private bool _useEdgeConnections = true;
     private NavigationMap2D? _map;
+    private MapMesh2D? _part;
 
     /// <summary>The navigation mesh (local pixels).</summary>
     [Export]
@@ -146,6 +147,16 @@ public class NavigationRegion2D : Node2D
         var result = NavigationPolygonBaker2D.Bake(this, _polygon, out error);
         LastBakeMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         return result;
+    }
+
+    /// <summary>In the map's sync: the region as the map has it, null when it takes no part.</summary>
+    internal MapMesh2D? Describe()
+    {
+        if (!_enabled || !IsInsideTree || _polygon is null)
+            return null;
+        _part ??= new MapMesh2D { Node = this };
+        _part.Settings = new MapMesh2D.MeshSettings(_polygon, _polygon.Version, GlobalTransform, _layers, _enterCost, _travelCost, _useEdgeConnections);
+        return _part;
     }
 
     // The global transform the map's mesh was built with (the map compares it at every sync: moves rebuild the mesh).
